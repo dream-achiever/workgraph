@@ -1,0 +1,289 @@
+# SPDX-License-Identifier: Apache-2.0
+"""CodeGraph first-party plugin (CLI wrapper).
+
+Verified CLI (installed ``codegraph --help``, 2026-07-15):
+
+- Marker / index dir: ``.codegraph/`` (also ``status --json`` → ``indexPath``)
+- Init: ``codegraph init [path]``
+- Sync: ``codegraph sync [path]``
+- Status: ``codegraph status [--json] [path]`` → ``initialized`` bool
+
+No speculative “skip if unchanged” gating — Investigation 001 shows sync is cheap.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from devgraph.events import Event, EventBus
+from devgraph.log import get_logger
+from devgraph.plugins import PluginInfo, PluginManager
+from devgraph.plugins.process import ProcessRunner, SubprocessRunner
+from devgraph.plugins.resolve import ToolNotFoundError, resolve_tool_binary
+from devgraph.plugins.result import (
+    EVENT_PLUGIN_FINISHED,
+    EVENT_PLUGIN_STARTED,
+    PluginResult,
+)
+
+logger = get_logger(__name__)
+
+CODEGRAPH_PLUGIN_NAME = "codegraph"
+CODEGRAPH_INDEX_DIR = ".codegraph"
+OP_SYNC_REPO = "sync_repo"
+OP_INIT_REPO = "init_repo"
+OP_HEALTH = "health"
+
+
+@dataclass
+class CodeGraphPlugin:
+    """PluginHost-compatible adapter around the CodeGraph CLI.
+
+    Public API for isolated use: :meth:`ensure_indexed` / :meth:`has_index`.
+    Also implements :meth:`invoke` for :class:`~devgraph.plugins.PluginManager`.
+    """
+
+    binary: Path
+    timeout_seconds: float = 600.0
+    bus: EventBus | None = None
+    runner: ProcessRunner = field(default_factory=SubprocessRunner)
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        binary_override: Path | None = None,
+        timeout_seconds: float = 600.0,
+        bus: EventBus | None = None,
+        runner: ProcessRunner | None = None,
+    ) -> CodeGraphPlugin:
+        """Resolve the ``codegraph`` binary and build a plugin instance."""
+        binary = resolve_tool_binary(CODEGRAPH_PLUGIN_NAME, binary_override)
+        if runner is None:
+            return cls(binary=binary, timeout_seconds=timeout_seconds, bus=bus)
+        return cls(
+            binary=binary,
+            timeout_seconds=timeout_seconds,
+            bus=bus,
+            runner=runner,
+        )
+
+    @staticmethod
+    def has_index(repo_path: Path) -> bool:
+        """True if ``repo_path/.codegraph`` exists (CodeGraph on-disk marker)."""
+        return (repo_path / CODEGRAPH_INDEX_DIR).is_dir()
+
+    def ensure_indexed(self, repo_path: Path) -> PluginResult:
+        """Init if needed, otherwise sync. Testable without the worker pool."""
+        path = repo_path.expanduser().resolve()
+        if not path.is_dir():
+            result = PluginResult(
+                ok=False,
+                plugin=CODEGRAPH_PLUGIN_NAME,
+                operation=OP_SYNC_REPO,
+                duration_ms=0.0,
+                path=str(path),
+                error=f"repository path is not a directory: {path}",
+            )
+            self._publish_finished(result)
+            return result
+        if self.has_index(path):
+            return self._run_cli(OP_SYNC_REPO, ["sync", str(path)], path)
+        return self._run_cli(OP_INIT_REPO, ["init", str(path)], path)
+
+    def invoke(
+        self,
+        plugin: PluginInfo,
+        operation: str,
+        payload: dict[str, object],
+    ) -> dict[str, object]:
+        """PluginHost entrypoint."""
+        if plugin.name != CODEGRAPH_PLUGIN_NAME:
+            raise ValueError(f"CodeGraphPlugin cannot handle plugin {plugin.name!r}")
+        if operation == OP_HEALTH:
+            return PluginResult(
+                ok=True,
+                plugin=CODEGRAPH_PLUGIN_NAME,
+                operation=OP_HEALTH,
+                duration_ms=0.0,
+                detail={"binary": str(self.binary)},
+            ).to_dict()
+
+        raw_path = payload.get("path")
+        if not isinstance(raw_path, str) or not raw_path:
+            result = PluginResult(
+                ok=False,
+                plugin=CODEGRAPH_PLUGIN_NAME,
+                operation=operation,
+                duration_ms=0.0,
+                error="payload.path must be a non-empty string",
+            )
+            self._publish_finished(result)
+            return result.to_dict()
+
+        path = Path(raw_path)
+        if operation == OP_INIT_REPO:
+            return self._run_cli(OP_INIT_REPO, ["init", str(path)], path).to_dict()
+        if operation in {OP_SYNC_REPO, "sync"}:
+            return self.ensure_indexed(path).to_dict()
+        result = PluginResult(
+            ok=False,
+            plugin=CODEGRAPH_PLUGIN_NAME,
+            operation=operation,
+            duration_ms=0.0,
+            path=str(path),
+            error=f"unsupported operation: {operation!r}",
+        )
+        self._publish_finished(result)
+        return result.to_dict()
+
+    def _run_cli(
+        self,
+        operation: str,
+        args: list[str],
+        path: Path,
+    ) -> PluginResult:
+        argv = [str(self.binary), *args]
+        self._publish_started(operation, path, argv)
+        started = time.perf_counter()
+        try:
+            completed = self.runner.run(argv, timeout=self.timeout_seconds)
+        except subprocess.TimeoutExpired as exc:
+            duration_ms = (time.perf_counter() - started) * 1000.0
+            stdout = exc.stdout if isinstance(exc.stdout, str) else ""
+            stderr = exc.stderr if isinstance(exc.stderr, str) else ""
+            result = PluginResult(
+                ok=False,
+                plugin=CODEGRAPH_PLUGIN_NAME,
+                operation=operation,
+                duration_ms=duration_ms,
+                exit_code=None,
+                stdout=stdout or "",
+                stderr=stderr or "",
+                path=str(path),
+                error=(
+                    f"codegraph timed out after {self.timeout_seconds:.0f}s "
+                    f"(argv={argv!r})"
+                ),
+            )
+            self._publish_finished(result)
+            return result
+        except OSError as exc:
+            duration_ms = (time.perf_counter() - started) * 1000.0
+            result = PluginResult(
+                ok=False,
+                plugin=CODEGRAPH_PLUGIN_NAME,
+                operation=operation,
+                duration_ms=duration_ms,
+                path=str(path),
+                error=f"failed to execute codegraph: {exc}",
+            )
+            self._publish_finished(result)
+            return result
+
+        duration_ms = (time.perf_counter() - started) * 1000.0
+        ok = completed.returncode == 0
+        result = PluginResult(
+            ok=ok,
+            plugin=CODEGRAPH_PLUGIN_NAME,
+            operation=operation,
+            duration_ms=duration_ms,
+            exit_code=completed.returncode,
+            stdout=completed.stdout or "",
+            stderr=completed.stderr or "",
+            path=str(path),
+            error=None if ok else f"codegraph exited with {completed.returncode}",
+            detail={"argv": argv},
+        )
+        self._publish_finished(result)
+        return result
+
+    def _publish_started(self, operation: str, path: Path, argv: list[str]) -> None:
+        if self.bus is None:
+            return
+        self.bus.publish(
+            Event(
+                type=EVENT_PLUGIN_STARTED,
+                payload={
+                    "plugin": CODEGRAPH_PLUGIN_NAME,
+                    "operation": operation,
+                    "path": str(path),
+                    "argv": argv,
+                },
+            )
+        )
+
+    def _publish_finished(self, result: PluginResult) -> None:
+        if self.bus is None:
+            return
+        self.bus.publish(
+            Event(
+                type=EVENT_PLUGIN_FINISHED,
+                payload={
+                    "plugin": result.plugin,
+                    "operation": result.operation,
+                    "path": result.path,
+                    "ok": result.ok,
+                    "exit_code": result.exit_code,
+                    "duration_ms": result.duration_ms,
+                    "error": result.error,
+                },
+            )
+        )
+        if result.ok:
+            logger.info(
+                "codegraph %s ok path=%s duration_ms=%.1f",
+                result.operation,
+                result.path,
+                result.duration_ms,
+            )
+        else:
+            logger.warning(
+                "codegraph %s failed path=%s error=%s",
+                result.operation,
+                result.path,
+                result.error,
+            )
+
+
+def attach_codegraph_plugin(
+    manager: PluginManager,
+    *,
+    binary_override: Path | None = None,
+    timeout_seconds: float = 600.0,
+    bus: EventBus | None = None,
+    required: bool = False,
+) -> CodeGraphPlugin | None:
+    """Resolve ``codegraph``, register :class:`PluginInfo`, and set the host.
+
+    When ``required`` is True, :class:`ToolNotFoundError` propagates (an enabled
+    ``codegraph`` plugin was declared in config). Otherwise a missing binary is
+    skipped so composition roots stay usable without the tool installed.
+    """
+    try:
+        plugin = CodeGraphPlugin.create(
+            binary_override=binary_override,
+            timeout_seconds=timeout_seconds,
+            bus=bus,
+        )
+    except ToolNotFoundError:
+        if required:
+            raise
+        logger.debug("codegraph binary not found; plugin not attached")
+        return None
+
+    try:
+        manager.get(CODEGRAPH_PLUGIN_NAME)
+    except KeyError:
+        manager.register(
+            PluginInfo(
+                name=CODEGRAPH_PLUGIN_NAME,
+                command=(str(plugin.binary),),
+                enabled=True,
+            )
+        )
+    manager.set_host(CODEGRAPH_PLUGIN_NAME, plugin)
+    return plugin

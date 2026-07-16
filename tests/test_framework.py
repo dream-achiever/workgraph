@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tests for framework composition root."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from devgraph.config import AppConfig, PluginConfig
+from devgraph.db import Database, JobStore
+from devgraph.di import Container
+from devgraph.events import EventBus
+from devgraph.framework import build_container, resolve_data_dir
+from devgraph.platform import get_platform
+from devgraph.plugins import PluginManager
+from devgraph.scheduler import Scheduler
+from devgraph.workers import WorkerPool
+
+
+def test_build_container(tmp_path: Path) -> None:
+    config = AppConfig(
+        data_dir=tmp_path,
+        plugins=(PluginConfig(name="graphify", command=("graphify",)),),
+    )
+    container = build_container(config=config, database_path=tmp_path / "db.sqlite3")
+    assert isinstance(container, Container)
+    assert container.resolve(JobStore).list_jobs() == []
+    assert container.resolve(PluginManager).get("graphify").name == "graphify"
+    assert container.resolve(EventBus) is not None
+    assert container.resolve(Scheduler) is not None
+    container.resolve(WorkerPool).shutdown(wait=False)
+    container.resolve(Database).close()
+
+
+def test_resolve_data_dir_override(tmp_path: Path) -> None:
+    plat = get_platform("linux", env={"HOME": str(tmp_path)})
+    custom = tmp_path / "custom"
+    assert resolve_data_dir(AppConfig(data_dir=custom), plat) == custom
+    assert "devgraph" in str(resolve_data_dir(AppConfig(), plat))

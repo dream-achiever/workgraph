@@ -1,0 +1,35 @@
+# Scaffold decisions
+
+Every tooling and governance choice for Milestone 1 is recorded here. Architecture
+ADRs live under [`architecture/adr/README.md`](../architecture/adr/README.md).
+
+| ID | Decision |
+|----|----------|
+| [001](001-language-python.md) | Python 3.12+ (supersedes Go ADR) |
+| [002](002-src-layout.md) | `src/` layout |
+| [003](003-uv.md) | uv as package manager |
+| [004](004-ruff-and-black.md) | Ruff lint + Black format (and why both) |
+| [005](005-mypy.md) | MyPy strict |
+| [006](006-pytest.md) | Pytest + coverage gate |
+| [007](007-mkdocs.md) | MkDocs Material |
+| [008](008-pre-commit.md) | pre-commit hooks |
+| [009](009-github-actions.md) | GitHub Actions CI |
+| [010](010-release-please.md) | Release Please |
+| [011](011-dependabot.md) | Dependabot |
+| [012](012-codeowners.md) | CODEOWNERS |
+| [013](013-governance.md) | License and community files |
+| [014](014-milestone-1-boundary.md) | No business logic in M1 |
+| [015](015-core-framework.md) | Core framework M2a scope |
+| [016](016-coverage-gate.md) | Coverage fail_under 90% |
+| [017](017-mvp-before-daemon.md) | MVP sync before daemon (defer M4a/M4b) |
+| [018](018-codegraph-plugin.md) | CodeGraph plugin (M3.1) |
+| [019](019-graphify-plugin.md) | Graphify plugin (M3.2) |
+| [020](020-job-handler-wiring.md) | Job handler wiring (M3.3) |
+| [021](021-devgraph-watch.md) | `devgraph watch` MVP (M3.4) |
+| [022](022-daemon-lifecycle.md) | Daemon lifecycle (M4a, macOS) |
+| [Investigation 001](investigation-001-hooks-and-idempotency.md) | Hooks/idempotency findings |
+| [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
+| [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
+
+When changing a tool, update the matching decision doc in the same PR (or add a
+new numbered decision that supersedes it).

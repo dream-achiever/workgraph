@@ -1,0 +1,47 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+dist/
+build/
+*.egg-info/
+.eggs/
+wheelhouse/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# uv / packaging
+uv.lock.bak
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# MkDocs
+site/
+
+# Secrets / local
+.env
+.env.*
+!.env.example
+
+# graphify / codegraph local artifacts (if run on this repo)
+graphify-out/
+.codegraph/
+
+# Release Please / tool local
+*.log

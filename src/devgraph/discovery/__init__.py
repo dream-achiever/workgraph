@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Repository discovery: scan, registry, and ``.git`` FS observation."""
+
+from __future__ import annotations
+
+from devgraph.discovery.models import (
+    JOB_KIND_REPO_SYNC,
+    DiscoveredRepo,
+    GitPathKind,
+    Repository,
+    RepoStatus,
+    classify_git_relative,
+    coalesce_key_for,
+    fingerprint_git_dir,
+    is_observe_only_git_relative,
+    is_watched_git_relative,
+    resolve_git_dir,
+)
+from devgraph.discovery.scanner import scan_root, scan_roots
+from devgraph.discovery.service import (
+    EVENT_REPO_DISCOVERED,
+    EVENT_REPO_GIT_CHANGED,
+    EVENT_REPO_MISSING,
+    EVENT_REPO_RELOCATED,
+    DiscoveryService,
+    build_discovery_service,
+)
+from devgraph.discovery.store import RepoStore
+from devgraph.discovery.watcher import (
+    GitStateWatch,
+    ManualGitStateWatch,
+    WatchdogGitStateWatch,
+)
+
+__all__ = [
+    "EVENT_REPO_DISCOVERED",
+    "EVENT_REPO_GIT_CHANGED",
+    "EVENT_REPO_MISSING",
+    "EVENT_REPO_RELOCATED",
+    "JOB_KIND_REPO_SYNC",
+    "DiscoveredRepo",
+    "DiscoveryService",
+    "GitPathKind",
+    "GitStateWatch",
+    "ManualGitStateWatch",
+    "RepoStatus",
+    "RepoStore",
+    "Repository",
+    "WatchdogGitStateWatch",
+    "build_discovery_service",
+    "classify_git_relative",
+    "coalesce_key_for",
+    "fingerprint_git_dir",
+    "is_observe_only_git_relative",
+    "is_watched_git_relative",
+    "resolve_git_dir",
+    "scan_root",
+    "scan_roots",
+]

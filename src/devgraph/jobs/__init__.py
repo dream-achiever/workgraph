@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``repo.sync`` job handler: run every enabled plugin for a repository."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+from devgraph.db import Job
+from devgraph.discovery.models import JOB_KIND_REPO_SYNC
+from devgraph.discovery.store import RepoStore
+from devgraph.log import get_logger
+from devgraph.plugins import PluginManager
+
+logger = get_logger(__name__)
+
+OP_SYNC_REPO = "sync_repo"
+
+
+class _HandlerRegistry(Protocol):
+    def register(self, kind: str, handler: Callable[[Job], None]) -> None:
+        """Register a job handler."""
+
+
+class RepoSyncError(RuntimeError):
+    """Raised when one or more enabled plugins fail during ``repo.sync``."""
+
+    def __init__(self, summary: str, *, details: dict[str, Any]) -> None:
+        super().__init__(summary)
+        self.details = details
+
+    def to_job_error(self) -> str:
+        """Serialize failure details for :meth:`JobStore.mark_failed`."""
+        return json.dumps(self.details, separators=(",", ":"), default=str)
+
+
+@dataclass
+class RepoSyncHandler:
+    """Invoke all enabled plugin hosts for a ``repo.sync`` job.
+
+    **Sequential** invocation (not concurrent): avoids two CLI tools fighting
+    for the same working tree / CPU, and keeps failure attribution ordered and
+    easy to read in ``last_error``. Parallelism across *repos* remains the
+    worker pool's job.
+
+    Disabled plugins (``PluginInfo.enabled is False``) are skipped silently.
+    Enabled plugins without a real host (binary missing / not attached) fail
+    the job with an actionable message — silent success via ``NullPluginHost``
+    would lie about indexing.
+    """
+
+    plugins: PluginManager
+    repos: RepoStore | None = None
+
+    def __call__(self, job: Job) -> None:
+        """Worker entrypoint for :data:`JOB_KIND_REPO_SYNC`."""
+        if job.kind != JOB_KIND_REPO_SYNC:
+            raise RuntimeError(f"RepoSyncHandler cannot handle kind {job.kind!r}")
+        path = self._resolve_path(job)
+        enabled = self.plugins.list_plugins(enabled_only=True)
+        if not enabled:
+            logger.info("repo.sync path=%s: no enabled plugins; nothing to do", path)
+            return
+
+        results: list[dict[str, object]] = []
+        for info in enabled:
+            if not self.plugins.has_host(info.name):
+                results.append(
+                    {
+                        "name": info.name,
+                        "ok": False,
+                        "error": (
+                            f"plugin {info.name!r} is enabled but has no host "
+                            f"(binary missing or not attached)"
+                        ),
+                        "exit_code": None,
+                        "stderr": "",
+                        "outcome": "failed",
+                    }
+                )
+                continue
+            raw = self.plugins.invoke(info.name, OP_SYNC_REPO, {"path": str(path)})
+            results.append(_normalize_plugin_result(info.name, raw))
+
+        failures = [r for r in results if not r.get("ok")]
+        if failures:
+            details = {
+                "message": "repo.sync partial or complete failure",
+                "path": str(path),
+                "plugins": results,
+                "failed": [str(f["name"]) for f in failures],
+            }
+            raise RepoSyncError(
+                _summarize_failures(failures),
+                details=details,
+            )
+        logger.info(
+            "repo.sync ok path=%s plugins=%s",
+            path,
+            [r["name"] for r in results],
+        )
+
+    def _resolve_path(self, job: Job) -> Path:
+        try:
+            payload = json.loads(job.payload)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"invalid repo.sync payload: {exc}") from exc
+        if not isinstance(payload, dict):
+            raise RuntimeError("repo.sync payload must be a JSON object")
+
+        repo_id = payload.get("repo_id")
+        if self.repos is not None and isinstance(repo_id, str) and repo_id:
+            try:
+                return self.repos.get(repo_id).path.resolve()
+            except KeyError:
+                logger.warning(
+                    "repo_id %s missing from RepoStore; using payload.path",
+                    repo_id,
+                )
+
+        raw_path = payload.get("path")
+        if not isinstance(raw_path, str) or not raw_path:
+            raise RuntimeError("repo.sync payload requires path or known repo_id")
+        return Path(raw_path).expanduser().resolve()
+
+
+def _normalize_plugin_result(name: str, raw: dict[str, object]) -> dict[str, object]:
+    ok = bool(raw.get("ok"))
+    return {
+        "name": name,
+        "ok": ok,
+        "outcome": raw.get("outcome"),
+        "exit_code": raw.get("exit_code"),
+        "stderr": raw.get("stderr") or "",
+        "error": raw.get("error"),
+        "duration_ms": raw.get("duration_ms"),
+    }
+
+
+def _summarize_failures(failures: list[dict[str, object]]) -> str:
+    parts: list[str] = []
+    for f in failures:
+        name = f.get("name")
+        err = f.get("error") or f.get("stderr") or "unknown error"
+        code = f.get("exit_code")
+        if code is not None:
+            parts.append(f"{name}: exit={code} ({err})")
+        else:
+            parts.append(f"{name}: {err}")
+    return "repo.sync failed: " + "; ".join(parts)
+
+
+def register_repo_sync_handler(
+    handlers: _HandlerRegistry,
+    *,
+    plugins: PluginManager,
+    repos: RepoStore | None = None,
+) -> RepoSyncHandler:
+    """Register :class:`RepoSyncHandler` for :data:`JOB_KIND_REPO_SYNC`."""
+    handler = RepoSyncHandler(plugins=plugins, repos=repos)
+    handlers.register(JOB_KIND_REPO_SYNC, handler)
+    return handler

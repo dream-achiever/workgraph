@@ -1,0 +1,85 @@
+# Milestones
+
+Each milestone ends in a **releasable** state: tagged version, changelog, CI green,
+docs for what shipped. Incomplete vision is fine; broken main is not.
+
+> **Sequencing (2026-07-15):** [Decision 017](../decisions/017-mvp-before-daemon.md).
+> Prove tool sync (plugins → job wiring → `devgraph watch`) before daemon
+> lifecycle (M4a) and hooks (M4b). M4a is now shipped; M4b remains deferred.
+
+## Exit criteria (every milestone)
+
+- [ ] Feature scope implemented behind documented CLI/config
+- [ ] Unit + relevant integration tests added
+- [ ] User-facing docs updated
+- [ ] ADRs / decisions updated if decisions changed
+- [ ] Version bumped; `CHANGELOG.md` entry
+- [ ] Manual smoke where claim requires it
+
+---
+
+## Completed
+
+### M1 — Production repository scaffold
+
+Packaging, quality gates, governance. See [MILESTONE_1.md](./MILESTONE_1.md).
+
+### M2a — Core framework
+
+DI, config, logging, event bus, plugin registry/host protocol, platform, SQLite
+jobs, scheduler, worker pool. See [Decision 015](../decisions/015-core-framework.md).
+
+### M3 — Repository discovery (FS-primary)
+
+Root scan, repo registry, `.git` watch (`HEAD` / `refs/**`), debounce + mutual
+exclusion. ADR-0017. **No** hooks / `core.hooksPath`.
+
+### M3.1 — CodeGraph Plugin
+
+First-party CodeGraph adapter. Decision 018.
+
+### M3.2 — Graphify Plugin
+
+First-party Graphify adapter with SHA-gated update skip. Decision 019.
+
+### M3.3 — Job handler wiring
+
+`repo.sync` → enabled plugins. Decision 020.
+
+### M3.4 — `devgraph watch` (MVP)
+
+Foreground CLI composing discovery + watch + scheduler + workers. Decision 021.
+
+### M4a — Daemon lifecycle (macOS) *(this milestone)*
+
+**Goal:** Single-instance safety + login-managed background `watch` on macOS.
+
+**Ships:**
+- Per-data-dir flock + pidfile (`prepare_watch_app` before SQLite)
+- LaunchAgent install/uninstall (`com.devgraph.watch`, KeepAlive)
+- Unix socket NDJSON `ping` IPC
+- `devgraph daemon status|start|stop|install|uninstall`
+- Three-way status: `not_running` / `running` / `stale`
+- SIGTERM from launchd uses existing `WatchApp` shutdown (lock cleared)
+
+**Does not ship:** git hooks (M4b), systemd, Windows Service, general RPC.
+
+See [Decision 022](../decisions/022-daemon-lifecycle.md), [ADR-0018](./adr/0018-daemon-lifecycle-m4a.md).
+
+---
+
+## Deferred
+
+### M4b — Git hook fast-path *(deferred, not cancelled)*
+
+Optional low-latency debounce ping. Correctness remains FS-primary (ADR-0017).
+
+---
+
+## Later
+
+Policy/operability, stable external plugin API, ecosystem polish, Windows parity.
+
+## Decomposition rule
+
+If a requested feature spans >1 milestone’s theme, **stop and split** before coding.

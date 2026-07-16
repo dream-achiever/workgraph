@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Daemon status, plist render, and CLI lifecycle helpers."""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from devgraph.config import AppConfig, DiscoveryConfig
+from devgraph.daemon import (
+    LAUNCH_AGENT_LABEL,
+    DaemonState,
+    install_launch_agent,
+    probe_status,
+    render_plist,
+    start_daemon,
+    stop_daemon,
+    uninstall_launch_agent,
+    watch_program_argv,
+)
+from devgraph.discovery import ManualGitStateWatch
+from devgraph.instance import InstanceConflictError, InstanceLock, lock_path_for
+from devgraph.ipc import ipc_path_for
+from devgraph.platform import PosixPlatform
+from devgraph.watch import prepare_watch_app
+from helpers_discovery import make_git_repo
+
+
+def test_render_plist_contains_keepalive_and_args() -> None:
+    text = render_plist(
+        program_argv=["/usr/local/bin/devgraph", "watch", "--config", "/c.toml"],
+        stdout_path=Path("/tmp/out"),
+        stderr_path=Path("/tmp/err"),
+        workdir=Path("/home/u"),
+    )
+    assert LAUNCH_AGENT_LABEL in text
+    assert "<key>KeepAlive</key>" in text
+    assert "<true/>" in text
+    assert "<string>/usr/local/bin/devgraph</string>" in text
+    assert "<string>--config</string>" in text
+
+
+def test_probe_not_running(tmp_path: Path) -> None:
+    status = probe_status(tmp_path)
+    assert status.state == DaemonState.NOT_RUNNING
+    assert status.responsive is False
+
+
+def test_probe_stale_pidfile(tmp_path: Path) -> None:
+    lock_path_for(tmp_path).write_text("999999999\n", encoding="utf-8")
+    status = probe_status(tmp_path)
+    assert status.state == DaemonState.STALE
+    assert status.pid == 999999999
+
+
+def test_probe_running_responsive(tmp_path: Path) -> None:
+    root = tmp_path / "src"
+    root.mkdir()
+    config = AppConfig(
+        data_dir=tmp_path / "data",
+        discovery=DiscoveryConfig(roots=(root,), rescan_seconds=60),
+    )
+    app = prepare_watch_app(
+        config=config,
+        database_path=tmp_path / "data" / "db.sqlite3",
+        git_watch=ManualGitStateWatch(),
+        configure_logs=False,
+    )
+    thread = threading.Thread(
+        target=lambda: app.run(install_signals=False),
+        daemon=True,
+    )
+    thread.start()
+    try:
+        status = None
+        for _ in range(50):
+            status = probe_status(tmp_path / "data")
+            if status.state == DaemonState.RUNNING and status.responsive:
+                break
+            time.sleep(0.05)
+        assert status is not None
+        assert status.state == DaemonState.RUNNING
+        assert status.responsive is True
+        assert status.pid == os.getpid()
+    finally:
+        app.request_stop()
+        thread.join(timeout=5)
+
+
+def test_second_prepare_watch_app_fails(tmp_path: Path) -> None:
+    """Second watch against the same data dir fails before racing the first."""
+    root = tmp_path / "src"
+    make_git_repo(root / "app")
+    config = AppConfig(
+        data_dir=tmp_path / "data",
+        discovery=DiscoveryConfig(roots=(root,), debounce_ms=0, rescan_seconds=60),
+    )
+    first = prepare_watch_app(
+        config=config,
+        database_path=tmp_path / "data" / "db.sqlite3",
+        git_watch=ManualGitStateWatch(),
+        configure_logs=False,
+    )
+    thread = threading.Thread(
+        target=lambda: first.run(install_signals=False),
+        daemon=True,
+    )
+    thread.start()
+    try:
+        for _ in range(50):
+            if (
+                lock_path_for(tmp_path / "data").is_file()
+                and ipc_path_for(tmp_path / "data").exists()
+            ):
+                break
+            time.sleep(0.05)
+        with pytest.raises(InstanceConflictError) as excinfo:
+            prepare_watch_app(
+                config=config,
+                database_path=tmp_path / "data" / "db2.sqlite3",
+                git_watch=ManualGitStateWatch(),
+                configure_logs=False,
+            )
+        assert excinfo.value.pid == os.getpid()
+    finally:
+        first.request_stop()
+        thread.join(timeout=5)
+
+
+def test_shutdown_removes_lock_and_socket(tmp_path: Path) -> None:
+    config = AppConfig(data_dir=tmp_path / "data")
+    app = prepare_watch_app(
+        config=config,
+        database_path=tmp_path / "data" / "db.sqlite3",
+        git_watch=ManualGitStateWatch(),
+        configure_logs=False,
+    )
+    app._acquire_runtime()
+    data = tmp_path / "data"
+    assert lock_path_for(data).is_file()
+    assert ipc_path_for(data).exists()
+    app.shutdown(wait_workers=False)
+    assert not lock_path_for(data).exists()
+    assert not ipc_path_for(data).exists()
+
+
+def test_start_requires_install(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setattr(
+        "devgraph.daemon.plist_path",
+        lambda home=None: tmp_path / "x.plist",
+    )
+    with pytest.raises(RuntimeError, match="LaunchAgent not installed"):
+        start_daemon(home=tmp_path)
+
+
+def test_install_writes_plist_without_launchctl(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    home = tmp_path / "home"
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    monkeypatch.setattr("devgraph.daemon.get_platform", lambda: plat)
+    monkeypatch.setattr(
+        "devgraph.daemon._launchctl_bootstrap",
+        MagicMock(side_effect=AssertionError("should not load")),
+    )
+    config = AppConfig(data_dir=home / "Library" / "Application Support" / "devgraph")
+    dest = install_launch_agent(
+        config,
+        config_path=tmp_path / "c.toml",
+        platform=plat,
+        home=home,
+        load=False,
+    )
+    assert dest.is_file()
+    text = dest.read_text(encoding="utf-8")
+    assert "KeepAlive" in text
+    assert "watch" in text
+
+
+def test_uninstall_removes_plist(tmp_path: Path, monkeypatch: Any) -> None:
+    home = tmp_path / "home"
+    agents = home / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True)
+    dest = agents / f"{LAUNCH_AGENT_LABEL}.plist"
+    dest.write_text("<plist/>", encoding="utf-8")
+    monkeypatch.setattr(
+        "devgraph.daemon.get_platform",
+        lambda: PosixPlatform("darwin", env={"HOME": str(home)}),
+    )
+    bootout = MagicMock()
+    monkeypatch.setattr("devgraph.daemon._launchctl_bootout", bootout)
+    uninstall_launch_agent(home=home, unload=True)
+    assert not dest.exists()
+    bootout.assert_called_once()
+
+
+def test_stop_sigterms_lock_pid(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setattr(
+        "devgraph.daemon.plist_path",
+        lambda home=None: tmp_path / "missing.plist",
+    )
+    lock = InstanceLock(tmp_path)
+    lock.acquire()
+    terms: list[int] = []
+    real_kill = os.kill
+
+    def fake_kill(pid: int, sig: int) -> None:
+        if sig == 0:
+            real_kill(pid, 0)
+            return
+        terms.append(sig)
+
+    monkeypatch.setattr("devgraph.daemon.os.kill", fake_kill)
+    stop_daemon(tmp_path, home=tmp_path)
+    assert terms == [15]
+    lock.release()
+
+
+def test_watch_program_argv_includes_config(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setattr("devgraph.daemon.shutil.which", lambda _name: None)
+    cfg = tmp_path / "c.toml"
+    cfg.write_text("", encoding="utf-8")
+    argv = watch_program_argv(cfg)
+    assert argv[0].endswith("python") or "python" in argv[0]
+    assert "-m" in argv
+    assert "watch" in argv
+    assert "--config" in argv

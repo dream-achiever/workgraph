@@ -1,0 +1,30 @@
+# Decision 022 — Daemon lifecycle (M4a, macOS)
+
+| Field | Value |
+|-------|-------|
+| Status | Accepted |
+| Date | 2026-07-15 |
+| Kind | Implementation |
+| ADR | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) |
+
+## Context
+
+Decision 017 deferred M4a until after MVP `watch`. Concurrent watches on one
+data dir were confirmed unsafe. This milestone adds process/lifecycle management
+only — no hooks (M4b), no plugin/scheduler changes.
+
+## Decision
+
+1. **`prepare_watch_app`:** flock+pidfile under `<data_dir>/watch.lock` before
+   SQLite; `WatchApp` serves `<data_dir>/ipc.sock` (`ping` only) and releases
+   lock/socket on existing SIGINT/SIGTERM shutdown.
+2. **CLI:** `devgraph daemon install|uninstall|start|stop|status` plus existing
+   `devgraph watch`.
+3. **LaunchAgent:** `com.devgraph.watch`, KeepAlive, login load — macOS only.
+4. **Status:** `not_running` | `running` (+ responsive flag) | `stale`.
+5. **`daemon start`:** launchctl only when installed; else error (no fake daemon).
+
+## Consequences
+
+M4b may add hook pings over the same socket. Update Decision 017 sequencing note
+and ROADMAP/MILESTONES accordingly.

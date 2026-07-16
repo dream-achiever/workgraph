@@ -1,0 +1,359 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Foreground watch runtime: discovery + scheduler tick + worker pool loop."""
+
+from __future__ import annotations
+
+import os
+import signal
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from devgraph.config import AppConfig, ConfigManager, effective_discovery_roots
+from devgraph.db import Database, JobStatus, JobStore
+from devgraph.di import Container
+from devgraph.discovery import DiscoveryService, RepoStatus, RepoStore
+from devgraph.events import Event, EventBus
+from devgraph.framework import build_container, resolve_data_dir
+from devgraph.instance import InstanceLock
+from devgraph.ipc import PROTOCOL_VERSION, IpcServer, ipc_path_for
+from devgraph.log import get_logger
+from devgraph.platform import Platform, get_platform
+from devgraph.plugins import PluginManager
+from devgraph.plugins.result import (
+    EVENT_PLUGIN_FINISHED,
+    EVENT_PLUGIN_SKIPPED,
+    EVENT_PLUGIN_STARTED,
+)
+from devgraph.scheduler import RepoWorkScheduler
+from devgraph.workers import WorkerPool
+
+logger = get_logger(__name__)
+
+
+@dataclass
+class WatchApp:
+    """Composed foreground application for ``devgraph watch``.
+
+    Acquires a per-data-dir instance lock and serves a local IPC ping socket
+    for the duration of :meth:`run` / :meth:`run_once`.
+    """
+
+    container: Container
+    config: AppConfig
+    discovery: DiscoveryService
+    pool: WorkerPool
+    work: RepoWorkScheduler
+    jobs: JobStore
+    repos: RepoStore
+    bus: EventBus
+    database: Database
+    data_dir: Path
+    platform: Platform
+    poll_interval_seconds: float = 0.25
+    _stop: threading.Event = field(default_factory=threading.Event)
+    _started: bool = False
+    _lock: InstanceLock | None = None
+    _ipc: IpcServer | None = None
+
+    @classmethod
+    def from_container(
+        cls,
+        container: Container,
+        *,
+        data_dir: Path | None = None,
+        platform: Platform | None = None,
+    ) -> WatchApp:
+        """Bind a :class:`WatchApp` to services already in ``container``."""
+        plat = platform if platform is not None else get_platform()
+        config = container.resolve(AppConfig)
+        resolved = data_dir or resolve_data_dir(config, plat)
+        return cls(
+            container=container,
+            config=config,
+            discovery=container.resolve(DiscoveryService),
+            pool=container.resolve(WorkerPool),
+            work=container.resolve(RepoWorkScheduler),
+            jobs=container.resolve(JobStore),
+            repos=container.resolve(RepoStore),
+            bus=container.resolve(EventBus),
+            database=container.resolve(Database),
+            data_dir=resolved.expanduser().resolve(),
+            platform=plat,
+        )
+
+    def run(self, *, install_signals: bool = True) -> int:
+        """Start discovery watches and block until stop is requested."""
+        if install_signals:
+            self._install_signal_handlers()
+        self._subscribe_visibility_logs()
+        self._acquire_runtime()
+        try:
+            self._startup()
+            logger.info(
+                "watching (Ctrl-C / SIGTERM to stop); rescan every %ss; data_dir=%s",
+                self.config.discovery.rescan_seconds,
+                self.data_dir,
+            )
+            while not self._stop.is_set():
+                self.discovery.poll()
+                self.pool.poll_once()
+                self._stop.wait(timeout=self.poll_interval_seconds)
+        finally:
+            self.shutdown()
+        return 0
+
+    def run_once(self, *, timeout_seconds: float = 600.0) -> int:
+        """Discover, sync every active repo once, drain workers, exit."""
+        self._subscribe_visibility_logs()
+        self._acquire_runtime()
+        try:
+            active = self.discovery.reconcile()
+            self._log_startup_summary(active)
+            if not active:
+                logger.warning("no repositories found under configured roots")
+                return 0
+
+            self.pool.start()
+            self._started = True
+            for repo_id in active:
+                self.work.signal(repo_id, reason="once", immediate=True)
+
+            deadline = time.monotonic() + timeout_seconds
+            while time.monotonic() < deadline:
+                self.pool.poll_once()
+                pending = self.jobs.list_jobs(status=JobStatus.PENDING)
+                running = self.jobs.list_jobs(status=JobStatus.RUNNING)
+                if not pending and not running and self.pool.inflight_count() == 0:
+                    break
+                time.sleep(self.poll_interval_seconds)
+            else:
+                logger.error("run_once timed out after %.0fs", timeout_seconds)
+                return 1
+
+            failed = self.jobs.list_jobs(status=JobStatus.FAILED)
+            if failed:
+                logger.error("%d job(s) failed during --once", len(failed))
+                return 1
+            logger.info("run_once complete: %d repo(s) synced", len(active))
+            return 0
+        finally:
+            self.shutdown()
+
+    def request_stop(self) -> None:
+        """Signal the run loop to exit (also used by tests)."""
+        self._stop.set()
+
+    def adopt_lock(self, lock: InstanceLock) -> None:
+        """Use a lock already acquired before SQLite was opened (CLI path)."""
+        if self._lock is not None:
+            raise RuntimeError("instance lock already held")
+        self._lock = lock
+
+    def shutdown(self, *, wait_workers: bool = True) -> None:
+        """Stop IPC, watches, workers; release lock; close SQLite."""
+        self._stop.set()
+        if self._ipc is not None:
+            try:
+                self._ipc.stop()
+            except Exception:
+                logger.exception("error stopping IPC")
+            self._ipc = None
+        try:
+            self.discovery.stop()
+        except Exception:
+            logger.exception("error stopping discovery")
+        try:
+            self.pool.shutdown(wait=wait_workers)
+        except Exception:
+            logger.exception("error shutting down worker pool")
+        try:
+            self.database.close()
+        except Exception:
+            logger.exception("error closing database")
+        if self._lock is not None:
+            try:
+                self._lock.release()
+            except Exception:
+                logger.exception("error releasing instance lock")
+            self._lock = None
+        self._started = False
+        logger.info("watch stopped")
+
+    def _acquire_runtime(self) -> None:
+        """Ensure instance lock (if not already adopted) and start IPC ping."""
+        if self._lock is None:
+            lock = InstanceLock(self.data_dir)
+            lock.acquire()
+            self._lock = lock
+        if self._ipc is not None:
+            return
+        server = IpcServer(socket_path=ipc_path_for(self.data_dir))
+
+        def _ping(_req: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "v": PROTOCOL_VERSION,
+                "ok": True,
+                "op": "ping",
+                "pid": os.getpid(),
+                "data_dir": str(self.data_dir),
+            }
+
+        server.register("ping", _ping)
+        server.start()
+        self._ipc = server
+
+    def _startup(self) -> None:
+        if self._started:
+            return
+        if not self.config.discovery.roots:
+            logger.warning(
+                "no discovery.roots configured — nothing to watch "
+                "(set roots in config TOML)"
+            )
+        self.discovery.start()
+        active_ids = [r.id for r in self.repos.list_repos(status=RepoStatus.ACTIVE)]
+        self._log_startup_summary(active_ids)
+        self.pool.start()
+        self._started = True
+
+    def _log_startup_summary(self, active_ids: list[str]) -> None:
+        roots = [str(r) for r in effective_discovery_roots(self.config.discovery.roots)]
+        enabled = [
+            p.name
+            for p in self.container.resolve(PluginManager).list_plugins(
+                enabled_only=True
+            )
+        ]
+        logger.info(
+            "startup: roots=%s repos=%d enabled_plugins=%s data_dir=%s",
+            roots,
+            len(active_ids),
+            enabled,
+            self.data_dir,
+        )
+        for repo in self.repos.list_repos(status=RepoStatus.ACTIVE):
+            logger.info("  tracked repo id=%s path=%s", repo.id, repo.path)
+
+    def _subscribe_visibility_logs(self) -> None:
+        """Mirror key Event Bus signals at INFO for the foreground watch UX."""
+
+        def _on_plugin(event: Event) -> None:
+            p = event.payload
+            if event.type == EVENT_PLUGIN_SKIPPED:
+                logger.info(
+                    "plugin skipped name=%s path=%s detail=%s",
+                    p.get("plugin"),
+                    p.get("path"),
+                    p.get("detail"),
+                )
+                return
+            if event.type == EVENT_PLUGIN_STARTED:
+                logger.debug(
+                    "plugin started name=%s op=%s path=%s",
+                    p.get("plugin"),
+                    p.get("operation"),
+                    p.get("path"),
+                )
+                return
+            logger.info(
+                "plugin finished name=%s op=%s path=%s ok=%s outcome=%s "
+                "exit=%s duration_ms=%s error=%s",
+                p.get("plugin"),
+                p.get("operation"),
+                p.get("path"),
+                p.get("ok"),
+                p.get("outcome"),
+                p.get("exit_code"),
+                p.get("duration_ms"),
+                p.get("error"),
+            )
+
+        self.bus.subscribe(EVENT_PLUGIN_STARTED, _on_plugin)
+        self.bus.subscribe(EVENT_PLUGIN_FINISHED, _on_plugin)
+        self.bus.subscribe(EVENT_PLUGIN_SKIPPED, _on_plugin)
+
+    def _install_signal_handlers(self) -> None:
+        def _handler(signum: int, _frame: object) -> None:
+            logger.info("received signal %s; shutting down", signum)
+            self.request_stop()
+
+        signal.signal(signal.SIGINT, _handler)
+        signal.signal(signal.SIGTERM, _handler)
+
+
+def load_watch_config(config_path: Path | None = None) -> AppConfig:
+    """Load TOML for watch: explicit path, else ``.devgraph.toml``, else defaults."""
+    mgr = ConfigManager()
+    if config_path is not None:
+        return mgr.load_file(config_path)
+    default = Path(".devgraph.toml")
+    if default.is_file():
+        return mgr.load_file(default)
+    return mgr.load_defaults()
+
+
+def build_watch_app(
+    *,
+    config: AppConfig | None = None,
+    config_path: Path | None = None,
+    database_path: Path | str | None = None,
+    platform: Any = None,
+    clock: Any = None,
+    configure_logs: bool = True,
+    git_watch: Any = None,
+) -> WatchApp:
+    """Composition helper: config + :func:`build_container` → :class:`WatchApp`."""
+    app_config = config if config is not None else load_watch_config(config_path)
+    plat = platform or get_platform()
+    container = build_container(
+        config=app_config,
+        database_path=database_path,
+        platform=plat,
+        clock=clock,
+        configure_logs=configure_logs,
+        git_watch=git_watch,
+        start_discovery=False,
+    )
+    app = WatchApp.from_container(container, platform=plat)
+    container.register_instance(WatchApp, app)
+    return app
+
+
+def prepare_watch_app(
+    *,
+    config: AppConfig | None = None,
+    config_path: Path | None = None,
+    database_path: Path | str | None = None,
+    platform: Any = None,
+    clock: Any = None,
+    configure_logs: bool = True,
+    git_watch: Any = None,
+) -> WatchApp:
+    """Acquire the data-dir lock **before** opening SQLite, then build the app.
+
+    This is the product path for ``devgraph watch`` / LaunchAgent so a second
+    instance fails fast without becoming a competing SQLite writer.
+    """
+    app_config = config if config is not None else load_watch_config(config_path)
+    plat = platform or get_platform()
+    data_dir = resolve_data_dir(app_config, plat).expanduser().resolve()
+    lock = InstanceLock(data_dir)
+    lock.acquire()
+    try:
+        app = build_watch_app(
+            config=app_config,
+            config_path=config_path,
+            database_path=database_path,
+            platform=plat,
+            clock=clock,
+            configure_logs=configure_logs,
+            git_watch=git_watch,
+        )
+        app.adopt_lock(lock)
+        return app
+    except Exception:
+        lock.release()
+        raise

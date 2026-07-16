@@ -1,0 +1,442 @@
+# SPDX-License-Identifier: Apache-2.0
+"""SQLite orchestration store: connections, migrations, job queue."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+SCHEMA_MIGRATIONS: tuple[tuple[int, str], ...] = (
+    (
+        1,
+        """
+        CREATE TABLE schema_migrations (
+            version INTEGER PRIMARY KEY,
+            applied_at TEXT NOT NULL
+        );
+
+        CREATE TABLE jobs (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            coalesce_key TEXT,
+            payload TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            max_attempts INTEGER NOT NULL DEFAULT 3,
+            not_before TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            last_error TEXT
+        );
+
+        CREATE INDEX idx_jobs_claim ON jobs (status, not_before, created_at);
+        CREATE UNIQUE INDEX idx_jobs_coalesce_pending
+            ON jobs (coalesce_key)
+            WHERE coalesce_key IS NOT NULL AND status IN ('pending', 'running');
+        """,
+    ),
+    (
+        2,
+        """
+        CREATE TABLE repositories (
+            id TEXT PRIMARY KEY,
+            path TEXT NOT NULL UNIQUE,
+            git_dir TEXT NOT NULL,
+            fingerprint TEXT NOT NULL,
+            status TEXT NOT NULL,
+            dirty INTEGER NOT NULL DEFAULT 0,
+            last_seen_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_repositories_status ON repositories (status);
+        CREATE INDEX idx_repositories_fingerprint ON repositories (fingerprint);
+        """,
+    ),
+    (
+        3,
+        """
+        CREATE TABLE plugin_sync_state (
+            repo_path TEXT NOT NULL,
+            plugin TEXT NOT NULL,
+            last_synced_sha TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (repo_path, plugin)
+        );
+
+        CREATE INDEX idx_plugin_sync_plugin ON plugin_sync_state (plugin);
+        """,
+    ),
+    (
+        4,
+        """
+        -- Re-key plugin_sync_state from path-only to fingerprint-aware identity
+        -- (Decision 020). Fresh installs already get repo_key via this rename;
+        -- path-keyed rows from migration 3 are dropped (at most one redundant
+        -- re-sync until re-recorded).
+        DROP TABLE IF EXISTS plugin_sync_state;
+        CREATE TABLE plugin_sync_state (
+            repo_key TEXT NOT NULL,
+            plugin TEXT NOT NULL,
+            last_synced_sha TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (repo_key, plugin)
+        );
+        CREATE INDEX idx_plugin_sync_plugin ON plugin_sync_state (plugin);
+        """,
+    ),
+)
+
+
+class JobStatus(StrEnum):
+    """Lifecycle states for durable jobs."""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+@dataclass(frozen=True, slots=True)
+class Job:
+    """Job record returned to workers."""
+
+    id: str
+    kind: str
+    payload: str
+    status: JobStatus
+    attempts: int
+    max_attempts: int
+    coalesce_key: str | None
+    not_before: str
+    created_at: str
+    updated_at: str
+    last_error: str | None
+
+
+def utcnow_iso() -> str:
+    """UTC timestamp string used for job/repo persistence."""
+    return datetime.now(UTC).replace(microsecond=0).isoformat()
+
+
+# Back-compat alias for internal call sites.
+_utcnow = utcnow_iso
+
+
+class Database:
+    """Thin SQLite wrapper with WAL and foreign keys enabled."""
+
+    def __init__(self, path: Path | str) -> None:
+        self.path = Path(path)
+        self._conn: sqlite3.Connection | None = None
+
+    def connect(self) -> sqlite3.Connection:
+        """Open (or return) the shared connection."""
+        if self._conn is None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(self.path, check_same_thread=False)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA foreign_keys=ON;")
+            self._conn = conn
+        return self._conn
+
+    def close(self) -> None:
+        """Close the connection if open."""
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
+
+    def execute(self, sql: str, params: tuple[Any, ...] = ()) -> sqlite3.Cursor:
+        """Execute a statement and commit."""
+        conn = self.connect()
+        cur = conn.execute(sql, params)
+        conn.commit()
+        return cur
+
+    def executescript(self, script: str) -> None:
+        """Execute a multi-statement script and commit."""
+        conn = self.connect()
+        conn.executescript(script)
+        conn.commit()
+
+    def fetchall(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
+        """Fetch all rows for a query."""
+        cur = self.connect().execute(sql, params)
+        return list(cur.fetchall())
+
+
+class Migrator:
+    """Apply ordered SQL migrations recorded in ``schema_migrations``."""
+
+    def __init__(
+        self,
+        database: Database,
+        migrations: tuple[tuple[int, str], ...] = SCHEMA_MIGRATIONS,
+    ) -> None:
+        self._db = database
+        self._migrations = migrations
+
+    def current_version(self) -> int:
+        """Return the latest applied migration version (0 if none)."""
+        conn = self._db.connect()
+        try:
+            row = conn.execute(
+                "SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations"
+            ).fetchone()
+        except sqlite3.OperationalError:
+            return 0
+        return int(row["v"]) if row is not None else 0
+
+    def migrate(self) -> int:
+        """Apply pending migrations; return resulting schema version."""
+        conn = self._db.connect()
+        applied = self._applied_versions(conn)
+        for version, script in self._migrations:
+            if version in applied:
+                continue
+            conn.executescript(script)
+            conn.execute(
+                "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+                (version, _utcnow()),
+            )
+            conn.commit()
+            applied.add(version)
+        return self.current_version()
+
+    def _applied_versions(self, conn: sqlite3.Connection) -> set[int]:
+        try:
+            rows = conn.execute("SELECT version FROM schema_migrations").fetchall()
+        except sqlite3.OperationalError:
+            return set()
+        return {int(r["version"] if isinstance(r, sqlite3.Row) else r[0]) for r in rows}
+
+
+class JobStore:
+    """Durable job queue backed by SQLite (ADR-0005)."""
+
+    def __init__(self, database: Database) -> None:
+        self._db = database
+
+    def enqueue(
+        self,
+        kind: str,
+        *,
+        payload: str = "{}",
+        coalesce_key: str | None = None,
+        max_attempts: int = 3,
+        not_before: str | None = None,
+    ) -> Job:
+        """Insert a pending job or return the existing coalesced pending/running job."""
+        if coalesce_key is not None:
+            existing = self._db.fetchall(
+                """
+                SELECT * FROM jobs
+                WHERE coalesce_key = ? AND status IN ('pending', 'running')
+                LIMIT 1
+                """,
+                (coalesce_key,),
+            )
+            if existing:
+                return _row_to_job(existing[0])
+
+        now = _utcnow()
+        job_id = str(uuid4())
+        self._db.execute(
+            """
+            INSERT INTO jobs (
+                id, kind, coalesce_key, payload, status, attempts, max_attempts,
+                not_before, created_at, updated_at, last_error
+            ) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, NULL)
+            """,
+            (
+                job_id,
+                kind,
+                coalesce_key,
+                payload,
+                JobStatus.PENDING.value,
+                max_attempts,
+                not_before or now,
+                now,
+                now,
+            ),
+        )
+        return self.get(job_id)
+
+    def get(self, job_id: str) -> Job:
+        """Fetch a job by id."""
+        rows = self._db.fetchall("SELECT * FROM jobs WHERE id = ?", (job_id,))
+        if not rows:
+            raise KeyError(job_id)
+        return _row_to_job(rows[0])
+
+    def claim_next(self, *, now: str | None = None) -> Job | None:
+        """Atomically claim the next runnable pending job."""
+        now = now or _utcnow()
+        conn = self._db.connect()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                """
+                SELECT * FROM jobs
+                WHERE status = ? AND not_before <= ?
+                ORDER BY created_at ASC
+                LIMIT 1
+                """,
+                (JobStatus.PENDING.value, now),
+            ).fetchone()
+            if row is None:
+                conn.execute("COMMIT")
+                return None
+            job_id = row["id"]
+            attempts = int(row["attempts"]) + 1
+            conn.execute(
+                """
+                UPDATE jobs
+                SET status = ?, attempts = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (JobStatus.RUNNING.value, attempts, now, job_id),
+            )
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+        return self.get(str(job_id))
+
+    def mark_succeeded(self, job_id: str) -> None:
+        """Mark job as succeeded."""
+        self._set_status(job_id, JobStatus.SUCCEEDED)
+
+    def mark_failed(self, job_id: str, error: str) -> None:
+        """Mark job failed, or re-queue pending if attempts remain."""
+        job = self.get(job_id)
+        now = _utcnow()
+        if job.attempts < job.max_attempts:
+            self._db.execute(
+                """
+                UPDATE jobs
+                SET status = ?, last_error = ?, updated_at = ?, not_before = ?
+                WHERE id = ?
+                """,
+                (JobStatus.PENDING.value, error, now, now, job_id),
+            )
+            return
+        self._db.execute(
+            """
+            UPDATE jobs
+            SET status = ?, last_error = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (JobStatus.FAILED.value, error, now, job_id),
+        )
+
+    def list_jobs(self, *, status: JobStatus | None = None) -> list[Job]:
+        """List jobs, optionally filtered by status."""
+        if status is None:
+            rows = self._db.fetchall("SELECT * FROM jobs ORDER BY created_at")
+        else:
+            rows = self._db.fetchall(
+                "SELECT * FROM jobs WHERE status = ? ORDER BY created_at",
+                (status.value,),
+            )
+        return [_row_to_job(r) for r in rows]
+
+    def cancel_pending(self, coalesce_key: str) -> int:
+        """Cancel pending jobs for ``coalesce_key``. Returns rows updated."""
+        conn = self._db.connect()
+        cur = conn.execute(
+            """
+            UPDATE jobs
+            SET status = ?, updated_at = ?
+            WHERE coalesce_key = ? AND status = ?
+            """,
+            (
+                JobStatus.CANCELLED.value,
+                _utcnow(),
+                coalesce_key,
+                JobStatus.PENDING.value,
+            ),
+        )
+        conn.commit()
+        return int(cur.rowcount)
+
+    def has_running(self, coalesce_key: str) -> bool:
+        """Return True if a running job exists for ``coalesce_key``."""
+        rows = self._db.fetchall(
+            """
+            SELECT 1 FROM jobs
+            WHERE coalesce_key = ? AND status = ?
+            LIMIT 1
+            """,
+            (coalesce_key, JobStatus.RUNNING.value),
+        )
+        return bool(rows)
+
+    def enqueue_debounced(
+        self,
+        kind: str,
+        *,
+        coalesce_key: str,
+        not_before: str,
+        payload: str = "{}",
+        max_attempts: int = 3,
+    ) -> Job:
+        """Cancel any pending job for ``coalesce_key``, then enqueue a new one.
+
+        If a job with this key is already **running**, returns that running job
+        without enqueueing a duplicate (caller should mark the repo dirty).
+        """
+        if self.has_running(coalesce_key):
+            rows = self._db.fetchall(
+                """
+                SELECT * FROM jobs
+                WHERE coalesce_key = ? AND status = ?
+                LIMIT 1
+                """,
+                (coalesce_key, JobStatus.RUNNING.value),
+            )
+            return _row_to_job(rows[0])
+        self.cancel_pending(coalesce_key)
+        return self.enqueue(
+            kind,
+            payload=payload,
+            coalesce_key=coalesce_key,
+            max_attempts=max_attempts,
+            not_before=not_before,
+        )
+
+    def _set_status(self, job_id: str, status: JobStatus) -> None:
+        self._db.execute(
+            "UPDATE jobs SET status = ?, updated_at = ? WHERE id = ?",
+            (status.value, _utcnow(), job_id),
+        )
+
+
+def _row_to_job(row: sqlite3.Row) -> Job:
+    return Job(
+        id=str(row["id"]),
+        kind=str(row["kind"]),
+        payload=str(row["payload"]),
+        status=JobStatus(str(row["status"])),
+        attempts=int(row["attempts"]),
+        max_attempts=int(row["max_attempts"]),
+        coalesce_key=row["coalesce_key"],
+        not_before=str(row["not_before"]),
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
+        last_error=row["last_error"],
+    )
+
+
+def iter_migrations() -> Iterator[tuple[int, str]]:
+    """Yield built-in migrations (for introspection/tests)."""
+    yield from SCHEMA_MIGRATIONS

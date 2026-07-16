@@ -1,0 +1,380 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Application configuration models and loader."""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+
+class ConfigError(ValueError):
+    """Invalid or unsupported configuration."""
+
+
+@dataclass(frozen=True, slots=True)
+class PluginConfig:
+    """Declarative plugin entry from config."""
+
+    name: str
+    command: tuple[str, ...]
+    enabled: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class WorkerConfig:
+    """Worker pool settings."""
+
+    max_workers: int = 2
+
+
+@dataclass(frozen=True, slots=True)
+class SchedulerConfig:
+    """Scheduler loop settings."""
+
+    tick_seconds: float = 1.0
+
+
+# Directory basenames skipped during home-scale discovery walks.
+# ``Library`` is macOS system/app-support; do not scan it by default.
+DEFAULT_DISCOVERY_EXCLUDE: tuple[str, ...] = (
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "dist",
+    "build",
+    "target",
+    ".next",
+    "vendor",
+    ".tox",
+    ".cache",
+    ".npm",
+    ".cargo",
+    ".rustup",
+    ".gem",
+    ".docker",
+    ".Trash",
+    "Library",
+    # Tooling trees under $HOME that are git checkouts but not user projects.
+    ".cursor",
+    ".nvm",
+)
+
+
+def effective_discovery_roots(roots: tuple[Path, ...]) -> tuple[Path, ...]:
+    """Resolve scan roots: empty means the user's home directory."""
+    if roots:
+        return roots
+    return (Path.home(),)
+
+
+def merge_discovery_exclude(
+    extra: tuple[str, ...] | list[str] = (),
+) -> tuple[str, ...]:
+    """Defaults first, then any extra patterns (deduped, order preserved)."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for pattern in (*DEFAULT_DISCOVERY_EXCLUDE, *extra):
+        if pattern in seen:
+            continue
+        seen.add(pattern)
+        out.append(pattern)
+    return tuple(out)
+
+
+@dataclass(frozen=True, slots=True)
+class DiscoveryConfig:
+    """Repository discovery and FS change-detection settings.
+
+    Empty ``roots`` means scan ``$HOME`` (see :func:`effective_discovery_roots`).
+    Explicit ``roots`` in config replace that default entirely (no merge).
+    """
+
+    roots: tuple[Path, ...] = ()
+    exclude: tuple[str, ...] = field(default_factory=merge_discovery_exclude)
+    max_depth: int = 6
+    debounce_ms: int = 2000
+    # Full re-walk of roots on this interval. At $HOME scale, prefer minutes
+    # over a 60s default — FS watches cover live changes between rescans.
+    rescan_seconds: float = 300.0
+
+
+@dataclass(frozen=True, slots=True)
+class LoggingConfig:
+    """Logging settings."""
+
+    level: str = "INFO"
+    json: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ToolConfig:
+    """Settings for an external CLI tool invoked by a first-party plugin."""
+
+    binary: Path | None = None
+    timeout_seconds: float = 600.0
+
+
+@dataclass(frozen=True, slots=True)
+class ToolsConfig:
+    """Per-tool binary path overrides and timeouts."""
+
+    codegraph: ToolConfig = field(default_factory=ToolConfig)
+    graphify: ToolConfig = field(default_factory=ToolConfig)
+
+
+@dataclass(frozen=True, slots=True)
+class AppConfig:
+    """Root configuration document (schema_version must be 1)."""
+
+    schema_version: int = 1
+    data_dir: Path | None = None
+    logging: LoggingConfig = field(default_factory=LoggingConfig)
+    workers: WorkerConfig = field(default_factory=WorkerConfig)
+    scheduler: SchedulerConfig = field(default_factory=SchedulerConfig)
+    discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
+    tools: ToolsConfig = field(default_factory=ToolsConfig)
+    plugins: tuple[PluginConfig, ...] = ()
+
+
+def _as_bool(value: str) -> bool:
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ConfigError(f"Invalid boolean value: {value!r}")
+
+
+def _parse_plugin(raw: Mapping[str, Any]) -> PluginConfig:
+    name = raw.get("name")
+    command = raw.get("command")
+    if not isinstance(name, str) or not name:
+        raise ConfigError("plugin.name must be a non-empty string")
+    if isinstance(command, str):
+        cmd: tuple[str, ...] = (command,)
+    elif (
+        isinstance(command, list)
+        and command
+        and all(isinstance(c, str) for c in command)
+    ):
+        cmd = tuple(command)
+    else:
+        raise ConfigError(
+            f"plugin {name!r} command must be a string or list of strings"
+        )
+    enabled = raw.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise ConfigError(f"plugin {name!r} enabled must be a boolean")
+    return PluginConfig(name=name, command=cmd, enabled=enabled)
+
+
+def config_from_mapping(data: Mapping[str, Any]) -> AppConfig:
+    """Build :class:`AppConfig` from a TOML-shaped mapping."""
+    schema_version = data.get("schema_version", 1)
+    if schema_version != 1:
+        raise ConfigError(f"Unsupported schema_version: {schema_version!r}")
+
+    data_dir_raw = data.get("data_dir")
+    if isinstance(data_dir_raw, str):
+        data_dir = Path(data_dir_raw).expanduser()
+    else:
+        data_dir = None
+
+    log_raw = data.get("logging", {})
+    if not isinstance(log_raw, dict):
+        raise ConfigError("logging must be a table")
+    logging = LoggingConfig(
+        level=str(log_raw.get("level", "INFO")),
+        json=bool(log_raw.get("json", False)),
+    )
+
+    workers_raw = data.get("workers", {})
+    if not isinstance(workers_raw, dict):
+        raise ConfigError("workers must be a table")
+    max_workers = int(workers_raw.get("max_workers", 2))
+    if max_workers < 1:
+        raise ConfigError("workers.max_workers must be >= 1")
+    workers = WorkerConfig(max_workers=max_workers)
+
+    sched_raw = data.get("scheduler", {})
+    if not isinstance(sched_raw, dict):
+        raise ConfigError("scheduler must be a table")
+    tick_seconds = float(sched_raw.get("tick_seconds", 1.0))
+    if tick_seconds <= 0:
+        raise ConfigError("scheduler.tick_seconds must be > 0")
+    scheduler = SchedulerConfig(tick_seconds=tick_seconds)
+
+    discovery = _parse_discovery(data.get("discovery", {}))
+    tools = _parse_tools(data.get("tools", {}))
+
+    plugins_raw = data.get("plugins", [])
+    if not isinstance(plugins_raw, list):
+        raise ConfigError("plugins must be an array of tables")
+    plugins = tuple(_parse_plugin(p) for p in plugins_raw if isinstance(p, dict))
+    if len(plugins) != len(plugins_raw):
+        raise ConfigError("each plugins entry must be a table")
+
+    return AppConfig(
+        schema_version=1,
+        data_dir=data_dir,
+        logging=logging,
+        workers=workers,
+        scheduler=scheduler,
+        discovery=discovery,
+        tools=tools,
+        plugins=plugins,
+    )
+
+
+def _parse_tool(raw: Any, *, name: str) -> ToolConfig:
+    if raw is None:
+        return ToolConfig()
+    if not isinstance(raw, dict):
+        raise ConfigError(f"tools.{name} must be a table")
+    binary_raw = raw.get("binary")
+    if binary_raw is None:
+        binary: Path | None = None
+    elif isinstance(binary_raw, str) and binary_raw:
+        binary = Path(binary_raw).expanduser()
+    else:
+        raise ConfigError(f"tools.{name}.binary must be a non-empty string")
+    timeout = float(raw.get("timeout_seconds", 600.0))
+    if timeout <= 0:
+        raise ConfigError(f"tools.{name}.timeout_seconds must be > 0")
+    return ToolConfig(binary=binary, timeout_seconds=timeout)
+
+
+def _parse_tools(raw: Any) -> ToolsConfig:
+    if raw is None:
+        return ToolsConfig()
+    if not isinstance(raw, dict):
+        raise ConfigError("tools must be a table")
+    return ToolsConfig(
+        codegraph=_parse_tool(raw.get("codegraph"), name="codegraph"),
+        graphify=_parse_tool(raw.get("graphify"), name="graphify"),
+    )
+
+
+def _parse_discovery(raw: Any) -> DiscoveryConfig:
+    if raw is None:
+        return DiscoveryConfig()
+    if not isinstance(raw, dict):
+        raise ConfigError("discovery must be a table")
+    # Absent or empty roots → $HOME via effective_discovery_roots.
+    # Non-empty roots replace the default entirely (no merge/append).
+    if "roots" in raw:
+        roots_raw = raw["roots"]
+        if not isinstance(roots_raw, list) or not all(
+            isinstance(r, str) for r in roots_raw
+        ):
+            raise ConfigError("discovery.roots must be an array of strings")
+        roots = tuple(Path(r).expanduser() for r in roots_raw)
+    else:
+        roots = ()
+    exclude_raw = raw.get("exclude", [])
+    if not isinstance(exclude_raw, list) or not all(
+        isinstance(x, str) for x in exclude_raw
+    ):
+        raise ConfigError("discovery.exclude must be an array of strings")
+    max_depth = int(raw.get("max_depth", 6))
+    if max_depth < 0:
+        raise ConfigError("discovery.max_depth must be >= 0")
+    debounce_ms = int(raw.get("debounce_ms", 2000))
+    if debounce_ms < 0:
+        raise ConfigError("discovery.debounce_ms must be >= 0")
+    rescan_seconds = float(raw.get("rescan_seconds", 300.0))
+    if rescan_seconds <= 0:
+        raise ConfigError("discovery.rescan_seconds must be > 0")
+    return DiscoveryConfig(
+        roots=roots,
+        exclude=merge_discovery_exclude(tuple(exclude_raw)),
+        max_depth=max_depth,
+        debounce_ms=debounce_ms,
+        rescan_seconds=rescan_seconds,
+    )
+
+
+def apply_env_overrides(
+    config: AppConfig,
+    env: Mapping[str, str] | None = None,
+) -> AppConfig:
+    """Apply ``DEVGRAPH_*`` environment overrides."""
+    env = os.environ if env is None else env
+    logging = config.logging
+    workers = config.workers
+    data_dir = config.data_dir
+    tools = config.tools
+
+    if "DEVGRAPH_LOG_LEVEL" in env:
+        logging = replace(logging, level=env["DEVGRAPH_LOG_LEVEL"])
+    if "DEVGRAPH_LOG_JSON" in env:
+        logging = replace(logging, json=_as_bool(env["DEVGRAPH_LOG_JSON"]))
+    if "DEVGRAPH_MAX_WORKERS" in env:
+        workers = replace(workers, max_workers=int(env["DEVGRAPH_MAX_WORKERS"]))
+    if "DEVGRAPH_DATA_DIR" in env:
+        data_dir = Path(env["DEVGRAPH_DATA_DIR"]).expanduser()
+
+    codegraph = tools.codegraph
+    if "DEVGRAPH_CODEGRAPH_BINARY" in env:
+        codegraph = replace(
+            codegraph, binary=Path(env["DEVGRAPH_CODEGRAPH_BINARY"]).expanduser()
+        )
+    if "DEVGRAPH_CODEGRAPH_TIMEOUT" in env:
+        timeout = float(env["DEVGRAPH_CODEGRAPH_TIMEOUT"])
+        if timeout <= 0:
+            raise ConfigError("DEVGRAPH_CODEGRAPH_TIMEOUT must be > 0")
+        codegraph = replace(codegraph, timeout_seconds=timeout)
+
+    graphify = tools.graphify
+    if "DEVGRAPH_GRAPHIFY_BINARY" in env:
+        graphify = replace(
+            graphify, binary=Path(env["DEVGRAPH_GRAPHIFY_BINARY"]).expanduser()
+        )
+    if "DEVGRAPH_GRAPHIFY_TIMEOUT" in env:
+        timeout = float(env["DEVGRAPH_GRAPHIFY_TIMEOUT"])
+        if timeout <= 0:
+            raise ConfigError("DEVGRAPH_GRAPHIFY_TIMEOUT must be > 0")
+        graphify = replace(graphify, timeout_seconds=timeout)
+
+    if codegraph is not tools.codegraph or graphify is not tools.graphify:
+        tools = replace(tools, codegraph=codegraph, graphify=graphify)
+
+    return replace(
+        config, logging=logging, workers=workers, data_dir=data_dir, tools=tools
+    )
+
+
+class ConfigManager:
+    """Load and hold the active :class:`AppConfig`."""
+
+    def __init__(self, config: AppConfig | None = None) -> None:
+        self._config = config if config is not None else AppConfig()
+
+    @property
+    def config(self) -> AppConfig:
+        """Current immutable configuration snapshot."""
+        return self._config
+
+    def load_file(
+        self,
+        path: Path,
+        *,
+        env: Mapping[str, str] | None = None,
+    ) -> AppConfig:
+        """Load TOML from ``path``, apply env overrides, and store the result."""
+        raw = path.read_bytes()
+        data = tomllib.loads(raw.decode("utf-8"))
+        config = apply_env_overrides(config_from_mapping(data), env=env)
+        self._config = config
+        return config
+
+    def load_defaults(self, *, env: Mapping[str, str] | None = None) -> AppConfig:
+        """Load defaults with optional env overrides."""
+        config = apply_env_overrides(AppConfig(), env=env)
+        self._config = config
+        return config

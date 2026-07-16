@@ -1,0 +1,109 @@
+site_name: DevGraph
+site_description: Universal CodeGraph & Graphify synchronization daemon
+site_url: https://devgraph.github.io/devgraph/
+repo_url: https://github.com/devgraph/devgraph
+repo_name: devgraph/devgraph
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.expand
+    - content.code.copy
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Contributing: contributing.md
+  - Security: security.md
+  - Decisions:
+      - Overview: decisions/index.md
+      - Language (Python): decisions/001-language-python.md
+      - Package layout: decisions/002-src-layout.md
+      - Toolchain (uv): decisions/003-uv.md
+      - Ruff and Black: decisions/004-ruff-and-black.md
+      - MyPy: decisions/005-mypy.md
+      - Pytest: decisions/006-pytest.md
+      - MkDocs: decisions/007-mkdocs.md
+      - pre-commit: decisions/008-pre-commit.md
+      - GitHub Actions: decisions/009-github-actions.md
+      - Release Please: decisions/010-release-please.md
+      - Dependabot: decisions/011-dependabot.md
+      - CODEOWNERS: decisions/012-codeowners.md
+      - Governance files: decisions/013-governance.md
+      - Milestone boundary: decisions/014-milestone-1-boundary.md
+      - Core framework: decisions/015-core-framework.md
+      - Coverage gate: decisions/016-coverage-gate.md
+      - MVP before daemon: decisions/017-mvp-before-daemon.md
+      - CodeGraph plugin: decisions/018-codegraph-plugin.md
+      - Graphify plugin: decisions/019-graphify-plugin.md
+      - Job handler wiring: decisions/020-job-handler-wiring.md
+      - DevGraph watch MVP: decisions/021-devgraph-watch.md
+      - Investigation 001: decisions/investigation-001-hooks-and-idempotency.md
+  - Architecture:
+      - Index: architecture/README.md
+      - Overall: architecture/ARCHITECTURE.md
+      - Milestone 1: architecture/MILESTONE_1.md
+      - Milestones: architecture/MILESTONES.md
+      - Roadmap: architecture/ROADMAP.md
+      - Layout: architecture/LAYOUT.md
+      - Tech: architecture/TECH.md
+      - Risks: architecture/RISKS.md
+      - Glossary: architecture/GLOSSARY.md
+      - Requirements challenge: architecture/REQUIREMENTS_CHALLENGE.md
+      - Diagrams:
+          - Components: architecture/diagrams/components.md
+          - Packages: architecture/diagrams/packages.md
+          - Sequences: architecture/diagrams/sequences.md
+      - ADRs:
+          - Index: architecture/adr/README.md
+          - "0001 Go (superseded)": architecture/adr/0001-language-go.md
+          - "0002 Plugin model": architecture/adr/0002-plugin-model.md
+          - "0003 SQLite": architecture/adr/0003-sqlite-orchestration-store.md
+          - "0004 Eventing": architecture/adr/0004-eventing-and-cqrs-lite.md
+          - "0005 Jobs": architecture/adr/0005-jobs-workers-scheduler.md
+          - "0006 Service manager": architecture/adr/0006-service-manager.md
+          - "0007 Git hooks": architecture/adr/0007-git-hooks.md
+          - "0008 FS watching": architecture/adr/0008-filesystem-watching.md
+          - "0009 Configuration": architecture/adr/0009-configuration.md
+          - "0010 Logging": architecture/adr/0010-logging-observability.md
+          - "0011 CLI": architecture/adr/0011-cli-ux.md
+          - "0012 IPC": architecture/adr/0012-daemon-ipc.md
+          - "0013 Testing": architecture/adr/0013-testing-strategy.md
+          - "0014 License": architecture/adr/0014-open-source-license.md
+          - "0015 Python": architecture/adr/0015-language-python.md
+          - "0016 Manual DI": architecture/adr/0016-manual-di-container.md
+          - "0017 FS primary change detection": architecture/adr/0017-fs-primary-change-detection.md
+
+plugins:
+  - search
+
+extra:
+  social: []
