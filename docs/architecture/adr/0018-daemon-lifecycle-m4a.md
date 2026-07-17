@@ -52,9 +52,9 @@ Windows locking is **not** implemented in M4a.
 - M4a ships only a `ping` handler (health). Not a general RPC framework;
   length-prefixed JSON / Windows named pipes from ADR-0012 remain deferred
 
-### 4. Status is three-valued
+### 4. Status is process-valued (+ LaunchAgent flags)
 
-`devgraph daemon status` reports:
+`devgraph daemon status` reports lock/IPC state:
 
 | State | Meaning |
 |-------|---------|
@@ -62,26 +62,44 @@ Windows locking is **not** implemented in M4a.
 | `running` | Lock PID alive; `responsive=true` if ping succeeds |
 | `stale` | Lock file present but PID not alive (or unreadable) |
 
+Plus LaunchAgent flags (orthogonal to the process state):
+
+| Field | Meaning |
+|-------|---------|
+| `installed` | Plist exists under `~/Library/LaunchAgents/` |
+| `loaded` | Job is loaded in the user `gui/$UID` domain |
+
+After an intentional stop: `installed=true`, `loaded=false`, `state=not_running`.
+
 Do not collapse `stale` into “running” — a false “already running” would block
 legitimate restarts.
 
-### 5. `daemon start` / `stop`
+### 5. `daemon install` / `start` / `stop`
 
-- **`start`:** `launchctl kickstart` if the LaunchAgent plist is installed;
-  otherwise **error** with guidance to `daemon install` or foreground `watch`.
-  No silent double-fork — Keeps Alive is launchd's job.
-- **`stop`:** `launchctl kill SIGTERM` when installed; else SIGTERM the lock PID
-  (same shutdown path as a terminal Ctrl-C / launchd stop). Clears stale lock
-  artifacts when the process is already gone.
+- **`install`:** Write the LaunchAgent plist **only** (idempotent). Does **not**
+  bootstrap into launchd. Optional `--load` bootstraps after write. Plist keeps
+  `RunAtLoad` + `KeepAlive` so crashes and login still recover **once the job is
+  loaded**.
+- **`start`:** Requires the plist. If the job is not loaded → `launchctl
+  bootstrap` (after `enable`). If already loaded → `launchctl kickstart`
+  **without** `-k` (do not tear down a healthy instance). Idempotent when
+  already running. Errors if not installed (no silent double-fork).
+- **`stop`:** When the plist is installed → `launchctl bootout` of
+  `gui/$UID/com.devgraph.watch` (unload; plist stays on disk). **Do not** use
+  `launchctl kill` alone: with `KeepAlive=true`, kill is a restart. After
+  bootout, KeepAlive cannot relaunch until `daemon start` bootstraps again.
+  Without a plist (foreground watch), SIGTERM the lock PID / clear stale
+  artifacts. Idempotent when already stopped.
 
 ## Consequences
 
 **Positive:** Concurrent-instance corruption risk closed for macOS; login
-restart without a terminal; thin IPC scaffold for M4b hooks and future
-`status`/`logs`.
+restart without a terminal; intentional stop stays stopped; thin IPC scaffold
+for M4b hooks and future `status`/`logs`.
 
 **Negative:** Linux/Windows lifecycle still unsupported; `daemon start` requires
 install; IPC is intentionally meagre.
 
 **Rejected for M4a:** systemd/Windows adapters; general RPC; acquiring lock only
-inside a daemon wrapper (must guard foreground `watch` too).
+inside a daemon wrapper (must guard foreground `watch` too); stopping via
+`launchctl kill` while KeepAlive remains loaded.

@@ -106,8 +106,15 @@ class _GitDirEventHandler:
             rel = path.relative_to(self._git_dir).as_posix()
         except ValueError:
             return
+        logger.debug(
+            "WATCH_EVENT repo=%s path=%s event=%s",
+            self._repo_id,
+            rel,
+            getattr(event, "event_type", "?"),
+        )
         # Primary triggers only — observe-only paths (e.g. index) are dropped.
         if is_watched_git_relative(rel):
+            logger.info("GIT_EVENT repo=%s path=%s", self._repo_id, rel)
             self._callback(self._repo_id, rel)
 
 
@@ -156,6 +163,12 @@ class WatchdogGitStateWatch:
             if not self._started:
                 self._observer.start()
                 self._started = True
+            logger.info(
+                "WATCH_REGISTERED repo=%s git_dir=%s watches=%d",
+                repo_id,
+                git_dir,
+                len(self._watches),
+            )
 
     def unwatch(self, repo_id: str) -> None:
         with self._lock:

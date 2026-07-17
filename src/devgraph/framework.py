@@ -11,7 +11,6 @@ from devgraph.db import Database, JobStore, Migrator
 from devgraph.di import Container
 from devgraph.discovery import (
     DiscoveryService,
-    ManualGitStateWatch,
     RepoStore,
     WatchdogGitStateWatch,
     build_discovery_service,
@@ -59,8 +58,11 @@ def build_container(
     configure_logs:
         When True, configure stdlib logging from config.
     git_watch:
-        Injectable git-dir watcher (defaults to watchdog when roots configured,
-        otherwise a manual/no-op watch suitable for tests).
+        Injectable git-dir watcher. Product default is always
+        :class:`WatchdogGitStateWatch` — empty ``discovery.roots`` still scans
+        ``$HOME`` via :func:`~devgraph.config.effective_discovery_roots`, so a
+        Manual/no-op watch here previously left discovery working while FS
+        events never fired. Pass :class:`ManualGitStateWatch` explicitly in tests.
     start_discovery:
         When True, run :meth:`DiscoveryService.start` before returning.
     """
@@ -123,12 +125,12 @@ def build_container(
     )
     scheduler = Scheduler(clock=clk, bus=bus)
 
-    if git_watch is not None:
-        watch: GitStateWatch = git_watch
-    elif app_config.discovery.roots:
-        watch = WatchdogGitStateWatch()
-    else:
-        watch = ManualGitStateWatch()
+    # Product path always uses watchdog. ManualGitStateWatch is tests-only
+    # (inject via git_watch=...). Do not key this off discovery.roots: empty
+    # roots still mean "scan $HOME" and must receive real FS events.
+    watch: GitStateWatch = (
+        git_watch if git_watch is not None else WatchdogGitStateWatch()
+    )
 
     discovery = build_discovery_service(
         config=app_config.discovery,

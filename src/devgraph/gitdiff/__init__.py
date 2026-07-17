@@ -187,7 +187,8 @@ def _parse_name_status_z(raw: bytes) -> list[ChangedFile]:
         if status in {DiffStatus.RENAMED, DiffStatus.COPIED}:
             if i + 1 >= len(parts):
                 raise GitDiffCommandError(
-                    f"truncated rename/copy record in git diff -z output: {status_raw!r}"
+                    f"truncated rename/copy record in git diff -z "
+                    f"output: {status_raw!r}"
                 )
             old_path = parts[i].decode("utf-8", errors="surrogateescape")
             new_path = parts[i + 1].decode("utf-8", errors="surrogateescape")

@@ -120,7 +120,7 @@ def test_permission_error_logs_once_and_continues(
 
     real_iterdir = Path.iterdir
 
-    def iterdir_proxy(self: Path):  # noqa: ANN202
+    def iterdir_proxy(self: Path):
         if self.resolve() == blocked.resolve():
             raise PermissionError(errno.EPERM, "Operation not permitted", str(self))
         return real_iterdir(self)

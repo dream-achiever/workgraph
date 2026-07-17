@@ -66,25 +66,25 @@ def test_cmd_daemon_status_exit_codes(monkeypatch: Any, tmp_path: Path) -> None:
 
     monkeypatch.setattr(
         "devgraph.__main__.probe_status",
-        lambda _d: _status(DaemonState.NOT_RUNNING),
+        lambda _d, **_kw: _status(DaemonState.NOT_RUNNING),
     )
     assert main(["daemon", "status", "--config", str(config)]) == 3
 
     monkeypatch.setattr(
         "devgraph.__main__.probe_status",
-        lambda _d: _status(DaemonState.STALE),
+        lambda _d, **_kw: _status(DaemonState.STALE),
     )
     assert main(["daemon", "status", "--config", str(config)]) == 4
 
     monkeypatch.setattr(
         "devgraph.__main__.probe_status",
-        lambda _d: _status(DaemonState.RUNNING, responsive=True),
+        lambda _d, **_kw: _status(DaemonState.RUNNING, responsive=True),
     )
     assert main(["daemon", "status", "--config", str(config)]) == 0
 
     monkeypatch.setattr(
         "devgraph.__main__.probe_status",
-        lambda _d: _status(DaemonState.RUNNING, responsive=False),
+        lambda _d, **_kw: _status(DaemonState.RUNNING, responsive=False),
     )
     assert main(["daemon", "status", "--config", str(config)]) == 5
 
@@ -95,3 +95,41 @@ def test_cmd_daemon_start_requires_install(monkeypatch: Any) -> None:
         lambda **_k: (_ for _ in ()).throw(RuntimeError("LaunchAgent not installed")),
     )
     assert main(["daemon", "start"]) == 1
+
+
+def test_cmd_daemon_install_default_does_not_load(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    written: list[bool] = []
+
+    def fake_provision(
+        _config: object | None = None, **_kw: object
+    ) -> tuple[object, Path]:
+        return object(), tmp_path / "c.toml"
+
+    def fake_install(_config: object, **kwargs: object) -> Path:
+        written.append(bool(kwargs.get("load")))
+        return tmp_path / "com.devgraph.watch.plist"
+
+    monkeypatch.setattr("devgraph.__main__.provision_daemon_config", fake_provision)
+    monkeypatch.setattr("devgraph.__main__.install_launch_agent", fake_install)
+    assert main(["daemon", "install"]) == 0
+    assert written == [False]
+    assert main(["daemon", "install", "--load"]) == 0
+    assert written == [False, True]
+
+
+def test_cmd_daemon_stop_calls_stop_daemon(monkeypatch: Any, tmp_path: Path) -> None:
+    calls: list[Path] = []
+    cfg = tmp_path / "c.toml"
+    data = tmp_path / "data"
+    cfg.write_text(
+        f'schema_version = 1\ndata_dir = "{data}"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "devgraph.__main__.stop_daemon",
+        lambda data_dir, **_k: calls.append(data_dir),
+    )
+    assert main(["daemon", "stop", "--config", str(cfg)]) == 0
+    assert calls == [data.resolve()]

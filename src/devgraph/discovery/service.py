@@ -157,7 +157,7 @@ class DiscoveryService:
 
     def _on_git_event(self, repo_id: str, relative_path: str) -> None:
         logger.info(
-            "git change repo=%s path=%s",
+            "REPO_CHANGED repo=%s path=%s",
             repo_id,
             relative_path,
         )

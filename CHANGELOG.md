@@ -10,8 +10,35 @@ human-readable history; Release Please will reconcile it on release.
 
 ## [Unreleased]
 
+### Fixed
+
+- `devgraph daemon stop` used `launchctl kill SIGTERM` while the LaunchAgent
+  keeps `KeepAlive=true`, so launchd immediately restarted the job (PID
+  changed; status stayed running). Stop now **bootouts** the service (plist
+  remains); start **bootstraps** when unloaded or **kickstarts** (no `-k`)
+  when already loaded. Install writes the plist only (optional `--load`).
+  Status reports `installed` / `loaded` alongside process state. ADR-0018 /
+  Decision 022 updated.
+- `devgraph daemon status` / `stop` used `load_watch_config`, which prefers cwd
+  `.devgraph.toml` over the LaunchAgent config. That made status report
+  `not_running` / `no instance lock` while `launchctl` showed a live agent on
+  the real data dir. Daemon CLI commands now load
+  `<platform-data-dir>/config.toml` (same file install bakes into the plist)
+  unless `--config` is given.
+- Empty `discovery.roots` (default / daemon config) incorrectly installed
+  `ManualGitStateWatch`, so discovery and periodic rescan worked while
+  filesystem git events never fired and `repo.sync` never ran after the
+  initial discover. Product path now always uses `WatchdogGitStateWatch`
+  unless tests inject a manual watch.
+- LaunchAgent `bootstrap` failure (often exit 5 when already loaded): retry
+  after bootout with a clearer error; prefer `python -m devgraph` over a
+  project `.venv` console-script shim in `ProgramArguments`.
+
 ### Changed
 
+- Watch/sync pipeline emits structured stage tokens at INFO:
+  `WATCH_REGISTERED`, `GIT_EVENT`, `REPO_CHANGED`, `SYNC_QUEUED`,
+  `SYNC_STARTED`, `PLUGIN_*_STARTED` / `FINISHED`, `SYNC_FINISHED`.
 - M3 correction: primary `.git` triggers are `HEAD` and `refs/**` only;
   `index` is observe-only (does not enqueue or reset debounce). ADR-0017
   rationale and lifecycle/Windows-fingerprint gaps clarified.

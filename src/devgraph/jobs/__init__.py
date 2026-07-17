@@ -61,12 +61,22 @@ class RepoSyncHandler:
             raise RuntimeError(f"RepoSyncHandler cannot handle kind {job.kind!r}")
         path = self._resolve_path(job)
         enabled = self.plugins.list_plugins(enabled_only=True)
+        logger.info(
+            "SYNC_STARTED job=%s path=%s plugins=%s",
+            job.id,
+            path,
+            [p.name for p in enabled],
+        )
         if not enabled:
             logger.info("repo.sync path=%s: no enabled plugins; nothing to do", path)
+            logger.info("SYNC_FINISHED job=%s path=%s ok=true plugins=[]", job.id, path)
             return
 
         results: list[dict[str, object]] = []
         for info in enabled:
+            stage_start = f"PLUGIN_{info.name.upper()}_STARTED"
+            stage_finish = f"PLUGIN_{info.name.upper()}_FINISHED"
+            logger.info("%s path=%s", stage_start, path)
             if not self.plugins.has_host(info.name):
                 results.append(
                     {
@@ -81,9 +91,22 @@ class RepoSyncHandler:
                         "outcome": "failed",
                     }
                 )
+                logger.info(
+                    "%s path=%s ok=false error=no_host",
+                    stage_finish,
+                    path,
+                )
                 continue
             raw = self.plugins.invoke(info.name, OP_SYNC_REPO, {"path": str(path)})
-            results.append(_normalize_plugin_result(info.name, raw))
+            normalized = _normalize_plugin_result(info.name, raw)
+            results.append(normalized)
+            logger.info(
+                "%s path=%s ok=%s outcome=%s",
+                stage_finish,
+                path,
+                normalized.get("ok"),
+                normalized.get("outcome"),
+            )
 
         failures = [r for r in results if not r.get("ok")]
         if failures:
@@ -93,12 +116,19 @@ class RepoSyncHandler:
                 "plugins": results,
                 "failed": [str(f["name"]) for f in failures],
             }
+            logger.info(
+                "SYNC_FINISHED job=%s path=%s ok=false failed=%s",
+                job.id,
+                path,
+                [str(f["name"]) for f in failures],
+            )
             raise RepoSyncError(
                 _summarize_failures(failures),
                 details=details,
             )
         logger.info(
-            "repo.sync ok path=%s plugins=%s",
+            "SYNC_FINISHED job=%s path=%s ok=true plugins=%s",
+            job.id,
             path,
             [r["name"] for r in results],
         )

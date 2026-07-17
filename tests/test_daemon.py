@@ -228,6 +228,84 @@ def test_stop_sigterms_lock_pid(tmp_path: Path, monkeypatch: Any) -> None:
     lock.release()
 
 
+def test_stop_bootouts_when_plist_installed(tmp_path: Path, monkeypatch: Any) -> None:
+    """KeepAlive-safe stop: bootout the LaunchAgent; never launchctl kill."""
+    home = tmp_path / "home"
+    agents = home / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True)
+    dest = agents / f"{LAUNCH_AGENT_LABEL}.plist"
+    dest.write_text("<plist/>", encoding="utf-8")
+    monkeypatch.setattr(
+        "devgraph.daemon.get_platform",
+        lambda: PosixPlatform("darwin", env={"HOME": str(home)}),
+    )
+    bootout = MagicMock()
+    kill_mock = MagicMock()
+    monkeypatch.setattr("devgraph.daemon._launchctl_bootout", bootout)
+    monkeypatch.setattr("devgraph.daemon.launch_agent_loaded", lambda: True)
+    monkeypatch.setattr(
+        "devgraph.daemon.probe_status",
+        lambda _d, **_k: type(
+            "S",
+            (),
+            {
+                "state": DaemonState.NOT_RUNNING,
+                "pid": None,
+            },
+        )(),
+    )
+    # Ensure we never fall through to SIGTERM / kill helpers.
+    monkeypatch.setattr("devgraph.daemon.os.kill", kill_mock)
+
+    stop_daemon(tmp_path / "data", home=home, settle_seconds=0.01)
+    bootout.assert_called_once()
+    kill_mock.assert_not_called()
+    assert dest.is_file()  # plist remains after stop
+
+
+def test_start_bootstraps_when_not_loaded(tmp_path: Path, monkeypatch: Any) -> None:
+    home = tmp_path / "home"
+    agents = home / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True)
+    dest = agents / f"{LAUNCH_AGENT_LABEL}.plist"
+    dest.write_text("<plist/>", encoding="utf-8")
+    monkeypatch.setattr(
+        "devgraph.daemon.get_platform",
+        lambda: PosixPlatform("darwin", env={"HOME": str(home)}),
+    )
+    bootstrap = MagicMock()
+    kickstart = MagicMock()
+    monkeypatch.setattr("devgraph.daemon._launchctl_enable", MagicMock())
+    monkeypatch.setattr("devgraph.daemon._launchctl_bootstrap", bootstrap)
+    monkeypatch.setattr("devgraph.daemon._launchctl_kickstart", kickstart)
+    monkeypatch.setattr("devgraph.daemon.launch_agent_loaded", lambda: False)
+
+    start_daemon(home=home)
+    bootstrap.assert_called_once_with(dest)
+    kickstart.assert_not_called()
+
+
+def test_start_kickstarts_when_already_loaded(tmp_path: Path, monkeypatch: Any) -> None:
+    home = tmp_path / "home"
+    agents = home / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True)
+    (agents / f"{LAUNCH_AGENT_LABEL}.plist").write_text("<plist/>", encoding="utf-8")
+    monkeypatch.setattr(
+        "devgraph.daemon.get_platform",
+        lambda: PosixPlatform("darwin", env={"HOME": str(home)}),
+    )
+    bootstrap = MagicMock()
+    kickstart = MagicMock()
+    monkeypatch.setattr("devgraph.daemon._launchctl_enable", MagicMock())
+    monkeypatch.setattr("devgraph.daemon._launchctl_bootstrap", bootstrap)
+    monkeypatch.setattr("devgraph.daemon._launchctl_kickstart", kickstart)
+    monkeypatch.setattr("devgraph.daemon.launch_agent_loaded", lambda: True)
+
+    start_daemon(home=home)
+    kickstart.assert_called_once_with(force_restart=False)
+    bootstrap.assert_not_called()
+
+
 def test_watch_program_argv_includes_config(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setattr("devgraph.daemon.shutil.which", lambda _name: None)
     cfg = tmp_path / "c.toml"
@@ -238,6 +316,22 @@ def test_watch_program_argv_includes_config(tmp_path: Path, monkeypatch: Any) ->
     assert "watch" in argv
     assert "--config" in argv
     assert str(cfg.resolve()) in argv
+
+
+def test_watch_program_argv_skips_project_venv_shim(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Do not bake a disposable project ``.venv`` shim into the LaunchAgent."""
+    venv_shim = tmp_path / "proj" / ".venv" / "bin" / "devgraph"
+    venv_shim.parent.mkdir(parents=True)
+    venv_shim.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr("devgraph.daemon.shutil.which", lambda _name: str(venv_shim))
+    cfg = tmp_path / "c.toml"
+    cfg.write_text("", encoding="utf-8")
+    argv = watch_program_argv(cfg)
+    assert argv[0] != str(venv_shim.resolve())
+    assert "-m" in argv
+    assert "devgraph" in argv
 
 
 def test_install_bakes_absolute_config_with_plugins_enabled(
@@ -252,9 +346,12 @@ def test_install_bakes_absolute_config_with_plugins_enabled(
     # No --config: provision default under platform data_dir.
     config, config_path = provision_daemon_config(None, platform=plat)
     assert config_path.is_file()
-    assert config_path == (
-        home / "Library" / "Application Support" / "devgraph" / "config.toml"
-    ).resolve()
+    assert (
+        config_path
+        == (
+            home / "Library" / "Application Support" / "devgraph" / "config.toml"
+        ).resolve()
+    )
     names = {p.name for p in config.plugins if p.enabled}
     assert names == {"codegraph", "graphify"}
 
@@ -271,7 +368,9 @@ def test_install_bakes_absolute_config_with_plugins_enabled(
 
     # Existing file must not be overwritten on re-provision.
     marker = "# keep-me\n"
-    config_path.write_text(marker + config_path.read_text(encoding="utf-8"), encoding="utf-8")
+    config_path.write_text(
+        marker + config_path.read_text(encoding="utf-8"), encoding="utf-8"
+    )
     created = ensure_daemon_config(config_path)
     assert created is False
     assert config_path.read_text(encoding="utf-8").startswith(marker)

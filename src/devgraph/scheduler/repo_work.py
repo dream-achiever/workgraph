@@ -84,7 +84,7 @@ class RepoWorkScheduler:
             payload=payload,
         )
         logger.info(
-            "scheduled repo.sync job=%s repo=%s path=%s reason=%s not_before=%s",
+            "SYNC_QUEUED job=%s repo=%s path=%s reason=%s not_before=%s",
             job.id,
             repo_id,
             repo.path,

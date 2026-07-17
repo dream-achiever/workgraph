@@ -208,10 +208,20 @@ class WatchApp:
     def _startup(self) -> None:
         if self._started:
             return
+        roots = effective_discovery_roots(self.config.discovery.roots)
+        watch_impl = type(self.discovery.watch).__name__
         if not self.config.discovery.roots:
-            logger.warning(
-                "no discovery.roots configured — nothing to watch "
-                "(set roots in config TOML)"
+            logger.info(
+                "discovery.roots empty — scanning default home (%s); "
+                "git FS watch backend=%s",
+                roots[0] if roots else "?",
+                watch_impl,
+            )
+        else:
+            logger.info(
+                "discovery.roots=%s git FS watch backend=%s",
+                [str(r) for r in roots],
+                watch_impl,
             )
         self.discovery.start()
         active_ids = [r.id for r in self.repos.list_repos(status=RepoStatus.ACTIVE)]

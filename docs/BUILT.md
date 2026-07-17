@@ -26,7 +26,8 @@ Humans can treat it as the short answer to “what works today?”
 | **M3.2 Graphify plugin** | `extract` / SHA-gated `update` / skip, `plugin_sync_state`. Decision 019 |
 | **M3.3 job wiring** | `repo.sync` → enabled plugins sequentially; fingerprint-keyed sync state (migration 4). Decision 020 |
 | **M3.4 watch MVP** | `devgraph watch` / `--once`: discovery + git watch + scheduler + workers. Decision 021 |
-| **M4a daemon (macOS)** | Per-data-dir flock + pidfile, LaunchAgent (`com.devgraph.watch`), Unix socket NDJSON `ping`, `devgraph daemon install\|start\|stop\|status\|uninstall`, three-way status. Decision 022 / ADR-0018 |
+| **M4a daemon (macOS)** | Per-data-dir flock + pidfile, LaunchAgent (`com.devgraph.watch`), Unix socket NDJSON `ping`, `devgraph daemon install` (plist only) / `start` (bootstrap|kickstart) / `stop` (**bootout**, KeepAlive-safe) / `status` (`not_running`\|`running`\|`stale` + `installed`/`loaded`) / `uninstall`. Decision 022 / ADR-0018 |
+| **FS sync pipeline (fix)** | Empty `discovery.roots` now still uses `WatchdogGitStateWatch` (was incorrectly `ManualGitStateWatch`). Stage logs: `WATCH_REGISTERED` / `GIT_EVENT` / `REPO_CHANGED` / `SYNC_*` / `PLUGIN_*`. Commits trigger sync; worktree edits / `git add` do not (ADR-0017). |
 
 ### Explicitly not built yet
 
@@ -36,6 +37,7 @@ Humans can treat it as the short answer to “what works today?”
 | systemd / Windows Service | Out of M4a |
 | General RPC / multi-user daemon | Non-goal for current surface |
 | Graph Query Layer | Not implemented; Investigation 003 recommends wrapping tool CLIs, not parsing internals |
+| Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
 | Storing CodeGraph/Graphify graphs in DevGraph SQLite | Forbidden by ARCHITECTURE §6.9 |
 
 ### Investigations (findings only — no product feature)
@@ -53,7 +55,7 @@ devgraph watch [--once] [--log-level …]
 devgraph daemon install|uninstall|start|stop|status   # macOS LaunchAgent path
 ```
 
-Requires `codegraph` and `graphify` on `PATH` for real plugin syncs.
+Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon config pins absolute binaries).
 
 ---
 
@@ -61,5 +63,8 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs.
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-17** — Fixed `daemon stop` KeepAlive restart bug: stop now `bootout`s the LaunchAgent (plist stays); start bootstraps or kickstarts; install no longer auto-loads; status prints `installed`/`loaded`.
+- **2026-07-17** — Fixed `daemon status`/`stop` config resolution: no longer uses cwd `.devgraph.toml` (which pointed at the wrong `data_dir` while LaunchAgent used `~/Library/Application Support/devgraph`). Status now loads the daemon config.toml and prints lock/socket probe fields.
+- **2026-07-17** — Fixed empty-roots → Manual watch bug so FS events reach scheduler; stage logging; LaunchAgent bootstrap retry + prefer `python -m devgraph`; e2e FS pipeline tests; verified commit→sync manually.
 - **2026-07-17** — Added living `docs/BUILT.md`, always-apply Cursor rule, and `stop` hook to refresh it after material turns. Linked from docs index. Investigation 003 already on disk (storage formats / query surfaces; no query layer).
 - **2026-07-15** — M4a released as v0.8.0; M3.x through watch MVP in 0.4.0–0.7.0 (see CHANGELOG).

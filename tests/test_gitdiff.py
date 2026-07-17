@@ -118,7 +118,17 @@ def test_unicode_and_special_character_filenames(tmp_path: Path) -> None:
 
     # Empirical: without -z, git quotes the unicode path.
     quoted = subprocess.run(
-        ["git", "-C", str(repo), "-c", "core.quotepath=true", "diff", "--name-only", old, new],
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "core.quotepath=true",
+            "diff",
+            "--name-only",
+            old,
+            new,
+        ],
         check=True,
         capture_output=True,
         text=True,

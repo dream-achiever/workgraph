@@ -12,6 +12,7 @@ from devgraph import __version__
 from devgraph.daemon import (
     DaemonState,
     install_launch_agent,
+    load_daemon_cli_config,
     probe_status,
     provision_daemon_config,
     start_daemon,
@@ -67,11 +68,11 @@ def build_parser() -> argparse.ArgumentParser:
     daemon_sub = daemon.add_subparsers(dest="daemon_command", required=True)
 
     for name, help_text in (
-        ("install", "Install LaunchAgent (RunAtLoad + KeepAlive)"),
+        ("install", "Write LaunchAgent plist only (does not start)"),
         ("uninstall", "Unload and remove LaunchAgent"),
-        ("start", "Start via launchctl (requires install)"),
-        ("stop", "Stop via launchctl or SIGTERM to lock pid"),
-        ("status", "Report not_running / running / stale"),
+        ("start", "Bootstrap/start LaunchAgent (requires install)"),
+        ("stop", "Bootout LaunchAgent so KeepAlive cannot restart it"),
+        ("status", "Report not_running / running / stale (+ installed/loaded)"),
     ):
         p = daemon_sub.add_parser(name, help=help_text)
         if name != "uninstall":
@@ -79,13 +80,27 @@ def build_parser() -> argparse.ArgumentParser:
                 "--config",
                 type=Path,
                 default=None,
-                help="Path to TOML config (default: ./.devgraph.toml if present)",
+                help=(
+                    "Path to TOML config (default for daemon status/stop/install: "
+                    "platform data_dir/config.toml — not cwd .devgraph.toml)"
+                ),
             )
-        if name in {"install", "uninstall"}:
+        if name == "install":
+            p.add_argument(
+                "--load",
+                action="store_true",
+                help="Also bootstrap into launchd after writing the plist",
+            )
             p.add_argument(
                 "--no-load",
                 action="store_true",
-                help="Write/remove plist only; do not bootstrap/bootout",
+                help=argparse.SUPPRESS,  # historical default; install never loads now
+            )
+        if name == "uninstall":
+            p.add_argument(
+                "--no-load",
+                action="store_true",
+                help="Remove plist only; do not bootout",
             )
 
     return parser
@@ -140,10 +155,12 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
             path = install_launch_agent(
                 config,
                 config_path=config_path,
-                load=not args.no_load,
+                load=bool(getattr(args, "load", False)),
             )
             print(f"installed LaunchAgent: {path}")
             print(f"config: {config_path}")
+            if not getattr(args, "load", False):
+                print("not started (run: devgraph daemon start)")
             return 0
         if cmd == "uninstall":
             uninstall_launch_agent(unload=not args.no_load)
@@ -151,20 +168,32 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
             return 0
         if cmd == "start":
             start_daemon()
-            print("started (launchctl kickstart)")
+            print("started")
             return 0
         if cmd == "stop":
-            config = load_watch_config(args.config)
+            config, status_config_path = load_daemon_cli_config(
+                args.config,
+                platform=get_platform(),
+            )
             data_dir = resolve_data_dir(config, get_platform())
             stop_daemon(data_dir)
-            print("stop requested")
+            print("stopped")
             return 0
         if cmd == "status":
-            config = load_watch_config(args.config)
+            config, status_config_path = load_daemon_cli_config(
+                args.config,
+                platform=get_platform(),
+            )
             data_dir = resolve_data_dir(config, get_platform())
-            status = probe_status(data_dir)
+            status = probe_status(data_dir, config_path=status_config_path)
             print(f"state={status.state}")
+            print(f"installed={status.installed}")
+            print(f"loaded={status.loaded}")
             print(f"data_dir={status.data_dir}")
+            cfg_disp = status_config_path if status_config_path is not None else "-"
+            print(f"config={cfg_disp}")
+            print(f"lock={status.lock_path}")
+            print(f"socket={status.socket_path}")
             print(f"pid={status.pid if status.pid is not None else '-'}")
             print(f"responsive={status.responsive}")
             print(f"detail={status.detail}")
@@ -177,7 +206,7 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
                 return 4
             # running but not responsive
             return 5
-    except RuntimeError as exc:
+    except (RuntimeError, FileNotFoundError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
 

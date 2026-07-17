@@ -21,8 +21,13 @@ only — no hooks (M4b), no plugin/scheduler changes.
 2. **CLI:** `devgraph daemon install|uninstall|start|stop|status` plus existing
    `devgraph watch`.
 3. **LaunchAgent:** `com.devgraph.watch`, KeepAlive, login load — macOS only.
-4. **Status:** `not_running` | `running` (+ responsive flag) | `stale`.
-5. **`daemon start`:** launchctl only when installed; else error (no fake daemon).
+4. **Status:** `not_running` | `running` (+ responsive flag) | `stale`, plus
+   `installed` / `loaded` LaunchAgent flags.
+5. **`daemon install`:** write plist only (optional `--load` to bootstrap).
+6. **`daemon start`:** bootstrap if unloaded; kickstart (no `-k`) if loaded;
+   error if not installed (no fake daemon).
+7. **`daemon stop`:** `launchctl bootout` when installed so KeepAlive cannot
+   restart; else SIGTERM the lock PID / clear stale artifacts.
 
 ## Consequences
 

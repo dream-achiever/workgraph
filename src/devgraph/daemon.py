@@ -30,6 +30,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -84,11 +85,17 @@ def default_daemon_config_text() -> str:
 
 
 # Back-compat alias for tests / imports that expect a constant string template.
-DEFAULT_DAEMON_CONFIG_TOML = _DEFAULT_DAEMON_CONFIG_HEADER + "\n" + _DEFAULT_DAEMON_CONFIG_PLUGINS
+DEFAULT_DAEMON_CONFIG_TOML = (
+    _DEFAULT_DAEMON_CONFIG_HEADER + "\n" + _DEFAULT_DAEMON_CONFIG_PLUGINS
+)
 
 
 class DaemonState(StrEnum):
-    """Three-way status for ``devgraph daemon status``."""
+    """Process/lock status for ``devgraph daemon status``.
+
+    LaunchAgent install/load is reported separately via
+    :attr:`DaemonStatus.installed` / :attr:`DaemonStatus.loaded`.
+    """
 
     NOT_RUNNING = "not_running"
     RUNNING = "running"
@@ -106,6 +113,8 @@ class DaemonStatus:
     pid: int | None
     responsive: bool
     detail: str
+    installed: bool = False
+    loaded: bool = False
 
 
 _PLIST_TEMPLATE = Template(
@@ -160,7 +169,7 @@ def resolve_daemon_config_path(
     *,
     platform: Platform | None = None,
 ) -> Path:
-    """Absolute config path: explicit ``--config``, else :func:`default_daemon_config_path`."""
+    """Absolute config path: explicit ``--config``, else default daemon path."""
     if config_path is not None:
         return config_path.expanduser().resolve()
     return default_daemon_config_path(platform).expanduser().resolve()
@@ -196,6 +205,36 @@ def provision_daemon_config(
     return config, resolved
 
 
+def load_daemon_cli_config(
+    config_path: Path | None = None,
+    *,
+    platform: Platform | None = None,
+) -> tuple[AppConfig, Path | None]:
+    """Load config for ``daemon status`` / ``daemon stop`` (not ad-hoc watch).
+
+    Resolution order (does **not** use cwd ``.devgraph.toml`` — that file is for
+    foreground ``devgraph watch`` only and would point status at the wrong
+    ``data_dir`` while LaunchAgent uses ``<platform-data-dir>/config.toml``):
+
+    1. Explicit ``--config`` path (must exist).
+    2. Existing :func:`default_daemon_config_path` (same file install bakes into
+       the LaunchAgent).
+    3. Empty defaults → platform default data dir.
+    """
+    plat = platform or get_platform()
+    if config_path is not None:
+        resolved = config_path.expanduser().resolve()
+        if not resolved.is_file():
+            raise FileNotFoundError(f"daemon config missing: {resolved}")
+        return ConfigManager().load_file(resolved), resolved
+
+    default_path = default_daemon_config_path(plat).expanduser().resolve()
+    if default_path.is_file():
+        return ConfigManager().load_file(default_path), default_path
+
+    return ConfigManager().load_defaults(), None
+
+
 def render_plist(
     *,
     program_argv: list[str],
@@ -228,65 +267,116 @@ def watch_program_argv(config_path: Path) -> list[str]:
     """Build ProgramArguments with an explicit absolute ``--config``.
 
     ``config_path`` is required: LaunchAgent must never depend on CWD lookup.
+
+    Prefer ``python -m devgraph`` with an absolute interpreter so LaunchAgent
+    does not depend on a fleeting ``PATH`` entry for the ``devgraph`` console
+    script (common when install was done via ``uv run`` from a project venv).
     """
-    exe = shutil.which("devgraph")
-    argv = [exe, "watch"] if exe else [sys.executable, "-m", "devgraph", "watch"]
     resolved = config_path.expanduser().resolve()
-    argv.extend(["--config", str(resolved)])
-    return argv
+    module_argv = [sys.executable, "-m", "devgraph", "watch", "--config", str(resolved)]
+    exe = shutil.which("devgraph")
+    if exe is not None:
+        exe_path = Path(exe).resolve()
+        # Prefer a user/global install over a disposable project .venv shim.
+        if ".venv" not in exe_path.parts:
+            return [str(exe_path), "watch", "--config", str(resolved)]
+    return module_argv
 
 
 def probe_status(
     data_dir: Path,
     *,
     ping_timeout: float = 2.0,
+    config_path: Path | None = None,
+    home: Path | None = None,
 ) -> DaemonStatus:
-    """Classify not_running / running (responsive) / stale."""
+    """Classify not_running / running (responsive) / stale.
+
+    Also reports LaunchAgent plist presence (``installed``) and whether the
+    job is currently loaded in the user gui domain (``loaded``). After an
+    intentional ``daemon stop`` (bootout), expect ``installed=True``,
+    ``loaded=False``, ``state=not_running``.
+    """
     data = data_dir.expanduser().resolve()
     lock = lock_path_for(data)
     sock = ipc_path_for(data)
-    pid = read_lock_pid(lock) if lock.is_file() else None
+    lock_exists = lock.is_file()
+    sock_exists = sock.exists()
+    pid = read_lock_pid(lock) if lock_exists else None
+    installed = launch_agent_installed(home=home)
+    loaded = launch_agent_loaded() if installed else False
 
-    if pid is None and not lock.is_file():
-        return DaemonStatus(
-            state=DaemonState.NOT_RUNNING,
+    logger.info(
+        "STATUS_PROBE config=%s data_dir=%s lock=%s exists=%s sock=%s exists=%s "
+        "pid=%s installed=%s loaded=%s",
+        config_path if config_path is not None else "-",
+        data,
+        lock,
+        lock_exists,
+        sock,
+        sock_exists,
+        pid if pid is not None else "-",
+        installed,
+        loaded,
+    )
+
+    def _status(
+        *,
+        state: DaemonState,
+        pid_value: int | None,
+        responsive: bool,
+        detail: str,
+    ) -> DaemonStatus:
+        status = DaemonStatus(
+            state=state,
             data_dir=data,
             lock_path=lock,
             socket_path=sock,
-            pid=None,
+            pid=pid_value,
+            responsive=responsive,
+            detail=detail,
+            installed=installed,
+            loaded=loaded,
+        )
+        logger.info(
+            "STATUS_PROBE result state=%s installed=%s loaded=%s responsive=%s "
+            "detail=%s",
+            status.state,
+            status.installed,
+            status.loaded,
+            status.responsive,
+            status.detail,
+        )
+        return status
+
+    if pid is None and not lock_exists:
+        return _status(
+            state=DaemonState.NOT_RUNNING,
+            pid_value=None,
             responsive=False,
             detail="no instance lock",
         )
 
     if pid is None:
-        return DaemonStatus(
+        return _status(
             state=DaemonState.STALE,
-            data_dir=data,
-            lock_path=lock,
-            socket_path=sock,
-            pid=None,
+            pid_value=None,
             responsive=False,
             detail="lock file present but pid unreadable",
         )
 
     if not pid_is_alive(pid):
-        return DaemonStatus(
+        return _status(
             state=DaemonState.STALE,
-            data_dir=data,
-            lock_path=lock,
-            socket_path=sock,
-            pid=pid,
+            pid_value=pid,
             responsive=False,
             detail=f"pid {pid} is not running (stale lock)",
         )
 
-    if not sock.exists():
-        return DaemonStatus(
+    if not sock_exists:
+        return _status(
             state=DaemonState.RUNNING,
-            data_dir=data,
-            lock_path=lock,
-            socket_path=sock,
-            pid=pid,
+            pid_value=pid,
             responsive=False,
             detail=f"pid {pid} alive but IPC socket missing",
         )
@@ -294,33 +384,29 @@ def probe_status(
     try:
         resp = send_request(sock, ping_request(), timeout=ping_timeout)
         ok = bool(resp.get("ok"))
+        logger.info(
+            "STATUS_PROBE ping ok=%s resp=%s",
+            ok,
+            {k: resp.get(k) for k in ("ok", "op", "pid", "error") if k in resp},
+        )
     except OSError as exc:
-        return DaemonStatus(
+        return _status(
             state=DaemonState.RUNNING,
-            data_dir=data,
-            lock_path=lock,
-            socket_path=sock,
-            pid=pid,
+            pid_value=pid,
             responsive=False,
             detail=f"pid {pid} alive but IPC ping failed: {exc}",
         )
 
     if ok:
-        return DaemonStatus(
+        return _status(
             state=DaemonState.RUNNING,
-            data_dir=data,
-            lock_path=lock,
-            socket_path=sock,
-            pid=pid,
+            pid_value=pid,
             responsive=True,
             detail=f"pid {pid} responsive",
         )
-    return DaemonStatus(
+    return _status(
         state=DaemonState.RUNNING,
-        data_dir=data,
-        lock_path=lock,
-        socket_path=sock,
-        pid=pid,
+        pid_value=pid,
         responsive=False,
         detail=f"pid {pid} answered but ok=false: {resp}",
     )
@@ -332,13 +418,13 @@ def install_launch_agent(
     config_path: Path,
     platform: Platform | None = None,
     home: Path | None = None,
-    load: bool = True,
+    load: bool = False,
 ) -> Path:
-    """Write LaunchAgent plist and optionally bootstrap it (darwin only).
+    """Write LaunchAgent plist; optionally bootstrap it (darwin only).
 
-    ``config_path`` must be the absolute path baked into ``ProgramArguments``.
-    Callers should use :func:`provision_daemon_config` so a default file with
-    plugins exists when the user did not pass ``--config``.
+    Default ``load=False``: install only writes the plist. Use
+    :func:`start_daemon` (or ``load=True``) to bootstrap into launchd.
+    ``KeepAlive`` in the plist still protects against crashes once started.
     """
     plat = platform or get_platform()
     if plat.name != "darwin":
@@ -361,6 +447,15 @@ def install_launch_agent(
     agents.mkdir(parents=True, exist_ok=True)
     dest = plist_path(home)
     argv = watch_program_argv(resolved_config)
+    program = Path(argv[0])
+    if not program.is_file():
+        raise RuntimeError(
+            f"LaunchAgent program not found: {program}. "
+            "Install DevGraph into a stable environment "
+            "(e.g. `uv tool install` / `pip install`) before "
+            "`devgraph daemon install`, or ensure the active interpreter "
+            "can run `python -m devgraph`."
+        )
     # WorkingDirectory is unused for config lookup; keep it at data_dir.
     workdir = data_dir.expanduser().resolve()
     dest.write_text(
@@ -387,45 +482,96 @@ def uninstall_launch_agent(
     home: Path | None = None,
     unload: bool = True,
 ) -> None:
-    """Bootout and remove the LaunchAgent plist (darwin)."""
+    """Bootout and remove the LaunchAgent plist (darwin). Idempotent."""
     if get_platform().name != "darwin":
         raise RuntimeError("LaunchAgent uninstall is macOS-only")
     dest = plist_path(home)
-    if unload and dest.is_file():
+    if unload:
         _launchctl_bootout()
     if dest.is_file():
         dest.unlink()
         logger.info("removed LaunchAgent %s", dest)
+    else:
+        logger.info("LaunchAgent plist already absent at %s", dest)
+
+
+def launch_agent_installed(*, home: Path | None = None) -> bool:
+    """True when the LaunchAgent plist file exists on disk."""
+    return plist_path(home).is_file()
+
+
+def launch_agent_loaded() -> bool:
+    """True when ``com.devgraph.watch`` is loaded in the user gui domain."""
+    if get_platform().name != "darwin":
+        return False
+    result = subprocess.run(
+        ["launchctl", "print", f"{_gui_domain()}/{LAUNCH_AGENT_LABEL}"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0
 
 
 def start_daemon(*, home: Path | None = None) -> None:
-    """Start via launchctl when installed; otherwise raise with guidance."""
+    """Bootstrap (if needed) and start the LaunchAgent. Idempotent when running."""
     dest = plist_path(home)
     if not dest.is_file():
         raise RuntimeError(
             "LaunchAgent not installed. Run `devgraph daemon install` "
             "(or use `devgraph watch` in the foreground)."
         )
-    _launchctl_kickstart()
+    if get_platform().name != "darwin":
+        raise RuntimeError("daemon start is macOS-only")
+
+    # Ensure the job is enabled after an intentional stop/disable cycle.
+    _launchctl_enable()
+
+    if launch_agent_loaded():
+        # Already in the domain — kickstart without -k so a healthy instance
+        # is not torn down; if exited, launchd brings it up.
+        _launchctl_kickstart(force_restart=False)
+        logger.info("daemon start: service already loaded; kickstart requested")
+        return
+
+    _launchctl_bootstrap(dest)
+    logger.info("daemon start: bootstrapped %s", dest)
 
 
 def stop_daemon(
     data_dir: Path,
     *,
     home: Path | None = None,
+    settle_seconds: float = 5.0,
 ) -> None:
-    """Stop via launchctl if installed; else SIGTERM the lock pid."""
+    """Stop the daemon without allowing KeepAlive to restart it.
+
+    When the LaunchAgent plist is installed, this **bootouts** the service from
+    launchd (plist file remains). ``launchctl kill`` alone is insufficient:
+    KeepAlive would immediately relaunch the job.
+
+    Idempotent: already-stopped / not-loaded is success.
+    """
     dest = plist_path(home)
     if dest.is_file() and get_platform().name == "darwin":
-        _launchctl_kill()
+        was_loaded = launch_agent_loaded()
+        _launchctl_bootout()
+        logger.info(
+            "daemon stop: bootout %s (was_loaded=%s)",
+            LAUNCH_AGENT_LABEL,
+            was_loaded,
+        )
+        _wait_until_stopped(data_dir, timeout_seconds=settle_seconds)
         return
+
     status = probe_status(data_dir)
     if status.state == DaemonState.NOT_RUNNING:
         logger.info("daemon already not running")
         return
     if status.pid is not None and pid_is_alive(status.pid):
-        os.kill(status.pid, 15)  # SIGTERM — same path as launchd stop
+        os.kill(status.pid, 15)  # SIGTERM — foreground watch without LaunchAgent
         logger.info("sent SIGTERM to pid %s", status.pid)
+        _wait_until_stopped(data_dir, timeout_seconds=settle_seconds)
         return
     if status.state == DaemonState.STALE:
         lock = lock_path_for(data_dir)
@@ -435,70 +581,130 @@ def stop_daemon(
         logger.info("cleared stale lock at %s", lock)
 
 
+def _wait_until_stopped(data_dir: Path, *, timeout_seconds: float) -> None:
+    """Poll until lock is gone or PID is dead (best-effort)."""
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        status = probe_status(data_dir)
+        if status.state == DaemonState.NOT_RUNNING:
+            return
+        if status.state == DaemonState.STALE:
+            lock_path_for(data_dir).unlink(missing_ok=True)
+            ipc_path_for(data_dir).unlink(missing_ok=True)
+            return
+        time.sleep(0.1)
+    logger.warning(
+        "daemon stop: timed out waiting for lock release under %s",
+        data_dir,
+    )
+
+
 def _gui_domain() -> str:
     return f"gui/{os.getuid()}"
 
 
-def _launchctl_bootstrap(plist: Path) -> None:
-    domain = _gui_domain()
-    # bootout first so reinstall is idempotent
+def _service_target() -> str:
+    return f"{_gui_domain()}/{LAUNCH_AGENT_LABEL}"
+
+
+def _launchctl_enable() -> None:
     subprocess.run(
-        ["launchctl", "bootout", f"{domain}/{LAUNCH_AGENT_LABEL}"],
+        ["launchctl", "enable", _service_target()],
         check=False,
         capture_output=True,
         text=True,
     )
+
+
+def _launchctl_bootstrap(plist: Path) -> None:
+    domain = _gui_domain()
+    label = _service_target()
+    # bootout first so reinstall/start is idempotent (ignore "not loaded")
+    bootout = subprocess.run(
+        ["launchctl", "bootout", label],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if bootout.returncode not in (0, 3):
+        logger.debug(
+            "launchctl bootout rc=%s stderr=%s",
+            bootout.returncode,
+            (bootout.stderr or bootout.stdout).strip(),
+        )
+
+    _launchctl_enable()
     result = subprocess.run(
         ["launchctl", "bootstrap", domain, str(plist)],
         check=False,
         capture_output=True,
         text=True,
     )
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"launchctl bootstrap failed: {result.stderr or result.stdout}"
-        )
+    if result.returncode == 0:
+        return
+
+    # Error 5 (EIO) commonly means the job is still loaded after a failed bootout
+    # (stale agent / race). Retry bootout once, then bootstrap again.
+    err = (result.stderr or result.stdout or "").strip()
+    logger.warning(
+        "launchctl bootstrap failed rc=%s (%s); retrying after bootout",
+        result.returncode,
+        err or "no stderr",
+    )
+    subprocess.run(
+        ["launchctl", "bootout", label],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    _launchctl_enable()
+    retry = subprocess.run(
+        ["launchctl", "bootstrap", domain, str(plist)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if retry.returncode == 0:
+        return
+    retry_err = (retry.stderr or retry.stdout or "").strip()
+    raise RuntimeError(
+        f"launchctl bootstrap failed: {retry_err or err or f'rc={retry.returncode}'} "
+        f"(domain={domain}, plist={plist}). "
+        "If a foreground `devgraph watch` holds the data-dir lock, stop it first; "
+        "then retry `devgraph daemon install` or `devgraph daemon start`."
+    )
 
 
 def _launchctl_bootout() -> None:
-    subprocess.run(
-        ["launchctl", "bootout", f"{_gui_domain()}/{LAUNCH_AGENT_LABEL}"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
-
-def _launchctl_kickstart() -> None:
+    """Unload from launchd. Idempotent (rc 3 = not loaded)."""
     result = subprocess.run(
-        [
-            "launchctl",
-            "kickstart",
-            "-k",
-            f"{_gui_domain()}/{LAUNCH_AGENT_LABEL}",
-        ],
+        ["launchctl", "bootout", _service_target()],
         check=False,
         capture_output=True,
         text=True,
     )
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"launchctl kickstart failed: {result.stderr or result.stdout}"
+    # 0 = success, 3 = no such process / not loaded
+    if result.returncode not in (0, 3):
+        logger.debug(
+            "launchctl bootout rc=%s stderr=%s",
+            result.returncode,
+            (result.stderr or result.stdout).strip(),
         )
 
 
-def _launchctl_kill() -> None:
+def _launchctl_kickstart(*, force_restart: bool = False) -> None:
+    argv = ["launchctl", "kickstart"]
+    if force_restart:
+        argv.append("-k")
+    argv.append(_service_target())
     result = subprocess.run(
-        [
-            "launchctl",
-            "kill",
-            "SIGTERM",
-            f"{_gui_domain()}/{LAUNCH_AGENT_LABEL}",
-        ],
+        argv,
         check=False,
         capture_output=True,
         text=True,
     )
     if result.returncode != 0:
-        # Fall back to bootout stop semantics
-        _launchctl_bootout()
+        # Not loaded yet — caller should bootstrap; surface a clear error.
+        raise RuntimeError(
+            f"launchctl kickstart failed: {result.stderr or result.stdout}"
+        )
