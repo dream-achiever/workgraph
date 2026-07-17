@@ -30,9 +30,10 @@ A second `devgraph watch` on the same data dir **fails fast** with the holding P
 
 ```bash
 uv sync
-# zero-config: discovery scans $HOME by default
+# zero-config foreground: discovery scans $HOME; plugins stay empty until configured
 uv run devgraph watch --log-level INFO
-# or background via launchd:
+# background via launchd (provisions ~/Library/Application Support/devgraph/config.toml
+# with codegraph+graphify enabled, and bakes absolute --config into the plist):
 uv run devgraph daemon install
 uv run devgraph daemon status
 ```

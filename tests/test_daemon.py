@@ -12,12 +12,14 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from devgraph.config import AppConfig, DiscoveryConfig
+from devgraph.config import AppConfig, ConfigManager, DiscoveryConfig
 from devgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     DaemonState,
+    ensure_daemon_config,
     install_launch_agent,
     probe_status,
+    provision_daemon_config,
     render_plist,
     start_daemon,
     stop_daemon,
@@ -169,10 +171,12 @@ def test_install_writes_plist_without_launchctl(
         "devgraph.daemon._launchctl_bootstrap",
         MagicMock(side_effect=AssertionError("should not load")),
     )
-    config = AppConfig(data_dir=home / "Library" / "Application Support" / "devgraph")
+    config_path = tmp_path / "c.toml"
+    ensure_daemon_config(config_path)
+    config = ConfigManager().load_file(config_path)
     dest = install_launch_agent(
         config,
-        config_path=tmp_path / "c.toml",
+        config_path=config_path,
         platform=plat,
         home=home,
         load=False,
@@ -181,6 +185,8 @@ def test_install_writes_plist_without_launchctl(
     text = dest.read_text(encoding="utf-8")
     assert "KeepAlive" in text
     assert "watch" in text
+    assert "--config" in text
+    assert str(config_path.resolve()) in text
 
 
 def test_uninstall_removes_plist(tmp_path: Path, monkeypatch: Any) -> None:
@@ -231,3 +237,41 @@ def test_watch_program_argv_includes_config(tmp_path: Path, monkeypatch: Any) ->
     assert "-m" in argv
     assert "watch" in argv
     assert "--config" in argv
+    assert str(cfg.resolve()) in argv
+
+
+def test_install_bakes_absolute_config_with_plugins_enabled(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Regression: LaunchAgent must not rely on CWD for config / plugins."""
+    home = tmp_path / "home"
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    monkeypatch.setattr("devgraph.daemon.get_platform", lambda: plat)
+    monkeypatch.setattr("devgraph.daemon._launchctl_bootstrap", MagicMock())
+
+    # No --config: provision default under platform data_dir.
+    config, config_path = provision_daemon_config(None, platform=plat)
+    assert config_path.is_file()
+    assert config_path == (
+        home / "Library" / "Application Support" / "devgraph" / "config.toml"
+    ).resolve()
+    names = {p.name for p in config.plugins if p.enabled}
+    assert names == {"codegraph", "graphify"}
+
+    dest = install_launch_agent(
+        config,
+        config_path=config_path,
+        platform=plat,
+        home=home,
+        load=False,
+    )
+    text = dest.read_text(encoding="utf-8")
+    assert "<string>--config</string>" in text
+    assert f"<string>{config_path}</string>" in text
+
+    # Existing file must not be overwritten on re-provision.
+    marker = "# keep-me\n"
+    config_path.write_text(marker + config_path.read_text(encoding="utf-8"), encoding="utf-8")
+    created = ensure_daemon_config(config_path)
+    assert created is False
+    assert config_path.read_text(encoding="utf-8").startswith(marker)

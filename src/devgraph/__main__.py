@@ -13,6 +13,7 @@ from devgraph.daemon import (
     DaemonState,
     install_launch_agent,
     probe_status,
+    provision_daemon_config,
     start_daemon,
     stop_daemon,
     uninstall_launch_agent,
@@ -132,13 +133,17 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
     cmd = args.daemon_command
     try:
         if cmd == "install":
-            config = load_watch_config(args.config)
+            config, config_path = provision_daemon_config(
+                args.config,
+                platform=get_platform(),
+            )
             path = install_launch_agent(
                 config,
-                config_path=args.config,
+                config_path=config_path,
                 load=not args.no_load,
             )
             print(f"installed LaunchAgent: {path}")
+            print(f"config: {config_path}")
             return 0
         if cmd == "uninstall":
             uninstall_launch_agent(unload=not args.no_load)
