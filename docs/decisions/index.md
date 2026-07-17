@@ -29,6 +29,7 @@ ADRs live under [`architecture/adr/README.md`](../architecture/adr/README.md).
 | [022](022-daemon-lifecycle.md) | Daemon lifecycle (M4a, macOS) |
 | [Investigation 001](investigation-001-hooks-and-idempotency.md) | Hooks/idempotency findings |
 | [Investigation 002](investigation-002-incremental-scoping.md) | File-scoped incremental cost (codegraph / graphify) |
+| [Investigation 003](investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query surfaces (pre–Graph Query Layer) |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 

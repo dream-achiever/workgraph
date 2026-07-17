@@ -1,0 +1,32 @@
+---
+description: Keep docs/BUILT.md current after every material agent turn
+alwaysApply: true
+---
+
+# Living “what is built” doc
+
+Canonical file: `docs/BUILT.md`
+
+## When to update (end of turn, before stopping)
+
+Update `docs/BUILT.md` if **this turn** changed any of:
+
+- Code, CLI, config, plugins, daemon/watch behavior
+- Decisions, ADRs, milestones, roadmap, CHANGELOG, README status
+- Investigations or other findings that affect “what exists / what does not”
+
+Also update when the user asks what is built / status / roadmap and the snapshot is stale relative to `CHANGELOG.md` or `docs/architecture/MILESTONES.md`.
+
+## When not to update
+
+Skip the file if the turn was Q&A only and **no repo files** (and no durable findings) changed.
+
+## How to update
+
+1. Refresh **Current snapshot** tables so they match reality (shipped vs not built).
+2. Set **Last material update** to today’s date.
+3. Prepend one bullet under **Session log** (newest first): date + one sentence.
+4. Do **not** invent features. Prefer README, CHANGELOG, MILESTONES, and decision docs.
+5. Do **not** duplicate full CHANGELOG entries — keep BUILT short.
+
+If a `stop` hook follow-up asks you to update this file, do that edit and stop (do not loop).
