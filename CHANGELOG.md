@@ -12,6 +12,16 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Fixed
 
+- Git ``*.lock`` paths under ``refs/`` / ``HEAD.lock`` no longer enqueue
+  ``repo.sync`` (commit/rebase/fetch storms from lock files).
+- Job retry after failure now uses exponential backoff (5s → 10s → … cap 5m)
+  instead of immediate re-claim, avoiding hammer loops on flaky plugins.
+- Watchdog git-change callbacks and discovery event publish/signal are
+  exception-isolated so a buggy subscriber cannot kill the Observer thread.
+- ``RepoSyncHandler`` isolates per-plugin exceptions so one crash cannot skip
+  later plugins in the same job.
+- Periodic discovery rescan no longer tears down/recreates identical FS
+  watches (reduces blind spots and FSEvents churn at scale).
 - `devgraph daemon stop` used `launchctl kill SIGTERM` while the LaunchAgent
   keeps `KeepAlive=true`, so launchd immediately restarted the job (PID
   changed; status stayed running). Stop now **bootouts** the service (plist

@@ -84,7 +84,15 @@ def _wait_status(
             return last
         time.sleep(0.2)
     assert last is not None
-    return last
+    if want_running:
+        raise AssertionError(
+            f"timed out waiting for running daemon: state={last.state} "
+            f"responsive={last.responsive} detail={last.detail} loaded={last.loaded}"
+        )
+    raise AssertionError(
+        f"timed out waiting for stopped daemon: state={last.state} "
+        f"loaded={launch_agent_loaded()} detail={last.detail}"
+    )
 
 
 @pytest.fixture

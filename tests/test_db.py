@@ -34,6 +34,8 @@ def test_job_enqueue_claim_succeed(tmp_path: Path) -> None:
 
 
 def test_coalesce_and_retry(tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta
+
     db = Database(tmp_path / "t.sqlite3")
     Migrator(db).migrate()
     store = JobStore(db)
@@ -43,12 +45,40 @@ def test_coalesce_and_retry(tmp_path: Path) -> None:
     job = store.claim_next()
     assert job is not None
     store.mark_failed(job.id, "temp")
-    # re-queued pending
-    assert store.get(job.id).status == JobStatus.PENDING
-    job2 = store.claim_next()
+    # re-queued pending with exponential backoff — not immediately claimable
+    pending = store.get(job.id)
+    assert pending.status == JobStatus.PENDING
+    assert pending.not_before > pending.updated_at
+    future = (datetime.now(UTC) + timedelta(hours=1)).replace(microsecond=0).isoformat()
+    job2 = store.claim_next(now=future)
     assert job2 is not None
     store.mark_failed(job2.id, "temp2")
     assert store.get(job2.id).status == JobStatus.FAILED
+    db.close()
+
+
+def test_retry_backoff_delays_claim(tmp_path: Path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from devgraph.db import retry_not_before_iso
+
+    db = Database(tmp_path / "t.sqlite3")
+    Migrator(db).migrate()
+    store = JobStore(db)
+    job = store.enqueue("sync", max_attempts=3)
+    claimed = store.claim_next()
+    assert claimed is not None
+    store.mark_failed(claimed.id, "boom")
+    # Immediate claim must not see the job (backoff).
+    assert store.claim_next() is None
+    refreshed = store.get(job.id)
+    expected = retry_not_before_iso(1)
+    # not_before should be ~5s ahead (allow 2s clock skew in assertion window)
+    nb = datetime.fromisoformat(refreshed.not_before)
+    now = datetime.now(UTC).replace(microsecond=0)
+    assert nb >= now + timedelta(seconds=3)
+    assert nb <= now + timedelta(seconds=10)
+    assert store.claim_next(now=expected) is not None
     db.close()
 
 

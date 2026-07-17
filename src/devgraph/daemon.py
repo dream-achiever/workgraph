@@ -555,11 +555,16 @@ def stop_daemon(
     dest = plist_path(home)
     if dest.is_file() and get_platform().name == "darwin":
         was_loaded = launch_agent_loaded()
-        _launchctl_bootout()
+        for attempt in range(3):
+            _launchctl_bootout()
+            if not launch_agent_loaded():
+                break
+            time.sleep(0.2 * (attempt + 1))
         logger.info(
-            "daemon stop: bootout %s (was_loaded=%s)",
+            "daemon stop: bootout %s (was_loaded=%s, still_loaded=%s)",
             LAUNCH_AGENT_LABEL,
             was_loaded,
+            launch_agent_loaded(),
         )
         _wait_until_stopped(data_dir, timeout_seconds=settle_seconds)
         return

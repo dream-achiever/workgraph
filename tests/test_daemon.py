@@ -241,8 +241,15 @@ def test_stop_bootouts_when_plist_installed(tmp_path: Path, monkeypatch: Any) ->
     )
     bootout = MagicMock()
     kill_mock = MagicMock()
+    loaded_calls = {"n": 0}
+
+    def fake_loaded() -> bool:
+        # First probe (was_loaded) True; after bootout attempts, False.
+        loaded_calls["n"] += 1
+        return loaded_calls["n"] == 1
+
     monkeypatch.setattr("devgraph.daemon._launchctl_bootout", bootout)
-    monkeypatch.setattr("devgraph.daemon.launch_agent_loaded", lambda: True)
+    monkeypatch.setattr("devgraph.daemon.launch_agent_loaded", fake_loaded)
     monkeypatch.setattr(
         "devgraph.daemon.probe_status",
         lambda _d, **_k: type(
@@ -258,7 +265,7 @@ def test_stop_bootouts_when_plist_installed(tmp_path: Path, monkeypatch: Any) ->
     monkeypatch.setattr("devgraph.daemon.os.kill", kill_mock)
 
     stop_daemon(tmp_path / "data", home=home, settle_seconds=0.01)
-    bootout.assert_called_once()
+    assert bootout.call_count >= 1
     kill_mock.assert_not_called()
     assert dest.is_file()  # plist remains after stop
 

@@ -174,6 +174,32 @@ def test_enabled_without_host_fails(tmp_path: Path) -> None:
     assert "no host" in str(excinfo.value)
 
 
+def test_plugin_exception_isolates_other_plugins(tmp_path: Path) -> None:
+    """A raising plugin must not prevent later plugins from running."""
+
+    class BoomHost:
+        def invoke(
+            self,
+            plugin: PluginInfo,
+            operation: str,
+            payload: dict[str, object],
+        ) -> dict[str, object]:
+            raise RuntimeError("simulated plugin crash")
+
+    gy = FakeHost([{"ok": True, "plugin": "graphify", "outcome": "updated"}])
+    mgr = _mgr_with(
+        (PluginInfo(name="codegraph", command=("c",), enabled=True), BoomHost()),
+        (PluginInfo(name="graphify", command=("g",), enabled=True), gy),
+    )
+    with pytest.raises(RepoSyncError) as excinfo:
+        RepoSyncHandler(plugins=mgr)(_job(tmp_path))
+    assert "codegraph" in excinfo.value.details["failed"]
+    assert len(gy.calls) == 1
+    assert any(
+        p["name"] == "graphify" and p["ok"] for p in excinfo.value.details["plugins"]
+    )
+
+
 def test_retry_after_graphify_fail_does_not_skip_graphify(
     tmp_path: Path,
 ) -> None:

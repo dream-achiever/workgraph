@@ -115,7 +115,15 @@ class _GitDirEventHandler:
         # Primary triggers only — observe-only paths (e.g. index) are dropped.
         if is_watched_git_relative(rel):
             logger.info("GIT_EVENT repo=%s path=%s", self._repo_id, rel)
-            self._callback(self._repo_id, rel)
+            try:
+                self._callback(self._repo_id, rel)
+            except Exception:
+                # Never let a callback exception kill the Observer thread.
+                logger.exception(
+                    "git change callback failed repo=%s path=%s",
+                    self._repo_id,
+                    rel,
+                )
 
 
 class WatchdogGitStateWatch:
@@ -134,6 +142,7 @@ class WatchdogGitStateWatch:
         self._lock = RLock()
         self._adapters: dict[str, Any] = {}
         self._watches: dict[str, Any] = {}
+        self._dirs: dict[str, Path] = {}
         self._started = False
 
     def watch(
@@ -147,6 +156,12 @@ class WatchdogGitStateWatch:
             logger.warning("cannot watch missing git_dir %s", git_dir)
             return
 
+        with self._lock:
+            # Periodic rescan must not tear down/recreate an identical watch
+            # (brief blind spots + FSEvents churn under many repos).
+            if self._dirs.get(repo_id) == git_dir and repo_id in self._watches:
+                return
+
         base = self._handler_base
         inner = _GitDirEventHandler(repo_id, git_dir, callback)
 
@@ -156,10 +171,13 @@ class WatchdogGitStateWatch:
 
         handler = Adapter()
         with self._lock:
+            if self._dirs.get(repo_id) == git_dir and repo_id in self._watches:
+                return
             self.unwatch(repo_id)
             watch = self._observer.schedule(handler, str(git_dir), recursive=True)
             self._adapters[repo_id] = handler
             self._watches[repo_id] = watch
+            self._dirs[repo_id] = git_dir
             if not self._started:
                 self._observer.start()
                 self._started = True
@@ -174,6 +192,7 @@ class WatchdogGitStateWatch:
         with self._lock:
             watch = self._watches.pop(repo_id, None)
             self._adapters.pop(repo_id, None)
+            self._dirs.pop(repo_id, None)
             if watch is not None:
                 try:
                     self._observer.unschedule(watch)

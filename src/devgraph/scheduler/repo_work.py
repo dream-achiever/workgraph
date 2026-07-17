@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from datetime import timedelta
 
-from devgraph.db import Job, JobStatus, JobStore
+from devgraph.db import Job, JobStore
 from devgraph.discovery.models import JOB_KIND_REPO_SYNC, coalesce_key_for
 from devgraph.discovery.store import RepoStore
 from devgraph.log import get_logger
@@ -110,5 +110,10 @@ class RepoWorkScheduler:
             self.repos.set_dirty(repo_id, False)
             # Immediate follow-up (still subject to debounce window of 0+).
             self.signal(repo_id, reason="dirty-after-run")
-        elif not succeeded and job.status == JobStatus.FAILED:
-            logger.info("repo sync failed for %s", repo_id)
+        elif not succeeded:
+            # In-memory job.status may still be RUNNING; use the succeeded flag.
+            logger.info(
+                "repo sync failed for %s path=%s (will retry if attempts remain)",
+                repo_id,
+                repo.path,
+            )

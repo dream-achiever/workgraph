@@ -161,11 +161,25 @@ class DiscoveryService:
             repo_id,
             relative_path,
         )
-        self._publish(
-            EVENT_REPO_GIT_CHANGED,
-            {"repo_id": repo_id, "path": relative_path},
-        )
-        self.work.signal(repo_id, reason=f"fs:{relative_path}")
+        try:
+            self._publish(
+                EVENT_REPO_GIT_CHANGED,
+                {"repo_id": repo_id, "path": relative_path},
+            )
+        except Exception:
+            logger.exception(
+                "event publish failed for git change repo=%s path=%s",
+                repo_id,
+                relative_path,
+            )
+        try:
+            self.work.signal(repo_id, reason=f"fs:{relative_path}")
+        except Exception:
+            logger.exception(
+                "scheduler signal failed for git change repo=%s path=%s",
+                repo_id,
+                relative_path,
+            )
 
     def _publish(self, event_type: str, payload: dict[str, str]) -> None:
         if self.bus is None:

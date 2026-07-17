@@ -71,6 +71,18 @@ def test_other_git_paths_are_ignored_for_sync() -> None:
     assert classify_git_relative("config") is GitPathKind.IGNORE
 
 
+def test_git_lock_files_do_not_trigger_sync() -> None:
+    """Regression: refs/*.lock / HEAD.lock must not enqueue repo.sync storms."""
+    assert not is_watched_git_relative("refs/heads/main.lock")
+    assert not is_watched_git_relative("HEAD.lock")
+    assert not is_watched_git_relative("packed-refs.lock")
+    assert not is_watched_git_relative("refs/stash.lock")
+    assert classify_git_relative("refs/heads/main.lock") is GitPathKind.IGNORE
+    # Real ref updates still trigger.
+    assert is_watched_git_relative("refs/heads/main")
+    assert is_watched_git_relative("HEAD")
+
+
 def test_scan_root_finds_nested(tmp_path: Path) -> None:
     a = make_git_repo(tmp_path / "proj" / "a")
     b = make_git_repo(tmp_path / "proj" / "nested" / "b")

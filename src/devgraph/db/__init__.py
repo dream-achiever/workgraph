@@ -6,7 +6,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -129,6 +129,26 @@ def utcnow_iso() -> str:
 
 # Back-compat alias for internal call sites.
 _utcnow = utcnow_iso
+
+# Retry backoff: 5s, 10s, 20s, … capped at 5 minutes (Decision 020 retries).
+_RETRY_BACKOFF_BASE_SECONDS = 5.0
+_RETRY_BACKOFF_MAX_SECONDS = 300.0
+
+
+def retry_not_before_iso(attempts: int, *, now: datetime | None = None) -> str:
+    """ISO ``not_before`` for the next retry after ``attempts`` failures so far.
+
+    ``attempts`` is the job's attempt counter after the failed claim (1 on first
+    failure). Delay is ``min(cap, base * 2**(attempts-1))``.
+    """
+    current = now if now is not None else datetime.now(UTC)
+    current = current.replace(microsecond=0)
+    exp = max(0, attempts - 1)
+    delay = min(
+        _RETRY_BACKOFF_MAX_SECONDS,
+        _RETRY_BACKOFF_BASE_SECONDS * (2**exp),
+    )
+    return (current + timedelta(seconds=delay)).isoformat()
 
 
 class Database:
@@ -317,17 +337,18 @@ class JobStore:
         self._set_status(job_id, JobStatus.SUCCEEDED)
 
     def mark_failed(self, job_id: str, error: str) -> None:
-        """Mark job failed, or re-queue pending if attempts remain."""
+        """Mark job failed, or re-queue pending with exponential backoff."""
         job = self.get(job_id)
         now = _utcnow()
         if job.attempts < job.max_attempts:
+            not_before = retry_not_before_iso(job.attempts)
             self._db.execute(
                 """
                 UPDATE jobs
                 SET status = ?, last_error = ?, updated_at = ?, not_before = ?
                 WHERE id = ?
                 """,
-                (JobStatus.PENDING.value, error, now, now, job_id),
+                (JobStatus.PENDING.value, error, now, not_before, job_id),
             )
             return
         self._db.execute(

@@ -97,7 +97,29 @@ class RepoSyncHandler:
                     path,
                 )
                 continue
-            raw = self.plugins.invoke(info.name, OP_SYNC_REPO, {"path": str(path)})
+            try:
+                raw = self.plugins.invoke(info.name, OP_SYNC_REPO, {"path": str(path)})
+            except Exception as exc:
+                # Isolate plugin crashes: continue other plugins; fail the job.
+                logger.exception(
+                    "plugin %s raised during sync path=%s", info.name, path
+                )
+                results.append(
+                    {
+                        "name": info.name,
+                        "ok": False,
+                        "error": f"{type(exc).__name__}: {exc}",
+                        "exit_code": None,
+                        "stderr": "",
+                        "outcome": "failed",
+                    }
+                )
+                logger.info(
+                    "%s path=%s ok=false error=exception",
+                    stage_finish,
+                    path,
+                )
+                continue
             normalized = _normalize_plugin_result(info.name, raw)
             results.append(normalized)
             logger.info(

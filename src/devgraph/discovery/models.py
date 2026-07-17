@@ -89,6 +89,12 @@ class GitPathKind(StrEnum):
 def classify_git_relative(rel_posix: str) -> GitPathKind:
     """Classify a path relative to ``git_dir`` for change-detection policy."""
     name = rel_posix.replace("\\", "/").lstrip("./")
+    # Git writes ``*.lock`` beside refs/HEAD during updates; those must not
+    # enqueue sync (would multiply jobs on every commit/rebase/fetch).
+    if name.endswith(".lock") or any(
+        part.endswith(".lock") for part in name.split("/")
+    ):
+        return GitPathKind.IGNORE
     if name == "HEAD":
         return GitPathKind.PRIMARY_TRIGGER
     if name == "refs" or name.startswith("refs/"):
