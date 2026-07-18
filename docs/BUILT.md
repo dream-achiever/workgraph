@@ -37,11 +37,13 @@ Humans can treat it as the short answer to “what works today?”
 | **M4b git hook fast-path** | Deferred (not cancelled); FS-primary remains correctness path |
 | systemd / Windows Service | Out of M4a |
 | General RPC / multi-user daemon | Non-goal for current surface |
-| Graph Query Layer | Not implemented; Investigation 003 recommends wrapping tool CLIs, not parsing internals |
-| **Cross-repo coupling (Phases 1–6)** | Roadmap + Phase 0 ADR/spikes only; no `repo_groups` / `cross_repo_edges` / correlate jobs / MCP yet. [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md) |
-| Product rename | Candidates proposed in ADR-0020; name not chosen |
+| Graph Query Layer / DevGraph MCP | Not implemented; Phase 1.5+ in CROSS_REPO_ROADMAP; Investigation 003 → facade tool CLIs |
+| **Cross-repo coupling (Phases 1–6)** | Roadmap + Phase 0 ADR/spikes + frozen vision; no `repo_groups` / `cross_repo_edges` / correlate / MCP yet. [VISION.md](../VISION.md), [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [Decision 024](decisions/024-frozen-vision-v1.md) |
+| Provider query verbs on plugin host | Plugins expose sync/lifecycle only — no shared `query`/`explore`/`impact` yet (known gap vs VISION §8) |
+| Product rename | Candidates in ADR-0020; name not chosen |
 | Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
 | Storing CodeGraph/Graphify graphs in DevGraph SQLite | Forbidden by ARCHITECTURE §6.9 |
+| Embeddings / LLM ranking or inference in DevGraph | Permanent non-goal (VISION.md Principle 4; Decision 024) |
 | Ticket/chat/incident connectors; agents that take action | Permanent non-goals vs. devgraph.ai (ADR-0020) |
 
 ### Investigations (findings only — no product feature)
@@ -68,6 +70,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-18** — Vision reconciliation: Decision 024 freezes `VISION.md`; wording fixes in ARCHITECTURE/README/ROADMAP/GLOSSARY/ADR-0010/CROSS_REPO; confirmed no LLM/embeddings/outbound HTTP in `src/`; documented plugin-host query-verb gap. No Phase 1+ code.
 - **2026-07-18** — Phase 0 cross-repo: Investigation 004 (Graphify `merge-graphs` = naive union; empty fixture-pair coupling map); ADR-0020 + Decision 023 (pivot + non-goals + name candidates); CROSS_REPO_ROADMAP status updated. No Phase 1+ implementation.
 - **2026-07-17** — Production hardening: ignore git `*.lock` FS events; exponential retry backoff; isolate plugin/callback exceptions; skip identical re-watches on rescan; production multi-repo E2E.
 - **2026-07-17** — Fixed `daemon stop` KeepAlive restart bug: stop now `bootout`s the LaunchAgent (plist stays); start bootstraps or kickstarts; install no longer auto-loads; status prints `installed`/`loaded`.

@@ -7,9 +7,12 @@ Horizon is product intent, not a promise of calendar dates.
 
 ```text
 Done     M1 → … → M3.4 `devgraph watch` → M4a daemon lifecycle (macOS)
-Next     Manual soak of LaunchAgent; then M4b hook fast-path (optional)
+Next     Manual soak of LaunchAgent; cross-repo track ([CROSS_REPO_ROADMAP](./CROSS_REPO_ROADMAP.md)); M4b optional
 Later    Harden / ecosystem · Windows service parity
 ```
+
+Frozen why/what-not: root [`VISION.md`](../../VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
+How/when for the cross-repo MCP orchestrator: [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md).
 
 ## Near-term (value first)
 
@@ -36,5 +39,6 @@ Later    Harden / ecosystem · Windows service parity
 
 | Idea | Why |
 |------|-----|
-| Cloud multi-tenant control plane | Out of v1 architecture |
+| Cloud multi-tenant control plane | Out of product scope ([VISION.md](../../VISION.md) Principle 1) |
 | Replacing CodeGraph / Graphify engines | Plugins orchestrate; engines stay external |
+| Embeddings / LLM ranking or inference in DevGraph | Permanent non-goal ([VISION.md](../../VISION.md) Principle 4; Decision 024) |

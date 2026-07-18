@@ -1,5 +1,5 @@
 site_name: DevGraph
-site_description: Universal CodeGraph & Graphify synchronization daemon
+site_description: Local-first workspace intelligence orchestrator (CodeGraph/Graphify sync today; cross-repo MCP context next)
 site_url: https://devgraph.github.io/devgraph/
 repo_url: https://github.com/devgraph/devgraph
 repo_name: devgraph/devgraph

@@ -1,18 +1,27 @@
 # DevGraph Architecture
 
-**Status:** Milestone 1 scaffold implemented; design package remains the system blueprint
+**Status:** M4a shipped (v0.8.0); cross-repo MCP track proposed
+([CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md)). Frozen vision:
+[`VISION.md`](../../VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
 **Audience:** Maintainers, contributors, and future plugin authors
-**Last updated:** 2026-07-14
+**Last updated:** 2026-07-18
 
-DevGraph is a production-grade, cross-platform developer infrastructure daemon that automatically discovers repositories and keeps managed developer tools (CodeGraph, Graphify, and future plugins) synchronized — *install once, forget forever*.
+DevGraph is a local-first **workspace intelligence orchestrator**: today a
+cross-platform daemon that discovers repositories and keeps provider tools
+(CodeGraph, Graphify) synchronized; next a single offline MCP entry point for
+cross-repository context — *install once, forget forever*. It does not replace
+those providers and does not use embeddings or LLMs in its own code.
 
 **Language:** Python 3.12+ ([ADR-0015](./adr/0015-language-python.md)).
-**Current code:** Milestone 1 scaffold only — [MILESTONE_1.md](./MILESTONE_1.md).
+**Shipped code:** through M4a — see [MILESTONES.md](./MILESTONES.md) and
+[BUILT.md](../BUILT.md).
 
 ## Documents
 
 | # | Deliverable | Location |
 |---|-------------|----------|
+| — | Frozen vision (why / what-not) | [`VISION.md`](../../VISION.md) |
+| — | Cross-repo / MCP how-and-when | [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md) |
 | 1 | Overall architecture | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 | 2 | Component diagram | [diagrams/components.md](./diagrams/components.md) |
 | 3 | Package diagram | [diagrams/packages.md](./diagrams/packages.md) |

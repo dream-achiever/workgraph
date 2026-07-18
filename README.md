@@ -1,6 +1,12 @@
 # DevGraph
 
-Universal CodeGraph & Graphify synchronization daemon.
+Local-first **workspace intelligence orchestrator** for AI coding assistants.
+
+**Shipped today:** a CodeGraph & Graphify synchronization daemon (discover repos,
+keep provider indexes fresh). **Product direction:** a single offline MCP server
+that plans and fuses cross-repository context — without replacing those tools,
+and without embeddings or LLM calls in DevGraph’s own code
+([VISION.md](./VISION.md); [CROSS_REPO_ROADMAP](./docs/architecture/CROSS_REPO_ROADMAP.md)).
 
 **Install once. Forget forever.**
 

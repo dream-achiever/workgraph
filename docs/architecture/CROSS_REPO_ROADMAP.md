@@ -1,9 +1,10 @@
 # Cross-Repo Roadmap
 
-Status: proposed, not yet started. Supersedes nothing — extends `ROADMAP.md` /
-`MILESTONES.md` (M1–M4a) with a new track. This is the source-of-truth doc for
-the Phase 0–6 work; individual Cursor sessions should read this file in full
-before starting any phase.
+Status: proposed; Phase 0 artifacts written. Supersedes nothing — extends `ROADMAP.md` /
+`MILESTONES.md` (M1–M4a) with a new track. This is the how-and-when doc; the
+why-and-what-not is `VISION.md`, which is frozen ([Decision 024](../decisions/024-frozen-vision-v1.md))
+and takes precedence over anything here if the two ever disagree. Individual Cursor
+sessions should read both in full before starting any phase.
 
 ## Why this exists
 
@@ -50,23 +51,44 @@ the M1-M4a daemon substrate matters: not just freshness, but having a
 sub-second read path ready when the query lands.
 
 **The hard part is ranking**, not plumbing: given a free-text query, decide
-which of N repos' symbols/files are actually relevant. Options, roughly in
-order of effort:
+which of N repos' symbols/files are actually relevant. `VISION.md` (Design
+Principle 4) rules two of the three options in the previous version of this
+table out **permanently**, not just for now:
 
-| Strategy | How | Cost | Weakness |
-|---|---|---|---|
-| Heuristic fusion | Symbol/lexical match + graph proximity via `cross_repo_edges` + recency | Cheap, deterministic, explainable | Misses queries with no literal symbol match ("why is checkout failing") |
-| Semantic/embedding search | Vector index over symbols/files | New indexing infra — not something CodeGraph/Graphify currently provide | Real scope increase; needs its own storage and freshness story |
-| LLM re-rank | Heuristic retrieval for a candidate set, then an LLM scores/selects top-K | Most accurate for vague queries | Latency, a model dependency, and an API-cost/local-model decision that touches the "zero cloud" positioning |
+| Strategy | How | Status |
+|---|---|---|
+| Lexical + structural fusion | BM25/TF-IDF over identifiers, paths, docstrings, comments (deterministic IR, not ML) + graph proximity via `cross_repo_edges` + recency | **In scope.** The only ranking strategy DevGraph will ever use. |
+| Semantic/embedding search | Vector index over symbols/files | **Rejected.** Violates "no embeddings" (VISION.md §4). |
+| LLM re-rank | Heuristic candidates, LLM scores/selects top-K | **Rejected.** Violates "no LLM dependency" and "deterministic by design" (VISION.md §4–5). |
 
-Default to heuristic fusion first (Phase 1.5, below); treat semantic search and
-LLM re-rank as later, optional upgrades once real query logs show heuristic
-fusion actually falling short.
+The real design work this forces: get more recall out of lexical + structural
+signals than naive substring matching gives you. BM25-style scoring over
+symbol names, file paths, docstrings, and comments is still fully deterministic
+— it's information retrieval, not machine learning — and meaningfully closes
+the gap on queries like "why is checkout failing" that have no exact symbol
+match. That, plus `cross_repo_edges` graph-distance, is the ranking function.
+There is no embeddings/LLM upgrade path later — if lexical + structural fusion
+turns out to be insufficient, the fix is a better deterministic ranking
+function, not a different category of tool.
 
 **Cross-repo edges do double duty.** Beyond answering "what's coupled to
 this," `cross_repo_edges` is also the pruning index that keeps fan-out
 selective — a query about `OrderStatus` should only re-query the 2-3 repos
 edges say are coupled to it, not all N repos in the workspace every time.
+
+**Provider-agnostic, in practice.** VISION.md §8 requires CodeGraph and
+Graphify to be swappable providers, not hard-coded integrations. This is
+mostly already true: the existing plugin host (JSON-RPC over stdio, process
+isolation) is the abstraction. The query planner and context-fusion layer
+should call providers through the same small verb set the plugin host
+already gives every plugin (`query`, `explore`, `impact`/`callers`) rather
+than branching on "is this CodeGraph or Graphify" anywhere above the plugin
+layer. If a third provider shows up later, it's a new plugin, not a new
+code path in the planner.
+
+**Naming.** This doc still says "DevGraph" throughout, matching VISION.md.
+That is not a naming decision — see ADR-020 for the actual candidate list
+and the collision problem it exists to solve.
 
 ## Explicit non-goals (vs. devgraph.ai)
 
@@ -104,8 +126,9 @@ are built.
 - Stand up the DevGraph MCP server exposing `devgraph_context(query)` only.
 - On call: resolve the workspace's `repo_group`, fan out synchronously to
   each member repo's `codegraph query`/`explore` and `graphify query` CLI
-  (no `cross_repo_edges` yet — doesn't exist until Phase 2), heuristically
-  merge (dedupe, cap to a token budget, group by repo), return.
+  (no `cross_repo_edges` yet — doesn't exist until Phase 2), merge with
+  simple lexical scoring (dedupe, cap to a token budget, group by repo),
+  return. No embeddings, no LLM call, anywhere in this path — see VISION.md.
 - Register this MCP server in `.cursor/mcp.json` for a real multi-repo
   workspace and use it for a week before building anything else.
 - Exit criteria: a real Cursor session gets a usable answer to a real

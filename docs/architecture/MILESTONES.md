@@ -79,6 +79,8 @@ Optional low-latency debounce ping. Correctness remains FS-primary (ADR-0017).
 ## Later
 
 Policy/operability, stable external plugin API, ecosystem polish, Windows parity.
+Cross-repo MCP orchestrator phases: [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md)
+(governed by [VISION.md](../../VISION.md)).
 
 ## Decomposition rule
 

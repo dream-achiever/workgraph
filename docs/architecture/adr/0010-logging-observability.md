@@ -12,7 +12,7 @@ Background failures must be diagnosable without attaching a debugger.
 - `log/slog` structured logging
 - Default file sink under platform user data dir; stderr when foreground / `--verbose`
 - Job records carry outcome + truncated stdio
-- OpenTelemetry **opt-in later** (Phase D), off by default; no phone-home without ADR
+- OpenTelemetry **opt-in later** (Phase D), off by default; **local export only** if ever enabled — no phone-home, no telemetry *requirement* ([VISION.md](../../VISION.md) Principle 1)
 
 ## Consequences
 

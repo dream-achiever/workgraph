@@ -28,6 +28,7 @@ ADRs live under [`architecture/adr/README.md`](../architecture/adr/README.md).
 | [021](021-devgraph-watch.md) | `devgraph watch` MVP (M3.4) |
 | [022](022-daemon-lifecycle.md) | Daemon lifecycle (M4a, macOS) |
 | [023](023-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals (Phase 0; see ADR-0020) |
+| [024](024-frozen-vision-v1.md) | Frozen vision v1.0 (`VISION.md`) |
 | [Investigation 001](investigation-001-hooks-and-idempotency.md) | Hooks/idempotency findings |
 | [Investigation 002](investigation-002-incremental-scoping.md) | File-scoped incremental cost (codegraph / graphify) |
 | [Investigation 003](investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query surfaces (pre–Graph Query Layer) |

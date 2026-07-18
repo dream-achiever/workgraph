@@ -2,13 +2,14 @@
 
 ## 1. Problem statement
 
-Developers using agent-assisted workflows need up-to-date code knowledge graphs (CodeGraph for symbol-level SQLite indexes, Graphify for corpus graphs / GraphRAG). Today that means:
+Developers using agent-assisted workflows need up-to-date **provider** indexes (CodeGraph for symbol-level indexes, Graphify for corpus/code knowledge graphs) and, increasingly, **cross-repository** context without configuring each tool per repo. Today that means:
 
 - Remembering to run `codegraph init` / `graphify` / `--update` per repo
 - Wiring git hooks inconsistently across machines and teams
 - No shared policy for which repos are managed, when rebuilds run, or how failures surface
+- No single offline entry point that plans queries across many repos (product direction: [VISION.md](../../VISION.md))
 
-DevGraph is the **single long-running orchestrator** that owns discovery, scheduling, hooks, and tool invocation so graphs stay fresh without ritual.
+DevGraph is a **workspace intelligence orchestrator**: it owns discovery, scheduling, hooks, and tool invocation so provider graphs stay fresh, and (per the frozen vision) will plan/fuse cross-repo context via MCP — without replacing CodeGraph or Graphify, and without embeddings or LLM calls in DevGraph’s own code.
 
 ## 2. Product principles
 
@@ -16,7 +17,7 @@ DevGraph is the **single long-running orchestrator** that owns discovery, schedu
 |-----------|-------------|
 | Install once, forget forever | Background service + resilient retries; operator intervention is the exception |
 | Tools are plugins | CodeGraph and Graphify are first-party plugins, not core business logic |
-| Local-first | Runs on the developer machine; no mandatory cloud control plane |
+| Local-first / fully offline | Runs on the developer machine after install; no cloud services, hosted APIs, or telemetry *requirement* ([VISION.md](../../VISION.md) Principles 1–2) |
 | Safe by default | Never destroy tool state; debounce; honor `.gitignore`; respect battery/load |
 | Observability without noise | Structured logs, job history in SQLite, `devgraph status` as the UX |
 | Releasable every milestone | Each M ships a binary users can install and use for a subset of the vision |
@@ -63,6 +64,8 @@ We adopt **ports & adapters (hexagonal)** with a thin **application layer** of u
 ```
 
 DevGraph **does not** embed CodeGraph or Graphify engines. It invokes them through the plugin contract and tracks orchestration state only.
+
+Product direction beyond this diagram (single MCP entry point, query planner, cross-repo edge store) is specified in [`VISION.md`](../../VISION.md) and [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md) — not yet drawn into the context diagram above.
 
 ## 5. Layered view
 
@@ -171,6 +174,14 @@ See [ADR-0002](./adr/0002-plugin-model.md). Each plugin is an executable speakin
 
 First-party plugins wrap existing CLIs (`codegraph`, `graphify`) rather than reimplementing them.
 
+**Gap (query planner):** Today’s first-party hosts implement lifecycle ops
+(`sync_repo` / `init_repo` / `extract_repo` / `update_repo` / `health`) only.
+They do **not** yet expose provider-agnostic `query` / `explore` / `impact`
+verbs on `PluginHost.invoke`. Phase 1.5+ must add that surface (or an
+equivalent port) so the planner does not branch on CodeGraph vs Graphify above
+the plugin layer — see `VISION.md` §8 and `CROSS_REPO_ROADMAP.md`
+(“Provider-agnostic, in practice”).
+
 ### 6.9 SQLite (orchestration store)
 
 Owns **DevGraph state only**:
@@ -187,7 +198,7 @@ Does **not** store CodeGraph symbol tables or Graphify `graph.json`.
 
 Precedence (highest last): defaults → system config → user config → project `.devgraph.toml` → CLI flags / env.
 
-Secrets: none required for MVP. Future cloud features stay behind explicit opt-in ADRs.
+Secrets: none required. Cloud / hosted-API product features are out of scope ([VISION.md](../../VISION.md) Principle 1); reversing that requires a new ADR that supersedes the frozen vision.
 
 ## 7. CQRS (lite) boundary
 
@@ -221,10 +232,10 @@ Every exported Go package under `pkg/` and every stable CLI subcommand requires 
 
 ## 9. Non-goals (v1)
 
-- Cloud multi-tenant control plane
-- Replacing CodeGraph or Graphify engines
+- Cloud multi-tenant control plane (and any hosted/cloud product surface — [VISION.md](../../VISION.md) Principle 1)
+- Replacing or reimplementing CodeGraph / Graphify engines, indexing, or parsing (orchestrate providers only)
 - Building a general CI runner / Temporal replacement
-- Editing source code or performing AI inference inside the daemon
+- Editing source code, or any LLM / embedding / AI-inference path inside the daemon ([VISION.md](../../VISION.md) Principle 4)
 - Guaranteeing multi-user shared daemon correctness on one host (user-scoped by default)
 
 ## 10. Security model (baseline)
@@ -251,7 +262,7 @@ Every exported Go package under `pkg/` and every stable CLI subcommand requires 
 
 - Structured logs (JSON or key=value) to file under XDG/AppData + stderr when foreground
 - Job table as source of truth for “what happened”
-- Optional OpenTelemetry later (ADR); not required for M1–M3
+- Optional **local** OpenTelemetry export later (ADR), off by default; never a telemetry *requirement* or phone-home ([VISION.md](../../VISION.md) Principle 1; [ADR-0010](./adr/0010-logging-observability.md))
 
 ## 13. Extensibility map
 

@@ -88,7 +88,7 @@ Method: `/usr/bin/time -p` wall clock on the fixture repo. One-file case appende
 
 ### codegraph — **(a) already internally incremental**
 
-DevGraph’s `changed_files_between()` is useful mainly as an **internal signal** (e.g. whether HEAD moved enough to bother invoking, coalescing policy, telemetry), **not** as an input the tool needs. There is no sync flag to wire a file list into. Do **not** invent a fake “pass files to codegraph sync” design in 2c.
+DevGraph’s `changed_files_between()` is useful mainly as an **internal signal** (e.g. whether HEAD moved enough to bother invoking, coalescing policy, local job metrics / logs), **not** as an input the tool needs. There is no sync flag to wire a file list into. Do **not** invent a fake “pass files to codegraph sync” design in 2c.
 
 ### graphify — **(c) neither** (for the CLI DevGraph actually runs)
 
