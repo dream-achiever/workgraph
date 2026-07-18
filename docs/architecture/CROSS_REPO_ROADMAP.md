@@ -15,6 +15,59 @@ this space does — is derive and maintain **relationships between repos**:
 shared dependency versions, API contract coupling, and cross-repo change
 coupling. That is the differentiated layer this roadmap builds.
 
+## Product shape: single MCP entry point
+
+The concrete product, stated precisely: a developer opens Cursor at a folder
+containing many microservice repos. Cursor's workspace MCP config registers
+**only DevGraph** — not each repo's own CodeGraph/Graphify MCP server. Cursor's
+chat sends DevGraph a small number of high-level tool calls; DevGraph resolves
+which repos are in scope, queries their per-repo indexes and the cross-repo
+edge store, ranks and fuses the results, and returns one distilled context
+bundle. Cursor's own model does the reasoning; DevGraph does the retrieval.
+
+**Orchestrator, not aggregator.** DevGraph must not simply re-expose every
+CodeGraph/Graphify tool per repo (`codegraph_orders_explore`,
+`codegraph_payments_explore`, ...) — that just moves the "which of 50 repos do
+I look in" problem onto Cursor's model and bloats its tool list, which is the
+opposite of the point. DevGraph exposes a small, workspace-scoped tool set and
+does the fan-out internally, via CLI calls to CodeGraph/Graphify (not by being
+an MCP client of their MCP servers — simpler, matches the CLI-facade
+discipline from `investigation-003`).
+
+**Tool surface (initial):**
+- `devgraph_context(query, active_file?)` → ranked, budget-capped context bundle across the workspace's repo group
+- `devgraph_blast_radius(repo, symbol)` → what depends on this, across repos
+- `devgraph_coupled_repos(repo)` → which repos are coupled to this one, and why
+
+**Scope resolution.** The "workspace" a query is scoped to is a `repo_group`
+(Phase 1) — inferred automatically from the folder Cursor opened (sibling git
+repos under that root), confirmed once, not re-derived per query.
+
+**Performance.** An MCP call must return in ~1-2s. DevGraph cannot fan out
+live to N CLI processes on every query — the daemon must keep a fast local
+read structure warm continuously in the background. This is the real reason
+the M1-M4a daemon substrate matters: not just freshness, but having a
+sub-second read path ready when the query lands.
+
+**The hard part is ranking**, not plumbing: given a free-text query, decide
+which of N repos' symbols/files are actually relevant. Options, roughly in
+order of effort:
+
+| Strategy | How | Cost | Weakness |
+|---|---|---|---|
+| Heuristic fusion | Symbol/lexical match + graph proximity via `cross_repo_edges` + recency | Cheap, deterministic, explainable | Misses queries with no literal symbol match ("why is checkout failing") |
+| Semantic/embedding search | Vector index over symbols/files | New indexing infra — not something CodeGraph/Graphify currently provide | Real scope increase; needs its own storage and freshness story |
+| LLM re-rank | Heuristic retrieval for a candidate set, then an LLM scores/selects top-K | Most accurate for vague queries | Latency, a model dependency, and an API-cost/local-model decision that touches the "zero cloud" positioning |
+
+Default to heuristic fusion first (Phase 1.5, below); treat semantic search and
+LLM re-rank as later, optional upgrades once real query logs show heuristic
+fusion actually falling short.
+
+**Cross-repo edges do double duty.** Beyond answering "what's coupled to
+this," `cross_repo_edges` is also the pruning index that keeps fan-out
+selective — a query about `OrderStatus` should only re-query the 2-3 repos
+edges say are coupled to it, not all N repos in the workspace every time.
+
 ## Explicit non-goals (vs. devgraph.ai)
 
 DevGraph is not, and should not become, a clone of devgraph.ai (Arctir).
@@ -43,6 +96,23 @@ DevGraph is not, and should not become, a clone of devgraph.ai (Arctir).
 - Discovery suggests groups (shared parent dir / git remote namespace); never auto-creates.
 - Exit criteria: groups survive daemon restart; suggestions appear without being silently applied.
 
+### Phase 1.5 — Walking skeleton: end-to-end MCP orchestrator
+Deliberately inserted before any correlation work. The single-entry-point
+product is the actual value proposition — validate the full path early,
+with primitive ranking, rather than only at Phase 5 after all data layers
+are built.
+- Stand up the DevGraph MCP server exposing `devgraph_context(query)` only.
+- On call: resolve the workspace's `repo_group`, fan out synchronously to
+  each member repo's `codegraph query`/`explore` and `graphify query` CLI
+  (no `cross_repo_edges` yet — doesn't exist until Phase 2), heuristically
+  merge (dedupe, cap to a token budget, group by repo), return.
+- Register this MCP server in `.cursor/mcp.json` for a real multi-repo
+  workspace and use it for a week before building anything else.
+- Exit criteria: a real Cursor session gets a usable answer to a real
+  cross-repo question, end-to-end, using nothing but Phase 1 + existing
+  per-repo tools. Findings here (what ranking got wrong, what was missing)
+  directly inform how much Phases 2-4 actually need to build.
+
 ### Phase 2 — Shared-dependency version graph
 - New table: `cross_repo_edges` (shared by all edge types from here on).
 - New job kind `JOB_KIND_GRAPH_CORRELATE = "graph.correlate"`, `coalesce_key = group_id`.
@@ -62,11 +132,20 @@ DevGraph is not, and should not become, a clone of devgraph.ai (Arctir).
 - Risk: needs sufficient shared commit history in the fixture set — check in Phase 0.
 - Exit criteria: surfaces at least one coupling Phases 2–3 missed.
 
-### Phase 5 — Query surface + MCP exposure
+### Phase 5 — Mature the orchestrator
+Not a first build — Phase 1.5 already shipped the MCP server. This phase
+upgrades it now that `cross_repo_edges` exists.
 - CLI: `devgraph graph blast-radius <repo>:<symbol> [--group <name>] [--json]`.
-- New DevGraph-hosted MCP server (separate from CodeGraph's/Graphify's per-repo ones), facading their existing query surfaces rather than duplicating stored data (per `investigation-003`).
-- MCP tools: `devgraph_blast_radius`, `devgraph_coupled_repos`, `devgraph_shared_dependency_graph`.
-- Exit criteria: an agent in repo A, using only this MCP server, correctly answers what breaks elsewhere on the fixture set.
+- Ranking upgrades from pure heuristic fusion to edge-aware fusion: boost
+  anything reachable via a `cross_repo_edges` hop from the query/active file.
+- Use `cross_repo_edges` to prune fan-out (query only coupled repos, not
+  every repo in the group) instead of the Phase 1.5 synchronous fan-out to
+  all members.
+- Add `devgraph_blast_radius`, `devgraph_coupled_repos` tools alongside the
+  existing `devgraph_context`.
+- Exit criteria: an agent in repo A, using only this MCP server, correctly
+  answers what breaks elsewhere on the fixture set — and does so faster
+  than the Phase 1.5 skeleton, because fan-out is now pruned.
 
 ### Phase 6 — Hardening and positioning
 - Docs under the new name; README walkthrough (fresh machine → discover → group → correlate → query).

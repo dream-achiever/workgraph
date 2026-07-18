@@ -20,5 +20,6 @@
 | [0016](./0016-manual-di-container.md) | Manual DI container | Accepted |
 | [0017](./0017-fs-primary-change-detection.md) | FS-primary change detection | Accepted |
 | [0018](./0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance (M4a) | Accepted |
+| [0020](./0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope and non-goals | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

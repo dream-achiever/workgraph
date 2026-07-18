@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-07-17 |
+| Last material update | 2026-07-18 |
 | Source of truth for releases | [`CHANGELOG.md`](../CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -38,8 +38,11 @@ Humans can treat it as the short answer to “what works today?”
 | systemd / Windows Service | Out of M4a |
 | General RPC / multi-user daemon | Non-goal for current surface |
 | Graph Query Layer | Not implemented; Investigation 003 recommends wrapping tool CLIs, not parsing internals |
+| **Cross-repo coupling (Phases 1–6)** | Roadmap + Phase 0 ADR/spikes only; no `repo_groups` / `cross_repo_edges` / correlate jobs / MCP yet. [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md) |
+| Product rename | Candidates proposed in ADR-0020; name not chosen |
 | Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
 | Storing CodeGraph/Graphify graphs in DevGraph SQLite | Forbidden by ARCHITECTURE §6.9 |
+| Ticket/chat/incident connectors; agents that take action | Permanent non-goals vs. devgraph.ai (ADR-0020) |
 
 ### Investigations (findings only — no product feature)
 
@@ -48,6 +51,7 @@ Humans can treat it as the short answer to “what works today?”
 | [001](decisions/investigation-001-hooks-and-idempotency.md) | Hooks, idempotency, DB write paths | Hook semantics + multi-writer DB footgun documented |
 | [002](decisions/investigation-002-incremental-scoping.md) | File-scoped incremental cost | codegraph sync incremental; graphify `update` full AST |
 | [003](decisions/investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query APIs | Prefer CodeGraph/Graphify query CLIs over parsing `.db` / inventing schema |
+| [004](decisions/investigation-004-graphify-global-merge-quality.md) | Graphify merge + manual cross-repo map | `merge-graphs` = namespaced union (0 cross edges); fixture pair has no real coupling |
 
 ### Operator surface (today)
 
@@ -64,6 +68,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-18** — Phase 0 cross-repo: Investigation 004 (Graphify `merge-graphs` = naive union; empty fixture-pair coupling map); ADR-0020 + Decision 023 (pivot + non-goals + name candidates); CROSS_REPO_ROADMAP status updated. No Phase 1+ implementation.
 - **2026-07-17** — Production hardening: ignore git `*.lock` FS events; exponential retry backoff; isolate plugin/callback exceptions; skip identical re-watches on rescan; production multi-repo E2E.
 - **2026-07-17** — Fixed `daemon stop` KeepAlive restart bug: stop now `bootout`s the LaunchAgent (plist stays); start bootstraps or kickstarts; install no longer auto-loads; status prints `installed`/`loaded`.
 - **2026-07-17** — Fixed `daemon status`/`stop` config resolution: no longer uses cwd `.devgraph.toml` (which pointed at the wrong `data_dir` while LaunchAgent used `~/Library/Application Support/devgraph`). Status now loads the daemon config.toml and prints lock/socket probe fields.
