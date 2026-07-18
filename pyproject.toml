@@ -16,6 +16,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
+  "mcp>=1.28.1",
   "watchdog>=6.0.0",
 ]
 
@@ -87,6 +88,10 @@ packages = ["workgraph"]
 [[tool.mypy.overrides]]
 module = ["tests.*"]
 disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = ["mcp.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 minversion = "8.0"

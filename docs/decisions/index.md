@@ -50,6 +50,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 002](investigation-002-incremental-scoping.md) | File-scoped incremental cost (codegraph / graphify) |
 | [Investigation 003](investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query surfaces (pre–Graph Query Layer) |
 | [Investigation 004](investigation-004-graphify-global-merge-quality.md) | Graphify merge quality & manual cross-repo map (Phase 0; neg + pos Spike B) |
+| [Investigation 005](investigation-005-phase15-walking-skeleton.md) | Phase 1.5 walking skeleton on Campaign fixture (lexical ranking gaps) |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |

@@ -182,6 +182,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to TOML config (default: ./.workgraph.toml if present)",
     )
 
+    mcp_p = sub.add_parser(
+        "mcp",
+        help="Run Phase 1.5 MCP server (workgraph_context only, stdio)",
+    )
+    mcp_p.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: WORKGRAPH_CONFIG or ./.workgraph.toml)",
+    )
+
     return parser
 
 
@@ -203,8 +214,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "repos":
         return _cmd_repos(args)
 
+    if args.command == "mcp":
+        return _cmd_mcp(args)
+
     print(f"unknown command: {args.command}", file=sys.stderr)
     return 2
+
+
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    from workgraph.mcp.server import run_stdio
+
+    run_stdio(config_path=args.config)
+    return 0
 
 
 def _open_group_store(

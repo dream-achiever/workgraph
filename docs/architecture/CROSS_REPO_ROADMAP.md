@@ -123,25 +123,25 @@ Deliberately inserted before any correlation work. The single-entry-point
 product is the actual value proposition — validate the full path early,
 with primitive ranking, rather than only at Phase 5 after all data layers
 are built.
-- Stand up the workgraph MCP server exposing `workgraph_context(query)` only.
+- Stand up the workgraph MCP server exposing `workgraph_context(query)` only. (**done** — `workgraph mcp`; FastMCP/`mcp` SDK)
 - On call: resolve the workspace's `repo_group`, fan out synchronously to
   each member repo's `codegraph query`/`explore` and `graphify query` **CLI
   directly** (not via `PluginHost` — query verbs deferred per
   [ADR-0022](adr/0022-pluginhost-query-verb-deferral.md); no `cross_repo_edges`
   yet — doesn't exist until Phase 2), merge with simple lexical scoring
   (dedupe, cap to a token budget, group by repo), return. No embeddings, no
-  LLM call, anywhere in this path — see VISION.md.
+  LLM call, anywhere in this path — see VISION.md. (**done**)
 - **Freshness (design requirement):** every `workgraph_context` response must
   state what commit its context reflects (e.g. `as of <sha>` per repo, or an
   equivalent explicit stamp). Per [ADR-0017](adr/0017-fs-primary-change-detection.md),
   uncommitted worktree edits do not trigger sync — indexes lag dirty trees.
-  Callers must be able to see that lag without guessing.
+  Callers must be able to see that lag without guessing. (**done**)
 - Register this MCP server in `.cursor/mcp.json` for a real multi-repo
-  workspace and use it for a week before building anything else.
+  workspace and use it for a week before building anything else. (**Campaign Project registered**; session findings in [Investigation 005](../decisions/investigation-005-phase15-walking-skeleton.md))
 - Exit criteria: a real Cursor session gets a usable answer to a real
   cross-repo question, end-to-end, using nothing but Phase 1 + existing
   per-repo tools. Findings here (what ranking got wrong, what was missing)
-  directly inform how much Phases 2-4 actually need to build.
+  directly inform how much Phases 2-4 actually need to build. (**met** — see Investigation 005)
 
 ### Phase 2 — Shared-dependency version graph
 - New table: `cross_repo_edges` (shared by all edge types from here on).
