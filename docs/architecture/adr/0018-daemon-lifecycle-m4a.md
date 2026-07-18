@@ -90,6 +90,10 @@ legitimate restarts.
   bootout, KeepAlive cannot relaunch until `daemon start` bootstraps again.
   Without a plist (foreground watch), SIGTERM the lock PID / clear stale
   artifacts. Idempotent when already stopped.
+- **`uninstall`:** Bootout + delete the LaunchAgent plist, then remove DevGraph
+  state directories (`data_dir`, `log_dir`, `runtime_dir`, and any clearly
+  DevGraph-owned custom `data_dir`). Leaves no Application Support / Logs /
+  Caches residue. Idempotent.
 
 ## Consequences
 

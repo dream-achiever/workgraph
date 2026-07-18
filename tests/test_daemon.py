@@ -20,9 +20,11 @@ from devgraph.daemon import (
     install_launch_agent,
     probe_status,
     provision_daemon_config,
+    remove_daemon_state_dirs,
     render_plist,
     start_daemon,
     stop_daemon,
+    uninstall_daemon,
     uninstall_launch_agent,
     watch_program_argv,
 )
@@ -189,6 +191,19 @@ def test_install_writes_plist_without_launchctl(
     assert str(config_path.resolve()) in text
 
 
+def test_probe_status_clean_when_uninstalled(tmp_path: Path, monkeypatch: Any) -> None:
+    home = tmp_path / "home"
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    data = plat.default_paths().data_dir
+    monkeypatch.setattr("devgraph.daemon.get_platform", lambda: plat)
+    monkeypatch.setattr("devgraph.daemon.launch_agent_loaded", lambda: False)
+    status = probe_status(data, home=home)
+    assert status.state == DaemonState.NOT_RUNNING
+    assert status.installed is False
+    assert status.data_dir_exists is False
+    assert "clean" in status.detail
+
+
 def test_uninstall_removes_plist(tmp_path: Path, monkeypatch: Any) -> None:
     home = tmp_path / "home"
     agents = home / "Library" / "LaunchAgents"
@@ -204,6 +219,49 @@ def test_uninstall_removes_plist(tmp_path: Path, monkeypatch: Any) -> None:
     uninstall_launch_agent(home=home, unload=True)
     assert not dest.exists()
     bootout.assert_called_once()
+
+
+def test_uninstall_daemon_removes_plist_and_state(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    home = tmp_path / "home"
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    paths = plat.default_paths()
+    for d in (paths.data_dir, paths.log_dir, paths.runtime_dir):
+        d.mkdir(parents=True, exist_ok=True)
+    (paths.data_dir / "config.toml").write_text("schema_version = 1\n", encoding="utf-8")
+    (paths.data_dir / "devgraph.sqlite3").write_bytes(b"x")
+    (paths.log_dir / "watch.err.log").write_text("err\n", encoding="utf-8")
+
+    agents = home / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True)
+    dest = agents / f"{LAUNCH_AGENT_LABEL}.plist"
+    dest.write_text("<plist/>", encoding="utf-8")
+
+    monkeypatch.setattr("devgraph.daemon.get_platform", lambda: plat)
+    bootout = MagicMock()
+    monkeypatch.setattr("devgraph.daemon._launchctl_bootout", bootout)
+
+    removed_pair = uninstall_daemon(home=home, unload=True, platform=plat)
+    had_plist, removed = removed_pair
+    assert had_plist is True
+    assert not dest.exists()
+    bootout.assert_called_once()
+    assert not paths.data_dir.exists()
+    assert not paths.log_dir.exists()
+    assert not paths.runtime_dir.exists()
+    assert paths.data_dir.resolve() in removed
+    assert paths.log_dir.resolve() in removed
+
+
+def test_remove_daemon_state_dirs_refuses_unsafe_path(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    # Bare home must not be deleted even if passed as data_dir.
+    removed = remove_daemon_state_dirs(data_dir=home, platform=plat)
+    assert home.exists()
+    assert home.resolve() not in removed
 
 
 def test_stop_sigterms_lock_pid(tmp_path: Path, monkeypatch: Any) -> None:

@@ -17,7 +17,7 @@ from devgraph.daemon import (
     provision_daemon_config,
     start_daemon,
     stop_daemon,
-    uninstall_launch_agent,
+    uninstall_daemon,
 )
 from devgraph.framework import resolve_data_dir
 from devgraph.instance import InstanceConflictError
@@ -69,22 +69,24 @@ def build_parser() -> argparse.ArgumentParser:
 
     for name, help_text in (
         ("install", "Write LaunchAgent plist only (does not start)"),
-        ("uninstall", "Unload and remove LaunchAgent"),
+        (
+            "uninstall",
+            "Unload LaunchAgent and remove all daemon state (data/logs/runtime)",
+        ),
         ("start", "Bootstrap/start LaunchAgent (requires install)"),
         ("stop", "Bootout LaunchAgent so KeepAlive cannot restart it"),
         ("status", "Report not_running / running / stale (+ installed/loaded)"),
     ):
         p = daemon_sub.add_parser(name, help=help_text)
-        if name != "uninstall":
-            p.add_argument(
-                "--config",
-                type=Path,
-                default=None,
-                help=(
-                    "Path to TOML config (default for daemon status/stop/install: "
-                    "platform data_dir/config.toml — not cwd .devgraph.toml)"
-                ),
-            )
+        p.add_argument(
+            "--config",
+            type=Path,
+            default=None,
+            help=(
+                "Path to TOML config (default for daemon commands: "
+                "platform data_dir/config.toml — not cwd .devgraph.toml)"
+            ),
+        )
         if name == "install":
             p.add_argument(
                 "--load",
@@ -100,7 +102,7 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument(
                 "--no-load",
                 action="store_true",
-                help="Remove plist only; do not bootout",
+                help="Skip launchctl bootout (still removes plist and state dirs)",
             )
 
     return parser
@@ -163,8 +165,23 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
                 print("not started (run: devgraph daemon start)")
             return 0
         if cmd == "uninstall":
-            uninstall_launch_agent(unload=not args.no_load)
-            print("uninstalled LaunchAgent")
+            had_plist, removed = uninstall_daemon(
+                unload=not args.no_load,
+                config_path=args.config,
+                platform=get_platform(),
+            )
+            if had_plist or removed:
+                if had_plist:
+                    print("uninstalled LaunchAgent")
+                else:
+                    print("LaunchAgent already absent")
+                if removed:
+                    for path in removed:
+                        print(f"removed: {path}")
+                else:
+                    print("no daemon state directories to remove")
+            else:
+                print("already uninstalled (nothing to remove)")
             return 0
         if cmd == "start":
             start_daemon()
@@ -190,6 +207,7 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
             print(f"installed={status.installed}")
             print(f"loaded={status.loaded}")
             print(f"data_dir={status.data_dir}")
+            print(f"data_dir_exists={status.data_dir_exists}")
             cfg_disp = status_config_path if status_config_path is not None else "-"
             print(f"config={cfg_disp}")
             print(f"lock={status.lock_path}")

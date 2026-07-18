@@ -26,7 +26,7 @@ Humans can treat it as the short answer to “what works today?”
 | **M3.2 Graphify plugin** | `extract` / SHA-gated `update` / skip, `plugin_sync_state`. Decision 019 |
 | **M3.3 job wiring** | `repo.sync` → enabled plugins sequentially; fingerprint-keyed sync state (migration 4). Decision 020 |
 | **M3.4 watch MVP** | `devgraph watch` / `--once`: discovery + git watch + scheduler + workers. Decision 021 |
-| **M4a daemon (macOS)** | Per-data-dir flock + pidfile, LaunchAgent (`com.devgraph.watch`), Unix socket NDJSON `ping`, `devgraph daemon install` (plist only) / `start` (bootstrap|kickstart) / `stop` (**bootout**, KeepAlive-safe) / `status` (`not_running`\|`running`\|`stale` + `installed`/`loaded`) / `uninstall`. Decision 022 / ADR-0018 |
+| **M4a daemon (macOS)** | Per-data-dir flock + pidfile, LaunchAgent (`com.devgraph.watch`), Unix socket NDJSON `ping`, `devgraph daemon install` (plist only) / `start` (bootstrap|kickstart) / `stop` (**bootout**, KeepAlive-safe) / `status` (`not_running`\|`running`\|`stale` + `installed`/`loaded`/`data_dir_exists`) / `uninstall` (plist **and** data/logs/runtime; idempotent “already uninstalled”). Decision 022 / ADR-0018 |
 | **FS sync pipeline (fix)** | Empty `discovery.roots` now still uses `WatchdogGitStateWatch` (was incorrectly `ManualGitStateWatch`). Stage logs: `WATCH_REGISTERED` / `GIT_EVENT` / `REPO_CHANGED` / `SYNC_*` / `PLUGIN_*`. Commits trigger sync; worktree edits / `git add` do not (ADR-0017). |
 | **Production hardening** | Ignore git `*.lock` FS events; exponential job retry backoff; plugin/callback exception isolation; skip identical re-watches on rescan; production multi-repo E2E. |
 
@@ -70,6 +70,8 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-18** — E2E-reviewed daemon install↔uninstall; status reports `data_dir_exists` + clean detail; always-apply end-of-turn checklist + stop hook (docs/tests/commit subject).
+- **2026-07-18** — `daemon uninstall` now removes LaunchAgent **and** platform data/log/runtime dirs (full system cleanup), not plist-only.
 - **2026-07-18** — Phase 0 close-out: Spike B positive control (Campaign siblings) in Investigation 004; ADR-0021 parsing boundary; ADR-0022 PluginHost query-verb deferral; Phase 1.5 freshness (`as of <sha>`); two-tier decision-log convention. No Phase 1+ code.
 - **2026-07-18** — Vision reconciliation: Decision 024 freezes `VISION.md`; wording fixes in ARCHITECTURE/README/ROADMAP/GLOSSARY/ADR-0010/CROSS_REPO; confirmed no LLM/embeddings/outbound HTTP in `src/`; documented plugin-host query-verb gap. No Phase 1+ code.
 - **2026-07-18** — Phase 0 cross-repo: Investigation 004 (Graphify `merge-graphs` = naive union; empty fixture-pair coupling map); ADR-0020 + Decision 023 (pivot + non-goals + name candidates); CROSS_REPO_ROADMAP status updated. No Phase 1+ implementation.

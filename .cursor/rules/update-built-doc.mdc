@@ -7,6 +7,10 @@ alwaysApply: true
 
 Canonical file: `docs/BUILT.md`
 
+Also see the broader end-of-turn checklist in
+`.cursor/rules/end-of-turn-checklist.mdc` (docs + unit tests + one-line commit
+message).
+
 ## When to update (end of turn, before stopping)
 
 Update `docs/BUILT.md` if **this turn** changed any of:

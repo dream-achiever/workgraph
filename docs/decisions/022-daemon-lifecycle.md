@@ -28,6 +28,9 @@ only — no hooks (M4b), no plugin/scheduler changes.
    error if not installed (no fake daemon).
 7. **`daemon stop`:** `launchctl bootout` when installed so KeepAlive cannot
    restart; else SIGTERM the lock PID / clear stale artifacts.
+8. **`daemon uninstall`:** bootout + remove LaunchAgent plist **and** delete
+   DevGraph state directories (platform `data_dir` / `log_dir` / `runtime_dir`, plus
+   any resolved custom `data_dir` that is clearly DevGraph-owned). Idempotent.
 
 ## Consequences
 

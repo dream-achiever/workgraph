@@ -1,0 +1,47 @@
+---
+description: End-of-turn checklist — docs, tests, one-line commit message
+alwaysApply: true
+---
+
+# End-of-turn checklist
+
+Before stopping a turn that changed the repo (code, docs, config, rules, hooks),
+do all three below. Skip only for pure Q&A with **no** durable repo changes.
+
+## 1. Update relevant documentation
+
+Refresh every doc that the change actually affects — do not invent features.
+
+| If you changed… | Also update… |
+|-----------------|--------------|
+| Shipped behavior / CLI / daemon / plugins | `docs/BUILT.md` (snapshot tables + Session log) |
+| Architecture / product scope | matching file under `docs/architecture/` (and ADR if deciding) |
+| Scaffold / investigation decision | `docs/decisions/` (+ index if new) |
+| User-facing install/usage | `README.md` and/or `docs/getting-started.md` |
+| Release notes for a versioned change | `CHANGELOG.md` only when cutting a release |
+
+`docs/BUILT.md` rules (when material): set **Last material update** to today;
+prepend one Session log bullet; keep Current snapshot accurate.
+
+## 2. Unit-test the changes
+
+If `src/` or behavior under `tests/` changed, run the focused suite before
+stopping (prefer the narrowest relevant paths, then widen if needed):
+
+```bash
+uv run pytest tests/test_<area>.py -q
+```
+
+Do not claim “done” with failing or unrun tests for code you changed.
+
+## 3. Share a one-liner commit message
+
+End the user-facing reply with a ready-to-use commit subject (imperative,
+~50–72 chars, focus on **why**). Example:
+
+`Suggested commit: fix(daemon): uninstall also removes data/log/runtime dirs`
+
+Do **not** create the git commit unless the user explicitly asked.
+
+If a `stop` hook follow-up asks for docs/tests/message, finish those items and
+stop (do not loop).

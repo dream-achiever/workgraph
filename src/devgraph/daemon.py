@@ -41,7 +41,7 @@ from devgraph.framework import resolve_data_dir
 from devgraph.instance import lock_path_for, pid_is_alive, read_lock_pid
 from devgraph.ipc import ipc_path_for, ping_request, send_request
 from devgraph.log import get_logger
-from devgraph.platform import Platform, get_platform
+from devgraph.platform import Platform, PlatformPaths, get_platform
 
 logger = get_logger(__name__)
 
@@ -115,6 +115,7 @@ class DaemonStatus:
     detail: str
     installed: bool = False
     loaded: bool = False
+    data_dir_exists: bool = False
 
 
 _PLIST_TEMPLATE = Template(
@@ -302,15 +303,17 @@ def probe_status(
     sock = ipc_path_for(data)
     lock_exists = lock.is_file()
     sock_exists = sock.exists()
+    data_exists = data.is_dir()
     pid = read_lock_pid(lock) if lock_exists else None
     installed = launch_agent_installed(home=home)
     loaded = launch_agent_loaded() if installed else False
 
     logger.info(
-        "STATUS_PROBE config=%s data_dir=%s lock=%s exists=%s sock=%s exists=%s "
+        "STATUS_PROBE config=%s data_dir=%s exists=%s lock=%s exists=%s sock=%s exists=%s "
         "pid=%s installed=%s loaded=%s",
         config_path if config_path is not None else "-",
         data,
+        data_exists,
         lock,
         lock_exists,
         sock,
@@ -337,6 +340,7 @@ def probe_status(
             detail=detail,
             installed=installed,
             loaded=loaded,
+            data_dir_exists=data_exists,
         )
         logger.info(
             "STATUS_PROBE result state=%s installed=%s loaded=%s responsive=%s "
@@ -350,11 +354,17 @@ def probe_status(
         return status
 
     if pid is None and not lock_exists:
+        if not installed and not data_exists:
+            clean_detail = "clean (not installed; no state on disk)"
+        elif not installed:
+            clean_detail = "not installed"
+        else:
+            clean_detail = "no instance lock"
         return _status(
             state=DaemonState.NOT_RUNNING,
             pid_value=None,
             responsive=False,
-            detail="no instance lock",
+            detail=clean_detail,
         )
 
     if pid is None:
@@ -493,6 +503,112 @@ def uninstall_launch_agent(
         logger.info("removed LaunchAgent %s", dest)
     else:
         logger.info("LaunchAgent plist already absent at %s", dest)
+
+
+def _is_safe_daemon_state_dir(path: Path, *, platform_paths: PlatformPaths) -> bool:
+    """True when ``path`` is a DevGraph-owned state directory we may delete.
+
+    Allows platform defaults plus custom ``data_dir`` values that still look like
+    DevGraph leaves (name ``devgraph`` / ``devgraph-*``, or Windows
+    ``…/devgraph/{data,run,log}``). Refuses bare home or unrelated trees.
+    """
+    try:
+        resolved = path.expanduser().resolve()
+    except OSError:
+        return False
+    defaults = {
+        platform_paths.data_dir.expanduser().resolve(),
+        platform_paths.log_dir.expanduser().resolve(),
+        platform_paths.runtime_dir.expanduser().resolve(),
+    }
+    if resolved in defaults:
+        return True
+    if resolved.name == "devgraph":
+        return True
+    if resolved.name.startswith("devgraph-"):
+        return True
+    if resolved.parent.name == "devgraph" and resolved.name in {"data", "run", "log"}:
+        return True
+    return False
+
+
+def remove_daemon_state_dirs(
+    *,
+    data_dir: Path | None = None,
+    platform: Platform | None = None,
+) -> list[Path]:
+    """Delete DevGraph data / log / runtime directories. Idempotent.
+
+    Returns paths that were removed. Skips anything
+    :func:`_is_safe_daemon_state_dir` rejects.
+    """
+    plat = platform or get_platform()
+    paths = plat.default_paths()
+    candidates: set[Path] = {
+        paths.data_dir,
+        paths.log_dir,
+        paths.runtime_dir,
+    }
+    # macOS: runtime is …/Caches/devgraph/run — clear the parent package dir too.
+    if (
+        paths.runtime_dir.name == "run"
+        and paths.runtime_dir.parent.name == "devgraph"
+    ):
+        candidates.add(paths.runtime_dir.parent)
+    if data_dir is not None:
+        candidates.add(data_dir)
+
+    # Resolve up front so we never scandir a tree mid-deletion.
+    targets: list[Path] = []
+    for raw in candidates:
+        if not _is_safe_daemon_state_dir(raw, platform_paths=paths):
+            logger.warning("refusing to delete non-DevGraph path: %s", raw)
+            continue
+        try:
+            targets.append(raw.expanduser().resolve())
+        except OSError:
+            continue
+
+    removed: list[Path] = []
+    for target in sorted(targets, key=lambda p: len(str(p)), reverse=True):
+        if not target.exists():
+            continue
+        if target.is_dir():
+            shutil.rmtree(target, ignore_errors=False)
+        else:
+            target.unlink()
+        removed.append(target)
+        logger.info("removed daemon state %s", target)
+    return removed
+
+
+def uninstall_daemon(
+    *,
+    home: Path | None = None,
+    unload: bool = True,
+    config_path: Path | None = None,
+    platform: Platform | None = None,
+) -> tuple[bool, list[Path]]:
+    """Fully remove the macOS daemon: LaunchAgent + on-disk state.
+
+    1. Resolve ``data_dir`` from daemon config (if present).
+    2. Bootout and delete the LaunchAgent plist.
+    3. Remove platform data / log / runtime dirs and the resolved ``data_dir``.
+
+    Idempotent. Returns ``(plist_was_present, removed_state_dirs)``.
+    """
+    plat = platform or get_platform()
+    if plat.name != "darwin":
+        raise RuntimeError("daemon uninstall is macOS-only")
+
+    # Resolve before deleting config.toml inside data_dir.
+    config, _resolved = load_daemon_cli_config(config_path, platform=plat)
+    data_dir = resolve_data_dir(config, plat)
+
+    had_plist = launch_agent_installed(home=home)
+    uninstall_launch_agent(home=home, unload=unload)
+    removed = remove_daemon_state_dirs(data_dir=data_dir, platform=plat)
+    return had_plist, removed
 
 
 def launch_agent_installed(*, home: Path | None = None) -> bool:
