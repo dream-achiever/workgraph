@@ -4,14 +4,19 @@
 |-------|-------|
 | Status | Findings only (no implementation) |
 | Date | 2026-07-18 |
-| Scope | Phase 0 of [CROSS_REPO_ROADMAP.md](../architecture/CROSS_REPO_ROADMAP.md). Spike A: does Graphify `merge-graphs` / global merge produce real cross-repo semantic edges? Spike B: manually enumerate cross-repo dependencies between the investigation-003 fixture pair. |
+| Scope | Phase 0 of [CROSS_REPO_ROADMAP.md](../architecture/CROSS_REPO_ROADMAP.md). Spike A: does Graphify `merge-graphs` / global merge produce real cross-repo semantic edges? Spike B: manually enumerate cross-repo dependencies — (1) negative control on the investigation-003 pair, (2) positive control on Campaign Project siblings. |
 | Out of scope | Creating `repo_groups` / `cross_repo_edges`, correlation jobs, rename, Phase 1+ code. |
 
 This document records empirical CLI/source audits. It is **not** an accepted design decision. Pivot + non-goals are recorded in [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md).
 
 **Installed version:** graphify `0.9.5` (`graphifyy` via uv, `~/.local/bin/graphify`). PyPI latest at check time was `0.9.18`; this machine’s CLI is what was measured.
 
-**Fixtures (same pair as investigation-003):**
+**Fixtures:**
+
+| Role | Repos |
+|------|--------|
+| Negative control (Spike B §§B.1–B.4) | `devgraph` ↔ `campaign-dps` (same pair as investigation-003) |
+| Positive control (Spike B §§B.6–B.10) | Campaign Project siblings under `~/Desktop/Campaign Project/` — primarily `campaign-dps`, `binder`, `campaign-admin-be`; consumer-side refs to `datasnack` (sibling checkout is a stub README only) |
 
 | Repo | Graphify `graph.json` |
 |------|------------------------|
@@ -91,11 +96,17 @@ Evidence: exact additive node/edge counts; `nx.compose` + ID prefix only; zero e
 
 ---
 
-## Spike B — Manual cross-repo dependency map (fixture pair)
+## Spike B — Manual cross-repo dependency map
 
-Method: read manifests, imports, HTTP/gRPC/Feign client usage, and config URL references across **devgraph ↔ campaign-dps** only. Change-coupling was **not** verified via git history (per Phase 0 brief); where co-change would be expected, it is flagged as *likely*.
+Method (both controls): read manifests, imports, HTTP/gRPC/Feign client usage, and config URL references. Change-coupling was **not** verified via git history (per Phase 0 brief); where co-change would be expected, it is flagged as *likely*.
 
-### B.1 Shared-dependency-version
+---
+
+### Negative control — `devgraph` ↔ `campaign-dps`
+
+Same pair as investigation-003. Remains correct and useful: Phases 2–4 should emit **empty** `cross_repo_edges` on this pair alone.
+
+#### B.1 Shared-dependency-version
 
 | Finding | Category | Evidence |
 |---------|----------|----------|
@@ -103,45 +114,88 @@ Method: read manifests, imports, HTTP/gRPC/Feign client usage, and config URL re
 
 A Phase 2 correlator run on this pair alone would correctly emit **zero** `shared_dependency` edges.
 
-### B.2 Contract / API-call
+#### B.2 Contract / API-call
 
 | Finding | Category | Evidence |
 |---------|----------|----------|
 | **None between this pair** | contract/API-call | No imports of each other’s packages/modules. campaign-dps source never mentions `devgraph`. DevGraph mentions `campaign-dps` only as a **fixture path** in investigation docs (001–003), not as a runtime dependency. No Feign/HTTP client in either repo targeting the other. |
 
-### B.3 Likely git change-coupling
+#### B.3 Likely git change-coupling
 
 | Finding | Category | Evidence |
 |---------|----------|----------|
 | **None expected between this pair** | (likely) git-change-coupling | Unrelated products (local agent/daemon tooling vs CMS campaign DPS). No shared release train, no monorepo, no submodule link. Phase 4 on this pair alone would be a null fixture. |
 
-### B.4 Complete map for the mandated pair
+#### B.4 Complete map for the negative-control pair
 
 **Empty.** Every real cross-repo dependency category between `devgraph` and `campaign-dps` is vacant.
 
 That is itself useful Phase 0 sizing: investigation-003 chose these repos to stress **storage/query formats**, not coupling. They remain excellent for tool-format spikes and **negative** tests for Phases 2–4 (expect empty `cross_repo_edges`).
 
-### B.5 Fixture note (not part of the pair map — sizing for later phases)
+#### B.5 Fixture note (resolved by positive control below)
 
-Under `~/Desktop/Campaign Project/` there **are** sibling git repos that *do* couple to campaign-dps (e.g. config URLs / client names referencing `datasnack`, `binder`, Feign-enabled Spring Cloud clients, shared `com.dt.*` platform artifacts). Examples from campaign-dps alone:
+§B.5 originally flagged that Campaign Project siblings *do* couple to campaign-dps and recommended expanding the map later. That expansion is now §§B.6–B.10. The note’s examples remain accurate pointers into the positive-control evidence.
 
-- `DATASNACK_APOLLO_URL=…/apollo/datasnack` in `application.properties`
-- stream configs: `supported.clients=binder`
-- `@EnableFeignClients` in `DPS_Application.java`
-- Maven `com.dt.platform` / `com.dt.boot` / `com.dt.auth` groupIds (internal platform libs — may or may not map 1:1 to sibling checkout folders)
+---
 
-**Recommendation for Phases 2–4:** keep `devgraph`+`campaign-dps` as a negative control; add a **Campaign Project sibling group** (e.g. `campaign-dps` + `datasnack` / `binder` / `campaign-admin-be`) as the positive fixture set. Not expanded into a full manual map here — out of scope for the mandated pair.
+### Positive control — Campaign Project siblings
+
+Repos under `~/Desktop/Campaign Project/` inspected manually (same categories as §§B.1–B.3). Focus: edges involving **campaign-dps** and siblings that appear in config / Feign / shared Maven coords (`binder`, `campaign-admin-be`, `datasnack`, plus shared-platform signals also visible in `offer-selector-service`).
+
+**Fixture caveat — `datasnack`:** the local checkout is a stub (`README.md` + indexes only; GitLab remote `cms/datasnack`). Consumer-side evidence in campaign-dps still counts for Phase 3 sizing; provider-side OpenAPI/proto matching needs a full source tree when available.
+
+#### B.6 Shared-dependency-version
+
+| Finding | Category | Evidence |
+|---------|----------|----------|
+| **Same Spring Boot parent** | shared-dependency-version | `spring-boot-starter-parent` **3.4.10** in `campaign-dps`, `binder`, `campaign-admin-be`, and `offer-selector-service` `pom.xml` files. |
+| **Same Spring Cloud BOM (subset)** | shared-dependency-version | `spring-cloud.version` **2024.0.2** in `binder` and `campaign-admin-be` (BOM import). campaign-dps uses OpenFeign starters without that BOM property in the same form. |
+| **Shared internal platform GAVs** | shared-dependency-version | Multiple siblings depend on `com.dt.boot` (`metric-spring-boot-starter`, `logger-spring-boot-starter`, …), `com.dt.auth:core`, and/or `com.dt.platform:dt-feignclient-spring-boot-starter`. Versions often **diverge** across repos (e.g. campaign-dps `metric-spring-boot-starter` `11.3.4.11-SNAPSHOT` vs campaign-admin-be `15.1.7-SNAPSHOT`; logger `15.0.26-SNAPSHOT` vs `16.0.3`) — Phase 2 should emit edges for the shared coordinate even when versions differ, and surface the version pair as evidence. |
+
+A Phase 2 correlator on this sibling group should emit **non-empty** `shared_dependency` edges (unlike the negative control).
+
+#### B.7 Contract / API-call
+
+| Finding | Category | Evidence |
+|---------|----------|----------|
+| **campaign-dps → datasnack (Feign + URL)** | contract/API-call | `RecommendationApiFeignClient` `@RequestLine("POST /recommendation/datasnack")` with header `appName: campaign-dps`; wired in `FeignClientConfig` via `${dt.recommendationApi.path}`. `DATASNACK_APOLLO_URL=…/apollo/datasnack` in `application.properties`. `@EnableFeignClients` on `DPS_Application`. |
+| **campaign-dps → binder (stream client name)** | contract/API-call | Across `src/main/resources/stream/application-stream-*.properties`, many `cable.configuration.*_stream.supported.clients=binder` entries (e.g. `gdc_stream`, `hu_stream`, `pl_stream`, …). Names the sibling service as the Kafka/cable client for stream pipelines. |
+| **campaign-dps → campaign-admin-be (HTTP path match)** | contract/API-call | DPS config: `cms.marketing-user-segment-url=…/user-segment/api/v1/cms-dps?natCoKey=`. campaign-admin-be exposes `CmsDpsApi` `@RequestMapping("/user-segment/api/v1/cms-dps")` — path-level contract match without shared Java packages. |
+| **binder → campaign-admin-be (Feign root)** | contract/API-call | binder `application-preprod.properties`: `campaign.admin.feign.root.path=https://campaign-admin.preprod.om.yo-digital.com` (and related CMS campaign API URLs). |
+
+#### B.8 Likely git change-coupling
+
+| Finding | Category | Evidence |
+|---------|----------|----------|
+| **Same product family / release train** | (likely) git-change-coupling | Sibling CMS/campaign services under one desktop parent; shared internal `com.dt.*` SNAPSHOT platform libs; stream `supported.clients` and Feign URL paths encode sibling names. Platform starter bumps and cable/stream contract changes are *likely* to co-land across repos — not proven via git history in this pass. |
+| **Null for Phase 4 risk on negative pair only** | (likely) git-change-coupling | Positive control removes the “no shared history available in fixtures” concern for Phase 4 sizing; the negative pair remains a null fixture. |
+
+#### B.9 Complete map (positive control — summary)
+
+| From → To | shared-dep | contract/API | likely change-coupling |
+|-----------|------------|--------------|------------------------|
+| campaign-dps → datasnack | (platform only; no datasnack pom in checkout) | **yes** (Feign route + Apollo URL) | likely (product family) |
+| campaign-dps → binder | **yes** (Spring Boot 3.4.10 + `com.dt.*`) | **yes** (`supported.clients=binder`) | likely |
+| campaign-dps → campaign-admin-be | **yes** (Spring Boot + `com.dt.*` / Spring Cloud on admin) | **yes** (`/user-segment/api/v1/cms-dps`) | likely |
+| binder → campaign-admin-be | **yes** | **yes** (admin Feign root URL) | likely |
+| offer-selector-service ↔ others | **yes** (same Boot parent + `com.dt.*`) | weaker / indirect in this pass | possible |
+
+#### B.10 Implications vs negative control
+
+- **Negative control** (`devgraph`↔`campaign-dps`): empty map — regression fixture for “correlator stays quiet.”
+- **Positive control** (Campaign Project siblings): dense enough to tune Phase 2–4 precision/recall; keep as the primary evaluation group.
+- `datasnack` needs a real source checkout before Phase 3 can score provider-side OpenAPI/route matching against the Feign consumer.
 
 ---
 
 ## Combined implications for CROSS_REPO_ROADMAP
 
 1. **Do not build Phase 2–4 on Graphify merge/global.** It namespaces and unions; DevGraph must own `cross_repo_edges` computation (manifests, contracts, git history).
-2. **investigation-003 fixtures alone under-size Phases 2–4.** Need a same-ecosystem multi-repo group for precision/recall; keep the current pair for “empty result” regression.
+2. **Use both fixture roles.** Keep `devgraph`+`campaign-dps` for empty-result regression; evaluate correlators on the **Campaign Project sibling group** (positive control above).
 3. Aligns with investigation-003: prefer tool CLIs for *intra*-repo queries; **cross**-repo coupling is a new DevGraph product layer ([ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md)).
 
 ---
 
 ## Stop line
 
-Investigation complete. **No schema. No correlators. No rename.**
+Investigation complete (negative + positive Spike B maps). **No schema. No correlators. No rename.**

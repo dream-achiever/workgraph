@@ -38,8 +38,8 @@ Humans can treat it as the short answer to “what works today?”
 | systemd / Windows Service | Out of M4a |
 | General RPC / multi-user daemon | Non-goal for current surface |
 | Graph Query Layer / DevGraph MCP | Not implemented; Phase 1.5+ in CROSS_REPO_ROADMAP; Investigation 003 → facade tool CLIs |
-| **Cross-repo coupling (Phases 1–6)** | Roadmap + Phase 0 ADR/spikes + frozen vision; no `repo_groups` / `cross_repo_edges` / correlate / MCP yet. [VISION.md](../VISION.md), [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [Decision 024](decisions/024-frozen-vision-v1.md) |
-| Provider query verbs on plugin host | Plugins expose sync/lifecycle only — no shared `query`/`explore`/`impact` yet (known gap vs VISION §8) |
+| **Cross-repo coupling (Phases 1–6)** | Roadmap + Phase 0 ADR/spikes + frozen vision; no `repo_groups` / `cross_repo_edges` / correlate / MCP yet. [VISION.md](../VISION.md), [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [ADR-0021](architecture/adr/0021-parsing-boundary-interface-defs.md), [ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md), [Decision 024](decisions/024-frozen-vision-v1.md) |
+| Provider query verbs on plugin host | Deferred deliberately ([ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md)): Phase 1.5 uses CLIs; revisit at Phase 5 |
 | Product rename | Candidates in ADR-0020; name not chosen |
 | Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
 | Storing CodeGraph/Graphify graphs in DevGraph SQLite | Forbidden by ARCHITECTURE §6.9 |
@@ -53,7 +53,7 @@ Humans can treat it as the short answer to “what works today?”
 | [001](decisions/investigation-001-hooks-and-idempotency.md) | Hooks, idempotency, DB write paths | Hook semantics + multi-writer DB footgun documented |
 | [002](decisions/investigation-002-incremental-scoping.md) | File-scoped incremental cost | codegraph sync incremental; graphify `update` full AST |
 | [003](decisions/investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query APIs | Prefer CodeGraph/Graphify query CLIs over parsing `.db` / inventing schema |
-| [004](decisions/investigation-004-graphify-global-merge-quality.md) | Graphify merge + manual cross-repo map | `merge-graphs` = namespaced union (0 cross edges); fixture pair has no real coupling |
+| [004](decisions/investigation-004-graphify-global-merge-quality.md) | Graphify merge + manual cross-repo map | `merge-graphs` = namespaced union (0 cross edges); **neg** `devgraph`↔`campaign-dps` empty; **pos** Campaign siblings have shared Boot/`com.dt.*`, Feign/URL/stream client edges |
 
 ### Operator surface (today)
 
@@ -70,6 +70,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-18** — Phase 0 close-out: Spike B positive control (Campaign siblings) in Investigation 004; ADR-0021 parsing boundary; ADR-0022 PluginHost query-verb deferral; Phase 1.5 freshness (`as of <sha>`); two-tier decision-log convention. No Phase 1+ code.
 - **2026-07-18** — Vision reconciliation: Decision 024 freezes `VISION.md`; wording fixes in ARCHITECTURE/README/ROADMAP/GLOSSARY/ADR-0010/CROSS_REPO; confirmed no LLM/embeddings/outbound HTTP in `src/`; documented plugin-host query-verb gap. No Phase 1+ code.
 - **2026-07-18** — Phase 0 cross-repo: Investigation 004 (Graphify `merge-graphs` = naive union; empty fixture-pair coupling map); ADR-0020 + Decision 023 (pivot + non-goals + name candidates); CROSS_REPO_ROADMAP status updated. No Phase 1+ implementation.
 - **2026-07-17** — Production hardening: ignore git `*.lock` FS events; exponential retry backoff; isolate plugin/callback exceptions; skip identical re-watches on rescan; production multi-repo E2E.

@@ -3,6 +3,23 @@
 Every tooling and governance choice for Milestone 1 is recorded here. Architecture
 ADRs live under [`architecture/adr/README.md`](../architecture/adr/README.md).
 
+## Two-tier decision log
+
+DevGraph keeps **two independent decision series**. They do **not** share a
+counter — by design.
+
+| Location | What belongs here | Numbering |
+|----------|-------------------|-----------|
+| [`docs/architecture/adr/`](../architecture/adr/README.md) | Architecture-significant decisions | `0001+` (four digits) |
+| **This directory** (`docs/decisions/`) | Broader log: scaffold/tooling, investigations, implementation-level decisions | `001+` (three digits) plus `investigation-NNN-…` |
+
+When a brief asks for a `docs/decisions/NNN-…` path that would collide with an
+existing scaffold ID, follow **[Decision 023](023-cross-repo-scope-and-non-goals.md)**:
+a short pointer here, full content as the next architecture ADR (example:
+Decision 023 → [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md)).
+
+Do not renumber or consolidate either series to “fix” a collision.
+
 | ID | Decision |
 |----|----------|
 | [001](001-language-python.md) | Python 3.12+ (supersedes Go ADR) |
@@ -32,10 +49,12 @@ ADRs live under [`architecture/adr/README.md`](../architecture/adr/README.md).
 | [Investigation 001](investigation-001-hooks-and-idempotency.md) | Hooks/idempotency findings |
 | [Investigation 002](investigation-002-incremental-scoping.md) | File-scoped incremental cost (codegraph / graphify) |
 | [Investigation 003](investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query surfaces (pre–Graph Query Layer) |
-| [Investigation 004](investigation-004-graphify-global-merge-quality.md) | Graphify merge quality & manual cross-repo map (Phase 0) |
+| [Investigation 004](investigation-004-graphify-global-merge-quality.md) | Graphify merge quality & manual cross-repo map (Phase 0; neg + pos Spike B) |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |
+| [ADR-0021](../architecture/adr/0021-parsing-boundary-interface-defs.md) | Parsing boundary — interface defs vs language parsing |
+| [ADR-0022](../architecture/adr/0022-pluginhost-query-verb-deferral.md) | Defer PluginHost query verbs until Phase 5 |
 
 When changing a tool, update the matching decision doc in the same PR (or add a
 new numbered decision that supersedes it).

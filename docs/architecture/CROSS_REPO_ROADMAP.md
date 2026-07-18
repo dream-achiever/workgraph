@@ -77,14 +77,14 @@ selective — a query about `OrderStatus` should only re-query the 2-3 repos
 edges say are coupled to it, not all N repos in the workspace every time.
 
 **Provider-agnostic, in practice.** VISION.md §8 requires CodeGraph and
-Graphify to be swappable providers, not hard-coded integrations. This is
-mostly already true: the existing plugin host (JSON-RPC over stdio, process
-isolation) is the abstraction. The query planner and context-fusion layer
-should call providers through the same small verb set the plugin host
-already gives every plugin (`query`, `explore`, `impact`/`callers`) rather
-than branching on "is this CodeGraph or Graphify" anywhere above the plugin
-layer. If a third provider shows up later, it's a new plugin, not a new
-code path in the planner.
+Graphify to be swappable providers, not hard-coded integrations. Sync /
+lifecycle already go through `PluginHost`. Query verbs (`query`, `explore`,
+`impact`/`callers`) are **not** on the host yet — first-party plugins only
+accept health/init/sync (and Graphify extract/update); see
+[ADR-0022](adr/0022-pluginhost-query-verb-deferral.md). Phase 1.5 therefore
+calls provider CLIs directly; Phase 5 revisits folding the proven shapes into
+shared PluginHost verbs so the planner stops branching on provider identity
+above the plugin layer.
 
 **Naming.** This doc still says "DevGraph" throughout, matching VISION.md.
 That is not a naming decision — see ADR-020 for the actual candidate list
@@ -106,10 +106,10 @@ DevGraph is not, and should not become, a clone of devgraph.ai (Arctir).
 ## Phases
 
 ### Phase 0 — De-risk and rename
-- Spike A: test Graphify's global/merge feature on real fixture repos — real semantic edges or naive graph union?
-- Spike B: manually enumerate real cross-repo dependencies in the fixture set, to size Phases 2–4 honestly.
-- ADR-020: record the pivot decision and the non-goals table above.
-- Candidate new names (avoid collision with `devgraph` OSS CLI and devgraph.ai).
+- Spike A: test Graphify's global/merge feature on real fixture repos — real semantic edges or naive graph union? (**done** — Investigation 004: naive union)
+- Spike B: manually enumerate real cross-repo dependencies — negative control + Campaign Project positive control (**done** — Investigation 004 §§B.1–B.10)
+- ADR-020: record the pivot decision and the non-goals table above. (**done**)
+- Candidate new names (avoid collision with `devgraph` OSS CLI and devgraph.ai). (**candidates only — name not chosen**)
 - Exit criteria: spike findings written up, ADR merged, name decided.
 
 ### Phase 1 — Repo groups (coupling scope)
@@ -125,10 +125,17 @@ with primitive ranking, rather than only at Phase 5 after all data layers
 are built.
 - Stand up the DevGraph MCP server exposing `devgraph_context(query)` only.
 - On call: resolve the workspace's `repo_group`, fan out synchronously to
-  each member repo's `codegraph query`/`explore` and `graphify query` CLI
-  (no `cross_repo_edges` yet — doesn't exist until Phase 2), merge with
-  simple lexical scoring (dedupe, cap to a token budget, group by repo),
-  return. No embeddings, no LLM call, anywhere in this path — see VISION.md.
+  each member repo's `codegraph query`/`explore` and `graphify query` **CLI
+  directly** (not via `PluginHost` — query verbs deferred per
+  [ADR-0022](adr/0022-pluginhost-query-verb-deferral.md); no `cross_repo_edges`
+  yet — doesn't exist until Phase 2), merge with simple lexical scoring
+  (dedupe, cap to a token budget, group by repo), return. No embeddings, no
+  LLM call, anywhere in this path — see VISION.md.
+- **Freshness (design requirement):** every `devgraph_context` response must
+  state what commit its context reflects (e.g. `as of <sha>` per repo, or an
+  equivalent explicit stamp). Per [ADR-0017](adr/0017-fs-primary-change-detection.md),
+  uncommitted worktree edits do not trigger sync — indexes lag dirty trees.
+  Callers must be able to see that lag without guessing.
 - Register this MCP server in `.cursor/mcp.json` for a real multi-repo
   workspace and use it for a week before building anything else.
 - Exit criteria: a real Cursor session gets a usable answer to a real
@@ -145,9 +152,9 @@ are built.
 - Exit criteria: output matches a manual grep of manifests on the fixture set, exactly.
 
 ### Phase 3 — Contract-matched service edges
-- Parse OpenAPI/proto/GraphQL defs + outbound HTTP/gRPC call sites (reuse CodeGraph's existing call-graph edges, don't re-parse source).
+- Parse OpenAPI/proto/GraphQL defs + outbound HTTP/gRPC call sites (reuse CodeGraph's existing call-graph edges, don't re-parse source). This is **not** VISION.md “language parsing” — see [ADR-0021](adr/0021-parsing-boundary-interface-defs.md) (same category as Phase 2 manifest parsing).
 - `edge_type='contract_match'`, always with `confidence` + `evidence` (file:line both sides).
-- Exit criteria: precision target (e.g. ≥80%) against the Phase 0 manual map, tuned on the fixture set.
+- Exit criteria: precision target (e.g. ≥80%) against the Phase 0 manual map (positive control in Investigation 004), tuned on the Campaign Project sibling fixture set.
 
 ### Phase 4 — Cross-repo change coupling
 - Git-history correlation across repo boundaries (à la CodeScene's change coupling), reusing existing per-repo git tracking (ADR-0017).
@@ -166,6 +173,12 @@ upgrades it now that `cross_repo_edges` exists.
   all members.
 - Add `devgraph_blast_radius`, `devgraph_coupled_repos` tools alongside the
   existing `devgraph_context`.
+- **Start of phase:** revisit [ADR-0022](adr/0022-pluginhost-query-verb-deferral.md)
+  — fold Phase 1.5’s proven CodeGraph/Graphify CLI query shapes into
+  provider-agnostic `PluginHost` verbs (or an equivalent port) so the planner
+  no longer branches on provider identity above the plugin layer.
+- Retain the Phase 1.5 freshness rule: every context/blast-radius response
+  still states the commit(s) it reflects (`as of <sha>`), given ADR-0017.
 - Exit criteria: an agent in repo A, using only this MCP server, correctly
   answers what breaks elsewhere on the fixture set — and does so faster
   than the Phase 1.5 skeleton, because fan-out is now pruned.

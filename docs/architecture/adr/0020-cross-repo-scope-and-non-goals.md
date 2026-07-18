@@ -97,8 +97,9 @@ Phase 0 spike write-up:
 
 - Roadmap work after M4a follows `CROSS_REPO_ROADMAP.md`; do not expand scope
   into ticket/chat/incident connectors or action-taking agents.
-- Phase 1+ must pick a **positive** multi-repo fixture group (e.g. Campaign
-  Project siblings); keep `devgraph`+`campaign-dps` as a negative control.
+- Phase 1+ must use the **positive** Campaign Project sibling group from
+  Investigation 004 §§B.6–B.10; keep `devgraph`+`campaign-dps` as a negative
+  control (§§B.1–B.4).
 - Rename (when chosen) is a docs/CLI packaging change in Phase 6 — not started
   here.
 - This ADR does **not** authorize schema or correlator implementation (Phase 1+).

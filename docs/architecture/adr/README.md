@@ -1,5 +1,22 @@
 # Architecture Decision Records
 
+## Two-tier decision log
+
+DevGraph keeps **two independent decision series**. They do **not** share a
+counter — by design.
+
+| Location | What belongs here | Numbering |
+|----------|-------------------|-----------|
+| **This directory** (`docs/architecture/adr/`) | Architecture-significant decisions (storage, watching, product scope, parsing boundary, plugin host surface, …) | `0001+` (zero-padded four digits) |
+| [`docs/decisions/`](../../decisions/index.md) | Broader log: scaffold/tooling choices, investigations, implementation-level decisions | `001+` (zero-padded three digits) plus `investigation-NNN-…` |
+
+When a Phase brief asks for a path under `docs/decisions/` that would collide
+with an existing scaffold ID, follow **Decision 023**: put a short scaffold
+pointer in `docs/decisions/`, and put the full architecture text here under the
+next ADR number (example: Decision 023 → [ADR-0020](./0020-cross-repo-scope-and-non-goals.md)).
+
+Do not renumber or consolidate either series to “fix” a collision.
+
 | ADR | Title | Status |
 |-----|-------|--------|
 | [0001](./0001-language-go.md) | Core language — Go | Superseded |
@@ -21,5 +38,7 @@
 | [0017](./0017-fs-primary-change-detection.md) | FS-primary change detection | Accepted |
 | [0018](./0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance (M4a) | Accepted |
 | [0020](./0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope and non-goals | Accepted |
+| [0021](./0021-parsing-boundary-interface-defs.md) | Parsing boundary — interface defs vs language parsing | Accepted |
+| [0022](./0022-pluginhost-query-verb-deferral.md) | Defer PluginHost query verbs until Phase 5 | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

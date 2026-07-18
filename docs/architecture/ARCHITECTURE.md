@@ -177,9 +177,10 @@ First-party plugins wrap existing CLIs (`codegraph`, `graphify`) rather than rei
 **Gap (query planner):** Today’s first-party hosts implement lifecycle ops
 (`sync_repo` / `init_repo` / `extract_repo` / `update_repo` / `health`) only.
 They do **not** yet expose provider-agnostic `query` / `explore` / `impact`
-verbs on `PluginHost.invoke`. Phase 1.5+ must add that surface (or an
-equivalent port) so the planner does not branch on CodeGraph vs Graphify above
-the plugin layer — see `VISION.md` §8 and `CROSS_REPO_ROADMAP.md`
+verbs on `PluginHost.invoke`. **Deliberate deferral**
+([ADR-0022](adr/0022-pluginhost-query-verb-deferral.md)): Phase 1.5 calls
+provider CLIs directly; revisit at the start of Phase 5 to fold proven shapes
+into the host — see `VISION.md` §8 and `CROSS_REPO_ROADMAP.md`
 (“Provider-agnostic, in practice”).
 
 ### 6.9 SQLite (orchestration store)
