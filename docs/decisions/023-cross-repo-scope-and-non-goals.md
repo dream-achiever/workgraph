@@ -22,4 +22,5 @@ link) lives in **ADR-0020**.
    the roadmap).
 3. Graphify `merge-graphs` is a namespaced union, not coupling — workgraph owns
    cross-repo edges in later phases.
-4. Rename candidates proposed in ADR-0020; **no name selected** in this phase.
+4. Product name **`workgraph`** selected (ADR-0020 Resolution); selection was
+   outside this repo’s decision process.

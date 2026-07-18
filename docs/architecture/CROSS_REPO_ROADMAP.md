@@ -109,8 +109,8 @@ workgraph is not, and should not become, a clone of workgraph.ai (Arctir).
 - Spike A: test Graphify's global/merge feature on real fixture repos — real semantic edges or naive graph union? (**done** — Investigation 004: naive union)
 - Spike B: manually enumerate real cross-repo dependencies — negative control + Campaign Project positive control (**done** — Investigation 004 §§B.1–B.10)
 - ADR-020: record the pivot decision and the non-goals table above. (**done**)
-- Candidate new names (avoid collision with `workgraph` OSS CLI and workgraph.ai). (**candidates only — name not chosen**)
-- Exit criteria: spike findings written up, ADR merged, name decided.
+- Candidate new names (avoid collision with `workgraph` OSS CLI and workgraph.ai). (**done** — `workgraph` selected; ADR-0020 Resolution)
+- Exit criteria: spike findings written up, ADR merged, name decided. (**met**)
 
 ### Phase 1 — Repo groups (coupling scope)
 - New tables: `repo_groups`, `repo_group_members`.

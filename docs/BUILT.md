@@ -40,7 +40,6 @@ Humans can treat it as the short answer to “what works today?”
 | Graph Query Layer / workgraph MCP | Not implemented; Phase 1.5+ in CROSS_REPO_ROADMAP; Investigation 003 → facade tool CLIs |
 | **Cross-repo coupling (Phases 1–6)** | Roadmap + Phase 0 ADR/spikes + frozen vision; no `repo_groups` / `cross_repo_edges` / correlate / MCP yet. [VISION.md](../VISION.md), [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [ADR-0021](architecture/adr/0021-parsing-boundary-interface-defs.md), [ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md), [Decision 024](decisions/024-frozen-vision-v1.md) |
 | Provider query verbs on plugin host | Deferred deliberately ([ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md)): Phase 1.5 uses CLIs; revisit at Phase 5 |
-| Product rename | Candidates in ADR-0020; name not chosen |
 | Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
 | Storing CodeGraph/Graphify graphs in workgraph SQLite | Forbidden by ARCHITECTURE §6.9 |
 | Embeddings / LLM ranking or inference in workgraph | Permanent non-goal (VISION.md Principle 4; Decision 024) |
@@ -70,6 +69,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-18** — ADR-0020 Resolution: product name is `workgraph` (selection outside this repo’s decision process); BUILT snapshot drops “name not chosen”.
 - **2026-07-18** — Completed incomplete package rename: `src/devgraph` → `src/workgraph` (matches `pyproject.toml`); fixed stale `src/devgraph` path in stop hook; e2e CLI invoke via `python -m workgraph`.
 - **2026-07-18** — E2E-reviewed daemon install↔uninstall; status reports `data_dir_exists` + clean detail; always-apply end-of-turn checklist + stop hook (docs/tests/commit subject).
 - **2026-07-18** — `daemon uninstall` now removes LaunchAgent **and** platform data/log/runtime dirs (full system cleanup), not plist-only.

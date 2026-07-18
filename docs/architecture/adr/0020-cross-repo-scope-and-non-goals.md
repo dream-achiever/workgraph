@@ -88,6 +88,13 @@ name.
 
 Org/user handle availability on GitHub was **not** claimed or reserved.
 
+### Resolution (naming)
+
+**`workgraph` was selected** from the eight candidates. The selection was made
+outside this repository’s decision process; this ADR records the outcome only,
+not a rationale invented after the fact. Package, CLI, and docs use
+`workgraph`.
+
 ### 5. Investigation link
 
 Phase 0 spike write-up:
@@ -100,6 +107,7 @@ Phase 0 spike write-up:
 - Phase 1+ must use the **positive** Campaign Project sibling group from
   Investigation 004 §§B.6–B.10; keep `workgraph`+`campaign-dps` as a negative
   control (§§B.1–B.4).
-- Rename (when chosen) is a docs/CLI packaging change in Phase 6 — not started
-  here.
+- Product name is **`workgraph`** (see Resolution above). Packaging/CLI rename
+  from the former `devgraph` tree is complete; do not re-open the candidate
+  list without a new ADR.
 - This ADR does **not** authorize schema or correlator implementation (Phase 1+).
