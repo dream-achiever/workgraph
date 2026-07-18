@@ -60,7 +60,7 @@ def _material(changed: set[str]) -> set[str]:
 
 
 def _suggest_commit_subject(material: set[str]) -> str:
-    if any(p.startswith("src/devgraph/daemon") for p in material):
+    if any(p.startswith("src/workgraph/daemon") for p in material):
         return "fix(daemon): clarify status after uninstall; full state cleanup"
     if any(p.startswith("src/") for p in material):
         return "fix: address latest code changes"

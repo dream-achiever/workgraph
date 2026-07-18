@@ -70,6 +70,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-18** — Completed incomplete package rename: `src/devgraph` → `src/workgraph` (matches `pyproject.toml`); fixed stale `src/devgraph` path in stop hook; e2e CLI invoke via `python -m workgraph`.
 - **2026-07-18** — E2E-reviewed daemon install↔uninstall; status reports `data_dir_exists` + clean detail; always-apply end-of-turn checklist + stop hook (docs/tests/commit subject).
 - **2026-07-18** — `daemon uninstall` now removes LaunchAgent **and** platform data/log/runtime dirs (full system cleanup), not plist-only.
 - **2026-07-18** — Phase 0 close-out: Spike B positive control (Campaign siblings) in Investigation 004; ADR-0021 parsing boundary; ADR-0022 PluginHost query-verb deferral; Phase 1.5 freshness (`as of <sha>`); two-tier decision-log convention. No Phase 1+ code.
