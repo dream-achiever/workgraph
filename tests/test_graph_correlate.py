@@ -1,0 +1,348 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tests for Phase 2 cross-repo correlate (manifests + config refs)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from helpers_discovery import make_git_repo
+from workgraph.db import Database, JobStore, Migrator
+from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
+from workgraph.graph import (
+    EDGE_TYPE_CONFIG_REFERENCE,
+    EDGE_TYPE_SHARED_DEPENDENCY,
+    JOB_KIND_GRAPH_CORRELATE,
+    CorrelateHandler,
+    CrossRepoEdgeStore,
+    correlate_coalesce_key,
+    correlate_group,
+    enqueue_correlate_for_repo,
+)
+from workgraph.graph.config_refs import find_config_references
+from workgraph.graph.manifests import (
+    parse_go_mod,
+    parse_package_json,
+    parse_pom_xml,
+    parse_pyproject_toml,
+    parse_repo_dependencies,
+    shared_dependency_pairs,
+)
+
+
+def _db(tmp_path: Path) -> tuple[Database, RepoGroupStore, CrossRepoEdgeStore]:
+    db = Database(tmp_path / "db.sqlite3")
+    assert Migrator(db).migrate() >= 6
+    return db, RepoGroupStore(db), CrossRepoEdgeStore(db)
+
+
+def test_migration_creates_cross_repo_edges(tmp_path: Path) -> None:
+    db = Database(tmp_path / "db.sqlite3")
+    assert Migrator(db).migrate() >= 6
+    rows = db.fetchall(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='cross_repo_edges'"
+    )
+    assert len(rows) == 1
+    db.close()
+
+
+def test_parse_pom_parent_and_deps(tmp_path: Path) -> None:
+    pom = tmp_path / "pom.xml"
+    pom.write_text(
+        """<?xml version="1.0"?>
+        <project>
+          <parent>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-parent</artifactId>
+            <version>3.4.10</version>
+          </parent>
+          <properties>
+            <guava.version>32.0.1-jre</guava.version>
+          </properties>
+          <dependencies>
+            <dependency>
+              <groupId>com.google.guava</groupId>
+              <artifactId>guava</artifactId>
+              <version>${guava.version}</version>
+            </dependency>
+            <dependency>
+              <groupId>org.springframework.boot</groupId>
+              <artifactId>spring-boot-starter-web</artifactId>
+            </dependency>
+          </dependencies>
+        </project>
+        """,
+        encoding="utf-8",
+    )
+    deps = parse_pom_xml(pom)
+    by = {d.coordinate: d for d in deps}
+    assert by["org.springframework.boot:spring-boot-starter-parent"].version == "3.4.10"
+    assert by["com.google.guava:guava"].version == "32.0.1-jre"
+    assert by["org.springframework.boot:spring-boot-starter-web"].version == "(managed)"
+
+
+def test_parse_package_json(tmp_path: Path) -> None:
+    path = tmp_path / "package.json"
+    path.write_text(
+        json.dumps(
+            {
+                "dependencies": {"lodash": "^4.17.21"},
+                "devDependencies": {"typescript": "5.0.0"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    deps = parse_package_json(path)
+    by = {d.coordinate: d for d in deps}
+    assert by["lodash"].version == "^4.17.21"
+    assert by["typescript"].kind == "devDependencies"
+
+
+def test_parse_pyproject_toml(tmp_path: Path) -> None:
+    path = tmp_path / "pyproject.toml"
+    path.write_text(
+        """
+        [project]
+        name = "demo"
+        dependencies = ["httpx>=0.27", "rich"]
+
+        [project.optional-dependencies]
+        dev = ["pytest>=8"]
+
+        [tool.poetry.dependencies]
+        python = "^3.12"
+        requests = "2.31.0"
+        """,
+        encoding="utf-8",
+    )
+    deps = parse_pyproject_toml(path)
+    coords = {d.coordinate for d in deps}
+    assert "httpx" in coords
+    assert "rich" in coords
+    assert "pytest" in coords
+    assert "requests" in coords
+    assert "python" not in coords
+
+
+def test_parse_go_mod(tmp_path: Path) -> None:
+    path = tmp_path / "go.mod"
+    path.write_text(
+        """
+        module example.com/demo
+
+        require (
+            github.com/foo/bar v1.2.3
+            github.com/baz/qux v0.1.0
+        )
+        require github.com/solo/pkg v9.9.9
+        """,
+        encoding="utf-8",
+    )
+    deps = parse_go_mod(path)
+    by = {d.coordinate: d.version for d in deps}
+    assert by["github.com/foo/bar"] == "v1.2.3"
+    assert by["github.com/solo/pkg"] == "v9.9.9"
+
+
+def test_config_reference_exact_token_not_substring(tmp_path: Path) -> None:
+    root = tmp_path / "campaign-dps"
+    root.mkdir()
+    props = root / "application.properties"
+    props.write_text(
+        "\n".join(
+            [
+                "# supported.clients=binder commented",
+                "cable.configuration.gdc_stream.supported.clients=binder",
+                "DATASNACK_APOLLO_URL=https://gw.example/apollo/datasnack",
+                "name=binderish",
+                "self=campaign-dps",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    hits = find_config_references(
+        root,
+        repo_name="campaign-dps",
+        member_names=["campaign-dps", "binder", "datasnack"],
+    )
+    dsts = sorted({(h.dst_repo_name, h.key) for h in hits})
+    assert ("binder", "cable.configuration.gdc_stream.supported.clients") in dsts
+    assert ("datasnack", "DATASNACK_APOLLO_URL") in dsts
+    assert not any(h.dst_repo_name == "campaign-dps" for h in hits)
+    # binderish must not match binder (whole-token only)
+    assert all("binderish" not in h.raw_line for h in hits)
+
+
+def test_shared_dependency_pairs_stable_order() -> None:
+    from workgraph.graph.models import DeclaredDependency
+
+    a = DeclaredDependency("guava", "1", "pom.xml", "dependency")
+    b = DeclaredDependency("guava", "2", "pom.xml", "dependency")
+    pairs = shared_dependency_pairs({"zebra": [a], "alpha": [b]})
+    assert len(pairs) == 1
+    assert pairs[0][0] == "alpha"
+    assert pairs[0][1] == "zebra"
+
+
+def test_one_bad_manifest_does_not_fail_group(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db, groups, edges = _db(tmp_path)
+    groups.create("g")
+    good = make_git_repo(tmp_path / "good")
+    bad = make_git_repo(tmp_path / "bad")
+    (good.path / "pom.xml").write_text(
+        """<project>
+          <dependencies>
+            <dependency>
+              <groupId>com.example</groupId>
+              <artifactId>shared</artifactId>
+              <version>1.0</version>
+            </dependency>
+          </dependencies>
+        </project>""",
+        encoding="utf-8",
+    )
+    (bad.path / "pom.xml").write_text("<project>not-used</project>", encoding="utf-8")
+    (good.path / "application.properties").write_text(
+        "client=bad\n", encoding="utf-8"
+    )
+    groups.add_member("g", repo_key_for_path(good.path))
+    groups.add_member("g", repo_key_for_path(bad.path))
+
+    real = parse_repo_dependencies
+
+    def flaky(path: Path) -> list:
+        if path.resolve() == bad.path.resolve():
+            raise RuntimeError("corrupt pom")
+        return real(path)
+
+    monkeypatch.setattr("workgraph.graph.correlate.parse_repo_dependencies", flaky)
+    summary = correlate_group(groups, edges, "g")
+    assert any("corrupt pom" in e for e in summary["errors"])  # type: ignore[operator]
+    rows = edges.list_for_group(str(summary["group_id"]))
+    assert any(e.edge_type == EDGE_TYPE_CONFIG_REFERENCE for e in rows)
+    assert any(e.dst_ref == "bad" for e in rows)
+    db.close()
+
+
+def test_correlate_fixture_group_matches_manual_map(tmp_path: Path) -> None:
+    """Integration: miniature Campaign-shaped group must match parser audit."""
+    db, groups, edges = _db(tmp_path)
+    groups.create("campaign")
+    dps = make_git_repo(tmp_path / "campaign-dps")
+    binder = make_git_repo(tmp_path / "binder")
+    snack = make_git_repo(tmp_path / "datasnack")
+
+    shared_pom = """
+    <project>
+      <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.4.10</version>
+      </parent>
+      <dependencies>
+        <dependency>
+          <groupId>com.google.guava</groupId>
+          <artifactId>guava</artifactId>
+          <version>32.0.1-jre</version>
+        </dependency>
+      </dependencies>
+    </project>
+    """
+    (dps.path / "pom.xml").write_text(shared_pom, encoding="utf-8")
+    (binder.path / "pom.xml").write_text(shared_pom, encoding="utf-8")
+    cfg = dps.path / "src" / "main" / "resources" / "stream"
+    cfg.mkdir(parents=True)
+    (cfg / "application-stream-prod.properties").write_text(
+        "cable.configuration.gdc_stream.supported.clients=binder\n",
+        encoding="utf-8",
+    )
+    (dps.path / "src" / "main" / "resources" / "application.properties").write_text(
+        "DATASNACK_APOLLO_URL=https://example/apollo/datasnack\n",
+        encoding="utf-8",
+    )
+
+    for repo in (dps, binder, snack):
+        groups.add_member("campaign", repo_key_for_path(repo.path))
+
+    members = ["campaign-dps", "binder", "datasnack"]
+    paths = {
+        "campaign-dps": dps.path,
+        "binder": binder.path,
+        "datasnack": snack.path,
+    }
+    expected_shared = {
+        (a, b, da.coordinate, da.version, db.version)
+        for a, b, da, db in shared_dependency_pairs(
+            {n: parse_repo_dependencies(p) for n, p in paths.items()}
+        )
+    }
+    expected_refs = {
+        (h.src_repo_name, h.dst_repo_name, h.file_path, h.line, h.key)
+        for n in members
+        for h in find_config_references(paths[n], repo_name=n, member_names=members)
+    }
+
+    summary = correlate_group(groups, edges, "campaign")
+    assert summary["errors"] == []
+    rows = edges.list_for_group(str(summary["group_id"]))
+
+    got_shared = set()
+    got_refs = set()
+    for e in rows:
+        src = Path(e.src_repo_key).name
+        dst = Path(e.dst_repo_key).name
+        if e.edge_type == EDGE_TYPE_SHARED_DEPENDENCY:
+            # src_ref = coord@version, dst_ref = coord@version
+            sc, sv = e.src_ref.rsplit("@", 1)
+            _dc, dv = e.dst_ref.rsplit("@", 1)
+            got_shared.add((src, dst, sc, sv, dv))
+        elif e.edge_type == EDGE_TYPE_CONFIG_REFERENCE:
+            file_path, line_s, key = e.src_ref.split(":", 2)
+            got_refs.add((src, dst, file_path, int(line_s), key))
+
+    assert got_shared == expected_shared
+    assert got_refs == expected_refs
+    assert any(
+        r[0] == "campaign-dps" and r[1] == "binder" and "supported.clients" in r[4]
+        for r in got_refs
+    )
+    assert any(r[0] == "campaign-dps" and r[1] == "datasnack" for r in got_refs)
+    assert len(got_shared) == 2  # parent + guava
+    db.close()
+
+
+def test_handler_and_enqueue(tmp_path: Path) -> None:
+    db, groups, edges = _db(tmp_path)
+    jobs = JobStore(db)
+    groups.create("campaign")
+    a = make_git_repo(tmp_path / "a")
+    b = make_git_repo(tmp_path / "b")
+    (a.path / "package.json").write_text(
+        '{"dependencies":{"lodash":"1.0.0"}}', encoding="utf-8"
+    )
+    (b.path / "package.json").write_text(
+        '{"dependencies":{"lodash":"2.0.0"}}', encoding="utf-8"
+    )
+    groups.add_member("campaign", repo_key_for_path(a.path))
+    groups.add_member("campaign", repo_key_for_path(b.path))
+    group = groups.get_by_name("campaign")
+    assert group is not None
+
+    enqueued = enqueue_correlate_for_repo(
+        jobs=jobs, groups=groups, repo_path=a.path
+    )
+    assert group.id in enqueued
+    job = jobs.claim_next()
+    assert job is not None
+    assert job.kind == JOB_KIND_GRAPH_CORRELATE
+    assert job.coalesce_key == correlate_coalesce_key(group.id)
+
+    handler = CorrelateHandler(groups=groups, edges=edges)
+    handler(job)
+    rows = edges.list_for_group(group.id)
+    assert any(e.edge_type == EDGE_TYPE_SHARED_DEPENDENCY for e in rows)
+    db.close()

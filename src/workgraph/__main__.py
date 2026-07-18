@@ -29,6 +29,7 @@ from workgraph.discovery import (
     suggest_groups,
 )
 from workgraph.framework import resolve_data_dir
+from workgraph.graph.models import CrossRepoEdge
 from workgraph.instance import InstanceConflictError
 from workgraph.log import configure_logging
 from workgraph.platform import get_platform
@@ -193,6 +194,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to TOML config (default: WORKGRAPH_CONFIG or ./.workgraph.toml)",
     )
 
+    graph = sub.add_parser("graph", help="Cross-repo graph (Phase 2+)")
+    graph_sub = graph.add_subparsers(dest="graph_command", required=True)
+    deps = graph_sub.add_parser(
+        "deps",
+        help="Show shared_dependency + config_reference edges for a group",
+    )
+    deps.add_argument(
+        "--group",
+        default=None,
+        help="Repo group name (default: sole group, else required)",
+    )
+    deps.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit JSON instead of text",
+    )
+    deps.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Force re-correlate even if edges look fresh",
+    )
+    deps.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
     return parser
 
 
@@ -217,6 +246,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "mcp":
         return _cmd_mcp(args)
 
+    if args.command == "graph":
+        return _cmd_graph(args)
+
     print(f"unknown command: {args.command}", file=sys.stderr)
     return 2
 
@@ -226,6 +258,110 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
 
     run_stdio(config_path=args.config)
     return 0
+
+
+def _cmd_graph(args: argparse.Namespace) -> int:
+    if args.graph_command != "deps":
+        print(f"unknown graph command: {args.graph_command}", file=sys.stderr)
+        return 2
+    from workgraph.graph import (
+        EDGE_TYPE_CONFIG_REFERENCE,
+        EDGE_TYPE_SHARED_DEPENDENCY,
+        CrossRepoEdgeStore,
+        correlate_group,
+    )
+    from workgraph.graph.staleness import group_edges_stale
+
+    try:
+        db, groups, _repos = _open_group_store(args.config)
+        edges = CrossRepoEdgeStore(db)
+        try:
+            name = args.group
+            if name is None:
+                all_groups = groups.list_groups()
+                if len(all_groups) == 1:
+                    name = all_groups[0].name
+                elif not all_groups:
+                    print("no repo groups; create one first", file=sys.stderr)
+                    return 1
+                else:
+                    print(
+                        "multiple groups; pass --group <name>",
+                        file=sys.stderr,
+                    )
+                    return 1
+            group = groups.get_by_name(name)
+            if group is None:
+                print(f"unknown group: {name}", file=sys.stderr)
+                return 1
+            need = (
+                args.refresh
+                or edges.count_for_group(group.id) == 0
+                or group_edges_stale(groups, edges, group.name)
+            )
+            summary: dict[str, object] | None = None
+            if need:
+                summary = correlate_group(groups, edges, group.name)
+            rows = edges.list_for_group(group.id)
+            if args.json:
+                import json
+
+                payload = {
+                    "group": group.name,
+                    "group_id": group.id,
+                    "refreshed": bool(need),
+                    "summary": summary,
+                    "edges": [
+                        {
+                            "edge_type": e.edge_type,
+                            "src_repo_key": e.src_repo_key,
+                            "src_ref": e.src_ref,
+                            "dst_repo_key": e.dst_repo_key,
+                            "dst_ref": e.dst_ref,
+                            "confidence": e.confidence,
+                            "evidence": e.evidence,
+                            "computed_at": e.computed_at,
+                        }
+                        for e in rows
+                    ],
+                }
+                print(json.dumps(payload, indent=2))
+                return 0
+            print(f"group={group.name}\tedges={len(rows)}")
+            if summary is not None:
+                errs = summary.get("errors")
+                if isinstance(errs, list):
+                    for err in errs:
+                        print(f"warning: {err}", file=sys.stderr)
+            shared = [e for e in rows if e.edge_type == EDGE_TYPE_SHARED_DEPENDENCY]
+            refs = [e for e in rows if e.edge_type == EDGE_TYPE_CONFIG_REFERENCE]
+            print(f"## shared_dependency ({len(shared)})")
+            _print_edges_by_pair(shared)
+            print(f"## config_reference ({len(refs)})")
+            _print_edges_by_pair(refs)
+            return 0
+        finally:
+            db.close()
+    except (KeyError, OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+def _print_edges_by_pair(rows: list[CrossRepoEdge]) -> None:
+    from pathlib import Path
+
+    by_pair: dict[tuple[str, str], list[CrossRepoEdge]] = {}
+    for e in rows:
+        src = Path(e.src_repo_key).name
+        dst = Path(e.dst_repo_key).name
+        by_pair.setdefault((src, dst), []).append(e)
+    if not by_pair:
+        print("(none)")
+        return
+    for (src, dst), items in sorted(by_pair.items()):
+        print(f"{src} -> {dst}")
+        for e in items:
+            print(f"  {e.src_ref}  =>  {e.dst_ref}")
 
 
 def _open_group_store(

@@ -63,7 +63,7 @@ def test_add_unknown_group_raises(tmp_path: Path) -> None:
 
 def test_migration_creates_tables(tmp_path: Path) -> None:
     db = Database(tmp_path / "db.sqlite3")
-    assert Migrator(db).migrate() >= 5
+    assert Migrator(db).migrate() >= 6
     rows = db.fetchall(
         "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'repo_group%'"
     )

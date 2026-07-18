@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``graph.correlate`` job handler and synchronous correlate helper."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from workgraph.db import Job
+from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
+from workgraph.graph.config_refs import find_config_references
+from workgraph.graph.manifests import parse_repo_dependencies, shared_dependency_pairs
+from workgraph.graph.models import (
+    EDGE_TYPE_CONFIG_REFERENCE,
+    EDGE_TYPE_SHARED_DEPENDENCY,
+    JOB_KIND_GRAPH_CORRELATE,
+    DeclaredDependency,
+    correlate_coalesce_key,
+)
+from workgraph.graph.store import CrossRepoEdgeStore
+from workgraph.log import get_logger
+
+logger = get_logger(__name__)
+
+
+class _HandlerRegistry(Protocol):
+    def register(self, kind: str, handler: Callable[[Job], None]) -> None:
+        """Register a job handler."""
+
+
+@dataclass
+class CorrelateHandler:
+    """Correlate manifests + config refs for a repo group.
+
+    Isolates per-repo parse failures: one bad manifest/config tree does not
+    abort the rest of the group. Writes replace all edges for the group.
+    """
+
+    groups: RepoGroupStore
+    edges: CrossRepoEdgeStore
+
+    def __call__(self, job: Job) -> None:
+        if job.kind != JOB_KIND_GRAPH_CORRELATE:
+            raise RuntimeError(f"CorrelateHandler cannot handle kind {job.kind!r}")
+        group_id = self._group_id(job)
+        group = self.groups.get(group_id)
+        result = correlate_group(self.groups, self.edges, group.name)
+        if result.get("errors"):
+            logger.warning(
+                "graph.correlate group=%s completed with errors=%s",
+                group.name,
+                result["errors"],
+            )
+
+    def _group_id(self, job: Job) -> str:
+        try:
+            payload = json.loads(job.payload)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"invalid graph.correlate payload: {exc}") from exc
+        if not isinstance(payload, dict):
+            raise RuntimeError("graph.correlate payload must be a JSON object")
+        group_id = payload.get("group_id")
+        if isinstance(group_id, str) and group_id:
+            return group_id
+        name = payload.get("group_name")
+        if isinstance(name, str) and name:
+            group = self.groups.get_by_name(name)
+            if group is None:
+                raise RuntimeError(f"unknown group: {name}")
+            return group.id
+        raise RuntimeError("graph.correlate payload requires group_id or group_name")
+
+
+def correlate_group(
+    groups: RepoGroupStore,
+    edges: CrossRepoEdgeStore,
+    group_name: str,
+) -> dict[str, object]:
+    """Synchronously recompute edges for ``group_name``; return summary."""
+    group = groups.get_by_name(group_name)
+    if group is None:
+        raise KeyError(group_name)
+    members = groups.list_members(group.name)
+    member_paths: dict[str, Path] = {}
+    member_keys: dict[str, str] = {}
+    errors: list[str] = []
+
+    for m in members:
+        path = Path(m.repo_key)
+        try:
+            resolved = path.expanduser().resolve()
+        except OSError as exc:
+            errors.append(f"{m.repo_key}: resolve failed: {exc}")
+            continue
+        if not resolved.is_dir():
+            errors.append(f"{m.repo_key}: not a directory")
+            continue
+        name = resolved.name
+        member_paths[name] = resolved
+        member_keys[name] = repo_key_for_path(resolved)
+
+    names = sorted(member_paths)
+    deps_by_repo: dict[str, list[DeclaredDependency]] = {}
+    for name in names:
+        try:
+            deps_by_repo[name] = parse_repo_dependencies(member_paths[name])
+        except Exception as exc:
+            errors.append(f"{name}: manifest parse failed: {type(exc).__name__}: {exc}")
+            deps_by_repo[name] = []
+            logger.exception("manifest parse failed repo=%s", name)
+
+    edge_rows: list[
+        tuple[str, str, str, str, str, float, dict[str, object]]
+    ] = []
+
+    for a, b, dep_a, dep_b in shared_dependency_pairs(deps_by_repo):
+        edge_rows.append(
+            (
+                EDGE_TYPE_SHARED_DEPENDENCY,
+                member_keys[a],
+                f"{dep_a.coordinate}@{dep_a.version}",
+                member_keys[b],
+                f"{dep_b.coordinate}@{dep_b.version}",
+                1.0,
+                {
+                    "coordinate": dep_a.coordinate,
+                    "src_version": dep_a.version,
+                    "dst_version": dep_b.version,
+                    "src_manifest": dep_a.manifest_path,
+                    "dst_manifest": dep_b.manifest_path,
+                    "src_kind": dep_a.kind,
+                    "dst_kind": dep_b.kind,
+                    "src_repo": a,
+                    "dst_repo": b,
+                },
+            )
+        )
+
+    for name in names:
+        try:
+            hits = find_config_references(
+                member_paths[name],
+                repo_name=name,
+                member_names=names,
+            )
+        except Exception as exc:
+            errors.append(f"{name}: config parse failed: {type(exc).__name__}: {exc}")
+            logger.exception("config parse failed repo=%s", name)
+            continue
+        for hit in hits:
+            if hit.dst_repo_name not in member_keys:
+                continue
+            edge_rows.append(
+                (
+                    EDGE_TYPE_CONFIG_REFERENCE,
+                    member_keys[hit.src_repo_name],
+                    f"{hit.file_path}:{hit.line}:{hit.key}",
+                    member_keys[hit.dst_repo_name],
+                    hit.dst_repo_name,
+                    1.0,
+                    {
+                        "file": hit.file_path,
+                        "line": hit.line,
+                        "key": hit.key,
+                        "line_text": hit.raw_line,
+                        "src_repo": hit.src_repo_name,
+                        "dst_repo": hit.dst_repo_name,
+                    },
+                )
+            )
+
+    written = edges.replace_group_edges(group.id, edge_rows)
+    return {
+        "group": group.name,
+        "group_id": group.id,
+        "members": names,
+        "edge_count": len(written),
+        "shared_dependency": sum(
+            1 for e in written if e.edge_type == EDGE_TYPE_SHARED_DEPENDENCY
+        ),
+        "config_reference": sum(
+            1 for e in written if e.edge_type == EDGE_TYPE_CONFIG_REFERENCE
+        ),
+        "errors": errors,
+    }
+
+
+def register_correlate_handler(
+    handlers: _HandlerRegistry,
+    *,
+    groups: RepoGroupStore,
+    edges: CrossRepoEdgeStore,
+) -> CorrelateHandler:
+    """Register :class:`CorrelateHandler` for :data:`JOB_KIND_GRAPH_CORRELATE`."""
+    handler = CorrelateHandler(groups=groups, edges=edges)
+    handlers.register(JOB_KIND_GRAPH_CORRELATE, handler)
+    return handler
+
+
+def enqueue_correlate_for_repo(
+    *,
+    jobs: object,
+    groups: RepoGroupStore,
+    repo_path: Path,
+) -> list[str]:
+    """Enqueue ``graph.correlate`` for every group containing ``repo_path``.
+
+    ``jobs`` is a :class:`~workgraph.db.JobStore` (typed loosely to avoid cycles).
+    Returns group ids enqueued.
+    """
+    from workgraph.db import JobStore, utcnow_iso
+
+    if not isinstance(jobs, JobStore):
+        return []
+    try:
+        resolved = repo_path.expanduser().resolve()
+    except OSError:
+        return []
+    key = repo_key_for_path(resolved)
+    enqueued: list[str] = []
+    now = utcnow_iso()
+    for group, members in groups.list_groups_with_members():
+        matched = False
+        for m in members:
+            try:
+                if Path(m.repo_key).expanduser().resolve() == resolved:
+                    matched = True
+                    break
+            except OSError:
+                if m.repo_key == key:
+                    matched = True
+                    break
+        if not matched:
+            continue
+        payload = json.dumps(
+            {"group_id": group.id, "group_name": group.name, "reason": "repo.sync"},
+            separators=(",", ":"),
+        )
+        jobs.enqueue_debounced(
+            JOB_KIND_GRAPH_CORRELATE,
+            coalesce_key=correlate_coalesce_key(group.id),
+            not_before=now,
+            payload=payload,
+        )
+        enqueued.append(group.id)
+        logger.info(
+            "CORRELATE_QUEUED group=%s id=%s after repo=%s",
+            group.name,
+            group.id,
+            resolved,
+        )
+    return enqueued

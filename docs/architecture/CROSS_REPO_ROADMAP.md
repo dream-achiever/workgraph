@@ -143,13 +143,13 @@ are built.
   per-repo tools. Findings here (what ranking got wrong, what was missing)
   directly inform how much Phases 2-4 actually need to build. (**met** — see Investigation 005)
 
-### Phase 2 — Shared-dependency version graph
-- New table: `cross_repo_edges` (shared by all edge types from here on).
+### Phase 2 — Shared-dependency + config-reference graph (**shipped**)
+- New table: `cross_repo_edges` (shared by all edge types from here on; migration 6).
 - New job kind `JOB_KIND_GRAPH_CORRELATE = "graph.correlate"`, `coalesce_key = group_id`.
-- New `CorrelateHandler`, structured like `RepoSyncHandler`.
-- CLI: `workgraph graph deps [--group <name>]`.
-- Pure manifest parsing (package.json / pyproject.toml / pom.xml / go.mod), no fuzzy matching.
-- Exit criteria: output matches a manual grep of manifests on the fixture set, exactly.
+- New `CorrelateHandler`, structured like `RepoSyncHandler`; triggers after successful `repo.sync` for group members.
+- CLI: `workgraph graph deps [--group <name>] [--json] [--refresh]`.
+- Structured-file parsing only: manifests (`package.json` / `pyproject.toml` / `pom.xml` / `go.mod`) for `shared_dependency`; `.properties`/`.yml`/`.yaml` for exact case-sensitive `config_reference` tokens (member repo names). No fuzzy matching / route normalization (Phase 3).
+- Exit criteria: `workgraph graph deps --group campaign` matches a manual audit of Campaign fixtures (35 shared + 34 config refs including `supported.clients=binder`).
 
 ### Phase 3 — Contract-matched service edges
 - Parse OpenAPI/proto/GraphQL defs + outbound HTTP/gRPC call sites (reuse CodeGraph's existing call-graph edges, don't re-parse source). This is **not** VISION.md “language parsing” — see [ADR-0021](adr/0021-parsing-boundary-interface-defs.md) (same category as Phase 2 manifest parsing).

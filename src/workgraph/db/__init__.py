@@ -112,6 +112,28 @@ SCHEMA_MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_repo_group_members_repo ON repo_group_members (repo_key);
         """,
     ),
+    (
+        6,
+        """
+        CREATE TABLE cross_repo_edges (
+            id TEXT PRIMARY KEY,
+            group_id TEXT NOT NULL REFERENCES repo_groups(id) ON DELETE CASCADE,
+            edge_type TEXT NOT NULL,
+            src_repo_key TEXT NOT NULL,
+            src_ref TEXT NOT NULL,
+            dst_repo_key TEXT NOT NULL,
+            dst_ref TEXT NOT NULL,
+            confidence REAL NOT NULL DEFAULT 1.0,
+            evidence TEXT NOT NULL DEFAULT '{}',
+            computed_at TEXT NOT NULL,
+            UNIQUE (group_id, edge_type, src_repo_key, src_ref, dst_repo_key, dst_ref)
+        );
+        CREATE INDEX idx_cross_repo_edges_src
+            ON cross_repo_edges (src_repo_key, edge_type);
+        CREATE INDEX idx_cross_repo_edges_dst
+            ON cross_repo_edges (dst_repo_key, edge_type);
+        """,
+    ),
 )
 
 

@@ -12,8 +12,8 @@ def test_migrate_and_idempotent(tmp_path: Path) -> None:
     db = Database(tmp_path / "t.sqlite3")
     migrator = Migrator(db)
     assert migrator.current_version() == 0
-    assert migrator.migrate() >= 5
-    assert migrator.migrate() >= 5
+    assert migrator.migrate() >= 6
+    assert migrator.migrate() >= 6
     assert next(iter(iter_migrations()))[0] == 1
     db.close()
 

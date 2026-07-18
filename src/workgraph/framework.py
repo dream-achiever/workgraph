@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 from pathlib import Path
 
 from workgraph.config import AppConfig, ConfigManager
-from workgraph.db import Database, JobStore, Migrator
+from workgraph.db import Database, Job, JobStore, Migrator
 from workgraph.di import Container
 from workgraph.discovery import (
     DiscoveryService,
@@ -15,8 +16,15 @@ from workgraph.discovery import (
     WatchdogGitStateWatch,
     build_discovery_service,
 )
+from workgraph.discovery.groups import RepoGroupStore
+from workgraph.discovery.models import JOB_KIND_REPO_SYNC
 from workgraph.discovery.watcher import GitStateWatch
 from workgraph.events import EventBus
+from workgraph.graph import (
+    CrossRepoEdgeStore,
+    enqueue_correlate_for_repo,
+    register_correlate_handler,
+)
 from workgraph.jobs import register_repo_sync_handler
 from workgraph.log import configure_logging
 from workgraph.platform import Clock, Platform, SystemClock, get_platform
@@ -110,18 +118,37 @@ def build_container(
     )
     handlers = DictJobHandlers()
     repo_store = RepoStore(database)
+    group_store = RepoGroupStore(database)
+    edge_store = CrossRepoEdgeStore(database)
     register_repo_sync_handler(handlers, plugins=plugins, repos=repo_store)
+    register_correlate_handler(handlers, groups=group_store, edges=edge_store)
     work = RepoWorkScheduler(
         jobs=store,
         repos=repo_store,
         clock=clk,
         debounce=timedelta(milliseconds=app_config.discovery.debounce_ms),
     )
+
+    def _on_complete(job: Job, succeeded: bool) -> None:
+        work.on_job_finished(job, succeeded)
+        if not succeeded or job.kind != JOB_KIND_REPO_SYNC:
+            return
+        try:
+            payload = json.loads(job.payload)
+            path = Path(str(payload.get("path", "")))
+            if not path.parts:
+                return
+            enqueue_correlate_for_repo(
+                jobs=store, groups=group_store, repo_path=path
+            )
+        except (OSError, TypeError, ValueError, json.JSONDecodeError):
+            return
+
     pool = WorkerPool(
         store=store,
         handlers=handlers,
         max_workers=app_config.workers.max_workers,
-        on_complete=work.on_job_finished,
+        on_complete=_on_complete,
     )
     scheduler = Scheduler(clock=clk, bus=bus)
 
@@ -149,6 +176,8 @@ def build_container(
     container.register_instance(Database, database)
     container.register_instance(JobStore, store)
     container.register_instance(RepoStore, repo_store)
+    container.register_instance(RepoGroupStore, group_store)
+    container.register_instance(CrossRepoEdgeStore, edge_store)
     container.register_instance(EventBus, bus)
     container.register_instance(PluginManager, plugins)
     container.register_instance(SqlitePluginSyncStateStore, sync_state)

@@ -31,6 +31,7 @@ Humans can treat it as the short answer to “what works today?”
 | **Production hardening** | Ignore git `*.lock` FS events; exponential job retry backoff; plugin/callback exception isolation; skip identical re-watches on rescan; production multi-repo E2E. |
 | **Phase 1 repo groups** | Migration 5: `repo_groups` / `repo_group_members`. CLI: `workgraph repos group create\|add\|list\|suggest\|accept --confirm`. Suggestions (parent dir / remote namespace) never auto-create. |
 | **Phase 1.5 MCP skeleton** | `workgraph mcp` (FastMCP) exposes `workgraph_context` only; CLI fan-out to codegraph/graphify; lexical merge; per-repo `as of <sha>` / STALE. No embeddings/LLM. Investigation 005 on Campaign fixture. |
+| **Phase 2 cross-repo edges** | Migration 6: `cross_repo_edges`. `graph.correlate` job + `CorrelateHandler`; manifest `shared_dependency` + config `config_reference` (exact member-name tokens). CLI: `workgraph graph deps [--group] [--json] [--refresh]`. Campaign audit: 35 shared + 34 config (incl. `supported.clients=binder`). |
 
 ### Explicitly not built yet
 
@@ -40,7 +41,7 @@ Humans can treat it as the short answer to “what works today?”
 | systemd / Windows Service | Out of M4a |
 | General RPC / multi-user daemon | Non-goal for current surface |
 | Edge-aware MCP ranking / blast-radius tools | Phase 5; Phase 1.5 is lexical fan-out only |
-| **Cross-repo coupling (Phases 2–6)** | Phase 1 groups + Phase 1.5 MCP skeleton shipped; no `cross_repo_edges` / correlate yet. [Investigation 005](decisions/investigation-005-phase15-walking-skeleton.md), [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md) |
+| **Cross-repo Phases 3–6** | No `contract_match` / `change_coupling` yet; MCP ranking still lexical. [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md) |
 | Provider query verbs on plugin host | Deferred deliberately ([ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md)): Phase 1.5 uses CLIs; revisit at Phase 5 |
 | Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
 | Storing CodeGraph/Graphify graphs in workgraph SQLite | Forbidden by ARCHITECTURE §6.9 |
@@ -55,7 +56,7 @@ Humans can treat it as the short answer to “what works today?”
 | [002](decisions/investigation-002-incremental-scoping.md) | File-scoped incremental cost | codegraph sync incremental; graphify `update` full AST |
 | [003](decisions/investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query APIs | Prefer CodeGraph/Graphify query CLIs over parsing `.db` / inventing schema |
 | [004](decisions/investigation-004-graphify-global-merge-quality.md) | Graphify merge + manual cross-repo map | `merge-graphs` = namespaced union (0 cross edges); **neg** `workgraph`↔`campaign-dps` empty; **pos** Campaign siblings have shared Boot/`com.dt.*`, Feign/URL/stream client edges |
-| [005](decisions/investigation-005-phase15-walking-skeleton.md) | Phase 1.5 Campaign fixture session | Feign→datasnack hit; binder noise ranked first; `supported.clients=binder` missed; binder STALE stamped correctly |
+| [005](decisions/investigation-005-phase15-walking-skeleton.md) | Phase 1.5 Campaign fixture session | Feign→datasnack hit; binder noise ranked first; `supported.clients=binder` missed; binder STALE stamped correctly; datasnack empty = stub repo (not index failure) |
 
 ### Operator surface (today)
 
@@ -64,6 +65,7 @@ workgraph watch [--once] [--log-level …]
 workgraph daemon install|uninstall|start|stop|status   # macOS LaunchAgent path
 workgraph repos group create|add|list|suggest|accept   # Phase 1 groups
 workgraph mcp [--config …]                             # Phase 1.5 stdio MCP
+workgraph graph deps [--group <name>] [--json] [--refresh]  # Phase 2 edges
 ```
 
 Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon config pins absolute binaries).
@@ -74,6 +76,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-18** — Phase 2: migration 6 `cross_repo_edges`, `graph.correlate`, manifest+config parsers, `workgraph graph deps`; Campaign audit 35+34 edges; datasnack empty diagnosed as stub.
 - **2026-07-18** — Phase 1.5: `workgraph mcp` + `workgraph_context` (CLI fan-out, lexical merge, freshness); Campaign fixture mcp.json; Investigation 005 ranking gaps; always-apply no-auto-commit/push rule.
 - **2026-07-18** — Phase 1 repo groups: migration 5, `RepoGroupStore`, CLI create/add/list/suggest/accept(--confirm); suggestions never silent-write; groups survive container restart.
 - **2026-07-18** — ADR-0020 Resolution: product name is `workgraph` (selection outside this repo’s decision process); BUILT snapshot drops “name not chosen”.

@@ -43,8 +43,12 @@ These gaps are exactly why Phases 2–4 exist — recorded here so they are not 
 
 1. **Wrong-repo dominance (binder first).** Lexical scoring put a large **binder** `codegraph explore` block first (score 1.00) whose content was mostly push/notification processors and `CampaignDelivery` DTOs — intra-binder noise that matched query tokens like `campaign` / `binder` / explore echo, **not** the cross-repo stream client edge.
 2. **Missed `supported.clients=binder`.** Investigation 004’s campaign-dps → binder contract signal (`cable.configuration.*_stream.supported.clients=binder` in stream properties) did **not** surface as first-class evidence. Lexical fan-out does not know that properties keys are coupling edges.
-3. **datasnack provider side empty.** datasnack checkout is still a stub; CodeGraph returned “No relevant code found…”. Consumer-side Feign evidence exists only in campaign-dps — Phase 3 provider matching still blocked (same caveat as Investigation 004).
+3. **datasnack provider side empty.** datasnack checkout is a genuine **stub** (~11 files, essentially `README.md`); indexes exist but are thin (CodeGraph DB ~140KB vs binder/dps ~42–46MB; Graphify ~21 nodes). Not an indexing failure — confirmed 2026-07-18 during Phase 2 prep. Consumer-side Feign evidence exists only in campaign-dps — Phase 3 provider matching still blocked (same caveat as Investigation 004).
 4. **No edge-aware boost.** Without `cross_repo_edges`, the orchestrator cannot prefer Feign/route evidence over same-token binder noise, and cannot prune fan-out to coupled members only (Phase 5 goal).
+
+## Follow-up (Phase 2)
+
+Phase 2 `config_reference` edges now catch `supported.clients=binder` (and `DATASNACK_APOLLO_URL`…`/datasnack`) via structured config parsing — the miss in item 2 above is closed for correlation; MCP ranking still does not consume those edges until Phase 5.
 
 ## Verdict vs exit criterion
 
