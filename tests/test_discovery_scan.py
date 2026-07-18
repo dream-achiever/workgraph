@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
+from helpers_discovery import make_git_repo, make_worktree_repo
 from workgraph.discovery import scanner as scanner_mod
 from workgraph.discovery.models import (
     GitPathKind,
@@ -19,7 +20,6 @@ from workgraph.discovery.models import (
     resolve_git_dir,
 )
 from workgraph.discovery.scanner import scan_root, scan_roots
-from helpers_discovery import make_git_repo, make_worktree_repo
 
 
 def test_resolve_git_dir_regular(tmp_path: Path) -> None:

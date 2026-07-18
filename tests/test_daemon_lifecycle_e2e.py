@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from helpers_discovery import make_git_repo
 from workgraph.config import AppConfig, ConfigManager
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
@@ -34,7 +35,6 @@ from workgraph.daemon import (
 from workgraph.instance import lock_path_for
 from workgraph.ipc import ipc_path_for
 from workgraph.platform import PosixPlatform, get_platform
-from helpers_discovery import make_git_repo
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "darwin", reason="LaunchAgent is macOS-only"

@@ -19,6 +19,15 @@ from workgraph.daemon import (
     stop_daemon,
     uninstall_daemon,
 )
+from workgraph.db import Database, Migrator
+from workgraph.discovery import (
+    RepoGroupStore,
+    RepoStore,
+    accept_suggestion,
+    find_suggestion,
+    repo_key_for_path,
+    suggest_groups,
+)
 from workgraph.framework import resolve_data_dir
 from workgraph.instance import InstanceConflictError
 from workgraph.log import configure_logging
@@ -105,6 +114,74 @@ def build_parser() -> argparse.ArgumentParser:
                 help="Skip launchctl bootout (still removes plist and state dirs)",
             )
 
+    repos = sub.add_parser("repos", help="Repository registry and groups")
+    repos_sub = repos.add_subparsers(dest="repos_command", required=True)
+    group = repos_sub.add_parser("group", help="Manage repo groups (Phase 1)")
+    group_sub = group.add_subparsers(dest="group_command", required=True)
+
+    create = group_sub.add_parser("create", help="Create an empty named group")
+    create.add_argument("name", help="Unique group name")
+    create.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
+    add = group_sub.add_parser("add", help="Add repo path(s) to a group")
+    add.add_argument("name", help="Group name")
+    add.add_argument(
+        "paths",
+        nargs="+",
+        type=Path,
+        help="One or more repository paths",
+    )
+    add.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
+    list_p = group_sub.add_parser("list", help="List groups and members")
+    list_p.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
+    suggest = group_sub.add_parser(
+        "suggest",
+        help="Suggest groups (parent dir / remote namespace); never writes",
+    )
+    suggest.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
+    accept = group_sub.add_parser(
+        "accept",
+        help="Create a group from a suggestion (requires --confirm)",
+    )
+    accept.add_argument(
+        "suggestion",
+        help="Suggestion id (kind:label) or label from ``group suggest``",
+    )
+    accept.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Required: write the suggested group (refuses without this flag)",
+    )
+    accept.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
     return parser
 
 
@@ -123,7 +200,115 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "daemon":
         return _cmd_daemon(args)
 
+    if args.command == "repos":
+        return _cmd_repos(args)
+
     print(f"unknown command: {args.command}", file=sys.stderr)
+    return 2
+
+
+def _open_group_store(
+    config_path: Path | None,
+) -> tuple[Database, RepoGroupStore, RepoStore]:
+    config = load_watch_config(config_path)
+    data_dir = resolve_data_dir(config, get_platform())
+    db = Database(data_dir / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    return db, RepoGroupStore(db), RepoStore(db)
+
+
+def _cmd_repos(args: argparse.Namespace) -> int:
+    if args.repos_command != "group":
+        print(f"unknown repos command: {args.repos_command}", file=sys.stderr)
+        return 2
+    cmd = args.group_command
+    try:
+        if cmd == "create":
+            db, store, _repos = _open_group_store(args.config)
+            try:
+                group = store.create(args.name)
+            finally:
+                db.close()
+            print(f"created group {group.name} ({group.id})")
+            return 0
+        if cmd == "add":
+            db, store, _repos = _open_group_store(args.config)
+            try:
+                if store.get_by_name(args.name) is None:
+                    print(f"unknown group: {args.name}", file=sys.stderr)
+                    return 1
+                for path in args.paths:
+                    key = repo_key_for_path(path)
+                    store.add_member(args.name, key)
+                    print(f"added {key} to {args.name}")
+            finally:
+                db.close()
+            return 0
+        if cmd == "list":
+            db, store, _repos = _open_group_store(args.config)
+            try:
+                rows = store.list_groups_with_members()
+            finally:
+                db.close()
+            if not rows:
+                print("(no groups)")
+                return 0
+            for group, members in rows:
+                print(f"{group.name}\t{group.id}\tmembers={len(members)}")
+                for m in members:
+                    print(f"  {m.repo_key}")
+            return 0
+        if cmd == "suggest":
+            db, store, repos = _open_group_store(args.config)
+            try:
+                before = {(g.id, g.name) for g in store.list_groups()}
+                suggestions = suggest_groups(repos.list_repos())
+                after = {(g.id, g.name) for g in store.list_groups()}
+            finally:
+                db.close()
+            if before != after:
+                print(
+                    "internal error: suggest mutated groups",
+                    file=sys.stderr,
+                )
+                return 1
+            if not suggestions:
+                print("(no suggestions)")
+                return 0
+            for s in suggestions:
+                print(f"{s.suggestion_id}\t{s.reason}")
+                for path in s.member_paths:
+                    print(f"  {path}")
+            return 0
+        if cmd == "accept":
+            if not args.confirm:
+                print(
+                    "refusing to accept suggestion without --confirm "
+                    "(suggestions are never applied silently)",
+                    file=sys.stderr,
+                )
+                return 1
+            db, store, repos = _open_group_store(args.config)
+            try:
+                suggestions = suggest_groups(repos.list_repos())
+                suggestion = find_suggestion(suggestions, args.suggestion)
+                if suggestion is None:
+                    print(
+                        f"unknown suggestion: {args.suggestion}",
+                        file=sys.stderr,
+                    )
+                    return 1
+                group = accept_suggestion(store, suggestion, confirm=True)
+                sid = suggestion.suggestion_id
+            finally:
+                db.close()
+            print(f"accepted {sid} → group {group.name}")
+            return 0
+    except (ValueError, KeyError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    print(f"unknown group command: {cmd}", file=sys.stderr)
     return 2
 
 

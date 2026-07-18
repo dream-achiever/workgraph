@@ -7,6 +7,7 @@ import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from helpers_discovery import make_git_repo
 from workgraph.config import DiscoveryConfig
 from workgraph.db import Database, JobStatus, JobStore, Migrator
 from workgraph.discovery import (
@@ -20,7 +21,6 @@ from workgraph.discovery import (
 from workgraph.events import EventBus
 from workgraph.platform import Clock
 from workgraph.scheduler import RepoWorkScheduler, Scheduler
-from helpers_discovery import make_git_repo
 
 
 class FakeClock(Clock):

@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from helpers_discovery import make_git_repo
 from workgraph.config import AppConfig, ConfigManager, DiscoveryConfig
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
@@ -33,7 +34,6 @@ from workgraph.instance import InstanceConflictError, InstanceLock, lock_path_fo
 from workgraph.ipc import ipc_path_for
 from workgraph.platform import PosixPlatform
 from workgraph.watch import prepare_watch_app
-from helpers_discovery import make_git_repo
 
 
 def test_render_plist_contains_keepalive_and_args() -> None:
@@ -229,7 +229,9 @@ def test_uninstall_daemon_removes_plist_and_state(
     paths = plat.default_paths()
     for d in (paths.data_dir, paths.log_dir, paths.runtime_dir):
         d.mkdir(parents=True, exist_ok=True)
-    (paths.data_dir / "config.toml").write_text("schema_version = 1\n", encoding="utf-8")
+    (paths.data_dir / "config.toml").write_text(
+        "schema_version = 1\n", encoding="utf-8"
+    )
     (paths.data_dir / "workgraph.sqlite3").write_bytes(b"x")
     (paths.log_dir / "watch.err.log").write_text("err\n", encoding="utf-8")
 

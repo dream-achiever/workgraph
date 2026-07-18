@@ -274,7 +274,14 @@ def watch_program_argv(config_path: Path) -> list[str]:
     script (common when install was done via ``uv run`` from a project venv).
     """
     resolved = config_path.expanduser().resolve()
-    module_argv = [sys.executable, "-m", "workgraph", "watch", "--config", str(resolved)]
+    module_argv = [
+        sys.executable,
+        "-m",
+        "workgraph",
+        "watch",
+        "--config",
+        str(resolved),
+    ]
     exe = shutil.which("workgraph")
     if exe is not None:
         exe_path = Path(exe).resolve()
@@ -309,8 +316,8 @@ def probe_status(
     loaded = launch_agent_loaded() if installed else False
 
     logger.info(
-        "STATUS_PROBE config=%s data_dir=%s exists=%s lock=%s exists=%s sock=%s exists=%s "
-        "pid=%s installed=%s loaded=%s",
+        "STATUS_PROBE config=%s data_dir=%s exists=%s lock=%s exists=%s "
+        "sock=%s exists=%s pid=%s installed=%s loaded=%s",
         config_path if config_path is not None else "-",
         data,
         data_exists,
@@ -527,9 +534,10 @@ def _is_safe_daemon_state_dir(path: Path, *, platform_paths: PlatformPaths) -> b
         return True
     if resolved.name.startswith("workgraph-"):
         return True
-    if resolved.parent.name == "workgraph" and resolved.name in {"data", "run", "log"}:
-        return True
-    return False
+    return (
+        resolved.parent.name == "workgraph"
+        and resolved.name in {"data", "run", "log"}
+    )
 
 
 def remove_daemon_state_dirs(

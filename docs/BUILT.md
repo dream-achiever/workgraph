@@ -29,6 +29,7 @@ Humans can treat it as the short answer to “what works today?”
 | **M4a daemon (macOS)** | Per-data-dir flock + pidfile, LaunchAgent (`com.workgraph.watch`), Unix socket NDJSON `ping`, `workgraph daemon install` (plist only) / `start` (bootstrap|kickstart) / `stop` (**bootout**, KeepAlive-safe) / `status` (`not_running`\|`running`\|`stale` + `installed`/`loaded`/`data_dir_exists`) / `uninstall` (plist **and** data/logs/runtime; idempotent “already uninstalled”). Decision 022 / ADR-0018 |
 | **FS sync pipeline (fix)** | Empty `discovery.roots` now still uses `WatchdogGitStateWatch` (was incorrectly `ManualGitStateWatch`). Stage logs: `WATCH_REGISTERED` / `GIT_EVENT` / `REPO_CHANGED` / `SYNC_*` / `PLUGIN_*`. Commits trigger sync; worktree edits / `git add` do not (ADR-0017). |
 | **Production hardening** | Ignore git `*.lock` FS events; exponential job retry backoff; plugin/callback exception isolation; skip identical re-watches on rescan; production multi-repo E2E. |
+| **Phase 1 repo groups** | Migration 5: `repo_groups` / `repo_group_members`. CLI: `workgraph repos group create\|add\|list\|suggest\|accept --confirm`. Suggestions (parent dir / remote namespace) never auto-create. |
 
 ### Explicitly not built yet
 
@@ -38,7 +39,7 @@ Humans can treat it as the short answer to “what works today?”
 | systemd / Windows Service | Out of M4a |
 | General RPC / multi-user daemon | Non-goal for current surface |
 | Graph Query Layer / workgraph MCP | Not implemented; Phase 1.5+ in CROSS_REPO_ROADMAP; Investigation 003 → facade tool CLIs |
-| **Cross-repo coupling (Phases 1–6)** | Roadmap + Phase 0 ADR/spikes + frozen vision; no `repo_groups` / `cross_repo_edges` / correlate / MCP yet. [VISION.md](../VISION.md), [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [ADR-0021](architecture/adr/0021-parsing-boundary-interface-defs.md), [ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md), [Decision 024](decisions/024-frozen-vision-v1.md) |
+| **Cross-repo coupling (Phases 2–6)** | Phase 1 repo groups shipped; no `cross_repo_edges` / correlate / MCP yet. [VISION.md](../VISION.md), [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [ADR-0021](architecture/adr/0021-parsing-boundary-interface-defs.md), [ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md), [Decision 024](decisions/024-frozen-vision-v1.md) |
 | Provider query verbs on plugin host | Deferred deliberately ([ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md)): Phase 1.5 uses CLIs; revisit at Phase 5 |
 | Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
 | Storing CodeGraph/Graphify graphs in workgraph SQLite | Forbidden by ARCHITECTURE §6.9 |
@@ -59,6 +60,7 @@ Humans can treat it as the short answer to “what works today?”
 ```text
 workgraph watch [--once] [--log-level …]
 workgraph daemon install|uninstall|start|stop|status   # macOS LaunchAgent path
+workgraph repos group create|add|list|suggest|accept   # Phase 1 groups
 ```
 
 Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon config pins absolute binaries).
@@ -69,6 +71,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-18** — Phase 1 repo groups: migration 5, `RepoGroupStore`, CLI create/add/list/suggest/accept(--confirm); suggestions never silent-write; groups survive container restart.
 - **2026-07-18** — ADR-0020 Resolution: product name is `workgraph` (selection outside this repo’s decision process); BUILT snapshot drops “name not chosen”.
 - **2026-07-18** — Completed incomplete package rename: `src/devgraph` → `src/workgraph` (matches `pyproject.toml`); fixed stale `src/devgraph` path in stop hook; e2e CLI invoke via `python -m workgraph`.
 - **2026-07-18** — E2E-reviewed daemon install↔uninstall; status reports `data_dir_exists` + clean detail; always-apply end-of-turn checklist + stop hook (docs/tests/commit subject).

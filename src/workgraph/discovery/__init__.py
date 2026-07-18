@@ -3,6 +3,18 @@
 
 from __future__ import annotations
 
+from workgraph.discovery.groups import (
+    GroupSuggestion,
+    RepoGroup,
+    RepoGroupMember,
+    RepoGroupStore,
+    accept_suggestion,
+    find_suggestion,
+    read_origin_url,
+    remote_namespace,
+    repo_key_for_path,
+    suggest_groups,
+)
 from workgraph.discovery.models import (
     JOB_KIND_REPO_SYNC,
     DiscoveredRepo,
@@ -42,18 +54,28 @@ __all__ = [
     "DiscoveryService",
     "GitPathKind",
     "GitStateWatch",
+    "GroupSuggestion",
     "ManualGitStateWatch",
+    "RepoGroup",
+    "RepoGroupMember",
+    "RepoGroupStore",
     "RepoStatus",
     "RepoStore",
     "Repository",
     "WatchdogGitStateWatch",
+    "accept_suggestion",
     "build_discovery_service",
     "classify_git_relative",
     "coalesce_key_for",
+    "find_suggestion",
     "fingerprint_git_dir",
     "is_observe_only_git_relative",
     "is_watched_git_relative",
+    "read_origin_url",
+    "remote_namespace",
+    "repo_key_for_path",
     "resolve_git_dir",
     "scan_root",
     "scan_roots",
+    "suggest_groups",
 ]

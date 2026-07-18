@@ -9,13 +9,13 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from helpers_discovery import make_git_repo
 from workgraph.config import AppConfig, DiscoveryConfig
 from workgraph.db import JobStatus
 from workgraph.discovery import ManualGitStateWatch, RepoStatus
 from workgraph.platform import Clock
 from workgraph.plugins import PluginInfo, PluginManager
 from workgraph.watch import WatchApp, build_watch_app
-from helpers_discovery import make_git_repo
 
 
 class FakeClock(Clock):

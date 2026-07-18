@@ -92,6 +92,26 @@ SCHEMA_MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_plugin_sync_plugin ON plugin_sync_state (plugin);
         """,
     ),
+    (
+        5,
+        """
+        CREATE TABLE repo_groups (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE repo_group_members (
+            group_id TEXT NOT NULL REFERENCES repo_groups(id) ON DELETE CASCADE,
+            repo_key TEXT NOT NULL,
+            added_at TEXT NOT NULL,
+            PRIMARY KEY (group_id, repo_key)
+        );
+
+        CREATE INDEX idx_repo_group_members_repo ON repo_group_members (repo_key);
+        """,
+    ),
 )
 
 

@@ -6,8 +6,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from workgraph.discovery.watcher import ManualGitStateWatch, WatchdogGitStateWatch
 from helpers_discovery import make_git_repo
+from workgraph.discovery.watcher import ManualGitStateWatch, WatchdogGitStateWatch
 
 
 def test_manual_watch_filters() -> None:

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from helpers_discovery import make_git_repo
 from workgraph.config import ConfigManager, DiscoveryConfig
 from workgraph.daemon import (
     DaemonState,
@@ -29,7 +30,6 @@ from workgraph.instance import lock_path_for
 from workgraph.ipc import ipc_path_for
 from workgraph.platform import PosixPlatform, get_platform
 from workgraph.watch import prepare_watch_app
-from helpers_discovery import make_git_repo
 
 
 def test_load_daemon_cli_config_ignores_cwd_workgraph_toml(

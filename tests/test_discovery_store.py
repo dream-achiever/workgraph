@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from helpers_discovery import make_git_repo
 from workgraph.db import Database, Migrator
 from workgraph.discovery.models import DiscoveredRepo, RepoStatus, fingerprint_git_dir
 from workgraph.discovery.store import RepoStore
-from helpers_discovery import make_git_repo
 
 
 def test_get_missing_raises(tmp_path: Path) -> None:

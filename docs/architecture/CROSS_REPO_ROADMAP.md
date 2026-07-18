@@ -113,10 +113,10 @@ workgraph is not, and should not become, a clone of workgraph.ai (Arctir).
 - Exit criteria: spike findings written up, ADR merged, name decided. (**met**)
 
 ### Phase 1 — Repo groups (coupling scope)
-- New tables: `repo_groups`, `repo_group_members`.
-- CLI: `workgraph repos group create|add|list`.
-- Discovery suggests groups (shared parent dir / git remote namespace); never auto-creates.
-- Exit criteria: groups survive daemon restart; suggestions appear without being silently applied.
+- New tables: `repo_groups`, `repo_group_members`. (**done** — migration 5)
+- CLI: `workgraph repos group create|add|list`. (**done**; also `suggest` / `accept --confirm`)
+- Discovery suggests groups (shared parent dir / git remote namespace); never auto-creates. (**done**)
+- Exit criteria: groups survive daemon restart; suggestions appear without being silently applied. (**met**)
 
 ### Phase 1.5 — Walking skeleton: end-to-end MCP orchestrator
 Deliberately inserted before any correlation work. The single-entry-point

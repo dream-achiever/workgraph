@@ -5,12 +5,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from helpers_discovery import make_git_repo
 from workgraph.config import AppConfig, DiscoveryConfig
 from workgraph.db import Database
 from workgraph.discovery import DiscoveryService, ManualGitStateWatch, RepoStore
 from workgraph.framework import build_container
 from workgraph.scheduler import RepoWorkScheduler
-from helpers_discovery import make_git_repo
 
 
 def test_build_container_starts_discovery(tmp_path: Path) -> None:
