@@ -1,31 +1,43 @@
 ---
-description: Never commit or push unless the user explicitly asks in this turn
+description: Never run git commit, push, or history rewrite — humans only
 alwaysApply: true
 ---
 
-# No automatic git commit or push
+# No agent git commit or push
 
-Agents must **not** create git commits or push to any remote unless the
-**current user message** explicitly asks to commit and/or push.
+Agents must **never** run `git commit`, `git push`, `git tag`, or any
+command that creates a commit, rewrites history, or pushes to a remote.
+**No exceptions.**
 
-## Do
+## Hard ban
 
-- Stage, commit, or push **only** when the user clearly requests it (e.g.
-  “commit this”, “push main”, “create a PR and push”).
-- If commit/push would be useful but was not requested, end with a
-  suggested commit subject (per end-of-turn checklist) and wait.
+- Do not run `git commit`, `git push`, `git tag`, `git commit --amend`,
+  interactive rebase that rewrites published history, force-push, or
+  equivalent tooling that creates commits or updates remotes.
+- This applies **even when** a task prompt says “commit this,” “commit
+  separately,” supplies a commit message, or otherwise sounds like an
+  explicit request. A prompt describing what a commit *should* say is
+  **not** authorization to run `git commit`. Only a human running git
+  themselves commits or pushes.
 
-## Do not
+## Allowed
 
-- Commit or push “while you’re here”, as a courtesy, or because a plan
-  step implied it without an explicit ask in the latest user query.
-- Amend, force-push, or skip hooks unless the user explicitly requests
-  that exact action.
-- Treat earlier turns’ commit/push instructions as standing permission
-  for later turns.
+- Staging (`git add`) is fine when it helps present a clean diff for
+  review. The restriction is on **commit and push**, not staging.
+- Read-only git (`status`, `diff`, `log`, `show`) remains fine.
 
-## Conflict with other checklists
+## End of task
 
-End-of-turn docs/tests/commit-**message** reminders still apply. Sharing a
-suggested subject is required when material changes land; **creating** the
-commit is not.
+Instead of committing:
+
+1. Summarize what changed.
+2. Propose the commit message(s) a human could use — split by logical
+   unit when the work spans more than one concern (same style as prior
+   multi-commit splits in this repo).
+3. Leave the working tree as the deliverable.
+
+## If verification seems to need a commit
+
+If checking the work appears to require a commit (e.g. a hook or test
+that only runs post-commit), **stop** and say so explicitly. Do not
+commit to work around the check.
