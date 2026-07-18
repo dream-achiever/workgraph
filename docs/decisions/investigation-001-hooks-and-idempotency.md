@@ -18,7 +18,7 @@ hook shims and sync coalescing. It is **not** an accepted design decision.
 
 Scratch repo outside this project:
 
-- Path: `/tmp/devgraph-hook-scratch-88670`
+- Path: `/tmp/workgraph-hook-scratch-88670`
 - Git: `git version 2.50.1 (Apple Git-155)`
 - Hooks: executable `post-commit`, `post-checkout`, `post-merge` under `.git/hooks/`, each appending a timestamped line to `hooks.log`
 
@@ -47,7 +47,7 @@ post-commit 2026-07-14 19:03:27
 
 This matches Git’s documented semantics: `--no-verify` bypasses **`pre-commit` and `commit-msg` only**. It does **not** bypass `post-commit`, `post-checkout`, or `post-merge`.
 
-Implication for DevGraph: if M3 installs a **`post-commit`** (or post-checkout / post-merge) shim, operators **cannot** silence it with `--no-verify`. Escape hatches must be policy-based (env var, config, managed-hook marker that no-ops) if skip-on-demand is required. Do **not** design around “users can pass `--no-verify` to skip our sync hook” unless the hook is `pre-commit` / `commit-msg` (which we should not use for tool sync — those block the commit).
+Implication for workgraph: if M3 installs a **`post-commit`** (or post-checkout / post-merge) shim, operators **cannot** silence it with `--no-verify`. Escape hatches must be policy-based (env var, config, managed-hook marker that no-ops) if skip-on-demand is required. Do **not** design around “users can pass `--no-verify` to skip our sync hook” unless the hook is `pre-commit` / `commit-msg` (which we should not use for tool sync — those block the commit).
 
 #### (c) `git checkout -b test-branch`
 
@@ -155,7 +155,7 @@ post-merge squash=0 2026-07-14 19:03:28
 
 There is **one** implementation that calls `sqlite3.connect`:
 
-```85:94:src/devgraph/db/__init__.py
+```85:94:src/workgraph/db/__init__.py
     def connect(self) -> sqlite3.Connection:
         """Open (or return) the shared connection."""
         if self._conn is None:
@@ -187,7 +187,7 @@ Therefore:
 
 | Question | Answer |
 |----------|--------|
-| Does a future `devgraph status` / `logs` currently have a path to read live state while a daemon holds the DB? | **Only by opening the SQLite file directly** via `Database` / `JobStore`. There is **no** IPC/query path yet. |
+| Does a future `workgraph status` / `logs` currently have a path to read live state while a daemon holds the DB? | **Only by opening the SQLite file directly** via `Database` / `JobStore`. There is **no** IPC/query path yet. |
 | Would it need to go through the daemon via IPC? | **Yes, once a daemon owns the file** — that is the intended design, but it is **not implemented**. |
 | Is direct multi-writer access currently possible? | **Yes — defect / design gap (not fixed in this pass).** Any second process that constructs `Database(same_path)` (or calls `build_container()` against the same data dir) opens another write connection. Nothing enforces single-writer ownership, exclusive flock, or read-only observers. WAL reduces some contention but does **not** make concurrent multi-writer orchestration safe by policy. |
 
@@ -203,7 +203,7 @@ Therefore:
 
 `Scheduler` is a name → interval map driven by `tick()`. It has no repo identity, no in-flight set, no mutex keyed by repo, and no coupling to `JobStore` or `WorkerPool`:
 
-```70:92:src/devgraph/scheduler/__init__.py
+```70:92:src/workgraph/scheduler/__init__.py
     def tick(self, now: datetime | None = None) -> list[str]:
         """Fire all due schedules; return names that fired."""
         current = now or self.clock.now()

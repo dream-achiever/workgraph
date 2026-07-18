@@ -14,16 +14,16 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.config import AppConfig, PluginConfig, ToolConfig, ToolsConfig
-from devgraph.db import Database, JobStatus, JobStore
-from devgraph.discovery.models import (
+from workgraph.config import AppConfig, PluginConfig, ToolConfig, ToolsConfig
+from workgraph.db import Database, JobStatus, JobStore
+from workgraph.discovery.models import (
     JOB_KIND_REPO_SYNC,
     DiscoveredRepo,
     fingerprint_git_dir,
 )
-from devgraph.discovery.store import RepoStore
-from devgraph.framework import build_container
-from devgraph.workers import WorkerPool
+from workgraph.discovery.store import RepoStore
+from workgraph.framework import build_container
+from workgraph.workers import WorkerPool
 
 pytestmark = pytest.mark.skipif(
     shutil.which("codegraph") is None or shutil.which("graphify") is None,

@@ -32,7 +32,7 @@ This document records principled disagreements with, and refinements of, the ori
 
 **Challenge:** Equal polish for Windows SCM + launchd + systemd in M1 slows the first releasable daemon.
 
-**Proposal:** M1 = macOS + Linux user services + foreground mode on all three; M2 = Windows Service adapter to “supported.” Foreground `devgraph daemon` works everywhere from M1 for CI and developers who avoid services.
+**Proposal:** M1 = macOS + Linux user services + foreground mode on all three; M2 = Windows Service adapter to “supported.” Foreground `workgraph daemon` works everywhere from M1 for CI and developers who avoid services.
 
 **Ask:** Approve OS parity schedule in [MILESTONES.md](./MILESTONES.md).
 

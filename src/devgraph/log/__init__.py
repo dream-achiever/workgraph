@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Logging setup for DevGraph (stdlib ``logging``)."""
+"""Logging setup for workgraph (stdlib ``logging``)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 from datetime import UTC, datetime
 from typing import TextIO
 
-from devgraph.config import LoggingConfig
+from workgraph.config import LoggingConfig
 
 _CONFIGURED = False
 
@@ -63,9 +63,9 @@ def configure_logging(
 
 
 def get_logger(name: str) -> logging.Logger:
-    """Return a named logger under the ``devgraph`` hierarchy."""
-    if not name.startswith("devgraph"):
-        name = f"devgraph.{name}"
+    """Return a named logger under the ``workgraph`` hierarchy."""
+    if not name.startswith("workgraph"):
+        name = f"workgraph.{name}"
     return logging.getLogger(name)
 
 

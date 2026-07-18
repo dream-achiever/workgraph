@@ -15,12 +15,12 @@ This document records empirical CLI/source audits. It is **not** an accepted des
 
 | Role | Repos |
 |------|--------|
-| Negative control (Spike B §§B.1–B.4) | `devgraph` ↔ `campaign-dps` (same pair as investigation-003) |
+| Negative control (Spike B §§B.1–B.4) | `workgraph` ↔ `campaign-dps` (same pair as investigation-003) |
 | Positive control (Spike B §§B.6–B.10) | Campaign Project siblings under `~/Desktop/Campaign Project/` — primarily `campaign-dps`, `binder`, `campaign-admin-be`; consumer-side refs to `datasnack` (sibling checkout is a stub README only) |
 
 | Repo | Graphify `graph.json` |
 |------|------------------------|
-| `/Users/rishabh.sethia/dev/devgraph` | `graphify-out/graph.json` (reachable) |
+| `/Users/rishabh.sethia/dev/workgraph` | `graphify-out/graph.json` (reachable) |
 | `/Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps` | `graphify-out/graph.json` (reachable) |
 
 ---
@@ -57,22 +57,22 @@ Command run:
 
 ```bash
 graphify merge-graphs \
-  /Users/rishabh.sethia/dev/devgraph/graphify-out/graph.json \
+  /Users/rishabh.sethia/dev/workgraph/graphify-out/graph.json \
   "/Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps/graphify-out/graph.json" \
   --out /tmp/merged-graph.json
 ```
 
 CLI reported: `Merged 2 graphs -> 6091 nodes, 15790 edges`.
 
-| Metric | devgraph | campaign-dps | Sum | Merged |
+| Metric | workgraph | campaign-dps | Sum | Merged |
 |--------|----------|--------------|-----|--------|
 | nodes | 1 526 | 4 565 | 6 091 | **6 091** |
 | links | 2 589 | 13 201 | 15 790 | **15 790** |
 
 - Node count = exact sum (no dedup of shared symbols).
 - Edge count = exact sum (no new edges).
-- After merge, every node has `repo` ∈ {`devgraph`, `campaign-dps`} with counts **1526 / 4565**.
-- Classifying every merged link by endpoint `repo`: **2589** intra-devgraph, **13201** intra-campaign-dps, **0 cross-repo**.
+- After merge, every node has `repo` ∈ {`workgraph`, `campaign-dps`} with counts **1526 / 4565**.
+- Classifying every merged link by endpoint `repo`: **2589** intra-workgraph, **13201** intra-campaign-dps, **0 cross-repo**.
 
 ### A.4 Shared labels are *not* linked
 
@@ -80,19 +80,19 @@ Eight labels appear in **both** corpora (coincidental name collision, not shared
 
 | Label | What it is in each repo |
 |-------|-------------------------|
-| `Platform` | DevGraph Python package/`platform` vs Java `GlobalRequestParameters.platform` field |
+| `Platform` | workgraph Python package/`platform` vs Java `GlobalRequestParameters.platform` field |
 | `.execute()` | SQLite `Database.execute` vs Java strategy `execute` methods |
-| `Logger` | DevGraph logger node vs Java `java.util.logging` / util loggers |
+| `Logger` | workgraph logger node vs Java `java.util.logging` / util loggers |
 | `README.md` / `ARCHITECTURE.md` | Each repo’s own docs |
 | `Retry` | A heading in Decision 020 vs an unrelated campaign-dps node |
 
-Merged output keeps **separate** namespaced nodes (e.g. `devgraph::…` and `campaign-dps::…`) and adds **no** edge between them.
+Merged output keeps **separate** namespaced nodes (e.g. `workgraph::…` and `campaign-dps::…`) and adds **no** edge between them.
 
 ### A.5 Verdict (Spike A)
 
 **Naive union of two separate graphs with namespaced IDs — not a real cross-repo semantic edge set.**
 
-Evidence: exact additive node/edge counts; `nx.compose` + ID prefix only; zero edges with endpoints in different `repo` values; same-label collisions left unlinked. Marketing language (“cross-repo graph”) describes a **joined view for traversal across a multi-repo bag**, not derived coupling. DevGraph cannot treat Graphify merge/global as a substitute for Phases 2–4 correlation.
+Evidence: exact additive node/edge counts; `nx.compose` + ID prefix only; zero edges with endpoints in different `repo` values; same-label collisions left unlinked. Marketing language (“cross-repo graph”) describes a **joined view for traversal across a multi-repo bag**, not derived coupling. workgraph cannot treat Graphify merge/global as a substitute for Phases 2–4 correlation.
 
 ---
 
@@ -102,7 +102,7 @@ Method (both controls): read manifests, imports, HTTP/gRPC/Feign client usage, a
 
 ---
 
-### Negative control — `devgraph` ↔ `campaign-dps`
+### Negative control — `workgraph` ↔ `campaign-dps`
 
 Same pair as investigation-003. Remains correct and useful: Phases 2–4 should emit **empty** `cross_repo_edges` on this pair alone.
 
@@ -110,7 +110,7 @@ Same pair as investigation-003. Remains correct and useful: Phases 2–4 should 
 
 | Finding | Category | Evidence |
 |---------|----------|----------|
-| **None between this pair** | shared-dependency-version | DevGraph is Python (`pyproject.toml` / `uv.lock`; runtime deps centered on `watchdog` + std tooling). campaign-dps is Maven/Java (`pom.xml`; Spring Boot, Feign, Drools, Kafka, Mongo drivers, etc.). No shared package ecosystem, no overlapping coordinate names that represent the same artifact. |
+| **None between this pair** | shared-dependency-version | workgraph is Python (`pyproject.toml` / `uv.lock`; runtime deps centered on `watchdog` + std tooling). campaign-dps is Maven/Java (`pom.xml`; Spring Boot, Feign, Drools, Kafka, Mongo drivers, etc.). No shared package ecosystem, no overlapping coordinate names that represent the same artifact. |
 
 A Phase 2 correlator run on this pair alone would correctly emit **zero** `shared_dependency` edges.
 
@@ -118,7 +118,7 @@ A Phase 2 correlator run on this pair alone would correctly emit **zero** `share
 
 | Finding | Category | Evidence |
 |---------|----------|----------|
-| **None between this pair** | contract/API-call | No imports of each other’s packages/modules. campaign-dps source never mentions `devgraph`. DevGraph mentions `campaign-dps` only as a **fixture path** in investigation docs (001–003), not as a runtime dependency. No Feign/HTTP client in either repo targeting the other. |
+| **None between this pair** | contract/API-call | No imports of each other’s packages/modules. campaign-dps source never mentions `workgraph`. workgraph mentions `campaign-dps` only as a **fixture path** in investigation docs (001–003), not as a runtime dependency. No Feign/HTTP client in either repo targeting the other. |
 
 #### B.3 Likely git change-coupling
 
@@ -128,7 +128,7 @@ A Phase 2 correlator run on this pair alone would correctly emit **zero** `share
 
 #### B.4 Complete map for the negative-control pair
 
-**Empty.** Every real cross-repo dependency category between `devgraph` and `campaign-dps` is vacant.
+**Empty.** Every real cross-repo dependency category between `workgraph` and `campaign-dps` is vacant.
 
 That is itself useful Phase 0 sizing: investigation-003 chose these repos to stress **storage/query formats**, not coupling. They remain excellent for tool-format spikes and **negative** tests for Phases 2–4 (expect empty `cross_repo_edges`).
 
@@ -182,7 +182,7 @@ A Phase 2 correlator on this sibling group should emit **non-empty** `shared_dep
 
 #### B.10 Implications vs negative control
 
-- **Negative control** (`devgraph`↔`campaign-dps`): empty map — regression fixture for “correlator stays quiet.”
+- **Negative control** (`workgraph`↔`campaign-dps`): empty map — regression fixture for “correlator stays quiet.”
 - **Positive control** (Campaign Project siblings): dense enough to tune Phase 2–4 precision/recall; keep as the primary evaluation group.
 - `datasnack` needs a real source checkout before Phase 3 can score provider-side OpenAPI/route matching against the Feign consumer.
 
@@ -190,9 +190,9 @@ A Phase 2 correlator on this sibling group should emit **non-empty** `shared_dep
 
 ## Combined implications for CROSS_REPO_ROADMAP
 
-1. **Do not build Phase 2–4 on Graphify merge/global.** It namespaces and unions; DevGraph must own `cross_repo_edges` computation (manifests, contracts, git history).
-2. **Use both fixture roles.** Keep `devgraph`+`campaign-dps` for empty-result regression; evaluate correlators on the **Campaign Project sibling group** (positive control above).
-3. Aligns with investigation-003: prefer tool CLIs for *intra*-repo queries; **cross**-repo coupling is a new DevGraph product layer ([ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md)).
+1. **Do not build Phase 2–4 on Graphify merge/global.** It namespaces and unions; workgraph must own `cross_repo_edges` computation (manifests, contracts, git history).
+2. **Use both fixture roles.** Keep `workgraph`+`campaign-dps` for empty-result regression; evaluate correlators on the **Campaign Project sibling group** (positive control above).
+3. Aligns with investigation-003: prefer tool CLIs for *intra*-repo queries; **cross**-repo coupling is a new workgraph product layer ([ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md)).
 
 ---
 

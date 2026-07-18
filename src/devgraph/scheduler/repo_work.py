@@ -7,11 +7,11 @@ import json
 from dataclasses import dataclass
 from datetime import timedelta
 
-from devgraph.db import Job, JobStore
-from devgraph.discovery.models import JOB_KIND_REPO_SYNC, coalesce_key_for
-from devgraph.discovery.store import RepoStore
-from devgraph.log import get_logger
-from devgraph.platform import Clock, SystemClock
+from workgraph.db import Job, JobStore
+from workgraph.discovery.models import JOB_KIND_REPO_SYNC, coalesce_key_for
+from workgraph.discovery.store import RepoStore
+from workgraph.log import get_logger
+from workgraph.platform import Clock, SystemClock
 
 logger = get_logger(__name__)
 

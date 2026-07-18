@@ -20,31 +20,31 @@ coupling. That is the differentiated layer this roadmap builds.
 
 The concrete product, stated precisely: a developer opens Cursor at a folder
 containing many microservice repos. Cursor's workspace MCP config registers
-**only DevGraph** — not each repo's own CodeGraph/Graphify MCP server. Cursor's
-chat sends DevGraph a small number of high-level tool calls; DevGraph resolves
+**only workgraph** — not each repo's own CodeGraph/Graphify MCP server. Cursor's
+chat sends workgraph a small number of high-level tool calls; workgraph resolves
 which repos are in scope, queries their per-repo indexes and the cross-repo
 edge store, ranks and fuses the results, and returns one distilled context
-bundle. Cursor's own model does the reasoning; DevGraph does the retrieval.
+bundle. Cursor's own model does the reasoning; workgraph does the retrieval.
 
-**Orchestrator, not aggregator.** DevGraph must not simply re-expose every
+**Orchestrator, not aggregator.** workgraph must not simply re-expose every
 CodeGraph/Graphify tool per repo (`codegraph_orders_explore`,
 `codegraph_payments_explore`, ...) — that just moves the "which of 50 repos do
 I look in" problem onto Cursor's model and bloats its tool list, which is the
-opposite of the point. DevGraph exposes a small, workspace-scoped tool set and
+opposite of the point. workgraph exposes a small, workspace-scoped tool set and
 does the fan-out internally, via CLI calls to CodeGraph/Graphify (not by being
 an MCP client of their MCP servers — simpler, matches the CLI-facade
 discipline from `investigation-003`).
 
 **Tool surface (initial):**
-- `devgraph_context(query, active_file?)` → ranked, budget-capped context bundle across the workspace's repo group
-- `devgraph_blast_radius(repo, symbol)` → what depends on this, across repos
-- `devgraph_coupled_repos(repo)` → which repos are coupled to this one, and why
+- `workgraph_context(query, active_file?)` → ranked, budget-capped context bundle across the workspace's repo group
+- `workgraph_blast_radius(repo, symbol)` → what depends on this, across repos
+- `workgraph_coupled_repos(repo)` → which repos are coupled to this one, and why
 
 **Scope resolution.** The "workspace" a query is scoped to is a `repo_group`
 (Phase 1) — inferred automatically from the folder Cursor opened (sibling git
 repos under that root), confirmed once, not re-derived per query.
 
-**Performance.** An MCP call must return in ~1-2s. DevGraph cannot fan out
+**Performance.** An MCP call must return in ~1-2s. workgraph cannot fan out
 live to N CLI processes on every query — the daemon must keep a fast local
 read structure warm continuously in the background. This is the real reason
 the M1-M4a daemon substrate matters: not just freshness, but having a
@@ -57,7 +57,7 @@ table out **permanently**, not just for now:
 
 | Strategy | How | Status |
 |---|---|---|
-| Lexical + structural fusion | BM25/TF-IDF over identifiers, paths, docstrings, comments (deterministic IR, not ML) + graph proximity via `cross_repo_edges` + recency | **In scope.** The only ranking strategy DevGraph will ever use. |
+| Lexical + structural fusion | BM25/TF-IDF over identifiers, paths, docstrings, comments (deterministic IR, not ML) + graph proximity via `cross_repo_edges` + recency | **In scope.** The only ranking strategy workgraph will ever use. |
 | Semantic/embedding search | Vector index over symbols/files | **Rejected.** Violates "no embeddings" (VISION.md §4). |
 | LLM re-rank | Heuristic candidates, LLM scores/selects top-K | **Rejected.** Violates "no LLM dependency" and "deterministic by design" (VISION.md §4–5). |
 
@@ -86,15 +86,15 @@ calls provider CLIs directly; Phase 5 revisits folding the proven shapes into
 shared PluginHost verbs so the planner stops branching on provider identity
 above the plugin layer.
 
-**Naming.** This doc still says "DevGraph" throughout, matching VISION.md.
+**Naming.** This doc still says "workgraph" throughout, matching VISION.md.
 That is not a naming decision — see ADR-020 for the actual candidate list
 and the collision problem it exists to solve.
 
-## Explicit non-goals (vs. devgraph.ai)
+## Explicit non-goals (vs. workgraph.ai)
 
-DevGraph is not, and should not become, a clone of devgraph.ai (Arctir).
+workgraph is not, and should not become, a clone of workgraph.ai (Arctir).
 
-| devgraph.ai | This project |
+| workgraph.ai | This project |
 |---|---|
 | Code + infra + Jira/Linear + Slack + Confluence + PagerDuty ontology | Code and git history only — no ticket/chat/incident connectors |
 | Cloud SaaS, account, dashboard | Local daemon, zero cloud, nothing leaves the machine |
@@ -109,12 +109,12 @@ DevGraph is not, and should not become, a clone of devgraph.ai (Arctir).
 - Spike A: test Graphify's global/merge feature on real fixture repos — real semantic edges or naive graph union? (**done** — Investigation 004: naive union)
 - Spike B: manually enumerate real cross-repo dependencies — negative control + Campaign Project positive control (**done** — Investigation 004 §§B.1–B.10)
 - ADR-020: record the pivot decision and the non-goals table above. (**done**)
-- Candidate new names (avoid collision with `devgraph` OSS CLI and devgraph.ai). (**candidates only — name not chosen**)
+- Candidate new names (avoid collision with `workgraph` OSS CLI and workgraph.ai). (**candidates only — name not chosen**)
 - Exit criteria: spike findings written up, ADR merged, name decided.
 
 ### Phase 1 — Repo groups (coupling scope)
 - New tables: `repo_groups`, `repo_group_members`.
-- CLI: `devgraph repos group create|add|list`.
+- CLI: `workgraph repos group create|add|list`.
 - Discovery suggests groups (shared parent dir / git remote namespace); never auto-creates.
 - Exit criteria: groups survive daemon restart; suggestions appear without being silently applied.
 
@@ -123,7 +123,7 @@ Deliberately inserted before any correlation work. The single-entry-point
 product is the actual value proposition — validate the full path early,
 with primitive ranking, rather than only at Phase 5 after all data layers
 are built.
-- Stand up the DevGraph MCP server exposing `devgraph_context(query)` only.
+- Stand up the workgraph MCP server exposing `workgraph_context(query)` only.
 - On call: resolve the workspace's `repo_group`, fan out synchronously to
   each member repo's `codegraph query`/`explore` and `graphify query` **CLI
   directly** (not via `PluginHost` — query verbs deferred per
@@ -131,7 +131,7 @@ are built.
   yet — doesn't exist until Phase 2), merge with simple lexical scoring
   (dedupe, cap to a token budget, group by repo), return. No embeddings, no
   LLM call, anywhere in this path — see VISION.md.
-- **Freshness (design requirement):** every `devgraph_context` response must
+- **Freshness (design requirement):** every `workgraph_context` response must
   state what commit its context reflects (e.g. `as of <sha>` per repo, or an
   equivalent explicit stamp). Per [ADR-0017](adr/0017-fs-primary-change-detection.md),
   uncommitted worktree edits do not trigger sync — indexes lag dirty trees.
@@ -147,7 +147,7 @@ are built.
 - New table: `cross_repo_edges` (shared by all edge types from here on).
 - New job kind `JOB_KIND_GRAPH_CORRELATE = "graph.correlate"`, `coalesce_key = group_id`.
 - New `CorrelateHandler`, structured like `RepoSyncHandler`.
-- CLI: `devgraph graph deps [--group <name>]`.
+- CLI: `workgraph graph deps [--group <name>]`.
 - Pure manifest parsing (package.json / pyproject.toml / pom.xml / go.mod), no fuzzy matching.
 - Exit criteria: output matches a manual grep of manifests on the fixture set, exactly.
 
@@ -165,14 +165,14 @@ are built.
 ### Phase 5 — Mature the orchestrator
 Not a first build — Phase 1.5 already shipped the MCP server. This phase
 upgrades it now that `cross_repo_edges` exists.
-- CLI: `devgraph graph blast-radius <repo>:<symbol> [--group <name>] [--json]`.
+- CLI: `workgraph graph blast-radius <repo>:<symbol> [--group <name>] [--json]`.
 - Ranking upgrades from pure heuristic fusion to edge-aware fusion: boost
   anything reachable via a `cross_repo_edges` hop from the query/active file.
 - Use `cross_repo_edges` to prune fan-out (query only coupled repos, not
   every repo in the group) instead of the Phase 1.5 synchronous fan-out to
   all members.
-- Add `devgraph_blast_radius`, `devgraph_coupled_repos` tools alongside the
-  existing `devgraph_context`.
+- Add `workgraph_blast_radius`, `workgraph_coupled_repos` tools alongside the
+  existing `workgraph_context`.
 - **Start of phase:** revisit [ADR-0022](adr/0022-pluginhost-query-verb-deferral.md)
   — fold Phase 1.5’s proven CodeGraph/Graphify CLI query shapes into
   provider-agnostic `PluginHost` verbs (or an equivalent port) so the planner

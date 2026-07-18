@@ -8,12 +8,12 @@ import fnmatch
 from collections.abc import Iterable
 from pathlib import Path
 
-from devgraph.discovery.models import (
+from workgraph.discovery.models import (
     DiscoveredRepo,
     fingerprint_git_dir,
     resolve_git_dir,
 )
-from devgraph.log import get_logger
+from workgraph.log import get_logger
 
 logger = get_logger(__name__)
 
@@ -54,7 +54,7 @@ def _warn_permission_once(path: Path) -> None:
     _permission_warned.add(key)
     logger.warning(
         "permission denied scanning %s — grant Full Disk Access to the "
-        "devgraph process in System Settings → Privacy & Security → "
+        "workgraph process in System Settings → Privacy & Security → "
         "Full Disk Access so repositories under Desktop, Documents, or "
         "Downloads can be included; skipping this directory",
         path,

@@ -9,9 +9,9 @@ from importlib.metadata import PackageNotFoundError
 
 import pytest
 
-import devgraph
-from devgraph import __version__, _read_version
-from devgraph.__main__ import build_parser, main
+import workgraph
+from workgraph import __version__, _read_version
+from workgraph.__main__ import build_parser, main
 
 
 def test_version_is_semver_shaped() -> None:
@@ -24,7 +24,7 @@ def test_read_version_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     def _missing(_name: str) -> str:
         raise PackageNotFoundError(_name)
 
-    monkeypatch.setattr(devgraph, "version", _missing)
+    monkeypatch.setattr(workgraph, "version", _missing)
     assert _read_version() == "0.8.0"
 
 
@@ -39,7 +39,7 @@ def test_main_default_prints_version(capsys: pytest.CaptureFixture[str]) -> None
 
 
 def test_build_parser_prog() -> None:
-    assert build_parser().prog == "devgraph"
+    assert build_parser().prog == "workgraph"
 
 
 def test_main_watch_once_help() -> None:
@@ -51,7 +51,7 @@ def test_main_watch_once_help() -> None:
 
 def test_module_entrypoint() -> None:
     result = subprocess.run(
-        [sys.executable, "-m", "devgraph", "version"],
+        [sys.executable, "-m", "workgraph", "version"],
         check=True,
         capture_output=True,
         text=True,

@@ -2,7 +2,7 @@
 
 ## Two-tier decision log
 
-DevGraph keeps **two independent decision series**. They do **not** share a
+workgraph keeps **two independent decision series**. They do **not** share a
 counter — by design.
 
 | Location | What belongs here | Numbering |

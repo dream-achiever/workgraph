@@ -1,6 +1,6 @@
 # What is built
 
-Living snapshot of DevGraph capabilities. Agents update this file when a turn
+Living snapshot of workgraph capabilities. Agents update this file when a turn
 changes shipped behavior, decisions, investigations, or milestone status.
 Humans can treat it as the short answer to “what works today?”
 
@@ -25,8 +25,8 @@ Humans can treat it as the short answer to “what works today?”
 | **M3.1 CodeGraph plugin** | Detect `.codegraph/`, `init`/`sync` via CLI, timeouts, Event Bus outcomes. Decision 018 |
 | **M3.2 Graphify plugin** | `extract` / SHA-gated `update` / skip, `plugin_sync_state`. Decision 019 |
 | **M3.3 job wiring** | `repo.sync` → enabled plugins sequentially; fingerprint-keyed sync state (migration 4). Decision 020 |
-| **M3.4 watch MVP** | `devgraph watch` / `--once`: discovery + git watch + scheduler + workers. Decision 021 |
-| **M4a daemon (macOS)** | Per-data-dir flock + pidfile, LaunchAgent (`com.devgraph.watch`), Unix socket NDJSON `ping`, `devgraph daemon install` (plist only) / `start` (bootstrap|kickstart) / `stop` (**bootout**, KeepAlive-safe) / `status` (`not_running`\|`running`\|`stale` + `installed`/`loaded`/`data_dir_exists`) / `uninstall` (plist **and** data/logs/runtime; idempotent “already uninstalled”). Decision 022 / ADR-0018 |
+| **M3.4 watch MVP** | `workgraph watch` / `--once`: discovery + git watch + scheduler + workers. Decision 021 |
+| **M4a daemon (macOS)** | Per-data-dir flock + pidfile, LaunchAgent (`com.workgraph.watch`), Unix socket NDJSON `ping`, `workgraph daemon install` (plist only) / `start` (bootstrap|kickstart) / `stop` (**bootout**, KeepAlive-safe) / `status` (`not_running`\|`running`\|`stale` + `installed`/`loaded`/`data_dir_exists`) / `uninstall` (plist **and** data/logs/runtime; idempotent “already uninstalled”). Decision 022 / ADR-0018 |
 | **FS sync pipeline (fix)** | Empty `discovery.roots` now still uses `WatchdogGitStateWatch` (was incorrectly `ManualGitStateWatch`). Stage logs: `WATCH_REGISTERED` / `GIT_EVENT` / `REPO_CHANGED` / `SYNC_*` / `PLUGIN_*`. Commits trigger sync; worktree edits / `git add` do not (ADR-0017). |
 | **Production hardening** | Ignore git `*.lock` FS events; exponential job retry backoff; plugin/callback exception isolation; skip identical re-watches on rescan; production multi-repo E2E. |
 
@@ -37,14 +37,14 @@ Humans can treat it as the short answer to “what works today?”
 | **M4b git hook fast-path** | Deferred (not cancelled); FS-primary remains correctness path |
 | systemd / Windows Service | Out of M4a |
 | General RPC / multi-user daemon | Non-goal for current surface |
-| Graph Query Layer / DevGraph MCP | Not implemented; Phase 1.5+ in CROSS_REPO_ROADMAP; Investigation 003 → facade tool CLIs |
+| Graph Query Layer / workgraph MCP | Not implemented; Phase 1.5+ in CROSS_REPO_ROADMAP; Investigation 003 → facade tool CLIs |
 | **Cross-repo coupling (Phases 1–6)** | Roadmap + Phase 0 ADR/spikes + frozen vision; no `repo_groups` / `cross_repo_edges` / correlate / MCP yet. [VISION.md](../VISION.md), [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [ADR-0021](architecture/adr/0021-parsing-boundary-interface-defs.md), [ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md), [Decision 024](decisions/024-frozen-vision-v1.md) |
 | Provider query verbs on plugin host | Deferred deliberately ([ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md)): Phase 1.5 uses CLIs; revisit at Phase 5 |
 | Product rename | Candidates in ADR-0020; name not chosen |
 | Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
-| Storing CodeGraph/Graphify graphs in DevGraph SQLite | Forbidden by ARCHITECTURE §6.9 |
-| Embeddings / LLM ranking or inference in DevGraph | Permanent non-goal (VISION.md Principle 4; Decision 024) |
-| Ticket/chat/incident connectors; agents that take action | Permanent non-goals vs. devgraph.ai (ADR-0020) |
+| Storing CodeGraph/Graphify graphs in workgraph SQLite | Forbidden by ARCHITECTURE §6.9 |
+| Embeddings / LLM ranking or inference in workgraph | Permanent non-goal (VISION.md Principle 4; Decision 024) |
+| Ticket/chat/incident connectors; agents that take action | Permanent non-goals vs. workgraph.ai (ADR-0020) |
 
 ### Investigations (findings only — no product feature)
 
@@ -53,13 +53,13 @@ Humans can treat it as the short answer to “what works today?”
 | [001](decisions/investigation-001-hooks-and-idempotency.md) | Hooks, idempotency, DB write paths | Hook semantics + multi-writer DB footgun documented |
 | [002](decisions/investigation-002-incremental-scoping.md) | File-scoped incremental cost | codegraph sync incremental; graphify `update` full AST |
 | [003](decisions/investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query APIs | Prefer CodeGraph/Graphify query CLIs over parsing `.db` / inventing schema |
-| [004](decisions/investigation-004-graphify-global-merge-quality.md) | Graphify merge + manual cross-repo map | `merge-graphs` = namespaced union (0 cross edges); **neg** `devgraph`↔`campaign-dps` empty; **pos** Campaign siblings have shared Boot/`com.dt.*`, Feign/URL/stream client edges |
+| [004](decisions/investigation-004-graphify-global-merge-quality.md) | Graphify merge + manual cross-repo map | `merge-graphs` = namespaced union (0 cross edges); **neg** `workgraph`↔`campaign-dps` empty; **pos** Campaign siblings have shared Boot/`com.dt.*`, Feign/URL/stream client edges |
 
 ### Operator surface (today)
 
 ```text
-devgraph watch [--once] [--log-level …]
-devgraph daemon install|uninstall|start|stop|status   # macOS LaunchAgent path
+workgraph watch [--once] [--log-level …]
+workgraph daemon install|uninstall|start|stop|status   # macOS LaunchAgent path
 ```
 
 Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon config pins absolute binaries).
@@ -77,7 +77,7 @@ Newest first. One line per material agent turn (or human edit of this file).
 - **2026-07-18** — Phase 0 cross-repo: Investigation 004 (Graphify `merge-graphs` = naive union; empty fixture-pair coupling map); ADR-0020 + Decision 023 (pivot + non-goals + name candidates); CROSS_REPO_ROADMAP status updated. No Phase 1+ implementation.
 - **2026-07-17** — Production hardening: ignore git `*.lock` FS events; exponential retry backoff; isolate plugin/callback exceptions; skip identical re-watches on rescan; production multi-repo E2E.
 - **2026-07-17** — Fixed `daemon stop` KeepAlive restart bug: stop now `bootout`s the LaunchAgent (plist stays); start bootstraps or kickstarts; install no longer auto-loads; status prints `installed`/`loaded`.
-- **2026-07-17** — Fixed `daemon status`/`stop` config resolution: no longer uses cwd `.devgraph.toml` (which pointed at the wrong `data_dir` while LaunchAgent used `~/Library/Application Support/devgraph`). Status now loads the daemon config.toml and prints lock/socket probe fields.
-- **2026-07-17** — Fixed empty-roots → Manual watch bug so FS events reach scheduler; stage logging; LaunchAgent bootstrap retry + prefer `python -m devgraph`; e2e FS pipeline tests; verified commit→sync manually.
+- **2026-07-17** — Fixed `daemon status`/`stop` config resolution: no longer uses cwd `.workgraph.toml` (which pointed at the wrong `data_dir` while LaunchAgent used `~/Library/Application Support/workgraph`). Status now loads the daemon config.toml and prints lock/socket probe fields.
+- **2026-07-17** — Fixed empty-roots → Manual watch bug so FS events reach scheduler; stage logging; LaunchAgent bootstrap retry + prefer `python -m workgraph`; e2e FS pipeline tests; verified commit→sync manually.
 - **2026-07-17** — Added living `docs/BUILT.md`, always-apply Cursor rule, and `stop` hook to refresh it after material turns. Linked from docs index. Investigation 003 already on disk (storage formats / query surfaces; no query layer).
 - **2026-07-15** — M4a released as v0.8.0; M3.x through watch MVP in 0.4.0–0.7.0 (see CHANGELOG).

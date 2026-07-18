@@ -11,31 +11,31 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from devgraph.config import AppConfig, ConfigManager, effective_discovery_roots
-from devgraph.db import Database, JobStatus, JobStore
-from devgraph.di import Container
-from devgraph.discovery import DiscoveryService, RepoStatus, RepoStore
-from devgraph.events import Event, EventBus
-from devgraph.framework import build_container, resolve_data_dir
-from devgraph.instance import InstanceLock
-from devgraph.ipc import PROTOCOL_VERSION, IpcServer, ipc_path_for
-from devgraph.log import get_logger
-from devgraph.platform import Platform, get_platform
-from devgraph.plugins import PluginManager
-from devgraph.plugins.result import (
+from workgraph.config import AppConfig, ConfigManager, effective_discovery_roots
+from workgraph.db import Database, JobStatus, JobStore
+from workgraph.di import Container
+from workgraph.discovery import DiscoveryService, RepoStatus, RepoStore
+from workgraph.events import Event, EventBus
+from workgraph.framework import build_container, resolve_data_dir
+from workgraph.instance import InstanceLock
+from workgraph.ipc import PROTOCOL_VERSION, IpcServer, ipc_path_for
+from workgraph.log import get_logger
+from workgraph.platform import Platform, get_platform
+from workgraph.plugins import PluginManager
+from workgraph.plugins.result import (
     EVENT_PLUGIN_FINISHED,
     EVENT_PLUGIN_SKIPPED,
     EVENT_PLUGIN_STARTED,
 )
-from devgraph.scheduler import RepoWorkScheduler
-from devgraph.workers import WorkerPool
+from workgraph.scheduler import RepoWorkScheduler
+from workgraph.workers import WorkerPool
 
 logger = get_logger(__name__)
 
 
 @dataclass
 class WatchApp:
-    """Composed foreground application for ``devgraph watch``.
+    """Composed foreground application for ``workgraph watch``.
 
     Acquires a per-data-dir instance lock and serves a local IPC ping socket
     for the duration of :meth:`run` / :meth:`run_once`.
@@ -295,11 +295,11 @@ class WatchApp:
 
 
 def load_watch_config(config_path: Path | None = None) -> AppConfig:
-    """Load TOML for watch: explicit path, else ``.devgraph.toml``, else defaults."""
+    """Load TOML for watch: explicit path, else ``.workgraph.toml``, else defaults."""
     mgr = ConfigManager()
     if config_path is not None:
         return mgr.load_file(config_path)
-    default = Path(".devgraph.toml")
+    default = Path(".workgraph.toml")
     if default.is_file():
         return mgr.load_file(default)
     return mgr.load_defaults()
@@ -344,7 +344,7 @@ def prepare_watch_app(
 ) -> WatchApp:
     """Acquire the data-dir lock **before** opening SQLite, then build the app.
 
-    This is the product path for ``devgraph watch`` / LaunchAgent so a second
+    This is the product path for ``workgraph watch`` / LaunchAgent so a second
     instance fails fast without becoming a competing SQLite writer.
     """
     app_config = config if config is not None else load_watch_config(config_path)

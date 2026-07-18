@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from devgraph.discovery.models import (
+from workgraph.discovery.models import (
     JOB_KIND_REPO_SYNC,
     DiscoveredRepo,
     GitPathKind,
@@ -16,8 +16,8 @@ from devgraph.discovery.models import (
     is_watched_git_relative,
     resolve_git_dir,
 )
-from devgraph.discovery.scanner import scan_root, scan_roots
-from devgraph.discovery.service import (
+from workgraph.discovery.scanner import scan_root, scan_roots
+from workgraph.discovery.service import (
     EVENT_REPO_DISCOVERED,
     EVENT_REPO_GIT_CHANGED,
     EVENT_REPO_MISSING,
@@ -25,8 +25,8 @@ from devgraph.discovery.service import (
     DiscoveryService,
     build_discovery_service,
 )
-from devgraph.discovery.store import RepoStore
-from devgraph.discovery.watcher import (
+from workgraph.discovery.store import RepoStore
+from workgraph.discovery.watcher import (
     GitStateWatch,
     ManualGitStateWatch,
     WatchdogGitStateWatch,

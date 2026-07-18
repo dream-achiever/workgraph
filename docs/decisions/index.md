@@ -5,7 +5,7 @@ ADRs live under [`architecture/adr/README.md`](../architecture/adr/README.md).
 
 ## Two-tier decision log
 
-DevGraph keeps **two independent decision series**. They do **not** share a
+workgraph keeps **two independent decision series**. They do **not** share a
 counter — by design.
 
 | Location | What belongs here | Numbering |
@@ -42,7 +42,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [018](018-codegraph-plugin.md) | CodeGraph plugin (M3.1) |
 | [019](019-graphify-plugin.md) | Graphify plugin (M3.2) |
 | [020](020-job-handler-wiring.md) | Job handler wiring (M3.3) |
-| [021](021-devgraph-watch.md) | `devgraph watch` MVP (M3.4) |
+| [021](021-workgraph-watch.md) | `workgraph watch` MVP (M3.4) |
 | [022](022-daemon-lifecycle.md) | Daemon lifecycle (M4a, macOS) |
 | [023](023-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals (Phase 0; see ADR-0020) |
 | [024](024-frozen-vision-v1.md) | Frozen vision v1.0 (`VISION.md`) |

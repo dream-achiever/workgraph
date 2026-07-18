@@ -11,7 +11,7 @@ in daemons are expensive.
 
 ## Decision
 
-Run **MyPy in strict mode** on the `devgraph` package from day one.
+Run **MyPy in strict mode** on the `workgraph` package from day one.
 
 ## Rationale
 

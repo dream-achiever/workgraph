@@ -1,8 +1,8 @@
-site_name: DevGraph
+site_name: workgraph
 site_description: Local-first workspace intelligence orchestrator (CodeGraph/Graphify sync today; cross-repo MCP context next)
-site_url: https://devgraph.github.io/devgraph/
-repo_url: https://github.com/devgraph/devgraph
-repo_name: devgraph/devgraph
+site_url: https://workgraph.github.io/workgraph/
+repo_url: https://github.com/workgraph/workgraph
+repo_name: workgraph/workgraph
 edit_uri: edit/main/docs/
 
 theme:
@@ -65,7 +65,7 @@ nav:
       - CodeGraph plugin: decisions/018-codegraph-plugin.md
       - Graphify plugin: decisions/019-graphify-plugin.md
       - Job handler wiring: decisions/020-job-handler-wiring.md
-      - DevGraph watch MVP: decisions/021-devgraph-watch.md
+      - workgraph watch MVP: decisions/021-workgraph-watch.md
       - Investigation 001: decisions/investigation-001-hooks-and-idempotency.md
   - Architecture:
       - Index: architecture/README.md

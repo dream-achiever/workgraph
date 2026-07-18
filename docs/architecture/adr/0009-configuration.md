@@ -11,7 +11,7 @@ Users need declarative control over roots, plugins, debounce, and policies acros
 
 - Primary format: **TOML**
 - Schema version field required
-- Precedence: defaults → user config → project `.devgraph.toml` → env → flags
+- Precedence: defaults → user config → project `.workgraph.toml` → env → flags
 - Validation errors name the key and link to docs
 
 Example keys (illustrative): `discovery.roots`, `plugins.*.enabled`, `watch.debounce_ms`, `hooks.mode`, `jobs.max_workers`.

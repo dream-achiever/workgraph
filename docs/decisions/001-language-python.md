@@ -11,7 +11,7 @@ Architecture ADR-0001 proposed Go. The Milestone 1 implementation brief requires
 
 ## Decision
 
-DevGraph is implemented in **Python 3.12+**. See
+workgraph is implemented in **Python 3.12+**. See
 [ADR-0015](../architecture/adr/0015-language-python.md).
 
 ## Consequences

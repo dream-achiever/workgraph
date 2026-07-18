@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Daemon status must probe the LaunchAgent data_dir, not cwd .devgraph.toml."""
+"""Daemon status must probe the LaunchAgent data_dir, not cwd .workgraph.toml."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.config import ConfigManager, DiscoveryConfig
-from devgraph.daemon import (
+from workgraph.config import ConfigManager, DiscoveryConfig
+from workgraph.daemon import (
     DaemonState,
     default_daemon_config_path,
     install_launch_agent,
@@ -23,19 +23,19 @@ from devgraph.daemon import (
     provision_daemon_config,
     uninstall_launch_agent,
 )
-from devgraph.discovery import ManualGitStateWatch
-from devgraph.framework import resolve_data_dir
-from devgraph.instance import lock_path_for
-from devgraph.ipc import ipc_path_for
-from devgraph.platform import PosixPlatform, get_platform
-from devgraph.watch import prepare_watch_app
+from workgraph.discovery import ManualGitStateWatch
+from workgraph.framework import resolve_data_dir
+from workgraph.instance import lock_path_for
+from workgraph.ipc import ipc_path_for
+from workgraph.platform import PosixPlatform, get_platform
+from workgraph.watch import prepare_watch_app
 from helpers_discovery import make_git_repo
 
 
-def test_load_daemon_cli_config_ignores_cwd_devgraph_toml(
+def test_load_daemon_cli_config_ignores_cwd_workgraph_toml(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression: cwd .devgraph.toml must not divert daemon status data_dir."""
+    """Regression: cwd .workgraph.toml must not divert daemon status data_dir."""
     home = tmp_path / "home"
     plat = PosixPlatform("darwin", env={"HOME": str(home)})
     daemon_cfg_path = default_daemon_config_path(plat)
@@ -43,7 +43,7 @@ def test_load_daemon_cli_config_ignores_cwd_devgraph_toml(
 
     other = tmp_path / "project"
     other.mkdir()
-    (other / ".devgraph.toml").write_text(
+    (other / ".workgraph.toml").write_text(
         'schema_version = 1\ndata_dir = "/tmp/wrong-status-data-dir"\n',
         encoding="utf-8",
     )
@@ -112,13 +112,13 @@ def test_status_cli_finds_running_daemon_despite_cwd_toml(
 
         other = tmp_path / "other-cwd"
         other.mkdir()
-        (other / ".devgraph.toml").write_text(
+        (other / ".workgraph.toml").write_text(
             f'schema_version = 1\ndata_dir = "{tmp_path / "wrong"}"\n',
             encoding="utf-8",
         )
         env = {**os.environ, "HOME": str(home)}
         result = subprocess.run(
-            [sys.executable, "-m", "devgraph", "daemon", "status"],
+            [sys.executable, "-m", "workgraph", "daemon", "status"],
             cwd=other,
             env=env,
             capture_output=True,
@@ -145,20 +145,20 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
     import pwd
     import shutil
 
-    from devgraph.daemon import start_daemon
+    from workgraph.daemon import start_daemon
 
     real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
-    real_plist = real_home / "Library" / "LaunchAgents" / "com.devgraph.watch.plist"
+    real_plist = real_home / "Library" / "LaunchAgents" / "com.workgraph.watch.plist"
     backup = (
         real_home
         / "Library"
         / "LaunchAgents"
-        / ".com.devgraph.watch.plist.bak-status-e2e"
+        / ".com.workgraph.watch.plist.bak-status-e2e"
     )
     had_real = real_plist.is_file()
     was_loaded = (
         subprocess.run(
-            ["launchctl", "print", f"gui/{os.getuid()}/com.devgraph.watch"],
+            ["launchctl", "print", f"gui/{os.getuid()}/com.workgraph.watch"],
             capture_output=True,
             text=True,
             check=False,
@@ -166,7 +166,7 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
         == 0
     )
     subprocess.run(
-        ["launchctl", "bootout", f"gui/{os.getuid()}/com.devgraph.watch"],
+        ["launchctl", "bootout", f"gui/{os.getuid()}/com.workgraph.watch"],
         check=False,
         capture_output=True,
         text=True,
@@ -179,7 +179,7 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
     root = tmp_path / "src"
     make_git_repo(root / "app")
     support = (
-        real_home / "Library" / "Application Support" / "devgraph-status-e2e"
+        real_home / "Library" / "Application Support" / "workgraph-status-e2e"
     ).resolve()
     if support.exists():
         shutil.rmtree(support)
@@ -227,7 +227,7 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
             [
                 sys.executable,
                 "-m",
-                "devgraph",
+                "workgraph",
                 "daemon",
                 "status",
                 "--config",
@@ -246,7 +246,7 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
         assert f"pid={status.pid}" in cli.stdout
 
         printed = subprocess.run(
-            ["launchctl", "print", f"gui/{os.getuid()}/com.devgraph.watch"],
+            ["launchctl", "print", f"gui/{os.getuid()}/com.workgraph.watch"],
             capture_output=True,
             text=True,
             check=False,

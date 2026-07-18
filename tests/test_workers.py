@@ -6,8 +6,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from devgraph.db import Database, JobStatus, JobStore, Migrator
-from devgraph.workers import DictJobHandlers, WorkerPool
+from workgraph.db import Database, JobStatus, JobStore, Migrator
+from workgraph.workers import DictJobHandlers, WorkerPool
 
 
 def test_worker_runs_job(tmp_path: Path) -> None:

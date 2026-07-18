@@ -9,11 +9,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from devgraph.db import Job
-from devgraph.discovery.models import JOB_KIND_REPO_SYNC
-from devgraph.discovery.store import RepoStore
-from devgraph.log import get_logger
-from devgraph.plugins import PluginManager
+from workgraph.db import Job
+from workgraph.discovery.models import JOB_KIND_REPO_SYNC
+from workgraph.discovery.store import RepoStore
+from workgraph.log import get_logger
+from workgraph.plugins import PluginManager
 
 logger = get_logger(__name__)
 

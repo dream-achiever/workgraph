@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""CLI tests for ``devgraph watch`` and ``devgraph daemon``."""
+"""CLI tests for ``workgraph watch`` and ``workgraph daemon``."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-from devgraph.__main__ import main
-from devgraph.daemon import DaemonState, DaemonStatus
-from devgraph.instance import InstanceConflictError
+from workgraph.__main__ import main
+from workgraph.daemon import DaemonState, DaemonStatus
+from workgraph.instance import InstanceConflictError
 
 
 def test_cmd_watch_once(monkeypatch: Any, tmp_path: Path) -> None:
@@ -24,7 +24,7 @@ def test_cmd_watch_once(monkeypatch: Any, tmp_path: Path) -> None:
             return 0
 
     monkeypatch.setattr(
-        "devgraph.__main__.prepare_watch_app",
+        "workgraph.__main__.prepare_watch_app",
         lambda **_kwargs: FakeApp(),
     )
     config = tmp_path / "c.toml"
@@ -43,7 +43,7 @@ def test_cmd_watch_instance_conflict(monkeypatch: Any, tmp_path: Path) -> None:
             lock_path=tmp_path / "watch.lock",
         )
 
-    monkeypatch.setattr("devgraph.__main__.prepare_watch_app", boom)
+    monkeypatch.setattr("workgraph.__main__.prepare_watch_app", boom)
     config = tmp_path / "c.toml"
     config.write_text("schema_version = 1\n", encoding="utf-8")
     assert main(["watch", "--config", str(config)]) == 1
@@ -65,25 +65,25 @@ def test_cmd_daemon_status_exit_codes(monkeypatch: Any, tmp_path: Path) -> None:
         )
 
     monkeypatch.setattr(
-        "devgraph.__main__.probe_status",
+        "workgraph.__main__.probe_status",
         lambda _d, **_kw: _status(DaemonState.NOT_RUNNING),
     )
     assert main(["daemon", "status", "--config", str(config)]) == 3
 
     monkeypatch.setattr(
-        "devgraph.__main__.probe_status",
+        "workgraph.__main__.probe_status",
         lambda _d, **_kw: _status(DaemonState.STALE),
     )
     assert main(["daemon", "status", "--config", str(config)]) == 4
 
     monkeypatch.setattr(
-        "devgraph.__main__.probe_status",
+        "workgraph.__main__.probe_status",
         lambda _d, **_kw: _status(DaemonState.RUNNING, responsive=True),
     )
     assert main(["daemon", "status", "--config", str(config)]) == 0
 
     monkeypatch.setattr(
-        "devgraph.__main__.probe_status",
+        "workgraph.__main__.probe_status",
         lambda _d, **_kw: _status(DaemonState.RUNNING, responsive=False),
     )
     assert main(["daemon", "status", "--config", str(config)]) == 5
@@ -91,7 +91,7 @@ def test_cmd_daemon_status_exit_codes(monkeypatch: Any, tmp_path: Path) -> None:
 
 def test_cmd_daemon_start_requires_install(monkeypatch: Any) -> None:
     monkeypatch.setattr(
-        "devgraph.__main__.start_daemon",
+        "workgraph.__main__.start_daemon",
         lambda **_k: (_ for _ in ()).throw(RuntimeError("LaunchAgent not installed")),
     )
     assert main(["daemon", "start"]) == 1
@@ -109,10 +109,10 @@ def test_cmd_daemon_install_default_does_not_load(
 
     def fake_install(_config: object, **kwargs: object) -> Path:
         written.append(bool(kwargs.get("load")))
-        return tmp_path / "com.devgraph.watch.plist"
+        return tmp_path / "com.workgraph.watch.plist"
 
-    monkeypatch.setattr("devgraph.__main__.provision_daemon_config", fake_provision)
-    monkeypatch.setattr("devgraph.__main__.install_launch_agent", fake_install)
+    monkeypatch.setattr("workgraph.__main__.provision_daemon_config", fake_provision)
+    monkeypatch.setattr("workgraph.__main__.install_launch_agent", fake_install)
     assert main(["daemon", "install"]) == 0
     assert written == [False]
     assert main(["daemon", "install", "--load"]) == 0
@@ -128,7 +128,7 @@ def test_cmd_daemon_stop_calls_stop_daemon(monkeypatch: Any, tmp_path: Path) -> 
         encoding="utf-8",
     )
     monkeypatch.setattr(
-        "devgraph.__main__.stop_daemon",
+        "workgraph.__main__.stop_daemon",
         lambda data_dir, **_k: calls.append(data_dir),
     )
     assert main(["daemon", "stop", "--config", str(cfg)]) == 0

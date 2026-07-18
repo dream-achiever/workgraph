@@ -303,42 +303,42 @@ def apply_env_overrides(
     config: AppConfig,
     env: Mapping[str, str] | None = None,
 ) -> AppConfig:
-    """Apply ``DEVGRAPH_*`` environment overrides."""
+    """Apply ``workgraph_*`` environment overrides."""
     env = os.environ if env is None else env
     logging = config.logging
     workers = config.workers
     data_dir = config.data_dir
     tools = config.tools
 
-    if "DEVGRAPH_LOG_LEVEL" in env:
-        logging = replace(logging, level=env["DEVGRAPH_LOG_LEVEL"])
-    if "DEVGRAPH_LOG_JSON" in env:
-        logging = replace(logging, json=_as_bool(env["DEVGRAPH_LOG_JSON"]))
-    if "DEVGRAPH_MAX_WORKERS" in env:
-        workers = replace(workers, max_workers=int(env["DEVGRAPH_MAX_WORKERS"]))
-    if "DEVGRAPH_DATA_DIR" in env:
-        data_dir = Path(env["DEVGRAPH_DATA_DIR"]).expanduser()
+    if "workgraph_LOG_LEVEL" in env:
+        logging = replace(logging, level=env["workgraph_LOG_LEVEL"])
+    if "workgraph_LOG_JSON" in env:
+        logging = replace(logging, json=_as_bool(env["workgraph_LOG_JSON"]))
+    if "workgraph_MAX_WORKERS" in env:
+        workers = replace(workers, max_workers=int(env["workgraph_MAX_WORKERS"]))
+    if "workgraph_DATA_DIR" in env:
+        data_dir = Path(env["workgraph_DATA_DIR"]).expanduser()
 
     codegraph = tools.codegraph
-    if "DEVGRAPH_CODEGRAPH_BINARY" in env:
+    if "workgraph_CODEGRAPH_BINARY" in env:
         codegraph = replace(
-            codegraph, binary=Path(env["DEVGRAPH_CODEGRAPH_BINARY"]).expanduser()
+            codegraph, binary=Path(env["workgraph_CODEGRAPH_BINARY"]).expanduser()
         )
-    if "DEVGRAPH_CODEGRAPH_TIMEOUT" in env:
-        timeout = float(env["DEVGRAPH_CODEGRAPH_TIMEOUT"])
+    if "workgraph_CODEGRAPH_TIMEOUT" in env:
+        timeout = float(env["workgraph_CODEGRAPH_TIMEOUT"])
         if timeout <= 0:
-            raise ConfigError("DEVGRAPH_CODEGRAPH_TIMEOUT must be > 0")
+            raise ConfigError("workgraph_CODEGRAPH_TIMEOUT must be > 0")
         codegraph = replace(codegraph, timeout_seconds=timeout)
 
     graphify = tools.graphify
-    if "DEVGRAPH_GRAPHIFY_BINARY" in env:
+    if "workgraph_GRAPHIFY_BINARY" in env:
         graphify = replace(
-            graphify, binary=Path(env["DEVGRAPH_GRAPHIFY_BINARY"]).expanduser()
+            graphify, binary=Path(env["workgraph_GRAPHIFY_BINARY"]).expanduser()
         )
-    if "DEVGRAPH_GRAPHIFY_TIMEOUT" in env:
-        timeout = float(env["DEVGRAPH_GRAPHIFY_TIMEOUT"])
+    if "workgraph_GRAPHIFY_TIMEOUT" in env:
+        timeout = float(env["workgraph_GRAPHIFY_TIMEOUT"])
         if timeout <= 0:
-            raise ConfigError("DEVGRAPH_GRAPHIFY_TIMEOUT must be > 0")
+            raise ConfigError("workgraph_GRAPHIFY_TIMEOUT must be > 0")
         graphify = replace(graphify, timeout_seconds=timeout)
 
     if codegraph is not tools.codegraph or graphify is not tools.graphify:

@@ -2,10 +2,10 @@
 
 | Term | Meaning |
 |------|---------|
-| **DevGraph** | This project: local-first workspace intelligence orchestrator (daemon + CLI today; MCP query planner / context fusion per [VISION.md](../../VISION.md)) |
-| **CodeGraph** | External **provider**: SQLite symbol/knowledge graph per project (`.codegraph/`) — DevGraph does not reimplement it |
-| **Graphify** | External **provider**: corpus/code knowledge graph pipeline (`graphify-out/`) — DevGraph does not reimplement it |
-| **Provider** | Out-of-process tool DevGraph orchestrates via the plugin host (today: CodeGraph, Graphify) |
+| **workgraph** | This project: local-first workspace intelligence orchestrator (daemon + CLI today; MCP query planner / context fusion per [VISION.md](../../VISION.md)) |
+| **CodeGraph** | External **provider**: SQLite symbol/knowledge graph per project (`.codegraph/`) — workgraph does not reimplement it |
+| **Graphify** | External **provider**: corpus/code knowledge graph pipeline (`graphify-out/`) — workgraph does not reimplement it |
+| **Provider** | Out-of-process tool workgraph orchestrates via the plugin host (today: CodeGraph, Graphify) |
 | **Plugin** | Out-of-process executable speaking `pluginapi` |
 | **Binding** | Association of a plugin to a repository with policy |
 | **Job** | Durable unit of work (init/sync/teardown) in SQLite |

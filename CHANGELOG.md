@@ -22,15 +22,15 @@ human-readable history; Release Please will reconcile it on release.
   later plugins in the same job.
 - Periodic discovery rescan no longer tears down/recreates identical FS
   watches (reduces blind spots and FSEvents churn at scale).
-- `devgraph daemon stop` used `launchctl kill SIGTERM` while the LaunchAgent
+- `workgraph daemon stop` used `launchctl kill SIGTERM` while the LaunchAgent
   keeps `KeepAlive=true`, so launchd immediately restarted the job (PID
   changed; status stayed running). Stop now **bootouts** the service (plist
   remains); start **bootstraps** when unloaded or **kickstarts** (no `-k`)
   when already loaded. Install writes the plist only (optional `--load`).
   Status reports `installed` / `loaded` alongside process state. ADR-0018 /
   Decision 022 updated.
-- `devgraph daemon status` / `stop` used `load_watch_config`, which prefers cwd
-  `.devgraph.toml` over the LaunchAgent config. That made status report
+- `workgraph daemon status` / `stop` used `load_watch_config`, which prefers cwd
+  `.workgraph.toml` over the LaunchAgent config. That made status report
   `not_running` / `no instance lock` while `launchctl` showed a live agent on
   the real data dir. Daemon CLI commands now load
   `<platform-data-dir>/config.toml` (same file install bakes into the plist)
@@ -41,7 +41,7 @@ human-readable history; Release Please will reconcile it on release.
   initial discover. Product path now always uses `WatchdogGitStateWatch`
   unless tests inject a manual watch.
 - LaunchAgent `bootstrap` failure (often exit 5 when already loaded): retry
-  after bootout with a clearer error; prefer `python -m devgraph` over a
+  after bootout with a clearer error; prefer `python -m workgraph` over a
   project `.venv` console-script shim in `ProgramArguments`.
 
 ### Changed
@@ -58,8 +58,8 @@ human-readable history; Release Please will reconcile it on release.
 ### Added
 
 - Milestone 4a daemon lifecycle (macOS): per-data-dir instance lock before
-  SQLite, LaunchAgent install/uninstall (`com.devgraph.watch`, KeepAlive),
-  Unix-socket NDJSON `ping`, `devgraph daemon status|start|stop` with
+  SQLite, LaunchAgent install/uninstall (`com.workgraph.watch`, KeepAlive),
+  Unix-socket NDJSON `ping`, `workgraph daemon status|start|stop` with
   three-way status (`not_running` / `running` / `stale`). Decision 022,
   ADR-0018.
 
@@ -67,7 +67,7 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Added
 
-- Milestone 3.4 `devgraph watch` MVP: foreground loop composing discovery,
+- Milestone 3.4 `workgraph watch` MVP: foreground loop composing discovery,
   git watch, scheduler rescan ticks, and worker pool; `--once` smoke mode;
   Decision 021. Concurrent watches on one data dir remain unsafe (no lock).
 
@@ -99,7 +99,7 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Changed
 
-- Roadmap: Graphify plugin, job wiring, and `devgraph watch` ahead of deferred
+- Roadmap: Graphify plugin, job wiring, and `workgraph watch` ahead of deferred
   M4a/M4b (daemon lifecycle / git hooks).
 
 ## [0.3.0] - 2026-07-14

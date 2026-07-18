@@ -12,7 +12,7 @@ Design notes
 - Passes ``--find-renames`` explicitly so rename detection does not depend on
   ambient ``diff.renames`` (unset defaults to on for Apple Git 2.50, but
   ``diff.renames=false`` flips renames to A+D). Stable across machines.
-- Does **not** reuse :class:`~devgraph.plugins.process.ProcessRunner`: that
+- Does **not** reuse :class:`~workgraph.plugins.process.ProcessRunner`: that
   runner is ``text=True`` and lives under the plugin package. NUL-delimited
   path bytes need a bytes capture; a focused private runner here is cleaner
   than stretching the plugin boundary.

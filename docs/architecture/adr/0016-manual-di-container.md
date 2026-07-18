@@ -10,8 +10,8 @@ framework.
 
 ## Decision
 
-Provide `devgraph.di.Container`: explicit `register` / `resolve` with optional
-singleton factories. Composition lives in `devgraph.framework.build_container`.
+Provide `workgraph.di.Container`: explicit `register` / `resolve` with optional
+singleton factories. Composition lives in `workgraph.framework.build_container`.
 
 ## Consequences
 

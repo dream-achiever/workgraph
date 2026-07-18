@@ -1,6 +1,6 @@
 # Contributing
 
-See the repository root [CONTRIBUTING.md](https://github.com/devgraph/devgraph/blob/main/CONTRIBUTING.md)
+See the repository root [CONTRIBUTING.md](https://github.com/workgraph/workgraph/blob/main/CONTRIBUTING.md)
 for the full guide. Summary:
 
 1. `uv sync` and `uv run pre-commit install`

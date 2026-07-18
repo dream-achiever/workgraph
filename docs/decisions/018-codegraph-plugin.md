@@ -25,14 +25,14 @@ captured I/O, per-tool hosts, and eager binary resolution.
 4. **Operations:** missing marker → `codegraph init [path]`; else
    `codegraph sync [path]`. No dirty-gating (Investigation 001: sync is cheap).
 5. **Binary:** PATH lookup (`shutil.which`) + `[tools.codegraph] binary` /
-   `DEVGRAPH_CODEGRAPH_BINARY`. Resolve at plugin construction; fail with
+   `workgraph_CODEGRAPH_BINARY`. Resolve at plugin construction; fail with
    `ToolNotFoundError` rather than opaque subprocess errors later.
 6. **Timeout:** `[tools.codegraph] timeout_seconds` (default 600) /
-   `DEVGRAPH_CODEGRAPH_TIMEOUT`.
+   `workgraph_CODEGRAPH_TIMEOUT`.
 7. **Observability:** publish `plugin.invoke.started` /
    `plugin.invoke.finished` on the Event Bus (ok, exit_code, duration_ms).
 
 ## Consequences
 
 - Graphify plugin (next) reuses `PluginResult` + `set_host`.
-- Job wiring and `devgraph watch` remain out of scope for this milestone.
+- Job wiring and `workgraph watch` remain out of scope for this milestone.

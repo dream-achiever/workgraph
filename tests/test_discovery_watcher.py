@@ -6,7 +6,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from devgraph.discovery.watcher import ManualGitStateWatch, WatchdogGitStateWatch
+from workgraph.discovery.watcher import ManualGitStateWatch, WatchdogGitStateWatch
 from helpers_discovery import make_git_repo
 
 

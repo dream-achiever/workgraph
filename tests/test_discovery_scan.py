@@ -10,15 +10,15 @@ from unittest.mock import patch
 
 import pytest
 
-from devgraph.discovery import scanner as scanner_mod
-from devgraph.discovery.models import (
+from workgraph.discovery import scanner as scanner_mod
+from workgraph.discovery.models import (
     GitPathKind,
     classify_git_relative,
     is_observe_only_git_relative,
     is_watched_git_relative,
     resolve_git_dir,
 )
-from devgraph.discovery.scanner import scan_root, scan_roots
+from workgraph.discovery.scanner import scan_root, scan_roots
 from helpers_discovery import make_git_repo, make_worktree_repo
 
 
@@ -139,7 +139,7 @@ def test_permission_error_logs_once_and_continues(
 
     scanner_mod.clear_permission_warnings()
     with (
-        caplog.at_level(logging.WARNING, logger="devgraph.discovery.scanner"),
+        caplog.at_level(logging.WARNING, logger="workgraph.discovery.scanner"),
         patch.object(Path, "iterdir", iterdir_proxy),
     ):
         found = scan_root(tmp_path, max_depth=4, exclude=())

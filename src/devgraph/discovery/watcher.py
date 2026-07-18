@@ -8,7 +8,7 @@ the first ``watch()`` call and keeps it until ``close()``. That is a persistent
 in-process watch loop when discovery is started.
 
 Product single-instance enforcement for the watch/daemon process lives in
-``devgraph.instance`` (flock + pidfile under the data dir) and is acquired by
+``workgraph.instance`` (flock + pidfile under the data dir) and is acquired by
 ``prepare_watch_app`` before SQLite is opened (ADR-0018 / M4a).
 """
 
@@ -19,8 +19,8 @@ from pathlib import Path
 from threading import RLock
 from typing import Any, Protocol
 
-from devgraph.discovery.models import is_watched_git_relative
-from devgraph.log import get_logger
+from workgraph.discovery.models import is_watched_git_relative
+from workgraph.log import get_logger
 
 logger = get_logger(__name__)
 

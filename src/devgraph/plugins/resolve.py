@@ -22,7 +22,7 @@ class ToolNotFoundError(FileNotFoundError):
             msg = (
                 f"{name!r} not found on PATH. Install it, or set "
                 f'[tools.{name}] binary = "/absolute/path/{name}" in config '
-                f"(env DEVGRAPH_{name.upper()}_BINARY also works)."
+                f"(env workgraph_{name.upper()}_BINARY also works)."
             )
         super().__init__(msg)
 

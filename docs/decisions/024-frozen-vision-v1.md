@@ -16,7 +16,7 @@ context layer. That “why and what-not” is recorded in root `VISION.md` and m
 not drift via casual doc edits or ranking-strategy experiments.
 
 `CROSS_REPO_ROADMAP.md` previously anticipated an “ADR-021” for freezing the
-vision; scaffold Decision **021** is already [`devgraph watch`](021-devgraph-watch.md).
+vision; scaffold Decision **021** is already [`workgraph watch`](021-workgraph-watch.md).
 This Decision is the next free number after **023**.
 
 ## Decision
@@ -28,23 +28,23 @@ This Decision is the next free number after **023**.
    only by the process in (4).
 3. **Ranking / correlation language superseded.** Any prior wording that left
    open **embeddings**, **semantic/vector search**, or **LLM re-ranking**
-   (including temporary “we might add embeddings later”) as a DevGraph
+   (including temporary “we might add embeddings later”) as a workgraph
    strategy is **superseded**. The only in-scope ranking path is deterministic
    lexical + structural fusion, as stated in `VISION.md` and the ranking table
    in `CROSS_REPO_ROADMAP.md`. Provider-internal optional LLM modes (e.g.
-   Graphify clustering) remain outside DevGraph’s process; DevGraph must not
+   Graphify clustering) remain outside workgraph’s process; workgraph must not
    depend on them for correctness (`VISION.md` Principle 4 clarification).
 4. **Changing `VISION.md` requires a new Decision/ADR** that explicitly
    supersedes this one and records the amended vision. Inline edits to
    `VISION.md` without that ADR are out of process.
 5. **Naming** remains open and is governed by [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md)
-   (candidates only). `VISION.md` using the string “DevGraph” is not a naming
+   (candidates only). `VISION.md` using the string “workgraph” is not a naming
    decision.
 
 ## Consequences
 
 - Docs and roadmap text must stay consistent with Principles 1–8 (offline,
-  local-first, orchestrator-not-reinvention, no LLM/embeddings in DevGraph
+  local-first, orchestrator-not-reinvention, no LLM/embeddings in workgraph
   code, deterministic, incremental, explainable, provider-agnostic).
 - Phase 1.5+ MCP / query-planner work must call providers through a
   provider-agnostic verb surface; today’s plugins expose only sync/lifecycle

@@ -7,16 +7,16 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
-from devgraph.config import DiscoveryConfig, effective_discovery_roots
-from devgraph.discovery.models import RepoStatus, fingerprint_git_dir, resolve_git_dir
-from devgraph.discovery.scanner import scan_roots
-from devgraph.discovery.store import RepoStore
-from devgraph.discovery.watcher import GitStateWatch, ManualGitStateWatch
-from devgraph.events import Event, EventBus
-from devgraph.log import get_logger
-from devgraph.platform import Clock, SystemClock
-from devgraph.scheduler import Scheduler
-from devgraph.scheduler.repo_work import RepoWorkScheduler
+from workgraph.config import DiscoveryConfig, effective_discovery_roots
+from workgraph.discovery.models import RepoStatus, fingerprint_git_dir, resolve_git_dir
+from workgraph.discovery.scanner import scan_roots
+from workgraph.discovery.store import RepoStore
+from workgraph.discovery.watcher import GitStateWatch, ManualGitStateWatch
+from workgraph.events import Event, EventBus
+from workgraph.log import get_logger
+from workgraph.platform import Clock, SystemClock
+from workgraph.scheduler import Scheduler
+from workgraph.scheduler.repo_work import RepoWorkScheduler
 
 logger = get_logger(__name__)
 

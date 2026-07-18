@@ -2,7 +2,7 @@
   "packages": {
     ".": {
       "release-type": "python",
-      "package-name": "devgraph",
+      "package-name": "workgraph",
       "changelog-path": "CHANGELOG.md"
     }
   },

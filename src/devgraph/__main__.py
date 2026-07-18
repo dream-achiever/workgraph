@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""CLI entrypoint for DevGraph."""
+"""CLI entrypoint for workgraph."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from devgraph import __version__
-from devgraph.daemon import (
+from workgraph import __version__
+from workgraph.daemon import (
     DaemonState,
     install_launch_agent,
     load_daemon_cli_config,
@@ -19,17 +19,17 @@ from devgraph.daemon import (
     stop_daemon,
     uninstall_daemon,
 )
-from devgraph.framework import resolve_data_dir
-from devgraph.instance import InstanceConflictError
-from devgraph.log import configure_logging
-from devgraph.platform import get_platform
-from devgraph.watch import load_watch_config, prepare_watch_app
+from workgraph.framework import resolve_data_dir
+from workgraph.instance import InstanceConflictError
+from workgraph.log import configure_logging
+from workgraph.platform import get_platform
+from workgraph.watch import load_watch_config, prepare_watch_app
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser."""
     parser = argparse.ArgumentParser(
-        prog="devgraph",
+        prog="workgraph",
         description="Universal CodeGraph & Graphify synchronization daemon",
     )
     parser.add_argument(
@@ -38,7 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
         version=f"%(prog)s {__version__}",
     )
     sub = parser.add_subparsers(dest="command")
-    sub.add_parser("version", help="Print the DevGraph version and exit")
+    sub.add_parser("version", help="Print the workgraph version and exit")
 
     watch = sub.add_parser(
         "watch",
@@ -48,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--config",
         type=Path,
         default=None,
-        help="Path to TOML config (default: ./.devgraph.toml if present)",
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
     )
     watch.add_argument(
         "--once",
@@ -84,7 +84,7 @@ def build_parser() -> argparse.ArgumentParser:
             default=None,
             help=(
                 "Path to TOML config (default for daemon commands: "
-                "platform data_dir/config.toml — not cwd .devgraph.toml)"
+                "platform data_dir/config.toml — not cwd .workgraph.toml)"
             ),
         )
         if name == "install":
@@ -162,7 +162,7 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
             print(f"installed LaunchAgent: {path}")
             print(f"config: {config_path}")
             if not getattr(args, "load", False):
-                print("not started (run: devgraph daemon start)")
+                print("not started (run: workgraph daemon start)")
             return 0
         if cmd == "uninstall":
             had_plist, removed = uninstall_daemon(

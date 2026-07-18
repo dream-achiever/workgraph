@@ -6,7 +6,7 @@
 
 ## Context
 
-DevGraph is a cross-platform background daemon with a CLI, OS service integration, SQLite, worker pool, and out-of-process plugins. Language choice dominates packaging, concurrency model, and contributor pool.
+workgraph is a cross-platform background daemon with a CLI, OS service integration, SQLite, worker pool, and out-of-process plugins. Language choice dominates packaging, concurrency model, and contributor pool.
 
 ## Decision
 

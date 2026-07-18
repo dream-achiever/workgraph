@@ -6,26 +6,26 @@ from __future__ import annotations
 from datetime import timedelta
 from pathlib import Path
 
-from devgraph.config import AppConfig, ConfigManager
-from devgraph.db import Database, JobStore, Migrator
-from devgraph.di import Container
-from devgraph.discovery import (
+from workgraph.config import AppConfig, ConfigManager
+from workgraph.db import Database, JobStore, Migrator
+from workgraph.di import Container
+from workgraph.discovery import (
     DiscoveryService,
     RepoStore,
     WatchdogGitStateWatch,
     build_discovery_service,
 )
-from devgraph.discovery.watcher import GitStateWatch
-from devgraph.events import EventBus
-from devgraph.jobs import register_repo_sync_handler
-from devgraph.log import configure_logging
-from devgraph.platform import Clock, Platform, SystemClock, get_platform
-from devgraph.plugins import PluginManager
-from devgraph.plugins.codegraph import CODEGRAPH_PLUGIN_NAME, attach_codegraph_plugin
-from devgraph.plugins.graphify import GRAPHIFY_PLUGIN_NAME, attach_graphify_plugin
-from devgraph.plugins.sync_state import SqlitePluginSyncStateStore
-from devgraph.scheduler import RepoWorkScheduler, Scheduler
-from devgraph.workers import DictJobHandlers, WorkerPool
+from workgraph.discovery.watcher import GitStateWatch
+from workgraph.events import EventBus
+from workgraph.jobs import register_repo_sync_handler
+from workgraph.log import configure_logging
+from workgraph.platform import Clock, Platform, SystemClock, get_platform
+from workgraph.plugins import PluginManager
+from workgraph.plugins.codegraph import CODEGRAPH_PLUGIN_NAME, attach_codegraph_plugin
+from workgraph.plugins.graphify import GRAPHIFY_PLUGIN_NAME, attach_graphify_plugin
+from workgraph.plugins.sync_state import SqlitePluginSyncStateStore
+from workgraph.scheduler import RepoWorkScheduler, Scheduler
+from workgraph.workers import DictJobHandlers, WorkerPool
 
 
 def resolve_data_dir(config: AppConfig, platform: Platform) -> Path:
@@ -52,7 +52,7 @@ def build_container(
     config:
         Optional pre-built config; defaults to :class:`AppConfig` defaults.
     database_path:
-        SQLite path override; default ``<data_dir>/devgraph.sqlite3``.
+        SQLite path override; default ``<data_dir>/workgraph.sqlite3``.
     platform / clock:
         Injectable for tests.
     configure_logs:
@@ -60,7 +60,7 @@ def build_container(
     git_watch:
         Injectable git-dir watcher. Product default is always
         :class:`WatchdogGitStateWatch` — empty ``discovery.roots`` still scans
-        ``$HOME`` via :func:`~devgraph.config.effective_discovery_roots`, so a
+        ``$HOME`` via :func:`~workgraph.config.effective_discovery_roots`, so a
         Manual/no-op watch here previously left discovery working while FS
         events never fired. Pass :class:`ManualGitStateWatch` explicitly in tests.
     start_discovery:
@@ -79,7 +79,7 @@ def build_container(
     if database_path is not None:
         db_path = Path(database_path)
     else:
-        db_path = data_dir / "devgraph.sqlite3"
+        db_path = data_dir / "workgraph.sqlite3"
 
     database = Database(db_path)
     Migrator(database).migrate()

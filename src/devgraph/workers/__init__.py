@@ -9,9 +9,9 @@ from dataclasses import dataclass, field
 from threading import Lock
 from typing import Protocol
 
-from devgraph.db import Job, JobStore
-from devgraph.jobs import RepoSyncError
-from devgraph.log import get_logger
+from workgraph.db import Job, JobStore
+from workgraph.jobs import RepoSyncError
+from workgraph.log import get_logger
 
 logger = get_logger(__name__)
 
@@ -63,7 +63,7 @@ class WorkerPool:
             if self._executor is None:
                 self._executor = ThreadPoolExecutor(
                     max_workers=self.max_workers,
-                    thread_name_prefix="devgraph-worker",
+                    thread_name_prefix="workgraph-worker",
                 )
 
     def shutdown(self, *, wait: bool = True) -> None:

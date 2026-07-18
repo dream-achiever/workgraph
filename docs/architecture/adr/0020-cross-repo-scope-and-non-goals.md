@@ -22,7 +22,7 @@ What neither upstream tool does — and what no local-first tool in this space
 does — is derive and maintain **relationships between repos**: shared dependency
 versions, API contract coupling, and cross-repo change coupling.
 
-Separately, the name `devgraph` collides with **devgraph.ai** (Arctir), a cloud
+Separately, the name `workgraph` collides with **workgraph.ai** (Arctir), a cloud
 ontology product spanning code + tickets + Slack + PagerDuty with agents that
 take action. This project must not be positioned or built as a clone of that
 product.
@@ -31,14 +31,14 @@ Phase 0 spikes ([Investigation 004](../../decisions/investigation-004-graphify-g
 
 - Graphify `merge-graphs` (0.9.5) is a **namespaced union** (`nx.compose`), not
   a cross-repo semantic edge generator.
-- The investigation-003 fixture pair (`devgraph` ↔ `campaign-dps`) has **no**
+- The investigation-003 fixture pair (`workgraph` ↔ `campaign-dps`) has **no**
   real cross-repo dependencies (useful as a negative control only).
 
 ## Decision
 
 ### 1. Pivot product ambition
 
-**Accepted:** Extend DevGraph beyond per-repo sync into a **local-first
+**Accepted:** Extend workgraph beyond per-repo sync into a **local-first
 cross-repo coupling layer** (repo groups → shared-deps → contract matches →
 change coupling → MCP/CLI blast-radius), as specified in
 [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) Phases 1–6.
@@ -46,11 +46,11 @@ change coupling → MCP/CLI blast-radius), as specified in
 Per-repo orchestration (discovery, watch, plugins, jobs) remains the substrate;
 it is no longer the ceiling of the product.
 
-### 2. Explicit non-goals (vs. devgraph.ai)
+### 2. Explicit non-goals (vs. workgraph.ai)
 
 Copied **verbatim** from [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md):
 
-| devgraph.ai | This project |
+| workgraph.ai | This project |
 |---|---|
 | Code + infra + Jira/Linear + Slack + Confluence + PagerDuty ontology | Code and git history only — no ticket/chat/incident connectors |
 | Cloud SaaS, account, dashboard | Local daemon, zero cloud, nothing leaves the machine |
@@ -62,13 +62,13 @@ Copied **verbatim** from [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md):
 ### 3. Do not treat Graphify merge/global as coupling
 
 Graphify’s multi-repo merge is a joined view of prefixed per-repo graphs, not
-derived inter-repo edges. Cross-repo edges for this product are DevGraph’s
+derived inter-repo edges. Cross-repo edges for this product are workgraph’s
 responsibility (`cross_repo_edges` in later phases), computed from manifests,
 contracts, and git history.
 
 ### 4. Rename — candidates only (no pick)
 
-Avoid collision with this repo’s CLI name `devgraph` and with **devgraph.ai**.
+Avoid collision with this repo’s CLI name `workgraph` and with **workgraph.ai**.
 **Propose only — selection is a maintainer call** (Phase 0 exit criterion).
 
 Availability checked 2026-07-18 (npm registry + PyPI HTTP status; GitHub
@@ -98,7 +98,7 @@ Phase 0 spike write-up:
 - Roadmap work after M4a follows `CROSS_REPO_ROADMAP.md`; do not expand scope
   into ticket/chat/incident connectors or action-taking agents.
 - Phase 1+ must use the **positive** Campaign Project sibling group from
-  Investigation 004 §§B.6–B.10; keep `devgraph`+`campaign-dps` as a negative
+  Investigation 004 §§B.6–B.10; keep `workgraph`+`campaign-dps` as a negative
   control (§§B.1–B.4).
 - Rename (when chosen) is a docs/CLI packaging change in Phase 6 — not started
   here.

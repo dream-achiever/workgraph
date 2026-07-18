@@ -23,12 +23,12 @@ import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from devgraph.events import Event, EventBus
-from devgraph.log import get_logger
-from devgraph.plugins import PluginInfo, PluginManager
-from devgraph.plugins.process import ProcessRunner, SubprocessRunner
-from devgraph.plugins.resolve import ToolNotFoundError, resolve_tool_binary
-from devgraph.plugins.result import (
+from workgraph.events import Event, EventBus
+from workgraph.log import get_logger
+from workgraph.plugins import PluginInfo, PluginManager
+from workgraph.plugins.process import ProcessRunner, SubprocessRunner
+from workgraph.plugins.resolve import ToolNotFoundError, resolve_tool_binary
+from workgraph.plugins.result import (
     EVENT_PLUGIN_FINISHED,
     EVENT_PLUGIN_SKIPPED,
     EVENT_PLUGIN_STARTED,
@@ -38,7 +38,7 @@ from devgraph.plugins.result import (
     OUTCOME_UPDATED,
     PluginResult,
 )
-from devgraph.plugins.sync_state import (
+from workgraph.plugins.sync_state import (
     MemoryPluginSyncStateStore,
     PluginSyncStateStore,
 )
@@ -68,7 +68,7 @@ def should_skip_graphify_update(
 ) -> bool:
     """Pure SHA-gate: skip update only when indexed and SHAs match.
 
-    Missing last_synced_sha (never synced by DevGraph) → do not skip.
+    Missing last_synced_sha (never synced by workgraph) → do not skip.
     Missing head_sha (git failed) → do not skip (fail open into update).
     """
     return bool(

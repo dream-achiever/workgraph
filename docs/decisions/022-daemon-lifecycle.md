@@ -18,9 +18,9 @@ only — no hooks (M4b), no plugin/scheduler changes.
 1. **`prepare_watch_app`:** flock+pidfile under `<data_dir>/watch.lock` before
    SQLite; `WatchApp` serves `<data_dir>/ipc.sock` (`ping` only) and releases
    lock/socket on existing SIGINT/SIGTERM shutdown.
-2. **CLI:** `devgraph daemon install|uninstall|start|stop|status` plus existing
-   `devgraph watch`.
-3. **LaunchAgent:** `com.devgraph.watch`, KeepAlive, login load — macOS only.
+2. **CLI:** `workgraph daemon install|uninstall|start|stop|status` plus existing
+   `workgraph watch`.
+3. **LaunchAgent:** `com.workgraph.watch`, KeepAlive, login load — macOS only.
 4. **Status:** `not_running` | `running` (+ responsive flag) | `stale`, plus
    `installed` / `loaded` LaunchAgent flags.
 5. **`daemon install`:** write plist only (optional `--load` to bootstrap).
@@ -29,8 +29,8 @@ only — no hooks (M4b), no plugin/scheduler changes.
 7. **`daemon stop`:** `launchctl bootout` when installed so KeepAlive cannot
    restart; else SIGTERM the lock PID / clear stale artifacts.
 8. **`daemon uninstall`:** bootout + remove LaunchAgent plist **and** delete
-   DevGraph state directories (platform `data_dir` / `log_dir` / `runtime_dir`, plus
-   any resolved custom `data_dir` that is clearly DevGraph-owned). Idempotent.
+   workgraph state directories (platform `data_dir` / `log_dir` / `runtime_dir`, plus
+   any resolved custom `data_dir` that is clearly workgraph-owned). Idempotent.
 
 ## Consequences
 

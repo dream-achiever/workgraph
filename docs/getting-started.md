@@ -8,15 +8,15 @@
 ## Install
 
 ```bash
-git clone https://github.com/devgraph/devgraph.git
-cd devgraph
+git clone https://github.com/workgraph/workgraph.git
+cd workgraph
 uv sync
 ```
 
 ## Verify
 
 ```bash
-uv run devgraph version
+uv run workgraph version
 uv run pytest
 ```
 
@@ -24,7 +24,7 @@ You should see a SemVer version string (for example `0.1.0`) and a green test ru
 
 ## Discovery (zero-config)
 
-By default, `devgraph watch` scans your **home directory** (`$HOME`) for git
+By default, `workgraph watch` scans your **home directory** (`$HOME`) for git
 repositories. You do not need a config file.
 
 To narrow the scan, set explicit roots (they **replace** the `$HOME` default —
@@ -39,7 +39,7 @@ rescan_seconds = 300    # full re-walk; FS watches handle live git changes
 
 On macOS, Desktop / Documents / Downloads stay TCC-blocked for headless
 processes until you grant **System Settings → Privacy & Security → Full Disk
-Access** to the process that runs DevGraph. Discovery warns once per blocked
+Access** to the process that runs workgraph. Discovery warns once per blocked
 directory and continues elsewhere.
 
 ## Optional: docs and hooks

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from devgraph.db import Database, JobStatus, JobStore, Migrator, iter_migrations
+from workgraph.db import Database, JobStatus, JobStore, Migrator, iter_migrations
 
 
 def test_migrate_and_idempotent(tmp_path: Path) -> None:
@@ -60,7 +60,7 @@ def test_coalesce_and_retry(tmp_path: Path) -> None:
 def test_retry_backoff_delays_claim(tmp_path: Path) -> None:
     from datetime import UTC, datetime, timedelta
 
-    from devgraph.db import retry_not_before_iso
+    from workgraph.db import retry_not_before_iso
 
     db = Database(tmp_path / "t.sqlite3")
     Migrator(db).migrate()

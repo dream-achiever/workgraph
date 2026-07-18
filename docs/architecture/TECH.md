@@ -5,7 +5,7 @@ Summary of stack choices. Normative rationale lives in ADRs; this table is the m
 | Area | Choice | Alternatives rejected | ADR |
 |------|--------|----------------------|-----|
 | Core language | **Python 3.12+** (uv) | Go (see superseded ADR-0001), Rust, TypeScript/Node | [0015](./adr/0015-language-python.md) |
-| Package layout | `src/devgraph` + Hatchling | Flat layout, Poetry-only | [decisions/002](../decisions/002-src-layout.md) |
+| Package layout | `src/workgraph` + Hatchling | Flat layout, Poetry-only | [decisions/002](../decisions/002-src-layout.md) |
 | Plugin isolation | Out-of-process JSON-RPC over stdio | In-process Go plugins (`.so`), WASM (defer) | [0002](./adr/0002-plugin-model.md) |
 | Orchestration DB | **SQLite** (WAL, embedded migrations) | BoltDB, Postgres-on-laptop, JSON files | [0003](./adr/0003-sqlite-orchestration-store.md) |
 | Eventing | In-process bus + optional durable outbox | NATS/Kafka/Redis Streams | [0004](./adr/0004-eventing-and-cqrs-lite.md) |
@@ -33,7 +33,7 @@ Summary of stack choices. Normative rationale lives in ADRs; this table is the m
 
 | ID | Question | Recommendation |
 |----|----------|----------------|
-| Q1 | Exact Go module path / GitHub org | Defer to repo rename; use placeholder `github.com/devgraph/devgraph` until decided |
+| Q1 | Exact Go module path / GitHub org | Defer to repo rename; use placeholder `github.com/workgraph/workgraph` until decided |
 | Q2 | Apache-2.0 vs MIT | Apache-2.0 for patent grant clarity in enterprise adoption |
 | Q3 | Windows Service in M1 or M2 | M2 ([C5](./REQUIREMENTS_CHALLENGE.md)) |
 | Q4 | Cobra vs minimal CLI | Cobra for subcommand UX at small cost |

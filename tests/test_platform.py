@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import UTC
 
-from devgraph.platform import (
+from workgraph.platform import (
     SystemClock,
     WindowsPlatform,
     detect_os,
@@ -23,7 +23,7 @@ def test_detect_os() -> None:
 def test_posix_paths_linux() -> None:
     plat = get_platform("linux", env={"HOME": "/home/u", "XDG_DATA_HOME": "/home/u/.d"})
     paths = plat.default_paths()
-    assert paths.data_dir == __import__("pathlib").Path("/home/u/.d/devgraph")
+    assert paths.data_dir == __import__("pathlib").Path("/home/u/.d/workgraph")
 
 
 def test_posix_paths_darwin() -> None:
@@ -35,7 +35,7 @@ def test_posix_paths_darwin() -> None:
 def test_windows_paths() -> None:
     plat = WindowsPlatform(env={"LOCALAPPDATA": "C:/AppData"})
     paths = plat.default_paths()
-    assert paths.data_dir.as_posix().endswith("devgraph/data")
+    assert paths.data_dir.as_posix().endswith("workgraph/data")
 
 
 def test_system_clock_aware() -> None:

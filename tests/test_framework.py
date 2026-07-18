@@ -5,15 +5,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from devgraph.config import AppConfig, PluginConfig
-from devgraph.db import Database, JobStore
-from devgraph.di import Container
-from devgraph.events import EventBus
-from devgraph.framework import build_container, resolve_data_dir
-from devgraph.platform import get_platform
-from devgraph.plugins import PluginManager
-from devgraph.scheduler import Scheduler
-from devgraph.workers import WorkerPool
+from workgraph.config import AppConfig, PluginConfig
+from workgraph.db import Database, JobStore
+from workgraph.di import Container
+from workgraph.events import EventBus
+from workgraph.framework import build_container, resolve_data_dir
+from workgraph.platform import get_platform
+from workgraph.plugins import PluginManager
+from workgraph.scheduler import Scheduler
+from workgraph.workers import WorkerPool
 
 
 def test_build_container(tmp_path: Path) -> None:
@@ -35,4 +35,4 @@ def test_resolve_data_dir_override(tmp_path: Path) -> None:
     plat = get_platform("linux", env={"HOME": str(tmp_path)})
     custom = tmp_path / "custom"
     assert resolve_data_dir(AppConfig(data_dir=custom), plat) == custom
-    assert "devgraph" in str(resolve_data_dir(AppConfig(), plat))
+    assert "workgraph" in str(resolve_data_dir(AppConfig(), plat))

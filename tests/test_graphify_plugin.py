@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.events import EventBus
-from devgraph.plugins import PluginInfo, PluginManager
-from devgraph.plugins.graphify import (
+from workgraph.events import EventBus
+from workgraph.plugins import PluginInfo, PluginManager
+from workgraph.plugins.graphify import (
     GRAPHIFY_GRAPH_JSON,
     GRAPHIFY_OUT_DIR,
     GRAPHIFY_PLUGIN_NAME,
@@ -20,8 +20,8 @@ from devgraph.plugins.graphify import (
     has_graphify_index,
     should_skip_graphify_update,
 )
-from devgraph.plugins.resolve import ToolNotFoundError
-from devgraph.plugins.result import (
+from workgraph.plugins.resolve import ToolNotFoundError
+from workgraph.plugins.result import (
     EVENT_PLUGIN_FINISHED,
     EVENT_PLUGIN_SKIPPED,
     EVENT_PLUGIN_STARTED,
@@ -29,7 +29,7 @@ from devgraph.plugins.result import (
     OUTCOME_SKIPPED,
     OUTCOME_UPDATED,
 )
-from devgraph.plugins.sync_state import MemoryPluginSyncStateStore
+from workgraph.plugins.sync_state import MemoryPluginSyncStateStore
 
 
 class FakeRunner:

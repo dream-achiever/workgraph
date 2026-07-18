@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Optional e2e: ``devgraph watch`` against real codegraph + graphify."""
+"""Optional e2e: ``workgraph watch`` against real codegraph + graphify."""
 
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.config import AppConfig, DiscoveryConfig
-from devgraph.db import JobStatus
-from devgraph.discovery import ManualGitStateWatch
-from devgraph.watch import build_watch_app
+from workgraph.config import AppConfig, DiscoveryConfig
+from workgraph.db import JobStatus
+from workgraph.discovery import ManualGitStateWatch
+from workgraph.watch import build_watch_app
 
 pytestmark = pytest.mark.skipif(
     shutil.which("codegraph") is None or shutil.which("graphify") is None,
@@ -45,7 +45,7 @@ def _real_repo(path: Path) -> Path:
 def test_watch_once_cli_real_plugins(tmp_path: Path) -> None:
     root = tmp_path / "src"
     repo = _real_repo(root / "app")
-    config_path = tmp_path / "devgraph.toml"
+    config_path = tmp_path / "workgraph.toml"
     data_dir = tmp_path / "data"
     config_path.write_text(
         f"""
@@ -64,7 +64,7 @@ rescan_seconds = 60
         [
             "uv",
             "run",
-            "devgraph",
+            "workgraph",
             "watch",
             "--config",
             str(config_path),

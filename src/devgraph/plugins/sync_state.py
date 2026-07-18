@@ -15,8 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from devgraph.db import Database, utcnow_iso
-from devgraph.discovery.models import fingerprint_git_dir, resolve_git_dir
+from workgraph.db import Database, utcnow_iso
+from workgraph.discovery.models import fingerprint_git_dir, resolve_git_dir
 
 
 class PluginSyncStateStore(Protocol):

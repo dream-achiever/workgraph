@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from devgraph.log import get_logger
+from workgraph.log import get_logger
 
 logger = get_logger(__name__)
 
@@ -39,7 +39,7 @@ def ipc_path_for(data_dir: Path) -> Path:
     if len(os.fsencode(str(candidate))) <= _UNIX_PATH_MAX:
         return candidate
     digest = hashlib.sha256(os.fsencode(str(data))).hexdigest()[:20]
-    return _SHORT_SOCK_DIR / f"devgraph-{digest}.sock"
+    return _SHORT_SOCK_DIR / f"workgraph-{digest}.sock"
 
 
 def encode_message(payload: dict[str, Any]) -> bytes:
@@ -88,7 +88,7 @@ class IpcServer:
         self._sock = sock
         self._stop.clear()
         self._thread = threading.Thread(
-            target=self._serve_loop, name="devgraph-ipc", daemon=True
+            target=self._serve_loop, name="workgraph-ipc", daemon=True
         )
         self._thread.start()
         logger.info("IPC listening on %s", path)

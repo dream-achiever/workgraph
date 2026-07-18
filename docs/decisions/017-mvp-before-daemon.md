@@ -8,7 +8,7 @@
 
 ## Context
 
-After Milestone 3, DevGraph can discover repositories and enqueue `repo.sync`
+After Milestone 3, workgraph can discover repositories and enqueue `repo.sync`
 jobs from `.git` filesystem events, but **no plugin handler executes** those
 jobs. Former near-term work (daemon install via launchd, single-instance lock,
 IPC socket, and optional git-hook fast-path) would polish process lifecycle
@@ -28,7 +28,7 @@ without proving the product promise: repositories stay indexed.
 1. **CodeGraph Plugin** — this milestone  
 2. **Graphify Plugin**  
 3. **Job handler wiring** — connect `repo.sync` jobs to both plugins  
-4. **`devgraph watch`** — foreground CLI: discovery + watcher + scheduler +
+4. **`workgraph watch`** — foreground CLI: discovery + watcher + scheduler +
    worker pool with visible logging (**MVP**: prove end-to-end sync on real
    repos)  
 5. Then resume **M4a** and **M4b**

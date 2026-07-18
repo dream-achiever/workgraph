@@ -12,8 +12,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from devgraph.config import AppConfig, ConfigManager, DiscoveryConfig
-from devgraph.daemon import (
+from workgraph.config import AppConfig, ConfigManager, DiscoveryConfig
+from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     DaemonState,
     ensure_daemon_config,
@@ -28,17 +28,17 @@ from devgraph.daemon import (
     uninstall_launch_agent,
     watch_program_argv,
 )
-from devgraph.discovery import ManualGitStateWatch
-from devgraph.instance import InstanceConflictError, InstanceLock, lock_path_for
-from devgraph.ipc import ipc_path_for
-from devgraph.platform import PosixPlatform
-from devgraph.watch import prepare_watch_app
+from workgraph.discovery import ManualGitStateWatch
+from workgraph.instance import InstanceConflictError, InstanceLock, lock_path_for
+from workgraph.ipc import ipc_path_for
+from workgraph.platform import PosixPlatform
+from workgraph.watch import prepare_watch_app
 from helpers_discovery import make_git_repo
 
 
 def test_render_plist_contains_keepalive_and_args() -> None:
     text = render_plist(
-        program_argv=["/usr/local/bin/devgraph", "watch", "--config", "/c.toml"],
+        program_argv=["/usr/local/bin/workgraph", "watch", "--config", "/c.toml"],
         stdout_path=Path("/tmp/out"),
         stderr_path=Path("/tmp/err"),
         workdir=Path("/home/u"),
@@ -46,7 +46,7 @@ def test_render_plist_contains_keepalive_and_args() -> None:
     assert LAUNCH_AGENT_LABEL in text
     assert "<key>KeepAlive</key>" in text
     assert "<true/>" in text
-    assert "<string>/usr/local/bin/devgraph</string>" in text
+    assert "<string>/usr/local/bin/workgraph</string>" in text
     assert "<string>--config</string>" in text
 
 
@@ -156,7 +156,7 @@ def test_shutdown_removes_lock_and_socket(tmp_path: Path) -> None:
 
 def test_start_requires_install(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setattr(
-        "devgraph.daemon.plist_path",
+        "workgraph.daemon.plist_path",
         lambda home=None: tmp_path / "x.plist",
     )
     with pytest.raises(RuntimeError, match="LaunchAgent not installed"):
@@ -168,9 +168,9 @@ def test_install_writes_plist_without_launchctl(
 ) -> None:
     home = tmp_path / "home"
     plat = PosixPlatform("darwin", env={"HOME": str(home)})
-    monkeypatch.setattr("devgraph.daemon.get_platform", lambda: plat)
+    monkeypatch.setattr("workgraph.daemon.get_platform", lambda: plat)
     monkeypatch.setattr(
-        "devgraph.daemon._launchctl_bootstrap",
+        "workgraph.daemon._launchctl_bootstrap",
         MagicMock(side_effect=AssertionError("should not load")),
     )
     config_path = tmp_path / "c.toml"
@@ -195,8 +195,8 @@ def test_probe_status_clean_when_uninstalled(tmp_path: Path, monkeypatch: Any) -
     home = tmp_path / "home"
     plat = PosixPlatform("darwin", env={"HOME": str(home)})
     data = plat.default_paths().data_dir
-    monkeypatch.setattr("devgraph.daemon.get_platform", lambda: plat)
-    monkeypatch.setattr("devgraph.daemon.launch_agent_loaded", lambda: False)
+    monkeypatch.setattr("workgraph.daemon.get_platform", lambda: plat)
+    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", lambda: False)
     status = probe_status(data, home=home)
     assert status.state == DaemonState.NOT_RUNNING
     assert status.installed is False
@@ -211,11 +211,11 @@ def test_uninstall_removes_plist(tmp_path: Path, monkeypatch: Any) -> None:
     dest = agents / f"{LAUNCH_AGENT_LABEL}.plist"
     dest.write_text("<plist/>", encoding="utf-8")
     monkeypatch.setattr(
-        "devgraph.daemon.get_platform",
+        "workgraph.daemon.get_platform",
         lambda: PosixPlatform("darwin", env={"HOME": str(home)}),
     )
     bootout = MagicMock()
-    monkeypatch.setattr("devgraph.daemon._launchctl_bootout", bootout)
+    monkeypatch.setattr("workgraph.daemon._launchctl_bootout", bootout)
     uninstall_launch_agent(home=home, unload=True)
     assert not dest.exists()
     bootout.assert_called_once()
@@ -230,7 +230,7 @@ def test_uninstall_daemon_removes_plist_and_state(
     for d in (paths.data_dir, paths.log_dir, paths.runtime_dir):
         d.mkdir(parents=True, exist_ok=True)
     (paths.data_dir / "config.toml").write_text("schema_version = 1\n", encoding="utf-8")
-    (paths.data_dir / "devgraph.sqlite3").write_bytes(b"x")
+    (paths.data_dir / "workgraph.sqlite3").write_bytes(b"x")
     (paths.log_dir / "watch.err.log").write_text("err\n", encoding="utf-8")
 
     agents = home / "Library" / "LaunchAgents"
@@ -238,9 +238,9 @@ def test_uninstall_daemon_removes_plist_and_state(
     dest = agents / f"{LAUNCH_AGENT_LABEL}.plist"
     dest.write_text("<plist/>", encoding="utf-8")
 
-    monkeypatch.setattr("devgraph.daemon.get_platform", lambda: plat)
+    monkeypatch.setattr("workgraph.daemon.get_platform", lambda: plat)
     bootout = MagicMock()
-    monkeypatch.setattr("devgraph.daemon._launchctl_bootout", bootout)
+    monkeypatch.setattr("workgraph.daemon._launchctl_bootout", bootout)
 
     removed_pair = uninstall_daemon(home=home, unload=True, platform=plat)
     had_plist, removed = removed_pair
@@ -266,7 +266,7 @@ def test_remove_daemon_state_dirs_refuses_unsafe_path(tmp_path: Path) -> None:
 
 def test_stop_sigterms_lock_pid(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setattr(
-        "devgraph.daemon.plist_path",
+        "workgraph.daemon.plist_path",
         lambda home=None: tmp_path / "missing.plist",
     )
     lock = InstanceLock(tmp_path)
@@ -280,7 +280,7 @@ def test_stop_sigterms_lock_pid(tmp_path: Path, monkeypatch: Any) -> None:
             return
         terms.append(sig)
 
-    monkeypatch.setattr("devgraph.daemon.os.kill", fake_kill)
+    monkeypatch.setattr("workgraph.daemon.os.kill", fake_kill)
     stop_daemon(tmp_path, home=tmp_path)
     assert terms == [15]
     lock.release()
@@ -294,7 +294,7 @@ def test_stop_bootouts_when_plist_installed(tmp_path: Path, monkeypatch: Any) ->
     dest = agents / f"{LAUNCH_AGENT_LABEL}.plist"
     dest.write_text("<plist/>", encoding="utf-8")
     monkeypatch.setattr(
-        "devgraph.daemon.get_platform",
+        "workgraph.daemon.get_platform",
         lambda: PosixPlatform("darwin", env={"HOME": str(home)}),
     )
     bootout = MagicMock()
@@ -306,10 +306,10 @@ def test_stop_bootouts_when_plist_installed(tmp_path: Path, monkeypatch: Any) ->
         loaded_calls["n"] += 1
         return loaded_calls["n"] == 1
 
-    monkeypatch.setattr("devgraph.daemon._launchctl_bootout", bootout)
-    monkeypatch.setattr("devgraph.daemon.launch_agent_loaded", fake_loaded)
+    monkeypatch.setattr("workgraph.daemon._launchctl_bootout", bootout)
+    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", fake_loaded)
     monkeypatch.setattr(
-        "devgraph.daemon.probe_status",
+        "workgraph.daemon.probe_status",
         lambda _d, **_k: type(
             "S",
             (),
@@ -320,7 +320,7 @@ def test_stop_bootouts_when_plist_installed(tmp_path: Path, monkeypatch: Any) ->
         )(),
     )
     # Ensure we never fall through to SIGTERM / kill helpers.
-    monkeypatch.setattr("devgraph.daemon.os.kill", kill_mock)
+    monkeypatch.setattr("workgraph.daemon.os.kill", kill_mock)
 
     stop_daemon(tmp_path / "data", home=home, settle_seconds=0.01)
     assert bootout.call_count >= 1
@@ -335,15 +335,15 @@ def test_start_bootstraps_when_not_loaded(tmp_path: Path, monkeypatch: Any) -> N
     dest = agents / f"{LAUNCH_AGENT_LABEL}.plist"
     dest.write_text("<plist/>", encoding="utf-8")
     monkeypatch.setattr(
-        "devgraph.daemon.get_platform",
+        "workgraph.daemon.get_platform",
         lambda: PosixPlatform("darwin", env={"HOME": str(home)}),
     )
     bootstrap = MagicMock()
     kickstart = MagicMock()
-    monkeypatch.setattr("devgraph.daemon._launchctl_enable", MagicMock())
-    monkeypatch.setattr("devgraph.daemon._launchctl_bootstrap", bootstrap)
-    monkeypatch.setattr("devgraph.daemon._launchctl_kickstart", kickstart)
-    monkeypatch.setattr("devgraph.daemon.launch_agent_loaded", lambda: False)
+    monkeypatch.setattr("workgraph.daemon._launchctl_enable", MagicMock())
+    monkeypatch.setattr("workgraph.daemon._launchctl_bootstrap", bootstrap)
+    monkeypatch.setattr("workgraph.daemon._launchctl_kickstart", kickstart)
+    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", lambda: False)
 
     start_daemon(home=home)
     bootstrap.assert_called_once_with(dest)
@@ -356,15 +356,15 @@ def test_start_kickstarts_when_already_loaded(tmp_path: Path, monkeypatch: Any) 
     agents.mkdir(parents=True)
     (agents / f"{LAUNCH_AGENT_LABEL}.plist").write_text("<plist/>", encoding="utf-8")
     monkeypatch.setattr(
-        "devgraph.daemon.get_platform",
+        "workgraph.daemon.get_platform",
         lambda: PosixPlatform("darwin", env={"HOME": str(home)}),
     )
     bootstrap = MagicMock()
     kickstart = MagicMock()
-    monkeypatch.setattr("devgraph.daemon._launchctl_enable", MagicMock())
-    monkeypatch.setattr("devgraph.daemon._launchctl_bootstrap", bootstrap)
-    monkeypatch.setattr("devgraph.daemon._launchctl_kickstart", kickstart)
-    monkeypatch.setattr("devgraph.daemon.launch_agent_loaded", lambda: True)
+    monkeypatch.setattr("workgraph.daemon._launchctl_enable", MagicMock())
+    monkeypatch.setattr("workgraph.daemon._launchctl_bootstrap", bootstrap)
+    monkeypatch.setattr("workgraph.daemon._launchctl_kickstart", kickstart)
+    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", lambda: True)
 
     start_daemon(home=home)
     kickstart.assert_called_once_with(force_restart=False)
@@ -372,7 +372,7 @@ def test_start_kickstarts_when_already_loaded(tmp_path: Path, monkeypatch: Any) 
 
 
 def test_watch_program_argv_includes_config(tmp_path: Path, monkeypatch: Any) -> None:
-    monkeypatch.setattr("devgraph.daemon.shutil.which", lambda _name: None)
+    monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: None)
     cfg = tmp_path / "c.toml"
     cfg.write_text("", encoding="utf-8")
     argv = watch_program_argv(cfg)
@@ -387,16 +387,16 @@ def test_watch_program_argv_skips_project_venv_shim(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     """Do not bake a disposable project ``.venv`` shim into the LaunchAgent."""
-    venv_shim = tmp_path / "proj" / ".venv" / "bin" / "devgraph"
+    venv_shim = tmp_path / "proj" / ".venv" / "bin" / "workgraph"
     venv_shim.parent.mkdir(parents=True)
     venv_shim.write_text("#!/bin/sh\n", encoding="utf-8")
-    monkeypatch.setattr("devgraph.daemon.shutil.which", lambda _name: str(venv_shim))
+    monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: str(venv_shim))
     cfg = tmp_path / "c.toml"
     cfg.write_text("", encoding="utf-8")
     argv = watch_program_argv(cfg)
     assert argv[0] != str(venv_shim.resolve())
     assert "-m" in argv
-    assert "devgraph" in argv
+    assert "workgraph" in argv
 
 
 def test_install_bakes_absolute_config_with_plugins_enabled(
@@ -405,8 +405,8 @@ def test_install_bakes_absolute_config_with_plugins_enabled(
     """Regression: LaunchAgent must not rely on CWD for config / plugins."""
     home = tmp_path / "home"
     plat = PosixPlatform("darwin", env={"HOME": str(home)})
-    monkeypatch.setattr("devgraph.daemon.get_platform", lambda: plat)
-    monkeypatch.setattr("devgraph.daemon._launchctl_bootstrap", MagicMock())
+    monkeypatch.setattr("workgraph.daemon.get_platform", lambda: plat)
+    monkeypatch.setattr("workgraph.daemon._launchctl_bootstrap", MagicMock())
 
     # No --config: provision default under platform data_dir.
     config, config_path = provision_daemon_config(None, platform=plat)
@@ -414,7 +414,7 @@ def test_install_bakes_absolute_config_with_plugins_enabled(
     assert (
         config_path
         == (
-            home / "Library" / "Application Support" / "devgraph" / "config.toml"
+            home / "Library" / "Application Support" / "workgraph" / "config.toml"
         ).resolve()
     )
     names = {p.name for p in config.plugins if p.enabled}

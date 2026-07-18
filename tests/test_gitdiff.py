@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.gitdiff import (
+from workgraph.gitdiff import (
     ChangedFile,
     DiffStatus,
     GitObjectNotFoundError,
@@ -27,8 +27,8 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
 def _init_repo(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     _git(path, "init", "-q")
-    _git(path, "config", "user.email", "devgraph-test@example.com")
-    _git(path, "config", "user.name", "DevGraph Test")
+    _git(path, "config", "user.email", "workgraph-test@example.com")
+    _git(path, "config", "user.name", "workgraph Test")
     # Keep rename behavior independent of ambient user config in helper setup;
     # the utility itself always passes --find-renames.
     _git(path, "config", "diff.renames", "false")

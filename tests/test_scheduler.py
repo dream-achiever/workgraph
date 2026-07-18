@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from devgraph.events import EventBus
-from devgraph.platform import Clock
-from devgraph.scheduler import Scheduler
+from workgraph.events import EventBus
+from workgraph.platform import Clock
+from workgraph.scheduler import Scheduler
 
 
 class FakeClock(Clock):

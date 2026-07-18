@@ -55,5 +55,5 @@ path rows are dropped.
 
 ## Consequences
 
-- `devgraph watch` can pull workers with this handler already registered.
+- `workgraph watch` can pull workers with this handler already registered.
 - Job wiring does not hardcode CodeGraph/Graphify names.

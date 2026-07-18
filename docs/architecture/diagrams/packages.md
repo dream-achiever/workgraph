@@ -5,7 +5,7 @@ Go packages for the single module. Packages are **capability-oriented**.
 ```mermaid
 flowchart LR
   subgraph cmd
-    main["cmd/devgraph"]
+    main["cmd/workgraph"]
   end
 
   subgraph internal_app["internal/app"]
@@ -79,7 +79,7 @@ flowchart LR
 2. `internal/app` depends on `domain` + `ports` only.
 3. Capability packages (`discovery`, `jobs`, …) contain application-adjacent orchestration that is still free of OS detail; OS detail lives in adapters.
 4. Only `pkg/pluginapi` (and wire protocol types) are importable by external plugin repos.
-5. `cmd/devgraph` is the sole composition root (wire DI manually; no required wire.sh for M1).
+5. `cmd/workgraph` is the sole composition root (wire DI manually; no required wire.sh for M1).
 
 ## Mapping to hexagonal rings
 
@@ -89,5 +89,5 @@ flowchart LR
 | Application | `internal/app/*`, `internal/{discovery,jobs,hooks,watch,schedule,policy}` |
 | Ports | `internal/ports` |
 | Adapters | `internal/adapters/**` |
-| Composition | `cmd/devgraph` |
+| Composition | `cmd/workgraph` |
 | Published contract | `pkg/pluginapi` |

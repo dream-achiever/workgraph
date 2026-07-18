@@ -11,16 +11,16 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.config import AppConfig, DiscoveryConfig
-from devgraph.discovery import ManualGitStateWatch
-from devgraph.instance import (
+from workgraph.config import AppConfig, DiscoveryConfig
+from workgraph.discovery import ManualGitStateWatch
+from workgraph.instance import (
     InstanceConflictError,
     InstanceLock,
     lock_path_for,
     pid_is_alive,
     read_lock_pid,
 )
-from devgraph.watch import prepare_watch_app
+from workgraph.watch import prepare_watch_app
 
 
 def test_acquire_and_release(tmp_path: Path) -> None:
@@ -63,7 +63,7 @@ def test_acquire_after_holder_killed_abruptly(tmp_path: Path) -> None:
             (
                 "import sys, time\n"
                 "from pathlib import Path\n"
-                "from devgraph.instance import InstanceLock\n"
+                "from workgraph.instance import InstanceLock\n"
                 "lock = InstanceLock(Path(sys.argv[1]))\n"
                 "lock.acquire()\n"
                 "print('READY', flush=True)\n"

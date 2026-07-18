@@ -10,7 +10,7 @@ Python projects can place packages at the repository root or under `src/`.
 
 ## Decision
 
-Use the **`src/devgraph`** layout with Hatchling as the build backend.
+Use the **`src/workgraph`** layout with Hatchling as the build backend.
 
 ## Rationale
 

@@ -7,8 +7,8 @@ import io
 import json
 import logging
 
-from devgraph.config import LoggingConfig
-from devgraph.log import configure_logging, get_logger, reset_logging_state
+from workgraph.config import LoggingConfig
+from workgraph.log import configure_logging, get_logger, reset_logging_state
 
 
 def setup_function() -> None:

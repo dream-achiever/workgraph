@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from devgraph.events import Event, EventBus, HandlerError
+from workgraph.events import Event, EventBus, HandlerError
 
 
 def test_publish_to_subscribers() -> None:

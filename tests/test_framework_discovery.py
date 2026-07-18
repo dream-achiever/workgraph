@@ -5,11 +5,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from devgraph.config import AppConfig, DiscoveryConfig
-from devgraph.db import Database
-from devgraph.discovery import DiscoveryService, ManualGitStateWatch, RepoStore
-from devgraph.framework import build_container
-from devgraph.scheduler import RepoWorkScheduler
+from workgraph.config import AppConfig, DiscoveryConfig
+from workgraph.db import Database
+from workgraph.discovery import DiscoveryService, ManualGitStateWatch, RepoStore
+from workgraph.framework import build_container
+from workgraph.scheduler import RepoWorkScheduler
 from helpers_discovery import make_git_repo
 
 

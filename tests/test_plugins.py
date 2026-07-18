@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from devgraph.config import PluginConfig
-from devgraph.plugins import NullPluginHost, PluginInfo, PluginManager
+from workgraph.config import PluginConfig
+from workgraph.plugins import NullPluginHost, PluginInfo, PluginManager
 
 
 def test_from_configs_and_invoke() -> None:

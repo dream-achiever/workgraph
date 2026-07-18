@@ -12,7 +12,7 @@ pool — explicitly **without** repository discovery or git hooks.
 
 ## Decision
 
-Ship these as cohesive packages under `src/devgraph/` in one releasable cut
+Ship these as cohesive packages under `src/workgraph/` in one releasable cut
 (**M2a**). Defer discovery, hooks, IPC daemon loop, and first-party tool wrappers
 to a later milestone.
 

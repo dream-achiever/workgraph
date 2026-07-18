@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.db import Database, Migrator
-from devgraph.discovery.models import DiscoveredRepo, RepoStatus, fingerprint_git_dir
-from devgraph.discovery.store import RepoStore
+from workgraph.db import Database, Migrator
+from workgraph.discovery.models import DiscoveredRepo, RepoStatus, fingerprint_git_dir
+from workgraph.discovery.store import RepoStore
 from helpers_discovery import make_git_repo
 
 

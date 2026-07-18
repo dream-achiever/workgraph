@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from devgraph.discovery.models import DiscoveredRepo, fingerprint_git_dir
+from workgraph.discovery.models import DiscoveredRepo, fingerprint_git_dir
 
 
 def make_git_repo(path: Path) -> DiscoveredRepo:

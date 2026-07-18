@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.config import (
+from workgraph.config import (
     ConfigError,
     ConfigManager,
     config_from_mapping,
@@ -55,7 +55,7 @@ def test_discovery_exclude_merges_defaults() -> None:
 
 
 def test_load_toml_file(tmp_path: Path) -> None:
-    path = tmp_path / "devgraph.toml"
+    path = tmp_path / "workgraph.toml"
     path.write_text(
         """
 schema_version = 1
@@ -105,14 +105,14 @@ enabled = true
 def test_env_overrides(tmp_path: Path) -> None:
     cfg = ConfigManager().load_defaults(
         env={
-            "DEVGRAPH_LOG_LEVEL": "WARNING",
-            "DEVGRAPH_LOG_JSON": "true",
-            "DEVGRAPH_MAX_WORKERS": "8",
-            "DEVGRAPH_DATA_DIR": str(tmp_path / "x"),
-            "DEVGRAPH_CODEGRAPH_BINARY": str(tmp_path / "cg"),
-            "DEVGRAPH_CODEGRAPH_TIMEOUT": "90",
-            "DEVGRAPH_GRAPHIFY_BINARY": str(tmp_path / "gy"),
-            "DEVGRAPH_GRAPHIFY_TIMEOUT": "180",
+            "workgraph_LOG_LEVEL": "WARNING",
+            "workgraph_LOG_JSON": "true",
+            "workgraph_MAX_WORKERS": "8",
+            "workgraph_DATA_DIR": str(tmp_path / "x"),
+            "workgraph_CODEGRAPH_BINARY": str(tmp_path / "cg"),
+            "workgraph_CODEGRAPH_TIMEOUT": "90",
+            "workgraph_GRAPHIFY_BINARY": str(tmp_path / "gy"),
+            "workgraph_GRAPHIFY_TIMEOUT": "180",
         }
     )
     assert cfg.logging.level == "WARNING"

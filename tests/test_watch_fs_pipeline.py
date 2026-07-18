@@ -11,18 +11,18 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.config import AppConfig, DiscoveryConfig, PluginConfig
-from devgraph.db import JobStatus
-from devgraph.discovery import WatchdogGitStateWatch
-from devgraph.discovery.models import JOB_KIND_REPO_SYNC
-from devgraph.framework import build_container
-from devgraph.watch import build_watch_app
+from workgraph.config import AppConfig, DiscoveryConfig, PluginConfig
+from workgraph.db import JobStatus
+from workgraph.discovery import WatchdogGitStateWatch
+from workgraph.discovery.models import JOB_KIND_REPO_SYNC
+from workgraph.framework import build_container
+from workgraph.watch import build_watch_app
 
 
 def test_empty_roots_uses_watchdog_backend(tmp_path: Path) -> None:
     """Default/empty roots scan $HOME but must not install ManualGitStateWatch."""
-    from devgraph.db import Database
-    from devgraph.discovery import DiscoveryService
+    from workgraph.db import Database
+    from workgraph.discovery import DiscoveryService
 
     container = build_container(
         config=AppConfig(

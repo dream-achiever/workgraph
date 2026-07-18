@@ -9,16 +9,16 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.events import EventBus
-from devgraph.plugins import PluginInfo, PluginManager
-from devgraph.plugins.codegraph import (
+from workgraph.events import EventBus
+from workgraph.plugins import PluginInfo, PluginManager
+from workgraph.plugins.codegraph import (
     CODEGRAPH_INDEX_DIR,
     CODEGRAPH_PLUGIN_NAME,
     CodeGraphPlugin,
     attach_codegraph_plugin,
 )
-from devgraph.plugins.resolve import ToolNotFoundError, resolve_tool_binary
-from devgraph.plugins.result import EVENT_PLUGIN_FINISHED, EVENT_PLUGIN_STARTED
+from workgraph.plugins.resolve import ToolNotFoundError, resolve_tool_binary
+from workgraph.plugins.result import EVENT_PLUGIN_FINISHED, EVENT_PLUGIN_STARTED
 
 
 class FakeRunner:
@@ -150,7 +150,7 @@ def test_manager_set_host_routing(tmp_path: Path) -> None:
 
 def test_resolve_tool_binary_missing() -> None:
     with pytest.raises(ToolNotFoundError, match="not found on PATH"):
-        resolve_tool_binary("definitely-not-a-real-devgraph-tool-xyz")
+        resolve_tool_binary("definitely-not-a-real-workgraph-tool-xyz")
 
 
 def test_resolve_tool_binary_bad_override(tmp_path: Path) -> None:
@@ -273,7 +273,7 @@ def test_subprocess_runner_executes(tmp_path: Path) -> None:
     script = tmp_path / "echo-ok"
     script.write_text("#!/bin/sh\necho hi\n", encoding="utf-8")
     script.chmod(0o755)
-    from devgraph.plugins.process import SubprocessRunner
+    from workgraph.plugins.process import SubprocessRunner
 
     completed = SubprocessRunner().run([str(script)], timeout=5.0)
     assert completed.returncode == 0

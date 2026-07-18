@@ -10,19 +10,19 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.db import Database, Job, JobStatus, JobStore, Migrator
-from devgraph.discovery.models import JOB_KIND_REPO_SYNC
-from devgraph.jobs import RepoSyncError, RepoSyncHandler, register_repo_sync_handler
-from devgraph.plugins import PluginInfo, PluginManager
-from devgraph.plugins.codegraph import CODEGRAPH_PLUGIN_NAME
-from devgraph.plugins.graphify import (
+from workgraph.db import Database, Job, JobStatus, JobStore, Migrator
+from workgraph.discovery.models import JOB_KIND_REPO_SYNC
+from workgraph.jobs import RepoSyncError, RepoSyncHandler, register_repo_sync_handler
+from workgraph.plugins import PluginInfo, PluginManager
+from workgraph.plugins.codegraph import CODEGRAPH_PLUGIN_NAME
+from workgraph.plugins.graphify import (
     GRAPHIFY_GRAPH_JSON,
     GRAPHIFY_OUT_DIR,
     GRAPHIFY_PLUGIN_NAME,
     GraphifyPlugin,
 )
-from devgraph.plugins.sync_state import MemoryPluginSyncStateStore
-from devgraph.workers import DictJobHandlers, WorkerPool
+from workgraph.plugins.sync_state import MemoryPluginSyncStateStore
+from workgraph.workers import DictJobHandlers, WorkerPool
 
 
 class FakeHost:

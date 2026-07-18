@@ -56,7 +56,7 @@ class Platform(ABC):
 
     @abstractmethod
     def default_paths(self) -> PlatformPaths:
-        """Default user-scoped directories for DevGraph."""
+        """Default user-scoped directories for workgraph."""
 
 
 def detect_os(platform: str | None = None) -> OsName:
@@ -87,23 +87,23 @@ class PosixPlatform(Platform):
     def default_paths(self) -> PlatformPaths:
         home = Path(self._env.get("HOME", str(Path.home())))
         if self._os_name == "darwin":
-            data = home / "Library" / "Application Support" / "devgraph"
+            data = home / "Library" / "Application Support" / "workgraph"
             runtime = (
-                Path(self._env["XDG_RUNTIME_DIR"]) / "devgraph"
+                Path(self._env["XDG_RUNTIME_DIR"]) / "workgraph"
                 if "XDG_RUNTIME_DIR" in self._env
-                else home / "Library" / "Caches" / "devgraph" / "run"
+                else home / "Library" / "Caches" / "workgraph" / "run"
             )
-            logs = home / "Library" / "Logs" / "devgraph"
+            logs = home / "Library" / "Logs" / "workgraph"
         else:
             xdg_data = self._env.get("XDG_DATA_HOME", str(home / ".local" / "share"))
             xdg_state = self._env.get("XDG_STATE_HOME", str(home / ".local" / "state"))
-            data = Path(xdg_data) / "devgraph"
+            data = Path(xdg_data) / "workgraph"
             runtime = (
-                Path(self._env["XDG_RUNTIME_DIR"]) / "devgraph"
+                Path(self._env["XDG_RUNTIME_DIR"]) / "workgraph"
                 if "XDG_RUNTIME_DIR" in self._env
-                else Path(xdg_state) / "devgraph" / "run"
+                else Path(xdg_state) / "workgraph" / "run"
             )
-            logs = Path(xdg_state) / "devgraph" / "log"
+            logs = Path(xdg_state) / "workgraph" / "log"
         return PlatformPaths(data_dir=data, runtime_dir=runtime, log_dir=logs)
 
 
@@ -124,7 +124,7 @@ class WindowsPlatform(Platform):
                 str(Path.home() / "AppData" / "Local"),
             )
         )
-        root = base / "devgraph"
+        root = base / "workgraph"
         return PlatformPaths(
             data_dir=root / "data",
             runtime_dir=root / "run",

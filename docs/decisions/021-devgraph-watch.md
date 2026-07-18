@@ -1,4 +1,4 @@
-# Decision 021 — ``devgraph watch`` MVP (M3.4)
+# Decision 021 — ``workgraph watch`` MVP (M3.4)
 
 | Field | Value |
 |-------|-------|
@@ -15,10 +15,10 @@ composed them into a long-running process. `rescan_seconds` was scheduled by
 
 ## Decision
 
-1. **`WatchApp`** (`src/devgraph/watch.py`) owns the loop: `discovery.poll()` +
+1. **`WatchApp`** (`src/workgraph/watch.py`) owns the loop: `discovery.poll()` +
    `WorkerPool.poll_once()`. Built via `build_watch_app` → `build_container`;
    CLI stays thin.
-2. **`devgraph watch`** with `--config`, `--once`, `--log-level`.
+2. **`workgraph watch`** with `--config`, `--once`, `--log-level`.
 3. **Logging** at INFO: startup summary, git changes, job schedule/dispatch,
    plugin finished/skipped (Event Bus mirror). DEBUG for plugin started.
 4. **Shutdown:** SIGINT/SIGTERM → stop watches, `pool.shutdown(wait=True)` so

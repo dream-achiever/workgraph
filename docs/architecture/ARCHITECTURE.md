@@ -9,7 +9,7 @@ Developers using agent-assisted workflows need up-to-date **provider** indexes (
 - No shared policy for which repos are managed, when rebuilds run, or how failures surface
 - No single offline entry point that plans queries across many repos (product direction: [VISION.md](../../VISION.md))
 
-DevGraph is a **workspace intelligence orchestrator**: it owns discovery, scheduling, hooks, and tool invocation so provider graphs stay fresh, and (per the frozen vision) will plan/fuse cross-repo context via MCP — without replacing CodeGraph or Graphify, and without embeddings or LLM calls in DevGraph’s own code.
+workgraph is a **workspace intelligence orchestrator**: it owns discovery, scheduling, hooks, and tool invocation so provider graphs stay fresh, and (per the frozen vision) will plan/fuse cross-repo context via MCP — without replacing CodeGraph or Graphify, and without embeddings or LLM calls in workgraph’s own code.
 
 ## 2. Product principles
 
@@ -19,7 +19,7 @@ DevGraph is a **workspace intelligence orchestrator**: it owns discovery, schedu
 | Tools are plugins | CodeGraph and Graphify are first-party plugins, not core business logic |
 | Local-first / fully offline | Runs on the developer machine after install; no cloud services, hosted APIs, or telemetry *requirement* ([VISION.md](../../VISION.md) Principles 1–2) |
 | Safe by default | Never destroy tool state; debounce; honor `.gitignore`; respect battery/load |
-| Observability without noise | Structured logs, job history in SQLite, `devgraph status` as the UX |
+| Observability without noise | Structured logs, job history in SQLite, `workgraph status` as the UX |
 | Releasable every milestone | Each M ships a binary users can install and use for a subset of the vision |
 
 ## 3. Architectural style (pragmatic synthesis)
@@ -29,7 +29,7 @@ We adopt **ports & adapters (hexagonal)** with a thin **application layer** of u
 | Pattern | How we use it | What we reject |
 |---------|---------------|----------------|
 | Hexagonal | Domain has no I/O; ports define FS, OS service, git, clock, bus, DB | Domains as anemic DTOs with all logic in services |
-| Dependency Injection | Constructor injection at composition root (`cmd/devgraph`) | Service-locator Singletons |
+| Dependency Injection | Constructor injection at composition root (`cmd/workgraph`) | Service-locator Singletons |
 | Repository | Persist aggregates: Repo, Job, PluginInstall, HookBinding | Repository-per-table with no domain meaning |
 | CQRS (lite) | Commands mutate + emit events; Queries read from SQLite projections | Separate read DBs, event sourcing, saga orchestrators |
 | Event-driven | In-process bus drives workers after FS/git/schedule triggers | Distributed brokers (Kafka/NATS) for a laptop daemon |
@@ -43,7 +43,7 @@ We adopt **ports & adapters (hexagonal)** with a thin **application layer** of u
 ┌─────────────────────────────────────────────────────────────────┐
 │                        Developer Machine                          │
 │                                                                   │
-│  CLI (`devgraph`) ──IPC──► Daemon (background service)            │
+│  CLI (`workgraph`) ──IPC──► Daemon (background service)            │
 │                                 │                                 │
 │                    ┌────────────┼────────────────┐                │
 │                    ▼            ▼                ▼                │
@@ -63,7 +63,7 @@ We adopt **ports & adapters (hexagonal)** with a thin **application layer** of u
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-DevGraph **does not** embed CodeGraph or Graphify engines. It invokes them through the plugin contract and tracks orchestration state only.
+workgraph **does not** embed CodeGraph or Graphify engines. It invokes them through the plugin contract and tracks orchestration state only.
 
 Product direction beyond this diagram (single MCP entry point, query planner, cross-repo edge store) is specified in [`VISION.md`](../../VISION.md) and [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md) — not yet drawn into the context diagram above.
 
@@ -162,7 +162,7 @@ Port `ServiceManager` with adapters:
 | Linux | `systemd` user unit (fallback: SysV/`crontab @reboot` documented) |
 | Windows | Windows Service (SCM) via supported Go service helper |
 
-CLI: `devgraph service install|uninstall|start|stop|status`.
+CLI: `workgraph service install|uninstall|start|stop|status`.
 
 ### 6.8 Plugin framework
 
@@ -185,7 +185,7 @@ into the host — see `VISION.md` §8 and `CROSS_REPO_ROADMAP.md`
 
 ### 6.9 SQLite (orchestration store)
 
-Owns **DevGraph state only**:
+Owns **workgraph state only**:
 
 - registered repos, bindings, schedules
 - job queue + history
@@ -197,7 +197,7 @@ Does **not** store CodeGraph symbol tables or Graphify `graph.json`.
 
 ### 6.10 Configuration
 
-Precedence (highest last): defaults → system config → user config → project `.devgraph.toml` → CLI flags / env.
+Precedence (highest last): defaults → system config → user config → project `.workgraph.toml` → CLI flags / env.
 
 Secrets: none required. Cloud / hosted-API product features are out of scope ([VISION.md](../../VISION.md) Principle 1); reversing that requires a new ADR that supersedes the frozen vision.
 

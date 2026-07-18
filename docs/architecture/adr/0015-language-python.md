@@ -6,9 +6,9 @@
 
 ## Context
 
-DevGraph is a long-lived, user-scoped laptop daemon plus CLI: filesystem watches, git-hook shims, SQLite job orchestration, and out-of-process plugins that wrap tools such as CodeGraph and Graphify ([ARCHITECTURE.md](../ARCHITECTURE.md)). Language choice is not a taste question. It sets daemon footprint, how we ship to macOS/Linux/Windows, how fragile FS watching will be across OS APIs, and how fast a single maintainer can iterate on CLI and plugin-host code.
+workgraph is a long-lived, user-scoped laptop daemon plus CLI: filesystem watches, git-hook shims, SQLite job orchestration, and out-of-process plugins that wrap tools such as CodeGraph and Graphify ([ARCHITECTURE.md](../ARCHITECTURE.md)). Language choice is not a taste question. It sets daemon footprint, how we ship to macOS/Linux/Windows, how fragile FS watching will be across OS APIs, and how fast a single maintainer can iterate on CLI and plugin-host code.
 
-ADR-0001 chose Go primarily for static binaries and a strong service/watch story. That rationale is still coherent. This ADR reopens the decision against DevGraph’s *actual* constraints, rather than treating a Milestone 1 scaffold toolchain as the reason to switch.
+ADR-0001 chose Go primarily for static binaries and a strong service/watch story. That rationale is still coherent. This ADR reopens the decision against workgraph’s *actual* constraints, rather than treating a Milestone 1 scaffold toolchain as the reason to switch.
 
 ### Constraints that matter
 
@@ -30,7 +30,7 @@ Daemon + CLI as a single Go module, static cross-compiled binaries, `fsnotify`-c
 
 ### B. Python 3.12+ (this ADR)
 
-Daemon + CLI as an installable Python package under `src/devgraph`, managed with uv; asyncio (or equivalent) in-process concurrency; plugins remain separate processes; watching via a maintained Python stack (e.g. watchdog) that binds to native OS APIs.
+Daemon + CLI as an installable Python package under `src/workgraph`, managed with uv; asyncio (or equivalent) in-process concurrency; plugins remain separate processes; watching via a maintained Python stack (e.g. watchdog) that binds to native OS APIs.
 
 ### C. Split core (rejected)
 
@@ -46,7 +46,7 @@ Go daemon + Python CLI/plugins as the default architecture. Doubles packaging, C
 | Cold start | Fast; good for crash loops and service restarts | Slower process start; mitigated because the daemon is meant to stay up, not restart per sync |
 | Months resident | Predictable GC; fewer accidental retain cycles if APIs stay small | Real leak risk via caches, watch handles, and asyncio task bookkeeping — must treat long-lived process hygiene as a first-class test concern |
 
-**Verdict:** Go wins on raw footprint and cold start. For DevGraph, the daemon is *supposed* to be long-lived (“install once, forget forever”), so cold start is secondary. Idle RSS matters — users notice a greedy always-on agent — but DevGraph’s steady work is scheduling and subprocess orchestration, not in-process graph builds. Python is workable if we keep the daemon thin and measure RSS under a multi-repo idle soak. Footprint alone does not force Go.
+**Verdict:** Go wins on raw footprint and cold start. For workgraph, the daemon is *supposed* to be long-lived (“install once, forget forever”), so cold start is secondary. Idle RSS matters — users notice a greedy always-on agent — but workgraph’s steady work is scheduling and subprocess orchestration, not in-process graph builds. Python is workable if we keep the daemon thin and measure RSS under a multi-repo idle soak. Footprint alone does not force Go.
 
 ### 2. Cross-platform packaging and distribution
 
@@ -70,7 +70,7 @@ Go daemon + Python CLI/plugins as the default architecture. Doubles packaging, C
 
 ### 4. CLI and plugin development velocity on this codebase
 
-Early DevGraph work is orchestration glue: argparse/typer-style CLIs, JSON-RPC plugin host, SQLite schemas/migrations, TOML config, structured logging, fakes for OS services. On this shape of code:
+Early workgraph work is orchestration glue: argparse/typer-style CLIs, JSON-RPC plugin host, SQLite schemas/migrations, TOML config, structured logging, fakes for OS services. On this shape of code:
 
 - Python shortens the edit–run–assert loop for CLI and plugin-protocol experiments.
 - Typing is opt-in discipline (MyPy strict) rather than a compiler gate — acceptable for an orchestrator that shells out for heavy work.
@@ -80,13 +80,13 @@ Early DevGraph work is orchestration glue: argparse/typer-style CLIs, JSON-RPC p
 
 ### 5. Realistic iteration speed for a single maintainer
 
-Through v1, DevGraph succeeds or fails on shipping a reliable forgettable daemon with clear ops, not on squeezing the last megabyte of RSS. One maintainer holding Go *and* Python packaging (Graphify/CodeGraph side of the world, docs, CI) splits attention. One primary language for daemon, CLI, tests, and docs compounds learning and review throughput.
+Through v1, workgraph succeeds or fails on shipping a reliable forgettable daemon with clear ops, not on squeezing the last megabyte of RSS. One maintainer holding Go *and* Python packaging (Graphify/CodeGraph side of the world, docs, CI) splits attention. One primary language for daemon, CLI, tests, and docs compounds learning and review throughput.
 
 **Verdict:** Python wins under single-maintainer constraint. Revisit only if packaging/adoption or daemon resource behaviour become demonstrated product failures — not anticipatory polyglot.
 
 ## Decision
 
-Implement DevGraph (daemon + CLI + framework) in **Python 3.12+**, managed with **uv**, packaged as an installable library+CLI under `src/devgraph`.
+Implement workgraph (daemon + CLI + framework) in **Python 3.12+**, managed with **uv**, packaged as an installable library+CLI under `src/workgraph`.
 
 Component architecture from the design package remains valid: ports/adapters, SQLite orchestration, out-of-process plugins, user-scoped services. Adapters are Python modules. Filesystem watching stays OS-native-via-library with debounce/coalesce; library choice is an implementation detail under [ADR-0008](./0008-filesystem-watching.md) (Python watcher stack, not Go `fsnotify`).
 

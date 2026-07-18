@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.plugins.codegraph import CODEGRAPH_INDEX_DIR, CodeGraphPlugin
+from workgraph.plugins.codegraph import CODEGRAPH_INDEX_DIR, CodeGraphPlugin
 
 pytestmark = pytest.mark.skipif(
     shutil.which("codegraph") is None,

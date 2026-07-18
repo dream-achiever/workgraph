@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from devgraph.di import Container, ResolutionError
+from workgraph.di import Container, ResolutionError
 
 
 class Token:

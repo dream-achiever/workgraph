@@ -14,14 +14,14 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.config import AppConfig, DiscoveryConfig, PluginConfig
-from devgraph.db import JobStatus
-from devgraph.discovery import ManualGitStateWatch, WatchdogGitStateWatch
-from devgraph.discovery.models import JOB_KIND_REPO_SYNC, RepoStatus
-from devgraph.instance import lock_path_for
-from devgraph.ipc import ipc_path_for
-from devgraph.plugins import PluginInfo, PluginManager
-from devgraph.watch import build_watch_app, prepare_watch_app
+from workgraph.config import AppConfig, DiscoveryConfig, PluginConfig
+from workgraph.db import JobStatus
+from workgraph.discovery import ManualGitStateWatch, WatchdogGitStateWatch
+from workgraph.discovery.models import JOB_KIND_REPO_SYNC, RepoStatus
+from workgraph.instance import lock_path_for
+from workgraph.ipc import ipc_path_for
+from workgraph.plugins import PluginInfo, PluginManager
+from workgraph.watch import build_watch_app, prepare_watch_app
 
 
 def _git(repo: Path, *args: str) -> None:

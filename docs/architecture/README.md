@@ -1,4 +1,4 @@
-# DevGraph Architecture
+# workgraph Architecture
 
 **Status:** M4a shipped (v0.8.0); cross-repo MCP track proposed
 ([CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md)). Frozen vision:
@@ -6,7 +6,7 @@
 **Audience:** Maintainers, contributors, and future plugin authors
 **Last updated:** 2026-07-18
 
-DevGraph is a local-first **workspace intelligence orchestrator**: today a
+workgraph is a local-first **workspace intelligence orchestrator**: today a
 cross-platform daemon that discovers repositories and keeps provider tools
 (CodeGraph, Graphify) synchronized; next a single offline MCP entry point for
 cross-repository context — *install once, forget forever*. It does not replace

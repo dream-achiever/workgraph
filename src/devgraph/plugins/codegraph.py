@@ -18,12 +18,12 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from devgraph.events import Event, EventBus
-from devgraph.log import get_logger
-from devgraph.plugins import PluginInfo, PluginManager
-from devgraph.plugins.process import ProcessRunner, SubprocessRunner
-from devgraph.plugins.resolve import ToolNotFoundError, resolve_tool_binary
-from devgraph.plugins.result import (
+from workgraph.events import Event, EventBus
+from workgraph.log import get_logger
+from workgraph.plugins import PluginInfo, PluginManager
+from workgraph.plugins.process import ProcessRunner, SubprocessRunner
+from workgraph.plugins.resolve import ToolNotFoundError, resolve_tool_binary
+from workgraph.plugins.result import (
     EVENT_PLUGIN_FINISHED,
     EVENT_PLUGIN_STARTED,
     PluginResult,
@@ -43,7 +43,7 @@ class CodeGraphPlugin:
     """PluginHost-compatible adapter around the CodeGraph CLI.
 
     Public API for isolated use: :meth:`ensure_indexed` / :meth:`has_index`.
-    Also implements :meth:`invoke` for :class:`~devgraph.plugins.PluginManager`.
+    Also implements :meth:`invoke` for :class:`~workgraph.plugins.PluginManager`.
     """
 
     binary: Path

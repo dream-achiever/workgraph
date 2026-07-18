@@ -7,9 +7,9 @@ import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from devgraph.config import DiscoveryConfig
-from devgraph.db import Database, JobStatus, JobStore, Migrator
-from devgraph.discovery import (
+from workgraph.config import DiscoveryConfig
+from workgraph.db import Database, JobStatus, JobStore, Migrator
+from workgraph.discovery import (
     EVENT_REPO_DISCOVERED,
     EVENT_REPO_GIT_CHANGED,
     EVENT_REPO_MISSING,
@@ -17,9 +17,9 @@ from devgraph.discovery import (
     RepoStore,
     build_discovery_service,
 )
-from devgraph.events import EventBus
-from devgraph.platform import Clock
-from devgraph.scheduler import RepoWorkScheduler, Scheduler
+from workgraph.events import EventBus
+from workgraph.platform import Clock
+from workgraph.scheduler import RepoWorkScheduler, Scheduler
 from helpers_discovery import make_git_repo
 
 
@@ -71,7 +71,7 @@ def test_reconcile_discovers_and_signals(tmp_path: Path) -> None:
     repo_id = repos.list_repos()[0].id
 
     # Discovery enqueues an initial sync; clear it so FS-gating assertions are clean.
-    from devgraph.discovery.models import coalesce_key_for
+    from workgraph.discovery.models import coalesce_key_for
 
     jobs.cancel_pending(coalesce_key_for(repo_id))
     assert jobs.list_jobs(status=JobStatus.PENDING) == []

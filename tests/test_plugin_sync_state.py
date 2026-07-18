@@ -6,8 +6,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from devgraph.db import Database, Migrator
-from devgraph.plugins.sync_state import (
+from workgraph.db import Database, Migrator
+from workgraph.plugins.sync_state import (
     MemoryPluginSyncStateStore,
     SqlitePluginSyncStateStore,
 )

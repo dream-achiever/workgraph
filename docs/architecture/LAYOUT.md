@@ -1,7 +1,7 @@
 # Repository Layout
 
 ```text
-src/devgraph/
+src/workgraph/
 ├── __init__.py          # __version__
 ├── __main__.py          # version CLI
 ├── framework.py         # build_container() composition root

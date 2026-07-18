@@ -12,18 +12,18 @@ from pathlib import Path
 
 import pytest
 
-from devgraph.plugins.graphify import (
+from workgraph.plugins.graphify import (
     GRAPHIFY_OUT_DIR,
     GRAPHIFY_PLUGIN_NAME,
     GraphifyPlugin,
     has_graphify_index,
 )
-from devgraph.plugins.result import (
+from workgraph.plugins.result import (
     OUTCOME_EXTRACTED,
     OUTCOME_SKIPPED,
     OUTCOME_UPDATED,
 )
-from devgraph.plugins.sync_state import MemoryPluginSyncStateStore
+from workgraph.plugins.sync_state import MemoryPluginSyncStateStore
 
 pytestmark = [
     pytest.mark.skipif(

@@ -1,4 +1,4 @@
-# DevGraph documentation
+# workgraph documentation
 
 Local-first workspace intelligence orchestrator — CodeGraph/Graphify sync
 daemon today; cross-repo MCP context next ([VISION.md](../VISION.md)).

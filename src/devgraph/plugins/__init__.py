@@ -6,8 +6,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
-from devgraph.config import PluginConfig
-from devgraph.log import get_logger
+from workgraph.config import PluginConfig
+from workgraph.log import get_logger
 
 logger = get_logger(__name__)
 
@@ -56,7 +56,7 @@ class PluginManager:
     """In-memory plugin registry driven by config + runtime updates.
 
     A default :class:`PluginHost` handles unknown plugins. Per-plugin hosts
-    (e.g. :class:`~devgraph.plugins.codegraph.CodeGraphPlugin`) are installed
+    (e.g. :class:`~workgraph.plugins.codegraph.CodeGraphPlugin`) are installed
     with :meth:`set_host` so first-party adapters don't need a parallel API.
     """
 

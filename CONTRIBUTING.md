@@ -1,6 +1,6 @@
-# Contributing to DevGraph
+# Contributing to workgraph
 
-Thanks for helping build DevGraph. This guide covers **Milestone 1** (repository scaffold). Daemon features land in later milestones — see [`docs/architecture/MILESTONES.md`](./docs/architecture/MILESTONES.md).
+Thanks for helping build workgraph. This guide covers **Milestone 1** (repository scaffold). Daemon features land in later milestones — see [`docs/architecture/MILESTONES.md`](./docs/architecture/MILESTONES.md).
 
 ## Code of conduct
 
@@ -46,7 +46,7 @@ Participation is governed by our [Code of Conduct](./CODE_OF_CONDUCT.md).
 ## Project structure (M1)
 
 ```text
-src/devgraph/     # installable package (version CLI only)
+src/workgraph/     # installable package (version CLI only)
 tests/            # pytest
 docs/             # MkDocs + architecture + decisions
 .github/          # CI, Dependabot, CODEOWNERS, Release Please

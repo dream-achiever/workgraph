@@ -7,10 +7,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from devgraph.events import Event, EventBus
-from devgraph.log import get_logger
-from devgraph.platform import Clock, SystemClock
-from devgraph.scheduler.repo_work import RepoWorkScheduler
+from workgraph.events import Event, EventBus
+from workgraph.log import get_logger
+from workgraph.platform import Clock, SystemClock
+from workgraph.scheduler.repo_work import RepoWorkScheduler
 
 __all__ = [
     "RepoWorkScheduler",

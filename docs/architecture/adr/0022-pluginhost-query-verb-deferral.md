@@ -5,7 +5,7 @@
 - **Related:** [VISION.md](../../../VISION.md) §8,
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) Phases 1.5 & 5,
   [ARCHITECTURE.md](../ARCHITECTURE.md) §6.8,
-  `src/devgraph/plugins/codegraph.py`, `src/devgraph/plugins/graphify.py`
+  `src/workgraph/plugins/codegraph.py`, `src/workgraph/plugins/graphify.py`
 
 ## Context
 
@@ -16,12 +16,12 @@ eventually calls CodeGraph/Graphify through a small shared verb set on
 As of this ADR, first-party hosts only implement lifecycle/sync operations.
 Verified against source (not re-derived):
 
-**`CodeGraphPlugin.invoke`** (`src/devgraph/plugins/codegraph.py`):
+**`CodeGraphPlugin.invoke`** (`src/workgraph/plugins/codegraph.py`):
 
 - Branches on `OP_HEALTH`, `OP_INIT_REPO`, `OP_SYNC_REPO` / `"sync"`.
 - Every other operation string returns `unsupported operation: …`.
 
-**`GraphifyPlugin.invoke`** (`src/devgraph/plugins/graphify.py`):
+**`GraphifyPlugin.invoke`** (`src/workgraph/plugins/graphify.py`):
 
 - Branches on `OP_HEALTH`, `OP_EXTRACT_REPO`, `OP_UPDATE_REPO`,
   `OP_SYNC_REPO` / `"sync"`.
@@ -35,7 +35,7 @@ shapes for Phase 1.5 are not known until real orchestrator queries exist.
 **Accepted — deliberate deferral, tracked:**
 
 1. **Phase 1.5** calls the CodeGraph and Graphify **CLIs directly** (fan-out
-   from `devgraph_context`), not through new `PluginHost` query verbs.
+   from `workgraph_context`), not through new `PluginHost` query verbs.
 2. Do **not** invent a speculative shared verb set now.
 3. **Revisit at the start of Phase 5** (mature the orchestrator): fold the
    proven CLI invocation shapes into provider-agnostic `PluginHost` verbs (or

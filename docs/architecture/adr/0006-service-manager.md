@@ -17,7 +17,7 @@ Define port `ServiceManager` with adapters:
 
 Default: **user scope**, not system-wide root.
 
-CLI: `devgraph service install|uninstall|start|stop|status`.
+CLI: `workgraph service install|uninstall|start|stop|status`.
 
 ## Consequences
 

@@ -9,7 +9,7 @@
 
 ## Context
 
-`devgraph watch` (M3.4) proved end-to-end sync. Two concurrent watches against
+`workgraph watch` (M3.4) proved end-to-end sync. Two concurrent watches against
 the same data directory are unsafe: competing SQLite writers and duplicate
 filesystem observers. M4a must close that gap and make watch a login-managed
 background service on macOS. Git hooks (M4b), systemd, and Windows Service remain
@@ -23,9 +23,9 @@ out of scope.
 - **Mechanism:** POSIX `fcntl` exclusive non-blocking flock + pid written into
   the file. Stale files whose flock is free are overwritten on acquire.
 - **When:** `prepare_watch_app` acquires the lock **before** opening SQLite so a
-  second `devgraph watch` fails fast without becoming a writer.
+  second `workgraph watch` fails fast without becoming a writer.
 - **On conflict:** raise/print `InstanceConflictError` with the holding PID and
-  point at `devgraph daemon stop`.
+  point at `workgraph daemon stop`.
 - **On clean shutdown:** release flock and unlink the pidfile when we still own
   the PID (existing SIGINT/SIGTERM → `WatchApp.shutdown` path; launchd stop
   sends SIGTERM to the same path).
@@ -34,12 +34,12 @@ Windows locking is **not** implemented in M4a.
 
 ### 2. macOS LaunchAgent only
 
-- Label: `com.devgraph.watch`
+- Label: `com.workgraph.watch`
 - Plist under `~/Library/LaunchAgents/`, `RunAtLoad` + `KeepAlive`
-- ProgramArguments: `devgraph watch` (or `python -m devgraph watch`) with
+- ProgramArguments: `workgraph watch` (or `python -m workgraph watch`) with
   optional `--config`
 - Logs under the platform log directory
-- CLI verb: **`devgraph daemon …`** (not `service …`) — shorter and matches the
+- CLI verb: **`workgraph daemon …`** (not `service …`) — shorter and matches the
   product language for this slice; ADR-0006's `ServiceManager` port and
   systemd/Windows adapters stay future work
 
@@ -54,7 +54,7 @@ Windows locking is **not** implemented in M4a.
 
 ### 4. Status is process-valued (+ LaunchAgent flags)
 
-`devgraph daemon status` reports lock/IPC state:
+`workgraph daemon status` reports lock/IPC state:
 
 | State | Meaning |
 |-------|---------|
@@ -85,14 +85,14 @@ legitimate restarts.
   **without** `-k` (do not tear down a healthy instance). Idempotent when
   already running. Errors if not installed (no silent double-fork).
 - **`stop`:** When the plist is installed → `launchctl bootout` of
-  `gui/$UID/com.devgraph.watch` (unload; plist stays on disk). **Do not** use
+  `gui/$UID/com.workgraph.watch` (unload; plist stays on disk). **Do not** use
   `launchctl kill` alone: with `KeepAlive=true`, kill is a restart. After
   bootout, KeepAlive cannot relaunch until `daemon start` bootstraps again.
   Without a plist (foreground watch), SIGTERM the lock PID / clear stale
   artifacts. Idempotent when already stopped.
-- **`uninstall`:** Bootout + delete the LaunchAgent plist, then remove DevGraph
+- **`uninstall`:** Bootout + delete the LaunchAgent plist, then remove workgraph
   state directories (`data_dir`, `log_dir`, `runtime_dir`, and any clearly
-  DevGraph-owned custom `data_dir`). Leaves no Application Support / Logs /
+  workgraph-owned custom `data_dir`). Leaves no Application Support / Logs /
   Caches residue. Idempotent.
 
 ## Consequences

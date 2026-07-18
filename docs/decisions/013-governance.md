@@ -22,5 +22,5 @@ Aligned with [ADR-0014](../architecture/adr/0014-open-source-license.md) (Apache
 
 ## Consequences
 
-- Copyright line uses “DevGraph Contributors” until a legal entity is designated.
+- Copyright line uses “workgraph Contributors” until a legal entity is designated.
 - SECURITY.md must be updated if private contact email differs from CODEOWNERS.

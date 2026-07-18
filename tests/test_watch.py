@@ -9,12 +9,12 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from devgraph.config import AppConfig, DiscoveryConfig
-from devgraph.db import JobStatus
-from devgraph.discovery import ManualGitStateWatch, RepoStatus
-from devgraph.platform import Clock
-from devgraph.plugins import PluginInfo, PluginManager
-from devgraph.watch import WatchApp, build_watch_app
+from workgraph.config import AppConfig, DiscoveryConfig
+from workgraph.db import JobStatus
+from workgraph.discovery import ManualGitStateWatch, RepoStatus
+from workgraph.platform import Clock
+from workgraph.plugins import PluginInfo, PluginManager
+from workgraph.watch import WatchApp, build_watch_app
 from helpers_discovery import make_git_repo
 
 

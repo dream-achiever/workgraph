@@ -38,7 +38,7 @@ Investigation 001: `graphify update` is expensive even as a logical no-op.
 
 1. **Mirror CodeGraph conventions:** `PluginResult`,
    `plugin.invoke.started` / `.finished`, `[tools.graphify]` +
-   `DEVGRAPH_GRAPHIFY_*`, `ToolNotFoundError`, timeout, `PluginManager.set_host`.
+   `workgraph_GRAPHIFY_*`, `ToolNotFoundError`, timeout, `PluginManager.set_host`.
 2. **Three outcomes on `ensure_indexed`:**
    - no usable index → `graphify extract <path>` (`outcome=extracted`)
    - index present **and** `HEAD == last_synced_sha` → **no subprocess**;
@@ -59,4 +59,4 @@ Investigation 001: `graphify update` is expensive even as a logical no-op.
 - Job wiring (next) can call `ensure_indexed` / `invoke("sync_repo")` without
   reimplementing the SHA gate.
 - Path renames may drop recorded SHA once (one extra update) — acceptable.
-- `devgraph watch` remains out of scope for this milestone.
+- `workgraph watch` remains out of scope for this milestone.

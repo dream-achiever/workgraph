@@ -18,8 +18,8 @@ link) lives in **ADR-0020**.
 
 1. Pivot from “keep CodeGraph/Graphify fresh per repo” to **local-first
    cross-repo coupling** (see `CROSS_REPO_ROADMAP.md`).
-2. Non-goals vs. devgraph.ai are fixed in ADR-0020 (table copied verbatim from
+2. Non-goals vs. workgraph.ai are fixed in ADR-0020 (table copied verbatim from
    the roadmap).
-3. Graphify `merge-graphs` is a namespaced union, not coupling — DevGraph owns
+3. Graphify `merge-graphs` is a namespaced union, not coupling — workgraph owns
    cross-repo edges in later phases.
 4. Rename candidates proposed in ADR-0020; **no name selected** in this phase.

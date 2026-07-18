@@ -5,12 +5,12 @@ Logical components and trust boundaries. Mermaid source is the normative diagram
 ```mermaid
 flowchart TB
   subgraph UserSpace["User space"]
-    CLI["CLI<br/>devgraph"]
+    CLI["CLI<br/>workgraph"]
     Hooks["Git hook shims"]
     Tray["Status UI<br/>future"]
   end
 
-  subgraph Daemon["DevGraph Daemon"]
+  subgraph Daemon["workgraph Daemon"]
     IPC["IPC Server"]
     App["Application<br/>Command/Query Handlers"]
     Domain["Domain Model"]

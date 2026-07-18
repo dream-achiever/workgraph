@@ -7,11 +7,11 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from devgraph.db import Database, JobStatus, JobStore, Migrator
-from devgraph.discovery.models import DiscoveredRepo, fingerprint_git_dir
-from devgraph.discovery.store import RepoStore
-from devgraph.platform import Clock
-from devgraph.scheduler import RepoWorkScheduler
+from workgraph.db import Database, JobStatus, JobStore, Migrator
+from workgraph.discovery.models import DiscoveredRepo, fingerprint_git_dir
+from workgraph.discovery.store import RepoStore
+from workgraph.platform import Clock
+from workgraph.scheduler import RepoWorkScheduler
 
 
 class FakeClock(Clock):

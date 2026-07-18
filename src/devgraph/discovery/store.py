@@ -6,8 +6,8 @@ from __future__ import annotations
 from pathlib import Path
 from uuid import uuid4
 
-from devgraph.db import Database, utcnow_iso
-from devgraph.discovery.models import DiscoveredRepo, Repository, RepoStatus
+from workgraph.db import Database, utcnow_iso
+from workgraph.discovery.models import DiscoveredRepo, Repository, RepoStatus
 
 
 class RepoStore:

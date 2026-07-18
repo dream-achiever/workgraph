@@ -19,8 +19,8 @@ from typing import Any
 
 import pytest
 
-from devgraph.config import AppConfig, ConfigManager
-from devgraph.daemon import (
+from workgraph.config import AppConfig, ConfigManager
+from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     DaemonState,
     install_launch_agent,
@@ -31,16 +31,16 @@ from devgraph.daemon import (
     stop_daemon,
     uninstall_launch_agent,
 )
-from devgraph.instance import lock_path_for
-from devgraph.ipc import ipc_path_for
-from devgraph.platform import PosixPlatform, get_platform
+from workgraph.instance import lock_path_for
+from workgraph.ipc import ipc_path_for
+from workgraph.platform import PosixPlatform, get_platform
 from helpers_discovery import make_git_repo
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "darwin", reason="LaunchAgent is macOS-only"
 )
 
-_E2E_DATA_DIRNAME = "devgraph-lifecycle-e2e"
+_E2E_DATA_DIRNAME = "workgraph-lifecycle-e2e"
 
 
 def _real_home() -> Path:
@@ -214,7 +214,7 @@ def test_start_stop_start_idempotent_cycles(isolated_agent: dict[str, Any]) -> N
         )
         assert running.state == DaemonState.RUNNING, (
             f"cycle {cycle}: {running.detail}; "
-            f"err_log={(home / 'Library' / 'Logs' / 'devgraph' / 'watch.err.log')}"
+            f"err_log={(home / 'Library' / 'Logs' / 'workgraph' / 'watch.err.log')}"
         )
         assert running.responsive is True
         assert running.pid is not None

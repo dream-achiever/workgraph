@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Single-instance lock for a DevGraph data directory (macOS/Linux)."""
+"""Single-instance lock for a workgraph data directory (macOS/Linux)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from devgraph.log import get_logger
+from workgraph.log import get_logger
 
 logger = get_logger(__name__)
 
@@ -25,9 +25,9 @@ class InstanceConflictError(RuntimeError):
         self.lock_path = lock_path
         if pid is not None:
             msg = (
-                f"another DevGraph watch is already running for data_dir={data_dir} "
+                f"another workgraph watch is already running for data_dir={data_dir} "
                 f"(pid={pid}, lock={lock_path}). Stop it with "
-                f"`devgraph daemon stop` or kill that process before starting again."
+                f"`workgraph daemon stop` or kill that process before starting again."
             )
         else:
             msg = (

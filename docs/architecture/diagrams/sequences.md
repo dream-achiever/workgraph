@@ -11,7 +11,7 @@ sequenceDiagram
   participant D as Daemon
   participant DB as SQLite
 
-  U->>CLI: devgraph service install
+  U->>CLI: workgraph service install
   CLI->>SM: Install(user unit)
   SM->>OS: write unit + enable
   OS-->>SM: ok
@@ -109,7 +109,7 @@ sequenceDiagram
   participant QH as QueryHandler
   participant DB as SQLite
 
-  U->>CLI: devgraph status
+  U->>CLI: workgraph status
   CLI->>IPC: Query GetDaemonHealth
   IPC->>QH: handle
   QH->>DB: read jobs, repos, plugins

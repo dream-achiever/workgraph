@@ -4,7 +4,7 @@ Each milestone ends in a **releasable** state: tagged version, changelog, CI gre
 docs for what shipped. Incomplete vision is fine; broken main is not.
 
 > **Sequencing (2026-07-15):** [Decision 017](../decisions/017-mvp-before-daemon.md).
-> Prove tool sync (plugins → job wiring → `devgraph watch`) before daemon
+> Prove tool sync (plugins → job wiring → `workgraph watch`) before daemon
 > lifecycle (M4a) and hooks (M4b). M4a is now shipped; M4b remains deferred.
 
 ## Exit criteria (every milestone)
@@ -46,7 +46,7 @@ First-party Graphify adapter with SHA-gated update skip. Decision 019.
 
 `repo.sync` → enabled plugins. Decision 020.
 
-### M3.4 — `devgraph watch` (MVP)
+### M3.4 — `workgraph watch` (MVP)
 
 Foreground CLI composing discovery + watch + scheduler + workers. Decision 021.
 
@@ -56,9 +56,9 @@ Foreground CLI composing discovery + watch + scheduler + workers. Decision 021.
 
 **Ships:**
 - Per-data-dir flock + pidfile (`prepare_watch_app` before SQLite)
-- LaunchAgent install/uninstall (`com.devgraph.watch`, KeepAlive)
+- LaunchAgent install/uninstall (`com.workgraph.watch`, KeepAlive)
 - Unix socket NDJSON `ping` IPC
-- `devgraph daemon status|start|stop|install|uninstall`
+- `workgraph daemon status|start|stop|install|uninstall`
 - Three-way status: `not_running` / `running` / `stale`
 - SIGTERM from launchd uses existing `WatchApp` shutdown (lock cleared)
 

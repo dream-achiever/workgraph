@@ -12,7 +12,7 @@ proof that packaging and the version CLI work.
 ## Decision
 
 - **Pytest** is the test runner.
-- Coverage is collected on the `devgraph` package with **`fail_under = 100`**
+- Coverage is collected on the `workgraph` package with **`fail_under = 100`**
   while the package remains tiny.
 
 ## Rationale

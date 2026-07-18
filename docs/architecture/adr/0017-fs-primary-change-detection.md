@@ -8,7 +8,7 @@
 
 ## Context
 
-DevGraph needs a change signal that can drive eventual `repo.sync` work without
+workgraph needs a change signal that can drive eventual `repo.sync` work without
 depending on git hooks as a correctness requirement, and without drowning the
 scheduler in IDE noise.
 
@@ -35,7 +35,7 @@ not depend on measuring hook fire rates:
 2. **Silent failure + environment skew:** `post-*` hook failures are silent to
    the invoking git UX. Follow-up research on macOS IDE launches: GUI-started
    tools frequently **do not** inherit shell-profile `PATH` modifications, so a
-   hook that shells out to DevGraph (or related CLIs) may no-op or fail in ways
+   hook that shells out to workgraph (or related CLIs) may no-op or fail in ways
    that look like “hooks are fine” in terminal and “nothing happened” in the
    IDE — again making hooks unsuitable as the sole source of truth.
 3. **Noise cost:** Investigation 001 found `graphify update` is CPU-expensive
@@ -43,7 +43,7 @@ not depend on measuring hook fire rates:
    wired.
 
 Hooks (Milestone 4) may still become an **optional** path to shorten debounce
-latency when they fire. Correctness must not require them. DevGraph must **not**
+latency when they fire. Correctness must not require them. workgraph must **not**
 set `core.hooksPath` or rewrite unrelated git config (collision with
 husky / pre-commit / lefthook).
 
@@ -65,7 +65,7 @@ husky / pre-commit / lefthook).
 
 - `WatchdogGitStateWatch` starts a **persistent in-process** `watchdog.Observer`
   thread on the first `watch()` and keeps it until `close()`.
-- M4a (ADR-0018) adds a macOS LaunchAgent for `devgraph watch`, a per-data-dir
+- M4a (ADR-0018) adds a macOS LaunchAgent for `workgraph watch`, a per-data-dir
   flock+pidfile acquired before SQLite, and a local ping socket. Hooks remain
   out of scope (M4b).
 

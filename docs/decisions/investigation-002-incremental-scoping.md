@@ -25,14 +25,14 @@ This document records flag audits and wall-clock timing against the tools actual
 | `index` / `init` | **No** file list | Full rebuild / initial index of `[path]`. |
 | `affected [files...]` | Accepts file list | **Test-impact query**, not sync scoping. Irrelevant to incremental index cost. |
 
-Bundled product framing (`sync` = “changes since last index”) implies internal change detection; there is **no** public CLI input for DevGraph to pass a diff file list into sync.
+Bundled product framing (`sync` = “changes since last index”) implies internal change detection; there is **no** public CLI input for workgraph to pass a diff file list into sync.
 
 ### 1.2 `graphify`
 
 | Subcommand | File-list / path-filter flags? | Notes |
 |------------|--------------------------------|-------|
 | `update <path>` | **No** — only `--force`, `--no-cluster` | `--files` rejected: `unknown update option: --files`. At most one path (repo root). |
-| `extract <path>` | **No** file list | Full headless extract (AST + optional LLM). Not what DevGraph invokes today. |
+| `extract <path>` | **No** file list | Full headless extract (AST + optional LLM). Not what workgraph invokes today. |
 | `watch <path>` | Watches a folder | Event-driven; not an explicit file-list API for one-shot sync. |
 
 **Skill / docs caveat (do not conflate with CLI):**
@@ -47,7 +47,7 @@ Bundled product framing (`sync` = “changes since last index”) implies intern
         ok = _rebuild_code(watch_path, force=force, no_cluster=no_cluster, block_on_lock=True)
 ```
 
-With `changed_paths` omitted, `_rebuild_code` re-extracts the **full** code corpus (`extract_targets = code_files`). DevGraph’s plugin shells out to this CLI.
+With `changed_paths` omitted, `_rebuild_code` re-extracts the **full** code corpus (`extract_targets = code_files`). workgraph’s plugin shells out to this CLI.
 
 **Step 3 (flag test):** No usable external file-scoping flag exists on either tool’s update/sync command. Reject tests above confirm invented flags are ignored as errors, not silently accepted.
 
@@ -55,7 +55,7 @@ With `changed_paths` omitted, `_rebuild_code` re-extracts the **full** code corp
 
 ## 2. Empirical timing — zero change vs one file vs full rebuild
 
-Method: `/usr/bin/time -p` wall clock on the fixture repo. One-file case appended a one-line comment, ran both tools, then restored the file. Full baseline: `codegraph index -q .` (rebuild from scratch). Graphify’s invoked path is `update` (AST-only); a separate `graphify extract` would add LLM semantic work and is **not** comparable to what DevGraph runs — `update` already reports full-corpus AST counts.
+Method: `/usr/bin/time -p` wall clock on the fixture repo. One-file case appended a one-line comment, ran both tools, then restored the file. Full baseline: `codegraph index -q .` (rebuild from scratch). Graphify’s invoked path is `update` (AST-only); a separate `graphify extract` would add LLM semantic work and is **not** comparable to what workgraph runs — `update` already reports full-corpus AST counts.
 
 ### 2.1 Results
 
@@ -88,14 +88,14 @@ Method: `/usr/bin/time -p` wall clock on the fixture repo. One-file case appende
 
 ### codegraph — **(a) already internally incremental**
 
-DevGraph’s `changed_files_between()` is useful mainly as an **internal signal** (e.g. whether HEAD moved enough to bother invoking, coalescing policy, local job metrics / logs), **not** as an input the tool needs. There is no sync flag to wire a file list into. Do **not** invent a fake “pass files to codegraph sync” design in 2c.
+workgraph’s `changed_files_between()` is useful mainly as an **internal signal** (e.g. whether HEAD moved enough to bother invoking, coalescing policy, local job metrics / logs), **not** as an input the tool needs. There is no sync flag to wire a file list into. Do **not** invent a fake “pass files to codegraph sync” design in 2c.
 
-### graphify — **(c) neither** (for the CLI DevGraph actually runs)
+### graphify — **(c) neither** (for the CLI workgraph actually runs)
 
 - Not (a): cost does **not** scale with changed-file count; always full-corpus AST on `update`.
 - Not (b): no external file-scoping flag; invented `--files` is rejected. (Internal/hook API can take `changed_paths`, but that is not the public CLI contract and is out of scope for this probe.)
 
-**Phase 2 framing challenge:** Calling this an “incremental graph engine” for Graphify overstates what `graphify update` does today. The real leverage point is deciding **when** to pay Graphify’s ~full-AST cost (the existing SHA-gate in `plugin_sync_state` already targets that), **not** reducing cost per invocation via a file list. Milestone 2c should treat Graphify wiring of `changed_files_between()` as **non-actionable** against the current CLI — unless a future graphify release exposes scoping, or DevGraph deliberately adopts a non-CLI integration (a separate, explicit decision).
+**Phase 2 framing challenge:** Calling this an “incremental graph engine” for Graphify overstates what `graphify update` does today. The real leverage point is deciding **when** to pay Graphify’s ~full-AST cost (the existing SHA-gate in `plugin_sync_state` already targets that), **not** reducing cost per invocation via a file list. Milestone 2c should treat Graphify wiring of `changed_files_between()` as **non-actionable** against the current CLI — unless a future graphify release exposes scoping, or workgraph deliberately adopts a non-CLI integration (a separate, explicit decision).
 
 ### Milestone 2c implication (do not implement here)
 
@@ -109,7 +109,7 @@ DevGraph’s `changed_files_between()` is useful mainly as an **internal signal*
 ## Cross-cutting implications
 
 1. Investigation 001’s cheap codegraph no-op was **not** only a superficial total-skip: partial edits are detected (`pendingChanges`) and processed as a small sync — confirmed here.
-2. Graphify skill text that promises incremental `--update` describes the **agent** path; operators and DevGraph plugins using `graphify update` get full re-extract. Document that split wherever we mention “incremental graphify.”
+2. Graphify skill text that promises incremental `--update` describes the **agent** path; operators and workgraph plugins using `graphify update` get full re-extract. Document that split wherever we mention “incremental graphify.”
 3. Do not scope Phase 2 success on “pass N changed files into both tools.” Success for Graphify is mostly **invoke discipline**; for codegraph it is mostly **trust the tool’s sync**.
 
 ## Stop line
