@@ -198,7 +198,10 @@ def build_parser() -> argparse.ArgumentParser:
     graph_sub = graph.add_subparsers(dest="graph_command", required=True)
     deps = graph_sub.add_parser(
         "deps",
-        help="Show shared_dependency + config_reference edges for a group",
+        help=(
+            "Show cross-repo edges for a group "
+            "(shared_dependency, config_reference, contract_match, change_coupling)"
+        ),
     )
     deps.add_argument(
         "--group",
@@ -216,6 +219,37 @@ def build_parser() -> argparse.ArgumentParser:
         help="Force re-correlate even if edges look fresh",
     )
     deps.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
+    coupling = graph_sub.add_parser(
+        "coupling",
+        help="Show change_coupling edges for a group (Phase 4)",
+    )
+    coupling.add_argument(
+        "--group",
+        default=None,
+        help="Repo group name (default: sole group, else required)",
+    )
+    coupling.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit JSON instead of text",
+    )
+    coupling.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Force re-correlate even if edges look fresh",
+    )
+    coupling.add_argument(
+        "--window",
+        default=None,
+        help="Lookback window (e.g. 180d); default Decision 025 = 180d",
+    )
+    coupling.add_argument(
         "--config",
         type=Path,
         default=None,
@@ -261,10 +295,11 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
 
 
 def _cmd_graph(args: argparse.Namespace) -> int:
-    if args.graph_command != "deps":
+    if args.graph_command not in {"deps", "coupling"}:
         print(f"unknown graph command: {args.graph_command}", file=sys.stderr)
         return 2
     from workgraph.graph import (
+        EDGE_TYPE_CHANGE_COUPLING,
         EDGE_TYPE_CONFIG_REFERENCE,
         EDGE_TYPE_CONTRACT_MATCH,
         EDGE_TYPE_SHARED_DEPENDENCY,
@@ -272,6 +307,9 @@ def _cmd_graph(args: argparse.Namespace) -> int:
         correlate_group,
     )
     from workgraph.graph.staleness import group_edges_stale
+
+    coupling_only = args.graph_command == "coupling"
+    window = getattr(args, "window", None)
 
     try:
         db, groups, _repos = _open_group_store(args.config)
@@ -299,11 +337,21 @@ def _cmd_graph(args: argparse.Namespace) -> int:
                 args.refresh
                 or edges.count_for_group(group.id) == 0
                 or group_edges_stale(groups, edges, group.name)
+                or (coupling_only and window is not None)
             )
             summary: dict[str, object] | None = None
             if need:
-                summary = correlate_group(groups, edges, group.name)
+                summary = correlate_group(
+                    groups,
+                    edges,
+                    group.name,
+                    coupling_window=window,
+                )
             rows = edges.list_for_group(group.id)
+            if coupling_only:
+                rows = [
+                    e for e in rows if e.edge_type == EDGE_TYPE_CHANGE_COUPLING
+                ]
             if args.json:
                 import json
 
@@ -334,15 +382,22 @@ def _cmd_graph(args: argparse.Namespace) -> int:
                 if isinstance(errs, list):
                     for err in errs:
                         print(f"warning: {err}", file=sys.stderr)
+            if coupling_only:
+                print(f"## change_coupling ({len(rows)})")
+                _print_edges_by_pair(rows)
+                return 0
             shared = [e for e in rows if e.edge_type == EDGE_TYPE_SHARED_DEPENDENCY]
             refs = [e for e in rows if e.edge_type == EDGE_TYPE_CONFIG_REFERENCE]
             contracts = [e for e in rows if e.edge_type == EDGE_TYPE_CONTRACT_MATCH]
+            coupling = [e for e in rows if e.edge_type == EDGE_TYPE_CHANGE_COUPLING]
             print(f"## shared_dependency ({len(shared)})")
             _print_edges_by_pair(shared)
             print(f"## config_reference ({len(refs)})")
             _print_edges_by_pair(refs)
             print(f"## contract_match ({len(contracts)})")
             _print_edges_by_pair(contracts)
+            print(f"## change_coupling ({len(coupling)})")
+            _print_edges_by_pair(coupling)
             return 0
         finally:
             db.close()

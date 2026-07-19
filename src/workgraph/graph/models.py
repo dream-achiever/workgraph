@@ -8,6 +8,7 @@ from dataclasses import dataclass
 EDGE_TYPE_SHARED_DEPENDENCY = "shared_dependency"
 EDGE_TYPE_CONFIG_REFERENCE = "config_reference"
 EDGE_TYPE_CONTRACT_MATCH = "contract_match"
+EDGE_TYPE_CHANGE_COUPLING = "change_coupling"
 
 # Pattern-matched OpenAPI x call-site edges (ADR-0023); below Phase 2 exact 1.0.
 CONTRACT_MATCH_CONFIDENCE = 0.85

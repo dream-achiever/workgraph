@@ -11,6 +11,7 @@ from workgraph.graph.correlate import (
 )
 from workgraph.graph.models import (
     CONTRACT_MATCH_CONFIDENCE,
+    EDGE_TYPE_CHANGE_COUPLING,
     EDGE_TYPE_CONFIG_REFERENCE,
     EDGE_TYPE_CONTRACT_MATCH,
     EDGE_TYPE_SHARED_DEPENDENCY,
@@ -22,6 +23,7 @@ from workgraph.graph.store import CrossRepoEdgeStore
 
 __all__ = [
     "CONTRACT_MATCH_CONFIDENCE",
+    "EDGE_TYPE_CHANGE_COUPLING",
     "EDGE_TYPE_CONFIG_REFERENCE",
     "EDGE_TYPE_CONTRACT_MATCH",
     "EDGE_TYPE_SHARED_DEPENDENCY",

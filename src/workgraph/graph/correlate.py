@@ -11,6 +11,11 @@ from typing import Protocol
 
 from workgraph.db import Job
 from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
+from workgraph.graph.change_coupling import (
+    DEFAULT_LOOKBACK,
+    change_coupling_edges,
+    parse_window,
+)
 from workgraph.graph.config_refs import find_config_references
 from workgraph.graph.contracts import (
     collect_call_sites,
@@ -19,6 +24,7 @@ from workgraph.graph.contracts import (
 )
 from workgraph.graph.manifests import parse_repo_dependencies, shared_dependency_pairs
 from workgraph.graph.models import (
+    EDGE_TYPE_CHANGE_COUPLING,
     EDGE_TYPE_CONFIG_REFERENCE,
     EDGE_TYPE_CONTRACT_MATCH,
     EDGE_TYPE_SHARED_DEPENDENCY,
@@ -86,12 +92,18 @@ def correlate_group(
     group_name: str,
     *,
     codegraph_client: object = None,
+    coupling_window: object = None,
 ) -> dict[str, object]:
     """Synchronously recompute edges for ``group_name``; return summary.
 
     ``codegraph_client`` may be a ``CodeGraphRouteClient``, ``None``
     (auto-resolve), or ``False`` (skip contract call-site discovery).
+
+    ``coupling_window`` may be a ``timedelta``, a string like ``180d``, or
+    ``None`` (Decision 025 default lookback).
     """
+    from datetime import timedelta
+
     from workgraph.graph.codegraph_routes import (
         CallSiteRoute,
         CodeGraphRouteClient,
@@ -105,6 +117,18 @@ def correlate_group(
     member_paths: dict[str, Path] = {}
     member_keys: dict[str, str] = {}
     errors: list[str] = []
+
+    try:
+        if coupling_window is None:
+            lookback = DEFAULT_LOOKBACK
+        elif isinstance(coupling_window, (str, timedelta)):
+            lookback = parse_window(coupling_window)
+        else:
+            errors.append("invalid coupling_window; using default 180d")
+            lookback = DEFAULT_LOOKBACK
+    except ValueError as exc:
+        errors.append(f"coupling window: {exc}")
+        lookback = DEFAULT_LOOKBACK
 
     for m in members:
         path = Path(m.repo_key)
@@ -207,17 +231,25 @@ def correlate_group(
     providers, openapi_errors = collect_provider_routes(member_paths)
     errors.extend(openapi_errors)
     if skip_sites:
-        sites = {n: [] for n in member_paths}  # type: dict[str, list[CallSiteRoute]]
+        call_sites: dict[str, list[CallSiteRoute]] = {n: [] for n in member_paths}
     else:
-        sites, site_errors = collect_call_sites(member_paths, client)
+        call_sites, site_errors = collect_call_sites(member_paths, client)
         errors.extend(site_errors)
     edge_rows.extend(
         match_contracts(
-            call_sites=sites,
+            call_sites=call_sites,
             providers=providers,
             member_keys=member_keys,
         )
     )
+
+    coupling_rows, coupling_errors = change_coupling_edges(
+        member_paths,
+        member_keys,
+        lookback=lookback,
+    )
+    errors.extend(coupling_errors)
+    edge_rows.extend(coupling_rows)
 
     written = edges.replace_group_edges(group.id, edge_rows)
     return {
@@ -234,6 +266,10 @@ def correlate_group(
         "contract_match": sum(
             1 for e in written if e.edge_type == EDGE_TYPE_CONTRACT_MATCH
         ),
+        "change_coupling": sum(
+            1 for e in written if e.edge_type == EDGE_TYPE_CHANGE_COUPLING
+        ),
+        "coupling_lookback_days": max(1, int(lookback.total_seconds() // 86400)),
         "errors": errors,
     }
 
