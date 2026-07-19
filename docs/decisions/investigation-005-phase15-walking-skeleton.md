@@ -50,6 +50,10 @@ These gaps are exactly why Phases 2–4 exist — recorded here so they are not 
 
 Phase 2 `config_reference` edges now catch `supported.clients=binder` (and `DATASNACK_APOLLO_URL`…`/datasnack`) via structured config parsing — the miss in item 2 above is closed for correlation; MCP ranking still does not consume those edges until Phase 5.
 
+## Follow-up (Phase 5a)
+
+Resolved on the Campaign fixture — see [Investigation 006](investigation-006-phase5a-edge-aware-ranking.md) and [Decision 026](026-edge-aware-ranking-fusion.md): campaign-dps ranks first; `supported.clients` surfaces via structural `cross_repo_edge` snippets; datasnack stub emptiness unchanged.
+
 ## Verdict vs exit criterion
 
 A real multi-repo question got a **usable** answer end-to-end using Phase 1 groups + existing per-repo CLIs only: freshness stamps present, Feign→datasnack evidence present, three-repo fan-out worked. Ranking quality is **not** evaluation-ready — Phases 2–4 should prioritize contract/manifest edges that would have promoted the Feign hit and demoted binder DTO noise, and eventually prune fan-out.

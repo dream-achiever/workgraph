@@ -14,8 +14,15 @@ from workgraph.db import Database, Migrator
 from workgraph.discovery.groups import RepoGroup, RepoGroupStore
 from workgraph.discovery.store import RepoStore
 from workgraph.framework import resolve_data_dir
+from workgraph.graph.store import CrossRepoEdgeStore
 from workgraph.mcp.freshness import RepoFreshness, probe_freshness
 from workgraph.mcp.merge import Snippet, format_merged, lexical_score, merge_snippets
+from workgraph.mcp.ranking import (
+    apply_edge_boosts,
+    hops_from_seed,
+    prune_member_paths,
+    structural_edge_snippets,
+)
 from workgraph.platform import get_platform
 from workgraph.plugins.process import ProcessRunner, SubprocessRunner
 from workgraph.watch import load_watch_config
@@ -50,22 +57,37 @@ def build_context(
     *,
     runner: ProcessRunner | None = None,
 ) -> str:
-    """Fan out to member repos and return a merged, freshness-stamped answer."""
+    """Fan out to member repos and return a merged, freshness-stamped answer.
+
+    Phase 5a (Decision 026): prune fan-out to the seed repo plus 1-hop
+    ``cross_repo_edges`` neighbors, inject structural edge snippets, and
+    fuse ``lexical + edge_boost`` before merge. Freshness stamps remain
+    per repo actually queried.
+    """
     query = request.query.strip()
     if not query:
         raise ContextError("query must not be empty")
 
-    db, groups, _repos = _open_stores(request.config_path)
+    db, groups, _repos, edges_store = _open_stores(request.config_path)
     try:
         group, member_paths = _resolve_group(
             groups,
             active_file=request.active_file,
             cwd=request.cwd or Path.cwd(),
         )
+        seed_path = _seed_member_path(
+            member_paths,
+            active_file=request.active_file,
+            cwd=request.cwd or Path.cwd(),
+        )
+        edges = edges_store.list_for_group(group.id)
+        query_paths = prune_member_paths(member_paths, seed_path=seed_path, edges=edges)
+        hops = hops_from_seed(edges, str(seed_path.resolve()), seed_name=seed_path.name)
+
         run = runner or SubprocessRunner()
         snippets: list[Snippet] = []
         freshness: list[RepoFreshness] = []
-        for path in member_paths:
+        for path in query_paths:
             name = path.name
             freshness.append(
                 probe_freshness(
@@ -92,8 +114,18 @@ def build_context(
                     timeout=request.timeout_seconds,
                 )
             )
+
+        snippets.extend(
+            structural_edge_snippets(hops, query=query, seed_name=seed_path.name)
+        )
+        fused = apply_edge_boosts(
+            snippets, query=query, seed_name=seed_path.name, hops=hops
+        )
         merged = merge_snippets(
-            snippets, query=query, char_budget=request.char_budget
+            fused,
+            query=query,
+            char_budget=request.char_budget,
+            rescore=False,
         )
         return format_merged(
             group_name=group.name,
@@ -107,7 +139,7 @@ def build_context(
 
 def _open_stores(
     config_path: Path | None,
-) -> tuple[Database, RepoGroupStore, RepoStore]:
+) -> tuple[Database, RepoGroupStore, RepoStore, CrossRepoEdgeStore]:
     config = load_watch_config(config_path)
     data_dir = resolve_data_dir(config, get_platform())
     # Allow fixture/tests to pin data_dir via env without a TOML file.
@@ -116,7 +148,26 @@ def _open_stores(
         data_dir = Path(env_data).expanduser().resolve()
     db = Database(data_dir / "workgraph.sqlite3")
     Migrator(db).migrate()
-    return db, RepoGroupStore(db), RepoStore(db)
+    return (
+        db,
+        RepoGroupStore(db),
+        RepoStore(db),
+        CrossRepoEdgeStore(db),
+    )
+
+
+def _seed_member_path(
+    member_paths: Sequence[Path],
+    *,
+    active_file: str | None,
+    cwd: Path,
+) -> Path:
+    """Member repo covering active_file (else cwd); first member as last resort."""
+    anchor = Path(active_file).expanduser().resolve() if active_file else cwd.resolve()
+    for path in member_paths:
+        if _covers(path, anchor):
+            return path
+    return member_paths[0]
 
 
 def _resolve_group(
@@ -285,9 +336,7 @@ def _format_codegraph_query_json(raw: str) -> str:
         path = node.get("filePath") or node.get("file_path") or "?"
         qn = node.get("qualifiedName") or node.get("qualified_name") or ""
         start = node.get("startLine") or node.get("start_line") or "?"
-        lines.append(
-            f"- {kind} {name} @ {path}:{start} score={score} {qn}".strip()
-        )
+        lines.append(f"- {kind} {name} @ {path}:{start} score={score} {qn}".strip())
     return "\n".join(lines)
 
 

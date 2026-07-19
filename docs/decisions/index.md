@@ -47,11 +47,13 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [023](023-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals (Phase 0; see ADR-0020) |
 | [024](024-frozen-vision-v1.md) | Frozen vision v1.0 (`VISION.md`) |
 | [025](025-change-coupling-scoring.md) | Change-coupling scoring (Phase 4) |
+| [026](026-edge-aware-ranking-fusion.md) | Edge-aware ranking fusion (Phase 5a) |
 | [Investigation 001](investigation-001-hooks-and-idempotency.md) | Hooks/idempotency findings |
 | [Investigation 002](investigation-002-incremental-scoping.md) | File-scoped incremental cost (codegraph / graphify) |
 | [Investigation 003](investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query surfaces (pre–Graph Query Layer) |
 | [Investigation 004](investigation-004-graphify-global-merge-quality.md) | Graphify merge quality & manual cross-repo map (Phase 0; neg + pos Spike B) |
 | [Investigation 005](investigation-005-phase15-walking-skeleton.md) | Phase 1.5 walking skeleton on Campaign fixture (lexical ranking gaps) |
+| [Investigation 006](investigation-006-phase5a-edge-aware-ranking.md) | Phase 5a edge-aware ranking on Campaign fixture (before/after) |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |

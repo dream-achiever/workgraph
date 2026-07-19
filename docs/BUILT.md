@@ -30,10 +30,11 @@ Humans can treat it as the short answer to “what works today?”
 | **FS sync pipeline (fix)** | Empty `discovery.roots` now still uses `WatchdogGitStateWatch` (was incorrectly `ManualGitStateWatch`). Stage logs: `WATCH_REGISTERED` / `GIT_EVENT` / `REPO_CHANGED` / `SYNC_*` / `PLUGIN_*`. Commits trigger sync; worktree edits / `git add` do not (ADR-0017). |
 | **Production hardening** | Ignore git `*.lock` FS events; exponential job retry backoff; plugin/callback exception isolation; skip identical re-watches on rescan; production multi-repo E2E. |
 | **Phase 1 repo groups** | Migration 5: `repo_groups` / `repo_group_members`. CLI: `workgraph repos group create\|add\|list\|suggest\|accept --confirm`. Suggestions (parent dir / remote namespace) never auto-create. |
-| **Phase 1.5 MCP skeleton** | `workgraph mcp` (FastMCP) exposes `workgraph_context` only; CLI fan-out to codegraph/graphify; lexical merge; per-repo `as of <sha>` / STALE. No embeddings/LLM. Investigation 005 on Campaign fixture. |
+| **Phase 1.5 MCP skeleton** | `workgraph mcp` (FastMCP) exposes `workgraph_context` only; CLI fan-out to codegraph/graphify; per-repo `as of <sha>` / STALE. No embeddings/LLM. Investigation 005 on Campaign fixture. |
 | **Phase 2 cross-repo edges** | Migration 6: `cross_repo_edges`. `graph.correlate` job + `CorrelateHandler`; manifest `shared_dependency` + config `config_reference` (exact member-name tokens). CLI: `workgraph graph deps [--group] [--json] [--refresh]`. Campaign audit: 35 shared + 34 config (incl. `supported.clients=binder`). |
 | **Phase 3 contract_match** | OpenAPI `paths:` scan + CodeGraph call-site discovery ([ADR-0023](architecture/adr/0023-contract-match-via-codegraph.md)); `confidence=0.85`. Campaign dps↔binder route precision **100%** on empty expected set (no OpenAPI in either repo). |
 | **Phase 4 change_coupling** | Decision 025 scoring (180d lookback, 24h proximity, harmonic coverage rates); `workgraph graph coupling`; evidence cites SHAs. |
+| **Phase 5a edge-aware context** | Decision 026: 1-hop prune + `lexical + TYPE_WEIGHT×confidence` fusion + structural `cross_repo_edge` snippets inside `workgraph_context` (same MCP surface). Investigation 006. |
 
 ### Explicitly not built yet
 
@@ -42,9 +43,9 @@ Humans can treat it as the short answer to “what works today?”
 | **M4b git hook fast-path** | Deferred (not cancelled); FS-primary remains correctness path |
 | systemd / Windows Service | Out of M4a |
 | General RPC / multi-user daemon | Non-goal for current surface |
-| Edge-aware MCP ranking / blast-radius tools | Phase 5; Phase 1.5 is lexical fan-out only |
-| **Cross-repo Phases 5–6** | MCP ranking still lexical; no blast-radius / PluginHost query verbs yet. [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [Decision 025](decisions/025-change-coupling-scoring.md) |
-| Provider query verbs on plugin host | Deferred deliberately ([ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md)): Phase 1.5 uses CLIs; revisit at Phase 5 |
+| Edge-aware MCP ranking / blast-radius tools | **5a done** (ranking+prune in `workgraph_context`); blast-radius / coupled-repos tools + ADR-0022 folding = **5b** |
+| **Cross-repo Phase 5b–6** | No blast-radius / PluginHost query verbs yet. [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [Decision 026](decisions/026-edge-aware-ranking-fusion.md) |
+| Provider query verbs on plugin host | Deferred deliberately ([ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md)): Phase 1.5 uses CLIs; revisit at Phase 5b |
 | Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
 | Storing CodeGraph/Graphify graphs in workgraph SQLite | Forbidden by ARCHITECTURE §6.9 |
 | Embeddings / LLM ranking or inference in workgraph | Permanent non-goal (VISION.md Principle 4; Decision 024) |
@@ -59,6 +60,7 @@ Humans can treat it as the short answer to “what works today?”
 | [003](decisions/investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query APIs | Prefer CodeGraph/Graphify query CLIs over parsing `.db` / inventing schema |
 | [004](decisions/investigation-004-graphify-global-merge-quality.md) | Graphify merge + manual cross-repo map | `merge-graphs` = namespaced union (0 cross edges); **neg** `workgraph`↔`campaign-dps` empty; **pos** Campaign siblings have shared Boot/`com.dt.*`, Feign/URL/stream client edges |
 | [005](decisions/investigation-005-phase15-walking-skeleton.md) | Phase 1.5 Campaign fixture session | Feign→datasnack hit; binder noise ranked first; `supported.clients=binder` missed; binder STALE stamped correctly; datasnack empty = stub repo (not index failure) |
+| [006](decisions/investigation-006-phase5a-edge-aware-ranking.md) | Phase 5a Campaign before/after | campaign-dps first; `supported.clients` via structural edges; fan-out 3→3 live (5→3 in unit test); datasnack stub unchanged |
 
 ### Operator surface (today)
 
@@ -79,6 +81,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-19** — Phase 5a: Decision 026 edge-aware ranking + 1-hop fan-out prune in `workgraph_context`; Investigation 006 closes 005 ranking misses on Campaign fixture.
 - **2026-07-19** — Phase 4: Decision 025 change-coupling scoring; `change_coupling` edges + `workgraph graph coupling`; Campaign positive / workgraph↔dps negative validated.
 - **2026-07-19** — Phase 3: ADR-0023 CodeGraph call-site discovery; OpenAPI paths scan; `contract_match` @0.85; Campaign dps↔binder precision 100% (0/0 route edges).
 - **2026-07-18** — Phase 2: migration 6 `cross_repo_edges`, `graph.correlate`, manifest+config parsers, `workgraph graph deps`; Campaign audit 35+34 edges; datasnack empty diagnosed as stub.

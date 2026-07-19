@@ -164,25 +164,20 @@ are built.
 - Exit criteria: **met** — Campaign siblings emit non-empty coupling; workgraph↔campaign-dps stays empty; at least one Phase 2/3-missed pair (e.g. different ecosystems on the same release train) surfaces via commit co-occurrence alone.
 
 ### Phase 5 — Mature the orchestrator
-Not a first build — Phase 1.5 already shipped the MCP server. This phase
-upgrades it now that `cross_repo_edges` exists.
-- CLI: `workgraph graph blast-radius <repo>:<symbol> [--group <name>] [--json]`.
-- Ranking upgrades from pure heuristic fusion to edge-aware fusion: boost
-  anything reachable via a `cross_repo_edges` hop from the query/active file.
-- Use `cross_repo_edges` to prune fan-out (query only coupled repos, not
-  every repo in the group) instead of the Phase 1.5 synchronous fan-out to
-  all members.
+Split: **5a shipped** (edge-aware `workgraph_context`); **5b open**.
+- ~~Ranking upgrades from pure heuristic fusion to edge-aware fusion~~ — Decision 026: `lexical + TYPE_WEIGHT×confidence` on 1-hop edges; structural `cross_repo_edge` snippets; Investigation 006.
+- ~~Use `cross_repo_edges` to prune fan-out~~ — seed + 1-hop neighbors (full group if seed has no edges).
 - Add `workgraph_blast_radius`, `workgraph_coupled_repos` tools alongside the
-  existing `workgraph_context`.
-- **Start of phase:** revisit [ADR-0022](adr/0022-pluginhost-query-verb-deferral.md)
+  existing `workgraph_context` (**5b**).
+- **Start of phase / 5b:** revisit [ADR-0022](adr/0022-pluginhost-query-verb-deferral.md)
   — fold Phase 1.5’s proven CodeGraph/Graphify CLI query shapes into
   provider-agnostic `PluginHost` verbs (or an equivalent port) so the planner
   no longer branches on provider identity above the plugin layer.
 - Retain the Phase 1.5 freshness rule: every context/blast-radius response
   still states the commit(s) it reflects (`as of <sha>`), given ADR-0017.
-- Exit criteria: an agent in repo A, using only this MCP server, correctly
-  answers what breaks elsewhere on the fixture set — and does so faster
-  than the Phase 1.5 skeleton, because fan-out is now pruned.
+- Exit criteria (5a partial): Investigation 005 misses #1–#2 fixed on Campaign
+  fixture (Investigation 006). Full Phase 5 exit (agent answers what breaks
+  elsewhere + blast-radius tools) waits on 5b.
 
 ### Phase 6 — Hardening and positioning
 - Docs under the new name; README walkthrough (fresh machine → discover → group → correlate → query).

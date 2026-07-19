@@ -40,26 +40,50 @@ def merge_snippets(
     *,
     query: str,
     char_budget: int = 24_000,
+    rescore: bool = True,
 ) -> list[Snippet]:
-    """Dedupe, re-score, sort, and truncate to an approximate token budget.
+    """Dedupe, sort, and truncate to an approximate token budget.
 
     ``char_budget`` approximates tokens (~4 chars/token). No embeddings.
+
+    When ``rescore`` is True (default), re-apply :func:`lexical_score` and
+    take ``max(existing, lexical)``. Pass ``rescore=False`` when the caller
+    already applied Decision 026 fusion (``lexical + edge_boost``).
     """
-    # Re-score with query for consistent ranking across providers.
-    rescored = [
-        Snippet(
-            repo=s.repo,
-            provider=s.provider,
-            text=s.text.strip(),
-            score=max(s.score, lexical_score(query, s.text)),
-        )
-        for s in snippets
-        if s.text.strip()
-    ]
+    if rescore:
+        rescored = [
+            Snippet(
+                repo=s.repo,
+                provider=s.provider,
+                text=s.text.strip(),
+                score=max(s.score, lexical_score(query, s.text)),
+            )
+            for s in snippets
+            if s.text.strip()
+        ]
+    else:
+        rescored = [
+            Snippet(
+                repo=s.repo,
+                provider=s.provider,
+                text=s.text.strip(),
+                score=s.score,
+            )
+            for s in snippets
+            if s.text.strip()
+        ]
     # Dedup by normalized text fingerprint.
     seen: set[str] = set()
     unique: list[Snippet] = []
-    for s in sorted(rescored, key=lambda x: (-x.score, x.repo, x.provider)):
+    for s in sorted(
+        rescored,
+        key=lambda x: (
+            -x.score,
+            0 if x.provider == "cross_repo_edge" else 1,
+            x.repo,
+            x.provider,
+        ),
+    ):
         key = re.sub(r"\s+", " ", s.text.lower())[:500]
         if key in seen:
             continue
@@ -84,7 +108,7 @@ def format_merged(
     snippets: list[Snippet],
     query: str,
 ) -> str:
-    """Render the Phase 1.5 response body."""
+    """Render the workgraph_context response body (Phase 1.5 / 5a)."""
     lines: list[str] = [
         f"workgraph_context group={group_name}",
         f"query={query!r}",
@@ -92,7 +116,7 @@ def format_merged(
         "## Freshness (ADR-0017 — commit-only sync)",
         *freshness_lines,
         "",
-        "## Context (lexical merge; no embeddings / no LLM)",
+        "## Context (edge-aware lexical merge; no embeddings / no LLM)",
     ]
     if not snippets:
         lines.append("(no snippets from codegraph/graphify CLIs)")
