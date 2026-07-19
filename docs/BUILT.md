@@ -62,6 +62,7 @@ Humans can treat it as the short answer to “what works today?”
 | [006](decisions/investigation-006-phase5a-edge-aware-ranking.md) | Phase 5a Campaign before/after | campaign-dps first; `supported.clients` via structural edges; fan-out 3→3 live (5→3 in unit test); datasnack stub unchanged |
 | [007](decisions/investigation-007-phase5b-blast-radius.md) | Phase 5b blast + 5-member fixture | FeignClient impact + edge hops; prune 5→2 on datasnack seed; ADR-0024 verbs |
 | [008](decisions/investigation-008-readme-walkthrough.md) | Phase 6 README walkthrough | Campaign fresh sequence works; missing-tool CLI clean; process restart test |
+| [009](decisions/investigation-009-real-usage-validation.md) | Real-usage MCP audit | 0 `workgraph_*` MCP calls across session transcripts; agents used `codegraph_explore`; vision not dogfooded |
 
 ### Operator surface (today)
 
@@ -83,6 +84,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-19** — Investigation 009: session MCP history shows 0 `workgraph_*` calls vs 25 `codegraph_explore`; vision not holding in practice (registration/dogfood gap, not ranking).
 - **2026-07-19** — Fix ToolNotFoundError test gap: shared `helpers_tools` skip markers; guard `test_status_cli_finds_running_daemon_despite_cwd_toml`; RISKS R16.
 - **2026-07-19** — Phase 6: README walkthrough + ADR-0020 non-goals; Investigation 008 on Campaign; process-boundary group restart test; clean watch ToolNotFoundError; cross-repo track fully shipped.
 - **2026-07-19** — Phase 5b: blast-radius + coupled-repos MCP/CLI; ADR-0024 PluginHost query verbs; Campaign group→5 members; `source=cli`/`edge_store` provenance; Investigation 007.
