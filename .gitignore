@@ -44,4 +44,4 @@ graphify-out/
 .codegraph/
 
 # Release Please / tool local
-*.log
+*.log.obsidian/
