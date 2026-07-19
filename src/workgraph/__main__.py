@@ -266,6 +266,7 @@ def _cmd_graph(args: argparse.Namespace) -> int:
         return 2
     from workgraph.graph import (
         EDGE_TYPE_CONFIG_REFERENCE,
+        EDGE_TYPE_CONTRACT_MATCH,
         EDGE_TYPE_SHARED_DEPENDENCY,
         CrossRepoEdgeStore,
         correlate_group,
@@ -335,10 +336,13 @@ def _cmd_graph(args: argparse.Namespace) -> int:
                         print(f"warning: {err}", file=sys.stderr)
             shared = [e for e in rows if e.edge_type == EDGE_TYPE_SHARED_DEPENDENCY]
             refs = [e for e in rows if e.edge_type == EDGE_TYPE_CONFIG_REFERENCE]
+            contracts = [e for e in rows if e.edge_type == EDGE_TYPE_CONTRACT_MATCH]
             print(f"## shared_dependency ({len(shared)})")
             _print_edges_by_pair(shared)
             print(f"## config_reference ({len(refs)})")
             _print_edges_by_pair(refs)
+            print(f"## contract_match ({len(contracts)})")
+            _print_edges_by_pair(contracts)
             return 0
         finally:
             db.close()

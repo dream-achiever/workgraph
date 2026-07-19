@@ -56,6 +56,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |
 | [ADR-0021](../architecture/adr/0021-parsing-boundary-interface-defs.md) | Parsing boundary — interface defs vs language parsing |
 | [ADR-0022](../architecture/adr/0022-pluginhost-query-verb-deferral.md) | Defer PluginHost query verbs until Phase 5 |
+| [ADR-0023](../architecture/adr/0023-contract-match-via-codegraph.md) | Contract-match call-site discovery via CodeGraph |
 
 When changing a tool, update the matching decision doc in the same PR (or add a
 new numbered decision that supersedes it).

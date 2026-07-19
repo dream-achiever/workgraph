@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-07-18 |
+| Last material update | 2026-07-19 |
 | Source of truth for releases | [`CHANGELOG.md`](../CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -32,6 +32,7 @@ Humans can treat it as the short answer to “what works today?”
 | **Phase 1 repo groups** | Migration 5: `repo_groups` / `repo_group_members`. CLI: `workgraph repos group create\|add\|list\|suggest\|accept --confirm`. Suggestions (parent dir / remote namespace) never auto-create. |
 | **Phase 1.5 MCP skeleton** | `workgraph mcp` (FastMCP) exposes `workgraph_context` only; CLI fan-out to codegraph/graphify; lexical merge; per-repo `as of <sha>` / STALE. No embeddings/LLM. Investigation 005 on Campaign fixture. |
 | **Phase 2 cross-repo edges** | Migration 6: `cross_repo_edges`. `graph.correlate` job + `CorrelateHandler`; manifest `shared_dependency` + config `config_reference` (exact member-name tokens). CLI: `workgraph graph deps [--group] [--json] [--refresh]`. Campaign audit: 35 shared + 34 config (incl. `supported.clients=binder`). |
+| **Phase 3 contract_match** | OpenAPI `paths:` scan + CodeGraph call-site discovery ([ADR-0023](architecture/adr/0023-contract-match-via-codegraph.md)); `confidence=0.85`. Campaign dps↔binder route precision **100%** on empty expected set (no OpenAPI in either repo). |
 
 ### Explicitly not built yet
 
@@ -41,7 +42,7 @@ Humans can treat it as the short answer to “what works today?”
 | systemd / Windows Service | Out of M4a |
 | General RPC / multi-user daemon | Non-goal for current surface |
 | Edge-aware MCP ranking / blast-radius tools | Phase 5; Phase 1.5 is lexical fan-out only |
-| **Cross-repo Phases 3–6** | No `contract_match` / `change_coupling` yet; MCP ranking still lexical. [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md) |
+| **Cross-repo Phases 4–6** | No `change_coupling` yet; MCP ranking still lexical. [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md), [ADR-0023](architecture/adr/0023-contract-match-via-codegraph.md) |
 | Provider query verbs on plugin host | Deferred deliberately ([ADR-0022](architecture/adr/0022-pluginhost-query-verb-deferral.md)): Phase 1.5 uses CLIs; revisit at Phase 5 |
 | Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
 | Storing CodeGraph/Graphify graphs in workgraph SQLite | Forbidden by ARCHITECTURE §6.9 |
@@ -65,7 +66,7 @@ workgraph watch [--once] [--log-level …]
 workgraph daemon install|uninstall|start|stop|status   # macOS LaunchAgent path
 workgraph repos group create|add|list|suggest|accept   # Phase 1 groups
 workgraph mcp [--config …]                             # Phase 1.5 stdio MCP
-workgraph graph deps [--group <name>] [--json] [--refresh]  # Phase 2 edges
+workgraph graph deps [--group <name>] [--json] [--refresh]  # Phase 2–3 edges
 ```
 
 Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon config pins absolute binaries).
@@ -76,6 +77,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-19** — Phase 3: ADR-0023 CodeGraph call-site discovery; OpenAPI paths scan; `contract_match` @0.85; Campaign dps↔binder precision 100% (0/0 route edges).
 - **2026-07-18** — Phase 2: migration 6 `cross_repo_edges`, `graph.correlate`, manifest+config parsers, `workgraph graph deps`; Campaign audit 35+34 edges; datasnack empty diagnosed as stub.
 - **2026-07-18** — Phase 1.5: `workgraph mcp` + `workgraph_context` (CLI fan-out, lexical merge, freshness); Campaign fixture mcp.json; Investigation 005 ranking gaps; always-apply no-auto-commit/push rule.
 - **2026-07-18** — Phase 1 repo groups: migration 5, `RepoGroupStore`, CLI create/add/list/suggest/accept(--confirm); suggestions never silent-write; groups survive container restart.

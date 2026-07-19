@@ -10,7 +10,9 @@ from workgraph.graph.correlate import (
     register_correlate_handler,
 )
 from workgraph.graph.models import (
+    CONTRACT_MATCH_CONFIDENCE,
     EDGE_TYPE_CONFIG_REFERENCE,
+    EDGE_TYPE_CONTRACT_MATCH,
     EDGE_TYPE_SHARED_DEPENDENCY,
     JOB_KIND_GRAPH_CORRELATE,
     CrossRepoEdge,
@@ -19,7 +21,9 @@ from workgraph.graph.models import (
 from workgraph.graph.store import CrossRepoEdgeStore
 
 __all__ = [
+    "CONTRACT_MATCH_CONFIDENCE",
     "EDGE_TYPE_CONFIG_REFERENCE",
+    "EDGE_TYPE_CONTRACT_MATCH",
     "EDGE_TYPE_SHARED_DEPENDENCY",
     "JOB_KIND_GRAPH_CORRELATE",
     "CorrelateHandler",

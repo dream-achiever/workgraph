@@ -12,9 +12,15 @@ from typing import Protocol
 from workgraph.db import Job
 from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
 from workgraph.graph.config_refs import find_config_references
+from workgraph.graph.contracts import (
+    collect_call_sites,
+    collect_provider_routes,
+    match_contracts,
+)
 from workgraph.graph.manifests import parse_repo_dependencies, shared_dependency_pairs
 from workgraph.graph.models import (
     EDGE_TYPE_CONFIG_REFERENCE,
+    EDGE_TYPE_CONTRACT_MATCH,
     EDGE_TYPE_SHARED_DEPENDENCY,
     JOB_KIND_GRAPH_CORRELATE,
     DeclaredDependency,
@@ -78,8 +84,20 @@ def correlate_group(
     groups: RepoGroupStore,
     edges: CrossRepoEdgeStore,
     group_name: str,
+    *,
+    codegraph_client: object = None,
 ) -> dict[str, object]:
-    """Synchronously recompute edges for ``group_name``; return summary."""
+    """Synchronously recompute edges for ``group_name``; return summary.
+
+    ``codegraph_client`` may be a ``CodeGraphRouteClient``, ``None``
+    (auto-resolve), or ``False`` (skip contract call-site discovery).
+    """
+    from workgraph.graph.codegraph_routes import (
+        CallSiteRoute,
+        CodeGraphRouteClient,
+        try_create_client,
+    )
+
     group = groups.get_by_name(group_name)
     if group is None:
         raise KeyError(group_name)
@@ -172,6 +190,35 @@ def correlate_group(
                 )
             )
 
+    client: CodeGraphRouteClient | None
+    skip_sites = False
+    if codegraph_client is False:
+        client = None
+        skip_sites = True
+    elif isinstance(codegraph_client, CodeGraphRouteClient):
+        client = codegraph_client
+    elif codegraph_client is None:
+        client = try_create_client()
+    else:
+        client = None
+        errors.append("invalid codegraph_client; skipped contract_match")
+        skip_sites = True
+
+    providers, openapi_errors = collect_provider_routes(member_paths)
+    errors.extend(openapi_errors)
+    if skip_sites:
+        sites = {n: [] for n in member_paths}  # type: dict[str, list[CallSiteRoute]]
+    else:
+        sites, site_errors = collect_call_sites(member_paths, client)
+        errors.extend(site_errors)
+    edge_rows.extend(
+        match_contracts(
+            call_sites=sites,
+            providers=providers,
+            member_keys=member_keys,
+        )
+    )
+
     written = edges.replace_group_edges(group.id, edge_rows)
     return {
         "group": group.name,
@@ -183,6 +230,9 @@ def correlate_group(
         ),
         "config_reference": sum(
             1 for e in written if e.edge_type == EDGE_TYPE_CONFIG_REFERENCE
+        ),
+        "contract_match": sum(
+            1 for e in written if e.edge_type == EDGE_TYPE_CONTRACT_MATCH
         ),
         "errors": errors,
     }

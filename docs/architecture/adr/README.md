@@ -40,5 +40,6 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0020](./0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope and non-goals | Accepted |
 | [0021](./0021-parsing-boundary-interface-defs.md) | Parsing boundary — interface defs vs language parsing | Accepted |
 | [0022](./0022-pluginhost-query-verb-deferral.md) | Defer PluginHost query verbs until Phase 5 | Accepted |
+| [0023](./0023-contract-match-via-codegraph.md) | Contract-match call-site discovery via CodeGraph | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

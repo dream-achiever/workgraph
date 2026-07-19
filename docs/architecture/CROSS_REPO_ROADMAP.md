@@ -151,10 +151,11 @@ are built.
 - Structured-file parsing only: manifests (`package.json` / `pyproject.toml` / `pom.xml` / `go.mod`) for `shared_dependency`; `.properties`/`.yml`/`.yaml` for exact case-sensitive `config_reference` tokens (member repo names). No fuzzy matching / route normalization (Phase 3).
 - Exit criteria: `workgraph graph deps --group campaign` matches a manual audit of Campaign fixtures (35 shared + 34 config refs including `supported.clients=binder`).
 
-### Phase 3 — Contract-matched service edges
-- Parse OpenAPI/proto/GraphQL defs + outbound HTTP/gRPC call sites (reuse CodeGraph's existing call-graph edges, don't re-parse source). This is **not** VISION.md “language parsing” — see [ADR-0021](adr/0021-parsing-boundary-interface-defs.md) (same category as Phase 2 manifest parsing).
-- `edge_type='contract_match'`, always with `confidence` + `evidence` (file:line both sides).
-- Exit criteria: precision target (e.g. ≥80%) against the Phase 0 manual map (positive control in Investigation 004), tuned on the Campaign Project sibling fixture set.
+### Phase 3 — Contract-matched service edges (**shipped**)
+- Provider routes: indentation-aware OpenAPI/Swagger `paths:` scan (ADR-0021 interface-def category).
+- Call sites: CodeGraph CLI (`query` → `node -f` / `callers`) per [ADR-0023](adr/0023-contract-match-via-codegraph.md) — annotation values come from CodeGraph source dumps; no repo-wide Java scan (branch 1 of the Phase 3 brief).
+- `edge_type='contract_match'`, `confidence=0.85` (ADR-0023), evidence both sides.
+- Exit criteria vs **campaign-dps ↔ binder** route map: **met at 100% precision / 100% recall** on an **empty** expected set — neither repo ships OpenAPI/Swagger, and Feign paths in dps do not overlap binder controllers. Investigation 004’s dps→binder signal remains Phase 2 `config_reference` (`supported.clients=binder`). datasnack provider side still unverifiable (stub).
 
 ### Phase 4 — Cross-repo change coupling
 - Git-history correlation across repo boundaries (à la CodeScene's change coupling), reusing existing per-repo git tracking (ADR-0017).

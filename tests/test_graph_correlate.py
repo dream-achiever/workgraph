@@ -220,7 +220,7 @@ def test_one_bad_manifest_does_not_fail_group(
         return real(path)
 
     monkeypatch.setattr("workgraph.graph.correlate.parse_repo_dependencies", flaky)
-    summary = correlate_group(groups, edges, "g")
+    summary = correlate_group(groups, edges, "g", codegraph_client=False)
     assert any("corrupt pom" in e for e in summary["errors"])  # type: ignore[operator]
     rows = edges.list_for_group(str(summary["group_id"]))
     assert any(e.edge_type == EDGE_TYPE_CONFIG_REFERENCE for e in rows)
@@ -286,7 +286,7 @@ def test_correlate_fixture_group_matches_manual_map(tmp_path: Path) -> None:
         for h in find_config_references(paths[n], repo_name=n, member_names=members)
     }
 
-    summary = correlate_group(groups, edges, "campaign")
+    summary = correlate_group(groups, edges, "campaign", codegraph_client=False)
     assert summary["errors"] == []
     rows = edges.list_for_group(str(summary["group_id"]))
 
