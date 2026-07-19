@@ -157,11 +157,11 @@ are built.
 - `edge_type='contract_match'`, `confidence=0.85` (ADR-0023), evidence both sides.
 - Exit criteria vs **campaign-dps ↔ binder** route map: **met at 100% precision / 100% recall** on an **empty** expected set — neither repo ships OpenAPI/Swagger, and Feign paths in dps do not overlap binder controllers. Investigation 004’s dps→binder signal remains Phase 2 `config_reference` (`supported.clients=binder`). datasnack provider side still unverifiable (stub).
 
-### Phase 4 — Cross-repo change coupling
-- Git-history correlation across repo boundaries (à la CodeScene's change coupling), reusing existing per-repo git tracking (ADR-0017).
-- `edge_type='change_coupling'`, with a coupling-strength score.
-- Risk: needs sufficient shared commit history in the fixture set — check in Phase 0.
-- Exit criteria: surfaces at least one coupling Phases 2–3 missed.
+### Phase 4 — Cross-repo change coupling (**shipped**)
+- Git-history correlation across repo boundaries (Decision 025): lookback **180d**, proximity **24h**, confidence = harmonic mean of coverage rates; evidence cites commit SHAs/timestamps.
+- `edge_type='change_coupling'` on existing `cross_repo_edges` (no new migration).
+- CLI: `workgraph graph coupling [--group] [--json] [--refresh] [--window Nd]`.
+- Exit criteria: **met** — Campaign siblings emit non-empty coupling; workgraph↔campaign-dps stays empty; at least one Phase 2/3-missed pair (e.g. different ecosystems on the same release train) surfaces via commit co-occurrence alone.
 
 ### Phase 5 — Mature the orchestrator
 Not a first build — Phase 1.5 already shipped the MCP server. This phase
