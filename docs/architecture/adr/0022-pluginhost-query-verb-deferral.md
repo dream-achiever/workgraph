@@ -44,6 +44,13 @@ shapes for Phase 1.5 are not known until real orchestrator queries exist.
 
 This is not silent acceptance of a permanent gap.
 
+## Resolution (2026-07-19)
+
+**Superseded for query verbs by [ADR-0024](./0024-pluginhost-query-verbs.md).**
+Phase 5b folded the proven CLI shapes into shared `PluginHost` verbs
+(`query` / `explore` / `impact` / `callers`). Sync/lifecycle operations
+described above remain unchanged.
+
 ## Consequences
 
 - Phase 1.5 ships faster with less speculative API surface.

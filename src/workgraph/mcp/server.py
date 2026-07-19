@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""stdio MCP server exposing ``workgraph_context`` only (Phase 1.5)."""
+"""stdio MCP server — workgraph_context + Phase 5b blast/coupled tools."""
 
 from __future__ import annotations
 
@@ -8,47 +8,118 @@ from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
+from workgraph.db import Database, Migrator
+from workgraph.discovery.groups import RepoGroupStore
+from workgraph.framework import resolve_data_dir
+from workgraph.graph.blast_radius import (
+    BlastRadiusRequest,
+    build_blast_radius,
+    build_coupled_repos,
+)
+from workgraph.graph.store import CrossRepoEdgeStore
 from workgraph.mcp.context import ContextError, ContextRequest, build_context
+from workgraph.platform import get_platform
+from workgraph.watch import load_watch_config
 
 
 def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
-    """Build the FastMCP app with a single tool."""
+    """Build the FastMCP app with Phase 5 tools."""
     mcp = FastMCP(
         "workgraph",
         instructions=(
-            "Single-entry workgraph context for a Phase 1 repo_group. "
-            "Fans out to codegraph/graphify CLIs (no PluginHost query verbs). "
-            "No embeddings or LLM ranking."
+            "Cross-repo workgraph tools for a Phase 1 repo_group. "
+            "Uses PluginHost query verbs (ADR-0024) over codegraph/graphify. "
+            "No embeddings or LLM ranking. Responses mark source=cli vs "
+            "source=edge_store (VISION Principle 7)."
         ),
     )
+
+    def _cfg() -> Path | None:
+        cfg = config_path
+        if cfg is None:
+            env_cfg = os.environ.get("WORKGRAPH_CONFIG")
+            if env_cfg:
+                cfg = Path(env_cfg)
+        return cfg
+
+    def _open() -> tuple[Database, RepoGroupStore, CrossRepoEdgeStore]:
+        cfg = _cfg()
+        config = load_watch_config(cfg)
+        data_dir = resolve_data_dir(config, get_platform())
+        env_data = os.environ.get("WORKGRAPH_DATA_DIR")
+        if env_data:
+            data_dir = Path(env_data).expanduser().resolve()
+        db = Database(data_dir / "workgraph.sqlite3")
+        Migrator(db).migrate()
+        return db, RepoGroupStore(db), CrossRepoEdgeStore(db)
 
     @mcp.tool()
     def workgraph_context(
         query: str,
         active_file: str | None = None,
     ) -> str:
-        """Cross-repo context for the caller's repo_group (lexical merge only).
+        """Cross-repo context for the caller's repo_group (edge-aware merge).
 
         Resolves the Phase 1 group from ``active_file`` (or cwd / WORKGRAPH_GROUP).
-        Fans out synchronously to each member's ``codegraph query|explore`` and
-        ``graphify query`` CLIs. Every response states per-repo freshness
-        (``as of <sha>``, STALE when indexes lag HEAD).
+        Fans out via PluginHost verbs to coupled members. Freshness stamps and
+        ``source=cli`` / ``source=edge_store`` provenance on every snippet.
         """
-        cfg = config_path
-        if cfg is None:
-            env_cfg = os.environ.get("WORKGRAPH_CONFIG")
-            if env_cfg:
-                cfg = Path(env_cfg)
         try:
             return build_context(
                 ContextRequest(
                     query=query,
                     active_file=active_file,
-                    config_path=cfg,
+                    config_path=_cfg(),
                 )
             )
         except ContextError as exc:
             return f"error: {exc}"
+
+    @mcp.tool()
+    def workgraph_blast_radius(
+        repo: str,
+        symbol: str,
+        group: str | None = None,
+    ) -> str:
+        """In-repo CodeGraph impact plus cross_repo_edges hops for ``repo``:``symbol``.
+
+        Marks in-repo results ``source=cli`` and edge hops ``source=edge_store``.
+        """
+        db, groups, edges = _open()
+        try:
+            return build_blast_radius(
+                BlastRadiusRequest(
+                    repo=repo,
+                    symbol=symbol,
+                    group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
+                    config_path=_cfg(),
+                ),
+                groups=groups,
+                edges_store=edges,
+            )
+        except (KeyError, ValueError, OSError) as exc:
+            return f"error: {exc}"
+        finally:
+            db.close()
+
+    @mcp.tool()
+    def workgraph_coupled_repos(
+        repo: str,
+        group: str | None = None,
+    ) -> str:
+        """List repos coupled to ``repo`` via cross_repo_edges (source=edge_store)."""
+        db, groups, edges = _open()
+        try:
+            return build_coupled_repos(
+                repo=repo,
+                group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
+                groups=groups,
+                edges_store=edges,
+            )
+        except (KeyError, ValueError, OSError) as exc:
+            return f"error: {exc}"
+        finally:
+            db.close()
 
     return mcp
 

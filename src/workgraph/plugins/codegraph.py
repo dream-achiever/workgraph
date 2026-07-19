@@ -28,6 +28,7 @@ from workgraph.plugins.result import (
     EVENT_PLUGIN_STARTED,
     PluginResult,
 )
+from workgraph.plugins.verbs import OP_CALLERS, OP_EXPLORE, OP_IMPACT, OP_QUERY
 
 logger = get_logger(__name__)
 
@@ -129,6 +130,10 @@ class CodeGraphPlugin:
             return self._run_cli(OP_INIT_REPO, ["init", str(path)], path).to_dict()
         if operation in {OP_SYNC_REPO, "sync"}:
             return self.ensure_indexed(path).to_dict()
+        query_args = self._query_argv(operation, path, payload)
+        if query_args is not None:
+            # Query verbs use a shorter timeout when payload.request_timeout is set.
+            return self._run_cli_query(operation, query_args, path, payload).to_dict()
         result = PluginResult(
             ok=False,
             plugin=CODEGRAPH_PLUGIN_NAME,
@@ -139,6 +144,83 @@ class CodeGraphPlugin:
         )
         self._publish_finished(result)
         return result.to_dict()
+
+    def _query_argv(
+        self,
+        operation: str,
+        path: Path,
+        payload: dict[str, object],
+    ) -> list[str] | None:
+        """Map shared verbs → codegraph CLI argv (ADR-0024)."""
+        q = payload.get("query")
+        symbol = payload.get("symbol")
+        text = (
+            q
+            if isinstance(q, str) and q
+            else (symbol if isinstance(symbol, str) and symbol else None)
+        )
+        if operation == OP_QUERY:
+            if not text:
+                return None
+            args = ["query", "-p", str(path)]
+            if payload.get("json"):
+                args.append("-j")
+            limit = payload.get("limit")
+            if isinstance(limit, int) and limit > 0:
+                args.extend(["-l", str(limit)])
+            args.append(text)
+            return args
+        if operation == OP_EXPLORE:
+            if not text:
+                return None
+            args = ["explore", "-p", str(path)]
+            max_files = payload.get("max_files")
+            if isinstance(max_files, int) and max_files > 0:
+                args.extend(["--max-files", str(max_files)])
+            args.append(text)
+            return args
+        if operation == OP_IMPACT:
+            if not text:
+                return None
+            args = ["impact", "-p", str(path)]
+            if payload.get("json"):
+                args.append("-j")
+            depth = payload.get("depth")
+            if isinstance(depth, int) and depth > 0:
+                args.extend(["-d", str(depth)])
+            args.append(text)
+            return args
+        if operation == OP_CALLERS:
+            if not text:
+                return None
+            args = ["callers", "-p", str(path)]
+            if payload.get("json"):
+                args.append("-j")
+            limit = payload.get("limit")
+            if isinstance(limit, int) and limit > 0:
+                args.extend(["-l", str(limit)])
+            args.append(text)
+            return args
+        return None
+
+    def _run_cli_query(
+        self,
+        operation: str,
+        args: list[str],
+        path: Path,
+        payload: dict[str, object],
+    ) -> PluginResult:
+        timeout = self.timeout_seconds
+        raw_t = payload.get("timeout_seconds")
+        if isinstance(raw_t, (int, float)) and float(raw_t) > 0:
+            timeout = float(raw_t)
+        # Temporarily narrow timeout for this invocation.
+        saved = self.timeout_seconds
+        self.timeout_seconds = timeout
+        try:
+            return self._run_cli(operation, args, path)
+        finally:
+            self.timeout_seconds = saved
 
     def _run_cli(
         self,

@@ -42,6 +42,7 @@ from workgraph.plugins.sync_state import (
     MemoryPluginSyncStateStore,
     PluginSyncStateStore,
 )
+from workgraph.plugins.verbs import OP_QUERY
 
 logger = get_logger(__name__)
 
@@ -207,6 +208,8 @@ class GraphifyPlugin:
             ).to_dict()
         if operation in {OP_SYNC_REPO, "sync"}:
             return self.ensure_indexed(path).to_dict()
+        if operation == OP_QUERY:
+            return self._run_query(path, payload).to_dict()
         result = PluginResult(
             ok=False,
             plugin=GRAPHIFY_PLUGIN_NAME,
@@ -218,6 +221,35 @@ class GraphifyPlugin:
         )
         self._publish_finished(result)
         return result.to_dict()
+
+    def _run_query(self, path: Path, payload: dict[str, object]) -> PluginResult:
+        """Shared ``query`` verb → ``graphify query`` (ADR-0024)."""
+        q = payload.get("query")
+        if not isinstance(q, str) or not q.strip():
+            return PluginResult(
+                ok=False,
+                plugin=GRAPHIFY_PLUGIN_NAME,
+                operation=OP_QUERY,
+                duration_ms=0.0,
+                path=str(path),
+                error="payload.query must be a non-empty string",
+                outcome=OUTCOME_FAILED,
+            )
+        budget = payload.get("budget", 1200)
+        argv = ["query", q, "--budget", str(budget)]
+        graph = path / GRAPHIFY_OUT_DIR / GRAPHIFY_GRAPH_JSON
+        if graph.is_file():
+            argv.extend(["--graph", str(graph.resolve())])
+        timeout = self.timeout_seconds
+        raw_t = payload.get("timeout_seconds")
+        if isinstance(raw_t, (int, float)) and float(raw_t) > 0:
+            timeout = float(raw_t)
+        saved = self.timeout_seconds
+        self.timeout_seconds = timeout
+        try:
+            return self._run_cli(OP_QUERY, argv, path.resolve())
+        finally:
+            self.timeout_seconds = saved
 
     def _run_and_record(
         self,

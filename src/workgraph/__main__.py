@@ -185,7 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     mcp_p = sub.add_parser(
         "mcp",
-        help="Run Phase 1.5 MCP server (workgraph_context only, stdio)",
+        help="Run MCP server (context + blast-radius + coupled-repos, stdio)",
     )
     mcp_p.add_argument(
         "--config",
@@ -256,6 +256,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to TOML config (default: ./.workgraph.toml if present)",
     )
 
+    blast = graph_sub.add_parser(
+        "blast-radius",
+        help=(
+            "In-repo CodeGraph impact + cross_repo_edges hops "
+            "(Phase 5b); TARGET is repo:symbol"
+        ),
+    )
+    blast.add_argument(
+        "target",
+        help="repo:symbol (repo = group member name or path)",
+    )
+    blast.add_argument(
+        "--group",
+        default=None,
+        help="Repo group name (default: sole group, else required)",
+    )
+    blast.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit JSON instead of text",
+    )
+    blast.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
     return parser
 
 
@@ -295,6 +323,8 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
 
 
 def _cmd_graph(args: argparse.Namespace) -> int:
+    if args.graph_command == "blast-radius":
+        return _cmd_blast_radius(args)
     if args.graph_command not in {"deps", "coupling"}:
         print(f"unknown graph command: {args.graph_command}", file=sys.stderr)
         return 2
@@ -398,6 +428,61 @@ def _cmd_graph(args: argparse.Namespace) -> int:
             _print_edges_by_pair(contracts)
             print(f"## change_coupling ({len(coupling)})")
             _print_edges_by_pair(coupling)
+            return 0
+        finally:
+            db.close()
+    except (KeyError, OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+def _cmd_blast_radius(args: argparse.Namespace) -> int:
+    from workgraph.graph.blast_radius import (
+        BlastRadiusRequest,
+        blast_radius_json,
+        build_blast_radius,
+    )
+    from workgraph.graph.store import CrossRepoEdgeStore
+
+    target = str(args.target)
+    if ":" not in target:
+        print("TARGET must be repo:symbol", file=sys.stderr)
+        return 2
+    repo, symbol = target.split(":", 1)
+    repo, symbol = repo.strip(), symbol.strip()
+    if not repo or not symbol:
+        print("TARGET must be repo:symbol", file=sys.stderr)
+        return 2
+    try:
+        db, groups, _repos = _open_group_store(args.config)
+        edges = CrossRepoEdgeStore(db)
+        try:
+            name = args.group
+            if name is None:
+                all_groups = groups.list_groups()
+                if len(all_groups) == 1:
+                    name = all_groups[0].name
+                elif not all_groups:
+                    print("no repo groups; create one first", file=sys.stderr)
+                    return 1
+                else:
+                    print(
+                        "multiple groups; pass --group <name>",
+                        file=sys.stderr,
+                    )
+                    return 1
+            req = BlastRadiusRequest(repo=repo, symbol=symbol, group_name=name)
+            if args.json:
+                import json
+
+                print(
+                    json.dumps(
+                        blast_radius_json(req, groups=groups, edges_store=edges),
+                        indent=2,
+                    )
+                )
+            else:
+                print(build_blast_radius(req, groups=groups, edges_store=edges))
             return 0
         finally:
             db.close()

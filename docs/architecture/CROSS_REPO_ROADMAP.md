@@ -163,21 +163,19 @@ are built.
 - CLI: `workgraph graph coupling [--group] [--json] [--refresh] [--window Nd]`.
 - Exit criteria: **met** — Campaign siblings emit non-empty coupling; workgraph↔campaign-dps stays empty; at least one Phase 2/3-missed pair (e.g. different ecosystems on the same release train) surfaces via commit co-occurrence alone.
 
-### Phase 5 — Mature the orchestrator
-Split: **5a shipped** (edge-aware `workgraph_context`); **5b open**.
-- ~~Ranking upgrades from pure heuristic fusion to edge-aware fusion~~ — Decision 026: `lexical + TYPE_WEIGHT×confidence` on 1-hop edges; structural `cross_repo_edge` snippets; Investigation 006.
-- ~~Use `cross_repo_edges` to prune fan-out~~ — seed + 1-hop neighbors (full group if seed has no edges).
-- Add `workgraph_blast_radius`, `workgraph_coupled_repos` tools alongside the
-  existing `workgraph_context` (**5b**).
-- **Start of phase / 5b:** revisit [ADR-0022](adr/0022-pluginhost-query-verb-deferral.md)
-  — fold Phase 1.5’s proven CodeGraph/Graphify CLI query shapes into
-  provider-agnostic `PluginHost` verbs (or an equivalent port) so the planner
-  no longer branches on provider identity above the plugin layer.
-- Retain the Phase 1.5 freshness rule: every context/blast-radius response
-  still states the commit(s) it reflects (`as of <sha>`), given ADR-0017.
-- Exit criteria (5a partial): Investigation 005 misses #1–#2 fixed on Campaign
-  fixture (Investigation 006). Full Phase 5 exit (agent answers what breaks
-  elsewhere + blast-radius tools) waits on 5b.
+### Phase 5 — Mature the orchestrator (**shipped**)
+Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
+- ~~Ranking / prune~~ — Decision 026; Investigation 006.
+- ~~`workgraph_blast_radius` / `workgraph_coupled_repos`~~ — CLI
+  `workgraph graph blast-radius <repo>:<symbol>`; MCP tools alongside
+  `workgraph_context`; Investigation 007 on 5-member Campaign group.
+- ~~ADR-0022 revisit~~ — [ADR-0024](adr/0024-pluginhost-query-verbs.md)
+  folds proven CLI shapes into PluginHost verbs (`query` / `explore` /
+  `impact` / `callers`).
+- Freshness + `source=cli` / `source=edge_store` provenance retained.
+- Exit criteria: **met** — agent in repo A answers what breaks elsewhere on
+  the fixture (in-repo impact + edge-store hops); real 5-member prune
+  demonstrated (e.g. datasnack seed 5→2).
 
 ### Phase 6 — Hardening and positioning
 - Docs under the new name; README walkthrough (fresh machine → discover → group → correlate → query).

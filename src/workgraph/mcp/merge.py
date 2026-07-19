@@ -117,6 +117,8 @@ def format_merged(
         *freshness_lines,
         "",
         "## Context (edge-aware lexical merge; no embeddings / no LLM)",
+        "# provenance: source=cli (codegraph|graphify) vs source=edge_store "
+        "(cross_repo_edge — evidence-derived, not CLI/repo text)",
     ]
     if not snippets:
         lines.append("(no snippets from codegraph/graphify CLIs)")
@@ -129,7 +131,14 @@ def format_merged(
     for repo, items in by_repo.items():
         lines.append(f"### {repo}")
         for s in items:
-            lines.append(f"[{s.provider} score={s.score:.2f}]")
+            lines.append(f"[{_format_snippet_header(s)}]")
             lines.append(s.text)
             lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _format_snippet_header(s: Snippet) -> str:
+    """Principle 7: mark edge-store evidence vs CLI-sourced hits."""
+    if s.provider == "cross_repo_edge":
+        return f"{s.provider} source=edge_store score={s.score:.2f}"
+    return f"{s.provider} source=cli score={s.score:.2f}"

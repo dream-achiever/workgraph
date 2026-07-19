@@ -1,0 +1,357 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Cross-repo blast radius (Phase 5b): in-repo impact + cross_repo_edges hops."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from workgraph.discovery.groups import RepoGroupStore
+from workgraph.graph.models import CrossRepoEdge
+from workgraph.graph.store import CrossRepoEdgeStore
+from workgraph.mcp.ranking import EdgeHop, hops_from_seed, repo_name_from_key
+from workgraph.plugins import PluginInfo, PluginManager
+from workgraph.plugins.codegraph import CODEGRAPH_PLUGIN_NAME, CodeGraphPlugin
+from workgraph.plugins.process import ProcessRunner, SubprocessRunner
+from workgraph.plugins.verbs import OP_IMPACT
+
+
+@dataclass(frozen=True, slots=True)
+class BlastRadiusRequest:
+    """CLI / MCP input for blast-radius."""
+
+    repo: str  # member name or path fragment
+    symbol: str
+    group_name: str | None = None
+    config_path: Path | None = None
+    codegraph_binary: str = "codegraph"
+    timeout_seconds: float = 60.0
+    depth: int = 2
+
+
+def resolve_member_path(
+    groups: RepoGroupStore,
+    *,
+    group_name: str,
+    repo: str,
+) -> tuple[str, Path, list[Path]]:
+    """Return (repo_name, seed_path, all_member_paths) for a group member."""
+    members = groups.list_members(group_name)
+    paths: list[Path] = []
+    match: Path | None = None
+    match_name: str | None = None
+    needle = repo.strip().rstrip("/")
+    for m in members:
+        p = Path(m.repo_key).expanduser().resolve()
+        paths.append(p)
+        if p.name == needle or str(p) == needle or needle in str(p):
+            match = p
+            match_name = p.name
+    if match is None or match_name is None:
+        names = ", ".join(sorted(Path(m.repo_key).name for m in members))
+        raise KeyError(f"repo {repo!r} not in group {group_name!r} (members: {names})")
+    return match_name, match, paths
+
+
+def coupled_edges_for_repo(
+    edges: list[CrossRepoEdge],
+    *,
+    seed_name: str,
+) -> list[CrossRepoEdge]:
+    """Edges with one endpoint = seed (undirected)."""
+    out: list[CrossRepoEdge] = []
+    for e in edges:
+        if (
+            repo_name_from_key(e.src_repo_key) == seed_name
+            or repo_name_from_key(e.dst_repo_key) == seed_name
+        ):
+            out.append(e)
+    return out
+
+
+def format_coupled_repos(
+    *,
+    group_name: str,
+    seed_name: str,
+    edges: list[CrossRepoEdge],
+    freshness_lines: list[str],
+) -> str:
+    """Human-readable coupled-repos listing with provenance."""
+    lines = [
+        f"workgraph_coupled_repos group={group_name} repo={seed_name}",
+        "",
+        "## Freshness (ADR-0017 — commit-only sync)",
+        *freshness_lines,
+        "",
+        "## Coupled repos (source=edge_store)",
+    ]
+    if not edges:
+        lines.append("(no cross_repo_edges touch this repo)")
+        return "\n".join(lines) + "\n"
+    by_neighbor: dict[str, list[CrossRepoEdge]] = {}
+    for e in edges:
+        src = repo_name_from_key(e.src_repo_key)
+        dst = repo_name_from_key(e.dst_repo_key)
+        other = dst if src == seed_name else src
+        by_neighbor.setdefault(other, []).append(e)
+    for neighbor in sorted(by_neighbor):
+        lines.append(f"### {neighbor}")
+        for e in sorted(
+            by_neighbor[neighbor],
+            key=lambda x: (-x.confidence, x.edge_type, x.src_ref),
+        ):
+            lines.append(
+                f"[cross_repo_edge source=edge_store type={e.edge_type} "
+                f"confidence={e.confidence:.2f}]"
+            )
+            lines.append(f"src_ref={e.src_ref}")
+            lines.append(f"dst_ref={e.dst_ref}")
+            lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def build_blast_radius(
+    request: BlastRadiusRequest,
+    *,
+    groups: RepoGroupStore,
+    edges_store: CrossRepoEdgeStore,
+    runner: ProcessRunner | None = None,
+) -> str:
+    """In-repo CodeGraph impact + cross-repo edge hops (Phase 5b)."""
+    name = request.group_name
+    if not name:
+        all_g = groups.list_groups()
+        if len(all_g) != 1:
+            raise ValueError("pass group_name when multiple (or zero) groups exist")
+        name = all_g[0].name
+    seed_name, seed_path, member_paths = resolve_member_path(
+        groups, group_name=name, repo=request.repo
+    )
+    group = groups.get_by_name(name)
+    assert group is not None
+    edges = edges_store.list_for_group(group.id)
+    hops = hops_from_seed(edges, str(seed_path), seed_name=seed_name)
+    neighbor_names = sorted({h.neighbor_name for h in hops})
+
+    run = runner or SubprocessRunner()
+    cg = CodeGraphPlugin(
+        binary=Path(request.codegraph_binary),
+        timeout_seconds=request.timeout_seconds,
+        runner=run,
+    )
+    mgr = PluginManager()
+    mgr.register(
+        PluginInfo(
+            name=CODEGRAPH_PLUGIN_NAME,
+            command=(str(cg.binary),),
+            enabled=True,
+        )
+    )
+    mgr.set_host(CODEGRAPH_PLUGIN_NAME, cg)
+
+    impact = mgr.invoke(
+        CODEGRAPH_PLUGIN_NAME,
+        OP_IMPACT,
+        {
+            "path": str(seed_path),
+            "symbol": request.symbol,
+            "query": request.symbol,
+            "json": True,
+            "depth": request.depth,
+            "timeout_seconds": request.timeout_seconds,
+        },
+    )
+
+    freshness_lines: list[str] = [
+        _freshness_line(
+            seed_path,
+            repo_name=seed_name,
+            codegraph_binary=request.codegraph_binary,
+        )
+    ]
+    for p in member_paths:
+        if p.name in neighbor_names:
+            freshness_lines.append(
+                _freshness_line(
+                    p,
+                    repo_name=p.name,
+                    codegraph_binary=request.codegraph_binary,
+                )
+            )
+
+    return _format_blast(
+        group_name=name,
+        seed_name=seed_name,
+        symbol=request.symbol,
+        impact=impact,
+        hops=list(hops),
+        freshness_lines=freshness_lines,
+    )
+
+
+def build_coupled_repos(
+    *,
+    repo: str,
+    group_name: str | None,
+    groups: RepoGroupStore,
+    edges_store: CrossRepoEdgeStore,
+    codegraph_binary: str = "codegraph",
+) -> str:
+    """List cross_repo_edges touching ``repo`` (MCP / CLI helper)."""
+    name = group_name
+    if not name:
+        all_g = groups.list_groups()
+        if len(all_g) != 1:
+            raise ValueError("pass group_name when multiple (or zero) groups exist")
+        name = all_g[0].name
+    seed_name, seed_path, _members = resolve_member_path(
+        groups, group_name=name, repo=repo
+    )
+    group = groups.get_by_name(name)
+    assert group is not None
+    edges = coupled_edges_for_repo(
+        edges_store.list_for_group(group.id), seed_name=seed_name
+    )
+    return format_coupled_repos(
+        group_name=name,
+        seed_name=seed_name,
+        edges=edges,
+        freshness_lines=[
+            _freshness_line(
+                seed_path, repo_name=seed_name, codegraph_binary=codegraph_binary
+            )
+        ],
+    )
+
+
+def _freshness_line(path: Path, *, repo_name: str, codegraph_binary: str) -> str:
+    # Lazy import avoids graph ↔ mcp circular import via package __init__.
+    from workgraph.mcp.freshness import probe_freshness
+
+    return probe_freshness(
+        path, repo_name=repo_name, codegraph_binary=codegraph_binary
+    ).as_of_line()
+
+
+def blast_radius_json(
+    request: BlastRadiusRequest,
+    *,
+    groups: RepoGroupStore,
+    edges_store: CrossRepoEdgeStore,
+    runner: ProcessRunner | None = None,
+) -> dict[str, object]:
+    """JSON payload for ``workgraph graph blast-radius --json``."""
+    name = request.group_name
+    if not name:
+        all_g = groups.list_groups()
+        if len(all_g) != 1:
+            raise ValueError("pass group_name when multiple (or zero) groups exist")
+        name = all_g[0].name
+    seed_name, seed_path, _ = resolve_member_path(
+        groups, group_name=name, repo=request.repo
+    )
+    group = groups.get_by_name(name)
+    assert group is not None
+    edges = edges_store.list_for_group(group.id)
+    hops = hops_from_seed(edges, str(seed_path), seed_name=seed_name)
+    run = runner or SubprocessRunner()
+    cg = CodeGraphPlugin(
+        binary=Path(request.codegraph_binary),
+        timeout_seconds=request.timeout_seconds,
+        runner=run,
+    )
+    mgr = PluginManager()
+    mgr.register(
+        PluginInfo(name=CODEGRAPH_PLUGIN_NAME, command=(str(cg.binary),), enabled=True)
+    )
+    mgr.set_host(CODEGRAPH_PLUGIN_NAME, cg)
+    impact = mgr.invoke(
+        CODEGRAPH_PLUGIN_NAME,
+        OP_IMPACT,
+        {
+            "path": str(seed_path),
+            "symbol": request.symbol,
+            "query": request.symbol,
+            "json": True,
+            "depth": request.depth,
+            "timeout_seconds": request.timeout_seconds,
+        },
+    )
+    return {
+        "group": name,
+        "repo": seed_name,
+        "symbol": request.symbol,
+        "in_repo_impact": {
+            "ok": impact.get("ok"),
+            "stdout": impact.get("stdout"),
+            "error": impact.get("error"),
+            "source": "cli",
+            "provider": "codegraph",
+            "operation": OP_IMPACT,
+        },
+        "cross_repo_hops": [
+            {
+                "neighbor": h.neighbor_name,
+                "edge_type": h.edge.edge_type,
+                "confidence": h.edge.confidence,
+                "src_ref": h.edge.src_ref,
+                "dst_ref": h.edge.dst_ref,
+                "source": "edge_store",
+            }
+            for h in hops
+        ],
+    }
+
+
+def _format_blast(
+    *,
+    group_name: str,
+    seed_name: str,
+    symbol: str,
+    impact: dict[str, object],
+    hops: list[EdgeHop],
+    freshness_lines: list[str],
+) -> str:
+    lines = [
+        f"workgraph_blast_radius group={group_name} repo={seed_name} symbol={symbol!r}",
+        "",
+        "## Freshness (ADR-0017 — commit-only sync)",
+        *freshness_lines,
+        "",
+        "## In-repo impact (source=cli provider=codegraph operation=impact)",
+    ]
+    if impact.get("ok"):
+        raw = str(impact.get("stdout") or "").strip()
+        if raw:
+            try:
+                data = json.loads(raw)
+                lines.append(json.dumps(data, indent=2)[:12_000])
+            except json.JSONDecodeError:
+                lines.append(raw[:12_000])
+        else:
+            lines.append("(empty impact output)")
+    else:
+        lines.append(f"(impact failed: {impact.get('error')})")
+
+    lines.append("")
+    lines.append("## Cross-repo hops (source=edge_store)")
+    if not hops:
+        lines.append("(no cross_repo_edges from this repo)")
+    else:
+        by_neighbor: dict[str, list[EdgeHop]] = {}
+        for h in hops:
+            by_neighbor.setdefault(h.neighbor_name, []).append(h)
+        for neighbor in sorted(by_neighbor):
+            lines.append(f"### {neighbor}")
+            ranked = sorted(by_neighbor[neighbor], key=lambda x: -x.strength)[:8]
+            for h in ranked:
+                edge = h.edge
+                lines.append(
+                    f"[cross_repo_edge source=edge_store type={edge.edge_type} "
+                    f"confidence={edge.confidence:.2f}]"
+                )
+                lines.append(f"src_ref={edge.src_ref}")
+                lines.append(f"dst_ref={edge.dst_ref}")
+                lines.append("")
+    return "\n".join(lines).rstrip() + "\n"

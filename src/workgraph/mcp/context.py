@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,6 +16,12 @@ from workgraph.framework import resolve_data_dir
 from workgraph.graph.store import CrossRepoEdgeStore
 from workgraph.mcp.freshness import RepoFreshness, probe_freshness
 from workgraph.mcp.merge import Snippet, format_merged, lexical_score, merge_snippets
+from workgraph.mcp.provider_invoke import (
+    build_query_manager,
+    invoke_codegraph_explore,
+    invoke_codegraph_query,
+    invoke_graphify_query,
+)
 from workgraph.mcp.ranking import (
     apply_edge_boosts,
     hops_from_seed,
@@ -24,7 +29,8 @@ from workgraph.mcp.ranking import (
     structural_edge_snippets,
 )
 from workgraph.platform import get_platform
-from workgraph.plugins.process import ProcessRunner, SubprocessRunner
+from workgraph.plugins import PluginManager
+from workgraph.plugins.process import ProcessRunner
 from workgraph.watch import load_watch_config
 
 NO_GROUP_MESSAGE = (
@@ -84,7 +90,12 @@ def build_context(
         query_paths = prune_member_paths(member_paths, seed_path=seed_path, edges=edges)
         hops = hops_from_seed(edges, str(seed_path.resolve()), seed_name=seed_path.name)
 
-        run = runner or SubprocessRunner()
+        mgr = build_query_manager(
+            runner=runner,
+            codegraph_binary=request.codegraph_binary,
+            graphify_binary=request.graphify_binary,
+            timeout_seconds=request.timeout_seconds,
+        )
         snippets: list[Snippet] = []
         freshness: list[RepoFreshness] = []
         for path in query_paths:
@@ -97,21 +108,13 @@ def build_context(
                 )
             )
             snippets.extend(
-                _query_codegraph(
-                    run,
-                    path,
-                    query=query,
-                    binary=request.codegraph_binary,
-                    timeout=request.timeout_seconds,
+                _snippets_from_codegraph(
+                    mgr, path, query=query, timeout=request.timeout_seconds
                 )
             )
             snippets.extend(
-                _query_graphify(
-                    run,
-                    path,
-                    query=query,
-                    binary=request.graphify_binary,
-                    timeout=request.timeout_seconds,
+                _snippets_from_graphify(
+                    mgr, path, query=query, timeout=request.timeout_seconds
                 )
             )
 
@@ -227,22 +230,18 @@ def _covers(repo_path: Path, anchor: Path) -> bool:
         return False
 
 
-def _query_codegraph(
-    runner: ProcessRunner,
+def _snippets_from_codegraph(
+    mgr: PluginManager,
     repo_path: Path,
     *,
     query: str,
-    binary: str,
     timeout: float,
 ) -> list[Snippet]:
+    """Shared verbs ``query`` + ``explore`` (ADR-0024) — no provider branching."""
     out: list[Snippet] = []
-    # Prefer structured query JSON.
-    q = runner.run(
-        [binary, "query", "-p", str(repo_path), "-j", "-l", "8", query],
-        timeout=timeout,
-    )
-    if q.returncode == 0 and q.stdout.strip():
-        text = _format_codegraph_query_json(q.stdout)
+    q = invoke_codegraph_query(mgr, repo_path, query=query, timeout=timeout)
+    if q.get("ok") and str(q.get("stdout") or "").strip():
+        text = _format_codegraph_query_json(str(q["stdout"]))
         if text:
             out.append(
                 Snippet(
@@ -252,13 +251,9 @@ def _query_codegraph(
                     score=lexical_score(query, text),
                 )
             )
-    # Explore adds call-path context (text).
-    ex = runner.run(
-        [binary, "explore", "-p", str(repo_path), "--max-files", "4", query],
-        timeout=timeout,
-    )
-    if ex.returncode == 0 and ex.stdout.strip():
-        text = ex.stdout.strip()
+    ex = invoke_codegraph_explore(mgr, repo_path, query=query, timeout=timeout)
+    if ex.get("ok") and str(ex.get("stdout") or "").strip():
+        text = str(ex["stdout"]).strip()
         if len(text) > 8_000:
             text = text[:8_000] + "\n…[truncated]"
         out.append(
@@ -272,31 +267,16 @@ def _query_codegraph(
     return out
 
 
-def _query_graphify(
-    runner: ProcessRunner,
+def _snippets_from_graphify(
+    mgr: PluginManager,
     repo_path: Path,
     *,
     query: str,
-    binary: str,
     timeout: float,
 ) -> list[Snippet]:
-    graph = repo_path / "graphify-out" / "graph.json"
-    argv = [binary, "query", query, "--budget", "1200"]
-    if graph.is_file():
-        argv.extend(["--graph", str(graph.resolve())])
-    try:
-        proc = runner.run(argv, timeout=timeout)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return [
-            Snippet(
-                repo=repo_path.name,
-                provider="graphify",
-                text=f"(graphify query failed: {exc})",
-                score=0.0,
-            )
-        ]
-    if proc.returncode != 0 or not proc.stdout.strip():
-        err = (proc.stderr or proc.stdout or "empty").strip()
+    result = invoke_graphify_query(mgr, repo_path, query=query, timeout=timeout)
+    if not result.get("ok") or not str(result.get("stdout") or "").strip():
+        err = str(result.get("error") or result.get("stderr") or "empty").strip()
         return [
             Snippet(
                 repo=repo_path.name,
@@ -305,7 +285,7 @@ def _query_graphify(
                 score=0.0,
             )
         ]
-    text = proc.stdout.strip()
+    text = str(result["stdout"]).strip()
     if len(text) > 8_000:
         text = text[:8_000] + "\n…[truncated]"
     return [
