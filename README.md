@@ -2,86 +2,201 @@
 
 Local-first **workspace intelligence orchestrator** for AI coding assistants.
 
-**Shipped today:** a CodeGraph & Graphify synchronization daemon (discover repos,
-keep provider indexes fresh). **Product direction:** a single offline MCP server
-that plans and fuses cross-repository context — without replacing those tools,
-and without embeddings or LLM calls in workgraph’s own code
-([VISION.md](./VISION.md); [CROSS_REPO_ROADMAP](./docs/architecture/CROSS_REPO_ROADMAP.md)).
+workgraph discovers the git repos in a workspace, keeps per-repo CodeGraph /
+Graphify indexes fresh, derives **cross-repository edges** (shared deps,
+config references, contracts, change coupling), and answers cross-repo
+questions through a **single MCP server** — without embeddings or LLM calls
+in workgraph’s own code ([VISION.md](./VISION.md)).
 
-**Install once. Forget forever.**
+**Install once. Point it at a workspace. Query through one MCP entry point.**
 
-## Status — v0.8.0 (M4a daemon lifecycle, macOS)
+| Shipped | Still deferred / M4a-only |
+|---------|---------------------------|
+| Discover → repo groups → correlate → CLI + MCP query | Git hook fast-path (M4b) |
+| `workgraph mcp` (`workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`) | systemd / Windows Service |
+| macOS LaunchAgent daemon (`daemon install\|start\|stop\|status`) | General RPC / multi-user daemon |
 
-Foreground or LaunchAgent-backed `workgraph watch` with a per-data-dir
-single-instance lock and a minimal local ping socket. Git hooks remain deferred
-([Decision 017](docs/decisions/017-mvp-before-daemon.md),
-[ADR-0018](docs/architecture/adr/0018-daemon-lifecycle-m4a.md)).
-
-| Available now | Not yet |
-|---------------|---------|
-| `workgraph watch` / `--once` | Git hook fast-path (M4b) |
-| Single-instance lock + IPC ping | systemd / Windows Service |
-| `workgraph daemon install\|start\|stop\|status` | General RPC |
-
-A second `workgraph watch` on the same data dir **fails fast** with the holding PID.
+Cross-repo track: Phases 0–6 shipped
+([CROSS_REPO_ROADMAP](./docs/architecture/CROSS_REPO_ROADMAP.md)).
+Living capability snapshot: [`docs/BUILT.md`](./docs/BUILT.md).
 
 ## Requirements
 
 - Python **3.12+**
 - [uv](https://docs.astral.sh/uv/)
-- macOS for LaunchAgent commands (`daemon install` / `start`)
-- `codegraph` and `graphify` on PATH for real syncs
+- `codegraph` and `graphify` on `PATH` for real syncs and MCP/CLI query verbs
+- macOS for LaunchAgent commands (`daemon install` / `start`) — optional;
+  foreground `workgraph watch` works without it
 
-## Quick start
+## Fresh-machine walkthrough
+
+End-to-end path a stranger can follow on a multi-repo workspace. Commands below
+use a folder of sibling git repos as the workspace root; replace paths with
+yours.
+
+### 1. Clone and install
 
 ```bash
+git clone https://github.com/workgraph/workgraph.git
+cd workgraph
 uv sync
-# zero-config foreground: discovery scans $HOME; plugins stay empty until configured
-uv run workgraph watch --log-level INFO
-# background via launchd (provisions ~/Library/Application Support/workgraph/config.toml
-# with codegraph+graphify enabled, and bakes absolute --config into the plist):
-uv run workgraph daemon install
+uv run workgraph version
+```
+
+### 2. Point discovery at your workspace
+
+Create a config next to the sibling repos (or anywhere; pass `--config` later):
+
+```toml
+# .workgraph.toml
+schema_version = 1
+data_dir = "./.workgraph-data"
+
+[discovery]
+# Explicit roots replace the $HOME default entirely (not merged with it).
+roots = [
+  "/absolute/path/to/workspace/svc-a",
+  "/absolute/path/to/workspace/svc-b",
+  "/absolute/path/to/workspace/svc-c",
+]
+rescan_seconds = 300
+
+[[plugins]]
+name = "codegraph"
+command = ["codegraph"]
+enabled = true
+
+[[plugins]]
+name = "graphify"
+command = ["graphify"]
+enabled = true
+```
+
+One-shot discover + sync (registers repos in SQLite, runs enabled plugins):
+
+```bash
+uv run workgraph watch --once --config .workgraph.toml --log-level INFO
+```
+
+Without plugins enabled, discovery still registers repos; sync/query need
+`codegraph` / `graphify` on `PATH`. If an enabled plugin’s binary is missing,
+`workgraph watch` exits with a one-line error (no traceback) — install the tool
+or set `[tools.codegraph] binary = "…"` / `[tools.graphify] binary = "…"`.
+
+### 3. Create or confirm a repo group
+
+Suggestions never write unless you `--confirm`:
+
+```bash
+uv run workgraph repos group suggest --config .workgraph.toml
+# Example line: parent_dir:workspace    repos share parent directory …
+uv run workgraph repos group accept parent_dir:workspace --confirm --config .workgraph.toml
+```
+
+Or build the group by hand:
+
+```bash
+uv run workgraph repos group create campaign --config .workgraph.toml
+uv run workgraph repos group add campaign \
+  /absolute/path/to/workspace/svc-a \
+  /absolute/path/to/workspace/svc-b \
+  /absolute/path/to/workspace/svc-c \
+  --config .workgraph.toml
+uv run workgraph repos group list --config .workgraph.toml
+```
+
+### 4. Correlate cross-repo edges
+
+```bash
+uv run workgraph graph deps --group campaign --refresh --config .workgraph.toml
+uv run workgraph graph coupling --group campaign --refresh --config .workgraph.toml
+```
+
+`--refresh` recomputes `shared_dependency`, `config_reference`,
+`contract_match`, and `change_coupling` edges into `cross_repo_edges`.
+
+### 5. Query — CLI
+
+```bash
+uv run workgraph graph blast-radius svc-a:SomeSymbol --group campaign --config .workgraph.toml
+```
+
+Output mixes in-repo CodeGraph impact (`source=cli`) with edge-store hops
+(`source=edge_store`).
+
+### 6. Query — MCP (single entry point)
+
+Register **only** workgraph in the workspace MCP config (not per-repo
+CodeGraph/Graphify MCP servers):
+
+```json
+{
+  "mcpServers": {
+    "workgraph": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/absolute/path/to/workgraph",
+        "workgraph",
+        "mcp",
+        "--config",
+        "/absolute/path/to/workspace/.workgraph.toml"
+      ]
+    }
+  }
+}
+```
+
+Tools exposed by `workgraph mcp`:
+
+| Tool | Purpose |
+|------|---------|
+| `workgraph_context(query, active_file?)` | Ranked, budget-capped cross-repo context (edge-aware prune + fusion) |
+| `workgraph_blast_radius(repo, symbol)` | In-repo impact + cross-repo hops |
+| `workgraph_coupled_repos(repo)` | Which repos are coupled, and why |
+
+Same code paths are callable from the CLI for debugging (`graph blast-radius`,
+`graph deps`).
+
+### Optional: keep indexes fresh in the background (macOS)
+
+```bash
+uv run workgraph daemon install   # writes LaunchAgent plist; does not auto-load
+uv run workgraph daemon start
 uv run workgraph daemon status
 ```
 
-No config file is required. Discovery walks `$HOME` for git repositories,
-skipping heavy directories (`node_modules`, `Library`, virtualenvs, build
-artifacts, …). Set explicit roots if you want a narrower scan:
-
-```toml
-# .workgraph.toml — optional; explicit roots replace the $HOME default entirely
-[discovery]
-roots = ["~/dev", "~/src"]
-# extra exclude patterns are merged with the built-in defaults
-exclude = ["scratch"]
-# full re-walk interval (FS watches cover live changes between rescans)
-rescan_seconds = 300
-```
+A second `workgraph watch` on the same `data_dir` fails fast with the holding
+PID. **Not claimed here:** git-hook fast-path (M4b), systemd, or Windows
+Service.
 
 ### macOS Full Disk Access
 
-Headless / background processes cannot read **Desktop**, **Documents**, or
-**Downloads** without Full Disk Access (TCC). Without it, discovery logs a
-one-time warning per blocked folder and continues scanning the rest of `$HOME`.
+Headless / LaunchAgent processes cannot read **Desktop**, **Documents**, or
+**Downloads** without Full Disk Access (TCC). Grant it under
+**System Settings → Privacy & Security → Full Disk Access** if those folders
+are discovery roots.
 
-To include repos in those locations:
+## Explicit non-goals (vs. workgraph.ai)
 
-1. Open **System Settings → Privacy & Security → Full Disk Access**
-2. Unlock, click **+**, and add the `workgraph` binary (or the Terminal /
-   `uv` host you use to run it; for LaunchAgent, add the installed agent
-   executable)
-3. Restart `workgraph watch` / the LaunchAgent
+Copied **verbatim** from
+[ADR-0020 §2](./docs/architecture/adr/0020-cross-repo-scope-and-non-goals.md)
+(source of truth — edit there, not here):
 
-```python
-from pathlib import Path
-from workgraph.framework import build_container
-from workgraph.db import JobStore
-
-container = build_container(database_path=Path("./tmp/workgraph.sqlite3"))
-store = container.resolve(JobStore)
-```
+| workgraph.ai | This project |
+|---|---|
+| Code + infra + Jira/Linear + Slack + Confluence + PagerDuty ontology | Code and git history only — no ticket/chat/incident connectors |
+| Cloud SaaS, account, dashboard | Local daemon, zero cloud, nothing leaves the machine |
+| Ontology built from API integrations pulling tool metadata | Graph built from static/AST extraction (CodeGraph, Graphify) and git history |
+| Audience: whole team, chat-style Q&A | Audience: AI coding agents and the developer, via MCP |
+| Impact analysis at the service/deploy level | Blast radius at the symbol/API level, with file:line evidence |
+| Agents take action (create tickets, trigger deploys, update docs) | Read-only context layer. Never writes to external systems. Permanent non-goal. |
 
 ## Documentation
 
+- Frozen vision: [`VISION.md`](./VISION.md)
+- What is built: [`docs/BUILT.md`](./docs/BUILT.md)
+- Cross-repo roadmap: [`docs/architecture/CROSS_REPO_ROADMAP.md`](./docs/architecture/CROSS_REPO_ROADMAP.md)
 - Decisions: [`docs/decisions/`](./docs/decisions/index.md)
 - Architecture: [`docs/architecture/`](./docs/architecture/README.md)

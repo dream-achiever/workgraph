@@ -1,5 +1,5 @@
 site_name: workgraph
-site_description: Local-first workspace intelligence orchestrator (CodeGraph/Graphify sync today; cross-repo MCP context next)
+site_description: Local-first workspace intelligence orchestrator (cross-repo MCP context + CodeGraph/Graphify sync)
 site_url: https://workgraph.github.io/workgraph/
 repo_url: https://github.com/workgraph/workgraph
 repo_name: workgraph/workgraph

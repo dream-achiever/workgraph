@@ -55,6 +55,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 005](investigation-005-phase15-walking-skeleton.md) | Phase 1.5 walking skeleton on Campaign fixture (lexical ranking gaps) |
 | [Investigation 006](investigation-006-phase5a-edge-aware-ranking.md) | Phase 5a edge-aware ranking on Campaign fixture (before/after) |
 | [Investigation 007](investigation-007-phase5b-blast-radius.md) | Phase 5b blast-radius + 5-member fixture + ADR-0024 |
+| [Investigation 008](investigation-008-readme-walkthrough.md) | Phase 6 README walkthrough on Campaign + hardening |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |

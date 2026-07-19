@@ -207,6 +207,10 @@ def test_production_lifecycle_multi_repo_restart_and_isolation(
     assert not lock_path_for(data).exists()
 
 
+@pytest.mark.skipif(
+    shutil.which("codegraph") is None or shutil.which("graphify") is None,
+    reason="codegraph and graphify CLIs both required",
+)
 def test_plugin_crash_does_not_stop_scheduler_or_watcher(tmp_path: Path) -> None:
     """Broken plugin fails the job; discovery/scheduler/IPC keep working."""
     root = tmp_path / "src"

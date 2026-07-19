@@ -49,6 +49,24 @@ def test_cmd_watch_instance_conflict(monkeypatch: Any, tmp_path: Path) -> None:
     assert main(["watch", "--config", str(config)]) == 1
 
 
+def test_cmd_watch_tool_not_found(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    from workgraph.plugins.resolve import ToolNotFoundError
+
+    def boom(**_kwargs: object) -> object:
+        raise ToolNotFoundError("codegraph")
+
+    monkeypatch.setattr("workgraph.__main__.prepare_watch_app", boom)
+    config = tmp_path / "c.toml"
+    config.write_text("schema_version = 1\n", encoding="utf-8")
+    assert main(["watch", "--config", str(config), "--once"]) == 1
+    err = capsys.readouterr().err
+    assert "codegraph" in err
+    assert "not found on PATH" in err
+    assert "Traceback" not in err
+
+
 def test_cmd_daemon_status_exit_codes(monkeypatch: Any, tmp_path: Path) -> None:
     config = tmp_path / "c.toml"
     config.write_text("schema_version = 1\n", encoding="utf-8")

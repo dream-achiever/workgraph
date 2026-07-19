@@ -33,6 +33,7 @@ from workgraph.graph.models import CrossRepoEdge
 from workgraph.instance import InstanceConflictError
 from workgraph.log import configure_logging
 from workgraph.platform import get_platform
+from workgraph.plugins.resolve import ToolNotFoundError
 from workgraph.watch import load_watch_config, prepare_watch_app
 
 
@@ -40,7 +41,10 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the top-level argument parser."""
     parser = argparse.ArgumentParser(
         prog="workgraph",
-        description="Universal CodeGraph & Graphify synchronization daemon",
+        description=(
+            "Local-first workspace intelligence orchestrator "
+            "(discover, sync, cross-repo graph, MCP context)"
+        ),
     )
     parser.add_argument(
         "--version",
@@ -379,9 +383,7 @@ def _cmd_graph(args: argparse.Namespace) -> int:
                 )
             rows = edges.list_for_group(group.id)
             if coupling_only:
-                rows = [
-                    e for e in rows if e.edge_type == EDGE_TYPE_CHANGE_COUPLING
-                ]
+                rows = [e for e in rows if e.edge_type == EDGE_TYPE_CHANGE_COUPLING]
             if args.json:
                 import json
 
@@ -625,6 +627,10 @@ def _cmd_watch(args: argparse.Namespace) -> int:
     try:
         app = prepare_watch_app(config=config, configure_logs=False)
     except InstanceConflictError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except ToolNotFoundError as exc:
+        # Enabled plugin declared but binary missing — clear message, no traceback.
         print(str(exc), file=sys.stderr)
         return 1
     if args.once:

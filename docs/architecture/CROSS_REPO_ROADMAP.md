@@ -1,10 +1,10 @@
 # Cross-Repo Roadmap
 
-Status: proposed; Phase 0 artifacts written. Supersedes nothing — extends `ROADMAP.md` /
-`MILESTONES.md` (M1–M4a) with a new track. This is the how-and-when doc; the
-why-and-what-not is `VISION.md`, which is frozen ([Decision 024](../decisions/024-frozen-vision-v1.md))
-and takes precedence over anything here if the two ever disagree. Individual Cursor
-sessions should read both in full before starting any phase.
+Status: **shipped** — Phases 0–6 complete (2026-07-19). Supersedes nothing —
+extends `ROADMAP.md` / `MILESTONES.md` (M1–M4a) with this track. This is the
+how-and-when doc; the why-and-what-not is `VISION.md`, which is frozen
+([Decision 024](../decisions/024-frozen-vision-v1.md)) and takes precedence over
+anything here if the two ever disagree.
 
 ## Why this exists
 
@@ -177,10 +177,16 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   the fixture (in-repo impact + edge-store hops); real 5-member prune
   demonstrated (e.g. datasnack seed 5→2).
 
-### Phase 6 — Hardening and positioning
-- Docs under the new name; README walkthrough (fresh machine → discover → group → correlate → query).
-- Non-goals table published in docs, verbatim.
-- Exit criteria: walkthrough works from the README alone.
+### Phase 6 — Hardening and positioning (**shipped**)
+- Docs under the `workgraph` name; README walkthrough (fresh machine →
+  discover → group → correlate → query CLI + MCP).
+- Non-goals table published in README, **verbatim** from
+  [ADR-0020 §2](adr/0020-cross-repo-scope-and-non-goals.md) (ADR remains SoT).
+- Hardening: process-boundary group restart test; PATH-missing plugin tests
+  skip like other integration suites; Investigation 008 validates the README
+  walkthrough on the Campaign fixture.
+- Exit criteria: **met** — walkthrough works from the README alone
+  ([Investigation 008](../decisions/investigation-008-readme-walkthrough.md)).
 
 ## Schema sketches
 

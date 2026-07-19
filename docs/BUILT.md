@@ -36,6 +36,7 @@ Humans can treat it as the short answer to “what works today?”
 | **Phase 4 change_coupling** | Decision 025 scoring (180d lookback, 24h proximity, harmonic coverage rates); `workgraph graph coupling`; evidence cites SHAs. |
 | **Phase 5a edge-aware context** | Decision 026: 1-hop prune + `lexical + TYPE_WEIGHT×confidence` fusion + structural `cross_repo_edge` snippets inside `workgraph_context` (same MCP surface). Investigation 006. |
 | **Phase 5b blast + PluginHost verbs** | MCP `workgraph_blast_radius` / `workgraph_coupled_repos`; CLI `graph blast-radius`; ADR-0024 query verbs; `source=cli` vs `source=edge_store` provenance. Investigation 007 (5-member Campaign). |
+| **Phase 6 hardening + positioning** | README fresh-machine walkthrough (discover → group → correlate → CLI + MCP); ADR-0020 non-goals table verbatim in README; process-boundary group restart test; clean `ToolNotFoundError` on `watch`; Investigation 008. Cross-repo track **complete**. |
 
 ### Explicitly not built yet
 
@@ -44,9 +45,6 @@ Humans can treat it as the short answer to “what works today?”
 | **M4b git hook fast-path** | Deferred (not cancelled); FS-primary remains correctness path |
 | systemd / Windows Service | Out of M4a |
 | General RPC / multi-user daemon | Non-goal for current surface |
-| Edge-aware MCP ranking / blast-radius tools | **Phase 5 shipped** (5a ranking+prune; 5b blast/coupled + ADR-0024) |
-| **Cross-repo Phase 6** | Docs/walkthrough hardening. [CROSS_REPO_ROADMAP](architecture/CROSS_REPO_ROADMAP.md), [ADR-0024](architecture/adr/0024-pluginhost-query-verbs.md) |
-| Provider query verbs on plugin host | **Shipped** ([ADR-0024](architecture/adr/0024-pluginhost-query-verbs.md)); ADR-0022 deferral resolved |
 | Sync on uncommitted worktree edits | Intentionally out of scope (ADR-0017); only `HEAD` / `refs/**` |
 | Storing CodeGraph/Graphify graphs in workgraph SQLite | Forbidden by ARCHITECTURE §6.9 |
 | Embeddings / LLM ranking or inference in workgraph | Permanent non-goal (VISION.md Principle 4; Decision 024) |
@@ -63,6 +61,7 @@ Humans can treat it as the short answer to “what works today?”
 | [005](decisions/investigation-005-phase15-walking-skeleton.md) | Phase 1.5 Campaign fixture session | Feign→datasnack hit; binder noise ranked first; `supported.clients=binder` missed; binder STALE stamped correctly; datasnack empty = stub repo (not index failure) |
 | [006](decisions/investigation-006-phase5a-edge-aware-ranking.md) | Phase 5a Campaign before/after | campaign-dps first; `supported.clients` via structural edges; fan-out 3→3 live (5→3 in unit test); datasnack stub unchanged |
 | [007](decisions/investigation-007-phase5b-blast-radius.md) | Phase 5b blast + 5-member fixture | FeignClient impact + edge hops; prune 5→2 on datasnack seed; ADR-0024 verbs |
+| [008](decisions/investigation-008-readme-walkthrough.md) | Phase 6 README walkthrough | Campaign fresh sequence works; missing-tool CLI clean; process restart test |
 
 ### Operator surface (today)
 
@@ -84,6 +83,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-19** — Phase 6: README walkthrough + ADR-0020 non-goals; Investigation 008 on Campaign; process-boundary group restart test; clean watch ToolNotFoundError; cross-repo track fully shipped.
 - **2026-07-19** — Phase 5b: blast-radius + coupled-repos MCP/CLI; ADR-0024 PluginHost query verbs; Campaign group→5 members; `source=cli`/`edge_store` provenance; Investigation 007.
 - **2026-07-19** — Phase 5a: Decision 026 edge-aware ranking + 1-hop fan-out prune in `workgraph_context`; Investigation 006 closes 005 ranking misses on Campaign fixture.
 - **2026-07-19** — Phase 4: Decision 025 change-coupling scoring; `change_coupling` edges + `workgraph graph coupling`; Campaign positive / workgraph↔dps negative validated.

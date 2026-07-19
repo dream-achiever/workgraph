@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
+
+import pytest
 
 from workgraph.config import AppConfig, PluginConfig
 from workgraph.db import Database, JobStore
@@ -16,6 +19,10 @@ from workgraph.scheduler import Scheduler
 from workgraph.workers import WorkerPool
 
 
+@pytest.mark.skipif(
+    shutil.which("graphify") is None,
+    reason="graphify CLI not installed (enabled plugin requires binary on PATH)",
+)
 def test_build_container(tmp_path: Path) -> None:
     config = AppConfig(
         data_dir=tmp_path,
@@ -27,6 +34,21 @@ def test_build_container(tmp_path: Path) -> None:
     assert container.resolve(PluginManager).get("graphify").name == "graphify"
     assert container.resolve(EventBus) is not None
     assert container.resolve(Scheduler) is not None
+    container.resolve(WorkerPool).shutdown(wait=False)
+    container.resolve(Database).close()
+
+
+def test_build_container_without_plugins(tmp_path: Path) -> None:
+    """Composition root stays usable when provider CLIs are not installed."""
+    config = AppConfig(data_dir=tmp_path, plugins=())
+    container = build_container(
+        config=config,
+        database_path=tmp_path / "db.sqlite3",
+        configure_logs=False,
+    )
+    assert isinstance(container, Container)
+    assert container.resolve(JobStore).list_jobs() == []
+    assert container.resolve(EventBus) is not None
     container.resolve(WorkerPool).shutdown(wait=False)
     container.resolve(Database).close()
 
