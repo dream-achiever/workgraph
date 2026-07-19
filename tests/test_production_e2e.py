@@ -12,8 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-import pytest
-
+from helpers_tools import requires_codegraph_and_graphify
 from workgraph.config import AppConfig, DiscoveryConfig, PluginConfig
 from workgraph.db import JobStatus
 from workgraph.discovery import ManualGitStateWatch, WatchdogGitStateWatch
@@ -65,10 +64,7 @@ def _succeeded_syncs(app: object) -> list[object]:
     ]
 
 
-@pytest.mark.skipif(
-    shutil.which("codegraph") is None or shutil.which("graphify") is None,
-    reason="codegraph and graphify CLIs both required",
-)
+@requires_codegraph_and_graphify
 def test_production_lifecycle_multi_repo_restart_and_isolation(
     tmp_path: Path,
 ) -> None:
@@ -207,10 +203,7 @@ def test_production_lifecycle_multi_repo_restart_and_isolation(
     assert not lock_path_for(data).exists()
 
 
-@pytest.mark.skipif(
-    shutil.which("codegraph") is None or shutil.which("graphify") is None,
-    reason="codegraph and graphify CLIs both required",
-)
+@requires_codegraph_and_graphify
 def test_plugin_crash_does_not_stop_scheduler_or_watcher(tmp_path: Path) -> None:
     """Broken plugin fails the job; discovery/scheduler/IPC keep working."""
     root = tmp_path / "src"

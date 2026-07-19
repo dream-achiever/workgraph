@@ -83,6 +83,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-19** — Fix ToolNotFoundError test gap: shared `helpers_tools` skip markers; guard `test_status_cli_finds_running_daemon_despite_cwd_toml`; RISKS R16.
 - **2026-07-19** — Phase 6: README walkthrough + ADR-0020 non-goals; Investigation 008 on Campaign; process-boundary group restart test; clean watch ToolNotFoundError; cross-repo track fully shipped.
 - **2026-07-19** — Phase 5b: blast-radius + coupled-repos MCP/CLI; ADR-0024 PluginHost query verbs; Campaign group→5 members; `source=cli`/`edge_store` provenance; Investigation 007.
 - **2026-07-19** — Phase 5a: Decision 026 edge-aware ranking + 1-hop fan-out prune in `workgraph_context`; Investigation 006 closes 005 ranking misses on Campaign fixture.

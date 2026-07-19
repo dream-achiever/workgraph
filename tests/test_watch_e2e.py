@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 import threading
@@ -12,15 +11,13 @@ from pathlib import Path
 
 import pytest
 
+from helpers_tools import requires_codegraph_and_graphify
 from workgraph.config import AppConfig, DiscoveryConfig
 from workgraph.db import JobStatus
 from workgraph.discovery import ManualGitStateWatch
 from workgraph.watch import build_watch_app
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("codegraph") is None or shutil.which("graphify") is None,
-    reason="codegraph and graphify CLIs both required",
-)
+pytestmark = requires_codegraph_and_graphify
 
 
 def _git(repo: Path, *args: str) -> None:

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from helpers_discovery import make_git_repo
+from helpers_tools import requires_codegraph_and_graphify
 from workgraph.config import ConfigManager, DiscoveryConfig
 from workgraph.daemon import (
     DaemonState,
@@ -67,10 +68,15 @@ def test_load_daemon_cli_config_explicit_override(tmp_path: Path) -> None:
     assert resolve_data_dir(config, get_platform()) == (tmp_path / "custom-data")
 
 
+@requires_codegraph_and_graphify
 def test_status_cli_finds_running_daemon_despite_cwd_toml(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Start a watch under the daemon data_dir; status from another cwd must see it."""
+    """Start a watch under the daemon data_dir; status from another cwd must see it.
+
+    ``provision_daemon_config`` enables codegraph+graphify; prepare_watch_app
+    therefore requires those binaries on PATH (same guard as other plugin e2e).
+    """
     home = tmp_path / "home"
     plat = PosixPlatform("darwin", env={"HOME": str(home)})
     monkeypatch.setenv("HOME", str(home))

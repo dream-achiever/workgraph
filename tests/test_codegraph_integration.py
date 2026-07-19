@@ -7,17 +7,12 @@ without the tool installed.
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
-import pytest
-
+from helpers_tools import requires_codegraph
 from workgraph.plugins.codegraph import CODEGRAPH_INDEX_DIR, CodeGraphPlugin
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("codegraph") is None,
-    reason="codegraph CLI not installed",
-)
+pytestmark = requires_codegraph
 
 
 def test_real_init_then_sync(tmp_path: Path) -> None:

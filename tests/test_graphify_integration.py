@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from helpers_tools import requires_graphify
 from workgraph.plugins.graphify import (
     GRAPHIFY_OUT_DIR,
     GRAPHIFY_PLUGIN_NAME,
@@ -26,9 +27,7 @@ from workgraph.plugins.result import (
 from workgraph.plugins.sync_state import MemoryPluginSyncStateStore
 
 pytestmark = [
-    pytest.mark.skipif(
-        shutil.which("graphify") is None, reason="graphify CLI not installed"
-    ),
+    requires_graphify,
     pytest.mark.skipif(shutil.which("git") is None, reason="git not installed"),
 ]
 

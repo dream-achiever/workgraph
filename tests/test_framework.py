@@ -3,11 +3,9 @@
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
-import pytest
-
+from helpers_tools import requires_graphify
 from workgraph.config import AppConfig, PluginConfig
 from workgraph.db import Database, JobStore
 from workgraph.di import Container
@@ -19,10 +17,7 @@ from workgraph.scheduler import Scheduler
 from workgraph.workers import WorkerPool
 
 
-@pytest.mark.skipif(
-    shutil.which("graphify") is None,
-    reason="graphify CLI not installed (enabled plugin requires binary on PATH)",
-)
+@requires_graphify
 def test_build_container(tmp_path: Path) -> None:
     config = AppConfig(
         data_dir=tmp_path,

@@ -45,3 +45,8 @@ graphify-out/
 
 # Release Please / tool local
 *.log.obsidian/
+.obsidian/app.json
+.obsidian/appearance.json
+.obsidian/core-plugins.json
+.obsidian/graph.json
+.obsidian/workspace.json

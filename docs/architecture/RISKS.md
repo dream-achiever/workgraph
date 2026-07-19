@@ -19,6 +19,7 @@ Risks are scored **Impact × Likelihood** on a 1–5 scale (max 25). Mitigation 
 | R13 | Licensing / dependency license contamination | 4 | 2 | 8 | M0 | LICENSE policy; `go-licenses` in CI |
 | R14 | Users expect managed tools without installing them | 3 | 5 | 15 | M1 | Clear errors + install docs; health check probes `PATH` |
 | R15 | Concurrent CodeGraph + Graphify thrash same tree | 3 | 3 | 9 | M2 | Interleave policies; optional mutual exclusion mutex per repo |
+| R16 | Tests assume provider CLIs on PATH and hard-fail instead of skip | 2 | 4 | 8 | all | Shared markers in `tests/helpers_tools.py` (`requires_codegraph` / `requires_graphify` / `requires_codegraph_and_graphify`); same failure mode as process-boundary assumptions that only hold when the environment matches CI |
 
 ## Highest priority watchlist
 

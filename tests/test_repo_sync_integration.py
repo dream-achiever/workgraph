@@ -7,13 +7,11 @@ Requires both ``codegraph`` and ``graphify`` on PATH; skipped otherwise.
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import time
 from pathlib import Path
 
-import pytest
-
+from helpers_tools import requires_codegraph_and_graphify
 from workgraph.config import AppConfig, PluginConfig, ToolConfig, ToolsConfig
 from workgraph.db import Database, JobStatus, JobStore
 from workgraph.discovery.models import (
@@ -25,10 +23,7 @@ from workgraph.discovery.store import RepoStore
 from workgraph.framework import build_container
 from workgraph.workers import WorkerPool
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("codegraph") is None or shutil.which("graphify") is None,
-    reason="codegraph and graphify CLIs both required",
-)
+pytestmark = requires_codegraph_and_graphify
 
 
 def _git(repo: Path, *args: str) -> None:

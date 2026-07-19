@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 import threading
 import time
@@ -11,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from helpers_tools import requires_codegraph_and_graphify
 from workgraph.config import AppConfig, DiscoveryConfig, PluginConfig
 from workgraph.db import JobStatus
 from workgraph.discovery import WatchdogGitStateWatch
@@ -59,10 +59,7 @@ def _real_repo(path: Path) -> Path:
     return path
 
 
-@pytest.mark.skipif(
-    shutil.which("codegraph") is None or shutil.which("graphify") is None,
-    reason="codegraph and graphify CLIs both required",
-)
+@requires_codegraph_and_graphify
 def test_watchdog_commit_triggers_plugin_sync(tmp_path: Path) -> None:
     """Real WatchdogGitStateWatch: commit (HEAD/refs) → repo.sync → both plugins.
 
@@ -149,9 +146,9 @@ def test_watchdog_commit_triggers_plugin_sync(tmp_path: Path) -> None:
             for j in app.jobs.list_jobs(status=JobStatus.PENDING)
             if j.kind == JOB_KIND_REPO_SYNC
         ]
-        assert pending_after_add == [], (
-            "git add (index) must not enqueue repo.sync (ADR-0017)"
-        )
+        assert (
+            pending_after_add == []
+        ), "git add (index) must not enqueue repo.sync (ADR-0017)"
 
         # Commit updates HEAD/refs — primary trigger.
         _git(repo, "commit", "-m", "bump")
