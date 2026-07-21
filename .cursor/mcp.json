@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "workgraph": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${workspaceFolder}",
+        "workgraph",
+        "mcp",
+        "--config",
+        "${workspaceFolder}/.workgraph.toml"
+      ],
+      "env": {
+        "WORKGRAPH_WORKSPACE": "${workspaceFolder}"
+      }
+    }
+  }
+}

@@ -4,15 +4,89 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+# Cursor/VS Code-style placeholders in TOML path strings.
+# ``${workspaceFolder}`` resolves from WORKGRAPH_WORKSPACE (or siblings), else
+# the config file directory when loading from disk.
+_CONFIG_PLACEHOLDER = re.compile(r"\$\{([^}]+)\}")
+_WORKSPACE_ENV_KEYS = (
+    "WORKGRAPH_WORKSPACE",
+    "CURSOR_WORKSPACE",
+    "workspaceFolder",
+)
+
 
 class ConfigError(ValueError):
     """Invalid or unsupported configuration."""
+
+
+def expand_config_string(
+    raw: str,
+    *,
+    base_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> str:
+    """Expand ``${workspaceFolder}``, ``${configDir}``, and ``${env:NAME}``.
+
+    Unknown placeholders raise :class:`ConfigError`. Strings without ``${…}``
+    are returned unchanged (callers still apply ``expanduser`` / path resolve).
+    """
+    environ = os.environ if env is None else env
+
+    def _replace(match: re.Match[str]) -> str:
+        key = match.group(1)
+        if key == "workspaceFolder":
+            for name in _WORKSPACE_ENV_KEYS:
+                value = environ.get(name, "").strip()
+                if value:
+                    return value
+            if base_dir is not None:
+                return str(base_dir)
+            raise ConfigError(
+                "${workspaceFolder} is unset; set WORKGRAPH_WORKSPACE "
+                "or load a config file (falls back to ${configDir})"
+            )
+        if key == "configDir":
+            if base_dir is None:
+                raise ConfigError(
+                    "${configDir} requires loading configuration from a file"
+                )
+            return str(base_dir)
+        if key.startswith("env:"):
+            var = key[4:]
+            if not var:
+                raise ConfigError("${env:} requires a variable name")
+            if var not in environ:
+                raise ConfigError(f"${{env:{var}}} is not set")
+            return environ[var]
+        raise ConfigError(f"Unknown config placeholder: ${{{key}}}")
+
+    return _CONFIG_PLACEHOLDER.sub(_replace, raw)
+
+
+def expand_config_path(
+    raw: str,
+    *,
+    base_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> Path:
+    """Expand placeholders, ``~``, and resolve relatives against ``base_dir``.
+
+    When ``base_dir`` is set (file load), relative paths are anchored to the
+    config file's directory so MCP/cwd do not change meaning. Without
+    ``base_dir``, relatives stay unresolved (process CWD when later used).
+    """
+    expanded = expand_config_string(raw, base_dir=base_dir, env=env)
+    path = Path(expanded).expanduser()
+    if not path.is_absolute() and base_dir is not None:
+        return (base_dir / path).resolve()
+    return path
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,15 +247,25 @@ def _parse_plugin(raw: Mapping[str, Any]) -> PluginConfig:
     return PluginConfig(name=name, command=cmd, enabled=enabled)
 
 
-def config_from_mapping(data: Mapping[str, Any]) -> AppConfig:
-    """Build :class:`AppConfig` from a TOML-shaped mapping."""
+def config_from_mapping(
+    data: Mapping[str, Any],
+    *,
+    base_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> AppConfig:
+    """Build :class:`AppConfig` from a TOML-shaped mapping.
+
+    When ``base_dir`` is provided (typically the config file's parent), path
+    fields expand ``${workspaceFolder}`` / ``${configDir}`` / ``${env:NAME}``
+    and relative paths resolve against that directory.
+    """
     schema_version = data.get("schema_version", 1)
     if schema_version != 1:
         raise ConfigError(f"Unsupported schema_version: {schema_version!r}")
 
     data_dir_raw = data.get("data_dir")
     if isinstance(data_dir_raw, str):
-        data_dir = Path(data_dir_raw).expanduser()
+        data_dir = expand_config_path(data_dir_raw, base_dir=base_dir, env=env)
     else:
         data_dir = None
 
@@ -209,8 +293,8 @@ def config_from_mapping(data: Mapping[str, Any]) -> AppConfig:
         raise ConfigError("scheduler.tick_seconds must be > 0")
     scheduler = SchedulerConfig(tick_seconds=tick_seconds)
 
-    discovery = _parse_discovery(data.get("discovery", {}))
-    tools = _parse_tools(data.get("tools", {}))
+    discovery = _parse_discovery(data.get("discovery", {}), base_dir=base_dir, env=env)
+    tools = _parse_tools(data.get("tools", {}), base_dir=base_dir, env=env)
 
     plugins_raw = data.get("plugins", [])
     if not isinstance(plugins_raw, list):
@@ -231,7 +315,13 @@ def config_from_mapping(data: Mapping[str, Any]) -> AppConfig:
     )
 
 
-def _parse_tool(raw: Any, *, name: str) -> ToolConfig:
+def _parse_tool(
+    raw: Any,
+    *,
+    name: str,
+    base_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> ToolConfig:
     if raw is None:
         return ToolConfig()
     if not isinstance(raw, dict):
@@ -240,7 +330,7 @@ def _parse_tool(raw: Any, *, name: str) -> ToolConfig:
     if binary_raw is None:
         binary: Path | None = None
     elif isinstance(binary_raw, str) and binary_raw:
-        binary = Path(binary_raw).expanduser()
+        binary = expand_config_path(binary_raw, base_dir=base_dir, env=env)
     else:
         raise ConfigError(f"tools.{name}.binary must be a non-empty string")
     timeout = float(raw.get("timeout_seconds", 600.0))
@@ -249,18 +339,32 @@ def _parse_tool(raw: Any, *, name: str) -> ToolConfig:
     return ToolConfig(binary=binary, timeout_seconds=timeout)
 
 
-def _parse_tools(raw: Any) -> ToolsConfig:
+def _parse_tools(
+    raw: Any,
+    *,
+    base_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> ToolsConfig:
     if raw is None:
         return ToolsConfig()
     if not isinstance(raw, dict):
         raise ConfigError("tools must be a table")
     return ToolsConfig(
-        codegraph=_parse_tool(raw.get("codegraph"), name="codegraph"),
-        graphify=_parse_tool(raw.get("graphify"), name="graphify"),
+        codegraph=_parse_tool(
+            raw.get("codegraph"), name="codegraph", base_dir=base_dir, env=env
+        ),
+        graphify=_parse_tool(
+            raw.get("graphify"), name="graphify", base_dir=base_dir, env=env
+        ),
     )
 
 
-def _parse_discovery(raw: Any) -> DiscoveryConfig:
+def _parse_discovery(
+    raw: Any,
+    *,
+    base_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> DiscoveryConfig:
     if raw is None:
         return DiscoveryConfig()
     if not isinstance(raw, dict):
@@ -273,7 +377,9 @@ def _parse_discovery(raw: Any) -> DiscoveryConfig:
             isinstance(r, str) for r in roots_raw
         ):
             raise ConfigError("discovery.roots must be an array of strings")
-        roots = tuple(Path(r).expanduser() for r in roots_raw)
+        roots = tuple(
+            expand_config_path(r, base_dir=base_dir, env=env) for r in roots_raw
+        )
     else:
         roots = ()
     exclude_raw = raw.get("exclude", [])
@@ -366,10 +472,19 @@ class ConfigManager:
         *,
         env: Mapping[str, str] | None = None,
     ) -> AppConfig:
-        """Load TOML from ``path``, apply env overrides, and store the result."""
-        raw = path.read_bytes()
+        """Load TOML from ``path``, apply env overrides, and store the result.
+
+        Path fields are resolved relative to the config file's parent directory
+        and may use ``${workspaceFolder}``, ``${configDir}``, or ``${env:NAME}``.
+        """
+        resolved = path.expanduser()
+        raw = resolved.read_bytes()
         data = tomllib.loads(raw.decode("utf-8"))
-        config = apply_env_overrides(config_from_mapping(data), env=env)
+        base_dir = resolved.parent.resolve()
+        config = apply_env_overrides(
+            config_from_mapping(data, base_dir=base_dir, env=env),
+            env=env,
+        )
         self._config = config
         return config
 

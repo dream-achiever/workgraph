@@ -1,0 +1,20 @@
+# Project-local dogfood config for building workgraph with workgraph.
+# Paths use Cursor-style ${workspaceFolder} (also falls back to this file's
+# directory). MCP sets WORKGRAPH_WORKSPACE from ${workspaceFolder}.
+schema_version = 1
+data_dir = "${workspaceFolder}/.workgraph-data"
+
+[discovery]
+# Explicit roots replace the $HOME default entirely (not merged with it).
+roots = ["${workspaceFolder}"]
+rescan_seconds = 300
+
+[[plugins]]
+name = "codegraph"
+command = ["codegraph"]
+enabled = true
+
+[[plugins]]
+name = "graphify"
+command = ["graphify"]
+enabled = true

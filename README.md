@@ -50,14 +50,16 @@ Create a config next to the sibling repos (or anywhere; pass `--config` later):
 ```toml
 # .workgraph.toml
 schema_version = 1
-data_dir = "./.workgraph-data"
+# Paths may use ${workspaceFolder}, ${configDir}, or ${env:NAME}.
+# Relative paths resolve against the config file's directory (not process CWD).
+data_dir = "${workspaceFolder}/.workgraph-data"
 
 [discovery]
 # Explicit roots replace the $HOME default entirely (not merged with it).
 roots = [
-  "/absolute/path/to/workspace/svc-a",
-  "/absolute/path/to/workspace/svc-b",
-  "/absolute/path/to/workspace/svc-c",
+  "${workspaceFolder}/svc-a",
+  "${workspaceFolder}/svc-b",
+  "${workspaceFolder}/svc-c",
 ]
 rescan_seconds = 300
 
@@ -137,16 +139,23 @@ CodeGraph/Graphify MCP servers):
       "args": [
         "run",
         "--directory",
-        "/absolute/path/to/workgraph",
+        "${workspaceFolder}",
         "workgraph",
         "mcp",
         "--config",
-        "/absolute/path/to/workspace/.workgraph.toml"
-      ]
+        "${workspaceFolder}/.workgraph.toml"
+      ],
+      "env": {
+        "WORKGRAPH_WORKSPACE": "${workspaceFolder}"
+      }
     }
   }
 }
 ```
+
+Cursor expands ``${workspaceFolder}`` in MCP args/env before spawn. The same
+token inside ``.workgraph.toml`` is expanded by workgraph (from
+``WORKGRAPH_WORKSPACE``, or the config file's directory as fallback).
 
 Tools exposed by `workgraph mcp`:
 

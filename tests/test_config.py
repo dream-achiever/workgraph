@@ -12,6 +12,8 @@ from workgraph.config import (
     ConfigManager,
     config_from_mapping,
     effective_discovery_roots,
+    expand_config_path,
+    expand_config_string,
 )
 
 
@@ -133,3 +135,90 @@ def test_invalid_schema() -> None:
 def test_invalid_plugin() -> None:
     with pytest.raises(ConfigError):
         config_from_mapping({"plugins": [{"name": "x"}]})
+
+
+def test_expand_workspace_folder_from_env() -> None:
+    out = expand_config_string(
+        "${workspaceFolder}/.workgraph-data",
+        env={"WORKGRAPH_WORKSPACE": "/repos/workgraph"},
+    )
+    assert out == "/repos/workgraph/.workgraph-data"
+
+
+def test_expand_workspace_folder_falls_back_to_config_dir(tmp_path: Path) -> None:
+    out = expand_config_string(
+        "${workspaceFolder}/src",
+        base_dir=tmp_path,
+        env={},
+    )
+    assert out == f"{tmp_path}/src"
+
+
+def test_expand_config_dir(tmp_path: Path) -> None:
+    assert expand_config_string("${configDir}", base_dir=tmp_path) == str(tmp_path)
+
+
+def test_expand_env_placeholder() -> None:
+    assert (
+        expand_config_string("${env:MY_ROOT}/x", env={"MY_ROOT": "/opt"}) == "/opt/x"
+    )
+
+
+def test_expand_unknown_placeholder_errors() -> None:
+    with pytest.raises(ConfigError, match="Unknown config placeholder"):
+        expand_config_string("${nope}")
+
+
+def test_expand_workspace_folder_unset_errors() -> None:
+    with pytest.raises(ConfigError, match="WORKGRAPH_WORKSPACE"):
+        expand_config_string("${workspaceFolder}", env={})
+
+
+def test_load_file_resolves_relative_paths_against_config_dir(tmp_path: Path) -> None:
+    path = tmp_path / "proj" / ".workgraph.toml"
+    path.parent.mkdir()
+    path.write_text(
+        """
+schema_version = 1
+data_dir = "./.workgraph-data"
+
+[discovery]
+roots = ["."]
+
+[tools.codegraph]
+binary = "./bin/codegraph"
+""",
+        encoding="utf-8",
+    )
+    cfg = ConfigManager().load_file(path)
+    assert cfg.data_dir == (tmp_path / "proj" / ".workgraph-data").resolve()
+    assert cfg.discovery.roots == ((tmp_path / "proj").resolve(),)
+    assert cfg.tools.codegraph.binary == (
+        tmp_path / "proj" / "bin" / "codegraph"
+    ).resolve()
+
+
+def test_load_file_expands_workspace_folder(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    path = workspace / ".workgraph.toml"
+    path.write_text(
+        """
+schema_version = 1
+data_dir = "${workspaceFolder}/.workgraph-data"
+
+[discovery]
+roots = ["${workspaceFolder}"]
+""",
+        encoding="utf-8",
+    )
+    cfg = ConfigManager().load_file(
+        path,
+        env={"WORKGRAPH_WORKSPACE": str(workspace)},
+    )
+    assert cfg.data_dir == (workspace / ".workgraph-data").resolve()
+    assert cfg.discovery.roots == (workspace.resolve(),)
+
+
+def test_expand_config_path_without_base_keeps_relative() -> None:
+    assert expand_config_path("./data") == Path("./data")

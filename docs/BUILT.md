@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-07-19 |
+| Last material update | 2026-07-21 |
 | Source of truth for releases | [`CHANGELOG.md`](../CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -20,7 +20,7 @@ Humans can treat it as the short answer to “what works today?”
 | Area | What you get |
 |------|----------------|
 | **M1 scaffold** | Python 3.12+, uv, Ruff/Black/MyPy/Pytest, MkDocs, CI, Release Please, governance |
-| **M2a core** | DI, config, logging, in-process event bus, plugin host protocol, platform, SQLite jobs + migrations, scheduler, worker pool |
+| **M2a core** | DI, config (TOML + `${workspaceFolder}`/`${configDir}`/`${env:NAME}` path expansion; file-relative paths), logging, in-process event bus, plugin host protocol, platform, SQLite jobs + migrations, scheduler, worker pool |
 | **M3 discovery** | Root scan, SQLite repo registry, FS-primary `.git` watch (`HEAD` / `refs/**`; `index` observe-only), debounce + mutual exclusion (`RepoWorkScheduler`). ADR-0017 |
 | **M3.1 CodeGraph plugin** | Detect `.codegraph/`, `init`/`sync` via CLI, timeouts, Event Bus outcomes. Decision 018 |
 | **M3.2 Graphify plugin** | `extract` / SHA-gated `update` / skip, `plugin_sync_state`. Decision 019 |
@@ -84,6 +84,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-21** — Config path placeholders (`${workspaceFolder}`, `${configDir}`, `${env:NAME}`) + file-relative resolution; dogfood `.workgraph.toml` and `.cursor/mcp.json` register `workgraph mcp` (not CodeGraph alone).
 - **2026-07-19** — Investigation 009: session MCP history shows 0 `workgraph_*` calls vs 25 `codegraph_explore`; vision not holding in practice (registration/dogfood gap, not ranking).
 - **2026-07-19** — Fix ToolNotFoundError test gap: shared `helpers_tools` skip markers; guard `test_status_cli_finds_running_daemon_despite_cwd_toml`; RISKS R16.
 - **2026-07-19** — Phase 6: README walkthrough + ADR-0020 non-goals; Investigation 008 on Campaign; process-boundary group restart test; clean watch ToolNotFoundError; cross-repo track fully shipped.

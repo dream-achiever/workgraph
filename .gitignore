@@ -43,6 +43,9 @@ site/
 graphify-out/
 .codegraph/
 
+# workgraph local SQLite / lock / IPC (project dogfood data_dir)
+.workgraph-data/
+
 # Release Please / tool local
 *.log
 .obsidian/
