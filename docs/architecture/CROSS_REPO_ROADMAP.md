@@ -1,10 +1,11 @@
 # Cross-Repo Roadmap
 
-Status: **shipped** — Phases 0–6 complete (2026-07-19). Supersedes nothing —
-extends `ROADMAP.md` / `MILESTONES.md` (M1–M4a) with this track. This is the
-how-and-when doc; the why-and-what-not is `VISION.md`, which is frozen
-([Decision 024](../decisions/024-frozen-vision-v1.md)) and takes precedence over
-anything here if the two ever disagree.
+Status: **Phases 0–6 shipped** (2026-07-19); **Phases 7–9 planned** (branch
+dimension, task/story intelligence, impact intelligence — see below).
+Supersedes nothing — extends `ROADMAP.md` / `MILESTONES.md` (M1–M4a) with this
+track. This is the how-and-when doc; the why-and-what-not is `VISION.md`, which
+is frozen ([Decision 024](../decisions/024-frozen-vision-v1.md)) and takes
+precedence over anything here if the two ever disagree.
 
 ## Why this exists
 
@@ -78,13 +79,11 @@ edges say are coupled to it, not all N repos in the workspace every time.
 
 **Provider-agnostic, in practice.** VISION.md §8 requires CodeGraph and
 Graphify to be swappable providers, not hard-coded integrations. Sync /
-lifecycle already go through `PluginHost`. Query verbs (`query`, `explore`,
-`impact`/`callers`) are **not** on the host yet — first-party plugins only
-accept health/init/sync (and Graphify extract/update); see
-[ADR-0022](adr/0022-pluginhost-query-verb-deferral.md). Phase 1.5 therefore
-calls provider CLIs directly; Phase 5 revisits folding the proven shapes into
-shared PluginHost verbs so the planner stops branching on provider identity
-above the plugin layer.
+lifecycle go through `PluginHost`. Query verbs (`query`, `explore`,
+`impact`/`callers`) are on the host for the proven set
+([ADR-0024](adr/0024-pluginhost-query-verbs.md), resolving ADR-0022’s
+deferral). MCP orchestration uses `PluginManager.invoke` rather than
+provider-identity branching above the plugin layer.
 
 **Naming.** This doc still says "workgraph" throughout, matching VISION.md.
 That is not a naming decision — see ADR-020 for the actual candidate list
@@ -187,6 +186,45 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   walkthrough on the Campaign fixture.
 - Exit criteria: **met** — walkthrough works from the README alone
   ([Investigation 008](../decisions/investigation-008-readme-walkthrough.md)).
+
+### Phase 7 — Branch/commit honesty for live edge snapshots (**planned**)
+- **Goal.** Make the branch/commit basis of each `repo_group` query and the
+  live `cross_repo_edges` snapshot explicit; prove in-place
+  `git checkout <existing-branch>` (not only new commits).
+- **Design:** [ADR-0025](adr/0025-branch-commit-dimension-honesty.md) —
+  **explicit single-snapshot honesty** (not a versioned edge store).
+- **Changes:**
+  - Surface `cross_repo_edges computed at <ts> (member HEADs: …)` in
+    `workgraph_context` freshness (alongside per-repo `as of` / `STALE`).
+  - Defend freshness stamps: reject `graphify` `built_at_commit` values that
+    are not commits in the probed repo (Investigation 009 `6544e11` anomaly).
+  - Tests: in-place checkout → mid-window `STALE`; after settle, stamp matches
+    new HEAD (`tests/test_branch_switch_e2e.py`).
+- **Schema:** no migration (Option A versioned columns deferred).
+- **Exit criteria:** EM worktree scenario covered by tests — checkout
+  existing branch triggers resync; queries during resync are marked stale;
+  edges freshness line names the member HEAD combination.
+
+### Phase 8 — Task/Story intelligence (**planned**)
+- **Goal.** Given a JIRA ID from `feature/fb_<JIRA-ID>_<desc>` branch names
+  (no external Jira API), resolve relevant repos / symbols / edges.
+- **Design:** [ADR-0026](adr/0026-task-story-intelligence.md).
+- **Changes:** pure-domain branch→JIRA parser; MCP
+  `workgraph_task_context(jira_id?)` composing existing context fan-out +
+  `cross_repo_edges` for same-ID branches across the group.
+- **Exit criteria:** JIRA ID present in ≥2 members’ branch names → one call
+  returns both repos’ context, each with its own freshness stamp.
+
+### Phase 9 — Impact intelligence: affected tests / services (**planned**)
+- **Goal.** Recommend affected tests and coupled repos/services; do not run
+  tests or trigger deploys (ADR-0020).
+- **Design:** [ADR-0027](adr/0027-impact-intelligence-affected-tests-services.md).
+- **Changes:** classify impact symbols as test vs non-test (prefer CodeGraph
+  kinds); repo-level hops via `hops_from_seed`; MCP
+  `workgraph_affected_tests` / `workgraph_affected_services`.
+- **Exit criteria:** Campaign fixture change with a known in-repo test and a
+  known cross-repo edge surfaces both with `source=cli` /
+  `source=edge_store` provenance.
 
 ## Schema sketches
 

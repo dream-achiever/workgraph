@@ -10,8 +10,24 @@ human-readable history; Release Please will reconcile it on release.
 
 ## [Unreleased]
 
+### Added
+
+- Phase 7 (ADR-0025): `workgraph_context` freshness now includes an explicit
+  `cross_repo_edges computed at … (member HEADs: …)` snapshot line; in-place
+  branch-checkout E2E (`tests/test_branch_switch_e2e.py`).
+- Roadmap Phases 8–9 + ADRs 0026/0027 (Task/Story intelligence; affected
+  tests/services) — design accepted, implementation not started.
+- ADR-0028: Investigation 009 adoption fix shape is **registration** (sole
+  MCP entry), not ranking; Decision 027 records EM item ③ as open.
+
 ### Fixed
 
+- Freshness stamps reject Graphify `built_at_commit` values that are not
+  commits in the probed repo (Investigation 009 `6544e11` anomaly — binder /
+  user_survey carried a workgraph SHA). Regression:
+  `test_probe_freshness_rejects_foreign_built_at_commit`,
+  `test_probe_freshness_distinct_stamps_per_repo`.
+- ARCHITECTURE §6.8 synced to ADR-0024 (query verbs on PluginHost; gap closed).
 - Git ``*.lock`` paths under ``refs/`` / ``HEAD.lock`` no longer enqueue
   ``repo.sync`` (commit/rebase/fetch storms from lock files).
 - Job retry after failure now uses exponential backoff (5s → 10s → … cap 5m)

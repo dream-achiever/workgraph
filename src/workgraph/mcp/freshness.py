@@ -49,6 +49,28 @@ def git_head_sha(repo_path: Path) -> str | None:
     return sha or None
 
 
+def commit_in_repo(repo_path: Path, sha: str) -> bool:
+    """True when ``sha`` names a commit object inside ``repo_path``.
+
+    Defends against contaminated ``graphify-out/graph.json`` stamps that
+    advertise another repository's SHA (Investigation 009 ``6544e11`` anomaly).
+    """
+    cleaned = sha.strip()
+    if len(cleaned) < 7:
+        return False
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_path), "cat-file", "-t", cleaned],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and proc.stdout.strip() == "commit"
+
+
 def graphify_built_at_commit(repo_path: Path) -> str | None:
     """Read ``built_at_commit`` from ``graphify-out/graph.json`` if present."""
     path = repo_path / "graphify-out" / "graph.json"
@@ -109,12 +131,22 @@ def probe_freshness(
     """Combine HEAD, Graphify ``built_at_commit``, and CodeGraph dirty signals."""
     name = repo_name or repo_path.name
     head = git_head_sha(repo_path)
-    index = graphify_built_at_commit(repo_path)
+    raw_index = graphify_built_at_commit(repo_path)
     cg_dirty = codegraph_pending_dirty(repo_path, binary=codegraph_binary)
 
     details: list[str] = []
     stale = False
-    if index is None:
+    foreign_stamp = False
+    index: str | None = raw_index
+
+    if index is not None and not commit_in_repo(repo_path, index):
+        # Data contamination: stamp is not a commit in *this* repo (e.g. a
+        # sibling or workgraph SHA copied into graph.json). Do not advertise it.
+        details.append("graphify built_at_commit not in this repo")
+        stale = True
+        foreign_stamp = True
+        index = None
+    elif index is None:
         details.append("no graphify built_at_commit")
         stale = True
     elif head is not None and not _sha_equal(head, index):
@@ -126,14 +158,41 @@ def probe_freshness(
     if not details and head is not None and index is not None:
         details.append("indexes match HEAD")
 
+    # Foreign stamps must not fall back to HEAD as the "as of" value — callers
+    # would silently treat HEAD as indexed. Prefer "?" until a valid stamp exists.
+    if foreign_stamp:
+        index_sha: str | None = None
+    else:
+        index_sha = index or head
+
     return RepoFreshness(
         repo_name=name,
         repo_path=repo_path,
         head_sha=head,
-        index_sha=index or head,
+        index_sha=index_sha,
         stale=stale,
         detail="; ".join(details),
     )
+
+
+def edges_snapshot_line(
+    *,
+    computed_at: str | None,
+    member_heads: dict[str, str | None],
+) -> str:
+    """Honest single-snapshot line for ``cross_repo_edges`` (ADR-0025).
+
+    Edges remain one live replace-group snapshot; this surfaces the compute
+    timestamp and the member HEAD combination they were queried against.
+    """
+    parts = [
+        f"{name}@{(sha or '?')[:7]}"
+        for name, sha in sorted(member_heads.items(), key=lambda kv: kv[0])
+    ]
+    combo = ", ".join(parts) if parts else "(no members)"
+    if computed_at is None:
+        return f"cross_repo_edges: none computed yet (member HEADs: {combo})"
+    return f"cross_repo_edges computed at {computed_at} (member HEADs: {combo})"
 
 
 def _sha_equal(a: str, b: str) -> bool:

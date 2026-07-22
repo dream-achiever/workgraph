@@ -14,7 +14,12 @@ from workgraph.discovery.groups import RepoGroup, RepoGroupStore
 from workgraph.discovery.store import RepoStore
 from workgraph.framework import resolve_data_dir
 from workgraph.graph.store import CrossRepoEdgeStore
-from workgraph.mcp.freshness import RepoFreshness, probe_freshness
+from workgraph.mcp.freshness import (
+    RepoFreshness,
+    edges_snapshot_line,
+    git_head_sha,
+    probe_freshness,
+)
 from workgraph.mcp.merge import Snippet, format_merged, lexical_score, merge_snippets
 from workgraph.mcp.provider_invoke import (
     build_query_manager,
@@ -130,9 +135,19 @@ def build_context(
             char_budget=request.char_budget,
             rescore=False,
         )
+        # ADR-0025: edges are a single live snapshot — stamp the basis explicitly
+        # (compute time + member HEAD combination) alongside per-repo as-of lines.
+        member_heads = {p.name: git_head_sha(p) for p in member_paths}
+        freshness_lines = [f.as_of_line() for f in freshness]
+        freshness_lines.append(
+            edges_snapshot_line(
+                computed_at=edges_store.latest_computed_at(group.id),
+                member_heads=member_heads,
+            )
+        )
         return format_merged(
             group_name=group.name,
-            freshness_lines=[f.as_of_line() for f in freshness],
+            freshness_lines=freshness_lines,
             snippets=merged,
             query=query,
         )

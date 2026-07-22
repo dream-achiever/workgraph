@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-07-21 |
+| Last material update | 2026-07-22 |
 | Source of truth for releases | [`CHANGELOG.md`](../CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -36,7 +36,9 @@ Humans can treat it as the short answer to “what works today?”
 | **Phase 4 change_coupling** | Decision 025 scoring (180d lookback, 24h proximity, harmonic coverage rates); `workgraph graph coupling`; evidence cites SHAs. |
 | **Phase 5a edge-aware context** | Decision 026: 1-hop prune + `lexical + TYPE_WEIGHT×confidence` fusion + structural `cross_repo_edge` snippets inside `workgraph_context` (same MCP surface). Investigation 006. |
 | **Phase 5b blast + PluginHost verbs** | MCP `workgraph_blast_radius` / `workgraph_coupled_repos`; CLI `graph blast-radius`; ADR-0024 query verbs; `source=cli` vs `source=edge_store` provenance. Investigation 007 (5-member Campaign). |
-| **Phase 6 hardening + positioning** | README fresh-machine walkthrough (discover → group → correlate → CLI + MCP); ADR-0020 non-goals table verbatim in README; process-boundary group restart test; clean `ToolNotFoundError` on `watch`; Investigation 008. Cross-repo track **complete**. |
+| **Phase 6 hardening + positioning** | README fresh-machine walkthrough (discover → group → correlate → CLI + MCP); ADR-0020 non-goals table verbatim in README; process-boundary group restart test; clean `ToolNotFoundError` on `watch`; Investigation 008. Cross-repo track Phases 0–6 **complete**. |
+| **Phase 7 branch/commit honesty (partial)** | ADR-0025: single live `cross_repo_edges` snapshot + explicit `member HEADs` line in `workgraph_context`; foreign `built_at_commit` rejected; in-place checkout tests. Versioned edge history **not** built. |
+| **Freshness defense** | `probe_freshness` ignores Graphify stamps that are not commits in the probed repo (Investigation 009 `6544e11` data contamination). |
 
 ### Explicitly not built yet
 
@@ -49,6 +51,10 @@ Humans can treat it as the short answer to “what works today?”
 | Storing CodeGraph/Graphify graphs in workgraph SQLite | Forbidden by ARCHITECTURE §6.9 |
 | Embeddings / LLM ranking or inference in workgraph | Permanent non-goal (VISION.md Principle 4; Decision 024) |
 | Ticket/chat/incident connectors; agents that take action | Permanent non-goals vs. workgraph.ai (ADR-0020) |
+| **Phase 8 Task/Story MCP** | Designed (ADR-0026); not implemented |
+| **Phase 9 affected tests/services MCP** | Designed (ADR-0027); not implemented |
+| **Versioned `cross_repo_edges` by commit** | Deferred (ADR-0025 chose honesty over versioning) |
+| **EM item ③ Service on Non-Prod** | Open — needs EM (a) deploy-state vs (b) env-topology (Decision 027) |
 
 ### Investigations (findings only — no product feature)
 
@@ -62,7 +68,20 @@ Humans can treat it as the short answer to “what works today?”
 | [006](decisions/investigation-006-phase5a-edge-aware-ranking.md) | Phase 5a Campaign before/after | campaign-dps first; `supported.clients` via structural edges; fan-out 3→3 live (5→3 in unit test); datasnack stub unchanged |
 | [007](decisions/investigation-007-phase5b-blast-radius.md) | Phase 5b blast + 5-member fixture | FeignClient impact + edge hops; prune 5→2 on datasnack seed; ADR-0024 verbs |
 | [008](decisions/investigation-008-readme-walkthrough.md) | Phase 6 README walkthrough | Campaign fresh sequence works; missing-tool CLI clean; process restart test |
-| [009](decisions/investigation-009-real-usage-validation.md) | Real-usage MCP audit | 0 `workgraph_*` MCP calls across session transcripts; agents used `codegraph_explore`; vision not dogfooded |
+| [009](decisions/investigation-009-real-usage-validation.md) | Real-usage MCP audit | 0 `workgraph_*` MCP calls across session transcripts; agents used `codegraph_explore`; vision not dogfooded — **fix shape chosen: ADR-0028 registration** |
+
+### EM whiteboard traceability (2026-07-22)
+
+| EM whiteboard item | Status | Where |
+|----|--------|-------|
+| 0 — Task/Story onboarding | New capability, scoped | Phase 8 / ADR-0026 |
+| 0.1 — Worktree issues | Detection shipped; honesty + checkout tests closed | Phase 7 / ADR-0025 |
+| 1 — Staleness/freshness automation | Shipped; `6544e11` stamp bug fixed | § freshness defense |
+| 2 — Test suite integration | New capability, scoped | Phase 9 / ADR-0027 |
+| 3 — Service on Non-Prod | Still open, needs EM clarification | Decision 027 |
+| 4 — CI/CD deployments | New capability, scoped (recommendations only) | Phase 9 / ADR-0027 |
+| Real-world adoption | Fix shape chosen: registration | ADR-0028 |
+| `ARCHITECTURE.md` §6.8 drift | Fixed (ADR-0024 Resolution) | ARCHITECTURE.md |
 
 ### Operator surface (today)
 
@@ -84,6 +103,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-22** — Close EM gaps: ARCHITECTURE §6.8↔ADR-0024; freshness rejects foreign `built_at_commit`; ADR-0025 Phase 7 honesty + branch-switch tests; ADRs 0026–0028 + Decision 027; Phases 8–9 roadmap only.
 - **2026-07-21** — Config path placeholders (`${workspaceFolder}`, `${configDir}`, `${env:NAME}`) + file-relative resolution; dogfood `.workgraph.toml` and `.cursor/mcp.json` register `workgraph mcp` (not CodeGraph alone).
 - **2026-07-19** — Investigation 009: session MCP history shows 0 `workgraph_*` calls vs 25 `codegraph_explore`; vision not holding in practice (registration/dogfood gap, not ranking).
 - **2026-07-19** — Fix ToolNotFoundError test gap: shared `helpers_tools` skip markers; guard `test_status_cli_finds_running_daemon_despite_cwd_toml`; RISKS R16.

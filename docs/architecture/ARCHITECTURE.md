@@ -174,14 +174,15 @@ See [ADR-0002](./adr/0002-plugin-model.md). Each plugin is an executable speakin
 
 First-party plugins wrap existing CLIs (`codegraph`, `graphify`) rather than reimplementing them.
 
-**Gap (query planner):** Today’s first-party hosts implement lifecycle ops
-(`sync_repo` / `init_repo` / `extract_repo` / `update_repo` / `health`) only.
-They do **not** yet expose provider-agnostic `query` / `explore` / `impact`
-verbs on `PluginHost.invoke`. **Deliberate deferral**
-([ADR-0022](adr/0022-pluginhost-query-verb-deferral.md)): Phase 1.5 calls
-provider CLIs directly; revisit at the start of Phase 5 to fold proven shapes
-into the host — see `VISION.md` §8 and `CROSS_REPO_ROADMAP.md`
-(“Provider-agnostic, in practice”).
+**Query verbs (resolved):** Lifecycle ops
+(`sync_repo` / `init_repo` / `extract_repo` / `update_repo` / `health`) remain
+on the first-party hosts. Provider-agnostic planner verbs
+(`query` / `explore` / `impact` / `callers`) are **on the host** for the
+proven set — [ADR-0024](adr/0024-pluginhost-query-verbs.md) Resolution
+(superseding ADR-0022’s deferral). MCP orchestration calls
+`PluginManager.invoke` via `mcp/provider_invoke.py`; responses mark
+`source=cli` vs `source=edge_store` (VISION Principle 7). Sync/lifecycle
+ops are unchanged from the ADR-0022 era.
 
 ### 6.9 SQLite (orchestration store)
 

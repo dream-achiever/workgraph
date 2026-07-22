@@ -143,10 +143,13 @@ def test_blast_radius_and_coupled_repos(tmp_path: Path) -> None:
     dps = _real_git(tmp_path / "campaign-dps")
     binder = _real_git(tmp_path / "binder")
     for repo in (dps, binder):
+        sha = subprocess.check_output(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+        ).strip()
         gdir = repo / "graphify-out"
         gdir.mkdir()
         (gdir / "graph.json").write_text(
-            json.dumps({"built_at_commit": "0" * 40}), encoding="utf-8"
+            json.dumps({"built_at_commit": sha}), encoding="utf-8"
         )
 
     db = Database(data / "workgraph.sqlite3")

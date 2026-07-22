@@ -129,7 +129,9 @@ Output mixes in-repo CodeGraph impact (`source=cli`) with edge-store hops
 ### 6. Query — MCP (single entry point)
 
 Register **only** workgraph in the workspace MCP config (not per-repo
-CodeGraph/Graphify MCP servers):
+CodeGraph/Graphify MCP servers). Investigation 009 showed agents follow
+whatever is registered — [ADR-0028](./docs/architecture/adr/0028-investigation-009-adoption-registration.md)
+makes that the adopted fix shape (not more ranking work):
 
 ```json
 {

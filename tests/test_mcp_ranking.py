@@ -304,10 +304,13 @@ def test_build_context_prunes_cli_calls(
     ]
     paths = [_real_git(tmp_path / n) for n in names]
     for repo in paths:
+        sha = subprocess.check_output(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+        ).strip()
         gdir = repo / "graphify-out"
         gdir.mkdir()
         (gdir / "graph.json").write_text(
-            json.dumps({"built_at_commit": "0" * 40, "nodes": [], "links": []}),
+            json.dumps({"built_at_commit": sha, "nodes": [], "links": []}),
             encoding="utf-8",
         )
 

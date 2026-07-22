@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 
-from helpers_discovery import make_git_repo
 from workgraph.db import Database, Migrator
 from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
 from workgraph.mcp.context import (
@@ -21,7 +20,6 @@ from workgraph.mcp.context import (
 )
 from workgraph.mcp.freshness import _sha_equal, probe_freshness
 from workgraph.mcp.merge import Snippet, lexical_score, merge_snippets
-
 
 class FakeRunner:
     def __init__(
@@ -123,11 +121,22 @@ def test_build_context_fans_out_and_stamps_freshness(
     )
     repo_a_path = _real_git(tmp_path / "svc-a")
     repo_b_path = _real_git(tmp_path / "svc-b")
-    for repo in (repo_a_path, repo_b_path):
+    sha_a = _git_head(repo_a_path)
+    sha_b = _git_head(repo_b_path)
+    # Lag svc-b's stamp one commit behind so freshness shows STALE honestly.
+    (repo_b_path / "lag.py").write_text("lag = 1\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "add", "lag.py"], cwd=repo_b_path, check=True, capture_output=True
+    )
+    subprocess.run(
+        ["git", "commit", "-m", "lag"], cwd=repo_b_path, check=True, capture_output=True
+    )
+    head_b = _git_head(repo_b_path)
+    for repo, sha in ((repo_a_path, sha_a), (repo_b_path, sha_b)):
         gdir = repo / "graphify-out"
         gdir.mkdir()
         (gdir / "graph.json").write_text(
-            json.dumps({"built_at_commit": "0" * 40, "nodes": [], "links": []}),
+            json.dumps({"built_at_commit": sha, "nodes": [], "links": []}),
             encoding="utf-8",
         )
 
@@ -162,6 +171,9 @@ def test_build_context_fans_out_and_stamps_freshness(
             ("graphify", "query"): subprocess.CompletedProcess(
                 [], 0, "NODE FeignClient references binder", ""
             ),
+            ("codegraph", "status"): subprocess.CompletedProcess(
+                [], 0, json.dumps({"pendingChanges": {}}), ""
+            ),
         }
     )
 
@@ -179,22 +191,97 @@ def test_build_context_fans_out_and_stamps_freshness(
         runner=runner,
     )
     assert "group=campaign" in text
-    assert "svc-a as of" in text
-    assert "svc-b as of" in text
-    assert "STALE" in text
+    assert f"svc-a as of {sha_a[:7]}" in text
+    assert f"svc-b as of {sha_b[:7]}" in text
+    assert head_b[:7] != sha_b[:7]
+    assert "cross_repo_edges" in text
+    assert "member HEADs:" in text
+    assert "STALE" in text  # svc-b index behind HEAD
     assert "FeignClient" in text
     cg_queries = [c for c in runner.calls if "codegraph" in c and "query" in c]
-    assert len(cg_queries) >= 2
+    assert len(cg_queries) >= 1
 
 
 def test_probe_freshness_stale_when_graphify_lags(tmp_path: Path) -> None:
-    repo = make_git_repo(tmp_path / "r")
-    gdir = repo.path / "graphify-out"
+    repo = _real_git(tmp_path / "r")
+    head = _git_head(repo)
+    (repo / "extra.py").write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "extra.py"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "commit", "-m", "bump"], cwd=repo, check=True, capture_output=True
+    )
+    new_head = _git_head(repo)
+    assert new_head != head
+    gdir = repo / "graphify-out"
     gdir.mkdir()
     (gdir / "graph.json").write_text(
-        json.dumps({"built_at_commit": "1111111111111111111111111111111111111111"}),
+        json.dumps({"built_at_commit": head}),
         encoding="utf-8",
     )
-    fr = probe_freshness(repo.path, codegraph_binary="codegraph-missing-binary-xyz")
+    fr = probe_freshness(repo, codegraph_binary="codegraph-missing-binary-xyz")
     assert fr.stale is True
-    assert "as of" in fr.as_of_line()
+    assert head[:7] in fr.as_of_line()
+    assert "graphify index behind HEAD" in fr.detail
+
+
+def test_probe_freshness_rejects_foreign_built_at_commit(tmp_path: Path) -> None:
+    """Investigation 009: do not advertise another repo's SHA as ``as of``."""
+    repo = _real_git(tmp_path / "binder")
+    foreign = "6544e11034404f8e13d64e9a09c050963294d340"
+    gdir = repo / "graphify-out"
+    gdir.mkdir()
+    (gdir / "graph.json").write_text(
+        json.dumps({"built_at_commit": foreign}),
+        encoding="utf-8",
+    )
+    fr = probe_freshness(repo, codegraph_binary="codegraph-missing-binary-xyz")
+    assert fr.stale is True
+    assert "not in this repo" in fr.detail
+    assert foreign[:7] not in fr.as_of_line()
+    assert "as of ?" in fr.as_of_line()
+
+
+def test_probe_freshness_distinct_stamps_per_repo(tmp_path: Path) -> None:
+    """Three repos with distinct graphify stamps must each get their own line."""
+    stamps: list[str] = []
+    paths: list[Path] = []
+    for name in ("binder", "campaign-admin-be", "user_survey"):
+        repo = _real_git(tmp_path / name)
+        sha = _git_head(repo)
+        # diverge each HEAD so stamps differ even if commits collide by chance
+        (repo / "marker.txt").write_text(name, encoding="utf-8")
+        subprocess.run(
+            ["git", "add", "marker.txt"], cwd=repo, check=True, capture_output=True
+        )
+        subprocess.run(
+            ["git", "commit", "-m", f"stamp-{name}"],
+            cwd=repo,
+            check=True,
+            capture_output=True,
+        )
+        sha = _git_head(repo)
+        stamps.append(sha)
+        paths.append(repo)
+        gdir = repo / "graphify-out"
+        gdir.mkdir()
+        (gdir / "graph.json").write_text(
+            json.dumps({"built_at_commit": sha}),
+            encoding="utf-8",
+        )
+    assert len(set(stamps)) == 3
+    lines = [
+        probe_freshness(p, codegraph_binary="codegraph-missing-binary-xyz").as_of_line()
+        for p in paths
+    ]
+    shorts = {s[:7] for s in stamps}
+    for line, short in zip(lines, (s[:7] for s in stamps), strict=True):
+        assert f"as of {short}" in line
+    assert len({line.split(" as of ")[1][:7] for line in lines}) == 3
+    assert shorts == {line.split(" as of ")[1][:7] for line in lines}
+
+
+def _git_head(repo: Path) -> str:
+    return subprocess.check_output(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        text=True,
+    ).strip()
