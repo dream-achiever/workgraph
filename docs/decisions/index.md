@@ -57,6 +57,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 007](investigation-007-phase5b-blast-radius.md) | Phase 5b blast-radius + 5-member fixture + ADR-0024 |
 | [Investigation 008](investigation-008-readme-walkthrough.md) | Phase 6 README walkthrough on Campaign + hardening |
 | [Investigation 009](investigation-009-real-usage-validation.md) | Real-usage audit: 0 workgraph MCP calls in session history |
+| [Investigation 010](investigation-010-same-origin-worktree-group-pollution.md) | Same-origin sibling worktrees: parent_dir suggest + correlate edges; nested `.git` not registered |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |

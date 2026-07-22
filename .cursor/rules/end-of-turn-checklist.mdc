@@ -34,14 +34,22 @@ uv run pytest tests/test_<area>.py -q
 
 Do not claim “done” with failing or unrun tests for code you changed.
 
-## 3. Share a one-liner commit message
+## 3. Share a one-liner commit message (same reply — not a follow-up)
 
-End the user-facing reply with a ready-to-use commit subject (imperative,
-~50–72 chars, focus on **why**). Example:
+Put a ready-to-use commit subject as the **last line of the same user-facing
+reply** that finishes the task (imperative, ~50–72 chars, focus on **why**).
+Example last line:
 
 `Suggested commit: fix(daemon): uninstall also removes data/log/runtime dirs`
 
-Do **not** create the git commit unless the user explicitly asked.
+Do **not**:
 
-If a `stop` hook follow-up asks for docs/tests/message, finish those items and
-stop (do not loop).
+- Create the git commit unless the user explicitly asked
+- Wait for the stop hook to supply or request the subject
+- Answer with a bare commit-subject-only message as a second turn
+
+The stop hook (`.cursor/hooks/remind-end-of-turn.py`) must **not** emit a
+`followup_message` whose only job is asking for a commit subject — that creates
+a separate user-visible prompt. The hook may still follow up for missing
+`docs/BUILT.md` or unrun/missing tests; if it does, finish those items and stop
+(do not loop).

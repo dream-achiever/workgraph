@@ -9,7 +9,7 @@ Canonical file: `docs/BUILT.md`
 
 Also see the broader end-of-turn checklist in
 `.cursor/rules/end-of-turn-checklist.mdc` (docs + unit tests + one-line commit
-message).
+subject **in the same reply** — not via a stop-hook follow-up prompt).
 
 ## When to update (end of turn, before stopping)
 

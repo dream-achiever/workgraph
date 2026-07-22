@@ -30,10 +30,11 @@ command that creates a commit, rewrites history, or pushes to a remote.
 
 Instead of committing:
 
-1. Summarize what changed.
-2. Propose the commit message(s) a human could use — split by logical
-   unit when the work spans more than one concern (same style as prior
-   multi-commit splits in this repo).
+1. Summarize what changed **in the same reply**.
+2. End that same reply with the commit message(s) a human could use —
+   one subject line by default (`Suggested commit: …`); split by logical
+   unit when the work spans more than one concern. Do not open a second
+   turn or wait for a stop-hook prompt just to deliver the subject.
 3. Leave the working tree as the deliverable.
 
 ## If verification seems to need a commit

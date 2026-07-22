@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""stop hook: remind agent about docs, tests, and a one-line commit message."""
+"""stop hook: follow up only for incomplete docs/tests — never for commit subjects.
+
+Commit subjects belong in the agent's main reply
+(``.cursor/rules/end-of-turn-checklist.mdc`` §3). Emitting a
+``followup_message`` solely to request a commit subject creates a second
+user-visible prompt; that is forbidden.
+"""
 
 from __future__ import annotations
 
 import json
 import subprocess
 import sys
-from pathlib import Path
 
 
 def _git_changed_paths() -> set[str]:
@@ -57,18 +62,6 @@ def _material(changed: set[str]) -> set[str]:
         for p in changed
         if not any(p == pref or p.startswith(pref) for pref in _IGNORABLE_PREFIXES)
     }
-
-
-def _suggest_commit_subject(material: set[str]) -> str:
-    if any(p.startswith("src/workgraph/daemon") for p in material):
-        return "fix(daemon): clarify status after uninstall; full state cleanup"
-    if any(p.startswith("src/") for p in material):
-        return "fix: address latest code changes"
-    if any(p.startswith(".cursor/") for p in material):
-        return "chore(cursor): tighten end-of-turn docs/tests/commit checklist"
-    if any(p.startswith("docs/") for p in material):
-        return "docs: sync living docs with latest changes"
-    return "chore: sync working-tree changes"
 
 
 def main() -> None:
@@ -122,11 +115,11 @@ def main() -> None:
             "(`uv run pytest` on the affected files)."
         )
 
-    parts.append(
-        "End the reply with a one-liner commit subject "
-        f"(suggested: `{_suggest_commit_subject(material)}`). "
-        "Do not create a git commit unless the user asked."
-    )
+    # Intentionally omit commit-subject reminders: those must appear in the
+    # main task reply (checklist §3), not as a stop-hook follow-up prompt.
+    if not parts:
+        print("{}")
+        return
 
     print(json.dumps({"followup_message": " ".join(parts)}))
 

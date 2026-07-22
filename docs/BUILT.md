@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-07-22 |
+| Last material update | 2026-07-23 |
 | Source of truth for releases | [`CHANGELOG.md`](../CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -67,6 +67,7 @@ Humans can treat it as the short answer to “what works today?”
 | [007](decisions/investigation-007-phase5b-blast-radius.md) | Phase 5b blast + 5-member fixture | FeignClient impact + edge hops; prune 5→2 on datasnack seed; ADR-0024 verbs |
 | [008](decisions/investigation-008-readme-walkthrough.md) | Phase 6 README walkthrough | Campaign fresh sequence works; missing-tool CLI clean; process restart test |
 | [009](decisions/investigation-009-real-usage-validation.md) | Real-usage MCP audit | 0 `workgraph_*` MCP calls across session transcripts; agents used `codegraph_explore`; vision not dogfooded — **fix shape chosen: ADR-0028 registration** |
+| [010](decisions/investigation-010-same-origin-worktree-group-pollution.md) | Same-origin worktree group pollution | Parent-dir suggest bundles sibling worktrees; correlate emits coupling/shared_dep/config edges between them; nested `.git` under member not registered |
 
 ### EM whiteboard traceability (addressed items)
 
@@ -98,6 +99,8 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-23** — Stop hook no longer follow-ups for commit subjects; checklist requires `Suggested commit:` in the same task reply.
+- **2026-07-23** — Investigation 010: Campaign sole-workgraph MCP OK; parent_dir suggest + correlate produce same-origin worktree edges; nested `.git` under member not discovered.
 - **2026-07-22** — Removed unimplemented deferred backlog from docs (Phase 8/9b, EM ③, M4b task lists); withdrew ADR-0026 and Decision 027; ADR-0027 scoped to shipped affected tests.
 - **2026-07-22** — ADR-0028 amended: this checkout is CodeGraph+Graphify-first until self-host; multi-repo product configs stay sole-workgraph; provider-first Cursor rule.
 - **2026-07-22** — Doc↔code sync: sole `.cursor/mcp.json` workgraph (ADR-0028); ROADMAP/LAYOUT/index/architecture README aligned to Phases 0–7 + 9a.
