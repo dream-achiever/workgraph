@@ -189,7 +189,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     mcp_p = sub.add_parser(
         "mcp",
-        help="Run MCP server (context + blast-radius + coupled-repos, stdio)",
+        help="Run MCP server (context + blast/coupled + affected-tests, stdio)",
     )
     mcp_p.add_argument(
         "--config",

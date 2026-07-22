@@ -1,17 +1,19 @@
 # ADR-0027: Impact intelligence — affected tests and affected services
 
-- **Status:** Accepted (design); implementation tracked as Phase 9
+- **Status:** Accepted; Phase 9a implemented, 9b deferred
 - **Date:** 2026-07-22
 - **Related:** [ADR-0024](./0024-pluginhost-query-verbs.md),
   [ADR-0020](./0020-cross-repo-scope-and-non-goals.md),
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) Phase 9,
   `src/workgraph/graph/blast_radius.py`,
+  `src/workgraph/graph/affected_tests.py`,
   `src/workgraph/mcp/ranking.py`
 
 ## Context
 
-EM items **2** (test suite integration) and **4** (CI/CD deployments) are
-**[gap — new work]**. Closest **[shipped]** building blocks:
+EM item **2** (test suite integration) is **[shipped]** for in-repo
+recommendations (Phase 9a). EM item **4** (CI/CD / affected services) remains
+**[gap — deferred]**. Closest building blocks:
 
 - `graph/blast_radius.py` + `OP_IMPACT` (in-repo impact via CodeGraph)
 - `mcp/ranking.py::hops_from_seed` (cross-repo edge hops)
@@ -19,7 +21,7 @@ EM items **2** (test suite integration) and **4** (CI/CD deployments) are
 
 WorkGraph must **recommend** affected tests and services; **execution**
 (running tests, triggering deploys) stays owned by CI/CD — permanent
-non-goal per ADR-0020 / VISION (“agents that take action”).
+non-goal per ADR-0020 / VISION ("agents that take action").
 
 ## Litmus test
 
@@ -43,9 +45,24 @@ of scope.
 4. **Non-goals:** executing tests, triggering deploys, environment/deploy
    state (see Decision 027 — EM item ③ still open).
 
+## Litmus (CodeGraph `impact -j`, 2026-07-22)
+
+Observed node shape: `{name, kind, filePath, startLine}` with
+`kind ∈ {function, file}` only — **no** dedicated test kind. Classification
+therefore checks kind against a forward-compatible test-kind set first, then
+falls back to path (`tests/`, `src/test/`, …) and filename / `test_*` name
+heuristics in `graph/affected_tests.py`.
+
+## Sequencing
+
+- **9a (shipped):** `workgraph_affected_tests(repo, symbol)` — in-repo only.
+  `commit_range` deferred until a provider verb exposes commit-aware impact.
+- **9b (deferred with EM ④):** `workgraph_affected_services`.
+
 ## Consequences
 
-- Phase 9 builds on blast-radius rather than a green-field impact engine.
-- Exit criteria: Campaign fixture change with a known in-repo test and a
-  known `contract_match` (or config) edge surfaces both the test and the
-  coupled repo with provenance tags.
+- Phase 9a builds on blast-radius / `OP_IMPACT` rather than a green-field
+  impact engine.
+- Exit criteria (9a): symbol with a known in-repo test dependency surfaces
+  that test with `source=cli` (`tests/test_affected_tests.py`).
+- Cross-repo “affected services” remains Phase 9b / EM ④.

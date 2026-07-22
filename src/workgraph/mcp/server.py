@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""stdio MCP server — workgraph_context + Phase 5b blast/coupled tools."""
+"""stdio MCP server — context, blast/coupled, affected-tests tools."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from workgraph.db import Database, Migrator
 from workgraph.discovery.groups import RepoGroupStore
 from workgraph.framework import resolve_data_dir
+from workgraph.graph.affected_tests import build_affected_tests
 from workgraph.graph.blast_radius import (
     BlastRadiusRequest,
     build_blast_radius,
@@ -23,7 +24,7 @@ from workgraph.watch import load_watch_config
 
 
 def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
-    """Build the FastMCP app with Phase 5 tools."""
+    """Build the FastMCP app with Phase 5-9 tools."""
     mcp = FastMCP(
         "workgraph",
         instructions=(
@@ -115,6 +116,33 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
                 group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
                 groups=groups,
                 edges_store=edges,
+            )
+        except (KeyError, ValueError, OSError) as exc:
+            return f"error: {exc}"
+        finally:
+            db.close()
+
+    @mcp.tool()
+    def workgraph_affected_tests(
+        repo: str,
+        symbol: str,
+        group: str | None = None,
+    ) -> str:
+        """Recommend in-repo tests affected by changing ``repo``:``symbol``.
+
+        Uses CodeGraph ``impact`` (source=cli). Does not run tests. Cross-repo
+        affected services are out of scope for this tool (ADR-0027 Phase 9b).
+        """
+        db, groups, _edges = _open()
+        try:
+            return build_affected_tests(
+                BlastRadiusRequest(
+                    repo=repo,
+                    symbol=symbol,
+                    group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
+                    config_path=_cfg(),
+                ),
+                groups=groups,
             )
         except (KeyError, ValueError, OSError) as exc:
             return f"error: {exc}"

@@ -13,10 +13,10 @@ in workgraph’s own code ([VISION.md](./VISION.md)).
 | Shipped | Still deferred / M4a-only |
 |---------|---------------------------|
 | Discover → repo groups → correlate → CLI + MCP query | Git hook fast-path (M4b) |
-| `workgraph mcp` (`workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`) | systemd / Windows Service |
+| `workgraph mcp` (`workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`) | systemd / Windows Service |
 | macOS LaunchAgent daemon (`daemon install\|start\|stop\|status`) | General RPC / multi-user daemon |
 
-Cross-repo track: Phases 0–6 shipped
+Cross-repo track: Phases 0–7 shipped; Phase 9a (affected tests) shipped
 ([CROSS_REPO_ROADMAP](./docs/architecture/CROSS_REPO_ROADMAP.md)).
 Living capability snapshot: [`docs/BUILT.md`](./docs/BUILT.md).
 
@@ -166,6 +166,7 @@ Tools exposed by `workgraph mcp`:
 | `workgraph_context(query, active_file?)` | Ranked, budget-capped cross-repo context (edge-aware prune + fusion) |
 | `workgraph_blast_radius(repo, symbol)` | In-repo impact + cross-repo hops |
 | `workgraph_coupled_repos(repo)` | Which repos are coupled, and why |
+| `workgraph_affected_tests(repo, symbol)` | Recommend in-repo tests for a symbol change (does not run them) |
 
 Same code paths are callable from the CLI for debugging (`graph blast-radius`,
 `graph deps`).
