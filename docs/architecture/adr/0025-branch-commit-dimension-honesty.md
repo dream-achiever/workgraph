@@ -37,22 +37,16 @@ responses refuse to lie about which HEADs they reflect.
 
 **Choose B — explicit single-snapshot honesty** for Phase 7.
 
-1. Do **not** add branch/commit columns or retain historical edge rows in v1
-   of this phase.
+1. Do **not** add branch/commit columns or retain historical edge rows.
 2. Every `workgraph_context` (and equivalent) freshness section must include
    an edges snapshot line: compute timestamp + member HEAD short-SHAs
    (`edges_snapshot_line` in `mcp/freshness.py`).
 3. Prove in-place `git checkout <existing-branch>`: resync fires; mid-resync
    queries report `STALE` rather than silently mixing bases; after settle,
    stamps match the new HEAD.
-4. Revisit Option A only if a concrete caller needs “edges as of commit
-   combination X while HEAD is Y” without waiting for correlate — that
-   requires a new ADR with an explicit retention policy (bounded cache, not
-   unbounded history).
 
 ## Consequences
 
 - Phase 7 exit criteria are met without a schema migration.
 - `replace_group_edges` remains full-replace; honesty moves to the response.
 - ARCHITECTURE / BUILT must not claim versioned edges.
-- Option A stays available as a future ADR if honesty proves insufficient.

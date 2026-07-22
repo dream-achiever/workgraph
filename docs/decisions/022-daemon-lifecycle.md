@@ -34,5 +34,5 @@ only — no hooks (M4b), no plugin/scheduler changes.
 
 ## Consequences
 
-M4b may add hook pings over the same socket. Update Decision 017 sequencing note
-and ROADMAP/MILESTONES accordingly.
+Hooks are outside this decision’s scope (FS-primary remains correctness —
+ADR-0017).

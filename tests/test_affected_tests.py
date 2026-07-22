@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Phase 9a affected-tests recommendations (ADR-0027)."""
+"""Phase 9 affected-tests recommendations (ADR-0027)."""
 
 from __future__ import annotations
 

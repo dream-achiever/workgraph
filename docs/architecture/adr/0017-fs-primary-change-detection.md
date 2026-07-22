@@ -59,7 +59,8 @@ husky / pre-commit / lefthook).
 3. **Discovery:** scan configured roots for repositories on startup (and
    reconcile), persist them in SQLite, detect missing / relocated repos.
 4. **Scheduling:** per-repo **debounce-with-cancellation** and **mutual exclusion**.
-5. **Hooks:** deferred to Milestone 4 as an optional low-latency fast path only.
+5. **Hooks:** not part of the FS-primary correctness path (optional fast path
+   was never shipped; ADR-0017 remains SoT).
 
 ### Watcher process lifecycle
 
@@ -67,7 +68,7 @@ husky / pre-commit / lefthook).
   thread on the first `watch()` and keeps it until `close()`.
 - M4a (ADR-0018) adds a macOS LaunchAgent for `workgraph watch`, a per-data-dir
   flock+pidfile acquired before SQLite, and a local ping socket. Hooks remain
-  out of scope (M4b).
+  out of scope.
 
 ### Move/rename fingerprint (macOS-now / Windows later)
 
@@ -80,7 +81,7 @@ fingerprint logic until cross-platform work is explicitly scheduled.
 
 **Positive:** Sparse triggers aligned with ref movement; IDE index polling cannot
 storm the job queue; rationale survives “hooks fired in my terminal” testing;
-gaps (Windows fingerprint; hooks still deferred) are explicit.
+gaps (Windows fingerprint; hooks out of correctness path) are explicit.
 
 **Negative:** Uncommitted worktree edits alone do not enqueue sync (by design,
 until a separate observe-only product surface exists); merge/rebase progress

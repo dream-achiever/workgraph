@@ -48,7 +48,6 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [024](024-frozen-vision-v1.md) | Frozen vision v1.0 (`VISION.md`) |
 | [025](025-change-coupling-scoring.md) | Change-coupling scoring (Phase 4) |
 | [026](026-edge-aware-ranking-fusion.md) | Edge-aware ranking fusion (Phase 5a) |
-| [027](027-em-item-service-on-non-prod-open.md) | EM item ③ “Service on Non-Prod” open (needs EM input) |
 | [Investigation 001](investigation-001-hooks-and-idempotency.md) | Hooks/idempotency findings |
 | [Investigation 002](investigation-002-incremental-scoping.md) | File-scoped incremental cost (codegraph / graphify) |
 | [Investigation 003](investigation-003-storage-formats-and-query-surfaces.md) | Storage formats & query surfaces (pre–Graph Query Layer) |
@@ -66,8 +65,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [ADR-0023](../architecture/adr/0023-contract-match-via-codegraph.md) | Contract-match call-site discovery via CodeGraph |
 | [ADR-0024](../architecture/adr/0024-pluginhost-query-verbs.md) | PluginHost query verbs (Phase 5b) |
 | [ADR-0025](../architecture/adr/0025-branch-commit-dimension-honesty.md) | Branch/commit single-snapshot honesty (Phase 7) |
-| [ADR-0026](../architecture/adr/0026-task-story-intelligence.md) | Task/Story intelligence (Phase 8) |
-| [ADR-0027](../architecture/adr/0027-impact-intelligence-affected-tests-services.md) | Affected tests / services (Phase 9) |
+| [ADR-0027](../architecture/adr/0027-impact-intelligence-affected-tests-services.md) | In-repo affected-test recommendations (Phase 9) |
 | [ADR-0028](../architecture/adr/0028-investigation-009-adoption-registration.md) | Investigation 009 adoption fix shape |
 
 When changing a tool, update the matching decision doc in the same PR (or add a

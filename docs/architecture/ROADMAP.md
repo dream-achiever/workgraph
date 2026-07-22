@@ -3,12 +3,13 @@
 Horizon is product intent, not a promise of calendar dates.
 
 > **Sequencing:** See [Decision 017](../decisions/017-mvp-before-daemon.md).
-> Sync MVP preceded daemon lifecycle. M4a is done; M4b (hooks) remains deferred.
+> Sync MVP preceded daemon lifecycle. M4a is done.
 
 ```text
 Done     M1 → … → M3.4 `workgraph watch` → M4a daemon lifecycle (macOS)
-Next     Manual soak of LaunchAgent; cross-repo track ([CROSS_REPO_ROADMAP](./CROSS_REPO_ROADMAP.md)); M4b optional
-Later    Harden / ecosystem · Windows service parity
+         + cross-repo Phases 0–7 and 9 ([CROSS_REPO_ROADMAP](./CROSS_REPO_ROADMAP.md))
+Next     Manual soak of LaunchAgent; Harden / ecosystem
+Later    Windows service parity when scheduled
 ```
 
 Frozen why/what-not: root [`VISION.md`](../../VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
@@ -23,12 +24,6 @@ How/when for the cross-repo MCP orchestrator: [CROSS_REPO_ROADMAP.md](./CROSS_RE
 | Job handler wiring | Done — Decision 020 |
 | `workgraph watch` (MVP) | Done — Decision 021 |
 | Daemon lifecycle (M4a) | Done — Decision 022 / ADR-0018 |
-
-## Deferred (not cancelled)
-
-| ID | Scope | Why later |
-|----|-------|-----------|
-| M4b | Optional hook debounce ping | Best-effort; must not gate correctness (ADR-0017) |
 
 ## Later
 

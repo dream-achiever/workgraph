@@ -43,8 +43,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0023](./0023-contract-match-via-codegraph.md) | Contract-match call-site discovery via CodeGraph | Accepted |
 | [0024](./0024-pluginhost-query-verbs.md) | PluginHost query verbs (Phase 5b) | Accepted |
 | [0025](./0025-branch-commit-dimension-honesty.md) | Branch/commit dimension — single-snapshot honesty (Phase 7) | Accepted |
-| [0026](./0026-task-story-intelligence.md) | Task/Story intelligence from JIRA branch names (Phase 8 deferred) | Accepted (design) |
-| [0027](./0027-impact-intelligence-affected-tests-services.md) | Affected tests / services (Phase 9a shipped; 9b deferred) | Accepted |
+| [0027](./0027-impact-intelligence-affected-tests-services.md) | In-repo affected-test recommendations (Phase 9) | Accepted |
 | [0028](./0028-investigation-009-adoption-registration.md) | Investigation 009 adoption — multi-repo sole workgraph; self-checkout provider-first | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

@@ -1,6 +1,6 @@
 # workgraph Architecture
 
-**Status:** M4a shipped (v0.8.0); cross-repo Phases **0–7** + **9a** shipped
+**Status:** M4a shipped (v0.8.0); cross-repo Phases **0–7** and **9** shipped
 ([CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md); living snapshot
 [BUILT.md](../BUILT.md)). Frozen vision:
 [`VISION.md`](../../VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
@@ -14,7 +14,7 @@ cross-repository context — *install once, forget forever*. It does not replace
 those providers and does not use embeddings or LLMs in its own code.
 
 **Language:** Python 3.12+ ([ADR-0015](./adr/0015-language-python.md)).
-**Shipped code:** M1–M4a and cross-repo Phases 0–7 / 9a — see
+**Shipped code:** M1–M4a and cross-repo Phases 0–7 / 9 — see
 [MILESTONES.md](./MILESTONES.md) and [BUILT.md](../BUILT.md).
 
 ## Documents

@@ -1,8 +1,7 @@
 # Cross-Repo Roadmap
 
-Status: **Phases 0–7 shipped**; **Phase 9a** (`workgraph_affected_tests`)
-shipped; **Phase 8** (Task/Story) and **Phase 9b** (affected services)
-deferred. See phase sections below and [`docs/BUILT.md`](../BUILT.md).
+Status: **Phases 0–7 and Phase 9 shipped** (see phase sections below and
+[`docs/BUILT.md`](../BUILT.md)).
 Supersedes nothing — extends `ROADMAP.md` / `MILESTONES.md` (M1–M4a) with this
 track. This is the how-and-when doc; the why-and-what-not is `VISION.md`, which
 is frozen ([Decision 024](../decisions/024-frozen-vision-v1.md)) and takes
@@ -205,29 +204,18 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
     in the probed repo (Investigation 009 `6544e11` anomaly).
   - In-place checkout → mid-window `STALE`; after settle, stamp matches new
     HEAD (`tests/test_branch_switch_e2e.py`).
-- **Schema:** no migration (Option A versioned columns deferred).
+- **Schema:** no migration (single live edge snapshot).
 - **Exit criteria:** **met** — EM worktree scenario covered by tests;
   edges freshness line names the member HEAD combination.
 
-### Phase 8 — Task/Story intelligence (**deferred**)
-- **Goal.** Given a JIRA ID from `feature/fb_<JIRA-ID>_<desc>` branch names
-  (no external Jira API), resolve relevant repos / symbols / edges.
-- **Design:** [ADR-0026](adr/0026-task-story-intelligence.md).
-- **Status:** EM item ⓪ deferred this pass (separable follow-on); ADR kept
-  for when work resumes — do not silently invent ticket connectors.
-
-### Phase 9 — Impact intelligence: affected tests / services (**partial**)
-- **Goal.** Recommend affected tests and coupled repos/services; do not run
-  tests or trigger deploys (ADR-0020).
+### Phase 9 — Affected tests (**shipped**)
+- **Goal.** Recommend in-repo tests affected by a symbol change; do not run
+  tests (ADR-0020).
 - **Design:** [ADR-0027](adr/0027-impact-intelligence-affected-tests-services.md).
-- **Shipped (9a — in-repo affected tests):** MCP
-  `workgraph_affected_tests(repo, symbol)` — CodeGraph `impact` walk +
-  test classification (prefer `kind` when present; else path/name heuristic —
-  CodeGraph today exposes only `function`|`file`). Provenance `source=cli`.
-- **Not shipped (9b):** `workgraph_affected_services` / cross-repo impact
-  (deferred with EM item ④ CI/CD deployments).
-- **Exit criteria (9a):** symbol with a known in-repo test dependency surfaces
-  that test with `source=cli` (`tests/test_affected_tests.py`).
+- **Shipped:** MCP `workgraph_affected_tests(repo, symbol)` — CodeGraph
+  `impact` walk + test classification (prefer `kind` when present; else
+  path/name heuristic). Provenance `source=cli`.
+- **Exit criteria:** **met** — `tests/test_affected_tests.py`.
 
 ## Schema sketches
 

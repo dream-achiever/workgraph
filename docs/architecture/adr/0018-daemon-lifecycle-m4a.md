@@ -12,7 +12,7 @@
 `workgraph watch` (M3.4) proved end-to-end sync. Two concurrent watches against
 the same data directory are unsafe: competing SQLite writers and duplicate
 filesystem observers. M4a must close that gap and make watch a login-managed
-background service on macOS. Git hooks (M4b), systemd, and Windows Service remain
+background service on macOS. Git hooks, systemd, and Windows Service remain
 out of scope.
 
 ## Decision
@@ -99,7 +99,7 @@ legitimate restarts.
 
 **Positive:** Concurrent-instance corruption risk closed for macOS; login
 restart without a terminal; intentional stop stays stopped; thin IPC scaffold
-for M4b hooks and future `status`/`logs`.
+for `status`/`ping`.
 
 **Negative:** Linux/Windows lifecycle still unsupported; `daemon start` requires
 install; IPC is intentionally meagre.

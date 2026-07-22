@@ -21,9 +21,9 @@ without proving the product promise: repositories stay indexed.
 | ID | Scope | Status |
 |----|-------|--------|
 | **M4a** | Daemon lifecycle: launchd (macOS), single-instance lock, IPC socket | **Done** ([Decision 022](022-daemon-lifecycle.md), ADR-0018) |
-| **M4b** | Git hook fast-path (optional debounce ping) | **Deferred** |
+| **M4b** | Git hook fast-path (optional debounce ping) | **Not shipped** (FS-primary remains correctness — ADR-0017) |
 
-**Near-term sequence** (new):
+**Near-term sequence** (as of 2026-07-15; since completed through M4a):
 
 1. **CodeGraph Plugin** — this milestone  
 2. **Graphify Plugin**  
@@ -31,7 +31,7 @@ without proving the product promise: repositories stay indexed.
 4. **`workgraph watch`** — foreground CLI: discovery + watcher + scheduler +
    worker pool with visible logging (**MVP**: prove end-to-end sync on real
    repos)  
-5. Then resume **M4a** and **M4b**
+5. Then **M4a** (done)
 
 ## Rationale
 

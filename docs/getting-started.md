@@ -51,11 +51,9 @@ uv run pre-commit install
 uv run mkdocs serve
 ```
 
-## What is still deferred
+## What is out of scope
 
-- Git hook fast-path (M4b) — FS-primary remains the correctness path
 - systemd / Windows Service — LaunchAgent is the only shipped service manager
-- Phase 8 Task/Story MCP and Phase 9b affected-services MCP — see
-  [BUILT.md](BUILT.md) / [CROSS_REPO_ROADMAP.md](architecture/CROSS_REPO_ROADMAP.md)
 - Ticket/chat/incident connectors and action-taking agents — permanent
   non-goals ([ADR-0020](architecture/adr/0020-cross-repo-scope-and-non-goals.md))
+- See [BUILT.md](BUILT.md) for the full out-of-scope table

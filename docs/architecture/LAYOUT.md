@@ -27,5 +27,4 @@ docs/decisions/                 # Scaffold / investigations (3-digit)
 docs/architecture/              # System design + ADRs (4-digit)
 ```
 
-**Deferred (not missing packages):** M4b git hooks; systemd / Windows Service;
-Phase 8 Task/Story MCP; Phase 9b affected-services MCP. See BUILT.md.
+See [BUILT.md](../BUILT.md) for shipped capabilities and permanent non-goals.

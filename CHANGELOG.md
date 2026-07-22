@@ -12,17 +12,16 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Added
 
-- Phase 9a (ADR-0027): MCP `workgraph_affected_tests(repo, symbol)` — in-repo
+- Phase 9 (ADR-0027): MCP `workgraph_affected_tests(repo, symbol)` — in-repo
   test recommendations from CodeGraph `impact` (`source=cli`); does not run
   tests. Classification prefers CodeGraph kind, else path/name heuristic.
 - Phase 7 (ADR-0025): `workgraph_context` freshness now includes an explicit
   `cross_repo_edges computed at … (member HEADs: …)` snapshot line; in-place
   branch-checkout E2E (`tests/test_branch_switch_e2e.py`). Phase 7 **shipped**.
-- Roadmap Phase 8 (ADR-0026 Task/Story) **deferred** with EM ⓪; Phase 9b
-  affected services deferred with EM ④.
-- ADR-0028: Investigation 009 adoption — multi-repo workspaces register
-  **sole** `workgraph mcp`; the workgraph git checkout stays **provider-first**
-  (CodeGraph MCP + Graphify) until self-host dogfood is credible.
+- ADR-0028: multi-repo workspaces register **sole** `workgraph mcp`; the
+  workgraph git checkout stays **provider-first** (CodeGraph MCP + Graphify)
+  until self-host dogfood is credible. Decision 027 / ADR-0026 withdrawn
+  (unimplemented deferred designs removed from the docs set).
 
 ### Fixed
 

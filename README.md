@@ -10,13 +10,13 @@ in workgraph’s own code ([VISION.md](./VISION.md)).
 
 **Install once. Point it at a workspace. Query through one MCP entry point.**
 
-| Shipped | Still deferred / M4a-only |
-|---------|---------------------------|
-| Discover → repo groups → correlate → CLI + MCP query | Git hook fast-path (M4b) |
+| Shipped | Out of current M4a / product scope |
+|---------|-------------------------------------|
+| Discover → repo groups → correlate → CLI + MCP query | Git hooks as sync correctness path (FS-primary — ADR-0017) |
 | `workgraph mcp` (`workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`) | systemd / Windows Service |
 | macOS LaunchAgent daemon (`daemon install\|start\|stop\|status`) | General RPC / multi-user daemon |
 
-Cross-repo track: Phases 0–7 shipped; Phase 9a (affected tests) shipped
+Cross-repo track: Phases 0–7 and 9 shipped
 ([CROSS_REPO_ROADMAP](./docs/architecture/CROSS_REPO_ROADMAP.md)).
 Living capability snapshot: [`docs/BUILT.md`](./docs/BUILT.md).
 
@@ -186,8 +186,7 @@ uv run workgraph daemon status
 ```
 
 A second `workgraph watch` on the same `data_dir` fails fast with the holding
-PID. **Not claimed here:** git-hook fast-path (M4b), systemd, or Windows
-Service.
+PID. **Not claimed here:** systemd or Windows Service (LaunchAgent only).
 
 ### macOS Full Disk Access
 

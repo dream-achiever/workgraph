@@ -130,8 +130,7 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
     ) -> str:
         """Recommend in-repo tests affected by changing ``repo``:``symbol``.
 
-        Uses CodeGraph ``impact`` (source=cli). Does not run tests. Cross-repo
-        affected services are out of scope for this tool (ADR-0027 Phase 9b).
+        Uses CodeGraph ``impact`` (source=cli). Does not run tests.
         """
         db, groups, _edges = _open()
         try:

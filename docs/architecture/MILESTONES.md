@@ -5,7 +5,7 @@ docs for what shipped. Incomplete vision is fine; broken main is not.
 
 > **Sequencing (2026-07-15):** [Decision 017](../decisions/017-mvp-before-daemon.md).
 > Prove tool sync (plugins → job wiring → `workgraph watch`) before daemon
-> lifecycle (M4a) and hooks (M4b). M4a is now shipped; M4b remains deferred.
+> lifecycle (M4a). M4a is now shipped.
 
 ## Exit criteria (every milestone)
 
@@ -62,17 +62,10 @@ Foreground CLI composing discovery + watch + scheduler + workers. Decision 021.
 - Three-way status: `not_running` / `running` / `stale`
 - SIGTERM from launchd uses existing `WatchApp` shutdown (lock cleared)
 
-**Does not ship:** git hooks (M4b), systemd, Windows Service, general RPC.
+**Does not ship:** systemd, Windows Service, general RPC. Git hooks are outside
+M4a; FS-primary remains the correctness path (ADR-0017).
 
 See [Decision 022](../decisions/022-daemon-lifecycle.md), [ADR-0018](./adr/0018-daemon-lifecycle-m4a.md).
-
----
-
-## Deferred
-
-### M4b — Git hook fast-path *(deferred, not cancelled)*
-
-Optional low-latency debounce ping. Correctness remains FS-primary (ADR-0017).
 
 ---
 
