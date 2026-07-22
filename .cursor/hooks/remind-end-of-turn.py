@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""stop hook: follow up only for incomplete docs/tests — never for commit subjects.
+"""stop hook: follow up only for missing docs/BUILT.md — never for tests or commits.
 
-Commit subjects belong in the agent's main reply
-(``.cursor/rules/end-of-turn-checklist.mdc`` §3). Emitting a
-``followup_message`` solely to request a commit subject creates a second
-user-visible prompt; that is forbidden.
+Unit-test runs (and their pass/fail summary) and commit subjects belong in the
+agent's main reply (``.cursor/rules/end-of-turn-checklist.mdc`` §§2–3). Emitting
+a ``followup_message`` solely to request pytest confirmation or a commit subject
+creates a second user-visible prompt; that is forbidden.
 """
 
 from __future__ import annotations
@@ -85,8 +85,6 @@ def main() -> None:
         return
 
     built = "docs/BUILT.md"
-    src_changed = any(p.startswith("src/") for p in material)
-    tests_changed = any(p.startswith("tests/") for p in material)
     docs_interesting = any(
         p.startswith(("src/", "tests/", "docs/", "README.md", "CHANGELOG.md", "pyproject.toml"))
         or p in {"README.md", "CHANGELOG.md"}
@@ -94,34 +92,24 @@ def main() -> None:
     )
     built_missing = docs_interesting and built not in material
 
-    parts: list[str] = []
-    sample = ", ".join(sorted(material)[:8])
-    suffix = ", …" if len(material) > 8 else ""
-
-    if built_missing:
-        parts.append(
-            f"Working tree has material changes ({sample}{suffix}) but "
-            f"`{built}` was not updated. Refresh Current snapshot + Session log."
-        )
-    if src_changed and not tests_changed:
-        parts.append(
-            "Source under `src/` changed without matching `tests/` edits in this "
-            "tree — run the focused unit suite (`uv run pytest tests/test_<area>.py -q`) "
-            "and fix failures before stopping."
-        )
-    elif src_changed:
-        parts.append(
-            "Source changed — confirm unit tests were run this turn "
-            "(`uv run pytest` on the affected files)."
-        )
-
-    # Intentionally omit commit-subject reminders: those must appear in the
-    # main task reply (checklist §3), not as a stop-hook follow-up prompt.
-    if not parts:
+    # Intentionally omit pytest / commit-subject reminders: those must appear in
+    # the main task reply (checklist §§2–3), not as a stop-hook follow-up prompt.
+    if not built_missing:
         print("{}")
         return
 
-    print(json.dumps({"followup_message": " ".join(parts)}))
+    sample = ", ".join(sorted(material)[:8])
+    suffix = ", …" if len(material) > 8 else ""
+    print(
+        json.dumps(
+            {
+                "followup_message": (
+                    f"Working tree has material changes ({sample}{suffix}) but "
+                    f"`{built}` was not updated. Refresh Current snapshot + Session log."
+                )
+            }
+        )
+    )
 
 
 if __name__ == "__main__":

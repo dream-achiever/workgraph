@@ -207,6 +207,11 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
 - **Schema:** no migration (single live edge snapshot).
 - **Exit criteria:** **met** — EM worktree scenario covered by tests;
   edges freshness line names the member HEAD combination.
+- **Hardening (post-ship):** ADR-0029 — same-origin sibling worktrees are
+  omitted from generic `parent_dir`/`remote_namespace` suggestions (surfaced
+  as `same_origin_worktrees`); correlate skips the four edge types between
+  same-origin members by default with an explicit suppression note
+  ([Investigation 010](../decisions/investigation-010-same-origin-worktree-group-pollution.md)).
 
 ### Phase 9 — Affected tests (**shipped**)
 - **Goal.** Recommend in-repo tests affected by a symbol change; do not run

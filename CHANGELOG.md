@@ -25,6 +25,14 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Fixed
 
+- ADR-0029 / Investigation 010: `read_origin_url` follows worktree `commondir`;
+  `suggest_groups` keeps at most one checkout per origin in generic heuristics
+  and emits `same_origin_worktrees`; `correlate_group` skips
+  `shared_dependency` / `config_reference` / `change_coupling` /
+  `contract_match` between same-origin members by default (opt-in
+  `allow_same_origin_edges=True`); CLI + MCP freshness surface the
+  suppression note. Regression: `tests/test_same_origin_worktrees.py`.
+- `affected_tests` narrows CodeGraph `startLine` before `int()` (strict mypy).
 - Freshness stamps reject Graphify `built_at_commit` values that are not
   commits in the probed repo (Investigation 009 `6544e11` anomaly — binder /
   user_survey carried a workgraph SHA). Regression:

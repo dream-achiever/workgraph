@@ -45,5 +45,6 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0025](./0025-branch-commit-dimension-honesty.md) | Branch/commit dimension — single-snapshot honesty (Phase 7) | Accepted |
 | [0027](./0027-impact-intelligence-affected-tests-services.md) | In-repo affected-test recommendations (Phase 9) | Accepted |
 | [0028](./0028-investigation-009-adoption-registration.md) | Investigation 009 adoption — multi-repo sole workgraph; self-checkout provider-first | Accepted |
+| [0029](./0029-same-origin-worktree-group-pollution.md) | Same-origin worktree group pollution (Investigation 010) | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

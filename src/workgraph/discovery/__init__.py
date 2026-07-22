@@ -10,9 +10,12 @@ from workgraph.discovery.groups import (
     RepoGroupStore,
     accept_suggestion,
     find_suggestion,
+    origin_identity,
     read_origin_url,
     remote_namespace,
     repo_key_for_path,
+    same_origin_name_pairs,
+    same_origin_suppression_note,
     suggest_groups,
 )
 from workgraph.discovery.models import (
@@ -26,6 +29,7 @@ from workgraph.discovery.models import (
     fingerprint_git_dir,
     is_observe_only_git_relative,
     is_watched_git_relative,
+    resolve_common_git_dir,
     resolve_git_dir,
 )
 from workgraph.discovery.scanner import scan_root, scan_roots
@@ -71,10 +75,14 @@ __all__ = [
     "fingerprint_git_dir",
     "is_observe_only_git_relative",
     "is_watched_git_relative",
+    "origin_identity",
     "read_origin_url",
     "remote_namespace",
     "repo_key_for_path",
+    "resolve_common_git_dir",
     "resolve_git_dir",
+    "same_origin_name_pairs",
+    "same_origin_suppression_note",
     "scan_root",
     "scan_roots",
     "suggest_groups",

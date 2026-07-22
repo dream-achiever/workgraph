@@ -5,13 +5,17 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
 from workgraph.db import Database, utcnow_iso
-from workgraph.discovery.models import Repository, resolve_git_dir
+from workgraph.discovery.models import (
+    Repository,
+    resolve_common_git_dir,
+    resolve_git_dir,
+)
 
 _SSH_SCP = re.compile(r"^(?:(?P<user>[^@]+)@)?(?P<host>[^:]+):(?P<path>.+)$")
 _URL = re.compile(
@@ -160,34 +164,42 @@ def suggest_groups(
 ) -> list[GroupSuggestion]:
     """Propose groups from shared parent dirs or git remote namespaces.
 
+    Same-origin sibling checkouts (linked worktrees / duplicate clones) are
+    omitted from generic ``parent_dir`` / ``remote_namespace`` suggestions and
+    surfaced as ``same_origin_worktrees`` instead (ADR-0029).
+
     Never writes to the database. Callers must create/add (or ``accept`` with
     ``--confirm``) explicitly.
     """
     suggestions: list[GroupSuggestion] = []
+    urls = remote_urls if remote_urls is not None else {}
+
+    def _url_for(repo: Repository) -> str | None:
+        url = urls.get(repo.path) or urls.get(repo.path.resolve())
+        if url is not None:
+            return url
+        return read_origin_url(repo.path)
 
     by_parent: dict[Path, list[Repository]] = defaultdict(list)
     for repo in repos:
         by_parent[repo.path.parent.resolve()].append(repo)
     for parent, members in sorted(by_parent.items(), key=lambda x: str(x[0])):
-        if len(members) < 2:
-            continue
-        label = parent.name or str(parent)
-        suggestions.append(
-            GroupSuggestion(
-                kind="parent_dir",
-                label=label,
-                reason=f"repos share parent directory {parent}",
-                repo_keys=tuple(repo_key_for_path(m.path) for m in members),
-                member_paths=tuple(m.path for m in members),
+        generic = _one_per_origin(members, url_for=_url_for)
+        if len(generic) >= 2:
+            label = parent.name or str(parent)
+            suggestions.append(
+                GroupSuggestion(
+                    kind="parent_dir",
+                    label=label,
+                    reason=f"repos share parent directory {parent}",
+                    repo_keys=tuple(repo_key_for_path(m.path) for m in generic),
+                    member_paths=tuple(m.path for m in generic),
+                )
             )
-        )
 
-    urls = remote_urls if remote_urls is not None else {}
     by_ns: dict[str, list[Repository]] = defaultdict(list)
     for repo in repos:
-        url = urls.get(repo.path) or urls.get(repo.path.resolve())
-        if url is None:
-            url = read_origin_url(repo.path)
+        url = _url_for(repo)
         if not url:
             continue
         ns = remote_namespace(url)
@@ -195,7 +207,8 @@ def suggest_groups(
             continue
         by_ns[ns].append(repo)
     for ns, members in sorted(by_ns.items()):
-        if len(members) < 2:
+        generic = _one_per_origin(members, url_for=_url_for)
+        if len(generic) < 2:
             continue
         label = ns.rsplit("/", 1)[-1]
         suggestions.append(
@@ -203,8 +216,27 @@ def suggest_groups(
                 kind="remote_namespace",
                 label=label,
                 reason=f"repos share git remote namespace {ns}",
-                repo_keys=tuple(repo_key_for_path(m.path) for m in members),
-                member_paths=tuple(m.path for m in members),
+                repo_keys=tuple(repo_key_for_path(m.path) for m in generic),
+                member_paths=tuple(m.path for m in generic),
+            )
+        )
+
+    for cluster in _same_origin_clusters(list(repos), url_for=_url_for):
+        if len(cluster) < 2:
+            continue
+        key = origin_identity(cluster[0].path, remote_url=_url_for(cluster[0]))
+        label = _same_origin_label(cluster, key)
+        suggestions.append(
+            GroupSuggestion(
+                kind="same_origin_worktrees",
+                label=label,
+                reason=(
+                    "same git origin (sibling worktrees / duplicate clones) — "
+                    "not coupled services; correlate suppresses edges between "
+                    "these members by default (ADR-0029)"
+                ),
+                repo_keys=tuple(repo_key_for_path(m.path) for m in cluster),
+                member_paths=tuple(m.path for m in cluster),
             )
         )
 
@@ -241,18 +273,107 @@ def find_suggestion(
 
 
 def read_origin_url(repo_path: Path) -> str | None:
-    """Read ``remote.origin.url`` from ``.git/config`` (no git binary)."""
+    """Read ``remote.origin.url`` from git ``config`` (no git binary).
+
+    Linked worktrees resolve ``commondir`` so config is read from the shared
+    main git dir (ADR-0029).
+    """
     git_dir = resolve_git_dir(repo_path)
     if git_dir is None:
         return None
-    config_path = git_dir / "config"
+    common = resolve_common_git_dir(git_dir)
+    config_path = common / "config"
     if not config_path.is_file():
-        return None
+        # Non-worktree / unusual layouts: try the resolved git_dir directly.
+        config_path = git_dir / "config"
+        if not config_path.is_file():
+            return None
     try:
         text = config_path.read_text(encoding="utf-8")
     except OSError:
         return None
     return _parse_origin_url(text)
+
+
+def normalize_origin_url(url: str) -> str:
+    """Canonicalize a clone URL for same-origin comparison."""
+    cleaned = url.strip().removesuffix(".git").rstrip("/")
+    cleaned = cleaned.removeprefix("ssh://")
+    # scp-like git@host:path → host/path for stable compare with https forms
+    m = _SSH_SCP.match(cleaned)
+    if m is not None and "://" not in cleaned:
+        host = m.group("host").split(":", 1)[0].lower()
+        path = m.group("path").lstrip("/")
+        return f"{host}/{path}".lower()
+    m2 = _URL.match(cleaned if "://" in cleaned else f"https://{cleaned}")
+    if m2 is not None:
+        host = m2.group("host").split(":", 1)[0].lower()
+        path = m2.group("path").lstrip("/")
+        return f"{host}/{path}".lower()
+    return cleaned.lower()
+
+
+def origin_identity(
+    repo_path: Path,
+    *,
+    remote_url: str | None = None,
+) -> str | None:
+    """Stable key for same-origin grouping (ADR-0029).
+
+    Prefers normalized ``remote.origin.url``; falls back to the resolved
+    common git dir so linked worktrees without a configured origin still
+    cluster together.
+    """
+    url = remote_url if remote_url is not None else read_origin_url(repo_path)
+    if url:
+        return f"origin:{normalize_origin_url(url)}"
+    git_dir = resolve_git_dir(repo_path)
+    if git_dir is None:
+        return None
+    return f"gitdir:{resolve_common_git_dir(git_dir)}"
+
+
+def same_origin_name_pairs(
+    member_paths: Mapping[str, Path],
+    *,
+    remote_urls: Mapping[Path, str] | None = None,
+) -> list[tuple[str, str]]:
+    """Return sorted ``(name_a, name_b)`` pairs that share an origin identity."""
+    urls = remote_urls or {}
+    by_key: dict[str, list[str]] = defaultdict(list)
+    for name, path in member_paths.items():
+        url = urls.get(path) or urls.get(path.resolve())
+        key = origin_identity(path, remote_url=url)
+        if key is None:
+            continue
+        by_key[key].append(name)
+    pairs: list[tuple[str, str]] = []
+    for names in by_key.values():
+        ordered = sorted(names)
+        for i, a in enumerate(ordered):
+            for b in ordered[i + 1 :]:
+                pairs.append((a, b))
+    return sorted(pairs)
+
+
+def same_origin_suppression_note(
+    member_paths: Mapping[str, Path] | Sequence[Path],
+    *,
+    remote_urls: Mapping[Path, str] | None = None,
+) -> str | None:
+    """Human-readable ADR-0029 note, or ``None`` when no pairs apply."""
+    if isinstance(member_paths, Mapping):
+        mapping = dict(member_paths)
+    else:
+        mapping = {p.name: Path(p) for p in member_paths}
+    pairs = same_origin_name_pairs(mapping, remote_urls=remote_urls)
+    if not pairs:
+        return None
+    rendered = ", ".join(f"{a}↔{b}" for a, b in pairs)
+    return (
+        "same-origin member pairs suppressed for cross_repo_edges "
+        f"(ADR-0029): {rendered}"
+    )
 
 
 def remote_namespace(url: str) -> str | None:
@@ -293,6 +414,65 @@ def _parse_origin_url(config_text: str) -> str | None:
             _, _, value = line.partition("=")
             return value.strip() or None
     return None
+
+
+def _is_main_checkout(repo: Repository) -> bool:
+    """True when ``repo.path/.git`` is a directory (not a worktree pointer)."""
+    marker = repo.path / ".git"
+    return marker.is_dir()
+
+
+def _one_per_origin(
+    members: Sequence[Repository],
+    *,
+    url_for: Callable[[Repository], str | None],
+) -> list[Repository]:
+    """Keep at most one checkout per origin identity; prefer main checkouts."""
+    clusters = _same_origin_clusters(list(members), url_for=url_for)
+    out: list[Repository] = []
+    seen_paths: set[Path] = set()
+    for cluster in clusters:
+        if len(cluster) == 1:
+            pick = cluster[0]
+        else:
+            mains = [r for r in cluster if _is_main_checkout(r)]
+            pick = sorted(mains or cluster, key=lambda r: str(r.path))[0]
+        if pick.path.resolve() not in seen_paths:
+            out.append(pick)
+            seen_paths.add(pick.path.resolve())
+    # Members with no identity were each their own cluster of size 1 above.
+    return sorted(out, key=lambda r: str(r.path))
+
+
+def _same_origin_clusters(
+    members: Sequence[Repository],
+    *,
+    url_for: Callable[[Repository], str | None],
+) -> list[list[Repository]]:
+    by_key: dict[str, list[Repository]] = defaultdict(list)
+    unkeyed: list[Repository] = []
+    for repo in members:
+        url = url_for(repo)
+        key = origin_identity(repo.path, remote_url=url)
+        if key is None:
+            unkeyed.append(repo)
+        else:
+            by_key[key].append(repo)
+    clusters: list[list[Repository]] = []
+    for key in sorted(by_key):
+        clusters.append(sorted(by_key[key], key=lambda r: str(r.path)))
+    for repo in sorted(unkeyed, key=lambda r: str(r.path)):
+        clusters.append([repo])
+    return clusters
+
+
+def _same_origin_label(cluster: Sequence[Repository], key: str | None) -> str:
+    if key and key.startswith("origin:"):
+        # origin:host/org/repo → repo
+        tail = key.split(":", 1)[1]
+        return tail.rsplit("/", 1)[-1] or cluster[0].path.name
+    names = sorted(r.path.name for r in cluster)
+    return "+".join(names[:2]) if names else "same-origin"
 
 
 def _row_to_group(row: object) -> RepoGroup:

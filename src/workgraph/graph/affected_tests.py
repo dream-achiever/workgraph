@@ -131,9 +131,17 @@ def classify_affected_tests(nodes: list[dict[str, object]]) -> list[AffectedTest
         seen.add(key)
         start_raw = node.get("startLine")
         start_line: int | None
-        try:
-            start_line = int(start_raw) if start_raw is not None else None
-        except (TypeError, ValueError):
+        if isinstance(start_raw, bool):
+            # bool is a subclass of int; reject before int() coerces True→1.
+            start_line = None
+        elif isinstance(start_raw, int):
+            start_line = start_raw
+        elif isinstance(start_raw, str):
+            try:
+                start_line = int(start_raw)
+            except ValueError:
+                start_line = None
+        else:
             start_line = None
         out.append(
             AffectedTest(

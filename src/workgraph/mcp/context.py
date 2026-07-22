@@ -19,6 +19,7 @@ from workgraph.mcp.freshness import (
     edges_snapshot_line,
     git_head_sha,
     probe_freshness,
+    same_origin_freshness_line,
 )
 from workgraph.mcp.merge import Snippet, format_merged, lexical_score, merge_snippets
 from workgraph.mcp.provider_invoke import (
@@ -145,6 +146,9 @@ def build_context(
                 member_heads=member_heads,
             )
         )
+        so_line = same_origin_freshness_line(member_paths)
+        if so_line:
+            freshness_lines.append(so_line)
         return format_merged(
             group_name=group.name,
             freshness_lines=freshness_lines,

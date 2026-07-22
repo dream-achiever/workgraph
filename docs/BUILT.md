@@ -29,15 +29,15 @@ Humans can treat it as the short answer to “what works today?”
 | **M4a daemon (macOS)** | Per-data-dir flock + pidfile, LaunchAgent (`com.workgraph.watch`), Unix socket NDJSON `ping`, `workgraph daemon install` (plist only) / `start` (bootstrap|kickstart) / `stop` (**bootout**, KeepAlive-safe) / `status` (`not_running`\|`running`\|`stale` + `installed`/`loaded`/`data_dir_exists`) / `uninstall` (plist **and** data/logs/runtime; idempotent “already uninstalled”). Decision 022 / ADR-0018 |
 | **FS sync pipeline (fix)** | Empty `discovery.roots` now still uses `WatchdogGitStateWatch` (was incorrectly `ManualGitStateWatch`). Stage logs: `WATCH_REGISTERED` / `GIT_EVENT` / `REPO_CHANGED` / `SYNC_*` / `PLUGIN_*`. Commits trigger sync; worktree edits / `git add` do not (ADR-0017). |
 | **Production hardening** | Ignore git `*.lock` FS events; exponential job retry backoff; plugin/callback exception isolation; skip identical re-watches on rescan; production multi-repo E2E. |
-| **Phase 1 repo groups** | Migration 5: `repo_groups` / `repo_group_members`. CLI: `workgraph repos group create\|add\|list\|suggest\|accept --confirm`. Suggestions (parent dir / remote namespace) never auto-create. |
+| **Phase 1 repo groups** | Migration 5: `repo_groups` / `repo_group_members`. CLI: `workgraph repos group create\|add\|list\|suggest\|accept --confirm`. Suggestions (parent dir / remote namespace / `same_origin_worktrees`) never auto-create; same-origin siblings omitted from generic heuristics (ADR-0029). |
 | **Phase 1.5 MCP skeleton** | First MCP surface: `workgraph_context` + CLI fan-out + per-repo `as of` / STALE (Investigation 005). Later phases added blast/coupled/affected-tests on the same server. |
-| **Phase 2 cross-repo edges** | Migration 6: `cross_repo_edges`. `graph.correlate` job + `CorrelateHandler`; manifest `shared_dependency` + config `config_reference` (exact member-name tokens). CLI: `workgraph graph deps [--group] [--json] [--refresh]`. Campaign audit: 35 shared + 34 config (incl. `supported.clients=binder`). |
+| **Phase 2 cross-repo edges** | Migration 6: `cross_repo_edges`. `graph.correlate` job + `CorrelateHandler`; manifest `shared_dependency` + config `config_reference` (exact member-name tokens). CLI: `workgraph graph deps [--group] [--json] [--refresh]`. Same-origin member pairs skipped by default (ADR-0029). Campaign audit: 35 shared + 34 config (incl. `supported.clients=binder`). |
 | **Phase 3 contract_match** | OpenAPI `paths:` scan + CodeGraph call-site discovery ([ADR-0023](architecture/adr/0023-contract-match-via-codegraph.md)); `confidence=0.85`. Campaign dps↔binder route precision **100%** on empty expected set (no OpenAPI in either repo). |
 | **Phase 4 change_coupling** | Decision 025 scoring (180d lookback, 24h proximity, harmonic coverage rates); `workgraph graph coupling`; evidence cites SHAs. |
 | **Phase 5a edge-aware context** | Decision 026: 1-hop prune + `lexical + TYPE_WEIGHT×confidence` fusion + structural `cross_repo_edge` snippets inside `workgraph_context` (same MCP surface). Investigation 006. |
 | **Phase 5b blast + PluginHost verbs** | MCP `workgraph_blast_radius` / `workgraph_coupled_repos`; CLI `graph blast-radius`; ADR-0024 query verbs; `source=cli` vs `source=edge_store` provenance. Investigation 007 (5-member Campaign). |
 | **Phase 6 hardening + positioning** | README fresh-machine walkthrough (discover → group → correlate → CLI + MCP); ADR-0020 non-goals table verbatim in README; process-boundary group restart test; clean `ToolNotFoundError` on `watch`; Investigation 008. |
-| **Phase 7 branch/commit honesty** | ADR-0025: single live `cross_repo_edges` snapshot + explicit `member HEADs` line in `workgraph_context`; foreign `built_at_commit` rejected; in-place checkout tests. |
+| **Phase 7 branch/commit honesty** | ADR-0025: single live `cross_repo_edges` snapshot + explicit `member HEADs` line in `workgraph_context`; foreign `built_at_commit` rejected; in-place checkout tests. Hardening: ADR-0029 same-origin worktree suggest/correlate skip. |
 | **Phase 9 affected tests** | MCP `workgraph_affected_tests(repo, symbol)` — CodeGraph `impact` + test classification; `source=cli`; does not run tests (ADR-0027). |
 | **Freshness defense** | `probe_freshness` ignores Graphify stamps that are not commits in the probed repo (Investigation 009 `6544e11` data contamination). |
 | **Adoption registration** | ADR-0028: multi-repo product configs = sole `workgraph mcp`; **this checkout** = CodeGraph MCP + Graphify CLI first until self-host (`.cursor/rules/provider-first-dev.mdc`). |
@@ -67,13 +67,13 @@ Humans can treat it as the short answer to “what works today?”
 | [007](decisions/investigation-007-phase5b-blast-radius.md) | Phase 5b blast + 5-member fixture | FeignClient impact + edge hops; prune 5→2 on datasnack seed; ADR-0024 verbs |
 | [008](decisions/investigation-008-readme-walkthrough.md) | Phase 6 README walkthrough | Campaign fresh sequence works; missing-tool CLI clean; process restart test |
 | [009](decisions/investigation-009-real-usage-validation.md) | Real-usage MCP audit | 0 `workgraph_*` MCP calls across session transcripts; agents used `codegraph_explore`; vision not dogfooded — **fix shape chosen: ADR-0028 registration** |
-| [010](decisions/investigation-010-same-origin-worktree-group-pollution.md) | Same-origin worktree group pollution | Parent-dir suggest bundles sibling worktrees; correlate emits coupling/shared_dep/config edges between them; nested `.git` under member not registered |
+| [010](decisions/investigation-010-same-origin-worktree-group-pollution.md) | Same-origin worktree group pollution | Confirmed; fixed by ADR-0029 (suggest kind + correlate skip); nested `.git` under member still not registered (out of scope) |
 
 ### EM whiteboard traceability (addressed items)
 
 | EM whiteboard item | Status | Where |
 |----|--------|-------|
-| 0.1 — Worktree issues | Closed (honesty + checkout tests) | Phase 7 / ADR-0025 |
+| 0.1 — Worktree issues | Closed (honesty + checkout tests + same-origin skip) | Phase 7 / ADR-0025 / ADR-0029 |
 | 1 — Staleness/freshness automation | Shipped; `6544e11` stamp bug fixed | § freshness defense |
 | 2 — Test suite integration | In-repo recommendations shipped | Phase 9 / ADR-0027 |
 | Real-world adoption | Multi-repo: sole workgraph; this checkout: provider-first | ADR-0028 |
@@ -99,7 +99,8 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
-- **2026-07-23** — Stop hook no longer follow-ups for commit subjects; checklist requires `Suggested commit:` in the same task reply.
+- **2026-07-23** — Stop hook no longer follow-ups for pytest confirm or commit subjects; checklist requires both in the same task reply (BUILT missing still nudges).
+- **2026-07-23** — ADR-0029: fix worktree `read_origin_url` via `commondir`; `same_origin_worktrees` suggest kind; correlate skips same-origin edges by default with CLI/MCP note (Investigation 010).
 - **2026-07-23** — Investigation 010: Campaign sole-workgraph MCP OK; parent_dir suggest + correlate produce same-origin worktree edges; nested `.git` under member not discovered.
 - **2026-07-22** — Removed unimplemented deferred backlog from docs (Phase 8/9b, EM ③, M4b task lists); withdrew ADR-0026 and Decision 027; ADR-0027 scoped to shipped affected tests.
 - **2026-07-22** — ADR-0028 amended: this checkout is CodeGraph+Graphify-first until self-host; multi-repo product configs stay sole-workgraph; provider-first Cursor rule.

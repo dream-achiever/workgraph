@@ -406,14 +406,35 @@ def _cmd_graph(args: argparse.Namespace) -> int:
                         for e in rows
                     ],
                 }
+                if summary is None:
+                    from workgraph.discovery.groups import same_origin_suppression_note
+
+                    members = groups.list_members(group.name)
+                    note = same_origin_suppression_note(
+                        [Path(m.repo_key) for m in members]
+                    )
+                    if note:
+                        payload["same_origin_note"] = note
                 print(json.dumps(payload, indent=2))
                 return 0
             print(f"group={group.name}\tedges={len(rows)}")
             if summary is not None:
+                note_raw = summary.get("same_origin_note")
+                if isinstance(note_raw, str) and note_raw:
+                    print(f"note: {note_raw}")
                 errs = summary.get("errors")
                 if isinstance(errs, list):
                     for err in errs:
                         print(f"warning: {err}", file=sys.stderr)
+            else:
+                from workgraph.discovery.groups import same_origin_suppression_note
+
+                members = groups.list_members(group.name)
+                note = same_origin_suppression_note(
+                    [Path(m.repo_key) for m in members]
+                )
+                if note:
+                    print(f"note: {note}")
             if coupling_only:
                 print(f"## change_coupling ({len(rows)})")
                 _print_edges_by_pair(rows)

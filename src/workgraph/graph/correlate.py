@@ -93,6 +93,7 @@ def correlate_group(
     *,
     codegraph_client: object = None,
     coupling_window: object = None,
+    allow_same_origin_edges: bool = False,
 ) -> dict[str, object]:
     """Synchronously recompute edges for ``group_name``; return summary.
 
@@ -101,9 +102,17 @@ def correlate_group(
 
     ``coupling_window`` may be a ``timedelta``, a string like ``180d``, or
     ``None`` (Decision 025 default lookback).
+
+    Same-origin member pairs (sibling worktrees / duplicate clones) do not
+    emit edges by default (ADR-0029). Pass ``allow_same_origin_edges=True``
+    to opt in.
     """
     from datetime import timedelta
 
+    from workgraph.discovery.groups import (
+        same_origin_name_pairs,
+        same_origin_suppression_note,
+    )
     from workgraph.graph.codegraph_routes import (
         CallSiteRoute,
         CodeGraphRouteClient,
@@ -145,6 +154,12 @@ def correlate_group(
         member_keys[name] = repo_key_for_path(resolved)
 
     names = sorted(member_paths)
+    same_origin_pairs = same_origin_name_pairs(member_paths)
+    skip_pairs = (
+        {frozenset(p) for p in same_origin_pairs}
+        if not allow_same_origin_edges
+        else set()
+    )
     deps_by_repo: dict[str, list[DeclaredDependency]] = {}
     for name in names:
         try:
@@ -159,6 +174,8 @@ def correlate_group(
     ] = []
 
     for a, b, dep_a, dep_b in shared_dependency_pairs(deps_by_repo):
+        if frozenset({a, b}) in skip_pairs:
+            continue
         edge_rows.append(
             (
                 EDGE_TYPE_SHARED_DEPENDENCY,
@@ -194,6 +211,8 @@ def correlate_group(
             continue
         for hit in hits:
             if hit.dst_repo_name not in member_keys:
+                continue
+            if frozenset({hit.src_repo_name, hit.dst_repo_name}) in skip_pairs:
                 continue
             edge_rows.append(
                 (
@@ -235,13 +254,16 @@ def correlate_group(
     else:
         call_sites, site_errors = collect_call_sites(member_paths, client)
         errors.extend(site_errors)
-    edge_rows.extend(
-        match_contracts(
-            call_sites=call_sites,
-            providers=providers,
-            member_keys=member_keys,
-        )
-    )
+    for row in match_contracts(
+        call_sites=call_sites,
+        providers=providers,
+        member_keys=member_keys,
+    ):
+        src_name = str(row[6].get("src_repo", ""))
+        dst_name = str(row[6].get("dst_repo", ""))
+        if frozenset({src_name, dst_name}) in skip_pairs:
+            continue
+        edge_rows.append(row)
 
     coupling_rows, coupling_errors = change_coupling_edges(
         member_paths,
@@ -249,9 +271,19 @@ def correlate_group(
         lookback=lookback,
     )
     errors.extend(coupling_errors)
-    edge_rows.extend(coupling_rows)
+    for row in coupling_rows:
+        src_name = str(row[6].get("src_repo", ""))
+        dst_name = str(row[6].get("dst_repo", ""))
+        if frozenset({src_name, dst_name}) in skip_pairs:
+            continue
+        edge_rows.append(row)
 
     written = edges.replace_group_edges(group.id, edge_rows)
+    note = (
+        same_origin_suppression_note(member_paths)
+        if skip_pairs
+        else None
+    )
     return {
         "group": group.name,
         "group_id": group.id,
@@ -270,6 +302,12 @@ def correlate_group(
             1 for e in written if e.edge_type == EDGE_TYPE_CHANGE_COUPLING
         ),
         "coupling_lookback_days": max(1, int(lookback.total_seconds() // 86400)),
+        "same_origin_pairs_suppressed": [
+            f"{a}↔{b}" for a, b in same_origin_pairs
+        ]
+        if skip_pairs
+        else [],
+        "same_origin_note": note,
         "errors": errors,
     }
 

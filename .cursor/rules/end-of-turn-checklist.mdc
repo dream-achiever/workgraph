@@ -23,16 +23,24 @@ Refresh every doc that the change actually affects — do not invent features.
 `docs/BUILT.md` rules (when material): set **Last material update** to today;
 prepend one Session log bullet; keep Current snapshot accurate.
 
-## 2. Unit-test the changes
+## 2. Unit-test the changes (same reply — not a follow-up)
 
-If `src/` or behavior under `tests/` changed, run the focused suite before
-stopping (prefer the narrowest relevant paths, then widen if needed):
+If `src/` or behavior under `tests/` changed, run the focused suite **in this
+turn** before stopping (prefer the narrowest relevant paths, then widen if
+needed):
 
 ```bash
 uv run pytest tests/test_<area>.py -q
 ```
 
-Do not claim “done” with failing or unrun tests for code you changed.
+Report the result briefly **in the same user-facing reply** that finishes the
+task (e.g. `42 passed` or the failing node ids). Do not claim “done” with
+failing or unrun tests for code you changed.
+
+Do **not**:
+
+- Wait for the stop hook to ask you to run or confirm pytest
+- Answer with a bare “tests passed” / re-run-only message as a second turn
 
 ## 3. Share a one-liner commit message (same reply — not a follow-up)
 
@@ -49,7 +57,7 @@ Do **not**:
 - Answer with a bare commit-subject-only message as a second turn
 
 The stop hook (`.cursor/hooks/remind-end-of-turn.py`) must **not** emit a
-`followup_message` whose only job is asking for a commit subject — that creates
-a separate user-visible prompt. The hook may still follow up for missing
-`docs/BUILT.md` or unrun/missing tests; if it does, finish those items and stop
-(do not loop).
+`followup_message` whose only job is asking for a commit subject **or** for
+pytest to be run/confirmed — those create a separate user-visible prompt. The
+hook may still follow up for missing `docs/BUILT.md`; if it does, finish that
+edit and stop (do not loop).

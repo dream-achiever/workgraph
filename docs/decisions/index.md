@@ -68,6 +68,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [ADR-0025](../architecture/adr/0025-branch-commit-dimension-honesty.md) | Branch/commit single-snapshot honesty (Phase 7) |
 | [ADR-0027](../architecture/adr/0027-impact-intelligence-affected-tests-services.md) | In-repo affected-test recommendations (Phase 9) |
 | [ADR-0028](../architecture/adr/0028-investigation-009-adoption-registration.md) | Investigation 009 adoption fix shape |
+| [ADR-0029](../architecture/adr/0029-same-origin-worktree-group-pollution.md) | Same-origin worktree suggest + correlate skip |
 
 When changing a tool, update the matching decision doc in the same PR (or add a
 new numbered decision that supersedes it).

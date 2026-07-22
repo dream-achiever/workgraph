@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -193,6 +194,13 @@ def edges_snapshot_line(
     if computed_at is None:
         return f"cross_repo_edges: none computed yet (member HEADs: {combo})"
     return f"cross_repo_edges computed at {computed_at} (member HEADs: {combo})"
+
+
+def same_origin_freshness_line(member_paths: Sequence[Path]) -> str | None:
+    """ADR-0029 explainability line when same-origin pairs are in the group."""
+    from workgraph.discovery.groups import same_origin_suppression_note
+
+    return same_origin_suppression_note(member_paths)
 
 
 def _sha_equal(a: str, b: str) -> bool:

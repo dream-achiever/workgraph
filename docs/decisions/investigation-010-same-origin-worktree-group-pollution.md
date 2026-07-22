@@ -187,3 +187,9 @@ scan_root(inv010-nested-probe) alone: finds the nested path
 3. **Nested discovery (confirmed absence):** A nested `.git`-file worktree under a registered member is **not** registered as its own `repositories` row when discovery roots are the fixture parent or the member itself. (It *would* register only if that nested path were itself a discovery root.)
 
 No product change is proposed in this document.
+
+## Follow-up
+
+Implemented in [ADR-0029](../architecture/adr/0029-same-origin-worktree-group-pollution.md)
+(`read_origin_url` + `commondir`, `same_origin_worktrees` suggest kind, correlate
+same-origin skip). Nested-repo discovery (§4) remains out of scope.

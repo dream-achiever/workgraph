@@ -64,6 +64,30 @@ def resolve_git_dir(repo_path: Path) -> Path | None:
     return None
 
 
+def resolve_common_git_dir(git_dir: Path) -> Path:
+    """Return the shared git dir for a worktree ``git_dir``, else ``git_dir``.
+
+    Linked worktrees store ``commondir`` (usually ``../..``) pointing at the
+    main repo's ``.git``. Config, objects, and remotes live there — not under
+    ``.git/worktrees/<name>/``. Does not invoke the ``git`` binary.
+    """
+    common_ptr = git_dir / "commondir"
+    if not common_ptr.is_file():
+        return git_dir.resolve()
+    try:
+        raw = common_ptr.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return git_dir.resolve()
+    if not raw:
+        return git_dir.resolve()
+    common = Path(raw)
+    if not common.is_absolute():
+        common = (git_dir / common).resolve()
+    else:
+        common = common.resolve()
+    return common if common.is_dir() else git_dir.resolve()
+
+
 def fingerprint_git_dir(git_dir: Path) -> str:
     """Identity for move detection on POSIX (``st_dev:st_ino``).
 
