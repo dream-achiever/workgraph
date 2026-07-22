@@ -20,8 +20,9 @@ human-readable history; Release Please will reconcile it on release.
   branch-checkout E2E (`tests/test_branch_switch_e2e.py`). Phase 7 **shipped**.
 - Roadmap Phase 8 (ADR-0026 Task/Story) **deferred** with EM ⓪; Phase 9b
   affected services deferred with EM ④.
-- ADR-0028: Investigation 009 adoption fix shape is **registration** (sole
-  MCP entry), not ranking; Decision 027 records EM item ③ as open.
+- ADR-0028: Investigation 009 adoption — multi-repo workspaces register
+  **sole** `workgraph mcp`; the workgraph git checkout stays **provider-first**
+  (CodeGraph MCP + Graphify) until self-host dogfood is credible.
 
 ### Fixed
 

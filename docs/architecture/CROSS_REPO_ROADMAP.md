@@ -1,7 +1,8 @@
 # Cross-Repo Roadmap
 
-Status: **Phases 0–6 shipped** (2026-07-19); **Phases 7–9 planned** (branch
-dimension, task/story intelligence, impact intelligence — see below).
+Status: **Phases 0–7 shipped**; **Phase 9a** (`workgraph_affected_tests`)
+shipped; **Phase 8** (Task/Story) and **Phase 9b** (affected services)
+deferred. See phase sections below and [`docs/BUILT.md`](../BUILT.md).
 Supersedes nothing — extends `ROADMAP.md` / `MILESTONES.md` (M1–M4a) with this
 track. This is the how-and-when doc; the why-and-what-not is `VISION.md`, which
 is frozen ([Decision 024](../decisions/024-frozen-vision-v1.md)) and takes
@@ -21,7 +22,10 @@ coupling. That is the differentiated layer this roadmap builds.
 
 The concrete product, stated precisely: a developer opens Cursor at a folder
 containing many microservice repos. Cursor's workspace MCP config registers
-**only workgraph** — not each repo's own CodeGraph/Graphify MCP server. Cursor's
+**only workgraph** — not each repo's own CodeGraph/Graphify MCP server. (The
+workgraph *git checkout* is an exception until self-host: CodeGraph + Graphify
+first — [ADR-0028](adr/0028-investigation-009-adoption-registration.md).)
+Cursor's
 chat sends workgraph a small number of high-level tool calls; workgraph resolves
 which repos are in scope, queries their per-repo indexes and the cross-repo
 edge store, ranks and fuses the results, and returns one distilled context
@@ -36,10 +40,11 @@ does the fan-out internally, via CLI calls to CodeGraph/Graphify (not by being
 an MCP client of their MCP servers — simpler, matches the CLI-facade
 discipline from `investigation-003`).
 
-**Tool surface (initial):**
+**Tool surface (shipped):**
 - `workgraph_context(query, active_file?)` → ranked, budget-capped context bundle across the workspace's repo group
 - `workgraph_blast_radius(repo, symbol)` → what depends on this, across repos
 - `workgraph_coupled_repos(repo)` → which repos are coupled to this one, and why
+- `workgraph_affected_tests(repo, symbol)` → recommend in-repo tests for a symbol change (does not run them; Phase 9a)
 
 **Scope resolution.** The "workspace" a query is scoped to is a `repo_group`
 (Phase 1) — inferred automatically from the folder Cursor opened (sibling git

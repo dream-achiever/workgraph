@@ -1,20 +1,21 @@
 # workgraph Architecture
 
-**Status:** M4a shipped (v0.8.0); cross-repo MCP track proposed
-([CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md)). Frozen vision:
+**Status:** M4a shipped (v0.8.0); cross-repo Phases **0–7** + **9a** shipped
+([CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md); living snapshot
+[BUILT.md](../BUILT.md)). Frozen vision:
 [`VISION.md`](../../VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
 **Audience:** Maintainers, contributors, and future plugin authors
-**Last updated:** 2026-07-18
+**Last updated:** 2026-07-22
 
-workgraph is a local-first **workspace intelligence orchestrator**: today a
+workgraph is a local-first **workspace intelligence orchestrator**: a
 cross-platform daemon that discovers repositories and keeps provider tools
-(CodeGraph, Graphify) synchronized; next a single offline MCP entry point for
+(CodeGraph, Graphify) synchronized, plus a single offline MCP entry point for
 cross-repository context — *install once, forget forever*. It does not replace
 those providers and does not use embeddings or LLMs in its own code.
 
 **Language:** Python 3.12+ ([ADR-0015](./adr/0015-language-python.md)).
-**Shipped code:** through M4a — see [MILESTONES.md](./MILESTONES.md) and
-[BUILT.md](../BUILT.md).
+**Shipped code:** M1–M4a and cross-repo Phases 0–7 / 9a — see
+[MILESTONES.md](./MILESTONES.md) and [BUILT.md](../BUILT.md).
 
 ## Documents
 

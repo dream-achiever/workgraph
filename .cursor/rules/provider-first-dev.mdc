@@ -1,0 +1,35 @@
+---
+description: Prefer CodeGraph + Graphify while developing workgraph itself
+alwaysApply: true
+---
+
+# Provider-first development of this repo
+
+Until WorkGraph can **use itself** to navigate and build WorkGraph (self-host
+dogfood), agents working **in this checkout** must use **CodeGraph and
+Graphify extensively** for exploration and edits — not `workgraph_*` MCP as
+the primary navigator.
+
+## Prefer (this repo)
+
+1. **CodeGraph MCP** (`codegraph_explore`) — symbol source, call paths, blast
+   radius while editing `src/` / `tests/`.
+2. **Graphify CLI** (`graphify query` / `path` / `explain` / `update`) — cross-
+   file + doc graph; already required by `.cursor/rules/graphify.mdc`.
+3. Keep Graphify/CodeGraph indexes fresh (`graphify update .`, `codegraph sync`
+   / watcher) after material code changes.
+
+## Do not prefer here (yet)
+
+- `workgraph_context` / other `workgraph_*` tools as the **default** way to
+  understand this single-repo tree. WorkGraph’s differentiated value is
+  **cross-repo**; this checkout is not that product scenario yet.
+
+## Still register workgraph MCP
+
+Keep `workgraph` in `.cursor/mcp.json` so the product surface can be exercised
+manually/tests. Product **multi-repo** workspaces remain sole-`workgraph`
+([ADR-0028](../../docs/architecture/adr/0028-investigation-009-adoption-registration.md)).
+
+When WorkGraph gains a credible self-group / self-host workflow, replace this
+rule with an ADR that flips dogfood to workgraph-first.

@@ -1,6 +1,6 @@
 # ADR-0026: Task/Story intelligence from JIRA-bearing branch names
 
-- **Status:** Accepted (design); implementation tracked as Phase 8
+- **Status:** Accepted (design); **deferred** with EM ⓪ (Phase 8 not started)
 - **Date:** 2026-07-22
 - **Related:** [ADR-0020](./0020-cross-repo-scope-and-non-goals.md),
   [ADR-0024](./0024-pluginhost-query-verbs.md),
@@ -9,9 +9,9 @@
 
 ## Context
 
-EM whiteboard item **0** (on-boarding Tasks/Stories) is **[gap — new work]**:
-nothing in `src/workgraph/` parses branch names into ticket IDs. Campaign AI
-DLC’s `.githooks/pre-commit` already uses
+EM whiteboard item **0** (on-boarding Tasks/Stories) is **[deferred]** this
+pass (design only): nothing in `src/workgraph/` parses branch names into
+ticket IDs. Campaign AI DLC’s `.githooks/pre-commit` already uses
 `feature/fb_<JIRA-ID>_<desc>`; WorkGraph should consume that convention, not
 invent a looser one, and must not call an external Jira API (VISION offline /
 ADR-0020 non-goals).

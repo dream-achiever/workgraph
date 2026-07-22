@@ -1,6 +1,6 @@
 # ADR-0028: Investigation 009 adoption — registration over ranking
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-07-22 — self-checkout provider-first)
 - **Date:** 2026-07-22
 - **Related:** [Investigation 009](../../decisions/investigation-009-real-usage-validation.md),
   [VISION.md](../../../VISION.md),
@@ -23,26 +23,32 @@ passed. Implied fix shapes (investigation — none started there):
 
 ## Decision
 
-**Pursue (1). Explicitly reject (3). Do not treat (2) as a defect to fix.**
+**Pursue (1) for product multi-repo workspaces. Explicitly reject (3). Treat
+(2) as two different checkouts, not one dogfood shape.**
 
-1. **Registration is the product path.** Multi-repo workspaces must register
-   **only** `workgraph mcp` (README §6; this repo’s `.cursor/mcp.json`
-   dogfoods that shape). Onboarding docs and BUILT stay aligned with that
-   rule; agents follow what is registered.
+1. **Registration is the product path (multi-repo).** Workspaces that are the
+   VISION scenario (many sibling services under one folder) must register
+   **only** `workgraph mcp` (README §6). Agents follow what is registered;
+   Campaign-style fixtures validate that path.
 2. **Reject (3).** No ranking or edge-type work from Investigation 009 —
    there were no real-usage ranking misses to close.
-3. **Accept (2) as non-bug.** WorkGraph’s differentiated value is cross-repo.
-   A solo checkout of workgraph itself has little reason to prefer
-   `workgraph_*` over CodeGraph for single-repo navigation. Low single-repo
-   MCP usage is expected, not a Phase-5 ranking failure. Dogfooding the
-   *registration* shape in this repo is enough; a mandatory self-group with
-   fixture siblings is **not** required for closing 009.
+3. **WorkGraph’s own checkout is provider-first until self-host.** Until
+   WorkGraph can use *itself* to navigate and develop itself, this repo’s
+   `.cursor/mcp.json` registers **CodeGraph** (primary explorer) **and**
+   `workgraph` (product surface available for manual/tests). Agents must use
+   CodeGraph MCP + Graphify CLI extensively here
+   (`.cursor/rules/provider-first-dev.mdc`). Sole-workgraph dogfood of *this*
+   tree is **not** required to close 009 and would starve day-to-day
+   development of provider tools that WorkGraph orchestrates.
+4. **Flip condition.** When a self-group / self-host workflow is credible,
+   a new ADR may make this checkout workgraph-first; until then, do not
+   pretend sole-`workgraph` registration here is dogfooding.
 
 ## Consequences
 
-- Closing Investigation 009 is docs/onboarding + config discipline, not a
-  new MCP tool or edge type.
-- Phases 7–9 must not ship into the same silence: any multi-repo workspace
-  used for validation registers workgraph as the sole MCP server.
-- Future pressure to “make single-repo workgraph useful” needs a new ADR;
-  it is not implied by 009.
+- Closing Investigation 009 is docs/onboarding + config discipline for
+  **multi-repo** workspaces, not a new MCP tool or edge type.
+- Multi-repo validation workspaces register workgraph as the sole MCP server.
+- The workgraph git checkout keeps CodeGraph (+ Graphify CLI/rules) on the
+  critical path of agent work; `workgraph_*` remains optional there.
+- Future “make single-repo workgraph useful / self-host” needs a new ADR.

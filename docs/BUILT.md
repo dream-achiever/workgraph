@@ -30,17 +30,17 @@ Humans can treat it as the short answer to “what works today?”
 | **FS sync pipeline (fix)** | Empty `discovery.roots` now still uses `WatchdogGitStateWatch` (was incorrectly `ManualGitStateWatch`). Stage logs: `WATCH_REGISTERED` / `GIT_EVENT` / `REPO_CHANGED` / `SYNC_*` / `PLUGIN_*`. Commits trigger sync; worktree edits / `git add` do not (ADR-0017). |
 | **Production hardening** | Ignore git `*.lock` FS events; exponential job retry backoff; plugin/callback exception isolation; skip identical re-watches on rescan; production multi-repo E2E. |
 | **Phase 1 repo groups** | Migration 5: `repo_groups` / `repo_group_members`. CLI: `workgraph repos group create\|add\|list\|suggest\|accept --confirm`. Suggestions (parent dir / remote namespace) never auto-create. |
-| **Phase 1.5 MCP skeleton** | `workgraph mcp` (FastMCP) exposes `workgraph_context` only; CLI fan-out to codegraph/graphify; per-repo `as of <sha>` / STALE. No embeddings/LLM. Investigation 005 on Campaign fixture. |
+| **Phase 1.5 MCP skeleton** | First MCP surface: `workgraph_context` + CLI fan-out + per-repo `as of` / STALE (Investigation 005). Later phases added blast/coupled/affected-tests on the same server. |
 | **Phase 2 cross-repo edges** | Migration 6: `cross_repo_edges`. `graph.correlate` job + `CorrelateHandler`; manifest `shared_dependency` + config `config_reference` (exact member-name tokens). CLI: `workgraph graph deps [--group] [--json] [--refresh]`. Campaign audit: 35 shared + 34 config (incl. `supported.clients=binder`). |
 | **Phase 3 contract_match** | OpenAPI `paths:` scan + CodeGraph call-site discovery ([ADR-0023](architecture/adr/0023-contract-match-via-codegraph.md)); `confidence=0.85`. Campaign dps↔binder route precision **100%** on empty expected set (no OpenAPI in either repo). |
 | **Phase 4 change_coupling** | Decision 025 scoring (180d lookback, 24h proximity, harmonic coverage rates); `workgraph graph coupling`; evidence cites SHAs. |
 | **Phase 5a edge-aware context** | Decision 026: 1-hop prune + `lexical + TYPE_WEIGHT×confidence` fusion + structural `cross_repo_edge` snippets inside `workgraph_context` (same MCP surface). Investigation 006. |
 | **Phase 5b blast + PluginHost verbs** | MCP `workgraph_blast_radius` / `workgraph_coupled_repos`; CLI `graph blast-radius`; ADR-0024 query verbs; `source=cli` vs `source=edge_store` provenance. Investigation 007 (5-member Campaign). |
-| **Phase 6 hardening + positioning** | README fresh-machine walkthrough (discover → group → correlate → CLI + MCP); ADR-0020 non-goals table verbatim in README; process-boundary group restart test; clean `ToolNotFoundError` on `watch`; Investigation 008. Cross-repo track Phases 0–6 **complete**. |
+| **Phase 6 hardening + positioning** | README fresh-machine walkthrough (discover → group → correlate → CLI + MCP); ADR-0020 non-goals table verbatim in README; process-boundary group restart test; clean `ToolNotFoundError` on `watch`; Investigation 008. |
 | **Phase 7 branch/commit honesty** | ADR-0025: single live `cross_repo_edges` snapshot + explicit `member HEADs` line in `workgraph_context`; foreign `built_at_commit` rejected; in-place checkout tests. Versioned edge history **not** built (deferred). |
 | **Phase 9a affected tests** | MCP `workgraph_affected_tests(repo, symbol)` — CodeGraph `impact` + test classification; `source=cli`; does not run tests (ADR-0027). |
 | **Freshness defense** | `probe_freshness` ignores Graphify stamps that are not commits in the probed repo (Investigation 009 `6544e11` data contamination). |
-| **Adoption registration** | ADR-0028: sole `workgraph mcp` entry in README + this repo’s `.cursor/mcp.json` (not CodeGraph alone). |
+| **Adoption registration** | ADR-0028: multi-repo product configs = sole `workgraph mcp`; **this checkout** = CodeGraph MCP + Graphify CLI first until self-host (`.cursor/rules/provider-first-dev.mdc`). |
 
 ### Explicitly not built yet
 
@@ -82,7 +82,7 @@ Humans can treat it as the short answer to “what works today?”
 | 2 — Test suite integration | In-repo recommendations shipped | Phase 9a / ADR-0027 |
 | 3 — Service on Non-Prod | Still open, needs EM clarification | Decision 027 |
 | 4 — CI/CD deployments | Deferred (affected services 9b) | Phase 9b / ADR-0027 |
-| Real-world adoption | Fix shape chosen + dogfooded: registration | ADR-0028 |
+| Real-world adoption | Multi-repo: sole workgraph; this checkout: provider-first | ADR-0028 |
 | `ARCHITECTURE.md` §6.8 drift | Fixed (ADR-0024 Resolution) | ARCHITECTURE.md |
 
 ### Operator surface (today)
@@ -105,6 +105,8 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-22** — ADR-0028 amended: this checkout is CodeGraph+Graphify-first until self-host; multi-repo product configs stay sole-workgraph; provider-first Cursor rule.
+- **2026-07-22** — Doc↔code sync: sole `.cursor/mcp.json` workgraph (ADR-0028); ROADMAP/LAYOUT/index/architecture README aligned to Phases 0–7 + 9a.
 - **2026-07-22** — Phase 7 marked shipped; Phase 9a `workgraph_affected_tests` MCP; Phase 8/9b deferred with EM ⓪/④; ADR-0027 litmus (no CodeGraph test kind).
 - **2026-07-22** — Close EM gaps: ARCHITECTURE §6.8↔ADR-0024; freshness rejects foreign `built_at_commit`; ADR-0025 Phase 7 honesty + branch-switch tests; ADRs 0026–0028 + Decision 027; Phases 8–9 roadmap only.
 - **2026-07-21** — Config path placeholders (`${workspaceFolder}`, `${configDir}`, `${env:NAME}`) + file-relative resolution; dogfood `.workgraph.toml` and `.cursor/mcp.json` register `workgraph mcp` (not CodeGraph alone).

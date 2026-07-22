@@ -128,10 +128,10 @@ Output mixes in-repo CodeGraph impact (`source=cli`) with edge-store hops
 
 ### 6. Query — MCP (single entry point)
 
-Register **only** workgraph in the workspace MCP config (not per-repo
+**Product multi-repo workspaces** register **only** workgraph (not per-repo
 CodeGraph/Graphify MCP servers). Investigation 009 showed agents follow
-whatever is registered — [ADR-0028](./docs/architecture/adr/0028-investigation-009-adoption-registration.md)
-makes that the adopted fix shape (not more ranking work):
+whatever is registered —
+[ADR-0028](./docs/architecture/adr/0028-investigation-009-adoption-registration.md).
 
 ```json
 {
@@ -154,6 +154,12 @@ makes that the adopted fix shape (not more ranking work):
   }
 }
 ```
+
+**Exception — developing workgraph itself:** until WorkGraph can self-host,
+this repo’s `.cursor/mcp.json` also registers **CodeGraph** and agents use
+CodeGraph + Graphify extensively (ADR-0028 amendment;
+`.cursor/rules/provider-first-dev.mdc`). Do not copy that shape into Campaign-
+style multi-repo product configs.
 
 Cursor expands ``${workspaceFolder}`` in MCP args/env before spawn. The same
 token inside ``.workgraph.toml`` is expanded by workgraph (from

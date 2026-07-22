@@ -1,4 +1,6 @@
-# Project-local dogfood config for building workgraph with workgraph.
+# Project-local config: keep CodeGraph + Graphify indexes fresh for this tree.
+# MCP for *developing* workgraph prefers CodeGraph/Graphify (ADR-0028 amendment);
+# `workgraph mcp` remains available to exercise the product surface.
 # Paths use Cursor-style ${workspaceFolder} (also falls back to this file's
 # directory). MCP sets WORKGRAPH_WORKSPACE from ${workspaceFolder}.
 schema_version = 1
