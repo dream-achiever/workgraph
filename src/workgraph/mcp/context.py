@@ -82,81 +82,104 @@ def build_context(
 
     db, groups, _repos, edges_store = _open_stores(request.config_path)
     try:
-        group, member_paths = _resolve_group(
-            groups,
-            active_file=request.active_file,
-            cwd=request.cwd or Path.cwd(),
-        )
-        seed_path = _seed_member_path(
-            member_paths,
-            active_file=request.active_file,
-            cwd=request.cwd or Path.cwd(),
-        )
-        edges = edges_store.list_for_group(group.id)
-        query_paths = prune_member_paths(member_paths, seed_path=seed_path, edges=edges)
-        hops = hops_from_seed(edges, str(seed_path.resolve()), seed_name=seed_path.name)
+        # ADR-0032 "generation pinning" (mechanism a): pin every DB read in
+        # this call — group resolution, the early cross_repo_edges read that
+        # feeds pruning + hops, and the late cross_repo_edges read that feeds
+        # edges_snapshot_line — to one snapshot. Wrap here (not in
+        # mcp/server.py) because build_context opens its own db via
+        # _open_stores rather than being handed one like blast_radius /
+        # coupled_repos. The multi-repo subprocess fan-out holds this read
+        # transaction open far longer than those tools; verified empirically
+        # (tests/test_generation_pinning.py) that a concurrent correlate_group
+        # COMMIT still finishes in tens of ms under a multi-second held-open
+        # WAL read — writers append to the WAL without waiting on readers.
+        # (Open readers can defer wal_checkpoint; that is not the same as
+        # blocking correlate_group, and is acceptable vs default
+        # discovery.rescan_seconds=300.)
+        with db.read_transaction():
+            group, member_paths = _resolve_group(
+                groups,
+                active_file=request.active_file,
+                cwd=request.cwd or Path.cwd(),
+            )
+            seed_path = _seed_member_path(
+                member_paths,
+                active_file=request.active_file,
+                cwd=request.cwd or Path.cwd(),
+            )
+            edges = edges_store.list_for_group(group.id)
+            query_paths = prune_member_paths(
+                member_paths, seed_path=seed_path, edges=edges
+            )
+            hops = hops_from_seed(
+                edges, str(seed_path.resolve()), seed_name=seed_path.name
+            )
 
-        mgr = build_query_manager(
-            runner=runner,
-            codegraph_binary=request.codegraph_binary,
-            graphify_binary=request.graphify_binary,
-            timeout_seconds=request.timeout_seconds,
-        )
-        # ADR-0030 / Investigation 011 H4: freshness is a trust signal over the
-        # full group — probe every member before/independent of fan-out prune.
-        freshness: list[RepoFreshness] = [
-            probe_freshness(
-                path,
-                repo_name=path.name,
+            mgr = build_query_manager(
+                runner=runner,
                 codegraph_binary=request.codegraph_binary,
+                graphify_binary=request.graphify_binary,
+                timeout_seconds=request.timeout_seconds,
             )
-            for path in member_paths
-        ]
-        snippets: list[Snippet] = []
-        for path in query_paths:
-            snippets.extend(
-                _snippets_from_codegraph(
-                    mgr, path, query=query, timeout=request.timeout_seconds
+            # ADR-0030 / Investigation 011 H4: freshness is a trust signal
+            # over the full group — probe every member before/independent of
+            # fan-out prune.
+            freshness: list[RepoFreshness] = [
+                probe_freshness(
+                    path,
+                    repo_name=path.name,
+                    codegraph_binary=request.codegraph_binary,
                 )
-            )
-            snippets.extend(
-                _snippets_from_graphify(
-                    mgr, path, query=query, timeout=request.timeout_seconds
+                for path in member_paths
+            ]
+            snippets: list[Snippet] = []
+            for path in query_paths:
+                snippets.extend(
+                    _snippets_from_codegraph(
+                        mgr, path, query=query, timeout=request.timeout_seconds
+                    )
                 )
-            )
+                snippets.extend(
+                    _snippets_from_graphify(
+                        mgr, path, query=query, timeout=request.timeout_seconds
+                    )
+                )
 
-        snippets.extend(
-            structural_edge_snippets(hops, query=query, seed_name=seed_path.name)
-        )
-        fused = apply_edge_boosts(
-            snippets, query=query, seed_name=seed_path.name, hops=hops
-        )
-        merged = merge_snippets(
-            fused,
-            query=query,
-            char_budget=request.char_budget,
-            rescore=False,
-        )
-        # ADR-0025: edges are a single live snapshot — stamp the basis explicitly
-        # (compute time + member HEAD combination) alongside per-repo as-of lines.
-        member_heads = {p.name: git_head_sha(p) for p in member_paths}
-        freshness_lines = [f.as_of_line() for f in freshness]
-        freshness_lines.append(
-            edges_snapshot_line(
-                computed_at=edges_store.latest_computed_at(group.id),
-                member_heads=member_heads,
+            snippets.extend(
+                structural_edge_snippets(hops, query=query, seed_name=seed_path.name)
             )
-        )
-        so_line = same_origin_freshness_line(member_paths)
-        if so_line:
-            freshness_lines.append(so_line)
-        return format_merged(
-            group_name=group.name,
-            freshness_lines=freshness_lines,
-            snippets=merged.snippets,
-            query=query,
-            omitted_by_repo=merged.omitted_by_repo,
-        )
+            fused = apply_edge_boosts(
+                snippets, query=query, seed_name=seed_path.name, hops=hops
+            )
+            merged = merge_snippets(
+                fused,
+                query=query,
+                char_budget=request.char_budget,
+                rescore=False,
+            )
+            # ADR-0025: edges are a single live snapshot — stamp the basis
+            # explicitly (compute time + member HEAD combination) alongside
+            # per-repo as-of lines. ADR-0032 point 4: generation now included
+            # too, from the same pinned read as the edges above.
+            member_heads = {p.name: git_head_sha(p) for p in member_paths}
+            freshness_lines = [f.as_of_line() for f in freshness]
+            freshness_lines.append(
+                edges_snapshot_line(
+                    computed_at=edges_store.latest_computed_at(group.id),
+                    member_heads=member_heads,
+                    generation=group.generation,
+                )
+            )
+            so_line = same_origin_freshness_line(member_paths)
+            if so_line:
+                freshness_lines.append(so_line)
+            return format_merged(
+                group_name=group.name,
+                freshness_lines=freshness_lines,
+                snippets=merged.snippets,
+                query=query,
+                omitted_by_repo=merged.omitted_by_repo,
+            )
     finally:
         db.close()
 
