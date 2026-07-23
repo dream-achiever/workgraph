@@ -68,6 +68,7 @@ Humans can treat it as the short answer to “what works today?”
 | [008](decisions/investigation-008-readme-walkthrough.md) | Phase 6 README walkthrough | Campaign fresh sequence works; missing-tool CLI clean; process restart test |
 | [009](decisions/investigation-009-real-usage-validation.md) | Real-usage MCP audit | 0 `workgraph_*` MCP calls across session transcripts; agents used `codegraph_explore`; vision not dogfooded — **fix shape chosen: ADR-0028 registration** |
 | [010](decisions/investigation-010-same-origin-worktree-group-pollution.md) | Same-origin worktree group pollution | Confirmed; fixed by ADR-0029 (suggest kind + correlate skip); nested `.git` under member still not registered (out of scope) |
+| [011](decisions/investigation-011-context-assembly-correctness.md) | Context-assembly correctness | Silent budget truncation + cross-repo dedup + alpha tie-break under budget; STALE OK in fan-out but pruned members omit STALE; blast/affected still dump live-looking impact when STALE |
 
 ### EM whiteboard traceability (addressed items)
 
@@ -99,6 +100,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-23** — Investigation 011: context-assembly can silently truncate/dedupe/alpha-bias under budget; pruned-member STALE gap; stale blast still ships impact JSON (findings only).
 - **2026-07-23** — Stop hook no longer follow-ups for pytest confirm or commit subjects; checklist requires both in the same task reply (BUILT missing still nudges).
 - **2026-07-23** — ADR-0029: fix worktree `read_origin_url` via `commondir`; `same_origin_worktrees` suggest kind; correlate skips same-origin edges by default with CLI/MCP note (Investigation 010).
 - **2026-07-23** — Investigation 010: Campaign sole-workgraph MCP OK; parent_dir suggest + correlate produce same-origin worktree edges; nested `.git` under member not discovered.
