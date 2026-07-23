@@ -88,16 +88,21 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         """
         db, groups, edges = _open()
         try:
-            return build_blast_radius(
-                BlastRadiusRequest(
-                    repo=repo,
-                    symbol=symbol,
-                    group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
-                    config_path=_cfg(),
-                ),
-                groups=groups,
-                edges_store=edges,
-            )
+            # ADR-0032 "generation pinning" (mechanism a): pin every DB read
+            # in this call to one point-in-time snapshot, so a concurrent
+            # correlate_group publish mid-call cannot mix generations across
+            # the group/edges reads inside build_blast_radius.
+            with db.read_transaction():
+                return build_blast_radius(
+                    BlastRadiusRequest(
+                        repo=repo,
+                        symbol=symbol,
+                        group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
+                        config_path=_cfg(),
+                    ),
+                    groups=groups,
+                    edges_store=edges,
+                )
         except (KeyError, ValueError, OSError) as exc:
             return f"error: {exc}"
         finally:

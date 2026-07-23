@@ -322,6 +322,27 @@ class Database:
             conn.rollback()
             raise
 
+    @contextmanager
+    def read_transaction(self) -> Iterator[sqlite3.Connection]:
+        """Pin every read in the block to one point-in-time snapshot.
+
+        Python's ``sqlite3`` module only auto-opens an implicit transaction
+        before a write statement, never before a bare ``SELECT`` — so without
+        an explicit ``BEGIN``, each read in a multi-read call could observe a
+        *different* commit if a writer publishes in between (ADR-0032
+        "generation pinning", mechanism (a): rely on WAL snapshot isolation
+        rather than compare-and-warn). Verified empirically
+        (``tests/test_generation_pinning.py``): once a concurrent writer
+        commits mid-block, reads inside this block keep returning the
+        snapshot as of the block's first read until the block exits.
+        """
+        conn = self.connect()
+        conn.execute("BEGIN")
+        try:
+            yield conn
+        finally:
+            conn.execute("COMMIT")
+
 
 class Migrator:
     """Apply ordered SQL migrations recorded in ``schema_migrations``."""

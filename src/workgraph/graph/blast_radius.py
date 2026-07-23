@@ -163,7 +163,7 @@ def build_blast_radius(
         },
     )
 
-    from workgraph.mcp.freshness import probe_freshness
+    from workgraph.mcp.freshness import edges_snapshot_line, probe_freshness
 
     seed_freshness = probe_freshness(
         seed_path,
@@ -171,15 +171,27 @@ def build_blast_radius(
         codegraph_binary=request.codegraph_binary,
     )
     freshness_lines: list[str] = [seed_freshness.as_of_line()]
+    member_heads: dict[str, str | None] = {seed_name: seed_freshness.head_sha}
     for p in member_paths:
         if p.name in neighbor_names:
-            freshness_lines.append(
-                _freshness_line(
-                    p,
-                    repo_name=p.name,
-                    codegraph_binary=request.codegraph_binary,
-                )
+            neighbor_freshness = probe_freshness(
+                p, repo_name=p.name, codegraph_binary=request.codegraph_binary
             )
+            freshness_lines.append(neighbor_freshness.as_of_line())
+            member_heads[p.name] = neighbor_freshness.head_sha
+
+    # ADR-0032 point 4: surface the generation these edges were pinned to
+    # (see mcp/server.py's db.read_transaction() wrapping this whole call —
+    # group.generation and edges_store.list_for_group() above already read
+    # inside that pinned snapshot, so this line is honest about what hops
+    # were actually computed from, not a value fetched after the fact).
+    freshness_lines.append(
+        edges_snapshot_line(
+            computed_at=edges_store.latest_computed_at(group.id),
+            member_heads=member_heads,
+            generation=group.generation,
+        )
+    )
 
     return _format_blast(
         group_name=name,

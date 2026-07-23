@@ -226,20 +226,28 @@ def edges_snapshot_line(
     *,
     computed_at: str | None,
     member_heads: dict[str, str | None],
+    generation: int | None = None,
 ) -> str:
     """Honest single-snapshot line for ``cross_repo_edges`` (ADR-0025).
 
     Edges remain one live replace-group snapshot; this surfaces the compute
     timestamp and the member HEAD combination they were queried against.
+    ``generation`` (ADR-0032 Surface A/point 4, optional for callers that
+    have not yet adopted generation pinning) is the ``repo_groups.generation``
+    the caller's reads were pinned to via ``Database.read_transaction()``.
     """
     parts = [
         f"{name}@{(sha or '?')[:7]}"
         for name, sha in sorted(member_heads.items(), key=lambda kv: kv[0])
     ]
     combo = ", ".join(parts) if parts else "(no members)"
+    gen_suffix = f", generation {generation}" if generation is not None else ""
     if computed_at is None:
         return f"cross_repo_edges: none computed yet (member HEADs: {combo})"
-    return f"cross_repo_edges computed at {computed_at} (member HEADs: {combo})"
+    return (
+        f"cross_repo_edges computed at {computed_at}{gen_suffix} "
+        f"(member HEADs: {combo})"
+    )
 
 
 def same_origin_freshness_line(member_paths: Sequence[Path]) -> str | None:
