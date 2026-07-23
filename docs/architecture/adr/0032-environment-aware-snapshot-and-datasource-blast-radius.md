@@ -12,6 +12,7 @@
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md),
   [Investigation 010](../../decisions/investigation-010-same-origin-worktree-group-pollution.md),
   [Investigation 012](../../decisions/investigation-012-multi-worktree-correctness.md),
+  [Investigation 013](../../decisions/investigation-013-datasource-identity-collision.md),
   `src/workgraph/discovery/groups.py`, `src/workgraph/graph/correlate.py`,
   `src/workgraph/graph/store.py`, `src/workgraph/graph/config_refs.py`,
   `src/workgraph/mcp/freshness.py`, `src/workgraph/db/__init__.py`
@@ -140,7 +141,7 @@ publishes generation *N+1* while that query is still running.
        id TEXT PRIMARY KEY,
        kind TEXT NOT NULL,                 -- 'mongo_collection' | 'kafka_topic'
        name TEXT NOT NULL,                 -- e.g. "campaigns"
-       identity_key TEXT NOT NULL UNIQUE,  -- normalized so both repos resolve to one row
+       identity_key TEXT NOT NULL UNIQUE,  -- see identity_key definition below
        created_at TEXT NOT NULL
    );
 
@@ -163,6 +164,54 @@ publishes generation *N+1* while that query is still running.
    Scope is deliberately limited to config-declared identities; this is not
    a connection-string parser and does not introspect a live database or
    broker.
+
+   **`identity_key` definition (resolved by
+   [Investigation 013](../../decisions/investigation-013-datasource-identity-collision.md),
+   amending this ADR directly — no code had shipped yet, so no superseding
+   ADR was needed):**
+
+   ```text
+   identity_key = f"{normalized_host}/{database_or_namespace}::{resource_name}"
+   ```
+
+   `database_or_namespace` is the declared database/keyspace (Mongo) or
+   empty for `kind='kafka_topic'` (Kafka has no database-equivalent segment;
+   the host-list already scopes it to a cluster — `identity_key =
+   f"{normalized_host}::{resource_name}"` in that case); `resource_name` is
+   the collection/topic name. **Name alone is explicitly rejected** —
+   Investigation 013 reproduced a false collision between two unrelated
+   services that coincidentally both declare a `users` collection on
+   different clusters (the same failure class ADR-0029 fixed for repo-name
+   tokens, one layer up), while confirming the qualified key still correctly
+   unifies a genuinely shared cluster (`binder-mtv` ↔ `campaign-dps-mtv` on
+   one Mongo — the actual EM scenario) into one row.
+
+   **`normalized_host` (amended same day, Investigation 013 addendum):**
+   *not* `urlparse(uri).hostname` — that only returns the first host of a
+   comma-separated multi-host authority and mis-parses a bare (no-scheme)
+   Kafka `bootstrap.servers` value entirely. Instead: take `urlparse(value
+   ).netloc` if `"://"` is present, else treat the whole value as the
+   authority (covers Kafka); strip `user:pass@` userinfo; split on `,`; take
+   the host portion (before `:`) of each token, lowercase; **sort and
+   dedupe**, join with `,`. This makes `identity_key` independent of host-list
+   *order* (a real bug found in the first definition: `"host1,host2,host3"`
+   vs. `"host3,host1,host2"` for the same replica set produced different
+   keys) and lets the same function cover Kafka's bare authority-list shape
+   with no Kafka-specific branch.
+
+   **Known, accepted limitation (not fixed):** a config declaring a *partial*
+   host subset (e.g. `host1,host2`) normalizes to a different `identity_key`
+   than a config declaring the *full* replica-set host list (`host1,host2,
+   host3`) for the same cluster — a false negative (missed datasource-hop),
+   never a false positive. This is the same posture ADR-0032 already chose
+   for cross-environment datasource hits (accept an imperfect signal rather
+   than suppress or over-engineer), stated explicitly rather than left
+   implicit. The real fix is **cluster identity**, not host-list matching —
+   Mongo connection strings carry an authoritative `replicaSet=<name>` query
+   parameter that is a strictly better qualifier than any host list. Flagged
+   for the `datasource_refs` scanner implementation to prefer `replicaSet=`
+   when present, falling back to the sorted host list only when absent; out
+   of scope for this ADR pass.
 
 3. **Blast-radius traversal extension**: today, cross-repo blast radius only
    crosses a repo boundary via a `cross_repo_edges` row. A changed symbol
@@ -203,7 +252,10 @@ publishes generation *N+1* while that query is still running.
 - New migrations required (design only here; implementation is follow-up
   work): `environments`, `environment_members`, `datasources`,
   `datasource_references` tables; `generation` columns on `repo_groups` and
-  `cross_repo_edges`.
+  `cross_repo_edges`. `datasources.identity_key` is host/database-qualified,
+  not name-only — resolved by Investigation 013 before any migration was
+  written, closing the same collision failure class ADR-0029 fixed for
+  repo-name tokens.
 - `WORKTREE.md` §11's "Branch-dimensioned `cross_repo_edges` store —
   Rejected, ADR-0025 Option B honesty" row needs a pointer update: the
   *rejection of a versioned/historical store* still stands (Surface A does

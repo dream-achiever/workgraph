@@ -32,6 +32,7 @@ class RepoGroup:
     name: str
     created_at: str
     updated_at: str
+    generation: int = 0  # cross_repo_edges publish generation (ADR-0032)
 
 
 @dataclass(frozen=True, slots=True)
@@ -481,6 +482,7 @@ def _row_to_group(row: object) -> RepoGroup:
         name=str(row["name"]),  # type: ignore[index]
         created_at=str(row["created_at"]),  # type: ignore[index]
         updated_at=str(row["updated_at"]),  # type: ignore[index]
+        generation=int(row["generation"]),  # type: ignore[index]
     )
 
 

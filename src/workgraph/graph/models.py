@@ -35,6 +35,7 @@ class CrossRepoEdge:
     confidence: float
     evidence: str
     computed_at: str
+    generation: int = 0  # publish generation of the group's live snapshot (ADR-0032)
 
 
 @dataclass(frozen=True, slots=True)

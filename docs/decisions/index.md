@@ -60,6 +60,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 010](investigation-010-same-origin-worktree-group-pollution.md) | Same-origin sibling worktrees: parent_dir suggest + correlate edges; nested `.git` not registered |
 | [Investigation 011](investigation-011-context-assembly-correctness.md) | Context-assembly: silent budget/dedup/alpha-tie-break; partial-group STALE gap; stale blast payloads — **confirmed; fixed by ADR-0030** |
 | [Investigation 012](investigation-012-multi-worktree-correctness.md) | Multi-worktree real-usage verify (3-way Campaign) + freshness explainability gap — **confirmed; fixed by ADR-0031** |
+| [Investigation 013](investigation-013-datasource-identity-collision.md) | ADR-0032 `datasources.identity_key` collision risk (name-only vs. cluster/database-qualified) — **confirmed; ADR-0032 amended in place** |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |
@@ -73,6 +74,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [ADR-0029](../architecture/adr/0029-same-origin-worktree-group-pollution.md) | Same-origin worktree suggest + correlate skip |
 | [ADR-0030](../architecture/adr/0030-context-assembly-honesty.md) | Context-assembly honesty (Investigation 011) |
 | [ADR-0031](../architecture/adr/0031-worktree-freshness-ancestry.md) | Worktree freshness ancestry honesty (Investigation 012) |
+| [ADR-0032](../architecture/adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md) | Environment-aware snapshot isolation and cross-repo datasource blast radius (Phase 8, proposed; supersedes ADR-0025, amends ADR-0020) |
 
 When changing a tool, update the matching decision doc in the same PR (or add a
 new numbered decision that supersedes it).

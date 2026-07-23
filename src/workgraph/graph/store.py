@@ -21,61 +21,79 @@ class CrossRepoEdgeStore:
         group_id: str,
         edges: list[tuple[str, str, str, str, str, float, dict[str, object]]],
     ) -> list[CrossRepoEdge]:
-        """Replace all edges for ``group_id`` with ``edges``.
+        """Atomically replace all edges for ``group_id`` with ``edges``.
 
         Each tuple is ``(edge_type, src_repo_key, src_ref, dst_repo_key,
-        dst_ref, confidence, evidence)``.
+        dst_ref, confidence, evidence)``. Still one live snapshot per group
+        (ADR-0025 Option B — no retained history), but the generation bump,
+        delete, and inserts happen inside one transaction (ADR-0032 Surface
+        A) so a concurrent reader never observes a mix of the old and new
+        snapshot.
         """
         now = utcnow_iso()
-        self._db.execute(
-            "DELETE FROM cross_repo_edges WHERE group_id = ?", (group_id,)
-        )
         out: list[CrossRepoEdge] = []
-        for (
-            edge_type,
-            src_key,
-            src_ref,
-            dst_key,
-            dst_ref,
-            confidence,
-            evidence,
-        ) in edges:
-            edge_id = str(uuid4())
-            evidence_s = json.dumps(evidence, separators=(",", ":"), sort_keys=True)
-            self._db.execute(
-                """
-                INSERT INTO cross_repo_edges (
-                    id, group_id, edge_type, src_repo_key, src_ref,
-                    dst_repo_key, dst_ref, confidence, evidence, computed_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    edge_id,
-                    group_id,
-                    edge_type,
-                    src_key,
-                    src_ref,
-                    dst_key,
-                    dst_ref,
-                    float(confidence),
-                    evidence_s,
-                    now,
-                ),
+        with self._db.transaction() as conn:
+            row = conn.execute(
+                "SELECT generation FROM repo_groups WHERE id = ?", (group_id,)
+            ).fetchone()
+            generation = int(row["generation"]) + 1 if row is not None else 1
+            conn.execute(
+                "UPDATE repo_groups SET generation = ?, updated_at = ? WHERE id = ?",
+                (generation, now, group_id),
             )
-            out.append(
-                CrossRepoEdge(
-                    id=edge_id,
-                    group_id=group_id,
-                    edge_type=edge_type,
-                    src_repo_key=src_key,
-                    src_ref=src_ref,
-                    dst_repo_key=dst_key,
-                    dst_ref=dst_ref,
-                    confidence=float(confidence),
-                    evidence=evidence_s,
-                    computed_at=now,
+            conn.execute(
+                "DELETE FROM cross_repo_edges WHERE group_id = ?", (group_id,)
+            )
+            for (
+                edge_type,
+                src_key,
+                src_ref,
+                dst_key,
+                dst_ref,
+                confidence,
+                evidence,
+            ) in edges:
+                edge_id = str(uuid4())
+                evidence_s = json.dumps(
+                    evidence, separators=(",", ":"), sort_keys=True
                 )
-            )
+                conn.execute(
+                    """
+                    INSERT INTO cross_repo_edges (
+                        id, group_id, edge_type, src_repo_key, src_ref,
+                        dst_repo_key, dst_ref, confidence, evidence,
+                        computed_at, generation
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        edge_id,
+                        group_id,
+                        edge_type,
+                        src_key,
+                        src_ref,
+                        dst_key,
+                        dst_ref,
+                        float(confidence),
+                        evidence_s,
+                        now,
+                        generation,
+                    ),
+                )
+                out.append(
+                    CrossRepoEdge(
+                        id=edge_id,
+                        group_id=group_id,
+                        edge_type=edge_type,
+                        src_repo_key=src_key,
+                        src_ref=src_ref,
+                        dst_repo_key=dst_key,
+                        dst_ref=dst_ref,
+                        confidence=float(confidence),
+                        evidence=evidence_s,
+                        computed_at=now,
+                        generation=generation,
+                    )
+                )
         return out
 
     def list_for_group(
@@ -135,4 +153,5 @@ def _row_to_edge(row: object) -> CrossRepoEdge:
         confidence=float(row["confidence"]),  # type: ignore[index]
         evidence=str(row["evidence"]),  # type: ignore[index]
         computed_at=str(row["computed_at"]),  # type: ignore[index]
+        generation=int(row["generation"]),  # type: ignore[index]
     )

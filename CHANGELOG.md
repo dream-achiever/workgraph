@@ -12,6 +12,15 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Added
 
+- Phase 8 schema (ADR-0032), migrations only — no CLI/MCP surface yet:
+  `generation` column on `repo_groups` / `cross_repo_edges` with atomic
+  publish (`CrossRepoEdgeStore.replace_group_edges` now bumps the group's
+  generation, deletes, and inserts inside one `Database.transaction()`, so a
+  concurrent reader can no longer observe a torn write); new `environments` /
+  `environment_members` tables (cross-repo branch pairing); new `datasources`
+  / `datasource_references` tables (`identity_key` is host/database-qualified
+  per Investigation 013, not name-only). Regression:
+  `tests/test_phase8_schema.py`, `tests/test_generation_publish.py`.
 - Phase 9 (ADR-0027): MCP `workgraph_affected_tests(repo, symbol)` — in-repo
   test recommendations from CodeGraph `impact` (`source=cli`); does not run
   tests. Classification prefers CodeGraph kind, else path/name heuristic.
@@ -25,6 +34,13 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Fixed
 
+- ADR-0031 / Investigation 012: worktree freshness ancestry honesty — a
+  Graphify `built_at_commit` stamp that is a real commit object in a
+  **shared** worktree object store (same-origin sibling checkouts) but is
+  **not an ancestor** of this worktree's HEAD is now reported as a foreign
+  stamp (`index_sha` cleared) instead of misleadingly labeled "graphify index
+  behind HEAD." True fork-point lag (stamp *is* an ancestor, just old) still
+  reports "behind HEAD." Regression: `tests/test_same_origin_worktrees.py`.
 - ADR-0030 / Investigation 011: context-assembly honesty — `format_merged`
   emits per-repo budget omission; global dedup annotates
   `also_matched_in`; fairness-floor fill (no alphabetical repo monopoly);

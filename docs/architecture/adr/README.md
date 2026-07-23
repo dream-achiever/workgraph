@@ -42,7 +42,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0022](./0022-pluginhost-query-verb-deferral.md) | Defer PluginHost query verbs until Phase 5 | Accepted (deferral resolved by 0024) |
 | [0023](./0023-contract-match-via-codegraph.md) | Contract-match call-site discovery via CodeGraph | Accepted |
 | [0024](./0024-pluginhost-query-verbs.md) | PluginHost query verbs (Phase 5b) | Accepted |
-| [0025](./0025-branch-commit-dimension-honesty.md) | Branch/commit dimension — single-snapshot honesty (Phase 7) | Accepted |
+| [0025](./0025-branch-commit-dimension-honesty.md) | Branch/commit dimension — single-snapshot honesty (Phase 7) | Superseded (see 0032) |
 | [0027](./0027-impact-intelligence-affected-tests-services.md) | In-repo affected-test recommendations (Phase 9) | Accepted |
 | [0028](./0028-investigation-009-adoption-registration.md) | Investigation 009 adoption — multi-repo sole workgraph; self-checkout provider-first | Accepted |
 | [0029](./0029-same-origin-worktree-group-pollution.md) | Same-origin worktree group pollution (Investigation 010) | Accepted |

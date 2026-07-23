@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -134,6 +135,75 @@ SCHEMA_MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON cross_repo_edges (dst_repo_key, edge_type);
         """,
     ),
+    (
+        7,
+        """
+        -- ADR-0032 Surface A: generation counter for atomic cross_repo_edges
+        -- publish. One live snapshot per group still (no retained history);
+        -- `generation` lets a caller detect a torn-write window rather than
+        -- prevent it via versioned rows.
+        ALTER TABLE repo_groups ADD COLUMN generation INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE cross_repo_edges ADD COLUMN generation INTEGER NOT NULL DEFAULT 0;
+        """,
+    ),
+    (
+        8,
+        """
+        -- ADR-0032 Surface B: environment = cross-repo branch pairing.
+        -- Members are pinned to a declared branch (unlike repo_group_members,
+        -- which only names a repo_key); different from repo_groups, which
+        -- has no branch dimension at all.
+        CREATE TABLE environments (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE environment_members (
+            environment_id TEXT NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
+            repo_key TEXT NOT NULL,
+            expected_branch TEXT NOT NULL,
+            added_at TEXT NOT NULL,
+            PRIMARY KEY (environment_id, repo_key)
+        );
+
+        CREATE INDEX idx_environment_members_repo
+            ON environment_members (repo_key);
+        """,
+    ),
+    (
+        9,
+        """
+        -- ADR-0032 Surface B: typed shared-infrastructure nodes (Mongo
+        -- collection, Kafka topic) so blast radius can cross a repo boundary
+        -- via a shared resource, not only a direct cross_repo_edges row.
+        -- identity_key definition: Investigation 013 (host/database-qualified,
+        -- sorted+deduped host list — never the resource name alone).
+        CREATE TABLE datasources (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL,
+            name TEXT NOT NULL,
+            identity_key TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE datasource_references (
+            id TEXT PRIMARY KEY,
+            datasource_id TEXT NOT NULL REFERENCES datasources(id) ON DELETE CASCADE,
+            repo_key TEXT NOT NULL,
+            symbol_ref TEXT NOT NULL,
+            evidence TEXT NOT NULL DEFAULT '{}',
+            computed_at TEXT NOT NULL,
+            UNIQUE (datasource_id, repo_key, symbol_ref)
+        );
+
+        CREATE INDEX idx_datasource_references_datasource
+            ON datasource_references (datasource_id);
+        CREATE INDEX idx_datasource_references_repo
+            ON datasource_references (repo_key);
+        """,
+    ),
 )
 
 
@@ -234,6 +304,23 @@ class Database:
         """Fetch all rows for a query."""
         cur = self.connect().execute(sql, params)
         return list(cur.fetchall())
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """Run multiple statements as one atomic commit; rollback on error.
+
+        Unlike ``execute()`` (commits per call), statements run against the
+        yielded connection are not visible to other readers until the
+        ``with`` block exits successfully — used for ADR-0032 Surface A's
+        atomic ``cross_repo_edges`` generation publish.
+        """
+        conn = self.connect()
+        try:
+            yield conn
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
 
 
 class Migrator:

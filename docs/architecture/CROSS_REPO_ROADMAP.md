@@ -221,7 +221,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   ancestors of this worktree’s HEAD are treated as foreign (not “behind HEAD”)
   ([Investigation 012](../decisions/investigation-012-multi-worktree-correctness.md)).
 
-### Phase 8 — Environment pairing and datasource blast radius (**proposed**)
+### Phase 8 — Environment pairing and datasource blast radius (**schema shipped; CLI/MCP surface not started**)
 - **Goal.** Model cross-repo branch pairing (e.g. `campaign-dps@CDPS-DE` ↔
   `binder@Binder-DE`) as a first-class concept, and add typed shared-datasource
   nodes (Mongo collections, Kafka topics) so blast radius can cross a repo
@@ -234,11 +234,15 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   atomic publication (still a single live snapshot, no retained history);
   amends ADR-0020's "service/deploy level" non-goals row to permit a
   symbol-level-evidence rollup across a shared datasource node.
-- **Schema:** new `environments`, `environment_members`, `datasources`,
-  `datasource_references` tables; `generation` column on `repo_groups` and
-  `cross_repo_edges`.
-- **Exit criteria:** not yet started — implementation and an
-  Investigation-010/012-style fixture walkthrough are follow-up work.
+- **Schema:** **shipped** — migrations 7–9: `environments`, `environment_members`,
+  `datasources`, `datasource_references` tables; `generation` column on
+  `repo_groups` and `cross_repo_edges` with atomic publish
+  (`tests/test_phase8_schema.py`, `tests/test_generation_publish.py`).
+- **Exit criteria:** schema slice met. Remaining: `datasource_refs` scanner
+  (config-file extraction, `identity_key` per Investigation 013), `repos
+  environment suggest`/`add` CLI, datasource-hop blast-radius traversal, and
+  an Investigation-010/012-style fixture walkthrough — all follow-up work,
+  not started.
 
 ### Phase 9 — Affected tests (**shipped**)
 - **Goal.** Recommend in-repo tests affected by a symbol change; do not run
