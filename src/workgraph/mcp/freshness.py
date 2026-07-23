@@ -55,6 +55,10 @@ def commit_in_repo(repo_path: Path, sha: str) -> bool:
 
     Defends against contaminated ``graphify-out/graph.json`` stamps that
     advertise another repository's SHA (Investigation 009 ``6544e11`` anomaly).
+
+    Object existence only — same-origin worktrees share an object store, so a
+    sibling tip can pass this check. Use :func:`commit_ancestor_of_head` when
+    the stamp must belong to this worktree's branch history (ADR-0031).
     """
     cleaned = sha.strip()
     if len(cleaned) < 7:
@@ -70,6 +74,37 @@ def commit_in_repo(repo_path: Path, sha: str) -> bool:
     except (OSError, subprocess.TimeoutExpired):
         return False
     return proc.returncode == 0 and proc.stdout.strip() == "commit"
+
+
+def commit_ancestor_of_head(repo_path: Path, sha: str) -> bool:
+    """True when ``sha`` is an ancestor of ``HEAD`` (inclusive) in ``repo_path``.
+
+    ADR-0031: shared-object-store sibling tips exist as commits but are not in
+    this worktree's history — treat those like foreign stamps for freshness
+    wording, not as ``graphify index behind HEAD``.
+    """
+    cleaned = sha.strip()
+    if len(cleaned) < 7:
+        return False
+    try:
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo_path),
+                "merge-base",
+                "--is-ancestor",
+                cleaned,
+                "HEAD",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0
 
 
 def graphify_built_at_commit(repo_path: Path) -> str | None:
@@ -141,9 +176,20 @@ def probe_freshness(
     index: str | None = raw_index
 
     if index is not None and not commit_in_repo(repo_path, index):
-        # Data contamination: stamp is not a commit in *this* repo (e.g. a
-        # sibling or workgraph SHA copied into graph.json). Do not advertise it.
+        # Data contamination: stamp is not a commit object in *this* object
+        # store (Investigation 009 foreign SHA). Do not advertise it.
         details.append("graphify built_at_commit not in this repo")
+        stale = True
+        foreign_stamp = True
+        index = None
+    elif (
+        index is not None
+        and head is not None
+        and not commit_ancestor_of_head(repo_path, index)
+    ):
+        # Shared object store (same-origin worktrees): stamp names a real
+        # commit that is not on this worktree's branch history (ADR-0031).
+        details.append("graphify built_at_commit not in this worktree's branch history")
         stale = True
         foreign_stamp = True
         index = None

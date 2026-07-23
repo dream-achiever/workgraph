@@ -59,6 +59,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 009](investigation-009-real-usage-validation.md) | Real-usage audit: 0 workgraph MCP calls in session history |
 | [Investigation 010](investigation-010-same-origin-worktree-group-pollution.md) | Same-origin sibling worktrees: parent_dir suggest + correlate edges; nested `.git` not registered |
 | [Investigation 011](investigation-011-context-assembly-correctness.md) | Context-assembly: silent budget/dedup/alpha-tie-break; partial-group STALE gap; stale blast payloads — **confirmed; fixed by ADR-0030** |
+| [Investigation 012](investigation-012-multi-worktree-correctness.md) | Multi-worktree real-usage verify (3-way Campaign) + freshness explainability gap — **confirmed; fixed by ADR-0031** |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |
@@ -71,6 +72,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [ADR-0028](../architecture/adr/0028-investigation-009-adoption-registration.md) | Investigation 009 adoption fix shape |
 | [ADR-0029](../architecture/adr/0029-same-origin-worktree-group-pollution.md) | Same-origin worktree suggest + correlate skip |
 | [ADR-0030](../architecture/adr/0030-context-assembly-honesty.md) | Context-assembly honesty (Investigation 011) |
+| [ADR-0031](../architecture/adr/0031-worktree-freshness-ancestry.md) | Worktree freshness ancestry honesty (Investigation 012) |
 
 When changing a tool, update the matching decision doc in the same PR (or add a
 new numbered decision that supersedes it).

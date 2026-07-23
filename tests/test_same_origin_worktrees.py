@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from workgraph.graph import (
     CrossRepoEdgeStore,
     correlate_group,
 )
+from workgraph.mcp.freshness import commit_in_repo, probe_freshness
 
 
 def _git(repo: Path, *args: str) -> None:
@@ -197,3 +199,94 @@ def test_correlate_skips_same_origin_edges_keeps_third_repo(tmp_path: Path) -> N
     assert any(e.edge_type == EDGE_TYPE_SHARED_DEPENDENCY for e in with_binder)
     assert any(e.edge_type == EDGE_TYPE_CONFIG_REFERENCE for e in with_binder)
     db.close()
+
+
+def _head(repo: Path) -> str:
+    return subprocess.check_output(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        text=True,
+    ).strip()
+
+
+def _write_stamp(repo: Path, sha: str) -> None:
+    gdir = repo / "graphify-out"
+    gdir.mkdir(exist_ok=True)
+    (gdir / "graph.json").write_text(
+        json.dumps({"built_at_commit": sha, "nodes": [], "links": []}),
+        encoding="utf-8",
+    )
+
+
+def test_probe_freshness_diverged_sibling_stamp_not_behind_head(tmp_path: Path) -> None:
+    """ADR-0031: sibling tip in shared store must not be labeled 'behind HEAD'."""
+    main = _real_repo(tmp_path / "campaign-dps", body="base\n")
+    fork = _head(main)
+    for i in range(1, 4):
+        (main / "mod.py").write_text(f"main{i}\n", encoding="utf-8")
+        _git(main, "add", "mod.py")
+        _git(main, "commit", "-m", f"main{i}")
+    main_tip = _head(main)
+
+    sibling = tmp_path / "campaign-dps-mtv"
+    _git(main, "worktree", "add", "-b", "mtv", str(sibling), fork)
+    for i in range(1, 4):
+        (sibling / "mod.py").write_text(f"mtv{i}\n", encoding="utf-8")
+        _git(sibling, "add", "mod.py")
+        _git(sibling, "commit", "-m", f"mtv{i}")
+    mtv_tip = _head(sibling)
+
+    assert commit_in_repo(sibling, main_tip) is True
+    assert (
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(sibling),
+                "merge-base",
+                "--is-ancestor",
+                main_tip,
+                "HEAD",
+            ],
+            capture_output=True,
+            check=False,
+        ).returncode
+        != 0
+    )
+
+    _write_stamp(sibling, main_tip)
+    fr = probe_freshness(
+        sibling,
+        repo_name="campaign-dps-mtv",
+        codegraph_binary="codegraph-missing-binary-xyz",
+    )
+    assert fr.stale is True
+    assert fr.head_sha == mtv_tip
+    assert "not in this worktree's branch history" in fr.detail
+    assert "graphify index behind HEAD" not in fr.detail
+    assert main_tip[:7] not in fr.as_of_line()
+    assert "as of ?" in fr.as_of_line()
+
+
+def test_probe_freshness_fork_point_stamp_still_behind_head(tmp_path: Path) -> None:
+    """ADR-0031: ancestor lag (fork point) remains honest 'behind HEAD'."""
+    main = _real_repo(tmp_path / "campaign-dps", body="base\n")
+    fork = _head(main)
+    sibling = tmp_path / "campaign-dps-mtv"
+    _git(main, "worktree", "add", "-b", "mtv", str(sibling), fork)
+    (sibling / "mod.py").write_text("mtv1\n", encoding="utf-8")
+    _git(sibling, "add", "mod.py")
+    _git(sibling, "commit", "-m", "mtv1")
+    mtv_tip = _head(sibling)
+
+    assert commit_in_repo(sibling, fork) is True
+    _write_stamp(sibling, fork)
+    fr = probe_freshness(
+        sibling,
+        repo_name="campaign-dps-mtv",
+        codegraph_binary="codegraph-missing-binary-xyz",
+    )
+    assert fr.stale is True
+    assert fr.head_sha == mtv_tip
+    assert "graphify index behind HEAD" in fr.detail
+    assert "not in this worktree's branch history" not in fr.detail
+    assert fork[:7] in fr.as_of_line()

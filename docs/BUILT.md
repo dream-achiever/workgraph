@@ -37,9 +37,9 @@ Humans can treat it as the short answer to “what works today?”
 | **Phase 5a edge-aware context** | Decision 026: 1-hop prune + `lexical + TYPE_WEIGHT×confidence` fusion + structural `cross_repo_edge` snippets inside `workgraph_context` (same MCP surface). Investigation 006. |
 | **Phase 5b blast + PluginHost verbs** | MCP `workgraph_blast_radius` / `workgraph_coupled_repos`; CLI `graph blast-radius`; ADR-0024 query verbs; `source=cli` vs `source=edge_store` provenance. Investigation 007 (5-member Campaign). |
 | **Phase 6 hardening + positioning** | README fresh-machine walkthrough (discover → group → correlate → CLI + MCP); ADR-0020 non-goals table verbatim in README; process-boundary group restart test; clean `ToolNotFoundError` on `watch`; Investigation 008. |
-| **Phase 7 branch/commit honesty** | ADR-0025: single live `cross_repo_edges` snapshot + explicit `member HEADs` line in `workgraph_context`; foreign `built_at_commit` rejected; in-place checkout tests. Hardening: ADR-0029 same-origin worktree suggest/correlate skip; ADR-0030 assembly honesty (budget/dedup/fairness; full-group freshness; warn-loud stale blast). |
+| **Phase 7 branch/commit honesty** | ADR-0025: single live `cross_repo_edges` snapshot + explicit `member HEADs` line in `workgraph_context`; foreign `built_at_commit` rejected; in-place checkout tests. Hardening: ADR-0029 same-origin worktree suggest/correlate skip; ADR-0030 assembly honesty (budget/dedup/fairness; full-group freshness; warn-loud stale blast); ADR-0031 worktree ancestry for shared-object-store stamps. |
 | **Phase 9 affected tests** | MCP `workgraph_affected_tests(repo, symbol)` — CodeGraph `impact` + test classification; `source=cli`; does not run tests (ADR-0027). |
-| **Freshness defense** | `probe_freshness` ignores Graphify stamps that are not commits in the probed repo (Investigation 009 `6544e11` data contamination). |
+| **Freshness defense** | `probe_freshness` ignores Graphify stamps that are not commits in the probed repo (Investigation 009) **and** stamps that exist but are not ancestors of this worktree’s HEAD (Investigation 012 / ADR-0031). |
 | **Adoption registration** | ADR-0028: multi-repo product configs = sole `workgraph mcp`; **this checkout** = CodeGraph MCP + Graphify CLI first until self-host (`.cursor/rules/provider-first-dev.mdc`). |
 
 ### Explicitly out of scope (not a backlog)
@@ -69,13 +69,14 @@ Humans can treat it as the short answer to “what works today?”
 | [009](decisions/investigation-009-real-usage-validation.md) | Real-usage MCP audit | 0 `workgraph_*` MCP calls across session transcripts; agents used `codegraph_explore`; vision not dogfooded — **fix shape chosen: ADR-0028 registration** |
 | [010](decisions/investigation-010-same-origin-worktree-group-pollution.md) | Same-origin worktree group pollution | Confirmed; fixed by ADR-0029 (suggest kind + correlate skip); nested `.git` under member still not registered (out of scope) |
 | [011](decisions/investigation-011-context-assembly-correctness.md) | Context-assembly correctness | Confirmed; fixed by ADR-0030 (budget/dedup/fairness merge; full-group freshness; warn-loud stale blast) |
+| [012](decisions/investigation-012-multi-worktree-correctness.md) | Multi-worktree real usage + freshness wording | Part 1 confirmed ADR-0025/0029/0030 on 3-way Campaign; Part 2 ancestry wording fixed by ADR-0031 |
 
 ### EM whiteboard traceability (addressed items)
 
 | EM whiteboard item | Status | Where |
 |----|--------|-------|
-| 0.1 — Worktree issues | Closed (honesty + checkout tests + same-origin skip) | Phase 7 / ADR-0025 / ADR-0029 |
-| 1 — Staleness/freshness automation | Shipped; `6544e11` stamp bug fixed | § freshness defense |
+| 0.1 — Worktree issues | Closed (honesty + checkout tests + same-origin skip + ancestry wording) | Phase 7 / ADR-0025 / ADR-0029 / ADR-0031 |
+| 1 — Staleness/freshness automation | Shipped; `6544e11` stamp bug fixed; sibling-tip wording fixed | § freshness defense |
 | 2 — Test suite integration | In-repo recommendations shipped | Phase 9 / ADR-0027 |
 | Real-world adoption | Multi-repo: sole workgraph; this checkout: provider-first | ADR-0028 |
 | `ARCHITECTURE.md` §6.8 drift | Fixed (ADR-0024 Resolution) | ARCHITECTURE.md |
@@ -100,6 +101,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-23** — ADR-0031: worktree freshness ancestry — shared-object-store non-ancestor Graphify stamps treated as foreign (Investigation 012 Part 2); Part 1 confirmed 3-way Campaign same-origin + coalesce isolation.
 - **2026-07-23** — ADR-0030: context-assembly honesty (Investigation 011 H1–H5) — budget omission, also_matched_in, fairness-floor merge, full-group freshness, warn-loud stale blast/affected-tests.
 - **2026-07-23** — Investigation 011: context-assembly can silently truncate/dedupe/alpha-bias under budget; pruned-member STALE gap; stale blast still ships impact JSON (findings only).
 - **2026-07-23** — Stop hook no longer follow-ups for pytest confirm or commit subjects; checklist requires both in the same task reply (BUILT missing still nudges).
