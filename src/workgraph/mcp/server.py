@@ -116,12 +116,17 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         """List repos coupled to ``repo`` via cross_repo_edges (source=edge_store)."""
         db, groups, edges = _open()
         try:
-            return build_coupled_repos(
-                repo=repo,
-                group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
-                groups=groups,
-                edges_store=edges,
-            )
+            # ADR-0032 "generation pinning" (mechanism a): pin every DB read
+            # in this call to one point-in-time snapshot, so a concurrent
+            # correlate_group publish mid-call cannot mix generations across
+            # the two cross_repo_edges reads inside build_coupled_repos.
+            with db.read_transaction():
+                return build_coupled_repos(
+                    repo=repo,
+                    group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
+                    groups=groups,
+                    edges_store=edges,
+                )
         except (KeyError, ValueError, OSError) as exc:
             return f"error: {exc}"
         finally:

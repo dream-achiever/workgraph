@@ -221,7 +221,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   ancestors of this worktree’s HEAD are treated as foreign (not “behind HEAD”)
   ([Investigation 012](../decisions/investigation-012-multi-worktree-correctness.md)).
 
-### Phase 8 — Environment pairing and datasource blast radius (**schema + atomic publish + blast-radius generation pinning shipped; environments/datasources CLI/MCP surface not started**)
+### Phase 8 — Environment pairing and datasource blast radius (**schema + atomic publish + blast-radius/coupled-repos generation pinning shipped; environments/datasources CLI/MCP surface not started**)
 - **Goal.** Model cross-repo branch pairing (e.g. `campaign-dps@CDPS-DE` ↔
   `binder@Binder-DE`) as a first-class concept, and add typed shared-datasource
   nodes (Mongo collections, Kafka topics) so blast radius can cross a repo
@@ -239,19 +239,24 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   `repo_groups` and `cross_repo_edges` with atomic publish, verified with an
   actual cross-connection concurrency test, not just sequential coverage
   (`tests/test_phase8_schema.py`, `tests/test_generation_publish.py`).
-- **Generation pinning:** **shipped for `workgraph_blast_radius` only** —
-  `Database.read_transaction()` pins every DB read in the call to one
-  snapshot (WAL-mode verified empirically); proven with a real race test
-  (`tests/test_generation_pinning.py`). `workgraph_context` /
-  `workgraph_coupled_repos` / `workgraph_affected_tests` not yet propagated
-  (`workgraph_context`'s multi-repo subprocess fan-out needs its own
-  verification pass — see ADR-0032 Surface A point 3).
-- **Exit criteria:** schema + atomicity + one-surface pinning slice met.
-  Remaining: `datasource_refs` scanner (config-file extraction, `identity_key`
-  per Investigation 013), `repos environment suggest`/`add` CLI,
-  datasource-hop blast-radius traversal, generation pinning for the other
-  three MCP tools, and an Investigation-010/012-style fixture walkthrough —
-  not started.
+- **Generation pinning:** **shipped for `workgraph_blast_radius` and
+  `workgraph_coupled_repos`** — `Database.read_transaction()` pins every DB
+  read in the call to one snapshot (WAL-mode verified empirically); proven
+  with a real race test each (`tests/test_generation_pinning.py`).
+  `workgraph_coupled_repos` also gained an `edges_snapshot_line` (computed_at
+  + generation + member HEADs) it previously lacked entirely — bringing it to
+  `blast_radius`'s honesty standard, not just a bare `read_transaction()`
+  wrap. `workgraph_affected_tests` needs **no** pinning: verified from source
+  that it reads no `cross_repo_edges` today (resolved N/A in ADR-0032, not
+  left open). `workgraph_context` not yet propagated (its multi-repo
+  subprocess fan-out needs its own verification pass — see ADR-0032 Surface A
+  point 3).
+- **Exit criteria:** schema + atomicity + two-surface pinning slice met (plus
+  one surface resolved N/A). Remaining: `datasource_refs` scanner
+  (config-file extraction, `identity_key` per Investigation 013), `repos
+  environment suggest`/`add` CLI, datasource-hop blast-radius traversal,
+  generation pinning for `workgraph_context`, and an Investigation-010/012-
+  style fixture walkthrough — not started.
 
 ### Phase 9 — Affected tests (**shipped**)
 - **Goal.** Recommend in-repo tests affected by a symbol change; do not run

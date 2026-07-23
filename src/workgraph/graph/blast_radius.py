@@ -219,7 +219,7 @@ def build_coupled_repos(
         if len(all_g) != 1:
             raise ValueError("pass group_name when multiple (or zero) groups exist")
         name = all_g[0].name
-    seed_name, seed_path, _members = resolve_member_path(
+    seed_name, seed_path, member_paths = resolve_member_path(
         groups, group_name=name, repo=repo
     )
     group = groups.get_by_name(name)
@@ -227,25 +227,52 @@ def build_coupled_repos(
     edges = coupled_edges_for_repo(
         edges_store.list_for_group(group.id), seed_name=seed_name
     )
+
+    from workgraph.mcp.freshness import edges_snapshot_line, probe_freshness
+
+    # Every edge's src_ref/dst_ref pins a specific commit in the *neighbor*
+    # repo, not just the seed — so, unlike a tool that only ever inspects the
+    # seed's own code, staleness here is a neighbor-repo question too. Probe
+    # every neighbor that actually appears in the listed edges (mirroring
+    # build_blast_radius's member_heads), not just the seed.
+    neighbor_names = sorted(
+        {repo_name_from_key(e.src_repo_key) for e in edges}
+        | {repo_name_from_key(e.dst_repo_key) for e in edges}
+        - {seed_name}
+    )
+    seed_freshness = probe_freshness(
+        seed_path, repo_name=seed_name, codegraph_binary=codegraph_binary
+    )
+    freshness_lines: list[str] = [seed_freshness.as_of_line()]
+    member_heads: dict[str, str | None] = {seed_name: seed_freshness.head_sha}
+    for p in member_paths:
+        if p.name in neighbor_names:
+            neighbor_freshness = probe_freshness(
+                p, repo_name=p.name, codegraph_binary=codegraph_binary
+            )
+            freshness_lines.append(neighbor_freshness.as_of_line())
+            member_heads[p.name] = neighbor_freshness.head_sha
+
+    # ADR-0032 point 4: bring coupled_repos to blast_radius's honesty
+    # standard (computed_at + generation + member HEADs). This is a second
+    # cross_repo_edges read (latest_computed_at) alongside the list_for_group
+    # read above — callers must wrap the whole tool body in
+    # db.read_transaction() (see mcp/server.py) so the two reads can't
+    # straddle a mid-call correlate_group publish.
+    freshness_lines.append(
+        edges_snapshot_line(
+            computed_at=edges_store.latest_computed_at(group.id),
+            member_heads=member_heads,
+            generation=group.generation,
+        )
+    )
+
     return format_coupled_repos(
         group_name=name,
         seed_name=seed_name,
         edges=edges,
-        freshness_lines=[
-            _freshness_line(
-                seed_path, repo_name=seed_name, codegraph_binary=codegraph_binary
-            )
-        ],
+        freshness_lines=freshness_lines,
     )
-
-
-def _freshness_line(path: Path, *, repo_name: str, codegraph_binary: str) -> str:
-    # Lazy import avoids graph ↔ mcp circular import via package __init__.
-    from workgraph.mcp.freshness import probe_freshness
-
-    return probe_freshness(
-        path, repo_name=repo_name, codegraph_binary=codegraph_binary
-    ).as_of_line()
 
 
 def blast_radius_json(

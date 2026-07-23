@@ -105,8 +105,7 @@ What changes is how that snapshot is published and read.
    **Scope of this pass:** implemented for `workgraph_blast_radius` only
    (`mcp/server.py`, `graph/blast_radius.py`) — the narrowest slice per the
    decision to verify one surface end-to-end before propagating. Not yet
-   done: `workgraph_context`, `workgraph_coupled_repos`,
-   `workgraph_affected_tests`. `workgraph_context` in particular fans out to
+   done: `workgraph_context`. `workgraph_context` in particular fans out to
    **multiple repos** via PluginHost query verbs with subprocess calls
    interleaved with DB reads (`mcp/context.py`) — holding one SQLite read
    transaction open across that entire multi-repo, multi-subprocess fan-out
@@ -115,6 +114,40 @@ What changes is how that snapshot is published and read.
    `blast_radius` path, and deserves its own verification pass rather than a
    same-turn propagation. Flagged as explicit follow-up, not silently
    dropped.
+
+   **Propagated (2026-07-24, verified empirically before writing code, not
+   assumed): `workgraph_coupled_repos`.** Read from source first: unlike
+   `build_blast_radius`, `build_coupled_repos` called `edges_snapshot_line`
+   nowhere and showed no `cross_repo_edges` computed_at/generation stamp at
+   all — only the seed repo's own `as of` line, from a single
+   `list_for_group` read. So there was no torn-read risk *yet*, and the task
+   was two changes together, not a bare `read_transaction()` wrap: (a) add
+   an `edges_snapshot_line` to `workgraph_coupled_repos`' output, bringing it
+   to `blast_radius`'s honesty standard (computed_at + generation + member
+   HEADs) — this adds a *second* `cross_repo_edges` read
+   (`latest_computed_at`) alongside the existing `list_for_group` read; (b)
+   wrap the whole tool body in `db.read_transaction()` (`mcp/server.py`) so
+   those two reads can't straddle a mid-call `correlate_group` publish.
+   Proven with the same real-race style as `blast_radius`
+   (`tests/test_generation_pinning.py::
+   test_coupled_repos_generation_pinning_survives_mid_call_publish`).
+   `member_heads` freshness probing was extended to every neighbor that
+   actually appears in the listed edges, not just the seed: every edge's
+   `src_ref`/`dst_ref` pins a commit in the *neighbor* repo, so — unlike a
+   tool that only ever inspects the seed's own code — staleness here is a
+   neighbor-repo question too, the same reasoning `blast_radius` already
+   applies to its hop neighbors.
+
+   **Resolved as N/A (2026-07-24, verified empirically, not assumed):
+   `workgraph_affected_tests`.** Read `graph/affected_tests.py` and
+   `mcp/server.py` from source: `build_affected_tests` takes no
+   `edges_store` parameter and never reads `cross_repo_edges` anywhere —
+   `mcp/server.py`'s `workgraph_affected_tests` already discards its edges
+   handle as `_edges` and never passes it through. There is nothing to pin.
+   This stays N/A, not a lingering "not yet propagated" item, until
+   `affected_tests` gains an actual cross-repo read — e.g. Surface B's
+   future datasource-hop traversal — at which point it needs the same two-
+   part treatment `coupled_repos` got above, evaluated fresh at that time.
 4. `edges_snapshot_line` (`mcp/freshness.py`) is extended to include the
    generation number alongside the existing compute timestamp and member
    HEAD short-SHAs — honesty is carried forward, not weakened.
@@ -316,13 +349,17 @@ publishes generation *N+1* while that query is still running.
   negative-control probe using the pre-Phase-8 per-statement-commit style
   confirmed the same test setup **does** detect a torn read when the fix is
   absent, so the positive result is not a vacuously-passing test.
-- **Generation pinning implemented for `workgraph_blast_radius`** (mechanism
-  (a), `Database.read_transaction()`) — see the mechanism note under Surface
-  A point 3 above for the empirical proof and the explicit scope limit
-  (`workgraph_context`/`workgraph_coupled_repos`/`workgraph_affected_tests`
-  not yet propagated). `edges_snapshot_line` now accepts an optional
-  `generation` parameter (backward compatible — existing `workgraph_context`
-  call site omits it, output unchanged) and `build_blast_radius` passes it.
+- **Generation pinning implemented for `workgraph_blast_radius` and
+  `workgraph_coupled_repos`** (mechanism (a), `Database.read_transaction()`)
+  — see the mechanism note under Surface A point 3 above for the empirical
+  proof and the remaining explicit scope limit (`workgraph_context` not yet
+  propagated — its multi-repo subprocess fan-out needs its own verification
+  pass). `workgraph_affected_tests` resolved as N/A: it reads no
+  `cross_repo_edges` today, so there is nothing to pin (Surface A point 3).
+  `edges_snapshot_line` now accepts an optional `generation` parameter
+  (backward compatible — existing `workgraph_context` call site omits it,
+  output unchanged) and both `build_blast_radius` and `build_coupled_repos`
+  pass it.
 - `WORKTREE.md` §11's "Branch-dimensioned `cross_repo_edges` store —
   Rejected, ADR-0025 Option B honesty" row needs a pointer update: the
   *rejection of a versioned/historical store* still stands (Surface A does
