@@ -221,7 +221,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   ancestors of this worktree’s HEAD are treated as foreign (not “behind HEAD”)
   ([Investigation 012](../decisions/investigation-012-multi-worktree-correctness.md)).
 
-### Phase 8 — Environment pairing and datasource blast radius (**schema shipped; CLI/MCP surface not started**)
+### Phase 8 — Environment pairing and datasource blast radius (**schema + atomic publish + blast-radius generation pinning shipped; environments/datasources CLI/MCP surface not started**)
 - **Goal.** Model cross-repo branch pairing (e.g. `campaign-dps@CDPS-DE` ↔
   `binder@Binder-DE`) as a first-class concept, and add typed shared-datasource
   nodes (Mongo collections, Kafka topics) so blast radius can cross a repo
@@ -236,12 +236,21 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   symbol-level-evidence rollup across a shared datasource node.
 - **Schema:** **shipped** — migrations 7–9: `environments`, `environment_members`,
   `datasources`, `datasource_references` tables; `generation` column on
-  `repo_groups` and `cross_repo_edges` with atomic publish
+  `repo_groups` and `cross_repo_edges` with atomic publish, verified with an
+  actual cross-connection concurrency test, not just sequential coverage
   (`tests/test_phase8_schema.py`, `tests/test_generation_publish.py`).
-- **Exit criteria:** schema slice met. Remaining: `datasource_refs` scanner
-  (config-file extraction, `identity_key` per Investigation 013), `repos
-  environment suggest`/`add` CLI, datasource-hop blast-radius traversal, and
-  an Investigation-010/012-style fixture walkthrough — all follow-up work,
+- **Generation pinning:** **shipped for `workgraph_blast_radius` only** —
+  `Database.read_transaction()` pins every DB read in the call to one
+  snapshot (WAL-mode verified empirically); proven with a real race test
+  (`tests/test_generation_pinning.py`). `workgraph_context` /
+  `workgraph_coupled_repos` / `workgraph_affected_tests` not yet propagated
+  (`workgraph_context`'s multi-repo subprocess fan-out needs its own
+  verification pass — see ADR-0032 Surface A point 3).
+- **Exit criteria:** schema + atomicity + one-surface pinning slice met.
+  Remaining: `datasource_refs` scanner (config-file extraction, `identity_key`
+  per Investigation 013), `repos environment suggest`/`add` CLI,
+  datasource-hop blast-radius traversal, generation pinning for the other
+  three MCP tools, and an Investigation-010/012-style fixture walkthrough —
   not started.
 
 ### Phase 9 — Affected tests (**shipped**)

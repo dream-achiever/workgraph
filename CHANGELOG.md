@@ -12,6 +12,19 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Added
 
+- Phase 8 generation pinning for `workgraph_blast_radius` (ADR-0032): a new
+  `Database.read_transaction()` (explicit `BEGIN`/`COMMIT`, WAL snapshot
+  isolation) pins every DB read in one MCP call to a single
+  `cross_repo_edges` generation, so a `correlate_group` publish landing
+  mid-call can no longer pair a stale generation's impact hops with a fresh
+  generation's timestamp in the response. `edges_snapshot_line` gained an
+  optional `generation` parameter (backward compatible — existing
+  `workgraph_context` caller unaffected). Verified with an actual race
+  (`threading.Event`-paused writer thread), not sequential assertions.
+  Implemented for `workgraph_blast_radius` only; `workgraph_context` /
+  `workgraph_coupled_repos` / `workgraph_affected_tests` are explicit
+  follow-up. Regression: `tests/test_generation_pinning.py`,
+  `tests/test_generation_publish.py::test_transaction_prevents_torn_read_across_connections`.
 - Phase 8 schema (ADR-0032), migrations only — no CLI/MCP surface yet:
   `generation` column on `repo_groups` / `cross_repo_edges` with atomic
   publish (`CrossRepoEdgeStore.replace_group_edges` now bumps the group's

@@ -242,3 +242,55 @@ already scopes them to a cluster.
 No new ADR filed for this addendum either — same reasoning as the original
 Decision (ADR-0032 has shipped no code; this refines, not forks, the same open
 parameter). ADR-0032 Surface B is amended again in place.
+
+---
+
+## Addendum 2 (2026-07-24) — bracketed IPv6 host literal
+
+Flagged separately from the order/partial-subset/srv/Kafka checks above: does
+`extract_hosts` handle a bracketed IPv6 literal (`[::1]:27017`,
+`mongodb://[2001:db8::2]:27017/mydb`)? Probed directly — not assumed safe by
+extension of the comma-split fix.
+
+**Confirmed broken**, and worse than the other gaps: splitting each token on
+the *first* `:` (correct for `host:port`) truncates an IPv6 literal at its
+*first internal* colon, since the literal itself is colon-delimited:
+
+```text
+extract_hosts("mongodb://[::1]:27017/mydb")                      -> ['[']
+extract_hosts("mongodb://[2001:db8::2]:27017/mydb")               -> ['[2001']
+```
+
+`'['` and `'[2001'` are near-meaningless fragments — worse than the
+name-only collision this whole investigation exists to prevent, since
+**every** bracketed-IPv6 config would collapse toward the same one- or
+two-character prefix, colliding services that don't even share a resource
+name in common. Unlike the partial-host-subset case (b), this is not a
+defensible false-negative-direction limitation — it produces false
+*positives* between arbitrarily unrelated IPv6-addressed services and was
+fixed rather than documented.
+
+**Fix:** detect a token starting with `[`, find the matching `]`, and take
+everything through the closing bracket as the host (skip the `:port`-style
+split entirely for that token):
+
+```python
+if token.startswith("["):
+    end = token.find("]")
+    host = token[: end + 1].lower() if end != -1 else token.lower()
+else:
+    host = token.split(":", 1)[0].strip().lower()
+```
+
+```text
+extract_hosts("mongodb://[::1]:27017/mydb")                                    -> ['[::1]']
+extract_hosts("mongodb://[2001:db8::2]:27017,[::1]:27017/mydb")                -> ['[2001:db8::2]', '[::1]']
+extract_hosts("mongodb://[::1]:27017,[2001:db8::2]:27017/mydb")                -> ['[2001:db8::2]', '[::1]']  # order-independent, matches previous
+```
+
+Regression-checked against every case from the original addendum (host
+order, partial subset, `mongodb+srv://`, Kafka `bootstrap.servers`) — all
+unchanged. `identity_key`'s shape and the rest of its definition are
+unaffected; only the per-token host-extraction step inside `extract_hosts`
+changes. ADR-0032 Surface B amended again in place; no new ADR (same
+reasoning as both prior amendments).

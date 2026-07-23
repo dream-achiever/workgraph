@@ -78,6 +78,43 @@ What changes is how that snapshot is published and read.
    read against it for the lifetime of that call. This replaces "mid-resync
    queries report STALE" (ADR-0025 point 3, reactive) with "queries never
    observe a mix of two generations" (preventive).
+
+   **Mechanism resolved (2026-07-24, `workgraph_blast_radius` slice
+   implemented; verified empirically, not assumed):** two mechanisms were
+   real candidates — (a) wrap the whole call's reads in one SQLite read
+   transaction and rely on snapshot isolation, or (b) read the generation
+   once, compare again before returning, and warn-loud if it advanced.
+   **Chose (a)**: `Database.read_transaction()` issues an explicit `BEGIN`
+   before the call's first read and `COMMIT` after its last, on the one
+   connection each MCP tool call already opens per-call
+   (`mcp/server.py:_open()`). Confirmed empirically (`tests/
+   test_generation_pinning.py`, a real race using a `threading.Event`-paused
+   writer thread — not a sequential-only test) that this prevents the actual
+   failure mode: `build_blast_radius` reads `cross_repo_edges` **twice**
+   (early, for the impact hops; late, for the displayed snapshot line), and
+   without pinning, a `correlate_group` publish landing in that window made
+   the late read report the *new* generation's timestamp paired with hop
+   data computed from the *old* generation's edges — a torn, self-
+   contradictory response. With `read_transaction()`, the late read stays
+   pinned to the same snapshot as the early one. Mechanism (b) was not
+   implemented — (a) gives a stronger guarantee (impossible, not merely
+   flagged) once WAL mode is confirmed active (it already is; `Database.
+   connect()` sets `journal_mode=WAL` — verified via `PRAGMA journal_mode`,
+   not assumed).
+
+   **Scope of this pass:** implemented for `workgraph_blast_radius` only
+   (`mcp/server.py`, `graph/blast_radius.py`) — the narrowest slice per the
+   decision to verify one surface end-to-end before propagating. Not yet
+   done: `workgraph_context`, `workgraph_coupled_repos`,
+   `workgraph_affected_tests`. `workgraph_context` in particular fans out to
+   **multiple repos** via PluginHost query verbs with subprocess calls
+   interleaved with DB reads (`mcp/context.py`) — holding one SQLite read
+   transaction open across that entire multi-repo, multi-subprocess fan-out
+   is a materially different risk (held-open transaction duration, subprocess
+   failure mid-transaction) than the single-group, mostly-DB-bound
+   `blast_radius` path, and deserves its own verification pass rather than a
+   same-turn propagation. Flagged as explicit follow-up, not silently
+   dropped.
 4. `edges_snapshot_line` (`mcp/freshness.py`) is extended to include the
    generation number alongside the existing compute timestamp and member
    HEAD short-SHAs — honesty is carried forward, not weakened.
@@ -192,12 +229,20 @@ publishes generation *N+1* while that query is still running.
    Kafka `bootstrap.servers` value entirely. Instead: take `urlparse(value
    ).netloc` if `"://"` is present, else treat the whole value as the
    authority (covers Kafka); strip `user:pass@` userinfo; split on `,`; take
-   the host portion (before `:`) of each token, lowercase; **sort and
-   dedupe**, join with `,`. This makes `identity_key` independent of host-list
-   *order* (a real bug found in the first definition: `"host1,host2,host3"`
-   vs. `"host3,host1,host2"` for the same replica set produced different
-   keys) and lets the same function cover Kafka's bare authority-list shape
-   with no Kafka-specific branch.
+   the host portion of each token, lowercase; **sort and dedupe**, join with
+   `,`. This makes `identity_key` independent of host-list *order* (a real
+   bug found in the first definition: `"host1,host2,host3"` vs.
+   `"host3,host1,host2"` for the same replica set produced different keys)
+   and lets the same function cover Kafka's bare authority-list shape with
+   no Kafka-specific branch. Per-token host extraction is bracket-aware: a
+   token starting with `[` (a bracketed IPv6 literal, e.g. `[::1]:27017`)
+   takes everything through the matching `]` as the host, instead of naively
+   splitting on the first `:` — the naive split truncates an IPv6 literal at
+   its own first internal colon (`[::1]:27017` → `'['`), which Investigation
+   013's second addendum confirmed collapses **unrelated** IPv6-addressed
+   services toward the same one-character key — a false positive, not the
+   acceptable false-negative direction, so this was fixed rather than
+   documented as a limitation.
 
    **Known, accepted limitation (not fixed):** a config declaring a *partial*
    host subset (e.g. `host1,host2`) normalizes to a different `identity_key`
@@ -249,13 +294,35 @@ publishes generation *N+1* while that query is still running.
 - ADR-0020's non-goals table is not edited in place; ADR-0020 gains a
   pointer under its Consequences to this ADR for the amended row, so the
   original table remains the historical record.
-- New migrations required (design only here; implementation is follow-up
-  work): `environments`, `environment_members`, `datasources`,
-  `datasource_references` tables; `generation` columns on `repo_groups` and
-  `cross_repo_edges`. `datasources.identity_key` is host/database-qualified,
-  not name-only — resolved by Investigation 013 before any migration was
-  written, closing the same collision failure class ADR-0029 fixed for
-  repo-name tokens.
+- Migrations **shipped** (2026-07-23/24, schema-only turn, no CLI/MCP
+  surface for `environments`/`datasources` yet): `environments`,
+  `environment_members`, `datasources`, `datasource_references` tables;
+  `generation` columns on `repo_groups` and `cross_repo_edges`.
+  `datasources.identity_key` is host/database-qualified, not name-only —
+  resolved by Investigation 013 (plus two same-day addenda: host-list order/
+  Kafka-shape/bracketed-IPv6 fixes) before any migration was written,
+  closing the same collision failure class ADR-0029 fixed for repo-name
+  tokens.
+- **Atomicity verified empirically, not assumed**: `Database.transaction()`
+  (used by `CrossRepoEdgeStore.replace_group_edges`) was checked by reading
+  its current source from disk (confirmed it uses the yielded raw connection
+  directly, not `Database.execute()`'s per-call commit) and by an actual
+  concurrency test — a second, independent `Database` connection polling
+  `list_for_group` while a writer thread paused mid-transaction (before its
+  commit), via `threading.Event`, proved the reader always saw either the
+  fully-intact prior generation or the fully-intact new one, never a mix
+  (`tests/test_generation_publish.py::
+  test_transaction_prevents_torn_read_across_connections`). A manual
+  negative-control probe using the pre-Phase-8 per-statement-commit style
+  confirmed the same test setup **does** detect a torn read when the fix is
+  absent, so the positive result is not a vacuously-passing test.
+- **Generation pinning implemented for `workgraph_blast_radius`** (mechanism
+  (a), `Database.read_transaction()`) — see the mechanism note under Surface
+  A point 3 above for the empirical proof and the explicit scope limit
+  (`workgraph_context`/`workgraph_coupled_repos`/`workgraph_affected_tests`
+  not yet propagated). `edges_snapshot_line` now accepts an optional
+  `generation` parameter (backward compatible — existing `workgraph_context`
+  call site omits it, output unchanged) and `build_blast_radius` passes it.
 - `WORKTREE.md` §11's "Branch-dimensioned `cross_repo_edges` store —
   Rejected, ADR-0025 Option B honesty" row needs a pointer update: the
   *rejection of a versioned/historical store* still stands (Surface A does
@@ -264,7 +331,8 @@ publishes generation *N+1* while that query is still running.
   this decision.
 - CLI/MCP surface implied but not designed in full here: `repos environment
   suggest` / `repos environment add`, datasource annotations in blast-radius
-  output, generation number in `edges_snapshot_line`. Flagged as follow-up.
+  output. Flagged as follow-up. (Generation number in `edges_snapshot_line`
+  is done for the blast-radius surface, as of this pass.)
 - Test fixtures: the existing `campaign-dps` / `campaign-dps-mtv` / `binder`
   Investigation 010/012 fixture is the natural base for a follow-up
   investigation exercising environment pairing and datasource blast radius
