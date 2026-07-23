@@ -212,6 +212,11 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   as `same_origin_worktrees`); correlate skips the four edge types between
   same-origin members by default with an explicit suppression note
   ([Investigation 010](../decisions/investigation-010-same-origin-worktree-group-pollution.md)).
+  ADR-0030 — context-assembly honesty: budget omission banner + dedup
+  `also_matched_in` + fairness-floor merge; freshness for full group
+  membership (independent of fan-out prune); warn-loud STALE block on
+  blast/affected-tests
+  ([Investigation 011](../decisions/investigation-011-context-assembly-correctness.md)).
 
 ### Phase 9 — Affected tests (**shipped**)
 - **Goal.** Recommend in-repo tests affected by a symbol change; do not run

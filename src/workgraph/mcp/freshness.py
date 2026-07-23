@@ -203,6 +203,30 @@ def same_origin_freshness_line(member_paths: Sequence[Path]) -> str | None:
     return same_origin_suppression_note(member_paths)
 
 
+def stale_impact_warning_lines(
+    freshness: RepoFreshness,
+    *,
+    symbol: str,
+) -> list[str]:
+    """Unmissable ADR-0030 warn-loud block when seed indexes lag HEAD (H5)."""
+    if not freshness.stale:
+        return []
+    head = (freshness.head_sha or "?")[:7]
+    indexed = (freshness.index_sha or "?")[:7]
+    return [
+        "## STALE WARNING (ADR-0030) — provider index may not match current HEAD",
+        (
+            f"# Symbol {symbol!r} may not exist at current HEAD; "
+            f"last index as of {indexed}; HEAD is {head}; {freshness.detail}"
+        ),
+        (
+            "# Impact / recommendations below are from a lagging provider index "
+            "— verify before acting."
+        ),
+        "",
+    ]
+
+
 def _sha_equal(a: str, b: str) -> bool:
     a = a.strip().lower()
     b = b.strip().lower()

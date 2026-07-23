@@ -1,0 +1,112 @@
+# ADR-0030: Context-assembly honesty (Investigation 011)
+
+- **Status:** Accepted
+- **Date:** 2026-07-23
+- **Related:** [Investigation 011](../../decisions/investigation-011-context-assembly-correctness.md),
+  [VISION.md](../../../VISION.md) Principle 7,
+  [ADR-0025](./0025-branch-commit-dimension-honesty.md),
+  [ADR-0027](./0027-impact-intelligence-affected-tests-services.md),
+  Decision 026 edge-aware merge
+
+## Context
+
+Investigation 011 reproduced five context-assembly gaps (re-verified H4 Setup B
+in this implementation session: pruned `stale-lone` still has no STALE line in
+`workgraph_context` while `probe_freshness` marks it STALE and `member HEADs`
+still lists its current SHA):
+
+| # | Gap |
+|---|-----|
+| H1 | `merge_snippets` drops for `char_budget`; `format_merged` is silent |
+| H2 | Global text-fingerprint dedup drops another repo’s identical hit with no note |
+| H3 | Equal-score greedy fill ties on `repo` name → late alphabet loses coverage |
+| H4 | Freshness probed only for pruned `query_paths` → stale non-neighbors vanish |
+| H5 | Blast / affected-tests stamp STALE but still dump live-looking impact JSON |
+
+All five violate Principle 7 if a Cursor agent treats the response as complete
+and current. Two decision surfaces.
+
+### Surface A — merge / truncate fairness (H1–H3)
+
+**H1 — budget signal**
+
+| Option | Shape | Cost |
+|--------|-------|------|
+| **A1 — Bare count** | e.g. `3 snippets omitted for budget` | Cheap; caller still cannot see *which* repos lost coverage |
+| **A2 — Per-repo breakdown** | e.g. `3 snippets omitted for budget: beta-svc(-1), gamma-svc(-1)` | Slightly longer banner; explains the incomplete picture |
+
+**H2 — cross-repo dedup**
+
+| Option | Shape | Cost |
+|--------|-------|------|
+| **A3 — Repo-scoped key** | Keep both copies (no collision) | Honest; burns scarce budget on near-duplicate text |
+| **A4 — Global dedup + annotate** | Keep one survivor; header `also_matched_in=<repos>` | Saves budget; still discloses the other match (Principle 7) |
+
+**H3 — tie-break / fill**
+
+| Option | Shape | Cost |
+|--------|-------|------|
+| **A5 — Drop repo-name from sort only** | Sort `(-score, provider_rank)` then arbitrary stable id | Removes alpha bias; under tight budget one high-score repo can still monopolize all slots |
+| **A6 — Fairness floor then greedy** | Reserve best snippet per qualifying repo first (ordered by score, then stable non-name tie); then fill remaining budget by score across leftovers | Slightly more code; score still dominates after every repo has a chance at representation |
+
+### Surface B — staleness vs prune / symbol lookup (H4–H5)
+
+**H4 — freshness scope**
+
+| Option | Shape | Cost |
+|--------|-------|------|
+| **B1 — Status quo (query_paths only)** | Cheap; conflates relevance prune with trust |
+| **B2 — Full membership pre-prune** | Probe / stamp every group member; fan-out prune still controls snippets only | Extra `probe_freshness` calls per context; caller can trust STALE independently of relevance |
+
+**H5 — stale blast / affected-tests**
+
+| Option | Shape | Cost |
+|--------|-------|------|
+| **B3 — Hard gate** | Refuse / error when seed is STALE | Safest; hides still-useful edge hops and forces a sync before any answer |
+| **B4 — Warn-loud** | Still return CLI impact + edges, but prefix an unmissable `STALE WARNING` that the symbol may not exist at HEAD | Agent can still read structure; wrong test tips waste time but do not mutate the tree (ADR-0027 does not run tests) |
+
+## Decision
+
+### Surface A
+
+1. **H1 — choose A2** — When any snippet is omitted for budget, `format_merged`
+   emits a per-repo omission line (count + `repo(-n)` breakdown). Silent
+   truncation is forbidden.
+
+2. **H2 — choose A4** — Keep global fingerprint dedup (budget-aware). The
+   surviving snippet’s header lists `also_matched_in=<other repos>` when
+   another repo collided. Prefer annotation over duplicate full text (weighs
+   with H1’s scarce budget).
+
+3. **H3 — choose A6** — Fairness-aware fill: (1) one best snippet per repo that
+   still fits, ordered by `(-score, provider_rank, first_seen)` — **not**
+   `repo` name; (2) remaining budget filled greedily by the same key among
+   leftovers. Score still wins once every repo has had a floor chance.
+
+### Surface B
+
+4. **H4 — choose B2** — Compute and report freshness for **all** group members
+   before / independent of Decision 026 fan-out prune. Prune remains a
+   relevance decision; STALE remains a trust decision.
+
+5. **H5 — choose B4** — Warn-loud, not hard-gate. `workgraph_blast_radius` and
+   `workgraph_affected_tests` keep returning provider output and edge hops, but
+   when the seed repo is STALE they prepend an unmissable warning that the
+   symbol may not exist at current HEAD and that the body is from a lagging
+   index. Rationale: ADR-0027 recommendations do not execute tests — a wrong
+   tip costs developer time, not repo corruption; hard-gating would also hide
+   still-valid `source=edge_store` hops. Hard-gate remains available as a
+   future opt-in if dogfood shows agents ignore the warning.
+
+## Consequences
+
+- `merge_snippets` returns a `MergeResult` (snippets + per-repo budget
+  omissions); `Snippet` may carry `also_matched` repos; `format_merged`
+  renders both signals.
+- `build_context` probes every member path for freshness lines.
+- `_format_blast` / `build_affected_tests` emit the ADR-0030 stale warning
+  block when seed `RepoFreshness.stale` is true.
+- ROADMAP: hardening note alongside Phase 7 / 1.5–5a merge (same pattern as
+  ADR-0029), not a new phase.
+- Regressions: `tests/test_context_assembly_honesty.py` mirrors Investigation
+  011’s adversarial cases 1:1.

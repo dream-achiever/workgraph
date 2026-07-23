@@ -25,6 +25,13 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Fixed
 
+- ADR-0030 / Investigation 011: context-assembly honesty — `format_merged`
+  emits per-repo budget omission; global dedup annotates
+  `also_matched_in`; fairness-floor fill (no alphabetical repo monopoly);
+  `workgraph_context` freshness covers all group members (prune is
+  relevance-only); blast/affected-tests prepend unmissable
+  `STALE WARNING (ADR-0030)` when seed indexes lag HEAD. Regression:
+  `tests/test_context_assembly_honesty.py`.
 - ADR-0029 / Investigation 010: `read_origin_url` follows worktree `commondir`;
   `suggest_groups` keeps at most one checkout per origin in generic heuristics
   and emits `same_origin_worktrees`; `correlate_group` skips

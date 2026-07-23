@@ -230,4 +230,6 @@ No product change is proposed in this document.
 
 ## Follow-up
 
-None opened here. Any fix ADR would be the next free architecture ID (**0030** at investigation start) and should stay scoped to assembly honesty (truncation/dedup/tie-break metadata; all-member freshness; stale-impact gating) — not re-open Investigations 009/010.
+Implemented in [ADR-0030](../architecture/adr/0030-context-assembly-honesty.md)
+(budget omission banner, `also_matched_in` dedup annotation, fairness-floor
+merge, full-group freshness pre-prune, warn-loud stale blast/affected-tests).

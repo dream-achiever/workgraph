@@ -362,15 +362,16 @@ def test_build_context_prunes_cli_calls(
         ),
         runner=runner,
     )
-    # Freshness only for queried repos.
+    # ADR-0030: freshness stamps full group membership (trust ≠ fan-out prune).
     assert "campaign-dps as of" in text
     assert "binder as of" in text
     assert "datasnack as of" in text
-    assert "campaign-admin-be as of" not in text
-    assert "user_survey as of" not in text
+    assert "campaign-admin-be as of" in text
+    assert "user_survey as of" in text
     assert "supported.clients" in text
 
     # Each queried repo: codegraph query + explore + graphify = 3 calls.
+    # Fan-out prune still limits CLI to seed + 1-hop neighbors only.
     repos_queried: set[str] = set()
     for call in runner.calls:
         for p in paths:

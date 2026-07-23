@@ -102,17 +102,18 @@ def build_context(
             graphify_binary=request.graphify_binary,
             timeout_seconds=request.timeout_seconds,
         )
-        snippets: list[Snippet] = []
-        freshness: list[RepoFreshness] = []
-        for path in query_paths:
-            name = path.name
-            freshness.append(
-                probe_freshness(
-                    path,
-                    repo_name=name,
-                    codegraph_binary=request.codegraph_binary,
-                )
+        # ADR-0030 / Investigation 011 H4: freshness is a trust signal over the
+        # full group — probe every member before/independent of fan-out prune.
+        freshness: list[RepoFreshness] = [
+            probe_freshness(
+                path,
+                repo_name=path.name,
+                codegraph_binary=request.codegraph_binary,
             )
+            for path in member_paths
+        ]
+        snippets: list[Snippet] = []
+        for path in query_paths:
             snippets.extend(
                 _snippets_from_codegraph(
                     mgr, path, query=query, timeout=request.timeout_seconds
@@ -152,8 +153,9 @@ def build_context(
         return format_merged(
             group_name=group.name,
             freshness_lines=freshness_lines,
-            snippets=merged,
+            snippets=merged.snippets,
             query=query,
+            omitted_by_repo=merged.omitted_by_repo,
         )
     finally:
         db.close()

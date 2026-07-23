@@ -37,7 +37,7 @@ Humans can treat it as the short answer to “what works today?”
 | **Phase 5a edge-aware context** | Decision 026: 1-hop prune + `lexical + TYPE_WEIGHT×confidence` fusion + structural `cross_repo_edge` snippets inside `workgraph_context` (same MCP surface). Investigation 006. |
 | **Phase 5b blast + PluginHost verbs** | MCP `workgraph_blast_radius` / `workgraph_coupled_repos`; CLI `graph blast-radius`; ADR-0024 query verbs; `source=cli` vs `source=edge_store` provenance. Investigation 007 (5-member Campaign). |
 | **Phase 6 hardening + positioning** | README fresh-machine walkthrough (discover → group → correlate → CLI + MCP); ADR-0020 non-goals table verbatim in README; process-boundary group restart test; clean `ToolNotFoundError` on `watch`; Investigation 008. |
-| **Phase 7 branch/commit honesty** | ADR-0025: single live `cross_repo_edges` snapshot + explicit `member HEADs` line in `workgraph_context`; foreign `built_at_commit` rejected; in-place checkout tests. Hardening: ADR-0029 same-origin worktree suggest/correlate skip. |
+| **Phase 7 branch/commit honesty** | ADR-0025: single live `cross_repo_edges` snapshot + explicit `member HEADs` line in `workgraph_context`; foreign `built_at_commit` rejected; in-place checkout tests. Hardening: ADR-0029 same-origin worktree suggest/correlate skip; ADR-0030 assembly honesty (budget/dedup/fairness; full-group freshness; warn-loud stale blast). |
 | **Phase 9 affected tests** | MCP `workgraph_affected_tests(repo, symbol)` — CodeGraph `impact` + test classification; `source=cli`; does not run tests (ADR-0027). |
 | **Freshness defense** | `probe_freshness` ignores Graphify stamps that are not commits in the probed repo (Investigation 009 `6544e11` data contamination). |
 | **Adoption registration** | ADR-0028: multi-repo product configs = sole `workgraph mcp`; **this checkout** = CodeGraph MCP + Graphify CLI first until self-host (`.cursor/rules/provider-first-dev.mdc`). |
@@ -68,7 +68,7 @@ Humans can treat it as the short answer to “what works today?”
 | [008](decisions/investigation-008-readme-walkthrough.md) | Phase 6 README walkthrough | Campaign fresh sequence works; missing-tool CLI clean; process restart test |
 | [009](decisions/investigation-009-real-usage-validation.md) | Real-usage MCP audit | 0 `workgraph_*` MCP calls across session transcripts; agents used `codegraph_explore`; vision not dogfooded — **fix shape chosen: ADR-0028 registration** |
 | [010](decisions/investigation-010-same-origin-worktree-group-pollution.md) | Same-origin worktree group pollution | Confirmed; fixed by ADR-0029 (suggest kind + correlate skip); nested `.git` under member still not registered (out of scope) |
-| [011](decisions/investigation-011-context-assembly-correctness.md) | Context-assembly correctness | Silent budget truncation + cross-repo dedup + alpha tie-break under budget; STALE OK in fan-out but pruned members omit STALE; blast/affected still dump live-looking impact when STALE |
+| [011](decisions/investigation-011-context-assembly-correctness.md) | Context-assembly correctness | Confirmed; fixed by ADR-0030 (budget/dedup/fairness merge; full-group freshness; warn-loud stale blast) |
 
 ### EM whiteboard traceability (addressed items)
 
@@ -100,6 +100,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-23** — ADR-0030: context-assembly honesty (Investigation 011 H1–H5) — budget omission, also_matched_in, fairness-floor merge, full-group freshness, warn-loud stale blast/affected-tests.
 - **2026-07-23** — Investigation 011: context-assembly can silently truncate/dedupe/alpha-bias under budget; pruned-member STALE gap; stale blast still ships impact JSON (findings only).
 - **2026-07-23** — Stop hook no longer follow-ups for pytest confirm or commit subjects; checklist requires both in the same task reply (BUILT missing still nudges).
 - **2026-07-23** — ADR-0029: fix worktree `read_origin_url` via `commondir`; `same_origin_worktrees` suggest kind; correlate skips same-origin edges by default with CLI/MCP note (Investigation 010).

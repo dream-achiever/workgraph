@@ -163,13 +163,14 @@ def build_blast_radius(
         },
     )
 
-    freshness_lines: list[str] = [
-        _freshness_line(
-            seed_path,
-            repo_name=seed_name,
-            codegraph_binary=request.codegraph_binary,
-        )
-    ]
+    from workgraph.mcp.freshness import probe_freshness
+
+    seed_freshness = probe_freshness(
+        seed_path,
+        repo_name=seed_name,
+        codegraph_binary=request.codegraph_binary,
+    )
+    freshness_lines: list[str] = [seed_freshness.as_of_line()]
     for p in member_paths:
         if p.name in neighbor_names:
             freshness_lines.append(
@@ -187,6 +188,7 @@ def build_blast_radius(
         impact=impact,
         hops=list(hops),
         freshness_lines=freshness_lines,
+        seed_freshness=seed_freshness,
     )
 
 
@@ -312,15 +314,22 @@ def _format_blast(
     impact: dict[str, object],
     hops: list[EdgeHop],
     freshness_lines: list[str],
+    seed_freshness: object | None = None,
 ) -> str:
+    from workgraph.mcp.freshness import RepoFreshness, stale_impact_warning_lines
+
     lines = [
         f"workgraph_blast_radius group={group_name} repo={seed_name} symbol={symbol!r}",
         "",
         "## Freshness (ADR-0017 — commit-only sync)",
         *freshness_lines,
         "",
-        "## In-repo impact (source=cli provider=codegraph operation=impact)",
     ]
+    if isinstance(seed_freshness, RepoFreshness):
+        lines.extend(
+            stale_impact_warning_lines(seed_freshness, symbol=symbol)
+        )
+    lines.append("## In-repo impact (source=cli provider=codegraph operation=impact)")
     if impact.get("ok"):
         raw = str(impact.get("stdout") or "").strip()
         if raw:
