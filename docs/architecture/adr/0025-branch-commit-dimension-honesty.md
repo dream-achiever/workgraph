@@ -1,6 +1,9 @@
 # ADR-0025: Branch/commit dimension for repo groups and cross_repo_edges
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0032](./0032-environment-aware-snapshot-and-datasource-blast-radius.md) —
+  Option B (single live snapshot, no retained history) still stands; ADR-0032
+  replaces the reactive mid-resync `STALE` handling in point 3 below with
+  generation-based atomic publication of that same single snapshot.
 - **Date:** 2026-07-22
 - **Related:** [ADR-0017](./0017-fs-primary-change-detection.md),
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) Phase 7,

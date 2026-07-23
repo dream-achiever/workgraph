@@ -221,6 +221,25 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   ancestors of this worktree’s HEAD are treated as foreign (not “behind HEAD”)
   ([Investigation 012](../decisions/investigation-012-multi-worktree-correctness.md)).
 
+### Phase 8 — Environment pairing and datasource blast radius (**proposed**)
+- **Goal.** Model cross-repo branch pairing (e.g. `campaign-dps@CDPS-DE` ↔
+  `binder@Binder-DE`) as a first-class concept, and add typed shared-datasource
+  nodes (Mongo collections, Kafka topics) so blast radius can cross a repo
+  boundary via a shared resource, not only a direct `cross_repo_edges` row.
+  Also closes the read-isolation gap Phase 7 only handled reactively: publish
+  `cross_repo_edges` atomically per generation so a query can never observe a
+  mix of two resync cycles.
+- **Design:** [ADR-0032](adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md) —
+  supersedes ADR-0025's reactive-staleness posture with generation-based
+  atomic publication (still a single live snapshot, no retained history);
+  amends ADR-0020's "service/deploy level" non-goals row to permit a
+  symbol-level-evidence rollup across a shared datasource node.
+- **Schema:** new `environments`, `environment_members`, `datasources`,
+  `datasource_references` tables; `generation` column on `repo_groups` and
+  `cross_repo_edges`.
+- **Exit criteria:** not yet started — implementation and an
+  Investigation-010/012-style fixture walkthrough are follow-up work.
+
 ### Phase 9 — Affected tests (**shipped**)
 - **Goal.** Recommend in-repo tests affected by a symbol change; do not run
   tests (ADR-0020).

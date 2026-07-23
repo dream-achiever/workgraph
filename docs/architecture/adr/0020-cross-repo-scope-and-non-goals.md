@@ -111,3 +111,10 @@ Phase 0 spike write-up:
   from the former `devgraph` tree is complete; do not re-open the candidate
   list without a new ADR.
 - This ADR does **not** authorize schema or correlator implementation (Phase 1+).
+- [ADR-0032](./0032-environment-aware-snapshot-and-datasource-blast-radius.md)
+  amends the "Impact analysis at the service/deploy level" non-goals row
+  above to permit a symbol-level-evidence rollup across a shared, typed
+  datasource node (e.g. a Mongo collection referenced by two repos). The
+  other non-goals rows — local-first, static/AST/git-history-only
+  extraction, MCP/developer audience, read-only, no action-taking — are
+  unchanged.

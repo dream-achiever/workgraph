@@ -493,10 +493,17 @@ From `tests/test_same_origin_worktrees.py`:
 | Proposal | Status |
 |----------|--------|
 | Per-branch AST / symbol graph inside workgraph | Rejected — CodeGraph’s job |
-| Branch-dimensioned `cross_repo_edges` store | Rejected — ADR-0025 Option B honesty |
+| Versioned/historical `cross_repo_edges` store (retained rows per commit) | Rejected — ADR-0025 Option B honesty, reaffirmed by ADR-0032 Surface A (which adds atomic *publication* of the single live snapshot via a generation counter, not history) |
 | Sync on dirty/uncommitted worktree file edits | Out of scope — ADR-0017 |
 | Nested worktree under a registered member as its own row | Out of scope — scan non-descent |
 | Unsaved-buffer overlays via LSP | No channel; indexing-layer |
+
+Cross-repo branch pairing (an explicit `environments` concept) and typed
+shared-datasource nodes are **not** on this list — they were greenfield as of
+this doc's writing and are now proposed in
+[ADR-0032](adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md),
+which also amends [ADR-0020](adr/0020-cross-repo-scope-and-non-goals.md)'s
+service/deploy-level non-goal for that one purpose.
 
 ---
 
@@ -518,7 +525,8 @@ From `tests/test_same_origin_worktrees.py`:
 
 - [ADR-0029 — Same-origin worktree group pollution](adr/0029-same-origin-worktree-group-pollution.md)
 - [ADR-0031 — Worktree freshness ancestry honesty](adr/0031-worktree-freshness-ancestry.md)
-- [ADR-0025 — Branch/commit dimension honesty](adr/0025-branch-commit-dimension-honesty.md)
+- [ADR-0025 — Branch/commit dimension honesty](adr/0025-branch-commit-dimension-honesty.md) (superseded by ADR-0032)
+- [ADR-0032 — Environment-aware snapshot isolation and cross-repo datasource blast radius](adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md)
 - [ADR-0017 — FS-primary change detection](adr/0017-fs-primary-change-detection.md)
 - [Investigation 010](../decisions/investigation-010-same-origin-worktree-group-pollution.md)
 - [Investigation 012](../decisions/investigation-012-multi-worktree-correctness.md)

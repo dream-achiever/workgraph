@@ -48,5 +48,6 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0029](./0029-same-origin-worktree-group-pollution.md) | Same-origin worktree group pollution (Investigation 010) | Accepted |
 | [0030](./0030-context-assembly-honesty.md) | Context-assembly honesty (Investigation 011) | Accepted |
 | [0031](./0031-worktree-freshness-ancestry.md) | Worktree freshness ancestry honesty (Investigation 012) | Accepted |
+| [0032](./0032-environment-aware-snapshot-and-datasource-blast-radius.md) | Environment-aware snapshot isolation and cross-repo datasource blast radius | Accepted (supersedes 0025; amends 0020) |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.
