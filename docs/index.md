@@ -18,4 +18,5 @@ sync plus cross-repo MCP context ([VISION.md](../VISION.md)).
 - [Cross-repo roadmap](architecture/CROSS_REPO_ROADMAP.md) — Phases 0–7 and 9 shipped
 - [Scaffold decisions](decisions/index.md) — why each tool exists
 - [Architecture](architecture/README.md) — system design (approved direction)
+- [Worktree implementation](architecture/WORKTREE.md) — linked worktrees, same-origin edges, freshness (DLC porting guide)
 - [Contributing](contributing.md)

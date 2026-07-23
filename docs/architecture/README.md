@@ -36,6 +36,7 @@ those providers and does not use embeddings or LLMs in its own code.
 
 Supporting:
 
+- [WORKTREE.md](./WORKTREE.md) — linked-worktree implementation + diagrams (porting guide for Campaign AI DLC)
 - [REQUIREMENTS_CHALLENGE.md](./REQUIREMENTS_CHALLENGE.md) — principled pushback on the brief
 - [GLOSSARY.md](./GLOSSARY.md)
 

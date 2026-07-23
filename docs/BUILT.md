@@ -101,6 +101,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-23** — Added `docs/architecture/WORKTREE.md` porting guide (diagrams for path/commondir, suggest, correlate skip, freshness ancestry) for Campaign AI DLC.
 - **2026-07-23** — ADR-0031: worktree freshness ancestry — shared-object-store non-ancestor Graphify stamps treated as foreign (Investigation 012 Part 2); Part 1 confirmed 3-way Campaign same-origin + coalesce isolation.
 - **2026-07-23** — ADR-0030: context-assembly honesty (Investigation 011 H1–H5) — budget omission, also_matched_in, fairness-floor merge, full-group freshness, warn-loud stale blast/affected-tests.
 - **2026-07-23** — Investigation 011: context-assembly can silently truncate/dedupe/alpha-bias under budget; pruned-member STALE gap; stale blast still ships impact JSON (findings only).
