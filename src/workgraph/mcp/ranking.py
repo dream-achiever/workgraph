@@ -8,6 +8,7 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
 from workgraph.graph.models import (
     EDGE_TYPE_CHANGE_COUPLING,
@@ -27,13 +28,68 @@ def align_tokenize(text: str) -> set[str]:
     return {t.lower() for t in _ALIGN_SPLIT.split(text) if len(t) > 1}
 
 
+class RankableEdge(Protocol):
+    """Structural shape this module's edge-aware ranking actually reads.
+
+    ``CrossRepoEdge`` satisfies this already (no changes to it needed).
+    Investigation 015 Part 2 step 2: a ``DatasourceHop`` (``graph/
+    blast_radius.py``) is not a ``CrossRepoEdge`` — it has no ``id``/
+    ``group_id``/``generation``, and synthesizing those to force-fit it
+    would be a modeling lie that leaks into ``edges_snapshot_line``'s
+    generation-pinning honesty. Read every function below before adding
+    this: none of them ever touch ``id``/``group_id``/``generation``/
+    ``computed_at`` — only the seven attributes here — so a narrow
+    Protocol (not a wrapper duplicating ``CrossRepoEdge``, not coercion
+    into it) is the accurate shape. ``graph/blast_radius.py`` adapts a
+    ``DatasourceHop`` into a small concrete class satisfying this
+    structurally, with no import back into this module (would cycle —
+    ``blast_radius.py`` already imports from here).
+
+    Declared as read-only ``@property`` members, not plain attributes:
+    both real implementations (``CrossRepoEdge``, the datasource adapter)
+    are frozen dataclasses, and a plain attribute in a ``Protocol`` implies
+    read *and write* access, which a frozen dataclass's attributes don't
+    structurally satisfy.
+    """
+
+    @property
+    def src_repo_key(self) -> str: ...
+    @property
+    def dst_repo_key(self) -> str: ...
+    @property
+    def src_ref(self) -> str: ...
+    @property
+    def dst_ref(self) -> str: ...
+    @property
+    def evidence(self) -> str: ...
+    @property
+    def edge_type(self) -> str: ...
+    @property
+    def confidence(self) -> float: ...
+
+
 # Decision 026 section 2 — type weight * confidence.
 TYPE_WEIGHT: dict[str, float] = {
     EDGE_TYPE_CONFIG_REFERENCE: 1.00,
     EDGE_TYPE_CONTRACT_MATCH: 1.00,
     EDGE_TYPE_SHARED_DEPENDENCY: 0.25,
     EDGE_TYPE_CHANGE_COUPLING: 0.40,
+    # ADR-0032 Surface B / Investigation 015: not a real cross_repo_edges
+    # value (never written to that table — datasource hops are computed
+    # from datasources/datasource_references, not persisted as edges).
+    # 1.00 because identity_key matching is deterministic evidence, the
+    # same tier config_reference/contract_match already occupy — not
+    # fuzzy like shared_dependency or heuristic like change_coupling.
+    # ENV-PAIRED vs SHARED RESOURCE is carried via `confidence`, not a
+    # second TYPE_WEIGHT entry — see DATASOURCE_HOP_EDGE_TYPE and
+    # graph/blast_radius.py's confidence constants.
+    "datasource_hop": 1.00,
 }
+
+# Ranking-only pseudo edge_type for a DatasourceHop adapted into a
+# RankableEdge (Investigation 015). Never a real cross_repo_edges.edge_type
+# value — kept here (not graph/models.py) because it is not one.
+DATASOURCE_HOP_EDGE_TYPE = "datasource_hop"
 
 # Tokens too generic to count alone toward edge↔snippet alignment.
 _ALIGN_STOP = frozenset(
@@ -87,9 +143,14 @@ MAX_STRUCTURAL_SNIPPETS = 12
 
 @dataclass(frozen=True, slots=True)
 class EdgeHop:
-    """One undirected 1-hop from the seed repo."""
+    """One undirected 1-hop from the seed repo.
 
-    edge: CrossRepoEdge
+    ``edge`` is typed ``RankableEdge`` (structural), not ``CrossRepoEdge``,
+    so a datasource-hop adapter (``graph/blast_radius.py``) can flow through
+    unchanged (Investigation 015). ``CrossRepoEdge`` still satisfies it.
+    """
+
+    edge: RankableEdge
     neighbor_key: str
     neighbor_name: str
     strength: float
@@ -148,8 +209,25 @@ def prune_member_paths(
     *,
     seed_path: Path,
     edges: Sequence[CrossRepoEdge],
+    datasource_neighbor_names: set[str] | None = None,
 ) -> list[Path]:
-    """Keep seed + 1-hop neighbors; full group if seed has no edges.
+    """Keep seed + 1-hop neighbors (cross_repo_edges + datasource hops);
+    full group if seed has no cross_repo_edges at all.
+
+    ``datasource_neighbor_names`` (ADR-0032 Surface B, Investigation 015
+    Part 2 step 1): group members coupled to the seed only through a
+    shared datasource, with no ``cross_repo_edges`` row at all. Kept as a
+    separate, explicitly-typed input rather than synthesizing a fake
+    ``CrossRepoEdge`` — Investigation 015 ruled that out (meaningless
+    ``id``/``group_id``/``generation`` fields; complicates
+    ``edges_snapshot_line``'s honesty). Deliberately does **not** touch the
+    "no hops -> full group" fallback below: when the seed has zero
+    ``cross_repo_edges``, prune already doesn't restrict fan-out at all
+    (Investigation 015 Scenario A, confirmed empirically) — a
+    datasource-only neighbor is already included there with no change
+    needed; this parameter only matters once the seed has at least one
+    real edge and prune would otherwise exclude the datasource-only
+    neighbor (Investigation 015 Scenario B, confirmed empirically).
 
     Decision 026 §3.
     """
@@ -158,7 +236,11 @@ def prune_member_paths(
     if not hops:
         return list(member_paths)
 
-    allowed_names = {seed_resolved.name} | {h.neighbor_name for h in hops}
+    allowed_names = (
+        {seed_resolved.name}
+        | {h.neighbor_name for h in hops}
+        | (datasource_neighbor_names or set())
+    )
     seen: set[Path] = set()
     out: list[Path] = []
     for p in member_paths:
@@ -174,7 +256,7 @@ def prune_member_paths(
     return out
 
 
-def _edge_tokens(edge: CrossRepoEdge) -> set[str]:
+def _edge_tokens(edge: RankableEdge) -> set[str]:
     parts = [
         edge.src_ref,
         edge.dst_ref,
@@ -189,7 +271,7 @@ def _edge_tokens(edge: CrossRepoEdge) -> set[str]:
     return tokens
 
 
-def _distinctive_ref_tokens(edge: CrossRepoEdge) -> set[str]:
+def _distinctive_ref_tokens(edge: RankableEdge) -> set[str]:
     """Tokens from src_ref/dst_ref excluding bare endpoint repo names.
 
     Evidence JSON is ignored here — its schema keys (``file``, ``line``, …)
@@ -209,7 +291,7 @@ def _distinctive_ref_tokens(edge: CrossRepoEdge) -> set[str]:
 
 
 def edge_aligns(
-    edge: CrossRepoEdge,
+    edge: RankableEdge,
     *,
     query: str,
     text: str,

@@ -11,7 +11,13 @@ from workgraph.discovery.environments import EnvironmentStore
 from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
 from workgraph.graph.models import CrossRepoEdge
 from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
-from workgraph.mcp.ranking import EdgeHop, hops_from_seed, repo_name_from_key
+from workgraph.mcp.ranking import (
+    DATASOURCE_HOP_EDGE_TYPE,
+    EdgeHop,
+    edge_strength,
+    hops_from_seed,
+    repo_name_from_key,
+)
 from workgraph.plugins import PluginInfo, PluginManager
 from workgraph.plugins.codegraph import CODEGRAPH_PLUGIN_NAME, CodeGraphPlugin
 from workgraph.plugins.process import ProcessRunner, SubprocessRunner
@@ -111,6 +117,78 @@ def datasource_hops_for_repo(
                 )
             )
     return hops
+
+
+# Investigation 015 Part 2 step 2: ENV-PAIRED gets the same deterministic-
+# evidence confidence contract_match's effective strength sits near
+# (identity_key matching is exact, not fuzzy). SHARED RESOURCE at 0.4
+# matches change_coupling's existing "real but secondary" tier — a
+# judgment call pending real usage data (Investigation 015 weighed 0.4
+# against shared_dependency's 0.25 and could not fully resolve it with a
+# 3-repo fixture), not a derived number. Revisit once local usage stats
+# exist (e.g. a future Phase 12-style `workgraph stats`) rather than
+# guessing again from a small fixture.
+DATASOURCE_HOP_ENV_PAIRED_CONFIDENCE = 1.0
+DATASOURCE_HOP_SHARED_RESOURCE_CONFIDENCE = 0.4
+
+
+@dataclass(frozen=True, slots=True)
+class _RankableDatasourceHop:
+    """Adapts one ``DatasourceHop`` to ``mcp.ranking.RankableEdge``'s shape.
+
+    Not a ``CrossRepoEdge`` (Investigation 015 explicitly ruled that out —
+    no meaningful ``id``/``group_id``/``generation`` to synthesize). This
+    satisfies ``RankableEdge`` structurally; no inheritance needed. Module-
+    private: callers only ever see ``EdgeHop`` instances wrapping this via
+    ``datasource_hops_to_edge_hops``.
+    """
+
+    src_repo_key: str
+    dst_repo_key: str
+    src_ref: str
+    dst_ref: str
+    evidence: str
+    edge_type: str
+    confidence: float
+
+
+def datasource_hops_to_edge_hops(
+    hops: list[DatasourceHop], *, seed_name: str
+) -> list[EdgeHop]:
+    """Adapt ``DatasourceHop``s into ranking-compatible ``EdgeHop``s.
+
+    Investigation 015 Part 2 step 2/3: reuses ``edge_strength = TYPE_WEIGHT
+    [type] * confidence`` unchanged (no new formula) so the result flows
+    through ``apply_edge_boosts`` / ``structural_edge_snippets`` exactly
+    like a real ``cross_repo_edges`` hop. ``src_ref``/``dst_ref`` carry the
+    query-alignable identity (datasource kind+name, neighbor symbol_ref) —
+    the same shape Investigation 015's probe used to prove the mechanism.
+    """
+    out: list[EdgeHop] = []
+    for h in hops:
+        confidence = (
+            DATASOURCE_HOP_ENV_PAIRED_CONFIDENCE
+            if h.env_paired
+            else DATASOURCE_HOP_SHARED_RESOURCE_CONFIDENCE
+        )
+        edge = _RankableDatasourceHop(
+            src_repo_key=seed_name,
+            dst_repo_key=h.neighbor_name,
+            src_ref=f"{h.datasource_kind}:{h.datasource_name}",
+            dst_ref=h.neighbor_symbol_ref,
+            evidence="{}",
+            edge_type=DATASOURCE_HOP_EDGE_TYPE,
+            confidence=confidence,
+        )
+        out.append(
+            EdgeHop(
+                edge=edge,
+                neighbor_key=h.neighbor_name,
+                neighbor_name=h.neighbor_name,
+                strength=edge_strength(DATASOURCE_HOP_EDGE_TYPE, confidence),
+            )
+        )
+    return out
 
 
 def coupled_edges_for_repo(

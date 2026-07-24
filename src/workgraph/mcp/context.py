@@ -10,12 +10,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from workgraph.db import Database, Migrator
-from workgraph.discovery.groups import RepoGroup, RepoGroupStore
+from workgraph.discovery.environments import EnvironmentStore
+from workgraph.discovery.groups import RepoGroup, RepoGroupStore, repo_key_for_path
 from workgraph.discovery.store import RepoStore
 from workgraph.framework import resolve_data_dir
-from workgraph.graph.store import CrossRepoEdgeStore
+from workgraph.graph.blast_radius import (
+    datasource_hops_for_repo,
+    datasource_hops_to_edge_hops,
+)
+from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.mcp.freshness import (
     RepoFreshness,
+    datasource_hop_freshness_note,
     edges_snapshot_line,
     git_head_sha,
     probe_freshness,
@@ -74,13 +80,18 @@ def build_context(
     Phase 5a (Decision 026): prune fan-out to the seed repo plus 1-hop
     ``cross_repo_edges`` neighbors, inject structural edge snippets, and
     fuse ``lexical + edge_boost`` before merge. Freshness stamps remain
-    per repo actually queried.
+    per repo actually queried. ADR-0032 Surface B (Investigation 015):
+    1-hop neighbors reached only through a shared datasource are widened
+    into fan-out prune and ranking the same way, via a ``RankableEdge``
+    adapter — never a synthesized ``cross_repo_edges`` row.
     """
     query = request.query.strip()
     if not query:
         raise ContextError("query must not be empty")
 
-    db, groups, _repos, edges_store = _open_stores(request.config_path)
+    db, groups, _repos, edges_store, datasources, environments = _open_stores(
+        request.config_path
+    )
     try:
         # ADR-0032 "generation pinning" (mechanism a): pin every DB read in
         # this call — group resolution, the early cross_repo_edges read that
@@ -108,12 +119,35 @@ def build_context(
                 cwd=request.cwd or Path.cwd(),
             )
             edges = edges_store.list_for_group(group.id)
+            # ADR-0032 Surface B / Investigation 015: datasource hops widen
+            # fan-out prune (independent of the ranking weight below — see
+            # prune_member_paths's docstring) and flow into ranking as
+            # RankableEdge-adapted EdgeHops, reusing apply_edge_boosts /
+            # structural_edge_snippets unchanged. Read inside this same
+            # read_transaction() block as the cross_repo_edges reads, so the
+            # whole response stays one point-in-time view — but datasources/
+            # datasource_references carry no generation column, so that is a
+            # read-isolation guarantee, not a generation-pinning one
+            # (datasource_hop_freshness_note says so explicitly below).
+            member_names_by_key = {
+                repo_key_for_path(p): p.name for p in member_paths
+            }
+            datasource_hops = datasource_hops_for_repo(
+                datasources,
+                environments,
+                seed_repo_key=repo_key_for_path(seed_path),
+                member_names_by_key=member_names_by_key,
+            )
+            datasource_neighbor_names = {h.neighbor_name for h in datasource_hops}
             query_paths = prune_member_paths(
-                member_paths, seed_path=seed_path, edges=edges
+                member_paths,
+                seed_path=seed_path,
+                edges=edges,
+                datasource_neighbor_names=datasource_neighbor_names,
             )
             hops = hops_from_seed(
                 edges, str(seed_path.resolve()), seed_name=seed_path.name
-            )
+            ) + datasource_hops_to_edge_hops(datasource_hops, seed_name=seed_path.name)
 
             mgr = build_query_manager(
                 runner=runner,
@@ -173,6 +207,9 @@ def build_context(
             so_line = same_origin_freshness_line(member_paths)
             if so_line:
                 freshness_lines.append(so_line)
+            freshness_lines.append(
+                datasource_hop_freshness_note(len(datasource_hops))
+            )
             return format_merged(
                 group_name=group.name,
                 freshness_lines=freshness_lines,
@@ -186,7 +223,14 @@ def build_context(
 
 def _open_stores(
     config_path: Path | None,
-) -> tuple[Database, RepoGroupStore, RepoStore, CrossRepoEdgeStore]:
+) -> tuple[
+    Database,
+    RepoGroupStore,
+    RepoStore,
+    CrossRepoEdgeStore,
+    DatasourceStore,
+    EnvironmentStore,
+]:
     config = load_watch_config(config_path)
     data_dir = resolve_data_dir(config, get_platform())
     # Allow fixture/tests to pin data_dir via env without a TOML file.
@@ -200,6 +244,8 @@ def _open_stores(
         RepoGroupStore(db),
         RepoStore(db),
         CrossRepoEdgeStore(db),
+        DatasourceStore(db),
+        EnvironmentStore(db),
     )
 
 

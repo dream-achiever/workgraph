@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| Status | Findings + a specific recommendation, **not yet implemented** — gated on review before any `mcp/ranking.py` / `mcp/context.py` change ships (unlike the mechanical propagation to `workgraph_coupled_repos` / CLI `graph blast-radius`, a ranking change touches every `workgraph_context` call, so it gets a review step) |
+| Status | Findings + recommendation **implemented** (2026-07-24) — see ADR-0032 Consequences "Implemented" entry. Review resolved the two open questions as: `SHARED RESOURCE` confidence = `0.4`; inherit `edge_aligns` self-referential structural-injection unchanged |
 | Date | 2026-07-24 |
 | Scope | The one open ADR-0032 Surface B follow-up: whether/how a `DatasourceHop` (Mongo/Kafka shared-identity coupling) should influence `workgraph_context`'s fan-out prune (`prune_member_paths`) and edge-aware ranking (`TYPE_WEIGHT`, `apply_edge_boosts`, `structural_edge_snippets`) |
 | Related | [ADR-0032](../architecture/adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md) (Surface B); [Investigation 014](investigation-014-environment-datasource-blast-radius-e2e.md) (fixture this one extends); [Investigation 013](investigation-013-datasource-identity-collision.md) (methodology precedent: resolve a design question with a real probe before any schema/code ships); Decision 026 (`TYPE_WEIGHT` / edge-aware ranking); `src/workgraph/mcp/context.py`, `src/workgraph/mcp/ranking.py`, `src/workgraph/mcp/merge.py` |

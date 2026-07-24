@@ -588,6 +588,94 @@ publishes generation *N+1* while that query is still running.
     recommendation — a ranking change reaches every `workgraph_context`
     call, a wider blast radius than the mechanical propagations to
     `workgraph_coupled_repos` / CLI `graph blast-radius` needed.
+  - **Implemented (2026-07-24), per the reviewed recommendation above —
+    Phase 8 Surface B now genuinely complete.** Two decisions the
+    investigation explicitly left open were resolved by direction rather
+    than re-litigated: `SHARED RESOURCE` confidence is `0.4` (`change_coupling`
+    parity, not `shared_dependency`'s `0.25`) — the constant
+    (`graph/blast_radius.py::DATASOURCE_HOP_SHARED_RESOURCE_CONFIDENCE`)
+    carries an inline comment stating this is a judgment call pending real
+    usage data, not a derived number, so a future session revisiting it
+    (e.g. once Phase 12-style local usage stats exist) has the right
+    context. `edge_aligns`' self-referential structural-injection behavior
+    was deliberately left untouched — inherited unchanged for datasource
+    hops, exactly as it already behaves for every existing edge type; not
+    fixed this session (see the open question flagged below, carried over
+    unresolved).
+
+    **Shape actually shipped, resolving the step-2 adapter-vs-protocol
+    question by reading the consumers first, not assuming:**
+    `apply_edge_boosts` / `structural_edge_snippets` / `edge_aligns` /
+    `_distinctive_ref_tokens` / `_edge_tokens` never read `CrossRepoEdge`'s
+    `id`/`group_id`/`generation`/`computed_at` — only seven attributes
+    (`src_repo_key`, `dst_repo_key`, `src_ref`, `dst_ref`, `evidence`,
+    `edge_type`, `confidence`). That confirmed a narrow structural
+    `typing.Protocol` (`mcp/ranking.py::RankableEdge`), not a wrapper
+    duplicating `CrossRepoEdge`, is the accurate shape — `CrossRepoEdge`
+    satisfies it with zero changes to `graph/models.py`. `EdgeHop.edge`
+    retyped from `CrossRepoEdge` to `RankableEdge`; the three module-level
+    functions that read an edge object directly retyped the same way; the
+    functions that only ever handle `EdgeHop`/`Sequence[EdgeHop]` needed no
+    changes at all. One real snag, not anticipated by the investigation:
+    mypy rejected the first version of the Protocol (plain attribute
+    annotations imply read *and write* access; both real implementations
+    are frozen dataclasses) — fixed by declaring the Protocol's members as
+    read-only `@property` stubs instead of plain attributes. `graph/
+    blast_radius.py::_RankableDatasourceHop` (module-private) is the
+    concrete adapter — `src_repo_key`/`dst_repo_key` are the seed's and
+    neighbor's bare names (not full paths; `repo_name_from_key` round-trips
+    a bare name to itself, so no real key was needed), `src_ref`/`dst_ref`
+    carry the query-alignable identity (`"{kind}:{name}"`, the neighbor's
+    `symbol_ref`) — the same shape Investigation 015's probe already
+    proved. `datasource_hops_to_edge_hops` (`graph/blast_radius.py`, not
+    `mcp/ranking.py` — avoids a circular import, since `blast_radius.py`
+    already imports from `mcp.ranking`) constructs real `EdgeHop`s reusing
+    `edge_strength` unchanged; `build_context` (`mcp/context.py`) computes
+    `datasource_hops_for_repo(...)` for the seed inside the same
+    `db.read_transaction()` block as the `cross_repo_edges` reads, unions
+    the neighbor names into `prune_member_paths`'s new
+    `datasource_neighbor_names` parameter, and appends the adapted
+    `EdgeHop`s to the list already passed to `structural_edge_snippets` /
+    `apply_edge_boosts` — both functions needed no logic changes.
+
+    **Freshness honesty (point 4 of the implementation ask):** new
+    `mcp/freshness.py::datasource_hop_freshness_note(hop_count)` — always
+    appended to `workgraph_context`'s freshness lines (not conditional on
+    `hop_count > 0`, since datasource hops are now unconditionally
+    considered, unlike `workgraph_blast_radius`/`workgraph_coupled_repos`
+    where the store is an optional param) — states explicitly that
+    datasource hops reflect the latest committed scan, not a
+    generation-pinned snapshot, since `datasources`/`datasource_references`
+    carry no `generation` column at all (unlike `cross_repo_edges`, whose
+    `edges_snapshot_line` above it does make a `generation N` claim).
+    Reading it inside the same `read_transaction()` block still keeps the
+    whole response to one point-in-time view — a read-isolation guarantee,
+    stated as exactly that, not inflated into a generation-pinning claim
+    the data doesn't support.
+
+    **Tests** (`tests/test_context_datasource_hop_ranking.py`, new): a real
+    `build_context()` call reproducing Investigation 015 Scenario B proves
+    the previously-excluded datasource-only neighbors are now included; a
+    companion test proves the honesty line reports `0` (not omitted)
+    when there is genuinely nothing to find; `datasource_hops_to_edge_hops`
+    tested directly (not the constant in isolation) for ENV-PAIRED vs.
+    SHARED RESOURCE strength; `apply_edge_boosts` tested end-to-end for the
+    same distinction via the real ranking path; and — closing the
+    Investigation 015 Part 1.3(b) gap explicitly — a new test asserts
+    `TYPE_WEIGHT`'s exact key set and values, so a future accidental change
+    (to any entry, not just `datasource_hop`) is now caught, where before
+    nothing enumerated it. Full suite: 305 passed (300 prior + 5 new), 1
+    pre-existing unrelated failure (`test_daemon_status.py::
+    test_daemon_install_start_status_matches_launchctl`, the same
+    real-launchd flake noted every prior session).
+
+    **Left open, not fixed this session (as instructed):** `edge_aligns`'
+    structural-injection self-referential alignment behavior (Investigation
+    015 Part 1.3c) — worth a second look in a future session; extending
+    datasource hops into that path inherits a known, pre-existing weak-
+    alignment property rather than introducing a new one, but "pre-existing
+    and now used by one more edge type" is not the same as "fine to leave
+    forever."
 - ROADMAP: add as **Phase 8** in `CROSS_REPO_ROADMAP.md` (the doc currently
   jumps Phase 7 → Phase 9; 8 is unused) — new schema and scope, not a
   hardening note folded into Phase 7 the way ADR-0029/0030/0031 were.

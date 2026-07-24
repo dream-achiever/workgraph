@@ -250,6 +250,31 @@ def edges_snapshot_line(
     )
 
 
+def datasource_hop_freshness_note(hop_count: int) -> str:
+    """Honesty caveat for datasource hops considered in ranking (ADR-0032
+    Surface B, Investigation 015).
+
+    Unlike ``cross_repo_edges`` (see ``edges_snapshot_line``, generation-
+    pinned via ``Database.read_transaction()``), ``datasources`` /
+    ``datasource_references`` carry no ``generation`` column at all — there
+    is no "generation N" claim to make about them. A datasource-hop read
+    still happens inside the same ``read_transaction()`` block as the
+    ``cross_repo_edges`` reads, so it reflects one consistent point-in-time
+    view of the whole call — but that is a read-isolation guarantee, not a
+    publication-generation guarantee, and this line says so explicitly
+    rather than let the ``generation N`` line above imply a coverage it
+    doesn't have. Always returned (not ``None`` on zero) — ``workgraph_context``
+    now unconditionally considers datasource hops, so silence would read as
+    "this wasn't checked" when it was.
+    """
+    return (
+        f"datasource_hops considered: {hop_count} (reflects the latest "
+        "committed scan, not a generation-pinned snapshot — datasources/"
+        "datasource_references carry no generation column, unlike "
+        "cross_repo_edges above)"
+    )
+
+
 def same_origin_freshness_line(member_paths: Sequence[Path]) -> str | None:
     """ADR-0029 explainability line when same-origin pairs are in the group."""
     from workgraph.discovery.groups import same_origin_suppression_note
