@@ -135,8 +135,18 @@ def format_coupled_repos(
     seed_name: str,
     edges: list[CrossRepoEdge],
     freshness_lines: list[str],
+    datasource_hops: list[DatasourceHop] | None = None,
 ) -> str:
-    """Human-readable coupled-repos listing with provenance."""
+    """Human-readable coupled-repos listing with provenance.
+
+    ``datasource_hops`` (ADR-0032 Surface B), when provided, adds a second
+    "coupled via shared datasource" section — a repo can be coupled to the
+    seed only through a shared Mongo/Kafka identity, with no direct
+    ``cross_repo_edges`` row at all, and that coupling must still be
+    surfaced (never silently dropped just because the first section is
+    empty). ``None`` omits the section entirely rather than showing it
+    empty — mirrors ``build_blast_radius``'s honesty posture.
+    """
     lines = [
         f"workgraph_coupled_repos group={group_name} repo={seed_name}",
         "",
@@ -147,26 +157,55 @@ def format_coupled_repos(
     ]
     if not edges:
         lines.append("(no cross_repo_edges touch this repo)")
-        return "\n".join(lines) + "\n"
-    by_neighbor: dict[str, list[CrossRepoEdge]] = {}
-    for e in edges:
-        src = repo_name_from_key(e.src_repo_key)
-        dst = repo_name_from_key(e.dst_repo_key)
-        other = dst if src == seed_name else src
-        by_neighbor.setdefault(other, []).append(e)
-    for neighbor in sorted(by_neighbor):
-        lines.append(f"### {neighbor}")
-        for e in sorted(
-            by_neighbor[neighbor],
-            key=lambda x: (-x.confidence, x.edge_type, x.src_ref),
-        ):
-            lines.append(
-                f"[cross_repo_edge source=edge_store type={e.edge_type} "
-                f"confidence={e.confidence:.2f}]"
-            )
-            lines.append(f"src_ref={e.src_ref}")
-            lines.append(f"dst_ref={e.dst_ref}")
-            lines.append("")
+    else:
+        by_neighbor: dict[str, list[CrossRepoEdge]] = {}
+        for e in edges:
+            src = repo_name_from_key(e.src_repo_key)
+            dst = repo_name_from_key(e.dst_repo_key)
+            other = dst if src == seed_name else src
+            by_neighbor.setdefault(other, []).append(e)
+        for neighbor in sorted(by_neighbor):
+            lines.append(f"### {neighbor}")
+            for e in sorted(
+                by_neighbor[neighbor],
+                key=lambda x: (-x.confidence, x.edge_type, x.src_ref),
+            ):
+                lines.append(
+                    f"[cross_repo_edge source=edge_store type={e.edge_type} "
+                    f"confidence={e.confidence:.2f}]"
+                )
+                lines.append(f"src_ref={e.src_ref}")
+                lines.append(f"dst_ref={e.dst_ref}")
+                lines.append("")
+
+    if datasource_hops is not None:
+        lines.append("")
+        lines.append(
+            "## Shared-datasource hops (source=edge_store, ADR-0032 Surface B)"
+        )
+        if not datasource_hops:
+            lines.append("(no shared-datasource hops)")
+        else:
+            by_neighbor_ds: dict[str, list[DatasourceHop]] = {}
+            for dh in datasource_hops:
+                by_neighbor_ds.setdefault(dh.neighbor_name, []).append(dh)
+            for neighbor in sorted(by_neighbor_ds):
+                lines.append(f"### {neighbor}")
+                for dh in sorted(
+                    by_neighbor_ds[neighbor],
+                    key=lambda x: (x.datasource_kind, x.datasource_name),
+                ):
+                    label = (
+                        "ENV-PAIRED"
+                        if dh.env_paired
+                        else "SHARED RESOURCE - different environment pairing"
+                    )
+                    lines.append(
+                        f"[datasource_hop source=edge_store kind={dh.datasource_kind} "
+                        f"name={dh.datasource_name} {label}]"
+                    )
+                    lines.append(f"symbol_ref={dh.neighbor_symbol_ref}")
+                    lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -294,8 +333,19 @@ def build_coupled_repos(
     groups: RepoGroupStore,
     edges_store: CrossRepoEdgeStore,
     codegraph_binary: str = "codegraph",
+    datasource_store: DatasourceStore | None = None,
+    environment_store: EnvironmentStore | None = None,
 ) -> str:
-    """List cross_repo_edges touching ``repo`` (MCP / CLI helper)."""
+    """List repos coupled to ``repo`` (MCP / CLI helper).
+
+    ``datasource_store`` (ADR-0032 Surface B), when provided, also surfaces
+    coupling that exists *only* through a shared datasource — a repo with no
+    direct ``cross_repo_edges`` row to the seed at all is otherwise invisible
+    to this tool, which would be exactly the silent-drop failure Surface B
+    exists to prevent. Labeled the same way ``build_blast_radius`` labels it
+    (``ENV-PAIRED`` / ``SHARED RESOURCE - different environment pairing``).
+    When omitted, the section is left out entirely (VISION Principle 7).
+    """
     name = group_name
     if not name:
         all_g = groups.list_groups()
@@ -318,11 +368,23 @@ def build_coupled_repos(
     # seed's own code, staleness here is a neighbor-repo question too. Probe
     # every neighbor that actually appears in the listed edges (mirroring
     # build_blast_radius's member_heads), not just the seed.
-    neighbor_names = sorted(
+    neighbor_names = set(
         {repo_name_from_key(e.src_repo_key) for e in edges}
         | {repo_name_from_key(e.dst_repo_key) for e in edges}
         - {seed_name}
     )
+
+    datasource_hops: list[DatasourceHop] | None = None
+    if datasource_store is not None:
+        member_names_by_key = {repo_key_for_path(p): p.name for p in member_paths}
+        datasource_hops = datasource_hops_for_repo(
+            datasource_store,
+            environment_store,
+            seed_repo_key=repo_key_for_path(seed_path),
+            member_names_by_key=member_names_by_key,
+        )
+        neighbor_names |= {h.neighbor_name for h in datasource_hops}
+
     seed_freshness = probe_freshness(
         seed_path, repo_name=seed_name, codegraph_binary=codegraph_binary
     )
@@ -341,7 +403,10 @@ def build_coupled_repos(
     # cross_repo_edges read (latest_computed_at) alongside the list_for_group
     # read above — callers must wrap the whole tool body in
     # db.read_transaction() (see mcp/server.py) so the two reads can't
-    # straddle a mid-call correlate_group publish.
+    # straddle a mid-call correlate_group publish. The datasource_store
+    # reads above sit inside that same wrap too (no generation column on
+    # those tables, but reading them alongside the pinned cross_repo_edges
+    # reads still keeps the whole response to one point-in-time view).
     freshness_lines.append(
         edges_snapshot_line(
             computed_at=edges_store.latest_computed_at(group.id),
@@ -355,6 +420,7 @@ def build_coupled_repos(
         seed_name=seed_name,
         edges=edges,
         freshness_lines=freshness_lines,
+        datasource_hops=datasource_hops,
     )
 
 
@@ -364,21 +430,41 @@ def blast_radius_json(
     groups: RepoGroupStore,
     edges_store: CrossRepoEdgeStore,
     runner: ProcessRunner | None = None,
+    datasource_store: DatasourceStore | None = None,
+    environment_store: EnvironmentStore | None = None,
 ) -> dict[str, object]:
-    """JSON payload for ``workgraph graph blast-radius --json``."""
+    """JSON payload for ``workgraph graph blast-radius --json``.
+
+    ``datasource_hops`` key (ADR-0032 Surface B) is present only when
+    ``datasource_store`` is passed — its absence, not an empty list, is how
+    this payload stays honest about "we didn't look" vs. "we looked and
+    found nothing" (VISION Principle 7), mirroring the text renderer's
+    section-omission behavior.
+    """
     name = request.group_name
     if not name:
         all_g = groups.list_groups()
         if len(all_g) != 1:
             raise ValueError("pass group_name when multiple (or zero) groups exist")
         name = all_g[0].name
-    seed_name, seed_path, _ = resolve_member_path(
+    seed_name, seed_path, member_paths = resolve_member_path(
         groups, group_name=name, repo=request.repo
     )
     group = groups.get_by_name(name)
     assert group is not None
     edges = edges_store.list_for_group(group.id)
     hops = hops_from_seed(edges, str(seed_path), seed_name=seed_name)
+
+    datasource_hops: list[DatasourceHop] | None = None
+    if datasource_store is not None:
+        member_names_by_key = {repo_key_for_path(p): p.name for p in member_paths}
+        datasource_hops = datasource_hops_for_repo(
+            datasource_store,
+            environment_store,
+            seed_repo_key=repo_key_for_path(seed_path),
+            member_names_by_key=member_names_by_key,
+        )
+
     run = runner or SubprocessRunner()
     cg = CodeGraphPlugin(
         binary=Path(request.codegraph_binary),
@@ -402,7 +488,7 @@ def blast_radius_json(
             "timeout_seconds": request.timeout_seconds,
         },
     )
-    return {
+    result: dict[str, object] = {
         "group": name,
         "repo": seed_name,
         "symbol": request.symbol,
@@ -426,6 +512,24 @@ def blast_radius_json(
             for h in hops
         ],
     }
+    if datasource_hops is not None:
+        result["datasource_hops"] = [
+            {
+                "neighbor": dh.neighbor_name,
+                "datasource_kind": dh.datasource_kind,
+                "datasource_name": dh.datasource_name,
+                "symbol_ref": dh.neighbor_symbol_ref,
+                "env_paired": dh.env_paired,
+                "label": (
+                    "ENV-PAIRED"
+                    if dh.env_paired
+                    else "SHARED RESOURCE - different environment pairing"
+                ),
+                "source": "edge_store",
+            }
+            for dh in datasource_hops
+        ]
+    return result
 
 
 def _format_blast(

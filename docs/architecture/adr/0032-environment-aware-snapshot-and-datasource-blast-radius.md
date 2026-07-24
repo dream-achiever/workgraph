@@ -420,9 +420,10 @@ publishes generation *N+1* while that query is still running.
   `ENV-PAIRED` when seed and neighbor share an `environments` row via
   `EnvironmentStore.environment_ids_for_repo`, else `SHARED RESOURCE -
   different environment pairing` — always surfaced, never suppressed. Wired
-  into `workgraph_blast_radius` in `mcp/server.py` only (not the CLI
-  `--json` path or the `workgraph_coupled_repos`/`workgraph_context` tools —
-  flagged as follow-up, not silently expanded scope), inside the existing
+  into `workgraph_blast_radius` in `mcp/server.py` initially (same session:
+  also propagated to `workgraph_coupled_repos` and CLI `graph blast-radius`
+  text/`--json` — see the propagation entry below; `workgraph_context`
+  intentionally not propagated, also below), inside the existing
   `db.read_transaction()` block; `datasources`/`datasource_references` carry
   no `generation` column (unlike `cross_repo_edges`), so no new pinning
   mechanism was needed, only reading them inside the same transaction block.
@@ -447,10 +448,71 @@ publishes generation *N+1* while that query is still running.
 - Known, deliberately out-of-scope items carried forward unchanged from
   Investigation 013: the partial-vs-full Mongo host-subset false negative,
   and the flagged-but-not-implemented `replicaSet=` preference in the
-  scanner. Also not built this session (flagged, not silently dropped): the
-  datasource hop is not surfaced in `workgraph_coupled_repos`,
-  `workgraph_context`, or the CLI `graph blast-radius` text/`--json` paths —
-  only the MCP `workgraph_blast_radius` tool.
+  scanner.
+- **Datasource hop propagated to `workgraph_coupled_repos` and the CLI
+  `graph blast-radius` (text + `--json`) (2026-07-24)**, closing two of the
+  three follow-ups the prior entry flagged. Read from source first, per this
+  repo's discipline, rather than assuming what was missing:
+  - `build_coupled_repos` (`graph/blast_radius.py`) previously surfaced
+    coupling from `cross_repo_edges` only — a repo coupled to the seed
+    *solely* through a shared datasource (no direct edge row at all) was
+    invisible to this tool, exactly the silent-drop failure Surface B exists
+    to prevent. Fixed by reusing the existing `datasource_hops_for_repo`
+    helper (no new traversal logic needed) and a new `datasource_hops`
+    param on `format_coupled_repos`, labeled identically to
+    `build_blast_radius` (`ENV-PAIRED` / `SHARED RESOURCE - different
+    environment pairing`). `format_coupled_repos`'s early-return-on-empty-
+    edges bug (would have skipped the new section entirely when
+    `cross_repo_edges` was empty) was fixed as part of this change, not
+    left latent. Wired into `workgraph_coupled_repos` in `mcp/server.py`,
+    inside the same `db.read_transaction()` already wrapping the tool.
+    Proven with a real fixture (a repo pair coupled only via datasource, no
+    edges at all) and a race test extending
+    `test_coupled_repos_generation_pinning_survives_mid_call_publish`'s
+    pattern: a mid-call `correlate_group` republish that changes *both* a
+    shared manifest dependency (moving `cross_repo_edges`' generation) and
+    a Mongo collection name (changing `datasource_references` content)
+    produces a response that reflects one coherent pre-publish moment
+    throughout, never a mix of the two runs.
+  - CLI `graph blast-radius` (`__main__.py::_cmd_blast_radius`): confirmed
+    from source that this is a thin facade calling `build_blast_radius` /
+    `blast_radius_json` directly — the datasource-hop *rendering* logic
+    `build_blast_radius` already had was simply never reached because the
+    CLI never constructed a `DatasourceStore`/`EnvironmentStore` to pass in.
+    Text mode: mechanical fix, construct-and-pass. `--json` mode
+    (`blast_radius_json`) is a **separate** implementation that never called
+    `datasource_hops_for_repo` at all — not a rendering gap but a missing
+    computation; added the same optional `datasource_store`/
+    `environment_store` params and a `datasource_hops` JSON key, present
+    only when a store is passed (mirrors the text renderer's
+    section-omission honesty in JSON: key absence, not an empty list, is
+    "we didn't look"). Proven with `@requires_codegraph`-gated CLI-level
+    tests invoking `main()` end-to-end for both output modes.
+  - **`workgraph_context` — investigated, not propagated; requires a
+    product decision, not a mechanical one.** Read `mcp/context.py::
+    build_context` and `mcp/ranking.py` in full. Unlike `coupled_repos`
+    (which just lists `CrossRepoEdge` rows and could reuse the existing
+    datasource-hop list verbatim) and unlike `workgraph_affected_tests`
+    (cleanly N/A — it reads no `cross_repo_edges` at all, nothing to
+    extend), `build_context`'s fan-out prune (`prune_member_paths`) and
+    ranking (`apply_edge_boosts`, `structural_edge_snippets`, `edge_aligns`)
+    are built entirely around `CrossRepoEdge`'s shape: a `confidence` float,
+    a `TYPE_WEIGHT` per `edge_type`, and `src_ref`/`dst_ref` text used for
+    query-token alignment. A `DatasourceHop` has none of that shape (no
+    confidence gradient, no `edge_type`, its "ref" is a bare `file:line`
+    with none of the query-alignable evidence a `cross_repo_edge` carries).
+    Plugging a datasource hop into this pipeline requires *new* product
+    judgment calls this ADR does not already answer: should a
+    datasource-only neighbor widen the fan-out prune (query more repos per
+    call)? What confidence/weight does a datasource hop get relative to
+    `shared_dependency` (0.25) or `config_reference` (1.00) in the existing
+    `TYPE_WEIGHT` table? Should `ENV-PAIRED` vs. `SHARED RESOURCE` change
+    that weight, or just annotate? None of this is implied by "propagate
+    the same pattern" — it's a new scoring decision. Per this session's
+    explicit instruction, options were presented rather than one being
+    picked silently; resolution pending. Not resolved N/A (unlike
+    `workgraph_affected_tests`) — this stays an open, explicitly-tracked
+    follow-up, not an ambiguous gap.
 - ROADMAP: add as **Phase 8** in `CROSS_REPO_ROADMAP.md` (the doc currently
   jumps Phase 7 → Phase 9; 8 is unused) — new schema and scope, not a
   hardening note folded into Phase 7 the way ADR-0029/0030/0031 were.

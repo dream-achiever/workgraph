@@ -127,19 +127,27 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         repo: str,
         group: str | None = None,
     ) -> str:
-        """List repos coupled to ``repo`` via cross_repo_edges (source=edge_store)."""
-        db, groups, edges, _datasources, _environments = _open()
+        """List repos coupled to ``repo`` via cross_repo_edges or a shared
+        datasource (source=edge_store either way; ADR-0032 Surface B).
+        """
+        db, groups, edges, datasources, environments = _open()
         try:
             # ADR-0032 "generation pinning" (mechanism a): pin every DB read
             # in this call to one point-in-time snapshot, so a concurrent
             # correlate_group publish mid-call cannot mix generations across
             # the two cross_repo_edges reads inside build_coupled_repos.
+            # datasources/environments carry no generation column, but
+            # reading them inside the same block keeps the whole response
+            # to one point-in-time view regardless (same reasoning as
+            # workgraph_blast_radius).
             with db.read_transaction():
                 return build_coupled_repos(
                     repo=repo,
                     group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
                     groups=groups,
                     edges_store=edges,
+                    datasource_store=datasources,
+                    environment_store=environments,
                 )
         except (KeyError, ValueError, OSError) as exc:
             return f"error: {exc}"

@@ -262,8 +262,16 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   exactly); datasource-hop blast-radius traversal
   (`graph/blast_radius.py::datasource_hops_for_repo`, `ENV-PAIRED` /
   `SHARED RESOURCE - different environment pairing` labeling) wired into
-  `workgraph_blast_radius` (not yet `workgraph_coupled_repos`,
-  `workgraph_context`, or the CLI blast-radius path — flagged follow-up);
+  `workgraph_blast_radius`, `workgraph_coupled_repos`, and CLI
+  `graph blast-radius` (text + `--json`) as of 2026-07-24 — all reusing the
+  same `datasource_hops_for_repo` helper, no duplicated traversal logic;
+  `workgraph_context` investigated and intentionally **not** propagated —
+  its fan-out prune/ranking (`mcp/ranking.py`) is built entirely around
+  `CrossRepoEdge`'s `edge_type`/`confidence`/`src_ref`/`dst_ref` shape, and
+  giving a datasource hop a place in that scoring model is a product
+  decision (confidence weight, prune-widening) this ADR doesn't already
+  answer — options presented, resolution pending, not silently decided or
+  left ambiguous;
   [Investigation 014](../decisions/investigation-014-environment-datasource-blast-radius-e2e.md)
   proves the EM scenario end-to-end on a real 4-worktree fixture, backed by
   a committed regression test.

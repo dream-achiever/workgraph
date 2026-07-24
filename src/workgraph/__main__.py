@@ -514,7 +514,7 @@ def _cmd_blast_radius(args: argparse.Namespace) -> int:
         blast_radius_json,
         build_blast_radius,
     )
-    from workgraph.graph.store import CrossRepoEdgeStore
+    from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 
     target = str(args.target)
     if ":" not in target:
@@ -528,6 +528,8 @@ def _cmd_blast_radius(args: argparse.Namespace) -> int:
     try:
         db, groups, _repos = _open_group_store(args.config)
         edges = CrossRepoEdgeStore(db)
+        datasources = DatasourceStore(db)
+        environments = EnvironmentStore(db)
         try:
             name = args.group
             if name is None:
@@ -549,12 +551,26 @@ def _cmd_blast_radius(args: argparse.Namespace) -> int:
 
                 print(
                     json.dumps(
-                        blast_radius_json(req, groups=groups, edges_store=edges),
+                        blast_radius_json(
+                            req,
+                            groups=groups,
+                            edges_store=edges,
+                            datasource_store=datasources,
+                            environment_store=environments,
+                        ),
                         indent=2,
                     )
                 )
             else:
-                print(build_blast_radius(req, groups=groups, edges_store=edges))
+                print(
+                    build_blast_radius(
+                        req,
+                        groups=groups,
+                        edges_store=edges,
+                        datasource_store=datasources,
+                        environment_store=environments,
+                    )
+                )
             return 0
         finally:
             db.close()

@@ -12,12 +12,19 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
+import time
 from pathlib import Path
 
+import workgraph.mcp.freshness as freshness_mod
 from workgraph.db import Database, Migrator
 from workgraph.discovery.environments import EnvironmentStore
 from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
-from workgraph.graph.blast_radius import BlastRadiusRequest, build_blast_radius
+from workgraph.graph.blast_radius import (
+    BlastRadiusRequest,
+    build_blast_radius,
+    build_coupled_repos,
+)
 from workgraph.graph.config_refs import find_datasource_references
 from workgraph.graph.correlate import correlate_group
 from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
@@ -171,6 +178,193 @@ def test_blast_radius_no_hops_reports_empty_section(tmp_path: Path) -> None:
     assert "Shared-datasource hops" in text
     assert "(no shared-datasource hops)" in text
     db.close()
+
+
+def test_coupled_repos_surfaces_datasource_only_coupling(tmp_path: Path) -> None:
+    """A repo coupled to the seed *only* through a shared datasource — no
+    direct ``cross_repo_edges`` row at all — must still show up in
+    ``workgraph_coupled_repos``. ``_setup_group`` never calls
+    ``correlate_group``, so ``cross_repo_edges`` is genuinely empty here;
+    without the datasource hop, campaign-dps-mtv/-de would be entirely
+    invisible to this tool despite the EM scenario's whole point being that
+    they *are* coupled.
+    """
+    db, group_name, _binder_mtv, _dps_mtv, _dps_de = _setup_group(tmp_path)
+    groups = RepoGroupStore(db)
+    edges = CrossRepoEdgeStore(db)
+    datasources = DatasourceStore(db)
+    environments = EnvironmentStore(db)
+
+    text = build_coupled_repos(
+        repo="binder-mtv",
+        group_name=group_name,
+        groups=groups,
+        edges_store=edges,
+        datasource_store=datasources,
+        environment_store=environments,
+    )
+
+    assert "(no cross_repo_edges touch this repo)" in text
+    assert "Shared-datasource hops" in text
+    assert "### campaign-dps-mtv" in text
+    assert "### campaign-dps-de" in text
+    de_section, mtv_section = text.split("### campaign-dps-de", 1)[1].split(
+        "### campaign-dps-mtv", 1
+    )
+    assert "SHARED RESOURCE - different environment pairing" in de_section
+    assert "ENV-PAIRED" not in de_section
+    assert "ENV-PAIRED" in mtv_section
+    db.close()
+
+
+def test_coupled_repos_omits_datasource_section_when_not_provided(
+    tmp_path: Path,
+) -> None:
+    db, group_name, _binder_mtv, _dps_mtv, _dps_de = _setup_group(tmp_path)
+    groups = RepoGroupStore(db)
+    edges = CrossRepoEdgeStore(db)
+
+    text = build_coupled_repos(
+        repo="binder-mtv",
+        group_name=group_name,
+        groups=groups,
+        edges_store=edges,
+    )
+
+    assert "Shared-datasource hops" not in text
+    db.close()
+
+
+def test_coupled_repos_datasource_and_edges_stay_consistent_across_mid_call_publish(
+    tmp_path: Path,
+) -> None:
+    """A mid-call ``correlate_group`` republish changes *both*
+    ``cross_repo_edges`` (shared manifest dependency bump) and
+    ``datasource_references`` (Mongo collection renamed) together. The
+    response must reflect one coherent pre-publish moment throughout — the
+    pre-publish edges snapshot line *and* the pre-publish datasource hop
+    (the old collection name) — never a mix of the two generations, the
+    same "no torn response" guarantee ``test_generation_pinning.py`` already
+    proves for ``cross_repo_edges`` alone, extended to cover the datasource
+    read sitting alongside it in the same ``db.read_transaction()`` block.
+    """
+    svc_a = _real_git(tmp_path / "svc-a")
+    svc_b = _real_git(tmp_path / "svc-b")
+    pom = (
+        "<project><dependencies><dependency><groupId>g</groupId>"
+        "<artifactId>a</artifactId><version>{v}</version>"
+        "</dependency></dependencies></project>"
+    )
+    (svc_a / "pom.xml").write_text(pom.format(v="1.0"), encoding="utf-8")
+    (svc_b / "pom.xml").write_text(pom.format(v="1.0"), encoding="utf-8")
+
+    def _write_mongo_props(repo: Path, collection: str) -> None:
+        (repo / "application.properties").write_text(
+            "spring.data.mongodb.uri=mongodb://mongo-prod.internal:27017\n"
+            "spring.data.mongodb.database=campaign\n"
+            f"spring.data.mongodb.collection-name={collection}\n",
+            encoding="utf-8",
+        )
+
+    _write_mongo_props(svc_a, "campaigns")
+    _write_mongo_props(svc_b, "campaigns")
+
+    db_writer = Database(tmp_path / "t.sqlite3")
+    Migrator(db_writer).migrate()
+    groups_writer = RepoGroupStore(db_writer)
+    edges_writer = CrossRepoEdgeStore(db_writer)
+    datasources_writer = DatasourceStore(db_writer)
+    groups_writer.create("campaign")
+    groups_writer.add_member("campaign", repo_key_for_path(svc_a))
+    groups_writer.add_member("campaign", repo_key_for_path(svc_b))
+    correlate_group(
+        groups_writer,
+        edges_writer,
+        "campaign",
+        codegraph_client=False,
+        datasources=datasources_writer,
+    )
+    group = groups_writer.get_by_name("campaign")
+    assert group is not None
+    computed_at_1 = edges_writer.latest_computed_at(group.id)
+    assert computed_at_1 is not None
+
+    db_reader = Database(tmp_path / "t.sqlite3")
+    groups_reader = RepoGroupStore(db_reader)
+    edges_reader = CrossRepoEdgeStore(db_reader)
+    datasources_reader = DatasourceStore(db_reader)
+
+    reached_pause = threading.Event()
+    resume = threading.Event()
+    real_probe_freshness = freshness_mod.probe_freshness
+    call_count = {"n": 0}
+
+    def paused_probe_freshness(*args: object, **kwargs: object) -> object:
+        # build_coupled_repos computes datasource_hops (early), then probes
+        # freshness (here — pause on the first call), then reads
+        # edges_store.latest_computed_at (late). A concurrent republish
+        # landing in this window must not leak into either read.
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            reached_pause.set()
+            assert resume.wait(timeout=10), "test deadlocked waiting for resume"
+        return real_probe_freshness(*args, **kwargs)  # type: ignore[arg-type]
+
+    freshness_mod.probe_freshness = paused_probe_freshness  # type: ignore[assignment]
+    result: dict[str, str] = {}
+
+    def run_coupled_repos() -> None:
+        with db_reader.read_transaction():
+            result["text"] = build_coupled_repos(
+                repo="svc-a",
+                group_name="campaign",
+                groups=groups_reader,
+                edges_store=edges_reader,
+                datasource_store=datasources_reader,
+                environment_store=None,
+            )
+
+    coupled_thread = threading.Thread(target=run_coupled_repos)
+    try:
+        coupled_thread.start()
+        assert reached_pause.wait(timeout=5), "coupled repos never reached the pause"
+
+        time.sleep(1.1)  # utcnow_iso() has 1s resolution
+        (svc_a / "pom.xml").write_text(pom.format(v="2.0"), encoding="utf-8")
+        (svc_b / "pom.xml").write_text(pom.format(v="2.0"), encoding="utf-8")
+        _write_mongo_props(svc_b, "campaigns-v2")
+        correlate_group(
+            groups_writer,
+            edges_writer,
+            "campaign",
+            codegraph_client=False,
+            datasources=datasources_writer,
+        )
+        computed_at_2 = edges_writer.latest_computed_at(group.id)
+        assert computed_at_2 is not None
+        assert computed_at_2 != computed_at_1, "setup: timestamps must differ"
+
+        resume.set()
+        coupled_thread.join(timeout=10)
+        assert not coupled_thread.is_alive(), "coupled repos thread did not finish"
+    finally:
+        freshness_mod.probe_freshness = real_probe_freshness
+
+    text = result["text"]
+    snapshot_line = next(
+        line
+        for line in text.splitlines()
+        if line.startswith("cross_repo_edges computed at")
+    )
+    assert computed_at_1 in snapshot_line
+    assert computed_at_2 not in snapshot_line
+    # Datasource hop must reflect the pre-publish collection name
+    # ("campaigns"), never the mid-call rename ("campaigns-v2") — the read
+    # happened before the concurrent republish committed.
+    assert "name=campaigns " in text
+    assert "campaigns-v2" not in text
+    db_writer.close()
+    db_reader.close()
 
 
 def _add_worktree(main_path: Path, worktree_path: Path, branch: str) -> Path:
