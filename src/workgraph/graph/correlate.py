@@ -16,7 +16,10 @@ from workgraph.graph.change_coupling import (
     change_coupling_edges,
     parse_window,
 )
-from workgraph.graph.config_refs import find_config_references
+from workgraph.graph.config_refs import (
+    find_config_references,
+    find_datasource_references,
+)
 from workgraph.graph.contracts import (
     collect_call_sites,
     collect_provider_routes,
@@ -32,7 +35,7 @@ from workgraph.graph.models import (
     DeclaredDependency,
     correlate_coalesce_key,
 )
-from workgraph.graph.store import CrossRepoEdgeStore
+from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.log import get_logger
 
 logger = get_logger(__name__)
@@ -53,13 +56,16 @@ class CorrelateHandler:
 
     groups: RepoGroupStore
     edges: CrossRepoEdgeStore
+    datasources: DatasourceStore | None = None
 
     def __call__(self, job: Job) -> None:
         if job.kind != JOB_KIND_GRAPH_CORRELATE:
             raise RuntimeError(f"CorrelateHandler cannot handle kind {job.kind!r}")
         group_id = self._group_id(job)
         group = self.groups.get(group_id)
-        result = correlate_group(self.groups, self.edges, group.name)
+        result = correlate_group(
+            self.groups, self.edges, group.name, datasources=self.datasources
+        )
         if result.get("errors"):
             logger.warning(
                 "graph.correlate group=%s completed with errors=%s",
@@ -94,6 +100,7 @@ def correlate_group(
     codegraph_client: object = None,
     coupling_window: object = None,
     allow_same_origin_edges: bool = False,
+    datasources: DatasourceStore | None = None,
 ) -> dict[str, object]:
     """Synchronously recompute edges for ``group_name``; return summary.
 
@@ -106,6 +113,12 @@ def correlate_group(
     Same-origin member pairs (sibling worktrees / duplicate clones) do not
     emit edges by default (ADR-0029). Pass ``allow_same_origin_edges=True``
     to opt in.
+
+    ``datasources`` (ADR-0032 Surface B), when provided, is also scanned and
+    persisted per member alongside the existing config_reference walk. Not
+    same-origin-suppressed like ``cross_repo_edges`` — a same-origin sibling
+    genuinely referencing the same datastore is still real information, not
+    the self-name-token false positive ADR-0029 fixed.
     """
     from datetime import timedelta
 
@@ -233,6 +246,18 @@ def correlate_group(
                 )
             )
 
+    if datasources is not None:
+        for name in names:
+            try:
+                ds_hits = find_datasource_references(member_paths[name], repo_name=name)
+            except Exception as exc:
+                errors.append(
+                    f"{name}: datasource parse failed: {type(exc).__name__}: {exc}"
+                )
+                logger.exception("datasource parse failed repo=%s", name)
+                continue
+            datasources.replace_repo_references(member_keys[name], ds_hits)
+
     client: CodeGraphRouteClient | None
     skip_sites = False
     if codegraph_client is False:
@@ -317,9 +342,10 @@ def register_correlate_handler(
     *,
     groups: RepoGroupStore,
     edges: CrossRepoEdgeStore,
+    datasources: DatasourceStore | None = None,
 ) -> CorrelateHandler:
     """Register :class:`CorrelateHandler` for :data:`JOB_KIND_GRAPH_CORRELATE`."""
-    handler = CorrelateHandler(groups=groups, edges=edges)
+    handler = CorrelateHandler(groups=groups, edges=edges, datasources=datasources)
     handlers.register(JOB_KIND_GRAPH_CORRELATE, handler)
     return handler
 

@@ -58,3 +58,43 @@ class ConfigHit:
     line: int
     key: str
     raw_line: str
+
+
+DATASOURCE_KIND_MONGO_COLLECTION = "mongo_collection"
+DATASOURCE_KIND_KAFKA_TOPIC = "kafka_topic"
+
+
+@dataclass(frozen=True, slots=True)
+class DatasourceHit:
+    """One Mongo/Kafka identity literal found in one repo's config (ADR-0032)."""
+
+    repo_name: str
+    kind: str  # 'mongo_collection' | 'kafka_topic'
+    name: str  # collection / topic name
+    identity_key: str
+    file_path: str  # relative to repo root
+    line: int
+    raw_line: str
+
+
+@dataclass(frozen=True, slots=True)
+class Datasource:
+    """Persisted ``datasources`` row: a typed shared-infrastructure node."""
+
+    id: str
+    kind: str
+    name: str
+    identity_key: str
+    created_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class DatasourceReference:
+    """Persisted ``datasource_references`` row: one repo's pointer to a datasource."""
+
+    id: str
+    datasource_id: str
+    repo_key: str
+    symbol_ref: str
+    evidence: str
+    computed_at: str

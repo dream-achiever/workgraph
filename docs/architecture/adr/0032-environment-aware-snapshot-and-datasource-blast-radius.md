@@ -392,15 +392,65 @@ publishes generation *N+1* while that query is still running.
   not add history), but the citation should note ADR-0032 for the
   generation/atomicity refinement so the table doesn't read as contradicting
   this decision.
-- CLI/MCP surface for Surface B implied but not designed in full here:
-  `repos environment suggest` / `repos environment add`, datasource
-  annotations in blast-radius output. Flagged as follow-up. (Generation
-  number in `edges_snapshot_line` is done for all three Surface A tools.)
-- Test fixtures: the existing `campaign-dps` / `campaign-dps-mtv` / `binder`
-  Investigation 010/012 fixture is the natural base for a follow-up
-  investigation exercising environment pairing and datasource blast radius
-  end-to-end (extend with a second `binder` branch and Mongo-identity config
-  literals).
+- **Surface B shipped (2026-07-24)**: `datasource_refs` scanner
+  (`graph/config_refs.py::find_datasource_references`, extending the
+  existing config-file walk with Mongo/Kafka identity literals) +
+  `datasource_identity_key`/`extract_hosts`/`normalized_host` (Investigation
+  013's resolved definition, ported verbatim and now covered by committed
+  regression tests reproducing its negative/positive controls and all four
+  addendum cases — the investigation itself only ran an ad hoc, uncommitted
+  probe). `DatasourceStore` (`graph/store.py`) persists `datasources`/
+  `datasource_references`, get-or-create by `identity_key`, delete+insert
+  scoped to one `repo_key` per rescan. Wired into `correlate_group` (optional
+  `datasources=` param, backward compatible) and threaded through
+  `CorrelateHandler`, the daemon composition root (`framework.py`), and the
+  `workgraph graph deps`/`coupling` CLI — real rescans populate the tables,
+  not just tests. `EnvironmentStore` + `suggest_environments` +
+  `accept_environment_suggestion` (`discovery/environments.py`) mirror
+  `discovery/groups.py`'s group suggest/accept pattern exactly; suggestion
+  heuristic clusters different-origin repos by a branch-name suffix (`-DE`,
+  `-MTV` via `branch_suffix()`), needs a new `read_current_branch()`
+  (`discovery/models.py`, no `git` binary). CLI: `workgraph repos environment
+  suggest` / `workgraph repos environment add <suggestion> --confirm`
+  (never auto-applies, matching `repos group suggest`/`accept`).
+  Blast-radius traversal extension (`graph/blast_radius.py::
+  datasource_hops_for_repo`) walks seed -> `datasource_references` ->
+  every other **group member's** reference to the same `datasource_id`
+  (stays group-scoped like every other blast-radius hop), labeled
+  `ENV-PAIRED` when seed and neighbor share an `environments` row via
+  `EnvironmentStore.environment_ids_for_repo`, else `SHARED RESOURCE -
+  different environment pairing` — always surfaced, never suppressed. Wired
+  into `workgraph_blast_radius` in `mcp/server.py` only (not the CLI
+  `--json` path or the `workgraph_coupled_repos`/`workgraph_context` tools —
+  flagged as follow-up, not silently expanded scope), inside the existing
+  `db.read_transaction()` block; `datasources`/`datasource_references` carry
+  no `generation` column (unlike `cross_repo_edges`), so no new pinning
+  mechanism was needed, only reading them inside the same transaction block.
+  When `datasource_store` is not passed, the section is omitted entirely
+  (not shown empty) — VISION Principle 7: don't claim "nothing found" for
+  something that was never looked at.
+- **Investigation 014** (`docs/decisions/investigation-014-environment-
+  datasource-blast-radius-e2e.md`) extends the Investigation 010/012 fixture
+  with a second branch of *both* `binder` and `campaign-dps` as real linked
+  `git worktree`s (not independent clones) and real Mongo config literals,
+  proving end-to-end: a symbol change seeded in `binder-mtv` surfaces
+  `campaign-dps-mtv` as `ENV-PAIRED` and both `-DE` siblings as `SHARED
+  RESOURCE`, never silently merged or dropped, while ADR-0029's same-origin
+  `cross_repo_edges` suppression keeps holding unchanged on the identical
+  fixture (`edge_count: 0`, both same-origin pairs suppressed) — proof the
+  new datasource-scan path sitting inside the same `correlate_group` call
+  does not reintroduce the Investigation 010 pollution failure class.
+  Backed by a committed regression test
+  (`tests/test_blast_radius_datasource_hop.py::
+  test_investigation_014_real_worktree_fixture_end_to_end`), not just the
+  investigation's own throwaway probe script.
+- Known, deliberately out-of-scope items carried forward unchanged from
+  Investigation 013: the partial-vs-full Mongo host-subset false negative,
+  and the flagged-but-not-implemented `replicaSet=` preference in the
+  scanner. Also not built this session (flagged, not silently dropped): the
+  datasource hop is not surfaced in `workgraph_coupled_repos`,
+  `workgraph_context`, or the CLI `graph blast-radius` text/`--json` paths —
+  only the MCP `workgraph_blast_radius` tool.
 - ROADMAP: add as **Phase 8** in `CROSS_REPO_ROADMAP.md` (the doc currently
   jumps Phase 7 → Phase 9; 8 is unused) — new schema and scope, not a
   hardening note folded into Phase 7 the way ADR-0029/0030/0031 were.

@@ -22,6 +22,7 @@ from workgraph.discovery.watcher import GitStateWatch
 from workgraph.events import EventBus
 from workgraph.graph import (
     CrossRepoEdgeStore,
+    DatasourceStore,
     enqueue_correlate_for_repo,
     register_correlate_handler,
 )
@@ -120,8 +121,11 @@ def build_container(
     repo_store = RepoStore(database)
     group_store = RepoGroupStore(database)
     edge_store = CrossRepoEdgeStore(database)
+    datasource_store = DatasourceStore(database)
     register_repo_sync_handler(handlers, plugins=plugins, repos=repo_store)
-    register_correlate_handler(handlers, groups=group_store, edges=edge_store)
+    register_correlate_handler(
+        handlers, groups=group_store, edges=edge_store, datasources=datasource_store
+    )
     work = RepoWorkScheduler(
         jobs=store,
         repos=repo_store,
@@ -178,6 +182,7 @@ def build_container(
     container.register_instance(RepoStore, repo_store)
     container.register_instance(RepoGroupStore, group_store)
     container.register_instance(CrossRepoEdgeStore, edge_store)
+    container.register_instance(DatasourceStore, datasource_store)
     container.register_instance(EventBus, bus)
     container.register_instance(PluginManager, plugins)
     container.register_instance(SqlitePluginSyncStateStore, sync_state)

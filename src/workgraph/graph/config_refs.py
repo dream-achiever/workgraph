@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Config-file parsers for config_reference edges (exact member-name tokens)."""
+"""Config-file parsers for config_reference edges (exact member-name tokens)
+and datasource_references (ADR-0032 Surface B Mongo/Kafka identity literals).
+"""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable
 from pathlib import Path
+from urllib.parse import urlparse
 
-from workgraph.graph.models import ConfigHit
+from workgraph.graph.models import ConfigHit, DatasourceHit
 
 _SKIP_DIR_NAMES = frozenset(
     {
@@ -98,3 +101,208 @@ def _config_key(stripped: str, suffix: str) -> str:
     if suffix.lower() in {".yml", ".yaml"} and ":" in stripped:
         return stripped.split(":", 1)[0].strip()
     return stripped[:80]
+
+
+def _config_value(stripped: str, suffix: str) -> str | None:
+    if suffix.lower() == ".properties" and "=" in stripped:
+        return stripped.split("=", 1)[1].strip()
+    if suffix.lower() in {".yml", ".yaml"} and ":" in stripped:
+        return stripped.split(":", 1)[1].strip()
+    return None
+
+
+# --- ADR-0032 Surface B: datasources.identity_key -------------------------
+#
+# Definition resolved by Investigation 013 (plus two same-day addenda) before
+# any of this was written as code — ported verbatim, not re-derived:
+#
+#   identity_key = f"{normalized_host}/{database_or_namespace}::{resource_name}"
+#   identity_key = f"{normalized_host}::{resource_name}"   # kafka / no database
+#
+# Name alone is explicitly rejected (collides unrelated services sharing a
+# common collection/topic name); normalized_host must be order-independent
+# (sorted, deduped host list) and bracket-aware for IPv6 literals.
+
+
+def extract_hosts(value: str) -> list[str]:
+    """Sorted, deduped host list from a URI or bare comma-authority string.
+
+    Investigation 013 + two addenda: ``urlparse(...).hostname`` only returns
+    the first host of a multi-host authority and mis-parses Kafka's bare
+    (no-``scheme://``) ``bootstrap.servers`` value entirely. This instead
+    takes ``netloc`` when ``"://"`` is present (else treats the whole value
+    as the authority), strips ``user:pass@`` userinfo, splits on ``,``, and
+    is bracket-aware per token so an IPv6 literal (``[::1]:27017``) is not
+    truncated at its own first internal colon.
+    """
+    authority = urlparse(value).netloc if "://" in value else value
+    if "@" in authority:
+        authority = authority.rsplit("@", 1)[1]
+    hosts: list[str] = []
+    for raw_token in authority.split(","):
+        token = raw_token.strip()
+        if not token:
+            continue
+        if token.startswith("["):
+            end = token.find("]")
+            host = token[: end + 1].lower() if end != -1 else token.lower()
+        else:
+            host = token.split(":", 1)[0].strip().lower()
+        if host:
+            hosts.append(host)
+    return sorted(set(hosts))
+
+
+def normalized_host(value: str) -> str:
+    """Order-independent host-list component of ``identity_key``."""
+    return ",".join(extract_hosts(value))
+
+
+def datasource_identity_key(
+    *,
+    kind: str,
+    host_value: str,
+    database_or_namespace: str,
+    resource_name: str,
+) -> str:
+    """``identity_key`` per Investigation 013's resolved definition.
+
+    Known, accepted limitation (Investigation 013 addendum, left unfixed by
+    design): a config declaring a *partial* host subset normalizes to a
+    different key than one declaring the full replica-set host list for the
+    same cluster — a false negative (missed hop), never a false positive.
+    The flagged real fix (preferring a ``replicaSet=`` query parameter when
+    present) is out of scope here, same as the investigation left it.
+    """
+    host = normalized_host(host_value)
+    if kind == "kafka_topic" or not database_or_namespace:
+        return f"{host}::{resource_name}"
+    return f"{host}/{database_or_namespace}::{resource_name}"
+
+
+_MONGO_URI_SUFFIXES = (".uri", ".url")
+_MONGO_DATABASE_SUFFIX = ".database"
+_MONGO_COLLECTION_NAME_SUFFIX = ".collection-name"
+_MONGO_COLLECTION_DOTTED = re.compile(r"\.collection\.[A-Za-z0-9_-]+$", re.IGNORECASE)
+_KAFKA_BOOTSTRAP_SUFFIXES = (".bootstrap-servers", ".bootstrap.servers")
+_KAFKA_TOPIC_KEY = re.compile(r"(^|\.)kafka\.topics\.", re.IGNORECASE)
+
+_ConfigEntry = tuple[int, str, str, str]  # (line_no, key, value, raw_line)
+
+
+def find_datasource_references(
+    repo_path: Path, *, repo_name: str
+) -> list[DatasourceHit]:
+    """Extract Mongo/Kafka identity literals from the same config-file walk
+    ``find_config_references`` already performs (ADR-0032 Surface B).
+
+    Scope is deliberately limited to config-declared identities (not a
+    connection-string parser, no live DB/broker introspection). Supported key
+    shapes, matched case-insensitively, one file = one config context (a
+    collection/topic key pairs with the nearest uri/bootstrap-servers key
+    declared in the *same* file): ``*.mongodb.uri`` / ``*.mongodb.url``
+    (host), ``*.mongodb.database`` (namespace), ``*.collection-name`` or
+    ``*.collection.<name>`` (Mongo collection); ``*.bootstrap-servers``
+    (Kafka host), ``kafka.topics.*`` (Kafka topic).
+    """
+    root = repo_path.resolve()
+    hits: list[DatasourceHit] = []
+    for path in _iter_config_files(root):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        rel = path.relative_to(root).as_posix()
+        entries: list[_ConfigEntry] = []
+        for line_no, line in enumerate(lines, start=1):
+            stripped = line.strip()
+            if not stripped or _is_comment(stripped, path.suffix):
+                continue
+            value = _config_value(stripped, path.suffix)
+            if value is None:
+                continue
+            key = _config_key(stripped, path.suffix)
+            entries.append((line_no, key, value, stripped[:240]))
+        hits.extend(_mongo_hits(entries, repo_name=repo_name, file_path=rel))
+        hits.extend(_kafka_hits(entries, repo_name=repo_name, file_path=rel))
+    return hits
+
+
+def _mongo_hits(
+    entries: list[_ConfigEntry], *, repo_name: str, file_path: str
+) -> list[DatasourceHit]:
+    uri_entry = next(
+        (e for e in entries if e[1].lower().endswith(_MONGO_URI_SUFFIXES)), None
+    )
+    if uri_entry is None:
+        return []
+    uri_value = uri_entry[2]
+    db_entry = next(
+        (e for e in entries if e[1].lower().endswith(_MONGO_DATABASE_SUFFIX)), None
+    )
+    database = db_entry[2] if db_entry is not None else _database_from_uri(uri_value)
+    out: list[DatasourceHit] = []
+    for line_no, key, value, raw in entries:
+        lowered = key.lower()
+        is_collection = lowered.endswith(
+            _MONGO_COLLECTION_NAME_SUFFIX
+        ) or _MONGO_COLLECTION_DOTTED.search(lowered)
+        if not is_collection or not value:
+            continue
+        identity = datasource_identity_key(
+            kind="mongo_collection",
+            host_value=uri_value,
+            database_or_namespace=database,
+            resource_name=value,
+        )
+        out.append(
+            DatasourceHit(
+                repo_name=repo_name,
+                kind="mongo_collection",
+                name=value,
+                identity_key=identity,
+                file_path=file_path,
+                line=line_no,
+                raw_line=raw,
+            )
+        )
+    return out
+
+
+def _kafka_hits(
+    entries: list[_ConfigEntry], *, repo_name: str, file_path: str
+) -> list[DatasourceHit]:
+    bootstrap_entry = next(
+        (e for e in entries if e[1].lower().endswith(_KAFKA_BOOTSTRAP_SUFFIXES)), None
+    )
+    if bootstrap_entry is None:
+        return []
+    bootstrap_value = bootstrap_entry[2]
+    out: list[DatasourceHit] = []
+    for line_no, key, value, raw in entries:
+        if not _KAFKA_TOPIC_KEY.search(key.lower()) or not value:
+            continue
+        identity = datasource_identity_key(
+            kind="kafka_topic",
+            host_value=bootstrap_value,
+            database_or_namespace="",
+            resource_name=value,
+        )
+        out.append(
+            DatasourceHit(
+                repo_name=repo_name,
+                kind="kafka_topic",
+                name=value,
+                identity_key=identity,
+                file_path=file_path,
+                line=line_no,
+                raw_line=raw,
+            )
+        )
+    return out
+
+
+def _database_from_uri(uri: str) -> str:
+    if "://" not in uri:
+        return ""
+    return urlparse(uri).path.lstrip("/").split("?", 1)[0]

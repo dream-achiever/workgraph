@@ -3,6 +3,15 @@
 
 from __future__ import annotations
 
+from workgraph.discovery.environments import (
+    Environment,
+    EnvironmentMember,
+    EnvironmentStore,
+    EnvironmentSuggestion,
+    accept_environment_suggestion,
+    find_environment_suggestion,
+    suggest_environments,
+)
 from workgraph.discovery.groups import (
     GroupSuggestion,
     RepoGroup,
@@ -29,6 +38,7 @@ from workgraph.discovery.models import (
     fingerprint_git_dir,
     is_observe_only_git_relative,
     is_watched_git_relative,
+    read_current_branch,
     resolve_common_git_dir,
     resolve_git_dir,
 )
@@ -56,6 +66,10 @@ __all__ = [
     "JOB_KIND_REPO_SYNC",
     "DiscoveredRepo",
     "DiscoveryService",
+    "Environment",
+    "EnvironmentMember",
+    "EnvironmentStore",
+    "EnvironmentSuggestion",
     "GitPathKind",
     "GitStateWatch",
     "GroupSuggestion",
@@ -67,15 +81,18 @@ __all__ = [
     "RepoStore",
     "Repository",
     "WatchdogGitStateWatch",
+    "accept_environment_suggestion",
     "accept_suggestion",
     "build_discovery_service",
     "classify_git_relative",
     "coalesce_key_for",
+    "find_environment_suggestion",
     "find_suggestion",
     "fingerprint_git_dir",
     "is_observe_only_git_relative",
     "is_watched_git_relative",
     "origin_identity",
+    "read_current_branch",
     "read_origin_url",
     "remote_namespace",
     "repo_key_for_path",
@@ -85,5 +102,6 @@ __all__ = [
     "same_origin_suppression_note",
     "scan_root",
     "scan_roots",
+    "suggest_environments",
     "suggest_groups",
 ]

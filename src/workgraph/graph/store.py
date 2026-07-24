@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""SQLite persistence for ``cross_repo_edges``."""
+"""SQLite persistence for ``cross_repo_edges`` and ``datasources``/
+``datasource_references``.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +9,12 @@ import json
 from uuid import uuid4
 
 from workgraph.db import Database, utcnow_iso
-from workgraph.graph.models import CrossRepoEdge
+from workgraph.graph.models import (
+    CrossRepoEdge,
+    Datasource,
+    DatasourceHit,
+    DatasourceReference,
+)
 
 
 class CrossRepoEdgeStore:
@@ -139,6 +146,137 @@ class CrossRepoEdgeStore:
         if not rows:
             return None
         return str(rows[0]["computed_at"])
+
+
+class DatasourceStore:
+    """CRUD for ``datasources`` / ``datasource_references`` (ADR-0032 Surface B).
+
+    Not generation-pinned like ``cross_repo_edges`` — these tables gained no
+    ``generation`` column (ADR-0032 Surface A pinning is scoped to
+    ``cross_repo_edges`` reads only). Callers that need read-isolation across
+    both stores in one MCP call still get it "for free" by doing these reads
+    inside the same ``Database.read_transaction()`` block already wrapping
+    the ``cross_repo_edges`` reads (see ``mcp/server.py``).
+    """
+
+    def __init__(self, database: Database) -> None:
+        self._db = database
+
+    def replace_repo_references(
+        self, repo_key: str, hits: list[DatasourceHit]
+    ) -> list[DatasourceReference]:
+        """Atomically replace ``repo_key``'s own ``datasource_references``.
+
+        Get-or-create the ``datasources`` row per distinct ``identity_key``
+        (unique across *all* repos — this is the row that unifies two repos'
+        evidence into one hop), then delete+insert only this repo's own
+        reference rows, so re-scanning one repo never touches another's.
+        """
+        now = utcnow_iso()
+        out: list[DatasourceReference] = []
+        with self._db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM datasource_references WHERE repo_key = ?", (repo_key,)
+            )
+            for hit in hits:
+                row = conn.execute(
+                    "SELECT id FROM datasources WHERE identity_key = ?",
+                    (hit.identity_key,),
+                ).fetchone()
+                if row is None:
+                    ds_id = str(uuid4())
+                    conn.execute(
+                        """
+                        INSERT INTO datasources
+                            (id, kind, name, identity_key, created_at)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        (ds_id, hit.kind, hit.name, hit.identity_key, now),
+                    )
+                else:
+                    ds_id = str(row["id"])
+                ref_id = str(uuid4())
+                symbol_ref = f"{hit.file_path}:{hit.line}"
+                evidence = json.dumps(
+                    {
+                        "file": hit.file_path,
+                        "line": hit.line,
+                        "line_text": hit.raw_line,
+                    },
+                    separators=(",", ":"),
+                    sort_keys=True,
+                )
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO datasource_references (
+                        id, datasource_id, repo_key, symbol_ref, evidence, computed_at
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (ref_id, ds_id, repo_key, symbol_ref, evidence, now),
+                )
+                out.append(
+                    DatasourceReference(
+                        id=ref_id,
+                        datasource_id=ds_id,
+                        repo_key=repo_key,
+                        symbol_ref=symbol_ref,
+                        evidence=evidence,
+                        computed_at=now,
+                    )
+                )
+        return out
+
+    def datasource_ids_for_repo(self, repo_key: str) -> list[str]:
+        rows = self._db.fetchall(
+            """
+            SELECT DISTINCT datasource_id FROM datasource_references
+            WHERE repo_key = ?
+            """,
+            (repo_key,),
+        )
+        return [str(r["datasource_id"]) for r in rows]
+
+    def get_datasource(self, datasource_id: str) -> Datasource:
+        rows = self._db.fetchall(
+            "SELECT * FROM datasources WHERE id = ?", (datasource_id,)
+        )
+        if not rows:
+            raise KeyError(datasource_id)
+        return _row_to_datasource(rows[0])
+
+    def references_for_datasource(
+        self, datasource_id: str
+    ) -> list[DatasourceReference]:
+        rows = self._db.fetchall(
+            """
+            SELECT * FROM datasource_references
+            WHERE datasource_id = ?
+            ORDER BY repo_key, symbol_ref
+            """,
+            (datasource_id,),
+        )
+        return [_row_to_reference(r) for r in rows]
+
+
+def _row_to_datasource(row: object) -> Datasource:
+    return Datasource(
+        id=str(row["id"]),  # type: ignore[index]
+        kind=str(row["kind"]),  # type: ignore[index]
+        name=str(row["name"]),  # type: ignore[index]
+        identity_key=str(row["identity_key"]),  # type: ignore[index]
+        created_at=str(row["created_at"]),  # type: ignore[index]
+    )
+
+
+def _row_to_reference(row: object) -> DatasourceReference:
+    return DatasourceReference(
+        id=str(row["id"]),  # type: ignore[index]
+        datasource_id=str(row["datasource_id"]),  # type: ignore[index]
+        repo_key=str(row["repo_key"]),  # type: ignore[index]
+        symbol_ref=str(row["symbol_ref"]),  # type: ignore[index]
+        evidence=str(row["evidence"]),  # type: ignore[index]
+        computed_at=str(row["computed_at"]),  # type: ignore[index]
+    )
 
 
 def _row_to_edge(row: object) -> CrossRepoEdge:

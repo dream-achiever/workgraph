@@ -7,9 +7,10 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from workgraph.discovery.groups import RepoGroupStore
+from workgraph.discovery.environments import EnvironmentStore
+from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
 from workgraph.graph.models import CrossRepoEdge
-from workgraph.graph.store import CrossRepoEdgeStore
+from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.mcp.ranking import EdgeHop, hops_from_seed, repo_name_from_key
 from workgraph.plugins import PluginInfo, PluginManager
 from workgraph.plugins.codegraph import CODEGRAPH_PLUGIN_NAME, CodeGraphPlugin
@@ -52,6 +53,64 @@ def resolve_member_path(
         names = ", ".join(sorted(Path(m.repo_key).name for m in members))
         raise KeyError(f"repo {repo!r} not in group {group_name!r} (members: {names})")
     return match_name, match, paths
+
+
+@dataclass(frozen=True, slots=True)
+class DatasourceHop:
+    """One other group member's reference to a datasource the seed also
+    references (ADR-0032 Surface B: symbol -> datasource -> other repo).
+    """
+
+    datasource_kind: str
+    datasource_name: str
+    neighbor_name: str
+    neighbor_symbol_ref: str
+    env_paired: bool
+
+
+def datasource_hops_for_repo(
+    datasource_store: DatasourceStore,
+    environment_store: EnvironmentStore | None,
+    *,
+    seed_repo_key: str,
+    member_names_by_key: dict[str, str],
+) -> list[DatasourceHop]:
+    """Datasource hops from ``seed_repo_key`` to other group members.
+
+    Stays group-scoped like every other blast-radius hop: a repo that
+    references the same datasource but is not in ``member_names_by_key``
+    (i.e. not this group) is not surfaced here. Cross-environment hits are
+    still returned (never suppressed) — only labeled ``env_paired=False``.
+    """
+    seed_env_ids = (
+        environment_store.environment_ids_for_repo(seed_repo_key)
+        if environment_store is not None
+        else set()
+    )
+    hops: list[DatasourceHop] = []
+    for ds_id in datasource_store.datasource_ids_for_repo(seed_repo_key):
+        ds = datasource_store.get_datasource(ds_id)
+        for ref in datasource_store.references_for_datasource(ds_id):
+            if ref.repo_key == seed_repo_key:
+                continue
+            neighbor_name = member_names_by_key.get(ref.repo_key)
+            if neighbor_name is None:
+                continue
+            neighbor_env_ids = (
+                environment_store.environment_ids_for_repo(ref.repo_key)
+                if environment_store is not None
+                else set()
+            )
+            hops.append(
+                DatasourceHop(
+                    datasource_kind=ds.kind,
+                    datasource_name=ds.name,
+                    neighbor_name=neighbor_name,
+                    neighbor_symbol_ref=ref.symbol_ref,
+                    env_paired=bool(seed_env_ids & neighbor_env_ids),
+                )
+            )
+    return hops
 
 
 def coupled_edges_for_repo(
@@ -117,8 +176,18 @@ def build_blast_radius(
     groups: RepoGroupStore,
     edges_store: CrossRepoEdgeStore,
     runner: ProcessRunner | None = None,
+    datasource_store: DatasourceStore | None = None,
+    environment_store: EnvironmentStore | None = None,
 ) -> str:
-    """In-repo CodeGraph impact + cross-repo edge hops (Phase 5b)."""
+    """In-repo CodeGraph impact + cross-repo edge hops (Phase 5b).
+
+    ``datasource_store`` (ADR-0032 Surface B), when provided, adds one more
+    hop: symbol -> shared datasource -> other group members' references to
+    it, labeled ``ENV-PAIRED`` (via ``environment_store``) or ``SHARED
+    RESOURCE`` otherwise. When omitted, the section is left out entirely
+    (not shown as empty) — this tool did not look, so it does not claim
+    there was nothing to find (VISION Principle 7).
+    """
     name = request.group_name
     if not name:
         all_g = groups.list_groups()
@@ -133,6 +202,19 @@ def build_blast_radius(
     edges = edges_store.list_for_group(group.id)
     hops = hops_from_seed(edges, str(seed_path), seed_name=seed_name)
     neighbor_names = sorted({h.neighbor_name for h in hops})
+
+    datasource_hops: list[DatasourceHop] | None = None
+    if datasource_store is not None:
+        member_names_by_key = {repo_key_for_path(p): p.name for p in member_paths}
+        datasource_hops = datasource_hops_for_repo(
+            datasource_store,
+            environment_store,
+            seed_repo_key=repo_key_for_path(seed_path),
+            member_names_by_key=member_names_by_key,
+        )
+        neighbor_names = sorted(
+            set(neighbor_names) | {h.neighbor_name for h in datasource_hops}
+        )
 
     run = runner or SubprocessRunner()
     cg = CodeGraphPlugin(
@@ -201,6 +283,7 @@ def build_blast_radius(
         hops=list(hops),
         freshness_lines=freshness_lines,
         seed_freshness=seed_freshness,
+        datasource_hops=datasource_hops,
     )
 
 
@@ -354,6 +437,7 @@ def _format_blast(
     hops: list[EdgeHop],
     freshness_lines: list[str],
     seed_freshness: object | None = None,
+    datasource_hops: list[DatasourceHop] | None = None,
 ) -> str:
     from workgraph.mcp.freshness import RepoFreshness, stale_impact_warning_lines
 
@@ -402,4 +486,33 @@ def _format_blast(
                 lines.append(f"src_ref={edge.src_ref}")
                 lines.append(f"dst_ref={edge.dst_ref}")
                 lines.append("")
+
+    if datasource_hops is not None:
+        lines.append("")
+        lines.append(
+            "## Shared-datasource hops (source=edge_store, ADR-0032 Surface B)"
+        )
+        if not datasource_hops:
+            lines.append("(no shared-datasource hops)")
+        else:
+            by_neighbor_ds: dict[str, list[DatasourceHop]] = {}
+            for dh in datasource_hops:
+                by_neighbor_ds.setdefault(dh.neighbor_name, []).append(dh)
+            for neighbor in sorted(by_neighbor_ds):
+                lines.append(f"### {neighbor}")
+                for dh in sorted(
+                    by_neighbor_ds[neighbor],
+                    key=lambda x: (x.datasource_kind, x.datasource_name),
+                ):
+                    label = (
+                        "ENV-PAIRED"
+                        if dh.env_paired
+                        else "SHARED RESOURCE - different environment pairing"
+                    )
+                    lines.append(
+                        f"[datasource_hop source=edge_store kind={dh.datasource_kind} "
+                        f"name={dh.datasource_name} {label}]"
+                    )
+                    lines.append(f"symbol_ref={dh.neighbor_symbol_ref}")
+                    lines.append("")
     return "\n".join(lines).rstrip() + "\n"

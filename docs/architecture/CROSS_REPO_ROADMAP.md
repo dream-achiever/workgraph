@@ -1,6 +1,6 @@
 # Cross-Repo Roadmap
 
-Status: **Phases 0–7 and Phase 9 shipped** (see phase sections below and
+Status: **Phases 0–9 shipped** (see phase sections below and
 [`docs/BUILT.md`](../BUILT.md)).
 Supersedes nothing — extends `ROADMAP.md` / `MILESTONES.md` (M1–M4a) with this
 track. This is the how-and-when doc; the why-and-what-not is `VISION.md`, which
@@ -221,7 +221,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   ancestors of this worktree’s HEAD are treated as foreign (not “behind HEAD”)
   ([Investigation 012](../decisions/investigation-012-multi-worktree-correctness.md)).
 
-### Phase 8 — Environment pairing and datasource blast radius (**schema + atomic publish + Surface A generation pinning shipped; Surface B environments/datasources CLI/MCP surface not started**)
+### Phase 8 — Environment pairing and datasource blast radius (**shipped — Surface A + Surface B**)
 - **Goal.** Model cross-repo branch pairing (e.g. `campaign-dps@CDPS-DE` ↔
   `binder@Binder-DE`) as a first-class concept, and add typed shared-datasource
   nodes (Mongo collections, Kafka topics) so blast radius can cross a repo
@@ -253,10 +253,20 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   `cross_repo_edges` — resolved N/A in ADR-0032).
 - **Exit criteria:** Surface A met (schema + atomicity + pinning for every
   MCP tool that reads `cross_repo_edges`, plus one surface resolved N/A).
-  Remaining is Surface B only: `datasource_refs` scanner (config-file
-  extraction, `identity_key` per Investigation 013), `repos environment
-  suggest`/`add` CLI, datasource-hop blast-radius traversal, and an
-  Investigation-010/012-style fixture walkthrough — not started.
+  **Surface B also met (2026-07-24)**: `datasource_refs` scanner
+  (`graph/config_refs.py::find_datasource_references`, `identity_key` per
+  Investigation 013 ported verbatim with committed regression tests) wired
+  into `correlate_group`/`CorrelateHandler`/the daemon composition root/CLI
+  `graph deps`; `workgraph repos environment suggest` / `add --confirm`
+  CLI (`discovery/environments.py`, mirrors `repos group suggest`/`accept`
+  exactly); datasource-hop blast-radius traversal
+  (`graph/blast_radius.py::datasource_hops_for_repo`, `ENV-PAIRED` /
+  `SHARED RESOURCE - different environment pairing` labeling) wired into
+  `workgraph_blast_radius` (not yet `workgraph_coupled_repos`,
+  `workgraph_context`, or the CLI blast-radius path — flagged follow-up);
+  [Investigation 014](../decisions/investigation-014-environment-datasource-blast-radius-e2e.md)
+  proves the EM scenario end-to-end on a real 4-worktree fixture, backed by
+  a committed regression test.
 
 ### Phase 9 — Affected tests (**shipped**)
 - **Goal.** Recommend in-repo tests affected by a symbol change; do not run

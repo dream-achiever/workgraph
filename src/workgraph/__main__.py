@@ -21,11 +21,15 @@ from workgraph.daemon import (
 )
 from workgraph.db import Database, Migrator
 from workgraph.discovery import (
+    EnvironmentStore,
     RepoGroupStore,
     RepoStore,
+    accept_environment_suggestion,
     accept_suggestion,
+    find_environment_suggestion,
     find_suggestion,
     repo_key_for_path,
+    suggest_environments,
     suggest_groups,
 )
 from workgraph.framework import resolve_data_dir
@@ -187,6 +191,48 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to TOML config (default: ./.workgraph.toml if present)",
     )
 
+    environment = repos_sub.add_parser(
+        "environment",
+        help="Manage cross-repo environment pairings (Phase 8B, ADR-0032)",
+    )
+    environment_sub = environment.add_subparsers(
+        dest="environment_command", required=True
+    )
+
+    env_suggest = environment_sub.add_parser(
+        "suggest",
+        help=(
+            "Suggest environments (different-origin repos on same-suffixed "
+            "branches); never writes"
+        ),
+    )
+    env_suggest.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
+    env_add = environment_sub.add_parser(
+        "add",
+        help="Create an environment from a suggestion (requires --confirm)",
+    )
+    env_add.add_argument(
+        "suggestion",
+        help="Suggestion id (kind:label) or label from ``environment suggest``",
+    )
+    env_add.add_argument(
+        "--confirm",
+        action="store_true",
+        help="Required: write the suggested environment (refuses without this flag)",
+    )
+    env_add.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
     mcp_p = sub.add_parser(
         "mcp",
         help="Run MCP server (context + blast/coupled + affected-tests, stdio)",
@@ -338,6 +384,7 @@ def _cmd_graph(args: argparse.Namespace) -> int:
         EDGE_TYPE_CONTRACT_MATCH,
         EDGE_TYPE_SHARED_DEPENDENCY,
         CrossRepoEdgeStore,
+        DatasourceStore,
         correlate_group,
     )
     from workgraph.graph.staleness import group_edges_stale
@@ -348,6 +395,7 @@ def _cmd_graph(args: argparse.Namespace) -> int:
     try:
         db, groups, _repos = _open_group_store(args.config)
         edges = CrossRepoEdgeStore(db)
+        datasources = DatasourceStore(db)
         try:
             name = args.group
             if name is None:
@@ -380,6 +428,7 @@ def _cmd_graph(args: argparse.Namespace) -> int:
                     edges,
                     group.name,
                     coupling_window=window,
+                    datasources=datasources,
                 )
             rows = edges.list_for_group(group.id)
             if coupling_only:
@@ -542,6 +591,8 @@ def _open_group_store(
 
 
 def _cmd_repos(args: argparse.Namespace) -> int:
+    if args.repos_command == "environment":
+        return _cmd_repos_environment(args)
     if args.repos_command != "group":
         print(f"unknown repos command: {args.repos_command}", file=sys.stderr)
         return 2
@@ -633,6 +684,65 @@ def _cmd_repos(args: argparse.Namespace) -> int:
         return 1
 
     print(f"unknown group command: {cmd}", file=sys.stderr)
+    return 2
+
+
+def _cmd_repos_environment(args: argparse.Namespace) -> int:
+    cmd = args.environment_command
+    try:
+        if cmd == "suggest":
+            db, _groups, repos = _open_group_store(args.config)
+            try:
+                envs = EnvironmentStore(db)
+                before = {(e.id, e.name) for e in envs.list_environments()}
+                suggestions = suggest_environments(repos.list_repos())
+                after = {(e.id, e.name) for e in envs.list_environments()}
+            finally:
+                db.close()
+            if before != after:
+                print(
+                    "internal error: suggest mutated environments",
+                    file=sys.stderr,
+                )
+                return 1
+            if not suggestions:
+                print("(no suggestions)")
+                return 0
+            for s in suggestions:
+                print(f"{s.suggestion_id}\t{s.reason}")
+                for path, branch in zip(s.member_paths, s.branches, strict=True):
+                    print(f"  {path} @ {branch}")
+            return 0
+        if cmd == "add":
+            if not args.confirm:
+                print(
+                    "refusing to add environment from suggestion without --confirm "
+                    "(suggestions are never applied silently)",
+                    file=sys.stderr,
+                )
+                return 1
+            db, _groups, repos = _open_group_store(args.config)
+            try:
+                envs = EnvironmentStore(db)
+                suggestions = suggest_environments(repos.list_repos())
+                suggestion = find_environment_suggestion(suggestions, args.suggestion)
+                if suggestion is None:
+                    print(
+                        f"unknown suggestion: {args.suggestion}",
+                        file=sys.stderr,
+                    )
+                    return 1
+                env = accept_environment_suggestion(envs, suggestion, confirm=True)
+                sid = suggestion.suggestion_id
+            finally:
+                db.close()
+            print(f"added {sid} → environment {env.name}")
+            return 0
+    except (ValueError, KeyError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    print(f"unknown environment command: {cmd}", file=sys.stderr)
     return 2
 
 

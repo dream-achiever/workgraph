@@ -88,6 +88,30 @@ def resolve_common_git_dir(git_dir: Path) -> Path:
     return common if common.is_dir() else git_dir.resolve()
 
 
+def read_current_branch(repo_path: Path) -> str | None:
+    """Return the branch name ``HEAD`` points at, or ``None`` if detached.
+
+    Reads ``HEAD`` directly (``ref: refs/heads/<branch>``) via
+    :func:`resolve_git_dir` — no ``git`` binary, matching this module's
+    existing FS-primary style (ADR-0017).
+    """
+    git_dir = resolve_git_dir(repo_path)
+    if git_dir is None:
+        return None
+    head_path = git_dir / "HEAD"
+    if not head_path.is_file():
+        return None
+    try:
+        text = head_path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return None
+    prefix = "ref: refs/heads/"
+    if not text.startswith(prefix):
+        return None
+    branch = text[len(prefix) :].strip()
+    return branch or None
+
+
 def fingerprint_git_dir(git_dir: Path) -> str:
     """Identity for move detection on POSIX (``st_dev:st_ino``).
 

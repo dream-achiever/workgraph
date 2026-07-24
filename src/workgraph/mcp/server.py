@@ -9,6 +9,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 from workgraph.db import Database, Migrator
+from workgraph.discovery.environments import EnvironmentStore
 from workgraph.discovery.groups import RepoGroupStore
 from workgraph.framework import resolve_data_dir
 from workgraph.graph.affected_tests import build_affected_tests
@@ -17,7 +18,7 @@ from workgraph.graph.blast_radius import (
     build_blast_radius,
     build_coupled_repos,
 )
-from workgraph.graph.store import CrossRepoEdgeStore
+from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.mcp.context import ContextError, ContextRequest, build_context
 from workgraph.platform import get_platform
 from workgraph.watch import load_watch_config
@@ -43,7 +44,9 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
                 cfg = Path(env_cfg)
         return cfg
 
-    def _open() -> tuple[Database, RepoGroupStore, CrossRepoEdgeStore]:
+    def _open() -> tuple[
+        Database, RepoGroupStore, CrossRepoEdgeStore, DatasourceStore, EnvironmentStore
+    ]:
         cfg = _cfg()
         config = load_watch_config(cfg)
         data_dir = resolve_data_dir(config, get_platform())
@@ -52,7 +55,13 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
             data_dir = Path(env_data).expanduser().resolve()
         db = Database(data_dir / "workgraph.sqlite3")
         Migrator(db).migrate()
-        return db, RepoGroupStore(db), CrossRepoEdgeStore(db)
+        return (
+            db,
+            RepoGroupStore(db),
+            CrossRepoEdgeStore(db),
+            DatasourceStore(db),
+            EnvironmentStore(db),
+        )
 
     @mcp.tool()
     def workgraph_context(
@@ -86,12 +95,15 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
 
         Marks in-repo results ``source=cli`` and edge hops ``source=edge_store``.
         """
-        db, groups, edges = _open()
+        db, groups, edges, datasources, environments = _open()
         try:
             # ADR-0032 "generation pinning" (mechanism a): pin every DB read
             # in this call to one point-in-time snapshot, so a concurrent
             # correlate_group publish mid-call cannot mix generations across
-            # the group/edges reads inside build_blast_radius.
+            # the group/edges reads inside build_blast_radius. datasources/
+            # environments carry no generation column (Surface B), but
+            # reading them inside the same block keeps the whole response
+            # to one point-in-time view regardless.
             with db.read_transaction():
                 return build_blast_radius(
                     BlastRadiusRequest(
@@ -102,6 +114,8 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
                     ),
                     groups=groups,
                     edges_store=edges,
+                    datasource_store=datasources,
+                    environment_store=environments,
                 )
         except (KeyError, ValueError, OSError) as exc:
             return f"error: {exc}"
@@ -114,7 +128,7 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         group: str | None = None,
     ) -> str:
         """List repos coupled to ``repo`` via cross_repo_edges (source=edge_store)."""
-        db, groups, edges = _open()
+        db, groups, edges, _datasources, _environments = _open()
         try:
             # ADR-0032 "generation pinning" (mechanism a): pin every DB read
             # in this call to one point-in-time snapshot, so a concurrent
@@ -142,7 +156,7 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
 
         Uses CodeGraph ``impact`` (source=cli). Does not run tests.
         """
-        db, groups, _edges = _open()
+        db, groups, _edges, _datasources, _environments = _open()
         try:
             return build_affected_tests(
                 BlastRadiusRequest(
