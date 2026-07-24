@@ -513,6 +513,81 @@ publishes generation *N+1* while that query is still running.
     picked silently; resolution pending. Not resolved N/A (unlike
     `workgraph_affected_tests`) — this stays an open, explicitly-tracked
     follow-up, not an ambiguous gap.
+  - **Resolved by [Investigation 015](../../decisions/investigation-015-datasource-hop-ranking.md)
+    (2026-07-24) — recommendation only, not yet implemented.** Amending
+    this ADR in place per Investigation 013's precedent (no new ADR
+    number; nothing has shipped yet for this question either). A real
+    probe against an extended Investigation 014 fixture (not intuition)
+    found the visibility question has two different answers depending on
+    whether the seed already has other `cross_repo_edges`: when it has
+    none, `prune_member_paths`'s existing "no hops → full group" fallback
+    already means a datasource-only-coupled neighbor gets queried and
+    (via ADR-0030's fairness floor) shown — confirmed empirically, not
+    omitted. When the seed *does* have other edges — the realistic case
+    for most repos — the datasource-only neighbor is completely excluded
+    from fan-out, confirmed empirically as a real, unconditional omission
+    distinct from any ranking-quality question.
+
+    **Recommendation**, stated concretely rather than as a menu:
+    1. **Widen `prune_member_paths`** to also include neighbor names from
+       `datasource_hops_for_repo(...)` when a `DatasourceStore` is
+       available. Confirmed empirically that `prune_member_paths`'s
+       `allowed_names` set never consults edge *strength* — any
+       registered hop is sufficient, so this fix is independent of the
+       weight question below and should not wait on it. Do **not**
+       synthesize a fake `CrossRepoEdge` row to reuse `hops_from_seed`
+       unchanged (tried as a probe shortcut; rejected for the real
+       implementation — it would fabricate meaningless `id`/`group_id`/
+       `generation` fields and complicate `edges_snapshot_line`'s
+       generation-pinning honesty line). Give `prune_member_paths` a
+       second, explicitly-separate optional input for datasource-neighbor
+       names instead. Confirmed this widening stays bounded the same way
+       Decision 026's original 1-hop prune is bounded — it adds only the
+       (typically small) set of repos sharing a specific datasource
+       identity, not the full group, so it does not reopen the "query
+       everyone every time" fan-out cost Phase 5a was built to avoid.
+    2. **`TYPE_WEIGHT["datasource_hop"] = 1.00`**, with the `ENV-PAIRED` /
+       `SHARED RESOURCE - different environment pairing` distinction
+       carried in `confidence` (`1.0` / `0.4` respectively), reusing the
+       existing `edge_strength = TYPE_WEIGHT[type] × confidence` formula
+       exactly as `contract_match` already does (`TYPE_WEIGHT=1.00`,
+       `confidence=0.85` at write time) — one type-weight entry, not two,
+       with confidence carrying the nuance. `1.00` because `identity_key`
+       matching is deterministic evidence, the same tier `config_reference`/
+       `contract_match` already occupy — not fuzzy like `shared_dependency`
+       (0.25) or heuristic like `change_coupling` (0.40). Empirically
+       verified this experiment end-to-end with a monkeypatched
+       `TYPE_WEIGHT` entry against the real (unmodified)
+       `hops_from_seed`/`apply_edge_boosts`/`structural_edge_snippets`
+       functions — no code changed, mechanism confirmed.
+    3. Extend `structural_edge_snippets` to datasource hops too, using the
+       same injection mechanism already in place for `cross_repo_edges`.
+
+    **Confident about**: the prune fix (unconditionally correct, low risk,
+    doesn't need the weight question resolved first) and putting the type
+    weight at `1.00` (matches the existing deterministic-evidence tier).
+    **Genuinely uncertain about**: the exact `SHARED RESOURCE` confidence
+    value — `0.4` (`change_coupling` parity, "real but heuristic-adjacent")
+    is defensible, but `0.25` (`shared_dependency` parity, weighting
+    *practical relevance to this pairing* over *evidence quality*, which
+    are conflated in this one case since a datasource hop's evidence is
+    always deterministic regardless of environment match) is equally
+    defensible without real multi-repo usage data to arbitrate between
+    them — stated as an open question, not resolved by fiat. Also
+    genuinely uncertain whether `edge_aligns`' structural-injection path's
+    existing self-referential alignment behavior (true for *all* edge
+    types already, not introduced here) is desirable to inherit unchanged
+    for datasource hops, or worth tightening as part of this change.
+    **Ruled out**: resolving N/A like `workgraph_affected_tests` (this
+    tool genuinely can be improved, unlike that one); fabricating a fake
+    `CrossRepoEdge` row (see above); widening prune beyond the
+    datasource-sharing repos specifically (would reopen Decision 026's
+    rejected "query everyone" cost for no evidentiary benefit).
+
+    **Implementation is a follow-up session**, gated on review of this
+    recommendation — a ranking change reaches every `workgraph_context`
+    call, a wider blast radius than the mechanical propagations to
+    `workgraph_coupled_repos` / CLI `graph blast-radius` needed.
 - ROADMAP: add as **Phase 8** in `CROSS_REPO_ROADMAP.md` (the doc currently
   jumps Phase 7 → Phase 9; 8 is unused) — new schema and scope, not a
   hardening note folded into Phase 7 the way ADR-0029/0030/0031 were.
