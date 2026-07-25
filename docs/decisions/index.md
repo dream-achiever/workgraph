@@ -64,6 +64,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 014](investigation-014-environment-datasource-blast-radius-e2e.md) | ADR-0032 Surface B end-to-end on real 4-worktree Campaign fixture |
 | [Investigation 015](investigation-015-datasource-hop-ranking.md) | Datasource hop in `workgraph_context` ranking — recommendation shipped |
 | [Investigation 016](investigation-016-runtime-population-gap.md) | Live Campaign/daemon DB population gap — split-brain data_dir; daemon `repo_groups=0` |
+| [Investigation 017](investigation-017-reconcile-campaign-mcp-data-dir.md) | Reconcile Campaign MCP onto live daemon DB — Steps 1–3 done; Step 4 blocked on human config apply |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |
