@@ -61,6 +61,9 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 011](investigation-011-context-assembly-correctness.md) | Context-assembly: silent budget/dedup/alpha-tie-break; partial-group STALE gap; stale blast payloads — **confirmed; fixed by ADR-0030** |
 | [Investigation 012](investigation-012-multi-worktree-correctness.md) | Multi-worktree real-usage verify (3-way Campaign) + freshness explainability gap — **confirmed; fixed by ADR-0031** |
 | [Investigation 013](investigation-013-datasource-identity-collision.md) | ADR-0032 `datasources.identity_key` collision risk (name-only vs. cluster/database-qualified) — **confirmed; ADR-0032 amended in place** |
+| [Investigation 014](investigation-014-environment-datasource-blast-radius-e2e.md) | ADR-0032 Surface B end-to-end on real 4-worktree Campaign fixture |
+| [Investigation 015](investigation-015-datasource-hop-ranking.md) | Datasource hop in `workgraph_context` ranking — recommendation shipped |
+| [Investigation 016](investigation-016-runtime-population-gap.md) | Live Campaign/daemon DB population gap — split-brain data_dir; daemon `repo_groups=0` |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |
