@@ -144,13 +144,20 @@ def test_has_index_requires_graph_json(tmp_path: Path) -> None:
 
 
 def test_extract_when_missing_index(tmp_path: Path) -> None:
+    """First index uses `update`, not `extract` (Investigation 019 Step 3):
+    `extract` hard-fails without an LLM key whenever a doc/paper/image file
+    is present; `update` is AST-only unconditionally and bootstraps a fresh
+    graph just as well. `OUTCOME_EXTRACTED` is kept as the outcome label —
+    this is still semantically "first index of this repo", just implemented
+    via the `update` CLI verb.
+    """
     runner = FakeRunner()
     state = MemoryPluginSyncStateStore()
     plugin = _plugin(tmp_path, runner, state=state)
     result = plugin.ensure_indexed(tmp_path)
     assert result.ok is True
     assert result.outcome == OUTCOME_EXTRACTED
-    assert runner.graphify_calls[0][1:] == ["extract", str(tmp_path.resolve())]
+    assert runner.graphify_calls[0][1:] == ["update", str(tmp_path.resolve())]
     assert state.get_last_synced_sha(tmp_path, GRAPHIFY_PLUGIN_NAME) == "aaa111"
 
 

@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from dataclasses import replace
 from pathlib import Path
 
 from workgraph import __version__
 from workgraph.daemon import (
+    LAUNCH_AGENT_LABEL,
     DaemonState,
     install_launch_agent,
     load_daemon_cli_config,
@@ -787,6 +789,11 @@ def _cmd_watch(args: argparse.Namespace) -> int:
 
 def _cmd_daemon(args: argparse.Namespace) -> int:
     cmd = args.daemon_command
+    # Internal/test-only override so an isolated LaunchAgent label can be
+    # exercised end-to-end through this CLI without touching a real,
+    # possibly-running production daemon under com.workgraph.watch. Not a
+    # documented user-facing knob. See Investigation 018.
+    label = os.environ.get("WORKGRAPH_LAUNCH_AGENT_LABEL", LAUNCH_AGENT_LABEL)
     try:
         if cmd == "install":
             config, config_path = provision_daemon_config(
@@ -797,6 +804,7 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
                 config,
                 config_path=config_path,
                 load=bool(getattr(args, "load", False)),
+                label=label,
             )
             print(f"installed LaunchAgent: {path}")
             print(f"config: {config_path}")
@@ -823,7 +831,7 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
                 print("already uninstalled (nothing to remove)")
             return 0
         if cmd == "start":
-            start_daemon()
+            start_daemon(label=label)
             print("started")
             return 0
         if cmd == "stop":
@@ -832,7 +840,7 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
                 platform=get_platform(),
             )
             data_dir = resolve_data_dir(config, get_platform())
-            stop_daemon(data_dir)
+            stop_daemon(data_dir, label=label)
             print("stopped")
             return 0
         if cmd == "status":
@@ -841,7 +849,7 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
                 platform=get_platform(),
             )
             data_dir = resolve_data_dir(config, get_platform())
-            status = probe_status(data_dir, config_path=status_config_path)
+            status = probe_status(data_dir, config_path=status_config_path, label=label)
             print(f"state={status.state}")
             print(f"installed={status.installed}")
             print(f"loaded={status.loaded}")

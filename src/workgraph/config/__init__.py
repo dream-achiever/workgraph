@@ -409,7 +409,15 @@ def apply_env_overrides(
     config: AppConfig,
     env: Mapping[str, str] | None = None,
 ) -> AppConfig:
-    """Apply ``workgraph_*`` environment overrides."""
+    """Apply ``workgraph_*`` environment overrides.
+
+    ``WORKGRAPH_DATA_DIR`` (only) is upper-case: it is the one override the
+    MCP surface also reads directly (``mcp/server.py``/``mcp/context.py``),
+    and every real documented/deployed usage (Campaign's ``.cursor/mcp.json``)
+    already uses upper-case — see Investigation 017. The other
+    ``workgraph_*`` keys below have no such external counterpart and are
+    unaffected by that fix.
+    """
     env = os.environ if env is None else env
     logging = config.logging
     workers = config.workers
@@ -422,8 +430,8 @@ def apply_env_overrides(
         logging = replace(logging, json=_as_bool(env["workgraph_LOG_JSON"]))
     if "workgraph_MAX_WORKERS" in env:
         workers = replace(workers, max_workers=int(env["workgraph_MAX_WORKERS"]))
-    if "workgraph_DATA_DIR" in env:
-        data_dir = Path(env["workgraph_DATA_DIR"]).expanduser()
+    if "WORKGRAPH_DATA_DIR" in env:
+        data_dir = Path(env["WORKGRAPH_DATA_DIR"]).expanduser()
 
     codegraph = tools.codegraph
     if "workgraph_CODEGRAPH_BINARY" in env:

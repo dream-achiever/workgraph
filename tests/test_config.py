@@ -110,7 +110,7 @@ def test_env_overrides(tmp_path: Path) -> None:
             "workgraph_LOG_LEVEL": "WARNING",
             "workgraph_LOG_JSON": "true",
             "workgraph_MAX_WORKERS": "8",
-            "workgraph_DATA_DIR": str(tmp_path / "x"),
+            "WORKGRAPH_DATA_DIR": str(tmp_path / "x"),
             "workgraph_CODEGRAPH_BINARY": str(tmp_path / "cg"),
             "workgraph_CODEGRAPH_TIMEOUT": "90",
             "workgraph_GRAPHIFY_BINARY": str(tmp_path / "gy"),

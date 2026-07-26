@@ -65,6 +65,10 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 015](investigation-015-datasource-hop-ranking.md) | Datasource hop in `workgraph_context` ranking — recommendation shipped |
 | [Investigation 016](investigation-016-runtime-population-gap.md) | Live Campaign/daemon DB population gap — split-brain data_dir; daemon `repo_groups=0` |
 | [Investigation 017](investigation-017-reconcile-campaign-mcp-data-dir.md) | Reconcile Campaign MCP onto live daemon DB — Steps 1–3 done; Step 4 blocked on human config apply |
+| [Investigation 018](investigation-018-launchd-test-flake-root-cause.md) | Root cause of the `test_daemon_install_start_status_matches_launchctl` flake — `launch_agent_loaded()` race after `bootout`; test reuses live production LaunchAgent label |
+| [Investigation 019](investigation-019-campaign-mcp-reconcile-resume.md) | Resume Investigation 017 Step 4 — Campaign MCP config applied, group accepted, correlate produced 978 live `cross_repo_edges` on the daemon DB |
+| [Investigation 020](investigation-020-graphify-ast-only-extract.md) | Graphify AST-only extract for `repo.sync` — no literal flag exists; `ensure_indexed`'s first-index path switched from `extract` to `update` (already AST-only), fixing the oneapp doc-file/no-LLM-key hard failure |
+| [Investigation 021](investigation-021-edge-aligns-fallback-spurious-boost.md) | `edge_aligns`' `_edge_tokens` fallback confirmed to spuriously boost unrelated snippets (real fixture + real `build_context()` call); investigation only, concrete recommendation given, no fix applied |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |

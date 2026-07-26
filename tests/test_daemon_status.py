@@ -147,40 +147,23 @@ def test_status_cli_finds_running_daemon_despite_cwd_toml(
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="LaunchAgent is macOS-only")
 def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
-    """install → start → status running/responsive; PID matches launchctl."""
+    """install → start → status running/responsive; PID matches launchctl.
+
+    Uses a dedicated, test-only LaunchAgent label (``TEST_LABEL``) instead of
+    the real production ``com.workgraph.watch`` — a real, possibly-running
+    daemon may be loaded under that label on the machine running this test
+    (see Investigation 018), and bootout/bootstrap cycling it here would
+    interfere with it. No backup/restore of a real plist is needed because
+    this test never touches the production label at all.
+    """
     import pwd
     import shutil
 
-    from workgraph.daemon import start_daemon
+    from workgraph.daemon import LAUNCH_AGENT_LABEL, start_daemon
+
+    TEST_LABEL = f"{LAUNCH_AGENT_LABEL}.test-status-e2e"
 
     real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
-    real_plist = real_home / "Library" / "LaunchAgents" / "com.workgraph.watch.plist"
-    backup = (
-        real_home
-        / "Library"
-        / "LaunchAgents"
-        / ".com.workgraph.watch.plist.bak-status-e2e"
-    )
-    had_real = real_plist.is_file()
-    was_loaded = (
-        subprocess.run(
-            ["launchctl", "print", f"gui/{os.getuid()}/com.workgraph.watch"],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).returncode
-        == 0
-    )
-    subprocess.run(
-        ["launchctl", "bootout", f"gui/{os.getuid()}/com.workgraph.watch"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if had_real:
-        if backup.is_file():
-            backup.unlink()
-        real_plist.replace(backup)
 
     root = tmp_path / "src"
     make_git_repo(root / "app")
@@ -214,11 +197,14 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
             platform=plat,
             home=real_home,
             load=False,
+            label=TEST_LABEL,
         )
-        start_daemon(home=real_home)
+        start_daemon(home=real_home, label=TEST_LABEL)
         status = None
         for _ in range(100):
-            status = probe_status(support, config_path=config_path, home=real_home)
+            status = probe_status(
+                support, config_path=config_path, home=real_home, label=TEST_LABEL
+            )
             if status.state == DaemonState.RUNNING and status.responsive:
                 break
             time.sleep(0.1)
@@ -240,6 +226,7 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
                 str(config_path),
             ],
             cwd=unrelated,
+            env={**os.environ, "WORKGRAPH_LAUNCH_AGENT_LABEL": TEST_LABEL},
             capture_output=True,
             text=True,
             check=False,
@@ -252,7 +239,7 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
         assert f"pid={status.pid}" in cli.stdout
 
         printed = subprocess.run(
-            ["launchctl", "print", f"gui/{os.getuid()}/com.workgraph.watch"],
+            ["launchctl", "print", f"gui/{os.getuid()}/{TEST_LABEL}"],
             capture_output=True,
             text=True,
             check=False,
@@ -260,20 +247,6 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
         assert printed.returncode == 0, printed.stderr
         assert f"pid = {status.pid}" in printed.stdout
     finally:
-        uninstall_launch_agent(home=real_home, unload=True)
+        uninstall_launch_agent(home=real_home, unload=True, label=TEST_LABEL)
         if support.exists():
             shutil.rmtree(support, ignore_errors=True)
-        if backup.is_file():
-            backup.replace(real_plist)
-            if was_loaded:
-                subprocess.run(
-                    [
-                        "launchctl",
-                        "bootstrap",
-                        f"gui/{os.getuid()}",
-                        str(real_plist),
-                    ],
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                )

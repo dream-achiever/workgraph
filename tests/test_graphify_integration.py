@@ -86,3 +86,51 @@ def test_real_extract_update_then_skip(tmp_path: Path) -> None:
     assert skipped.ok is True
     assert skipped.outcome == OUTCOME_SKIPPED
     assert state.get_last_synced_sha(repo, GRAPHIFY_PLUGIN_NAME) == sha2
+
+
+def test_real_first_index_succeeds_with_doc_file_and_no_llm_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Investigation 019 Step 3: reproduce oneapp's Investigation 016 failure.
+
+    A repo containing a doc file used to hard-fail `repo.sync`'s first index
+    (`graphify extract` requires an LLM key whenever any doc/paper/image file
+    is present). `ensure_indexed` now uses `graphify update` for first index
+    too, which is AST-only unconditionally, so the sole `repo.sync` job for
+    a repo like this must succeed with no LLM key configured at all.
+    """
+    for key in (
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "MOONSHOT_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "DEEPSEEK_API_KEY",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    repo = tmp_path / "oneapp"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "t@t.com")
+    _git(repo, "config", "user.name", "t")
+    (repo / "hello.py").write_text(
+        "def hello() -> int:\n    return 1\n",
+        encoding="utf-8",
+    )
+    (repo / "README.md").write_text(
+        "# oneapp fixture\n\nDoc file mirroring Investigation 016's failure.\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "init")
+
+    state = MemoryPluginSyncStateStore()
+    plugin = GraphifyPlugin.create(timeout_seconds=120.0, sync_state=state)
+    assert has_graphify_index(repo) is False
+
+    result = plugin.ensure_indexed(repo)
+    assert result.ok is True, result.error or result.stderr
+    assert result.outcome == OUTCOME_EXTRACTED
+    assert has_graphify_index(repo) is True
+    assert state.get_last_synced_sha(repo, GRAPHIFY_PLUGIN_NAME)

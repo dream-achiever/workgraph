@@ -17,6 +17,7 @@ from workgraph.config import AppConfig, ConfigManager, DiscoveryConfig
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     DaemonState,
+    _settle_loaded,
     ensure_daemon_config,
     install_launch_agent,
     probe_status,
@@ -157,7 +158,7 @@ def test_shutdown_removes_lock_and_socket(tmp_path: Path) -> None:
 def test_start_requires_install(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setattr(
         "workgraph.daemon.plist_path",
-        lambda home=None: tmp_path / "x.plist",
+        lambda home=None, **_: tmp_path / "x.plist",
     )
     with pytest.raises(RuntimeError, match="LaunchAgent not installed"):
         start_daemon(home=tmp_path)
@@ -196,7 +197,7 @@ def test_probe_status_clean_when_uninstalled(tmp_path: Path, monkeypatch: Any) -
     plat = PosixPlatform("darwin", env={"HOME": str(home)})
     data = plat.default_paths().data_dir
     monkeypatch.setattr("workgraph.daemon.get_platform", lambda: plat)
-    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", lambda: False)
+    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", lambda **_: False)
     status = probe_status(data, home=home)
     assert status.state == DaemonState.NOT_RUNNING
     assert status.installed is False
@@ -269,7 +270,7 @@ def test_remove_daemon_state_dirs_refuses_unsafe_path(tmp_path: Path) -> None:
 def test_stop_sigterms_lock_pid(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setattr(
         "workgraph.daemon.plist_path",
-        lambda home=None: tmp_path / "missing.plist",
+        lambda home=None, **_: tmp_path / "missing.plist",
     )
     lock = InstanceLock(tmp_path)
     lock.acquire()
@@ -303,7 +304,7 @@ def test_stop_bootouts_when_plist_installed(tmp_path: Path, monkeypatch: Any) ->
     kill_mock = MagicMock()
     loaded_calls = {"n": 0}
 
-    def fake_loaded() -> bool:
+    def fake_loaded(**_: Any) -> bool:
         # First probe (was_loaded) True; after bootout attempts, False.
         loaded_calls["n"] += 1
         return loaded_calls["n"] == 1
@@ -345,10 +346,13 @@ def test_start_bootstraps_when_not_loaded(tmp_path: Path, monkeypatch: Any) -> N
     monkeypatch.setattr("workgraph.daemon._launchctl_enable", MagicMock())
     monkeypatch.setattr("workgraph.daemon._launchctl_bootstrap", bootstrap)
     monkeypatch.setattr("workgraph.daemon._launchctl_kickstart", kickstart)
-    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", lambda: False)
+    # start_daemon decides via _settle_loaded (Investigation 018), not a raw
+    # launch_agent_loaded() snapshot — stub the decision directly so this
+    # test exercises start_daemon's branch, not _settle_loaded's own timing.
+    monkeypatch.setattr("workgraph.daemon._settle_loaded", lambda **_: False)
 
     start_daemon(home=home)
-    bootstrap.assert_called_once_with(dest)
+    bootstrap.assert_called_once_with(dest, label=LAUNCH_AGENT_LABEL)
     kickstart.assert_not_called()
 
 
@@ -366,11 +370,57 @@ def test_start_kickstarts_when_already_loaded(tmp_path: Path, monkeypatch: Any) 
     monkeypatch.setattr("workgraph.daemon._launchctl_enable", MagicMock())
     monkeypatch.setattr("workgraph.daemon._launchctl_bootstrap", bootstrap)
     monkeypatch.setattr("workgraph.daemon._launchctl_kickstart", kickstart)
-    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", lambda: True)
+    # start_daemon decides via _settle_loaded (Investigation 018), not a raw
+    # launch_agent_loaded() snapshot — stub the decision directly so this
+    # test exercises start_daemon's branch, not _settle_loaded's own timing.
+    monkeypatch.setattr("workgraph.daemon._settle_loaded", lambda **_: True)
 
     start_daemon(home=home)
-    kickstart.assert_called_once_with(force_restart=False)
+    kickstart.assert_called_once_with(force_restart=False, label=LAUNCH_AGENT_LABEL)
     bootstrap.assert_not_called()
+
+
+def test_settle_loaded_returns_false_immediately_when_never_loaded(
+    monkeypatch: Any,
+) -> None:
+    """Common case: not loaded at all — no wait, single check."""
+    calls = {"n": 0}
+
+    def fake_loaded(**_: Any) -> bool:
+        calls["n"] += 1
+        return False
+
+    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", fake_loaded)
+    assert _settle_loaded(label=LAUNCH_AGENT_LABEL, timeout=1.0, poll=0.1) is False
+    assert calls["n"] == 1
+
+
+def test_settle_loaded_detects_stale_true_from_recent_bootout(
+    monkeypatch: Any,
+) -> None:
+    """Investigation 018: a `True` reading that clears within the settle
+    window is stale (the label's own recent bootout still draining) — treat
+    it as not-really-loaded so the caller bootstraps fresh instead of
+    kickstarting a registration that's mid-teardown."""
+    calls = {"n": 0}
+
+    def fake_loaded(**_: Any) -> bool:
+        calls["n"] += 1
+        return calls["n"] <= 2  # True, True, then False
+
+    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", fake_loaded)
+    monkeypatch.setattr("workgraph.daemon.time.sleep", lambda _seconds: None)
+    assert _settle_loaded(label=LAUNCH_AGENT_LABEL, timeout=1.0, poll=0.01) is False
+    assert calls["n"] == 3
+
+
+def test_settle_loaded_confirms_stable_true_as_genuinely_loaded(
+    monkeypatch: Any,
+) -> None:
+    """A reading that stays `True` for the whole settle window is genuinely
+    loaded — the caller should kickstart, not bootstrap."""
+    monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", lambda **_: True)
+    assert _settle_loaded(label=LAUNCH_AGENT_LABEL, timeout=0.05, poll=0.01) is True
 
 
 def test_watch_program_argv_includes_config(tmp_path: Path, monkeypatch: Any) -> None:

@@ -154,9 +154,9 @@ def launch_agents_dir(home: Path | None = None) -> Path:
     return h / "Library" / "LaunchAgents"
 
 
-def plist_path(home: Path | None = None) -> Path:
-    """Installed LaunchAgent plist path."""
-    return launch_agents_dir(home) / PLIST_FILENAME
+def plist_path(home: Path | None = None, *, label: str = LAUNCH_AGENT_LABEL) -> Path:
+    """Installed LaunchAgent plist path for ``label``."""
+    return launch_agents_dir(home) / f"{label}.plist"
 
 
 def default_daemon_config_path(platform: Platform | None = None) -> Path:
@@ -297,6 +297,7 @@ def probe_status(
     ping_timeout: float = 2.0,
     config_path: Path | None = None,
     home: Path | None = None,
+    label: str = LAUNCH_AGENT_LABEL,
 ) -> DaemonStatus:
     """Classify not_running / running (responsive) / stale.
 
@@ -312,8 +313,8 @@ def probe_status(
     sock_exists = sock.exists()
     data_exists = data.is_dir()
     pid = read_lock_pid(lock) if lock_exists else None
-    installed = launch_agent_installed(home=home)
-    loaded = launch_agent_loaded() if installed else False
+    installed = launch_agent_installed(home=home, label=label)
+    loaded = launch_agent_loaded(label=label) if installed else False
 
     logger.info(
         "STATUS_PROBE config=%s data_dir=%s exists=%s lock=%s exists=%s "
@@ -436,12 +437,18 @@ def install_launch_agent(
     platform: Platform | None = None,
     home: Path | None = None,
     load: bool = False,
+    label: str = LAUNCH_AGENT_LABEL,
 ) -> Path:
     """Write LaunchAgent plist; optionally bootstrap it (darwin only).
 
     Default ``load=False``: install only writes the plist. Use
     :func:`start_daemon` (or ``load=True``) to bootstrap into launchd.
     ``KeepAlive`` in the plist still protects against crashes once started.
+
+    ``label`` defaults to the production LaunchAgent label
+    (``com.workgraph.watch``). Tests that need to bootstrap/bootout a
+    throwaway job without touching a real, possibly-running production
+    daemon under that label should pass a distinct ``label``.
     """
     plat = platform or get_platform()
     if plat.name != "darwin":
@@ -462,7 +469,7 @@ def install_launch_agent(
 
     agents = launch_agents_dir(home)
     agents.mkdir(parents=True, exist_ok=True)
-    dest = plist_path(home)
+    dest = plist_path(home, label=label)
     argv = watch_program_argv(resolved_config)
     program = Path(argv[0])
     if not program.is_file():
@@ -481,6 +488,7 @@ def install_launch_agent(
             stdout_path=paths.log_dir / "watch.out.log",
             stderr_path=paths.log_dir / "watch.err.log",
             workdir=workdir,
+            label=label,
         ),
         encoding="utf-8",
     )
@@ -490,7 +498,7 @@ def install_launch_agent(
         resolved_config,
     )
     if load:
-        _launchctl_bootstrap(dest)
+        _launchctl_bootstrap(dest, label=label)
     return dest
 
 
@@ -498,13 +506,14 @@ def uninstall_launch_agent(
     *,
     home: Path | None = None,
     unload: bool = True,
+    label: str = LAUNCH_AGENT_LABEL,
 ) -> None:
     """Bootout and remove the LaunchAgent plist (darwin). Idempotent."""
     if get_platform().name != "darwin":
         raise RuntimeError("LaunchAgent uninstall is macOS-only")
-    dest = plist_path(home)
+    dest = plist_path(home, label=label)
     if unload:
-        _launchctl_bootout()
+        _launchctl_bootout(label=label)
     if dest.is_file():
         dest.unlink()
         logger.info("removed LaunchAgent %s", dest)
@@ -619,17 +628,19 @@ def uninstall_daemon(
     return had_plist, removed
 
 
-def launch_agent_installed(*, home: Path | None = None) -> bool:
+def launch_agent_installed(
+    *, home: Path | None = None, label: str = LAUNCH_AGENT_LABEL
+) -> bool:
     """True when the LaunchAgent plist file exists on disk."""
-    return plist_path(home).is_file()
+    return plist_path(home, label=label).is_file()
 
 
-def launch_agent_loaded() -> bool:
-    """True when ``com.workgraph.watch`` is loaded in the user gui domain."""
+def launch_agent_loaded(*, label: str = LAUNCH_AGENT_LABEL) -> bool:
+    """True when ``label`` is loaded in the user gui domain."""
     if get_platform().name != "darwin":
         return False
     result = subprocess.run(
-        ["launchctl", "print", f"{_gui_domain()}/{LAUNCH_AGENT_LABEL}"],
+        ["launchctl", "print", f"{_gui_domain()}/{label}"],
         check=False,
         capture_output=True,
         text=True,
@@ -637,9 +648,32 @@ def launch_agent_loaded() -> bool:
     return result.returncode == 0
 
 
-def start_daemon(*, home: Path | None = None) -> None:
+def _settle_loaded(
+    *, label: str, timeout: float = 1.0, poll: float = 0.1
+) -> bool:
+    """Poll ``launch_agent_loaded`` for up to ``timeout``; return the settled value.
+
+    ``launchctl print`` (and ``launchctl kickstart``, which can report success
+    against it) can both report ``loaded=True`` for a brief window — observed
+    up to ~0.5s — after a ``bootout`` of the same label has already returned,
+    while launchd asynchronously finishes tearing the old registration down.
+    A single snapshot right after any recent ``bootout`` of this label is not
+    trustworthy. Returns as soon as ``False`` is observed (the common case:
+    never loaded, or a stale ``True`` clearing quickly); only spends the full
+    budget when the state stays ``True`` throughout, i.e. it's genuinely
+    loaded.
+    """
+    deadline = time.monotonic() + timeout
+    loaded = launch_agent_loaded(label=label)
+    while loaded and time.monotonic() < deadline:
+        time.sleep(poll)
+        loaded = launch_agent_loaded(label=label)
+    return loaded
+
+
+def start_daemon(*, home: Path | None = None, label: str = LAUNCH_AGENT_LABEL) -> None:
     """Bootstrap (if needed) and start the LaunchAgent. Idempotent when running."""
-    dest = plist_path(home)
+    dest = plist_path(home, label=label)
     if not dest.is_file():
         raise RuntimeError(
             "LaunchAgent not installed. Run `workgraph daemon install` "
@@ -649,16 +683,17 @@ def start_daemon(*, home: Path | None = None) -> None:
         raise RuntimeError("daemon start is macOS-only")
 
     # Ensure the job is enabled after an intentional stop/disable cycle.
-    _launchctl_enable()
+    _launchctl_enable(label=label)
 
-    if launch_agent_loaded():
-        # Already in the domain — kickstart without -k so a healthy instance
-        # is not torn down; if exited, launchd brings it up.
-        _launchctl_kickstart(force_restart=False)
+    if _settle_loaded(label=label):
+        # Confirmed (not just a stale snapshot) already in the domain —
+        # kickstart without -k so a healthy instance is not torn down; if
+        # exited, launchd brings it up.
+        _launchctl_kickstart(force_restart=False, label=label)
         logger.info("daemon start: service already loaded; kickstart requested")
         return
 
-    _launchctl_bootstrap(dest)
+    _launchctl_bootstrap(dest, label=label)
     logger.info("daemon start: bootstrapped %s", dest)
 
 
@@ -667,6 +702,7 @@ def stop_daemon(
     *,
     home: Path | None = None,
     settle_seconds: float = 5.0,
+    label: str = LAUNCH_AGENT_LABEL,
 ) -> None:
     """Stop the daemon without allowing KeepAlive to restart it.
 
@@ -676,31 +712,31 @@ def stop_daemon(
 
     Idempotent: already-stopped / not-loaded is success.
     """
-    dest = plist_path(home)
+    dest = plist_path(home, label=label)
     if dest.is_file() and get_platform().name == "darwin":
-        was_loaded = launch_agent_loaded()
+        was_loaded = launch_agent_loaded(label=label)
         for attempt in range(3):
-            _launchctl_bootout()
-            if not launch_agent_loaded():
+            _launchctl_bootout(label=label)
+            if not launch_agent_loaded(label=label):
                 break
             time.sleep(0.2 * (attempt + 1))
         logger.info(
             "daemon stop: bootout %s (was_loaded=%s, still_loaded=%s)",
-            LAUNCH_AGENT_LABEL,
+            label,
             was_loaded,
-            launch_agent_loaded(),
+            launch_agent_loaded(label=label),
         )
-        _wait_until_stopped(data_dir, timeout_seconds=settle_seconds)
+        _wait_until_stopped(data_dir, timeout_seconds=settle_seconds, label=label)
         return
 
-    status = probe_status(data_dir)
+    status = probe_status(data_dir, label=label)
     if status.state == DaemonState.NOT_RUNNING:
         logger.info("daemon already not running")
         return
     if status.pid is not None and pid_is_alive(status.pid):
         os.kill(status.pid, 15)  # SIGTERM — foreground watch without LaunchAgent
         logger.info("sent SIGTERM to pid %s", status.pid)
-        _wait_until_stopped(data_dir, timeout_seconds=settle_seconds)
+        _wait_until_stopped(data_dir, timeout_seconds=settle_seconds, label=label)
         return
     if status.state == DaemonState.STALE:
         lock = lock_path_for(data_dir)
@@ -710,11 +746,13 @@ def stop_daemon(
         logger.info("cleared stale lock at %s", lock)
 
 
-def _wait_until_stopped(data_dir: Path, *, timeout_seconds: float) -> None:
+def _wait_until_stopped(
+    data_dir: Path, *, timeout_seconds: float, label: str = LAUNCH_AGENT_LABEL
+) -> None:
     """Poll until lock is gone or PID is dead (best-effort)."""
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
-        status = probe_status(data_dir)
+        status = probe_status(data_dir, label=label)
         if status.state == DaemonState.NOT_RUNNING:
             return
         if status.state == DaemonState.STALE:
@@ -732,25 +770,25 @@ def _gui_domain() -> str:
     return f"gui/{os.getuid()}"
 
 
-def _service_target() -> str:
-    return f"{_gui_domain()}/{LAUNCH_AGENT_LABEL}"
+def _service_target(*, label: str = LAUNCH_AGENT_LABEL) -> str:
+    return f"{_gui_domain()}/{label}"
 
 
-def _launchctl_enable() -> None:
+def _launchctl_enable(*, label: str = LAUNCH_AGENT_LABEL) -> None:
     subprocess.run(
-        ["launchctl", "enable", _service_target()],
+        ["launchctl", "enable", _service_target(label=label)],
         check=False,
         capture_output=True,
         text=True,
     )
 
 
-def _launchctl_bootstrap(plist: Path) -> None:
+def _launchctl_bootstrap(plist: Path, *, label: str = LAUNCH_AGENT_LABEL) -> None:
     domain = _gui_domain()
-    label = _service_target()
+    target = _service_target(label=label)
     # bootout first so reinstall/start is idempotent (ignore "not loaded")
     bootout = subprocess.run(
-        ["launchctl", "bootout", label],
+        ["launchctl", "bootout", target],
         check=False,
         capture_output=True,
         text=True,
@@ -761,8 +799,12 @@ def _launchctl_bootstrap(plist: Path) -> None:
             bootout.returncode,
             (bootout.stderr or bootout.stdout).strip(),
         )
+    # launchd tears the old registration down asynchronously; bootstrapping
+    # too soon after bootout fails with EIO (rc=5) — wait for it to actually
+    # clear (bounded) before attempting bootstrap. See Investigation 018.
+    _settle_loaded(label=label, timeout=1.0)
 
-    _launchctl_enable()
+    _launchctl_enable(label=label)
     result = subprocess.run(
         ["launchctl", "bootstrap", domain, str(plist)],
         check=False,
@@ -781,12 +823,13 @@ def _launchctl_bootstrap(plist: Path) -> None:
         err or "no stderr",
     )
     subprocess.run(
-        ["launchctl", "bootout", label],
+        ["launchctl", "bootout", target],
         check=False,
         capture_output=True,
         text=True,
     )
-    _launchctl_enable()
+    _settle_loaded(label=label, timeout=1.0)
+    _launchctl_enable(label=label)
     retry = subprocess.run(
         ["launchctl", "bootstrap", domain, str(plist)],
         check=False,
@@ -804,10 +847,10 @@ def _launchctl_bootstrap(plist: Path) -> None:
     )
 
 
-def _launchctl_bootout() -> None:
+def _launchctl_bootout(*, label: str = LAUNCH_AGENT_LABEL) -> None:
     """Unload from launchd. Idempotent (rc 3 = not loaded)."""
     result = subprocess.run(
-        ["launchctl", "bootout", _service_target()],
+        ["launchctl", "bootout", _service_target(label=label)],
         check=False,
         capture_output=True,
         text=True,
@@ -821,11 +864,13 @@ def _launchctl_bootout() -> None:
         )
 
 
-def _launchctl_kickstart(*, force_restart: bool = False) -> None:
+def _launchctl_kickstart(
+    *, force_restart: bool = False, label: str = LAUNCH_AGENT_LABEL
+) -> None:
     argv = ["launchctl", "kickstart"]
     if force_restart:
         argv.append("-k")
-    argv.append(_service_target())
+    argv.append(_service_target(label=label))
     result = subprocess.run(
         argv,
         check=False,

@@ -1,18 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 """Graphify first-party plugin (CLI wrapper).
 
-Verified CLI (installed ``graphify --help``, real extract/update, 2026-07-15):
+Verified CLI (installed ``graphify --help``, real extract/update, 2026-07-26):
 
 - Marker: ``graphify-out/graph.json`` (CLI also writes ``manifest.json``,
   ``cache/``; ``graph.json`` is the artifact ``query``/``update`` require)
-- First index: ``graphify extract <path>`` (AST works without LLM keys;
-  writes ``<path>/graphify-out/``)
+- First index: ``graphify update <path>`` — **not** ``extract``. ``extract``
+  hard-fails (exit 1, no ``graph.json`` written) whenever the repo has any
+  doc/paper/image file and no LLM API key is configured (Investigation 016's
+  oneapp failure; reproduced + confirmed via a fixture in Investigation 019
+  Step 3). ``update`` is unconditionally AST-only ("no LLM needed" per its
+  own ``--help`` text) and — verified empirically, not assumed — bootstraps a
+  full ``graph.json`` from scratch just as well as ``extract`` when no prior
+  index exists, including structural (non-semantic) nodes for doc files. No
+  WorkGraph code reads Graphify's per-node ``semantic_hash`` (grep-verified),
+  so the AST-only degrade costs WorkGraph nothing; a real LLM key still
+  enables semantic enrichment via ``update`` opportunistically when present.
 - Incremental: ``graphify update <path>`` (expensive even when unchanged —
-  Investigation 001; SHA-gate before invoking)
+  Investigation 001; SHA-gate before invoking) — same verb as first index now.
 - No ``status --json`` equivalent; directory alone is weaker than requiring
   ``graph.json`` (partial/empty ``graphify-out/`` must not count as indexed)
 
 SHA gating is Graphify-specific; CodeGraph remains ungated (cheap sync).
+
+The low-level ``extract_repo`` :class:`PluginHost` verb (direct
+``graphify extract`` invocation) is left as-is for callers that explicitly
+want it — only :meth:`GraphifyPlugin.ensure_indexed`'s automatic first-index
+path (what ``repo.sync`` actually calls) was changed.
 """
 
 from __future__ import annotations
@@ -140,7 +154,11 @@ class GraphifyPlugin:
 
         indexed = has_graphify_index(path)
         if not indexed:
-            return self._run_and_record(OP_EXTRACT_REPO, ["extract", str(path)], path)
+            # Not `extract` — see module docstring. `update` is AST-only by
+            # design and bootstraps a fresh index just as well, without
+            # `extract`'s hard LLM-key requirement when doc/image files
+            # are present (Investigation 019 Step 3).
+            return self._run_and_record(OP_EXTRACT_REPO, ["update", str(path)], path)
 
         head_sha = self._git_head(path)
         last = self.sync_state.get_last_synced_sha(path, GRAPHIFY_PLUGIN_NAME)
