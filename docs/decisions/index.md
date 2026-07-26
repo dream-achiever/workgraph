@@ -69,6 +69,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 019](investigation-019-campaign-mcp-reconcile-resume.md) | Resume Investigation 017 Step 4 — Campaign MCP config applied, group accepted, correlate produced 978 live `cross_repo_edges` on the daemon DB |
 | [Investigation 020](investigation-020-graphify-ast-only-extract.md) | Graphify AST-only extract for `repo.sync` — no literal flag exists; `ensure_indexed`'s first-index path switched from `extract` to `update` (already AST-only), fixing the oneapp doc-file/no-LLM-key hard failure |
 | [Investigation 021](investigation-021-edge-aligns-fallback-spurious-boost.md) | `edge_aligns`' `_edge_tokens` fallback confirmed to spuriously boost unrelated snippets (real fixture + real `build_context()` call); investigation only, concrete recommendation given, no fix applied |
+| [Investigation 022](investigation-022-datasource-scanner-key-pattern-gap.md) | Why `datasources`/`datasource_references` is still 0 on real Campaign config — same-file co-occurrence genuinely holds in real files (Kafka + Mongo); the scanner's key-suffix regexes don't match this codebase's actual naming conventions. Concrete, narrow fix recommended, not implemented |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |

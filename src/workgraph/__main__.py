@@ -816,6 +816,7 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
                 unload=not args.no_load,
                 config_path=args.config,
                 platform=get_platform(),
+                label=label,
             )
             if had_plist or removed:
                 if had_plist:

@@ -151,3 +151,21 @@ def test_cmd_daemon_stop_calls_stop_daemon(monkeypatch: Any, tmp_path: Path) -> 
     )
     assert main(["daemon", "stop", "--config", str(cfg)]) == 0
     assert calls == [data.resolve()]
+
+
+def test_cmd_daemon_uninstall_passes_isolated_label(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """`daemon uninstall` must pass `label=` to `uninstall_daemon` exactly
+    like install/start/stop/status already do — the CLI wiring side of the
+    fix (the `uninstall_daemon` internals are covered by a real-launchd test
+    in `test_daemon_status.py`)."""
+    calls: list[dict[str, object]] = []
+    monkeypatch.setenv("WORKGRAPH_LAUNCH_AGENT_LABEL", "com.workgraph.watch.test-x")
+    monkeypatch.setattr(
+        "workgraph.__main__.uninstall_daemon",
+        lambda **kwargs: (calls.append(kwargs), (True, []))[1],
+    )
+    assert main(["daemon", "uninstall"]) == 0
+    assert len(calls) == 1
+    assert calls[0]["label"] == "com.workgraph.watch.test-x"

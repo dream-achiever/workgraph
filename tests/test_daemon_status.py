@@ -250,3 +250,157 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
         uninstall_launch_agent(home=real_home, unload=True, label=TEST_LABEL)
         if support.exists():
             shutil.rmtree(support, ignore_errors=True)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="LaunchAgent is macOS-only")
+def test_uninstall_daemon_respects_label_leaves_real_daemon_untouched(
+    tmp_path: Path,
+) -> None:
+    """`uninstall_daemon` must honor `label` exactly like install/start/stop/
+    status already do.
+
+    Before this fix, `uninstall_daemon` never threaded `label` through to its
+    internal `launch_agent_installed`/`uninstall_launch_agent` calls, so a
+    caller isolating every other daemon subcommand under a test label would
+    still have it silently bootout and delete the **real** production plist.
+    This proves the real plist survives byte-for-byte (mtime + content) and
+    the real daemon's PID is unchanged — not just that a `label` kwarg was
+    passed somewhere.
+
+    Uses a **fake** ``platform`` (fake HOME) for the data/log/runtime-dir
+    removal side of `uninstall_daemon`: `remove_daemon_state_dirs` always
+    targets the *platform-default* dirs unconditionally, regardless of
+    `label` — a separate, pre-existing hazard from the one this test
+    targets — so this test must never let that removal anywhere near the
+    real `~/Library/Application Support/workgraph`. Only the LaunchAgent
+    plist check uses the real `home`, which is the part this fix changes.
+    """
+    import pwd
+
+    from workgraph.daemon import LAUNCH_AGENT_LABEL, uninstall_daemon
+
+    TEST_LABEL = f"{LAUNCH_AGENT_LABEL}.test-uninstall-safety"
+    real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    real_plist = real_home / "Library" / "LaunchAgents" / f"{LAUNCH_AGENT_LABEL}.plist"
+    test_plist = real_home / "Library" / "LaunchAgents" / f"{TEST_LABEL}.plist"
+
+    # Snapshot real daemon state before touching anything under the isolated
+    # label. If there's no real plist on this machine, that's fine too — the
+    # assertions below degrade to "still absent", equally valid proof.
+    real_plist_existed_before = real_plist.is_file()
+    real_plist_bytes_before = (
+        real_plist.read_bytes() if real_plist_existed_before else None
+    )
+    real_plist_mtime_before = (
+        real_plist.stat().st_mtime if real_plist_existed_before else None
+    )
+    real_status_before = subprocess.run(
+        ["launchctl", "print", f"gui/{os.getuid()}/{LAUNCH_AGENT_LABEL}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    fake_home = tmp_path / "fake-home"
+    fake_platform = PosixPlatform("darwin", env={"HOME": str(fake_home)})
+    fake_paths = fake_platform.default_paths()
+
+    root = tmp_path / "src"
+    make_git_repo(root / "app")
+    fake_paths.data_dir.mkdir(parents=True, exist_ok=True)
+    config_path = fake_paths.data_dir / "config.toml"
+    config_path.write_text(
+        "schema_version = 1\n"
+        f'data_dir = "{fake_paths.data_dir}"\n'
+        f'\n[discovery]\nroots = ["{root}"]\ndebounce_ms = 50\n'
+        "rescan_seconds = 3600\n",
+        encoding="utf-8",
+    )
+    config = ConfigManager().load_file(config_path)
+
+    try:
+        install_launch_agent(
+            config,
+            config_path=config_path,
+            platform=fake_platform,
+            home=real_home,
+            load=True,
+            label=TEST_LABEL,
+        )
+        status = None
+        for _ in range(50):
+            probe = subprocess.run(
+                ["launchctl", "print", f"gui/{os.getuid()}/{TEST_LABEL}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if probe.returncode == 0 and "pid = " in probe.stdout:
+                status = probe
+                break
+            time.sleep(0.1)
+        assert status is not None, "isolated test daemon never came up"
+        assert test_plist.is_file()
+
+        had_plist, removed = uninstall_daemon(
+            home=real_home,
+            unload=True,
+            config_path=config_path,
+            platform=fake_platform,
+            label=TEST_LABEL,
+        )
+        assert had_plist is True
+        assert fake_paths.data_dir.resolve() in removed
+
+        # Functional correctness: the isolated label's own plist is gone, and
+        # the fake data_dir was actually removed (proves this really ran).
+        assert not test_plist.is_file()
+        test_print = subprocess.run(
+            ["launchctl", "print", f"gui/{os.getuid()}/{TEST_LABEL}"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert test_print.returncode != 0
+        assert not fake_paths.data_dir.exists()
+
+        # Safety: the REAL production plist/daemon must be exactly as it was.
+        assert real_plist.is_file() == real_plist_existed_before
+        if real_plist_existed_before:
+            assert real_plist.read_bytes() == real_plist_bytes_before
+            assert real_plist.stat().st_mtime == real_plist_mtime_before
+        real_status_after = subprocess.run(
+            ["launchctl", "print", f"gui/{os.getuid()}/{LAUNCH_AGENT_LABEL}"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert real_status_after.returncode == real_status_before.returncode
+        if real_status_before.returncode == 0:
+            # Same PID (if any) — proves the real job was never bootout/killed.
+            before_pid = next(
+                (
+                    line
+                    for line in real_status_before.stdout.splitlines()
+                    if "pid = " in line
+                ),
+                None,
+            )
+            after_pid = next(
+                (
+                    line
+                    for line in real_status_after.stdout.splitlines()
+                    if "pid = " in line
+                ),
+                None,
+            )
+            assert before_pid == after_pid
+    finally:
+        subprocess.run(
+            ["launchctl", "bootout", f"gui/{os.getuid()}/{TEST_LABEL}"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if test_plist.is_file():
+            test_plist.unlink()

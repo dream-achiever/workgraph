@@ -605,6 +605,7 @@ def uninstall_daemon(
     unload: bool = True,
     config_path: Path | None = None,
     platform: Platform | None = None,
+    label: str = LAUNCH_AGENT_LABEL,
 ) -> tuple[bool, list[Path]]:
     """Fully remove the macOS daemon: LaunchAgent + on-disk state.
 
@@ -613,6 +614,14 @@ def uninstall_daemon(
     3. Remove platform data / log / runtime dirs and the resolved ``data_dir``.
 
     Idempotent. Returns ``(plist_was_present, removed_state_dirs)``.
+
+    ``label`` defaults to the production LaunchAgent label. Without it being
+    threaded through (as it was not, until this fix), a caller isolating
+    ``install``/``start``/``stop``/``status`` under a test label via
+    ``label=``/``WORKGRAPH_LAUNCH_AGENT_LABEL`` would still have ``uninstall``
+    silently bootout and delete the **real** production plist — the one
+    subcommand of the five that was never given the isolation the others
+    already had.
     """
     plat = platform or get_platform()
     if plat.name != "darwin":
@@ -622,8 +631,8 @@ def uninstall_daemon(
     config, _resolved = load_daemon_cli_config(config_path, platform=plat)
     data_dir = resolve_data_dir(config, plat)
 
-    had_plist = launch_agent_installed(home=home)
-    uninstall_launch_agent(home=home, unload=unload)
+    had_plist = launch_agent_installed(home=home, label=label)
+    uninstall_launch_agent(home=home, unload=unload, label=label)
     removed = remove_daemon_state_dirs(data_dir=data_dir, platform=plat)
     return had_plist, removed
 
