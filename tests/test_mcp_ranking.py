@@ -11,6 +11,7 @@ import pytest
 
 from workgraph.db import Database, Migrator
 from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
+from workgraph.graph.correlate import correlate_group
 from workgraph.graph.models import (
     EDGE_TYPE_CHANGE_COUPLING,
     EDGE_TYPE_CONFIG_REFERENCE,
@@ -379,3 +380,149 @@ def test_build_context_prunes_cli_calls(
                 repos_queried.add(p.name)
     assert repos_queried == {"campaign-dps", "binder", "datasnack"}
     assert len(runner.calls) == 9  # 3 repos * 3 CLI invocations
+
+
+# Investigation 021: a config_reference edge from a generic property
+# (application.config=binder) has empty _distinctive_ref_tokens (the whole
+# value is either an excluded endpoint name or a stop-listed word). The
+# deleted `_edge_tokens` fallback used to reintroduce exactly the noise
+# `_distinctive_ref_tokens` exists to exclude (bare endpoint names +
+# evidence-JSON-schema words), spuriously boosting an unrelated snippet to
+# score=1.00. These fixtures use a real config_reference edge from a real
+# `correlate_group()` scan, not a hand-built `CrossRepoEdge`.
+_ORDER_DTO_SNIPPET = (
+    "package com.binder.dto;\n\n"
+    "// legacy repo reference cache, do not use for new code\n"
+    "public class OrderDTO {\n"
+    "    private String orderId;\n"
+    "}\n"
+)
+_UNRELATED_QUERY = "why does order processing sometimes fail"
+
+
+def _correlate_single_config_reference_edge(
+    tmp_path: Path, *, property_line: str
+) -> tuple[CrossRepoEdge, Path, Path]:
+    """Real `correlate_group()` fixture: campaign-dps (seed) -> binder via
+    one config_reference edge produced by an actual config-file scan."""
+    dps = _real_git(tmp_path / "campaign-dps")
+    binder = _real_git(tmp_path / "binder")
+    (dps / "application.properties").write_text(property_line, encoding="utf-8")
+
+    data = tmp_path / "data"
+    data.mkdir()
+    db = Database(data / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    groups = RepoGroupStore(db)
+    groups.create("g")
+    groups.add_member("g", repo_key_for_path(dps))
+    groups.add_member("g", repo_key_for_path(binder))
+    edges_store = CrossRepoEdgeStore(db)
+    correlate_group(groups, edges_store, "g", codegraph_client=False)
+    group = groups.get_by_name("g")
+    assert group is not None
+    edges = edges_store.list_for_group(group.id, edge_type=EDGE_TYPE_CONFIG_REFERENCE)
+    db.close()
+    assert len(edges) == 1, edges
+    return edges[0], dps, binder
+
+
+def test_generic_config_reference_edge_no_longer_boosts_unrelated_snippet(
+    tmp_path: Path,
+) -> None:
+    """The fixed bug: a generic property edge must not align/boost a
+    topically unrelated snippet, via the real (unmocked) ranking functions
+    fed a real edge from `correlate_group()` (Investigation 021 Steps 1-3).
+    """
+    edge, dps, _binder = _correlate_single_config_reference_edge(
+        tmp_path, property_line="application.config=binder\n"
+    )
+    assert edge.src_ref.endswith("application.config")
+    assert edge.dst_ref == "binder"
+
+    hops = hops_from_seed([edge], str(dps), seed_name="campaign-dps")
+    boost = edge_boost_for_snippet(
+        repo_name="binder",
+        text=_ORDER_DTO_SNIPPET,
+        query=_UNRELATED_QUERY,
+        seed_name="campaign-dps",
+        hops=hops,
+    )
+    assert boost == 0.0
+
+
+def test_content_ful_edge_negative_control_still_zero_boost(tmp_path: Path) -> None:
+    """Negative control (Investigation 021 Step 3): the *same* unrelated
+    snippet/query pair against a content-ful edge (real distinctive tokens
+    present, fallback never triggered) must also score 0.0 — proving the
+    fix targets the fallback specifically, not some other mechanism."""
+    edge, dps, _binder = _correlate_single_config_reference_edge(
+        tmp_path,
+        property_line="cable.configuration.ledger.supported.clients=binder\n",
+    )
+    assert edge.dst_ref == "binder"
+
+    hops = hops_from_seed([edge], str(dps), seed_name="campaign-dps")
+    boost = edge_boost_for_snippet(
+        repo_name="binder",
+        text=_ORDER_DTO_SNIPPET,
+        query=_UNRELATED_QUERY,
+        seed_name="campaign-dps",
+        hops=hops,
+    )
+    assert boost == 0.0
+
+
+class _GenericEdgeRunner:
+    """Real per-repo CLI fan-out: binder returns the unrelated OrderDTO
+    snippet (Investigation 021 Step 4's exact fixture); campaign-dps
+    returns benign, unrelated content of its own."""
+
+    def run(
+        self, argv: list[str], *, timeout: float, cwd: Path | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        del timeout, cwd
+        path_str = " ".join(argv)
+        if "binder" in path_str:
+            text = _ORDER_DTO_SNIPPET
+        else:
+            text = "seed repo has nothing about order processing either"
+        if "codegraph" in argv[0] and "query" in argv:
+            return subprocess.CompletedProcess(argv, 0, "[]", "")
+        if "explore" in argv:
+            return subprocess.CompletedProcess(argv, 0, text, "")
+        if "graphify" in argv[0] and "query" in argv:
+            return subprocess.CompletedProcess(argv, 0, text, "")
+        if "status" in argv:
+            return subprocess.CompletedProcess(argv, 0, '{"pendingChanges": {}}', "")
+        return subprocess.CompletedProcess(argv, 1, "", "nope")
+
+
+def test_build_context_no_longer_ranks_unrelated_snippet_top_for_generic_edge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Investigation 021 Step 4, committed: through the real `build_context()`
+    pipeline (real correlate_group edge, real ranking, only the CLI
+    subprocess boundary faked), the topically unrelated OrderDTO snippet
+    must never reach the maximal score=1.00 that the deleted fallback used
+    to produce for it."""
+    edge, dps, _binder = _correlate_single_config_reference_edge(
+        tmp_path, property_line="application.config=binder\n"
+    )
+    assert edge.dst_ref == "binder"
+    monkeypatch.setenv("WORKGRAPH_DATA_DIR", str((tmp_path / "data").resolve()))
+
+    config = tmp_path / "workgraph.toml"
+    config.write_text(
+        f'schema_version = 1\ndata_dir = "{tmp_path / "data"}"\n', encoding="utf-8"
+    )
+    active = dps / "application.properties"
+
+    text = build_context(
+        ContextRequest(
+            query=_UNRELATED_QUERY, active_file=str(active), config_path=config
+        ),
+        runner=_GenericEdgeRunner(),
+    )
+    assert "OrderDTO" in text
+    assert "score=1.00" not in text

@@ -256,21 +256,6 @@ def prune_member_paths(
     return out
 
 
-def _edge_tokens(edge: RankableEdge) -> set[str]:
-    parts = [
-        edge.src_ref,
-        edge.dst_ref,
-        edge.evidence,
-        repo_name_from_key(edge.src_repo_key),
-        repo_name_from_key(edge.dst_repo_key),
-        edge.edge_type,
-    ]
-    tokens: set[str] = set()
-    for part in parts:
-        tokens |= align_tokenize(part)
-    return tokens
-
-
 def _distinctive_ref_tokens(edge: RankableEdge) -> set[str]:
     """Tokens from src_ref/dst_ref excluding bare endpoint repo names.
 
@@ -306,10 +291,16 @@ def edge_aligns(
     …) are stop-listed; alignment needs ≥2 meaningful overlaps (or one token
     of length ≥12) so ``import com.cable.core.Cable`` alone cannot boost.
     Structural injection uses query+text so edges matching the question emit.
+
+    An edge with no distinctive ref tokens (e.g. a generic
+    ``application.config=<repo>`` property, all signal excluded as a bare
+    endpoint name) never aligns — there used to be a fallback to raw
+    ``_edge_tokens()`` here, but that reintroduced exactly the endpoint-name
+    and evidence-JSON-schema noise ``_distinctive_ref_tokens`` exists to
+    exclude, spuriously boosting topically unrelated snippets to score=1.00
+    (Investigation 021).
     """
     distinctive = _meaningful(_distinctive_ref_tokens(edge))
-    if not distinctive:
-        distinctive = _meaningful(_edge_tokens(edge))
     if not distinctive:
         return False
     if require_text:
