@@ -313,7 +313,7 @@ class GraphifyPlugin:
         self._publish_started(operation, path, argv)
         started = time.perf_counter()
         try:
-            completed = self.runner.run(argv, timeout=self.timeout_seconds)
+            completed = self.runner.run(argv, timeout=self.timeout_seconds, cwd=path)
         except subprocess.TimeoutExpired as exc:
             duration_ms = (time.perf_counter() - started) * 1000.0
             stdout = exc.stdout if isinstance(exc.stdout, str) else ""
@@ -371,7 +371,9 @@ class GraphifyPlugin:
             git = Path(found)
         argv = [str(git), "-C", str(repo_path), "rev-parse", "HEAD"]
         try:
-            completed = self.runner.run(argv, timeout=GIT_TIMEOUT_SECONDS)
+            completed = self.runner.run(
+                argv, timeout=GIT_TIMEOUT_SECONDS, cwd=repo_path
+            )
         except (OSError, subprocess.TimeoutExpired) as exc:
             logger.warning("git rev-parse failed for %s: %s", repo_path, exc)
             return None

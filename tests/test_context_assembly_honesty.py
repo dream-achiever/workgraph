@@ -71,8 +71,9 @@ def _fake_cg(tmp_path: Path) -> Path:
 
 class FakeRunner:
     def run(
-        self, argv: list[str] | Any, *, timeout: float
+        self, argv: list[str] | Any, *, timeout: float, cwd: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
+        del cwd
         if "status" in argv and "-j" in argv:
             return subprocess.CompletedProcess(
                 argv,
@@ -90,8 +91,9 @@ class StickyImpactRunner:
         self.payload = payload
 
     def run(
-        self, argv: list[str] | Any, *, timeout: float
+        self, argv: list[str] | Any, *, timeout: float, cwd: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
+        del cwd
         if "status" in argv and "-j" in argv:
             return subprocess.CompletedProcess(
                 argv,

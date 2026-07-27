@@ -6,6 +6,7 @@ Skipped when ``graphify`` is not on PATH. Requires ``git``.
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -14,6 +15,7 @@ import pytest
 
 from helpers_tools import requires_graphify
 from workgraph.plugins.graphify import (
+    GRAPHIFY_GRAPH_JSON,
     GRAPHIFY_OUT_DIR,
     GRAPHIFY_PLUGIN_NAME,
     GraphifyPlugin,
@@ -39,6 +41,16 @@ def _git(repo: Path, *args: str) -> None:
         capture_output=True,
         text=True,
     )
+
+
+def _git_head(repo: Path) -> str:
+    completed = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return completed.stdout.strip()
 
 
 def test_real_extract_update_then_skip(tmp_path: Path) -> None:
@@ -133,4 +145,63 @@ def test_real_first_index_succeeds_with_doc_file_and_no_llm_key(
     assert result.ok is True, result.error or result.stderr
     assert result.outcome == OUTCOME_EXTRACTED
     assert has_graphify_index(repo) is True
+
+
+def test_real_built_at_commit_reflects_target_repo_not_caller_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R19 regression, reproducing Investigation 020's side-finding fixture.
+
+    Graphify itself derives ``built_at_commit`` from its *own* process's
+    working directory, not from the ``<path>`` argument it's given.
+    ``SubprocessRunner.run()`` used to omit ``cwd=`` entirely, so the real
+    LaunchAgent daemon (whose own cwd, ``data_dir``, is never a git repo)
+    stamped ``built_at_commit=None`` for every repo it ever synced.
+    Investigation 020 reproduced 3 different results (a foreign repo's SHA,
+    ``None``, ``None``) for the same target path run from 3 different caller
+    cwds. After the fix, every caller cwd must yield the *target* repo's own
+    HEAD, every time.
+    """
+    repo = tmp_path / "proj"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "t@t.com")
+    _git(repo, "config", "user.name", "t")
+    (repo / "hello.py").write_text(
+        "def hello() -> int:\n    return 1\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", "hello.py")
+    _git(repo, "commit", "-m", "init")
+    target_sha = _git_head(repo)
+
+    # A different, real git repo (this workgraph checkout) and a non-git
+    # directory (mirroring the daemon's data_dir) — Investigation 020's two
+    # cwds that previously each produced a wrong `built_at_commit`.
+    workgraph_repo = Path(__file__).resolve().parent.parent
+    foreign_sha = _git_head(workgraph_repo)
+    non_git_dir = tmp_path / "not_a_repo"
+    non_git_dir.mkdir()
+
+    for caller_cwd in (workgraph_repo, non_git_dir):
+        monkeypatch.chdir(caller_cwd)
+        state = MemoryPluginSyncStateStore()
+        plugin = GraphifyPlugin.create(timeout_seconds=120.0, sync_state=state)
+        result = plugin.ensure_indexed(repo)
+        assert result.ok is True, result.error or result.stderr
+
+        graph_json = json.loads(
+            (repo / GRAPHIFY_OUT_DIR / GRAPHIFY_GRAPH_JSON).read_text(
+                encoding="utf-8"
+            )
+        )
+        built_at_commit = graph_json.get("built_at_commit")
+        assert built_at_commit == target_sha, (
+            f"caller cwd={caller_cwd} produced built_at_commit="
+            f"{built_at_commit!r}, expected target repo HEAD {target_sha!r}"
+        )
+        assert built_at_commit != foreign_sha
+        assert built_at_commit is not None
+
+        shutil.rmtree(repo / GRAPHIFY_OUT_DIR)
     assert state.get_last_synced_sha(repo, GRAPHIFY_PLUGIN_NAME)

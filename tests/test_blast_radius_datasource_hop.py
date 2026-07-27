@@ -32,9 +32,9 @@ from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 
 class _FakeRunner:
     def run(
-        self, argv: list[str], *, timeout: float
+        self, argv: list[str], *, timeout: float, cwd: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
-        del timeout
+        del timeout, cwd
         if "impact" in argv:
             return subprocess.CompletedProcess(
                 argv, 0, json.dumps({"symbol": "X", "affected": []}), ""

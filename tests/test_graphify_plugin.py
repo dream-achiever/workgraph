@@ -53,14 +53,17 @@ class FakeRunner:
         self.git_oserror = git_oserror
         self.graphify_calls: list[list[str]] = []
         self.git_calls: list[list[str]] = []
+        self.cwds: list[Path | None] = []
 
     def run(
         self,
         argv: Sequence[str],
         *,
         timeout: float,
+        cwd: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         args = list(argv)
+        self.cwds.append(cwd)
         if "rev-parse" in args:
             self.git_calls.append(args)
             if self.git_oserror:
@@ -159,6 +162,23 @@ def test_extract_when_missing_index(tmp_path: Path) -> None:
     assert result.outcome == OUTCOME_EXTRACTED
     assert runner.graphify_calls[0][1:] == ["update", str(tmp_path.resolve())]
     assert state.get_last_synced_sha(tmp_path, GRAPHIFY_PLUGIN_NAME) == "aaa111"
+
+
+def test_every_subprocess_call_passes_target_repo_as_cwd(tmp_path: Path) -> None:
+    """R19: every Graphify/git invocation must run with cwd=repo_path.
+
+    ``SubprocessRunner.run()`` used to omit ``cwd=`` entirely, so
+    ``built_at_commit`` reflected the *caller's* cwd (e.g. the daemon's
+    ``data_dir``, never a git repo) rather than the repo actually being
+    synced. Every recorded call's cwd must equal the resolved target repo.
+    """
+    runner = FakeRunner()
+    state = MemoryPluginSyncStateStore()
+    plugin = _plugin(tmp_path, runner, state=state)
+    result = plugin.ensure_indexed(tmp_path)
+    assert result.ok is True
+    assert runner.cwds
+    assert all(cwd == tmp_path.resolve() for cwd in runner.cwds)
 
 
 def test_update_when_head_moved(tmp_path: Path) -> None:

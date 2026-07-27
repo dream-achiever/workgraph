@@ -21,6 +21,7 @@ from workgraph.mcp.context import (
 from workgraph.mcp.freshness import _sha_equal, probe_freshness
 from workgraph.mcp.merge import Snippet, lexical_score, merge_snippets
 
+
 class FakeRunner:
     def __init__(
         self,
@@ -30,8 +31,9 @@ class FakeRunner:
         self.calls: list[list[str]] = []
 
     def run(
-        self, argv: list[str] | Any, *, timeout: float
+        self, argv: list[str] | Any, *, timeout: float, cwd: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
+        del cwd
         self.calls.append(list(argv))
         for pattern, resp in self.responses.items():
             if all(p in argv for p in pattern):
@@ -206,7 +208,9 @@ def test_probe_freshness_stale_when_graphify_lags(tmp_path: Path) -> None:
     repo = _real_git(tmp_path / "r")
     head = _git_head(repo)
     (repo / "extra.py").write_text("x = 1\n", encoding="utf-8")
-    subprocess.run(["git", "add", "extra.py"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "add", "extra.py"], cwd=repo, check=True, capture_output=True
+    )
     subprocess.run(
         ["git", "commit", "-m", "bump"], cwd=repo, check=True, capture_output=True
     )

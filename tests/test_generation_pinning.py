@@ -46,9 +46,9 @@ class _FakeRunner:
     """Stubs the CodeGraph subprocess so this test needs no real binary."""
 
     def run(
-        self, argv: list[str], *, timeout: float
+        self, argv: list[str], *, timeout: float, cwd: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
-        del timeout
+        del timeout, cwd
         if "impact" in argv:
             return subprocess.CompletedProcess(
                 argv, 0, json.dumps({"symbol": "X", "affected": []}), ""
@@ -302,9 +302,9 @@ class _SlowContextRunner:
         self._paused_once = False
 
     def run(
-        self, argv: Sequence[str], *, timeout: float
+        self, argv: Sequence[str], *, timeout: float, cwd: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
-        del timeout
+        del timeout, cwd
         argv_list = list(argv)
         self.calls.append(argv_list)
         if not self._paused_once:

@@ -77,9 +77,9 @@ class _PerRepoRunner:
         self.calls: list[list[str]] = []
 
     def run(
-        self, argv: list[str], *, timeout: float
+        self, argv: list[str], *, timeout: float, cwd: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
-        del timeout
+        del timeout, cwd
         self.calls.append(list(argv))
         path_str = " ".join(argv)
         repo_name = next(

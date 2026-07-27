@@ -227,9 +227,9 @@ class _CountingRunner:
         self.calls: list[list[str]] = []
 
     def run(
-        self, argv: list[str], *, timeout: float
+        self, argv: list[str], *, timeout: float, cwd: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
-        del timeout
+        del timeout, cwd
         self.calls.append(list(argv))
         if "codegraph" in argv and "query" in argv:
             return subprocess.CompletedProcess(

@@ -62,7 +62,9 @@ class GraphifyFakeRunner:
         argv: Sequence[str],
         *,
         timeout: float,
+        cwd: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
+        del cwd
         args = list(argv)
         if "rev-parse" in args:
             return subprocess.CompletedProcess(

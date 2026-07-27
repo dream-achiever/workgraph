@@ -102,8 +102,9 @@ class _FakeRunner:
         self.responses = responses
 
     def run(
-        self, argv: list[str], *, timeout: float
+        self, argv: list[str], *, timeout: float, cwd: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
+        del cwd
         # argv[0]=binary; match on remaining tokens loosely
         key = tuple(argv[1:])
         for pattern, out in self.responses.items():

@@ -232,7 +232,7 @@ class CodeGraphPlugin:
         self._publish_started(operation, path, argv)
         started = time.perf_counter()
         try:
-            completed = self.runner.run(argv, timeout=self.timeout_seconds)
+            completed = self.runner.run(argv, timeout=self.timeout_seconds, cwd=path)
         except subprocess.TimeoutExpired as exc:
             duration_ms = (time.perf_counter() - started) * 1000.0
             stdout = exc.stdout if isinstance(exc.stdout, str) else ""

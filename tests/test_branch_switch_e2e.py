@@ -79,7 +79,8 @@ def _succeeded_syncs(app: object) -> list[object]:
 
 
 def test_inplace_checkout_marks_stale_until_stamp_catches_up(tmp_path: Path) -> None:
-    """Exact mid-resync honesty: checkout existing branch → STALE until index matches."""
+    """Exact mid-resync honesty: checkout existing branch → STALE until index
+    matches."""
     repo = _real_repo(
         tmp_path / "campaign-dps",
         body="def retry() -> str:\n    return 'main'\n",

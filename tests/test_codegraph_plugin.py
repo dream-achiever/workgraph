@@ -43,7 +43,9 @@ class FakeRunner:
         argv: Sequence[str],
         *,
         timeout: float,
+        cwd: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
+        del cwd
         self.calls.append(list(argv))
         if self.raise_timeout:
             raise subprocess.TimeoutExpired(cmd=list(argv), timeout=timeout)
@@ -246,6 +248,7 @@ def test_oserror_from_runner(tmp_path: Path) -> None:
             argv: Sequence[str],
             *,
             timeout: float,
+            cwd: Path | None = None,
         ) -> subprocess.CompletedProcess[str]:
             raise OSError("exec format error")
 
