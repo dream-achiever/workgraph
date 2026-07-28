@@ -151,7 +151,7 @@ human-readable history; Release Please will reconcile it on release.
   `plugin_sync_state` storage, `[tools.graphify]` config, Event Bus outcomes
   including `plugin.invoke.skipped`. Decision 019.
 
-## [0.4.0] - 2026-07-15
+## [0.1.0] - 2026-07-15
 
 ### Added
 
@@ -165,7 +165,7 @@ human-readable history; Release Please will reconcile it on release.
 - Roadmap: Graphify plugin, job wiring, and `workgraph watch` ahead of deferred
   M4a/M4b (daemon lifecycle / git hooks).
 
-## [0.3.0] - 2026-07-14
+## [0.0.0] - 2026-07-14
 
 ### Added
 
