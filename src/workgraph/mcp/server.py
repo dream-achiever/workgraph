@@ -8,6 +8,7 @@ from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
+from workgraph.config import AppConfig
 from workgraph.db import Database, Migrator
 from workgraph.discovery.environments import EnvironmentStore
 from workgraph.discovery.groups import RepoGroupStore
@@ -24,6 +25,37 @@ from workgraph.platform import get_platform
 from workgraph.watch import load_watch_config
 
 
+def resolve_mcp_config_path(config_path: Path | None = None) -> Path | None:
+    """Config path the MCP surface would load: explicit override, else the
+    ``WORKGRAPH_CONFIG`` env var, else ``None`` (``load_watch_config`` then
+    falls back to cwd ``.workgraph.toml`` or defaults). Mirrors
+    ``create_mcp_server``'s own ``_cfg()`` exactly — pulled out to a public
+    function so ``workgraph doctor`` (R17) can reuse the real resolution
+    logic instead of reimplementing it and risking drift.
+    """
+    if config_path is not None:
+        return config_path
+    env_cfg = os.environ.get("WORKGRAPH_CONFIG")
+    return Path(env_cfg) if env_cfg else None
+
+
+def resolve_mcp_data_dir(
+    config_path: Path | None = None,
+) -> tuple[AppConfig, Path | None, Path]:
+    """Resolve ``(config, effective_config_path, data_dir)`` exactly as the
+    MCP server's ``_open()`` does: config-file/env resolution, then the
+    ``WORKGRAPH_DATA_DIR`` env override on top. Shared with ``workgraph
+    doctor`` for the same reason as :func:`resolve_mcp_config_path`.
+    """
+    cfg = resolve_mcp_config_path(config_path)
+    config = load_watch_config(cfg)
+    data_dir = resolve_data_dir(config, get_platform())
+    env_data = os.environ.get("WORKGRAPH_DATA_DIR")
+    if env_data:
+        data_dir = Path(env_data).expanduser().resolve()
+    return config, cfg, data_dir
+
+
 def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
     """Build the FastMCP app with Phase 5-9 tools."""
     mcp = FastMCP(
@@ -37,22 +69,12 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
     )
 
     def _cfg() -> Path | None:
-        cfg = config_path
-        if cfg is None:
-            env_cfg = os.environ.get("WORKGRAPH_CONFIG")
-            if env_cfg:
-                cfg = Path(env_cfg)
-        return cfg
+        return resolve_mcp_config_path(config_path)
 
     def _open() -> tuple[
         Database, RepoGroupStore, CrossRepoEdgeStore, DatasourceStore, EnvironmentStore
     ]:
-        cfg = _cfg()
-        config = load_watch_config(cfg)
-        data_dir = resolve_data_dir(config, get_platform())
-        env_data = os.environ.get("WORKGRAPH_DATA_DIR")
-        if env_data:
-            data_dir = Path(env_data).expanduser().resolve()
+        _config, _cfg_path, data_dir = resolve_mcp_data_dir(config_path)
         db = Database(data_dir / "workgraph.sqlite3")
         Migrator(db).migrate()
         return (

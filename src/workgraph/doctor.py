@@ -1,0 +1,252 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``workgraph doctor``: read-only multi-surface data_dir diagnosis (R17).
+
+Investigations 016/017/019 diagnosed one real split-brain instance by hand:
+the LaunchAgent daemon and Campaign's MCP client config independently
+resolved two different ``data_dir``s — one live and populated, one stale and
+mostly empty — with no error raised anywhere. This module resolves the same
+``data_dir`` each real surface resolves today (daemon, ad hoc CLI, MCP) using
+the *actual* resolution functions those surfaces call (not a reimplementation
+that could drift), inspects each resolved SQLite DB read-only, and flags
+disagreement.
+
+Scope, deliberately narrow (mirrors this module's own doctor-command
+precedent of "diagnose, don't auto-fix"): three surfaces only, no attempt to
+detect a live MCP client's actual environment (there is none to query from a
+CLI process) — the MCP surface is simulated using *this process's own*
+``WORKGRAPH_CONFIG``/``WORKGRAPH_DATA_DIR`` env vars, exactly what
+``mcp/server.py``'s real resolution would see if an MCP server were started
+from this same shell right now. If an editor sets those env vars only inside
+its own MCP process launch config (e.g. Cursor's ``.cursor/mcp.json`` "env"
+block) and not in the invoking shell, export the same values before running
+``doctor`` to see what that editor's MCP connection would actually resolve.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from workgraph.daemon import (
+    LAUNCH_AGENT_LABEL,
+    DaemonStatus,
+    load_daemon_cli_config,
+    probe_status,
+)
+from workgraph.db import Database, Migrator
+from workgraph.framework import resolve_data_dir
+from workgraph.mcp.server import resolve_mcp_data_dir
+from workgraph.platform import Platform, get_platform
+from workgraph.watch import load_watch_config
+
+# Migration versions at which each table/column doctor reads was introduced
+# (src/workgraph/db/__init__.py SCHEMA_MIGRATIONS) — gates every query so a
+# pre-head-schema DB (e.g. Investigation 016's stale schema-v6 DB) is
+# inspected for what it actually has, never crashes on what it doesn't.
+_REPO_GROUPS_SINCE = 5
+_CROSS_REPO_EDGES_SINCE = 6
+_GENERATION_COLUMN_SINCE = 7
+
+
+@dataclass(frozen=True, slots=True)
+class DataDirHealth:
+    """Read-only health snapshot for one resolved ``data_dir``.
+
+    ``None`` fields mean "not queried because this schema version predates
+    the table/column," distinct from a real ``0`` count.
+    """
+
+    data_dir: Path
+    data_dir_exists: bool
+    sqlite_path: Path
+    sqlite_exists: bool
+    schema_version: int
+    repo_group_count: int | None
+    repo_group_names: tuple[str, ...] | None
+    cross_repo_edge_count: int | None
+    latest_edge_computed_at: str | None
+    latest_edge_generation: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class SurfaceReport:
+    """Where one named surface would resolve its ``data_dir`` today."""
+
+    surface: str
+    config_path: Path | None
+    data_dir: Path
+    health: DataDirHealth
+    daemon_status: DaemonStatus | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DoctorReport:
+    """Full diagnosis: every surface plus derived disagreement flags."""
+
+    surfaces: tuple[SurfaceReport, ...]
+    distinct_data_dirs: tuple[Path, ...]
+    split_brain: bool
+    requested_group: str | None
+    group_missing_on: tuple[str, ...]
+
+
+def inspect_data_dir(data_dir: Path) -> DataDirHealth:
+    """Read-only health snapshot. Never creates the directory or DB file —
+    ``Database.connect()`` would silently create both, which a diagnostic
+    command must not do as a side effect of merely looking.
+    """
+    resolved = data_dir.expanduser().resolve()
+    sqlite_path = resolved / "workgraph.sqlite3"
+    if not sqlite_path.is_file():
+        return DataDirHealth(
+            data_dir=resolved,
+            data_dir_exists=resolved.is_dir(),
+            sqlite_path=sqlite_path,
+            sqlite_exists=False,
+            schema_version=0,
+            repo_group_count=None,
+            repo_group_names=None,
+            cross_repo_edge_count=None,
+            latest_edge_computed_at=None,
+            latest_edge_generation=None,
+        )
+    db = Database(sqlite_path)
+    try:
+        version = Migrator(db).current_version()
+        repo_group_count: int | None = None
+        repo_group_names: tuple[str, ...] | None = None
+        if version >= _REPO_GROUPS_SINCE:
+            repo_group_count = _safe_scalar(db, "SELECT COUNT(*) AS c FROM repo_groups")
+            names = _safe_rows(db, "SELECT name FROM repo_groups ORDER BY name")
+            repo_group_names = (
+                tuple(r["name"] for r in names) if names is not None else None
+            )
+        edge_count: int | None = None
+        latest_computed_at: str | None = None
+        latest_generation: int | None = None
+        if version >= _CROSS_REPO_EDGES_SINCE:
+            edge_count = _safe_scalar(
+                db, "SELECT COUNT(*) AS c FROM cross_repo_edges"
+            )
+            latest_computed_at = _safe_scalar(
+                db,
+                "SELECT computed_at FROM cross_repo_edges "
+                "ORDER BY computed_at DESC LIMIT 1",
+            )
+        if version >= _GENERATION_COLUMN_SINCE:
+            latest_generation = _safe_scalar(
+                db, "SELECT COALESCE(MAX(generation), 0) AS g FROM repo_groups"
+            )
+    finally:
+        db.close()
+    return DataDirHealth(
+        data_dir=resolved,
+        data_dir_exists=True,
+        sqlite_path=sqlite_path,
+        sqlite_exists=True,
+        schema_version=version,
+        repo_group_count=repo_group_count,
+        repo_group_names=repo_group_names,
+        cross_repo_edge_count=edge_count,
+        latest_edge_computed_at=latest_computed_at,
+        latest_edge_generation=latest_generation,
+    )
+
+
+def _safe_scalar(db: Database, sql: str) -> Any:
+    try:
+        rows = db.fetchall(sql)
+    except sqlite3.OperationalError:
+        return None
+    if not rows:
+        return None
+    return rows[0][0]
+
+
+def _safe_rows(db: Database, sql: str) -> list[sqlite3.Row] | None:
+    try:
+        return db.fetchall(sql)
+    except sqlite3.OperationalError:
+        return None
+
+
+def run_doctor(
+    *,
+    config_path: Path | None = None,
+    platform: Platform | None = None,
+    label: str = LAUNCH_AGENT_LABEL,
+    probe_daemon: bool = True,
+) -> DoctorReport:
+    """Resolve and inspect all three surfaces' ``data_dir``, read-only.
+
+    ``config_path``, when given, is passed as the explicit override to every
+    surface's own resolution function (each surface still applies its own
+    fallback order if it turns out unset for that surface specifically —
+    daemon's ``load_daemon_cli_config`` never falls back to cwd
+    ``.workgraph.toml``, by design). Omit it (the default, and the mode that
+    actually catches Investigation 016's failure class) to see exactly what
+    each surface resolves to *today*, independently, the way real production
+    invocations do.
+    """
+    plat = platform or get_platform()
+
+    cli_config = load_watch_config(config_path)
+    cli_data_dir = resolve_data_dir(cli_config, plat)
+    cli_health = inspect_data_dir(cli_data_dir)
+    cli_report = SurfaceReport(
+        surface="cli",
+        config_path=config_path,
+        data_dir=cli_health.data_dir,
+        health=cli_health,
+    )
+
+    daemon_config, daemon_config_path = load_daemon_cli_config(
+        config_path, platform=plat
+    )
+    daemon_data_dir = resolve_data_dir(daemon_config, plat)
+    daemon_health = inspect_data_dir(daemon_data_dir)
+    daemon_status = (
+        probe_status(daemon_data_dir, config_path=daemon_config_path, label=label)
+        if probe_daemon
+        else None
+    )
+    daemon_report = SurfaceReport(
+        surface="daemon",
+        config_path=daemon_config_path,
+        data_dir=daemon_health.data_dir,
+        health=daemon_health,
+        daemon_status=daemon_status,
+    )
+
+    _mcp_config, mcp_config_path, mcp_data_dir = resolve_mcp_data_dir(config_path)
+    mcp_health = inspect_data_dir(mcp_data_dir)
+    mcp_report = SurfaceReport(
+        surface="mcp",
+        config_path=mcp_config_path,
+        data_dir=mcp_health.data_dir,
+        health=mcp_health,
+    )
+
+    surfaces = (cli_report, daemon_report, mcp_report)
+    distinct = tuple(
+        sorted({s.data_dir for s in surfaces}, key=lambda p: str(p))
+    )
+
+    requested_group = os.environ.get("WORKGRAPH_GROUP") or None
+    missing_on: list[str] = []
+    if requested_group:
+        for s in surfaces:
+            names = s.health.repo_group_names
+            if names is not None and requested_group not in names:
+                missing_on.append(s.surface)
+
+    return DoctorReport(
+        surfaces=surfaces,
+        distinct_data_dirs=distinct,
+        split_brain=len(distinct) > 1,
+        requested_group=requested_group,
+        group_missing_on=tuple(missing_on),
+    )

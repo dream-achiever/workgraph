@@ -1,0 +1,311 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``workgraph doctor``: multi-surface data_dir split-brain diagnosis (R17).
+
+The headline test reproduces Investigation 016's real shape with a real
+fixture (two on-disk data_dirs, real SQLite DBs at different schema
+versions with real groups/edges) rather than asserting against a synthetic
+in-isolation unit — the same discipline used throughout this project's
+investigation-driven regression tests.
+"""
+
+from __future__ import annotations
+
+import uuid
+from pathlib import Path
+
+import pytest
+
+from workgraph.__main__ import main
+from workgraph.daemon import DAEMON_CONFIG_FILENAME
+from workgraph.db import SCHEMA_MIGRATIONS, Database, Migrator, utcnow_iso
+from workgraph.discovery.groups import RepoGroupStore
+from workgraph.doctor import inspect_data_dir, run_doctor
+from workgraph.graph.models import (
+    EDGE_TYPE_CONFIG_REFERENCE,
+    EDGE_TYPE_SHARED_DEPENDENCY,
+)
+from workgraph.graph.store import CrossRepoEdgeStore
+from workgraph.platform import PosixPlatform
+
+
+def _insert_group_pre_generation_column(db: Database, name: str) -> str:
+    """Insert a ``repo_groups`` row without the ``generation`` column (added
+    at migration 7) — ``RepoGroupStore.create()`` unconditionally selects
+    ``generation`` back out, so it cannot be used against a real pre-v7 DB
+    like Investigation 016's stale schema-v6 Campaign MCP DB."""
+    group_id = str(uuid.uuid4())
+    now = utcnow_iso()
+    db.execute(
+        "INSERT INTO repo_groups (id, name, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?)",
+        (group_id, name, now, now),
+    )
+    return group_id
+
+
+def test_inspect_data_dir_missing_dir_never_creates_anything(tmp_path: Path) -> None:
+    target = tmp_path / "never-created"
+    health = inspect_data_dir(target)
+    assert health.data_dir_exists is False
+    assert health.sqlite_exists is False
+    assert health.schema_version == 0
+    assert health.repo_group_count is None
+    # The diagnostic must be side-effect free: it must not create the dir
+    # or file it was only asked to *look at* (Database.connect() would).
+    assert not target.exists()
+
+
+def test_inspect_data_dir_dir_exists_no_sqlite_yet(tmp_path: Path) -> None:
+    target = tmp_path / "empty-dir"
+    target.mkdir()
+    health = inspect_data_dir(target)
+    assert health.data_dir_exists is True
+    assert health.sqlite_exists is False
+    assert health.schema_version == 0
+
+
+def test_inspect_data_dir_reports_head_schema_and_counts(tmp_path: Path) -> None:
+    db = Database(tmp_path / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    groups = RepoGroupStore(db)
+    group = groups.create("g")
+    edges = CrossRepoEdgeStore(db)
+    edges.replace_group_edges(
+        group.id,
+        [
+            (
+                EDGE_TYPE_CONFIG_REFERENCE,
+                "/repos/a",
+                "ref",
+                "/repos/b",
+                "b",
+                1.0,
+                {},
+            )
+        ],
+    )
+    db.close()
+
+    health = inspect_data_dir(tmp_path)
+    assert health.sqlite_exists is True
+    assert health.schema_version == 9
+    assert health.repo_group_count == 1
+    assert health.repo_group_names == ("g",)
+    assert health.cross_repo_edge_count == 1
+    assert health.latest_edge_computed_at is not None
+    assert health.latest_edge_generation == 1
+
+
+def test_inspect_data_dir_pre_generation_schema_reports_none_for_generation(
+    tmp_path: Path,
+) -> None:
+    """Schema v6 (Investigation 016's stale Campaign MCP DB shape): has
+    repo_groups/cross_repo_edges but predates the `generation` column
+    (v7) and datasources/environments (v8/v9). Must not crash."""
+    db = Database(tmp_path / "workgraph.sqlite3")
+    Migrator(db, migrations=SCHEMA_MIGRATIONS[:6]).migrate()
+    group_id = _insert_group_pre_generation_column(db, "campaign")
+    db.execute(
+        """
+        INSERT INTO cross_repo_edges
+            (id, group_id, edge_type, src_repo_key, src_ref,
+             dst_repo_key, dst_ref, confidence, evidence, computed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "e1",
+            group_id,
+            EDGE_TYPE_SHARED_DEPENDENCY,
+            "/repos/binder",
+            "x",
+            "/repos/campaign-dps",
+            "y",
+            1.0,
+            "{}",
+            "2026-07-19T00:00:00+00:00",
+        ),
+    )
+    db.close()
+
+    health = inspect_data_dir(tmp_path)
+    assert health.schema_version == 6
+    assert health.repo_group_count == 1
+    assert health.repo_group_names == ("campaign",)
+    assert health.cross_repo_edge_count == 1
+    assert health.latest_edge_generation is None  # column doesn't exist at v6
+
+
+def _setup_investigation_016_fixture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[PosixPlatform, Path, Path, Path]:
+    """Real two-surface split-brain fixture mirroring Investigation 016/017:
+
+    - The daemon's own config.toml (written at the platform-default
+      location, no ``data_dir`` key) resolves to the platform default —
+      live, current-schema, one group, one real edge.
+    - A separate project's ``workgraph.toml`` (found via ``WORKGRAPH_CONFIG``
+      env — Campaign's real MCP wiring — and via cwd, matching a human
+      running the ad hoc CLI from that project directory) has an explicit
+      ``data_dir`` pointing elsewhere — stale, pre-generation schema, a
+      different group, a different edge count.
+
+    Returns ``(platform, live_data_dir, stale_data_dir, project_dir)``.
+    """
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+
+    live_data_dir = plat.default_paths().data_dir
+    live_data_dir.mkdir(parents=True)
+    (live_data_dir / DAEMON_CONFIG_FILENAME).write_text(
+        "schema_version = 1\n", encoding="utf-8"
+    )
+    live_db = Database(live_data_dir / "workgraph.sqlite3")
+    Migrator(live_db).migrate()
+    live_groups = RepoGroupStore(live_db)
+    live_group = live_groups.create("Campaign Project")
+    live_edges = CrossRepoEdgeStore(live_db)
+    live_edges.replace_group_edges(
+        live_group.id,
+        [
+            (
+                EDGE_TYPE_CONFIG_REFERENCE,
+                "/repos/campaign-dps",
+                "cable.configuration.ledger.supported.clients=binder",
+                "/repos/binder",
+                "binder",
+                1.0,
+                {},
+            )
+        ],
+    )
+    live_db.close()
+
+    project_dir = tmp_path / "campaign-project"
+    project_dir.mkdir()
+    stale_data_dir = tmp_path / "campaign-project" / ".workgraph-data"
+    stale_toml = f'schema_version = 1\ndata_dir = "{stale_data_dir}"\n'
+    # Campaign's real MCP config is named `workgraph.toml` (no leading dot) —
+    # only reachable via WORKGRAPH_CONFIG/--config, since load_watch_config's
+    # cwd auto-discovery checks the *hidden* `.workgraph.toml` specifically.
+    # Both are written here so the CLI surface (cwd discovery) and the MCP
+    # surface (WORKGRAPH_CONFIG env, matching Campaign's real wiring) each
+    # find their own real config filename and land on the same stale dir.
+    (project_dir / "workgraph.toml").write_text(stale_toml, encoding="utf-8")
+    (project_dir / ".workgraph.toml").write_text(stale_toml, encoding="utf-8")
+    stale_db = Database(stale_data_dir / "workgraph.sqlite3")
+    Migrator(stale_db, migrations=SCHEMA_MIGRATIONS[:6]).migrate()
+    stale_group_id = _insert_group_pre_generation_column(stale_db, "campaign")
+    stale_db.execute(
+        """
+        INSERT INTO cross_repo_edges
+            (id, group_id, edge_type, src_repo_key, src_ref,
+             dst_repo_key, dst_ref, confidence, evidence, computed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "e1",
+            stale_group_id,
+            EDGE_TYPE_SHARED_DEPENDENCY,
+            "/repos/binder",
+            "pom.xml",
+            "/repos/campaign-dps",
+            "pom.xml",
+            1.0,
+            "{}",
+            "2026-07-19T00:00:00+00:00",
+        ),
+    )
+    stale_db.close()
+
+    monkeypatch.setenv("WORKGRAPH_CONFIG", str(project_dir / "workgraph.toml"))
+    monkeypatch.chdir(project_dir)
+    return plat, live_data_dir, stale_data_dir, project_dir
+
+
+def test_doctor_flags_investigation_016_split_brain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plat, live_data_dir, stale_data_dir, _project = _setup_investigation_016_fixture(
+        tmp_path, monkeypatch
+    )
+
+    report = run_doctor(platform=plat, probe_daemon=False)
+
+    by_surface = {s.surface: s for s in report.surfaces}
+    assert by_surface["daemon"].data_dir == live_data_dir.resolve()
+    assert by_surface["cli"].data_dir == stale_data_dir.resolve()
+    assert by_surface["mcp"].data_dir == stale_data_dir.resolve()
+
+    assert report.split_brain is True
+    assert set(report.distinct_data_dirs) == {
+        live_data_dir.resolve(),
+        stale_data_dir.resolve(),
+    }
+
+    live_health = by_surface["daemon"].health
+    assert live_health.schema_version == 9
+    assert live_health.repo_group_count == 1
+    assert live_health.repo_group_names == ("Campaign Project",)
+    assert live_health.cross_repo_edge_count == 1
+
+    stale_health = by_surface["cli"].health
+    assert stale_health.schema_version == 6
+    assert stale_health.repo_group_count == 1
+    assert stale_health.repo_group_names == ("campaign",)
+    assert stale_health.cross_repo_edge_count == 1
+    assert stale_health.latest_edge_generation is None
+
+
+def test_doctor_cli_exits_nonzero_and_warns_on_split_brain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _setup_investigation_016_fixture(tmp_path, monkeypatch)
+
+    rc = main(["doctor", "--no-daemon-status"])
+    out = capsys.readouterr()
+    assert rc == 1
+    assert "split_brain=True" in out.out
+    assert "WARNING" in out.err
+    assert "Investigation 016/017" in out.err
+
+
+def test_doctor_no_split_brain_when_all_surfaces_agree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("WORKGRAPH_CONFIG", raising=False)
+    monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)  # no .workgraph.toml here -> everyone defaults
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+
+    report = run_doctor(platform=plat, probe_daemon=False)
+    assert report.split_brain is False
+    assert len(report.distinct_data_dirs) == 1
+
+
+def test_doctor_flags_missing_workgraph_group(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("WORKGRAPH_CONFIG", raising=False)
+    monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+
+    data_dir = plat.default_paths().data_dir
+    data_dir.mkdir(parents=True)
+    db = Database(data_dir / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    RepoGroupStore(db).create("Campaign Project")
+    db.close()
+
+    monkeypatch.setenv("WORKGRAPH_GROUP", "campaign")  # Investigation 019's mismatch
+    report = run_doctor(platform=plat, probe_daemon=False)
+    assert report.requested_group == "campaign"
+    assert set(report.group_missing_on) == {"cli", "daemon", "mcp"}

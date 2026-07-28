@@ -34,6 +34,7 @@ from workgraph.discovery import (
     suggest_environments,
     suggest_groups,
 )
+from workgraph.doctor import DoctorReport, SurfaceReport, run_doctor
 from workgraph.framework import resolve_data_dir
 from workgraph.graph.models import CrossRepoEdge
 from workgraph.instance import InstanceConflictError
@@ -336,6 +337,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to TOML config (default: ./.workgraph.toml if present)",
     )
 
+    doctor = sub.add_parser(
+        "doctor",
+        help=(
+            "Diagnose multi-surface data_dir split-brain (R17): resolve "
+            "cli/daemon/mcp data_dir independently and flag disagreement"
+        ),
+    )
+    doctor.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help=(
+            "Explicit config path applied to every surface's own resolution "
+            "(default: let each surface resolve independently, the way real "
+            "invocations do — this is what actually catches split-brain)"
+        ),
+    )
+    doctor.add_argument(
+        "--no-daemon-status",
+        action="store_true",
+        help="Skip probing LaunchAgent reachability (data_dir DB health only)",
+    )
+
     return parser
 
 
@@ -362,6 +386,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "graph":
         return _cmd_graph(args)
+
+    if args.command == "doctor":
+        return _cmd_doctor(args)
 
     print(f"unknown command: {args.command}", file=sys.stderr)
     return 2
@@ -878,6 +905,80 @@ def _cmd_daemon(args: argparse.Namespace) -> int:
 
     print(f"unknown daemon command: {cmd}", file=sys.stderr)
     return 2
+
+
+def _print_surface_report(report: SurfaceReport) -> None:
+    h = report.health
+    print(f"=== {report.surface} ===")
+    print(f"config={report.config_path if report.config_path is not None else '-'}")
+    print(f"data_dir={report.data_dir}")
+    print(f"data_dir_exists={h.data_dir_exists}")
+    print(f"sqlite_exists={h.sqlite_exists}")
+    print(f"schema_version={h.schema_version}")
+    groups_disp = "-" if h.repo_group_count is None else str(h.repo_group_count)
+    if h.repo_group_names:
+        groups_disp += f" ({', '.join(h.repo_group_names)})"
+    print(f"repo_groups={groups_disp}")
+    edges_disp = (
+        "-" if h.cross_repo_edge_count is None else str(h.cross_repo_edge_count)
+    )
+    print(f"cross_repo_edges={edges_disp}")
+    print(f"latest_edge_computed_at={h.latest_edge_computed_at or '-'}")
+    gen_disp = (
+        "-" if h.latest_edge_generation is None else str(h.latest_edge_generation)
+    )
+    print(f"latest_edge_generation={gen_disp}")
+    if report.daemon_status is not None:
+        s = report.daemon_status
+        print(f"daemon_state={s.state}")
+        print(f"daemon_installed={s.installed}")
+        print(f"daemon_loaded={s.loaded}")
+        print(f"daemon_responsive={s.responsive}")
+    print()
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    """Diagnose multi-surface data_dir split-brain, read-only (R17)."""
+    try:
+        report: DoctorReport = run_doctor(
+            config_path=args.config,
+            probe_daemon=not args.no_daemon_status,
+        )
+    except (RuntimeError, FileNotFoundError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    for surface in report.surfaces:
+        _print_surface_report(surface)
+
+    print("=== summary ===")
+    print(f"distinct_data_dirs={len(report.distinct_data_dirs)}")
+    for path in report.distinct_data_dirs:
+        print(f"  {path}")
+    print(f"split_brain={report.split_brain}")
+    print(f"WORKGRAPH_GROUP={report.requested_group or '-'}")
+    if report.group_missing_on:
+        print(f"group_missing_on={','.join(report.group_missing_on)}")
+    else:
+        print("group_missing_on=-")
+
+    if report.split_brain:
+        print(
+            "\nWARNING: surfaces resolved different data_dirs — "
+            "answers from one surface will not reflect writes made "
+            "through another (Investigation 016/017 failure class).",
+            file=sys.stderr,
+        )
+        return 1
+    if report.group_missing_on:
+        print(
+            f"\nWARNING: WORKGRAPH_GROUP={report.requested_group!r} does not "
+            f"exist on: {', '.join(report.group_missing_on)} "
+            "(Investigation 019 naming-mismatch failure class).",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
 
 
 if __name__ == "__main__":  # pragma: no cover
