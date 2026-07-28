@@ -184,8 +184,17 @@ _MONGO_URI_SUFFIXES = (".uri", ".url")
 _MONGO_DATABASE_SUFFIX = ".database"
 _MONGO_COLLECTION_NAME_SUFFIX = ".collection-name"
 _MONGO_COLLECTION_DOTTED = re.compile(r"\.collection\.[A-Za-z0-9_-]+$", re.IGNORECASE)
+# Investigation 022: real config uses bare `.collection` (no `-name` suffix)
+# and camelCase compounds (`.usersCollection`, `.usersCouponCollection`) far
+# more than the `.collection-name`/`.collection.<x>` shapes above. Matched
+# against the already-lowercased key, so bare and camelCase are
+# indistinguishable by casing alone — both just end in "collection".
+_MONGO_COLLECTION_BARE_OR_CAMEL = re.compile(r"collection$", re.IGNORECASE)
 _KAFKA_BOOTSTRAP_SUFFIXES = (".bootstrap-servers", ".bootstrap.servers")
-_KAFKA_TOPIC_KEY = re.compile(r"(^|\.)kafka\.topics\.", re.IGNORECASE)
+# Investigation 022: real config uses a singular `.kafka.topic` *suffix* on
+# an app-specific prefix (`cable.configuration.ledger.kafka.topic=<name>`),
+# not only the plural `kafka.topics.<name>` prefix/namespace form.
+_KAFKA_TOPIC_KEY = re.compile(r"(^|\.)kafka\.topics?(\.|$)", re.IGNORECASE)
 
 _ConfigEntry = tuple[int, str, str, str]  # (line_no, key, value, raw_line)
 
@@ -201,9 +210,24 @@ def find_datasource_references(
     shapes, matched case-insensitively, one file = one config context (a
     collection/topic key pairs with the nearest uri/bootstrap-servers key
     declared in the *same* file): ``*.mongodb.uri`` / ``*.mongodb.url``
-    (host), ``*.mongodb.database`` (namespace), ``*.collection-name`` or
-    ``*.collection.<name>`` (Mongo collection); ``*.bootstrap-servers``
-    (Kafka host), ``kafka.topics.*`` (Kafka topic).
+    (host), ``*.mongodb.database`` (namespace), ``*.collection-name``,
+    ``*.collection.<name>``, bare ``*.collection``, or camelCase
+    ``*Collection`` (Mongo collection, Investigation 022 widened the latter
+    two); ``*.bootstrap-servers`` (Kafka host), ``kafka.topics.*`` or a bare
+    ``*.kafka.topic`` suffix (Kafka topic, Investigation 022 widened the
+    latter).
+
+    Known limitation, left unfixed by design (Investigation 022, mirroring
+    the partial-host-subset posture in Investigation 013): one file is
+    treated as one config context, so every matching collection/topic key in
+    a file is attributed to that file's single (first-found) URI/
+    bootstrap-servers entry. A file declaring several distinct logical
+    clusters (e.g. one Mongo URI per region, each block with its own
+    collection keys) has every region's collections misattributed to the
+    one URI found — a real accuracy gap, not a false positive across
+    unrelated repos, and strictly better than the prior zero-signal state.
+    Fixing it requires block-scoped grouping within a file, a bigger change
+    than this widening; out of scope here.
     """
     root = repo_path.resolve()
     hits: list[DatasourceHit] = []
@@ -244,9 +268,11 @@ def _mongo_hits(
     out: list[DatasourceHit] = []
     for line_no, key, value, raw in entries:
         lowered = key.lower()
-        is_collection = lowered.endswith(
-            _MONGO_COLLECTION_NAME_SUFFIX
-        ) or _MONGO_COLLECTION_DOTTED.search(lowered)
+        is_collection = (
+            lowered.endswith(_MONGO_COLLECTION_NAME_SUFFIX)
+            or _MONGO_COLLECTION_DOTTED.search(lowered)
+            or _MONGO_COLLECTION_BARE_OR_CAMEL.search(lowered)
+        )
         if not is_collection or not value:
             continue
         identity = datasource_identity_key(

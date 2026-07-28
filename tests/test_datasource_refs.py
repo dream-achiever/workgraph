@@ -202,6 +202,123 @@ def test_scanner_no_hit_without_uri_or_bootstrap(tmp_path: Path) -> None:
     assert find_datasource_references(repo, repo_name="svc") == []
 
 
+# --- Investigation 022: key-suffix widening (real Campaign config shapes) --
+
+
+def test_scanner_matches_real_campaign_dps_kafka_topic_singular_suffix(
+    tmp_path: Path,
+) -> None:
+    """Investigation 022 Step 1: campaign-dps's real ledger stream file uses
+    a singular `.kafka.topic` suffix on an app-specific prefix, not the
+    `kafka.topics.<name>` prefix/namespace form the scanner originally only
+    matched. Real key/value pair (line content verbatim from the checkout,
+    minus unrelated surrounding lines)."""
+    repo = tmp_path / "campaign-dps"
+    _write_properties(
+        repo / "src" / "main" / "resources" / "stream"
+        / "application-ledger-nonprod.properties",
+        "\n".join(
+            [
+                "cable.configuration.ledger.bootstrap.servers="
+                "kafka1-nco.sandbox.analytics.yo-digital.com:9092,"
+                "kafka2-nco.sandbox.analytics.yo-digital.com:9092,"
+                "kafka3-nco.sandbox.analytics.yo-digital.com:9092",
+                "cable.configuration.ledger.kafka.topic=campaign_process_step_ledger",
+            ]
+        ),
+    )
+    hits = find_datasource_references(repo, repo_name="campaign-dps")
+    assert len(hits) == 1
+    hit = hits[0]
+    assert hit.kind == "kafka_topic"
+    assert hit.name == "campaign_process_step_ledger"
+    assert hit.identity_key.endswith("::campaign_process_step_ledger")
+    assert "kafka1-nco.sandbox.analytics.yo-digital.com" in hit.identity_key
+
+
+def test_scanner_matches_real_tasker_bare_and_camelcase_collection_keys(
+    tmp_path: Path,
+) -> None:
+    """Investigation 022 Step 2: tasker's real application-prod.properties
+    uses a bare `.collection` suffix and camelCase `*Collection` compounds,
+    neither matched by the original `.collection-name`/`.collection.<x>`
+    patterns. Real key shapes from the checkout (password placeholder
+    simplified; irrelevant to host/database extraction)."""
+    repo = tmp_path / "tasker"
+    _write_properties(
+        repo / "tasker-core" / "src" / "main" / "resources"
+        / "application-prod.properties",
+        "\n".join(
+            [
+                "spring.data.mongodb.database=engagement",
+                "spring.data.mongodb.uri=mongodb://engagement:pw@"
+                "oa-lm1-mongo.intra.oa.yo-digital.com:27017/engagement"
+                "?authSource=admin",
+                "mongo.configuration.oneapp.gdc.collection=meta_data",
+                "mongo.configuration.oneapp.gdc.usersCollection=users",
+                "coupon.mongo.configuration.gdc.usersCouponCollection="
+                "users_coupon_usage",
+            ]
+        ),
+    )
+    hits = find_datasource_references(repo, repo_name="tasker")
+    by_name = {h.name: h for h in hits}
+    assert set(by_name) == {"meta_data", "users", "users_coupon_usage"}
+    for hit in hits:
+        assert hit.kind == "mongo_collection"
+        assert hit.identity_key.startswith(
+            "oa-lm1-mongo.intra.oa.yo-digital.com/engagement::"
+        )
+
+
+def test_investigation_022_side_risk_multi_region_collections_share_one_uri(
+    tmp_path: Path,
+) -> None:
+    """Documented limitation (Investigation 022 side-risk, mirrored on
+    Investigation 013's partial-host-subset posture): widening the
+    collection-key patterns means every matching key in a file is now
+    attributed to that file's single (first-found) URI, even when the file
+    actually declares several distinct regional clusters (tasker's real
+    shape: ~20 `.addresses=`-keyed regional blocks, a signal this scanner
+    doesn't recognize as a host at all, sharing one file with one
+    `spring.data.mongodb.uri`). Confirms the misattribution is real — every
+    region's collection collapses onto the one URI's identity — rather than
+    silently assuming it doesn't happen. Still strictly better than the
+    prior zero-signal state: no cross-repo false positive is introduced,
+    only within-file host precision is lost for this shape."""
+    repo = tmp_path / "tasker"
+    _write_properties(
+        repo / "tasker-core" / "src" / "main" / "resources"
+        / "application-prod.properties",
+        "\n".join(
+            [
+                "spring.data.mongodb.database=engagement",
+                "spring.data.mongodb.uri=mongodb://engagement:pw@"
+                "oa-lm1-mongo.intra.oa.yo-digital.com:27017/engagement",
+                # Regional blocks: real shape is `.addresses=`-keyed, not
+                # recognized as a host signal by this scanner at all.
+                "region.in.mongo.addresses=in-mongo.intra.oa.yo-digital.com:27017",
+                "region.in.mongo.collection=in_meta_data",
+                "region.sg.mongo.addresses=sg-mongo.intra.oa.yo-digital.com:27017",
+                "region.sg.mongo.usersCollection=sg_users",
+            ]
+        ),
+    )
+    hits = find_datasource_references(repo, repo_name="tasker")
+    by_name = {h.name: h for h in hits}
+    assert set(by_name) == {"in_meta_data", "sg_users"}
+    # Both regions' collections were misattributed to the single file-level
+    # URI's host — neither region's own `.addresses=` host was used, since
+    # `_mongo_hits` doesn't recognize that key shape and pairs by file only.
+    identity_keys = {h.identity_key for h in hits}
+    assert all(
+        key.startswith("oa-lm1-mongo.intra.oa.yo-digital.com/engagement::")
+        for key in identity_keys
+    )
+    assert "in-mongo.intra.oa.yo-digital.com" not in "".join(identity_keys)
+    assert "sg-mongo.intra.oa.yo-digital.com" not in "".join(identity_keys)
+
+
 # --- DatasourceStore ---------------------------------------------------
 
 
