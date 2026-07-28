@@ -2,10 +2,10 @@
 
 | Field | Value |
 |-------|-------|
-| Status | **Investigation only, confirmed — no fix applied** (per this session's brief; same gated-follow-up posture as Investigation 015 / ADR-0032 "needs review first" and Investigation 021) |
+| Status | **Confirmed; fixed as R22 (2026-07-28)** — Investigation 023's query-only alignment recommendation shipped (`edge_aligns(..., text="")`); initial structural snippet score now `lexical_score(query, text)` (secondary decision, same session). See RISKS.md R22. |
 | Date | 2026-07-28 |
 | Scope | `structural_edge_snippets` / `edge_aligns` (`src/workgraph/mcp/ranking.py`), reached via `build_context` |
-| Related | Investigation 015 Part 1.3c (flagged self-referential structural injection as "worth a future look"); Investigation 021 (sibling `_edge_tokens` fallback leak on the *boost* path — fixed as R20); Decision 026 §4–§5 (stated intent: inject when refs overlap the **query**) |
+| Related | Investigation 015 Part 1.3c (flagged self-referential structural injection as "worth a future look"); Investigation 021 (sibling `_edge_tokens` fallback leak on the *boost* path — fixed as R20); Decision 026 §4–§5 (stated intent: inject when refs overlap the **query**); R22 mitigation |
 | Method | Same discipline as Investigation 021: re-read `structural_edge_snippets`/`edge_aligns` from source; built real, minimal fixtures via real `correlate_group()` calls (not hand-constructed `CrossRepoEdge`); ran unmocked `edge_aligns`/`structural_edge_snippets`; positive/negative/narrow-guard controls; then a full real `build_context()` call with a fake per-repo CLI runner |
 | Next free ID at start | Investigation 023 |
 
@@ -128,10 +128,12 @@ Optionally (same session or immediate follow-up): when emitting structural snipp
 
 **What this means for callers if adopted:** a content-ful `config_reference` (or any edge with ≥2 distinctive tokens / one ≥12-char token) would only appear as a `cross_repo_edge` snippet when the user's query actually shares distinctive ref tokens with it. Edges remain fully visible in `workgraph_blast_radius` / `workgraph_coupled_repos` / `graph deps` (those do not call `edge_aligns`). The boost path (`require_text=True` against CLI snippet text) is unchanged.
 
-## Explicit non-actions (per this session's brief)
+## Explicit non-actions (at investigation time)
 
-- No change to `src/workgraph/mcp/ranking.py` — investigation only; fix is an explicitly gated follow-up pending review (Investigation 015 / ADR-0032 precedent on this exact question; Investigation 021's identical deferral before R20).
-- No new committed test — throwaway scratch probes only, matching Investigation 013/015/021.
+- No change to `src/workgraph/mcp/ranking.py` in the investigation session — fix was an explicitly gated follow-up pending review (Investigation 015 / ADR-0032 precedent on this exact question; Investigation 021's identical deferral before R20).
+- No new committed test in the investigation session — throwaway scratch probes only, matching Investigation 013/015/021.
+
+**Follow-up (2026-07-28):** R22 shipped the query-only gate + `lexical_score` initial score; regression tests in `tests/test_mcp_ranking.py`.
 
 ## Hit / miss
 

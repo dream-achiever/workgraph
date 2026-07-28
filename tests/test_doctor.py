@@ -287,6 +287,38 @@ def test_doctor_no_split_brain_when_all_surfaces_agree(
     assert len(report.distinct_data_dirs) == 1
 
 
+def test_doctor_mcp_surface_honors_injected_non_host_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R23: ``mcp`` must follow ``run_doctor(platform=...)``, not host OS.
+
+    The two agree-path tests above inject ``darwin`` and pass on a Darwin host
+    even when ``resolve_mcp_data_dir`` ignores the injection (host == injected).
+    CI is ``ubuntu-latest``, where the same fixture fails. This test injects
+    the *non-host* Posix layout so the asymmetry is caught on every OS.
+    """
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("WORKGRAPH_CONFIG", raising=False)
+    monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    from workgraph.platform import OsName, detect_os
+
+    host = detect_os()
+    injected: OsName = "linux" if host == "darwin" else "darwin"
+    plat = PosixPlatform(injected, env={"HOME": str(home)})
+    expected = plat.default_paths().data_dir.resolve()
+
+    report = run_doctor(platform=plat, probe_daemon=False)
+    by_surface = {s.surface: s for s in report.surfaces}
+    assert by_surface["cli"].data_dir == expected
+    assert by_surface["daemon"].data_dir == expected
+    assert by_surface["mcp"].data_dir == expected
+    assert report.split_brain is False
+
+
 def test_doctor_flags_missing_workgraph_group(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

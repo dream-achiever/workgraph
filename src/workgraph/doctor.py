@@ -221,7 +221,9 @@ def run_doctor(
         daemon_status=daemon_status,
     )
 
-    _mcp_config, mcp_config_path, mcp_data_dir = resolve_mcp_data_dir(config_path)
+    _mcp_config, mcp_config_path, mcp_data_dir = resolve_mcp_data_dir(
+        config_path, platform=plat
+    )
     mcp_health = inspect_data_dir(mcp_data_dir)
     mcp_report = SurfaceReport(
         surface="mcp",

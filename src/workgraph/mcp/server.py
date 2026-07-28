@@ -21,7 +21,7 @@ from workgraph.graph.blast_radius import (
 )
 from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.mcp.context import ContextError, ContextRequest, build_context
-from workgraph.platform import get_platform
+from workgraph.platform import Platform, get_platform
 from workgraph.watch import load_watch_config
 
 
@@ -41,15 +41,23 @@ def resolve_mcp_config_path(config_path: Path | None = None) -> Path | None:
 
 def resolve_mcp_data_dir(
     config_path: Path | None = None,
+    *,
+    platform: Platform | None = None,
 ) -> tuple[AppConfig, Path | None, Path]:
     """Resolve ``(config, effective_config_path, data_dir)`` exactly as the
     MCP server's ``_open()`` does: config-file/env resolution, then the
     ``WORKGRAPH_DATA_DIR`` env override on top. Shared with ``workgraph
     doctor`` for the same reason as :func:`resolve_mcp_config_path`.
+
+    ``platform`` defaults to :func:`get_platform` (production). Callers that
+    already hold an injected :class:`Platform` (notably ``run_doctor``) must
+    pass it through so the MCP surface resolves the same default ``data_dir``
+    as CLI/daemon — otherwise an injected non-host OS produces a spurious
+    split-brain (R23).
     """
     cfg = resolve_mcp_config_path(config_path)
     config = load_watch_config(cfg)
-    data_dir = resolve_data_dir(config, get_platform())
+    data_dir = resolve_data_dir(config, platform or get_platform())
     env_data = os.environ.get("WORKGRAPH_DATA_DIR")
     if env_data:
         data_dir = Path(env_data).expanduser().resolve()

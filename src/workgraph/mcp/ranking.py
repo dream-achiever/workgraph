@@ -290,7 +290,9 @@ def edge_aligns(
     from the query string alone. Generic path tokens (``cable``, ``stream``,
     …) are stop-listed; alignment needs ≥2 meaningful overlaps (or one token
     of length ≥12) so ``import com.cable.core.Cable`` alone cannot boost.
-    Structural injection uses query+text so edges matching the question emit.
+    Structural injection passes ``text=""`` so the pool is query tokens only
+    (Decision 026 §5 / Investigation 023 / R22) — feeding the edge's own
+    blurb back as ``text`` made every content-ful edge self-align.
 
     An edge with no distinctive ref tokens (e.g. a generic
     ``application.config=<repo>`` property, all signal excluded as a bare
@@ -349,7 +351,16 @@ def structural_edge_snippets(
     query: str,
     seed_name: str,
 ) -> list[Snippet]:
-    """Inject cross_repo_edge evidence snippets (Decision 026 §5)."""
+    """Inject cross_repo_edge evidence snippets (Decision 026 §5).
+
+    Alignment is query-only (``text=""``): the snippet body is still built
+    from the edge's refs, but those refs must not also fill the alignment
+    pool or every content-ful edge self-injects (Investigation 023 / R22).
+    Initial ``Snippet.score`` is ``lexical_score(query, text)`` — not
+    ``hop.strength`` — so ``apply_edge_boosts``'s ``max(s.score, lexical) +
+    boost`` does not auto-double a legitimately query-aligned injection
+    against its own blurb.
+    """
     del seed_name  # reserved for callers; attribution uses src for config edges
     candidates: list[tuple[float, Snippet, tuple[str, str, str]]] = []
     for hop in hops:
@@ -362,7 +373,7 @@ def structural_edge_snippets(
             f"src_ref={edge.src_ref}\n"
             f"dst_ref={edge.dst_ref}"
         )
-        if not edge_aligns(edge, query=query, text=text):
+        if not edge_aligns(edge, query=query, text=""):
             continue
         # Prefer src for config_reference (evidence lives in the consumer).
         if edge.edge_type == EDGE_TYPE_CONFIG_REFERENCE:
@@ -377,7 +388,7 @@ def structural_edge_snippets(
                     repo=repo,
                     provider="cross_repo_edge",
                     text=text,
-                    score=hop.strength,
+                    score=lexical_score(query, text),
                 ),
                 key,
             )

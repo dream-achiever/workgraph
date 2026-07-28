@@ -25,6 +25,7 @@ from workgraph.mcp.merge import Snippet, merge_snippets
 from workgraph.mcp.ranking import (
     TYPE_WEIGHT,
     apply_edge_boosts,
+    edge_aligns,
     edge_boost_for_snippet,
     edge_strength,
     hops_from_seed,
@@ -526,3 +527,126 @@ def test_build_context_no_longer_ranks_unrelated_snippet_top_for_generic_edge(
     )
     assert "OrderDTO" in text
     assert "score=1.00" not in text
+
+
+_ALIGNED_QUERY = (
+    "how are ledger supported clients configured between campaign-dps and binder"
+)
+
+
+def test_structural_injection_skips_content_ful_edge_for_unrelated_query(
+    tmp_path: Path,
+) -> None:
+    """R22 / Investigation 023 Step 2: a content-ful edge must not inject
+    against a topically unrelated query once alignment is query-only."""
+    edge, dps, _binder = _correlate_single_config_reference_edge(
+        tmp_path,
+        property_line="cable.configuration.ledger.supported.clients=binder\n",
+    )
+    hops = hops_from_seed([edge], str(dps), seed_name="campaign-dps")
+    snippets = structural_edge_snippets(
+        hops, query=_UNRELATED_QUERY, seed_name="campaign-dps"
+    )
+    assert snippets == []
+
+
+def test_structural_injection_still_emits_when_query_shares_distinctive_tokens(
+    tmp_path: Path,
+) -> None:
+    """Negative control (Decision 026 §5 / Investigation 005 miss #2): a
+    query that shares distinctive ref tokens must still inject."""
+    edge, dps, _binder = _correlate_single_config_reference_edge(
+        tmp_path,
+        property_line="cable.configuration.ledger.supported.clients=binder\n",
+    )
+    hops = hops_from_seed([edge], str(dps), seed_name="campaign-dps")
+    snippets = structural_edge_snippets(
+        hops, query=_ALIGNED_QUERY, seed_name="campaign-dps"
+    )
+    assert len(snippets) == 1
+    assert snippets[0].provider == "cross_repo_edge"
+    assert "supported.clients" in snippets[0].text
+    # Initial score is lexical overlap, not hop.strength (avoids auto-2.00).
+    assert snippets[0].score < 1.0
+
+
+def test_structural_injection_guards_empty_distinctive_and_single_short_token(
+    tmp_path: Path,
+) -> None:
+    """R20 empty-distinctive + len(hit)>=2 guards remain intact under R22."""
+    generic, dps, _ = _correlate_single_config_reference_edge(
+        tmp_path, property_line="application.config=binder\n"
+    )
+    assert not edge_aligns(generic, query=_UNRELATED_QUERY, text="")
+    assert (
+        structural_edge_snippets(
+            hops_from_seed([generic], str(dps), seed_name="campaign-dps"),
+            query=_UNRELATED_QUERY,
+            seed_name="campaign-dps",
+        )
+        == []
+    )
+
+    # Single short distinctive token: self-align pool would have been {ledger},
+    # but len(hit)=1 and <12 still fails the guard — with or without the blurb.
+    single, dps2, _ = _correlate_single_config_reference_edge(
+        tmp_path / "single", property_line="application.ledger=binder\n"
+    )
+    blurb = (
+        f"{single.edge_type} confidence={single.confidence:.2f}\n"
+        f"campaign-dps → binder\n"
+        f"src_ref={single.src_ref}\n"
+        f"dst_ref={single.dst_ref}"
+    )
+    assert not edge_aligns(single, query=_UNRELATED_QUERY, text=blurb)
+    assert not edge_aligns(single, query=_UNRELATED_QUERY, text="")
+    assert (
+        structural_edge_snippets(
+            hops_from_seed([single], str(dps2), seed_name="campaign-dps"),
+            query=_UNRELATED_QUERY,
+            seed_name="campaign-dps",
+        )
+        == []
+    )
+
+
+def test_build_context_no_longer_ranks_irrelevant_structural_snippet_top(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Investigation 023 Step 4 via real `build_context()`: unrelated query
+    must not surface the content-ful edge as a top `cross_repo_edge` snippet;
+    an aligned query still gets the injection."""
+    edge, dps, _binder = _correlate_single_config_reference_edge(
+        tmp_path,
+        property_line="cable.configuration.ledger.supported.clients=binder\n",
+    )
+    assert "supported.clients" in edge.src_ref
+    monkeypatch.setenv("WORKGRAPH_DATA_DIR", str((tmp_path / "data").resolve()))
+
+    config = tmp_path / "workgraph.toml"
+    config.write_text(
+        f'schema_version = 1\ndata_dir = "{tmp_path / "data"}"\n', encoding="utf-8"
+    )
+    active = dps / "application.properties"
+
+    unrelated = build_context(
+        ContextRequest(
+            query=_UNRELATED_QUERY, active_file=str(active), config_path=config
+        ),
+        runner=_GenericEdgeRunner(),
+    )
+    # Freshness lines mention the `cross_repo_edges` table; assert the snippet
+    # provider marker specifically (Investigation 023's score=2.00 shape).
+    assert "[cross_repo_edge" not in unrelated
+    assert "score=2.00" not in unrelated
+    assert "supported.clients" not in unrelated
+
+    aligned = build_context(
+        ContextRequest(
+            query=_ALIGNED_QUERY, active_file=str(active), config_path=config
+        ),
+        runner=_GenericEdgeRunner(),
+    )
+    assert "[cross_repo_edge" in aligned
+    assert "supported.clients" in aligned
+    assert "score=2.00" not in aligned
