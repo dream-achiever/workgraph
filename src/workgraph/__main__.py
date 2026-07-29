@@ -247,6 +247,38 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to TOML config (default: WORKGRAPH_CONFIG or ./.workgraph.toml)",
     )
 
+    mcp_init = sub.add_parser(
+        "mcp-init",
+        help=(
+            "Print (or --write) a ready-to-paste mcp.json 'workgraph' entry, "
+            "with the real installed command resolved for you (Investigation 025)"
+        ),
+    )
+    mcp_init.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help=(
+            "Absolute/relative config path to bake into the entry as "
+            "--config and WORKGRAPH_CONFIG (explicit input only — not "
+            "discovered; omit for the dynamic cwd-.workgraph.toml shape)"
+        ),
+    )
+    mcp_init.add_argument(
+        "--group",
+        default=None,
+        help="Repo group name to bake into the entry as WORKGRAPH_GROUP",
+    )
+    mcp_init.add_argument(
+        "--write",
+        type=Path,
+        default=None,
+        help=(
+            "Merge the entry into this mcp.json's mcpServers (default: "
+            "print the JSON snippet to stdout only, write nothing)"
+        ),
+    )
+
     graph = sub.add_parser("graph", help="Cross-repo graph (Phase 2+)")
     graph_sub = graph.add_subparsers(dest="graph_command", required=True)
     deps = graph_sub.add_parser(
@@ -384,6 +416,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "mcp":
         return _cmd_mcp(args)
 
+    if args.command == "mcp-init":
+        return _cmd_mcp_init(args)
+
     if args.command == "graph":
         return _cmd_graph(args)
 
@@ -398,6 +433,30 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     from workgraph.mcp.server import run_stdio
 
     run_stdio(config_path=args.config)
+    return 0
+
+
+def _cmd_mcp_init(args: argparse.Namespace) -> int:
+    import json
+
+    from workgraph.mcp_init import (
+        generate_workgraph_entry,
+        merge_workgraph_entry_into_mcp_json,
+    )
+
+    entry = generate_workgraph_entry(config=args.config, group=args.group)
+    snippet = json.dumps({"workgraph": entry}, indent=2)
+
+    if args.write is None:
+        print(snippet)
+        return 0
+
+    result = merge_workgraph_entry_into_mcp_json(args.write, entry)
+    if not result.written:
+        print(f"not written: {result.reason}", file=sys.stderr)
+        print(snippet)
+        return 1
+    print(f"wrote {args.write}")
     return 0
 
 
@@ -508,9 +567,7 @@ def _cmd_graph(args: argparse.Namespace) -> int:
                 from workgraph.discovery.groups import same_origin_suppression_note
 
                 members = groups.list_members(group.name)
-                note = same_origin_suppression_note(
-                    [Path(m.repo_key) for m in members]
-                )
+                note = same_origin_suppression_note([Path(m.repo_key) for m in members])
                 if note:
                     print(f"note: {note}")
             if coupling_only:

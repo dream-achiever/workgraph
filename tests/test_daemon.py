@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -24,6 +25,7 @@ from workgraph.daemon import (
     provision_daemon_config,
     remove_daemon_state_dirs,
     render_plist,
+    resolve_workgraph_executable,
     start_daemon,
     stop_daemon,
     uninstall_daemon,
@@ -421,6 +423,33 @@ def test_settle_loaded_confirms_stable_true_as_genuinely_loaded(
     loaded — the caller should kickstart, not bootstrap."""
     monkeypatch.setattr("workgraph.daemon.launch_agent_loaded", lambda **_: True)
     assert _settle_loaded(label=LAUNCH_AGENT_LABEL, timeout=0.05, poll=0.01) is True
+
+
+def test_resolve_workgraph_executable_non_venv_which_hit_uses_it(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    global_shim = tmp_path / "usr" / "local" / "bin" / "workgraph"
+    global_shim.parent.mkdir(parents=True)
+    global_shim.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: str(global_shim))
+    assert resolve_workgraph_executable() == [str(global_shim.resolve())]
+
+
+def test_resolve_workgraph_executable_venv_which_hit_falls_back(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    venv_shim = tmp_path / "proj" / ".venv" / "bin" / "workgraph"
+    venv_shim.parent.mkdir(parents=True)
+    venv_shim.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: str(venv_shim))
+    assert resolve_workgraph_executable() == [sys.executable, "-m", "workgraph"]
+
+
+def test_resolve_workgraph_executable_no_which_hit_falls_back(
+    monkeypatch: Any,
+) -> None:
+    monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: None)
+    assert resolve_workgraph_executable() == [sys.executable, "-m", "workgraph"]
 
 
 def test_watch_program_argv_includes_config(tmp_path: Path, monkeypatch: Any) -> None:

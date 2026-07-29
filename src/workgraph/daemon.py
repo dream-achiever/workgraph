@@ -264,31 +264,36 @@ def _xml_escape(value: str) -> str:
     )
 
 
-def watch_program_argv(config_path: Path) -> list[str]:
-    """Build ProgramArguments with an explicit absolute ``--config``.
+def resolve_workgraph_executable() -> list[str]:
+    """Leading argv for invoking ``workgraph`` as actually installed here.
 
-    ``config_path`` is required: LaunchAgent must never depend on CWD lookup.
-
-    Prefer ``python -m workgraph`` with an absolute interpreter so LaunchAgent
-    does not depend on a fleeting ``PATH`` entry for the ``workgraph`` console
-    script (common when install was done via ``uv run`` from a project venv).
+    Prefer ``shutil.which("workgraph")`` unless it resolves inside a project
+    ``.venv`` (disposable, not a stable install — common when install was
+    done via ``uv run``/``uv sync`` from a project checkout), in which case
+    fall back to an absolute-interpreter ``python -m workgraph`` invocation
+    so callers do not depend on a fleeting ``PATH`` entry for the console
+    script. Returns only the leading command tokens (e.g. ``["/abs/path"]``
+    or ``[sys.executable, "-m", "workgraph"]``) — callers append their own
+    subcommand/flags (see :func:`watch_program_argv`, and the ``mcp-init``
+    generator subcommand in ``workgraph.mcp_init``, both of which share this
+    exact resolution rule rather than re-deriving it — Investigation 025).
     """
-    resolved = config_path.expanduser().resolve()
-    module_argv = [
-        sys.executable,
-        "-m",
-        "workgraph",
-        "watch",
-        "--config",
-        str(resolved),
-    ]
     exe = shutil.which("workgraph")
     if exe is not None:
         exe_path = Path(exe).resolve()
         # Prefer a user/global install over a disposable project .venv shim.
         if ".venv" not in exe_path.parts:
-            return [str(exe_path), "watch", "--config", str(resolved)]
-    return module_argv
+            return [str(exe_path)]
+    return [sys.executable, "-m", "workgraph"]
+
+
+def watch_program_argv(config_path: Path) -> list[str]:
+    """Build ProgramArguments with an explicit absolute ``--config``.
+
+    ``config_path`` is required: LaunchAgent must never depend on CWD lookup.
+    """
+    resolved = config_path.expanduser().resolve()
+    return [*resolve_workgraph_executable(), "watch", "--config", str(resolved)]
 
 
 def probe_status(

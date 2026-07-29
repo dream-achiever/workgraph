@@ -133,37 +133,50 @@ CodeGraph/Graphify MCP servers). Investigation 009 showed agents follow
 whatever is registered —
 [ADR-0028](./docs/architecture/adr/0028-investigation-009-adoption-registration.md).
 
+Generate the `mcpServers` entry rather than hand-typing a command —
+`workgraph mcp-init` resolves the actual absolute command for however
+`workgraph` is installed on *this* machine
+([Investigation 025](./docs/decisions/investigation-025-production-install-mechanism.md)),
+so the entry is correct whether you're inside this project's own `uv` venv or
+a separately installed `workgraph`:
+
+```bash
+uv run workgraph mcp-init --config /path/to/.workgraph.toml --group campaign
+# or merge it directly into an existing mcp.json (leaves any other
+# registered server, e.g. codegraph, untouched):
+uv run workgraph mcp-init --config /path/to/.workgraph.toml --group campaign \
+  --write /path/to/.cursor/mcp.json
+```
+
+Prints (or writes) a ready-to-paste entry shaped like:
+
 ```json
 {
   "mcpServers": {
     "workgraph": {
-      "command": "uv",
-      "args": [
-        "run",
-        "--directory",
-        "${workspaceFolder}",
-        "workgraph",
-        "mcp",
-        "--config",
-        "${workspaceFolder}/.workgraph.toml"
-      ],
+      "command": "/absolute/path/to/workgraph",
+      "args": ["mcp", "--config", "/path/to/.workgraph.toml"],
       "env": {
-        "WORKGRAPH_WORKSPACE": "${workspaceFolder}"
+        "WORKGRAPH_CONFIG": "/path/to/.workgraph.toml",
+        "WORKGRAPH_GROUP": "campaign"
       }
     }
   }
 }
 ```
 
+Omit `--config` for the dynamic single-repo shape (relies on
+`load_watch_config`'s existing cwd `.workgraph.toml` discovery — already
+dynamic, nothing to regenerate per machine); omit `--group` if the workspace
+has exactly one repo group. `--write` refuses (and prints the snippet
+instead) if the target file looks like JSON-with-Comments, rather than
+silently stripping comments on write.
+
 **Exception — developing workgraph itself:** until WorkGraph can self-host,
 this repo’s `.cursor/mcp.json` also registers **CodeGraph** and agents use
 CodeGraph + Graphify extensively (ADR-0028 amendment;
 `.cursor/rules/provider-first-dev.mdc`). Do not copy that shape into Campaign-
 style multi-repo product configs.
-
-Cursor expands ``${workspaceFolder}`` in MCP args/env before spawn. The same
-token inside ``.workgraph.toml`` is expanded by workgraph (from
-``WORKGRAPH_WORKSPACE``, or the config file's directory as fallback).
 
 Tools exposed by `workgraph mcp`:
 
