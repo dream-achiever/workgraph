@@ -23,6 +23,8 @@ from workgraph.graph import (
 )
 from workgraph.graph.config_refs import find_config_references
 from workgraph.graph.manifests import (
+    find_terraform_provider_dependencies,
+    parse_cargo_toml,
     parse_go_mod,
     parse_package_json,
     parse_pom_xml,
@@ -146,6 +148,103 @@ def test_parse_go_mod(tmp_path: Path) -> None:
     assert by["github.com/solo/pkg"] == "v9.9.9"
 
 
+def test_parse_cargo_toml_dependencies(tmp_path: Path) -> None:
+    path = tmp_path / "Cargo.toml"
+    path.write_text(
+        """
+        [package]
+        name = "demo-crate"
+        version = "0.1.0"
+
+        [dependencies]
+        serde = "1.0"
+        tokio = { version = "1.37", features = ["full"] }
+        local-helper = { path = "../local-helper" }
+
+        [dev-dependencies]
+        criterion = "0.5"
+
+        [build-dependencies]
+        cc = "1.0"
+        """,
+        encoding="utf-8",
+    )
+    deps = parse_cargo_toml(path)
+    by = {(d.coordinate, d.kind): d for d in deps}
+    assert by[("serde", "dependencies")].version == "1.0"
+    assert by[("tokio", "dependencies")].version == "1.37"
+    assert by[("local-helper", "dependencies")].version == "(unspecified)"
+    assert by[("criterion", "dev-dependencies")].version == "0.5"
+    assert by[("cc", "build-dependencies")].version == "1.0"
+    coords = {d.coordinate for d in deps}
+    assert "demo-crate" not in coords
+
+
+def test_parse_terraform_required_providers(tmp_path: Path) -> None:
+    tf_dir = tmp_path / "modules" / "networking"
+    tf_dir.mkdir(parents=True)
+    path = tf_dir / "versions.tf"
+    path.write_text(
+        """
+        terraform {
+          required_providers {
+            aws = {
+              source  = "hashicorp/aws"
+              version = "~> 5.0"
+            }
+            random = {
+              source = "hashicorp/random"
+            }
+          }
+        }
+
+        module "vpc" {
+          source = "../modules/vpc"
+          version = "1.2.3"
+        }
+        """,
+        encoding="utf-8",
+    )
+    deps = find_terraform_provider_dependencies(tmp_path)
+    by = {d.coordinate: d for d in deps}
+    assert by["hashicorp/aws"].version == "~> 5.0"
+    assert by["hashicorp/random"].version == "(unspecified)"
+    assert all(d.kind == "required_providers" for d in deps)
+    assert all(d.manifest_path == "modules/networking/versions.tf" for d in deps)
+    # module blocks are explicitly out of scope for this slice
+    assert all(d.coordinate != "../modules/vpc" for d in deps)
+    assert len(deps) == 2
+
+
+def test_config_reference_scans_dockerfile(tmp_path: Path) -> None:
+    root = tmp_path / "campaign-dps"
+    root.mkdir()
+    dockerfile = root / "Dockerfile"
+    dockerfile.write_text(
+        "\n".join(
+            [
+                "# FROM binder as commented",
+                "FROM binder:latest AS runtime",
+                "ARG SERVICE=binderish",
+                "COPY . /app",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    hits = find_config_references(
+        root,
+        repo_name="campaign-dps",
+        member_names=["campaign-dps", "binder", "datasnack"],
+    )
+    dsts = sorted({h.dst_repo_name for h in hits})
+    assert "binder" in dsts
+    assert all(h.file_path == "Dockerfile" for h in hits)
+    # binderish must not match binder (whole-token only)
+    assert all(
+        h.dst_repo_name != "binder" or "binderish" not in h.raw_line for h in hits
+    )
+
+
 def test_config_reference_exact_token_not_substring(tmp_path: Path) -> None:
     root = tmp_path / "campaign-dps"
     root.mkdir()
@@ -206,6 +305,10 @@ def test_one_bad_manifest_does_not_fail_group(
         encoding="utf-8",
     )
     (bad.path / "pom.xml").write_text("<project>not-used</project>", encoding="utf-8")
+    (bad.path / "Cargo.toml").write_text(
+        "[package\nthis is not valid toml",
+        encoding="utf-8",
+    )
     (good.path / "application.properties").write_text(
         "client=bad\n", encoding="utf-8"
     )
@@ -222,6 +325,40 @@ def test_one_bad_manifest_does_not_fail_group(
     monkeypatch.setattr("workgraph.graph.correlate.parse_repo_dependencies", flaky)
     summary = correlate_group(groups, edges, "g", codegraph_client=False)
     assert any("corrupt pom" in e for e in summary["errors"])  # type: ignore[operator]
+    rows = edges.list_for_group(str(summary["group_id"]))
+    assert any(e.edge_type == EDGE_TYPE_CONFIG_REFERENCE for e in rows)
+    assert any(e.dst_ref == "bad" for e in rows)
+    db.close()
+
+
+def test_corrupt_cargo_toml_parser_does_not_fail_group(tmp_path: Path) -> None:
+    """Corrupt Cargo.toml returns [] from the parser; group correlate continues."""
+    db, groups, edges = _db(tmp_path)
+    groups.create("g")
+    good = make_git_repo(tmp_path / "good")
+    bad = make_git_repo(tmp_path / "bad")
+    cargo = """
+    [package]
+    name = "shared-lib"
+    version = "0.1.0"
+
+    [dependencies]
+    serde = "1.0"
+    """
+    (good.path / "Cargo.toml").write_text(cargo, encoding="utf-8")
+    (bad.path / "Cargo.toml").write_text(
+        "[package\nthis is not valid toml",
+        encoding="utf-8",
+    )
+    (good.path / "application.properties").write_text(
+        "client=bad\n", encoding="utf-8"
+    )
+    groups.add_member("g", repo_key_for_path(good.path))
+    groups.add_member("g", repo_key_for_path(bad.path))
+
+    assert parse_repo_dependencies(bad.path) == []
+    summary = correlate_group(groups, edges, "g", codegraph_client=False)
+    assert summary["errors"] == []
     rows = edges.list_for_group(str(summary["group_id"]))
     assert any(e.edge_type == EDGE_TYPE_CONFIG_REFERENCE for e in rows)
     assert any(e.dst_ref == "bad" for e in rows)
@@ -345,4 +482,60 @@ def test_handler_and_enqueue(tmp_path: Path) -> None:
     handler(job)
     rows = edges.list_for_group(group.id)
     assert any(e.edge_type == EDGE_TYPE_SHARED_DEPENDENCY for e in rows)
+    db.close()
+
+
+def test_correlate_cargo_terraform_dockerfile_edges(tmp_path: Path) -> None:
+    """End-to-end: Cargo + Terraform shared_dependency + Dockerfile config_ref."""
+    db, groups, edges = _db(tmp_path)
+    groups.create("polyglot")
+    alpha = make_git_repo(tmp_path / "alpha")
+    beta = make_git_repo(tmp_path / "beta")
+
+    cargo = """
+    [package]
+    name = "svc"
+    version = "0.1.0"
+
+    [dependencies]
+    serde = "1.0"
+    """
+    (alpha.path / "Cargo.toml").write_text(cargo, encoding="utf-8")
+    (beta.path / "Cargo.toml").write_text(cargo, encoding="utf-8")
+
+    tf = """
+    terraform {
+      required_providers {
+        aws = {
+          source  = "hashicorp/aws"
+          version = "~> 5.0"
+        }
+      }
+    }
+    """
+    (alpha.path / "versions.tf").write_text(tf, encoding="utf-8")
+    (beta.path / "versions.tf").write_text(tf, encoding="utf-8")
+
+    (alpha.path / "Dockerfile").write_text("FROM beta:latest\n", encoding="utf-8")
+
+    groups.add_member("polyglot", repo_key_for_path(alpha.path))
+    groups.add_member("polyglot", repo_key_for_path(beta.path))
+
+    summary = correlate_group(groups, edges, "polyglot", codegraph_client=False)
+    assert summary["errors"] == []
+    rows = edges.list_for_group(str(summary["group_id"]))
+
+    shared = [e for e in rows if e.edge_type == EDGE_TYPE_SHARED_DEPENDENCY]
+    coords = {e.src_ref.rsplit("@", 1)[0] for e in shared}
+    assert "serde" in coords
+    assert "hashicorp/aws" in coords
+    assert len(shared) >= 2
+
+    refs = [e for e in rows if e.edge_type == EDGE_TYPE_CONFIG_REFERENCE]
+    assert any(
+        Path(e.src_repo_key).name == "alpha"
+        and Path(e.dst_repo_key).name == "beta"
+        and e.src_ref.startswith("Dockerfile:")
+        for e in refs
+    )
     db.close()

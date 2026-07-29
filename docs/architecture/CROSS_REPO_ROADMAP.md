@@ -288,6 +288,30 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   path/name heuristic). Provenance `source=cli`.
 - **Exit criteria:** **met** — `tests/test_affected_tests.py`.
 
+### Phase 10 — Cross-language manifest and config coverage (slice 1: Cargo.toml, Terraform providers, Dockerfile) (**shipped**)
+- **Goal.** Extend the Phase 2 structured-file → coordinate → exact-match
+  pattern to additional ecosystems without new architecture or reopening
+  ADR-0020 non-goals (same reasoning as Vision 2.1 §6).
+- **Shipped (slice 1):**
+  - `shared_dependency`: root `Cargo.toml` `[dependencies]` /
+    `[dev-dependencies]` / `[build-dependencies]` (non-recursive; no
+    `[workspace.dependencies]` / nested crate manifests — consistent with
+    existing root-only manifest parsers).
+  - `shared_dependency`: Terraform `required_providers` across all `*.tf`
+    under a repo (relative `manifest_path`; regex + brace-matching, no HCL
+    library).
+  - `config_reference`: bare `Dockerfile` / `Dockerfile.*` added to the
+    existing config-file walk (exact member-name tokens unchanged).
+    `docker-compose.yml`/`.yaml` already covered via `.yml`/`.yaml` suffixes.
+- **Deferred (explicitly out of this slice):** Terraform `module "..." {
+  source = ... }` blocks (local vs registry sources need a real matching
+  decision); protobuf/gRPC `contract_match` (needs its own investigation);
+  docker-compose field-aware parsing (`image:`, `depends_on:`,
+  `build.context:`).
+- **Exit criteria:** **met** — `tests/test_graph_correlate.py` (Cargo /
+  Terraform / Dockerfile unit + corrupt-manifest + end-to-end
+  `correlate_group` coverage).
+
 ## Schema sketches
 
 ```sql

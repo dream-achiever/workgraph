@@ -83,7 +83,14 @@ def _iter_config_files(root: Path) -> list[Path]:
             continue
         if any(p in _SKIP_DIR_NAMES for p in path.parts):
             continue
-        if path.suffix.lower() in _CONFIG_SUFFIXES:
+        # docker-compose.yml / .yaml already covered via _CONFIG_SUFFIXES;
+        # bare Dockerfile / Dockerfile.* need an explicit name match.
+        name = path.name
+        if (
+            path.suffix.lower() in _CONFIG_SUFFIXES
+            or name == "Dockerfile"
+            or name.startswith("Dockerfile.")
+        ):
             out.append(path)
     return sorted(out)
 

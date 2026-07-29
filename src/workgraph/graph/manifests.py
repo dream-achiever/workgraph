@@ -10,9 +10,33 @@ from pathlib import Path
 
 from workgraph.graph.models import DeclaredDependency
 
+# Mirror config_refs._SKIP_DIR_NAMES (local duplicate; keep in sync by eye).
+_SKIP_DIR_NAMES = frozenset(
+    {
+        ".git",
+        "target",
+        "node_modules",
+        "graphify-out",
+        ".codegraph",
+        ".venv",
+        "dist",
+        "build",
+        "__pycache__",
+    }
+)
+
+_TF_PROVIDER_NAME = re.compile(r"([A-Za-z0-9_-]+)\s*=\s*\{")
+_TF_SOURCE = re.compile(r'source\s*=\s*"([^"]+)"')
+_TF_VERSION = re.compile(r'version\s*=\s*"([^"]+)"')
+
 
 def parse_repo_dependencies(repo_path: Path) -> list[DeclaredDependency]:
-    """Parse all recognized manifests under ``repo_path`` (non-recursive nest)."""
+    """Parse all recognized manifests under ``repo_path`` (non-recursive nest).
+
+    Fixed-filename parsers only look at the repo root. Terraform
+    ``required_providers`` is the exception: it walks ``*.tf`` anywhere under
+    the tree (Terraform has no single manifest filename).
+    """
     root = repo_path.resolve()
     found: list[DeclaredDependency] = []
     for name, parser in (
@@ -20,10 +44,12 @@ def parse_repo_dependencies(repo_path: Path) -> list[DeclaredDependency]:
         ("package.json", parse_package_json),
         ("pyproject.toml", parse_pyproject_toml),
         ("go.mod", parse_go_mod),
+        ("Cargo.toml", parse_cargo_toml),
     ):
         path = root / name
         if path.is_file():
             found.extend(parser(path))
+    found.extend(find_terraform_provider_dependencies(root))
     return found
 
 
@@ -228,6 +254,120 @@ def parse_go_mod(path: Path) -> list[DeclaredDependency]:
     return out
 
 
+def parse_cargo_toml(path: Path) -> list[DeclaredDependency]:
+    """Extract crate deps from root ``Cargo.toml`` dependency tables."""
+    try:
+        raw = path.read_bytes()
+        data = tomllib.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return []
+    out: list[DeclaredDependency] = []
+    for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+        block = data.get(section)
+        if not isinstance(block, dict):
+            continue
+        for name, spec in block.items():
+            if not isinstance(name, str):
+                continue
+            out.append(
+                DeclaredDependency(
+                    coordinate=name,
+                    version=_cargo_version(spec),
+                    manifest_path=path.name,
+                    kind=section,
+                )
+            )
+    return out
+
+
+def find_terraform_provider_dependencies(repo_path: Path) -> list[DeclaredDependency]:
+    """Walk ``*.tf`` for ``required_providers`` blocks (not ``module`` sources)."""
+    root = repo_path.resolve()
+    out: list[DeclaredDependency] = []
+    for path in root.rglob("*.tf"):
+        if not path.is_file():
+            continue
+        if any(part in _SKIP_DIR_NAMES for part in path.parts):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        rel = path.relative_to(root).as_posix()
+        out.extend(_parse_tf_required_providers(text, rel))
+    return out
+
+
+def _extract_braced_block(text: str, search_from: int) -> tuple[str, int] | None:
+    """Return (content, end_index) for the first ``{...}`` at/after search_from.
+
+    ``end_index`` is the index just past the closing ``}``. Nested braces are
+    matched. Returns ``None`` if no complete block is found.
+    """
+    brace_start = text.find("{", search_from)
+    if brace_start == -1:
+        return None
+    depth = 0
+    for i in range(brace_start, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[brace_start + 1 : i], i + 1
+    return None
+
+
+def _parse_tf_required_providers(
+    text: str, manifest_path: str
+) -> list[DeclaredDependency]:
+    out: list[DeclaredDependency] = []
+    search_from = 0
+    while True:
+        idx = text.find("required_providers", search_from)
+        if idx == -1:
+            break
+        block = _extract_braced_block(text, idx)
+        if block is None:
+            break
+        body, end = block
+        out.extend(_parse_tf_provider_entries(body, manifest_path))
+        search_from = end
+    return out
+
+
+def _parse_tf_provider_entries(
+    body: str, manifest_path: str
+) -> list[DeclaredDependency]:
+    out: list[DeclaredDependency] = []
+    pos = 0
+    while True:
+        m = _TF_PROVIDER_NAME.search(body, pos)
+        if m is None:
+            break
+        name_end = m.end() - 1  # index of '{'
+        sub = _extract_braced_block(body, name_end)
+        if sub is None:
+            break
+        sub_body, sub_end = sub
+        source_m = _TF_SOURCE.search(sub_body)
+        if source_m is None:
+            pos = sub_end
+            continue
+        version_m = _TF_VERSION.search(sub_body)
+        version = version_m.group(1) if version_m else "(unspecified)"
+        out.append(
+            DeclaredDependency(
+                coordinate=source_m.group(1),
+                version=version,
+                manifest_path=manifest_path,
+                kind="required_providers",
+            )
+        )
+        pos = sub_end
+    return out
+
+
 def shared_dependency_pairs(
     by_repo: dict[str, list[DeclaredDependency]],
 ) -> list[tuple[str, str, DeclaredDependency, DeclaredDependency]]:
@@ -308,4 +448,21 @@ def _poetry_version(spec: object) -> str:
         if isinstance(ver, str):
             return ver
         return json.dumps(spec, sort_keys=True)
+    return str(spec)
+
+
+def _cargo_version(spec: object) -> str:
+    """Cargo dep version: string, table ``version``, else ``(unspecified)``.
+
+    Same dict-handling shape as :func:`_poetry_version`, but path/git-only
+    tables (no ``version`` key) use ``(unspecified)`` rather than a JSON dump
+    — there is no crates.io coordinate to compare across repos.
+    """
+    if isinstance(spec, str):
+        return spec
+    if isinstance(spec, dict):
+        ver = spec.get("version")
+        if isinstance(ver, str):
+            return ver
+        return "(unspecified)"
     return str(spec)
