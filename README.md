@@ -28,6 +28,42 @@ Living capability snapshot: [`docs/BUILT.md`](./docs/BUILT.md).
 - macOS for LaunchAgent commands (`daemon install` / `start`) — optional;
   foreground `workgraph watch` works without it
 
+## Install workgraph
+
+If you want to **use** workgraph against your own repos (not hack on
+workgraph itself — for that, see [CONTRIBUTING.md](./CONTRIBUTING.md)), the
+documented install is:
+
+```bash
+uv tool install git+https://github.com/workgraph/workgraph
+```
+
+Puts a `workgraph` shim on `PATH` (`~/.local/bin` or your platform's uv-tool
+bin dir) that resolves in an ordinary, unactivated shell — no `.venv`
+activation, no `uv run --directory ...`, no absolute
+`.venv/bin/workgraph` path to hand-type into `mcp.json` or a LaunchAgent
+plist. That absolute-`.venv`-path pattern is exactly what breaks the moment
+you open a fresh terminal in a different directory (`command not found`) or
+generate config for a machine other than the one you built the venv on;
+`uv tool install` gives every consumer (LaunchAgent, MCP host, a plain
+shell) the same stable command instead. Prefer `workgraph mcp-init`
+(below) over hand-typing the `mcp.json` `command` either way — it resolves
+the real absolute path for whichever of these install shapes you used.
+
+To upgrade to the latest commit: re-run with `--force`.
+
+```bash
+uv tool install --force git+https://github.com/workgraph/workgraph
+```
+
+**Version pinning:** the command above tracks `main` HEAD intentionally, not
+a tagged release. workgraph is pre-v1 (`Development Status :: 3 - Alpha`)
+with active same-day ADR amendments, and as of this writing no
+release-please tag has actually landed yet (a release PR is open, unmerged)
+— there is nothing stable to pin to today. Once release-please's first tag
+merges, pin with `git+https://github.com/workgraph/workgraph@vX.Y.Z` for
+reproducible installs instead.
+
 ## Fresh-machine walkthrough
 
 End-to-end path a stranger can follow on a multi-repo workspace. Commands below
@@ -35,6 +71,12 @@ use a folder of sibling git repos as the workspace root; replace paths with
 yours.
 
 ### 1. Clone and install
+
+The steps below run from a live git checkout (`uv run workgraph ...`) so the
+walkthrough works whether or not you've done the [Install
+workgraph](#install-workgraph) step above. If you're only *using* workgraph
+(not developing it), prefer `uv tool install` above and drop the `uv run`
+prefix from every command below — `workgraph` resolves directly.
 
 ```bash
 git clone https://github.com/workgraph/workgraph.git

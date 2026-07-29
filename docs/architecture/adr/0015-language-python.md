@@ -105,3 +105,11 @@ Component architecture from the design package remains valid: ports/adapters, SQ
 ## Milestone scope note
 
 This ADR does not change Milestone 1’s scaffold-only boundary (tooling, docs, governance; no business logic). It does change *why* that scaffold is Python: architectural tradeoff above, not toolchain checklist fiat.
+
+## Amendment (2026-07-29): mitigation plan invoked — `uv tool install` adopted
+
+**Post-v1 OSS adoption friction was measured**, per this ADR's own gating language ("If post-v1 OSS adoption friction is *measured*..."): a bare `workgraph` command only resolved inside a shell that had activated the dev checkout's `.venv` at a specific machine-local path — a fresh terminal opened in any other directory produced `command not found`, with no cwd or activation workaround available. That is exactly the "install support burden" / "no Python on laptop"-adjacent friction class this ADR's mitigation/revisit plan named as the trigger condition, concretely instantiated rather than theoretical.
+
+**Action taken:** `uv tool install` from git — the first of this ADR's two named options ("**PyInstaller**... and/or **pipx**/`uv tool install` as the documented install") — is now the documented primary install path (`README.md` "Install workgraph" section; see [Investigation 025](../../decisions/investigation-025-production-install-mechanism.md)'s "Resolution (2026-07-29)" for the full comparison and decision trail). This is pre-authorized by this ADR's own text, not a new architectural decision — no new ADR was needed to take this step, matching the plan's framing that only a full **language revert** (not incremental packaging mitigation) requires one.
+
+**Not done:** the frozen-artifact half of the named mitigation (PyInstaller or equivalent) remains unimplemented — `uv tool install` was judged sufficient for the measured friction (a PATH-resolution gap, not a "no Python interpreter available at all" gap); revisit if evidence later shows the frozen-binary path is actually needed (e.g. enterprise no-Python-on-laptop gates, which `uv tool install` does not solve — it still requires `uv` and a Python toolchain on the target machine).

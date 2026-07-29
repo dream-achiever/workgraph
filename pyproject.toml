@@ -16,7 +16,13 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "mcp>=1.28.1",
+  # <2: mcp 2.0.0 dropped/restructured mcp.server.fastmcp (used by
+  # src/workgraph/mcp/server.py) — confirmed by a real `uv tool install`
+  # (fresh resolution, bypassing uv.lock) pulling 2.0.0 and failing at
+  # import time. Uncapped >=1.28.1 alone is not enough once 2.x exists on
+  # PyPI; this is exactly what the new git-based install path resolves
+  # against, so the cap has to live here, not just in uv.lock.
+  "mcp>=1.28.1,<2",
   "watchdog>=6.0.0",
 ]
 

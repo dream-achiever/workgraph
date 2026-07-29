@@ -1560,7 +1560,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "mcp", specifier = ">=1.28.1" },
+    { name = "mcp", specifier = ">=1.28.1,<2" },
     { name = "watchdog", specifier = ">=6.0.0" },
 ]
 

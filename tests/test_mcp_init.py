@@ -76,6 +76,35 @@ def test_generate_entry_config_and_group_both_present(tmp_path: Path) -> None:
     }
 
 
+def test_generate_entry_prefers_real_uv_tool_install_shim_over_venv_python(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Real (unmocked) resolution: mcp-init's ``command`` field must prefer
+    a ``uv tool install``-shaped shim (``~/.local/bin/workgraph``, no
+    ``.venv`` in its path) over the ``sys.executable -m workgraph``
+    fallback — the connective proof that README's documented
+    ``uv tool install git+...`` path produces an entry mcp-init would
+    actually pick up. Resolution logic itself already has dedicated
+    coverage in ``test_daemon.py``; this test restores the real
+    ``resolve_workgraph_executable`` (overriding the module's autouse mock)
+    to prove `generate_workgraph_entry` calls through to it rather than
+    duplicating the rule."""
+    from workgraph.daemon import resolve_workgraph_executable
+
+    monkeypatch.setattr(
+        "workgraph.mcp_init.resolve_workgraph_executable",
+        resolve_workgraph_executable,
+    )
+    shim = tmp_path / "home" / ".local" / "bin" / "workgraph"
+    shim.parent.mkdir(parents=True)
+    shim.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: str(shim))
+
+    entry = generate_workgraph_entry(config=None, group=None)
+
+    assert entry["command"] == str(shim.resolve())
+
+
 def test_looks_like_jsonc_detects_line_comment() -> None:
     assert _looks_like_jsonc('{\n  // a comment\n  "a": 1\n}')
 

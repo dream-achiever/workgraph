@@ -428,7 +428,15 @@ def test_settle_loaded_confirms_stable_true_as_genuinely_loaded(
 def test_resolve_workgraph_executable_non_venv_which_hit_uses_it(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    global_shim = tmp_path / "usr" / "local" / "bin" / "workgraph"
+    """Non-``.venv`` shim wins over the ``sys.executable -m workgraph``
+    fallback — the shape a real ``uv tool install`` (or pipx) shim takes,
+    e.g. ``~/.local/bin/workgraph`` (Investigation 025 candidate (a), landed
+    as the documented install path in README.md's "Install workgraph"
+    section). ``mcp_init.generate_workgraph_entry`` calls this exact
+    function for its ``command`` field (see ``mcp_init.py``), so this single
+    test covers both the LaunchAgent (``watch_program_argv``) and mcp-init
+    consumers — they share one resolution rule, not two that could drift."""
+    global_shim = tmp_path / "home" / ".local" / "bin" / "workgraph"
     global_shim.parent.mkdir(parents=True)
     global_shim.write_text("#!/bin/sh\n", encoding="utf-8")
     monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: str(global_shim))
