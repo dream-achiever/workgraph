@@ -305,9 +305,11 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
     `docker-compose.yml`/`.yaml` already covered via `.yml`/`.yaml` suffixes.
 - **Deferred (explicitly out of this slice):** Terraform `module "..." {
   source = ... }` blocks (local vs registry sources need a real matching
-  decision); protobuf/gRPC `contract_match` (needs its own investigation);
-  docker-compose field-aware parsing (`image:`, `depends_on:`,
-  `build.context:`).
+  decision); protobuf/gRPC `contract_match` — **deferred indefinitely** per
+  [Investigation 026](../decisions/investigation-026-protobuf-grpc-contract-match-feasibility.md)
+  (0 `*.proto` and 0 gRPC manifest coords across all live Campaign checkouts;
+  revisit only if a member adopts gRPC); docker-compose field-aware parsing
+  (`image:`, `depends_on:`, `build.context:`).
 - **Exit criteria:** **met** — `tests/test_graph_correlate.py` (Cargo /
   Terraform / Dockerfile unit + corrupt-manifest + end-to-end
   `correlate_group` coverage).

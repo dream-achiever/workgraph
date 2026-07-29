@@ -71,6 +71,9 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 021](investigation-021-edge-aligns-fallback-spurious-boost.md) | `edge_aligns`' `_edge_tokens` fallback confirmed to spuriously boost unrelated snippets (real fixture + real `build_context()` call); investigation only, concrete recommendation given, no fix applied |
 | [Investigation 022](investigation-022-datasource-scanner-key-pattern-gap.md) | Why `datasources`/`datasource_references` is still 0 on real Campaign config — same-file co-occurrence genuinely holds in real files (Kafka + Mongo); the scanner's key-suffix regexes don't match this codebase's actual naming conventions. Concrete, narrow fix recommended, not implemented |
 | [Investigation 023](investigation-023-structural-edge-self-align.md) | `structural_edge_snippets` self-referential `edge_aligns` confirmed to inject topically irrelevant `cross_repo_edge` snippets into `workgraph_context` (real fixture + real `build_context()`); recommendation shipped as R22 |
+| [Investigation 024](investigation-024-adoption-revalidation-post-inv019.md) | Real-usage re-validation after Investigation 019 — root workspace still untested; member-repo session had no `workgraph` registered |
+| [Investigation 025](investigation-025-production-install-mechanism.md) | Production install mechanism for bare `workgraph` in generated `mcp.json` — findings only; decision left open |
+| [Investigation 026](investigation-026-protobuf-grpc-contract-match-feasibility.md) | protobuf/gRPC `contract_match` feasibility — 0 signal in Campaign; defer indefinitely |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |
