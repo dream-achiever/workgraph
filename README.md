@@ -193,10 +193,17 @@ Same code paths are callable from the CLI for debugging (`graph blast-radius`,
 ### Optional: keep indexes fresh in the background (macOS)
 
 ```bash
-uv run workgraph daemon install   # writes LaunchAgent plist; does not auto-load
-uv run workgraph daemon start
-uv run workgraph daemon status
+uv run workgraph install   # writes LaunchAgent plist; does not auto-load
+uv run workgraph start
+uv run workgraph status
+uv run workgraph restart   # stop (idempotent) + start
+uv run workgraph stop
+uv run workgraph uninstall
 ```
+
+Equivalent longer form, if you prefer being explicit that these are daemon
+lifecycle commands: `workgraph daemon install|start|status|restart|stop|uninstall`
+— both forms dispatch to the same code and stay in sync.
 
 A second `workgraph watch` on the same `data_dir` fails fast with the holding
 PID. **Not claimed here:** systemd or Windows Service (LaunchAgent only).

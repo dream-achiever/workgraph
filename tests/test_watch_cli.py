@@ -169,3 +169,230 @@ def test_cmd_daemon_uninstall_passes_isolated_label(
     assert main(["daemon", "uninstall"]) == 0
     assert len(calls) == 1
     assert calls[0]["label"] == "com.workgraph.watch.test-x"
+
+
+# --- Top-level convenience aliases (`workgraph <verb>`) ---------------------
+#
+# Each pair below proves the top-level alias and `daemon <verb>` dispatch to
+# the exact same underlying function (identical stdout + exit code + side
+# effects given identical arguments), not a re-implementation that could
+# silently drift. See _DAEMON_DISPATCH / _run_daemon_cmd in __main__.py.
+
+
+def test_cmd_install_top_level_matches_nested(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    written: list[bool] = []
+
+    def fake_provision(
+        _config: object | None = None, **_kw: object
+    ) -> tuple[object, Path]:
+        return object(), tmp_path / "c.toml"
+
+    def fake_install(_config: object, **kwargs: object) -> Path:
+        written.append(bool(kwargs.get("load")))
+        return tmp_path / "com.workgraph.watch.plist"
+
+    monkeypatch.setattr("workgraph.__main__.provision_daemon_config", fake_provision)
+    monkeypatch.setattr("workgraph.__main__.install_launch_agent", fake_install)
+
+    rc_top = main(["install"])
+    out_top = capsys.readouterr().out
+    rc_nested = main(["daemon", "install"])
+    out_nested = capsys.readouterr().out
+
+    assert rc_top == rc_nested == 0
+    assert out_top == out_nested
+    assert "workgraph start" in out_top
+    assert "workgraph daemon start" in out_top
+    assert written == [False, False]
+
+
+def test_cmd_start_top_level_matches_nested(
+    monkeypatch: Any, capsys: Any
+) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(
+        "workgraph.__main__.start_daemon", lambda **_k: calls.append("start")
+    )
+
+    rc_top = main(["start"])
+    out_top = capsys.readouterr().out
+    rc_nested = main(["daemon", "start"])
+    out_nested = capsys.readouterr().out
+
+    assert rc_top == rc_nested == 0
+    assert out_top == out_nested == "started\n"
+    assert calls == ["start", "start"]
+
+
+def test_cmd_stop_top_level_matches_nested(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    calls: list[Path] = []
+    cfg = tmp_path / "c.toml"
+    data = tmp_path / "data"
+    cfg.write_text(f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8")
+    monkeypatch.setattr(
+        "workgraph.__main__.stop_daemon",
+        lambda data_dir, **_k: calls.append(data_dir),
+    )
+
+    rc_top = main(["stop", "--config", str(cfg)])
+    out_top = capsys.readouterr().out
+    rc_nested = main(["daemon", "stop", "--config", str(cfg)])
+    out_nested = capsys.readouterr().out
+
+    assert rc_top == rc_nested == 0
+    assert out_top == out_nested == "stopped\n"
+    assert calls == [data.resolve(), data.resolve()]
+
+
+def test_cmd_status_top_level_matches_nested(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    config = tmp_path / "c.toml"
+    config.write_text("schema_version = 1\n", encoding="utf-8")
+
+    def _status(state: DaemonState, responsive: bool = False) -> DaemonStatus:
+        return DaemonStatus(
+            state=state,
+            data_dir=tmp_path,
+            lock_path=tmp_path / "watch.lock",
+            socket_path=tmp_path / "ipc.sock",
+            pid=1 if state != DaemonState.NOT_RUNNING else None,
+            responsive=responsive,
+            detail="test",
+        )
+
+    monkeypatch.setattr(
+        "workgraph.__main__.probe_status",
+        lambda _d, **_kw: _status(DaemonState.RUNNING, responsive=True),
+    )
+
+    rc_top = main(["status", "--config", str(config)])
+    out_top = capsys.readouterr().out
+    rc_nested = main(["daemon", "status", "--config", str(config)])
+    out_nested = capsys.readouterr().out
+
+    assert rc_top == rc_nested == 0
+    assert out_top == out_nested
+    assert "state=running" in out_top
+
+
+def test_cmd_uninstall_top_level_matches_nested(
+    monkeypatch: Any, capsys: Any
+) -> None:
+    calls: list[dict[str, object]] = []
+    monkeypatch.setenv("WORKGRAPH_LAUNCH_AGENT_LABEL", "com.workgraph.watch.test-eq")
+    monkeypatch.setattr(
+        "workgraph.__main__.uninstall_daemon",
+        lambda **kwargs: (calls.append(kwargs), (True, []))[1],
+    )
+
+    rc_top = main(["uninstall"])
+    out_top = capsys.readouterr().out
+    rc_nested = main(["daemon", "uninstall"])
+    out_nested = capsys.readouterr().out
+
+    assert rc_top == rc_nested == 0
+    assert out_top == out_nested
+    assert len(calls) == 2
+    # `platform` is a freshly constructed get_platform() object each call
+    # (not `==`-comparable); compare the arguments that matter for behavior.
+    assert calls[0]["unload"] == calls[1]["unload"]
+    assert calls[0]["config_path"] == calls[1]["config_path"]
+    assert calls[0]["label"] == calls[1]["label"] == "com.workgraph.watch.test-eq"
+
+
+# --- restart -----------------------------------------------------------
+
+
+def test_cmd_restart_stops_then_starts(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    """Restart while the daemon is running: stop, then start, in that order."""
+    calls: list[str] = []
+    cfg = tmp_path / "c.toml"
+    data = tmp_path / "data"
+    cfg.write_text(f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8")
+
+    def fake_stop(data_dir: Path, **_k: object) -> None:
+        assert data_dir == data.resolve()
+        calls.append("stop")
+
+    def fake_start(**_k: object) -> None:
+        calls.append("start")
+
+    monkeypatch.setattr("workgraph.__main__.stop_daemon", fake_stop)
+    monkeypatch.setattr("workgraph.__main__.start_daemon", fake_start)
+
+    assert main(["restart", "--config", str(cfg)]) == 0
+    assert calls == ["stop", "start"]
+    assert capsys.readouterr().out == "restarted\n"
+
+
+def test_cmd_restart_when_not_running_still_succeeds(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    """Restart while nothing is running: `stop_daemon` is already idempotent
+    for the not-running case (see its docstring in daemon.py), so restart
+    does not special-case it — same "restarted" message and exit 0 as when
+    something was actually running (see _cmd_daemon_restart's docstring)."""
+    calls: list[str] = []
+    cfg = tmp_path / "c.toml"
+    data = tmp_path / "data"
+    cfg.write_text(f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8")
+
+    def fake_stop_noop(_data_dir: Path, **_k: object) -> None:
+        # Simulates stop_daemon's real not-running no-op: returns cleanly.
+        calls.append("stop-noop")
+
+    def fake_start(**_k: object) -> None:
+        calls.append("start")
+
+    monkeypatch.setattr("workgraph.__main__.stop_daemon", fake_stop_noop)
+    monkeypatch.setattr("workgraph.__main__.start_daemon", fake_start)
+
+    assert main(["daemon", "restart", "--config", str(cfg)]) == 0
+    assert calls == ["stop-noop", "start"]
+    assert capsys.readouterr().out == "restarted\n"
+
+
+def test_cmd_restart_propagates_start_failure(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    cfg = tmp_path / "c.toml"
+    data = tmp_path / "data"
+    cfg.write_text(f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8")
+    monkeypatch.setattr("workgraph.__main__.stop_daemon", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        "workgraph.__main__.start_daemon",
+        lambda **_k: (_ for _ in ()).throw(RuntimeError("LaunchAgent not installed")),
+    )
+    assert main(["restart", "--config", str(cfg)]) == 1
+    assert "LaunchAgent not installed" in capsys.readouterr().err
+
+
+def test_cmd_restart_top_level_matches_nested(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    calls: list[str] = []
+    cfg = tmp_path / "c.toml"
+    data = tmp_path / "data"
+    cfg.write_text(f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8")
+    monkeypatch.setattr(
+        "workgraph.__main__.stop_daemon", lambda *_a, **_k: calls.append("stop")
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__.start_daemon", lambda **_k: calls.append("start")
+    )
+
+    rc_top = main(["restart", "--config", str(cfg)])
+    out_top = capsys.readouterr().out
+    rc_nested = main(["daemon", "restart", "--config", str(cfg)])
+    out_nested = capsys.readouterr().out
+
+    assert rc_top == rc_nested == 0
+    assert out_top == out_nested == "restarted\n"
+    assert calls == ["stop", "start", "stop", "start"]

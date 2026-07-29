@@ -107,3 +107,37 @@ install; IPC is intentionally meagre.
 **Rejected for M4a:** systemd/Windows adapters; general RPC; acquiring lock only
 inside a daemon wrapper (must guard foreground `watch` too); stopping via
 `launchctl kill` while KeepAlive remains loaded.
+
+## Amendment (2026-07-29): top-level command aliases + `restart`
+
+**Decision:** In addition to `workgraph daemon <verb>`, add top-level
+convenience aliases `workgraph install|start|stop|restart|status|uninstall`
+that dispatch to the exact same functions (`_cmd_daemon_install`,
+`_cmd_daemon_start`, etc. in `src/workgraph/__main__.py`) — no behavior is
+duplicated or reimplemented, and both surfaces share one per-verb argparse
+wiring helper (`_add_daemon_verb_args`) so they cannot drift on flags. Also
+add `restart`, previously absent under either form, as **both** a top-level
+command and a nested `daemon restart` sibling — kept symmetric with the other
+five verbs rather than top-level-only, since the shared wiring makes the
+nested form nearly free and an asymmetric surface (five verbs nested + top-
+level, one top-level-only) would be a rougher edge for users than the ADR's
+original "`daemon …` is the canonical form" framing needs to avoid.
+
+`restart` composes the existing `stop_daemon` + `start_daemon` directly: it
+resolves `data_dir` the same way `stop` does (needed to locate what to stop),
+calls `stop_daemon` (already idempotent when nothing is running — see its
+docstring), then unconditionally calls `start_daemon`. A restart while
+nothing was running is not an error: it proceeds straight to `start` and
+reports the same `restarted` / exit 0 as a restart of a running daemon,
+matching the precedent the existing `stop` verb already sets (it prints
+`stopped` unconditionally regardless of prior state, never distinguishing
+"was already stopped").
+
+This **extends** rather than reverses §2's original decision — nothing about
+the LaunchAgent mechanics, the nested `daemon <verb>` form, or the "CLI verb:
+`workgraph daemon …`" reasoning changes; `daemon <verb>` remains fully
+supported, documented, and behavior-identical. The top-level forms are pure
+aliases for a shorter surface matching product language, proven identical to
+the nested form by paired tests in `tests/test_watch_cli.py`
+(`test_cmd_<verb>_top_level_matches_nested`). Still macOS-only; still no
+Linux/Windows work (ADR-0006, RISKS.md R10 unchanged).

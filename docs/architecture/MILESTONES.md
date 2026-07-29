@@ -58,7 +58,9 @@ Foreground CLI composing discovery + watch + scheduler + workers. Decision 021.
 - Per-data-dir flock + pidfile (`prepare_watch_app` before SQLite)
 - LaunchAgent install/uninstall (`com.workgraph.watch`, KeepAlive)
 - Unix socket NDJSON `ping` IPC
-- `workgraph daemon status|start|stop|install|uninstall`
+- `workgraph daemon status|start|stop|restart|install|uninstall`, plus
+  top-level convenience aliases `workgraph status|start|stop|restart|install|
+  uninstall` (same dispatch, shorter surface)
 - Three-way status: `not_running` / `running` / `stale`
 - SIGTERM from launchd uses existing `WatchApp` shutdown (lock cleared)
 

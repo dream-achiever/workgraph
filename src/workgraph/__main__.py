@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -42,6 +43,51 @@ from workgraph.log import configure_logging
 from workgraph.platform import get_platform
 from workgraph.plugins.resolve import ToolNotFoundError
 from workgraph.watch import load_watch_config, prepare_watch_app
+
+# Verbs shared by the nested `workgraph daemon <verb>` form and the top-level
+# `workgraph <verb>` convenience aliases. One definition so the two surfaces
+# cannot drift on flags the way R17/R23 warned about for resolution logic.
+_DAEMON_VERBS: tuple[tuple[str, str], ...] = (
+    ("install", "Write LaunchAgent plist only (does not start)"),
+    (
+        "uninstall",
+        "Unload LaunchAgent and remove all daemon state (data/logs/runtime)",
+    ),
+    ("start", "Bootstrap/start LaunchAgent (requires install)"),
+    ("stop", "Bootout LaunchAgent so KeepAlive cannot restart it"),
+    ("restart", "Stop (idempotent) then start the LaunchAgent"),
+    ("status", "Report not_running / running / stale (+ installed/loaded)"),
+)
+
+
+def _add_daemon_verb_args(p: argparse.ArgumentParser, name: str) -> None:
+    """Wire one daemon verb's flags identically wherever it is mounted."""
+    p.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help=(
+            "Path to TOML config (default for daemon commands: "
+            "platform data_dir/config.toml — not cwd .workgraph.toml)"
+        ),
+    )
+    if name == "install":
+        p.add_argument(
+            "--load",
+            action="store_true",
+            help="Also bootstrap into launchd after writing the plist",
+        )
+        p.add_argument(
+            "--no-load",
+            action="store_true",
+            help=argparse.SUPPRESS,  # historical default; install never loads now
+        )
+    if name == "uninstall":
+        p.add_argument(
+            "--no-load",
+            action="store_true",
+            help="Skip launchctl bootout (still removes plist and state dirs)",
+        )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -84,47 +130,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     daemon = sub.add_parser(
         "daemon",
-        help="macOS LaunchAgent lifecycle (install/start/stop/status)",
+        help="macOS LaunchAgent lifecycle (install/start/stop/restart/status)",
     )
     daemon_sub = daemon.add_subparsers(dest="daemon_command", required=True)
 
-    for name, help_text in (
-        ("install", "Write LaunchAgent plist only (does not start)"),
-        (
-            "uninstall",
-            "Unload LaunchAgent and remove all daemon state (data/logs/runtime)",
-        ),
-        ("start", "Bootstrap/start LaunchAgent (requires install)"),
-        ("stop", "Bootout LaunchAgent so KeepAlive cannot restart it"),
-        ("status", "Report not_running / running / stale (+ installed/loaded)"),
-    ):
+    for name, help_text in _DAEMON_VERBS:
         p = daemon_sub.add_parser(name, help=help_text)
-        p.add_argument(
-            "--config",
-            type=Path,
-            default=None,
-            help=(
-                "Path to TOML config (default for daemon commands: "
-                "platform data_dir/config.toml — not cwd .workgraph.toml)"
-            ),
-        )
-        if name == "install":
-            p.add_argument(
-                "--load",
-                action="store_true",
-                help="Also bootstrap into launchd after writing the plist",
-            )
-            p.add_argument(
-                "--no-load",
-                action="store_true",
-                help=argparse.SUPPRESS,  # historical default; install never loads now
-            )
-        if name == "uninstall":
-            p.add_argument(
-                "--no-load",
-                action="store_true",
-                help="Skip launchctl bootout (still removes plist and state dirs)",
-            )
+        _add_daemon_verb_args(p, name)
+
+    # Top-level convenience aliases: `workgraph install` == `workgraph daemon
+    # install`, etc. Same underlying dispatch functions (see main()) — no
+    # behavior duplicated, just a shorter surface matching product language.
+    for name, help_text in _DAEMON_VERBS:
+        p = sub.add_parser(name, help=f"{help_text} (same as `daemon {name}`)")
+        _add_daemon_verb_args(p, name)
 
     repos = sub.add_parser("repos", help="Repository registry and groups")
     repos_sub = repos.add_subparsers(dest="repos_command", required=True)
@@ -409,6 +428,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "daemon":
         return _cmd_daemon(args)
+
+    if args.command in _DAEMON_DISPATCH:
+        # Top-level convenience alias for `daemon <verb>` — same function,
+        # same exception handling, proven identical by test_watch_cli.py.
+        return _run_daemon_cmd(_DAEMON_DISPATCH[args.command], args)
 
     if args.command == "repos":
         return _cmd_repos(args)
@@ -871,97 +895,164 @@ def _cmd_watch(args: argparse.Namespace) -> int:
     return app.run()
 
 
-def _cmd_daemon(args: argparse.Namespace) -> int:
-    cmd = args.daemon_command
+def _daemon_label() -> str:
     # Internal/test-only override so an isolated LaunchAgent label can be
     # exercised end-to-end through this CLI without touching a real,
     # possibly-running production daemon under com.workgraph.watch. Not a
     # documented user-facing knob. See Investigation 018.
-    label = os.environ.get("WORKGRAPH_LAUNCH_AGENT_LABEL", LAUNCH_AGENT_LABEL)
+    return os.environ.get("WORKGRAPH_LAUNCH_AGENT_LABEL", LAUNCH_AGENT_LABEL)
+
+
+def _cmd_daemon_install(args: argparse.Namespace) -> int:
+    label = _daemon_label()
+    config, config_path = provision_daemon_config(
+        args.config,
+        platform=get_platform(),
+    )
+    path = install_launch_agent(
+        config,
+        config_path=config_path,
+        load=bool(getattr(args, "load", False)),
+        label=label,
+    )
+    print(f"installed LaunchAgent: {path}")
+    print(f"config: {config_path}")
+    if not getattr(args, "load", False):
+        # Both forms are documented equally (README); mention the shorter
+        # top-level alias first since it's now the primary surface, but keep
+        # the nested form too so `daemon install` output stays self-contained
+        # for anyone only using the nested form.
+        print("not started (run: workgraph start — same as: workgraph daemon start)")
+    return 0
+
+
+def _cmd_daemon_uninstall(args: argparse.Namespace) -> int:
+    label = _daemon_label()
+    had_plist, removed = uninstall_daemon(
+        unload=not args.no_load,
+        config_path=args.config,
+        platform=get_platform(),
+        label=label,
+    )
+    if had_plist or removed:
+        if had_plist:
+            print("uninstalled LaunchAgent")
+        else:
+            print("LaunchAgent already absent")
+        if removed:
+            for path in removed:
+                print(f"removed: {path}")
+        else:
+            print("no daemon state directories to remove")
+    else:
+        print("already uninstalled (nothing to remove)")
+    return 0
+
+
+def _cmd_daemon_start(args: argparse.Namespace) -> int:
+    del args  # start takes no config: no data_dir resolution needed (see ADR-0018)
+    label = _daemon_label()
+    start_daemon(label=label)
+    print("started")
+    return 0
+
+
+def _cmd_daemon_stop(args: argparse.Namespace) -> int:
+    label = _daemon_label()
+    config, _config_path = load_daemon_cli_config(
+        args.config,
+        platform=get_platform(),
+    )
+    data_dir = resolve_data_dir(config, get_platform())
+    stop_daemon(data_dir, label=label)
+    print("stopped")
+    return 0
+
+
+def _cmd_daemon_restart(args: argparse.Namespace) -> int:
+    """Stop (idempotent) then start.
+
+    ``stop`` needs a resolved ``data_dir`` (same as the ``stop`` verb, per
+    the config-resolution asymmetry noted in ADR-0018); ``start`` does not.
+    ``stop_daemon`` is already idempotent when nothing is running (see its
+    docstring in daemon.py), so a restart while stopped falls straight
+    through to ``start_daemon`` with no special-cased branch or message —
+    the same precedent ``stop`` itself already sets by printing "stopped"
+    unconditionally regardless of prior state.
+    """
+    label = _daemon_label()
+    config, _config_path = load_daemon_cli_config(
+        args.config,
+        platform=get_platform(),
+    )
+    data_dir = resolve_data_dir(config, get_platform())
+    stop_daemon(data_dir, label=label)
+    start_daemon(label=label)
+    print("restarted")
+    return 0
+
+
+def _cmd_daemon_status(args: argparse.Namespace) -> int:
+    label = _daemon_label()
+    config, status_config_path = load_daemon_cli_config(
+        args.config,
+        platform=get_platform(),
+    )
+    data_dir = resolve_data_dir(config, get_platform())
+    status = probe_status(data_dir, config_path=status_config_path, label=label)
+    print(f"state={status.state}")
+    print(f"installed={status.installed}")
+    print(f"loaded={status.loaded}")
+    print(f"data_dir={status.data_dir}")
+    print(f"data_dir_exists={status.data_dir_exists}")
+    cfg_disp = status_config_path if status_config_path is not None else "-"
+    print(f"config={cfg_disp}")
+    print(f"lock={status.lock_path}")
+    print(f"socket={status.socket_path}")
+    print(f"pid={status.pid if status.pid is not None else '-'}")
+    print(f"responsive={status.responsive}")
+    print(f"detail={status.detail}")
+    # Distinguish states for scripts without collapsing stale/running.
+    if status.state == DaemonState.RUNNING and status.responsive:
+        return 0
+    if status.state == DaemonState.NOT_RUNNING:
+        return 3
+    if status.state == DaemonState.STALE:
+        return 4
+    # running but not responsive
+    return 5
+
+
+# One dispatch table shared by `_cmd_daemon` (nested `daemon <verb>`) and
+# `main()` (top-level `workgraph <verb>` aliases) — same function objects,
+# so the two surfaces cannot diverge in behavior (see _DAEMON_VERBS).
+_DAEMON_DISPATCH: dict[str, Callable[[argparse.Namespace], int]] = {
+    "install": _cmd_daemon_install,
+    "uninstall": _cmd_daemon_uninstall,
+    "start": _cmd_daemon_start,
+    "stop": _cmd_daemon_stop,
+    "restart": _cmd_daemon_restart,
+    "status": _cmd_daemon_status,
+}
+
+
+def _run_daemon_cmd(
+    fn: Callable[[argparse.Namespace], int], args: argparse.Namespace
+) -> int:
     try:
-        if cmd == "install":
-            config, config_path = provision_daemon_config(
-                args.config,
-                platform=get_platform(),
-            )
-            path = install_launch_agent(
-                config,
-                config_path=config_path,
-                load=bool(getattr(args, "load", False)),
-                label=label,
-            )
-            print(f"installed LaunchAgent: {path}")
-            print(f"config: {config_path}")
-            if not getattr(args, "load", False):
-                print("not started (run: workgraph daemon start)")
-            return 0
-        if cmd == "uninstall":
-            had_plist, removed = uninstall_daemon(
-                unload=not args.no_load,
-                config_path=args.config,
-                platform=get_platform(),
-                label=label,
-            )
-            if had_plist or removed:
-                if had_plist:
-                    print("uninstalled LaunchAgent")
-                else:
-                    print("LaunchAgent already absent")
-                if removed:
-                    for path in removed:
-                        print(f"removed: {path}")
-                else:
-                    print("no daemon state directories to remove")
-            else:
-                print("already uninstalled (nothing to remove)")
-            return 0
-        if cmd == "start":
-            start_daemon(label=label)
-            print("started")
-            return 0
-        if cmd == "stop":
-            config, status_config_path = load_daemon_cli_config(
-                args.config,
-                platform=get_platform(),
-            )
-            data_dir = resolve_data_dir(config, get_platform())
-            stop_daemon(data_dir, label=label)
-            print("stopped")
-            return 0
-        if cmd == "status":
-            config, status_config_path = load_daemon_cli_config(
-                args.config,
-                platform=get_platform(),
-            )
-            data_dir = resolve_data_dir(config, get_platform())
-            status = probe_status(data_dir, config_path=status_config_path, label=label)
-            print(f"state={status.state}")
-            print(f"installed={status.installed}")
-            print(f"loaded={status.loaded}")
-            print(f"data_dir={status.data_dir}")
-            print(f"data_dir_exists={status.data_dir_exists}")
-            cfg_disp = status_config_path if status_config_path is not None else "-"
-            print(f"config={cfg_disp}")
-            print(f"lock={status.lock_path}")
-            print(f"socket={status.socket_path}")
-            print(f"pid={status.pid if status.pid is not None else '-'}")
-            print(f"responsive={status.responsive}")
-            print(f"detail={status.detail}")
-            # Distinguish states for scripts without collapsing stale/running.
-            if status.state == DaemonState.RUNNING and status.responsive:
-                return 0
-            if status.state == DaemonState.NOT_RUNNING:
-                return 3
-            if status.state == DaemonState.STALE:
-                return 4
-            # running but not responsive
-            return 5
+        return fn(args)
     except (RuntimeError, FileNotFoundError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
 
-    print(f"unknown daemon command: {cmd}", file=sys.stderr)
-    return 2
+
+def _cmd_daemon(args: argparse.Namespace) -> int:
+    cmd = args.daemon_command
+    fn = _DAEMON_DISPATCH.get(cmd)
+    if fn is None:
+        print(f"unknown daemon command: {cmd}", file=sys.stderr)
+        return 2
+    return _run_daemon_cmd(fn, args)
 
 
 def _print_surface_report(report: SurfaceReport) -> None:
