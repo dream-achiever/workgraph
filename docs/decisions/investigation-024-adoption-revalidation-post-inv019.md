@@ -78,3 +78,51 @@ The next step is **not a code change**. It is, in order:
 ## Self-host flip condition (ADR-0028 point 4) — explicitly not evaluated
 
 Per this session's scope, the self-host flip condition (whether the `workgraph` checkout itself should dogfood `workgraph` MCP instead of provider-first CodeGraph/Graphify) was **not attempted**. In this investigator's judgment it is lower priority than confirming adoption in the real multi-repo target scenario (Campaign) above — Campaign is the actual product target VISION.md describes; the `workgraph` checkout dogfooding itself is a secondary signal. Flagged here as a recommendation for human review, not a decision acted on.
+
+## Follow-up (2026-07-29) — staging recommendation #2 as a proposal, not applying it
+
+Recommendation #2 above ("register `workgraph` in every member repo's own `.cursor/mcp.json` too") is actioned here only as far as **staging a reviewable proposal** — no file outside this repo's own git checkout was written. Filed as a follow-up section on this investigation rather than a new Investigation number: it isn't a new question, it's the direct next step on a recommendation this doc already made: locate current state, then show (not apply) the diff that would implement it.
+
+**Why staging matters here specifically:** the Campaign workspace is shared with a collaborator (Rishabh) who actively works in `campaign-admin-be` day to day (per this investigation's own corpus — the one real post-fix session was his). Changing his registered MCP tool surface without him knowing first is a real workflow disruption, not a no-op — a fourth server appearing in his tool list changes what an agent might reach for mid-task. Proposals only; Vaibhav (and Rishabh, for `campaign-admin-be` specifically) need to sign off before anything is written.
+
+### Step 1 — current state (re-verified fresh, not assumed from the prior finding)
+
+Every `.git`-containing directory directly under `~/Desktop/Campaign Project/` was enumerated (13 total: `avengers`, `binder`, `campaign-admin-be`, `campaign-ai-dlc`, `campaign-dps`, `campaign-dps-mtv`, `campaign-dps-oneapp`, `datasnack`, `datasnack-batch`, `dt-lambda`, `offer-selector-service`, `tasker`, `user_survey`). Only **four** have their own `.cursor/mcp.json`:
+
+| Member repo | Current registration | Matches Investigation 024's finding? |
+|---|---|---|
+| `binder` | `codegraph` only | Confirmed (not directly audited before; consistent) |
+| `campaign-admin-be` | `codegraph` only | **Confirmed** — same file this investigation already inspected, re-checked, unchanged |
+| `campaign-dps` | `codegraph` only | Confirmed |
+| `tasker` | `codegraph` only | Confirmed |
+
+The other nine member repos (`avengers`, `campaign-ai-dlc`, `campaign-dps-mtv`, `campaign-dps-oneapp`, `datasnack`, `datasnack-batch`, `dt-lambda`, `offer-selector-service`, `user_survey`) have **no** `.cursor/mcp.json` of their own at all — opening one of those directly registers no MCP server, not even `codegraph`. They're out of scope for "add `workgraph` alongside the existing `codegraph` entry" since there's no existing entry to add alongside; flagged here, not acted on.
+
+### Step 2 — proposed diff, per file (not written)
+
+Same shape as the root workspace's already-correct entry (`~/Desktop/Campaign Project/.cursor/mcp.json`, Investigation 019's format) — command, args, and all three env vars identical across every member repo, because `workgraph mcp`'s repo-scoping comes from `WORKGRAPH_GROUP` / `active_file` / cwd at query time (`src/workgraph/mcp/context.py`), not from anything in the MCP server's launch args. Confirmed from source before proposing this, not assumed. Proposed addition to each of the four files (`binder/.cursor/mcp.json`, `campaign-admin-be/.cursor/mcp.json`, `campaign-dps/.cursor/mcp.json`, `tasker/.cursor/mcp.json`), keeping the existing `codegraph` entry untouched:
+
+```json
+{
+  "mcpServers": {
+    "codegraph": {
+      "type": "stdio",
+      "command": "codegraph",
+      "args": ["serve", "--mcp"]
+    },
+    "workgraph": {
+      "command": "/Users/rishabh.sethia/dev/workgraph/.venv/bin/workgraph",
+      "args": ["mcp", "--config", "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml"],
+      "env": {
+        "WORKGRAPH_CONFIG": "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml",
+        "WORKGRAPH_DATA_DIR": "/Users/rishabh.sethia/Library/Application Support/workgraph",
+        "WORKGRAPH_GROUP": "Campaign Project"
+      }
+    }
+  }
+}
+```
+
+This is identical in all four proposed files — only the pre-existing `codegraph` block (already present, untouched) varies by which repo's `.cursor/mcp.json` it's in, and it doesn't, in practice, since all four currently have the exact same `codegraph` stanza too.
+
+**Not written anywhere.** This is a proposal for review, not a staged file change — unlike Part A of this session's release-please fix, there is nothing in this repo's `git status` for this part. Needs sign-off from Vaibhav, and specifically from Rishabh for `campaign-admin-be` before that one file changes, since it's his active daily-work window.
