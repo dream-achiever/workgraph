@@ -214,11 +214,21 @@ has exactly one repo group. `--write` refuses (and prints the snippet
 instead) if the target file looks like JSON-with-Comments, rather than
 silently stripping comments on write.
 
-**Exception — developing workgraph itself:** until WorkGraph can self-host,
-this repo’s `.cursor/mcp.json` also registers **CodeGraph** and agents use
-CodeGraph + Graphify extensively (ADR-0028 amendment;
-`.cursor/rules/provider-first-dev.mdc`). Do not copy that shape into Campaign-
-style multi-repo product configs.
+**Exception — developing workgraph itself:** as of 2026-07-30, this repo's
+`.cursor/mcp.json` registers **only `workgraph`** — agents must use the
+`workgraph_*` MCP tools for exploration/context here, and `codegraph_explore`
+MCP plus the `codegraph`/`graphify` CLIs are denied at the tool-execution
+boundary via `.cursor/hooks.json`
+([ADR-0028's 2026-07-30 amendment](./docs/architecture/adr/0028-investigation-009-adoption-registration.md#amendment-2026-07-30--cursor-dev-tooling-routing-flipped-to-workgraph-only);
+`.cursor/rules/provider-first-dev.mdc`). This is scoped to Cursor-agent tool
+routing only — it does **not** change WorkGraph's own runtime, which
+continues to shell out to the real `codegraph`/`graphify` binaries via
+`src/workgraph/plugins/codegraph.py` / `graphify.py` exactly as before, nor
+does it touch the global, user-level Cursor MCP config that still registers
+`codegraph` for other projects on this machine. Do not copy the
+sole-`workgraph` registration shape into Campaign-style multi-repo product
+configs on the assumption it implies self-host maturity — it doesn't; see
+the ADR amendment.
 
 Tools exposed by `workgraph mcp`:
 

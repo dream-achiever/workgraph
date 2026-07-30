@@ -1,35 +1,57 @@
 ---
-description: Prefer CodeGraph + Graphify while developing workgraph itself
+description: WorkGraph-only MCP/CLI tool routing for agents in this repo
 alwaysApply: true
 ---
 
-# Provider-first development of this repo
+# WorkGraph-only dev-tooling routing (this repo)
 
-Until WorkGraph can **use itself** to navigate and build WorkGraph (self-host
-dogfood), agents working **in this checkout** must use **CodeGraph and
-Graphify extensively** for exploration and edits — not `workgraph_*` MCP as
-the primary navigator.
+**Scope of this rule: which graph/context tool *you*, the Cursor agent, call
+in this checkout.** It says nothing about WorkGraph's own internal behavior.
 
-## Prefer (this repo)
+## Use (this repo)
 
-1. **CodeGraph MCP** (`codegraph_explore`) — symbol source, call paths, blast
-   radius while editing `src/` / `tests/`.
-2. **Graphify CLI** (`graphify query` / `path` / `explain` / `update`) — cross-
-   file + doc graph; already required by `.cursor/rules/graphify.mdc`.
-3. Keep Graphify/CodeGraph indexes fresh (`graphify update .`, `codegraph sync`
-   / watcher) after material code changes.
+For exploration, context, and impact/coupling queries while editing `src/` /
+`tests/`, use the **`workgraph` MCP tools** — `workgraph_context`,
+`workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`.
+Same code paths are reachable via CLI for debugging (`workgraph graph
+blast-radius`, `workgraph graph deps`).
 
-## Do not prefer here (yet)
+## Do not use (this repo) — enforced, not just requested
 
-- `workgraph_context` / other `workgraph_*` tools as the **default** way to
-  understand this single-repo tree. WorkGraph’s differentiated value is
-  **cross-repo**; this checkout is not that product scenario yet.
+- `codegraph_explore` MCP tool
+- The `codegraph` CLI (`codegraph query|serve|sync|...`)
+- The `graphify` CLI (`graphify query|path|explain|update|...`)
 
-## Still register workgraph MCP
+These are **denied at the tool-execution boundary** by
+`.cursor/hooks.json` (`beforeMCPExecution` → `.cursor/hooks/deny-codegraph-mcp.sh`,
+`beforeShellExecution` → `.cursor/hooks/deny-codegraph-shell.sh`), not merely
+discouraged by this rule file. If you attempt one, the hook denies it and
+tells you to use the `workgraph_*` tools instead — that is expected
+behavior, not a bug to work around.
 
-Keep `workgraph` in `.cursor/mcp.json` so the product surface can be exercised
-manually/tests. Product **multi-repo** workspaces remain sole-`workgraph`
-([ADR-0028](../../docs/architecture/adr/0028-investigation-009-adoption-registration.md)).
+## What this rule does NOT change
 
-When WorkGraph gains a credible self-group / self-host workflow, replace this
-rule with an ADR that flips dogfood to workgraph-first.
+- **WorkGraph's own runtime is unaffected.** `src/workgraph/plugins/
+  codegraph.py` and `src/workgraph/plugins/graphify.py` continue to shell
+  out to the real `codegraph`/`graphify` binaries exactly as before — that's
+  WorkGraph's product behavior (syncing repos it manages, including this
+  one), not agent tool-selection, and Cursor hooks cannot see or affect
+  those subprocess calls from inside the MCP server process. Do not "fix"
+  those call sites in response to this rule.
+- The global, user-level Cursor MCP config on this machine still registers
+  `codegraph` for every *other* project (e.g. `campaign-admin-be`) — that
+  install is untouched by anything in this repo.
+
+## Background
+
+This supersedes [ADR-0028](../../docs/architecture/adr/0028-investigation-009-adoption-registration.md)'s
+point 3 in practical effect (2026-07-30 amendment) — see that ADR for full
+reasoning. It does **not** claim WorkGraph has reached the self-host-maturity
+bar ADR-0028 point 3 originally described; that bar is still unmet. This is a
+narrower, deliberate call: stop running two overlapping graph tools in one
+single-repo checkout, ahead of full self-hosting, enforced structurally
+instead of by convention (the same duplicate-registration confusion
+Investigation 009 already showed agents mishandle).
+
+When WorkGraph gains a credible self-group / self-host workflow in the fuller
+sense, a new ADR may retire this rule/hook pair entirely.

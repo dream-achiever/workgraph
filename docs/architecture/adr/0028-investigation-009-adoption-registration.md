@@ -1,6 +1,6 @@
 # ADR-0028: Investigation 009 adoption — registration over ranking
 
-- **Status:** Accepted (amended 2026-07-22 — self-checkout provider-first)
+- **Status:** Accepted (amended 2026-07-22 — self-checkout provider-first; amended 2026-07-30 — Cursor dev-tooling routing flipped to workgraph-only)
 - **Date:** 2026-07-22
 - **Related:** [Investigation 009](../../decisions/investigation-009-real-usage-validation.md),
   [VISION.md](../../../VISION.md),
@@ -52,3 +52,59 @@ passed. Implied fix shapes (investigation — none started there):
 - The workgraph git checkout keeps CodeGraph (+ Graphify CLI/rules) on the
   critical path of agent work; `workgraph_*` remains optional there.
 - Future “make single-repo workgraph useful / self-host” needs a new ADR.
+
+## Amendment (2026-07-30) — Cursor dev-tooling routing flipped to workgraph-only
+
+**This amendment is narrower than decision point 4's "flip condition."** It
+does **not** assert that WorkGraph has reached self-host maturity ("WorkGraph
+can use *itself* to navigate and develop itself" — point 3's stated bar).
+That bar is unchanged and still unmet. What changes here is scoped to exactly
+one thing:
+
+**Scope — Cursor-agent MCP/shell tool routing in this checkout only.** Which
+graph/context tool a Cursor agent (or a human driving one) calls in this repo
+for exploration — `workgraph_*` MCP tools vs. `codegraph_explore` MCP vs. the
+`codegraph`/`graphify` CLIs directly — is now **workgraph-only**, enforced at
+the tool-execution boundary via `.cursor/hooks.json`
+(`beforeMCPExecution`/`beforeShellExecution` deny rules,
+`.cursor/hooks/deny-codegraph-mcp.sh` /
+`.cursor/hooks/deny-codegraph-shell.sh`), not merely by rule-file suggestion.
+`.cursor/mcp.json`'s project-level `codegraph` server entry is removed as
+redundant (the global, user-level Cursor MCP config still registers
+`codegraph` for every other project on this machine, including
+`campaign-admin-be` — untouched by this change).
+
+**Explicitly out of scope — WorkGraph's own runtime.** `src/workgraph/
+plugins/codegraph.py` and `src/workgraph/plugins/graphify.py` continue to
+shell out to the real `codegraph`/`graphify` binaries exactly as before, for
+every repo WorkGraph itself manages (including this one, via `workgraph
+mcp`/`workgraph watch`). Cursor hooks intercept only the agent's own
+top-level MCP calls and terminal commands; they have no visibility into (and
+cannot affect) subprocess invocations made from inside the WorkGraph MCP
+server process. Investigation 026/027/028-style work, `repo.sync` plugin
+runs, and anything under `tests/test_codegraph_integration.py` /
+`tests/test_graphify_integration.py` is unaffected.
+
+**Why now, ahead of point 4's actual flip condition:** running two
+overlapping graph/context tools in one single-repo dev checkout — the sole
+scenario this ADR's point 3 carved an exception for — produces exactly the
+kind of duplicate-registration confusion Investigation 009 already showed
+agents mishandle (following whatever is registered, inconsistently). Rather
+than wait for full self-host maturity, this amendment resolves that
+duplication the same way point 1 already resolved it for multi-repo
+workspaces: pick one tool and enforce it structurally, not by convention.
+Point 3's stated concern — "sole-`workgraph` dogfood... would starve
+day-to-day development of provider tools" — is addressed by leaving
+WorkGraph's *internal* use of those provider tools completely untouched
+(previous paragraph), so this checkout's `repo.sync` pipeline is not starved
+of anything; only the *agent's own* tool-selection surface changes.
+
+- `.cursor/rules/provider-first-dev.mdc` and `.cursor/rules/graphify.mdc`
+  rewritten to state this scoped policy explicitly (Cursor-agent routing
+  only), replacing the blanket "must use CodeGraph/Graphify extensively"
+  language.
+- `README.md` §6 exception paragraph updated to match.
+- Point 3's original text above is left as historical record of the
+  reasoning that held until this date; this amendment supersedes its
+  *practical effect* (which tool an agent calls) without retracting its
+  *literal claim* (self-host maturity), which remains not yet reached.

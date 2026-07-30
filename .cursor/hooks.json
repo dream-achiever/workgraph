@@ -6,6 +6,16 @@
         "command": "python3 .cursor/hooks/remind-end-of-turn.py",
         "loop_limit": 1
       }
+    ],
+    "beforeMCPExecution": [
+      {
+        "command": "bash .cursor/hooks/deny-codegraph-mcp.sh"
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "bash .cursor/hooks/deny-codegraph-shell.sh"
+      }
     ]
   }
 }
