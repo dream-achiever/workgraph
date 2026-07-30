@@ -345,6 +345,36 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   filename-recognition table + negative control proving the precision fix +
   end-to-end `correlate_group` `depends_on:` edge for slice 2).
 
+### Phase 11 — Engineering memory (local ADR/decision Markdown in `workgraph_context`) (**design complete — not shipped**)
+- **Goal.** Surface local engineering-memory Markdown (ADRs, decisions,
+  architecture notes already on disk inside discovered repos) in
+  `workgraph_context` alongside code CLI snippets and edge-store facts —
+  same lexical merge, no new ranking category, no external wiki/ticket
+  connectors (ADR-0020 non-goals unchanged).
+- **Design summary**
+  ([Investigation 030](../decisions/investigation-030-phase-11-engineering-memory-design.md)):
+  - Integration point: `_snippets_from_local_docs(path, query=...)` in
+    `build_context`’s per-`query_paths` loop (`mcp/context.py`), feeding the
+    same `snippets` list as codegraph/graphify.
+  - Defaults: `docs/architecture/adr/**/*.md`, `docs/decisions/**/*.md`,
+    `docs/architecture/**/*.md` (Markdown only; path-deduped). Whole-file
+    snippets with the existing 8,000-char truncate precedent.
+  - Provenance: `provider="docs"` labeled `source=local_file` (third label —
+    not `cli`, not `edge_store`); amend ADR-0030 on implement, **no new ADR**.
+  - Walk bounding: reuse `config_refs._SKIP_DIR_NAMES` + repo-root
+    `resolve`/`relative_to` (same as existing config scanners).
+- **Live-signal finding (Investigation 030):** Vision’s ADR/decision globs
+  hit **only** this repo (31 ADR + 56 decisions files) across all 15 live
+  registered repos; Campaign has no ADR/decision trees. Four Campaign repos
+  do have a top-level `docs/architecture/system-architecture.md` — covered by
+  the broader architecture glob. **Build anyway:** self-development sessions
+  on `workgraph` are a real user (unlike Investigations 026/029, where zero
+  fixtures meant zero cross-repo edge value).
+- **Exit criteria (not yet met):** docs snippets appear in
+  `workgraph_context` with `source=local_file`; ADR-0030 amended for ternary
+  provenance; focused tests for scan bounding, truncation, header label, and
+  merge participation; still zero Confluence/Notion/wiki surface.
+
 ## Schema sketches
 
 ```sql

@@ -74,6 +74,10 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 024](investigation-024-adoption-revalidation-post-inv019.md) | Real-usage re-validation after Investigation 019 — root workspace still untested; member-repo session had no `workgraph` registered |
 | [Investigation 025](investigation-025-production-install-mechanism.md) | Production install mechanism for bare `workgraph` in generated `mcp.json` — findings only; decision left open |
 | [Investigation 026](investigation-026-protobuf-grpc-contract-match-feasibility.md) | protobuf/gRPC `contract_match` feasibility — 0 signal in Campaign; defer indefinitely |
+| [Investigation 027](investigation-027-live-repo-groups-empty-regression.md) | Live `repo_groups=0` regression — root-caused to uninstall→install data loss; recovery proposed not applied |
+| [Investigation 028](investigation-028-exception-handling-audit.md) | Exception-handling audit — known `except Exception` sites correct; R26 reconcile publish gap found |
+| [Investigation 029](investigation-029-terraform-module-block-feasibility.md) | Terraform `module` block feasibility — 0 `*.tf` in live universe; defer indefinitely |
+| [Investigation 030](investigation-030-phase-11-engineering-memory-design.md) | Phase 11 engineering-memory design — build it (self-dev value); `docs`/`local_file`; amend ADR-0030 |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |
