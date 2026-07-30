@@ -79,6 +79,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [Investigation 029](investigation-029-terraform-module-block-feasibility.md) | Terraform `module` block feasibility — 0 `*.tf` in live universe; defer indefinitely |
 | [Investigation 030](investigation-030-phase-11-engineering-memory-design.md) | Phase 11 engineering-memory design — build it (self-dev value); `docs`/`local_file`; amend ADR-0030 |
 | [Investigation 031](investigation-031-phase-12-search-design.md) | Phase 12 `workgraph_search` design — adoption gap not-yet-fixed; design complete; sequence routing fix before implement |
+| [Investigation 032](investigation-032-phase-12-grep-elimination-implementation.md) | Phase 12 grep-elimination implementation — `workgraph_search` shipped; global MCP cleared; Grep/shell lockout |
 | [ADR-0017](../architecture/adr/0017-fs-primary-change-detection.md) | FS-primary change detection |
 | [ADR-0018](../architecture/adr/0018-daemon-lifecycle-m4a.md) | Daemon lifecycle & single-instance |
 | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals |

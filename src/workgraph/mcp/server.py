@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""stdio MCP server — context, blast/coupled, affected-tests tools."""
+"""stdio MCP server — context, blast/coupled, affected-tests, search tools."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from workgraph.graph.blast_radius import (
 )
 from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.mcp.context import ContextError, ContextRequest, build_context
+from workgraph.mcp.search import SearchRequest, build_search
 from workgraph.platform import Platform, get_platform
 from workgraph.watch import load_watch_config
 
@@ -70,9 +71,11 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         "workgraph",
         instructions=(
             "Cross-repo workgraph tools for a Phase 1 repo_group. "
-            "Uses PluginHost query verbs (ADR-0024) over codegraph/graphify. "
-            "No embeddings or LLM ranking. Responses mark source=cli vs "
-            "source=edge_store (VISION Principle 7)."
+            "Uses PluginHost query verbs (ADR-0024) over codegraph/graphify "
+            "for ranked context/blast, plus in-process workgraph_search for "
+            "exhaustive pattern matches (source=local_scan). No embeddings "
+            "or LLM ranking. Provenance: source=cli | source=edge_store | "
+            "source=local_scan (VISION Principle 7 / ADR-0030)."
         ),
     )
 
@@ -209,6 +212,38 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
             return f"error: {exc}"
         finally:
             db.close()
+
+    @mcp.tool()
+    def workgraph_search(
+        pattern: str,
+        regex: bool = False,
+        active_file: str | None = None,
+        file_glob: str | None = None,
+        repos: list[str] | None = None,
+        max_matches_per_repo: int = 50,
+        context_lines: int = 0,
+    ) -> str:
+        """Exhaustive, deterministic pattern search across the caller's repo_group.
+
+        In-process walk (not PluginHost). Does not rank or budget-merge hits —
+        returns line-numbered matches up to ``max_matches_per_repo`` with an
+        explicit omitted count. Provenance: ``source=local_scan`` (ADR-0030).
+        """
+        try:
+            return build_search(
+                SearchRequest(
+                    pattern=pattern,
+                    regex=regex,
+                    active_file=active_file,
+                    file_glob=file_glob,
+                    repos=tuple(repos) if repos else None,
+                    max_matches_per_repo=max_matches_per_repo,
+                    context_lines=context_lines,
+                    config_path=_cfg(),
+                )
+            )
+        except ContextError as exc:
+            return f"error: {exc}"
 
     return mcp
 

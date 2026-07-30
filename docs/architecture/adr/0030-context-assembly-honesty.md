@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-07-23
 - **Related:** [Investigation 011](../../decisions/investigation-011-context-assembly-correctness.md),
+  [Investigation 031](../../decisions/investigation-031-phase-12-search-design.md),
+  [Investigation 032](../../decisions/investigation-032-phase-12-grep-elimination-implementation.md),
   [VISION.md](../../../VISION.md) Principle 7,
   [ADR-0025](./0025-branch-commit-dimension-honesty.md),
   [ADR-0027](./0027-impact-intelligence-affected-tests-services.md),
@@ -98,6 +100,21 @@ and current. Two decision surfaces.
    still-valid `source=edge_store` hops. Hard-gate remains available as a
    future opt-in if dogfood shows agents ignore the warning.
 
+### Surface C — non-Snippet provenance (Phase 12 / Investigation 031–032)
+
+6. **Exhaustive search is not a `Snippet` channel.** `workgraph_search`
+   returns line-numbered matches, never funneled through `merge_snippets`.
+   Its response banner carries `source=local_scan` (in-process,
+   repo-root-bounded filesystem scan). This sits alongside `source=cli`
+   (provider CLI) and `source=edge_store` (derived edges) on the Principle 7
+   provenance axis — a third label for a different tool shape, not a new
+   `Snippet.provider` value.
+
+   Phase 11’s designed `source=local_file` (docs corpus → `Snippet` headers)
+   is **not yet shipped** as of this amendment; when it lands it remains a
+   `Snippet`-header label distinct from `local_scan`. Do not assume
+   `local_file` exists in code until that phase ships.
+
 ## Consequences
 
 - `merge_snippets` returns a `MergeResult` (snippets + per-repo budget
@@ -106,7 +123,11 @@ and current. Two decision surfaces.
 - `build_context` probes every member path for freshness lines.
 - `_format_blast` / `build_affected_tests` emit the ADR-0030 stale warning
   block when seed `RepoFreshness.stale` is true.
+- `workgraph_search` banners use `source=local_scan` (Phase 12); omitted-cap
+  honesty uses `# omitted: N matches` per repo (same Principle 7 class as
+  budget omission banners).
 - ROADMAP: hardening note alongside Phase 7 / 1.5–5a merge (same pattern as
-  ADR-0029), not a new phase.
+  ADR-0029), not a new phase; Phase 12 search amends this ADR in place.
 - Regressions: `tests/test_context_assembly_honesty.py` mirrors Investigation
-  011’s adversarial cases 1:1.
+  011’s adversarial cases 1:1; `tests/test_mcp_search.py` covers search
+  provenance and omitted-cap honesty.

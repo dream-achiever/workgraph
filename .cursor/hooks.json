@@ -15,6 +15,15 @@
     "beforeShellExecution": [
       {
         "command": "bash .cursor/hooks/deny-codegraph-shell.sh"
+      },
+      {
+        "command": "bash .cursor/hooks/deny-raw-search-shell.sh"
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "bash .cursor/hooks/deny-native-grep-tool.sh",
+        "matcher": "Grep"
       }
     ]
   }

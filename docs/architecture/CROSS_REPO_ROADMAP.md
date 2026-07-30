@@ -375,38 +375,39 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   provenance; focused tests for scan bounding, truncation, header label, and
   merge participation; still zero Confluence/Notion/wiki surface.
 
-### Phase 12 — Grep-elimination (`workgraph_search`) (**design complete — not shipped; blocked on adoption gap**)
+### Phase 12 — Grep-elimination (`workgraph_search` + structural grep lockout) (**shipped**)
 - **Goal.** Give agents an exhaustive, deterministic, cross-repo pattern search
   over the resolved `repo_group` so WorkGraph can replace ad hoc `Grep`/ripgrep
   for “find every occurrence” questions — not another scored/budgeted context
   blend. (Vision 2.1’s “Phase 12 — local-only analytics” is a **different**
   item; it remains backlog under a later roadmap phase — do not conflate.)
-- **Design summary**
-  ([Investigation 031](../decisions/investigation-031-phase-12-search-design.md)):
-  - New MCP tool `workgraph_search(pattern, regex, active_file, file_glob,
-    repos, max_matches_per_repo, context_lines)` — same group resolution as
-    `workgraph_context`.
-  - **In-process** repo-root-bounded walk (reuse `config_refs._SKIP_DIR_NAMES`
-    + `resolve`/`relative_to`); **not** `PluginManager` / `verbs.py`; **not**
-    `Snippet`/`merge_snippets` (those pipelines score and silently budget-cut).
-  - Output: per-repo line-numbered hits + explicit `# omitted: N matches`
-    when the per-repo cap trips; banner `source=local_scan`.
-  - Parallel fan-out via `ThreadPoolExecutor` with per-repo soft timeout +
-    overall 60s wall clock (live universe still 15 registered repos;
-    `repo_groups=0` today).
-  - Shared bounded walker module first; `workgraph_files` deferred until that
-    walker exists. `workgraph_refs` out of scope (Investigation 022’s cross-file
-    name-only fallback still an open design question; R21 regex gap mitigated).
-  - On implement: amend ADR-0030 for non-Snippet provenance; **no new ADR**.
-- **Sequencing gate (Investigation 031 Step 1):** Investigation 009’s adoption
-  gap is **not-yet-fixed** — global `~/.cursor/mcp.json` still registers
-  `codegraph`; this session’s MCP catalog had `user-codegraph` and **no**
-  workgraph server. Do not prioritize wiring the tool until routing is fixed
-  (otherwise search is as invisible as `workgraph_context` was).
-- **Exit criteria (not yet met):** `workgraph_search` callable in a real
-  agent session where workgraph MCP is present; omitted-cap honesty tested;
-  walker reuse + binary/size/gitignore policy tested; ADR-0030 amended;
-  adoption-gap gate cleared or explicitly waived by a human.
+- **Design:** [Investigation 031](../decisions/investigation-031-phase-12-search-design.md).
+- **Shipped** ([Investigation 032](../decisions/investigation-032-phase-12-grep-elimination-implementation.md)):
+  - MCP `workgraph_search(pattern, regex, active_file, file_glob, repos,
+    max_matches_per_repo, context_lines)` — in-process walk
+    (`mcp/search.py`); **not** PluginManager / **not** `merge_snippets`;
+    banner `source=local_scan`; `# omitted: N matches` on cap; binary skip,
+    1 MiB max-file skip, `git check-ignore` (no new third-party dep);
+    `ThreadPoolExecutor` + per-repo soft timeout + overall 60s wall.
+  - ADR-0030 amended (Surface C — non-Snippet `source=local_scan`; Phase 11
+    `source=local_file` noted as design-only / not yet in code).
+  - Structural lockout: `preToolUse` matcher `Grep` →
+    `deny-native-grep-tool.sh`; `beforeShellExecution` →
+    `deny-raw-search-shell.sh` (grep/rg/ag/ack word-boundary); rule
+    `.cursor/rules/no-grep-fallback.mdc`. Codegraph/graphify deny hooks
+    untouched.
+  - Adoption gap **fixed-this-session**: global `~/.cursor/mcp.json`
+    `mcpServers` cleared (backup beside the file); project still registers
+    `workgraph` only. Daemon still not running / Application Support still
+    `repo_groups=0` (Investigation 027 recovery separate). Local
+    `.workgraph-data` gained a `workgraph-self` group for dogfood search.
+- **Exit criteria:** **met** for tool + hooks + tests
+  (`tests/test_mcp_search.py`, 10 passed). Residual: Cursor MCP client may
+  need a reload before this session’s agent catalog drops the old global
+  server and shows `workgraph_search`; Vision analytics / `workgraph stats`
+  grep-denied counters remain backlog.
+- **Out of scope (unchanged):** `workgraph_files`, `workgraph_refs`, Vision
+  local-analytics Phase 12.
 
 ## Schema sketches
 

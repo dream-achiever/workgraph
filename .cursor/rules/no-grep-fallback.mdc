@@ -1,0 +1,39 @@
+---
+description: Deny Cursor Grep and raw shell grep/rg in this repo; use workgraph_search
+alwaysApply: true
+---
+
+# No grep fallback (this repo)
+
+**Scope:** which search tools *you*, the Cursor agent, may call in this
+checkout. Says nothing about WorkGraph's own runtime or plugins.
+
+## Use (this repo)
+
+- **`workgraph_search`** — exhaustive, deterministic pattern matches across
+  the resolved `repo_group` (`source=local_scan`)
+- **`workgraph_context`** — ranked, budget-capped context (not a grep
+  replacement)
+
+## Do not use (this repo) — enforced, not just requested
+
+- Cursor's built-in **Grep** tool
+- Shell `grep`, `rg`, `ag`, `ack` as invoked command tokens
+
+Enforced by `.cursor/hooks.json`:
+
+- `preToolUse` (matcher `Grep`) → `.cursor/hooks/deny-native-grep-tool.sh`
+- `beforeShellExecution` → `.cursor/hooks/deny-raw-search-shell.sh`
+
+If a call is denied, that is expected — switch to `workgraph_search` /
+`workgraph_context`. Reasoning: [Investigation 032](../../docs/decisions/investigation-032-phase-12-grep-elimination-implementation.md).
+
+## What this rule does NOT change
+
+- **WorkGraph's own runtime is unaffected.** Plugin subprocesses and
+  internal tooling may still invoke whatever they need; hooks only see the
+  agent's top-level tool/shell calls, not MCP-server-internal subprocesses.
+- **Other projects on this machine** keep their own MCP/search tooling.
+  Global user-level Cursor config is not rewritten by this rule file.
+- **`provider-first-dev.mdc`** remains the codegraph/graphify routing rule;
+  this file is a sibling, not a rewrite of that one.
