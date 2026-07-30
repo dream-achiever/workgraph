@@ -14,6 +14,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from helpers_discovery import make_git_repo
+from workgraph.__main__ import main
 from workgraph.config import AppConfig, ConfigManager, DiscoveryConfig
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
@@ -32,6 +33,7 @@ from workgraph.daemon import (
     uninstall_launch_agent,
     watch_program_argv,
 )
+from workgraph.db import Database, Migrator
 from workgraph.discovery import ManualGitStateWatch
 from workgraph.instance import InstanceConflictError, InstanceLock, lock_path_for
 from workgraph.ipc import ipc_path_for
@@ -257,6 +259,64 @@ def test_uninstall_daemon_removes_plist_and_state(
     assert not paths.runtime_dir.exists()
     assert paths.data_dir.resolve() in removed
     assert paths.log_dir.resolve() in removed
+
+
+def test_cli_uninstall_refuses_then_confirms_against_real_repo_groups_row(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    """R25 real-behavior proof (Investigation 027): a real `repo_groups` row,
+    built through the actual `Database`/`Migrator` classes (not a mock), must
+    survive `workgraph daemon uninstall` without `--confirm`, and must
+    actually be deleted with `--confirm` — driven through the real CLI
+    entrypoint (`main`), not directly against `uninstall_daemon`. The mocked
+    tests in `test_watch_cli.py` only prove the guard is wired; this proves
+    it holds against a real on-disk DB, the shape of the 2026-07-29
+    incident."""
+    home = tmp_path / "home"
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    paths = plat.default_paths()
+    data_dir = paths.data_dir
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        f'schema_version = 1\ndata_dir = "{data_dir}"\n',
+        encoding="utf-8",
+    )
+
+    db_path = data_dir / "workgraph.sqlite3"
+    db = Database(db_path)
+    Migrator(db).migrate()
+    db.execute(
+        "INSERT INTO repo_groups (id, name, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?)",
+        ("g1", "Campaign Project", "2026-07-26T00:00:00", "2026-07-26T00:00:00"),
+    )
+    db.close()
+
+    # Same isolation pattern as test_uninstall_daemon_removes_plist_and_state:
+    # a fake darwin platform (host-independent, R23's lesson) injected at
+    # both import sites `_cmd_daemon_uninstall` actually calls `get_platform`
+    # from, plus an isolated LaunchAgent label and a mocked launchctl.
+    monkeypatch.setenv("WORKGRAPH_LAUNCH_AGENT_LABEL", "com.workgraph.watch.test-r25")
+    monkeypatch.setattr("workgraph.__main__.get_platform", lambda: plat)
+    monkeypatch.setattr("workgraph.daemon.get_platform", lambda: plat)
+    monkeypatch.setattr("workgraph.daemon._launchctl_bootout", MagicMock())
+
+    rc_refused = main(["daemon", "uninstall", "--config", str(cfg)])
+    err = capsys.readouterr().err
+    assert rc_refused == 1
+    assert "repo_groups=1" in err
+    assert data_dir.exists()
+    assert db_path.exists()
+    check = Database(db_path)
+    row = check.fetchall("SELECT COUNT(*) AS c FROM repo_groups")[0]
+    assert row["c"] == 1
+    check.close()
+
+    rc_confirmed = main(["daemon", "uninstall", "--config", str(cfg), "--confirm"])
+    assert rc_confirmed == 0
+    assert not data_dir.exists()
 
 
 def test_remove_daemon_state_dirs_refuses_unsafe_path(tmp_path: Path) -> None:

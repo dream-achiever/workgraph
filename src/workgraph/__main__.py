@@ -35,7 +35,7 @@ from workgraph.discovery import (
     suggest_environments,
     suggest_groups,
 )
-from workgraph.doctor import DoctorReport, SurfaceReport, run_doctor
+from workgraph.doctor import DoctorReport, SurfaceReport, inspect_data_dir, run_doctor
 from workgraph.framework import resolve_data_dir
 from workgraph.graph.models import CrossRepoEdge
 from workgraph.instance import InstanceConflictError
@@ -87,6 +87,15 @@ def _add_daemon_verb_args(p: argparse.ArgumentParser, name: str) -> None:
             "--no-load",
             action="store_true",
             help="Skip launchctl bootout (still removes plist and state dirs)",
+        )
+        p.add_argument(
+            "--confirm",
+            action="store_true",
+            help=(
+                "Required when the target data_dir has real repo_groups/"
+                "cross_repo_edges — uninstall never deletes accumulated "
+                "cross-repo state silently"
+            ),
         )
 
 
@@ -928,6 +937,28 @@ def _cmd_daemon_install(args: argparse.Namespace) -> int:
 
 def _cmd_daemon_uninstall(args: argparse.Namespace) -> int:
     label = _daemon_label()
+    config, _config_path = load_daemon_cli_config(
+        args.config,
+        platform=get_platform(),
+    )
+    data_dir = resolve_data_dir(config, get_platform())
+    health = inspect_data_dir(data_dir)
+    group_count = health.repo_group_count or 0
+    edge_count = health.cross_repo_edge_count or 0
+    if (group_count or edge_count) and not args.confirm:
+        print(
+            f"refusing to uninstall {data_dir}: holds real state "
+            f"(repo_groups={group_count}, cross_repo_edges={edge_count}). "
+            "Pass --confirm to permanently delete it — uninstall never "
+            "removes accumulated cross-repo state silently.",
+            file=sys.stderr,
+        )
+        return 1
+    if group_count or edge_count:
+        print(
+            f"WARNING: deleting {data_dir} — "
+            f"repo_groups={group_count}, cross_repo_edges={edge_count} will be lost"
+        )
     had_plist, removed = uninstall_daemon(
         unload=not args.no_load,
         config_path=args.config,

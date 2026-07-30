@@ -8,7 +8,36 @@ from typing import Any
 
 from workgraph.__main__ import main
 from workgraph.daemon import DaemonState, DaemonStatus
+from workgraph.doctor import DataDirHealth
 from workgraph.instance import InstanceConflictError
+
+
+def _fake_data_dir_health(
+    data_dir: Path,
+    *,
+    repo_group_count: int | None = 0,
+    cross_repo_edge_count: int | None = 0,
+) -> DataDirHealth:
+    """Build a canned health snapshot for uninstall-guard tests.
+
+    Ignores the real filesystem entirely (see `inspect_data_dir`'s own
+    contract) — used to stub `workgraph.__main__.inspect_data_dir` so these
+    tests never depend on whatever real `data_dir` a `--config`-less
+    `load_daemon_cli_config`/`resolve_data_dir` happens to resolve to on the
+    machine running them.
+    """
+    return DataDirHealth(
+        data_dir=data_dir,
+        data_dir_exists=True,
+        sqlite_path=data_dir / "workgraph.sqlite3",
+        sqlite_exists=True,
+        schema_version=9,
+        repo_group_count=repo_group_count,
+        repo_group_names=None,
+        cross_repo_edge_count=cross_repo_edge_count,
+        latest_edge_computed_at=None,
+        latest_edge_generation=None,
+    )
 
 
 def test_cmd_watch_once(monkeypatch: Any, tmp_path: Path) -> None:
@@ -159,9 +188,18 @@ def test_cmd_daemon_uninstall_passes_isolated_label(
     """`daemon uninstall` must pass `label=` to `uninstall_daemon` exactly
     like install/start/stop/status already do — the CLI wiring side of the
     fix (the `uninstall_daemon` internals are covered by a real-launchd test
-    in `test_daemon_status.py`)."""
+    in `test_daemon_status.py`).
+
+    `inspect_data_dir` is stubbed (empty state) so this test's outcome does
+    not depend on whatever real `data_dir` a `--config`-less resolution
+    happens to find on the machine running it (R25 guard added inspection
+    ahead of the call this test exercises)."""
     calls: list[dict[str, object]] = []
     monkeypatch.setenv("WORKGRAPH_LAUNCH_AGENT_LABEL", "com.workgraph.watch.test-x")
+    monkeypatch.setattr(
+        "workgraph.__main__.inspect_data_dir",
+        lambda _d: _fake_data_dir_health(tmp_path),
+    )
     monkeypatch.setattr(
         "workgraph.__main__.uninstall_daemon",
         lambda **kwargs: (calls.append(kwargs), (True, []))[1],
@@ -169,6 +207,76 @@ def test_cmd_daemon_uninstall_passes_isolated_label(
     assert main(["daemon", "uninstall"]) == 0
     assert len(calls) == 1
     assert calls[0]["label"] == "com.workgraph.watch.test-x"
+
+
+def test_cmd_daemon_uninstall_refuses_without_confirm_when_state_exists(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    """R25: uninstall must never delete a data_dir holding real
+    repo_groups/cross_repo_edges without --confirm. The part that actually
+    matters is that `uninstall_daemon` is never called — printing a warning
+    but deleting anyway would be worse than not guarding at all."""
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        "workgraph.__main__.inspect_data_dir",
+        lambda _d: _fake_data_dir_health(
+            tmp_path, repo_group_count=1, cross_repo_edge_count=42
+        ),
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__.uninstall_daemon",
+        lambda **kwargs: (calls.append(kwargs), (True, []))[1],
+    )
+
+    rc = main(["daemon", "uninstall"])
+    err = capsys.readouterr().err
+
+    assert rc == 1
+    assert calls == []
+    assert "repo_groups=1" in err
+    assert "cross_repo_edges=42" in err
+
+
+def test_cmd_daemon_uninstall_proceeds_with_confirm_when_state_exists(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        "workgraph.__main__.inspect_data_dir",
+        lambda _d: _fake_data_dir_health(
+            tmp_path, repo_group_count=1, cross_repo_edge_count=42
+        ),
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__.uninstall_daemon",
+        lambda **kwargs: (calls.append(kwargs), (True, []))[1],
+    )
+
+    rc = main(["daemon", "uninstall", "--confirm"])
+
+    assert rc == 0
+    assert len(calls) == 1
+
+
+def test_cmd_daemon_uninstall_proceeds_without_confirm_when_empty(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """The common case (empty/scratch data_dir) stays zero-friction — no
+    --confirm required, matching today's behavior."""
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        "workgraph.__main__.inspect_data_dir",
+        lambda _d: _fake_data_dir_health(tmp_path),
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__.uninstall_daemon",
+        lambda **kwargs: (calls.append(kwargs), (True, []))[1],
+    )
+
+    rc = main(["daemon", "uninstall"])
+
+    assert rc == 0
+    assert len(calls) == 1
 
 
 # --- Top-level convenience aliases (`workgraph <verb>`) ---------------------
@@ -281,10 +389,14 @@ def test_cmd_status_top_level_matches_nested(
 
 
 def test_cmd_uninstall_top_level_matches_nested(
-    monkeypatch: Any, capsys: Any
+    monkeypatch: Any, tmp_path: Path, capsys: Any
 ) -> None:
     calls: list[dict[str, object]] = []
     monkeypatch.setenv("WORKGRAPH_LAUNCH_AGENT_LABEL", "com.workgraph.watch.test-eq")
+    monkeypatch.setattr(
+        "workgraph.__main__.inspect_data_dir",
+        lambda _d: _fake_data_dir_health(tmp_path),
+    )
     monkeypatch.setattr(
         "workgraph.__main__.uninstall_daemon",
         lambda **kwargs: (calls.append(kwargs), (True, []))[1],
@@ -303,6 +415,36 @@ def test_cmd_uninstall_top_level_matches_nested(
     assert calls[0]["unload"] == calls[1]["unload"]
     assert calls[0]["config_path"] == calls[1]["config_path"]
     assert calls[0]["label"] == calls[1]["label"] == "com.workgraph.watch.test-eq"
+
+
+def test_cmd_uninstall_top_level_refuses_without_confirm_matches_nested(
+    monkeypatch: Any, tmp_path: Path, capsys: Any
+) -> None:
+    """R25: the shared `_DAEMON_VERBS`/`_DAEMON_DISPATCH` design means the
+    refusal-without-`--confirm` behavior can't drift between the top-level
+    `uninstall` alias and `daemon uninstall` — prove it, don't assume it."""
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        "workgraph.__main__.inspect_data_dir",
+        lambda _d: _fake_data_dir_health(
+            tmp_path, repo_group_count=2, cross_repo_edge_count=9
+        ),
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__.uninstall_daemon",
+        lambda **kwargs: (calls.append(kwargs), (True, []))[1],
+    )
+
+    rc_top = main(["uninstall"])
+    err_top = capsys.readouterr().err
+    rc_nested = main(["daemon", "uninstall"])
+    err_nested = capsys.readouterr().err
+
+    assert rc_top == rc_nested == 1
+    assert err_top == err_nested
+    assert "repo_groups=2" in err_top
+    assert "cross_repo_edges=9" in err_top
+    assert calls == []
 
 
 # --- restart -----------------------------------------------------------
