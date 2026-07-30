@@ -91,6 +91,88 @@ def test_reconcile_discovers_and_signals(tmp_path: Path) -> None:
     db.close()
 
 
+def test_reconcile_isolates_failing_publish_and_signal_on_discover(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "src"
+    make_git_repo(root / "app")
+
+    db = Database(tmp_path / "db.sqlite3")
+    Migrator(db).migrate()
+    jobs = JobStore(db)
+    repos = RepoStore(db)
+    clock = FakeClock(datetime(2026, 1, 1, tzinfo=UTC))
+    bus = EventBus()
+
+    def _raise(_event: object) -> None:
+        raise RuntimeError("boom")
+
+    bus.subscribe(EVENT_REPO_DISCOVERED, _raise)
+    watch = ManualGitStateWatch()
+    work = RepoWorkScheduler(
+        jobs=jobs,
+        repos=repos,
+        clock=clock,
+        debounce=timedelta(seconds=1),
+    )
+    svc = build_discovery_service(
+        config=DiscoveryConfig(roots=(root,), debounce_ms=1000, rescan_seconds=30),
+        repos=repos,
+        work=work,
+        bus=bus,
+        clock=clock,
+        watch=watch,
+    )
+
+    active_ids = svc.reconcile()  # must not raise despite the failing subscriber
+
+    assert len(repos.list_repos()) == 1
+    repo_id = repos.list_repos()[0].id
+    assert active_ids == [repo_id]
+    # work.signal still ran despite the publish above it having failed first.
+    assert len(jobs.list_jobs(status=JobStatus.PENDING)) == 1
+    db.close()
+
+
+def test_reconcile_isolates_failing_publish_on_missing(tmp_path: Path) -> None:
+    root = tmp_path / "src"
+    repo = make_git_repo(root / "app")
+
+    db = Database(tmp_path / "db.sqlite3")
+    Migrator(db).migrate()
+    jobs = JobStore(db)
+    repos = RepoStore(db)
+    clock = FakeClock(datetime(2026, 1, 1, tzinfo=UTC))
+    bus = EventBus()
+    watch = ManualGitStateWatch()
+    work = RepoWorkScheduler(
+        jobs=jobs,
+        repos=repos,
+        clock=clock,
+        debounce=timedelta(seconds=1),
+    )
+    svc = build_discovery_service(
+        config=DiscoveryConfig(roots=(root,), debounce_ms=1000, rescan_seconds=30),
+        repos=repos,
+        work=work,
+        bus=bus,
+        clock=clock,
+        watch=watch,
+    )
+    svc.reconcile()
+
+    def _raise(_event: object) -> None:
+        raise RuntimeError("boom")
+
+    bus.subscribe(EVENT_REPO_MISSING, _raise)
+    shutil.rmtree(repo.path)
+
+    svc.reconcile()  # must not raise despite the failing subscriber
+
+    assert repos.list_repos()[0].status.value == "missing"
+    db.close()
+
+
 def test_poll_rescan(tmp_path: Path) -> None:
     root = tmp_path / "src"
     root.mkdir()

@@ -52,6 +52,28 @@ def test_tick_fires_and_publishes() -> None:
     assert sched.tick() == ["sync"]
 
 
+def test_tick_isolates_failing_publish() -> None:
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    clock = FakeClock(start)
+    bus = EventBus()
+
+    def _raise(_event: object) -> None:
+        raise RuntimeError("boom")
+
+    bus.subscribe("scheduled.sync", _raise)
+    sched = Scheduler(clock=clock, bus=bus)
+    sched.schedule(
+        "sync",
+        timedelta(seconds=10),
+        event_type="scheduled.sync",
+        start_at=start,
+    )
+
+    fired = sched.tick(start)  # must not raise despite the failing subscriber
+
+    assert fired == ["sync"]
+
+
 def test_unschedule() -> None:
     start = datetime(2026, 1, 1, tzinfo=UTC)
     sched = Scheduler(clock=FakeClock(start))

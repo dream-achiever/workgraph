@@ -86,12 +86,19 @@ class Scheduler:
             if self.on_fire is not None:
                 self.on_fire(entry.name, current)
             if self.bus is not None and entry.event_type:
-                self.bus.publish(
-                    Event(
-                        type=entry.event_type,
-                        payload={"schedule": entry.name, "at": current.isoformat()},
+                try:
+                    self.bus.publish(
+                        Event(
+                            type=entry.event_type,
+                            payload={"schedule": entry.name, "at": current.isoformat()},
+                        )
                     )
-                )
+                except Exception:
+                    logger.exception(
+                        "event publish failed for schedule=%s type=%s",
+                        entry.name,
+                        entry.event_type,
+                    )
             # Catch-up: advance by whole intervals to avoid stampede after sleep.
             next_run = entry.next_run + entry.interval
             while next_run <= current:

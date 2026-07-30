@@ -105,22 +105,42 @@ class DiscoveryService:
             repo = self.repos.upsert_discovered(item)
             active_ids.append(repo.id)
             if prior is None and prior_missing is not None:
-                self._publish(
-                    EVENT_REPO_RELOCATED,
-                    {
-                        "repo_id": repo.id,
-                        "path": str(repo.path),
-                        "from_path": str(prior_missing.path),
-                    },
-                )
-                self.work.signal(repo.id, reason="relocated")
+                try:
+                    self._publish(
+                        EVENT_REPO_RELOCATED,
+                        {
+                            "repo_id": repo.id,
+                            "path": str(repo.path),
+                            "from_path": str(prior_missing.path),
+                        },
+                    )
+                except Exception:
+                    logger.exception(
+                        "event publish failed for relocated repo=%s", repo.id
+                    )
+                try:
+                    self.work.signal(repo.id, reason="relocated")
+                except Exception:
+                    logger.exception(
+                        "scheduler signal failed for relocated repo=%s", repo.id
+                    )
             elif prior is None:
-                self._publish(
-                    EVENT_REPO_DISCOVERED,
-                    {"repo_id": repo.id, "path": str(repo.path)},
-                )
+                try:
+                    self._publish(
+                        EVENT_REPO_DISCOVERED,
+                        {"repo_id": repo.id, "path": str(repo.path)},
+                    )
+                except Exception:
+                    logger.exception(
+                        "event publish failed for discovered repo=%s", repo.id
+                    )
                 # Initial index for newly found trees (MVP watch UX).
-                self.work.signal(repo.id, reason="discovered")
+                try:
+                    self.work.signal(repo.id, reason="discovered")
+                except Exception:
+                    logger.exception(
+                        "scheduler signal failed for discovered repo=%s", repo.id
+                    )
             self._ensure_watch(repo.id, repo.git_dir)
 
         for repo in self.repos.list_repos(status=RepoStatus.ACTIVE):
@@ -130,10 +150,15 @@ class DiscoveryService:
                 continue
             self.watch.unwatch(repo.id)
             self.repos.mark_missing(repo.id)
-            self._publish(
-                EVENT_REPO_MISSING,
-                {"repo_id": repo.id, "path": str(repo.path)},
-            )
+            try:
+                self._publish(
+                    EVENT_REPO_MISSING,
+                    {"repo_id": repo.id, "path": str(repo.path)},
+                )
+            except Exception:
+                logger.exception(
+                    "event publish failed for missing repo=%s", repo.id
+                )
 
         logger.info(
             "discovery reconcile: %d active under %d roots",
