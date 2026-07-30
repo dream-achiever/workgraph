@@ -1,6 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Config-file parsers for config_reference edges (exact member-name tokens)
 and datasource_references (ADR-0032 Surface B Mongo/Kafka identity literals).
+
+docker-compose files (``docker-compose.yml``/``.yaml``, ``compose.yml``/
+``.yaml``, and ``<env>``-suffixed override variants) are excluded from the
+generic per-line scan in :func:`find_config_references` and handled
+exclusively by the field-aware :func:`_compose_service_hits` path instead
+(Phase 10 slice 2) — narrower and more precise than matching a member-name
+token anywhere in the file. They remain fully visible to
+:func:`_iter_config_files` and therefore to :func:`find_datasource_references`,
+which still scans them generically; only ``find_config_references``'s
+handling changed.
 """
 
 from __future__ import annotations
@@ -29,6 +39,14 @@ _SKIP_DIR_NAMES = frozenset(
 _TOKEN_SPLIT = re.compile(r"[^A-Za-z0-9_.-]+")
 _CONFIG_SUFFIXES = (".properties", ".yml", ".yaml")
 
+_COMPOSE_NAME_RE = re.compile(
+    r"^(docker-)?compose(\.[A-Za-z0-9_-]+)?\.ya?ml$", re.IGNORECASE
+)
+
+
+def _is_compose_file(name: str) -> bool:
+    return bool(_COMPOSE_NAME_RE.match(name))
+
 
 def find_config_references(
     repo_path: Path,
@@ -41,13 +59,23 @@ def find_config_references(
     Only matches **other** group members (not self). Comments are skipped.
     No fuzzy / substring matching beyond whole-token equality after splitting
     on non ``[A-Za-z0-9_.-]`` characters.
+
+    docker-compose files are excluded from this generic per-line scan (see
+    module docstring) and matched separately via :func:`_compose_service_hits`,
+    scoped to ``services.<name>.{image,depends_on,build.context}`` only —
+    narrower and more precise than a member-name token appearing anywhere in
+    the file (e.g. in an ``environment:`` or ``labels:`` value).
     """
     others = {n for n in member_names if n != repo_name}
     if not others:
         return []
     root = repo_path.resolve()
     hits: list[ConfigHit] = []
+    compose_paths: list[Path] = []
     for path in _iter_config_files(root):
+        if _is_compose_file(path.name):
+            compose_paths.append(path)
+            continue
         try:
             lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
@@ -73,7 +101,170 @@ def find_config_references(
                         raw_line=stripped[:240],
                     )
                 )
+    for path in compose_paths:
+        rel = path.relative_to(root).as_posix()
+        hits.extend(
+            _compose_service_hits(path, rel, repo_name=repo_name, others=others)
+        )
     return hits
+
+
+def _compose_service_hits(
+    path: Path, rel: str, *, repo_name: str, others: set[str]
+) -> list[ConfigHit]:
+    """Field-aware scan of a compose file's ``services:`` block.
+
+    Only ``image``, ``depends_on`` (block-list form only), and
+    ``build.context`` (shorthand string or nested mapping form) are matched.
+    Inline/flow-form ``depends_on: [a, b]`` and the long condition-mapping
+    form (``depends_on:\\n  a:\\n    condition: ...``) are deliberately not
+    handled — deferred, not silently under-matched. Malformed/unexpected
+    indentation under-extracts rather than raising, same posture as
+    :func:`workgraph.graph.openapi_paths._parse_paths_block`.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    hits: list[ConfigHit] = []
+
+    services_indent = -1
+    in_services = False
+    service_name: str | None = None
+    service_indent = -1
+    mode: str | None = None  # "depends_on" | "build" | None
+    mode_indent = -1
+
+    for line_no, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = _indent_width(line)
+
+        if not in_services:
+            if re.match(r"^services\s*:\s*$", stripped):
+                in_services = True
+                services_indent = indent
+            continue
+
+        if indent <= services_indent:
+            break  # left the services: block entirely
+
+        if service_name is None or indent <= service_indent:
+            if stripped.endswith(":"):
+                service_name = stripped[:-1].strip().strip("\"'")
+                service_indent = indent
+                mode = None
+                mode_indent = -1
+            else:
+                service_name = None
+            continue
+
+        if mode is not None and indent <= mode_indent:
+            mode = None
+            mode_indent = -1
+
+        if mode == "depends_on" and stripped.startswith("- "):
+            value = stripped[2:].strip().strip("\"'")
+            hits.extend(
+                _compose_hit(
+                    value,
+                    repo_name=repo_name,
+                    others=others,
+                    file_path=rel,
+                    line_no=line_no,
+                    key=f"services.{service_name}.depends_on",
+                    raw_line=stripped[:240],
+                )
+            )
+            continue
+
+        if mode == "build" and re.match(r"^context\s*:", stripped):
+            value = stripped.split(":", 1)[1].strip().strip("\"'")
+            hits.extend(
+                _compose_hit(
+                    value,
+                    repo_name=repo_name,
+                    others=others,
+                    file_path=rel,
+                    line_no=line_no,
+                    key=f"services.{service_name}.build.context",
+                    raw_line=stripped[:240],
+                )
+            )
+            continue
+
+        if re.match(r"^image\s*:", stripped):
+            value = stripped.split(":", 1)[1].strip().strip("\"'")
+            hits.extend(
+                _compose_hit(
+                    value,
+                    repo_name=repo_name,
+                    others=others,
+                    file_path=rel,
+                    line_no=line_no,
+                    key=f"services.{service_name}.image",
+                    raw_line=stripped[:240],
+                )
+            )
+        elif re.match(r"^depends_on\s*:\s*$", stripped):
+            mode = "depends_on"
+            mode_indent = indent
+        elif re.match(r"^build\s*:\s*$", stripped):
+            mode = "build"
+            mode_indent = indent
+        elif re.match(r"^build\s*:", stripped):
+            value = stripped.split(":", 1)[1].strip().strip("\"'")
+            hits.extend(
+                _compose_hit(
+                    value,
+                    repo_name=repo_name,
+                    others=others,
+                    file_path=rel,
+                    line_no=line_no,
+                    key=f"services.{service_name}.build.context",
+                    raw_line=stripped[:240],
+                )
+            )
+
+    return hits
+
+
+def _compose_hit(
+    value: str,
+    *,
+    repo_name: str,
+    others: set[str],
+    file_path: str,
+    line_no: int,
+    key: str,
+    raw_line: str,
+) -> list[ConfigHit]:
+    tokens = [t for t in _TOKEN_SPLIT.split(value) if t]
+    matched = sorted({t for t in tokens if t in others})
+    return [
+        ConfigHit(
+            src_repo_name=repo_name,
+            dst_repo_name=dst,
+            file_path=file_path,
+            line=line_no,
+            key=key,
+            raw_line=raw_line,
+        )
+        for dst in matched
+    ]
+
+
+def _indent_width(line: str) -> int:
+    n = 0
+    for ch in line:
+        if ch == " ":
+            n += 1
+        elif ch == "\t":
+            n += 2
+        else:
+            break
+    return n
 
 
 def _iter_config_files(root: Path) -> list[Path]:

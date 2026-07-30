@@ -274,6 +274,120 @@ def test_config_reference_exact_token_not_substring(tmp_path: Path) -> None:
     assert all("binderish" not in h.raw_line for h in hits)
 
 
+def test_compose_service_image_depends_on_build_context(tmp_path: Path) -> None:
+    root = tmp_path / "campaign-dps"
+    root.mkdir()
+    compose = root / "docker-compose.yml"
+    compose.write_text(
+        "\n".join(
+            [
+                "version: '3.8'",
+                "services:",
+                "  app:",
+                "    image: myregistry/binder:latest",
+                "    depends_on:",
+                "      - datasnack",
+                "  worker:",
+                "    build:",
+                "      context: ../binder",
+                "      dockerfile: Dockerfile.worker",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    hits = find_config_references(
+        root,
+        repo_name="campaign-dps",
+        member_names=["campaign-dps", "binder", "datasnack"],
+    )
+    by_key = {(h.dst_repo_name, h.key) for h in hits}
+    assert ("binder", "services.app.image") in by_key
+    assert ("datasnack", "services.app.depends_on") in by_key
+    assert ("binder", "services.worker.build.context") in by_key
+
+
+def test_compose_build_shorthand_string_form(tmp_path: Path) -> None:
+    root = tmp_path / "campaign-dps"
+    root.mkdir()
+    compose = root / "docker-compose.yml"
+    compose.write_text(
+        "\n".join(["services:", "  app:", "    build: ../binder"]),
+        encoding="utf-8",
+    )
+    hits = find_config_references(
+        root,
+        repo_name="campaign-dps",
+        member_names=["campaign-dps", "binder"],
+    )
+    by_key = {(h.dst_repo_name, h.key) for h in hits}
+    assert ("binder", "services.app.build.context") in by_key
+
+
+def test_compose_negative_control_non_reference_fields_excluded(
+    tmp_path: Path,
+) -> None:
+    """The fix that actually matters: a member name in `environment:` /
+    `labels:` (not `image`/`depends_on`/`build.context`) must not hit —
+    the old generic per-line scan would have matched these."""
+    root = tmp_path / "campaign-dps"
+    root.mkdir()
+    compose = root / "docker-compose.yml"
+    compose.write_text(
+        "\n".join(
+            [
+                "services:",
+                "  app:",
+                "    environment:",
+                "      - UPSTREAM_NAME=binder",
+                "    labels:",
+                "      - com.example.upstream=binder",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    hits = find_config_references(
+        root,
+        repo_name="campaign-dps",
+        member_names=["campaign-dps", "binder"],
+    )
+    assert not any(h.dst_repo_name == "binder" for h in hits)
+
+
+@pytest.mark.parametrize(
+    ("filename", "is_compose"),
+    [
+        ("docker-compose.yml", True),
+        ("compose.yaml", True),
+        ("docker-compose.prod.yml", True),
+        ("application.yml", False),
+        ("Docker-compose-notes.yml", False),
+    ],
+)
+def test_compose_filename_recognition(
+    tmp_path: Path, filename: str, is_compose: bool
+) -> None:
+    root = tmp_path / "campaign-dps"
+    root.mkdir()
+    (root / filename).write_text(
+        "\n".join(["services:", "  app:", "    image: binder:latest"]),
+        encoding="utf-8",
+    )
+    hits = find_config_references(
+        root,
+        repo_name="campaign-dps",
+        member_names=["campaign-dps", "binder"],
+    )
+    by_key = {(h.dst_repo_name, h.key) for h in hits}
+    if is_compose:
+        assert ("binder", "services.app.image") in by_key
+    else:
+        # Not recognized as compose -> stays on the generic per-line scan:
+        # still hits (the token is there), but with the generic key, not
+        # the compose-aware dotted path.
+        assert ("binder", "services.app.image") not in by_key
+        assert any(h.dst_repo_name == "binder" for h in hits)
+
+
 def test_shared_dependency_pairs_stable_order() -> None:
     from workgraph.graph.models import DeclaredDependency
 
@@ -536,6 +650,45 @@ def test_correlate_cargo_terraform_dockerfile_edges(tmp_path: Path) -> None:
         Path(e.src_repo_key).name == "alpha"
         and Path(e.dst_repo_key).name == "beta"
         and e.src_ref.startswith("Dockerfile:")
+        for e in refs
+    )
+    db.close()
+
+
+def test_correlate_compose_depends_on_edge(tmp_path: Path) -> None:
+    """End-to-end: compose `depends_on:` produces a real config_reference edge
+    with the compose-aware dotted key, through a real `correlate_group` run."""
+    db, groups, edges = _db(tmp_path)
+    groups.create("polyglot")
+    alpha = make_git_repo(tmp_path / "alpha")
+    beta = make_git_repo(tmp_path / "beta")
+
+    (alpha.path / "docker-compose.yml").write_text(
+        "\n".join(
+            [
+                "services:",
+                "  app:",
+                "    image: alpha:latest",
+                "    depends_on:",
+                "      - beta",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    groups.add_member("polyglot", repo_key_for_path(alpha.path))
+    groups.add_member("polyglot", repo_key_for_path(beta.path))
+
+    summary = correlate_group(groups, edges, "polyglot", codegraph_client=False)
+    assert summary["errors"] == []
+    rows = edges.list_for_group(str(summary["group_id"]))
+
+    refs = [e for e in rows if e.edge_type == EDGE_TYPE_CONFIG_REFERENCE]
+    assert any(
+        Path(e.src_repo_key).name == "alpha"
+        and Path(e.dst_repo_key).name == "beta"
+        and e.src_ref.startswith("docker-compose.yml:")
+        and "services.app.depends_on" in e.src_ref
         for e in refs
     )
     db.close()

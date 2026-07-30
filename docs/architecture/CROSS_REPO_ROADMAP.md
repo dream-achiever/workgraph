@@ -288,7 +288,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   path/name heuristic). Provenance `source=cli`.
 - **Exit criteria:** **met** — `tests/test_affected_tests.py`.
 
-### Phase 10 — Cross-language manifest and config coverage (slice 1: Cargo.toml, Terraform providers, Dockerfile) (**shipped**)
+### Phase 10 — Cross-language manifest and config coverage (slice 1: Cargo.toml, Terraform providers, Dockerfile; slice 2: docker-compose field-aware scanning) (**shipped**)
 - **Goal.** Extend the Phase 2 structured-file → coordinate → exact-match
   pattern to additional ecosystems without new architecture or reopening
   ADR-0020 non-goals (same reasoning as Vision 2.1 §6).
@@ -302,17 +302,43 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
     library).
   - `config_reference`: bare `Dockerfile` / `Dockerfile.*` added to the
     existing config-file walk (exact member-name tokens unchanged).
-    `docker-compose.yml`/`.yaml` already covered via `.yml`/`.yaml` suffixes.
-- **Deferred (explicitly out of this slice):** Terraform `module "..." {
+- **Shipped (slice 2) — correction to slice 1's own framing:** slice 1's
+  note above ("`docker-compose.yml`/`.yaml` already covered via `.yml`/
+  `.yaml` suffixes") was true but incomplete in a way worth stating
+  plainly, not glossing over: compose files were never a **coverage** gap —
+  `_TOKEN_SPLIT` already tokenized `image: myregistry/campaign-dps:latest`
+  and matched via the generic per-line scan. The actual gap was
+  **precision**: that same generic scan matched a member-repo-name token
+  appearing *anywhere* in a compose file — `environment:`, `volumes:`,
+  `labels:`, any value — producing noisier hits than a file with this much
+  real structure should require. Slice 2 (2026-07-30) fixes exactly that: compose files
+  (`docker-compose.yml`/`.yaml`, `compose.yml`/`.yaml`, and
+  `docker-compose.<env>.yml` override variants) are now excluded from the
+  generic scan and matched by a field-aware `services: → <name>: →
+  {image, depends_on, build.context}` scanner only (`config_refs.py`,
+  indentation state machine mirroring `openapi_paths.py`'s technique).
+  `depends_on:` is matched in **block-list form only**
+  (`- name`); inline/flow form (`depends_on: [a, b]`) and the long
+  condition-mapping form (`depends_on:\n  a:\n    condition: ...`) are
+  explicitly deferred, not silently under-matched. `build:` matches both
+  the shorthand string form and the nested `context:` mapping form.
+  `_iter_config_files` (shared with `find_datasource_references`) is
+  unchanged — compose files stay fully visible to datasource scanning,
+  only `find_config_references`'s handling of them changed.
+- **Deferred (explicitly out of scope):** Terraform `module "..." {
   source = ... }` blocks (local vs registry sources need a real matching
-  decision); protobuf/gRPC `contract_match` — **deferred indefinitely** per
+  decision — still blocked, untouched this session); protobuf/gRPC
+  `contract_match` — **deferred indefinitely** per
   [Investigation 026](../decisions/investigation-026-protobuf-grpc-contract-match-feasibility.md)
   (0 `*.proto` and 0 gRPC manifest coords across all live Campaign checkouts;
-  revisit only if a member adopts gRPC); docker-compose field-aware parsing
-  (`image:`, `depends_on:`, `build.context:`).
+  revisit only if a member adopts gRPC); compose inline/flow-form and
+  condition-mapping `depends_on:`; `.env` variable interpolation inside
+  compose values (literal text matched as written, no `${VAR}` resolution).
 - **Exit criteria:** **met** — `tests/test_graph_correlate.py` (Cargo /
   Terraform / Dockerfile unit + corrupt-manifest + end-to-end
-  `correlate_group` coverage).
+  `correlate_group` coverage for slice 1; compose field-aware unit tests +
+  filename-recognition table + negative control proving the precision fix +
+  end-to-end `correlate_group` `depends_on:` edge for slice 2).
 
 ## Schema sketches
 
