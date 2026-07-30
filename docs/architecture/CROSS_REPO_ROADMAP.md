@@ -326,8 +326,13 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   unchanged — compose files stay fully visible to datasource scanning,
   only `find_config_references`'s handling of them changed.
 - **Deferred (explicitly out of scope):** Terraform `module "..." {
-  source = ... }` blocks (local vs registry sources need a real matching
-  decision — still blocked, untouched this session); protobuf/gRPC
+  source = ... }` blocks — **deferred indefinitely** per
+  [Investigation 029](../decisions/investigation-029-terraform-module-block-feasibility.md)
+  (0 `*.tf` files of any kind across all 15 live registered repos — a
+  stronger negative than the gRPC finding below, since not even the
+  already-shipped `required_providers` parser has a live fixture here;
+  revisit only if a member repo adopts Terraform, then resume at
+  local-vs-registry-vs-git source classification); protobuf/gRPC
   `contract_match` — **deferred indefinitely** per
   [Investigation 026](../decisions/investigation-026-protobuf-grpc-contract-match-feasibility.md)
   (0 `*.proto` and 0 gRPC manifest coords across all live Campaign checkouts;
