@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # beforeShellExecution hook: deny raw shell invocations of grep / rg / ag /
 # ack in this repo. Sibling to deny-codegraph-shell.sh (that file stays
-# scoped to codegraph/graphify only — Investigation 032). Agents should use
-# workgraph_search (exhaustive) or workgraph_context (ranked) instead.
+# scoped to codegraph/graphify only). When WorkGraph is enabled, agents
+# must orchestrate existing CodeGraph indexes + Graphify graphs via
+# workgraph_* tools — not re-search trees on disk (Investigation 032 intent).
 #
 # Word-boundary matching mirrors deny-codegraph-shell.sh so paths like
 # `tests/test_grep_parser.py` or `src/aggregator.py` are not false-positives.
@@ -30,8 +31,8 @@ fi
 
 if [[ "$matched" == true ]]; then
   jq -n \
-    --arg user_message "Raw grep/rg/ag/ack is disabled in this repo — use workgraph_search." \
-    --arg agent_message "Shell grep/rg/ag/ack are intentionally disabled in the workgraph repo (Investigation 032 / Phase 12). Use workgraph_search for exhaustive matches or workgraph_context for ranked context." \
+    --arg user_message "Raw grep/rg is disabled — use WorkGraph (indexes/graphs already exist)." \
+    --arg agent_message "Shell grep/rg/ag/ack are disabled in the workgraph repo. Do not re-search the filesystem: CodeGraph and Graphify already cover the code; use workgraph_context / workgraph_blast_radius / workgraph_coupled_repos / workgraph_affected_tests. workgraph_search only for a rare exhaustive literal the index/graph tools cannot answer." \
     '{permission: "deny", user_message: $user_message, agent_message: $agent_message}'
 else
   jq -n '{permission: "allow"}'

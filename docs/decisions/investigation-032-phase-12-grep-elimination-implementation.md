@@ -49,6 +49,19 @@ Verified offline: Grep payload → deny; `rg pattern src` → deny; `uv run pyte
 
 **Non-scope recommendation:** Vision’s separate analytics / `workgraph stats` item should eventually count Grep-denied vs `workgraph_search`-served events; not built here (needs durable hook/query telemetry, not trivial given Step 2 alone).
 
+## Intent clarification (same day, post-ship)
+
+Product intent for denying Grep is **not** “replace ripgrep with another file
+walker as the default.” It is: when WorkGraph is installed, running, and
+enabled, the agent must not re-search files on disk — CodeGraph already
+indexed the code, Graphify already built the graph, and WorkGraph orchestrates
+those for single-repo, multi-repo, microservice, and broader software/AI
+systems via `workgraph_context` / blast / coupled / affected-tests.
+`workgraph_search` remains a narrow escape hatch for exhaustive *literal*
+strings the index/graph verbs cannot answer — not the primary substitute for
+Grep. Hook deny messages and `.cursor/rules/no-grep-fallback.mdc` were
+rewritten to say this explicitly.
+
 ## Explicit non-goals
 
 - Phase 11 docs provider
