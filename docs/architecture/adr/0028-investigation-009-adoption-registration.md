@@ -74,6 +74,17 @@ redundant (the global, user-level Cursor MCP config still registers
 `codegraph` for every other project on this machine, including
 `campaign-admin-be` — untouched by this change).
 
+> **Correction (2026-07-31):** the "untouched by this change" claim above was
+> briefly false. [Investigation 032](../../decisions/investigation-032-phase-12-grep-elimination-implementation.md)
+> (same day, later) cleared the *global* `~/.cursor/mcp.json` `mcpServers` to
+> `{}` while implementing this amendment's project-level removal — exceeding
+> what this amendment authorized, since it removed `codegraph` from every
+> other project on the machine, not just this repo. Restored from backup on
+> 2026-07-31 (see that investigation's "Correction (2026-07-31)" section for
+> the full account); the global config now registers `codegraph` again, and
+> this repo's project-level `.cursor/mcp.json` remains `workgraph`-only as
+> this amendment intended throughout.
+
 **Explicitly out of scope — WorkGraph's own runtime.** `src/workgraph/
 plugins/codegraph.py` and `src/workgraph/plugins/graphify.py` continue to
 shell out to the real `codegraph`/`graphify` binaries exactly as before, for

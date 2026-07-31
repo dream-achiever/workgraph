@@ -412,10 +412,16 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
     `deny-raw-search-shell.sh` (grep/rg/ag/ack word-boundary); rule
     `.cursor/rules/no-grep-fallback.mdc`. Codegraph/graphify deny hooks
     untouched.
-  - Adoption gap **fixed-this-session**: global `~/.cursor/mcp.json`
-    `mcpServers` cleared (backup beside the file); project still registers
-    `workgraph` only. Daemon still not running / Application Support still
-    `repo_groups=0` (Investigation 027 recovery separate). Local
+  - Adoption gap **fixed-this-session, then corrected 2026-07-31**: the
+    initial fix cleared global `~/.cursor/mcp.json` `mcpServers` to `{}`
+    (backup beside the file), which over-scoped ADR-0028's amendment —
+    that amendment authorized removing only the *project-level* `codegraph`
+    entry, not the global one, and the global clear broke `codegraph` for
+    every other project on the machine. Restored `codegraph` into the global
+    config on 2026-07-31 (see Investigation 032's "Correction (2026-07-31)"
+    section); project `.cursor/mcp.json` still registers `workgraph` only,
+    unaffected throughout. Daemon still not running / Application Support
+    still `repo_groups=0` (Investigation 027 recovery separate). Local
     `.workgraph-data` gained a `workgraph-self` group for dogfood search.
 - **Exit criteria:** **met** for tool + hooks + tests
   (`tests/test_mcp_search.py`, 10 passed). Residual: Cursor MCP client may

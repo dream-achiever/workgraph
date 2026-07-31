@@ -107,6 +107,55 @@ Vaibhav: (1) optional blind-session smoke test; (2) daemon still down /
 Application Support still empty groups (Investigation 027) — unrelated to
 whether `workgraph_search` appears in the MCP catalog.
 
+## Correction (2026-07-31) — global mcpServers clear exceeded ADR-0028's authorized scope
+
+**Finding.** This investigation's Step 1 action ("Cleared global `mcpServers`
+to `{}`") went beyond what ADR-0028's 2026-07-30 amendment actually
+authorized. The amendment's authorized change was narrow: remove the
+*project-level* `codegraph` entry from **this repo's** `.cursor/mcp.json`
+only, on the explicit premise (stated in the amendment's own text) that "the
+global, user-level Cursor MCP config still registers `codegraph` for every
+other project on this machine, including `campaign-admin-be` — untouched by
+this change." Clearing `~/.cursor/mcp.json` to `{"mcpServers": {}}` instead
+removed `codegraph` **globally**, for every other project on this machine —
+not just this repo — which the ADR never authorized and explicitly
+disclaimed. The 2026-07-31 "Verification follow-up" section above confirmed
+the symptom (`codegraph`/`user-codegraph` absent from the live MCP catalog)
+but did not identify it as an out-of-scope regression at the time.
+
+**Root cause.** Step 1's action conflated two different problems: (1) the
+in-repo dual-registration confusion ADR-0028 targeted (fixed correctly by
+removing the project-level entry, which was never touched by this
+correction — it remains absent), and (2) a global config that happened to
+also register `codegraph`. Clearing the global file "fixed" the local
+symptom (no more `codegraph` competing with `workgraph` in this repo's
+catalog) but did so by breaking every *other* project on the machine that
+depended on the global `codegraph` registration, none of which have this
+repo's `.cursor/hooks.json` deny hooks to route them to an alternative.
+
+**Fix, this session.** Restored `~/.cursor/mcp.json` from
+`~/.cursor/mcp.json.bak-inv032-1785435244` (the only backup found, timestamp
+consistent with the 2026-07-30 23:44 local clear; content matched this
+document's own Step 1 description exactly: one server, `codegraph`,
+`type=stdio`, `command=codegraph`, `args=["serve", "--mcp", "--path",
+"${workspaceFolder}"]`). The current global file had no other entries to
+preserve, so the backup's `codegraph` entry was merged back in directly.
+
+**Verified current state (this session):**
+
+| File | State |
+|------|-------|
+| `~/.cursor/mcp.json` | `codegraph` restored (stdio, `serve --mcp --path ${workspaceFolder}`) |
+| This repo's `.cursor/mcp.json` | Still `workgraph` only — unchanged by this correction, as it should be |
+| This repo's `.cursor/hooks.json` + `.cursor/hooks/deny-codegraph-mcp.sh` / `deny-codegraph-shell.sh` | Present, unmodified — still deny `codegraph`/`graphify` calls made from inside this checkout regardless of the global registration |
+| Live MCP catalog showing `codegraph` restored | **Not verified from this agent session** — same limitation this document's own "Verification follow-up (2026-07-31)" section recorded; needs a human-opened fresh Cursor window |
+
+**Non-goal, still confirmed.** `graphify` was never part of this problem —
+grepped this doc and ADR-0028 for `graphify`: it is invoked only via CLI
+(`workgraph` plugin subprocess calls and `.cursor/rules/graphify.mdc`
+guidance) and has never had an MCP server entry in either the global or
+project-level `mcp.json`, before or after this correction.
+
 ## Explicit non-goals
 
 - Phase 11 docs provider
