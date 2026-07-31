@@ -281,10 +281,22 @@ def resolve_workgraph_executable() -> list[str]:
     subcommand/flags (see :func:`watch_program_argv`, and the ``mcp-init``
     generator subcommand in ``workgraph.mcp_init``, both of which share this
     exact resolution rule rather than re-deriving it — Investigation 025).
+
+    This has the same ``shutil.which()`` -> ``.resolve()`` shape as R28's
+    ``default_daemon_config_text()`` bug, but is confirmed *not* the same
+    failure: `workgraph`'s own install path (``uv tool install``, per
+    Investigation 025) places the console-script shim in a name-keyed,
+    non-versioned directory (``~/.local/share/uv/tools/<name>/bin/<name>``)
+    that a real install/upgrade cycle reuses in place — unlike codegraph's
+    ``~/.codegraph/versions/vX.Y.Z/bin/codegraph`` scheme, there is no
+    versioned target for ``.resolve()`` to bake in and no old-version
+    deletion to break it. Verified 2026-07-31 against a real
+    ``uv tool install``/``--reinstall --force`` cycle (see R28's residual
+    item (2) in docs/architecture/RISKS.md).
     """
     exe = shutil.which("workgraph")
     if exe is not None:
-        exe_path = Path(exe).resolve()
+        exe_path = Path(exe).resolve()  # resolve-ok: uv tool non-versioned (R28)
         # Prefer a user/global install over a disposable project .venv shim.
         if ".venv" not in exe_path.parts:
             return [str(exe_path)]

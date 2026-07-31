@@ -1113,6 +1113,13 @@ def _print_surface_report(report: SurfaceReport) -> None:
         print(f"daemon_installed={s.installed}")
         print(f"daemon_loaded={s.loaded}")
         print(f"daemon_responsive={s.responsive}")
+    for d in report.tool_binaries:
+        which_disp = d.which_now if d.which_now is not None else "-"
+        print(
+            f"tool_binary.{d.tool_name}={d.configured_path} "
+            f"exists={d.exists} executable={d.executable} "
+            f"which_now={which_disp} drifted={d.drifted}"
+        )
     print()
 
 
@@ -1140,6 +1147,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         print(f"group_missing_on={','.join(report.group_missing_on)}")
     else:
         print("group_missing_on=-")
+    if report.stale_tool_binaries:
+        print(f"stale_tool_binaries={','.join(report.stale_tool_binaries)}")
+    else:
+        print("stale_tool_binaries=-")
 
     if report.split_brain:
         print(
@@ -1154,6 +1165,16 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             f"\nWARNING: WORKGRAPH_GROUP={report.requested_group!r} does not "
             f"exist on: {', '.join(report.group_missing_on)} "
             "(Investigation 019 naming-mismatch failure class).",
+            file=sys.stderr,
+        )
+        return 1
+    if report.stale_tool_binaries:
+        stale = ", ".join(report.stale_tool_binaries)
+        print(
+            "\nWARNING: a configured [tools.*] binary override no longer "
+            "matches reality — either the pinned path is missing/"
+            "non-executable, or it no longer matches a fresh PATH lookup "
+            f"for that tool (R28 failure class): {stale}",
             file=sys.stderr,
         )
         return 1

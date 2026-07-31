@@ -341,3 +341,157 @@ def test_doctor_flags_missing_workgraph_group(
     report = run_doctor(platform=plat, probe_daemon=False)
     assert report.requested_group == "campaign"
     assert set(report.group_missing_on) == {"cli", "daemon", "mcp"}
+
+
+def _write_shared_config_with_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tools_toml: str
+) -> PosixPlatform:
+    """Write one config (with a ``[tools.*]`` block) reachable identically by
+    all three surfaces — cli's cwd ``.workgraph.toml`` discovery, daemon's
+    default ``<data_dir>/config.toml``, and mcp's ``WORKGRAPH_CONFIG`` env —
+    so a tool-binary drift test isn't confounded by an unrelated split-brain
+    across surfaces resolving different configs."""
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
+    config_text = f"schema_version = 1\n{tools_toml}"
+    (project_dir / ".workgraph.toml").write_text(config_text, encoding="utf-8")
+    monkeypatch.chdir(project_dir)
+
+    daemon_default = plat.default_paths().data_dir / DAEMON_CONFIG_FILENAME
+    daemon_default.parent.mkdir(parents=True, exist_ok=True)
+    daemon_default.write_text(config_text, encoding="utf-8")
+
+    monkeypatch.setenv("WORKGRAPH_CONFIG", str(project_dir / ".workgraph.toml"))
+    return plat
+
+
+def test_doctor_flags_deleted_pinned_tool_binary_r28_shape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reproduces R28's exact live incident shape: ``config.toml`` pins a
+    versioned ``codegraph`` binary path that existed when the config was
+    written, then the tool self-updates and deletes that version directory —
+    the pinned path silently stops existing. ``doctor`` must catch this
+    live and read-only, without needing the daemon to actually crash-loop on
+    launch first (which is how the real incident was originally found)."""
+    home = tmp_path / "home"
+    versions = home / ".codegraph" / "versions"
+    v1_bin_dir = versions / "v1.2.0" / "bin"
+    v1_bin_dir.mkdir(parents=True)
+    v1_binary = v1_bin_dir / "codegraph"
+    v1_binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    v1_binary.chmod(0o755)
+
+    plat = _write_shared_config_with_tools(
+        tmp_path, monkeypatch, f'[tools.codegraph]\nbinary = "{v1_binary}"\n'
+    )
+    monkeypatch.setattr("workgraph.doctor.shutil.which", lambda name: None)
+
+    # Before the "self-update": the pinned path is genuinely valid.
+    report = run_doctor(platform=plat, probe_daemon=False)
+    for surface in report.surfaces:
+        drift = next(d for d in surface.tool_binaries if d.tool_name == "codegraph")
+        assert drift.exists is True
+        assert drift.stale is False
+    assert report.stale_tool_binaries == ()
+
+    # Simulate the self-update: codegraph repoints its stable symlink at a
+    # new version and deletes the old versioned directory the pinned
+    # config value still points at.
+    v1_binary.unlink()
+    v1_bin_dir.rmdir()
+    (versions / "v1.2.0").rmdir()
+
+    report = run_doctor(platform=plat, probe_daemon=False)
+    for surface in report.surfaces:
+        drift = next(d for d in surface.tool_binaries if d.tool_name == "codegraph")
+        assert drift.exists is False
+        assert drift.stale is True
+    assert set(report.stale_tool_binaries) == {
+        "cli:codegraph",
+        "daemon:codegraph",
+        "mcp:codegraph",
+    }
+
+
+def test_doctor_flags_drifted_tool_binary_when_path_no_longer_matches_which(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pinned binary still exists and is executable, but a fresh
+    ``shutil.which()`` lookup for that tool now resolves somewhere else —
+    an early, pre-crash signal that the pinned value has drifted from the
+    tool's current PATH-resolved location (R28's failure shape, one step
+    before the pinned path itself gets deleted)."""
+    home = tmp_path / "home"
+    old_binary = home / "old-location" / "codegraph"
+    old_binary.parent.mkdir(parents=True)
+    old_binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    old_binary.chmod(0o755)
+
+    new_binary = home / "new-location" / "codegraph"
+    new_binary.parent.mkdir(parents=True)
+    new_binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    new_binary.chmod(0o755)
+
+    plat = _write_shared_config_with_tools(
+        tmp_path, monkeypatch, f'[tools.codegraph]\nbinary = "{old_binary}"\n'
+    )
+    monkeypatch.setattr("workgraph.doctor.shutil.which", lambda name: str(new_binary))
+
+    report = run_doctor(platform=plat, probe_daemon=False)
+    for surface in report.surfaces:
+        drift = next(d for d in surface.tool_binaries if d.tool_name == "codegraph")
+        assert drift.exists is True
+        assert drift.executable is True
+        assert drift.drifted is True
+        assert drift.which_now == new_binary
+        assert drift.stale is True
+    assert set(report.stale_tool_binaries) == {
+        "cli:codegraph",
+        "daemon:codegraph",
+        "mcp:codegraph",
+    }
+
+
+def test_doctor_cli_exits_nonzero_and_warns_on_stale_tool_binary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "home"
+    missing_binary = home / ".codegraph" / "versions" / "v1.2.0" / "bin" / "codegraph"
+    _write_shared_config_with_tools(
+        tmp_path, monkeypatch, f'[tools.codegraph]\nbinary = "{missing_binary}"\n'
+    )
+    monkeypatch.setattr("workgraph.doctor.shutil.which", lambda name: None)
+
+    rc = main(["doctor", "--no-daemon-status"])
+    out = capsys.readouterr()
+    assert rc == 1
+    assert "stale_tool_binaries=" in out.out
+    assert "codegraph" in out.out
+    assert "R28" in out.err
+
+
+def test_doctor_no_stale_tool_binaries_when_no_override_configured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No ``[tools.*] binary`` override at all -> nothing pinned, nothing to
+    report (the tool resolves from bare ``PATH`` at plugin-start time
+    instead, which is out of scope for this drift check)."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("WORKGRAPH_CONFIG", raising=False)
+    monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+
+    report = run_doctor(platform=plat, probe_daemon=False)
+    assert report.stale_tool_binaries == ()
+    for surface in report.surfaces:
+        assert surface.tool_binaries == ()

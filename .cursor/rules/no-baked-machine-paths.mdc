@@ -1,0 +1,74 @@
+---
+description: Never dereference a PATH/symlink-derived path before writing it into persisted state
+alwaysApply: true
+---
+
+# No baked machine-specific resolved paths in persisted state
+
+**Scope of this rule: how *you*, the Cursor agent, must write any code path
+in this repo that takes an environment- or PATH-derived filesystem path and
+puts it somewhere that outlives the current process** — a `config.toml`, a
+LaunchAgent `.plist`, a row in SQLite, a generated script, a cached file, or
+any other on-disk artifact read back by a later, different process
+invocation.
+
+## The anti-pattern
+
+Never call `.resolve()` (or otherwise dereference a symlink) on a
+`shutil.which(...)` result — or any other environment/PATH-derived
+filesystem path — before writing it into anything that outlives the
+current process.
+
+```python
+# BAD — bakes in *this machine's, this moment's* concrete target
+binary = shutil.which("codegraph")
+config_text = f'binary = "{Path(binary).resolve()}"'
+write_config(config_text)
+```
+
+`.resolve()` dereferences a symlink to whatever it points at *right now*.
+For a tool whose stable install location is a symlink that gets repointed
+at a new versioned real binary on self-update (with the old version
+directory deleted), `.resolve()` bakes in today's versioned real target
+instead of the stable symlink — so the very next self-update leaves the
+persisted file referencing a path that no longer exists. This is silent at
+write time: the bug only surfaces later, on a different machine, or after
+the tool's next self-update — never in the PR that introduced it.
+
+## Use instead
+
+```python
+# GOOD — preserves the stable symlink, normalizes without dereferencing
+binary = shutil.which("codegraph")
+config_text = f'binary = "{os.path.abspath(binary)}"'
+write_config(config_text)
+```
+
+`os.path.abspath()` collapses `.`/`..` and makes the path absolute without
+following symlinks — the persisted value stays valid across the tool's own
+self-updates. Only dereference symlinks (`.resolve()`, `os.path.realpath()`)
+for values used **transiently**, within the current process or a subprocess
+call it spawns directly — never for a value that gets written to disk for a
+later process to read.
+
+## Background
+
+This rule exists because of **R28** (`docs/architecture/RISKS.md`):
+`default_daemon_config_text()` pinned `Path(shutil.which(name)).resolve()`
+into the LaunchAgent's persisted `config.toml`. `codegraph` self-updated on
+2026-07-30, repointed its stable `~/.local/bin/codegraph` symlink at a new
+versioned target, and deleted the old one — silently breaking the
+production daemon from that point on (the daemon's `_cmd_watch` treats an
+unresolvable plugin binary as fatal, so this crash-loops indefinitely, not a
+degraded warning). Fixed by switching to `os.path.abspath()`.
+
+## Enforcement
+
+This is also checked structurally by
+`scripts/check_persisted_path_resolve.py` (wired into both pre-commit and
+CI): it walks `src/` for a `shutil.which(...)` result later dereferenced via
+`.resolve()`, and more loosely for any `.resolve()` result flowing into a
+disk write. This rule tells you *why*; the script catches it if you forget.
+If a flagged case really is a legitimate, transient, non-persisted use, the
+script's escape hatch is a trailing `# resolve-ok: <reason>` comment on the
+flagged line — don't weaken the pattern itself to dodge a false positive.

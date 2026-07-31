@@ -25,11 +25,13 @@ block) and not in the invoking shell, export the same values before running
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph.config import AppConfig
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     DaemonStatus,
@@ -72,6 +74,33 @@ class DataDirHealth:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolBinaryDrift:
+    """Live health of one configured ``[tools.<name>] binary`` override.
+
+    R28: a pinned tool binary can silently stop existing (the tool
+    self-updated and deleted the old versioned target the pinned path
+    pointed at) or silently diverge from what ``PATH`` resolves to *today*
+    (the pinned value predates a PATH/install change). Both are the same
+    failure class, normally caught only when the daemon next tries to
+    launch the binary and crash-loops. This surfaces the drift live,
+    read-only, before that happens — the ``doctor`` analogue of R17's
+    "diagnose what's actually configured vs. what's actually true."
+    """
+
+    tool_name: str
+    configured_path: Path
+    exists: bool
+    executable: bool
+    which_now: Path | None
+    drifted: bool
+
+    @property
+    def stale(self) -> bool:
+        """True if this override is missing, non-executable, or drifted."""
+        return not self.exists or not self.executable or self.drifted
+
+
+@dataclass(frozen=True, slots=True)
 class SurfaceReport:
     """Where one named surface would resolve its ``data_dir`` today."""
 
@@ -80,6 +109,7 @@ class SurfaceReport:
     data_dir: Path
     health: DataDirHealth
     daemon_status: DaemonStatus | None = None
+    tool_binaries: tuple[ToolBinaryDrift, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +121,7 @@ class DoctorReport:
     split_brain: bool
     requested_group: str | None
     group_missing_on: tuple[str, ...]
+    stale_tool_binaries: tuple[str, ...] = ()
 
 
 def inspect_data_dir(data_dir: Path) -> DataDirHealth:
@@ -156,6 +187,42 @@ def inspect_data_dir(data_dir: Path) -> DataDirHealth:
     )
 
 
+def inspect_tool_binaries(config: AppConfig) -> tuple[ToolBinaryDrift, ...]:
+    """Live-check each configured ``[tools.*] binary`` override, read-only.
+
+    Only reports on overrides actually present in ``config`` — a tool with
+    no ``[tools.<name>] binary`` line (resolved from bare ``PATH`` at
+    plugin-start time instead) has nothing pinned to drift, so it is not
+    reported here.
+    """
+    findings: list[ToolBinaryDrift] = []
+    for tool_name, tool_cfg in (
+        ("codegraph", config.tools.codegraph),
+        ("graphify", config.tools.graphify),
+    ):
+        configured = tool_cfg.binary
+        if configured is None:
+            continue
+        exists = configured.is_file()
+        executable = exists and os.access(configured, os.X_OK)
+        found = shutil.which(tool_name)
+        # os.path.abspath (not .resolve()) so a stable symlink target isn't
+        # dereferenced just to compare it — same reasoning as R28's fix.
+        which_now = Path(os.path.abspath(found)) if found is not None else None
+        drifted = which_now is not None and which_now != configured
+        findings.append(
+            ToolBinaryDrift(
+                tool_name=tool_name,
+                configured_path=configured,
+                exists=exists,
+                executable=executable,
+                which_now=which_now,
+                drifted=drifted,
+            )
+        )
+    return tuple(findings)
+
+
 def _safe_scalar(db: Database, sql: str) -> Any:
     try:
         rows = db.fetchall(sql)
@@ -201,6 +268,7 @@ def run_doctor(
         config_path=config_path,
         data_dir=cli_health.data_dir,
         health=cli_health,
+        tool_binaries=inspect_tool_binaries(cli_config),
     )
 
     daemon_config, daemon_config_path = load_daemon_cli_config(
@@ -219,9 +287,10 @@ def run_doctor(
         data_dir=daemon_health.data_dir,
         health=daemon_health,
         daemon_status=daemon_status,
+        tool_binaries=inspect_tool_binaries(daemon_config),
     )
 
-    _mcp_config, mcp_config_path, mcp_data_dir = resolve_mcp_data_dir(
+    mcp_config, mcp_config_path, mcp_data_dir = resolve_mcp_data_dir(
         config_path, platform=plat
     )
     mcp_health = inspect_data_dir(mcp_data_dir)
@@ -230,6 +299,7 @@ def run_doctor(
         config_path=mcp_config_path,
         data_dir=mcp_health.data_dir,
         health=mcp_health,
+        tool_binaries=inspect_tool_binaries(mcp_config),
     )
 
     surfaces = (cli_report, daemon_report, mcp_report)
@@ -245,10 +315,18 @@ def run_doctor(
             if names is not None and requested_group not in names:
                 missing_on.append(s.surface)
 
+    stale_tool_binaries = tuple(
+        f"{s.surface}:{d.tool_name}"
+        for s in surfaces
+        for d in s.tool_binaries
+        if d.stale
+    )
+
     return DoctorReport(
         surfaces=surfaces,
         distinct_data_dirs=distinct,
         split_brain=len(distinct) > 1,
         requested_group=requested_group,
         group_missing_on=tuple(missing_on),
+        stale_tool_binaries=stale_tool_binaries,
     )

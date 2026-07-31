@@ -1,4 +1,13 @@
 repos:
+  - repo: local
+    hooks:
+      - id: check-persisted-path-resolve
+        name: check for resolved paths baked into persisted state (R28)
+        entry: python3 scripts/check_persisted_path_resolve.py
+        language: system
+        pass_filenames: false
+        files: ^src/.*\.py$
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:

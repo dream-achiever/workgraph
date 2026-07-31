@@ -38,7 +38,9 @@ def resolve_tool_binary(name: str, override: Path | None = None) -> Path:
     found = shutil.which(name)
     if found is None:
         raise ToolNotFoundError(name)
-    return Path(found).resolve()
+    # Transient: consumed only to spawn this call's own subprocess, never
+    # written into persisted config/plist state — not R28's shape.
+    return Path(found).resolve()  # resolve-ok: transient subprocess use, not persisted
 
 
 def os_access_executable(path: Path) -> bool:
