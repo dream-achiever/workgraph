@@ -62,6 +62,51 @@ strings the index/graph verbs cannot answer — not the primary substitute for
 Grep. Hook deny messages and `.cursor/rules/no-grep-fallback.mdc` were
 rewritten to say this explicitly.
 
+## Verification follow-up (2026-07-31) — live MCP catalog
+
+**Verification only** (no further config or code changes).
+
+### Step 1 — Config vs Investigation 032 claim
+
+| Check | Result |
+|-------|--------|
+| `~/.cursor/mcp.json` | Still `{"mcpServers": {}}` — not reverted |
+| Project `.cursor/mcp.json` | `workgraph` only (unchanged) |
+| Backup | `~/.cursor/mcp.json.bak-inv032-1785435244` |
+
+**Explicit backup → current diff:** the backup contained **exactly one** server,
+named `codegraph` (`type=stdio`, `command=codegraph`, args
+`serve --mcp --path ${workspaceFolder}`). Current file has **zero** servers.
+Nothing else was removed.
+
+`workgraph doctor` (2026-07-31): still `split_brain=True`; daemon
+`not_running` / `loaded=False` / Application Support `repo_groups=0` with 15
+repos; CLI/MCP `.workgraph-data` has `repo_groups=1` (`workgraph-self`).
+
+### Step 2 — Catalog + live call (this agent session)
+
+Could **not** spawn a separate Cursor window from inside the agent. This
+session’s live MCP catalog (post–Investigation 032 clear) was queried instead:
+
+| Item | Result |
+|------|--------|
+| Server `project-0-workgraph-workgraph` | **ready** |
+| Tools present | `workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`, **`workgraph_search`** (+ `mcp_auth`) |
+| `codegraph` / `user-codegraph` in catalog | **Absent** (contrast Investigation 031/032 sessions that still saw `user-codegraph`) |
+| Live `workgraph_search(pattern="source=local_scan", file_glob="**/search.py")` | **Succeeded** — `group=workgraph-self`, `source=local_scan`, hits in `search.py` |
+
+**Not proven here:** a *blind* agent turn that spontaneously picks
+`workgraph_search` for an unrelated ask without the verification prompt naming
+the tool. That needs a human-opened fresh chat. Grep lockout hooks are loaded
+(deny messages fire in this checkout).
+
+### Step 3 — Verdict (report only)
+
+**Catalog path: fixed-and-confirmed-working in this session.** Residual for
+Vaibhav: (1) optional blind-session smoke test; (2) daemon still down /
+Application Support still empty groups (Investigation 027) — unrelated to
+whether `workgraph_search` appears in the MCP catalog.
+
 ## Explicit non-goals
 
 - Phase 11 docs provider

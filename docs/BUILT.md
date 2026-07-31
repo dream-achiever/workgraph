@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-07-30 |
+| Last material update | 2026-07-31 |
 | Source of truth for releases | [`CHANGELOG.md`](../CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -126,6 +126,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-07-31** — Phase 12 adoption verification (no code): global `mcp.json` still `{}`; backup removed only the `codegraph` server; this session’s MCP catalog has all 5 `workgraph_*` tools incl. `workgraph_search`, no `codegraph` server; live `workgraph_search` call succeeded. Blind spontaneous-agent choice not tested (needs human fresh chat). Daemon/App Support groups still empty (027). See Investigation 032 verification follow-up.
 - **2026-07-30** — Clarified Phase 12 Grep-lockout *intent* (hooks + `no-grep-fallback.mdc` + Investigation 032 addendum): when WorkGraph is enabled, agents must not re-search files — CodeGraph/Graphify already indexed/graphed the code; use `workgraph_context` / blast / coupled / affected-tests first; `workgraph_search` is a rare literal escape hatch, not the default Grep substitute. No product code changed.
 - **2026-07-30** — [Investigation 032](decisions/investigation-032-phase-12-grep-elimination-implementation.md): shipped Phase 12 `workgraph_search` (`mcp/search.py` + MCP tool) with `source=local_scan`, omitted-cap honesty, binary/1MiB/`git check-ignore` skips, thread-pool timeouts; amended ADR-0030 Surface C; cleared global `~/.cursor/mcp.json` mcpServers (**fixed-this-session** adoption gap); added `preToolUse`/Grep + shell grep/rg/ag/ack deny hooks and `no-grep-fallback.mdc`. Tests: 10 passed in `test_mcp_search.py`. Phase 11 untouched.
 - **2026-07-30** — [Investigation 031](decisions/investigation-031-phase-12-search-design.md): Phase 12 `workgraph_search` design (investigation only, no code). Adoption gap **not-yet-fixed** — global `~/.cursor/mcp.json` still has live `codegraph`; this session’s MCP catalog had `user-codegraph` and no workgraph server; Campaign transcripts still 0 `workgraph_*` calls. Designed exhaustive in-process search (no PluginManager / no `merge_snippets`), `source=local_scan`, thread-pool fan-out; sequence: fix routing before implementing. Added `### Phase 12` to `CROSS_REPO_ROADMAP.md` (Vision’s analytics “Phase 12” remains a separate backlog item).
