@@ -75,10 +75,14 @@ def default_daemon_config_text() -> str:
     codegraph = shutil.which("codegraph")
     graphify = shutil.which("graphify")
     # LaunchAgents often lack ~/.local/bin on PATH; pin absolute binaries now.
+    # os.path.abspath (not Path.resolve()) so a stable symlink like
+    # ~/.local/bin/codegraph is pinned as-is, not dereferenced to its current
+    # versioned target — resolving here bakes in a path that breaks the next
+    # time the tool self-updates and repoints the symlink.
     if codegraph:
-        parts.append(f'\n[tools.codegraph]\nbinary = "{Path(codegraph).resolve()}"\n')
+        parts.append(f'\n[tools.codegraph]\nbinary = "{os.path.abspath(codegraph)}"\n')
     if graphify:
-        parts.append(f'\n[tools.graphify]\nbinary = "{Path(graphify).resolve()}"\n')
+        parts.append(f'\n[tools.graphify]\nbinary = "{os.path.abspath(graphify)}"\n')
     parts.append("\n")
     parts.append(_DEFAULT_DAEMON_CONFIG_PLUGINS)
     return "".join(parts)

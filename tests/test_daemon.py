@@ -20,6 +20,7 @@ from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     DaemonState,
     _settle_loaded,
+    default_daemon_config_text,
     ensure_daemon_config,
     install_launch_agent,
     probe_status,
@@ -38,6 +39,7 @@ from workgraph.discovery import ManualGitStateWatch
 from workgraph.instance import InstanceConflictError, InstanceLock, lock_path_for
 from workgraph.ipc import ipc_path_for
 from workgraph.platform import PosixPlatform
+from workgraph.plugins.resolve import resolve_tool_binary
 from workgraph.watch import prepare_watch_app
 
 
@@ -518,6 +520,53 @@ def test_resolve_workgraph_executable_no_which_hit_falls_back(
 ) -> None:
     monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: None)
     assert resolve_workgraph_executable() == [sys.executable, "-m", "workgraph"]
+
+
+def test_default_daemon_config_text_pins_symlink_not_versioned_target(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Regression (2026-07-31): a self-updating tool like ``codegraph``
+    exposes a stable symlink (``~/.local/bin/codegraph``) that gets
+    repointed at a new versioned real binary on each self-update, with the
+    old versioned directory removed. Pinning ``Path(which_result).resolve()``
+    into ``config.toml`` bakes in today's versioned real target instead of
+    the stable symlink; the very next self-update leaves the daemon
+    referencing a deleted path and it crash-loops (``ToolNotFoundError`` out
+    of ``prepare_watch_app``, confirmed via ``__main__.py``'s
+    ``_cmd_watch``). The pinned value must be the symlink path itself."""
+    home = tmp_path / "home"
+    versions = home / ".codegraph" / "versions"
+    v1 = versions / "v1.2.0" / "bin"
+    v1.mkdir(parents=True)
+    v1_binary = v1 / "codegraph"
+    v1_binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    v1_binary.chmod(0o755)
+
+    stable_bin_dir = home / ".local" / "bin"
+    stable_bin_dir.mkdir(parents=True)
+    symlink = stable_bin_dir / "codegraph"
+    symlink.symlink_to(v1_binary)
+
+    monkeypatch.setattr("workgraph.daemon.shutil.which", lambda name: str(symlink))
+    text = default_daemon_config_text()
+    assert f'binary = "{symlink}"' in text
+    assert str(v1_binary) not in text
+
+    # Simulate a self-update: repoint the symlink at a new version, delete the old.
+    v2 = versions / "v1.5.0" / "bin"
+    v2.mkdir(parents=True)
+    v2_binary = v2 / "codegraph"
+    v2_binary.write_text("#!/bin/sh\n", encoding="utf-8")
+    v2_binary.chmod(0o755)
+    symlink.unlink()
+    symlink.symlink_to(v2_binary)
+    v1_binary.unlink()
+    v1.rmdir()
+
+    # The pinned symlink path still resolves after the self-update — proving
+    # the fix survives it, not just that it picks a different string.
+    resolved = resolve_tool_binary("codegraph", override=symlink)
+    assert resolved == v2_binary.resolve()
 
 
 def test_watch_program_argv_includes_config(tmp_path: Path, monkeypatch: Any) -> None:
