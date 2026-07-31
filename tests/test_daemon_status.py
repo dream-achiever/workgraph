@@ -404,3 +404,157 @@ def test_uninstall_daemon_respects_label_leaves_real_daemon_untouched(
         )
         if test_plist.is_file():
             test_plist.unlink()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="LaunchAgent is macOS-only")
+def test_daemon_survives_tool_self_update_r28_shape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real end-to-end reproduction of R28's live incident, via a real
+    LaunchAgent bootstrap — not a fixture-only unit test.
+
+    R28: ``default_daemon_config_text()`` used to pin
+    ``Path(shutil.which(name)).resolve()`` for ``[tools.codegraph]``. A tool
+    whose stable install location is a symlink repointed at a new versioned
+    real binary on self-update (with the old version directory deleted)
+    would have that self-update silently break the persisted config, since
+    ``.resolve()`` bakes in the versioned target instead of the stable
+    symlink. The daemon's ``_cmd_watch`` treats an enabled plugin's
+    unresolvable binary as fatal (``ToolNotFoundError`` -> immediate exit),
+    so the production daemon crash-looped indefinitely (2026-07-30) — this
+    is the exact end-to-end shape, using a real LaunchAgent, not the
+    fixture-only ``tests/test_daemon.py::
+    test_default_daemon_config_text_pins_symlink_not_versioned_target``,
+    which proves the *pinning* is correct but never actually starts a real
+    daemon against the pinned value.
+
+    This test uses the *current* (fixed) code and must pass. To verify it
+    is a real regression test (Investigation-034 verification, see
+    docs/architecture/RISKS.md), it was also run with
+    ``default_daemon_config_text()``'s ``os.path.abspath`` temporarily
+    reverted to ``.resolve()`` and confirmed to fail — not asserted here,
+    since permanently reverting the fix in this suite would defeat its own
+    purpose; the verification was a separate, temporary, non-committed
+    step.
+    """
+    import pwd
+    import shutil
+
+    from workgraph.daemon import (
+        LAUNCH_AGENT_LABEL,
+        default_daemon_config_text,
+        start_daemon,
+    )
+
+    TEST_LABEL = f"{LAUNCH_AGENT_LABEL}.test-r28-selfupdate"
+    real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+    # A fake "codegraph" install: a stable symlink pointing at a versioned
+    # real binary, exactly like codegraph's real self-update scheme
+    # (~/.local/bin/codegraph -> ~/.codegraph/versions/vX.Y.Z/bin/codegraph).
+    tool_home = tmp_path / "tool-home"
+    versions = tool_home / ".codegraph" / "versions"
+    v1_bin_dir = versions / "v1.2.0" / "bin"
+    v1_bin_dir.mkdir(parents=True)
+    v1_binary = v1_bin_dir / "codegraph"
+    v1_binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    v1_binary.chmod(0o755)
+    stable_bin_dir = tool_home / ".local" / "bin"
+    stable_bin_dir.mkdir(parents=True)
+    codegraph_symlink = stable_bin_dir / "codegraph"
+    codegraph_symlink.symlink_to(v1_binary)
+
+    # A graphify stub that is never "self-updated" during this test — kept
+    # valid throughout so any failure is isolated to codegraph specifically.
+    graphify_stub = stable_bin_dir / "graphify"
+    graphify_stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    graphify_stub.chmod(0o755)
+
+    def fake_which(name: str) -> str | None:
+        if name == "codegraph":
+            return str(codegraph_symlink)
+        if name == "graphify":
+            return str(graphify_stub)
+        return None
+
+    monkeypatch.setattr("workgraph.daemon.shutil.which", fake_which)
+
+    # Generate config *now*, while the symlink points at v1 — this is the
+    # install-time pinning, exactly matching `workgraph daemon install`'s
+    # real timing (config is generated once; nothing regenerates it on a
+    # later self-update).
+    config_text = default_daemon_config_text()
+    assert f'binary = "{codegraph_symlink}"' in config_text, (
+        "fixture assumption broken: config must pin the stable symlink, "
+        "not a versioned target, for this test to isolate R28's failure "
+        "mode specifically"
+    )
+
+    # *After* the config was already generated and pinned, simulate the real
+    # self-update: repoint the symlink at a new version, delete the old
+    # one — the daemon we're about to start uses the config generated
+    # above, unaware anything changed, exactly matching the real incident's
+    # timeline (self-update happened sometime after install; the next
+    # daemon restart used the now-possibly-stale pinned path).
+    v2_bin_dir = versions / "v1.5.0" / "bin"
+    v2_bin_dir.mkdir(parents=True)
+    v2_binary = v2_bin_dir / "codegraph"
+    v2_binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    v2_binary.chmod(0o755)
+    codegraph_symlink.unlink()
+    codegraph_symlink.symlink_to(v2_binary)
+    v1_binary.unlink()
+    v1_bin_dir.rmdir()
+    (versions / "v1.2.0").rmdir()
+
+    root = tmp_path / "src"
+    make_git_repo(root / "app")
+    support = (
+        real_home / "Library" / "Application Support" / "workgraph-r28-e2e"
+    ).resolve()
+    if support.exists():
+        shutil.rmtree(support)
+    support.mkdir(parents=True)
+    config_path = support / "config.toml"
+    config_text = config_text.replace(
+        "schema_version = 1\n",
+        "schema_version = 1\n"
+        f'data_dir = "{support}"\n'
+        f'\n[discovery]\nroots = ["{root}"]\ndebounce_ms = 50\n'
+        "rescan_seconds = 3600\n",
+        1,
+    )
+    config_path.write_text(config_text, encoding="utf-8")
+    config = ConfigManager().load_file(config_path)
+    plat = get_platform()
+
+    try:
+        install_launch_agent(
+            config,
+            config_path=config_path,
+            platform=plat,
+            home=real_home,
+            load=False,
+            label=TEST_LABEL,
+        )
+        start_daemon(home=real_home, label=TEST_LABEL)
+        status = None
+        for _ in range(50):
+            status = probe_status(
+                support, config_path=config_path, home=real_home, label=TEST_LABEL
+            )
+            if status.state == DaemonState.RUNNING and status.responsive:
+                break
+            time.sleep(0.1)
+        assert status is not None
+        assert status.state == DaemonState.RUNNING, (
+            f"daemon never became running: detail={status.detail!r} — "
+            "if this fails, check whether the codegraph binary override "
+            "pinned a deleted versioned target instead of the stable "
+            "symlink (R28's exact failure shape)"
+        )
+        assert status.responsive is True, status.detail
+    finally:
+        uninstall_launch_agent(home=real_home, unload=True, label=TEST_LABEL)
+        if support.exists():
+            shutil.rmtree(support, ignore_errors=True)

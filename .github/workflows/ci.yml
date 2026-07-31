@@ -58,6 +58,73 @@ jobs:
       - name: MkDocs
         run: uv run mkdocs build --strict
 
+  # Real macOS coverage for the LaunchAgent daemon lifecycle tests
+  # (tests/test_daemon_lifecycle_e2e.py, tests/test_daemon_status.py's two
+  # `sys.platform != "darwin"`-gated tests) — these were previously invisible
+  # to CI entirely (skipped on every `ubuntu-latest` job above), and R25/R28
+  # were both real production incidents in exactly this code path, found
+  # only by a human hitting the bug live, not by any automated check. See
+  # RISKS.md for the full incident history this job closes.
+  #
+  # Deliberately scoped to just the darwin-gated tests, not the full suite:
+  # GitHub-hosted macOS runners bill at roughly 10x the per-minute rate of
+  # Linux runners (~$0.062/min vs ~$0.006/min for a standard 2-core Linux
+  # runner, per GitHub's billing docs) — the full suite already runs
+  # thoroughly on `ubuntu-latest` above (two Python versions), so re-running
+  # all of it here would mostly re-buy coverage this workflow already has,
+  # at ~10x the cost, for the marginal benefit of the parts of the suite
+  # that aren't platform-specific to begin with. This job pays that 10x
+  # premium only for the ~15s slice of the suite that's actually
+  # macOS-specific and was actually invisible before. Tradeoff: a future
+  # macOS-specific regression in code that *isn't* behind a `sys.platform
+  # != "darwin"` skip gate would not be caught by this scoped selection —
+  # only the currently-known gated tests are covered. Full-suite macOS
+  # coverage would close that gap too, at roughly double this job's
+  # already-10x-priced runtime; not adopted here as a deliberate,
+  # documented choice, not an oversight.
+  quality-macos:
+    name: Quality (macOS, LaunchAgent daemon lifecycle)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Ruff
+        run: uv run ruff check src tests
+
+      - name: Check for resolved paths baked into persisted state (R28)
+        run: uv run python3 scripts/check_persisted_path_resolve.py
+
+      - name: Check every external binary is documented (R30)
+        run: uv run python3 scripts/check_external_binary_deps.py
+
+      - name: Black
+        run: uv run black --check src tests
+
+      - name: MyPy
+        run: uv run mypy
+
+      # Scoped to the two files containing every `sys.platform != "darwin"`
+      # -gated test in tests/ today (confirmed via `grep -rln 'sys.platform
+      # != "darwin"' tests/*.py` — no other file has any darwin-only skip
+      # gating). No `--cov` here: the coverage *threshold* gate is already
+      # enforced against the full suite on the `quality` (Linux) job above;
+      # applying that same 90% threshold to this 4-test subset would fail
+      # unconditionally and prove nothing about macOS-specific behavior.
+      - name: Pytest (darwin-gated LaunchAgent tests)
+        run: uv run pytest tests/test_daemon_lifecycle_e2e.py tests/test_daemon_status.py -v
+
   pre-commit:
     name: pre-commit
     runs-on: ubuntu-latest
