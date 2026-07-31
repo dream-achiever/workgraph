@@ -1,0 +1,59 @@
+---
+description: Any new external-binary call site must be documented in EXTERNAL_DEPENDENCIES.md in the same change
+alwaysApply: true
+---
+
+# Document every external binary this repo shells out to
+
+**Scope of this rule: any code path *you*, the Cursor agent, write in `src/`
+that names an external binary** — a literal `shutil.which("<name>")` call,
+or a subprocess invocation (`subprocess.run`/`Popen`/`check_call`/
+`check_output`/`call`) whose `argv[0]` is a literal string naming a binary.
+
+## The rule
+
+If you add a call site that introduces a *new* external binary name (one
+not already in `docs/architecture/EXTERNAL_DEPENDENCIES.md`'s table), add a
+row for it — name, where it's invoked from, whether it's checked for
+absence at runtime, and a one-line justification — **in the same
+change that introduces the call site**. Don't leave it for a later PR or
+assume someone will notice.
+
+This is not optional or best-effort: `scripts/check_external_binary_deps.py`
+(pre-commit + CI) fails the build if any referenced binary name is missing
+from that table, with **no inline suppression comment available** — unlike
+the sibling `no-baked-machine-paths.mdc` rule's `# resolve-ok:` escape
+hatch, this check can only be satisfied by adding the row. That's
+deliberate: the point is keeping the table an accurate, current record of
+what this codebase actually shells out to, not letting a call site opt out
+of being documented.
+
+## Why
+
+`docs/architecture/RISKS.md` **R30**: `.cursor/hooks/*.sh` invoked `jq` —
+an external binary nothing in the repo checked for or documented as a
+requirement, with completely unverified failure behavior. It turned out
+Cursor's hooks are fail-open by default on a crashed hook, so a machine
+without `jq` silently disabled the enforcement those hooks exist to
+provide, with no error anywhere. The fix removed `jq`; this rule (and its
+enforcing script) exist so the *next* undocumented binary dependency gets
+caught at review/CI time instead of discovered the same way — by someone
+noticing a policy silently didn't fire.
+
+## What this does NOT require
+
+- Re-justifying an *already-documented* binary (`git`, `codegraph`,
+  `graphify`, `workgraph`, `launchctl` as of this writing) — those rows
+  already exist; adding another call site for an existing name needs no new
+  row.
+- Tracing indirect dependencies through a layer of function-call
+  indirection (e.g. a shared helper that calls `shutil.which(name)` with
+  `name` as a parameter) — this rule and its script both match the same
+  literal-AST-shape precision as `no-baked-machine-paths.mdc`'s own script,
+  not a full call-graph analysis.
+
+## Full procedure
+
+See [Investigation 033](../../docs/decisions/investigation-033-external-dependency-audit-procedure.md)
+for the complete audit procedure and the already-settled scope of `git`/
+`codegraph`/`graphify`/`launchctl`/`python3` this rule does not relitigate.

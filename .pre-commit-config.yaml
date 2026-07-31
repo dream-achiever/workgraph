@@ -8,6 +8,13 @@ repos:
         pass_filenames: false
         files: ^src/.*\.py$
 
+      - id: check-external-binary-deps
+        name: check every external binary is documented (R30)
+        entry: python3 scripts/check_external_binary_deps.py
+        language: system
+        pass_filenames: false
+        files: ^(src/.*\.py|docs/architecture/EXTERNAL_DEPENDENCIES\.md)$
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:

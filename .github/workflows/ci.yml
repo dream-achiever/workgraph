@@ -43,6 +43,9 @@ jobs:
       - name: Check for resolved paths baked into persisted state (R28)
         run: uv run python3 scripts/check_persisted_path_resolve.py
 
+      - name: Check every external binary is documented (R30)
+        run: uv run python3 scripts/check_external_binary_deps.py
+
       - name: Black
         run: uv run black --check src tests
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |-------|-------|
-| Status | **Root cause confirmed from source + logs + shell history: a real `workgraph uninstall` → `workgraph install` cycle was run against the production Application Support `data_dir` on 2026-07-29 ~23:00, deleting the entire directory (including `workgraph.sqlite3`, which held Investigation 019's 978 `cross_repo_edges` / 11-member "Campaign Project" group). Not a silent write-path bug, not a discovery.roots regression. Recovery proposed, **not applied** |
+| Status | **Root cause confirmed from source + logs + shell history: a real `workgraph uninstall` → `workgraph install` cycle was run against the production Application Support `data_dir` on 2026-07-29 ~23:00, deleting the entire directory (including `workgraph.sqlite3`, which held Investigation 019's 978 `cross_repo_edges` / 11-member "Campaign Project" group). Not a silent write-path bug, not a discovery.roots regression. Recovery proposed, not applied at the time this row was written. **Update (2026-07-31): recovery executed, see Step 5a** — `repo_groups=1`/`cross_repo_edges=1260` restored |
 | Date | 2026-07-30 |
 | Scope | Explain why the live Application Support daemon DB, which Investigation 019 populated with a real group and 978 edges, now has `repo_groups=0` / `cross_repo_edges=0` (first observed as a side-finding in Investigation 026). Read-only — no daemon uninstall/install, no group mutation, no `graph deps --refresh`, no commits |
 | Related | [Investigation 016](investigation-016-runtime-population-gap.md), [017](investigation-017-reconcile-campaign-mcp-data-dir.md), [019](investigation-019-campaign-mcp-reconcile-resume.md) (prior instances of this failure class; 019 is the session that last populated this DB), [026](investigation-026-protobuf-grpc-contract-match-feasibility.md) (side-finding that started this investigation), [025](investigation-025-production-install-mechanism.md) (same install-testing window, confirmed not the cause — see Step 2), R17/R25 in [RISKS.md](../architecture/RISKS.md) |
@@ -151,6 +151,71 @@ workgraph doctor
 Also unchanged from Investigation 019's posture: the Cursor MCP connection itself needs a human-side reload once this is done — this session cannot do that.
 
 **None of the above was run.** This is a proposal for Vaibhav to review and either run himself or explicitly authorize.
+
+## Step 5a — Recovery executed (2026-07-31)
+
+Vaibhav authorized running this Step 5 proposal. Executed with every gate
+from the proposal kept, not skipped, given this still mutates production
+`repo_groups`/`cross_repo_edges` state.
+
+**0. Reconfirmed current state immediately before mutating** — `workgraph
+doctor`: `daemon_state=running`, `daemon_loaded=True`, `daemon_responsive=True`
+(R28's 2026-07-31 fix holding, no fresh crash-loop), and the daemon-surface
+data_dir still showed `repo_groups=0` / `cross_repo_edges=0`, byte-for-byte
+matching this investigation's Step 1 finding — no drift in the day since,
+confirmed rather than assumed.
+
+**Config path used**: `/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml`
+— confirmed to still exist at this exact path with an unchanged mtime
+(2026-07-26 22:01:26, same as this investigation's own Step 2 timeline),
+i.e. the same file this investigation already characterized, not a
+different one found by chance.
+
+**1. Daemon**: already running (skipped `daemon start`, matched the proposal's
+own "or the new alias" framing — no distinct action needed since step 0
+already confirmed it up).
+
+**2. `workgraph repos group suggest --config ".../workgraph.toml"`** — the
+critical verify-before-accept gate. Returned `parent_dir:Campaign Project`
+with exactly the expected 11 members, in the same order this investigation
+named them: avengers, binder, campaign-admin-be, campaign-ai-dlc,
+campaign-dps, datasnack, datasnack-batch, dt-lambda, offer-selector-service,
+tasker, user_survey. (Two sibling candidates were also offered —
+`remote_namespace:digital`, same 11 repos, and
+`same_origin_worktrees:campaign-dps`, an unrelated 3-member worktree-dedup
+group ADR-0029 already suppresses edges for by default — neither is what
+this recovery accepted.) Confirmed this was the live 15-repo
+`repositories`-table-derived candidate, not a narrower reflection of this
+same config file's own 3-root `discovery.roots` — proceeded only because the
+list matched exactly.
+
+**3. `workgraph repos group accept "parent_dir:Campaign Project" --confirm
+--config ".../workgraph.toml"`** → `accepted parent_dir:Campaign Project →
+group Campaign Project`.
+
+**4. `workgraph graph deps --group "Campaign Project" --refresh --config
+".../workgraph.toml"`** → `group=Campaign Project edges=1260`.
+
+**5. Re-verified via `workgraph doctor`**: daemon surface now reports
+`repo_groups=1 (Campaign Project)`, `cross_repo_edges=1260`,
+`latest_edge_generation=1`, `daemon_state=running` /
+`daemon_responsive=True` unchanged (the mutation did not disturb the running
+daemon). `1260` vs. the pre-loss `978` is growth of the expected kind, not a
+red flag — four days of real commits across 11 live repos between
+Investigation 019 (2026-07-26) and this recovery is enough to plausibly
+account for the difference; it is the same order of magnitude, not a
+near-zero or wildly different result.
+
+**Unrelated, pre-existing, not touched by this recovery**: `doctor` also
+reports `stale_tool_binaries=daemon:graphify` (the `[tools.graphify]` residual
+already named in R28's item (1) — this session's shell `$PATH` resolves
+`graphify` to an unrelated project's venv; the pinned config value itself is
+untouched and was not part of this recovery's scope).
+
+**Human-side, cannot be done from any session**: the Cursor MCP connection
+still needs a manual reload before a live agent session sees the repopulated
+group — unchanged from this investigation's original Step 5 note and from
+Investigation 019's same posture.
 
 ## Step 6 — Docs
 
