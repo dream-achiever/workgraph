@@ -110,10 +110,14 @@ and current. Two decision surfaces.
    provenance axis — a third label for a different tool shape, not a new
    `Snippet.provider` value.
 
-   Phase 11’s designed `source=local_file` (docs corpus → `Snippet` headers)
-   is **not yet shipped** as of this amendment; when it lands it remains a
-   `Snippet`-header label distinct from `local_scan`. Do not assume
-   `local_file` exists in code until that phase ships.
+   Phase 11’s `source=local_file` (docs corpus → `Snippet` headers) has now
+   shipped: `Snippet.provider="docs"` renders header `source=local_file` in
+   `_format_snippet_header`, fed by `_snippets_from_local_docs` in
+   `build_context`’s per-`query_paths` loop (`mcp/context.py`), scanning the
+   default globs as designed (`docs/architecture/adr/**/*.md`,
+   `docs/decisions/**/*.md`, `docs/architecture/**/*.md`; Markdown only,
+   path-deduped, whole-file with the existing 8,000-char truncate). It
+   remains a `Snippet`-header label distinct from `local_scan`.
 
 ## Consequences
 
@@ -125,7 +129,8 @@ and current. Two decision surfaces.
   block when seed `RepoFreshness.stale` is true.
 - `workgraph_search` banners use `source=local_scan` (Phase 12); omitted-cap
   honesty uses `# omitted: N matches` per repo (same Principle 7 class as
-  budget omission banners).
+  budget omission banners). `build_context` docs snippets (`provider="docs"`,
+  Phase 11) use the related but distinct `source=local_file` label.
 - ROADMAP: hardening note alongside Phase 7 / 1.5–5a merge (same pattern as
   ADR-0029), not a new phase; Phase 12 search amends this ADR in place.
 - Regressions: `tests/test_context_assembly_honesty.py` mirrors Investigation

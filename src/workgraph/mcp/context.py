@@ -18,6 +18,7 @@ from workgraph.graph.blast_radius import (
     datasource_hops_for_repo,
     datasource_hops_to_edge_hops,
 )
+from workgraph.graph.config_refs import _SKIP_DIR_NAMES
 from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.mcp.freshness import (
     RepoFreshness,
@@ -178,6 +179,7 @@ def build_context(
                         mgr, path, query=query, timeout=request.timeout_seconds
                     )
                 )
+                snippets.extend(_snippets_from_local_docs(path, query=query))
 
             snippets.extend(
                 structural_edge_snippets(hops, query=query, seed_name=seed_path.name)
@@ -386,6 +388,64 @@ def _snippets_from_graphify(
             score=lexical_score(query, text),
         )
     ]
+
+
+def _snippets_from_local_docs(repo_path: Path, *, query: str) -> list[Snippet]:
+    """Whole-file ADR/decision/architecture Markdown (Investigation 030, Phase 11).
+
+    Default globs: ``docs/architecture/adr/**/*.md``, ``docs/decisions/**/*.md``,
+    ``docs/architecture/**/*.md`` (the third overlaps the first two — deduped
+    by resolved path). Markdown only; walk bounded the same way as
+    ``config_refs._iter_config_files`` — skip ``_SKIP_DIR_NAMES``, reject any
+    path that resolves outside ``repo_path``.
+    """
+    root = repo_path.resolve()
+    prefixes = (
+        root / "docs" / "architecture" / "adr",
+        root / "docs" / "decisions",
+        root / "docs" / "architecture",
+    )
+    seen: set[Path] = set()
+    paths: list[Path] = []
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        if any(p in _SKIP_DIR_NAMES for p in path.parts):
+            continue
+        if path.suffix != ".md":
+            continue
+        if not any(prefix in path.parents for prefix in prefixes):
+            continue
+        try:
+            resolved = path.resolve()
+        except OSError:
+            continue
+        try:
+            resolved.relative_to(root)
+        except ValueError:
+            continue
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        paths.append(path)
+
+    out: list[Snippet] = []
+    for path in sorted(paths):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if len(text) > 8_000:
+            text = text[:8_000] + "\n…[truncated]"
+        out.append(
+            Snippet(
+                repo=repo_path.name,
+                provider="docs",
+                text=text,
+                score=lexical_score(query, text),
+            )
+        )
+    return out
 
 
 def _format_codegraph_query_json(raw: str) -> str:

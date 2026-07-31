@@ -216,7 +216,8 @@ def format_merged(
         "",
         "## Context (edge-aware lexical merge; no embeddings / no LLM)",
         "# provenance: source=cli (codegraph|graphify) vs source=edge_store "
-        "(cross_repo_edge — evidence-derived, not CLI/repo text)",
+        "(cross_repo_edge — evidence-derived, not CLI/repo text) vs "
+        "source=local_file (docs — local ADR/decision Markdown, not CLI output)",
     ]
     omission = format_budget_omission(omitted_by_repo or {})
     if omission:
@@ -242,6 +243,8 @@ def _format_snippet_header(s: Snippet) -> str:
     """Principle 7: mark edge-store evidence vs CLI-sourced hits; ADR-0030 dedup."""
     if s.provider == "cross_repo_edge":
         base = f"{s.provider} source=edge_store score={s.score:.2f}"
+    elif s.provider == "docs":
+        base = f"{s.provider} source=local_file score={s.score:.2f}"
     else:
         base = f"{s.provider} source=cli score={s.score:.2f}"
     if s.also_matched:

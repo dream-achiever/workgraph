@@ -345,7 +345,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   filename-recognition table + negative control proving the precision fix +
   end-to-end `correlate_group` `depends_on:` edge for slice 2).
 
-### Phase 11 — Engineering memory (local ADR/decision Markdown in `workgraph_context`) (**design complete — not shipped**)
+### Phase 11 — Engineering memory (local ADR/decision Markdown in `workgraph_context`) (**shipped**)
 - **Goal.** Surface local engineering-memory Markdown (ADRs, decisions,
   architecture notes already on disk inside discovered repos) in
   `workgraph_context` alongside code CLI snippets and edge-store facts —
@@ -370,10 +370,26 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   the broader architecture glob. **Build anyway:** self-development sessions
   on `workgraph` are a real user (unlike Investigations 026/029, where zero
   fixtures meant zero cross-repo edge value).
-- **Exit criteria (not yet met):** docs snippets appear in
-  `workgraph_context` with `source=local_file`; ADR-0030 amended for ternary
-  provenance; focused tests for scan bounding, truncation, header label, and
-  merge participation; still zero Confluence/Notion/wiki surface.
+- **Shipped:**
+  - `_snippets_from_local_docs` added to `mcp/context.py`, wired into
+    `build_context`’s per-`query_paths` loop alongside
+    `_snippets_from_codegraph` / `_snippets_from_graphify`; default globs and
+    8,000-char whole-file truncate exactly as designed.
+  - `mcp/merge.py::_format_snippet_header` gained a third branch —
+    `provider == "docs"` → `source=local_file`; `format_merged`'s provenance
+    banner comment updated to name all three labels.
+  - ADR-0030 Surface C amended in place (no new ADR) to record
+    `source=local_file` as shipped.
+  - Tests: `tests/test_context_local_docs.py` (glob scan + dedup, skip-dir
+    bounding, truncation vs whole-file, non-Markdown exclusion, provenance
+    header, end-to-end `build_context` docs snippet).
+  - Residual/deferred (unchanged from the design): heading-level chunking
+    remains out of scope for v1 (whole-file only); no config option to
+    customize the glob patterns; still zero Confluence/Notion/wiki surface.
+- **Exit criteria:** **met** — docs snippets appear in `workgraph_context`
+  with `source=local_file`; ADR-0030 amended for ternary provenance; focused
+  tests for scan bounding, truncation, header label, and merge participation;
+  still zero Confluence/Notion/wiki surface.
 
 ### Phase 12 — Grep-elimination (`workgraph_search` + structural grep lockout) (**shipped**)
 - **Goal.** Give agents an exhaustive, deterministic, cross-repo pattern search
