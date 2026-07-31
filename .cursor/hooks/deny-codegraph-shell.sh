@@ -16,11 +16,30 @@
 # Input (beforeShellExecution): {"command": "...", "cwd": "...", "sandbox": bool}
 # Output: {"permission": "allow"|"deny", "user_message": "...",
 # "agent_message": "..."} (snake_case, confirmed against cursor.com/docs/agent/hooks).
+#
+# JSON parse/build goes through hook_json.py (python3), not jq. jq was an
+# undocumented, unverified dependency here — see docs/architecture/RISKS.md
+# R30. python3 is already a hard project dependency (ADR-0015).
 
 set -euo pipefail
 
+hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Fail closed, not silently allow, if python3 itself is unavailable.
+# Cursor's hooks are fail-open by default on a crashed/unrunnable hook
+# (confirmed against cursor.com/docs/agent/hooks: any exit code other than
+# 0 or 2 — including a missing interpreter — proceeds as allow). This is an
+# enforcement/security hook, so it must not rely on that default silently
+# doing the wrong thing.
+if ! command -v python3 >/dev/null 2>&1; then
+  cat <<'EOF'
+{"permission":"deny","user_message":"Enforcement hook could not run because python3 was not found on PATH; denying by default.","agent_message":"The workgraph repo enforcement hook .cursor/hooks/deny-codegraph-shell.sh requires python3 on PATH to parse its JSON payload, and python3 was not found. Denying by default (fail-closed) rather than relying on Cursor's fail-open default for a crashed hook. Install Python 3.12+ (already required by this project, ADR-0015) and ensure python3 resolves on PATH, then retry."}
+EOF
+  exit 0
+fi
+
 payload="$(cat)"
-cmd="$(jq -r '.command // empty' <<<"$payload" 2>/dev/null || true)"
+cmd="$(python3 "$hook_dir/hook_json.py" get command <<<"$payload" 2>/dev/null || true)"
 
 # Word-boundary match: a "boundary" is start/end of string or any char that
 # is not part of an identifier/path/version token ([A-Za-z0-9_.-]). This
@@ -36,10 +55,9 @@ elif [[ "$cmd" =~ (^|[^A-Za-z0-9_.-])[Gg]raphify([^A-Za-z0-9_.-]|$) ]]; then
 fi
 
 if [[ "$matched" == true ]]; then
-  jq -n \
-    --arg user_message "Codegraph/Graphify CLI is disabled for this repo — use WorkGraph." \
-    --arg agent_message "The codegraph/graphify CLIs are intentionally disabled in the workgraph repo (same policy as the MCP-level block). Use the workgraph MCP tools (workgraph_context, workgraph_blast_radius, workgraph_coupled_repos) or the workgraph CLI (workgraph graph blast-radius / graph deps) instead." \
-    '{permission: "deny", user_message: $user_message, agent_message: $agent_message}'
+  python3 "$hook_dir/hook_json.py" deny \
+    "Codegraph/Graphify CLI is disabled for this repo — use WorkGraph." \
+    "The codegraph/graphify CLIs are intentionally disabled in the workgraph repo (same policy as the MCP-level block). Use the workgraph MCP tools (workgraph_context, workgraph_blast_radius, workgraph_coupled_repos) or the workgraph CLI (workgraph graph blast-radius / graph deps) instead."
 else
-  jq -n '{permission: "allow"}'
+  python3 "$hook_dir/hook_json.py" allow
 fi
