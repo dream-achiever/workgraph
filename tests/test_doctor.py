@@ -136,7 +136,7 @@ def test_inspect_data_dir_reports_head_schema_and_counts(tmp_path: Path) -> None
 
     health = inspect_data_dir(tmp_path)
     assert health.sqlite_exists is True
-    assert health.schema_version == 9
+    assert health.schema_version == 10  # ADR-0033 migration 10
     assert health.repo_group_count == 1
     assert health.repo_group_names == ("g",)
     assert health.cross_repo_edge_count == 1
@@ -293,7 +293,7 @@ def test_doctor_flags_investigation_016_split_brain(
     }
 
     live_health = by_surface["daemon"].health
-    assert live_health.schema_version == 9
+    assert live_health.schema_version == 10  # ADR-0033 migration 10
     assert live_health.repo_group_count == 1
     assert live_health.repo_group_names == ("Campaign Project",)
     assert live_health.cross_repo_edge_count == 1

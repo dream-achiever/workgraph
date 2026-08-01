@@ -42,6 +42,7 @@ from workgraph.instance import InstanceConflictError
 from workgraph.log import configure_logging
 from workgraph.platform import get_platform
 from workgraph.plugins.resolve import ToolNotFoundError
+from workgraph.stats import ToolCallLogStore
 from workgraph.watch import load_watch_config, prepare_watch_app
 
 # Verbs shared by the nested `workgraph daemon <verb>` form and the top-level
@@ -420,6 +421,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip probing LaunchAgent reachability (data_dir DB health only)",
     )
 
+    stats = sub.add_parser(
+        "stats",
+        help=(
+            "Local-only tool-call log maintenance (ADR-0033). No reporting "
+            "yet (Phase B, deferred) — this is --purge only for now."
+        ),
+    )
+    stats.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+    stats.add_argument(
+        "--purge",
+        action="store_true",
+        help="Delete all logged tool_call_log rows and exit",
+    )
+
     return parser
 
 
@@ -457,6 +477,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "doctor":
         return _cmd_doctor(args)
+
+    if args.command == "stats":
+        return _cmd_stats(args)
 
     print(f"unknown command: {args.command}", file=sys.stderr)
     return 2
@@ -1209,6 +1232,29 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+    return 0
+
+
+def _cmd_stats(args: argparse.Namespace) -> int:
+    """Local-only tool_call_log maintenance (ADR-0033). Phase B reporting
+    is deliberately deferred — this is --purge only for now.
+    """
+    if not args.purge:
+        print(
+            "no action given; pass --purge to delete all logged rows "
+            "(reporting is not built yet — ADR-0033 Phase B, deferred)",
+            file=sys.stderr,
+        )
+        return 2
+    config = load_watch_config(args.config)
+    data_dir = resolve_data_dir(config, get_platform())
+    db = Database(data_dir / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    try:
+        deleted = ToolCallLogStore(db).purge()
+    finally:
+        db.close()
+    print(f"purged {deleted} tool_call_log row(s)")
     return 0
 
 

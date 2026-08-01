@@ -204,6 +204,30 @@ SCHEMA_MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON datasource_references (repo_key);
         """,
     ),
+    (
+        10,
+        """
+        -- ADR-0033 Phase A: local-only tool-call logging. Append-only — no
+        -- status column, no transitions. A call either completes or doesn't,
+        -- synchronously within the MCP handler; unlike `jobs`, there is no
+        -- retry/backoff/coalesce concept for a single completed invocation.
+        -- cross_repo_hit is NULL for tools with no cross-repo dimension
+        -- (workgraph_search, workgraph_affected_tests), distinct from 0
+        -- (a cross-repo-aware call that found no hop).
+        CREATE TABLE tool_call_log (
+            id TEXT PRIMARY KEY,
+            tool TEXT NOT NULL,
+            called_at TEXT NOT NULL,
+            group_name TEXT,
+            duration_ms REAL NOT NULL,
+            ok INTEGER NOT NULL,
+            response_bytes INTEGER NOT NULL,
+            cross_repo_hit INTEGER
+        );
+
+        CREATE INDEX idx_tool_call_log_called_at ON tool_call_log (called_at);
+        """,
+    ),
 )
 
 

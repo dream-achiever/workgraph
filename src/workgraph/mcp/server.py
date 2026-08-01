@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
@@ -20,10 +21,32 @@ from workgraph.graph.blast_radius import (
     build_coupled_repos,
 )
 from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
+from workgraph.log import get_logger
 from workgraph.mcp.context import ContextError, ContextRequest, build_context
 from workgraph.mcp.search import SearchRequest, build_search
 from workgraph.platform import Platform, get_platform
+from workgraph.stats import ToolCallLogStore
 from workgraph.watch import load_watch_config
+
+logger = get_logger(__name__)
+
+# ADR-0033: literal markers `format_coupled_repos`/`_format_blast`
+# (graph/blast_radius.py) and `_format_snippet_header` (mcp/merge.py) emit
+# for a *real* cross-repo hop item line — deliberately distinct from the
+# section headers/provenance banners those same functions always print
+# (e.g. "## Coupled repos (source=edge_store)"), which contain the bare
+# substring "source=edge_store" even when the section is empty. Checking
+# for the bracket-prefixed item tag, not the bare "source=edge_store"
+# substring, is what makes this a real per-call signal instead of a
+# false positive on every call.
+_CROSS_REPO_HIT_MARKERS = (
+    "[cross_repo_edge source=edge_store",
+    "[datasource_hop source=edge_store",
+)
+
+
+def _detect_cross_repo_hit(result: str) -> bool:
+    return any(marker in result for marker in _CROSS_REPO_HIT_MARKERS)
 
 
 def resolve_mcp_config_path(config_path: Path | None = None) -> Path | None:
@@ -96,6 +119,45 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
             EnvironmentStore(db),
         )
 
+    def _log_call(
+        *,
+        tool: str,
+        started_at: float,
+        group_name: str | None,
+        ok: bool,
+        result: str,
+        cross_repo_aware: bool,
+    ) -> None:
+        """Best-effort ``tool_call_log`` write (ADR-0033) — never breaks the
+        caller's response. Uses its own short-lived DB connection, entirely
+        separate from whatever connection(s) the wrapped handler used, so a
+        logging failure can never interfere with a handler's own generation-
+        pinned ``db.read_transaction()`` semantics (ADR-0032).
+        """
+        try:
+            config, _cfg_path, data_dir = resolve_mcp_data_dir(config_path)
+            if not config.stats.enabled:
+                return
+            duration_ms = (time.monotonic() - started_at) * 1000
+            log_db = Database(data_dir / "workgraph.sqlite3")
+            try:
+                Migrator(log_db).migrate()
+                ToolCallLogStore(log_db).record(
+                    tool=tool,
+                    group_name=group_name,
+                    duration_ms=duration_ms,
+                    ok=ok,
+                    response_bytes=len(result.encode("utf-8")),
+                    cross_repo_hit=(
+                        _detect_cross_repo_hit(result) if cross_repo_aware else None
+                    ),
+                    retention_days=config.stats.retention_days,
+                )
+            finally:
+                log_db.close()
+        except Exception:
+            logger.warning("tool_call_log write failed", exc_info=True)
+
     @mcp.tool()
     def workgraph_context(
         query: str,
@@ -107,16 +169,28 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         Fans out via PluginHost verbs to coupled members. Freshness stamps and
         ``source=cli`` / ``source=edge_store`` provenance on every snippet.
         """
+        started_at = time.monotonic()
         try:
-            return build_context(
+            result = build_context(
                 ContextRequest(
                     query=query,
                     active_file=active_file,
                     config_path=_cfg(),
                 )
             )
+            ok = True
         except ContextError as exc:
-            return f"error: {exc}"
+            result = f"error: {exc}"
+            ok = False
+        _log_call(
+            tool="workgraph_context",
+            started_at=started_at,
+            group_name=None,
+            ok=ok,
+            result=result,
+            cross_repo_aware=True,
+        )
+        return result
 
     @mcp.tool()
     def workgraph_blast_radius(
@@ -128,6 +202,8 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
 
         Marks in-repo results ``source=cli`` and edge hops ``source=edge_store``.
         """
+        started_at = time.monotonic()
+        group_name = group or os.environ.get("WORKGRAPH_GROUP") or None
         db, groups, edges, datasources, environments = _open()
         try:
             # ADR-0032 "generation pinning" (mechanism a): pin every DB read
@@ -138,11 +214,11 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
             # reading them inside the same block keeps the whole response
             # to one point-in-time view regardless.
             with db.read_transaction():
-                return build_blast_radius(
+                result = build_blast_radius(
                     BlastRadiusRequest(
                         repo=repo,
                         symbol=symbol,
-                        group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
+                        group_name=group_name,
                         config_path=_cfg(),
                     ),
                     groups=groups,
@@ -150,10 +226,21 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
                     datasource_store=datasources,
                     environment_store=environments,
                 )
+            ok = True
         except (KeyError, ValueError, OSError) as exc:
-            return f"error: {exc}"
+            result = f"error: {exc}"
+            ok = False
         finally:
             db.close()
+        _log_call(
+            tool="workgraph_blast_radius",
+            started_at=started_at,
+            group_name=group_name,
+            ok=ok,
+            result=result,
+            cross_repo_aware=True,
+        )
+        return result
 
     @mcp.tool()
     def workgraph_coupled_repos(
@@ -163,6 +250,8 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         """List repos coupled to ``repo`` via cross_repo_edges or a shared
         datasource (source=edge_store either way; ADR-0032 Surface B).
         """
+        started_at = time.monotonic()
+        group_name = group or os.environ.get("WORKGRAPH_GROUP") or None
         db, groups, edges, datasources, environments = _open()
         try:
             # ADR-0032 "generation pinning" (mechanism a): pin every DB read
@@ -174,18 +263,29 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
             # to one point-in-time view regardless (same reasoning as
             # workgraph_blast_radius).
             with db.read_transaction():
-                return build_coupled_repos(
+                result = build_coupled_repos(
                     repo=repo,
-                    group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
+                    group_name=group_name,
                     groups=groups,
                     edges_store=edges,
                     datasource_store=datasources,
                     environment_store=environments,
                 )
+            ok = True
         except (KeyError, ValueError, OSError) as exc:
-            return f"error: {exc}"
+            result = f"error: {exc}"
+            ok = False
         finally:
             db.close()
+        _log_call(
+            tool="workgraph_coupled_repos",
+            started_at=started_at,
+            group_name=group_name,
+            ok=ok,
+            result=result,
+            cross_repo_aware=True,
+        )
+        return result
 
     @mcp.tool()
     def workgraph_affected_tests(
@@ -197,21 +297,34 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
 
         Uses CodeGraph ``impact`` (source=cli). Does not run tests.
         """
+        started_at = time.monotonic()
+        group_name = group or os.environ.get("WORKGRAPH_GROUP") or None
         db, groups, _edges, _datasources, _environments = _open()
         try:
-            return build_affected_tests(
+            result = build_affected_tests(
                 BlastRadiusRequest(
                     repo=repo,
                     symbol=symbol,
-                    group_name=group or os.environ.get("WORKGRAPH_GROUP") or None,
+                    group_name=group_name,
                     config_path=_cfg(),
                 ),
                 groups=groups,
             )
+            ok = True
         except (KeyError, ValueError, OSError) as exc:
-            return f"error: {exc}"
+            result = f"error: {exc}"
+            ok = False
         finally:
             db.close()
+        _log_call(
+            tool="workgraph_affected_tests",
+            started_at=started_at,
+            group_name=group_name,
+            ok=ok,
+            result=result,
+            cross_repo_aware=False,
+        )
+        return result
 
     @mcp.tool()
     def workgraph_search(
@@ -229,8 +342,9 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         returns line-numbered matches up to ``max_matches_per_repo`` with an
         explicit omitted count. Provenance: ``source=local_scan`` (ADR-0030).
         """
+        started_at = time.monotonic()
         try:
-            return build_search(
+            result = build_search(
                 SearchRequest(
                     pattern=pattern,
                     regex=regex,
@@ -242,8 +356,19 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
                     config_path=_cfg(),
                 )
             )
+            ok = True
         except ContextError as exc:
-            return f"error: {exc}"
+            result = f"error: {exc}"
+            ok = False
+        _log_call(
+            tool="workgraph_search",
+            started_at=started_at,
+            group_name=None,
+            ok=ok,
+            result=result,
+            cross_repo_aware=False,
+        )
+        return result
 
     return mcp
 

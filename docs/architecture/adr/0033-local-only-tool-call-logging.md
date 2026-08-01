@@ -1,6 +1,6 @@
 # ADR-0033: Local-only tool-call logging (`tool_call_log`)
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-08-01
 - **Related:** [WorkGraph-Vision-2.1.md](../../../WorkGraph-Vision-2.1.md) §6
   Phase 12 (original, unbuilt sketch), [Investigation 038](../../decisions/investigation-038-positioning-and-benchmark-design.md)

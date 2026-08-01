@@ -186,6 +186,21 @@ class LoggingConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class StatsConfig:
+    """Local-only tool-call logging settings (ADR-0033).
+
+    On by default: the logged fields exclude query/response content and are
+    never transmitted, so there is no "did we look" reason to default this
+    off — an opt-out default here would leave most installs with nothing to
+    report on. ``retention_days`` bounds `tool_call_log` growth (opportunistic
+    time-based prune, not unbounded).
+    """
+
+    enabled: bool = True
+    retention_days: int = 90
+
+
+@dataclass(frozen=True, slots=True)
 class ToolConfig:
     """Settings for an external CLI tool invoked by a first-party plugin."""
 
@@ -212,6 +227,7 @@ class AppConfig:
     scheduler: SchedulerConfig = field(default_factory=SchedulerConfig)
     discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
     tools: ToolsConfig = field(default_factory=ToolsConfig)
+    stats: StatsConfig = field(default_factory=StatsConfig)
     plugins: tuple[PluginConfig, ...] = ()
 
 
@@ -296,6 +312,17 @@ def config_from_mapping(
     discovery = _parse_discovery(data.get("discovery", {}), base_dir=base_dir, env=env)
     tools = _parse_tools(data.get("tools", {}), base_dir=base_dir, env=env)
 
+    stats_raw = data.get("stats", {})
+    if not isinstance(stats_raw, dict):
+        raise ConfigError("stats must be a table")
+    retention_days = int(stats_raw.get("retention_days", 90))
+    if retention_days <= 0:
+        raise ConfigError("stats.retention_days must be > 0")
+    enabled = stats_raw.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise ConfigError("stats.enabled must be a boolean")
+    stats = StatsConfig(enabled=enabled, retention_days=retention_days)
+
     plugins_raw = data.get("plugins", [])
     if not isinstance(plugins_raw, list):
         raise ConfigError("plugins must be an array of tables")
@@ -311,6 +338,7 @@ def config_from_mapping(
         scheduler=scheduler,
         discovery=discovery,
         tools=tools,
+        stats=stats,
         plugins=plugins,
     )
 

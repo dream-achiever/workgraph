@@ -49,6 +49,6 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0030](./0030-context-assembly-honesty.md) | Context-assembly honesty (Investigation 011) | Accepted |
 | [0031](./0031-worktree-freshness-ancestry.md) | Worktree freshness ancestry honesty (Investigation 012) | Accepted |
 | [0032](./0032-environment-aware-snapshot-and-datasource-blast-radius.md) | Environment-aware snapshot isolation and cross-repo datasource blast radius | Accepted (supersedes 0025; amends 0020) |
-| [0033](./0033-local-only-tool-call-logging.md) | Local-only tool-call logging (`tool_call_log`, Investigation 041) | Proposed |
+| [0033](./0033-local-only-tool-call-logging.md) | Local-only tool-call logging (`tool_call_log`, Investigation 041) | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

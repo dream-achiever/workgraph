@@ -26,6 +26,25 @@ def test_defaults() -> None:
     assert "Library" in cfg.discovery.exclude
     assert "node_modules" in cfg.discovery.exclude
     assert cfg.discovery.rescan_seconds == 300.0
+    # ADR-0033: on by default, ~90-day retention.
+    assert cfg.stats.enabled is True
+    assert cfg.stats.retention_days == 90
+
+
+def test_stats_parsed_from_mapping() -> None:
+    cfg = config_from_mapping({"stats": {"enabled": False, "retention_days": 30}})
+    assert cfg.stats.enabled is False
+    assert cfg.stats.retention_days == 30
+
+
+def test_stats_invalid_enabled_type_errors() -> None:
+    with pytest.raises(ConfigError):
+        config_from_mapping({"stats": {"enabled": "yes"}})
+
+
+def test_stats_non_positive_retention_days_errors() -> None:
+    with pytest.raises(ConfigError):
+        config_from_mapping({"stats": {"retention_days": 0}})
 
 
 def test_discovery_explicit_roots_replace_home_default() -> None:
