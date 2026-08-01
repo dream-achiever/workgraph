@@ -339,6 +339,10 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   revisit only if a member adopts gRPC); compose inline/flow-form and
   condition-mapping `depends_on:`; `.env` variable interpolation inside
   compose values (literal text matched as written, no `${VAR}` resolution).
+  [Investigation 034](../decisions/investigation-034-phase-10-deferred-scope.md)
+  (2026-08-01) turns all three of the above (excluding `.env` interpolation)
+  into file/line-anchored specs with size estimates and an ADR-need call for
+  each, so "deferred" is findable rather than just a one-line bullet.
 - **Exit criteria:** **met** — `tests/test_graph_correlate.py` (Cargo /
   Terraform / Dockerfile unit + corrupt-manifest + end-to-end
   `correlate_group` coverage for slice 1; compose field-aware unit tests +

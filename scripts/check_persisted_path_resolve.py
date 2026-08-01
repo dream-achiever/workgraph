@@ -30,6 +30,20 @@ a precise analysis. It never fails the build on its own.
 
 Suppress either category with a trailing ``# resolve-ok: <reason>`` comment
 on the flagged line; the reason is echoed in the output for visibility.
+
+2026-08-01 audit (R29 residual item, docs/architecture/RISKS.md): manually
+read every ``shutil.which(...)`` call site in ``src/`` looking for a second
+current instance of the cross-function-boundary gap this docstring already
+disclaims. Found none beyond the two already-known, already-suppressed
+same-scope matches (``daemon.py::resolve_workgraph_executable``,
+``plugins/resolve.py::resolve_tool_binary``) — every other
+``shutil.which(...)`` call site in the codebase (``doctor.py::
+inspect_tool_binaries``, and the plain literal calls in ``gitdiff/
+__init__.py``, ``daemon.py``, ``plugins/graphify.py``,
+``graph/change_coupling.py``) uses ``os.path.abspath()`` or does no
+resolution at all on the result, not ``.resolve()``, so none of them are
+this bug shape regardless of scope. Not re-widening the AST walk on the
+strength of a negative result.
 """
 
 from __future__ import annotations

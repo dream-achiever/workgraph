@@ -28,9 +28,34 @@ only way to pass is to add the row, with a real justification.
 
 Indirect dependencies reached through a layer of function-call indirection
 (e.g. a helper that calls ``shutil.which(name)`` with ``name`` as a
-parameter, not a literal at that call site) are not traced — this matches
+parameter, not a literal at that call site — ``plugins/resolve.py::
+resolve_tool_binary`` is exactly this shape) are not traced — this matches
 `check_persisted_path_resolve.py`'s own precision discipline: exact on the
 literal AST shape it checks, not a full call-graph analysis.
+
+A second, distinct blind spot (confirmed present, 2026-08-01 audit): a
+subprocess ``argv`` built into a local variable across several statements
+and *then* passed to ``subprocess.run(argv, ...)`` is invisible here too,
+even when every element of that ``argv`` is itself a literal string —
+``_extract_argv0_literal`` only inspects the AST node at ``call.args[0]``
+directly (a ``Constant`` or an inline ``List``/``Tuple``), it does not
+resolve a ``Name`` back to an earlier same-scope assignment the way
+``check_persisted_path_resolve.py``'s Category-1 check does for
+``shutil.which`` results. Current, real (if currently harmless — see R30's
+RISKS.md row for why no undocumented binary escapes through it today)
+instances of this exact shape: ``daemon.py::_launchctl_kickstart`` (builds
+``argv = ["launchctl", "kickstart"]`` then conditionally appends before the
+call), ``gitdiff/__init__.py``'s diff runner and
+``graph/change_coupling.py::list_commits_since`` (both build a multi-line
+``argv`` list before calling), and the generic-runner classes
+(``plugins/process.py::SubprocessRunner.run``,
+``graph/codegraph_routes.py::SubprocessCodeGraphRunner.run``) where
+``argv`` arrives as a caller-supplied parameter, one function-call
+indirection away from wherever the caller built it. As with the
+``shutil.which(name)`` case above, this is a documented precision limit,
+not a bug to fix by widening the AST walk into same-scope variable tracing
+or cross-function analysis — that would move this script toward the "full
+call-graph analysis" this precision discipline deliberately avoids.
 """
 
 from __future__ import annotations
