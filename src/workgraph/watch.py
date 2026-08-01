@@ -227,6 +227,8 @@ class WatchApp:
         active_ids = [r.id for r in self.repos.list_repos(status=RepoStatus.ACTIVE)]
         self._log_startup_summary(active_ids)
         self.pool.start()
+        for repo_id in active_ids:
+            self.work.signal(repo_id, reason="restart", immediate=True)
         self._started = True
 
     def _log_startup_summary(self, active_ids: list[str]) -> None:

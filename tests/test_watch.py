@@ -144,6 +144,68 @@ def test_run_loop_stops_cleanly(tmp_path: Path) -> None:
     assert not thread.is_alive()
 
 
+def test_startup_resignals_all_active_repos_on_restart(tmp_path: Path) -> None:
+    """R33 regression (docs/decisions/investigation-035): a repo whose HEAD
+    drifted entirely while the daemon was down (no live FS event ever seen)
+    must still get a resync job when ``_startup()`` runs again on restart.
+
+    Drives through ``WatchApp._startup()`` (not ``DiscoveryService`` directly)
+    since that's where the fix lives — two ``WatchApp`` instances share one
+    on-disk DB via ``database_path``, mirroring the investigation's two
+    ``DiscoveryService`` instances sharing one SQLite DB across a simulated
+    restart.
+
+    Also covers coalescing safety: a repo that ``reconcile()`` itself just
+    signaled as newly-discovered on this same restart (``app2``'s directory
+    only appears during "downtime") must end up with exactly one pending
+    job, not two, after the unconditional restart loop runs right after it.
+    """
+    root = tmp_path / "src"
+    repo = make_git_repo(root / "app")
+    ref_file = repo.git_dir / "refs" / "heads" / "main"
+    db_path = tmp_path / "data" / "db.sqlite3"
+    config = AppConfig(
+        data_dir=tmp_path / "data",
+        discovery=DiscoveryConfig(roots=(root,), debounce_ms=0, rescan_seconds=60),
+    )
+
+    # --- Session 1: initial startup, discovers + syncs "app".
+    app1 = build_watch_app(
+        config=config,
+        database_path=db_path,
+        git_watch=ManualGitStateWatch(),
+        configure_logs=False,
+    )
+    _wire_fake_plugins(app1)
+    assert app1.run_once(timeout_seconds=10) == 0
+    repo_id = app1.repos.list_repos()[0].id
+
+    # --- Downtime: HEAD moves with no workgraph API involved; a second repo
+    # also appears under the same root (e.g. freshly cloned while down).
+    ref_file.write_text(("f" * 40) + "\n", encoding="utf-8")
+    make_git_repo(root / "app2")
+
+    # --- Session 2: restart. New WatchApp instance, same on-disk DB.
+    app2 = build_watch_app(
+        config=config,
+        database_path=db_path,
+        git_watch=ManualGitStateWatch(),
+        configure_logs=False,
+    )
+    app2._startup()
+
+    pending = app2.jobs.list_jobs(status=JobStatus.PENDING)
+    by_repo = {
+        json.loads(j.payload)["repo_id"]: json.loads(j.payload) for j in pending
+    }
+    assert len(pending) == 2  # one per active repo — not doubled for app2
+    assert by_repo[repo_id]["reason"] == "restart"  # drifted repo now caught
+    repo2_id = next(rid for rid in by_repo if rid != repo_id)
+    assert by_repo[repo2_id]["reason"] == "restart"  # coalesced over "discovered"
+
+    app2.shutdown(wait_workers=False)
+
+
 def test_git_change_dispatches_job(tmp_path: Path) -> None:
     root = tmp_path / "src"
     make_git_repo(root / "app")
