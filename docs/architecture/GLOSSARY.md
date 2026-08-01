@@ -15,3 +15,5 @@
 | **CQRS-lite** | Command/query split without event sourcing |
 | **Port** | Interface defined by the application/domain for an external capability |
 | **Adapter** | Infrastructure implementation of a port |
+| **repo_key (path-keyed)** | Resolved absolute path string (`discovery/groups.py::repo_key_for_path`) — identifies a repo for `repo_groups`/`repo_group_members`/`cross_repo_edges`. A repo move/rename changes this key |
+| **repo_key (fingerprint-keyed)** | `fp:<st_dev>:<st_ino>` of the `.git` dir, or `path:<resolved>` fallback (`plugins/sync_state.py::_identity_key`) — identifies a repo for `plugin_sync_state`, same identity scheme `RepoStore` uses for its own move detection (Decision 020). Deliberately different from the path-keyed form above so a rename doesn't orphan sync state |
