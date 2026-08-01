@@ -90,13 +90,13 @@ already explicitly rejected).
 |---|---|
 | **Substrate (M1–M4a)** | Discovery of git repos in a workspace; FS-primary `.git` watch (`HEAD`/`refs/**`); SQLite job queue + scheduler + worker pool; CodeGraph and Graphify wired as out-of-process plugins over stdio JSON-RPC; macOS LaunchAgent daemon with single-instance locking. |
 | **Repo groups (Phase 1)** | `repo_groups` / `repo_group_members`; suggestion heuristics (shared parent dir, git remote namespace, same-origin-worktree detection) that never auto-apply. |
-| **Single MCP entry point (Phase 1.5)** | `workgraph mcp` exposes exactly four tools — `workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests` — not one MCP tool per underlying repo. This is the architectural choice that keeps an agent's tool list small regardless of workspace size. |
+| **Single MCP entry point (Phase 1.5)** | `workgraph mcp` exposes exactly five tools — `workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`, `workgraph_search` — not one MCP tool per underlying repo. This is the architectural choice that keeps an agent's tool list small regardless of workspace size. (`workgraph_search`, Phase 12, shipped after this document was prepared — Investigation 038.) |
 | **Cross-repo edges (Phases 2–4)** | `cross_repo_edges`, populated by `shared_dependency` (manifest parsing: `package.json`, `pyproject.toml`, `pom.xml`, `go.mod`), `config_reference` (exact-token config scanning), `contract_match` (OpenAPI/Swagger `paths:` + CodeGraph call-site correlation, confidence `0.85`), and `change_coupling` (180-day git-history co-occurrence, harmonic-mean confidence, per Decision 025). |
 | **Ranking (Phase 5a)** | Deterministic lexical + structural fusion (BM25-style IR, not ML) with 1-hop graph-distance pruning via `cross_repo_edges`. No embeddings, no LLM, anywhere in this path — permanently, per `VISION.md` Principle 4. |
 | **Blast radius & provenance (Phase 5b)** | `workgraph_blast_radius` / `workgraph_coupled_repos`, tagged `source=cli` (in-repo, from CodeGraph) vs. `source=edge_store` (cross-repo hop), so an agent can tell which claims are first-party evidence and which are inferred. |
 | **Branch/commit honesty (Phase 7)** | Every `workgraph_context` response states `cross_repo_edges computed at <ts> (member HEADs: …)`. Foreign `built_at_commit` stamps are rejected (ADR-0031). Same-origin sibling worktrees are excluded from generic grouping heuristics and hard-skipped in correlation by default (ADR-0029), so indexing `campaign-dps-DE` and `campaign-dps-MTV` together doesn't manufacture noise edges between them. |
 | **Atomic, race-free snapshots (Phase 8, Surface A — closed)** | `cross_repo_edges` and `repo_groups` carry a `generation` counter; publication is one atomic transaction, not delete-then-insert; every MCP tool that reads `cross_repo_edges` pins to one generation for the life of the call via `Database.read_transaction()`, proven with real cross-connection concurrency tests. A query can no longer observe a torn mix of two resync cycles. |
-| **Environments & datasources — schema (Phase 8, Surface B — schema only)** | `environments` / `environment_members` (declares that, e.g., `binder`'s `Binder-MTV` branch is expected to pair with `campaign-dps`'s `CDPS-MTV` branch) and `datasources` / `datasource_references` (typed shared-infrastructure nodes — Mongo collections, Kafka topics — with a collision-resistant `identity_key`, resolved down to host-list normalization and bracketed-IPv6 edge cases via Investigation 013) are **migrated and tested**, but have **no scanner, no CLI, and no blast-radius traversal yet**. |
+| **Environments & datasources (Phase 8, Surface A + Surface B — shipped)** | `environments` / `environment_members` (declares that, e.g., `binder`'s `Binder-MTV` branch is expected to pair with `campaign-dps`'s `CDPS-MTV` branch) and `datasources` / `datasource_references` (typed shared-infrastructure nodes — Mongo collections, Kafka topics — with a collision-resistant `identity_key`, resolved down to host-list normalization and bracketed-IPv6 edge cases via Investigation 013) are **migrated and tested**, and the scanner, CLI verbs, and blast-radius traversal are **all shipped** (`CROSS_REPO_ROADMAP.md` Phase 8: "shipped — Surface A + Surface B" — corrected from this document's original "schema only" status, Investigation 038). |
 | **Affected tests (Phase 9)** | `workgraph_affected_tests` recommends (never runs) in-repo tests via CodeGraph impact analysis. |
 | **Adoption fix (ADR-0028)** | Real-usage audit (Investigation 009) found **zero** `workgraph_*` MCP calls across real sessions — agents defaulted to whatever was registered, which was per-repo CodeGraph. Fix: multi-repo product workspaces register **only** `workgraph mcp`, nothing else. |
 
@@ -105,6 +105,12 @@ Fifty-one test files back this. The Apache-2.0 license and the non-goals table (
 JetBrains Context — see ADR-0020) are published in the README, not just in an ADR nobody reads.
 
 ### 2.2 The one open thread that matters most
+
+> **Correction (Investigation 038, 2026-08-01):** Phase 8 Surface B has since shipped in
+> full — scanner, CLI verbs, and blast-radius traversal are all complete
+> (`CROSS_REPO_ROADMAP.md` Phase 8: "shipped — Surface A + Surface B"). The section below is
+> preserved as historical context from this document's 2026-07-25 preparation date, not
+> current status.
 
 **Phase 8 Surface B is unfinished, and it is precisely the scenario the EM brief, the
 architecture brief, and the worktree design brief all independently converged on:** "a Mongo

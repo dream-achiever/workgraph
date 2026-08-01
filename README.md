@@ -13,10 +13,10 @@ in workgraph’s own code ([VISION.md](./VISION.md)).
 | Shipped | Out of current M4a / product scope |
 |---------|-------------------------------------|
 | Discover → repo groups → correlate → CLI + MCP query | Git hooks as sync correctness path (FS-primary — ADR-0017) |
-| `workgraph mcp` (`workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`) | systemd / Windows Service |
+| `workgraph mcp` (`workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`, `workgraph_search`) | systemd / Windows Service |
 | macOS LaunchAgent daemon (`daemon install\|start\|stop\|status`) | General RPC / multi-user daemon |
 
-Cross-repo track: Phases 0–7 and 9 shipped
+Cross-repo track: Phases 0–12 shipped
 ([CROSS_REPO_ROADMAP](./docs/architecture/CROSS_REPO_ROADMAP.md)).
 Living capability snapshot: [`docs/BUILT.md`](./docs/BUILT.md).
 
@@ -238,6 +238,7 @@ Tools exposed by `workgraph mcp`:
 | `workgraph_blast_radius(repo, symbol)` | In-repo impact + cross-repo hops |
 | `workgraph_coupled_repos(repo)` | Which repos are coupled, and why |
 | `workgraph_affected_tests(repo, symbol)` | Recommend in-repo tests for a symbol change (does not run them) |
+| `workgraph_search(pattern, regex?)` | Exhaustive in-process search (`source=local_scan`); structural replacement for grep/rg/ag/ack |
 
 Same code paths are callable from the CLI for debugging (`graph blast-radius`,
 `graph deps`).
@@ -281,6 +282,30 @@ Copied **verbatim** from
 | Audience: whole team, chat-style Q&A | Audience: AI coding agents and the developer, via MCP |
 | Impact analysis at the service/deploy level | Blast radius at the symbol/API level, with file:line evidence |
 | Agents take action (create tickets, trigger deploys, update docs) | Read-only context layer. Never writes to external systems. Permanent non-goal. |
+
+## How workgraph compares
+
+Drafted and sourced in
+[Investigation 038](./docs/decisions/investigation-038-positioning-and-benchmark-design.md)
+(2026-08-01) — every cell traces to either that investigation's cited research
+or re-verified workgraph source; cells with no honest backing say **not
+measured**, not a number. The quantified JetBrains figures below are *their*
+own published numbers, not workgraph's — workgraph has no equivalent
+measurement yet (see Investigation 038 for why, and what's needed before one
+can be published honestly).
+
+| Axis | JetBrains Context | Sourcegraph 7.0 | **workgraph** |
+|---|---|---|---|
+| Retrieval basis | Semantic index (embeddings) | Hybrid: deterministic Code Search + LLM-grounded Deep Search | **Deterministic only** — lexical + structural graph-distance fusion, no embeddings/LLM anywhere in-process (VISION.md Principle 4) |
+| Deployment | Hosted backend + local CLI, `jbcontext login` | Sourcegraph Cloud or self-hosted enterprise | **Fully local daemon** — zero cloud, zero account after install |
+| Pricing / access | GA (confirmed 2026-08-01); free *with* a JetBrains AI subscription | Enterprise licensing (Cloud or self-hosted) | **Apache-2.0, no subscription, no seat cost** |
+| Multi-repo scope | Includes repos **not checked out locally** — real, structural advantage over workgraph | Full org index at cloud scale | **Only what's discoverable on disk** — a real, current gap, not hidden (see Investigation 038 for the full tradeoffs discussion) |
+| Ownership / CODEOWNERS | Not confirmed in public materials researched | **Native**: `file:has.owner(...)`, `select:file.owners` | **Shipped 2026-08-01** (Investigation 037): repo-level default owner, `## Ownership` section on blast-radius/coupled-repos — **parity with Sourcegraph, not a differentiator; explicitly stated as such** |
+| Agent actions | Read/retrieve only (confirmed from public materials) | Executes changes at scale (Agentic Batch Changes, self-hosted since Sourcegraph 7.5) | **Permanently read-only** (ADR-0020) — a stated trust/safety position, not a missing feature |
+| Explainability | Semantic match — not independently traceable to a discrete fact | Search side traceable; Deep Search answers are LLM-mediated | **Every cross-repo edge carries `evidence`, `confidence`, `computed_at`, `generation`, and now `source=` provenance including the new `local_file` class** |
+| Branch / environment correctness | Not mentioned in public materials researched | Not mentioned in public materials researched | **Shipped** (`environments`/`datasources`, ADR-0032 Surface A+B, fully closed — corrects Vision 2.1's stale "in progress") |
+| Own published benchmark numbers | 68% fewer turns / 59% lower latency / 48% lower cost, self-published, 205 SWE-bench + 175 monorepo + 1,953 localization tasks | **Not measured** (no equivalent published benchmark found in this brief's research) | **Not measured** — no workgraph-side equivalent exists yet (see Investigation 038 for the benchmark design); do not imply parity with JetBrains's numbers |
+| MCP tool surface size | Not directly comparable (different integration model) | Sourcegraph MCP server (verb set not itemized in this brief's research) | **5 tools** (`workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`, `workgraph_search`) — deliberately small regardless of workspace repo count |
 
 ## Documentation
 
