@@ -9,6 +9,7 @@ from pathlib import Path
 
 from workgraph.discovery.environments import EnvironmentStore
 from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
+from workgraph.graph.codeowners import resolve_repo_owner
 from workgraph.graph.models import CrossRepoEdge
 from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.mcp.ranking import (
@@ -207,12 +208,51 @@ def coupled_edges_for_repo(
     return out
 
 
+def owners_for_repos(
+    member_paths: list[Path], names: set[str]
+) -> dict[str, str | None]:
+    """Resolve each named member's own CODEOWNERS default owner (Investigation 037).
+
+    Unlike ``datasource_store``, this needs no DB/store dependency — only
+    ``member_paths``, already unconditionally available to every caller via
+    ``resolve_member_path`` — so it is computed unconditionally, not gated
+    behind an optional parameter. ``names`` is typically ``{seed_name} |
+    neighbor_names``: only repos actually mentioned in the current response
+    need resolving.
+    """
+    return {p.name: resolve_repo_owner(p) for p in member_paths if p.name in names}
+
+
+def _ownership_section_lines(
+    owners_by_repo: dict[str, str | None], *, seed_name: str
+) -> list[str]:
+    """``## Ownership`` section lines: seed first, then neighbors sorted.
+
+    Always rendered (never omitted like ``datasource_hops``) — CODEOWNERS
+    resolution is unconditional, so there is no "did we look" ambiguity to
+    preserve via section omission; a repo with no CODEOWNERS file gets an
+    explicit ``(no CODEOWNERS found)`` line instead (VISION Principle 7).
+    """
+    lines = ["", "## Ownership (source=local_file)"]
+    ordered = [seed_name, *sorted(n for n in owners_by_repo if n != seed_name)]
+    for name in ordered:
+        lines.append(f"### {name}")
+        owner = owners_by_repo.get(name)
+        if owner:
+            lines.append(f"[ownership source=local_file owner={owner}]")
+        else:
+            lines.append("(no CODEOWNERS found)")
+        lines.append("")
+    return lines
+
+
 def format_coupled_repos(
     *,
     group_name: str,
     seed_name: str,
     edges: list[CrossRepoEdge],
     freshness_lines: list[str],
+    owners_by_repo: dict[str, str | None],
     datasource_hops: list[DatasourceHop] | None = None,
 ) -> str:
     """Human-readable coupled-repos listing with provenance.
@@ -224,6 +264,9 @@ def format_coupled_repos(
     surfaced (never silently dropped just because the first section is
     empty). ``None`` omits the section entirely rather than showing it
     empty — mirrors ``build_blast_radius``'s honesty posture.
+
+    ``owners_by_repo`` (Investigation 037) always adds a third ``##
+    Ownership`` section — see ``_ownership_section_lines``.
     """
     lines = [
         f"workgraph_coupled_repos group={group_name} repo={seed_name}",
@@ -284,6 +327,8 @@ def format_coupled_repos(
                     )
                     lines.append(f"symbol_ref={dh.neighbor_symbol_ref}")
                     lines.append("")
+
+    lines.extend(_ownership_section_lines(owners_by_repo, seed_name=seed_name))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -304,6 +349,10 @@ def build_blast_radius(
     RESOURCE`` otherwise. When omitted, the section is left out entirely
     (not shown as empty) — this tool did not look, so it does not claim
     there was nothing to find (VISION Principle 7).
+
+    Also always adds a ``## Ownership`` section (Investigation 037):
+    each repo's own CODEOWNERS root/catch-all owner, resolved unconditionally
+    from ``member_paths`` (no store to gate on) — see ``owners_for_repos``.
     """
     name = request.group_name
     if not name:
@@ -392,6 +441,8 @@ def build_blast_radius(
         )
     )
 
+    owners_by_repo = owners_for_repos(member_paths, {seed_name} | set(neighbor_names))
+
     return _format_blast(
         group_name=name,
         seed_name=seed_name,
@@ -400,6 +451,7 @@ def build_blast_radius(
         hops=list(hops),
         freshness_lines=freshness_lines,
         seed_freshness=seed_freshness,
+        owners_by_repo=owners_by_repo,
         datasource_hops=datasource_hops,
     )
 
@@ -423,6 +475,9 @@ def build_coupled_repos(
     exists to prevent. Labeled the same way ``build_blast_radius`` labels it
     (``ENV-PAIRED`` / ``SHARED RESOURCE - different environment pairing``).
     When omitted, the section is left out entirely (VISION Principle 7).
+
+    Also always adds a ``## Ownership`` section (Investigation 037) — see
+    ``build_blast_radius``.
     """
     name = group_name
     if not name:
@@ -493,11 +548,14 @@ def build_coupled_repos(
         )
     )
 
+    owners_by_repo = owners_for_repos(member_paths, {seed_name} | neighbor_names)
+
     return format_coupled_repos(
         group_name=name,
         seed_name=seed_name,
         edges=edges,
         freshness_lines=freshness_lines,
+        owners_by_repo=owners_by_repo,
         datasource_hops=datasource_hops,
     )
 
@@ -618,6 +676,7 @@ def _format_blast(
     impact: dict[str, object],
     hops: list[EdgeHop],
     freshness_lines: list[str],
+    owners_by_repo: dict[str, str | None],
     seed_freshness: object | None = None,
     datasource_hops: list[DatasourceHop] | None = None,
 ) -> str:
@@ -697,4 +756,6 @@ def _format_blast(
                     )
                     lines.append(f"symbol_ref={dh.neighbor_symbol_ref}")
                     lines.append("")
+
+    lines.extend(_ownership_section_lines(owners_by_repo, seed_name=seed_name))
     return "\n".join(lines).rstrip() + "\n"

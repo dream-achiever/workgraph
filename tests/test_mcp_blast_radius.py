@@ -142,6 +142,9 @@ def test_blast_radius_and_coupled_repos(tmp_path: Path) -> None:
     data.mkdir()
     dps = _real_git(tmp_path / "campaign-dps")
     binder = _real_git(tmp_path / "binder")
+    # Investigation 037: mixed CODEOWNERS presence — dps has one, binder
+    # doesn't — to exercise both branches of the new Ownership section.
+    (dps / "CODEOWNERS").write_text("* @dps-owner\n", encoding="utf-8")
     for repo in (dps, binder):
         sha = subprocess.check_output(
             ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
@@ -192,6 +195,11 @@ def test_blast_radius_and_coupled_repos(tmp_path: Path) -> None:
     assert "source=edge_store" in text
     assert "supported.clients" in text
     assert any("impact" in c for c in runner.calls)
+    # Investigation 037: seed (has CODEOWNERS) resolves; neighbor (doesn't)
+    # gets the explicit "not found" line, not a silent gap.
+    assert "## Ownership (source=local_file)" in text
+    assert "[ownership source=local_file owner=@dps-owner]" in text
+    assert "(no CODEOWNERS found)" in text
 
     coupled = build_coupled_repos(
         repo="campaign-dps",
@@ -202,6 +210,9 @@ def test_blast_radius_and_coupled_repos(tmp_path: Path) -> None:
     assert "workgraph_coupled_repos" in text or "workgraph_coupled_repos" in coupled
     assert "source=edge_store" in coupled
     assert "### binder" in coupled
+    assert "## Ownership (source=local_file)" in coupled
+    assert "[ownership source=local_file owner=@dps-owner]" in coupled
+    assert "(no CODEOWNERS found)" in coupled
     db.close()
 
 

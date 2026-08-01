@@ -9,7 +9,9 @@
   `src/workgraph/plugins/verbs.py`,
   `src/workgraph/plugins/codegraph.py`,
   `src/workgraph/plugins/graphify.py`,
-  `src/workgraph/mcp/provider_invoke.py`
+  `src/workgraph/mcp/provider_invoke.py`,
+  [Investigation 037](../../decisions/investigation-037-codeowners-ownership-annotation-design.md)
+  (`source=local_file` amendment), `src/workgraph/graph/codeowners.py`
 
 ## Context
 
@@ -38,7 +40,12 @@ layer (direct argv construction). Phase 5b closes that gap.
 4. Payload fields (provider-agnostic): `path`, `query` / `symbol`,
    `json`, `limit`, `max_files`, `depth`, `budget`, `timeout_seconds`.
 5. Response provenance (Principle 7): CLI results marked `source=cli`;
-   `cross_repo_edges` injections marked `source=edge_store`.
+   `cross_repo_edges` injections marked `source=edge_store`; the
+   `workgraph_blast_radius`/`workgraph_coupled_repos` `## Ownership` section
+   (Investigation 037 — repo-level CODEOWNERS default-owner annotation,
+   `graph/codeowners.py`) marked `source=local_file`. A local file read is
+   neither a plugin invocation nor an edge-store fact, so it gets a third
+   provenance value rather than being folded into either existing one.
 
 ## Consequences
 
