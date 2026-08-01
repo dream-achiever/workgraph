@@ -42,6 +42,7 @@ _CONFIG_SUFFIXES = (".properties", ".yml", ".yaml")
 _COMPOSE_NAME_RE = re.compile(
     r"^(docker-)?compose(\.[A-Za-z0-9_-]+)?\.ya?ml$", re.IGNORECASE
 )
+_COMPOSE_DEPENDS_ON_INLINE_RE = re.compile(r"^depends_on\s*:\s*\[(.*)\]\s*$")
 
 
 def _is_compose_file(name: str) -> bool:
@@ -114,13 +115,14 @@ def _compose_service_hits(
 ) -> list[ConfigHit]:
     """Field-aware scan of a compose file's ``services:`` block.
 
-    Only ``image``, ``depends_on`` (block-list form only), and
-    ``build.context`` (shorthand string or nested mapping form) are matched.
-    Inline/flow-form ``depends_on: [a, b]`` and the long condition-mapping
-    form (``depends_on:\\n  a:\\n    condition: ...``) are deliberately not
-    handled — deferred, not silently under-matched. Malformed/unexpected
-    indentation under-extracts rather than raising, same posture as
-    :func:`workgraph.graph.openapi_paths._parse_paths_block`.
+    ``image``, ``depends_on`` (block-list, inline/flow, and
+    condition-mapping forms), and ``build.context`` (shorthand string or
+    nested mapping form) are matched. For the condition-mapping form
+    (``depends_on:\\n  svc:\\n    condition: ...``), only the dependency
+    name (``svc``) is matched; the nested ``condition:`` line/value is
+    deliberately ignored — it's config, not a repo reference. Malformed/
+    unexpected indentation under-extracts rather than raising, same posture
+    as :func:`workgraph.graph.openapi_paths._parse_paths_block`.
     """
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -134,6 +136,10 @@ def _compose_service_hits(
     service_indent = -1
     mode: str | None = None  # "depends_on" | "build" | None
     mode_indent = -1
+    # Indent of the first dependency-name key seen in mapping-form
+    # depends_on: (e.g. `svc:`), so a deeper-nested line (e.g. `condition:`)
+    # can be told apart from a sibling dependency name at the same indent.
+    depends_on_entry_indent = -1
 
     for line_no, line in enumerate(lines, start=1):
         stripped = line.strip()
@@ -156,6 +162,7 @@ def _compose_service_hits(
                 service_indent = indent
                 mode = None
                 mode_indent = -1
+                depends_on_entry_indent = -1
             else:
                 service_name = None
             continue
@@ -163,6 +170,7 @@ def _compose_service_hits(
         if mode is not None and indent <= mode_indent:
             mode = None
             mode_indent = -1
+            depends_on_entry_indent = -1
 
         if mode == "depends_on" and stripped.startswith("- "):
             value = stripped[2:].strip().strip("\"'")
@@ -177,6 +185,27 @@ def _compose_service_hits(
                     raw_line=stripped[:240],
                 )
             )
+            continue
+
+        if mode == "depends_on" and stripped.endswith(":"):
+            # Condition-mapping form: a dependency-name key one indent level
+            # under `depends_on:` (e.g. `svc:`), vs. a nested `condition:`
+            # key one level deeper still — only the former is a reference.
+            if depends_on_entry_indent == -1:
+                depends_on_entry_indent = indent
+            if indent == depends_on_entry_indent:
+                value = stripped[:-1].strip().strip("\"'")
+                hits.extend(
+                    _compose_hit(
+                        value,
+                        repo_name=repo_name,
+                        others=others,
+                        file_path=rel,
+                        line_no=line_no,
+                        key=f"services.{service_name}.depends_on",
+                        raw_line=stripped[:240],
+                    )
+                )
             continue
 
         if mode == "build" and re.match(r"^context\s*:", stripped):
@@ -194,6 +223,8 @@ def _compose_service_hits(
             )
             continue
 
+        depends_on_inline_match = _COMPOSE_DEPENDS_ON_INLINE_RE.match(stripped)
+
         if re.match(r"^image\s*:", stripped):
             value = stripped.split(":", 1)[1].strip().strip("\"'")
             hits.extend(
@@ -207,9 +238,26 @@ def _compose_service_hits(
                     raw_line=stripped[:240],
                 )
             )
+        elif depends_on_inline_match is not None:
+            for raw_dep in depends_on_inline_match.group(1).split(","):
+                value = raw_dep.strip().strip("\"'")
+                if not value:
+                    continue
+                hits.extend(
+                    _compose_hit(
+                        value,
+                        repo_name=repo_name,
+                        others=others,
+                        file_path=rel,
+                        line_no=line_no,
+                        key=f"services.{service_name}.depends_on",
+                        raw_line=stripped[:240],
+                    )
+                )
         elif re.match(r"^depends_on\s*:\s*$", stripped):
             mode = "depends_on"
             mode_indent = indent
+            depends_on_entry_indent = -1
         elif re.match(r"^build\s*:\s*$", stripped):
             mode = "build"
             mode_indent = indent

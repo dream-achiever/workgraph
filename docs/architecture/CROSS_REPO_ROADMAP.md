@@ -288,7 +288,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   path/name heuristic). Provenance `source=cli`.
 - **Exit criteria:** **met** — `tests/test_affected_tests.py`.
 
-### Phase 10 — Cross-language manifest and config coverage (slice 1: Cargo.toml, Terraform providers, Dockerfile; slice 2: docker-compose field-aware scanning) (**shipped**)
+### Phase 10 — Cross-language manifest and config coverage (slice 1: Cargo.toml, Terraform providers, Dockerfile; slice 2: docker-compose field-aware scanning; slice 3: compose `depends_on:` inline/flow + condition-mapping forms) (**shipped**)
 - **Goal.** Extend the Phase 2 structured-file → coordinate → exact-match
   pattern to additional ecosystems without new architecture or reopening
   ADR-0020 non-goals (same reasoning as Vision 2.1 §6).
@@ -317,14 +317,41 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   generic scan and matched by a field-aware `services: → <name>: →
   {image, depends_on, build.context}` scanner only (`config_refs.py`,
   indentation state machine mirroring `openapi_paths.py`'s technique).
-  `depends_on:` is matched in **block-list form only**
-  (`- name`); inline/flow form (`depends_on: [a, b]`) and the long
-  condition-mapping form (`depends_on:\n  a:\n    condition: ...`) are
-  explicitly deferred, not silently under-matched. `build:` matches both
-  the shorthand string form and the nested `context:` mapping form.
-  `_iter_config_files` (shared with `find_datasource_references`) is
-  unchanged — compose files stay fully visible to datasource scanning,
-  only `find_config_references`'s handling of them changed.
+  `depends_on:` was matched in **block-list form only** at the time
+  (`- name`); inline/flow form and the condition-mapping form were
+  explicitly deferred, not silently under-matched — closed in slice 3
+  below. `build:` matches both the shorthand string form and the nested
+  `context:` mapping form. `_iter_config_files` (shared with
+  `find_datasource_references`) is unchanged — compose files stay fully
+  visible to datasource scanning, only `find_config_references`'s handling
+  of them changed.
+- **Shipped (slice 3) — the two compose `depends_on:` forms slice 2 deferred:**
+  per [Investigation 034](../decisions/investigation-034-phase-10-deferred-scope.md)'s
+  scoping (2026-08-01), extended `_compose_service_hits`
+  (`src/workgraph/graph/config_refs.py`) to also match:
+  - **Inline/flow form** — `depends_on: [a, b]` on one line. Matched
+    without entering the existing multi-line `depends_on` mode (smaller
+    diff — a single-line construct doesn't need mode/indent state), via a
+    dedicated `_COMPOSE_DEPENDS_ON_INLINE_RE` pattern checked alongside the
+    other per-line field checks.
+  - **Condition-mapping form** (`depends_on:\n  svc:\n    condition:
+    service_healthy`) — the state machine now tracks the indent of the
+    first dependency-name key seen inside `depends_on:` mode
+    (`depends_on_entry_indent`), so a sibling dependency name (`svc:`) can
+    be told apart from a deeper-nested `condition:` key, which is
+    deliberately not matched (it's config, not a repo reference).
+  - Both produce the identical `key=f"services.{service_name}.depends_on"`
+    `ConfigHit` shape the block-list form already produced — no downstream
+    ranking/dedup/edge code needed any change.
+  - **Verified against live signal first, per Investigation 034's own
+    requirement**: zero `docker-compose`/`compose` files exist anywhere
+    across the full live Campaign repo universe (checked by filename
+    pattern and by a broader `depends_on` grep, which only turned up an
+    unrelated custom "topology contracts" YAML schema) — proceeded on
+    synthetic fixtures only, the same posture slice 2 itself used.
+  - Malformed/unexpected indentation still under-extracts rather than
+    raising — same posture as every other form in this function; not
+    changed by this slice.
 - **Deferred (explicitly out of scope):** Terraform `module "..." {
   source = ... }` blocks — **deferred indefinitely** per
   [Investigation 029](../decisions/investigation-029-terraform-module-block-feasibility.md)
@@ -336,18 +363,24 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   `contract_match` — **deferred indefinitely** per
   [Investigation 026](../decisions/investigation-026-protobuf-grpc-contract-match-feasibility.md)
   (0 `*.proto` and 0 gRPC manifest coords across all live Campaign checkouts;
-  revisit only if a member adopts gRPC); compose inline/flow-form and
-  condition-mapping `depends_on:`; `.env` variable interpolation inside
-  compose values (literal text matched as written, no `${VAR}` resolution).
+  revisit only if a member adopts gRPC); `.env` variable interpolation
+  inside compose values (literal text matched as written, no `${VAR}`
+  resolution) — still out of scope, deliberately not folded into slice 3.
   [Investigation 034](../decisions/investigation-034-phase-10-deferred-scope.md)
-  (2026-08-01) turns all three of the above (excluding `.env` interpolation)
-  into file/line-anchored specs with size estimates and an ADR-need call for
-  each, so "deferred" is findable rather than just a one-line bullet.
+  (2026-08-01) scoped all three of the above (the compose `depends_on:`
+  forms it scoped shipped as slice 3 the same day; Terraform/gRPC remain
+  deferred exactly as it left them) into file/line-anchored specs with size
+  estimates and an ADR-need call for each, so "deferred" is findable rather
+  than just a one-line bullet.
 - **Exit criteria:** **met** — `tests/test_graph_correlate.py` (Cargo /
   Terraform / Dockerfile unit + corrupt-manifest + end-to-end
   `correlate_group` coverage for slice 1; compose field-aware unit tests +
   filename-recognition table + negative control proving the precision fix +
-  end-to-end `correlate_group` `depends_on:` edge for slice 2).
+  end-to-end `correlate_group` `depends_on:` edge for slice 2; inline/flow-form
+  unit test, condition-mapping unit test with an explicit negative assertion
+  against the nested `condition:` key/value, a mixed-forms-in-one-file
+  negative control proving no state leaks between services, and an
+  end-to-end `correlate_group` edge test for the inline form, for slice 3).
 
 ### Phase 11 — Engineering memory (local ADR/decision Markdown in `workgraph_context`) (**shipped**)
 - **Goal.** Surface local engineering-memory Markdown (ADRs, decisions,

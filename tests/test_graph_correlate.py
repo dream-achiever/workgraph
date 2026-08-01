@@ -388,6 +388,105 @@ def test_compose_filename_recognition(
         assert any(h.dst_repo_name == "binder" for h in hits)
 
 
+def test_compose_depends_on_inline_flow_form(tmp_path: Path) -> None:
+    """Investigation 034 Gap 1: `depends_on: [a, b]` on one line."""
+    root = tmp_path / "campaign-dps"
+    root.mkdir()
+    compose = root / "docker-compose.yml"
+    compose.write_text(
+        "\n".join(
+            [
+                "services:",
+                "  app:",
+                "    image: app:latest",
+                "    depends_on: [binder, datasnack]",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    hits = find_config_references(
+        root,
+        repo_name="campaign-dps",
+        member_names=["campaign-dps", "binder", "datasnack"],
+    )
+    by_key = {(h.dst_repo_name, h.key) for h in hits}
+    assert ("binder", "services.app.depends_on") in by_key
+    assert ("datasnack", "services.app.depends_on") in by_key
+
+
+def test_compose_depends_on_condition_mapping_form(tmp_path: Path) -> None:
+    """Investigation 034 Gap 2: long condition-mapping `depends_on:` form.
+
+    The real risk here is a spurious hit on the nested `condition:` line or
+    its `service_healthy` value — assert their absence explicitly, not just
+    that the real dependency name was found.
+    """
+    root = tmp_path / "campaign-dps"
+    root.mkdir()
+    compose = root / "docker-compose.yml"
+    compose.write_text(
+        "\n".join(
+            [
+                "services:",
+                "  app:",
+                "    image: app:latest",
+                "    depends_on:",
+                "      binder:",
+                "        condition: service_healthy",
+                "      datasnack:",
+                "        condition: service_started",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    hits = find_config_references(
+        root,
+        repo_name="campaign-dps",
+        member_names=["campaign-dps", "binder", "datasnack"],
+    )
+    by_key = {(h.dst_repo_name, h.key) for h in hits}
+    assert ("binder", "services.app.depends_on") in by_key
+    assert ("datasnack", "services.app.depends_on") in by_key
+    # The actual risk: a spurious hit from the nested `condition:` key or its
+    # `service_healthy`/`service_started` value, not just the real deps.
+    assert not any(h.dst_repo_name == "condition" for h in hits)
+    assert not any(
+        h.dst_repo_name in ("service_healthy", "service_started") for h in hits
+    )
+    assert len(hits) == 2
+
+
+def test_compose_depends_on_mixed_forms_no_state_leak(tmp_path: Path) -> None:
+    """Block-list form on one service, inline form on another, same file —
+    proves the fix doesn't leak indent/mode state between services."""
+    root = tmp_path / "campaign-dps"
+    root.mkdir()
+    compose = root / "docker-compose.yml"
+    compose.write_text(
+        "\n".join(
+            [
+                "services:",
+                "  app:",
+                "    depends_on:",
+                "      - binder",
+                "  worker:",
+                "    depends_on: [datasnack]",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    hits = find_config_references(
+        root,
+        repo_name="campaign-dps",
+        member_names=["campaign-dps", "binder", "datasnack"],
+    )
+    by_key = {(h.dst_repo_name, h.key) for h in hits}
+    assert ("binder", "services.app.depends_on") in by_key
+    assert ("datasnack", "services.worker.depends_on") in by_key
+    assert ("datasnack", "services.app.depends_on") not in by_key
+    assert ("binder", "services.worker.depends_on") not in by_key
+
+
 def test_shared_dependency_pairs_stable_order() -> None:
     from workgraph.graph.models import DeclaredDependency
 
@@ -671,6 +770,44 @@ def test_correlate_compose_depends_on_edge(tmp_path: Path) -> None:
                 "    image: alpha:latest",
                 "    depends_on:",
                 "      - beta",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    groups.add_member("polyglot", repo_key_for_path(alpha.path))
+    groups.add_member("polyglot", repo_key_for_path(beta.path))
+
+    summary = correlate_group(groups, edges, "polyglot", codegraph_client=False)
+    assert summary["errors"] == []
+    rows = edges.list_for_group(str(summary["group_id"]))
+
+    refs = [e for e in rows if e.edge_type == EDGE_TYPE_CONFIG_REFERENCE]
+    assert any(
+        Path(e.src_repo_key).name == "alpha"
+        and Path(e.dst_repo_key).name == "beta"
+        and e.src_ref.startswith("docker-compose.yml:")
+        and "services.app.depends_on" in e.src_ref
+        for e in refs
+    )
+    db.close()
+
+
+def test_correlate_compose_depends_on_inline_form_edge(tmp_path: Path) -> None:
+    """End-to-end: inline/flow-form `depends_on: [a, b]` (Investigation 034
+    Gap 1) produces a real config_reference edge, same as block-list form."""
+    db, groups, edges = _db(tmp_path)
+    groups.create("polyglot")
+    alpha = make_git_repo(tmp_path / "alpha")
+    beta = make_git_repo(tmp_path / "beta")
+
+    (alpha.path / "docker-compose.yml").write_text(
+        "\n".join(
+            [
+                "services:",
+                "  app:",
+                "    image: alpha:latest",
+                "    depends_on: [beta]",
             ]
         ),
         encoding="utf-8",
