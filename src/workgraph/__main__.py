@@ -1120,7 +1120,24 @@ def _print_surface_report(report: SurfaceReport) -> None:
             f"exists={d.exists} executable={d.executable} "
             f"which_now={which_disp} drifted={d.drifted}"
         )
+    print(f"failed_jobs={h.failed_job_count}")
+    for j in h.failed_jobs:
+        print(
+            f"  failed_job.{j.job_id} repo_path={j.repo_path or '-'} "
+            f"kind={j.kind} attempts={j.attempts} updated_at={j.updated_at} "
+            f"last_error={_truncate_error(j.last_error)}"
+        )
     print()
+
+
+def _truncate_error(error: str | None, *, limit: int = 200) -> str:
+    """Clip a free-text ``last_error`` for a single-line doctor print."""
+    if error is None:
+        return "-"
+    collapsed = " ".join(error.split())
+    if len(collapsed) <= limit:
+        return collapsed
+    return collapsed[:limit] + "…"
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
@@ -1151,6 +1168,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         print(f"stale_tool_binaries={','.join(report.stale_tool_binaries)}")
     else:
         print("stale_tool_binaries=-")
+    if report.failed_job_surfaces:
+        print(f"failed_jobs={','.join(report.failed_job_surfaces)}")
+    else:
+        print("failed_jobs=-")
 
     if report.split_brain:
         print(
@@ -1175,6 +1196,16 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             "matches reality — either the pinned path is missing/"
             "non-executable, or it no longer matches a fresh PATH lookup "
             f"for that tool (R28 failure class): {stale}",
+            file=sys.stderr,
+        )
+        return 1
+    if report.failed_job_surfaces:
+        failed = ", ".join(report.failed_job_surfaces)
+        print(
+            "\nWARNING: a job reached terminal FAILED after exhausting "
+            "retries — nothing re-drives it automatically until the next "
+            "signal for that repo (R34 failure class): "
+            f"{failed}",
             file=sys.stderr,
         )
         return 1

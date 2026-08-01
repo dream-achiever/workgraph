@@ -10,19 +10,30 @@ investigation-driven regression tests.
 
 from __future__ import annotations
 
+import json
 import uuid
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from workgraph.__main__ import main
 from workgraph.daemon import DAEMON_CONFIG_FILENAME
-from workgraph.db import SCHEMA_MIGRATIONS, Database, Migrator, utcnow_iso
+from workgraph.db import (
+    SCHEMA_MIGRATIONS,
+    Database,
+    JobStatus,
+    JobStore,
+    Migrator,
+    utcnow_iso,
+)
 from workgraph.discovery.groups import RepoGroupStore
+from workgraph.discovery.models import JOB_KIND_REPO_SYNC, coalesce_key_for
 from workgraph.doctor import inspect_data_dir, run_doctor
 from workgraph.graph.models import (
     EDGE_TYPE_CONFIG_REFERENCE,
     EDGE_TYPE_SHARED_DEPENDENCY,
+    JOB_KIND_GRAPH_CORRELATE,
 )
 from workgraph.graph.store import CrossRepoEdgeStore
 from workgraph.platform import PosixPlatform
@@ -41,6 +52,43 @@ def _insert_group_pre_generation_column(db: Database, name: str) -> str:
         (group_id, name, now, now),
     )
     return group_id
+
+
+def _drive_job_to_terminal_failed(
+    jobs: JobStore, *, repo_id: str, repo_path: str, max_attempts: int = 3
+) -> str:
+    """Enqueue a ``repo.sync`` job and fail it ``max_attempts`` times to reach
+    terminal ``FAILED`` — same direct ``claim_next()``/``mark_failed()``
+    technique Investigation 036's fixture used (not a real ``WorkerPool``,
+    since the question is purely ``JobStore`` state-machine behavior), with
+    ``claim_next(now=...)`` advanced past each real stored ``not_before``
+    rather than real ``time.sleep()`` across the retry backoff. Returns the
+    terminal job's id.
+    """
+    payload = json.dumps(
+        {"repo_id": repo_id, "path": repo_path, "reason": "fs:HEAD"},
+        separators=(",", ":"),
+    )
+    job = jobs.enqueue(
+        JOB_KIND_REPO_SYNC,
+        payload=payload,
+        coalesce_key=coalesce_key_for(repo_id),
+        not_before=utcnow_iso(),
+    )
+    now = job.not_before
+    claimed = None
+    for attempt in range(1, max_attempts + 1):
+        claimed = jobs.claim_next(now=now)
+        assert claimed is not None, f"expected claimable job before attempt {attempt}"
+        jobs.mark_failed(claimed.id, f"synthetic failure #{attempt}")
+        refreshed = jobs.get(claimed.id)
+        now = (
+            datetime.fromisoformat(refreshed.not_before) + timedelta(seconds=1)
+        ).isoformat()
+    assert claimed is not None
+    terminal = jobs.get(claimed.id)
+    assert terminal.status == JobStatus.FAILED
+    return terminal.id
 
 
 def test_inspect_data_dir_missing_dir_never_creates_anything(tmp_path: Path) -> None:
@@ -495,3 +543,110 @@ def test_doctor_no_stale_tool_binaries_when_no_override_configured(
     assert report.stale_tool_binaries == ()
     for surface in report.surfaces:
         assert surface.tool_binaries == ()
+
+
+def test_inspect_data_dir_surfaces_terminal_failed_job(tmp_path: Path) -> None:
+    """R34: a job that reached terminal FAILED (Investigation 036) must be
+    visible on ``DataDirHealth`` — repo path, attempts, and last_error."""
+    db = Database(tmp_path / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    jobs = JobStore(db)
+    repo_id = str(uuid.uuid4())
+    repo_path = str(tmp_path / "repos" / "app")
+    terminal_id = _drive_job_to_terminal_failed(
+        jobs, repo_id=repo_id, repo_path=repo_path
+    )
+    db.close()
+
+    health = inspect_data_dir(tmp_path)
+    assert health.failed_job_count == 1
+    assert len(health.failed_jobs) == 1
+    info = health.failed_jobs[0]
+    assert info.job_id == terminal_id
+    assert info.repo_path == repo_path
+    assert info.kind == JOB_KIND_REPO_SYNC
+    assert info.attempts == 3
+    assert info.last_error == "synthetic failure #3"
+
+
+def test_inspect_data_dir_failed_job_without_path_payload_does_not_raise(
+    tmp_path: Path,
+) -> None:
+    """``graph.correlate`` jobs' payload has no ``"path"`` key
+    (``graph/correlate.py``) — confirmed as a *real*, currently-shipped
+    second job kind during R34's implementation, not a hypothetical. A
+    doctor read must not assume every job kind's payload has one."""
+    db = Database(tmp_path / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    jobs = JobStore(db)
+    job = jobs.enqueue(
+        JOB_KIND_GRAPH_CORRELATE,
+        payload=json.dumps(
+            {"group_id": "g1", "group_name": "G", "reason": "repo.sync"}
+        ),
+        coalesce_key="correlate:g1",
+        not_before=utcnow_iso(),
+    )
+    now = job.not_before
+    claimed = None
+    for attempt in range(1, 4):
+        claimed = jobs.claim_next(now=now)
+        assert claimed is not None
+        jobs.mark_failed(claimed.id, f"boom #{attempt}")
+        refreshed = jobs.get(claimed.id)
+        now = (
+            datetime.fromisoformat(refreshed.not_before) + timedelta(seconds=1)
+        ).isoformat()
+    db.close()
+
+    health = inspect_data_dir(tmp_path)
+    assert health.failed_job_count == 1
+    assert health.failed_jobs[0].repo_path is None
+    assert health.failed_jobs[0].kind == JOB_KIND_GRAPH_CORRELATE
+
+
+def test_doctor_cli_exits_nonzero_and_warns_on_failed_job(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("WORKGRAPH_CONFIG", raising=False)
+    monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+
+    data_dir = plat.default_paths().data_dir
+    data_dir.mkdir(parents=True)
+    db = Database(data_dir / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    jobs = JobStore(db)
+    _drive_job_to_terminal_failed(
+        jobs, repo_id=str(uuid.uuid4()), repo_path=str(tmp_path / "app")
+    )
+    db.close()
+
+    rc = main(["doctor", "--no-daemon-status"])
+    out = capsys.readouterr()
+    assert rc == 1
+    assert "failed_jobs=" in out.out
+    assert "R34" in out.err
+
+
+def test_doctor_cli_exits_zero_when_no_failed_jobs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A repo that's never failed must not trip the new R34 WARNING block —
+    same "all clean" setup as ``test_doctor_no_split_brain_when_all_surfaces_agree``,
+    but exercised through the real CLI exit code, which no prior test did."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("WORKGRAPH_CONFIG", raising=False)
+    monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    rc = main(["doctor", "--no-daemon-status"])
+    out = capsys.readouterr()
+    assert rc == 0
+    assert "failed_jobs=-" in out.out

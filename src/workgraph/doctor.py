@@ -24,6 +24,7 @@ block) and not in the invoking shell, export the same values before running
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sqlite3
@@ -52,13 +53,37 @@ _REPO_GROUPS_SINCE = 5
 _CROSS_REPO_EDGES_SINCE = 6
 _GENERATION_COLUMN_SINCE = 7
 
+# ``jobs`` is created in migration 1 (SCHEMA_MIGRATIONS, db/__init__.py) — no
+# version gate needed, unlike the tables above which postdate the head schema.
+_FAILED_JOBS_DETAIL_CAP = 20
+
+
+@dataclass(frozen=True, slots=True)
+class FailedJobInfo:
+    """One job that reached terminal ``JobStatus.FAILED`` (R34).
+
+    Investigation 036: nothing polls or re-claims a ``FAILED`` job — this is
+    a point-in-time read of what's on disk right now (Option A), not a
+    persisted cross-row failure history (Investigation 036's Option B,
+    deliberately out of scope for this fix).
+    """
+
+    job_id: str
+    repo_path: str | None
+    kind: str
+    last_error: str | None
+    attempts: int
+    updated_at: str
+
 
 @dataclass(frozen=True, slots=True)
 class DataDirHealth:
     """Read-only health snapshot for one resolved ``data_dir``.
 
     ``None`` fields mean "not queried because this schema version predates
-    the table/column," distinct from a real ``0`` count.
+    the table/column," distinct from a real ``0`` count. ``failed_job_count``/
+    ``failed_jobs`` are never ``None`` — ``jobs`` predates every schema
+    version this module can see.
     """
 
     data_dir: Path
@@ -71,6 +96,8 @@ class DataDirHealth:
     cross_repo_edge_count: int | None
     latest_edge_computed_at: str | None
     latest_edge_generation: int | None
+    failed_job_count: int
+    failed_jobs: tuple[FailedJobInfo, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +149,7 @@ class DoctorReport:
     requested_group: str | None
     group_missing_on: tuple[str, ...]
     stale_tool_binaries: tuple[str, ...] = ()
+    failed_job_surfaces: tuple[str, ...] = ()
 
 
 def inspect_data_dir(data_dir: Path) -> DataDirHealth:
@@ -143,6 +171,8 @@ def inspect_data_dir(data_dir: Path) -> DataDirHealth:
             cross_repo_edge_count=None,
             latest_edge_computed_at=None,
             latest_edge_generation=None,
+            failed_job_count=0,
+            failed_jobs=(),
         )
     db = Database(sqlite_path)
     try:
@@ -171,6 +201,16 @@ def inspect_data_dir(data_dir: Path) -> DataDirHealth:
             latest_generation = _safe_scalar(
                 db, "SELECT COALESCE(MAX(generation), 0) AS g FROM repo_groups"
             )
+        failed_count_raw = _safe_scalar(
+            db, "SELECT COUNT(*) AS c FROM jobs WHERE status = 'failed'"
+        )
+        failed_job_count = int(failed_count_raw) if failed_count_raw is not None else 0
+        failed_rows = _safe_rows(
+            db,
+            "SELECT * FROM jobs WHERE status = 'failed' "
+            f"ORDER BY updated_at DESC LIMIT {_FAILED_JOBS_DETAIL_CAP}",
+        )
+        failed_jobs = tuple(_row_to_failed_job(r) for r in failed_rows or ())
     finally:
         db.close()
     return DataDirHealth(
@@ -184,6 +224,35 @@ def inspect_data_dir(data_dir: Path) -> DataDirHealth:
         cross_repo_edge_count=edge_count,
         latest_edge_computed_at=latest_computed_at,
         latest_edge_generation=latest_generation,
+        failed_job_count=failed_job_count,
+        failed_jobs=failed_jobs,
+    )
+
+
+def _row_to_failed_job(row: sqlite3.Row) -> FailedJobInfo:
+    """Parse a ``jobs`` row into a :class:`FailedJobInfo`, defensively.
+
+    Payload shape is job-``kind``-specific (``repo.sync`` has a ``"path"``
+    key; ``graph.correlate`` does not, per ``graph/correlate.py``) — a
+    missing or unparsable payload must not raise, just leave ``repo_path``
+    unknown.
+    """
+    repo_path: str | None = None
+    try:
+        payload = json.loads(row["payload"])
+    except (TypeError, ValueError):
+        payload = None
+    if isinstance(payload, dict):
+        candidate = payload.get("path")
+        if isinstance(candidate, str):
+            repo_path = candidate
+    return FailedJobInfo(
+        job_id=row["id"],
+        repo_path=repo_path,
+        kind=row["kind"],
+        last_error=row["last_error"],
+        attempts=int(row["attempts"]),
+        updated_at=row["updated_at"],
     )
 
 
@@ -322,6 +391,12 @@ def run_doctor(
         if d.stale
     )
 
+    failed_job_surfaces = tuple(
+        f"{s.surface}:{s.health.failed_job_count}"
+        for s in surfaces
+        if s.health.failed_job_count > 0
+    )
+
     return DoctorReport(
         surfaces=surfaces,
         distinct_data_dirs=distinct,
@@ -329,4 +404,5 @@ def run_doctor(
         requested_group=requested_group,
         group_missing_on=tuple(missing_on),
         stale_tool_binaries=stale_tool_binaries,
+        failed_job_surfaces=failed_job_surfaces,
     )

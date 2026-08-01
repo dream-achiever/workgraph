@@ -37,6 +37,8 @@ def _fake_data_dir_health(
         cross_repo_edge_count=cross_repo_edge_count,
         latest_edge_computed_at=None,
         latest_edge_generation=None,
+        failed_job_count=0,
+        failed_jobs=(),
     )
 
 
