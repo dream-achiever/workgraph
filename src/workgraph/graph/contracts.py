@@ -22,8 +22,20 @@ logger = get_logger(__name__)
 
 def collect_provider_routes(
     member_paths: dict[str, Path],
+    client: CodeGraphRouteClient | None = None,
 ) -> tuple[dict[str, list[OpenApiRoute]], list[str]]:
-    """OpenAPI/Swagger routes per repo name; isolate per-repo failures."""
+    """OpenAPI/Swagger routes per repo name, merged with CodeGraph-discovered
+    ``@RestController`` routes when ``client`` is available (R39) — isolates
+    per-repo failures for both sources.
+
+    Unlike :func:`collect_call_sites`, a ``None`` client is **not** an error
+    state here: OpenAPI/Swagger scanning never needed CodeGraph and always
+    runs; ``client=None`` (CodeGraph unavailable, or the caller explicitly
+    passed ``codegraph_client=False``) means "OpenAPI-only," a normal mode,
+    not a degraded one — no per-repo error is appended, matching every
+    existing ``codegraph_client=False`` caller's expectation of zero
+    provider-side error noise.
+    """
     out: dict[str, list[OpenApiRoute]] = {}
     errors: list[str] = []
     for name, path in member_paths.items():
@@ -35,6 +47,22 @@ def collect_provider_routes(
             )
             logger.exception("openapi extract failed repo=%s", name)
             out[name] = []
+    if client is None:
+        return out, errors
+    for name, path in member_paths.items():
+        try:
+            discovered = client.discover_provider_routes(path)
+        except FileNotFoundError as exc:
+            errors.append(f"{name}: {exc}")
+            continue
+        except Exception as exc:
+            errors.append(
+                f"{name}: provider route discovery failed: "
+                f"{type(exc).__name__}: {exc}"
+            )
+            logger.exception("provider route discovery failed repo=%s", name)
+            continue
+        out[name] = out[name] + discovered
     return out, errors
 
 

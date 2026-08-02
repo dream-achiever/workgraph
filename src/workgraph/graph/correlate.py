@@ -272,7 +272,7 @@ def correlate_group(
         errors.append("invalid codegraph_client; skipped contract_match")
         skip_sites = True
 
-    providers, openapi_errors = collect_provider_routes(member_paths)
+    providers, openapi_errors = collect_provider_routes(member_paths, client)
     errors.extend(openapi_errors)
     if skip_sites:
         call_sites: dict[str, list[CallSiteRoute]] = {n: [] for n in member_paths}

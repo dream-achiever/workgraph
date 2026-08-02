@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from workgraph.graph.openapi_paths import OpenApiRoute
 from workgraph.log import get_logger
 from workgraph.plugins.resolve import ToolNotFoundError, resolve_tool_binary
 
@@ -129,6 +130,38 @@ class CodeGraphRouteClient:
                         callers=tuple(callers),
                     )
                 )
+        return routes
+
+    def discover_provider_routes(self, repo_path: Path) -> list[OpenApiRoute]:
+        """Find `@RestController`-declared routes via CodeGraph only (R39).
+
+        The natural complement of :meth:`discover_call_sites`: reuses the
+        same candidate-file discovery (Spring `*Mapping` imports already
+        cover `@RestController` files, no new CodeGraph query needed) and
+        the same annotation regexes, but trusts `@*Mapping` as an
+        *inbound* provider route only in `@RestController`-context files
+        (:func:`_allows_provider_mapping`) — the complement of
+        :func:`_allows_spring_mapping`'s Feign-context gate for the
+        outbound/consumer side. `@RequestLine` is Feign-only and never a
+        provider signal, so it is not matched here.
+        """
+        root = repo_path.expanduser().resolve()
+        if not (root / ".codegraph").is_dir():
+            raise FileNotFoundError(f"no .codegraph index under {root}")
+
+        files = self._candidate_files(root)
+        routes: list[OpenApiRoute] = []
+        seen: set[tuple[str, int, str, str]] = set()
+        for rel in files:
+            text = self._file_source(root, rel)
+            if not text or not _allows_provider_mapping(rel, text):
+                continue
+            for route in _parse_provider_routes_from_codegraph_text(text, rel):
+                key = (route.file_path, route.line, route.method, route.path_template)
+                if key in seen:
+                    continue
+                seen.add(key)
+                routes.append(route)
         return routes
 
     def _candidate_files(self, root: Path) -> list[str]:
@@ -261,6 +294,48 @@ def _allows_spring_mapping(rel: str, text: str) -> bool:
     if "feign" in lower:
         return True
     return bool(re.search(r"\bfeign\.", text, re.IGNORECASE))
+
+
+def _allows_provider_mapping(rel: str, text: str) -> bool:
+    """R39: the complement of :func:`_allows_spring_mapping` — Spring
+    @*Mapping is an *inbound* provider route only on a `@RestController`,
+    never a Feign-style client (checked directly from real Campaign
+    fixtures in Investigation 045: no sample file combined both patterns,
+    so this and :func:`_allows_spring_mapping` are disjoint in practice,
+    not enforced as a hard mutual exclusion here).
+    """
+    return "@RestController" in text
+
+
+def _parse_provider_routes_from_codegraph_text(
+    text: str, default_file: str
+) -> list[OpenApiRoute]:
+    """Parse `@RestController`-context @*Mapping routes (R39). `@RequestLine`
+    is Feign-only and never a provider signal, so it is not matched here.
+    Class-level `@RequestMapping` base-path prefixing is not implemented —
+    checked the real Investigation 045 fixtures directly and found every
+    sample route fully declared at the method level, no base-path prefix
+    pattern in use.
+    """
+    lines = _materialize_source_lines(text)
+    out: list[OpenApiRoute] = []
+    for i, src in enumerate(lines):
+        line_no = i + 1
+        for pat in (_SPRING_MAP, _SPRING_MAP_PATH_ONLY):
+            for m in pat.finditer(src):
+                method = m.group(1).lower()
+                path = m.group(2).strip()
+                if not path:
+                    continue
+                out.append(
+                    OpenApiRoute(
+                        path_template=path if path.startswith("/") else f"/{path}",
+                        method=method,
+                        file_path=default_file,
+                        line=line_no,
+                    )
+                )
+    return out
 
 
 def _materialize_source_lines(text: str) -> list[str]:
