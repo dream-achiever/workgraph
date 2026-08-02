@@ -1,0 +1,24 @@
+docs/architecture/RISKS.md
+  s_3d7a5144e39050::t_9ef400b0023658 45
+docs/decisions/investigation-045-contract-match-zero-signal-diagnosis.md
+  s_3d7a5144e39050::t_f50c6ad80d5b45 1-230
+docs/BUILT.md
+  s_3d7a5144e39050::t_6c1d92c86ac6f7 108
+  s_3d7a5144e39050::t_75156d7d355000 142-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.20",
+  "base_commit_sha": "7180d095e26086e098182588de6885b48cd86a0e",
+  "prompts": {},
+  "sessions": {
+    "s_3d7a5144e39050": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a39037e9-e78b-48bb-bf67-80dfc7d608c5",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
