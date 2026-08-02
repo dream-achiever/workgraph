@@ -793,6 +793,232 @@ def test_correlate_workflow_reusable_call_edge(tmp_path: Path) -> None:
     db.close()
 
 
+def _write_k8s_manifest(root: Path, content: str, name: str = "deploy.yaml") -> None:
+    d = root / "k8s"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / name).write_text(content, encoding="utf-8")
+
+
+def test_k8s_investigation_044_fixture_no_false_positives(tmp_path: Path) -> None:
+    """Investigation 044's exact real fixture: the one true positive
+    (`image:`) survives; the false positives the OLD generic per-line scan
+    produced (`command:` shell-arg array, `value:` env-var text) are gone,
+    and `configMapRef.name` (never a hit even under the old path, due to
+    its `-config` naming suffix breaking exact-token equality) stays absent."""
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_k8s_manifest(
+        root,
+        "\n".join(
+            [
+                "apiVersion: apps/v1",
+                "kind: Deployment",
+                "metadata:",
+                "  name: binder-campaign-dps-sync",
+                "  labels:",
+                "    app: binder",
+                "spec:",
+                "  template:",
+                "    spec:",
+                "      containers:",
+                "        - name: binder",
+                "          image: registry.example.com/acme/campaign-dps:1.4.2",
+                '          command: ["./run.sh", "--upstream=campaign-dps"]',
+                "          env:",
+                "            - name: UPSTREAM_SERVICE",
+                '              value: "campaign-dps"',
+                "          envFrom:",
+                "            - configMapRef:",
+                "                name: campaign-dps-config",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert len(hits) == 1
+    assert hits[0].key == "containers[0].image"
+    assert hits[0].dst_repo_name == "campaign-dps"
+    assert not any(h.key == "command" for h in hits), "command: false positive"
+    assert not any(h.key == "value" for h in hits), "value: false positive"
+
+
+def test_k8s_init_containers_and_multi_container_index(tmp_path: Path) -> None:
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_k8s_manifest(
+        root,
+        "\n".join(
+            [
+                "kind: Deployment",
+                "spec:",
+                "  template:",
+                "    spec:",
+                "      initContainers:",
+                "        - name: init",
+                "          image: campaign-dps-init-tool:1.0",
+                "      containers:",
+                "        - name: sidecar",
+                "          image: envoy:v1",
+                "        - name: main",
+                "          image: acme/campaign-dps:2.0",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    # initContainers[0]'s image ("campaign-dps-init-tool") does not exact-
+    # token-match "campaign-dps" (hyphen-joined suffix) — same accepted
+    # naming-convention limitation as configMapRef names, not a bug.
+    assert len(hits) == 1
+    assert hits[0].key == "containers[1].image"
+    assert hits[0].dst_repo_name == "campaign-dps"
+
+
+def test_k8s_multi_document_no_state_leak(tmp_path: Path) -> None:
+    """`---`-separated multi-document files must reset all tracked state —
+    a second document's own containers list must not inherit the first
+    document's item index or list-tracking state."""
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_k8s_manifest(
+        root,
+        "\n".join(
+            [
+                "kind: Deployment",
+                "spec:",
+                "  template:",
+                "    spec:",
+                "      containers:",
+                "        - name: a",
+                "          image: nginx:latest",
+                "        - name: b",
+                "          image: campaign-dps:1.0",
+                "---",
+                "kind: Deployment",
+                "spec:",
+                "  template:",
+                "    spec:",
+                "      containers:",
+                "        - name: c",
+                "          image: campaign-dps:2.0",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    by_key = {h.key for h in hits}
+    assert by_key == {"containers[1].image", "containers[0].image"}, (
+        "second document's container must reset to index 0, not continue at 2"
+    )
+
+
+def test_k8s_unrelated_file_with_coincidental_containers_key(
+    tmp_path: Path,
+) -> None:
+    """Accepted misclassification (Investigation 044): a non-K8s YAML file
+    that happens to define its own top-level `containers:` key is still
+    routed to the new parser — asserted explicitly so a future session
+    doesn't 'fix' this by accident — and produces zero hits since it has no
+    `image:` field for the parser to match."""
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_k8s_manifest(
+        root,
+        "\n".join(["containers:", "  note: campaign-dps"]),
+        name="unrelated.yaml",
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert hits == []
+
+
+def test_k8s_self_reference_excluded(tmp_path: Path) -> None:
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_k8s_manifest(
+        root,
+        "\n".join(
+            [
+                "kind: Deployment",
+                "spec:",
+                "  template:",
+                "    spec:",
+                "      containers:",
+                "        - name: binder",
+                "          image: acme/binder:1.0",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert hits == []
+
+
+def test_k8s_non_manifest_yaml_file_uses_generic_scan(tmp_path: Path) -> None:
+    """A `.yaml` file with no `containers:`/`initContainers:` key at all
+    must keep using the existing generic per-line scan unchanged."""
+    root = tmp_path / "binder"
+    root.mkdir()
+    (root / "application.yaml").write_text(
+        "supported:\n  clients: campaign-dps\n", encoding="utf-8"
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert len(hits) == 1
+    assert hits[0].key == "clients"
+    assert hits[0].dst_repo_name == "campaign-dps"
+
+
+def test_correlate_k8s_manifest_image_edge(tmp_path: Path) -> None:
+    """End-to-end: a container's `image:` field produces a real
+    config_reference edge through a real `correlate_group` run, with the
+    existing confidence=1.0 convention."""
+    db, groups, edges = _db(tmp_path)
+    groups.create("polyglot")
+    alpha = make_git_repo(tmp_path / "alpha")
+    beta = make_git_repo(tmp_path / "beta")
+
+    _write_k8s_manifest(
+        alpha.path,
+        "\n".join(
+            [
+                "kind: Deployment",
+                "spec:",
+                "  template:",
+                "    spec:",
+                "      containers:",
+                "        - name: app",
+                "          image: acme/beta:1.0",
+            ]
+        ),
+    )
+
+    groups.add_member("polyglot", repo_key_for_path(alpha.path))
+    groups.add_member("polyglot", repo_key_for_path(beta.path))
+
+    summary = correlate_group(groups, edges, "polyglot", codegraph_client=False)
+    assert summary["errors"] == []
+    rows = edges.list_for_group(str(summary["group_id"]))
+
+    refs = [e for e in rows if e.edge_type == EDGE_TYPE_CONFIG_REFERENCE]
+    matches = [
+        e
+        for e in refs
+        if Path(e.src_repo_key).name == "alpha"
+        and Path(e.dst_repo_key).name == "beta"
+        and "containers[0].image" in e.src_ref
+    ]
+    assert len(matches) == 1
+    assert matches[0].confidence == 1.0
+    db.close()
+
+
 def test_shared_dependency_pairs_stable_order() -> None:
     from workgraph.graph.models import DeclaredDependency
 

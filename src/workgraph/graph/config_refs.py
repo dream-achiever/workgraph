@@ -22,6 +22,19 @@ worktrees. :func:`_workflow_uses_hits` instead matches only three
 structural GitHub Actions shapes: a job-level reusable-workflow ``uses:``,
 a step-level composite/marketplace-action ``uses:``, and an
 ``actions/checkout`` step's explicit ``with: repository:`` override.
+
+Kubernetes pod-spec manifests get the same carve-out too (Investigation
+044), for the identical reason (no ``k8s``/``deploy``/``manifests``/
+``helm``/``charts`` directory name is in ``_SKIP_DIR_NAMES`` either) —
+but routed by **content**, not filename or a fixed directory, since K8s
+manifests have no equivalent convention (``k8s/``, ``deploy/``,
+``manifests/``, ``charts/templates/``, or repo root are all real choices):
+:func:`_looks_like_k8s_manifest` checks for a bare ``containers:``/
+``initContainers:`` key anywhere in the file's already-read lines, and
+:func:`_k8s_manifest_hits` matches only ``image:`` fields on that list's
+items — not ``env``/``envFrom`` values, ``command:``/``args:`` arrays, or
+``configMapRef``/``secretRef`` names, which carry the identical free-text
+false-positive risk ``name:``/``run:`` did for workflows.
 """
 
 from __future__ import annotations
@@ -68,6 +81,13 @@ _GHA_REUSABLE_WORKFLOW_RE = re.compile(
 _GHA_ACTION_REF_RE = re.compile(r"^([\w.-]+)/([\w.-]+)(?:/[^@\s]+)?@\S+$")
 _GHA_CHECKOUT_ACTION_PREFIX = "actions/checkout"
 
+# Investigation 044: a bare `containers:`/`initContainers:` key is the
+# structural signal a YAML file is a K8s pod-spec manifest (Deployment/
+# StatefulSet/Job/CronJob/Pod/DaemonSet all share this shape). No fixed
+# filename or directory convention exists for K8s manifests the way it does
+# for compose or GitHub Actions workflows, so routing is content-based.
+_K8S_CONTAINERS_LIST_RE = re.compile(r"^(containers|initContainers)\s*:\s*$")
+
 
 def _is_compose_file(name: str) -> bool:
     return bool(_COMPOSE_NAME_RE.match(name))
@@ -86,6 +106,22 @@ def _is_workflow_file(path: Path) -> bool:
     if len(parts) < 3:
         return False
     return parts[-2] == "workflows" and parts[-3] == ".github"
+
+
+def _looks_like_k8s_manifest(lines: list[str]) -> bool:
+    """Content-based routing check (Investigation 044) — unlike
+    :func:`_is_compose_file`/:func:`_is_workflow_file`, this cannot be
+    decided from the path alone, so the caller passes already-read lines
+    rather than re-reading the file a second time.
+
+    Accepted, stated risk: an unrelated YAML file that happens to define
+    its own top-level ``containers:``/``initContainers:`` key would also be
+    routed here — judged low-probability (compose already uses
+    ``services:``, not ``containers:``) and, if wrong, produces no spurious
+    hits anyway since :func:`_k8s_manifest_hits` only ever matches
+    ``image:`` fields within that exact list.
+    """
+    return any(_K8S_CONTAINERS_LIST_RE.match(line.strip()) for line in lines)
 
 
 def find_config_references(
@@ -111,6 +147,14 @@ def find_config_references(
     (Investigation 043) — scoped to job/step ``uses:`` and a checkout
     step's ``with: repository:`` only, not any ``name:``/``run:``/comment
     line that happens to mention a member repo's name.
+
+    Kubernetes pod-spec manifests get the same carve-out too (Investigation
+    044), matched via :func:`_k8s_manifest_hits` instead — scoped to
+    ``image:`` fields on a ``containers:``/``initContainers:`` list only,
+    not ``env``/``command:``/``args:`` free text. Routed by content (a
+    ``containers:``/``initContainers:`` key found while reading the file
+    for the generic scan below), not by filename or a fixed directory —
+    the file is read exactly once either way.
     """
     others = {n for n in member_names if n != repo_name}
     if not others:
@@ -131,6 +175,11 @@ def find_config_references(
         except OSError:
             continue
         rel = path.relative_to(root).as_posix()
+        if _looks_like_k8s_manifest(lines):
+            hits.extend(
+                _k8s_manifest_hits(lines, rel, repo_name=repo_name, others=others)
+            )
+            continue
         for line_no, line in enumerate(lines, start=1):
             stripped = line.strip()
             if not stripped or _is_comment(stripped, path.suffix):
@@ -355,6 +404,110 @@ def _compose_hit(
         )
         for dst in matched
     ]
+
+
+def _k8s_manifest_hits(
+    lines: list[str], rel: str, *, repo_name: str, others: set[str]
+) -> list[ConfigHit]:
+    """Field-aware scan of a K8s manifest's ``containers:``/
+    ``initContainers:`` list(s) (Investigation 044).
+
+    Only ``image:`` fields on list items are matched — delegated to
+    :func:`_compose_hit` unchanged, since an image string needs the same
+    whole-token-equality matching as compose's own ``image:`` field, not a
+    new regex. ``env``/``envFrom`` values, ``configMapRef``/``secretRef``
+    names, and ``command:``/``args:`` arrays are deliberately not matched
+    (free-text app config / same-namespace resource references, not a
+    declared cross-repo coupling fact).
+
+    Takes already-read ``lines`` rather than a ``Path`` (unlike
+    :func:`_compose_service_hits`/:func:`_workflow_uses_hits`) because the
+    caller must read the file to decide routing in the first place
+    (:func:`_looks_like_k8s_manifest`) — content-based routing, not
+    filename/directory-based.
+
+    A bare ``---`` document separator resets all tracked state — K8s
+    manifests are routinely multi-document, unlike compose or GitHub
+    Actions workflow files, which are always single-document. Malformed/
+    unexpected indentation under-extracts rather than raising, same
+    posture as the compose parser.
+    """
+    hits: list[ConfigHit] = []
+
+    in_list: str | None = None  # "containers" | "initContainers" | None
+    list_indent = -1
+    item_indent = -1
+    item_body_indent = -1
+    item_index = -1
+
+    def _handle_item_key(text: str, line_no: int) -> None:
+        match = re.match(r"^image\s*:\s*(.*)$", text)
+        if match is None:
+            return
+        value = match.group(1).strip().strip("\"'")
+        hits.extend(
+            _compose_hit(
+                value,
+                repo_name=repo_name,
+                others=others,
+                file_path=rel,
+                line_no=line_no,
+                key=f"{in_list}[{item_index}].image",
+                raw_line=text[:240],
+            )
+        )
+
+    for line_no, raw in enumerate(lines, start=1):
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        if stripped == "---":
+            in_list = None
+            list_indent = -1
+            item_indent = -1
+            item_body_indent = -1
+            item_index = -1
+            continue
+        if stripped.startswith("#"):
+            continue
+        indent = _indent_width(raw)
+
+        list_match = _K8S_CONTAINERS_LIST_RE.match(stripped)
+        if list_match is not None:
+            in_list = list_match.group(1)
+            list_indent = indent
+            item_indent = -1
+            item_body_indent = -1
+            item_index = -1
+            continue
+
+        if in_list is None:
+            continue
+
+        if indent <= list_indent:
+            in_list = None
+            item_indent = -1
+            item_body_indent = -1
+            item_index = -1
+            continue
+
+        if item_indent == -1:
+            item_indent = indent
+
+        if indent == item_indent and stripped.startswith("-"):
+            item_index += 1
+            rest = stripped[1:]
+            leading_after_dash = len(rest) - len(rest.lstrip(" "))
+            item_body_indent = indent + 1 + leading_after_dash
+            embedded = rest.lstrip(" ")
+            if embedded:
+                _handle_item_key(embedded, line_no)
+            continue
+
+        if item_body_indent != -1 and indent == item_body_indent:
+            _handle_item_key(stripped, line_no)
+
+    return hits
 
 
 def _workflow_ref_hit(
