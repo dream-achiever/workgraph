@@ -86,7 +86,15 @@ class DiscoveryService:
         return fired
 
     def reconcile(self) -> list[str]:
-        """Scan roots, upsert repos, mark missing, refresh watches.
+        """Scan roots, mark vanished repos missing, upsert repos, refresh watches.
+
+        Vanished paths are marked missing *before* the upsert loop runs (not
+        after) so that a same-pass relocation (e.g. ``git worktree move``, or
+        any atomic repo directory rename observed within one scan) can be
+        adopted by ``find_missing_by_fingerprint`` in the same reconcile call
+        — an atomic move presents the old path gone and the new path present
+        simultaneously, so the missing-row must already exist before the
+        upsert loop looks for it (R35, Investigation 042).
 
         Returns list of active repo ids after reconcile.
         """
@@ -97,6 +105,24 @@ class DiscoveryService:
             exclude=self.config.exclude,
         )
         seen_paths = {d.path for d in discovered}
+
+        for repo in self.repos.list_repos(status=RepoStatus.ACTIVE):
+            if repo.path in seen_paths:
+                continue
+            if self._still_valid(repo.path):
+                continue
+            self.watch.unwatch(repo.id)
+            self.repos.mark_missing(repo.id)
+            try:
+                self._publish(
+                    EVENT_REPO_MISSING,
+                    {"repo_id": repo.id, "path": str(repo.path)},
+                )
+            except Exception:
+                logger.exception(
+                    "event publish failed for missing repo=%s", repo.id
+                )
+
         active_ids: list[str] = []
 
         for item in discovered:
@@ -142,23 +168,6 @@ class DiscoveryService:
                         "scheduler signal failed for discovered repo=%s", repo.id
                     )
             self._ensure_watch(repo.id, repo.git_dir)
-
-        for repo in self.repos.list_repos(status=RepoStatus.ACTIVE):
-            if repo.path in seen_paths:
-                continue
-            if self._still_valid(repo.path):
-                continue
-            self.watch.unwatch(repo.id)
-            self.repos.mark_missing(repo.id)
-            try:
-                self._publish(
-                    EVENT_REPO_MISSING,
-                    {"repo_id": repo.id, "path": str(repo.path)},
-                )
-            except Exception:
-                logger.exception(
-                    "event publish failed for missing repo=%s", repo.id
-                )
 
         logger.info(
             "discovery reconcile: %d active under %d roots",

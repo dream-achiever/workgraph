@@ -26,6 +26,7 @@ from workgraph.db import Database, Migrator
 from workgraph.discovery import (
     EnvironmentStore,
     RepoGroupStore,
+    RepoStatus,
     RepoStore,
     accept_environment_suggestion,
     accept_suggestion,
@@ -795,7 +796,9 @@ def _cmd_repos(args: argparse.Namespace) -> int:
             db, store, repos = _open_group_store(args.config)
             try:
                 before = {(g.id, g.name) for g in store.list_groups()}
-                suggestions = suggest_groups(repos.list_repos())
+                suggestions = suggest_groups(
+                    repos.list_repos(status=RepoStatus.ACTIVE)
+                )
                 after = {(g.id, g.name) for g in store.list_groups()}
             finally:
                 db.close()
@@ -823,7 +826,9 @@ def _cmd_repos(args: argparse.Namespace) -> int:
                 return 1
             db, store, repos = _open_group_store(args.config)
             try:
-                suggestions = suggest_groups(repos.list_repos())
+                suggestions = suggest_groups(
+                    repos.list_repos(status=RepoStatus.ACTIVE)
+                )
                 suggestion = find_suggestion(suggestions, args.suggestion)
                 if suggestion is None:
                     print(
