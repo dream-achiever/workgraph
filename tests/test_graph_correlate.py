@@ -487,6 +487,312 @@ def test_compose_depends_on_mixed_forms_no_state_leak(tmp_path: Path) -> None:
     assert ("binder", "services.worker.depends_on") not in by_key
 
 
+def _write_workflow(root: Path, content: str, name: str = "build.yml") -> None:
+    wf = root / ".github" / "workflows"
+    wf.mkdir(parents=True, exist_ok=True)
+    (wf / name).write_text(content, encoding="utf-8")
+
+
+def test_workflow_investigation_043_fixture_no_false_positives(
+    tmp_path: Path,
+) -> None:
+    """Investigation 043's exact real fixture: the 3 true positives (job-
+    level reusable workflow, step-level composite action, checkout
+    `repository:` override) survive; the 2 false positives the OLD generic
+    per-line scan produced (`name:` description, `run:` shell script both
+    merely mentioning `campaign-dps`) are gone."""
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_workflow(
+        root,
+        "\n".join(
+            [
+                'name: "Build campaign-dps artifact"',
+                "on: push",
+                "jobs:",
+                "  call-shared:",
+                "    uses: acme/campaign-dps/.github/workflows/build.yml@main",
+                "  composite-step:",
+                "    runs-on: ubuntu-latest",
+                "    steps:",
+                "      - uses: acme/campaign-dps/actions/setup@v1",
+                "      - uses: actions/checkout@v4",
+                "        with:",
+                "          repository: acme/campaign-dps",
+                '      - run: echo "deploying campaign-dps now"',
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    by_key = {(h.key, h.dst_repo_name) for h in hits}
+    assert by_key == {
+        ("jobs.call-shared.uses", "campaign-dps"),
+        ("jobs.composite-step.steps[0].uses", "campaign-dps"),
+        ("jobs.composite-step.steps[1].with.repository", "campaign-dps"),
+    }
+    assert not any(h.key == "name" for h in hits), "name: description false positive"
+    assert not any(h.key == "- run" or h.key == "run" for h in hits), (
+        "run: shell script false positive"
+    )
+    assert len(hits) == 3
+
+
+def test_workflow_pattern_a_job_level_reusable_workflow(tmp_path: Path) -> None:
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_workflow(
+        root,
+        "\n".join(
+            [
+                "jobs:",
+                "  call-shared:",
+                "    uses: acme/campaign-dps/.github/workflows/x.yml@main",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert len(hits) == 1
+    assert hits[0].key == "jobs.call-shared.uses"
+    assert hits[0].dst_repo_name == "campaign-dps"
+
+
+def test_workflow_pattern_b_step_level_action_ref(tmp_path: Path) -> None:
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_workflow(
+        root,
+        "\n".join(
+            [
+                "jobs:",
+                "  build:",
+                "    runs-on: ubuntu-latest",
+                "    steps:",
+                "      - uses: acme/campaign-dps/actions/setup@v1",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert len(hits) == 1
+    assert hits[0].key == "jobs.build.steps[0].uses"
+    assert hits[0].dst_repo_name == "campaign-dps"
+    # never also matches pattern A's reusable-workflow shape
+    assert "jobs.build.uses" not in {h.key for h in hits}
+
+
+def test_workflow_pattern_b_excludes_local_and_docker_forms(tmp_path: Path) -> None:
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_workflow(
+        root,
+        "\n".join(
+            [
+                "jobs:",
+                "  build:",
+                "    runs-on: ubuntu-latest",
+                "    steps:",
+                "      - uses: ./campaign-dps-local-action",
+                "      - uses: docker://campaign-dps/image:latest",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert hits == []
+
+
+def test_workflow_pattern_c_checkout_repository_override(tmp_path: Path) -> None:
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_workflow(
+        root,
+        "\n".join(
+            [
+                "jobs:",
+                "  build:",
+                "    runs-on: ubuntu-latest",
+                "    steps:",
+                "      - uses: actions/checkout@v4",
+                "        with:",
+                "          repository: acme/campaign-dps",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert len(hits) == 1
+    assert hits[0].key == "jobs.build.steps[0].with.repository"
+    assert hits[0].dst_repo_name == "campaign-dps"
+
+
+def test_workflow_pattern_c_absent_repository_key_is_not_a_hit(
+    tmp_path: Path,
+) -> None:
+    """GitHub's default checkout (no `repository:` key) checks out the
+    current repo — absence must never be treated as a hit."""
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_workflow(
+        root,
+        "\n".join(
+            [
+                "jobs:",
+                "  build:",
+                "    runs-on: ubuntu-latest",
+                "    steps:",
+                "      - uses: actions/checkout@v4",
+                "      - run: echo hi",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert hits == []
+
+
+def test_workflow_pattern_c_unrelated_action_repository_key_ignored(
+    tmp_path: Path,
+) -> None:
+    """A `repository:` key nested under an unrelated (non-checkout) action's
+    `with:` block is a different input entirely — must not be misread as a
+    checkout override. Same-step scoping, not just a positive-case check."""
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_workflow(
+        root,
+        "\n".join(
+            [
+                "jobs:",
+                "  build:",
+                "    runs-on: ubuntu-latest",
+                "    steps:",
+                "      - uses: acme/some-custom-action@v1",
+                "        with:",
+                "          repository: acme/campaign-dps",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert hits == []
+
+
+def test_workflow_self_reference_excluded(tmp_path: Path) -> None:
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_workflow(
+        root,
+        "\n".join(
+            [
+                "jobs:",
+                "  build:",
+                "    uses: acme/binder/.github/workflows/x.yml@main",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert hits == []
+
+
+def test_workflow_multi_job_multi_step_indices(tmp_path: Path) -> None:
+    root = tmp_path / "binder"
+    root.mkdir()
+    _write_workflow(
+        root,
+        "\n".join(
+            [
+                "jobs:",
+                "  a:",
+                "    runs-on: ubuntu-latest",
+                "    steps:",
+                "      - name: checkout",
+                "        uses: actions/checkout@v4",
+                "      - uses: acme/campaign-dps/setup@v2",
+                "  b:",
+                "    uses: acme/campaign-dps/.github/workflows/y.yaml@v1",
+            ]
+        ),
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    by_key = {h.key for h in hits}
+    assert by_key == {"jobs.a.steps[1].uses", "jobs.b.uses"}
+
+
+def test_workflow_file_outside_github_workflows_dir_uses_generic_scan(
+    tmp_path: Path,
+) -> None:
+    """A `.yml` file that merely lives near `.github/` but isn't directly
+    under `.github/workflows/` must not be routed through the field-aware
+    parser (which would silently under-extract non-`jobs:` YAML) — it keeps
+    the existing generic per-line scan."""
+    root = tmp_path / "binder"
+    root.mkdir()
+    (root / ".github").mkdir()
+    (root / ".github" / "other.yml").write_text(
+        "note: campaign-dps\n", encoding="utf-8"
+    )
+    hits = find_config_references(
+        root, repo_name="binder", member_names=["binder", "campaign-dps"]
+    )
+    assert len(hits) == 1
+    assert hits[0].key == "note"
+    assert hits[0].dst_repo_name == "campaign-dps"
+
+
+def test_correlate_workflow_reusable_call_edge(tmp_path: Path) -> None:
+    """End-to-end: a job-level reusable-workflow `uses:` produces a real
+    config_reference edge through a real `correlate_group` run, with the
+    existing confidence=1.0 convention (matching every other config_reference
+    source, per ADR-0020's 'already-declared reference, not inference')."""
+    db, groups, edges = _db(tmp_path)
+    groups.create("polyglot")
+    alpha = make_git_repo(tmp_path / "alpha")
+    beta = make_git_repo(tmp_path / "beta")
+
+    _write_workflow(
+        alpha.path,
+        "\n".join(
+            [
+                "jobs:",
+                "  call-shared:",
+                "    uses: acme/beta/.github/workflows/build.yml@main",
+            ]
+        ),
+    )
+
+    groups.add_member("polyglot", repo_key_for_path(alpha.path))
+    groups.add_member("polyglot", repo_key_for_path(beta.path))
+
+    summary = correlate_group(groups, edges, "polyglot", codegraph_client=False)
+    assert summary["errors"] == []
+    rows = edges.list_for_group(str(summary["group_id"]))
+
+    refs = [e for e in rows if e.edge_type == EDGE_TYPE_CONFIG_REFERENCE]
+    matches = [
+        e
+        for e in refs
+        if Path(e.src_repo_key).name == "alpha"
+        and Path(e.dst_repo_key).name == "beta"
+        and "jobs.call-shared.uses" in e.src_ref
+    ]
+    assert len(matches) == 1
+    assert matches[0].confidence == 1.0
+    db.close()
+
+
 def test_shared_dependency_pairs_stable_order() -> None:
     from workgraph.graph.models import DeclaredDependency
 
