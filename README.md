@@ -307,6 +307,19 @@ can be published honestly).
 | Own published benchmark numbers | 68% fewer turns / 59% lower latency / 48% lower cost, self-published, 205 SWE-bench + 175 monorepo + 1,953 localization tasks | **Not measured** (no equivalent published benchmark found in this brief's research) | **Not measured** — no workgraph-side equivalent exists yet (see Investigation 038 for the benchmark design); do not imply parity with JetBrains's numbers |
 | MCP tool surface size | Not directly comparable (different integration model) | Sourcegraph MCP server (verb set not itemized in this brief's research) | **5 tools** (`workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`, `workgraph_search`) — deliberately small regardless of workspace repo count |
 
+**Monorepo granularity** (not a comparison-table row — no competitor research
+was done for this axis this session, and it isn't a JetBrains/Sourcegraph
+positioning claim): a monorepo housing multiple logical/deployable services
+is **one node** to workgraph, the same unit as a single-service repo.
+Discovery registers one row per `.git` marker and never descends past it —
+sub-package/service boundaries *inside* that repo are entirely CodeGraph's
+and Graphify's concern (their per-file/per-symbol indexes still see
+everything inside), not workgraph's. This is intentional, matching
+workgraph's role as a cross-*repo* orchestrator, not a replacement for
+intra-repo tooling — see
+[WORKTREE.md §11](./docs/architecture/WORKTREE.md#11-explicit-non-goals-do-not-re-litigate)
+for the precise mechanism.
+
 ## Documentation
 
 - Frozen vision: [`VISION.md`](./VISION.md)

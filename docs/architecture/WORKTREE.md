@@ -496,6 +496,7 @@ From `tests/test_same_origin_worktrees.py`:
 | Versioned/historical `cross_repo_edges` store (retained rows per commit) | Rejected — ADR-0025 Option B honesty, reaffirmed by ADR-0032 Surface A (which adds atomic *publication* of the single live snapshot via a generation counter, not history) |
 | Sync on dirty/uncommitted worktree file edits | Out of scope — ADR-0017 |
 | Nested worktree under a registered member as its own row | Out of scope — scan non-descent |
+| Sub-package/service granularity inside one monorepo (a monorepo housing multiple logical/deployable services is one `repositories` row; `scan_root` stops descending the instant it finds a `.git` marker, so nothing inside is separately registered) | Out of scope — scan non-descent (same mechanism as the nested-worktree row above); sub-package boundaries within a repo are CodeGraph/Graphify's concern, not workgraph's |
 | Unsaved-buffer overlays via LSP | No channel; indexing-layer |
 
 Cross-repo branch pairing (an explicit `environments` concept) and typed
