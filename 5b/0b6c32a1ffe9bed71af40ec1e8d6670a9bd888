@@ -1,0 +1,26 @@
+docs/decisions/investigation-046-r40-wildcard-import-candidate-file-gap.md
+  s_3d7a5144e39050::t_8823ca4f18f641 1-259
+docs/architecture/RISKS.md
+  s_3d7a5144e39050::t_5e6f653f873c65 46
+docs/BUILT.md
+  s_3d7a5144e39050::t_a0fdd68c13260c 108-109
+  s_3d7a5144e39050::t_a7d2d51f0ba435 143-144
+CLAUDE.md
+  s_3d7a5144e39050::t_c333161f06a124 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.20",
+  "base_commit_sha": "5b0b6c32a1ffe9bed71af40ec1e8d6670a9bd888",
+  "prompts": {},
+  "sessions": {
+    "s_3d7a5144e39050": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a39037e9-e78b-48bb-bf67-80dfc7d608c5",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
