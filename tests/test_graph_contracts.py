@@ -18,8 +18,6 @@ from workgraph.graph import (
 )
 from workgraph.graph.codegraph_routes import (
     CodeGraphRouteClient,
-    _allows_provider_mapping,
-    _parse_provider_routes_from_codegraph_text,
     _parse_routes_from_codegraph_text,
 )
 from workgraph.graph.contracts import collect_provider_routes, match_contracts
@@ -232,123 +230,180 @@ def test_match_contracts_unit_direct() -> None:
     assert rows[0][5] == CONTRACT_MATCH_CONFIDENCE
 
 
-# --- R39: provider routes via CodeGraph (@RestController), not just OpenAPI ---
-
-
-def test_allows_provider_mapping_gate() -> None:
-    """The complement of `_allows_spring_mapping`: only trust @*Mapping as a
-    provider route in @RestController-context files, never Feign clients."""
-    restcontroller_text = (
-        "@RestController\npublic class VersionController {\n"
-        '  @GetMapping("/versionHistory/{versionType}/{campaignId}")\n'
-        "  public X get() { return null; }\n}\n"
-    )
-    feign_text = (
-        "import feign.RequestLine;\n"
-        "public interface Client {\n"
-        '  @RequestLine("POST /token")\n  Response x();\n}\n'
-    )
-    assert _allows_provider_mapping("VersionController.java", restcontroller_text)
-    assert not _allows_provider_mapping("Client.java", feign_text)
-
-
-def test_parse_provider_routes_from_restcontroller_codegraph_dump() -> None:
-    """Real Investigation 045 shape: a campaign-admin-be-style RestController
-    with a multi-segment templated path, lowercased method on the resulting
-    OpenApiRoute (the field's own documented convention)."""
-    dump = """
-**VersionHistoryController.java**
-
-```java
-1\t@RestController
-2\tpublic class VersionHistoryController {
-3\t
-4\t    @GetMapping("/versionHistory/{versionType}/{campaignId}")
-5\t    public ResponseEntity<X> getHistory() {
-6\t        return null;
-7\t    }
-8\t}
-```
-"""
-    routes = _parse_provider_routes_from_codegraph_text(
-        dump, "controllers/VersionHistoryController.java"
-    )
-    assert len(routes) == 1
-    assert routes[0].method == "get"  # lowercase, OpenApiRoute's convention
-    assert routes[0].path_template == "/versionHistory/{versionType}/{campaignId}"
-    assert routes[0].file_path == "controllers/VersionHistoryController.java"
-    assert routes[0].line == 4
-
-
-def test_parse_provider_routes_ignores_requestline() -> None:
-    """`@RequestLine` is Feign-only and never a provider signal."""
-    dump = (
-        "```java\n"
-        '1\t@RestController\n2\t@RequestLine("GET /weird")\n'
-        "3\tpublic class C {}\n```\n"
-    )
-    routes = _parse_provider_routes_from_codegraph_text(dump, "C.java")
-    assert routes == []
+# --- R40: provider routes via CodeGraph's native `route` node kind ---
+#
+# Live-probed shape (campaign-admin-be, Investigation 046 + this session's
+# re-verification): `codegraph query "" -p <root> -k route -l <n> -j`
+# returns a JSON array of `{"node": {...}, "score": ...}` — NESTED under
+# `"node"`, the same shape `_candidate_files`'s import queries use, NOT the
+# flat shape the investigation's example initially suggested. Method casing
+# in `name` is uppercase ("GET", "POST", ...); `OpenApiRoute.method` is
+# lowercase, so the client lowercases on parse.
 
 
 class _FakeProviderRunner:
-    """Fake CodeGraph runner returning a RestController file for `*Mapping`
-    import queries and its full source for `node -f`."""
+    """Fake CodeGraph runner responding only to the `route`-kind query,
+    shaped exactly like the live-probed campaign-admin-be response: a list
+    of `{"node": {...}}` items. Raises on any other invocation so tests
+    using it double as a structural assertion that `discover_provider_routes`
+    no longer calls `_candidate_files`/`_file_source` (any `query <Mapping>`
+    or `node -f` call would fail the test, not silently pass)."""
 
-    def __init__(self, rel: str, body: str) -> None:
-        self.rel = rel
-        self.body = body
+    def __init__(self, route_nodes: list[dict[str, object]]) -> None:
+        self.route_nodes = route_nodes
 
     def run(
         self, argv: list[str], *, timeout: float, cwd: Path | None = None
     ) -> subprocess.CompletedProcess[str]:
         del cwd
         key = tuple(argv[1:])
-        if "query" in key and "GetMapping" in key:
+        if "query" in key and "-k" in key and "route" in key:
             return subprocess.CompletedProcess(
                 argv,
                 0,
-                json.dumps(
-                    [
-                        {
-                            "node": {
-                                "kind": "import",
-                                "filePath": self.rel,
-                                "name": (
-                                    "org.springframework.web.bind"
-                                    ".annotation.GetMapping"
-                                ),
-                            }
-                        }
-                    ]
-                ),
+                json.dumps([{"node": n, "score": 1} for n in self.route_nodes]),
                 "",
             )
-        if "node" in key and "-f" in key:
-            return subprocess.CompletedProcess(argv, 0, self.body, "")
-        return subprocess.CompletedProcess(argv, 0, "[]", "")
+        raise AssertionError(f"unexpected codegraph invocation: {argv}")
 
 
-def test_discover_provider_routes_via_codegraph(tmp_path: Path) -> None:
+def test_discover_provider_routes_via_codegraph_route_kind(tmp_path: Path) -> None:
+    """The `route`-kind query resolves method+path directly from `name`
+    (space-separated), no local regex parsing of source text."""
     repo = tmp_path / "provider-repo"
     repo.mkdir()
     (repo / ".codegraph").mkdir()
-    rel = "src/VersionHistoryController.java"
-    body = (
-        "1\t@RestController\n"
-        "2\tpublic class VersionHistoryController {\n"
-        '3\t    @GetMapping("/versionHistory/{campaignId}")\n'
-        "4\t    public X get() { return null; }\n5\t}\n"
-    )
     client = CodeGraphRouteClient(
         binary=Path("/usr/bin/true"),
-        runner=_FakeProviderRunner(rel, body),  # type: ignore[arg-type]
+        runner=_FakeProviderRunner(
+            [
+                {
+                    "kind": "route",
+                    "name": "GET /versionHistory/{campaignId}",
+                    "filePath": "src/VersionHistoryController.java",
+                    "startLine": 3,
+                }
+            ]
+        ),  # type: ignore[arg-type]
         timeout_seconds=5.0,
     )
     routes = client.discover_provider_routes(repo)
     assert len(routes) == 1
-    assert routes[0].method == "get"
+    assert routes[0].method == "get"  # lowercased from "GET"
     assert routes[0].path_template == "/versionHistory/{campaignId}"
+    assert routes[0].file_path == "src/VersionHistoryController.java"
+    assert routes[0].line == 3
+
+
+def test_discover_provider_routes_includes_class_level_prefix(
+    tmp_path: Path,
+) -> None:
+    """R40 also fixes a base-path-prefixing accuracy gap found alongside the
+    discovery gap (Investigation 046): a real `CampaignVersionController`
+    has a class-level `@RequestMapping("/campaign")` plus a method-level
+    `@GetMapping("/fetchEligibleFields")`. CodeGraph's `route` node already
+    resolves the full prefixed path in `name` — assert the resolved route
+    carries the whole `/campaign/fetchEligibleFields`, not just the
+    method-level `/fetchEligibleFields` fragment the old regex approach
+    would have produced."""
+    repo = tmp_path / "provider-repo"
+    repo.mkdir()
+    (repo / ".codegraph").mkdir()
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_FakeProviderRunner(
+            [
+                {
+                    "kind": "route",
+                    "name": "GET /campaign/fetchEligibleFields",
+                    "filePath": (
+                        "campaign-admin-core/src/main/java/com/dt/cms/"
+                        "flow/version/CampaignVersionController.java"
+                    ),
+                    "startLine": 48,
+                }
+            ]
+        ),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    routes = client.discover_provider_routes(repo)
+    assert len(routes) == 1
+    assert routes[0].path_template == "/campaign/fetchEligibleFields"
+
+
+def test_discover_provider_routes_wildcard_import_file_now_discovered(
+    tmp_path: Path,
+) -> None:
+    """The actual R40 fix: a file using `import ...annotation.*;` (no
+    explicit per-annotation import) previously vanished entirely from
+    `_candidate_files`'s import-name queries. The `route`-kind query has no
+    import dependency at all — `_FakeProviderRunner` raises on any `query
+    GetMapping`/`query PostMapping`/etc. call, so this test only passes if
+    `discover_provider_routes` never attempts import-based discovery and
+    the route is returned regardless."""
+    repo = tmp_path / "provider-repo"
+    repo.mkdir()
+    (repo / ".codegraph").mkdir()
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_FakeProviderRunner(
+            [
+                {
+                    "kind": "route",
+                    "name": "GET /campaign/versionHistory/{versionType}/{campaignId}",
+                    "filePath": (
+                        "campaign-admin-core/src/main/java/com/dt/cms/"
+                        "flow/version/CampaignVersionController.java"
+                    ),
+                    "startLine": 58,
+                }
+            ]
+        ),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    routes = client.discover_provider_routes(repo)
+    assert len(routes) == 1
+    assert routes[0].path_template == (
+        "/campaign/versionHistory/{versionType}/{campaignId}"
+    )
+
+
+def test_discover_provider_routes_malformed_json_degrades_empty(
+    tmp_path: Path,
+) -> None:
+    """Malformed query output degrades to an empty list, no crash — same
+    posture `_candidate_files` already has for its own JSON parsing."""
+    repo = tmp_path / "provider-repo"
+    repo.mkdir()
+    (repo / ".codegraph").mkdir()
+
+    class _BadRunner:
+        def run(
+            self, argv: list[str], *, timeout: float, cwd: Path | None = None
+        ) -> subprocess.CompletedProcess[str]:
+            del cwd
+            return subprocess.CompletedProcess(argv, 0, "not json", "")
+
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_BadRunner(),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    assert client.discover_provider_routes(repo) == []
+
+
+def test_discover_provider_routes_empty_result_degrades_empty(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "provider-repo"
+    repo.mkdir()
+    (repo / ".codegraph").mkdir()
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_FakeProviderRunner([]),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    assert client.discover_provider_routes(repo) == []
 
 
 def test_collect_provider_routes_merges_openapi_and_codegraph(
@@ -363,16 +418,18 @@ def test_collect_provider_routes_merges_openapi_and_codegraph(
         "paths:\n  /token:\n    post:\n      summary: t\n",
         encoding="utf-8",
     )
-    rel = "src/VersionHistoryController.java"
-    body = (
-        "1\t@RestController\n"
-        "2\tpublic class VersionHistoryController {\n"
-        '3\t    @GetMapping("/versionHistory/{campaignId}")\n'
-        "4\t    public X get() { return null; }\n5\t}\n"
-    )
     client = CodeGraphRouteClient(
         binary=Path("/usr/bin/true"),
-        runner=_FakeProviderRunner(rel, body),  # type: ignore[arg-type]
+        runner=_FakeProviderRunner(
+            [
+                {
+                    "kind": "route",
+                    "name": "GET /versionHistory/{campaignId}",
+                    "filePath": "src/VersionHistoryController.java",
+                    "startLine": 3,
+                }
+            ]
+        ),  # type: ignore[arg-type]
         timeout_seconds=5.0,
     )
     providers, errors = collect_provider_routes({"provider": repo}, client)
@@ -410,11 +467,18 @@ def test_collect_provider_routes_isolates_missing_codegraph_index(
     repo_with_index = tmp_path / "with-index"
     repo_with_index.mkdir()
     (repo_with_index / ".codegraph").mkdir()
-    rel = "src/C.java"
-    body = '1\t@RestController\n2\t@GetMapping("/x")\n3\tpublic class C {}\n'
     client = CodeGraphRouteClient(
         binary=Path("/usr/bin/true"),
-        runner=_FakeProviderRunner(rel, body),  # type: ignore[arg-type]
+        runner=_FakeProviderRunner(
+            [
+                {
+                    "kind": "route",
+                    "name": "GET /x",
+                    "filePath": "src/C.java",
+                    "startLine": 2,
+                }
+            ]
+        ),  # type: ignore[arg-type]
         timeout_seconds=5.0,
     )
     providers, errors = collect_provider_routes(
@@ -430,7 +494,9 @@ def test_correlate_restcontroller_provider_produces_contract_match_edge(
 ) -> None:
     """End-to-end: a Feign consumer call matching a @RestController-declared
     provider route (not OpenAPI YAML) produces a real contract_match edge
-    via a real `correlate_group` run, confidence unchanged at 0.85."""
+    via a real `correlate_group` run, confidence unchanged at 0.85. Consumer
+    discovery is untouched by R40 (still import-query + `node -f` + regex);
+    provider discovery now goes through the `route`-kind query."""
     db = Database(tmp_path / "db.sqlite3")
     Migrator(db).migrate()
     groups = RepoGroupStore(db)
@@ -446,13 +512,6 @@ def test_correlate_restcontroller_provider_produces_contract_match_edge(
     feign_body = (
         '1\t@RequestLine("GET /versionHistory/{campaignId}")\n'
         "2\tResponse getVersionHistory();\n"
-    )
-    controller_rel = "src/VersionHistoryController.java"
-    controller_body = (
-        "1\t@RestController\n"
-        "2\tpublic class VersionHistoryController {\n"
-        '3\t    @GetMapping("/versionHistory/{campaignId}")\n'
-        "4\t    public X get() { return null; }\n5\t}\n"
     )
 
     class _CombinedRunner:
@@ -471,19 +530,33 @@ def test_correlate_restcontroller_provider_produces_contract_match_edge(
                     ),
                     "",
                 )
-            if "query" in key and "GetMapping" in key and "provider" in root:
+            if "node" in key and "-f" in key and feign_rel in key:
+                return subprocess.CompletedProcess(argv, 0, feign_body, "")
+            if (
+                "query" in key
+                and "-k" in key
+                and "route" in key
+                and "provider" in root
+            ):
                 return subprocess.CompletedProcess(
                     argv,
                     0,
                     json.dumps(
-                        [{"node": {"kind": "import", "filePath": controller_rel}}]
+                        [
+                            {
+                                "node": {
+                                    "kind": "route",
+                                    "name": "GET /versionHistory/{campaignId}",
+                                    "filePath": (
+                                        "src/VersionHistoryController.java"
+                                    ),
+                                    "startLine": 3,
+                                }
+                            }
+                        ]
                     ),
                     "",
                 )
-            if "node" in key and "-f" in key and feign_rel in key:
-                return subprocess.CompletedProcess(argv, 0, feign_body, "")
-            if "node" in key and "-f" in key and controller_rel in key:
-                return subprocess.CompletedProcess(argv, 0, controller_body, "")
             return subprocess.CompletedProcess(argv, 0, "[]", "")
 
     client = CodeGraphRouteClient(
