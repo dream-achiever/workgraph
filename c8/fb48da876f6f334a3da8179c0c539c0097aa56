@@ -1,0 +1,26 @@
+tests/test_doctor.py
+  s_130580863ab763::t_296c2a5367df9e 653-659
+  s_130580863ab763::t_38938b3570f250 39
+  s_130580863ab763::t_22628a8f015873 439-442
+  s_130580863ab763::t_b2d492c3f78866 205-215
+docs/architecture/CROSS_REPO_ROADMAP.md
+  s_130580863ab763::t_6b21455c75d18f 3
+docs/BUILT.md
+  s_130580863ab763::t_8b7c65fe1156db 144-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "c8fb48da876f6f334a3da8179c0c539c0097aa56",
+  "prompts": {},
+  "sessions": {
+    "s_130580863ab763": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0421799-9b97-44f8-824d-cd65e9aea8e3",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
