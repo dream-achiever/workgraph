@@ -297,14 +297,20 @@ class WatchApp:
 
 
 def load_watch_config(config_path: Path | None = None) -> AppConfig:
-    """Load TOML for watch: explicit path, else ``.workgraph.toml``, else defaults."""
-    mgr = ConfigManager()
-    if config_path is not None:
-        return mgr.load_file(config_path)
-    default = Path(".workgraph.toml")
-    if default.is_file():
-        return mgr.load_file(default)
-    return mgr.load_defaults()
+    """Load TOML for watch: full precedence chain (ADR-0009, completed 2026-08-07).
+
+    defaults -> user config (``<platform data_dir>/user_config.toml``, if
+    present) -> project config (explicit ``config_path``, else cwd
+    ``.workgraph.toml`` if present) -> env. CLI-flag overrides (e.g.
+    ``--log-level``) are applied by callers on top of this result, unchanged
+    from existing behavior.
+    """
+    project_path = config_path
+    if project_path is None:
+        default = Path(".workgraph.toml")
+        if default.is_file():
+            project_path = default
+    return ConfigManager().load_layered(project_path=project_path)
 
 
 def build_watch_app(
@@ -316,6 +322,7 @@ def build_watch_app(
     clock: Any = None,
     configure_logs: bool = True,
     git_watch: Any = None,
+    background: bool = False,
 ) -> WatchApp:
     """Composition helper: config + :func:`build_container` → :class:`WatchApp`."""
     app_config = config if config is not None else load_watch_config(config_path)
@@ -328,6 +335,7 @@ def build_watch_app(
         configure_logs=configure_logs,
         git_watch=git_watch,
         start_discovery=False,
+        background=background,
     )
     app = WatchApp.from_container(container, platform=plat)
     container.register_instance(WatchApp, app)
@@ -343,6 +351,7 @@ def prepare_watch_app(
     clock: Any = None,
     configure_logs: bool = True,
     git_watch: Any = None,
+    background: bool = False,
 ) -> WatchApp:
     """Acquire the data-dir lock **before** opening SQLite, then build the app.
 
@@ -363,6 +372,7 @@ def prepare_watch_app(
             clock=clock,
             configure_logs=configure_logs,
             git_watch=git_watch,
+            background=background,
         )
         app.adopt_lock(lock)
         return app

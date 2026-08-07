@@ -107,6 +107,7 @@ Humans can treat it as the short answer to “what works today?”
 | [044](decisions/investigation-044-k8s-manifest-config-coupling-design.md) | Kubernetes manifest cross-repo coupling design (pod-spec `image:` references) as a new `config_reference` source | **Design complete, recommend build** — same class of reasoning as 043 (a confirmed latent defect stands on its own merit regardless of live signal), independently re-derived rather than assumed to transfer. Checked the latent-defect question *first*, per the brief: `_SKIP_DIR_NAMES` still excludes none of `k8s`/`deploy`/`manifests`/`helm`/`charts` (confirmed from source, not the brief's recollection), and a real `find_config_references()` call against a realistic Deployment manifest reproduced the identical self-name-token-pollution class R37 fixed for GitHub Actions: 3 hits, 1 correct (`image:`) and 2 false positives (`command:` shell array, `value:` env var text). Real-signal check (all 16 real repos: 11 `Campaign Project` members + 4 same-origin siblings + `workgraph`): **zero** K8s manifests anywhere, matching 043's zero-CI-config finding exactly. Reasoned through field scope explicitly rather than assuming every structured K8s field is in scope: `image:` under `containers:`/`initContainers:` is in v1 (direct compose `image:` analog, reuses `_compose_hit`'s existing token-match helper unchanged — no new regex needed, simpler than 043's `uses:` pattern); `env`/`envFrom` values and `command:`/`args:` arrays explicitly excluded (free-text app config, the same imprecision class being fixed, not a legitimate signal — matching them would reintroduce exactly what's being closed); `configMapRef`/`secretRef` names excluded on structural grounds (same-namespace resource references, not cross-repo, and empirically confirmed not to token-match real member names anyway due to naming-suffix conventions). Routing is a genuinely new mechanism, not copied from either prior file type: content-based (a cheap `containers:`/`initContainers:` key pre-check), not filename (compose) or fixed-directory (GitHub Actions), since K8s manifests have no fixed location convention — explicitly named as a new design element, not assumed to transfer. Multi-document (`---`-separated) files need explicit state reset per document, a consideration neither prior parser needed. Attachment: extend `config_reference`, not a new edge type, same conclusion as 043. ADR boundary re-verified fresh (not assumed to transfer automatically): ADR-0021/0002/0020 all clean, no amendments, arguably the clearest ADR-0021 fit yet ("manifest parsing" literally in the term). New `RISKS.md` row **R38** (I=2, L=2, score 4), filed as observed-and-confirmed-not-yet-mitigated (design-only this session, unlike R37 which was found-and-fixed same-day). **Design accepted and shipped same day 2026-08-02** (R38 now Mitigated): field-aware `_k8s_manifest_hits` parser landed with content-based routing exactly as designed, 7 new regression tests — see session log |
 | [045](decisions/investigation-045-contract-match-zero-signal-diagnosis.md) | Diagnose why `contract_match` (ADR-0023) has been zero across every real measurement (Investigations 017/019/038), before considering OpenAPI schema-drift detection on top of it | **Diagnosis complete: (b), a confirmed coverage gap — not (a) a real-signal absence.** Phase 2 (drift-detection design) explicitly not attempted, per this investigation's own branching instruction (only reachable if Phase 1 found (a) or nothing blocking). Re-derived the live workspace (17 repos, 11 in `Campaign Project`, no drift) and reconfirmed `contract_match` still absent entirely from `cross_repo_edges`' type breakdown. Re-verified `contracts.py`/`codegraph_routes.py`/`openapi_paths.py` from current source: consumer-side CodeGraph discovery (Feign `@RequestLine`/Spring `@*Mapping` in Feign-context files) matches ADR-0023 exactly and — re-ran its exact Step 0 live probe today (`codegraph query RequestLine` + `codegraph node -f` against real `campaign-dps`) — still works correctly, identical result to 2026-07-19. Provider-side (`extract_openapi_routes`) only recognizes literal `openapi`/`swagger`-named YAML files — zero exist anywhere across all 11 real group members. But real, substantial provider-*shaped* signal does exist in a form never scanned: `@RestController`+`@GetMapping`/etc. annotations (campaign-admin-be: 26 files, campaign-dps: 7, binder: 1, offer-selector-service: 1, tasker: 2 — 37 total), the actual idiomatic way this Spring-Boot codebase declares routes, never hand-maintained OpenAPI YAML. Consumer signal is equally real and larger than ADR-0023's original 3-repo check ever saw (campaign-admin-be alone: 32 Feign-annotated files). Important nuance surfaced, not glossed over: ADR-0023's own Consequences section (2026-07-19) already manually checked Spring controller paths for the *original* narrow `campaign-dps`/`binder`/`datasnack` fixture and correctly predicted zero overlap for that pair — expected, documented, not a bug at the time. What's new: the group has grown to 11 members since, with `campaign-admin-be` (absent from the group at ADR-0023's writing) now the single largest source of both consumer and provider annotation signal, never rechecked at this scale. A representative spot-check (real Feign paths vs. real `@RestController` paths across the current group) found no overlapping pair in the sample checked — explicitly not an exhaustive cross-reference, stated as an honest scope boundary — but the structural gap (RestController annotations never extracted as provider routes, anywhere) stands regardless. New `RISKS.md` row **R39** (I=3, L=4, score 12 — at the mandatory-mitigation threshold), filed as the priority over any drift-detection work. Fix shape identified, not built: a symmetric CodeGraph-based provider-route discovery function mirroring `discover_call_sites`'s existing pattern, gated to `@RestController`-context files (the natural complement of the existing Feign-context gate), additive to the existing OpenAPI/Swagger scan — `match_contracts`/`route_match.py` need no changes. **Diagnosis only — no code, no ADR filed, Phase 2 not reached; R39 later fixed same day 2026-08-02, then live-verified against real production data (still 0 `contract_match` edges — comprehensively confirmed as honest real-signal absence, not a fix defect; Phase 2's gating condition still unmet); R40 (a distinct, separately-scored candidate-file-discovery gap) found during that verification, then diagnosed same day in Investigation 046 — see session log** |
 | [046](decisions/investigation-046-r40-wildcard-import-candidate-file-gap.md) | R40 diagnosis: is a wildcard-import-safe fix for CodeGraph candidate-file discovery achievable without crossing ADR-0021's parsing boundary? | **Split finding: yes for the provider side, no clean path for the consumer side.** Re-verified `_candidate_files`/`_IMPORT_QUERIES` from source and re-confirmed R40's numbers this session (20 real `@*Mapping` routes in `campaign-admin-be` via grep, CodeGraph's import-node query surfaces only the 2/26 files using explicit per-annotation imports). Probed CodeGraph's actual query surface live rather than assuming: `codegraph query --help` revealed an unused `-k/--kind` filter; `codegraph explore` against the exact real wildcard-import file (`CampaignVersionController.java`) surfaced a first-class **`route`** node kind CodeGraph already resolves independently of import style — confirmed directly queryable via `codegraph query "" -k route -j` (empty search string + kind filter; `"*"` returns nothing, omitting the argument errors). Found **24** real route nodes in `campaign-admin-be`, each pre-resolved to `METHOD /path` with file/line, no local regex needed. **Second, previously-unknown bug found in the same check**: that same file has a class-level `@RequestMapping("/campaign")` R39's regex extraction never applies — CodeGraph's `route` node already resolves the correctly-prefixed path, meaning the recommended fix also closes an accuracy gap beyond R40's original discovery-only framing. Confirmed this `route` kind is **provider-only**: `campaign-dps`'s 21 real `route` nodes are all Spring MVC/RestController, none corresponding to its real Feign `@RequestLine` calls; tried 6 plausible alternate kind names for an outbound equivalent, all empty — no CodeGraph-native fix exists for the consumer side. Reasoned through the file-content-grep fallback (Option 2) against ADR-0021 using ADR-0023's own history, not a fresh guess: ADR-0023's Context section states a prior regex-scan-`.java`-trees-directly attempt was explicitly "recorded... as a tracked ADR-0021 deviation" and replaced for that reason — Option 2 is that exact rejected pattern, reintroduced narrower; confirmed it crosses the line regardless of how narrow the regex is, since ADR-0021's boundary is about the read mechanism, not the pattern width. **Recommendation**: build the provider-side fix (`route`-kind query, a net simplification, fixes two bugs at once) in a follow-up implementation session; do not pursue the consumer-side file-grep fallback without a new ADR decision, and don't pursue that ADR given zero live consequence today (Investigation 045's exhaustive real-path cross-reference already accounts for every route regardless of import style). R40's `RISKS.md` score left unchanged (still not yet mitigated — no code shipped this session), with a diagnosis addendum recording the split finding and recommendation. **Design/diagnosis only — no code, no ADR filed** |
+| [047](decisions/investigation-047-tool-call-log-data-sufficiency-check.md) | Is real `tool_call_log` data (ADR-0033 Phase A, shipped 2026-08-01) sufficient yet to design Phase B's `workgraph stats` report shape against? | **No-go — 1 real row, ever, across every live `data_dir` on this machine.** Ran `workgraph doctor` first to enumerate every surface's `data_dir` (R17 split-brain discipline) rather than assume one: confirmed split-brain (CLI/MCP → dev checkout's own `.workgraph-data`, empty; daemon → platform-global `~/Library/Application Support/workgraph`, real `Campaign Project` group, 1,286 cross-repo edges). A machine-wide file search found 5 more `.workgraph-data*` paths, all schema-version 6 (predate migration 10, no `tool_call_log` table at all — confirmed stale Investigation-010/012/Phase-6 fixtures, not live). Queried `tool_call_log` directly in both schema-10 data_dirs: dev checkout = 1 row, daemon = 0 rows. The one row: `workgraph_search`, single timestamp (`min==max`), `cross_repo_hit=NULL` (correctly inapplicable for that tool). Not sufficient by the brief's own test questions: "queries in the last 7 days" would just report the coin-flip "1" or "0" depending on when run, not a real distribution; `cross_repo_hit` — the stat Investigation 041 rated strongest — has **zero** real `true`/`false` occurrences to confirm its usefulness against. Not a retention problem (day 6 of a 90-day window); a volume problem. Named the likely cause rather than leaving it unexplained: the daemon's `data_dir` has real, large edge-store growth but zero MCP-tool-call log rows, consistent with Investigation 009's original finding (0 `workgraph_*` calls vs. 25 `codegraph_explore` calls) still holding six days after this instrumentation shipped, plausibly extended by ADR-0028's 2026-08-07 reopening to CodeGraph/Graphify — not re-confirmed via transcript audit this session, flagged as the most consistent reading, not asserted as proven. Steps conditioned on sufficiency (re-deriving Investigation 041's "2 of 3 honestly computable" against real rows; designing the concrete report shape) not performed, since the precondition failed. Recheck condition given precisely, not "later": 2026-09-06, or 50+ real rows across ≥3 tools with both `cross_repo_hit` values represented, whichever comes first — and if volume is still single digits at the calendar checkpoint, that itself is the finding, not a reason to push the date again. **Investigation only — no code, no ADR filed or amended** |
 
 ### EM whiteboard traceability (addressed items)
 
@@ -139,6 +140,169 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 ## Session log
 
 Newest first. One line per material agent turn (or human edit of this file).
+
+- **2026-08-07** — Added ADR-0010's default file-based log sink. Read
+  current source first: `configure_logging`/`JsonFormatter`
+  (`src/workgraph/log/__init__.py`) had structured JSON support but only
+  ever attached a `StreamHandler` (stderr or an injected stream) — nothing
+  persisted once a background LaunchAgent session ended, confirmed via
+  `daemon.py`'s own docstrings and `_cmd_watch`. Confirmed foreground vs.
+  background is **not** distinguished anywhere in the Python code today —
+  `watch_program_argv` builds the exact same `workgraph watch --config
+  <path>` command the LaunchAgent runs as an ad-hoc terminal invocation
+  would; the only real difference was OS-level launchd stdout/stderr
+  redirection the Python process itself never sees. Introduced the missing
+  signal directly: a new `--background` flag on `workgraph watch`, set
+  automatically by `watch_program_argv` (so `daemon install`'s LaunchAgent
+  always passes it) and never passed ad-hoc. Reused
+  `PlatformPaths.log_dir` — the same convention `daemon.py`'s own
+  `watch.out.log`/`watch.err.log` raw redirect already uses — for the new
+  structured sink's directory, via a new `default_log_file_path()` and a
+  distinct filename (`watch.jsonl`) so the two mechanisms coexist without
+  collision. `configure_logging(..., background=True)` now also attaches a
+  `logging.handlers.RotatingFileHandler` (10MB × 5 backups — stdlib,
+  already part of this module's existing `logging` dependency, no new
+  dependency, so rotation was implemented rather than left as a gap)
+  writing JSON via the existing `JsonFormatter`, unconditionally
+  (independent of `logging.json`, which still governs only the stderr
+  sink). `workgraph doctor`'s `=== summary ===` section now prints
+  `log_file=<path>`, extending its existing key=value pattern per ADR-0010's
+  own "users must know where logs live" negative. **Real bug found and
+  fixed while writing the tests**: `configure_logging`'s and
+  `reset_logging_state`'s `root.handlers.clear()` dropped handler
+  references without calling `.close()` first — harmless before this
+  change (a bare stderr `StreamHandler` has no real file descriptor to
+  leak) but a genuine fd leak once a `RotatingFileHandler` could be
+  attached; caught via a real `PytestUnraisableExceptionWarning` when the
+  new tests actually ran back-to-back, not by inspection. Both call sites
+  now close every handler before clearing. Confirmed OpenTelemetry
+  untouched (grepped `src/` and `pyproject.toml`, zero references, matches
+  ADR-0010's own still-unbuilt opt-in-later stance). 4 new tests
+  (`tests/test_log.py`: default path resolution, background creates a
+  valid-JSON file without disturbing the existing stream sink, foreground
+  creates no file; `tests/test_doctor.py`: CLI output includes
+  `log_file=...`) — confirmed all 4 fail against pre-fix source via `git
+  stash` of the six changed `src/` files, all pass restored. Grepped for
+  stale "R40" references across `docs/` per a sibling task's instruction —
+  none found in files this session touched. ADR-0010 amended in place
+  (Status → Accepted (amended 2026-08-07), explicitly noting `log/slog` was
+  Go-era language never revisited, the shipped mechanism is
+  `JsonFormatter` + stdlib `RotatingFileHandler`); `adr/README.md` index
+  updated. Full suite **534 passed** (530 + 4 new), `ruff check src tests`
+  clean, `mypy src` clean. No `git commit`/push this session.
+
+- **2026-08-07** — Completed ADR-0009's configuration precedence chain.
+  Read current source first, not the brief's characterization: confirmed
+  the implemented chain was only defaults → project `.workgraph.toml`
+  (`workgraph.watch.load_watch_config`) → env
+  (`apply_env_overrides`) — no user-config layer, no formal CLI-flag tier.
+  Found the platform-directory convention to reuse without being told
+  where: `PlatformPaths` (`src/workgraph/platform/__init__.py`) already
+  resolves `data_dir`/`runtime_dir`/`log_dir` per-OS; `daemon.py`'s own
+  `default_daemon_config_path` already reads `<platform data_dir>/
+  config.toml` as the daemon's persistent config — but that file has a
+  separate, deliberately-documented contract ("ad-hoc `workgraph watch`
+  without `--config` does NOT load this file") that this task must not
+  silently change. Used a new, distinct filename instead
+  (`user_config.toml`, same directory, same `Platform`/`get_platform()`
+  convention) so the new tier is purely additive — absent on every real
+  install today, no existing behavior changes until a user creates one.
+  Added `workgraph.config.default_user_config_path` and
+  `ConfigManager.load_layered` (deep per-key TOML merge — a project config
+  overriding one key does not erase a sibling key only the user config
+  set; non-table values, e.g. `discovery.roots`, still replace wholesale,
+  matching this module's existing list-replacement convention), wired into
+  `load_watch_config` so every caller (`workgraph watch`, `repos group *`,
+  and everything else routed through `_open_group_store`) picks up the new
+  tier without a second call site to maintain. TOML parsing,
+  `schema_version`, and the `${workspaceFolder}`/`${configDir}`/
+  `${env:NAME}` placeholders untouched, as instructed. For the CLI-flags
+  tier: found `workgraph watch --log-level` already exists and is already
+  wired correctly (`if args.log_level:` — `default=None`, so an
+  unpassed flag is falsy and never overrides) — formalized this as the
+  chain's fifth tier rather than inventing a new flag, and wrote the trap
+  test the brief asked for (a flag left at its argparse default must NOT
+  override a real config value) against this real flag. 7 new tests
+  (`tests/test_config.py`: default-path resolution, absent-user-config
+  no-error, user-config-alone applies, project overrides user, per-key
+  merge preserves an untouched sibling key, env overrides project;
+  `tests/test_watch_cli.py`: the `--log-level` trap test) — confirmed all
+  7 fail against pre-fix source via `git stash` of just the two changed
+  `src/` files (not a full worktree — equivalent isolation, lower
+  overhead), all pass restored. `README.md` grepped for stale precedence
+  claims — none found, nothing to fix there. ADR-0009 amended in place
+  (Status → Accepted (amended 2026-08-07), confirmation note appended,
+  Decision section left unrewritten as instructed); `adr/README.md` index
+  updated. Full suite **530 passed** (523 + 7 new), `ruff check src tests`
+  clean, `mypy src` clean. No `git commit`/push this session.
+
+- **2026-08-07** — Amended four same-day (2026-07-14), still-"Proposed"
+  ADRs to record what actually shipped vs. what was Go-era planning never
+  revisited after ADR-0015's same-day pivot to Python. Re-verified every
+  cited fact against current source before writing anything (per the
+  brief's own instruction not to assume its characterization was still
+  accurate): confirmed `src/workgraph/plugins/__init__.py`'s module
+  docstring still reads "stdio RPC arrives with real plugins" verbatim;
+  confirmed `EventBus` actually lives in `src/workgraph/events/__init__.py`
+  (a package, not `events.py` as one brief guessed — corrected in the
+  investigation, not silently assumed) and its docstring cites ADR-0004;
+  confirmed the live CLI verb set via `__main__.py`'s top-level
+  `add_parser` calls (`version`, `watch`, `daemon`, `repos`, `mcp`,
+  `mcp-init`, `graph`, `doctor`, `stats`) matches `docs/BUILT.md`'s own
+  Operator-surface section exactly; re-read ADR-0017 in full and confirmed
+  its "Rejected: Hooks-as-primary" and "optional fast path was never
+  shipped" wording is still present verbatim before citing it. **ADR-0002**
+  (plugin model) → Accepted (amended): the out-of-process boundary held
+  (`PluginHost.invoke()` calls plugins as one-shot subprocess CLI runs);
+  the `pkg/pluginapi` JSON-RPC-stdio wire protocol was Go-package notation
+  and never got built in either language — recorded as historical, not a
+  pending TODO. **ADR-0004** (eventing/CQRS-lite) → Accepted (amended):
+  point 1 (in-process `EventBus`) shipped; point 2 (optional durable
+  outbox) correctly never built since it was always optional; point 3
+  (CQRS-lite command/query handler split) retired as not pursued — no
+  structural equivalent exists anywhere in `src/`. **ADR-0011** (CLI UX) →
+  Accepted (amended): subcommand-oriented structure held (via argparse,
+  not Cobra); the specific verb list and Go framework choice are
+  historical, `docs/BUILT.md`'s Operator-surface section is the
+  authoritative current list going forward. **ADR-0007** (git hooks) →
+  Superseded by ADR-0017 (amended): nothing in its scope was ever built,
+  and ADR-0017's same-day (updated 2026-07-15) decision that filesystem
+  `.git/HEAD`/`refs/**` observation is the sufficient primary change
+  signal — explicitly rejecting hooks-as-primary — means none of it is
+  needed for correctness; retired as a real supersession, not a stale
+  "still planned" label. `adr/README.md`'s index updated to match all
+  four (0002/0004/0011 → Accepted, 0007 → "Superseded (see 0017)",
+  matching ADR-0025's existing format convention). No test asserts on
+  these ADRs' status text (checked). No `src/`/`tests/` files touched —
+  docs-only. No `git commit`/push this session.
+
+- **2026-08-07** — [Investigation 047](decisions/investigation-047-tool-call-log-data-sufficiency-check.md):
+  checked whether real `tool_call_log` data (ADR-0033 Phase A, shipped
+  2026-08-01) is sufficient to design Investigation 041's deferred Phase B
+  `workgraph stats` report shape against. Ran `workgraph doctor` first to
+  enumerate every surface's live `data_dir` (R17 discipline), found real
+  split-brain (dev-checkout `.workgraph-data` vs. daemon's platform-global
+  `~/Library/Application Support/workgraph`), and a machine-wide file
+  search for five more `.workgraph-data*` paths, all confirmed
+  schema-version-6 stale fixtures predating migration 10. Queried
+  `tool_call_log` directly with `sqlite3` in both live schema-10
+  data_dirs: **1 row total, ever** (dev checkout: 1, daemon: 0). The one
+  row is a single `workgraph_search` call from 2026-08-01, `cross_repo_hit`
+  NULL. **No-go**: not enough volume to validate a report shape — no real
+  `cross_repo_hit=true`/`false` occurrence exists anywhere to confirm
+  Investigation 041's "strongest of the three stats" claim against, and a
+  7-day query would just report whatever single coin-flip number exists at
+  query time. Not a retention problem (day 6 of 90). Named the likely
+  cause: the daemon's real, active `data_dir` (1,286 cross-repo edges) has
+  zero MCP-tool-call log rows, consistent with Investigation 009's original
+  finding still holding six days after Phase A shipped — flagged, not
+  re-confirmed via transcript audit this session. Recheck condition set
+  precisely: 2026-09-06 or 50+ real rows across ≥3 tools with both
+  `cross_repo_hit` values represented, whichever comes first. Steps 3/4 of
+  the brief (re-deriving the honest-computability claim against real data;
+  designing the concrete report shape) were not performed since the
+  sufficiency precondition failed. **Investigation only — no code, no ADR
+  filed or amended.**
 
 - **2026-08-07** — Two independent docs-only hygiene fixes. (1) EM whiteboard
   traceability table's "Real-world adoption" row still read "Multi-repo: sole

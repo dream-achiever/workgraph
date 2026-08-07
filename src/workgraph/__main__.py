@@ -138,6 +138,15 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Override logging.level (e.g. INFO, DEBUG)",
     )
+    watch.add_argument(
+        "--background",
+        action="store_true",
+        help=(
+            "Also write structured JSON logs to a file under the platform "
+            "log dir (ADR-0010). Set automatically by `workgraph daemon "
+            "install`'s LaunchAgent; not needed for an ad-hoc foreground run."
+        ),
+    )
 
     daemon = sub.add_parser(
         "daemon",
@@ -916,10 +925,13 @@ def _cmd_watch(args: argparse.Namespace) -> int:
             config,
             logging=replace(config.logging, level=str(args.log_level)),
         )
+    background = bool(getattr(args, "background", False))
     # Force logging so --log-level applies even when container configures later.
-    configure_logging(config.logging, force=True)
+    configure_logging(config.logging, force=True, background=background)
     try:
-        app = prepare_watch_app(config=config, configure_logs=False)
+        app = prepare_watch_app(
+            config=config, configure_logs=False, background=background
+        )
     except InstanceConflictError as exc:
         print(str(exc), file=sys.stderr)
         return 1
@@ -1183,6 +1195,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         _print_surface_report(surface)
 
     print("=== summary ===")
+    print(f"log_file={report.log_file}")
     print(f"distinct_data_dirs={len(report.distinct_data_dirs)}")
     for path in report.distinct_data_dirs:
         print(f"  {path}")

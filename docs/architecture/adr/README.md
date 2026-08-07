@@ -20,16 +20,16 @@ Do not renumber or consolidate either series to “fix” a collision.
 | ADR | Title | Status |
 |-----|-------|--------|
 | [0001](./0001-language-go.md) | Core language — Go | Superseded |
-| [0002](./0002-plugin-model.md) | Out-of-process plugin model | Proposed |
+| [0002](./0002-plugin-model.md) | Out-of-process plugin model | Accepted |
 | [0003](./0003-sqlite-orchestration-store.md) | SQLite orchestration store | Accepted |
-| [0004](./0004-eventing-and-cqrs-lite.md) | Eventing and CQRS-lite | Proposed |
+| [0004](./0004-eventing-and-cqrs-lite.md) | Eventing and CQRS-lite | Accepted |
 | [0005](./0005-jobs-workers-scheduler.md) | Jobs, workers, scheduler | Accepted |
 | [0006](./0006-service-manager.md) | Cross-platform service manager | Partially superseded (see 0018) |
-| [0007](./0007-git-hooks.md) | Git hook manager | Proposed |
+| [0007](./0007-git-hooks.md) | Git hook manager | Superseded (see 0017) |
 | [0008](./0008-filesystem-watching.md) | Filesystem watching | Partially superseded (see 0017) |
-| [0009](./0009-configuration.md) | Configuration | Proposed |
-| [0010](./0010-logging-observability.md) | Logging and observability | Proposed |
-| [0011](./0011-cli-ux.md) | CLI UX | Proposed |
+| [0009](./0009-configuration.md) | Configuration | Accepted |
+| [0010](./0010-logging-observability.md) | Logging and observability | Accepted |
+| [0011](./0011-cli-ux.md) | CLI UX | Accepted |
 | [0012](./0012-daemon-ipc.md) | Daemon IPC | Partially superseded (see 0018) |
 | [0013](./0013-testing-strategy.md) | Testing strategy | Proposed |
 | [0014](./0014-open-source-license.md) | Open-source license | Accepted |

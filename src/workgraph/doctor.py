@@ -41,6 +41,7 @@ from workgraph.daemon import (
 )
 from workgraph.db import Database, Migrator
 from workgraph.framework import resolve_data_dir
+from workgraph.log import default_log_file_path
 from workgraph.mcp.server import resolve_mcp_data_dir
 from workgraph.platform import Platform, get_platform
 from workgraph.watch import load_watch_config
@@ -148,6 +149,7 @@ class DoctorReport:
     split_brain: bool
     requested_group: str | None
     group_missing_on: tuple[str, ...]
+    log_file: Path
     stale_tool_binaries: tuple[str, ...] = ()
     failed_job_surfaces: tuple[str, ...] = ()
 
@@ -403,6 +405,7 @@ def run_doctor(
         split_brain=len(distinct) > 1,
         requested_group=requested_group,
         group_missing_on=tuple(missing_on),
+        log_file=default_log_file_path(plat),
         stale_tool_binaries=stale_tool_binaries,
         failed_job_surfaces=failed_job_surfaces,
     )

@@ -333,6 +333,29 @@ def test_doctor_no_split_brain_when_all_surfaces_agree(
     report = run_doctor(platform=plat, probe_daemon=False)
     assert report.split_brain is False
     assert len(report.distinct_data_dirs) == 1
+    assert report.log_file == plat.default_paths().log_dir / "watch.jsonl"
+
+
+def test_doctor_cli_reports_log_file_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ADR-0010: the resolved background log-file path is discoverable via
+    `workgraph doctor`, matching its existing key=value reporting style."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("WORKGRAPH_CONFIG", raising=False)
+    monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    rc = main(["doctor", "--no-daemon-status"])
+    out = capsys.readouterr()
+    assert rc == 0
+    log_file_lines = [
+        line for line in out.out.splitlines() if line.startswith("log_file=")
+    ]
+    assert len(log_file_lines) == 1
+    assert log_file_lines[0].endswith("watch.jsonl")
 
 
 def test_doctor_mcp_surface_honors_injected_non_host_platform(

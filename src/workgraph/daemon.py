@@ -307,9 +307,19 @@ def watch_program_argv(config_path: Path) -> list[str]:
     """Build ProgramArguments with an explicit absolute ``--config``.
 
     ``config_path`` is required: LaunchAgent must never depend on CWD lookup.
+    Always passes ``--background`` (ADR-0010): this is the one real
+    process-level signal that distinguishes the LaunchAgent-managed daemon
+    from an ad-hoc foreground ``workgraph watch`` invocation, which never
+    passes it — both otherwise run the identical CLI command.
     """
     resolved = config_path.expanduser().resolve()
-    return [*resolve_workgraph_executable(), "watch", "--config", str(resolved)]
+    return [
+        *resolve_workgraph_executable(),
+        "watch",
+        "--config",
+        str(resolved),
+        "--background",
+    ]
 
 
 def probe_status(

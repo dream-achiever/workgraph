@@ -53,6 +53,7 @@ def build_container(
     configure_logs: bool = True,
     git_watch: GitStateWatch | None = None,
     start_discovery: bool = False,
+    background: bool = False,
 ) -> Container:
     """Wire core framework + discovery services into a container.
 
@@ -74,6 +75,10 @@ def build_container(
         events never fired. Pass :class:`ManualGitStateWatch` explicitly in tests.
     start_discovery:
         When True, run :meth:`DiscoveryService.start` before returning.
+    background:
+        Passed through to :func:`~workgraph.log.configure_logging` — when
+        True (the LaunchAgent daemon path), also attaches the ADR-0010
+        structured-JSON file sink alongside the existing stderr handler.
     """
     container = Container()
     plat = platform or get_platform()
@@ -82,7 +87,9 @@ def build_container(
     app_config = mgr.config
 
     if configure_logs:
-        configure_logging(app_config.logging, force=True)
+        configure_logging(
+            app_config.logging, force=True, background=background, platform=plat
+        )
 
     data_dir = resolve_data_dir(app_config, plat)
     if database_path is not None:

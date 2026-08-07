@@ -11,10 +11,12 @@ from workgraph.config import (
     ConfigError,
     ConfigManager,
     config_from_mapping,
+    default_user_config_path,
     effective_discovery_roots,
     expand_config_path,
     expand_config_string,
 )
+from workgraph.platform import PosixPlatform
 
 
 def test_defaults() -> None:
@@ -241,3 +243,80 @@ roots = ["${workspaceFolder}"]
 
 def test_expand_config_path_without_base_keeps_relative() -> None:
     assert expand_config_path("./data") == Path("./data")
+
+
+def test_default_user_config_path_reuses_platform_data_dir(tmp_path: Path) -> None:
+    """ADR-0009: user config lives beside data_dir, same platform convention."""
+    home = tmp_path / "home"
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    expected = plat.default_paths().data_dir / "user_config.toml"
+    assert default_user_config_path(plat) == expected
+
+
+def test_load_layered_with_no_files_matches_defaults(tmp_path: Path) -> None:
+    """Absent user config must not error — chain degrades to defaults."""
+    missing_user = tmp_path / "does-not-exist" / "user_config.toml"
+    cfg = ConfigManager().load_layered(project_path=None, user_config_path=missing_user)
+    assert cfg == ConfigManager().load_defaults()
+
+
+def test_load_layered_user_config_applies_when_project_config_absent(
+    tmp_path: Path,
+) -> None:
+    user_config = tmp_path / "user_config.toml"
+    user_config.write_text(
+        'schema_version = 1\n[logging]\nlevel = "DEBUG"\n', encoding="utf-8"
+    )
+    cfg = ConfigManager().load_layered(project_path=None, user_config_path=user_config)
+    assert cfg.logging.level == "DEBUG"
+
+
+def test_load_layered_project_config_overrides_user_config(tmp_path: Path) -> None:
+    """Higher-precedence project config wins over user config on the same key."""
+    user_config = tmp_path / "user_config.toml"
+    user_config.write_text(
+        'schema_version = 1\n[logging]\nlevel = "DEBUG"\n', encoding="utf-8"
+    )
+    project_config = tmp_path / "project.toml"
+    project_config.write_text(
+        'schema_version = 1\n[logging]\nlevel = "WARNING"\n', encoding="utf-8"
+    )
+    cfg = ConfigManager().load_layered(
+        project_path=project_config, user_config_path=user_config
+    )
+    assert cfg.logging.level == "WARNING"
+
+
+def test_load_layered_merges_per_key_not_whole_file(tmp_path: Path) -> None:
+    """Project config overriding one key must not erase a sibling key the
+    user config set and the project config never mentions — proves a real
+    per-key merge, not "whichever file loaded last wins entirely"."""
+    user_config = tmp_path / "user_config.toml"
+    user_config.write_text(
+        'schema_version = 1\n'
+        '[logging]\nlevel = "DEBUG"\n'
+        '[workers]\nmax_workers = 5\n',
+        encoding="utf-8",
+    )
+    project_config = tmp_path / "project.toml"
+    project_config.write_text(
+        'schema_version = 1\n[logging]\nlevel = "WARNING"\n', encoding="utf-8"
+    )
+    cfg = ConfigManager().load_layered(
+        project_path=project_config, user_config_path=user_config
+    )
+    assert cfg.logging.level == "WARNING"  # project wins on the key it sets
+    assert cfg.workers.max_workers == 5  # inherited from user config untouched
+
+
+def test_load_layered_env_overrides_project_config(tmp_path: Path) -> None:
+    project_config = tmp_path / "project.toml"
+    project_config.write_text(
+        'schema_version = 1\n[logging]\nlevel = "WARNING"\n', encoding="utf-8"
+    )
+    cfg = ConfigManager().load_layered(
+        project_path=project_config,
+        user_config_path=tmp_path / "no-user-config.toml",
+        env={"workgraph_LOG_LEVEL": "ERROR"},
+    )
+    assert cfg.logging.level == "ERROR"

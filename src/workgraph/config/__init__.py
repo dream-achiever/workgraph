@@ -11,6 +11,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from workgraph.platform import Platform, get_platform
+
 # Cursor/VS Code-style placeholders in TOML path strings.
 # ``${workspaceFolder}`` resolves from WORKGRAPH_WORKSPACE (or siblings), else
 # the config file directory when loading from disk.
@@ -24,6 +26,48 @@ _WORKSPACE_ENV_KEYS = (
 
 class ConfigError(ValueError):
     """Invalid or unsupported configuration."""
+
+
+# Per-user config file (ADR-0009's five-tier precedence, completed
+# 2026-08-07): lives at the same platform-appropriate data directory
+# already used for data_dir resolution (:func:`workgraph.framework.
+# resolve_data_dir`, :class:`~workgraph.platform.PlatformPaths`), reusing
+# that convention rather than inventing a second one. A distinct filename
+# from ``daemon.py``'s ``DAEMON_CONFIG_FILENAME`` ("config.toml") is
+# deliberate: that file is the daemon's own already-decided, already-tested
+# config (ad-hoc ``workgraph watch`` intentionally does not read it — see
+# ``daemon.py``'s module docstring), a different, pre-existing contract
+# this task must not silently change. This file is new and additive: it is
+# absent on every real machine today, so no existing install's behavior
+# changes until a user deliberately creates one.
+USER_CONFIG_FILENAME = "user_config.toml"
+
+
+def default_user_config_path(platform: Platform | None = None) -> Path:
+    """Per-user config file: ``<platform data_dir>/user_config.toml``."""
+    plat = platform or get_platform()
+    return plat.default_paths().data_dir / USER_CONFIG_FILENAME
+
+
+def _deep_merge_mapping(
+    base: Mapping[str, Any], override: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Recursively merge ``override`` onto ``base``; ``override`` wins per-key.
+
+    Nested tables merge key-by-key (so an unset table in the higher-precedence
+    source doesn't erase sibling keys set only in the lower-precedence one).
+    Non-table values (including lists, e.g. ``discovery.roots``) are replaced
+    wholesale, matching this module's existing "no merge, explicit replace"
+    convention for list-typed fields.
+    """
+    merged: dict[str, Any] = dict(base)
+    for key, value in override.items():
+        existing = merged.get(key)
+        if isinstance(existing, Mapping) and isinstance(value, Mapping):
+            merged[key] = _deep_merge_mapping(existing, value)
+        else:
+            merged[key] = value
+    return merged
 
 
 def expand_config_string(
@@ -527,5 +571,58 @@ class ConfigManager:
     def load_defaults(self, *, env: Mapping[str, str] | None = None) -> AppConfig:
         """Load defaults with optional env overrides."""
         config = apply_env_overrides(AppConfig(), env=env)
+        self._config = config
+        return config
+
+    def load_layered(
+        self,
+        *,
+        project_path: Path | None = None,
+        user_config_path: Path | None = None,
+        platform: Platform | None = None,
+        env: Mapping[str, str] | None = None,
+    ) -> AppConfig:
+        """Full precedence chain: defaults -> user config -> project config -> env.
+
+        ADR-0009's five-tier precedence, completed 2026-08-07 (CLI-flag
+        overrides are the caller's responsibility, applied on top of this
+        result — see ``workgraph.watch.load_watch_config`` callers' existing
+        ``--log-level`` pattern for the established shape). Missing files at
+        either the user or project layer are not errors; the chain simply
+        degrades to whichever layers exist. Path fields
+        (``${workspaceFolder}``/``${configDir}``/``${env:NAME}``) resolve
+        against the *higher-precedence* loaded file's directory when both
+        exist, unchanged from :func:`config_from_mapping`'s existing
+        single-``base_dir`` contract — not touched by this method.
+        """
+        resolved_user_path = (
+            user_config_path
+            if user_config_path is not None
+            else default_user_config_path(platform)
+        ).expanduser()
+
+        merged: dict[str, Any] = {}
+        base_dir: Path | None = None
+
+        if resolved_user_path.is_file():
+            user_data = tomllib.loads(resolved_user_path.read_bytes().decode("utf-8"))
+            merged = _deep_merge_mapping(merged, user_data)
+            base_dir = resolved_user_path.parent.resolve()
+
+        if project_path is not None:
+            resolved_project_path = project_path.expanduser()
+            if resolved_project_path.is_file():
+                project_data = tomllib.loads(
+                    resolved_project_path.read_bytes().decode("utf-8")
+                )
+                merged = _deep_merge_mapping(merged, project_data)
+                base_dir = resolved_project_path.parent.resolve()
+
+        if not merged:
+            config = apply_env_overrides(AppConfig(), env=env)
+        else:
+            config = apply_env_overrides(
+                config_from_mapping(merged, base_dir=base_dir, env=env), env=env
+            )
         self._config = config
         return config

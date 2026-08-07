@@ -66,6 +66,41 @@ def test_cmd_watch_once(monkeypatch: Any, tmp_path: Path) -> None:
     assert calls == ["once", "run"]
 
 
+def test_cmd_watch_log_level_flag_overrides_config_only_when_passed(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """ADR-0009's CLI-flag tier: ``--log-level`` must win when explicitly
+    passed, and must NOT override a real config value when left at its
+    argparse default (``None``) — the trap this test exists to catch."""
+    captured: dict[str, Any] = {}
+
+    class FakeApp:
+        def run_once(self) -> int:
+            return 0
+
+        def run(self) -> int:
+            return 0
+
+    def fake_prepare(**kwargs: Any) -> FakeApp:
+        captured["config"] = kwargs["config"]
+        return FakeApp()
+
+    monkeypatch.setattr("workgraph.__main__.prepare_watch_app", fake_prepare)
+    config = tmp_path / "c.toml"
+    config.write_text(
+        'schema_version = 1\n[logging]\nlevel = "WARNING"\n', encoding="utf-8"
+    )
+
+    assert main(["watch", "--config", str(config), "--once"]) == 0
+    assert captured["config"].logging.level == "WARNING"
+
+    assert (
+        main(["watch", "--config", str(config), "--once", "--log-level", "DEBUG"])
+        == 0
+    )
+    assert captured["config"].logging.level == "DEBUG"
+
+
 def test_cmd_watch_instance_conflict(monkeypatch: Any, tmp_path: Path) -> None:
     def boom(**_kwargs: object) -> object:
         raise InstanceConflictError(
