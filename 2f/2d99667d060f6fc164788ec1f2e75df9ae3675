@@ -1,0 +1,26 @@
+docs/architecture/adr/0003-sqlite-orchestration-store.md
+  s_130580863ab763::t_283b2d2ee24c19 3
+docs/architecture/adr/README.md
+  s_130580863ab763::t_8c313abb2fa0c2 24,26,29
+docs/architecture/adr/0005-jobs-workers-scheduler.md
+  s_130580863ab763::t_25ff154c2ef8ff 3
+docs/BUILT.md
+  s_130580863ab763::t_d5dfec97f77eeb 118
+  s_130580863ab763::t_baa891ab4f82c4 143-216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "2f2d99667d060f6fc164788ec1f2e75df9ae3675",
+  "prompts": {},
+  "sessions": {
+    "s_130580863ab763": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0421799-9b97-44f8-824d-cd65e9aea8e3",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
