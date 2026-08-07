@@ -20,11 +20,3 @@ can't find as directly.
 
 Only use Read/Grep/Glob directly when the `workgraph` tools have already
 oriented you and you need to modify or debug specific lines.
-
-**Do not fall back to `codegraph_explore`, the `codegraph` CLI, or the
-`graphify` CLI in this repo.** Those are intentionally denied here — see
-`.cursor/rules/provider-first-dev.mdc` and
-[ADR-0028's 2026-07-30 amendment](../../docs/architecture/adr/0028-investigation-009-adoption-registration.md#amendment-2026-07-30--cursor-dev-tooling-routing-flipped-to-workgraph-only)
-for why. This is scoped to *your* tool routing only — it does not change
-WorkGraph's own internal use of `codegraph`/`graphify` as a product (see
-that same rule file for the exact boundary).

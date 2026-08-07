@@ -1,6 +1,6 @@
 # ADR-0028: Investigation 009 adoption — registration over ranking
 
-- **Status:** Accepted (amended 2026-07-22 — self-checkout provider-first; amended 2026-07-30 — Cursor dev-tooling routing flipped to workgraph-only)
+- **Status:** Accepted (amended 2026-07-22 — self-checkout provider-first; amended 2026-07-30 — Cursor dev-tooling routing flipped to workgraph-only; amended 2026-08-07 — Cursor dev-tooling routing reopened to CodeGraph/Graphify)
 - **Date:** 2026-07-22
 - **Related:** [Investigation 009](../../decisions/investigation-009-real-usage-validation.md),
   [VISION.md](../../../VISION.md),
@@ -119,3 +119,55 @@ of anything; only the *agent's own* tool-selection surface changes.
   reasoning that held until this date; this amendment supersedes its
   *practical effect* (which tool an agent calls) without retracting its
   *literal claim* (self-host maturity), which remains not yet reached.
+
+## Amendment (2026-08-07) — Cursor dev-tooling routing reopened to CodeGraph/Graphify
+
+**This reverses the 2026-07-30 amendment's practical effect, in this checkout
+only.** Same scope as that amendment: which graph/context tool a Cursor agent
+(or a human driving one) calls in this repo for exploration. As of this date,
+`workgraph_*` MCP tools, `codegraph_explore` MCP, and the `codegraph`/
+`graphify` CLIs are all available here, unenforced — the hook-level denial is
+removed and `.cursor/mcp.json` registers both `workgraph` and `codegraph`.
+
+**Why now.** Direct product-owner decision (Vaibhav), not a new investigation
+superseding Investigation 009 or the 2026-07-30 amendment's reasoning. That
+reasoning — running two overlapping graph/context tools in one checkout
+reproduces the exact duplicate-registration confusion Investigation 009
+measured (0 `workgraph_*` calls vs. 25 `codegraph_explore` calls across real
+session transcripts) — is **not invalidated** by this amendment. It is a
+known, accepted, re-introduced risk, not a resolved one. No new measurement
+contradicts Investigation 009's finding; this amendment trades that risk back
+in deliberately.
+
+**What changes:**
+- `.cursor/hooks/deny-codegraph-mcp.sh` and `.cursor/hooks/deny-codegraph-shell.sh`
+  removed. Their `beforeMCPExecution`/`beforeShellExecution` entries removed
+  from `.cursor/hooks.json`.
+- `.cursor/mcp.json` registers `codegraph` again alongside `workgraph`.
+- `.cursor/rules/provider-first-dev.mdc` and `.cursor/rules/graphify.mdc`
+  updated to remove "denied at the tool-execution boundary" language — both
+  tools stated as available, neither mandated.
+- `README.md` §6's "Exception — developing workgraph itself" paragraph
+  updated to match.
+
+**What this amendment does NOT change:**
+- `.cursor/hooks/deny-native-grep-tool.sh`, `.cursor/hooks/deny-raw-search-shell.sh`,
+  and `.cursor/rules/no-grep-fallback.mdc` (the raw-grep lockout) are a
+  separate policy decision, untouched here.
+- The global, user-level `~/.cursor/mcp.json` on any developer's machine —
+  never touched by the 2026-07-30 amendment, needs no change now (see R27:
+  out-of-repo config is exactly the class of file a scoped ADR must not
+  touch by implication).
+- WorkGraph's own runtime (`src/workgraph/plugins/codegraph.py`/`graphify.py`)
+  — these hooks never gated WorkGraph's own subprocess calls either way.
+- ADR-0028 point 3's original self-host-maturity bar remains unevaluated and
+  unmet; this amendment doesn't claim otherwise, same posture as the
+  2026-07-30 text.
+
+**Residual risk, stated explicitly, not mitigated by this amendment:** this
+checkout is again the one place in the system where two overlapping
+graph/context tools are simultaneously registered for an agent. If
+Investigation-009-style tool fragmentation resurfaces, that's the accepted
+cost of this decision, not a new bug. A future transcript-based re-audit
+would be the way to observe recurrence — not required before or by this
+amendment.

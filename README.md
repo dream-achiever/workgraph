@@ -214,21 +214,25 @@ has exactly one repo group. `--write` refuses (and prints the snippet
 instead) if the target file looks like JSON-with-Comments, rather than
 silently stripping comments on write.
 
-**Exception — developing workgraph itself:** as of 2026-07-30, this repo's
-`.cursor/mcp.json` registers **only `workgraph`** — agents must use the
-`workgraph_*` MCP tools for exploration/context here, and `codegraph_explore`
-MCP plus the `codegraph`/`graphify` CLIs are denied at the tool-execution
-boundary via `.cursor/hooks.json`
-([ADR-0028's 2026-07-30 amendment](./docs/architecture/adr/0028-investigation-009-adoption-registration.md#amendment-2026-07-30--cursor-dev-tooling-routing-flipped-to-workgraph-only);
-`.cursor/rules/provider-first-dev.mdc`). This is scoped to Cursor-agent tool
-routing only — it does **not** change WorkGraph's own runtime, which
-continues to shell out to the real `codegraph`/`graphify` binaries via
-`src/workgraph/plugins/codegraph.py` / `graphify.py` exactly as before, nor
-does it touch the global, user-level Cursor MCP config that still registers
-`codegraph` for other projects on this machine. Do not copy the
-sole-`workgraph` registration shape into Campaign-style multi-repo product
-configs on the assumption it implies self-host maturity — it doesn't; see
-the ADR amendment.
+**Exception — developing workgraph itself:** as of 2026-08-07, this repo's
+`.cursor/mcp.json` registers **both `workgraph` and `codegraph`** — agents
+may use the `workgraph_*` MCP tools, `codegraph_explore`, and the
+`codegraph`/`graphify` CLIs, none of them enforced or mandated over the
+others
+([ADR-0028's 2026-08-07 amendment](./docs/architecture/adr/0028-investigation-009-adoption-registration.md#amendment-2026-08-07--cursor-dev-tooling-routing-reopened-to-codegraphgraphify);
+`.cursor/rules/provider-first-dev.mdc`). This reopens a period
+(2026-07-30 through 2026-08-07) during which this repo enforced
+`workgraph`-only routing at the tool-execution boundary; that enforcement is
+removed, and the ADR amendment states explicitly that this knowingly
+re-introduces the duplicate-registration risk Investigation 009 measured.
+This is scoped to Cursor-agent tool routing only — it does **not** change
+WorkGraph's own runtime, which continues to shell out to the real
+`codegraph`/`graphify` binaries via `src/workgraph/plugins/codegraph.py` /
+`graphify.py` exactly as before, nor does it touch the global, user-level
+Cursor MCP config that still registers `codegraph` for other projects on
+this machine. Do not copy this dual-registration shape into Campaign-style
+multi-repo product configs — that guidance is unchanged; see the ADR
+amendment.
 
 Tools exposed by `workgraph mcp`:
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for .cursor/hooks/*.sh — the WorkGraph-only enforcement hooks.
+"""Tests for .cursor/hooks/*.sh — the raw-file-search-lockout enforcement hooks.
 
 Invokes each hook script exactly as Cursor would: a JSON payload piped to
 stdin, a JSON response read from stdout, exit code checked. Covers the
@@ -8,6 +8,11 @@ correct deny/allow JSON with jq entirely absent from PATH (that used to
 crash them, and Cursor's hooks are fail-open by default on a crashed hook —
 see R30 for the confirmed platform behavior), and must fail *closed* (deny)
 if python3 itself is ever missing.
+
+The sibling CodeGraph/Graphify deny hooks (deny-codegraph-mcp.sh,
+deny-codegraph-shell.sh) were removed by ADR-0028's 2026-08-07 amendment and
+no longer exist; this file covers only the two hooks that remain
+(deny-native-grep-tool.sh, deny-raw-search-shell.sh).
 """
 
 from __future__ import annotations
@@ -24,8 +29,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 HOOKS_DIR = REPO_ROOT / ".cursor" / "hooks"
 
 _SHELL_SCRIPTS = (
-    "deny-codegraph-mcp.sh",
-    "deny-codegraph-shell.sh",
     "deny-native-grep-tool.sh",
     "deny-raw-search-shell.sh",
 )
@@ -69,61 +72,6 @@ def _path_without_jq(tmp_path: Path) -> str:
 
 def _path_without_python3(tmp_path: Path) -> str:
     return _scratch_path(tmp_path, "no-python3", {"cat", "bash", "dirname"})
-
-
-class TestDenyCodegraphMcp:
-    def test_denies_codegraph_tool_name(self) -> None:
-        result = _run_hook(
-            "deny-codegraph-mcp.sh",
-            json.dumps({"tool_name": "codegraph_explore", "command": "", "url": ""}),
-        )
-        assert result.returncode == 0
-        body = json.loads(result.stdout)
-        assert body["permission"] == "deny"
-        assert "user_message" in body and "agent_message" in body
-
-    def test_denies_codegraph_server_command(self) -> None:
-        result = _run_hook(
-            "deny-codegraph-mcp.sh",
-            json.dumps({"tool_name": "some_tool", "command": "run codegraph serve"}),
-        )
-        body = json.loads(result.stdout)
-        assert body["permission"] == "deny"
-
-    def test_allows_unrelated_tool(self) -> None:
-        result = _run_hook(
-            "deny-codegraph-mcp.sh",
-            json.dumps({"tool_name": "workgraph_context", "command": "", "url": ""}),
-        )
-        assert result.returncode == 0
-        assert json.loads(result.stdout) == {"permission": "allow"}
-
-
-class TestDenyCodegraphShell:
-    def test_denies_bare_codegraph_command(self) -> None:
-        result = _run_hook(
-            "deny-codegraph-shell.sh", json.dumps({"command": "codegraph query foo"})
-        )
-        assert json.loads(result.stdout)["permission"] == "deny"
-
-    def test_denies_graphify_via_wrapper(self) -> None:
-        result = _run_hook(
-            "deny-codegraph-shell.sh", json.dumps({"command": "uv run graphify sync"})
-        )
-        assert json.loads(result.stdout)["permission"] == "deny"
-
-    def test_allows_substring_reference_to_own_source_file(self) -> None:
-        """Word-boundary matching must not fire on paths that merely
-        contain "codegraph"/"graphify" as a substring."""
-        result = _run_hook(
-            "deny-codegraph-shell.sh",
-            json.dumps({"command": "cat src/workgraph/plugins/codegraph.py"}),
-        )
-        assert json.loads(result.stdout) == {"permission": "allow"}
-
-    def test_allows_unrelated_command(self) -> None:
-        result = _run_hook("deny-codegraph-shell.sh", json.dumps({"command": "ls -la"}))
-        assert json.loads(result.stdout) == {"permission": "allow"}
 
 
 class TestDenyNativeGrepTool:
@@ -190,8 +138,6 @@ class TestWorksWithoutJq:
         self, script: str, tmp_path: Path
     ) -> None:
         deny_payloads = {
-            "deny-codegraph-mcp.sh": {"tool_name": "codegraph_explore"},
-            "deny-codegraph-shell.sh": {"command": "codegraph query foo"},
             "deny-native-grep-tool.sh": {"tool_name": "Grep"},
             "deny-raw-search-shell.sh": {"command": "grep -r foo ."},
         }
@@ -204,8 +150,6 @@ class TestWorksWithoutJq:
         self, script: str, tmp_path: Path
     ) -> None:
         allow_payloads = {
-            "deny-codegraph-mcp.sh": {"tool_name": "workgraph_context"},
-            "deny-codegraph-shell.sh": {"command": "ls -la"},
             "deny-native-grep-tool.sh": {"tool_name": "Read"},
             "deny-raw-search-shell.sh": {"command": "ls -la"},
         }

@@ -1,33 +1,23 @@
 ---
-description: WorkGraph-only MCP/CLI tool routing for agents in this repo
+description: WorkGraph and CodeGraph/Graphify MCP/CLI tool routing for agents in this repo
 alwaysApply: true
 ---
 
-# WorkGraph-only dev-tooling routing (this repo)
+# Dev-tooling routing (this repo)
 
 **Scope of this rule: which graph/context tool *you*, the Cursor agent, call
 in this checkout.** It says nothing about WorkGraph's own internal behavior.
 
 ## Use (this repo)
 
-For exploration, context, and impact/coupling queries while editing `src/` /
-`tests/`, use the **`workgraph` MCP tools** — `workgraph_context`,
-`workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`.
-Same code paths are reachable via CLI for debugging (`workgraph graph
-blast-radius`, `workgraph graph deps`).
+Both of the following are available, and neither is mandated over the other:
 
-## Do not use (this repo) — enforced, not just requested
-
-- `codegraph_explore` MCP tool
-- The `codegraph` CLI (`codegraph query|serve|sync|...`)
-- The `graphify` CLI (`graphify query|path|explain|update|...`)
-
-These are **denied at the tool-execution boundary** by
-`.cursor/hooks.json` (`beforeMCPExecution` → `.cursor/hooks/deny-codegraph-mcp.sh`,
-`beforeShellExecution` → `.cursor/hooks/deny-codegraph-shell.sh`), not merely
-discouraged by this rule file. If you attempt one, the hook denies it and
-tells you to use the `workgraph_*` tools instead — that is expected
-behavior, not a bug to work around.
+- The **`workgraph` MCP tools** — `workgraph_context`, `workgraph_blast_radius`,
+  `workgraph_coupled_repos`, `workgraph_affected_tests`. Same code paths are
+  reachable via CLI for debugging (`workgraph graph blast-radius`, `workgraph
+  graph deps`).
+- The **`codegraph_explore`** MCP tool, and the `codegraph`/`graphify` CLIs
+  (`codegraph query|serve|sync|...`, `graphify query|path|explain|update|...`).
 
 ## What this rule does NOT change
 
@@ -35,23 +25,19 @@ behavior, not a bug to work around.
   codegraph.py` and `src/workgraph/plugins/graphify.py` continue to shell
   out to the real `codegraph`/`graphify` binaries exactly as before — that's
   WorkGraph's product behavior (syncing repos it manages, including this
-  one), not agent tool-selection, and Cursor hooks cannot see or affect
-  those subprocess calls from inside the MCP server process. Do not "fix"
-  those call sites in response to this rule.
+  one), not agent tool-selection.
 - The global, user-level Cursor MCP config on this machine still registers
-  `codegraph` for every *other* project (e.g. `campaign-admin-be`) — that
+  `codegraph` for every other project (e.g. `campaign-admin-be`) — that
   install is untouched by anything in this repo.
 
 ## Background
 
-This supersedes [ADR-0028](../../docs/architecture/adr/0028-investigation-009-adoption-registration.md)'s
-point 3 in practical effect (2026-07-30 amendment) — see that ADR for full
-reasoning. It does **not** claim WorkGraph has reached the self-host-maturity
-bar ADR-0028 point 3 originally described; that bar is still unmet. This is a
-narrower, deliberate call: stop running two overlapping graph tools in one
-single-repo checkout, ahead of full self-hosting, enforced structurally
-instead of by convention (the same duplicate-registration confusion
-Investigation 009 already showed agents mishandle).
-
-When WorkGraph gains a credible self-group / self-host workflow in the fuller
-sense, a new ADR may retire this rule/hook pair entirely.
+This repo previously enforced `workgraph`-only routing at the tool-execution
+boundary ([ADR-0028](../../docs/architecture/adr/0028-investigation-009-adoption-registration.md)'s
+2026-07-30 amendment). The [2026-08-07 amendment](../../docs/architecture/adr/0028-investigation-009-adoption-registration.md#amendment-2026-08-07--cursor-dev-tooling-routing-reopened-to-codegraphgraphify)
+reopened this repo to both tools, unenforced, per direct product-owner
+decision — see that amendment for the full reasoning and the residual risk
+it knowingly re-introduces (the same duplicate-registration confusion
+Investigation 009 measured). It does not claim WorkGraph has reached the
+self-host-maturity bar ADR-0028 point 3 originally described; that bar is
+still unmet.

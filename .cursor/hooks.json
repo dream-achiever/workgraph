@@ -7,15 +7,7 @@
         "loop_limit": 1
       }
     ],
-    "beforeMCPExecution": [
-      {
-        "command": "bash .cursor/hooks/deny-codegraph-mcp.sh"
-      }
-    ],
     "beforeShellExecution": [
-      {
-        "command": "bash .cursor/hooks/deny-codegraph-shell.sh"
-      },
       {
         "command": "bash .cursor/hooks/deny-raw-search-shell.sh"
       }

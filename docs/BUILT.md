@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-08-03 (R40 provider-side fix: `discover_provider_routes` switched to CodeGraph's native `route` node kind) |
+| Last material update | 2026-08-07 (ADR-0028 amendment: Cursor dev-tooling routing reopened to CodeGraph/Graphify in this checkout) |
 | Source of truth for releases | [`CHANGELOG.md`](../CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -45,7 +45,7 @@ Humans can treat it as the short answer to “what works today?”
 | **CODEOWNERS ownership annotation (Investigation 037)** | `graph/codeowners.py::resolve_repo_owner` — repo-level, last-bare-`*`-wins, checks root/`.github`/`docs` `CODEOWNERS` in GitHub's own precedence order (first found, never merged). Always-on `## Ownership (source=local_file)` section (never omitted, unlike `datasource_hops`) on `workgraph_blast_radius`/`workgraph_coupled_repos`; `(no CODEOWNERS found)` per repo when absent. ADR-0024 point 5 amended in place for the third `source=local_file` provenance value. No section-header/approval-count syntax, no per-edge attachment, no enforcement (v1 scope per the investigation). |
 | **Local-only tool-call logging, Phase A (ADR-0033, Investigation 041)** | Migration 10: append-only `tool_call_log` (id, tool, called_at, group_name, duration_ms, ok, response_bytes, cross_repo_hit). All 5 `@mcp.tool()` handlers instrumented via a shared `_log_call` closure (`mcp/server.py`) — never breaks the caller's response on a log-write failure (broad `except Exception`, own short-lived DB connection, no interference with handlers' `db.read_transaction()` generation pinning). `cross_repo_hit` detected from the literal `[cross_repo_edge source=edge_store`/`[datasource_hop source=edge_store` per-item bracket tags, not the bare `source=edge_store` substring (which also appears in always-present, possibly-empty section headers/banners — would have been a false positive on every call). New `StatsConfig` (`[stats] enabled`/`retention_days`, default on/90 days) in `AppConfig`. New `stats.py::ToolCallLogStore` (`record`/`purge`/`prune_older_than`) — opportunistic time-based prune on ~2% of writes (works with or without a daemon running, unlike scheduler-tick-based pruning, which a pure `workgraph mcp` session never ticks). CLI `workgraph stats --purge`; no reporting command yet (Phase B, deliberately deferred per ADR-0033/Investigation 041 until real accumulated data exists to validate the report shape against). |
 | **Freshness defense** | `probe_freshness` ignores Graphify stamps that are not commits in the probed repo (Investigation 009) **and** stamps that exist but are not ancestors of this worktree’s HEAD (Investigation 012 / ADR-0031). |
-| **Adoption registration** | ADR-0028: multi-repo product configs = sole `workgraph mcp`; **this checkout** = CodeGraph MCP + Graphify CLI first until self-host (`.cursor/rules/provider-first-dev.mdc`). |
+| **Adoption registration** | ADR-0028: multi-repo product configs = sole `workgraph mcp`; **this checkout** = both `workgraph` and `codegraph` registered, unenforced, as of the 2026-08-07 amendment (`.cursor/rules/provider-first-dev.mdc`). |
 
 ### Explicitly out of scope (not a backlog)
 
@@ -139,6 +139,49 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 ## Session log
 
 Newest first. One line per material agent turn (or human edit of this file).
+
+- **2026-08-07** — Implemented ADR-0028's 2026-08-07 amendment: reopened this
+  checkout's Cursor dev-tooling routing to both `workgraph` and CodeGraph/Graphify,
+  reversing the 2026-07-30 amendment's enforcement (direct product-owner decision,
+  not a new investigation — Investigation 009's underlying finding is not
+  invalidated, the re-introduced duplicate-registration risk is accepted
+  knowingly). Read current source of every listed file before changing anything
+  (brief warned not to trust its own description as still accurate). Removed
+  `.cursor/hooks/deny-codegraph-mcp.sh` and `.cursor/hooks/deny-codegraph-shell.sh`
+  and their `beforeMCPExecution`/`beforeShellExecution` entries from
+  `.cursor/hooks.json`; left `deny-raw-search-shell.sh`, `deny-native-grep-tool.sh`,
+  and `.cursor/rules/no-grep-fallback.mdc` (the separate raw-grep lockout policy)
+  byte-for-byte untouched, confirmed via `git diff --stat` covering exactly 11
+  files, all in scope. Restored `.cursor/mcp.json`'s `codegraph` server entry from
+  git history (`git log --all -p`, the exact shape removed by the 2026-07-30
+  commit `7ebaa3f`), not fabricated. Rewrote `.cursor/rules/provider-first-dev.mdc`
+  to state both tools available/unenforced; trimmed only the "do not fall back to
+  codegraph_explore" paragraph from `.cursor/rules/graphify.mdc`, leaving its
+  `workgraph`-before-Read/Grep/Glob/Bash guidance (separate no-grep-fallback
+  policy) untouched. Updated `README.md` §6, inserted the amendment section and
+  Status-line update into `docs/architecture/adr/0028-investigation-009-adoption-registration.md`
+  verbatim as specified, and fixed stale pre-2026-07-30-era "CodeGraph +
+  Graphify first until self-host" framing found during investigation in
+  `docs/architecture/CROSS_REPO_ROADMAP.md` and this file's own "Adoption
+  registration" row (both had drifted from the 2026-07-30 amendment already,
+  not just this one). Confirmed `RISKS.md` R27/R30/R31 mitigations don't assume
+  the two removed hooks still exist — R30/R31 document a historical jq-removal
+  fix and an external-binary allowlist for `src/`, neither treats the two
+  hooks' continued existence as a live invariant — left unedited, read-only,
+  per the brief. Confirmed root `CLAUDE.md` needs no change (no CodeGraph
+  reference in it). `tests/test_cursor_hooks.py`: removed the `TestDenyCodegraphMcp`
+  (3 cases) and `TestDenyCodegraphShell` (4 cases) classes and the two
+  now-nonexistent script names from `_SHELL_SCRIPTS` and the `TestWorksWithoutJq`
+  payload dicts; grepped the full `tests/` tree for other references to
+  "deny-codegraph"/"provider-first-dev"/`.cursor/mcp.json`/`.cursor/hooks.json`
+  content assumptions — found only generic-merge-logic tests in
+  `tests/test_mcp_init.py` and `tests/test_check_out_of_repo_config_drift.py`
+  using a synthetic `codegraph` entry against the unrelated global-config drift
+  checker, not this repo's project-level file; unaffected, left unchanged.
+  Collected test count for the file dropped 39 → 20 (confirmed via
+  `pytest --collect-only`), full suite **523 passed** (542 prior − 19 removed
+  cases, exact match), `ruff check src tests` clean, `mypy src` clean. No
+  `git commit`/push this session.
 
 - **2026-08-03** — Fixed R40's provider-side portion (Investigation 046's recommended fix): `CodeGraphRouteClient.discover_provider_routes` now calls CodeGraph's native `route` node kind directly instead of the old `_candidate_files` import-query + regex approach. Re-verified `_run`/`_candidate_files`, `discover_provider_routes`, `_allows_provider_mapping`, `_parse_provider_routes_from_codegraph_text`, and `OpenApiRoute` from current source first, then live-probed the query shape against the real `campaign-admin-be` checkout (`codegraph query "" -p . -k route -l 5 -j`) before writing any parser — **the investigation's flat-object example turned out to be wrong**: the live shape is `{"node": {...}, "score": ...}`, nested exactly like `_candidate_files`'s own import-query shape, not flat. Also confirmed method casing in `node.name` is uppercase (`"GET /path"`), lowercased on parse to match `OpenApiRoute.method`'s documented convention. New implementation: `["query", "", "-p", str(root), "-k", "route", "-l", "500", "-j"]`, parsing `node.name` (split on first space), `node.filePath` → `file_path`, `node.startLine` → `line` — zero local regex parsing of source text for this path. Deleted `_allows_provider_mapping` and `_parse_provider_routes_from_codegraph_text` (grep-confirmed no callers outside tests); `_candidate_files`/`_file_source`/`_materialize_source_lines`/`_guess_symbol` untouched, still serving the unaffected consumer-side `discover_call_sites`. Same change also fixes the base-path-prefixing accuracy gap Investigation 046 found alongside R40's discovery gap, since CodeGraph's `route` resolution already applies class-level `@RequestMapping` prefixing. 7 new/updated regression tests in `tests/test_graph_contracts.py`: class-level-prefix case (real `CampaignVersionController`-shaped: `@RequestMapping("/campaign")` + `@GetMapping("/fetchEligibleFields")` → asserts the full `/campaign/fetchEligibleFields`), a wildcard-import-shaped file now discovered (fake runner raises on any non-route-kind call, so passing requires import-based discovery to be genuinely gone, not just shadowed), malformed-JSON and empty-result degrade to `[]`, `collect_provider_routes`'s OpenAPI+CodeGraph merge still works, missing-`.codegraph`-index isolation unchanged, and one full `correlate_group()` end-to-end test confirming `contract_match` still lands at `confidence=0.85`. Confirmed all 7 fail against pre-fix source in a clean `git worktree` of HEAD before landing the fix, all 15 tests in the file pass after. `RISKS.md` R40 updated in place: provider-side portion marked mitigated; consumer/Feign-side residual explicitly restated as still open/deferred pending an ADR decision (not implied closed). Full suite green (**542 passed**), ruff/mypy clean. No `git commit`/`push` this session.
 

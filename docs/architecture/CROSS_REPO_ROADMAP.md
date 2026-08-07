@@ -22,8 +22,9 @@ coupling. That is the differentiated layer this roadmap builds.
 The concrete product, stated precisely: a developer opens Cursor at a folder
 containing many microservice repos. Cursor's workspace MCP config registers
 **only workgraph** — not each repo's own CodeGraph/Graphify MCP server. (The
-workgraph *git checkout* is an exception until self-host: CodeGraph + Graphify
-first — [ADR-0028](adr/0028-investigation-009-adoption-registration.md).)
+workgraph *git checkout* is an exception until self-host: as of the
+2026-08-07 amendment, both `workgraph` and `codegraph` are registered there,
+unenforced — [ADR-0028](adr/0028-investigation-009-adoption-registration.md).)
 Cursor's
 chat sends workgraph a small number of high-level tool calls; workgraph resolves
 which repos are in scope, queries their per-repo indexes and the cross-repo
