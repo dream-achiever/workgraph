@@ -1,0 +1,90 @@
+docs/architecture/adr/README.md
+  s_130580863ab763::t_41e73d3fc3b48e 25
+  s_130580863ab763::t_2e28b1944f61bc 30
+  s_130580863ab763::t_8eb3048ec0eca7 31
+  s_130580863ab763::t_eed9527c88bfd2 32
+  s_130580863ab763::t_15b4a68c3b8a29 28
+  s_130580863ab763::t_ae2eebaf66fcb6 23
+tests/test_log.py
+  s_130580863ab763::t_bf8bde2bad1f64 9,12-18
+  s_130580863ab763::t_baf3af97352b96 48-98
+tests/test_doctor.py
+  s_130580863ab763::t_b56318ddcf6f34 336-353
+  s_130580863ab763::t_8a63ebbecab25b 354-358
+src/workgraph/doctor.py
+  s_130580863ab763::t_fe30d735a2b6b0 44
+  s_130580863ab763::t_cb10a0c6d5b44b 152
+  s_130580863ab763::t_e2f2e9143ab329 408
+src/workgraph/watch.py
+  s_130580863ab763::t_d19392edf0278f 325,338,354,375
+  s_130580863ab763::t_29af7782576f7f 300-313
+src/workgraph/daemon.py
+  s_130580863ab763::t_869f478e85c563 310-313,316-322
+tests/test_watch_cli.py
+  s_130580863ab763::t_d7e504b15159c1 69-103
+tests/test_config.py
+  s_130580863ab763::t_c21fcd0fd97a96 246-249,254-322
+  s_130580863ab763::t_e8716bfe277714 252-253
+  s_130580863ab763::t_0cbbc8cbe04b8c 14
+  s_130580863ab763::t_1b0f73fdb42f55 19
+  s_130580863ab763::t_cc16e41ca6db51 250-251
+src/workgraph/config/__init__.py
+  s_130580863ab763::t_dbbedab4e5a1ca 31-72
+  s_130580863ab763::t_fdbbebf8900771 14-15
+  s_130580863ab763::t_8f78a0675949ec 576-628
+src/workgraph/log/__init__.py
+  s_130580863ab763::t_7e97ca4eb661bd 10-11,15,19-32
+  s_130580863ab763::t_6789bfa85f7226 50-55,61-62,67-74,101-112
+  s_130580863ab763::t_ee30073dc8572e 93-98
+  s_130580863ab763::t_405baee17bbca2 129-130
+  s_130580863ab763::t_9e902924750444 33
+docs/BUILT.md
+  s_130580863ab763::t_c16c88b087a321 144-193
+  s_130580863ab763::t_0d7f95221ee409 110
+  s_130580863ab763::t_39392fc443430a 279-306
+  s_130580863ab763::t_f4eb5f1e7979db 239-278
+  s_130580863ab763::t_ec261c52f3b334 194-238
+docs/architecture/adr/0009-configuration.md
+  s_130580863ab763::t_3bff10f36a46d0 3
+  s_130580863ab763::t_3a4a18f09633b0 31-57
+src/workgraph/framework.py
+  s_130580863ab763::t_4ef3638ab3a3fe 78-81,90-92
+  s_130580863ab763::t_f138a279d0f9b0 56
+docs/architecture/adr/0004-eventing-and-cqrs-lite.md
+  s_130580863ab763::t_7d5c1ed5ff554b 3
+  s_130580863ab763::t_ab80b3185c3e00 23-35
+docs/architecture/adr/0011-cli-ux.md
+  s_130580863ab763::t_e31cc36ed57801 3
+  s_130580863ab763::t_5d143cda2d7281 25-43
+docs/architecture/adr/0007-git-hooks.md
+  s_130580863ab763::t_9a30999e9dc591 25-46
+  s_130580863ab763::t_1d39118441808e 3
+docs/architecture/adr/0010-logging-observability.md
+  s_130580863ab763::t_c480badfb6d00f 3
+  s_130580863ab763::t_25f483b34629da 22-72
+src/workgraph/__main__.py
+  s_130580863ab763::t_28cb8b29fdcdcb 141-149
+  s_130580863ab763::t_f60deaed59b57b 928,930,932-934
+  s_130580863ab763::t_9152c1232ec57a 1198
+docs/decisions/investigation-047-tool-call-log-data-sufficiency-check.md
+  s_130580863ab763::t_7a444f37224968 1-189
+docs/architecture/adr/0002-plugin-model.md
+  s_130580863ab763::t_9e61f01e64a614 34-55
+  s_130580863ab763::t_54d3119941af88 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "2e2ad7a5b9531de0f1c330f807f419a506b53af0",
+  "prompts": {},
+  "sessions": {
+    "s_130580863ab763": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a0421799-9b97-44f8-824d-cd65e9aea8e3",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
