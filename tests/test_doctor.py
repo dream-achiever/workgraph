@@ -36,7 +36,7 @@ from workgraph.graph.models import (
     JOB_KIND_GRAPH_CORRELATE,
 )
 from workgraph.graph.store import CrossRepoEdgeStore
-from workgraph.platform import PosixPlatform
+from workgraph.platform import PosixPlatform, get_platform
 
 
 def _insert_group_pre_generation_column(db: Database, name: str) -> str:
@@ -202,7 +202,17 @@ def _setup_investigation_016_fixture(
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    # Real host OS, not a hardcoded "darwin" label: this fixture is read back
+    # both directly (run_doctor(platform=plat, ...)) and indirectly through
+    # main() -> _cmd_doctor() -> run_doctor(), which never accepts a platform
+    # override and always uses the real get_platform() internally. A
+    # hardcoded darwin plat here would only agree with main()'s own
+    # resolution on a Darwin host; on any other host the "daemon" surface
+    # would silently resolve to the real (empty) platform default instead
+    # of this fixture's live_data_dir, and the CLI-level test that exercises
+    # this fixture would only pass via a coincidental second distinct
+    # (but wrong) data_dir rather than genuinely finding the live fixture.
+    plat = get_platform(env={"HOME": str(home)})
 
     live_data_dir = plat.default_paths().data_dir
     live_data_dir.mkdir(parents=True)
@@ -426,7 +436,10 @@ def _write_shared_config_with_tools(
     home.mkdir(exist_ok=True)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
-    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    # Real host OS (see _setup_investigation_016_fixture's comment): the
+    # daemon-default config written below must land where main()'s real,
+    # unoverridden get_platform() will actually look for it on this host.
+    plat = get_platform(env={"HOME": str(home)})
 
     project_dir = tmp_path / "project"
     project_dir.mkdir()
@@ -637,7 +650,13 @@ def test_doctor_cli_exits_nonzero_and_warns_on_failed_job(
     monkeypatch.delenv("WORKGRAPH_CONFIG", raising=False)
     monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
     monkeypatch.chdir(tmp_path)
-    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    # Real host OS: main() -> _cmd_doctor() never passes platform= to
+    # run_doctor(), which then falls back to the real get_platform(). A
+    # hardcoded PosixPlatform("darwin", ...) here only resolves the same
+    # data_dir as that real fallback on a Darwin host — on any other host
+    # doctor would look at an empty, unrelated directory and never see this
+    # fixture's failed job (rc stays 0 instead of the asserted 1).
+    plat = get_platform(env={"HOME": str(home)})
 
     data_dir = plat.default_paths().data_dir
     data_dir.mkdir(parents=True)

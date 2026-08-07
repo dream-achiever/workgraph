@@ -1,6 +1,6 @@
 # Cross-Repo Roadmap
 
-Status: **Phases 0–9 shipped** (see phase sections below and
+Status: **Phases 0–12 shipped** (see phase sections below and
 [`docs/BUILT.md`](../BUILT.md)).
 Supersedes nothing — extends `ROADMAP.md` / `MILESTONES.md` (M1–M4a) with this
 track. This is the how-and-when doc; the why-and-what-not is `VISION.md`, which

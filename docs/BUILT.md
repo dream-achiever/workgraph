@@ -141,6 +141,58 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-08-08** — Fixed a deterministic non-Darwin `test_doctor.py` bug:
+  three CLI-level tests (`..._on_failed_job`, `..._on_split_brain`,
+  `..._on_stale_tool_binary`) built their fixtures at a hardcoded
+  `PosixPlatform("darwin", ...)` path while exercising real `main()`
+  dispatch, which internally falls back to the real, unoverridden
+  `get_platform()` — agreeing only on a Darwin host. Root-caused as
+  test-fixture-only (confirmed via source reading of `_cmd_doctor`/
+  `run_doctor`'s `platform=` contract, left unchanged); verified by
+  simulating a non-Darwin host (`unittest.mock.patch("sys.platform",
+  "linux")`) since this session's actual host is Darwin, not the
+  non-Darwin host the task brief assumed — stated explicitly rather than
+  fabricating a native reproduction. Confirmed with evidence, not
+  assumed: `..._on_failed_job` genuinely fails pre-fix (rc=0 not 1); the
+  other two already passed pre-fix, but via a coincidental side channel,
+  not their claimed scenario (split-brain: `daemon` surface silently
+  resolved to the real, empty platform default instead of the fixture's
+  intended live data — `schema_version=0`/`repo_group_names=None`
+  confirmed via simulation, not the intended `schema_version=10` — while
+  the assertions still passed only because that empty dir was coincidentally
+  a second distinct path; stale-tool-binary: only `cli`/`mcp` — 2 of
+  3 surfaces — actually found the config, `daemon` silently contributed
+  nothing). Fixed by swapping the hardcoded `PosixPlatform("darwin", ...)`
+  build sites for `get_platform(env=...)` (real host detection, same as
+  `main()`'s own internal resolution) in `_setup_investigation_016_fixture`,
+  `_write_shared_config_with_tools`, and the failed-job test's own inline
+  fixture; re-verified via the same simulated-non-Darwin technique that all
+  three now genuinely exercise the intended scenario (daemon surface now
+  matches `live_data_dir` exactly with real data; all 3 surfaces now flag
+  the stale tool binary). No other test in `test_doctor.py` shares this
+  bug — the remaining `PosixPlatform("darwin", ...)` fixtures all pass
+  `platform=plat` directly to `run_doctor()`, bypassing `main()`'s host
+  detection entirely, so they stay self-consistent regardless of the
+  label; not touched. Did not check `tests/test_daemon.py`,
+  `test_daemon_status.py`, `test_config.py`, or `test_log.py` for the same
+  pattern — out of scope per this task's own instruction, reported rather
+  than silently fixed if found (none found, since none were in scope to
+  look at this session). No `src/` changes — confirmed this is a
+  test-fixture defect only, never affected production code or real users
+  (`_cmd_doctor`'s intentional non-passing of `platform=` to `run_doctor()`
+  is correct, unchanged production behavior), so no `RISKS.md` row per
+  Investigation 039's precedent for this exact judgment call. Also fixed
+  `docs/architecture/CROSS_REPO_ROADMAP.md`'s stale "Phases 0–9 shipped"
+  line to "Phases 0–12 shipped", matching `README.md` and the file's own
+  body. Full suite **534 passed** both before and after this fix on this
+  (Darwin) host — unchanged locally, as expected, since the bug never
+  manifested here; the fix's actual effect is only observable via the
+  non-Darwin simulation described above (and, going forward, on the CI
+  matrix's `ubuntu-latest` job). `ruff check src tests` clean, `mypy`
+  clean. `git diff --stat`: exactly `tests/test_doctor.py` and
+  `docs/architecture/CROSS_REPO_ROADMAP.md`. No `git commit`/push this
+  session.
+
 - **2026-08-07** — Added ADR-0010's default file-based log sink. Read
   current source first: `configure_logging`/`JsonFormatter`
   (`src/workgraph/log/__init__.py`) had structured JSON support but only
