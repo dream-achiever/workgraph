@@ -1,6 +1,6 @@
 # ADR-0003: SQLite as orchestration store
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-07-14
 
 ## Context

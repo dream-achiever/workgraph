@@ -115,7 +115,7 @@ Humans can treat it as the short answer to “what works today?”
 | 0.1 — Worktree issues | Closed (honesty + checkout tests + same-origin skip + ancestry wording) | Phase 7 / ADR-0025 / ADR-0029 / ADR-0031 |
 | 1 — Staleness/freshness automation | Shipped; `6544e11` stamp bug fixed; sibling-tip wording fixed | § freshness defense |
 | 2 — Test suite integration | In-repo recommendations shipped | Phase 9 / ADR-0027 |
-| Real-world adoption | Multi-repo: sole workgraph; this checkout: provider-first | ADR-0028 |
+| Real-world adoption | Multi-repo: sole workgraph; this checkout: both `workgraph` and `codegraph` registered, unenforced (2026-08-07 amendment) | ADR-0028 |
 | `ARCHITECTURE.md` §6.8 drift | Fixed (ADR-0024 Resolution) | ARCHITECTURE.md |
 
 ### Operator surface (today)
@@ -139,6 +139,80 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 ## Session log
 
 Newest first. One line per material agent turn (or human edit of this file).
+
+- **2026-08-07** — Two independent docs-only hygiene fixes. (1) EM whiteboard
+  traceability table's "Real-world adoption" row still read "Multi-repo: sole
+  workgraph; this checkout: provider-first" — the earlier 2026-08-07
+  CodeGraph-reopening session's brief named only the "Adoption registration"
+  row, not this one, so it had gone unfixed. Updated to "Multi-repo: sole
+  workgraph; this checkout: both `workgraph` and `codegraph` registered,
+  unenforced (2026-08-07 amendment)", matching ADR-0028's 2026-08-07
+  amendment text. (2) Read each of ADR-0002 through ADR-0013 individually
+  (decision text, not just title) and spot-checked its core claim against
+  current `src/`, one ADR at a time, per this project's standing discipline
+  against pattern-matching a batch flip. Results: **0003** (SQLite
+  orchestration store) → **Accepted** — `src/workgraph/db/__init__.py`
+  enables WAL + foreign-key pragmas, numbered `SCHEMA_MIGRATIONS` embedded in
+  the package, and every table (`jobs`, `repositories`, `plugin_sync_state`,
+  `repo_groups`, `cross_repo_edges`, `environments`, `datasources`,
+  `tool_call_log`) is orchestration data only, no CodeGraph/Graphify graph
+  storage. **0005** (jobs, workers, scheduler) → **Accepted** —
+  `JobStatus` enum matches `pending|running|succeeded|failed|cancelled`
+  exactly, `WorkerPool.claim_next`/`JobStore.claim_next` give atomic status
+  transitions, the `coalesce_key` unique index enforces per-key
+  pending/running exclusivity, `retry_not_before_iso` implements the
+  documented exponential backoff (5s/10s/20s, capped 5min) with
+  `max_attempts`, and `RepoWorkScheduler` only enqueues jobs, never executes
+  tools itself. **0008** (filesystem watching) — left as-is in the file
+  (already reads "Superseded in part by ADR-0017", correctly, and
+  `discovery/watcher.py` confirms `.git`-internals watching matching that
+  successor ADR); only `adr/README.md`'s index row was stale ("Proposed")
+  and is now fixed to match the file's own already-correct status. All
+  others in the 0002–0013 range **stay Proposed**, each for a named,
+  current gap: **0002** (plugin model) — no JSON-RPC stdio protocol exists;
+  `src/workgraph/plugins/__init__.py`'s own module docstring says "stdio RPC
+  arrives with real plugins" (future tense); actual invocation is in-process
+  Python `PluginHost.invoke()` calling one-shot `subprocess` CLI runs, not a
+  persistent out-of-process plugin speaking a versioned wire protocol with a
+  handshake/capabilities negotiation. **0004** (eventing/CQRS-lite) — the
+  in-process `EventBus` (point 1) is genuinely implemented and cites
+  ADR-0004 in its own docstring, and the optional durable outbox (point 2)
+  is fine to be absent since the decision marks it optional, but "CQRS-lite:
+  separate command and query handlers" (point 3) has no structural
+  equivalent anywhere in `src/` — no `CommandHandler`/`QueryHandler` pattern
+  found by name or shape. **0007** (git hooks) — zero implementation: no
+  `hooks` CLI subcommand, no shim installer, no managed begin/end comment
+  blocks anywhere in `src/workgraph/`. **0009** (configuration) — TOML
+  format, `schema_version` field, and the `${workspaceFolder}` /
+  `${configDir}` / `${env:NAME}` placeholders are implemented exactly as
+  described, but the precedence chain in `ConfigManager` is only
+  defaults → single config file → env overrides; there is no distinct
+  "user config" layer and no explicit CLI-flags-as-final-override step, so
+  the full five-tier precedence the ADR describes isn't there. **0010**
+  (logging/observability) — structured JSON logging exists
+  (`JsonFormatter`), but "default file sink under platform user data dir" is
+  not implemented anywhere: `configure_logging` only attaches a
+  `StreamHandler` (stderr or an injected stream), and `daemon.py` wires no
+  file-based log sink. **0011** (CLI UX) — subcommand-oriented is true
+  structurally (argparse, not Cobra — expected post-ADR-0015 Python pivot),
+  but the actual verb set (`version`, `watch`, `daemon`, `repos`, `mcp`,
+  `mcp-init`, `graph`, `doctor`, `stats`) doesn't match the ADR's stated
+  stable verbs (`service`, `repo`, `sync`, `jobs`, `hooks`, `plugins`,
+  `status`, `support-bundle` are all absent as top-level commands).
+  **0013** (testing strategy) — table-driven tests, fake ports, fake plugin
+  binaries, and SQLite temp-dir integration tests are all confirmed present,
+  but `.github/workflows/ci.yml` only runs `ubuntu-latest` and
+  `macos-latest` jobs (no Windows job at all, contradicting the documented
+  ubuntu+macos+windows matrix), and no smoke script exists anywhere in the
+  repo. ADR-0001/0006/0012 untouched (already accurate per task brief);
+  ADR-0019/0026 not investigated (missing from the sequence, out of scope).
+  No `src/` or `tests/` files touched — this was a docs-only pass; no code
+  gap surfaced that needed a stop-and-report beyond what's named above (all
+  gaps are absence-of-feature, not a code defect to fix). No test asserts on
+  ADR status text or the EM whiteboard table's content (checked). Full suite
+  **523 passed**, unchanged from the prior session's count (docs-only diff),
+  confirmed via `git diff --stat` touching only `.md` files under `docs/`.
+  No `git commit`/push this session.
 
 - **2026-08-07** — Implemented ADR-0028's 2026-08-07 amendment: reopened this
   checkout's Cursor dev-tooling routing to both `workgraph` and CodeGraph/Graphify,
