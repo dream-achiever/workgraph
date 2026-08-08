@@ -1,0 +1,32 @@
+mkdocs.yml
+  s_385d324afdc20c::t_d1e0581bded121 41-47,76-80,82-127,131,135,137,139,170-180
+CHANGELOG.md
+  s_385d324afdc20c::t_758c948ef3ace7 15-40
+docs/architecture/RISKS.md
+  s_385d324afdc20c::t_9d3a310328aace 46
+docs/BUILT.md
+  s_385d324afdc20c::t_dae8adeecbf584 10
+  s_385d324afdc20c::t_f6b68f3f622b6c 144-189
+  s_385d324afdc20c::t_269e590961dc9f 36
+  s_385d324afdc20c::t_619a3287cdb69b 599
+tests/test_graph_contracts.py
+  s_385d324afdc20c::t_fe28028b344ba8 688-690
+docs/decisions/investigation-009-real-usage-validation.md
+  s_385d324afdc20c::t_1f63c8eb7f6a17 15-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "5a753f42b403830cb7db3696b34367d2166a5ffa",
+  "prompts": {},
+  "sessions": {
+    "s_385d324afdc20c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "33e96eaf-e338-46a4-9e6f-8f194b4868ca",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
