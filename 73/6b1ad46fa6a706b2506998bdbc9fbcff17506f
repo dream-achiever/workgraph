@@ -1,0 +1,21 @@
+mkdocs.yml
+  s_fb86d7d5d35a57::t_7aff76e4f3ce1f 128
+docs/decisions/investigation-048-root-workspace-real-usage-verification.md
+  s_fb86d7d5d35a57::t_55426afcdefd90 1-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "736b1ad46fa6a706b2506998bdbc9fbcff17506f",
+  "prompts": {},
+  "sessions": {
+    "s_fb86d7d5d35a57": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b08c4049-2229-40c5-9945-61dde50aad60",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
