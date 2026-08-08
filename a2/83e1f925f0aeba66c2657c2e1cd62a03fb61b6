@@ -1,0 +1,24 @@
+docs/architecture/CROSS_REPO_ROADMAP.md
+  s_15f744e2b6c029::t_f471a1c6fd8a75 356-383
+  s_15f744e2b6c029::t_dacf93f0b79066 414-436
+  s_15f744e2b6c029::t_fce7afbe97afe3 523-555
+docs/architecture/MILESTONES.md
+  s_15f744e2b6c029::t_ee8a4e995ded0e 76,80-83
+  s_15f744e2b6c029::t_77baf889ae51d5 84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "a283e1f925f0aeba66c2657c2e1cd62a03fb61b6",
+  "prompts": {},
+  "sessions": {
+    "s_15f744e2b6c029": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0fbf4b58-f740-4e1e-b8bf-ad57048cfae5",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
