@@ -38,6 +38,13 @@ markdown_extensions:
   - toc:
       permalink: true
 
+validation:
+  nav:
+    omitted_files: warn
+  links:
+    unrecognized_links: warn
+    anchors: warn
+
 nav:
   - Home: index.md
   - Getting started: getting-started.md
@@ -66,15 +73,70 @@ nav:
       - Graphify plugin: decisions/019-graphify-plugin.md
       - Job handler wiring: decisions/020-job-handler-wiring.md
       - workgraph watch MVP: decisions/021-workgraph-watch.md
+      - Daemon lifecycle (M4a, macOS): decisions/022-daemon-lifecycle.md
+      - Cross-repo scope & non-goals: decisions/023-cross-repo-scope-and-non-goals.md
+      - Frozen vision v1.0: decisions/024-frozen-vision-v1.md
+      - Change-coupling scoring: decisions/025-change-coupling-scoring.md
+      - Edge-aware ranking fusion: decisions/026-edge-aware-ranking-fusion.md
       - Investigation 001: decisions/investigation-001-hooks-and-idempotency.md
+      - Investigation 002: decisions/investigation-002-incremental-scoping.md
+      - Investigation 003: decisions/investigation-003-storage-formats-and-query-surfaces.md
+      - Investigation 004: decisions/investigation-004-graphify-global-merge-quality.md
+      - Investigation 005: decisions/investigation-005-phase15-walking-skeleton.md
+      - Investigation 006: decisions/investigation-006-phase5a-edge-aware-ranking.md
+      - Investigation 007: decisions/investigation-007-phase5b-blast-radius.md
+      - Investigation 008: decisions/investigation-008-readme-walkthrough.md
+      - Investigation 009: decisions/investigation-009-real-usage-validation.md
+      - Investigation 010: decisions/investigation-010-same-origin-worktree-group-pollution.md
+      - Investigation 011: decisions/investigation-011-context-assembly-correctness.md
+      - Investigation 012: decisions/investigation-012-multi-worktree-correctness.md
+      - Investigation 013: decisions/investigation-013-datasource-identity-collision.md
+      - Investigation 014: decisions/investigation-014-environment-datasource-blast-radius-e2e.md
+      - Investigation 015: decisions/investigation-015-datasource-hop-ranking.md
+      - Investigation 016: decisions/investigation-016-runtime-population-gap.md
+      - Investigation 017: decisions/investigation-017-reconcile-campaign-mcp-data-dir.md
+      - Investigation 018: decisions/investigation-018-launchd-test-flake-root-cause.md
+      - Investigation 019: decisions/investigation-019-campaign-mcp-reconcile-resume.md
+      - Investigation 020: decisions/investigation-020-graphify-ast-only-extract.md
+      - Investigation 021: decisions/investigation-021-edge-aligns-fallback-spurious-boost.md
+      - Investigation 022: decisions/investigation-022-datasource-scanner-key-pattern-gap.md
+      - Investigation 023: decisions/investigation-023-structural-edge-self-align.md
+      - Investigation 024: decisions/investigation-024-adoption-revalidation-post-inv019.md
+      - Investigation 025: decisions/investigation-025-production-install-mechanism.md
+      - Investigation 026: decisions/investigation-026-protobuf-grpc-contract-match-feasibility.md
+      - Investigation 027: decisions/investigation-027-live-repo-groups-empty-regression.md
+      - Investigation 028: decisions/investigation-028-exception-handling-audit.md
+      - Investigation 029: decisions/investigation-029-terraform-module-block-feasibility.md
+      - Investigation 030: decisions/investigation-030-phase-11-engineering-memory-design.md
+      - Investigation 031: decisions/investigation-031-phase-12-search-design.md
+      - Investigation 032: decisions/investigation-032-phase-12-grep-elimination-implementation.md
+      - Investigation 033: decisions/investigation-033-external-dependency-audit-procedure.md
+      - Investigation 034: decisions/investigation-034-phase-10-deferred-scope.md
+      - Investigation 035: decisions/investigation-035-daemon-restart-catchup-resync-gap.md
+      - Investigation 036: decisions/investigation-036-failed-job-recovery-and-visibility-gap.md
+      - Investigation 037: decisions/investigation-037-codeowners-ownership-annotation-design.md
+      - Investigation 038: decisions/investigation-038-positioning-and-benchmark-design.md
+      - Investigation 039: decisions/investigation-039-repo-key-bridge-debugging-friction-only.md
+      - Investigation 040: decisions/investigation-040-lockfile-version-mismatch-design.md
+      - Investigation 041: decisions/investigation-041-workgraph-stats-local-analytics-design.md
+      - Investigation 042: decisions/investigation-042-worktree-correctness-audit.md
+      - Investigation 043: decisions/investigation-043-ci-workflow-config-coupling-design.md
+      - Investigation 044: decisions/investigation-044-k8s-manifest-config-coupling-design.md
+      - Investigation 045: decisions/investigation-045-contract-match-zero-signal-diagnosis.md
+      - Investigation 046: decisions/investigation-046-r40-wildcard-import-candidate-file-gap.md
+      - Investigation 047: decisions/investigation-047-tool-call-log-data-sufficiency-check.md
   - Architecture:
       - Index: architecture/README.md
       - Overall: architecture/ARCHITECTURE.md
+      - What's built: BUILT.md
       - Milestone 1: architecture/MILESTONE_1.md
       - Milestones: architecture/MILESTONES.md
       - Roadmap: architecture/ROADMAP.md
+      - Cross-repo roadmap: architecture/CROSS_REPO_ROADMAP.md
       - Layout: architecture/LAYOUT.md
+      - Worktree: architecture/WORKTREE.md
       - Tech: architecture/TECH.md
+      - External dependencies: architecture/EXTERNAL_DEPENDENCIES.md
       - Risks: architecture/RISKS.md
       - Glossary: architecture/GLOSSARY.md
       - Requirements challenge: architecture/REQUIREMENTS_CHALLENGE.md
@@ -105,6 +167,17 @@ nav:
           - "0020 Cross-repo scope": architecture/adr/0020-cross-repo-scope-and-non-goals.md
           - "0021 Parsing boundary": architecture/adr/0021-parsing-boundary-interface-defs.md
           - "0022 PluginHost query verb deferral": architecture/adr/0022-pluginhost-query-verb-deferral.md
+          - "0023 Contract-match via CodeGraph": architecture/adr/0023-contract-match-via-codegraph.md
+          - "0024 PluginHost query verbs": architecture/adr/0024-pluginhost-query-verbs.md
+          - "0025 Branch/commit honesty (superseded)": architecture/adr/0025-branch-commit-dimension-honesty.md
+          - "0027 Affected-test recommendations": architecture/adr/0027-impact-intelligence-affected-tests-services.md
+          - "0028 Investigation 009 adoption": architecture/adr/0028-investigation-009-adoption-registration.md
+          - "0029 Same-origin worktree pollution": architecture/adr/0029-same-origin-worktree-group-pollution.md
+          - "0030 Context-assembly honesty": architecture/adr/0030-context-assembly-honesty.md
+          - "0031 Worktree freshness ancestry": architecture/adr/0031-worktree-freshness-ancestry.md
+          - "0032 Environment/datasource blast radius": architecture/adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md
+          - "0033 Local-only tool-call logging": architecture/adr/0033-local-only-tool-call-logging.md
+          - "0034 R40 consumer-side wildcard fallback": architecture/adr/0034-r40-consumer-side-parsing-boundary-exception.md
 
 plugins:
   - search

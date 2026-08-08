@@ -685,7 +685,9 @@ def test_discover_call_sites_wildcard_listing_no_duplicate_with_explicit_import(
                 return subprocess.CompletedProcess(
                     argv,
                     0,
-                    json.dumps([{"node": {"kind": "import", "filePath": explicit_rel}}]),
+                    json.dumps(
+                        [{"node": {"kind": "import", "filePath": explicit_rel}}]
+                    ),
                     "",
                 )
             if "query" in key:

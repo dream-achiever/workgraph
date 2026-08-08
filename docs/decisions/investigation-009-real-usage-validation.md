@@ -12,9 +12,9 @@
 
 | Transcript (id) | Approximate focus | `CallMcpTool` → `workgraph_*` | `CallMcpTool` → `codegraph_explore` |
 |-----------------|-------------------|------------------------------|-------------------------------------|
-| [Phase 6 / hardening](1618a16f-ba41-4b57-95ae-3a1d7c80006c) | README walkthrough, ToolNotFoundError test gap | **0** | 7 |
-| [Rename / daemon](696e1062-dd76-465f-8235-a2754dbaf05a) | package rename, daemon lifecycle | **0** | 12 |
-| [Phases 5a–5b](ce4e631e-1829-4c7d-8ff6-ae40ecf6d73c) | ranking, blast-radius implementation | **0** | 6 |
+| Phase 6 / hardening (`1618a16f-ba41-4b57-95ae-3a1d7c80006c`) | README walkthrough, ToolNotFoundError test gap | **0** | 7 |
+| Rename / daemon (`696e1062-dd76-465f-8235-a2754dbaf05a`) | package rename, daemon lifecycle | **0** | 12 |
+| Phases 5a–5b (`ce4e631e-1829-4c7d-8ff6-ae40ecf6d73c`) | ranking, blast-radius implementation | **0** | 6 |
 
 **Total across all three transcripts: 0 MCP invocations of `workgraph_context`, `workgraph_blast_radius`, or `workgraph_coupled_repos`.**
 

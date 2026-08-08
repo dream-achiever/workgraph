@@ -12,6 +12,32 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Added
 
+- ADR-0034: R40 consumer-side (Feign) wildcard-import fallback —
+  `CodeGraphRouteClient.discover_call_sites` gains a narrow, fallback-only
+  candidate-file path for `.java` files the import-node query misses due to
+  a wildcard import. New `_wildcard_candidate_files` identifies the
+  confirmed-miss set via CodeGraph's own
+  `codegraph files -p <root> --pattern "*.java" -j` listing
+  (import-style-independent, never a filesystem walk) minus
+  `_candidate_files`'s own result; new `_read_file_direct` reads only that
+  confirmed-miss set's content directly from disk, feeding the existing
+  `_allows_spring_mapping`-gated Feign regex family unchanged.
+  `discover_provider_routes` and every other CodeGraph-mediated path are
+  untouched. Regression: `tests/test_graph_contracts.py`'s "R40
+  consumer-side (Feign) wildcard-import fallback (ADR-0034)" section (7
+  tests).
+- ADR-0033 Phase A: local-only `tool_call_log` — migration 10 adds an
+  append-only `tool_call_log` table (`id`/`tool`/`called_at`/`group_name`/
+  `duration_ms`/`ok`/`response_bytes`/`cross_repo_hit`); all 5
+  `@mcp.tool()` handlers instrumented via a shared `_log_call` closure
+  (`mcp/server.py`) that never breaks the caller's response on a
+  log-write failure. New `StatsConfig` (`[stats] enabled`/
+  `retention_days`, default on/90 days); new `stats.py::ToolCallLogStore`
+  (`record`/`purge`/`prune_older_than`) with opportunistic time-based
+  pruning; CLI `workgraph stats --purge`. No query/response content
+  logged by default, no network transmission ever, no reporting command
+  yet (Phase B deliberately deferred). Regression: `tests/test_stats.py`,
+  `tests/test_mcp_stats_logging.py`.
 - Phase 8 generation pinning for `workgraph_blast_radius` (ADR-0032): a new
   `Database.read_transaction()` (explicit `BEGIN`/`COMMIT`, WAL snapshot
   isolation) pins every DB read in one MCP call to a single
