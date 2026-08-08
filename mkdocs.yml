@@ -125,6 +125,7 @@ nav:
       - Investigation 045: decisions/investigation-045-contract-match-zero-signal-diagnosis.md
       - Investigation 046: decisions/investigation-046-r40-wildcard-import-candidate-file-gap.md
       - Investigation 047: decisions/investigation-047-tool-call-log-data-sufficiency-check.md
+      - Investigation 048: decisions/investigation-048-root-workspace-real-usage-verification.md
   - Architecture:
       - Index: architecture/README.md
       - Overall: architecture/ARCHITECTURE.md
