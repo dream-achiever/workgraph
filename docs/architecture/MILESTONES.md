@@ -73,9 +73,14 @@ See [Decision 022](../decisions/022-daemon-lifecycle.md), [ADR-0018](./adr/0018-
 
 ## Later
 
-Policy/operability, stable external plugin API, ecosystem polish, Windows parity.
+Policy/operability, stable external plugin API, ecosystem polish.
 Cross-repo MCP orchestrator phases: [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md)
 (governed by [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md)).
+
+**Windows/Linux parity: not scheduled.** macOS-only by current
+product-owner decision (see [ADR-0018](./adr/0018-daemon-lifecycle-m4a.md)
+— M4a's own scope was macOS-only from the start). Not a backlog item with
+an implicit future date; revisit only if explicitly requested.
 
 ## Decomposition rule
 

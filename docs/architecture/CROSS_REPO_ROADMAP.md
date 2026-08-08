@@ -353,6 +353,34 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   - Malformed/unexpected indentation still under-extracts rather than
     raising — same posture as every other form in this function; not
     changed by this slice.
+- **Shipped (slice 4) — CI workflow and Kubernetes manifest coupling, plus
+  a same-day fix for a latent precision defect each design uncovered in
+  already-shipped scanning:** per
+  [Investigation 043](../decisions/investigation-043-ci-workflow-config-coupling-design.md)
+  and [Investigation 044](../decisions/investigation-044-k8s-manifest-config-coupling-design.md)
+  (both 2026-08-02), two new field-aware, indent-tracking scanners in
+  `config_refs.py`, mirroring `_compose_service_hits`'s proven shape:
+  - `_workflow_uses_hits` — `.github/workflows/*.yml`/`.yaml` (routed by
+    path, mirroring compose's filename routing): job-level `uses:`
+    (reusable workflow), step-level `uses:` (composite/marketplace
+    action), and a checkout step's `with: repository:` override (trusted
+    only when that same step's `uses:` starts with `actions/checkout`).
+    Also fixes [RISKS.md](RISKS.md) **R37** (filed and mitigated the same
+    day): the pre-existing generic per-line scanner already walked
+    `.github/workflows/` and produced false-positive `config_reference`
+    hits on ordinary `name:`/`run:`/comment lines that merely mention a
+    sibling repo by name.
+  - `_k8s_manifest_hits` — Kubernetes manifests, routed by content (a
+    `containers:`/`initContainers:` key pre-check, not filename or a
+    fixed directory, since K8s manifests have no fixed location
+    convention): matches only `image:` fields on `containers:`/
+    `initContainers:` list items, reusing `_compose_hit`'s existing
+    token-match helper unchanged; `env`/`envFrom`/`command:`/`args:`/
+    `configMapRef`/`secretRef` deliberately not matched. Also fixes
+    [RISKS.md](RISKS.md) **R38** (filed and mitigated the same day) — the
+    identical self-name-token-pollution class as R37.
+  - Both extend `config_reference` (new descriptive `key` values), zero
+    schema change, `confidence=1.0` matching every other source.
 - **Deferred (explicitly out of scope):** Terraform `module "..." {
   source = ... }` blocks — **deferred indefinitely** per
   [Investigation 029](../decisions/investigation-029-terraform-module-block-feasibility.md)
@@ -382,6 +410,29 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   against the nested `condition:` key/value, a mixed-forms-in-one-file
   negative control proving no state leaks between services, and an
   end-to-end `correlate_group` edge test for the inline form, for slice 3).
+
+### Phase 10.5 — CODEOWNERS ownership annotation (**shipped**)
+- **Goal.** Surface repo ownership (from an existing `CODEOWNERS` file) on
+  `workgraph_blast_radius`/`workgraph_coupled_repos`, so an agent sees who
+  owns a coupled repo without a separate lookup.
+- **Design:** [Investigation 037](../decisions/investigation-037-codeowners-ownership-annotation-design.md)
+  — repo-level attach (not per-edge; only `contract_match` has file-path
+  granularity on both sides), last-bare-`*`-wins glob resolution, no
+  section-header/approval-count syntax (v1 scope).
+- **Shipped (2026-08-01):** `graph/codeowners.py::resolve_repo_owner` —
+  checks root/`.github`/`docs` `CODEOWNERS` in GitHub's own precedence
+  order (first found wins, never merged). Wired into `graph/blast_radius.py`
+  via `owners_for_repos`/`_ownership_section_lines`: a new, always-rendered
+  `## Ownership (source=local_file)` section (never omitted, unlike
+  `datasource_hops`) on both `workgraph_blast_radius` and
+  `workgraph_coupled_repos`; `(no CODEOWNERS found)` per repo when absent.
+  ADR-0024 point 5 amended in place for the third `source=local_file`
+  provenance value; no new ADR. CLI `--json` untouched (text tools only,
+  per the investigation).
+- **Exit criteria:** **met** — `tests/test_codeowners.py` (9 tests:
+  precedence, last-`*`-wins, no-file, comments/blank-line parsing,
+  multi-owner join) plus `test_mcp_blast_radius.py` coverage of mixed
+  CODEOWNERS presence in both MCP tools' text output.
 
 ### Phase 11 — Engineering memory (local ADR/decision Markdown in `workgraph_context`) (**shipped**)
 - **Goal.** Surface local engineering-memory Markdown (ADRs, decisions,
@@ -468,6 +519,39 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   grep-denied counters remain backlog.
 - **Out of scope (unchanged):** `workgraph_files`, `workgraph_refs`, Vision
   local-analytics Phase 12.
+
+### Phase 12.5 — Local-only tool-call logging (**Phase A shipped; Phase B not shipped**)
+- **Goal.** The instrumentation layer behind Vision 2.1's original
+  "Phase 12 — local-only analytics" sketch (distinct from Phase 12 above,
+  which shipped grep-elimination instead — see that phase's own goal
+  note): record each MCP tool call locally so a future `workgraph stats`
+  report has real data to draw on, without any network transmission or
+  cross-repo/cross-machine aggregation.
+- **Design:** [ADR-0033](adr/0033-local-only-tool-call-logging.md),
+  recording [Investigation 041](../decisions/investigation-041-workgraph-stats-local-analytics-design.md)'s
+  design.
+- **Shipped — Phase A only (2026-08-01):** migration 10, append-only
+  `tool_call_log` table (`tool`, `called_at`, `group_name`, `duration_ms`,
+  `ok`, `response_bytes`, `cross_repo_hit`; query/response content
+  excluded by default). All five `@mcp.tool()` handlers instrumented via a
+  shared `_log_call` closure in `mcp/server.py` — a log-write failure
+  never breaks the caller's response. New `StatsConfig`
+  (`[stats] enabled`/`retention_days`, default on/90 days);
+  `stats.py::ToolCallLogStore` (`record`/`purge`/`prune_older_than`); CLI
+  `workgraph stats --purge`.
+- **Phase B — NOT shipped.** The `workgraph stats` reporting command
+  itself is deliberately deferred, not designed yet. Per
+  [Investigation 047](../decisions/investigation-047-tool-call-log-data-sufficiency-check.md)
+  (2026-08-07), real accumulated data is not yet sufficient to design the
+  report shape against — only 1 real `tool_call_log` row exists across
+  every live `data_dir` on the machine, with zero `cross_repo_hit`
+  true/false occurrences to validate that stat's usefulness. **Explicit
+  recheck condition (not "later"): 2026-09-06, or 50+ real rows across
+  ≥3 tools with both `cross_repo_hit` values represented, whichever comes
+  first.** Do not begin Phase B design before that condition is met.
+- **Exit criteria:** Phase A **met** — `tests/test_stats.py`,
+  `tests/test_mcp_stats_logging.py`. Phase B **not started**, gated on
+  the recheck condition above.
 
 ## Schema sketches
 
