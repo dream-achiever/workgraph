@@ -50,5 +50,6 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0031](./0031-worktree-freshness-ancestry.md) | Worktree freshness ancestry honesty (Investigation 012) | Accepted |
 | [0032](./0032-environment-aware-snapshot-and-datasource-blast-radius.md) | Environment-aware snapshot isolation and cross-repo datasource blast radius | Accepted (supersedes 0025; amends 0020) |
 | [0033](./0033-local-only-tool-call-logging.md) | Local-only tool-call logging (`tool_call_log`, Investigation 041) | Accepted |
+| [0034](./0034-r40-consumer-side-parsing-boundary-exception.md) | R40 consumer-side (Feign) wildcard-import fallback — narrow ADR-0021 exception | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.
