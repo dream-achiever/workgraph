@@ -322,9 +322,7 @@ def test_cli_repos_group_accept_excludes_missing_repo_member(
     shutil.copy(tmp_path / "db.sqlite3", data / "workgraph.sqlite3")
 
     label = f"parent_dir:{root.name}"
-    rc = main(
-        ["repos", "group", "accept", label, "--confirm", "--config", str(config)]
-    )
+    rc = main(["repos", "group", "accept", label, "--confirm", "--config", str(config)])
     assert rc == 0
 
     db2 = Database(data / "workgraph.sqlite3")
@@ -584,7 +582,9 @@ def test_origin_identity_recomputes_after_remote_set_url(tmp_path: Path) -> None
     id1 = origin_identity(main_repo)
     assert id1 == "origin:github.com/acme/old-name"
 
-    _git(main_repo, "remote", "set-url", "origin", "https://github.com/acme/new-name.git")
+    _git(
+        main_repo, "remote", "set-url", "origin", "https://github.com/acme/new-name.git"
+    )
     id2 = origin_identity(main_repo)
     assert id2 == "origin:github.com/acme/new-name"
     assert id1 != id2

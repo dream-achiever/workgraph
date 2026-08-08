@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-18
-- **Related:** [VISION.md](../../../VISION.md),
+- **Related:** [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md),
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) Phase 3,
   [ADR-0020](./0020-cross-repo-scope-and-non-goals.md)
 

@@ -2,7 +2,7 @@
 
 | Term | Meaning |
 |------|---------|
-| **workgraph** | This project: local-first workspace intelligence orchestrator (daemon + CLI today; MCP query planner / context fusion per [VISION.md](../../VISION.md)) |
+| **workgraph** | This project: local-first workspace intelligence orchestrator (daemon + CLI today; MCP query planner / context fusion per [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md)) |
 | **CodeGraph** | External **provider**: SQLite symbol/knowledge graph per project (`.codegraph/`) — workgraph does not reimplement it |
 | **Graphify** | External **provider**: corpus/code knowledge graph pipeline (`graphify-out/`) — workgraph does not reimplement it |
 | **Provider** | Out-of-process tool workgraph orchestrates via the plugin host (today: CodeGraph, Graphify) |

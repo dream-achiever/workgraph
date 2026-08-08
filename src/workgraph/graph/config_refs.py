@@ -207,9 +207,7 @@ def find_config_references(
         )
     for path in workflow_paths:
         rel = path.relative_to(root).as_posix()
-        hits.extend(
-            _workflow_uses_hits(path, rel, repo_name=repo_name, others=others)
-        )
+        hits.extend(_workflow_uses_hits(path, rel, repo_name=repo_name, others=others))
     return hits
 
 

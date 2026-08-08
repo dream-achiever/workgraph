@@ -191,9 +191,7 @@ def inspect_data_dir(data_dir: Path) -> DataDirHealth:
         latest_computed_at: str | None = None
         latest_generation: int | None = None
         if version >= _CROSS_REPO_EDGES_SINCE:
-            edge_count = _safe_scalar(
-                db, "SELECT COUNT(*) AS c FROM cross_repo_edges"
-            )
+            edge_count = _safe_scalar(db, "SELECT COUNT(*) AS c FROM cross_repo_edges")
             latest_computed_at = _safe_scalar(
                 db,
                 "SELECT computed_at FROM cross_repo_edges "
@@ -374,9 +372,7 @@ def run_doctor(
     )
 
     surfaces = (cli_report, daemon_report, mcp_report)
-    distinct = tuple(
-        sorted({s.data_dir for s in surfaces}, key=lambda p: str(p))
-    )
+    distinct = tuple(sorted({s.data_dir for s in surfaces}, key=lambda p: str(p)))
 
     requested_group = os.environ.get("WORKGRAPH_GROUP") or None
     missing_on: list[str] = []

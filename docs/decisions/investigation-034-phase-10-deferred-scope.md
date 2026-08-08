@@ -26,13 +26,13 @@ real feature needing its own design decision, per this repo's own
 **What's missing.** `src/workgraph/graph/manifests.py` already parses
 `required_providers` blocks end-to-end
 (`find_terraform_provider_dependencies` at
-[manifests.py:283](../../src/workgraph/graph/manifests.py#L283), delegating
+[manifests.py:283](https://github.com/dream-achiever/workgraph/blob/main/src/workgraph/graph/manifests.py#L283), delegating
 to `_parse_tf_required_providers` at
-[manifests.py:321](../../src/workgraph/graph/manifests.py#L321) and
+[manifests.py:321](https://github.com/dream-achiever/workgraph/blob/main/src/workgraph/graph/manifests.py#L321) and
 `_parse_tf_provider_entries` at
-[manifests.py:339](../../src/workgraph/graph/manifests.py#L339), using the
+[manifests.py:339](https://github.com/dream-achiever/workgraph/blob/main/src/workgraph/graph/manifests.py#L339), using the
 shared brace-matching helper `_extract_braced_block` at
-[manifests.py:301](../../src/workgraph/graph/manifests.py#L301)). There is
+[manifests.py:301](https://github.com/dream-achiever/workgraph/blob/main/src/workgraph/graph/manifests.py#L301)). There is
 **no** equivalent walk for `module "<name>" { source = "..." }` blocks —
 `find_terraform_provider_dependencies` only ever searches for the literal
 string `"required_providers"` (manifests.py:289 via the `text.find(...)`
@@ -54,7 +54,7 @@ Realistic scope: one new function pair (`find_terraform_module_sources` +
 `_parse_tf_module_sources`) mirroring the existing `required_providers` pair,
 plus the classifier and its own test fixtures. No new architecture, no new
 edge type needed — reuses `shared_dependency_pairs`
-([manifests.py](../../src/workgraph/graph/manifests.py):~373) if a shared
+([manifests.py](https://github.com/dream-achiever/workgraph/blob/main/src/workgraph/graph/manifests.py):~373) if a shared
 module source is treated as a `DeclaredDependency`, same as providers are.
 
 **ADR?** **No new ADR needed.** This is a same-shape extension of an
@@ -76,14 +76,14 @@ in this codebase's actual usage. Revisit when a real repo has one.
 
 **What's missing.** Today's `contract_match` pipeline
 (`src/workgraph/graph/contracts.py`) is HTTP/OpenAPI-specific end to end:
-`collect_provider_routes` ([contracts.py:23](../../src/workgraph/graph/contracts.py#L23))
+`collect_provider_routes` ([contracts.py:23](https://github.com/dream-achiever/workgraph/blob/main/src/workgraph/graph/contracts.py#L23))
 calls `extract_openapi_routes` (parses `paths:` from OpenAPI/Swagger docs,
 `openapi_paths.py`); `collect_call_sites`
-([contracts.py:41](../../src/workgraph/graph/contracts.py#L41)) calls
+([contracts.py:41](https://github.com/dream-achiever/workgraph/blob/main/src/workgraph/graph/contracts.py#L41)) calls
 `CodeGraphRouteClient.discover_call_sites`
 (`codegraph_routes.py`, built for ADR-0023's Feign/Spring HTTP-annotation
 call-site shape — `@RequestLine`, `@{Get,Post,...}Mapping`); `match_contracts`
-([contracts.py:68](../../src/workgraph/graph/contracts.py#L68)) matches on
+([contracts.py:68](https://github.com/dream-achiever/workgraph/blob/main/src/workgraph/graph/contracts.py#L68)) matches on
 HTTP path + method via `route_match.py`'s `methods_compatible`/`paths_match`.
 None of this has a gRPC-shaped equivalent: no `.proto` service/method
 extractor (the `extract_openapi_routes` analogue), no gRPC-stub call-site
@@ -118,10 +118,10 @@ checkout as of 2026-07-30.
 ## 3. Docker-compose inline/flow-form `depends_on:` (and condition-mapping form)
 
 **What's missing.** `_compose_service_hits` in
-[config_refs.py:112](../../src/workgraph/graph/config_refs.py#L112) is a
+[config_refs.py:112](https://github.com/dream-achiever/workgraph/blob/main/src/workgraph/graph/config_refs.py#L112) is a
 line-by-line indentation state machine that already handles block-list-form
 `depends_on:` (a `mode == "depends_on"` branch matching `- name` lines, set
-at [config_refs.py:210-211](../../src/workgraph/graph/config_refs.py#L210)).
+at [config_refs.py:210-211](https://github.com/dream-achiever/workgraph/blob/main/src/workgraph/graph/config_refs.py#L210)).
 Two forms are explicitly unhandled, per the function's own docstring
 (config_refs.py:117-121):
 

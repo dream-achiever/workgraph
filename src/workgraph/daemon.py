@@ -122,8 +122,7 @@ class DaemonStatus:
     data_dir_exists: bool = False
 
 
-_PLIST_TEMPLATE = Template(
-    """<?xml version="1.0" encoding="UTF-8"?>
+_PLIST_TEMPLATE = Template("""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" \
 "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -148,8 +147,7 @@ ${program_args}
   <string>${workdir}</string>
 </dict>
 </plist>
-"""
-)
+""")
 
 
 def launch_agents_dir(home: Path | None = None) -> Path:
@@ -574,10 +572,11 @@ def _is_safe_daemon_state_dir(path: Path, *, platform_paths: PlatformPaths) -> b
         return True
     if resolved.name.startswith("workgraph-"):
         return True
-    return (
-        resolved.parent.name == "workgraph"
-        and resolved.name in {"data", "run", "log"}
-    )
+    return resolved.parent.name == "workgraph" and resolved.name in {
+        "data",
+        "run",
+        "log",
+    }
 
 
 def remove_daemon_state_dirs(
@@ -598,10 +597,7 @@ def remove_daemon_state_dirs(
         paths.runtime_dir,
     }
     # macOS: runtime is …/Caches/workgraph/run — clear the parent package dir too.
-    if (
-        paths.runtime_dir.name == "run"
-        and paths.runtime_dir.parent.name == "workgraph"
-    ):
+    if paths.runtime_dir.name == "run" and paths.runtime_dir.parent.name == "workgraph":
         candidates.add(paths.runtime_dir.parent)
     if data_dir is not None:
         candidates.add(data_dir)
@@ -688,9 +684,7 @@ def launch_agent_loaded(*, label: str = LAUNCH_AGENT_LABEL) -> bool:
     return result.returncode == 0
 
 
-def _settle_loaded(
-    *, label: str, timeout: float = 1.0, poll: float = 0.1
-) -> bool:
+def _settle_loaded(*, label: str, timeout: float = 1.0, poll: float = 0.1) -> bool:
     """Poll ``launch_agent_loaded`` for up to ``timeout``; return the settled value.
 
     ``launchctl print`` (and ``launchctl kickstart``, which can report success

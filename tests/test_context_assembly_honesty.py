@@ -62,7 +62,7 @@ def _fake_cg(tmp_path: Path) -> Path:
     path = tmp_path / "fake-codegraph"
     path.write_text(
         "#!/bin/sh\n"
-        "echo '{\"pendingChanges\":{\"added\":0,\"modified\":0,\"removed\":0}}'\n",
+        'echo \'{"pendingChanges":{"added":0,"modified":0,"removed":0}}\'\n',
         encoding="utf-8",
     )
     path.chmod(0o755)

@@ -7,7 +7,7 @@ Developers using agent-assisted workflows need up-to-date **provider** indexes (
 - Remembering to run `codegraph init` / `graphify` / `--update` per repo
 - Wiring git hooks inconsistently across machines and teams
 - No shared policy for which repos are managed, when rebuilds run, or how failures surface
-- No single offline entry point that plans queries across many repos (product direction: [VISION.md](../../VISION.md))
+- No single offline entry point that plans queries across many repos (product direction: [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md))
 
 workgraph is a **workspace intelligence orchestrator**: it owns discovery, scheduling, hooks, and tool invocation so provider graphs stay fresh, and (per the frozen vision) will plan/fuse cross-repo context via MCP — without replacing CodeGraph or Graphify, and without embeddings or LLM calls in workgraph’s own code.
 
@@ -17,7 +17,7 @@ workgraph is a **workspace intelligence orchestrator**: it owns discovery, sched
 |-----------|-------------|
 | Install once, forget forever | Background service + resilient retries; operator intervention is the exception |
 | Tools are plugins | CodeGraph and Graphify are first-party plugins, not core business logic |
-| Local-first / fully offline | Runs on the developer machine after install; no cloud services, hosted APIs, or telemetry *requirement* ([VISION.md](../../VISION.md) Principles 1–2) |
+| Local-first / fully offline | Runs on the developer machine after install; no cloud services, hosted APIs, or telemetry *requirement* ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principles 1–2) |
 | Safe by default | Never destroy tool state; debounce; honor `.gitignore`; respect battery/load |
 | Observability without noise | Structured logs, job history in SQLite, `workgraph status` as the UX |
 | Releasable every milestone | Each M ships a binary users can install and use for a subset of the vision |
@@ -65,7 +65,7 @@ We adopt **ports & adapters (hexagonal)** with a thin **application layer** of u
 
 workgraph **does not** embed CodeGraph or Graphify engines. It invokes them through the plugin contract and tracks orchestration state only.
 
-Product direction beyond this diagram (single MCP entry point, query planner, cross-repo edge store) is specified in [`VISION.md`](../../VISION.md) and [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md) — not yet drawn into the context diagram above.
+Product direction beyond this diagram (single MCP entry point, query planner, cross-repo edge store) is specified in [`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) and [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md) — not yet drawn into the context diagram above.
 
 ## 5. Layered view
 
@@ -200,7 +200,7 @@ Does **not** store CodeGraph symbol tables or Graphify `graph.json`.
 
 Precedence (highest last): defaults → system config → user config → project `.workgraph.toml` → CLI flags / env.
 
-Secrets: none required. Cloud / hosted-API product features are out of scope ([VISION.md](../../VISION.md) Principle 1); reversing that requires a new ADR that supersedes the frozen vision.
+Secrets: none required. Cloud / hosted-API product features are out of scope ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 1); reversing that requires a new ADR that supersedes the frozen vision.
 
 ## 7. CQRS (lite) boundary
 
@@ -234,10 +234,10 @@ Every exported Go package under `pkg/` and every stable CLI subcommand requires 
 
 ## 9. Non-goals (v1)
 
-- Cloud multi-tenant control plane (and any hosted/cloud product surface — [VISION.md](../../VISION.md) Principle 1)
+- Cloud multi-tenant control plane (and any hosted/cloud product surface — [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 1)
 - Replacing or reimplementing CodeGraph / Graphify engines, indexing, or parsing (orchestrate providers only)
 - Building a general CI runner / Temporal replacement
-- Editing source code, or any LLM / embedding / AI-inference path inside the daemon ([VISION.md](../../VISION.md) Principle 4)
+- Editing source code, or any LLM / embedding / AI-inference path inside the daemon ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 4)
 - Guaranteeing multi-user shared daemon correctness on one host (user-scoped by default)
 
 ## 10. Security model (baseline)
@@ -264,7 +264,7 @@ Every exported Go package under `pkg/` and every stable CLI subcommand requires 
 
 - Structured logs (JSON or key=value) to file under XDG/AppData + stderr when foreground
 - Job table as source of truth for “what happened”
-- Optional **local** OpenTelemetry export later (ADR), off by default; never a telemetry *requirement* or phone-home ([VISION.md](../../VISION.md) Principle 1; [ADR-0010](./adr/0010-logging-observability.md))
+- Optional **local** OpenTelemetry export later (ADR), off by default; never a telemetry *requirement* or phone-home ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 1; [ADR-0010](./adr/0010-logging-observability.md))
 
 ## 13. Extensibility map
 

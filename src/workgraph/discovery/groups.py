@@ -85,9 +85,7 @@ class RepoGroupStore:
         return self.get(group_id)
 
     def get(self, group_id: str) -> RepoGroup:
-        rows = self._db.fetchall(
-            "SELECT * FROM repo_groups WHERE id = ?", (group_id,)
-        )
+        rows = self._db.fetchall("SELECT * FROM repo_groups WHERE id = ?", (group_id,))
         if not rows:
             raise KeyError(group_id)
         return _row_to_group(rows[0])

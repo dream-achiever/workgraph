@@ -17,14 +17,12 @@ from workgraph.plugins.resolve import ToolNotFoundError, resolve_tool_binary
 
 logger = get_logger(__name__)
 
-_REQUEST_LINE = re.compile(
-    r'@RequestLine\(\s*"([A-Za-z]+)(?:\s+([^"]*))?"\s*\)'
-)
+_REQUEST_LINE = re.compile(r'@RequestLine\(\s*"([A-Za-z]+)(?:\s+([^"]*))?"\s*\)')
 _SPRING_MAP = re.compile(
     r'@(Get|Post|Put|Delete|Patch)Mapping\(\s*(?:value\s*=\s*)?"([^"]*)"\s*\)'
 )
 _SPRING_MAP_PATH_ONLY = re.compile(
-    r'@(Get|Post|Put|Delete|Patch)Mapping\(\s*(?:value\s*=\s*)?\'([^\']*)\'\s*\)'
+    r"@(Get|Post|Put|Delete|Patch)Mapping\(\s*(?:value\s*=\s*)?\'([^\']*)\'\s*\)"
 )
 _LINE_PREFIX = re.compile(r"^(\d+)\t(.*)$")
 
@@ -219,17 +217,13 @@ class CodeGraphRouteClient:
         return sorted(found)
 
     def _file_source(self, root: Path, rel: str) -> str:
-        raw = self._run(
-            ["node", "-p", str(root), "-f", rel, "--limit", "5000"]
-        )
+        raw = self._run(["node", "-p", str(root), "-f", rel, "--limit", "5000"])
         return raw or ""
 
     def _callers(self, root: Path, symbol: str) -> list[str]:
         if not symbol:
             return []
-        raw = self._run(
-            ["callers", symbol, "-p", str(root), "-l", "20", "-j"]
-        )
+        raw = self._run(["callers", symbol, "-p", str(root), "-l", "20", "-j"])
         if raw is None:
             return []
         try:

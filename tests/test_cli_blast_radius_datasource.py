@@ -80,9 +80,7 @@ def _setup_datasource_only_group(tmp_path: Path) -> Path:
     db.close()
 
     config = tmp_path / "workgraph.toml"
-    config.write_text(
-        f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8"
-    )
+    config.write_text(f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8")
     return config
 
 

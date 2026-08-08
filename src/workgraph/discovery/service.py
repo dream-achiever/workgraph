@@ -119,9 +119,7 @@ class DiscoveryService:
                     {"repo_id": repo.id, "path": str(repo.path)},
                 )
             except Exception:
-                logger.exception(
-                    "event publish failed for missing repo=%s", repo.id
-                )
+                logger.exception("event publish failed for missing repo=%s", repo.id)
 
         active_ids: list[str] = []
 

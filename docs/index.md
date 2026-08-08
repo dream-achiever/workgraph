@@ -1,18 +1,18 @@
 # workgraph documentation
 
 Local-first workspace intelligence orchestrator — per-repo CodeGraph/Graphify
-sync plus cross-repo MCP context ([VISION.md](../VISION.md)).
+sync plus cross-repo MCP context ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md)).
 
 ## Install once. Query through one MCP entry point.
 
 **M1–M4a** (packaging through macOS daemon) and the **cross-repo track
 (Phases 0–7 and 9)** are shipped. See
 [What is built](BUILT.md) and the
-[fresh-machine walkthrough](../README.md#fresh-machine-walkthrough).
+[fresh-machine walkthrough](https://github.com/dream-achiever/workgraph/blob/main/README.md#fresh-machine-walkthrough).
 
 ## Navigate
 
-- [Frozen vision](../VISION.md) — why / what-not (Decision 024)
+- [Frozen vision](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) — why / what-not (Decision 024)
 - [What is built](BUILT.md) — living snapshot (kept current by agents)
 - [Getting started](getting-started.md) — short install; full path in README
 - [Cross-repo roadmap](architecture/CROSS_REPO_ROADMAP.md) — Phases 0–7 and 9 shipped

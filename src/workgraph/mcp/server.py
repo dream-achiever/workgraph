@@ -106,7 +106,11 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         return resolve_mcp_config_path(config_path)
 
     def _open() -> tuple[
-        Database, RepoGroupStore, CrossRepoEdgeStore, DatasourceStore, EnvironmentStore
+        Database,
+        RepoGroupStore,
+        CrossRepoEdgeStore,
+        DatasourceStore,
+        EnvironmentStore,
     ]:
         _config, _cfg_path, data_dir = resolve_mcp_data_dir(config_path)
         db = Database(data_dir / "workgraph.sqlite3")

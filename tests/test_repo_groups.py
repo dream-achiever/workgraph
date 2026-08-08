@@ -75,12 +75,8 @@ def test_migration_creates_tables(tmp_path: Path) -> None:
 
 def test_remote_namespace_parsers() -> None:
     assert remote_namespace("git@github.com:acme/app.git") == "github.com/acme"
-    assert (
-        remote_namespace("https://github.com/acme/app.git") == "github.com/acme"
-    )
-    assert (
-        remote_namespace("ssh://git@gitlab.com/acme/app.git") == "gitlab.com/acme"
-    )
+    assert remote_namespace("https://github.com/acme/app.git") == "github.com/acme"
+    assert remote_namespace("ssh://git@gitlab.com/acme/app.git") == "gitlab.com/acme"
 
 
 def test_suggest_parent_dir(tmp_path: Path) -> None:

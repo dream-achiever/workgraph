@@ -75,7 +75,7 @@ See [Decision 022](../decisions/022-daemon-lifecycle.md), [ADR-0018](./adr/0018-
 
 Policy/operability, stable external plugin API, ecosystem polish, Windows parity.
 Cross-repo MCP orchestrator phases: [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md)
-(governed by [VISION.md](../../VISION.md)).
+(governed by [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md)).
 
 ## Decomposition rule
 

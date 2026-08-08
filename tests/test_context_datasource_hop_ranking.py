@@ -190,9 +190,7 @@ def test_datasource_only_neighbor_included_when_seed_has_another_edge(
     runner = _PerRepoRunner()
 
     text = build_context(
-        ContextRequest(
-            query=DISTINCTIVE, active_file=str(active), config_path=config
-        ),
+        ContextRequest(query=DISTINCTIVE, active_file=str(active), config_path=config),
         runner=runner,
     )
 

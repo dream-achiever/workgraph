@@ -123,6 +123,37 @@ flowchart TD
 `…/worktrees/<name>/config` fails silently and breaks same-origin detection
 (Investigation 010 bug).
 
+### Bare repo as shared object store
+
+A shared setup some workspaces use instead of a main checkout: a `git init
+--bare` repo holds the object store, and **every** checkout is a linked
+worktree off it — there is no working tree at the bare repo's own path.
+
+```text
+shared.git/                    (bare repo — no working tree here)
+  HEAD, config, objects/, refs/
+  worktrees/campaign-dps/
+    HEAD, index, commondir
+    → commondir: ../..   (= shared.git)
+
+campaign-dps/.git              (file)
+  → gitdir: …/shared.git/worktrees/campaign-dps/
+```
+
+`resolve_git_dir(bare_repo_path)` correctly returns `None` at the bare repo's
+own root — a bare repo has no `.git` marker; its git-dir contents (`HEAD`,
+`objects/`, `config`, …) sit directly at that path, exactly like the contents
+of an ordinary `.git` directory would. So `scan_root` never registers the
+bare repo's own location as a spurious `repositories` row, and does not crash
+or misclassify it. Each **linked worktree** off the bare repo registers
+normally, and `resolve_common_git_dir` correctly follows its `commondir`
+pointer straight to the bare repo's own directory — this works because that
+function never assumes the common dir "looks like" a `.git` directory, it
+only follows the `commondir` pointer wherever it resolves.
+
+This is confirmed-correct, existing behavior (Investigation 042, scenario
+B1) — it was simply undocumented here until now; there is no code gap.
+
 ---
 
 ## 3. Origin identity (same-origin key)

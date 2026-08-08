@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-18
-- **Related:** [VISION.md](../../../VISION.md) §8,
+- **Related:** [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) §8,
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) Phases 1.5 & 5,
   [ARCHITECTURE.md](../ARCHITECTURE.md) §6.8,
   `src/workgraph/plugins/codegraph.py`, `src/workgraph/plugins/graphify.py`

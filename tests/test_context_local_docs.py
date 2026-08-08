@@ -62,9 +62,7 @@ def test_finds_and_dedupes_across_default_globs(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     adr = repo / "docs" / "architecture" / "adr"
     adr.mkdir(parents=True)
-    (adr / "0001-foo.md").write_text(
-        "ADR content about foo widget\n", encoding="utf-8"
-    )
+    (adr / "0001-foo.md").write_text("ADR content about foo widget\n", encoding="utf-8")
     decisions = repo / "docs" / "decisions"
     decisions.mkdir(parents=True)
     (decisions / "investigation-001.md").write_text(
@@ -147,9 +145,7 @@ def test_build_context_end_to_end_surfaces_docs_snippet(
     data.mkdir()
     monkeypatch.setenv("WORKGRAPH_DATA_DIR", str(data))
     config = tmp_path / "workgraph.toml"
-    config.write_text(
-        f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8"
-    )
+    config.write_text(f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8")
 
     repo_path = _real_git(tmp_path / "svc-a")
     decisions = repo_path / "docs" / "decisions"

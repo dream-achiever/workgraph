@@ -12,7 +12,7 @@ Next     Manual soak of LaunchAgent; Harden / ecosystem
 Later    Windows service parity when scheduled
 ```
 
-Frozen why/what-not: root [`VISION.md`](../../VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
+Frozen why/what-not: root [`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
 How/when for the cross-repo MCP orchestrator: [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md).
 
 ## Near-term (value first)
@@ -34,6 +34,6 @@ How/when for the cross-repo MCP orchestrator: [CROSS_REPO_ROADMAP.md](./CROSS_RE
 
 | Idea | Why |
 |------|-----|
-| Cloud multi-tenant control plane | Out of product scope ([VISION.md](../../VISION.md) Principle 1) |
+| Cloud multi-tenant control plane | Out of product scope ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 1) |
 | Replacing CodeGraph / Graphify engines | Plugins orchestrate; engines stay external |
-| Embeddings / LLM ranking or inference in workgraph | Permanent non-goal ([VISION.md](../../VISION.md) Principle 4; Decision 024) |
+| Embeddings / LLM ranking or inference in workgraph | Permanent non-goal ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 4; Decision 024) |

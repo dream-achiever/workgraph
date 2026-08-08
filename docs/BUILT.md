@@ -8,7 +8,7 @@ Humans can treat it as the short answer to “what works today?”
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
 | Last material update | 2026-08-07 (ADR-0028 amendment: Cursor dev-tooling routing reopened to CodeGraph/Graphify in this checkout) |
-| Source of truth for releases | [`CHANGELOG.md`](../CHANGELOG.md) |
+| Source of truth for releases | [`CHANGELOG.md`](https://github.com/dream-achiever/workgraph/blob/main/CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
 ---

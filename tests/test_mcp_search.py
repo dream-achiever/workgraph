@@ -115,9 +115,7 @@ def test_regex_match(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "needle-beta" in out
 
 
-def test_invalid_regex_errors(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_invalid_regex_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config, a, _b = _group_fixture(tmp_path, monkeypatch)
     with pytest.raises(ContextError, match="invalid regex"):
         build_search(
@@ -193,9 +191,7 @@ def test_context_lines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "src/hit.py:2:    return 'needle-alpha'" in out
 
 
-def test_file_glob_filters(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_file_glob_filters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config, a, _b = _group_fixture(tmp_path, monkeypatch)
     (a / "notes.md").write_text("needle-alpha in markdown\n", encoding="utf-8")
     out = build_search(

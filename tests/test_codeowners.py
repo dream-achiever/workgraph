@@ -44,17 +44,13 @@ def test_github_codeowners_takes_precedence_over_docs(tmp_path: Path) -> None:
         "* @github-owner\n", encoding="utf-8"
     )
     (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "CODEOWNERS").write_text(
-        "* @docs-owner\n", encoding="utf-8"
-    )
+    (tmp_path / "docs" / "CODEOWNERS").write_text("* @docs-owner\n", encoding="utf-8")
     assert resolve_repo_owner(tmp_path) == "@github-owner"
 
 
 def test_docs_codeowners_used_when_no_root_or_github(tmp_path: Path) -> None:
     (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "CODEOWNERS").write_text(
-        "* @docs-owner\n", encoding="utf-8"
-    )
+    (tmp_path / "docs" / "CODEOWNERS").write_text("* @docs-owner\n", encoding="utf-8")
     assert resolve_repo_owner(tmp_path) == "@docs-owner"
 
 
@@ -85,7 +81,5 @@ def test_comments_and_blank_lines_do_not_break_parsing(tmp_path: Path) -> None:
 
 
 def test_multiple_owner_tokens_joined(tmp_path: Path) -> None:
-    (tmp_path / "CODEOWNERS").write_text(
-        "* @owner-one @owner-two\n", encoding="utf-8"
-    )
+    (tmp_path / "CODEOWNERS").write_text("* @owner-one @owner-two\n", encoding="utf-8")
     assert resolve_repo_owner(tmp_path) == "@owner-one @owner-two"

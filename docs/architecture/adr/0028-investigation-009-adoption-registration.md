@@ -3,7 +3,7 @@
 - **Status:** Accepted (amended 2026-07-22 — self-checkout provider-first; amended 2026-07-30 — Cursor dev-tooling routing flipped to workgraph-only; amended 2026-08-07 — Cursor dev-tooling routing reopened to CodeGraph/Graphify)
 - **Date:** 2026-07-22
 - **Related:** [Investigation 009](../../decisions/investigation-009-real-usage-validation.md),
-  [VISION.md](../../../VISION.md),
+  [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md),
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) (“Product shape: single MCP entry point”),
   [ADR-0020](./0020-cross-repo-scope-and-non-goals.md)
 

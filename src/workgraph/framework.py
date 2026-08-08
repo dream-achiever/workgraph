@@ -149,9 +149,7 @@ def build_container(
             path = Path(str(payload.get("path", "")))
             if not path.parts:
                 return
-            enqueue_correlate_for_repo(
-                jobs=store, groups=group_store, repo_path=path
-            )
+            enqueue_correlate_for_repo(jobs=store, groups=group_store, repo_path=path)
         except (OSError, TypeError, ValueError, json.JSONDecodeError):
             return
 

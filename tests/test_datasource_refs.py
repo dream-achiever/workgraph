@@ -215,7 +215,11 @@ def test_scanner_matches_real_campaign_dps_kafka_topic_singular_suffix(
     minus unrelated surrounding lines)."""
     repo = tmp_path / "campaign-dps"
     _write_properties(
-        repo / "src" / "main" / "resources" / "stream"
+        repo
+        / "src"
+        / "main"
+        / "resources"
+        / "stream"
         / "application-ledger-nonprod.properties",
         "\n".join(
             [
@@ -246,7 +250,11 @@ def test_scanner_matches_real_tasker_bare_and_camelcase_collection_keys(
     simplified; irrelevant to host/database extraction)."""
     repo = tmp_path / "tasker"
     _write_properties(
-        repo / "tasker-core" / "src" / "main" / "resources"
+        repo
+        / "tasker-core"
+        / "src"
+        / "main"
+        / "resources"
         / "application-prod.properties",
         "\n".join(
             [
@@ -288,7 +296,11 @@ def test_investigation_022_side_risk_multi_region_collections_share_one_uri(
     only within-file host precision is lost for this shape."""
     repo = tmp_path / "tasker"
     _write_properties(
-        repo / "tasker-core" / "src" / "main" / "resources"
+        repo
+        / "tasker-core"
+        / "src"
+        / "main"
+        / "resources"
         / "application-prod.properties",
         "\n".join(
             [

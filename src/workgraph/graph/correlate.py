@@ -182,9 +182,7 @@ def correlate_group(
             deps_by_repo[name] = []
             logger.exception("manifest parse failed repo=%s", name)
 
-    edge_rows: list[
-        tuple[str, str, str, str, str, float, dict[str, object]]
-    ] = []
+    edge_rows: list[tuple[str, str, str, str, str, float, dict[str, object]]] = []
 
     for a, b, dep_a, dep_b in shared_dependency_pairs(deps_by_repo):
         if frozenset({a, b}) in skip_pairs:
@@ -304,11 +302,7 @@ def correlate_group(
         edge_rows.append(row)
 
     written = edges.replace_group_edges(group.id, edge_rows)
-    note = (
-        same_origin_suppression_note(member_paths)
-        if skip_pairs
-        else None
-    )
+    note = same_origin_suppression_note(member_paths) if skip_pairs else None
     return {
         "group": group.name,
         "group_id": group.id,
@@ -327,11 +321,9 @@ def correlate_group(
             1 for e in written if e.edge_type == EDGE_TYPE_CHANGE_COUPLING
         ),
         "coupling_lookback_days": max(1, int(lookback.total_seconds() // 86400)),
-        "same_origin_pairs_suppressed": [
-            f"{a}↔{b}" for a, b in same_origin_pairs
-        ]
-        if skip_pairs
-        else [],
+        "same_origin_pairs_suppressed": (
+            [f"{a}↔{b}" for a, b in same_origin_pairs] if skip_pairs else []
+        ),
         "same_origin_note": note,
         "errors": errors,
     }

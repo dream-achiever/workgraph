@@ -180,9 +180,7 @@ def test_transaction_prevents_torn_read_across_connections(tmp_path: Path) -> No
                 "UPDATE repo_groups SET generation = ?, updated_at = ? WHERE id = ?",
                 (generation, utcnow_iso(), group.id),
             )
-            conn.execute(
-                "DELETE FROM cross_repo_edges WHERE group_id = ?", (group.id,)
-            )
+            conn.execute("DELETE FROM cross_repo_edges WHERE group_id = ?", (group.id,))
             reached_pause.set()
             assert resume.wait(timeout=10), "test deadlocked waiting for resume"
             conn.execute(

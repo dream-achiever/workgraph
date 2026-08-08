@@ -48,9 +48,7 @@ class CrossRepoEdgeStore:
                 "UPDATE repo_groups SET generation = ?, updated_at = ? WHERE id = ?",
                 (generation, now, group_id),
             )
-            conn.execute(
-                "DELETE FROM cross_repo_edges WHERE group_id = ?", (group_id,)
-            )
+            conn.execute("DELETE FROM cross_repo_edges WHERE group_id = ?", (group_id,))
             for (
                 edge_type,
                 src_key,
@@ -61,9 +59,7 @@ class CrossRepoEdgeStore:
                 evidence,
             ) in edges:
                 edge_id = str(uuid4())
-                evidence_s = json.dumps(
-                    evidence, separators=(",", ":"), sort_keys=True
-                )
+                evidence_s = json.dumps(evidence, separators=(",", ":"), sort_keys=True)
                 conn.execute(
                     """
                     INSERT INTO cross_repo_edges (

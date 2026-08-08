@@ -5,7 +5,7 @@
 | Status | Accepted |
 | Date | 2026-07-18 |
 | Kind | Product scope / governance |
-| Source of truth | [`VISION.md`](../../VISION.md) (repo root) — **do not duplicate** here |
+| Source of truth | [`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) (repo root) — **do not duplicate** here |
 | Related | [ADR-0020](../architecture/adr/0020-cross-repo-scope-and-non-goals.md) (cross-repo pivot + naming candidates), [CROSS_REPO_ROADMAP.md](../architecture/CROSS_REPO_ROADMAP.md), [Investigation 004](investigation-004-graphify-global-merge-quality.md) |
 
 ## Context

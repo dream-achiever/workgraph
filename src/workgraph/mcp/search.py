@@ -252,9 +252,7 @@ def _fan_out(
             # Soft per-repo: wait at most per_repo_timeout for the next completion,
             # but never past the overall deadline.
             slice_t = min(per_repo_timeout, remaining_overall)
-            done, pending = wait(
-                pending, timeout=slice_t, return_when=FIRST_COMPLETED
-            )
+            done, pending = wait(pending, timeout=slice_t, return_when=FIRST_COMPLETED)
             for fut in done:
                 path = futures[fut]
                 try:

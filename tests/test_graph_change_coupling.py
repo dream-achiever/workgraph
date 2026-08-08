@@ -152,9 +152,7 @@ def test_correlate_includes_change_coupling(tmp_path: Path) -> None:
     db.close()
 
 
-def _commit_at(
-    repo: Path, message: str, *, days_ago: int, hour: int = 12
-) -> None:
+def _commit_at(repo: Path, message: str, *, days_ago: int, hour: int = 12) -> None:
     """Create a commit with a controlled committer date."""
     import os
     from datetime import UTC, datetime, timedelta

@@ -503,8 +503,7 @@ def build_coupled_repos(
     # build_blast_radius's member_heads), not just the seed.
     neighbor_names = set(
         {repo_name_from_key(e.src_repo_key) for e in edges}
-        | {repo_name_from_key(e.dst_repo_key) for e in edges}
-        - {seed_name}
+        | {repo_name_from_key(e.dst_repo_key) for e in edges} - {seed_name}
     )
 
     datasource_hops: list[DatasourceHop] | None = None
@@ -690,9 +689,7 @@ def _format_blast(
         "",
     ]
     if isinstance(seed_freshness, RepoFreshness):
-        lines.extend(
-            stale_impact_warning_lines(seed_freshness, symbol=symbol)
-        )
+        lines.extend(stale_impact_warning_lines(seed_freshness, symbol=symbol))
     lines.append("## In-repo impact (source=cli provider=codegraph operation=impact)")
     if impact.get("ok"):
         raw = str(impact.get("stdout") or "").strip()

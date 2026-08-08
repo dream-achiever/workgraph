@@ -175,9 +175,7 @@ paths:
     groups.add_member("g", repo_key_for_path(consumer.path))
     groups.add_member("g", repo_key_for_path(provider.path))
 
-    summary = correlate_group(
-        groups, edges, "g", codegraph_client=client
-    )
+    summary = correlate_group(groups, edges, "g", codegraph_client=client)
     assert summary["contract_match"] == 1
     assert summary["errors"] == [] or all(
         "skipped" not in str(e) for e in summary["errors"]  # type: ignore[operator]
@@ -525,19 +523,12 @@ def test_correlate_restcontroller_provider_produces_contract_match_edge(
                 return subprocess.CompletedProcess(
                     argv,
                     0,
-                    json.dumps(
-                        [{"node": {"kind": "import", "filePath": feign_rel}}]
-                    ),
+                    json.dumps([{"node": {"kind": "import", "filePath": feign_rel}}]),
                     "",
                 )
             if "node" in key and "-f" in key and feign_rel in key:
                 return subprocess.CompletedProcess(argv, 0, feign_body, "")
-            if (
-                "query" in key
-                and "-k" in key
-                and "route" in key
-                and "provider" in root
-            ):
+            if "query" in key and "-k" in key and "route" in key and "provider" in root:
                 return subprocess.CompletedProcess(
                     argv,
                     0,
@@ -547,9 +538,7 @@ def test_correlate_restcontroller_provider_produces_contract_match_edge(
                                 "node": {
                                     "kind": "route",
                                     "name": "GET /versionHistory/{campaignId}",
-                                    "filePath": (
-                                        "src/VersionHistoryController.java"
-                                    ),
+                                    "filePath": ("src/VersionHistoryController.java"),
                                     "startLine": 3,
                                 }
                             }

@@ -3,7 +3,7 @@
 **Status:** M4a shipped (v0.8.0); cross-repo Phases **0–7** and **9** shipped
 ([CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md); living snapshot
 [BUILT.md](../BUILT.md)). Frozen vision:
-[`VISION.md`](../../VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
+[`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
 **Audience:** Maintainers, contributors, and future plugin authors
 **Last updated:** 2026-07-22
 
@@ -21,7 +21,7 @@ those providers and does not use embeddings or LLMs in its own code.
 
 | # | Deliverable | Location |
 |---|-------------|----------|
-| — | Frozen vision (why / what-not) | [`VISION.md`](../../VISION.md) |
+| — | Frozen vision (why / what-not) | [`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) |
 | — | Cross-repo / MCP how-and-when | [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md) |
 | 1 | Overall architecture | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 | 2 | Component diagram | [diagrams/components.md](./diagrams/components.md) |

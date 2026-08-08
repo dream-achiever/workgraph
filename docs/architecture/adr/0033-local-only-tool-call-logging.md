@@ -2,13 +2,13 @@
 
 - **Status:** Accepted
 - **Date:** 2026-08-01
-- **Related:** [WorkGraph-Vision-2.1.md](../../../WorkGraph-Vision-2.1.md) §6
+- **Related:** [WorkGraph-Vision-2.1.md](https://github.com/dream-achiever/workgraph/blob/main/WorkGraph-Vision-2.1.md) §6
   Phase 12 (original, unbuilt sketch), [Investigation 038](../../decisions/investigation-038-positioning-and-benchmark-design.md)
   (found the real Phase 12 was grep-elimination; flagged this as the
   prerequisite for ever honestly measuring quantified benchmark claims),
   [Investigation 041](../../decisions/investigation-041-workgraph-stats-local-analytics-design.md)
   (full design this ADR records), [ADR-0020](./0020-cross-repo-scope-and-non-goals.md),
-  [VISION.md](../../../VISION.md) Principle 1 / Principle 7,
+  [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 1 / Principle 7,
   `src/workgraph/mcp/server.py`, `src/workgraph/db/__init__.py::JobStore`
 
 ## Context

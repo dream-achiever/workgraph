@@ -185,9 +185,7 @@ def change_coupling_edges(
         try:
             commits_by[name] = list_commits_since(path, lookback=lookback)
         except Exception as exc:
-            errors.append(
-                f"{name}: git history failed: {type(exc).__name__}: {exc}"
-            )
+            errors.append(f"{name}: git history failed: {type(exc).__name__}: {exc}")
             logger.exception("git history failed repo=%s", name)
             commits_by[name] = []
 
@@ -208,12 +206,8 @@ def change_coupling_edges(
             if cov_a < min_covered or cov_b < min_covered:
                 continue
             n_a, n_b = len(commits_by[a]), len(commits_by[b])
-            src_ref = (
-                f"git:{lookback_days}d;covered={cov_a}/{n_a};rate={rate_a:.3f}"
-            )
-            dst_ref = (
-                f"git:{lookback_days}d;covered={cov_b}/{n_b};rate={rate_b:.3f}"
-            )
+            src_ref = f"git:{lookback_days}d;covered={cov_a}/{n_a};rate={rate_a:.3f}"
+            dst_ref = f"git:{lookback_days}d;covered={cov_b}/{n_b};rate={rate_b:.3f}"
             evidence: dict[str, object] = {
                 "src_repo": a,
                 "dst_repo": b,

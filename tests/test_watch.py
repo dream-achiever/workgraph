@@ -195,9 +195,7 @@ def test_startup_resignals_all_active_repos_on_restart(tmp_path: Path) -> None:
     app2._startup()
 
     pending = app2.jobs.list_jobs(status=JobStatus.PENDING)
-    by_repo = {
-        json.loads(j.payload)["repo_id"]: json.loads(j.payload) for j in pending
-    }
+    by_repo = {json.loads(j.payload)["repo_id"]: json.loads(j.payload) for j in pending}
     assert len(pending) == 2  # one per active repo — not doubled for app2
     assert by_repo[repo_id]["reason"] == "restart"  # drifted repo now caught
     repo2_id = next(rid for rid in by_repo if rid != repo_id)

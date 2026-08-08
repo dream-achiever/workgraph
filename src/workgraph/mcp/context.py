@@ -130,9 +130,7 @@ def build_context(
             # datasource_references carry no generation column, so that is a
             # read-isolation guarantee, not a generation-pinning one
             # (datasource_hop_freshness_note says so explicitly below).
-            member_names_by_key = {
-                repo_key_for_path(p): p.name for p in member_paths
-            }
+            member_names_by_key = {repo_key_for_path(p): p.name for p in member_paths}
             datasource_hops = datasource_hops_for_repo(
                 datasources,
                 environments,
@@ -209,9 +207,7 @@ def build_context(
             so_line = same_origin_freshness_line(member_paths)
             if so_line:
                 freshness_lines.append(so_line)
-            freshness_lines.append(
-                datasource_hop_freshness_note(len(datasource_hops))
-            )
+            freshness_lines.append(datasource_hop_freshness_note(len(datasource_hops)))
             return format_merged(
                 group_name=group.name,
                 freshness_lines=freshness_lines,

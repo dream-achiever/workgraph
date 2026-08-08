@@ -180,9 +180,7 @@ def test_expand_config_dir(tmp_path: Path) -> None:
 
 
 def test_expand_env_placeholder() -> None:
-    assert (
-        expand_config_string("${env:MY_ROOT}/x", env={"MY_ROOT": "/opt"}) == "/opt/x"
-    )
+    assert expand_config_string("${env:MY_ROOT}/x", env={"MY_ROOT": "/opt"}) == "/opt/x"
 
 
 def test_expand_unknown_placeholder_errors() -> None:
@@ -214,9 +212,10 @@ binary = "./bin/codegraph"
     cfg = ConfigManager().load_file(path)
     assert cfg.data_dir == (tmp_path / "proj" / ".workgraph-data").resolve()
     assert cfg.discovery.roots == ((tmp_path / "proj").resolve(),)
-    assert cfg.tools.codegraph.binary == (
-        tmp_path / "proj" / "bin" / "codegraph"
-    ).resolve()
+    assert (
+        cfg.tools.codegraph.binary
+        == (tmp_path / "proj" / "bin" / "codegraph").resolve()
+    )
 
 
 def test_load_file_expands_workspace_folder(tmp_path: Path) -> None:
@@ -293,9 +292,9 @@ def test_load_layered_merges_per_key_not_whole_file(tmp_path: Path) -> None:
     per-key merge, not "whichever file loaded last wins entirely"."""
     user_config = tmp_path / "user_config.toml"
     user_config.write_text(
-        'schema_version = 1\n'
+        "schema_version = 1\n"
         '[logging]\nlevel = "DEBUG"\n'
-        '[workers]\nmax_workers = 5\n',
+        "[workers]\nmax_workers = 5\n",
         encoding="utf-8",
     )
     project_config = tmp_path / "project.toml"

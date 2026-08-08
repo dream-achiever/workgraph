@@ -95,8 +95,7 @@ def test_cmd_watch_log_level_flag_overrides_config_only_when_passed(
     assert captured["config"].logging.level == "WARNING"
 
     assert (
-        main(["watch", "--config", str(config), "--once", "--log-level", "DEBUG"])
-        == 0
+        main(["watch", "--config", str(config), "--once", "--log-level", "DEBUG"]) == 0
     )
     assert captured["config"].logging.level == "DEBUG"
 
@@ -353,9 +352,7 @@ def test_cmd_install_top_level_matches_nested(
     assert written == [False, False]
 
 
-def test_cmd_start_top_level_matches_nested(
-    monkeypatch: Any, capsys: Any
-) -> None:
+def test_cmd_start_top_level_matches_nested(monkeypatch: Any, capsys: Any) -> None:
     calls: list[str] = []
     monkeypatch.setattr(
         "workgraph.__main__.start_daemon", lambda **_k: calls.append("start")

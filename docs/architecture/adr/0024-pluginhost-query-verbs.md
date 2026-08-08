@@ -5,7 +5,7 @@
 - **Supersedes (partial):** [ADR-0022](./0022-pluginhost-query-verb-deferral.md)
   — the *deferral* of query verbs; sync/lifecycle ops unchanged
 - **Related:** [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) Phase 5b,
-  [VISION.md](../../../VISION.md) §8 / Principle 7,
+  [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) §8 / Principle 7,
   `src/workgraph/plugins/verbs.py`,
   `src/workgraph/plugins/codegraph.py`,
   `src/workgraph/plugins/graphify.py`,

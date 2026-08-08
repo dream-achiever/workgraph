@@ -5,7 +5,7 @@
 | Status | Accepted |
 | Date | 2026-07-19 |
 | Kind | Implementation |
-| Related | [VISION.md](../VISION.md) (frozen, Decision 024), [CROSS_REPO_ROADMAP.md](../architecture/CROSS_REPO_ROADMAP.md) Phase 4, [Investigation 004](investigation-004-graphify-global-merge-quality.md) §§B.1–B.4 / B.6–B.9 |
+| Related | [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) (frozen, Decision 024), [CROSS_REPO_ROADMAP.md](../architecture/CROSS_REPO_ROADMAP.md) Phase 4, [Investigation 004](investigation-004-graphify-global-merge-quality.md) §§B.1–B.4 / B.6–B.9 |
 
 ## Context
 

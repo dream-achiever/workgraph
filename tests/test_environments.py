@@ -187,9 +187,7 @@ def test_cli_environment_suggest_does_not_create_environment(tmp_path: Path) -> 
     data = tmp_path / "data"
     data.mkdir()
     config = tmp_path / "workgraph.toml"
-    config.write_text(
-        f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8"
-    )
+    config.write_text(f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8")
     db = Database(data / "workgraph.sqlite3")
     Migrator(db).migrate()
     repo_store = RepoStore(db)
@@ -201,9 +199,7 @@ def test_cli_environment_suggest_does_not_create_environment(tmp_path: Path) -> 
     )
     db.close()
 
-    rc = main(
-        ["repos", "environment", "suggest", "--config", str(config)]
-    )
+    rc = main(["repos", "environment", "suggest", "--config", str(config)])
     assert rc == 0
     db2 = Database(data / "workgraph.sqlite3")
     assert EnvironmentStore(db2).list_environments() == []
@@ -214,9 +210,7 @@ def test_cli_environment_add_without_confirm_refuses(tmp_path: Path) -> None:
     data = tmp_path / "data"
     data.mkdir()
     config = tmp_path / "workgraph.toml"
-    config.write_text(
-        f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8"
-    )
+    config.write_text(f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8")
     db = Database(data / "workgraph.sqlite3")
     Migrator(db).migrate()
     repo_store = RepoStore(db)
@@ -243,9 +237,7 @@ def test_cli_environment_add_with_confirm_creates_environment(
     data = tmp_path / "data"
     data.mkdir()
     config = tmp_path / "workgraph.toml"
-    config.write_text(
-        f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8"
-    )
+    config.write_text(f'schema_version = 1\ndata_dir = "{data}"\n', encoding="utf-8")
     db = Database(data / "workgraph.sqlite3")
     Migrator(db).migrate()
     repo_store = RepoStore(db)

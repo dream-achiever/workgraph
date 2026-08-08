@@ -5,7 +5,7 @@
 | Status | Accepted |
 | Date | 2026-07-19 |
 | Kind | Implementation |
-| Related | [VISION.md](../VISION.md) (frozen, Decision 024), [CROSS_REPO_ROADMAP.md](../architecture/CROSS_REPO_ROADMAP.md) Phase 5, [Investigation 005](investigation-005-phase15-walking-skeleton.md), [Decision 025](025-change-coupling-scoring.md) |
+| Related | [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) (frozen, Decision 024), [CROSS_REPO_ROADMAP.md](../architecture/CROSS_REPO_ROADMAP.md) Phase 5, [Investigation 005](investigation-005-phase15-walking-skeleton.md), [Decision 025](025-change-coupling-scoring.md) |
 
 ## Context
 

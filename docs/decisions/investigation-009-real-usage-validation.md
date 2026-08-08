@@ -5,7 +5,7 @@
 | Status | Findings (not a roadmap phase; Phases 0–6 already closed) |
 | Date | 2026-07-19 |
 | Scope | Did `workgraph_context` / `workgraph_blast_radius` / `workgraph_coupled_repos` answer **real** questions in this Cursor session’s tool-call history — not Campaign-known-answer checks |
-| Related | [VISION.md](../../VISION.md) success criteria; [Investigation 008](investigation-008-readme-walkthrough.md) (fixture walkthrough); ADR-0024 provenance |
+| Related | [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) success criteria; [Investigation 008](investigation-008-readme-walkthrough.md) (fixture walkthrough); ADR-0024 provenance |
 | Method | Parsed every agent transcript under this project’s Cursor agent-transcripts folder for `CallMcpTool` and for shell/Python paths that invoke the same code as the three MCP tools |
 
 ## Corpus audited

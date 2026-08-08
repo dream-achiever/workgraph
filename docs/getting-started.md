@@ -24,7 +24,7 @@ uv run pytest -q
 ## Full walkthrough
 
 For discover → repo group → correlate → CLI + MCP query, follow the
-**Fresh-machine walkthrough** in the [repository README](../README.md#fresh-machine-walkthrough).
+**Fresh-machine walkthrough** in the [repository README](https://github.com/dream-achiever/workgraph/blob/main/README.md#fresh-machine-walkthrough).
 That path is validated end-to-end in
 [Investigation 008](decisions/investigation-008-readme-walkthrough.md).
 

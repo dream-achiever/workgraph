@@ -34,9 +34,7 @@ class _ImpactRunner:
         del timeout, cwd
         self.calls.append(list(argv))
         if "impact" in argv:
-            return subprocess.CompletedProcess(
-                argv, 0, json.dumps(self.payload), ""
-            )
+            return subprocess.CompletedProcess(argv, 0, json.dumps(self.payload), "")
         return subprocess.CompletedProcess(argv, 1, "", "unexpected")
 
 
@@ -67,9 +65,7 @@ def _real_git(path: Path) -> Path:
 
 
 def test_is_test_node_prefers_kind() -> None:
-    ok, reason = is_test_node(
-        name="foo", file_path="src/foo.py", kind="test_function"
-    )
+    ok, reason = is_test_node(name="foo", file_path="src/foo.py", kind="test_function")
     assert ok is True
     assert "kind=" in reason
 
@@ -83,15 +79,21 @@ def test_is_test_node_path_and_name_heuristics() -> None:
         file_path="src/test/java/com/x/RetryServiceTest.java",
         kind="function",
     )[0]
-    assert is_test_node(
-        name="probe_freshness",
-        file_path="src/workgraph/mcp/freshness.py",
-        kind="function",
-    )[0] is False
+    assert (
+        is_test_node(
+            name="probe_freshness",
+            file_path="src/workgraph/mcp/freshness.py",
+            kind="function",
+        )[0]
+        is False
+    )
     # Bare Test* without test path / filename must not false-positive.
-    assert is_test_node(
-        name="TextureLoader", file_path="src/gfx/texture.py", kind="function"
-    )[0] is False
+    assert (
+        is_test_node(
+            name="TextureLoader", file_path="src/gfx/texture.py", kind="function"
+        )[0]
+        is False
+    )
 
 
 def test_classify_filters_to_tests_only() -> None:

@@ -191,9 +191,7 @@ def test_real_built_at_commit_reflects_target_repo_not_caller_cwd(
         assert result.ok is True, result.error or result.stderr
 
         graph_json = json.loads(
-            (repo / GRAPHIFY_OUT_DIR / GRAPHIFY_GRAPH_JSON).read_text(
-                encoding="utf-8"
-            )
+            (repo / GRAPHIFY_OUT_DIR / GRAPHIFY_GRAPH_JSON).read_text(encoding="utf-8")
         )
         built_at_commit = graph_json.get("built_at_commit")
         assert built_at_commit == target_sha, (

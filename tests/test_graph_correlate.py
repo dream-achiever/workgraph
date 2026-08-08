@@ -533,9 +533,9 @@ def test_workflow_investigation_043_fixture_no_false_positives(
         ("jobs.composite-step.steps[1].with.repository", "campaign-dps"),
     }
     assert not any(h.key == "name" for h in hits), "name: description false positive"
-    assert not any(h.key == "- run" or h.key == "run" for h in hits), (
-        "run: shell script false positive"
-    )
+    assert not any(
+        h.key == "- run" or h.key == "run" for h in hits
+    ), "run: shell script false positive"
     assert len(hits) == 3
 
 
@@ -910,9 +910,10 @@ def test_k8s_multi_document_no_state_leak(tmp_path: Path) -> None:
         root, repo_name="binder", member_names=["binder", "campaign-dps"]
     )
     by_key = {h.key for h in hits}
-    assert by_key == {"containers[1].image", "containers[0].image"}, (
-        "second document's container must reset to index 0, not continue at 2"
-    )
+    assert by_key == {
+        "containers[1].image",
+        "containers[0].image",
+    }, "second document's container must reset to index 0, not continue at 2"
 
 
 def test_k8s_unrelated_file_with_coincidental_containers_key(
@@ -1054,9 +1055,7 @@ def test_one_bad_manifest_does_not_fail_group(
         "[package\nthis is not valid toml",
         encoding="utf-8",
     )
-    (good.path / "application.properties").write_text(
-        "client=bad\n", encoding="utf-8"
-    )
+    (good.path / "application.properties").write_text("client=bad\n", encoding="utf-8")
     groups.add_member("g", repo_key_for_path(good.path))
     groups.add_member("g", repo_key_for_path(bad.path))
 
@@ -1095,9 +1094,7 @@ def test_corrupt_cargo_toml_parser_does_not_fail_group(tmp_path: Path) -> None:
         "[package\nthis is not valid toml",
         encoding="utf-8",
     )
-    (good.path / "application.properties").write_text(
-        "client=bad\n", encoding="utf-8"
-    )
+    (good.path / "application.properties").write_text("client=bad\n", encoding="utf-8")
     groups.add_member("g", repo_key_for_path(good.path))
     groups.add_member("g", repo_key_for_path(bad.path))
 
@@ -1214,9 +1211,7 @@ def test_handler_and_enqueue(tmp_path: Path) -> None:
     group = groups.get_by_name("campaign")
     assert group is not None
 
-    enqueued = enqueue_correlate_for_repo(
-        jobs=jobs, groups=groups, repo_path=a.path
-    )
+    enqueued = enqueue_correlate_for_repo(jobs=jobs, groups=groups, repo_path=a.path)
     assert group.id in enqueued
     job = jobs.claim_next()
     assert job is not None

@@ -117,8 +117,7 @@ def match_contracts(
                     if not paths_match(site.path, route.path_template):
                         continue
                     src_ref = (
-                        f"{site.file_path}:{site.line}:"
-                        f"{site.method} {site.path}"
+                        f"{site.file_path}:{site.line}:" f"{site.method} {site.path}"
                     )
                     dst_ref = (
                         f"{route.file_path}:{route.line}:"
