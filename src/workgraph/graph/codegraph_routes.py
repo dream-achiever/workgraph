@@ -97,7 +97,9 @@ class CodeGraphRouteClient:
         )
 
     def discover_call_sites(self, repo_path: Path) -> list[CallSiteRoute]:
-        """Find Feign/Spring route annotations via CodeGraph only."""
+        """Find Feign/Spring route annotations via CodeGraph, with a
+        wildcard-import fallback (ADR-0034) for files the import-node
+        query misses."""
         root = repo_path.expanduser().resolve()
         if not (root / ".codegraph").is_dir():
             raise FileNotFoundError(f"no .codegraph index under {root}")
@@ -109,26 +111,44 @@ class CodeGraphRouteClient:
             text = self._file_source(root, rel)
             if not text:
                 continue
-            allow_spring = _allows_spring_mapping(rel, text)
-            for route in _parse_routes_from_codegraph_text(
-                text, rel, allow_spring=allow_spring
-            ):
-                key = (route.file_path, route.line, route.method, route.path)
-                if key in seen:
-                    continue
-                seen.add(key)
-                callers = self._callers(root, route.symbol)
-                routes.append(
-                    CallSiteRoute(
-                        method=route.method,
-                        path=route.path,
-                        file_path=route.file_path,
-                        line=route.line,
-                        symbol=route.symbol,
-                        callers=tuple(callers),
-                    )
-                )
+            self._collect_routes(root, rel, text, routes, seen)
+
+        fallback_files = sorted(set(self._wildcard_candidate_files(root)) - set(files))
+        for rel in fallback_files:
+            text = self._read_file_direct(root, rel)
+            if not text:
+                continue
+            self._collect_routes(root, rel, text, routes, seen)
+
         return routes
+
+    def _collect_routes(
+        self,
+        root: Path,
+        rel: str,
+        text: str,
+        routes: list[CallSiteRoute],
+        seen: set[tuple[str, int, str, str]],
+    ) -> None:
+        allow_spring = _allows_spring_mapping(rel, text)
+        for route in _parse_routes_from_codegraph_text(
+            text, rel, allow_spring=allow_spring
+        ):
+            key = (route.file_path, route.line, route.method, route.path)
+            if key in seen:
+                continue
+            seen.add(key)
+            callers = self._callers(root, route.symbol)
+            routes.append(
+                CallSiteRoute(
+                    method=route.method,
+                    path=route.path,
+                    file_path=route.file_path,
+                    line=route.line,
+                    symbol=route.symbol,
+                    callers=tuple(callers),
+                )
+            )
 
     def discover_provider_routes(self, repo_path: Path) -> list[OpenApiRoute]:
         """Find provider routes via CodeGraph's native ``route`` node kind
@@ -216,9 +236,41 @@ class CodeGraphRouteClient:
                     found.add(fp)
         return sorted(found)
 
+    def _wildcard_candidate_files(self, root: Path) -> list[str]:
+        """ADR-0034 fallback: CodeGraph's own file-listing query, which
+        (unlike `_candidate_files`'s import-node query) is independent of
+        import style. Used only to find confirmed misses; never a
+        substitute for `_candidate_files`'s own result."""
+        raw = self._run(["files", "-p", str(root), "--pattern", "*.java", "-j"])
+        if raw is None:
+            return []
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            return []
+        if not isinstance(data, list):
+            return []
+        found: list[str] = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            fp = item.get("path")
+            if isinstance(fp, str) and fp.endswith(".java"):
+                found.append(fp)
+        return found
+
     def _file_source(self, root: Path, rel: str) -> str:
         raw = self._run(["node", "-p", str(root), "-f", rel, "--limit", "5000"])
         return raw or ""
+
+    def _read_file_direct(self, root: Path, rel: str) -> str:
+        """ADR-0034 fallback-only direct filesystem read, bypassing
+        CodeGraph, for files `_candidate_files`'s import-node query
+        confirmed missing."""
+        try:
+            return (root / rel).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
 
     def _callers(self, root: Path, symbol: str) -> list[str]:
         if not symbol:

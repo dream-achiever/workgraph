@@ -568,3 +568,379 @@ def test_correlate_restcontroller_provider_produces_contract_match_edge(
     assert "versionHistory" in rows[0].src_ref
     assert "versionHistory" in rows[0].dst_ref
     db.close()
+
+
+# --- R40 consumer-side (Feign) wildcard-import fallback (ADR-0034) ---
+#
+# `_candidate_files`'s import-node query only indexes exact per-annotation
+# imports (`import feign.RequestLine;`); a Feign client using a wildcard
+# import (`import feign.*;`) never surfaces through it. ADR-0034 authorizes
+# a narrow fallback: `codegraph files -p <root> --pattern "*.java" -j`
+# (CodeGraph-mediated, import-style-independent — confirmed live against
+# campaign-admin-be: exact count match against a filesystem `find`)
+# identifies the miss (that listing minus `_candidate_files`'s own result);
+# only then is that one file's content read directly from disk, and the
+# existing `_REQUEST_LINE`/`_SPRING_MAP`/`_SPRING_MAP_PATH_ONLY` regex
+# family (gated by the existing `_allows_spring_mapping`) applied,
+# unchanged. `discover_provider_routes` is untouched.
+
+
+def test_discover_call_sites_wildcard_import_file_now_discovered(
+    tmp_path: Path,
+) -> None:
+    """The actual R40 consumer-side fix: a Feign client using
+    `import feign.*;` (no explicit `import feign.RequestLine;`) is invisible
+    to `_candidate_files`'s import-node query. The fake runner returns an
+    empty (genuine miss, not an error) result for every import query, and
+    raises if `discover_call_sites` ever tries to read this file's content
+    via CodeGraph (`node -f`) — proving the content came from the direct
+    disk read ADR-0034 authorizes, not a CodeGraph round-trip."""
+    repo = tmp_path / "consumer-repo"
+    repo.mkdir()
+    (repo / ".codegraph").mkdir()
+
+    wildcard_rel = "src/WidgetClient.java"
+    src_dir = repo / "src"
+    src_dir.mkdir()
+    (src_dir / "WidgetClient.java").write_text(
+        "package com.example;\n\n"
+        "import feign.*;\n\n"
+        "public interface WidgetClient {\n"
+        '    @RequestLine("GET /widgets/{id}")\n'
+        "    Response getWidget();\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    class _Runner:
+        def run(
+            self, argv: list[str], *, timeout: float, cwd: Path | None = None
+        ) -> subprocess.CompletedProcess[str]:
+            del cwd
+            key = tuple(argv[1:])
+            if "node" in key and "-f" in key and wildcard_rel in key:
+                raise AssertionError(
+                    "fallback must read file content directly from disk, "
+                    f"not via CodeGraph node -f: {argv}"
+                )
+            if "query" in key:
+                return subprocess.CompletedProcess(argv, 0, "[]", "")
+            if "files" in key and "--pattern" in key:
+                return subprocess.CompletedProcess(
+                    argv,
+                    0,
+                    json.dumps([{"path": wildcard_rel, "language": "java"}]),
+                    "",
+                )
+            if "callers" in key:
+                return subprocess.CompletedProcess(argv, 0, "[]", "")
+            return subprocess.CompletedProcess(argv, 1, "", "nope")
+
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_Runner(),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    routes = client.discover_call_sites(repo)
+    assert len(routes) == 1
+    assert routes[0].method == "GET"
+    assert routes[0].path == "/widgets/{id}"
+    assert routes[0].file_path == wildcard_rel
+    assert routes[0].symbol == "getWidget"
+
+
+def test_discover_call_sites_wildcard_listing_no_duplicate_with_explicit_import(
+    tmp_path: Path,
+) -> None:
+    """A repo with one explicit-import file (found via `_candidate_files`)
+    and one wildcard-import file (missed) where `codegraph files` lists
+    both: the explicit file must not be double-counted via the fallback —
+    the fallback set excludes files `_candidate_files` already found."""
+    repo = tmp_path / "consumer-repo"
+    repo.mkdir()
+    (repo / ".codegraph").mkdir()
+
+    explicit_rel = "src/ExplicitClient.java"
+    wildcard_rel = "src/WildcardClient.java"
+    explicit_body = '1\t@RequestLine("GET /explicit")\n2\tResponse getExplicit();\n'
+    src_dir = repo / "src"
+    src_dir.mkdir()
+    (src_dir / "WildcardClient.java").write_text(
+        "package com.example;\n\n"
+        "import feign.*;\n\n"
+        "public interface WildcardClient {\n"
+        '    @RequestLine("GET /wildcard")\n'
+        "    Response getWildcard();\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    class _Runner:
+        def run(
+            self, argv: list[str], *, timeout: float, cwd: Path | None = None
+        ) -> subprocess.CompletedProcess[str]:
+            del cwd
+            key = tuple(argv[1:])
+            if "query" in key and "RequestLine" in key:
+                return subprocess.CompletedProcess(
+                    argv,
+                    0,
+                    json.dumps([{"node": {"kind": "import", "filePath": explicit_rel}}]),
+                    "",
+                )
+            if "query" in key:
+                return subprocess.CompletedProcess(argv, 0, "[]", "")
+            if "node" in key and "-f" in key and explicit_rel in key:
+                return subprocess.CompletedProcess(argv, 0, explicit_body, "")
+            if "files" in key and "--pattern" in key:
+                return subprocess.CompletedProcess(
+                    argv,
+                    0,
+                    json.dumps(
+                        [
+                            {"path": explicit_rel, "language": "java"},
+                            {"path": wildcard_rel, "language": "java"},
+                        ]
+                    ),
+                    "",
+                )
+            if "callers" in key:
+                return subprocess.CompletedProcess(argv, 0, "[]", "")
+            return subprocess.CompletedProcess(argv, 1, "", "nope")
+
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_Runner(),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    routes = client.discover_call_sites(repo)
+    assert len(routes) == 2
+    assert {r.path for r in routes} == {"/explicit", "/wildcard"}
+    file_paths = [r.file_path for r in routes]
+    assert file_paths.count(explicit_rel) == 1
+    assert file_paths.count(wildcard_rel) == 1
+
+
+def test_discover_call_sites_import_query_precedes_wildcard_listing(
+    tmp_path: Path,
+) -> None:
+    """Ordering (ADR-0034 condition 2): `_candidate_files`'s import-node
+    query must be attempted, and its result used, before `codegraph files`
+    is ever called."""
+    repo = tmp_path / "consumer-repo"
+    repo.mkdir()
+    (repo / ".codegraph").mkdir()
+
+    calls: list[tuple[str, ...]] = []
+
+    class _Runner:
+        def run(
+            self, argv: list[str], *, timeout: float, cwd: Path | None = None
+        ) -> subprocess.CompletedProcess[str]:
+            del cwd
+            key = tuple(argv[1:])
+            calls.append(key)
+            return subprocess.CompletedProcess(argv, 0, "[]", "")
+
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_Runner(),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    client.discover_call_sites(repo)
+
+    query_indices = [i for i, c in enumerate(calls) if "query" in c]
+    files_indices = [
+        i for i, c in enumerate(calls) if "files" in c and "--pattern" in c
+    ]
+    assert query_indices, "expected _candidate_files's import-node queries"
+    assert files_indices, "expected the codegraph files fallback listing call"
+    assert max(query_indices) < min(files_indices)
+
+
+def test_discover_call_sites_malformed_wildcard_listing_degrades(
+    tmp_path: Path,
+) -> None:
+    """Malformed `codegraph files` JSON degrades to no fallback results, no
+    crash — same posture `_candidate_files`/`_wildcard_candidate_files`
+    already have for their own JSON parsing."""
+    repo = tmp_path / "consumer-repo"
+    repo.mkdir()
+    (repo / ".codegraph").mkdir()
+
+    class _Runner:
+        def run(
+            self, argv: list[str], *, timeout: float, cwd: Path | None = None
+        ) -> subprocess.CompletedProcess[str]:
+            del cwd
+            key = tuple(argv[1:])
+            if "files" in key and "--pattern" in key:
+                return subprocess.CompletedProcess(argv, 0, "not json", "")
+            return subprocess.CompletedProcess(argv, 0, "[]", "")
+
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_Runner(),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    assert client.discover_call_sites(repo) == []
+
+
+def test_discover_call_sites_unreadable_wildcard_file_skipped(
+    tmp_path: Path,
+) -> None:
+    """A file `codegraph files` lists but that does not exist on disk (or
+    is otherwise unreadable) is skipped silently, consistent with
+    `_file_source`'s existing failure-to-`""` convention — no crash."""
+    repo = tmp_path / "consumer-repo"
+    repo.mkdir()
+    (repo / ".codegraph").mkdir()
+    missing_rel = "src/DoesNotExist.java"
+
+    class _Runner:
+        def run(
+            self, argv: list[str], *, timeout: float, cwd: Path | None = None
+        ) -> subprocess.CompletedProcess[str]:
+            del cwd
+            key = tuple(argv[1:])
+            if "files" in key and "--pattern" in key:
+                return subprocess.CompletedProcess(
+                    argv,
+                    0,
+                    json.dumps([{"path": missing_rel, "language": "java"}]),
+                    "",
+                )
+            return subprocess.CompletedProcess(argv, 0, "[]", "")
+
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_Runner(),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    assert client.discover_call_sites(repo) == []
+
+
+def test_discover_provider_routes_unaffected_by_wildcard_fallback(
+    tmp_path: Path,
+) -> None:
+    """ADR-0034 condition 3 (no scope creep): `discover_provider_routes`
+    must never call `codegraph files` — it has its own, already-fixed
+    `route`-kind path (R40 provider-side, 2026-08-03), untouched by this
+    consumer-side change."""
+    repo = tmp_path / "provider-repo"
+    repo.mkdir()
+    (repo / ".codegraph").mkdir()
+
+    class _Runner:
+        def run(
+            self, argv: list[str], *, timeout: float, cwd: Path | None = None
+        ) -> subprocess.CompletedProcess[str]:
+            del cwd
+            key = tuple(argv[1:])
+            if "files" in key:
+                raise AssertionError(
+                    f"discover_provider_routes must not call codegraph "
+                    f"files: {argv}"
+                )
+            if "query" in key and "-k" in key and "route" in key:
+                return subprocess.CompletedProcess(
+                    argv,
+                    0,
+                    json.dumps(
+                        [
+                            {
+                                "node": {
+                                    "kind": "route",
+                                    "name": "GET /x",
+                                    "filePath": "src/C.java",
+                                    "startLine": 2,
+                                }
+                            }
+                        ]
+                    ),
+                    "",
+                )
+            raise AssertionError(f"unexpected codegraph invocation: {argv}")
+
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_Runner(),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    routes = client.discover_provider_routes(repo)
+    assert len(routes) == 1
+    assert routes[0].path_template == "/x"
+
+
+def test_correlate_wildcard_import_consumer_produces_contract_match_edge(
+    tmp_path: Path,
+) -> None:
+    """End-to-end: a Feign call site only visible via the ADR-0034
+    fallback (wildcard-import file, invisible to `_candidate_files`) still
+    produces a real `contract_match` edge via a real `correlate_group`
+    run, against a matching provider OpenAPI route."""
+    db = Database(tmp_path / "db.sqlite3")
+    Migrator(db).migrate()
+    groups = RepoGroupStore(db)
+    edges = CrossRepoEdgeStore(db)
+    groups.create("g")
+
+    consumer = make_git_repo(tmp_path / "consumer")
+    provider = make_git_repo(tmp_path / "provider")
+    (consumer.path / ".codegraph").mkdir()
+    (provider.path / "openapi.yaml").write_text(
+        "openapi: 3.0.0\npaths:\n  /widgets/{id}:\n    get:\n      summary: w\n",
+        encoding="utf-8",
+    )
+
+    wildcard_rel = "src/WidgetClient.java"
+    src_dir = consumer.path / "src"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    (src_dir / "WidgetClient.java").write_text(
+        "package com.example;\n\n"
+        "import feign.*;\n\n"
+        "public interface WidgetClient {\n"
+        '    @RequestLine("GET /widgets/{id}")\n'
+        "    Response getWidget();\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    class _Runner:
+        def run(
+            self, argv: list[str], *, timeout: float, cwd: Path | None = None
+        ) -> subprocess.CompletedProcess[str]:
+            del cwd
+            key = tuple(argv[1:])
+            root = str(argv[argv.index("-p") + 1]) if "-p" in argv else ""
+            if "query" in key and "consumer" in root:
+                return subprocess.CompletedProcess(argv, 0, "[]", "")
+            if "files" in key and "--pattern" in key and "consumer" in root:
+                return subprocess.CompletedProcess(
+                    argv,
+                    0,
+                    json.dumps([{"path": wildcard_rel, "language": "java"}]),
+                    "",
+                )
+            return subprocess.CompletedProcess(argv, 0, "[]", "")
+
+    client = CodeGraphRouteClient(
+        binary=Path("/usr/bin/true"),
+        runner=_Runner(),  # type: ignore[arg-type]
+        timeout_seconds=5.0,
+    )
+    groups.add_member("g", repo_key_for_path(consumer.path))
+    groups.add_member("g", repo_key_for_path(provider.path))
+
+    summary = correlate_group(groups, edges, "g", codegraph_client=client)
+    assert summary["contract_match"] == 1
+    rows = [
+        e
+        for e in edges.list_for_group(str(summary["group_id"]))
+        if e.edge_type == EDGE_TYPE_CONTRACT_MATCH
+    ]
+    assert len(rows) == 1
+    assert rows[0].confidence == CONTRACT_MATCH_CONFIDENCE
+    assert "widgets" in rows[0].src_ref
+    assert "widgets" in rows[0].dst_ref
+    db.close()
