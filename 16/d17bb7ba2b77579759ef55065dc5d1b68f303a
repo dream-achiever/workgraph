@@ -1,0 +1,21 @@
+docs/architecture/adr/0034-r40-consumer-side-parsing-boundary-exception.md
+  s_9e68cea0f46e5e::t_3e57d9dfec8ef8 1-113
+docs/architecture/adr/README.md
+  s_9e68cea0f46e5e::t_0427a4f77c2b52 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "16d17bb7ba2b77579759ef55065dc5d1b68f303a",
+  "prompts": {},
+  "sessions": {
+    "s_9e68cea0f46e5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a95e1091-d351-4257-8549-41b22160feeb",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
