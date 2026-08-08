@@ -1,0 +1,152 @@
+docs/architecture/GLOSSARY.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 5
+docs/decisions/investigation-024-adoption-revalidation-post-inv019.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 8
+docs/getting-started.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 27
+src/workgraph/__main__.py
+  s_15f744e2b6c029::t_2cff0e5718c634 808,836
+tests/test_generation_publish.py
+  s_15f744e2b6c029::t_2cff0e5718c634 183
+tests/test_config.py
+  s_15f744e2b6c029::t_2cff0e5718c634 183,215-218,295,297
+pyproject.toml
+  s_15f744e2b6c029::t_4a204fb0443457 47
+docs/architecture/README.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 6,24
+docs/decisions/investigation-034-phase-10-deferred-scope.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 29,31,33,35,57,79,82,86,121,124
+tests/test_context_datasource_hop_ranking.py
+  s_15f744e2b6c029::t_2cff0e5718c634 193
+tests/test_watch_cli.py
+  s_15f744e2b6c029::t_2cff0e5718c634 98,355
+tests/test_daemon_lifecycle_e2e.py
+  s_15f744e2b6c029::t_2cff0e5718c634 238-240
+docs/index.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 4,11,15
+tests/test_worktree_lifecycle.py
+  s_15f744e2b6c029::t_2cff0e5718c634 325,585-587
+docs/architecture/adr/0033-local-only-tool-call-logging.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 5,11
+tests/test_affected_tests.py
+  s_15f744e2b6c029::t_2cff0e5718c634 37,68,82-89,91-96
+tests/test_codeowners.py
+  s_15f744e2b6c029::t_2cff0e5718c634 47,53,84
+src/workgraph/doctor.py
+  s_15f744e2b6c029::t_2cff0e5718c634 194,375
+tests/test_context_local_docs.py
+  s_15f744e2b6c029::t_2cff0e5718c634 65,148
+docs/architecture/adr/0029-same-origin-worktree-group-pollution.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 6
+tests/test_graph_change_coupling.py
+  s_15f744e2b6c029::t_2cff0e5718c634 155
+docs/decisions/investigation-038-positioning-and-benchmark-design.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 8
+docs/decisions/024-frozen-vision-v1.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 8
+docs/architecture/adr/0030-context-assembly-honesty.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 8
+tests/test_repo_groups.py
+  s_15f744e2b6c029::t_2cff0e5718c634 78-79
+tests/test_graph_contracts.py
+  s_15f744e2b6c029::t_2cff0e5718c634 178,526,531,541
+src/workgraph/daemon.py
+  s_15f744e2b6c029::t_2cff0e5718c634 125,150,575-579,600,687
+docs/architecture/MILESTONES.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 78
+docs/BUILT.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 11
+tests/test_graph_staleness.py
+  s_15f744e2b6c029::t_7492714526c05c 2
+  s_15f744e2b6c029::t_78a40d2b253146 1,3-195
+docs/decisions/026-edge-aware-ranking-fusion.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 8
+docs/architecture/adr/0024-pluginhost-query-verbs.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 8
+tests/test_watch.py
+  s_15f744e2b6c029::t_2cff0e5718c634 198
+docs/decisions/025-change-coupling-scoring.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 8
+tests/test_mcp_search.py
+  s_15f744e2b6c029::t_2cff0e5718c634 118,194
+src/workgraph/graph/blast_radius.py
+  s_15f744e2b6c029::t_2cff0e5718c634 506,692
+src/workgraph/framework.py
+  s_15f744e2b6c029::t_2cff0e5718c634 152
+docs/architecture/adr/0031-worktree-freshness-ancestry.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 6
+docs/decisions/investigation-030-phase-11-engineering-memory-design.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 8
+docs/architecture/ROADMAP.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 15,37,39
+src/workgraph/graph/change_coupling.py
+  s_15f744e2b6c029::t_2cff0e5718c634 188,209-210
+src/workgraph/mcp/context.py
+  s_15f744e2b6c029::t_2cff0e5718c634 133,210
+docs/architecture/adr/0010-logging-observability.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 15
+docs/architecture/ARCHITECTURE.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 10,20,68,203,237,240,267
+tests/test_context_assembly_honesty.py
+  s_15f744e2b6c029::t_2cff0e5718c634 65
+src/workgraph/graph/correlate.py
+  s_15f744e2b6c029::t_2cff0e5718c634 185,305,324-326
+src/workgraph/graph/contracts.py
+  s_15f744e2b6c029::t_2cff0e5718c634 120
+tests/test_environments.py
+  s_15f744e2b6c029::t_2cff0e5718c634 190,202,213,240
+src/workgraph/discovery/groups.py
+  s_15f744e2b6c029::t_2cff0e5718c634 88
+src/workgraph/discovery/service.py
+  s_15f744e2b6c029::t_2cff0e5718c634 122
+docs/architecture/adr/0022-pluginhost-query-verb-deferral.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 5
+docs/architecture/WORKTREE.md
+  s_15f744e2b6c029::t_544dc6ea05f147 126-156
+tests/test_graph_correlate.py
+  s_15f744e2b6c029::t_2cff0e5718c634 536-538,913-916,1058,1097,1214
+src/workgraph/graph/store.py
+  s_15f744e2b6c029::t_2cff0e5718c634 51,62
+src/workgraph/mcp/server.py
+  s_15f744e2b6c029::t_2cff0e5718c634 109-113
+docs/architecture/adr/0028-investigation-009-adoption-registration.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 6
+.pre-commit-config.yaml
+  s_15f744e2b6c029::t_5a245b7ecba66f 37
+tests/test_graphify_integration.py
+  s_15f744e2b6c029::t_2cff0e5718c634 194
+tests/test_datasource_refs.py
+  s_15f744e2b6c029::t_2cff0e5718c634 218-222,253-257,299-303
+docs/architecture/adr/0021-parsing-boundary-interface-defs.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 5
+docs/decisions/investigation-041-workgraph-stats-local-analytics-design.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 8
+src/workgraph/graph/codegraph_routes.py
+  s_15f744e2b6c029::t_2cff0e5718c634 20,25,220,226
+src/workgraph/graph/config_refs.py
+  s_15f744e2b6c029::t_2cff0e5718c634 210
+tests/test_cli_blast_radius_datasource.py
+  s_15f744e2b6c029::t_2cff0e5718c634 83
+src/workgraph/mcp/search.py
+  s_15f744e2b6c029::t_2cff0e5718c634 255
+docs/decisions/investigation-009-real-usage-validation.md
+  s_15f744e2b6c029::t_3eeac0c7fec3af 8
+uv.lock
+  s_15f744e2b6c029::t_f9e67b81055fa2 1569
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "63a26bb51fad619e90e75a9b492a6edc3a160cb1",
+  "prompts": {},
+  "sessions": {
+    "s_15f744e2b6c029": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0fbf4b58-f740-4e1e-b8bf-ad57048cfae5",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
