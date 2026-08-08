@@ -1,0 +1,23 @@
+tests/test_graph_contracts.py
+  s_9e68cea0f46e5e::t_fd6d3f80c0d46f 571-946
+src/workgraph/graph/codegraph_routes.py
+  s_9e68cea0f46e5e::t_bccdc1676bb988 100-102,114-122,125-151
+  s_9e68cea0f46e5e::t_d832d8c9dd291a 239-261,266-273
+  s_9e68cea0f46e5e::t_c832ac0d916f30 152,274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "036ef22baa602ff8feea45eefaf3b781314003b3",
+  "prompts": {},
+  "sessions": {
+    "s_9e68cea0f46e5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a95e1091-d351-4257-8549-41b22160feeb",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
