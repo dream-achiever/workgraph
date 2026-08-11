@@ -1,0 +1,43 @@
+src/workgraph/mcp/search.py
+  s_9c77004b996dbb::t_dc18ddcff57a4e 17,24
+  s_9c77004b996dbb::t_e49b4bff72b407 94,96-108
+src/workgraph/mcp/_fanout.py
+  s_9c77004b996dbb::t_541c39dc3afff5 1-19,21-74
+  s_9c77004b996dbb::t_79c26bc89cd5ff 20
+src/workgraph/mcp/files.py
+  s_9c77004b996dbb::t_23924fe7b972ed 1-169
+docs/architecture/adr/0030-context-assembly-honesty.md
+  s_9c77004b996dbb::t_4dd14683c159d3 11-12
+  s_9c77004b996dbb::t_013940b02095bc 114-127
+docs/architecture/CROSS_REPO_ROADMAP.md
+  s_9c77004b996dbb::t_4283ca9b9967df 520-546
+docs/BUILT.md
+  s_9c77004b996dbb::t_3c0a9b51ed9794 144-190
+  s_9c77004b996dbb::t_aed5e1a14ad6b2 10
+tests/test_mcp_files.py
+  s_9c77004b996dbb::t_4c09ef33ad5b92 1-248
+src/workgraph/mcp/server.py
+  s_9c77004b996dbb::t_394fa8ed1a18ed 26
+  s_9c77004b996dbb::t_006cbfdea5af11 379-417
+  s_9c77004b996dbb::t_e9f36de18c0369 99-101
+  s_9c77004b996dbb::t_fdeaed04087d45 2
+docs/architecture/RISKS.md
+  s_9c77004b996dbb::t_90eb92e40bde0c 49
+  s_9c77004b996dbb::t_b3876e019a94d8 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.21",
+  "base_commit_sha": "bb3df18381708a09d65ce9f9369a5de22c1c5ca9",
+  "prompts": {},
+  "sessions": {
+    "s_9c77004b996dbb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21bf74d0-3f5f-48df-a7b3-f75c6efc4401",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
