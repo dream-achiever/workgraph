@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""stdio MCP server — context, blast/coupled, affected-tests, search tools."""
+"""stdio MCP server — context, blast/coupled, affected-tests, search/files tools."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ from workgraph.graph.blast_radius import (
 from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.log import get_logger
 from workgraph.mcp.context import ContextError, ContextRequest, build_context
+from workgraph.mcp.files import FilesRequest, build_files
 from workgraph.mcp.search import SearchRequest, build_search
 from workgraph.platform import Platform, get_platform
 from workgraph.stats import ToolCallLogStore
@@ -95,8 +96,9 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         instructions=(
             "Cross-repo workgraph tools for a Phase 1 repo_group. "
             "Uses PluginHost query verbs (ADR-0024) over codegraph/graphify "
-            "for ranked context/blast, plus in-process workgraph_search for "
-            "exhaustive pattern matches (source=local_scan). No embeddings "
+            "for ranked context/blast, plus in-process workgraph_search / "
+            "workgraph_files for exhaustive pattern matches and glob-only "
+            "file listing (source=local_scan). No embeddings "
             "or LLM ranking. Provenance: source=cli | source=edge_store | "
             "source=local_scan (VISION Principle 7 / ADR-0030)."
         ),
@@ -366,6 +368,45 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
             ok = False
         _log_call(
             tool="workgraph_search",
+            started_at=started_at,
+            group_name=None,
+            ok=ok,
+            result=result,
+            cross_repo_aware=False,
+        )
+        return result
+
+    @mcp.tool()
+    def workgraph_files(
+        file_glob: str,
+        active_file: str | None = None,
+        repos: list[str] | None = None,
+        max_matches_per_repo: int = 50,
+    ) -> str:
+        """Bounded, deterministic file-glob listing across the caller's repo_group.
+
+        Path/glob comparison only — no file content is read for matching (the
+        file-listing complement to ``workgraph_search``'s content scan).
+        Returns matched relative paths up to ``max_matches_per_repo`` with an
+        explicit omitted count. Provenance: ``source=local_scan`` (ADR-0030).
+        """
+        started_at = time.monotonic()
+        try:
+            result = build_files(
+                FilesRequest(
+                    file_glob=file_glob,
+                    active_file=active_file,
+                    repos=tuple(repos) if repos else None,
+                    max_matches_per_repo=max_matches_per_repo,
+                    config_path=_cfg(),
+                )
+            )
+            ok = True
+        except ContextError as exc:
+            result = f"error: {exc}"
+            ok = False
+        _log_call(
+            tool="workgraph_files",
             started_at=started_at,
             group_name=None,
             ok=ok,

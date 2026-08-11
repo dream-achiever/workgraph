@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-08-08 (ADR-0034: R40 consumer-side (Feign) wildcard-import fallback shipped, docs synced) |
+| Last material update | 2026-08-11 (`workgraph_files` Phase 12 close-out shipped; R41 pydantic-settings drift finding documented) |
 | Source of truth for releases | [`CHANGELOG.md`](https://github.com/dream-achiever/workgraph/blob/main/CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -140,6 +140,53 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 ## Session log
 
 Newest first. One line per material agent turn (or human edit of this file).
+
+- **2026-08-11** — Two independent pieces of work, no overlap. (1) **Shipped
+  `workgraph_files`**, Phase 12's last open item
+  ([CROSS_REPO_ROADMAP.md](architecture/CROSS_REPO_ROADMAP.md) Phase 12):
+  the file-listing complement to `workgraph_search`'s content scan — bounded,
+  deterministic glob-only listing, zero file content read for non-matching
+  files. New `src/workgraph/mcp/files.py` (`FilesRequest`, `build_files`)
+  reuses `search.py`'s `iter_searchable_files` walker unchanged (same
+  `config_refs._SKIP_DIR_NAMES` bounding, binary-probe/size-gate,
+  `git check-ignore`) rather than reimplementing it. The
+  `ThreadPoolExecutor` timeout-slicing fan-out that used to live only inside
+  `search.py::_fan_out` was factored out to `src/workgraph/mcp/_fanout.py`
+  (`fan_out_repos`) so both tools share one engine instead of forking ~70
+  lines of executor bookkeeping; `search.py::build_search` itself now calls
+  the shared helper with no behavior change (confirmed via the existing
+  `tests/test_mcp_search.py` suite, unmodified, still green). Registered
+  `@mcp.tool() workgraph_files` in `mcp/server.py`, mirroring
+  `workgraph_search`'s registration shape exactly (config resolution,
+  `ContextError` handling, `_log_call` instrumentation). ADR-0030 amended in
+  place (Surface C) to name `workgraph_files` as a second `source=local_scan`
+  surface — no new provenance label, no new ADR. New
+  `tests/test_mcp_files.py` (10 tests): glob match across a real two-repo
+  group, no-match case, empty-glob validation error, omitted-cap honesty,
+  binary/oversized-file skip, `git check-ignore` exclusion, per-repo
+  timeout, a zero-content-read proof (spies on `search.py`'s
+  `_looks_binary` probe and asserts a non-glob-matching file is never
+  opened, while a matching one is — proving the assertion isn't vacuous),
+  and MCP tool-catalog registration. (2) **Documented RISKS.md R41**
+  (pydantic-settings transitive-dependency drift): live-reproduced in a
+  clean venv rather than trusting the finding unverified, per this file's
+  own R24/R29/R40 precedent — `pip install -e .` (lockfile-blind, no
+  `uv.lock` involved) resolves `pydantic-settings==2.15.0` fresh even
+  though `uv.lock` pins `2.14.2`; the newer release's
+  `IncompleteFieldDefinitionWarning` (raised while `mcp.server.fastmcp`
+  constructs its `Settings` object) becomes a hard failure under this
+  project's own `pytest` `filterwarnings = ["error"]`, reproducing as
+  exactly 6 failures in `tests/test_mcp_stats_logging.py`, all at
+  `create_mcp_server()`; re-ran pinning `mcp==1.28.1` exactly (this
+  project's real floor) to confirm the mismatch is `pydantic-settings`-
+  driven, not an `mcp`-version artifact — same 6 failures. Scored I=3/L=3/
+  score=9 (pytest-only, lockfile-blind-install-only — no production runtime
+  crash). No fix shipped: whether to add an explicit `pydantic-settings`
+  cap is left as an open, explicitly-flagged question in the row itself,
+  matching R24's own caution against "blanket speculative capping." Full
+  suite green, `ruff check src tests` clean, `mypy src` clean; `git diff
+  --stat` for this entry's docs-only half touches only `RISKS.md` and this
+  file, per the task's own constraint.
 
 - **2026-08-08** — Documentation sync only, no source behavior change:
   brought `RISKS.md`/`CHANGELOG.md`/this file in line with two

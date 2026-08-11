@@ -8,7 +8,8 @@
   [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 7,
   [ADR-0025](./0025-branch-commit-dimension-honesty.md),
   [ADR-0027](./0027-impact-intelligence-affected-tests-services.md),
-  Decision 026 edge-aware merge
+  Decision 026 edge-aware merge,
+  Phase 12 close-out (`workgraph_files`)
 
 ## Context
 
@@ -109,6 +110,20 @@ and current. Two decision surfaces.
    (provider CLI) and `source=edge_store` (derived edges) on the Principle 7
    provenance axis — a third label for a different tool shape, not a new
    `Snippet.provider` value.
+
+   **Amendment (Phase 12 close-out) — `workgraph_files` is a second
+   `source=local_scan` surface.** `workgraph_files(file_glob, active_file,
+   repos, max_matches_per_repo)` (`mcp/files.py`) is the file-listing
+   complement to `workgraph_search`'s content scan: path/glob comparison
+   only, no file content read for matching. It reuses `search.py`'s
+   `iter_searchable_files` walker unchanged (same `_SKIP_DIR_NAMES`
+   bounding, binary-probe/size-gate, `git check-ignore`) and the same
+   timeout-sliced `ThreadPoolExecutor` fan-out (factored into
+   `mcp/_fanout.py` so both tools share one engine). Response banner and
+   omitted-cap honesty follow `workgraph_search`'s exact shape:
+   `source=local_scan`, `# omitted: N matches` per repo on cap,
+   `timed_out` per repo on the overall wall-clock deadline. Not a new
+   provenance label — the same `local_scan` surface, a second tool.
 
    Phase 11’s `source=local_file` (docs corpus → `Snippet` headers) has now
    shipped: `Snippet.provider="docs"` renders header `source=local_file` in

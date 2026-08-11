@@ -12,16 +12,16 @@ import fnmatch
 import os
 import re
 import subprocess
-import time
 from collections.abc import Sequence
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from workgraph.db import Database, Migrator
 from workgraph.discovery.groups import RepoGroupStore
 from workgraph.framework import resolve_data_dir
 from workgraph.graph.config_refs import _SKIP_DIR_NAMES
+from workgraph.mcp._fanout import fan_out_repos
 from workgraph.mcp.context import ContextError, _resolve_group
 from workgraph.platform import get_platform
 from workgraph.watch import load_watch_config
@@ -91,14 +91,21 @@ def build_search(request: SearchRequest) -> str:
 
         n = len(targets)
         per_repo_timeout = max(5.0, min(15.0, request.timeout_seconds / max(1, n)))
-        results = _fan_out(
+        results = fan_out_repos(
             targets,
-            pattern=pattern,
-            compiled=compiled,
-            file_glob=request.file_glob,
-            max_matches=request.max_matches_per_repo,
-            context_lines=request.context_lines,
-            max_file_bytes=request.max_file_bytes,
+            partial(
+                _search_one_repo,
+                pattern=pattern,
+                compiled=compiled,
+                file_glob=request.file_glob,
+                max_matches=request.max_matches_per_repo,
+                context_lines=request.context_lines,
+                max_file_bytes=request.max_file_bytes,
+            ),
+            timed_out_factory=lambda name: _RepoSearchResult(
+                repo=name, timed_out=True
+            ),
+            error_factory=lambda name, msg: _RepoSearchResult(repo=name, error=msg),
             per_repo_timeout=per_repo_timeout,
             overall_timeout=request.timeout_seconds,
         )
@@ -206,84 +213,6 @@ def _filter_repos(
         return list(member_paths)
     wanted = set(repos)
     return [p for p in member_paths if p.name in wanted]
-
-
-def _fan_out(
-    targets: Sequence[Path],
-    *,
-    pattern: str,
-    compiled: re.Pattern[str] | None,
-    file_glob: str | None,
-    max_matches: int,
-    context_lines: int,
-    max_file_bytes: int,
-    per_repo_timeout: float,
-    overall_timeout: float,
-) -> list[_RepoSearchResult]:
-    """Parallel scan with overall wall clock + per-repo soft timeout.
-
-    Threads cannot be forcibly killed; a timed-out future may still run until
-    pool shutdown. We stop *waiting* on it and mark ``timed_out``.
-    """
-    by_name: dict[str, _RepoSearchResult] = {}
-    workers = min(8, max(1, len(targets)))
-    deadline = time.monotonic() + overall_timeout
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {
-            pool.submit(
-                _search_one_repo,
-                path,
-                pattern=pattern,
-                compiled=compiled,
-                file_glob=file_glob,
-                max_matches=max_matches,
-                context_lines=context_lines,
-                max_file_bytes=max_file_bytes,
-            ): path
-            for path in targets
-        }
-        pending = set(futures)
-        started = {fut: time.monotonic() for fut in pending}
-        while pending:
-            now = time.monotonic()
-            remaining_overall = deadline - now
-            if remaining_overall <= 0:
-                break
-            # Soft per-repo: wait at most per_repo_timeout for the next completion,
-            # but never past the overall deadline.
-            slice_t = min(per_repo_timeout, remaining_overall)
-            done, pending = wait(pending, timeout=slice_t, return_when=FIRST_COMPLETED)
-            for fut in done:
-                path = futures[fut]
-                try:
-                    by_name[path.name] = fut.result()
-                except Exception as exc:
-                    by_name[path.name] = _RepoSearchResult(
-                        repo=path.name, error=str(exc)[:500]
-                    )
-            # Mark futures that have been running longer than per_repo_timeout
-            # without completing as soft-timed-out (stop waiting on them).
-            still: set[Future[_RepoSearchResult]] = set()
-            now = time.monotonic()
-            for fut in pending:
-                if now - started[fut] >= per_repo_timeout:
-                    path = futures[fut]
-                    by_name.setdefault(
-                        path.name, _RepoSearchResult(repo=path.name, timed_out=True)
-                    )
-                else:
-                    still.add(fut)
-            pending = still
-        for fut in pending:
-            path = futures[fut]
-            by_name.setdefault(
-                path.name, _RepoSearchResult(repo=path.name, timed_out=True)
-            )
-
-    return [
-        by_name.get(p.name, _RepoSearchResult(repo=p.name, error="missing result"))
-        for p in targets
-    ]
 
 
 def _search_one_repo(

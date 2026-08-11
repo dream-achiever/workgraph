@@ -517,8 +517,33 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   need a reload before this session’s agent catalog drops the old global
   server and shows `workgraph_search`; Vision analytics / `workgraph stats`
   grep-denied counters remain backlog.
-- **Out of scope (unchanged):** `workgraph_files`, `workgraph_refs`, Vision
-  local-analytics Phase 12.
+- **`workgraph_files` close-out (shipped):** the file-listing complement to
+  `workgraph_search`'s content scan — bounded, deterministic glob-only
+  listing, no file content read for matching.
+  - MCP `workgraph_files(file_glob, active_file, repos,
+    max_matches_per_repo)` (`mcp/files.py`); reuses `search.py`'s
+    `iter_searchable_files` walker unchanged (same `_SKIP_DIR_NAMES`
+    bounding, binary-probe/size-gate, `git check-ignore`) — no
+    reimplementation.
+  - Shared timeout-sliced `ThreadPoolExecutor` fan-out factored out of
+    `workgraph_search`'s original `_fan_out` into `mcp/_fanout.py`'s
+    `fan_out_repos`, so both tools use one engine instead of forking the
+    executor bookkeeping; `workgraph_search` itself refactored onto it
+    with no behavior change.
+  - Same response shape as `workgraph_search`: banner `source=local_scan`,
+    `# omitted: N matches` per repo on cap, `timed_out` per repo on the
+    overall wall-clock deadline.
+  - ADR-0030 amended in place (Surface C) to name `workgraph_files` as a
+    second `source=local_scan` surface — no new provenance label, no new
+    ADR.
+  - Tests: `tests/test_mcp_files.py` — glob match across group, no-match
+    case, empty-glob validation error, omitted-cap, binary/size skip,
+    `git check-ignore` exclusion, per-repo timeout, zero-content-read proof
+    (spy on `search.py`'s `_looks_binary` probe confirming non-glob-matching
+    files are never opened), and MCP tool-catalog registration.
+  - **Exit criteria:** **met** — closes this phase's last open item.
+- **Out of scope (unchanged):** `workgraph_refs`, Vision local-analytics
+  Phase 12.
 
 ### Phase 12.5 — Local-only tool-call logging (**Phase A shipped; Phase B not shipped**)
 - **Goal.** The instrumentation layer behind Vision 2.1's original
