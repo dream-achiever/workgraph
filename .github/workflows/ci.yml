@@ -164,3 +164,16 @@ jobs:
 
       - name: Run installed binary
         run: "$(uv tool dir --bin)/workgraph --version"
+
+      # R41: lockfile-blind install must also keep FastMCP Settings construction
+      # green under filterwarnings=["error"]. `--version` alone cannot see a
+      # pydantic-settings IncompleteFieldDefinitionWarning; the MCP catalog /
+      # stats tests are the call sites that failed on 2.15.0.
+      - name: Lockfile-blind MCP regression (R41)
+        run: |
+          python3 -m venv /tmp/r41-ci
+          /tmp/r41-ci/bin/pip install -e "${{ github.workspace }}"
+          /tmp/r41-ci/bin/pip install "pytest>=8.3.0"
+          /tmp/r41-ci/bin/pytest -q \
+            tests/test_mcp_files.py \
+            tests/test_mcp_stats_logging.py

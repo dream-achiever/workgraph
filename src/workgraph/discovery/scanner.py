@@ -10,6 +10,8 @@ from pathlib import Path
 
 from workgraph.discovery.models import (
     DiscoveredRepo,
+    GitDirLayout,
+    classify_git_dir,
     fingerprint_git_dir,
     resolve_git_dir,
 )
@@ -22,6 +24,23 @@ _permission_warned: set[str] = set()
 
 # Never descend into a repo's .git tree during discovery; the watcher observes it.
 _ALWAYS_SKIP_NAMES = frozenset({".git"})
+
+
+def _stops_scan_descent(layout: GitDirLayout) -> bool:
+    """Whether ``scan_root`` should stop descending after registering ``layout``.
+
+    Always ``True`` today. ``SUBMODULE`` is matched first so non-descent for
+    git submodules (``.git`` file → ``.git/modules/<name>``) is an explicit
+    policy decision — Investigation 042 I3 — not only an emergent side
+    effect of the generic prune that also covers nested worktrees.
+    """
+    if layout is GitDirLayout.SUBMODULE:
+        return True
+    return layout in {
+        GitDirLayout.MAIN,
+        GitDirLayout.WORKTREE,
+        GitDirLayout.OTHER,
+    }
 
 
 def _is_excluded(path: Path, root: Path, patterns: tuple[str, ...]) -> bool:
@@ -103,6 +122,7 @@ def scan_root(
                 fp = fingerprint_git_dir(git_dir)
             except OSError:
                 continue
+            layout = classify_git_dir(git_dir)
             found.append(
                 DiscoveredRepo(
                     path=current.resolve(),
@@ -111,7 +131,9 @@ def scan_root(
                 )
             )
             # Do not descend into a nested repo tree (or its .git internals).
-            continue
+            # See _stops_scan_descent / classify_git_dir (Investigation 042 I3).
+            if _stops_scan_descent(layout):
+                continue
         if depth >= max_depth:
             continue
         try:

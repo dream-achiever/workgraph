@@ -64,6 +64,56 @@ def resolve_git_dir(repo_path: Path) -> Path | None:
     return None
 
 
+class GitDirLayout(StrEnum):
+    """On-disk layout of a resolved git admin directory.
+
+    Distinguishes linked-worktree admin dirs (``…/.git/worktrees/<name>/``)
+    from submodule module dirs (``…/.git/modules/<name>/``). Both use a
+    ``.git`` *file* with a ``gitdir:`` pointer; only the path shape differs
+    (Investigation 042 finding I3).
+    """
+
+    MAIN = "main"
+    """Ordinary ``.git/`` directory (or bare common dir used as main)."""
+
+    WORKTREE = "worktree"
+    """Linked worktree admin dir under ``.git/worktrees/<name>/``."""
+
+    SUBMODULE = "submodule"
+    """Submodule module dir under ``.git/modules/<name>/``."""
+
+    OTHER = "other"
+    """``gitdir:`` target that is neither ``worktrees/`` nor ``modules/``."""
+
+
+def classify_git_dir(git_dir: Path) -> GitDirLayout:
+    """Classify ``git_dir`` by path shape (worktree vs submodule vs main).
+
+    Does not invoke the ``git`` binary. Recognition is path-based: a
+    ``…/.git/modules/…`` segment means :attr:`GitDirLayout.SUBMODULE`;
+    ``…/.git/worktrees/…`` means :attr:`GitDirLayout.WORKTREE`. Used so
+    submodule non-double-registration is an explicit, tested invariant
+    rather than only an emergent side effect of ``scan_root`` non-descent.
+    """
+    resolved = git_dir.resolve()
+    parts = resolved.parts
+    for i, part in enumerate(parts):
+        if i == 0:
+            continue
+        if part == "modules" and parts[i - 1] == ".git":
+            return GitDirLayout.SUBMODULE
+        if part == "worktrees" and parts[i - 1] == ".git":
+            return GitDirLayout.WORKTREE
+    if resolved.name == ".git":
+        return GitDirLayout.MAIN
+    return GitDirLayout.OTHER
+
+
+def is_submodule_git_dir(git_dir: Path) -> bool:
+    """Return True when ``git_dir`` is a submodule module admin directory."""
+    return classify_git_dir(git_dir) is GitDirLayout.SUBMODULE
+
+
 def resolve_common_git_dir(git_dir: Path) -> Path:
     """Return the shared git dir for a worktree ``git_dir``, else ``git_dir``.
 

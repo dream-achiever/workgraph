@@ -32,7 +32,10 @@ from workgraph.discovery import (
 from workgraph.discovery.groups import _same_origin_clusters, origin_identity
 from workgraph.discovery.models import (
     DiscoveredRepo,
+    GitDirLayout,
+    classify_git_dir,
     fingerprint_git_dir,
+    is_submodule_git_dir,
     read_current_branch,
     resolve_common_git_dir,
     resolve_git_dir,
@@ -623,6 +626,51 @@ def test_scan_root_does_not_double_register_submodule(tmp_path: Path) -> None:
     discovered = scan_root(root, max_depth=6)
     names = {d.path.name for d in discovered}
     assert names == {"parent", "sub-upstream"}
+
+
+def test_classify_git_dir_distinguishes_submodule_from_worktree(
+    tmp_path: Path,
+) -> None:
+    """Investigation 042 I3 — dedicated layout detection (not only scan).
+
+    Against pre-fix source this fails at import (`classify_git_dir` /
+    ``GitDirLayout`` / ``is_submodule_git_dir`` did not exist). Against
+    post-fix source it passes and proves the submodule ``.git/modules/``
+    shape is recognized independently of the scan non-descent path that
+    ``test_scan_root_does_not_double_register_submodule`` already covers.
+    """
+    root = tmp_path / "src"
+    sub_upstream = _init_repo(root / "sub-upstream")
+    _commit(sub_upstream, msg="sub c1")
+
+    parent = _init_repo(root / "parent")
+    _commit(parent, msg="parent c1")
+    _git(
+        parent,
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        str(sub_upstream),
+        "vendor/sub",
+    )
+    _git(parent, "commit", "-m", "add submodule")
+
+    sib = root / "sib"
+    _git(parent, "worktree", "add", "-b", "sib", str(sib))
+
+    parent_git = resolve_git_dir(parent)
+    sub_git = resolve_git_dir(parent / "vendor" / "sub")
+    sib_git = resolve_git_dir(sib)
+    assert parent_git is not None and sub_git is not None and sib_git is not None
+
+    assert classify_git_dir(parent_git) is GitDirLayout.MAIN
+    assert classify_git_dir(sub_git) is GitDirLayout.SUBMODULE
+    assert is_submodule_git_dir(sub_git) is True
+    assert classify_git_dir(sib_git) is GitDirLayout.WORKTREE
+    assert is_submodule_git_dir(sib_git) is False
+    assert "modules" in sub_git.parts
+    assert "worktrees" in sib_git.parts
 
 
 def test_watchdog_survives_watched_worktree_removed_mid_watch(tmp_path: Path) -> None:

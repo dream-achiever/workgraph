@@ -23,6 +23,13 @@ dependencies = [
   # PyPI; this is exactly what the new git-based install path resolves
   # against, so the cap has to live here, not just in uv.lock.
   "mcp>=1.28.1,<2",
+  # R41: mcp transitively needs pydantic-settings (>=2.5.2) for FastMCP
+  # Settings; undeclared, a lockfile-blind resolve can pick 2.15.0+, which
+  # emits IncompleteFieldDefinitionWarning on the unresolved `lifespan`
+  # forward-ref — hard failure under our filterwarnings=["error"]. Cap
+  # excludes 2.15.0 (first-bad release per upstream changelog #901); floor
+  # matches mcp's own requirement.
+  "pydantic-settings>=2.5.2,<2.15",
   "watchdog>=6.0.0",
 ]
 

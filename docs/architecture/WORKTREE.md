@@ -100,6 +100,7 @@ campaign-dps/.git/objects      ← shared by all worktrees
 | Helper | File | Role |
 |--------|------|------|
 | `resolve_git_dir(repo_path)` | `discovery/models.py` | `.git` dir **or** parse `gitdir:` from `.git` file |
+| `classify_git_dir(git_dir)` / `is_submodule_git_dir` | `discovery/models.py` | Distinguish `MAIN` / `WORKTREE` (`…/worktrees/<name>`) / `SUBMODULE` (`…/modules/<name>`) |
 | `resolve_common_git_dir(git_dir)` | `discovery/models.py` | Follow `commondir` → shared main `.git` |
 | `fingerprint_git_dir(git_dir)` | `discovery/models.py` | `st_dev:st_ino` — each worktree admin dir is a **distinct** registry row |
 | `read_origin_url(repo_path)` | `discovery/groups.py` | Read `remote.origin.url` from **common** config |
@@ -153,6 +154,28 @@ only follows the `commondir` pointer wherever it resolves.
 
 This is confirmed-correct, existing behavior (Investigation 042, scenario
 B1) — it was simply undocumented here until now; there is no code gap.
+
+### Git submodule vs linked worktree
+
+A **submodule** checkout also has a `.git` *file* with a `gitdir:` pointer,
+but the target is the parent's module store — **not** a worktree admin dir:
+
+```text
+parent/vendor/sub/.git          (file)
+  → gitdir: …/parent/.git/modules/vendor/sub/
+
+parent/.git/modules/vendor/sub/
+  HEAD, index, config, …
+```
+
+Contrast with a linked worktree's `…/.git/worktrees/<name>/`. Discovery
+classifies these via `classify_git_dir` / `is_submodule_git_dir`
+(`GitDirLayout.SUBMODULE` vs `WORKTREE`). `scan_root` still **stops
+descending** once any `.git` marker is found: when the parent is registered
+first, the nested submodule is never visited, so it is not
+double-registered as a second `repositories` row. That non-descent is an
+explicit policy input for `SUBMODULE` (Investigation 042 I3), not only an
+emergent side effect of the generic prune.
 
 ---
 
@@ -526,7 +549,8 @@ From `tests/test_same_origin_worktrees.py`:
 | Per-branch AST / symbol graph inside workgraph | Rejected — CodeGraph’s job |
 | Versioned/historical `cross_repo_edges` store (retained rows per commit) | Rejected — ADR-0025 Option B honesty, reaffirmed by ADR-0032 Surface A (which adds atomic *publication* of the single live snapshot via a generation counter, not history) |
 | Sync on dirty/uncommitted worktree file edits | Out of scope — ADR-0017 |
-| Nested worktree under a registered member as its own row | Out of scope — scan non-descent |
+| Nested worktree under a registered member as its own row | Out of scope — scan non-descent (`_stops_scan_descent`; WORKTREE.md §2 / §11) |
+| Git submodule nested under a registered member as its own row | Out of scope — same non-descent; `classify_git_dir` → `SUBMODULE` makes the shape explicit (Investigation 042 I3) |
 | Sub-package/service granularity inside one monorepo (a monorepo housing multiple logical/deployable services is one `repositories` row; `scan_root` stops descending the instant it finds a `.git` marker, so nothing inside is separately registered) | Out of scope — scan non-descent (same mechanism as the nested-worktree row above); sub-package boundaries within a repo are CodeGraph/Graphify's concern, not workgraph's |
 | Unsaved-buffer overlays via LSP | No channel; indexing-layer |
 
@@ -543,7 +567,7 @@ service/deploy-level non-goal for that one purpose.
 
 | Concern | Module |
 |---------|--------|
-| `.git` / `commondir` / fingerprint / watch classify | `src/workgraph/discovery/models.py` |
+| `.git` / `commondir` / fingerprint / watch classify / git-dir layout | `src/workgraph/discovery/models.py` |
 | Scan | `src/workgraph/discovery/scanner.py` |
 | Origin, suggest, same-origin helpers | `src/workgraph/discovery/groups.py` |
 | FS watch | `src/workgraph/discovery/watcher.py` |

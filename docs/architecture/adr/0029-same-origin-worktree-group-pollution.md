@@ -69,6 +69,10 @@ resolved common git dir (covers worktrees with no origin configured).
 
 - Investigation 010’s 718 intra-origin edges become zero under the default path.
 - Manual `repos group add` of sibling worktrees is safe: correlate stays honest.
-- Nested-repo / submodule non-descent in `scan_root` remains out of scope
-  (Investigation 010 §4) — separate decision.
+- Nested independent / linked-worktree discovery under an already-registered
+  member remains a separate scope decision ([ADR-0037](./0037-nested-repo-discovery-scope.md)
+  draft). Git **submodule** non-double-registration is no longer an unnamed
+  side effect: `classify_git_dir` / `scan_root`’s `_stops_scan_descent`
+  treat `GitDirLayout.SUBMODULE` explicitly (Investigation 042 I3;
+  [WORKTREE.md](../WORKTREE.md) §2).
 - ROADMAP: hardening note alongside Phase 7, not a new phase.
