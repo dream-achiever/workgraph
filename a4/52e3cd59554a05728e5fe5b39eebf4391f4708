@@ -1,0 +1,26 @@
+docs/architecture/RISKS.md
+  s_a350101849462b::t_c8b678ab71307b 48
+tests/test_graphify_update_stop_hook.py
+  s_a350101849462b::t_ce405d12a253c1 164
+  s_a350101849462b::t_ab83e02a2f84ca 204
+  s_a350101849462b::t_6711d2e11740d2 1-163,165-203,205-210
+docs/BUILT.md
+  s_a350101849462b::t_5be00d868fb1e1 10
+  s_a350101849462b::t_91de5b583178d4 144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "a452e3cd59554a05728e5fe5b39eebf4391f4708",
+  "prompts": {},
+  "sessions": {
+    "s_a350101849462b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "2ee23249-5147-4e8b-97aa-efe243f91fa1",
+        "model": "default"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
