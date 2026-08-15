@@ -1,0 +1,34 @@
+docs/architecture/adr/0036-failed-job-trend-persistence.md
+  s_fa9c8ee64ef943::t_79b6d0c2f3cc12 1-118
+.cursor/rules/graphify-update-after-edits.mdc
+  s_fa9c8ee64ef943::t_e16e36256d99dd 1-36
+.cursor/hooks/graphify-update-on-stop.py
+  s_fa9c8ee64ef943::t_c48b10c3e396c1 1-121
+docs/architecture/adr/0035-workgraph-refs-scope.md
+  s_fa9c8ee64ef943::t_ffc0440ace9ca1 1-129
+docs/BUILT.md
+  s_fa9c8ee64ef943::t_718427ea1d4034 10,144,720
+.cursor/hooks.json
+  s_fa9c8ee64ef943::t_07d1942e914ed7 6-7
+  s_fa9c8ee64ef943::t_6b0a1af86db541 5
+docs/architecture/adr/0037-nested-repo-discovery-scope.md
+  s_fa9c8ee64ef943::t_f4c8cfd80329aa 1-120
+.cursor/hooks/remind-end-of-turn.py
+  s_fa9c8ee64ef943::t_d54ad42eed15e1 54,57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "20cc429114111aaef9e0469970725d5c533b0b4e",
+  "prompts": {},
+  "sessions": {
+    "s_fa9c8ee64ef943": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "cee85fea-1c1f-46b7-9ae5-af625491ddbd",
+        "model": "auto-smart"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
