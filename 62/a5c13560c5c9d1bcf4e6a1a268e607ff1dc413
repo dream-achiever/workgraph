@@ -1,0 +1,22 @@
+docs/BUILT.md
+  s_311a514ce34c48::t_8abf4e6e387469 144
+docs/decisions/investigation-042-worktree-correctness-audit.md
+  s_311a514ce34c48::t_82bdfee41887ad 60
+  s_311a514ce34c48::t_ea3189c9e2a152 301-304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "62a5c13560c5c9d1bcf4e6a1a268e607ff1dc413",
+  "prompts": {},
+  "sessions": {
+    "s_311a514ce34c48": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "e72fb9b4-59e2-4afa-b0ae-e9b15aba24a8",
+        "model": "default"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
