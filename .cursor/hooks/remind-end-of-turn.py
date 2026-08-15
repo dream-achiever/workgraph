@@ -51,8 +51,10 @@ _HOOK_SELF = {
     "docs/BUILT.md",
     ".cursor/rules/update-built-doc.mdc",
     ".cursor/rules/end-of-turn-checklist.mdc",
+    ".cursor/rules/graphify-update-after-edits.mdc",
     ".cursor/hooks.json",
     ".cursor/hooks/remind-end-of-turn.py",
+    ".cursor/hooks/graphify-update-on-stop.py",
 }
 
 

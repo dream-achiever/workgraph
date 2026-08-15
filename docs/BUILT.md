@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-08-11 (`workgraph_files` Phase 12 close-out shipped; R41 pydantic-settings drift finding documented) |
+| Last material update | 2026-08-15 (draft ADRs 0035–0037; graphify stop-hook) |
 | Source of truth for releases | [`CHANGELOG.md`](https://github.com/dream-achiever/workgraph/blob/main/CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -141,6 +141,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-08-15:** Draft ADRs **0035** (`workgraph_refs` scope), **0036** (R34 Option B failed-job trend persistence), **0037** (nested-repo discovery scope) — Decision PENDING; no implementation. Added `.cursor/hooks/graphify-update-on-stop.py` + alwaysApply rule so `graphify update . --no-cluster` runs at agent stop after material edits.
 - **2026-08-11** — Two independent pieces of work, no overlap. (1) **Shipped
   `workgraph_files`**, Phase 12's last open item
   ([CROSS_REPO_ROADMAP.md](architecture/CROSS_REPO_ROADMAP.md) Phase 12):

@@ -1,0 +1,36 @@
+---
+description: Run graphify update after finishing file edits in this repo
+alwaysApply: true
+---
+
+# Graphify update after edits
+
+After you finish editing files in this turn (especially under `src/`, `tests/`,
+`scripts/`, `docs/`, or `.cursor/`), run once:
+
+```bash
+graphify update . --no-cluster
+```
+
+Do this **after** all planned edits for the turn are done — not after every
+single file write. Prefer one update at end-of-turn over many mid-turn runs.
+
+## Why
+
+The local `graphify-out/` graph must stay current so subsequent
+`graphify query|path|explain` / WorkGraph orchestration see the code you just
+changed. `update` is AST-only (no LLM / API cost). `--no-cluster` keeps the
+stop-path fast.
+
+## Hook backup
+
+A project `stop` hook (`.cursor/hooks/graphify-update-on-stop.py`) also runs
+`graphify update . --no-cluster` when the working tree has material changes.
+Still run it yourself in-session when you will keep exploring immediately after
+edits — the hook only fires when the agent stops.
+
+## Do not
+
+- Skip the update because "files are already known"
+- Use `graphify watch` from the agent (long-running)
+- Treat a missing `graphify` binary as a hard failure — note it and continue

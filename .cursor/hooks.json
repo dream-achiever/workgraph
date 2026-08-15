@@ -3,6 +3,9 @@
   "hooks": {
     "stop": [
       {
+        "command": "python3 .cursor/hooks/graphify-update-on-stop.py"
+      },
+      {
         "command": "python3 .cursor/hooks/remind-end-of-turn.py",
         "loop_limit": 1
       }
