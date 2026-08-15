@@ -1,0 +1,48 @@
+pyproject.toml
+  s_5f496a39c087e2::t_64c2112668c84d 26-31
+  s_5f496a39c087e2::t_00115ce7715dce 32
+docs/architecture/adr/0029-same-origin-worktree-group-pollution.md
+  s_5f496a39c087e2::t_44b6f1c96ba753 72-77
+docs/BUILT.md
+  s_5f496a39c087e2::t_38947aed019d99 10,144
+docs/architecture/RISKS.md
+  s_5f496a39c087e2::t_5f0baa2c32b1ab 48
+.github/workflows/ci.yml
+  s_5f496a39c087e2::t_7797f733661783 167-179
+tests/test_worktree_lifecycle.py
+  s_5f496a39c087e2::t_d53a89bb1d7943 631-675
+  s_5f496a39c087e2::t_ae437d6bf5b7e2 35-36,38
+src/workgraph/discovery/scanner.py
+  s_5f496a39c087e2::t_683dbbff842763 134-135
+  s_5f496a39c087e2::t_9206bc0e694895 13-14
+  s_5f496a39c087e2::t_607a36fe130f60 29-45
+  s_5f496a39c087e2::t_d1bdce2caa81b2 125,136
+docs/architecture/WORKTREE.md
+  s_5f496a39c087e2::t_7d5f0b440928ee 158-179
+  s_5f496a39c087e2::t_4acff3253c2740 570
+  s_5f496a39c087e2::t_33d97294ab4d1f 103
+  s_5f496a39c087e2::t_92302d49431e06 552-553
+src/workgraph/discovery/__init__.py
+  s_5f496a39c087e2::t_252774f6fad98c 76,91,98
+  s_5f496a39c087e2::t_dce0f2725d221a 33,37,42
+src/workgraph/discovery/models.py
+  s_5f496a39c087e2::t_ddc43520c46350 67-116
+uv.lock
+  s_5f496a39c087e2::t_082461d014149a 1546,1565
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.22",
+  "base_commit_sha": "63e521a17fe88bddd02e14541371cfa34e877e8f",
+  "prompts": {},
+  "sessions": {
+    "s_5f496a39c087e2": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "0d8183ab-52e6-44c2-8b76-83ba8c032454",
+        "model": "default"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
