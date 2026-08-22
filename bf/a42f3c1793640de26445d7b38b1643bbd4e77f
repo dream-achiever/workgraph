@@ -1,0 +1,35 @@
+tests/test_daemon_status.py
+  s_e34822aa4ffe8a::t_7eaddf421be506 256-331
+  s_e34822aa4ffe8a::t_b3d15bb05767ff 255
+README.md
+  s_e34822aa4ffe8a::t_c0e2ff8ebf7006 252-264
+src/workgraph/__main__.py
+  s_e34822aa4ffe8a::t_51a5e3a7f0d5b2 1326-1407
+  s_e34822aa4ffe8a::t_1599e99eaaab29 9
+  s_e34822aa4ffe8a::t_be2506b373e2e7 18
+  s_e34822aa4ffe8a::t_f18ab63ac1b27b 436-451
+  s_e34822aa4ffe8a::t_bb856b3412d6b2 512-514
+tests/test_daemon.py
+  s_e34822aa4ffe8a::t_4d1978fdf827ab 640-724
+docs/BUILT.md
+  s_e34822aa4ffe8a::t_14de1ea9f81918 128
+  s_e34822aa4ffe8a::t_94064c3831635e 10
+  s_e34822aa4ffe8a::t_dd4311d6c80c24 147
+  s_e34822aa4ffe8a::t_96f6bf5cbf3ef2 50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.23",
+  "base_commit_sha": "bfa42f3c1793640de26445d7b38b1643bbd4e77f",
+  "prompts": {},
+  "sessions": {
+    "s_e34822aa4ffe8a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48a8b140-0279-430a-bcb5-2fb1c8af280c",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
