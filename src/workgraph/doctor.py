@@ -40,7 +40,7 @@ from workgraph.daemon import (
     load_daemon_cli_config,
     probe_status,
 )
-from workgraph.db import Database, Migrator
+from workgraph.db import Database, JobFailureTrend, Migrator
 from workgraph.discovery.models import (
     GitDirLayout,
     Repository,
@@ -75,6 +75,12 @@ _GENERATION_COLUMN_SINCE = 7
 # version gate needed, unlike the tables above which postdate the head schema.
 _FAILED_JOBS_DETAIL_CAP = 20
 
+# ADR-0036 Option (a): job_failure_trends persists cross-row failure history
+# keyed by coalesce_key, surfacing a cycling repo's failure count even when
+# it currently has no terminal FAILED row on disk (R34's residual gap).
+_JOB_FAILURE_TRENDS_SINCE = 11
+_FAILURE_TRENDS_DETAIL_CAP = 20
+
 
 @dataclass(frozen=True, slots=True)
 class FailedJobInfo:
@@ -101,7 +107,9 @@ class DataDirHealth:
     ``None`` fields mean "not queried because this schema version predates
     the table/column," distinct from a real ``0`` count. ``failed_job_count``/
     ``failed_jobs`` are never ``None`` — ``jobs`` predates every schema
-    version this module can see.
+    version this module can see. ``failure_trend_count``/``failure_trends``
+    follow the same ``None``-means-"predates schema" convention as
+    ``repo_group_count`` etc. (ADR-0036, schema v11+).
     """
 
     data_dir: Path
@@ -116,6 +124,8 @@ class DataDirHealth:
     latest_edge_generation: int | None
     failed_job_count: int
     failed_jobs: tuple[FailedJobInfo, ...]
+    failure_trend_count: int | None = None
+    failure_trends: tuple[JobFailureTrend, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,6 +251,7 @@ class DoctorReport:
     stale_tool_binaries: tuple[str, ...] = ()
     failed_job_surfaces: tuple[str, ...] = ()
     nested_repo_hints: tuple[NestedRepoHint, ...] = ()
+    trending_failure_surfaces: tuple[str, ...] = ()
 
 
 def inspect_data_dir(data_dir: Path) -> DataDirHealth:
@@ -264,6 +275,8 @@ def inspect_data_dir(data_dir: Path) -> DataDirHealth:
             latest_edge_generation=None,
             failed_job_count=0,
             failed_jobs=(),
+            failure_trend_count=None,
+            failure_trends=None,
         )
     db = Database(sqlite_path)
     try:
@@ -300,6 +313,21 @@ def inspect_data_dir(data_dir: Path) -> DataDirHealth:
             f"ORDER BY updated_at DESC LIMIT {_FAILED_JOBS_DETAIL_CAP}",
         )
         failed_jobs = tuple(_row_to_failed_job(r) for r in failed_rows or ())
+        failure_trend_count: int | None = None
+        failure_trends: tuple[JobFailureTrend, ...] | None = None
+        if version >= _JOB_FAILURE_TRENDS_SINCE:
+            trend_count_raw = _safe_scalar(
+                db, "SELECT COUNT(*) AS c FROM job_failure_trends"
+            )
+            failure_trend_count = (
+                int(trend_count_raw) if trend_count_raw is not None else 0
+            )
+            trend_rows = _safe_rows(
+                db,
+                "SELECT * FROM job_failure_trends ORDER BY last_failed_at DESC "
+                f"LIMIT {_FAILURE_TRENDS_DETAIL_CAP}",
+            )
+            failure_trends = tuple(_row_to_trend(r) for r in trend_rows or ())
     finally:
         db.close()
     return DataDirHealth(
@@ -315,6 +343,17 @@ def inspect_data_dir(data_dir: Path) -> DataDirHealth:
         latest_edge_generation=latest_generation,
         failed_job_count=failed_job_count,
         failed_jobs=failed_jobs,
+        failure_trend_count=failure_trend_count,
+        failure_trends=failure_trends,
+    )
+
+
+def _row_to_trend(row: sqlite3.Row) -> JobFailureTrend:
+    return JobFailureTrend(
+        coalesce_key=str(row["coalesce_key"]),
+        failure_count=int(row["failure_count"]),
+        first_failed_at=str(row["first_failed_at"]),
+        last_failed_at=str(row["last_failed_at"]),
     )
 
 
@@ -484,6 +523,15 @@ def run_doctor(
         if s.health.failed_job_count > 0
     )
 
+    # ADR-0036: surfaces a cycling repo's persisted failure_count even when
+    # it currently has no terminal FAILED row (R34's residual gap) — unlike
+    # failed_job_surfaces above, this reads job_failure_trends, not jobs.
+    trending_failure_surfaces = tuple(
+        f"{s.surface}:{s.health.failure_trend_count}"
+        for s in surfaces
+        if s.health.failure_trend_count
+    )
+
     # ADR-0037 (c): computed against the CLI surface's own data_dir, same
     # surface inspect_tool_binaries(cli_config) above already treats as
     # primary. Read-only, like inspect_data_dir — never opens/creates the
@@ -507,4 +555,5 @@ def run_doctor(
         stale_tool_binaries=stale_tool_binaries,
         failed_job_surfaces=failed_job_surfaces,
         nested_repo_hints=nested_repo_hints,
+        trending_failure_surfaces=trending_failure_surfaces,
     )

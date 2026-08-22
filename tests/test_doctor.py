@@ -144,7 +144,7 @@ def test_inspect_data_dir_reports_head_schema_and_counts(tmp_path: Path) -> None
 
     health = inspect_data_dir(tmp_path)
     assert health.sqlite_exists is True
-    assert health.schema_version == 10  # ADR-0033 migration 10
+    assert health.schema_version == 11  # ADR-0036 migration 11
     assert health.repo_group_count == 1
     assert health.repo_group_names == ("g",)
     assert health.cross_repo_edge_count == 1
@@ -311,7 +311,7 @@ def test_doctor_flags_investigation_016_split_brain(
     }
 
     live_health = by_surface["daemon"].health
-    assert live_health.schema_version == 10  # ADR-0033 migration 10
+    assert live_health.schema_version == 11  # ADR-0036 migration 11
     assert live_health.repo_group_count == 1
     assert live_health.repo_group_names == ("Campaign Project",)
     assert live_health.cross_repo_edge_count == 1
@@ -720,6 +720,115 @@ def test_doctor_cli_exits_nonzero_and_warns_on_failed_job(
     assert rc == 1
     assert "failed_jobs=" in out.out
     assert "R34" in out.err
+
+
+def test_inspect_data_dir_surfaces_failure_trend(tmp_path: Path) -> None:
+    """ADR-0036: ``job_failure_trends`` is visible on ``DataDirHealth`` once
+    ``schema_version >= 11``."""
+    db = Database(tmp_path / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    jobs = JobStore(db)
+    repo_id = str(uuid.uuid4())
+    repo_path = str(tmp_path / "repos" / "app")
+    _drive_job_to_terminal_failed(jobs, repo_id=repo_id, repo_path=repo_path)
+    db.close()
+
+    health = inspect_data_dir(tmp_path)
+    assert health.failure_trend_count == 1
+    assert health.failure_trends is not None
+    trend = health.failure_trends[0]
+    assert trend.coalesce_key == coalesce_key_for(repo_id)
+    # _drive_job_to_terminal_failed fails 3 times (max_attempts=3) before
+    # reaching terminal FAILED — every mark_failed call increments the trend.
+    assert trend.failure_count == 3
+
+
+def _fail_once_then_coalesce_reset(
+    jobs: JobStore, *, repo_id: str, repo_path: str
+) -> None:
+    """The actual residual gap ADR-0036 fixes: a job fails once (attempts=1
+    of 3, re-queued PENDING with backoff — never reaches terminal FAILED),
+    then a fresh signal arrives before the backoff expires and
+    ``enqueue_debounced`` cancels that pending row and inserts a brand-new
+    ``attempts=0`` one. Nothing in ``jobs`` remembers the prior failure —
+    only the persisted trend does.
+    """
+    coalesce_key = coalesce_key_for(repo_id)
+    payload = json.dumps(
+        {"repo_id": repo_id, "path": repo_path, "reason": "fs:HEAD"},
+        separators=(",", ":"),
+    )
+    job = jobs.enqueue(
+        JOB_KIND_REPO_SYNC,
+        payload=payload,
+        coalesce_key=coalesce_key,
+        not_before=utcnow_iso(),
+        max_attempts=3,
+    )
+    claimed = jobs.claim_next(now=job.not_before)
+    assert claimed is not None
+    jobs.mark_failed(claimed.id, "synthetic failure #1")
+    assert jobs.get(claimed.id).status == JobStatus.PENDING  # not yet terminal
+    jobs.enqueue_debounced(
+        JOB_KIND_REPO_SYNC,
+        coalesce_key=coalesce_key,
+        not_before=utcnow_iso(),
+        payload=payload,
+        max_attempts=3,
+    )
+
+
+def test_inspect_data_dir_failure_trend_visible_after_coalesce_reset(
+    tmp_path: Path,
+) -> None:
+    """ADR-0036's headline fix: R34's residual gap was a cycling repo whose
+    backoff-pending job gets coalesce-reset before ever reaching terminal
+    FAILED, invisible to ``doctor``'s ``failed_job_count``. The persisted
+    trend must still surface it."""
+    db = Database(tmp_path / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    jobs = JobStore(db)
+    repo_id = str(uuid.uuid4())
+    repo_path = str(tmp_path / "repos" / "app")
+    _fail_once_then_coalesce_reset(jobs, repo_id=repo_id, repo_path=repo_path)
+    db.close()
+
+    health = inspect_data_dir(tmp_path)
+    assert health.failed_job_count == 0
+    assert health.failure_trend_count == 1
+    assert health.failure_trends is not None
+    assert health.failure_trends[0].coalesce_key == coalesce_key_for(repo_id)
+
+
+def test_doctor_cli_warns_on_failure_trend_without_current_failed_job(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The cycling-repo case R34's Option A alone could not see: no current
+    terminal FAILED row, but a persisted trend shows it failed before."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("WORKGRAPH_CONFIG", raising=False)
+    monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    plat = get_platform(env={"HOME": str(home)})
+
+    data_dir = plat.default_paths().data_dir
+    data_dir.mkdir(parents=True)
+    db = Database(data_dir / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    jobs = JobStore(db)
+    repo_id = str(uuid.uuid4())
+    repo_path = str(tmp_path / "app")
+    _fail_once_then_coalesce_reset(jobs, repo_id=repo_id, repo_path=repo_path)
+    db.close()
+
+    rc = main(["doctor", "--no-daemon-status"])
+    out = capsys.readouterr()
+    assert rc == 1
+    assert "failed_jobs=-" in out.out
+    assert "failure_trends=" in out.out
+    assert "ADR-0036" in out.err
 
 
 def test_doctor_cli_exits_zero_when_no_failed_jobs(

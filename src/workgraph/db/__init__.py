@@ -228,6 +228,25 @@ SCHEMA_MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX idx_tool_call_log_called_at ON tool_call_log (called_at);
         """,
     ),
+    (
+        11,
+        """
+        -- ADR-0036 Option (a), reset policy (a1): persisted cross-row
+        -- failure history keyed by coalesce_key, so a cycling repo's
+        -- failure history survives enqueue_debounced's cancel+INSERT
+        -- coalesce reset (unlike `jobs` rows, which get a fresh
+        -- attempts=0 row on every re-signal). failure_count resets to 0
+        -- (row deleted) on the next mark_succeeded for the same
+        -- coalesce_key -- never a time-based decay, to avoid the (a3)
+        -- determinism tension the ADR flags.
+        CREATE TABLE job_failure_trends (
+            coalesce_key TEXT PRIMARY KEY,
+            failure_count INTEGER NOT NULL DEFAULT 0,
+            first_failed_at TEXT NOT NULL,
+            last_failed_at TEXT NOT NULL
+        );
+        """,
+    ),
 )
 
 
@@ -256,6 +275,22 @@ class Job:
     created_at: str
     updated_at: str
     last_error: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class JobFailureTrend:
+    """Persisted cross-row failure history for one ``coalesce_key`` (ADR-0036).
+
+    Survives ``enqueue_debounced``'s cancel+INSERT coalesce reset, unlike
+    ``jobs.attempts`` which resets to 0 on every fresh row for the same key.
+    ``failure_count`` resets to 0 (row deleted) on the next
+    ``mark_succeeded`` for the same ``coalesce_key`` -- reset policy (a1).
+    """
+
+    coalesce_key: str
+    failure_count: int
+    first_failed_at: str
+    last_failed_at: str
 
 
 def utcnow_iso() -> str:
@@ -507,13 +542,31 @@ class JobStore:
         return self.get(str(job_id))
 
     def mark_succeeded(self, job_id: str) -> None:
-        """Mark job as succeeded."""
+        """Mark job as succeeded; resets any failure trend for its key (ADR-0036 a1)."""
+        job = self.get(job_id)
         self._set_status(job_id, JobStatus.SUCCEEDED)
+        if job.coalesce_key is not None:
+            self._db.execute(
+                "DELETE FROM job_failure_trends WHERE coalesce_key = ?",
+                (job.coalesce_key,),
+            )
 
     def mark_failed(self, job_id: str, error: str) -> None:
-        """Mark job failed, or re-queue pending with exponential backoff."""
+        """Mark job failed, or re-queue pending with exponential backoff.
+
+        Records a failure trend (ADR-0036) on *every* call, not only the
+        terminal-FAILED transition: the residual gap this fixes is a job
+        that fails once, goes to a backoff-pending retry, and then has that
+        pending row cancelled by ``enqueue_debounced`` before it ever
+        exhausts retries into terminal FAILED — the row-local ``attempts``
+        counter resets to 0 on the fresh row either way, so only a trend
+        recorded on every attempt (not just the terminal one) survives that
+        reset with any memory of the prior failure.
+        """
         job = self.get(job_id)
         now = _utcnow()
+        if job.coalesce_key is not None:
+            self._record_failure_trend(job.coalesce_key, now)
         if job.attempts < job.max_attempts:
             not_before = retry_not_before_iso(job.attempts)
             self._db.execute(
@@ -533,6 +586,37 @@ class JobStore:
             """,
             (JobStatus.FAILED.value, error, now, job_id),
         )
+
+    def _record_failure_trend(self, coalesce_key: str, now: str) -> None:
+        """Upsert ``job_failure_trends`` on a terminal FAILED transition (ADR-0036)."""
+        self._db.execute(
+            """
+            INSERT INTO job_failure_trends
+                (coalesce_key, failure_count, first_failed_at, last_failed_at)
+            VALUES (?, 1, ?, ?)
+            ON CONFLICT(coalesce_key) DO UPDATE SET
+                failure_count = failure_count + 1,
+                last_failed_at = excluded.last_failed_at
+            """,
+            (coalesce_key, now, now),
+        )
+
+    def get_failure_trend(self, coalesce_key: str) -> JobFailureTrend | None:
+        """Fetch the persisted failure trend for ``coalesce_key``, if any."""
+        rows = self._db.fetchall(
+            "SELECT * FROM job_failure_trends WHERE coalesce_key = ?",
+            (coalesce_key,),
+        )
+        if not rows:
+            return None
+        return _row_to_trend(rows[0])
+
+    def list_failure_trends(self) -> list[JobFailureTrend]:
+        """List all persisted failure trends, most recently failed first."""
+        rows = self._db.fetchall(
+            "SELECT * FROM job_failure_trends ORDER BY last_failed_at DESC"
+        )
+        return [_row_to_trend(r) for r in rows]
 
     def list_jobs(self, *, status: JobStatus | None = None) -> list[Job]:
         """List jobs, optionally filtered by status."""
@@ -629,6 +713,15 @@ def _row_to_job(row: sqlite3.Row) -> Job:
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
         last_error=row["last_error"],
+    )
+
+
+def _row_to_trend(row: sqlite3.Row) -> JobFailureTrend:
+    return JobFailureTrend(
+        coalesce_key=str(row["coalesce_key"]),
+        failure_count=int(row["failure_count"]),
+        first_failed_at=str(row["first_failed_at"]),
+        last_failed_at=str(row["last_failed_at"]),
     )
 
 

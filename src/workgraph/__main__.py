@@ -1163,6 +1163,13 @@ def _print_surface_report(report: SurfaceReport) -> None:
             f"kind={j.kind} attempts={j.attempts} updated_at={j.updated_at} "
             f"last_error={_truncate_error(j.last_error)}"
         )
+    trend_disp = "-" if h.failure_trend_count is None else str(h.failure_trend_count)
+    print(f"failure_trends={trend_disp}")
+    for t in h.failure_trends or ():
+        print(
+            f"  failure_trend.{t.coalesce_key} failure_count={t.failure_count} "
+            f"first_failed_at={t.first_failed_at} last_failed_at={t.last_failed_at}"
+        )
     print()
 
 
@@ -1209,6 +1216,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         print(f"failed_jobs={','.join(report.failed_job_surfaces)}")
     else:
         print("failed_jobs=-")
+    if report.trending_failure_surfaces:
+        print(f"failure_trends={','.join(report.trending_failure_surfaces)}")
+    else:
+        print("failure_trends=-")
     # ADR-0037 (c): a nudge, not a failure class — deliberately does not
     # affect the exit code below, unlike every other block in this function.
     if report.nested_repo_hints:
@@ -1251,6 +1262,17 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             "retries — nothing re-drives it automatically until the next "
             "signal for that repo (R34 failure class): "
             f"{failed}",
+            file=sys.stderr,
+        )
+        return 1
+    if report.trending_failure_surfaces:
+        trending = ", ".join(report.trending_failure_surfaces)
+        print(
+            "\nWARNING: a coalesce_key has failed one or more times since "
+            "its last success — visible even if it currently shows no "
+            "terminal FAILED row (a mid-backoff/cycling repo, R34's "
+            "residual gap; ADR-0036): "
+            f"{trending}",
             file=sys.stderr,
         )
         return 1

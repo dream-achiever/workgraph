@@ -24,6 +24,7 @@ from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.log import get_logger
 from workgraph.mcp.context import ContextError, ContextRequest, build_context
 from workgraph.mcp.files import FilesRequest, build_files
+from workgraph.mcp.refs import RefsRequest, build_refs
 from workgraph.mcp.search import SearchRequest, build_search
 from workgraph.platform import Platform, get_platform
 from workgraph.stats import ToolCallLogStore
@@ -97,8 +98,9 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
             "Cross-repo workgraph tools for a Phase 1 repo_group. "
             "Uses PluginHost query verbs (ADR-0024) over codegraph/graphify "
             "for ranked context/blast, plus in-process workgraph_search / "
-            "workgraph_files for exhaustive pattern matches and glob-only "
-            "file listing (source=local_scan). No embeddings "
+            "workgraph_files / workgraph_refs for exhaustive pattern matches, "
+            "glob-only file listing, and structural symbol references "
+            "(source=local_scan). No embeddings "
             "or LLM ranking. Provenance: source=cli | source=edge_store | "
             "source=local_scan (VISION Principle 7 / ADR-0030)."
         ),
@@ -407,6 +409,49 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
             ok = False
         _log_call(
             tool="workgraph_files",
+            started_at=started_at,
+            group_name=None,
+            ok=ok,
+            result=result,
+            cross_repo_aware=False,
+        )
+        return result
+
+    @mcp.tool()
+    def workgraph_refs(
+        symbol: str,
+        active_file: str | None = None,
+        repos: list[str] | None = None,
+        max_matches_per_repo: int = 50,
+    ) -> str:
+        """Exhaustive same-file/structural references to ``symbol`` across the group.
+
+        Reuses the same structural config scanner behind ``config_reference``
+        edges (ADR-0035 Option (a)) — docker-compose ``services:``, GitHub
+        Actions workflow ``uses:``, Kubernetes ``containers:``/``image:``, and
+        the generic per-line config token scan. Whole-token, case-sensitive
+        match; structured config files only (not source code, not prose); a
+        repo named exactly ``symbol`` never matches inside its own files. Not
+        a cross-file call-graph lookup — for that use CodeGraph/Graphify.
+        Provenance: ``source=local_scan`` (ADR-0030).
+        """
+        started_at = time.monotonic()
+        try:
+            result = build_refs(
+                RefsRequest(
+                    symbol=symbol,
+                    active_file=active_file,
+                    repos=tuple(repos) if repos else None,
+                    max_matches_per_repo=max_matches_per_repo,
+                    config_path=_cfg(),
+                )
+            )
+            ok = True
+        except ContextError as exc:
+            result = f"error: {exc}"
+            ok = False
+        _log_call(
+            tool="workgraph_refs",
             started_at=started_at,
             group_name=None,
             ok=ok,

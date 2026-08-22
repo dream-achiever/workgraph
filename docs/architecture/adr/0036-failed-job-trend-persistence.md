@@ -1,7 +1,7 @@
-# ADR-0036: Persistent failed-job trend (R34 Option B) — scope options (DRAFT)
+# ADR-0036: Persistent failed-job trend (R34 Option B) — scope options
 
-- **Status:** Draft — **Decision PENDING — awaiting review**
-- **Date:** 2026-08-15
+- **Status:** Accepted — Option (a), reset policy (a1) (reset on `mark_succeeded`)
+- **Date:** 2026-08-15 (decided 2026-08-22)
 - **Related:** R33 / R34 (`docs/architecture/RISKS.md`),
   [Investigation 036](../../decisions/investigation-036-failed-job-recovery-and-visibility-gap.md),
   `src/workgraph/db/__init__.py` (`JobStore.enqueue_debounced`),
@@ -98,21 +98,33 @@ pattern in `src/workgraph/db/__init__.py`.
 
 ## Decision
 
-**PENDING — awaiting review.**
-
-In particular, reviewers must explicitly choose a **counter-reset policy**
-among (a1)/(a2)/(a3) (or reject (a) entirely) — that question must not be
-left implicit at implementation time.
+**Option (a), reset policy (a1) — human decision 2026-08-22.** A new
+`job_failure_trends` table (migration 11), keyed by `coalesce_key`, updated
+on every transition to terminal `FAILED`; `failure_count` resets to 0 (row
+deleted) on the next `mark_succeeded` for the same `coalesce_key`. (a2)/(a3)
+are not pursued — (a1) ties the reset to an observable event (a successful
+sync) rather than a wall-clock window, avoiding the determinism tension
+(a3) would introduce.
 
 ## Consequences
 
-- **If (a) is chosen,** then: add migration 11+; update `mark_failed` /
-  `mark_succeeded` (and possibly `enqueue_debounced`) to maintain the trend
-  row; extend `inspect_data_dir` / CLI WARNING to read trends; add tests for
-  “FAILED → enqueue_debounced → trend still visible”; document reset policy;
-  re-run R33 coalesce restart test to prove no regression.
-- **If (b) is chosen,** then: first redesign coalesce so history is not
-  stranded on cancelled/failed rows (likely UPDATE-in-place for the key) —
-  treat as a jobs-lifecycle ADR amendment, not a cosmetic schema tweak.
-- **If (c) is chosen,** then: amend RISKS.md R34 residual line to “accepted
-  limitation”; no migration; doctor remains point-in-time only.
+- Added migration 11 (`job_failure_trends`); `JobStore.mark_failed` upserts
+  the trend row (increment `failure_count`, bump `last_failed_at`) on
+  **every** call, not only the terminal-FAILED branch — the residual gap is
+  a job that fails once, goes to a backoff-pending retry, and has that
+  pending row cancelled by `enqueue_debounced` before ever exhausting
+  retries into terminal FAILED, so only recording on every attempt survives
+  that reset with any memory of the prior failure. `mark_succeeded` deletes
+  the row for that `coalesce_key` (a1). Jobs with no `coalesce_key` are not
+  tracked (nothing to survive a coalesce reset for).
+- `inspect_data_dir` reads `job_failure_trends` when
+  `schema_version >= 11` (gated the same way as `repo_group_count` etc.);
+  `DataDirHealth.failure_trend_count`/`failure_trends` follow the existing
+  `None`-means-"predates schema" convention. `doctor`'s CLI summary and
+  `WARNING`/`rc=1` gate were extended with a `trending_failure_surfaces`
+  line, parallel to `failed_job_surfaces` (R34).
+- Tests added: "FAILED → enqueue_debounced (fresh row) → trend still
+  visible" and "trend clears on mark_succeeded" in `tests/test_db.py`; a
+  `doctor` surfacing test in `tests/test_doctor.py`. R33's
+  `tests/test_watch.py::test_startup_resignals_all_active_repos_on_restart`
+  re-run green, confirming no coalesce/restart regression.

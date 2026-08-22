@@ -542,8 +542,10 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
     (spy on `search.py`'s `_looks_binary` probe confirming non-glob-matching
     files are never opened), and MCP tool-catalog registration.
   - **Exit criteria:** **met** — closes this phase's last open item.
-- **Out of scope (unchanged):** `workgraph_refs`, Vision local-analytics
-  Phase 12.
+- **Out of scope (unchanged):** Vision local-analytics Phase 12.
+  `workgraph_refs` shipped 2026-08-22 per ADR-0035 Option (a) —
+  `src/workgraph/mcp/refs.py`, reusing `find_config_references` for an
+  arbitrary caller-given token; see the ADR for hard scope limits.
 
 ### Phase 12.5 — Local-only tool-call logging (**Phase A shipped; Phase B not shipped**)
 - **Goal.** The instrumentation layer behind Vision 2.1's original

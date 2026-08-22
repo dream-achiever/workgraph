@@ -1,7 +1,7 @@
-# ADR-0035: `workgraph_refs` MCP tool — scope options (DRAFT)
+# ADR-0035: `workgraph_refs` MCP tool — scope options
 
-- **Status:** Draft — **Decision PENDING — awaiting review**
-- **Date:** 2026-08-15
+- **Status:** Accepted — Option (a) (same-file / structural co-occurrence)
+- **Date:** 2026-08-15 (decided 2026-08-22)
 - **Related:** [ADR-0030](./0030-context-assembly-honesty.md) (provenance /
   omitted-cap honesty, as amended for `workgraph_files`),
   [ADR-0020](./0020-cross-repo-scope-and-non-goals.md) (orchestrator, not
@@ -104,26 +104,27 @@ not invent a fourth silent-truncation path.
 
 ## Decision
 
-**PENDING — awaiting review.**
-
-No option is selected by this draft. Implementation must not start until a
-human accepts one of (a)/(b)/(c) (or a documented hybrid) in a follow-up
-amendment to this ADR.
+**Option (a) — same-file / structural co-occurrence, human decision
+2026-08-22.** `workgraph_refs` reuses
+`find_config_references` directly (called with `member_names=(symbol,)`,
+generalizing its existing member-name matching to an arbitrary caller-given
+token) rather than a third scanner or a new cross-file index. Options
+(b) and (c) are not pursued.
 
 ## Consequences
 
-- **If (a) is chosen,** then: add `workgraph_refs` as a `source=local_scan`
-  (or explicitly `source=edge_store` if it only reads persisted
-  `config_reference` rows — must pick one and banner it) tool matching
-  search/files omitted-cap + timeout conventions; reuse `config_refs.py`
-  rather than a third scanner; document hard scope limits in the tool
-  docstring; update RISKS/BUILT/CROSS_REPO_ROADMAP only after ship.
-- **If (b) is chosen,** then: first prove the design does **not** duplicate
-  provider indexes — preferred shape is PluginHost fan-out with
-  `source=cli` and exhaustive (non-`merge_snippets`) formatting; a new
-  WorkGraph-owned symbol index requires an explicit VISION/ADR exception to
-  the orchestrator principle and is presumed rejected unless that exception
-  is granted.
-- **If (c) is chosen,** then: record the non-goal beside Phase 12 search in
-  roadmap/non-goals docs; leave MCP tool count unchanged; point agents at
-  `workgraph_search` + `codegraph_explore` for reference-like questions.
+- Shipped `workgraph_refs` as a `source=local_scan` tool
+  (`src/workgraph/mcp/refs.py`, registered in `src/workgraph/mcp/server.py`)
+  matching the `workgraph_search`/`workgraph_files` omitted-cap + timeout
+  conventions (`fan_out_repos`, explicit `# omitted: N matches`, `timed_out`/
+  `error` per-repo sections).
+- Reuses `find_config_references` unchanged rather than a third scanner —
+  no new regex/parsing logic, so the R37/R38 false-positive carve-outs
+  (GitHub Actions `uses:`, Kubernetes `image:`, docker-compose `services:`)
+  apply to `workgraph_refs` results automatically.
+- Hard scope limits documented in the tool docstring (whole-token
+  case-sensitive match, structured config files only, self-repo excluded,
+  not a cross-file symbol lookup — use CodeGraph/Graphify for that).
+- RISKS/BUILT/CROSS_REPO_ROADMAP's "out of scope: `workgraph_refs`" line
+  (`docs/architecture/CROSS_REPO_ROADMAP.md:545`) should be updated to
+  reflect this ship in a follow-up docs pass.
