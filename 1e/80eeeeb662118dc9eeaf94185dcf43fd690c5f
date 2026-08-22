@@ -1,0 +1,76 @@
+tests/test_doctor.py
+  s_e34822aa4ffe8a::t_9070d9498b5460 725-740,744-745,781-783,788-792,794-798,801-822,824-833
+  s_e34822aa4ffe8a::t_7f8d2d4a9e41a5 741-743
+  s_e34822aa4ffe8a::t_1e778ae2b15148 746-748
+  s_e34822aa4ffe8a::t_7a1311b483c258 147,314
+  s_e34822aa4ffe8a::t_e079f69dfc0f2c 749-780,784-787,793,799-800,823
+docs/architecture/CROSS_REPO_ROADMAP.md
+  s_e34822aa4ffe8a::t_7513b5cb35e3d3 545-548
+docs/BUILT.md
+  s_e34822aa4ffe8a::t_106e7c8dd5f4f5 145
+  s_e34822aa4ffe8a::t_07b2015cf5f81f 45
+  s_e34822aa4ffe8a::t_dae72a7a1fefd5 134
+  s_e34822aa4ffe8a::t_f21881592514bb 10
+tests/test_db.py
+  s_e34822aa4ffe8a::t_59eda2fd06ce9e 116-124,126-147
+  s_e34822aa4ffe8a::t_4217606c85ef3c 162,196
+  s_e34822aa4ffe8a::t_edb001c42375c6 94-115,148-161,163-188,190-195,197-219
+  s_e34822aa4ffe8a::t_5f60ad23088b66 125
+  s_e34822aa4ffe8a::t_a57a419e99c896 189
+docs/architecture/RISKS.md
+  s_e34822aa4ffe8a::t_1dcdf51af10359 40
+src/workgraph/mcp/refs.py
+  s_e34822aa4ffe8a::t_414c3316935173 1-177,179-188
+  s_e34822aa4ffe8a::t_8e3048bebff6c2 178
+src/workgraph/db/__init__.py
+  s_e34822aa4ffe8a::t_98238d9a26cbe1 231-249
+  s_e34822aa4ffe8a::t_cd07604ec0feb7 280-295
+  s_e34822aa4ffe8a::t_10d179d1af7b67 545-546,548-552,590-619
+  s_e34822aa4ffe8a::t_0008e6c8646698 555-565,568-569
+  s_e34822aa4ffe8a::t_9791b71f4a484e 719-727
+  s_e34822aa4ffe8a::t_225324d37091e7 620
+docs/architecture/adr/0035-workgraph-refs-scope.md
+  s_e34822aa4ffe8a::t_72fc05e0a892af 1,3-4
+  s_e34822aa4ffe8a::t_40422f2e90909f 107-112,116-130
+src/workgraph/doctor.py
+  s_e34822aa4ffe8a::t_9c566dc0050867 78-83
+  s_e34822aa4ffe8a::t_06cb0b01d2b519 43
+  s_e34822aa4ffe8a::t_bf9f7938423645 110-112,127-128
+  s_e34822aa4ffe8a::t_68ac6da33d55da 316-330,346-356
+  s_e34822aa4ffe8a::t_6d50eb047db112 278-279
+  s_e34822aa4ffe8a::t_6f7e39277da5b4 526-534
+  s_e34822aa4ffe8a::t_f4dfe458d76cfb 254
+  s_e34822aa4ffe8a::t_83b5ba4a18e7a1 558
+src/workgraph/__main__.py
+  s_e34822aa4ffe8a::t_ca686f298d9510 1268-1278
+  s_e34822aa4ffe8a::t_bfa879ca47137e 1166-1172
+  s_e34822aa4ffe8a::t_77bacf9ca05297 1219-1222
+docs/architecture/adr/0036-failed-job-trend-persistence.md
+  s_e34822aa4ffe8a::t_91d3f6c3e30181 112-119
+  s_e34822aa4ffe8a::t_9311ecca80f5a2 1,3-4
+  s_e34822aa4ffe8a::t_81516d45d52c94 101-107,111,120-130
+src/workgraph/mcp/server.py
+  s_e34822aa4ffe8a::t_15088cfbe2c789 101-103
+  s_e34822aa4ffe8a::t_59399da94a60d0 27
+  s_e34822aa4ffe8a::t_ab7a2d50500b42 420-462
+tests/test_mcp_refs.py
+  s_e34822aa4ffe8a::t_18ae9cb39b4edc 1-78,80-108,112-178
+  s_e34822aa4ffe8a::t_3b40e53f0e0006 79
+  s_e34822aa4ffe8a::t_fbb055cc84e44a 109-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.23",
+  "base_commit_sha": "1e80eeeeb662118dc9eeaf94185dcf43fd690c5f",
+  "prompts": {},
+  "sessions": {
+    "s_e34822aa4ffe8a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48a8b140-0279-430a-bcb5-2fb1c8af280c",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
