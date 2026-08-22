@@ -1,0 +1,48 @@
+src/workgraph/__main__.py
+  s_c3e2ea000019dd::t_07dc08184dadd1 1214-1219
+  s_c3e2ea000019dd::t_0f5917db1954f3 1212-1213
+docs/getting-started.md
+  s_c3e2ea000019dd::t_96db0f7a08f367 47-65
+src/workgraph/doctor.py
+  s_c3e2ea000019dd::t_4f9547e5ae6591 36
+  s_c3e2ea000019dd::t_fb02987ef107a5 31,44-51,58-64
+  s_c3e2ea000019dd::t_46abf46877ae4d 487-499,509
+  s_c3e2ea000019dd::t_b72eb1d9dd2d65 208-209
+  s_c3e2ea000019dd::t_17a1816521674c 149-207,210-218
+  s_c3e2ea000019dd::t_4cd55040346c37 243
+  s_c3e2ea000019dd::t_496ade3ed4bca2 65
+  s_c3e2ea000019dd::t_76b7e206cef4cc 148
+docs/architecture/adr/0037-nested-repo-discovery-scope.md
+  s_c3e2ea000019dd::t_b40405d104ec1f 107-122,126-146
+  s_c3e2ea000019dd::t_91b0be1a38ec68 16-18
+  s_c3e2ea000019dd::t_431103a50dec3e 1,3-4
+docs/architecture/WORKTREE.md
+  s_c3e2ea000019dd::t_5af6f26d0cbfab 248-261
+tests/test_discovery_scan.py
+  s_c3e2ea000019dd::t_06e7c53e90079c 112-123,127-131
+  s_c3e2ea000019dd::t_3ae98117d4d285 124-126
+tests/test_doctor.py
+  s_c3e2ea000019dd::t_edaf2de742f245 435-473
+  s_c3e2ea000019dd::t_b663df167a5bfb 32-39
+  s_c3e2ea000019dd::t_65e2a5c5cf9682 20
+tests/test_worktree_lifecycle.py
+  s_c3e2ea000019dd::t_86bc9cd9b3cdbf 775-776
+  s_c3e2ea000019dd::t_fc1c7f9f54378c 44
+  s_c3e2ea000019dd::t_1beda4e2d8f195 736-774,777-788
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.23",
+  "base_commit_sha": "77f99fa28a46735e2e6ae37ac2edf69728902c83",
+  "prompts": {},
+  "sessions": {
+    "s_c3e2ea000019dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fda38354-6619-40de-ab2b-4ac580f655b0",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
