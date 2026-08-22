@@ -253,6 +253,83 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="LaunchAgent is macOS-only")
+def test_cli_setup_installs_and_starts_daemon_idempotently(tmp_path: Path) -> None:
+    """`workgraph setup` composes provision+install+start into one CLI call:
+    a fresh, never-installed label reaches running/responsive from a single
+    invocation, and re-running it (already-healthy daemon) stays running
+    without error — the "zero manual steps, safe to re-run" contract.
+    """
+    import pwd
+    import shutil
+
+    from workgraph.daemon import LAUNCH_AGENT_LABEL
+
+    TEST_LABEL = f"{LAUNCH_AGENT_LABEL}.test-setup-e2e"
+    real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+    root = tmp_path / "src"
+    make_git_repo(root / "app")
+    support = (
+        real_home / "Library" / "Application Support" / "workgraph-setup-e2e"
+    ).resolve()
+    if support.exists():
+        shutil.rmtree(support)
+    support.mkdir(parents=True)
+    config_path = support / "config.toml"
+    config_path.write_text(
+        "schema_version = 1\n"
+        f'data_dir = "{support}"\n'
+        f'\n[discovery]\nroots = ["{root}"]\ndebounce_ms = 50\n'
+        "rescan_seconds = 3600\n\n"
+        '[[plugins]]\nname = "codegraph"\ncommand = ["codegraph"]\n'
+        "enabled = false\n\n"
+        '[[plugins]]\nname = "graphify"\ncommand = ["graphify"]\n'
+        "enabled = false\n",
+        encoding="utf-8",
+    )
+    unrelated = tmp_path / "unrelated"
+    unrelated.mkdir()
+    env = {**os.environ, "WORKGRAPH_LAUNCH_AGENT_LABEL": TEST_LABEL}
+
+    def run_setup() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-m", "workgraph", "setup", "--config", str(config_path)],
+            cwd=unrelated,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    try:
+        first = run_setup()
+        assert first.returncode == 0, first.stdout + first.stderr
+        assert "state=running" in first.stdout
+        assert "responsive=True" in first.stdout
+        assert "workgraph is set up" in first.stdout
+
+        printed = subprocess.run(
+            ["launchctl", "print", f"gui/{os.getuid()}/{TEST_LABEL}"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert printed.returncode == 0, printed.stderr
+
+        # Re-running must not error or tear down the already-healthy daemon.
+        second = run_setup()
+        assert second.returncode == 0, second.stdout + second.stderr
+        assert "state=running" in second.stdout
+        assert "responsive=True" in second.stdout
+    finally:
+        from workgraph.daemon import uninstall_launch_agent
+
+        uninstall_launch_agent(home=real_home, unload=True, label=TEST_LABEL)
+        if support.exists():
+            shutil.rmtree(support, ignore_errors=True)
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="LaunchAgent is macOS-only")
 def test_uninstall_daemon_respects_label_leaves_real_daemon_untouched(
     tmp_path: Path,
 ) -> None:

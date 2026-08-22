@@ -637,3 +637,88 @@ def test_install_bakes_absolute_config_with_plugins_enabled(
     created = ensure_daemon_config(config_path)
     assert created is False
     assert config_path.read_text(encoding="utf-8").startswith(marker)
+
+
+def test_cmd_setup_non_darwin_reports_unsupported(monkeypatch: Any) -> None:
+    """`workgraph setup` on Linux/Windows must not attempt any LaunchAgent
+    call — it should explain the platform gap and exit non-zero, matching
+    `install_launch_agent`'s own macOS-only guard rather than crashing on
+    it (ADR-0006 / MILESTONES.md: Linux/Windows daemon parity not built)."""
+    monkeypatch.setattr(
+        "workgraph.__main__.get_platform",
+        lambda: PosixPlatform("linux", env={"HOME": "/nonexistent"}),
+    )
+    rc = main(["setup"])
+    assert rc == 2
+
+
+def test_wait_daemon_responsive_polls_until_running(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Polls `probe_status` rather than trusting a single snapshot right
+    after `start_daemon` returns — the process can still be mid-startup
+    (same timing class `_settle_loaded` guards for `loaded`)."""
+    from workgraph.__main__ import _wait_daemon_responsive
+    from workgraph.daemon import DaemonStatus
+
+    calls: list[int] = []
+
+    def fake_probe_status(data_dir: Path, **_: Any) -> DaemonStatus:
+        calls.append(1)
+        responsive = len(calls) >= 3
+        return DaemonStatus(
+            state=DaemonState.RUNNING if responsive else DaemonState.NOT_RUNNING,
+            data_dir=data_dir,
+            lock_path=data_dir / "lock",
+            socket_path=data_dir / "sock",
+            pid=123 if responsive else None,
+            responsive=responsive,
+            detail="ok",
+            installed=True,
+            loaded=True,
+            data_dir_exists=True,
+        )
+
+    monkeypatch.setattr("workgraph.__main__.probe_status", fake_probe_status)
+    monkeypatch.setattr("workgraph.__main__.time.sleep", lambda _: None)
+    status = _wait_daemon_responsive(
+        tmp_path, config_path=None, label=LAUNCH_AGENT_LABEL, timeout=5.0, poll=0.01
+    )
+    assert status.state == DaemonState.RUNNING
+    assert status.responsive is True
+    assert len(calls) == 3
+
+
+def test_wait_daemon_responsive_times_out_without_hanging(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """A daemon that never becomes responsive must return the last snapshot
+    once `timeout` elapses, not loop forever."""
+    from workgraph.__main__ import _wait_daemon_responsive
+    from workgraph.daemon import DaemonStatus
+
+    def never_responsive(data_dir: Path, **_: Any) -> DaemonStatus:
+        return DaemonStatus(
+            state=DaemonState.NOT_RUNNING,
+            data_dir=data_dir,
+            lock_path=data_dir / "lock",
+            socket_path=data_dir / "sock",
+            pid=None,
+            responsive=False,
+            detail="not yet",
+            installed=True,
+            loaded=False,
+            data_dir_exists=True,
+        )
+
+    monkeypatch.setattr("workgraph.__main__.probe_status", never_responsive)
+    monkeypatch.setattr("workgraph.__main__.time.sleep", lambda _: None)
+    monotonic_values = iter([0.0, 0.01, 0.02, 10.0])
+    monkeypatch.setattr(
+        "workgraph.__main__.time.monotonic", lambda: next(monotonic_values, 10.0)
+    )
+    status = _wait_daemon_responsive(
+        tmp_path, config_path=None, label=LAUNCH_AGENT_LABEL, timeout=5.0, poll=0.01
+    )
+    assert status.state == DaemonState.NOT_RUNNING
+    assert status.responsive is False

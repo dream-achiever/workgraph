@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -14,6 +15,7 @@ from workgraph import __version__
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     DaemonState,
+    DaemonStatus,
     install_launch_agent,
     load_daemon_cli_config,
     probe_status,
@@ -431,6 +433,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip probing LaunchAgent reachability (data_dir DB health only)",
     )
 
+    setup = sub.add_parser(
+        "setup",
+        help=(
+            "One-shot: provision config + install + start the LaunchAgent "
+            "(macOS only), so every git repo under $HOME is discovered and "
+            "kept in sync (CodeGraph + Graphify) automatically — zero "
+            "further manual steps. Safe to re-run."
+        ),
+    )
+    setup.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: platform data_dir/config.toml)",
+    )
+
     stats = sub.add_parser(
         "stats",
         help=(
@@ -490,6 +508,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "stats":
         return _cmd_stats(args)
+
+    if args.command == "setup":
+        return _cmd_setup(args)
 
     print(f"unknown command: {args.command}", file=sys.stderr)
     return 2
@@ -1300,6 +1321,88 @@ def _cmd_stats(args: argparse.Namespace) -> int:
         db.close()
     print(f"purged {deleted} tool_call_log row(s)")
     return 0
+
+
+def _wait_daemon_responsive(
+    data_dir: Path,
+    *,
+    config_path: Path | None,
+    label: str,
+    timeout: float = 10.0,
+    poll: float = 0.2,
+) -> DaemonStatus:
+    """Poll ``probe_status`` until running+responsive or ``timeout`` elapses.
+
+    ``start_daemon`` returns as soon as launchd accepts the bootstrap/
+    kickstart request — the process itself still needs a moment to bind its
+    IPC socket. A single immediate probe right after ``start_daemon``
+    returns would spuriously report not-yet-responsive on a slow machine
+    (same class of timing gap ``_settle_loaded`` guards against for
+    ``loaded``, just one level up the stack for ``responsive``).
+    """
+    deadline = time.monotonic() + timeout
+    status = probe_status(data_dir, config_path=config_path, label=label)
+    while time.monotonic() < deadline:
+        if status.state == DaemonState.RUNNING and status.responsive:
+            return status
+        time.sleep(poll)
+        status = probe_status(data_dir, config_path=config_path, label=label)
+    return status
+
+
+def _cmd_setup(args: argparse.Namespace) -> int:
+    """One-shot: provision config, install, and start the LaunchAgent.
+
+    Composes existing idempotent primitives — ``provision_daemon_config`` +
+    ``install_launch_agent(load=False)`` + ``start_daemon()`` — into a
+    single command. ``daemon install`` alone only writes the plist
+    (``load=False`` default) and ``daemon start`` is a separate command
+    today; this is the "run once, zero further manual steps" entry point.
+    Safe to re-run: ``start_daemon``'s own kickstart-without-force path
+    means an already-healthy daemon is not torn down.
+    """
+    label = _daemon_label()
+    plat = get_platform()
+    if plat.name != "darwin":
+        print(
+            f"workgraph setup is macOS-only (this platform is {plat.name!r}); "
+            "Linux/Windows daemon support is not built yet "
+            "(docs/architecture/MILESTONES.md). Run `workgraph watch` in "
+            "the foreground instead — discovery/sync themselves are "
+            "cross-platform, only the persistent background daemon is not.",
+            file=sys.stderr,
+        )
+        return 2
+
+    config, config_path = provision_daemon_config(args.config, platform=plat)
+    install_launch_agent(config, config_path=config_path, load=False, label=label)
+    start_daemon(label=label)
+
+    data_dir = resolve_data_dir(config, plat)
+    status = _wait_daemon_responsive(data_dir, config_path=config_path, label=label)
+    print(f"config={config_path}")
+    print(f"data_dir={data_dir}")
+    print(f"state={status.state}")
+    print(f"installed={status.installed}")
+    print(f"loaded={status.loaded}")
+    print(f"responsive={status.responsive}")
+    if status.state == DaemonState.RUNNING and status.responsive:
+        print(
+            "workgraph is set up: every git repo discovered under $HOME "
+            "(and any repo_group members outside it) is now watched "
+            "automatically — CodeGraph sync + Graphify update run on every "
+            "commit/checkout/merge/rebase/pull/reset that moves HEAD or "
+            "refs, regardless of whether it came from a manual `git` "
+            "command, an IDE, or an agent."
+        )
+        return 0
+    print(
+        "WARNING: daemon did not report running+responsive within the "
+        "startup window (it may still be starting) — re-check shortly with "
+        "`workgraph daemon status`.",
+        file=sys.stderr,
+    )
+    return 1
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -249,6 +249,19 @@ Same code paths are callable from the CLI for debugging (`graph blast-radius`,
 
 ### Optional: keep indexes fresh in the background (macOS)
 
+One-shot, zero-manual-steps setup — provisions a default config, installs
+the LaunchAgent, and starts it, so every git repo discovered under `$HOME`
+is watched and kept in sync (CodeGraph + Graphify) automatically from then
+on, across every commit/checkout/merge/rebase/pull regardless of whether it
+came from a manual `git` command, an IDE, or an agent. Safe to re-run —
+an already-healthy daemon is not torn down:
+
+```bash
+uv run workgraph setup
+```
+
+Or drive the same lifecycle manually, one step at a time:
+
 ```bash
 uv run workgraph install   # writes LaunchAgent plist; does not auto-load
 uv run workgraph start
