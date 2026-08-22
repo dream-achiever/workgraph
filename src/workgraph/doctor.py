@@ -28,11 +28,12 @@ import json
 import os
 import shutil
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workgraph.config import AppConfig
+from workgraph.config import DEFAULT_DISCOVERY_EXCLUDE, AppConfig
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     DaemonStatus,
@@ -40,11 +41,27 @@ from workgraph.daemon import (
     probe_status,
 )
 from workgraph.db import Database, Migrator
+from workgraph.discovery.models import (
+    GitDirLayout,
+    Repository,
+    RepoStatus,
+    classify_git_dir,
+    resolve_git_dir,
+)
+from workgraph.discovery.store import RepoStore
 from workgraph.framework import resolve_data_dir
 from workgraph.log import default_log_file_path
 from workgraph.mcp.server import resolve_mcp_data_dir
 from workgraph.platform import Platform, get_platform
 from workgraph.watch import load_watch_config
+
+# ADR-0037 (c): a genuinely independent nested clone most often lives exactly
+# where the primary scanner's own exclude list tells it never to look —
+# "vendor" is deliberately kept OUT of this hint-only walk's exclude set,
+# unlike DEFAULT_DISCOVERY_EXCLUDE, or the one layout this hint exists to
+# find would be systematically invisible to it too.
+_NESTED_HINT_EXCLUDE = tuple(n for n in DEFAULT_DISCOVERY_EXCLUDE if n != "vendor")
+_NESTED_HINT_MAX_DEPTH = 6
 
 # Migration versions at which each table/column doctor reads was introduced
 # (src/workgraph/db/__init__.py SCHEMA_MIGRATIONS) — gates every query so a
@@ -129,6 +146,77 @@ class ToolBinaryDrift:
 
 
 @dataclass(frozen=True, slots=True)
+class NestedRepoHint:
+    """A registered repo's tree contains a further, independent ``.git`` that
+    discovery will never register on its own (ADR-0037): ``scan_root``
+    deliberately stops descending once it finds a repo. Submodules and linked
+    worktrees are excluded — those are already correctly handled (Investigation
+    042 I3), not this gap. Informational only; registering ``nested_path`` for
+    real needs an explicit extra ``discovery.roots`` entry (see
+    ``docs/getting-started.md#nested-repos``) — this hint never does it.
+    """
+
+    parent_repo: Path
+    nested_path: Path
+
+
+def _find_nested_git_dirs(root: Path, *, max_depth: int) -> list[Path]:
+    """DFS under ``root`` for further ``.git`` markers below the top.
+
+    Deliberately the *opposite* policy from ``scan_root``: root's own
+    ``.git`` is never re-examined (only descendants are), but a `.git` found
+    below root does **not** stop further descent into its own subtree — the
+    same non-stopping choice ``scan_root`` explicitly does not make, since
+    this walk's whole purpose is surfacing what that policy hides. Read-only;
+    silently skips unreadable directories exactly like ``scan_root`` does.
+    """
+    found: list[Path] = []
+    stack: list[tuple[Path, int]] = [(root, 0)]
+    at_root = True
+    while stack:
+        current, depth = stack.pop()
+        if not at_root and resolve_git_dir(current) is not None:
+            found.append(current)
+        at_root = False
+        if depth >= max_depth:
+            continue
+        try:
+            children = sorted(current.iterdir(), key=lambda p: p.name)
+        except OSError:
+            continue
+        for child in children:
+            try:
+                if not child.is_dir() or child.is_symlink():
+                    continue
+            except OSError:
+                continue
+            if child.name == ".git" or child.name in _NESTED_HINT_EXCLUDE:
+                continue
+            stack.append((child, depth + 1))
+    return found
+
+
+def detect_nested_repos(repos: Sequence[Repository]) -> tuple[NestedRepoHint, ...]:
+    """Read-only ADR-0037 hint over already-``ACTIVE`` repos.
+
+    Callers should pass ``repos.list_repos(status=RepoStatus.ACTIVE)`` —
+    ``MISSING`` rows point at paths that may no longer exist (R36) and would
+    just add noise here, not a real hint.
+    """
+    hints: list[NestedRepoHint] = []
+    for repo in repos:
+        nested_dirs = _find_nested_git_dirs(repo.path, max_depth=_NESTED_HINT_MAX_DEPTH)
+        for nested in nested_dirs:
+            nested_git_dir = resolve_git_dir(nested)
+            if nested_git_dir is None:
+                continue
+            if classify_git_dir(nested_git_dir) is not GitDirLayout.MAIN:
+                continue  # submodule / worktree — already handled, not a gap
+            hints.append(NestedRepoHint(parent_repo=repo.path, nested_path=nested))
+    return tuple(hints)
+
+
+@dataclass(frozen=True, slots=True)
 class SurfaceReport:
     """Where one named surface would resolve its ``data_dir`` today."""
 
@@ -152,6 +240,7 @@ class DoctorReport:
     log_file: Path
     stale_tool_binaries: tuple[str, ...] = ()
     failed_job_surfaces: tuple[str, ...] = ()
+    nested_repo_hints: tuple[NestedRepoHint, ...] = ()
 
 
 def inspect_data_dir(data_dir: Path) -> DataDirHealth:
@@ -395,6 +484,19 @@ def run_doctor(
         if s.health.failed_job_count > 0
     )
 
+    # ADR-0037 (c): computed against the CLI surface's own data_dir, same
+    # surface inspect_tool_binaries(cli_config) above already treats as
+    # primary. Read-only, like inspect_data_dir — never opens/creates the
+    # DB if it does not already exist on disk.
+    nested_repo_hints: tuple[NestedRepoHint, ...] = ()
+    if cli_health.sqlite_exists:
+        hint_db = Database(cli_health.sqlite_path)
+        try:
+            active_repos = RepoStore(hint_db).list_repos(status=RepoStatus.ACTIVE)
+        finally:
+            hint_db.close()
+        nested_repo_hints = detect_nested_repos(active_repos)
+
     return DoctorReport(
         surfaces=surfaces,
         distinct_data_dirs=distinct,
@@ -404,4 +506,5 @@ def run_doctor(
         log_file=default_log_file_path(plat),
         stale_tool_binaries=stale_tool_binaries,
         failed_job_surfaces=failed_job_surfaces,
+        nested_repo_hints=nested_repo_hints,
     )

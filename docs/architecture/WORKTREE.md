@@ -245,6 +245,20 @@ watch overlapping paths may also enqueue `repo.sync`. Coalesce keys are
 events can fan out. Document this; do not “fix” it by watching only the common
 dir once (that would lose per-worktree `HEAD` isolation).
 
+**Nested independent repos (ADR-0037, decided 2026-08-22 — manual opt-in):**
+the same "stop descending once found" rule means a plain, independently
+cloned `.git` living *inside* an already-registered repo's tree — not a
+submodule, not a worktree of that repo, both of which are handled correctly
+above — is silently never registered. Deliberately not auto-fixed:
+auto-descending would re-open ADR-0029's same-origin pollution class for any
+nested *linked worktree* case, and needs its own descent-rule design this
+project chose not to take on for a rare layout. Instead: `workgraph doctor`
+detects the situation read-only (`detect_nested_repos`, `doctor.py`) and
+prints a `nested_repo_hints` line; registering it for real is a one-line
+config change — add the nested path as an extra `discovery.roots` entry (see
+[getting-started.md](../getting-started.md#nested-repos)). No `scan_root` /
+`DiscoveryService` change was made or is needed for this option.
+
 ```mermaid
 sequenceDiagram
   participant WT as worktree mtv

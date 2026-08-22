@@ -41,6 +41,7 @@ from workgraph.discovery.models import (
     resolve_git_dir,
 )
 from workgraph.discovery.watcher import WatchdogGitStateWatch
+from workgraph.doctor import detect_nested_repos
 from workgraph.events import EventBus
 from workgraph.graph import CrossRepoEdgeStore, correlate_group
 from workgraph.mcp.freshness import (
@@ -730,6 +731,59 @@ def test_scan_root_survives_concurrent_worktree_creation(tmp_path: Path) -> None
     # race outcome above.
     discovered2 = scan_root(root, max_depth=3)
     assert "created-during-scan" in {d.path.name for d in discovered2}
+
+
+# ---------------------------------------------------------------------------
+# ADR-0037 (c) — nested-repo discovery: manual opt-in, doctor hint
+# ---------------------------------------------------------------------------
+
+
+def test_detect_nested_repos_flags_independent_clone_not_submodule_or_worktree(
+    tmp_path: Path,
+) -> None:
+    """The hint must find a genuinely independent nested clone, but not a
+    submodule (Investigation 042 I3, already handled) or a linked worktree
+    nested inside the same parent's own tree (also already handled) — both
+    would otherwise be noisy false positives for an already-correct layout.
+    """
+    root = tmp_path / "src"
+    parent = _init_repo(root / "parent")
+    _commit(parent, msg="parent c1")
+
+    # A genuinely independent nested clone: this is the real ADR-0037 gap.
+    independent = _init_repo(root / "parent" / "vendor" / "some-nested-clone")
+    _commit(independent, msg="independent c1")
+
+    # A submodule under the same vendor/ dir — already correctly handled,
+    # must not also be flagged as a gap.
+    sub_upstream = _init_repo(root / "sub-upstream")
+    _commit(sub_upstream, msg="sub c1")
+    _git(
+        parent,
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        str(sub_upstream),
+        "vendor/sub",
+    )
+    _git(parent, "commit", "-m", "add submodule")
+
+    # A linked worktree nested inside the parent's own tree — unusual, but
+    # valid git usage, and the exact case ADR-0037 flags as dangerous to
+    # auto-register (would re-open ADR-0029 same-origin pollution).
+    nested_wt = root / "parent" / "nested-wt"
+    _git(parent, "worktree", "add", "-b", "nested-wt", str(nested_wt))
+
+    db, repos, _svc = _build_service(tmp_path, root)
+    _upsert(repos, parent)
+    active = repos.list_repos(status=RepoStatus.ACTIVE)
+    assert len(active) == 1  # discovery itself never registers the nested items
+
+    hints = detect_nested_repos(active)
+    assert {h.nested_path.name for h in hints} == {"some-nested-clone"}
+    assert hints[0].parent_repo == parent.resolve()
+    db.close()
 
 
 def test_correlate_group_concurrent_with_worktree_add(tmp_path: Path) -> None:

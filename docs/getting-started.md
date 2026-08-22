@@ -44,6 +44,25 @@ On macOS, Desktop / Documents / Downloads stay TCC-blocked for headless
 processes until you grant **System Settings → Privacy & Security → Full Disk
 Access** to the process that runs workgraph.
 
+### Nested repos
+
+`scan_root` stops descending once it finds a `.git` — a repo does not look
+inside another repo's tree for further repos. A submodule or linked worktree
+is still found correctly (each has its own dedicated handling); a plain,
+independently-cloned repo sitting inside another repo's directory is not
+(ADR-0037 — ADR-0035/0036/0037 index). Register it explicitly by adding its
+own path as an *additional* `discovery.roots` entry — `scan_roots` treats
+each root as its own independent walk, so this works with no other change:
+
+```toml
+[discovery]
+roots = ["~/dev/main-project", "~/dev/main-project/vendor/some-nested-clone"]
+```
+
+`workgraph doctor` prints a `nested_repo_hints` line (with each hint's path)
+when it notices this situation on an already-registered repo, as a nudge —
+it never registers the nested repo automatically.
+
 ## Optional: docs and hooks
 
 ```bash

@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from helpers_discovery import make_git_repo
 from workgraph.__main__ import main
 from workgraph.daemon import DAEMON_CONFIG_FILENAME
 from workgraph.db import (
@@ -28,7 +29,14 @@ from workgraph.db import (
     utcnow_iso,
 )
 from workgraph.discovery.groups import RepoGroupStore
-from workgraph.discovery.models import JOB_KIND_REPO_SYNC, coalesce_key_for
+from workgraph.discovery.models import (
+    JOB_KIND_REPO_SYNC,
+    DiscoveredRepo,
+    coalesce_key_for,
+    fingerprint_git_dir,
+    resolve_git_dir,
+)
+from workgraph.discovery.store import RepoStore
 from workgraph.doctor import inspect_data_dir, run_doctor
 from workgraph.graph.models import (
     EDGE_TYPE_CONFIG_REFERENCE,
@@ -422,6 +430,45 @@ def test_doctor_flags_missing_workgraph_group(
     report = run_doctor(platform=plat, probe_daemon=False)
     assert report.requested_group == "campaign"
     assert set(report.group_missing_on) == {"cli", "daemon", "mcp"}
+
+
+def test_doctor_cli_prints_nested_repo_hint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ADR-0037 (c): `workgraph doctor` surfaces a nested independent clone
+    living inside an already-registered repo's tree as an informational
+    hint — never a warning, never a nonzero exit code (it doesn't register
+    anything, just points at the manual-opt-in config change)."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("WORKGRAPH_CONFIG", raising=False)
+    monkeypatch.delenv("WORKGRAPH_DATA_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+
+    parent = make_git_repo(tmp_path / "parent")
+    make_git_repo(tmp_path / "parent" / "vendor" / "some-nested-clone")
+
+    data_dir = plat.default_paths().data_dir
+    data_dir.mkdir(parents=True)
+    db = Database(data_dir / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    git_dir = resolve_git_dir(parent.path)
+    assert git_dir is not None
+    RepoStore(db).upsert_discovered(
+        DiscoveredRepo(
+            path=parent.path, git_dir=git_dir, fingerprint=fingerprint_git_dir(git_dir)
+        )
+    )
+    db.close()
+
+    rc = main(["doctor", "--no-daemon-status"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    hint_lines = [line for line in out.splitlines() if "nested_repo_hints" in line]
+    assert hint_lines[0] == "nested_repo_hints=1"
+    assert any("some-nested-clone" in line for line in out.splitlines())
 
 
 def _write_shared_config_with_tools(

@@ -1209,6 +1209,14 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         print(f"failed_jobs={','.join(report.failed_job_surfaces)}")
     else:
         print("failed_jobs=-")
+    # ADR-0037 (c): a nudge, not a failure class — deliberately does not
+    # affect the exit code below, unlike every other block in this function.
+    if report.nested_repo_hints:
+        print(f"nested_repo_hints={len(report.nested_repo_hints)}")
+        for h in report.nested_repo_hints:
+            print(f"  nested={h.nested_path} under repo={h.parent_repo}")
+    else:
+        print("nested_repo_hints=-")
 
     if report.split_brain:
         print(

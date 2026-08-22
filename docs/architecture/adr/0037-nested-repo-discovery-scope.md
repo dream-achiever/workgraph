@@ -1,7 +1,7 @@
-# ADR-0037: Nested-repo discovery under an already-discovered member (DRAFT)
+# ADR-0037: Nested-repo discovery under an already-discovered member
 
-- **Status:** Draft — **Decision PENDING — awaiting review**
-- **Date:** 2026-08-15
+- **Status:** Accepted — Option (c), manual opt-in
+- **Date:** 2026-08-15 (decided 2026-08-22)
 - **Related:** [Investigation 010](../../decisions/investigation-010-same-origin-worktree-group-pollution.md)
   §4, [ADR-0029](./0029-same-origin-worktree-group-pollution.md)
   (`resolve_common_git_dir`, same-origin grouping),
@@ -13,8 +13,9 @@
   `find_missing_by_fingerprint`,
   `repositories.path TEXT NOT NULL UNIQUE` (migration 1)
 
-> **DRAFT ONLY.** Highest design-risk item of the ADR-0035/0036/0037 set.
-> Do not modify `DiscoveryService` / `scan_root` until a decision lands.
+> Highest design-risk item of the ADR-0035/0036/0037 set — precisely why
+> option (a) was not chosen (see Decision below). `DiscoveryService` /
+> `scan_root` are unmodified by this decision and remain out of scope.
 
 ## Context
 
@@ -103,18 +104,43 @@ code/tests before ship (cited, not speculated):
 
 ## Decision
 
-**PENDING — awaiting review.**
+**(c) Opt-in manual registration**, decided 2026-08-22.
+
+Rationale: option (a)'s own tradeoff table names it "highest design risk" —
+it would require a new descent rule plus re-verification of R35's reconcile
+ordering, ADR-0029's same-origin suggest/correlate skip, and ADR-0031's
+freshness/ancestry assumptions, all for a layout this project has not
+observed in practice (a genuinely independent nested clone, as opposed to a
+submodule or linked worktree, both already handled). Option (b) would leave
+"every repo" coverage permanently, silently bounded with no path forward for
+a user who actually hits this. Option (c) gives real coverage when the
+layout occurs, at implementation cost close to (b)'s: no `scan_root` /
+`DiscoveryService` change, since `scan_roots()` already treats each
+configured root as an independent walk — a nested repo's own path added as
+an *additional* `discovery.roots` entry is discovered today with zero source
+changes (confirmed with a real-fixture test, not assumed:
+`tests/test_discovery_scan.py::test_scan_roots_manual_opt_in_discovers_nested_repo_via_extra_root`).
 
 ## Consequences
 
-- **If (a) is chosen,** then: design a precise descent rule (always descend
-  vs depth-limited nested scan vs only real nested repos not same-origin
-  worktrees); implement behind tests that include Inv010’s nested probe
-  shape; re-run R35 + same-origin suites; update RISKS/roadmap only after.
-- **If (b) is chosen,** then: add an explicit non-goal note in scope docs;
-  leave `scan_root` prune comment as the enforced behavior; close Inv010 §4
-  as accepted.
-- **If (c) is chosen,** then: document how to register a nested path (extra
-  discovery root and/or group member add) without changing auto-scan;
-  optionally add a doctor hint when a nested `.git` is detected under an
-  active repo (read-only) — still no auto row.
+Shipped 2026-08-22:
+
+- **`workgraph doctor` gained a read-only hint** (`detect_nested_repos`,
+  `NestedRepoHint`, `src/workgraph/doctor.py`): for each `ACTIVE` repo, walks
+  its tree looking for further `.git` markers, explicitly excluding
+  `GitDirLayout.SUBMODULE` and `GitDirLayout.WORKTREE` (already correctly
+  handled, not this gap) so only a genuinely independent nested clone is
+  flagged. Informational only — never returns a nonzero exit code, never
+  writes a `repositories` row. Covered by
+  `tests/test_doctor.py`'s nested-repo-hint tests (independent clone flagged;
+  submodule and worktree both correctly excluded; end-to-end CLI output).
+- **Documented the opt-in path**: [getting-started.md](../../getting-started.md#nested-repos)
+  and [WORKTREE.md §4](../WORKTREE.md) both explain adding the nested path as
+  an extra `discovery.roots` entry.
+- **No change to `scan_root`, `DiscoveryService`, or the `repositories`
+  schema.** R35's reconcile ordering, ADR-0029's same-origin handling, and
+  ADR-0031's freshness rules are all unaffected — none of their
+  re-verification triggers listed under option (a) apply here.
+- Options (a) and (b) remain available as a future ADR revision if a real
+  need for auto-discovery emerges; this decision does not foreclose that,
+  it only declines to build it speculatively now.

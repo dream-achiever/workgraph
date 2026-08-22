@@ -109,6 +109,26 @@ def test_scan_prunes_excluded_before_descend(tmp_path: Path) -> None:
     assert buried.path not in paths
 
 
+def test_scan_roots_manual_opt_in_discovers_nested_repo_via_extra_root(
+    tmp_path: Path,
+) -> None:
+    """ADR-0037 (c): a nested independent repo invisible to a single-root
+    scan (Investigation 010 §4) becomes discoverable with zero scan_root /
+    DiscoveryService changes by adding its own path as an *additional*
+    discovery root — scan_roots() already treats each root as its own
+    independent walk."""
+    outer = make_git_repo(tmp_path / "outer")
+    nested = make_git_repo(tmp_path / "outer" / "vendor" / "some-nested-clone")
+
+    single_root = scan_roots([outer.path], max_depth=6)
+    assert {r.path for r in single_root} == {
+        outer.path
+    }, "confirms the gap this test's second assertion works around"
+
+    with_manual_root = scan_roots([outer.path, nested.path], max_depth=6)
+    assert {r.path for r in with_manual_root} == {outer.path, nested.path}
+
+
 def test_scan_does_not_descend_into_dot_git(tmp_path: Path) -> None:
     """Discovery stops at a repo; .git internals are never walked as roots."""
     repo = make_git_repo(tmp_path / "proj")
