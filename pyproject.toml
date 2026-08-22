@@ -29,7 +29,7 @@ dependencies = [
   # forward-ref — hard failure under our filterwarnings=["error"]. Cap
   # excludes 2.15.0 (first-bad release per upstream changelog #901); floor
   # matches mcp's own requirement.
-  "pydantic-settings>=2.5.2,<2.15",
+  "pydantic-settings>=2.5.2,<2.16",
   "watchdog>=6.0.0",
 ]
 
