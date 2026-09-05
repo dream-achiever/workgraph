@@ -1,0 +1,76 @@
+docs/architecture/adr/0039-external-tool-self-update.md
+  s_84a0b2753a4c54::t_25d9f343b5d938 1-107
+src/workgraph/daemon.py
+  s_84a0b2753a4c54::t_e604ce4f8190fc 30
+  s_84a0b2753a4c54::t_ed19124f2a52ef 130-132
+  s_84a0b2753a4c54::t_c9ba50c1efec40 548-609
+  s_84a0b2753a4c54::t_b17d49d146f6cb 109-129,133-186,199-200
+  s_84a0b2753a4c54::t_8ffd87950aad07 293,296-299,306-309,321,325
+  s_84a0b2753a4c54::t_5c26ee115da058 75-88
+src/workgraph/config/__init__.py
+  s_84a0b2753a4c54::t_fa197577815e6a 384-391,402
+  s_84a0b2753a4c54::t_6b1a08086ca636 276-282
+tests/test_daemon.py
+  s_84a0b2753a4c54::t_4490af2f76877b 7
+  s_84a0b2753a4c54::t_2cdc0062e721f4 573-575,580-590,594-660
+  s_84a0b2753a4c54::t_3aafe22b155fc9 576-579,591-593
+  s_84a0b2753a4c54::t_ecd63f2bc88acc 1187,1203-1207
+  s_84a0b2753a4c54::t_a017d3888d7a8e 1189,1208-1209,1305,1310-1315,1317-1318,1323-1341
+  s_84a0b2753a4c54::t_8e666812c533a8 1316,1319-1322
+  s_84a0b2753a4c54::t_54825e64b2ef0f 1090-1184
+  s_84a0b2753a4c54::t_51233f6fa2b1a0 1288,1291-1294
+  s_84a0b2753a4c54::t_2ee895b2c4e987 1186,1190-1192,1214-1282
+  s_84a0b2753a4c54::t_3d326438232192 1283-1284,1342-1343
+README.md
+  s_84a0b2753a4c54::t_ea1af6ac557eca 71-76
+  s_84a0b2753a4c54::t_4ca43028cac5b4 77-86
+src/workgraph/__main__.py
+  s_84a0b2753a4c54::t_e06a51b3ed6474 1376-1377,1379,1381-1384,1393-1398
+  s_84a0b2753a4c54::t_de565f8c186378 34
+  s_84a0b2753a4c54::t_9e8cdddb251e90 480,501-508
+  s_84a0b2753a4c54::t_02bf858ca000ef 1504-1506,1513,1528-1539
+  s_84a0b2753a4c54::t_51b3c2fba67c7c 481,1507-1512,1515-1521
+  s_84a0b2753a4c54::t_000258a502d446 27
+  s_84a0b2753a4c54::t_0f7a0f49d1326a 1462-1466
+  s_84a0b2753a4c54::t_e5ed2d3f5abbd1 32
+  s_84a0b2753a4c54::t_f457747015b4de 459,465-467,472-479
+  s_84a0b2753a4c54::t_c5b3db46290d61 1038
+tests/test_config.py
+  s_84a0b2753a4c54::t_19ffe8ec3376e6 52-73
+docs/BUILT.md
+  s_84a0b2753a4c54::t_1811ec7f93fa97 10
+  s_84a0b2753a4c54::t_03c2d8eb3c0c97 29
+  s_84a0b2753a4c54::t_ffd5879396a3b4 148
+  s_84a0b2753a4c54::t_3f2de1becbcc3c 147
+tests/test_db.py
+  s_84a0b2753a4c54::t_d6ec9077b06a22 222-272,275-282,287,289,291-300
+  s_84a0b2753a4c54::t_79f0a48cb91c7f 8-9
+  s_84a0b2753a4c54::t_8d94f1f4467a70 273-274,283-286,288,290
+docs/architecture/adr/0040-self-update-source-from-origin.md
+  s_84a0b2753a4c54::t_d216d610941c3f 1-139
+tests/test_stats.py
+  s_84a0b2753a4c54::t_a99a8ca5770b64 141-176
+  s_84a0b2753a4c54::t_e60018787c4055 9-10
+.cursor/mcp.json
+  s_84a0b2753a4c54::t_add3d2b111613c 10
+src/workgraph/db/__init__.py
+  s_84a0b2753a4c54::t_1ce9a66e3e574c 702-712,724,726-728,732-733,735-740,742-743
+  s_84a0b2753a4c54::t_7b2f2e668fd0f6 713-723,729-731,734
+  s_84a0b2753a4c54::t_90a402aed70ea7 725,741
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "5927434924fca1a31179363039bbb8a68366286b",
+  "prompts": {},
+  "sessions": {
+    "s_84a0b2753a4c54": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0864db2-baa7-4a02-8036-18ace1cdb088",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
