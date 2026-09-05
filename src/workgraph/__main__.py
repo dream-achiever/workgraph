@@ -14,15 +14,20 @@ from pathlib import Path
 from workgraph import __version__
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
+    UPDATE_LAUNCH_AGENT_LABEL,
     DaemonState,
     DaemonStatus,
+    check_and_apply_self_update,
     install_launch_agent,
+    install_update_checker_launch_agent,
+    launch_agent_installed,
     load_daemon_cli_config,
     probe_status,
     provision_daemon_config,
     start_daemon,
     stop_daemon,
     uninstall_daemon,
+    uninstall_launch_agent,
 )
 from workgraph.db import Database, Migrator
 from workgraph.discovery import (
@@ -449,6 +454,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to TOML config (default: platform data_dir/config.toml)",
     )
 
+    sub.add_parser(
+        "update",
+        help=(
+            "Re-run `uv tool install --force` against the workgraph repo and, "
+            "if the installed version actually changed, restart the watch "
+            "LaunchAgent so it takes effect (macOS only for the restart step; "
+            "the install check itself is not platform-gated). `workgraph "
+            "setup` provisions a second LaunchAgent that runs this "
+            "automatically every 24h (ADR-0038) — this subcommand is the "
+            "same check, run on demand."
+        ),
+    )
+
     stats = sub.add_parser(
         "stats",
         help=(
@@ -511,6 +529,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "setup":
         return _cmd_setup(args)
+
+    if args.command == "update":
+        return _cmd_update(args)
 
     print(f"unknown command: {args.command}", file=sys.stderr)
     return 2
@@ -969,6 +990,25 @@ def _daemon_label() -> str:
     return os.environ.get("WORKGRAPH_LAUNCH_AGENT_LABEL", LAUNCH_AGENT_LABEL)
 
 
+def _update_daemon_label() -> str:
+    """Label for the second, update-checker LaunchAgent (ADR-0038).
+
+    Honors its own override first. Otherwise, when the watch daemon's own
+    label has been test-isolated via ``WORKGRAPH_LAUNCH_AGENT_LABEL``, derive
+    an isolated update-checker label from it too (``<label>.update``) rather
+    than falling through to the real production
+    ``com.workgraph.update`` — a test that isolates one LaunchAgent should
+    not accidentally still touch the other, real one.
+    """
+    override = os.environ.get("WORKGRAPH_UPDATE_LAUNCH_AGENT_LABEL")
+    if override:
+        return override
+    base = _daemon_label()
+    if base == LAUNCH_AGENT_LABEL:
+        return UPDATE_LAUNCH_AGENT_LABEL
+    return f"{base}.update"
+
+
 def _cmd_daemon_install(args: argparse.Namespace) -> int:
     label = _daemon_label()
     config, config_path = provision_daemon_config(
@@ -1022,6 +1062,14 @@ def _cmd_daemon_uninstall(args: argparse.Namespace) -> int:
         platform=get_platform(),
         label=label,
     )
+
+    # Also remove the update-checker LaunchAgent (ADR-0038), if present.
+    # No accumulated state to protect here (unlike the watch daemon's
+    # data_dir above) — it's just a plist, so no --confirm gate needed.
+    update_label = _update_daemon_label()
+    had_update_plist = launch_agent_installed(label=update_label)
+    uninstall_launch_agent(unload=not args.no_load, label=update_label)
+
     if had_plist or removed:
         if had_plist:
             print("uninstalled LaunchAgent")
@@ -1034,6 +1082,8 @@ def _cmd_daemon_uninstall(args: argparse.Namespace) -> int:
             print("no daemon state directories to remove")
     else:
         print("already uninstalled (nothing to remove)")
+    if had_update_plist:
+        print(f"uninstalled update-checker LaunchAgent ({update_label})")
     return 0
 
 
@@ -1360,8 +1410,15 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     today; this is the "run once, zero further manual steps" entry point.
     Safe to re-run: ``start_daemon``'s own kickstart-without-force path
     means an already-healthy daemon is not torn down.
+
+    Also provisions the update-checker LaunchAgent (ADR-0038): a second,
+    distinct plist (``UPDATE_LAUNCH_AGENT_LABEL``) on a ``StartInterval``
+    schedule that runs ``workgraph update`` periodically, so the watch
+    daemon keeps itself current without a developer re-running
+    ``uv tool install --force`` by hand.
     """
     label = _daemon_label()
+    update_label = _update_daemon_label()
     plat = get_platform()
     if plat.name != "darwin":
         print(
@@ -1377,6 +1434,7 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     config, config_path = provision_daemon_config(args.config, platform=plat)
     install_launch_agent(config, config_path=config_path, load=False, label=label)
     start_daemon(label=label)
+    install_update_checker_launch_agent(platform=plat, label=update_label, load=True)
 
     data_dir = resolve_data_dir(config, plat)
     status = _wait_daemon_responsive(data_dir, config_path=config_path, label=label)
@@ -1386,6 +1444,7 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     print(f"installed={status.installed}")
     print(f"loaded={status.loaded}")
     print(f"responsive={status.responsive}")
+    print(f"update_checker_label={update_label}")
     if status.state == DaemonState.RUNNING and status.responsive:
         print(
             "workgraph is set up: every git repo discovered under $HOME "
@@ -1393,7 +1452,9 @@ def _cmd_setup(args: argparse.Namespace) -> int:
             "automatically — CodeGraph sync + Graphify update run on every "
             "commit/checkout/merge/rebase/pull/reset that moves HEAD or "
             "refs, regardless of whether it came from a manual `git` "
-            "command, an IDE, or an agent."
+            "command, an IDE, or an agent. workgraph itself now also "
+            "keeps its own build current automatically (checked every "
+            "24h; run `workgraph update` any time to check on demand)."
         )
         return 0
     print(
@@ -1403,6 +1464,26 @@ def _cmd_setup(args: argparse.Namespace) -> int:
         file=sys.stderr,
     )
     return 1
+
+
+def _cmd_update(args: argparse.Namespace) -> int:
+    """Run the self-update check on demand (same check the update-checker
+    LaunchAgent runs automatically every 24h once `workgraph setup` has
+    provisioned it — ADR-0038)."""
+    del args  # no flags today
+    label = _daemon_label()
+    result = check_and_apply_self_update(label=label)
+    print(f"previous_version={result.previous_version}")
+    new_version_disp = result.new_version if result.new_version is not None else "-"
+    print(f"new_version={new_version_disp}")
+    print(f"updated={result.updated}")
+    print(f"restarted={result.restarted}")
+    print(result.detail)
+    # `new_version is not None` means the install command ran and produced a
+    # confirmable read (whether it changed or not) — success either way.
+    # `None` means the check itself could not complete (bad exit, timeout,
+    # unreadable version) — that's the one failure case worth a nonzero exit.
+    return 0 if result.new_version is not None else 1
 
 
 if __name__ == "__main__":  # pragma: no cover

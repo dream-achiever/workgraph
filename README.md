@@ -64,6 +64,17 @@ release-please tag has actually landed yet (a release PR is open, unmerged)
 merges, pin with `git+https://github.com/workgraph/workgraph@vX.Y.Z` for
 reproducible installs instead.
 
+**Staying current automatically:** once you've run `workgraph setup` (below),
+you do not need to re-run `uv tool install --force` by hand again — `setup`
+also provisions a second, distinct LaunchAgent that runs `workgraph update`
+every 24h, which re-runs that same install command and restarts the watch
+daemon only when the installed build actually changed (ADR-0038). Run
+`workgraph update` any time to check on demand instead of waiting for the
+next scheduled check. This only applies once `workgraph setup` has run once
+on a machine — a fresh machine's very first install, or any machine not
+running `workgraph setup`, still needs the manual `uv tool install` command
+above.
+
 ## Fresh-machine walkthrough
 
 End-to-end path a stranger can follow on a multi-repo workspace. Commands below

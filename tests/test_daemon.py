@@ -722,3 +722,354 @@ def test_wait_daemon_responsive_times_out_without_hanging(
     )
     assert status.state == DaemonState.NOT_RUNNING
     assert status.responsive is False
+
+
+# ---------------------------------------------------------------------------
+# Self-update (ADR-0038)
+# ---------------------------------------------------------------------------
+
+
+def _fake_run_result(*, returncode: int = 0, stdout: str = "", stderr: str = "") -> Any:
+    from subprocess import CompletedProcess
+
+    return CompletedProcess(
+        args=[], returncode=returncode, stdout=stdout, stderr=stderr
+    )
+
+
+def test_render_plist_start_interval_omits_keep_alive() -> None:
+    """The update-checker plist shape (ADR-0038): StartInterval present,
+    KeepAlive absent — KeepAlive would mean "never let this exit", which is
+    wrong for a periodic one-shot job."""
+    text = render_plist(
+        program_argv=["/usr/local/bin/workgraph", "update"],
+        stdout_path=Path("/tmp/out"),
+        stderr_path=Path("/tmp/err"),
+        workdir=Path("/tmp"),
+        label="com.workgraph.update",
+        keep_alive=False,
+        run_at_load=True,
+        start_interval_seconds=86400,
+    )
+    assert "<key>StartInterval</key>" in text
+    assert "<integer>86400</integer>" in text
+    assert "<key>KeepAlive</key>" not in text
+    assert "<key>RunAtLoad</key>" in text
+
+
+def test_install_update_checker_launch_agent_writes_start_interval_plist(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    from workgraph.daemon import install_update_checker_launch_agent
+
+    home = tmp_path / "home"
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    monkeypatch.setattr(
+        "workgraph.daemon.resolve_workgraph_executable",
+        lambda: [sys.executable, "-m", "workgraph"],
+    )
+    label = "com.workgraph.update.test"
+    dest = install_update_checker_launch_agent(
+        platform=plat, home=home, label=label, interval_seconds=3600
+    )
+    assert dest.is_file()
+    text = dest.read_text(encoding="utf-8")
+    assert f"<string>{label}</string>" in text
+    assert "<key>StartInterval</key>" in text
+    assert "<integer>3600</integer>" in text
+    assert "<key>KeepAlive</key>" not in text
+    assert "<string>update</string>" in text
+
+
+def test_check_and_apply_self_update_no_change(monkeypatch: Any) -> None:
+    """Install command succeeds but the fresh version matches — no restart,
+    reported as not-updated."""
+    from workgraph.daemon import (
+        SelfUpdateResult,
+        __version__,
+        check_and_apply_self_update,
+    )
+
+    run_calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        run_calls.append(argv)
+        return _fake_run_result(returncode=0, stdout=__version__)
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    stop_mock = MagicMock()
+    start_mock = MagicMock()
+    monkeypatch.setattr("workgraph.daemon.stop_daemon", stop_mock)
+    monkeypatch.setattr("workgraph.daemon.start_daemon", start_mock)
+
+    result: SelfUpdateResult = check_and_apply_self_update(
+        install_cmd=["fake-uv", "tool", "install", "--force", "git+https://x"]
+    )
+    assert result.updated is False
+    assert result.new_version == __version__
+    assert result.previous_version == __version__
+    assert result.restarted is False
+    stop_mock.assert_not_called()
+    start_mock.assert_not_called()
+    # Both the install command and the fresh-version read happened.
+    assert len(run_calls) == 2
+    assert run_calls[0] == ["fake-uv", "tool", "install", "--force", "git+https://x"]
+
+
+def test_check_and_apply_self_update_install_command_fails(monkeypatch: Any) -> None:
+    """Non-zero exit from the install command: safety property — never
+    crash, never restart, report the failure."""
+    from workgraph.daemon import check_and_apply_self_update
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        return _fake_run_result(returncode=1, stderr="network is down")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    stop_mock = MagicMock()
+    start_mock = MagicMock()
+    monkeypatch.setattr("workgraph.daemon.stop_daemon", stop_mock)
+    monkeypatch.setattr("workgraph.daemon.start_daemon", start_mock)
+
+    result = check_and_apply_self_update(install_cmd=["fake-uv", "tool", "install"])
+    assert result.updated is False
+    assert result.new_version is None
+    assert "network is down" in result.detail
+    stop_mock.assert_not_called()
+    start_mock.assert_not_called()
+
+
+def test_check_and_apply_self_update_install_command_raises_oserror(
+    monkeypatch: Any,
+) -> None:
+    """`uv` missing on PATH (or any subprocess-launch failure): caught, not
+    raised — same safety property as a non-zero exit."""
+    from workgraph.daemon import check_and_apply_self_update
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        raise FileNotFoundError("no such file: fake-uv")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    result = check_and_apply_self_update(install_cmd=["fake-uv"])
+    assert result.updated is False
+    assert result.new_version is None
+    assert "no such file" in result.detail
+
+
+def test_check_and_apply_self_update_unreadable_fresh_version_is_not_updated(
+    monkeypatch: Any,
+) -> None:
+    """Install succeeds but the fresh-subprocess version read fails: treat as
+    "could not confirm", never as "changed"."""
+    from workgraph.daemon import check_and_apply_self_update
+
+    call_count = {"n": 0}
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            return _fake_run_result(returncode=0)
+        return _fake_run_result(returncode=1, stderr="boom")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    stop_mock = MagicMock()
+    start_mock = MagicMock()
+    monkeypatch.setattr("workgraph.daemon.stop_daemon", stop_mock)
+    monkeypatch.setattr("workgraph.daemon.start_daemon", start_mock)
+
+    result = check_and_apply_self_update(install_cmd=["fake-uv"])
+    assert result.updated is False
+    assert result.new_version is None
+    stop_mock.assert_not_called()
+    start_mock.assert_not_called()
+
+
+def test_check_and_apply_self_update_applies_and_restarts_when_installed(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Version genuinely changed and a LaunchAgent is installed under this
+    label: stop then start, in that order, reported as restarted=True."""
+    from workgraph.daemon import __version__, check_and_apply_self_update
+
+    call_count = {"n": 0}
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            return _fake_run_result(returncode=0)
+        return _fake_run_result(returncode=0, stdout="9.9.9-new")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "workgraph.daemon.get_platform",
+        lambda: PosixPlatform("darwin", env={"HOME": str(tmp_path)}),
+    )
+    monkeypatch.setattr("workgraph.daemon.launch_agent_installed", lambda **_: True)
+    monkeypatch.setattr(
+        "workgraph.daemon.load_daemon_cli_config",
+        lambda *_a, **_k: (ConfigManager().load_defaults(), None),
+    )
+    order: list[str] = []
+    monkeypatch.setattr(
+        "workgraph.daemon.stop_daemon", lambda *_a, **_k: order.append("stop")
+    )
+    monkeypatch.setattr(
+        "workgraph.daemon.start_daemon", lambda *_a, **_k: order.append("start")
+    )
+
+    result = check_and_apply_self_update(install_cmd=["fake-uv"])
+    assert result.updated is True
+    assert result.new_version == "9.9.9-new"
+    assert result.previous_version == __version__
+    assert result.restarted is True
+    assert order == ["stop", "start"]
+
+
+def test_check_and_apply_self_update_applies_but_skips_restart_when_not_installed(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Version changed but no LaunchAgent is installed under this label
+    (e.g. a plain `uv tool install` user who never ran `workgraph setup`):
+    report updated=True, restarted=False, and never touch stop/start."""
+    from workgraph.daemon import check_and_apply_self_update
+
+    call_count = {"n": 0}
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            return _fake_run_result(returncode=0)
+        return _fake_run_result(returncode=0, stdout="9.9.9-new")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "workgraph.daemon.get_platform",
+        lambda: PosixPlatform("darwin", env={"HOME": str(tmp_path)}),
+    )
+    monkeypatch.setattr("workgraph.daemon.launch_agent_installed", lambda **_: False)
+    stop_mock = MagicMock()
+    start_mock = MagicMock()
+    monkeypatch.setattr("workgraph.daemon.stop_daemon", stop_mock)
+    monkeypatch.setattr("workgraph.daemon.start_daemon", start_mock)
+
+    result = check_and_apply_self_update(install_cmd=["fake-uv"])
+    assert result.updated is True
+    assert result.restarted is False
+    stop_mock.assert_not_called()
+    start_mock.assert_not_called()
+
+
+def test_check_and_apply_self_update_restart_failure_does_not_raise(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """A restart exception (e.g. launchctl bootstrap failure) must be caught
+    and reported, never propagated — the version-changed report still wins,
+    with the restart failure folded into `detail`."""
+    from workgraph.daemon import check_and_apply_self_update
+
+    call_count = {"n": 0}
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        call_count["n"] += 1
+        if call_count["n"] == 1:
+            return _fake_run_result(returncode=0)
+        return _fake_run_result(returncode=0, stdout="9.9.9-new")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "workgraph.daemon.get_platform",
+        lambda: PosixPlatform("darwin", env={"HOME": str(tmp_path)}),
+    )
+    monkeypatch.setattr("workgraph.daemon.launch_agent_installed", lambda **_: True)
+    monkeypatch.setattr(
+        "workgraph.daemon.load_daemon_cli_config",
+        lambda *_a, **_k: (ConfigManager().load_defaults(), None),
+    )
+    monkeypatch.setattr(
+        "workgraph.daemon.stop_daemon",
+        MagicMock(side_effect=RuntimeError("launchctl bootout failed")),
+    )
+    start_mock = MagicMock()
+    monkeypatch.setattr("workgraph.daemon.start_daemon", start_mock)
+
+    result = check_and_apply_self_update(install_cmd=["fake-uv"])
+    assert result.updated is True
+    assert result.restarted is False
+    assert "launchctl bootout failed" in result.detail
+    start_mock.assert_not_called()
+
+
+def test_cmd_update_prints_result_and_returns_zero_on_success(monkeypatch: Any) -> None:
+    from workgraph.daemon import SelfUpdateResult
+
+    monkeypatch.setattr(
+        "workgraph.__main__.check_and_apply_self_update",
+        lambda **_: SelfUpdateResult(
+            updated=True,
+            previous_version="1.0.0",
+            new_version="1.1.0",
+            detail="updated 1.0.0 -> 1.1.0",
+            restarted=True,
+        ),
+    )
+    rc = main(["update"])
+    assert rc == 0
+
+
+def test_cmd_update_returns_nonzero_when_check_could_not_complete(
+    monkeypatch: Any,
+) -> None:
+    from workgraph.daemon import SelfUpdateResult
+
+    monkeypatch.setattr(
+        "workgraph.__main__.check_and_apply_self_update",
+        lambda **_: SelfUpdateResult(
+            updated=False,
+            previous_version="1.0.0",
+            new_version=None,
+            detail="install command exited 1: network is down",
+            restarted=False,
+        ),
+    )
+    rc = main(["update"])
+    assert rc == 1
+
+
+def test_cmd_daemon_uninstall_also_removes_update_checker_launch_agent(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """`workgraph daemon uninstall` must remove the paired update-checker
+    LaunchAgent too (ADR-0038), not just the watch daemon's own plist.
+
+    Same isolation pattern as
+    ``test_cli_uninstall_refuses_then_confirms_against_real_repo_groups_row``:
+    a fake darwin platform for data_dir/config resolution, but the plist
+    itself is written/read under the real ``Path.home()`` (neither
+    ``install_update_checker_launch_agent`` nor the CLI path pass a ``home``
+    override) — isolated via a throwaway label instead, per
+    ``WORKGRAPH_LAUNCH_AGENT_LABEL`` / ``_update_daemon_label``'s derived
+    ``<label>.update`` naming, so this never touches a real production plist.
+    """
+    from workgraph.daemon import install_update_checker_launch_agent, plist_path
+
+    plat = PosixPlatform("darwin", env={"HOME": str(tmp_path / "home")})
+    label = "com.workgraph.watch.test-update-uninstall"
+    update_label = f"{label}.update"
+    monkeypatch.setenv("WORKGRAPH_LAUNCH_AGENT_LABEL", label)
+    monkeypatch.setattr("workgraph.__main__.get_platform", lambda: plat)
+    monkeypatch.setattr("workgraph.daemon.get_platform", lambda: plat)
+    monkeypatch.setattr("workgraph.daemon._launchctl_bootout", MagicMock())
+    monkeypatch.setattr(
+        "workgraph.daemon.resolve_workgraph_executable",
+        lambda: [sys.executable, "-m", "workgraph"],
+    )
+
+    update_dest = plist_path(label=update_label)
+    try:
+        install_update_checker_launch_agent(platform=plat, label=update_label)
+        assert update_dest.is_file()
+
+        rc = main(["daemon", "uninstall", "--no-load"])
+        assert rc == 0
+        assert not update_dest.is_file()
+    finally:
+        update_dest.unlink(missing_ok=True)

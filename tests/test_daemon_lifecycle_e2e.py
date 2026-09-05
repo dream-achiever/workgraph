@@ -16,6 +16,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -25,6 +26,7 @@ from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     DaemonState,
     install_launch_agent,
+    install_update_checker_launch_agent,
     launch_agent_loaded,
     plist_path,
     probe_status,
@@ -250,3 +252,51 @@ def test_start_stop_start_idempotent_cycles(isolated_agent: dict[str, Any]) -> N
         after = probe_status(data_dir, config_path=config_path, home=home)
         assert after.state == DaemonState.NOT_RUNNING
         assert after.pid is None
+
+
+def test_update_checker_launch_agent_installs_and_bootstraps() -> None:
+    """ADR-0038: the update-checker LaunchAgent is a real, second, distinct
+    plist that launchd can load alongside (not instead of) the watch
+    daemon's own — ``StartInterval`` schedule, no ``KeepAlive``.
+
+    Does not exercise the actual ``workgraph update`` self-update logic
+    (unit-tested with mocked ``subprocess.run`` in ``test_daemon.py`` —
+    running a real ``uv tool install --force`` against the live GitHub repo
+    on every test run would be slow, network-dependent, and would mutate
+    this machine's real ``workgraph`` install). ``/usr/bin/true`` stands in
+    as the program so launchd has something harmless and real to load; this
+    test only proves the plist itself installs/loads/unloads cleanly.
+    """
+    home = _real_home()
+    label = "com.workgraph.update.e2e-test"
+    dest = plist_path(home, label=label)
+    assert not dest.is_file(), f"stale test plist from a previous run: {dest}"
+
+    with patch(
+        "workgraph.daemon.resolve_workgraph_executable",
+        return_value=["/usr/bin/true"],
+    ):
+        try:
+            written = install_update_checker_launch_agent(
+                home=home, label=label, interval_seconds=3600, load=True
+            )
+            assert written == dest
+            assert dest.is_file()
+            text = dest.read_text(encoding="utf-8")
+            assert "<key>StartInterval</key>" in text
+            assert "<integer>3600</integer>" in text
+            assert "<key>KeepAlive</key>" not in text
+            assert "<string>/usr/bin/true</string>" in text
+
+            time.sleep(0.5)
+            printed = subprocess.run(
+                ["launchctl", "print", f"gui/{os.getuid()}/{label}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert printed.returncode == 0, printed.stderr
+            assert label in printed.stdout
+        finally:
+            uninstall_launch_agent(home=home, unload=True, label=label)
+            assert not dest.is_file()
