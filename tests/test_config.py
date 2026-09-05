@@ -49,6 +49,28 @@ def test_stats_non_positive_retention_days_errors() -> None:
         config_from_mapping({"stats": {"retention_days": 0}})
 
 
+def test_self_update_source_defaults_to_none() -> None:
+    cfg = ConfigManager().load_defaults()
+    assert cfg.self_update_source is None
+
+
+def test_self_update_source_parsed_from_mapping() -> None:
+    cfg = config_from_mapping(
+        {"self_update_source": "git+ssh://git@github.com/o/r.git"}
+    )
+    assert cfg.self_update_source == "git+ssh://git@github.com/o/r.git"
+
+
+def test_self_update_source_empty_string_errors() -> None:
+    with pytest.raises(ConfigError):
+        config_from_mapping({"self_update_source": ""})
+
+
+def test_self_update_source_non_string_errors() -> None:
+    with pytest.raises(ConfigError):
+        config_from_mapping({"self_update_source": 123})
+
+
 def test_discovery_explicit_roots_replace_home_default() -> None:
     cfg = config_from_mapping(
         {

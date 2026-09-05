@@ -68,12 +68,22 @@ reproducible installs instead.
 you do not need to re-run `uv tool install --force` by hand again — `setup`
 also provisions a second, distinct LaunchAgent that runs `workgraph update`
 every 24h, which re-runs that same install command and restarts the watch
-daemon only when the installed build actually changed (ADR-0038). Run
-`workgraph update` any time to check on demand instead of waiting for the
-next scheduled check. This only applies once `workgraph setup` has run once
-on a machine — a fresh machine's very first install, or any machine not
-running `workgraph setup`, still needs the manual `uv tool install` command
-above.
+daemon only when the installed build actually changed (ADR-0038). That
+install command's source is resolved from your checkout's own `git remote
+get-url origin` at `workgraph setup`/`daemon install` time and persisted in
+`config.toml` — not hardcoded to the public URL above, so this works
+correctly for a private repo or fork too (ADR-0040; the public URL remains
+the default for a checkout with no such override, unchanged). The same
+scheduled check also runs `codegraph upgrade` and `uv tool upgrade
+graphifyy` — the two first-party tools workgraph orchestrates — so both
+stay current too, independently and best-effort (one failing, e.g. offline,
+never blocks the other or workgraph's own update) and with no daemon
+restart needed for either (ADR-0039). Run `workgraph update` any time to
+check on demand instead of waiting for the next scheduled check. This only
+applies once `workgraph setup` has run once on a machine — a fresh
+machine's very first install, or any machine not running `workgraph setup`,
+still needs the manual `uv tool install` command above (and `codegraph
+upgrade` / `uv tool upgrade graphifyy` by hand for those two tools).
 
 ## Fresh-machine walkthrough
 

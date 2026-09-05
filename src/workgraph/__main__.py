@@ -24,12 +24,14 @@ from workgraph.daemon import (
     load_daemon_cli_config,
     probe_status,
     provision_daemon_config,
+    resolve_self_update_source,
     start_daemon,
     stop_daemon,
     uninstall_daemon,
     uninstall_launch_agent,
+    update_external_tools,
 )
-from workgraph.db import Database, Migrator
+from workgraph.db import Database, JobStore, Migrator
 from workgraph.discovery import (
     EnvironmentStore,
     RepoGroupStore,
@@ -454,16 +456,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to TOML config (default: platform data_dir/config.toml)",
     )
 
-    sub.add_parser(
+    update = sub.add_parser(
         "update",
         help=(
             "Re-run `uv tool install --force` against the workgraph repo and, "
             "if the installed version actually changed, restart the watch "
             "LaunchAgent so it takes effect (macOS only for the restart step; "
-            "the install check itself is not platform-gated). `workgraph "
-            "setup` provisions a second LaunchAgent that runs this "
+            "the install check itself is not platform-gated). Also runs "
+            "`codegraph upgrade` + `uv tool upgrade graphifyy` (ADR-0039). "
+            "`workgraph setup` provisions a second LaunchAgent that runs this "
             "automatically every 24h (ADR-0038) — this subcommand is the "
             "same check, run on demand."
+        ),
+    )
+    update.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help=(
+            "Path to TOML config (default: platform daemon data_dir/"
+            "config.toml) — read only for a persisted self_update_source "
+            "override (ADR-0040), else the public default is used"
         ),
     )
 
@@ -484,6 +497,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--purge",
         action="store_true",
         help="Delete all logged tool_call_log rows and exit",
+    )
+    stats.add_argument(
+        "--purge-resolved-jobs",
+        action="store_true",
+        help=(
+            "Delete superseded terminal jobs rows (succeeded/failed/"
+            "cancelled behind a newer row for the same repo) and exit"
+        ),
     )
 
     return parser
@@ -1014,6 +1035,7 @@ def _cmd_daemon_install(args: argparse.Namespace) -> int:
     config, config_path = provision_daemon_config(
         args.config,
         platform=get_platform(),
+        self_update_source=resolve_self_update_source(),
     )
     path = install_launch_agent(
         config,
@@ -1351,13 +1373,15 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def _cmd_stats(args: argparse.Namespace) -> int:
-    """Local-only tool_call_log maintenance (ADR-0033). Phase B reporting
-    is deliberately deferred — this is --purge only for now.
+    """Local-only tool_call_log / jobs maintenance (ADR-0033). Phase B
+    reporting is deliberately deferred — this is --purge* only for now.
     """
-    if not args.purge:
+    if not args.purge and not args.purge_resolved_jobs:
         print(
-            "no action given; pass --purge to delete all logged rows "
-            "(reporting is not built yet — ADR-0033 Phase B, deferred)",
+            "no action given; pass --purge to delete all logged "
+            "tool_call_log rows, or --purge-resolved-jobs to delete "
+            "superseded terminal jobs rows (reporting is not built yet "
+            "— ADR-0033 Phase B, deferred)",
             file=sys.stderr,
         )
         return 2
@@ -1366,10 +1390,14 @@ def _cmd_stats(args: argparse.Namespace) -> int:
     db = Database(data_dir / "workgraph.sqlite3")
     Migrator(db).migrate()
     try:
-        deleted = ToolCallLogStore(db).purge()
+        if args.purge:
+            deleted = ToolCallLogStore(db).purge()
+            print(f"purged {deleted} tool_call_log row(s)")
+        if args.purge_resolved_jobs:
+            deleted_jobs = JobStore(db).purge_resolved()
+            print(f"purged {deleted_jobs} resolved jobs row(s)")
     finally:
         db.close()
-    print(f"purged {deleted} tool_call_log row(s)")
     return 0
 
 
@@ -1431,7 +1459,11 @@ def _cmd_setup(args: argparse.Namespace) -> int:
         )
         return 2
 
-    config, config_path = provision_daemon_config(args.config, platform=plat)
+    config, config_path = provision_daemon_config(
+        args.config,
+        platform=plat,
+        self_update_source=resolve_self_update_source(),
+    )
     install_launch_agent(config, config_path=config_path, load=False, label=label)
     start_daemon(label=label)
     install_update_checker_launch_agent(platform=plat, label=update_label, load=True)
@@ -1469,20 +1501,42 @@ def _cmd_setup(args: argparse.Namespace) -> int:
 def _cmd_update(args: argparse.Namespace) -> int:
     """Run the self-update check on demand (same check the update-checker
     LaunchAgent runs automatically every 24h once `workgraph setup` has
-    provisioned it — ADR-0038)."""
-    del args  # no flags today
+    provisioned it — ADR-0038), plus keep codegraph/graphify current
+    (ADR-0039): both are invoked fresh as a subprocess on every
+    `repo.sync`, so their upgrade needs no daemon restart to take effect.
+
+    Uses a persisted `self_update_source` override (ADR-0040) when the
+    daemon config has one — written at `workgraph setup`/`daemon install`
+    time from that checkout's own `git remote get-url origin` — instead of
+    the hardcoded public default, which is wrong for a developer who
+    installed from their own (possibly private/forked) checkout.
+    """
     label = _daemon_label()
-    result = check_and_apply_self_update(label=label)
+    config, _config_path = load_daemon_cli_config(args.config, platform=get_platform())
+    install_cmd = (
+        ["uv", "tool", "install", "--force", config.self_update_source]
+        if config.self_update_source
+        else None
+    )
+    result = check_and_apply_self_update(label=label, install_cmd=install_cmd)
     print(f"previous_version={result.previous_version}")
     new_version_disp = result.new_version if result.new_version is not None else "-"
     print(f"new_version={new_version_disp}")
     print(f"updated={result.updated}")
     print(f"restarted={result.restarted}")
     print(result.detail)
-    # `new_version is not None` means the install command ran and produced a
-    # confirmable read (whether it changed or not) — success either way.
-    # `None` means the check itself could not complete (bad exit, timeout,
-    # unreadable version) — that's the one failure case worth a nonzero exit.
+
+    tool_results = update_external_tools()
+    for tool_result in tool_results:
+        print(f"{tool_result.tool_name}: ok={tool_result.ok} {tool_result.detail}")
+
+    # `new_version is not None` means the workgraph install command ran and
+    # produced a confirmable read (whether it changed or not) — success
+    # either way. `None` means that check itself could not complete (bad
+    # exit, timeout, unreadable version) — worth a nonzero exit. A tool's
+    # own upgrade failing (offline, not installed) is logged but does not
+    # affect this exit code — it's independent, best-effort maintenance,
+    # not the thing this command exists to guarantee.
     return 0 if result.new_version is not None else 1
 
 

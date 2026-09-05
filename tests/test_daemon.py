@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -569,6 +570,94 @@ def test_default_daemon_config_text_pins_symlink_not_versioned_target(
     assert resolved == v2_binary.resolve()
 
 
+def test_git_url_to_uv_install_source_https_gets_git_prefix() -> None:
+    from workgraph.daemon import _git_url_to_uv_install_source
+
+    assert (
+        _git_url_to_uv_install_source("https://github.com/dream-achiever/workgraph.git")
+        == "git+https://github.com/dream-achiever/workgraph.git"
+    )
+
+
+def test_git_url_to_uv_install_source_scp_syntax_rewritten_to_ssh() -> None:
+    """ADR-0040: confirmed empirically that `uv` rejects a `git+` prefix on
+    the scp-like shorthand outright (parsed as a plain file path, not a git
+    URL) — it must be rewritten to `ssh://`, including for a custom
+    (non-`github.com`) SSH host alias resolved via `~/.ssh/config`, exactly
+    the real shape this fixes: `git@github-personal:owner/repo.git`."""
+    from workgraph.daemon import _git_url_to_uv_install_source
+
+    assert (
+        _git_url_to_uv_install_source(
+            "git@github-personal:dream-achiever/workgraph.git"
+        )
+        == "git+ssh://git@github-personal/dream-achiever/workgraph.git"
+    )
+    assert (
+        _git_url_to_uv_install_source("git@github.com:owner/repo.git")
+        == "git+ssh://git@github.com/owner/repo.git"
+    )
+
+
+def test_git_url_to_uv_install_source_already_ssh_url_gets_git_prefix() -> None:
+    from workgraph.daemon import _git_url_to_uv_install_source
+
+    assert (
+        _git_url_to_uv_install_source("ssh://git@github.com/owner/repo.git")
+        == "git+ssh://git@github.com/owner/repo.git"
+    )
+
+
+def test_resolve_self_update_source_reads_real_git_origin(tmp_path: Path) -> None:
+    """Real subprocess, real repo — the one integration point this function
+    exists for: a checkout's own `origin` becomes an installable source."""
+    from workgraph.daemon import resolve_self_update_source
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "remote", "add", "origin", "git@github.com:o/r.git"],
+        check=True,
+    )
+    assert resolve_self_update_source(repo) == "git+ssh://git@github.com/o/r.git"
+
+
+def test_resolve_self_update_source_none_when_no_git_repo(tmp_path: Path) -> None:
+    from workgraph.daemon import resolve_self_update_source
+
+    assert resolve_self_update_source(tmp_path) is None
+
+
+def test_resolve_self_update_source_none_when_git_missing(monkeypatch: Any) -> None:
+    """`git` itself unavailable: caught, not raised — same safety property
+    as every other subprocess boundary in this module."""
+    from workgraph.daemon import resolve_self_update_source
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        raise FileNotFoundError("no such file: git")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    assert resolve_self_update_source() is None
+
+
+def test_default_daemon_config_text_persists_self_update_source(
+    monkeypatch: Any,
+) -> None:
+    monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: None)
+    text = default_daemon_config_text(
+        self_update_source="git+ssh://git@github.com/o/r.git"
+    )
+    assert 'self_update_source = "git+ssh://git@github.com/o/r.git"' in text
+
+
+def test_default_daemon_config_text_omits_self_update_source_when_none(
+    monkeypatch: Any,
+) -> None:
+    monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: None)
+    assert "self_update_source" not in default_daemon_config_text()
+
+
 def test_watch_program_argv_includes_config(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setattr("workgraph.daemon.shutil.which", lambda _name: None)
     cfg = tmp_path / "c.toml"
@@ -998,9 +1087,109 @@ def test_check_and_apply_self_update_restart_failure_does_not_raise(
     start_mock.assert_not_called()
 
 
-def test_cmd_update_prints_result_and_returns_zero_on_success(monkeypatch: Any) -> None:
-    from workgraph.daemon import SelfUpdateResult
+def test_update_external_tools_upgrades_both_when_present(monkeypatch: Any) -> None:
+    """ADR-0039: both tools present on PATH — each gets its own upgrade
+    command invoked, independently reported."""
+    from workgraph.daemon import update_external_tools
 
+    run_calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        run_calls.append(argv)
+        return _fake_run_result(returncode=0, stdout="upgraded ok")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "workgraph.daemon.shutil.which", lambda name: f"/usr/local/bin/{name}"
+    )
+
+    results = update_external_tools()
+    assert [r.tool_name for r in results] == ["codegraph", "graphify"]
+    assert all(r.ok for r in results)
+    assert run_calls == [
+        ["codegraph", "upgrade"],
+        ["uv", "tool", "upgrade", "graphifyy"],
+    ]
+
+
+def test_update_external_tools_skips_missing_binary(monkeypatch: Any) -> None:
+    """A tool not installed at all: skipped, reported not-ok, never raises —
+    and the other tool is still attempted."""
+    from workgraph.daemon import update_external_tools
+
+    run_calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        run_calls.append(argv)
+        return _fake_run_result(returncode=0)
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "workgraph.daemon.shutil.which",
+        lambda name: None if name == "codegraph" else f"/usr/local/bin/{name}",
+    )
+
+    results = update_external_tools()
+    by_name = {r.tool_name: r for r in results}
+    assert by_name["codegraph"].ok is False
+    assert "not found on PATH" in by_name["codegraph"].detail
+    assert by_name["graphify"].ok is True
+    # codegraph was skipped before ever spawning a subprocess for it.
+    assert run_calls == [["uv", "tool", "upgrade", "graphifyy"]]
+
+
+def test_update_external_tools_one_failure_does_not_block_the_other(
+    monkeypatch: Any,
+) -> None:
+    """codegraph's upgrade exits non-zero: reported failed, but graphify's
+    upgrade still runs and succeeds — independent, best-effort per tool."""
+    from workgraph.daemon import update_external_tools
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        if argv[0] == "codegraph":
+            return _fake_run_result(returncode=1, stderr="network is down")
+        return _fake_run_result(returncode=0, stdout="graphifyy 0.9.30 -> 0.9.54")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "workgraph.daemon.shutil.which", lambda name: f"/usr/local/bin/{name}"
+    )
+
+    results = update_external_tools()
+    by_name = {r.tool_name: r for r in results}
+    assert by_name["codegraph"].ok is False
+    assert "network is down" in by_name["codegraph"].detail
+    assert by_name["graphify"].ok is True
+
+
+def test_update_external_tools_subprocess_raise_does_not_propagate(
+    monkeypatch: Any,
+) -> None:
+    """A launch failure (e.g. binary vanished between the PATH check and the
+    call) is caught, not raised — same safety property as self-update."""
+    from workgraph.daemon import update_external_tools
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        raise FileNotFoundError(f"no such file: {argv[0]}")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    monkeypatch.setattr(
+        "workgraph.daemon.shutil.which", lambda name: f"/usr/local/bin/{name}"
+    )
+
+    results = update_external_tools()
+    assert all(not r.ok for r in results)
+    assert all("no such file" in r.detail for r in results)
+
+
+def test_cmd_update_prints_result_and_returns_zero_on_success(monkeypatch: Any) -> None:
+    from workgraph.config import ConfigManager
+    from workgraph.daemon import ExternalToolUpdateResult, SelfUpdateResult
+
+    monkeypatch.setattr(
+        "workgraph.__main__.load_daemon_cli_config",
+        lambda *_a, **_k: (ConfigManager().load_defaults(), None),
+    )
     monkeypatch.setattr(
         "workgraph.__main__.check_and_apply_self_update",
         lambda **_: SelfUpdateResult(
@@ -1011,15 +1200,98 @@ def test_cmd_update_prints_result_and_returns_zero_on_success(monkeypatch: Any) 
             restarted=True,
         ),
     )
+    monkeypatch.setattr(
+        "workgraph.__main__.update_external_tools",
+        lambda **_: (
+            ExternalToolUpdateResult("codegraph", True, "upgraded"),
+            ExternalToolUpdateResult("graphify", True, "upgraded"),
+        ),
+    )
     rc = main(["update"])
     assert rc == 0
+
+
+def test_cmd_update_uses_persisted_self_update_source(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """ADR-0040: a persisted `self_update_source` override becomes the
+    `uv tool install --force <source>` argv passed to
+    `check_and_apply_self_update` — not the hardcoded public default."""
+    from workgraph.config import config_from_mapping
+    from workgraph.daemon import SelfUpdateResult
+
+    config = config_from_mapping(
+        {"self_update_source": "git+ssh://git@github-personal/o/r.git"}
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__.load_daemon_cli_config",
+        lambda *_a, **_k: (config, tmp_path / "config.toml"),
+    )
+    captured: dict[str, Any] = {}
+
+    def fake_check(**kwargs: Any) -> SelfUpdateResult:
+        captured.update(kwargs)
+        return SelfUpdateResult(
+            updated=False,
+            previous_version="1.0.0",
+            new_version="1.0.0",
+            detail="already up to date (1.0.0)",
+        )
+
+    monkeypatch.setattr("workgraph.__main__.check_and_apply_self_update", fake_check)
+    monkeypatch.setattr("workgraph.__main__.update_external_tools", lambda **_: ())
+
+    assert main(["update"]) == 0
+    assert captured["install_cmd"] == [
+        "uv",
+        "tool",
+        "install",
+        "--force",
+        "git+ssh://git@github-personal/o/r.git",
+    ]
+
+
+def test_cmd_update_falls_back_to_default_when_no_persisted_source(
+    monkeypatch: Any,
+) -> None:
+    """No `self_update_source` in config: pass `install_cmd=None` through,
+    letting `check_and_apply_self_update` use its own hardcoded default —
+    unchanged behavior from before ADR-0040."""
+    from workgraph.config import ConfigManager
+    from workgraph.daemon import SelfUpdateResult
+
+    monkeypatch.setattr(
+        "workgraph.__main__.load_daemon_cli_config",
+        lambda *_a, **_k: (ConfigManager().load_defaults(), None),
+    )
+    captured: dict[str, Any] = {}
+
+    def fake_check(**kwargs: Any) -> SelfUpdateResult:
+        captured.update(kwargs)
+        return SelfUpdateResult(
+            updated=False,
+            previous_version="1.0.0",
+            new_version="1.0.0",
+            detail="already up to date (1.0.0)",
+        )
+
+    monkeypatch.setattr("workgraph.__main__.check_and_apply_self_update", fake_check)
+    monkeypatch.setattr("workgraph.__main__.update_external_tools", lambda **_: ())
+
+    assert main(["update"]) == 0
+    assert captured["install_cmd"] is None
 
 
 def test_cmd_update_returns_nonzero_when_check_could_not_complete(
     monkeypatch: Any,
 ) -> None:
+    from workgraph.config import ConfigManager
     from workgraph.daemon import SelfUpdateResult
 
+    monkeypatch.setattr(
+        "workgraph.__main__.load_daemon_cli_config",
+        lambda *_a, **_k: (ConfigManager().load_defaults(), None),
+    )
     monkeypatch.setattr(
         "workgraph.__main__.check_and_apply_self_update",
         lambda **_: SelfUpdateResult(
@@ -1030,8 +1302,43 @@ def test_cmd_update_returns_nonzero_when_check_could_not_complete(
             restarted=False,
         ),
     )
+    monkeypatch.setattr("workgraph.__main__.update_external_tools", lambda **_: ())
     rc = main(["update"])
     assert rc == 1
+
+
+def test_cmd_update_nonzero_exit_from_external_tool_does_not_affect_return_code(
+    monkeypatch: Any,
+) -> None:
+    """A tool's own upgrade failing (offline, not installed) is reported but
+    is independent, best-effort maintenance — it must not turn a successful
+    workgraph self-update check into a nonzero exit."""
+    from workgraph.config import ConfigManager
+    from workgraph.daemon import ExternalToolUpdateResult, SelfUpdateResult
+
+    monkeypatch.setattr(
+        "workgraph.__main__.load_daemon_cli_config",
+        lambda *_a, **_k: (ConfigManager().load_defaults(), None),
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__.check_and_apply_self_update",
+        lambda **_: SelfUpdateResult(
+            updated=False,
+            previous_version="1.0.0",
+            new_version="1.0.0",
+            detail="already up to date (1.0.0)",
+            restarted=False,
+        ),
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__.update_external_tools",
+        lambda **_: (
+            ExternalToolUpdateResult("codegraph", False, "network is down"),
+            ExternalToolUpdateResult("graphify", True, "upgraded"),
+        ),
+    )
+    rc = main(["update"])
+    assert rc == 0
 
 
 def test_cmd_daemon_uninstall_also_removes_update_checker_launch_agent(

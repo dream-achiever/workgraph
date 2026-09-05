@@ -699,6 +699,48 @@ class JobStore:
             (status.value, _utcnow(), job_id),
         )
 
+    def purge_resolved(self) -> int:
+        """Delete superseded terminal rows; return the number deleted.
+
+        ``jobs`` never prunes itself (unlike ``tool_call_log``), so a
+        repo's full retry/failure history piles up forever — including
+        rows a later, successful run has already superseded. This keeps
+        each ``coalesce_key``'s single most recent row (whatever its
+        status — the live signal ``doctor``/R34 depend on) and deletes
+        older ``succeeded``/``failed``/``cancelled`` rows behind it.
+        Rows with no ``coalesce_key`` aren't grouped by anything, so
+        aren't touched here.
+
+        Tiebreak note: ``updated_at`` has only second-level precision
+        (``utcnow_iso`` zeroes microseconds), so two rows for the same key
+        can share a timestamp within one coalesce/retry sequence (exactly
+        this method's own test fixtures do). ``rowid`` (SQLite's implicit,
+        monotonically-increasing insert order — this table isn't ``WITHOUT
+        ROWID``) breaks the tie correctly for that case: an ``UPDATE``
+        never changes a row's ``rowid``, so a freshly ``INSERT``ed
+        replacement (e.g. ``enqueue_debounced``'s fresh row) always sorts
+        after the older row it replaced, even when both now show the same
+        ``updated_at`` second.
+        """
+        cur = self._db.execute("""
+            DELETE FROM jobs
+            WHERE coalesce_key IS NOT NULL
+              AND status IN ('succeeded', 'failed', 'cancelled')
+              AND rowid NOT IN (
+                  SELECT rowid FROM (
+                      SELECT rowid,
+                             ROW_NUMBER() OVER (
+                                 PARTITION BY coalesce_key
+                                 ORDER BY updated_at DESC, rowid DESC
+                             ) AS rn
+                      FROM jobs
+                      WHERE coalesce_key IS NOT NULL
+                  )
+                  WHERE rn = 1
+              )
+            """)
+        return cur.rowcount
+
 
 def _row_to_job(row: sqlite3.Row) -> Job:
     return Job(

@@ -6,7 +6,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from workgraph.db import Database, Migrator, utcnow_iso
+from workgraph.__main__ import main
+from workgraph.db import Database, JobStore, Migrator, utcnow_iso
 from workgraph.stats import ToolCallLogStore
 
 
@@ -137,3 +138,39 @@ def test_prune_older_than_removes_only_rows_past_cutoff(tmp_path: Path) -> None:
     remaining = db.fetchall("SELECT id FROM tool_call_log")
     assert [str(r["id"]) for r in remaining] == ["recent"]
     db.close()
+
+
+def test_cli_stats_purge_resolved_jobs_deletes_superseded_rows(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    config = tmp_path / "c.toml"
+    config.write_text(
+        f'schema_version = 1\ndata_dir = "{data_dir}"\n', encoding="utf-8"
+    )
+    db = Database(data_dir / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    jobs = JobStore(db)
+    old = jobs.enqueue("sync", coalesce_key="k", max_attempts=1)
+    claimed = jobs.claim_next()
+    assert claimed is not None
+    jobs.mark_failed(claimed.id, "boom")
+    latest = jobs.enqueue_debounced(
+        "sync", coalesce_key="k", not_before="2026-01-01T00:00:00", max_attempts=1
+    )
+    claimed2 = jobs.claim_next(now="2026-01-01T00:00:00")
+    assert claimed2 is not None
+    jobs.mark_succeeded(claimed2.id)
+    db.close()
+
+    assert main(["stats", "--config", str(config), "--purge-resolved-jobs"]) == 0
+
+    db2 = Database(data_dir / "workgraph.sqlite3")
+    remaining = {str(r["id"]) for r in db2.fetchall("SELECT id FROM jobs")}
+    assert old.id not in remaining
+    assert latest.id in remaining
+    db2.close()
+
+
+def test_cli_stats_no_flags_errors(tmp_path: Path) -> None:
+    config = tmp_path / "c.toml"
+    config.write_text("schema_version = 1\n", encoding="utf-8")
+    assert main(["stats", "--config", str(config)]) == 2

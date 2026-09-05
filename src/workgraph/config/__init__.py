@@ -273,6 +273,13 @@ class AppConfig:
     tools: ToolsConfig = field(default_factory=ToolsConfig)
     stats: StatsConfig = field(default_factory=StatsConfig)
     plugins: tuple[PluginConfig, ...] = ()
+    # ADR-0040: a `uv tool install`-compatible source (typically resolved
+    # from the installing checkout's own `git remote get-url origin` at
+    # `workgraph setup`/`daemon install` time — see
+    # `daemon.py::resolve_self_update_source`), overriding the hardcoded
+    # public default in `daemon.py::_SELF_UPDATE_INSTALL_CMD`. None means
+    # "use that default", not "no self-update".
+    self_update_source: str | None = None
 
 
 def _as_bool(value: str) -> bool:
@@ -374,6 +381,14 @@ def config_from_mapping(
     if len(plugins) != len(plugins_raw):
         raise ConfigError("each plugins entry must be a table")
 
+    self_update_source_raw = data.get("self_update_source")
+    if self_update_source_raw is None:
+        self_update_source: str | None = None
+    elif isinstance(self_update_source_raw, str) and self_update_source_raw:
+        self_update_source = self_update_source_raw
+    else:
+        raise ConfigError("self_update_source must be a non-empty string")
+
     return AppConfig(
         schema_version=1,
         data_dir=data_dir,
@@ -384,6 +399,7 @@ def config_from_mapping(
         tools=tools,
         stats=stats,
         plugins=plugins,
+        self_update_source=self_update_source,
     )
 
 

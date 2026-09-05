@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from workgraph.db import Database, JobStatus, JobStore, Migrator, iter_migrations
 
 
@@ -216,4 +218,83 @@ def test_jobs_without_coalesce_key_do_not_record_trends(tmp_path: Path) -> None:
     assert claimed.id == job.id
     store.mark_failed(claimed.id, "boom")
     assert store.list_failure_trends() == []
+    db.close()
+
+
+def test_purge_resolved_keeps_latest_row_per_key_deletes_older_terminal(
+    tmp_path: Path,
+) -> None:
+    """Only superseded terminal rows go — the latest row for each
+    ``coalesce_key`` survives regardless of its own status."""
+    db = Database(tmp_path / "t.sqlite3")
+    Migrator(db).migrate()
+    store = JobStore(db)
+
+    old_failed = store.enqueue("sync", coalesce_key="k", max_attempts=1)
+    claimed = store.claim_next()
+    assert claimed is not None
+    store.mark_failed(claimed.id, "boom")
+    assert store.get(old_failed.id).status == JobStatus.FAILED
+
+    latest = store.enqueue_debounced(
+        "sync", coalesce_key="k", not_before="2026-01-01T00:00:00", max_attempts=1
+    )
+    claimed2 = store.claim_next(now="2026-01-01T00:00:00")
+    assert claimed2 is not None
+    assert claimed2.id == latest.id
+    store.mark_succeeded(claimed2.id)
+
+    deleted = store.purge_resolved()
+    assert deleted == 1
+    with pytest.raises(KeyError):
+        store.get(old_failed.id)
+    assert store.get(latest.id).status == JobStatus.SUCCEEDED
+    db.close()
+
+
+def test_purge_resolved_ignores_jobs_without_coalesce_key(tmp_path: Path) -> None:
+    """No grouping key means no notion of 'superseded' — leave these alone."""
+    db = Database(tmp_path / "t.sqlite3")
+    Migrator(db).migrate()
+    store = JobStore(db)
+    job = store.enqueue("sync", max_attempts=1)
+    claimed = store.claim_next()
+    assert claimed is not None
+    store.mark_succeeded(claimed.id)
+
+    assert store.purge_resolved() == 0
+    assert store.get(job.id).status == JobStatus.SUCCEEDED
+    db.close()
+
+
+def test_purge_resolved_does_not_touch_pending_or_running(tmp_path: Path) -> None:
+    """A currently in-flight row is never the thing being purged, even if
+    an older terminal row for the same key exists behind it."""
+    from datetime import UTC, datetime, timedelta
+
+    db = Database(tmp_path / "t.sqlite3")
+    Migrator(db).migrate()
+    store = JobStore(db)
+    old = store.enqueue("sync", coalesce_key="k", max_attempts=1)
+    claimed = store.claim_next()
+    assert claimed is not None
+    store.mark_succeeded(claimed.id)
+
+    # A real future timestamp (not a fixed past literal): claim_next's
+    # `now` becomes this row's `updated_at`, and it must sort after
+    # `old`'s real-`_utcnow()` timestamp for this test to mean anything.
+    future = (datetime.now(UTC) + timedelta(hours=1)).replace(microsecond=0).isoformat()
+    running = store.enqueue_debounced(
+        "sync", coalesce_key="k", not_before=future, max_attempts=1
+    )
+    claim2 = store.claim_next(now=future)
+    assert claim2 is not None
+    assert claim2.id == running.id
+    assert claim2.status == JobStatus.RUNNING
+
+    deleted = store.purge_resolved()
+    assert deleted == 1
+    with pytest.raises(KeyError):
+        store.get(old.id)
+    assert store.get(running.id).status == JobStatus.RUNNING
     db.close()
