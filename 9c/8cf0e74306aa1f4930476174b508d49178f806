@@ -1,0 +1,58 @@
+README.md
+  s_84a0b2753a4c54::t_4ecff345ccdb2e 67-77
+docs/architecture/adr/0038-daemon-self-update.md
+  s_84a0b2753a4c54::t_7dda0634d20a36 1-149
+docs/architecture/RISKS.md
+  s_84a0b2753a4c54::t_aef180b18b7e27 50-51
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_84a0b2753a4c54::t_308e3c24a8746d 22
+docs/BUILT.md
+  s_84a0b2753a4c54::t_60828651316ee8 29
+  s_84a0b2753a4c54::t_3fb7324e9e8690 147
+  s_84a0b2753a4c54::t_3fb01f490ec5e3 10
+tests/test_daemon_lifecycle_e2e.py
+  s_84a0b2753a4c54::t_b2995750b3b9b9 29
+  s_84a0b2753a4c54::t_5ff2b50fc17113 255-265,268-276,278-288,290-302
+  s_84a0b2753a4c54::t_739924e2703e47 266-267
+  s_84a0b2753a4c54::t_16b3c64643a5c4 19
+  s_84a0b2753a4c54::t_e800e1e05ef908 277,289
+src/workgraph/__main__.py
+  s_84a0b2753a4c54::t_c0908321b9b6cb 533-535
+  s_84a0b2753a4c54::t_1d1bc3aafeb039 1065-1072,1085-1086
+  s_84a0b2753a4c54::t_a9a40d08907bf1 1413-1418,1421,1437,1447,1455-1457,1469-1476,1479-1486
+  s_84a0b2753a4c54::t_c7c95aa745427b 1487-1488
+  s_84a0b2753a4c54::t_3608f4c37ef388 457-469
+  s_84a0b2753a4c54::t_bc82ac2c2f1c13 993-1011
+  s_84a0b2753a4c54::t_0acddeecb60f9b 1477-1478
+  s_84a0b2753a4c54::t_a08e0d66076366 17,20,22-23,30
+tests/test_daemon.py
+  s_84a0b2753a4c54::t_00380518883189 732
+  s_84a0b2753a4c54::t_ba4de1f9c72794 787-791
+  s_84a0b2753a4c54::t_c6c45d8ebd9a6b 725-731,733-734,738-786,792-1040,1042,1058,1061-1065,1070
+  s_84a0b2753a4c54::t_6b0d573cdcc02c 735-737
+  s_84a0b2753a4c54::t_6c08dc8b85a4a8 1041,1043-1057,1059-1060,1066-1069,1071-1075
+src/workgraph/daemon.py
+  s_84a0b2753a4c54::t_c2bbc8fd30d292 506,508
+  s_84a0b2753a4c54::t_35e1897803a253 366-505,509-598
+  s_84a0b2753a4c54::t_af878f77e6e766 507
+  s_84a0b2753a4c54::t_d99e80892e8f5f 158
+  s_84a0b2753a4c54::t_5b197f8fcd130c 39,53-72
+  s_84a0b2753a4c54::t_9ff5224b30be9f 267-269,271-282,284-292,296
+  s_84a0b2753a4c54::t_7b056b9fb0b7cd 73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.2",
+  "base_commit_sha": "9c8cf0e74306aa1f4930476174b508d49178f806",
+  "prompts": {},
+  "sessions": {
+    "s_84a0b2753a4c54": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0864db2-baa7-4a02-8036-18ace1cdb088",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
