@@ -22,6 +22,7 @@ Config: ``~/.agents/projects/config.json`` (created with defaults if missing).
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -324,26 +325,15 @@ def _sync_repo(
             for name, entry in _read_mcp(text).items():
                 result.servers.setdefault(name, (repo.name, entry))
 
-    # 5) project skills -> central skills folder (copied; refreshed every run)
+    # 5) project skills -> staged; global only once approved (see stage_skills)
+    skills: dict[str, dict[str, str]] = {}
     for rel, _src, text in sources:
         for skill_dir in SKILL_DIRS:
-            if not rel.startswith(skill_dir):
-                continue
-            parts = rel[len(skill_dir) :].split("/", 1)
-            if len(parts) != 2:
-                continue
-            dest = ctx.paths.skills_dir / parts[0] / parts[1]
-            if (
-                dest.is_file()
-                and dest.read_text(encoding="utf-8", errors="replace") == text
-            ):
-                continue
-            ctx.change(f"skill {parts[0]}")
-            if not ctx.dry_run:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text(text, encoding="utf-8")
-                marker = ctx.paths.skills_dir / parts[0] / ".managed-from"
-                marker.write_text(f"{repo}/{skill_dir}{parts[0]}\n", encoding="utf-8")
+            if rel.startswith(skill_dir):
+                parts = rel[len(skill_dir) :].split("/", 1)
+                if len(parts) == 2 and _safe_parts(parts):
+                    skills.setdefault(parts[0], {})[parts[1]] = text
+    _stage_skills(ctx, repo, store, skills)
 
     # 6) merged per-project instructions
     instr = [
@@ -365,6 +355,126 @@ def _sync_repo(
     if ctx.write_text(out, "\n".join(body)):
         ctx.change(f"{repo.name}/AGENTS.md")
     result.index.append((repo, out))
+
+
+# ---- project skills: approval-gated (repo content -> every agent, globally) ---
+SKILLS_PENDING = "skills-pending"
+SKILLS_APPROVED = "skills-approved.json"
+
+
+def _safe_parts(parts: list[str]) -> bool:
+    pieces = [parts[0], *parts[1].split("/")]
+    return all(p not in ("", ".", "..") for p in pieces)
+
+
+def skill_digest(files: dict[str, str]) -> str:
+    h = hashlib.sha256()
+    for rel in sorted(files):
+        h.update(rel.encode() + b"\0" + files[rel].encode() + b"\0")
+    return h.hexdigest()
+
+
+def _approvals(store: Path) -> dict[str, str]:
+    path = store / SKILLS_APPROVED
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}
+
+
+def _install_skill(
+    ctx: SyncContext, origin: str, name: str, files: dict[str, str]
+) -> None:
+    for rel, text in files.items():
+        dest = ctx.paths.skills_dir / name / rel
+        if (
+            dest.is_file()
+            and dest.read_text(encoding="utf-8", errors="replace") == text
+        ):
+            continue
+        ctx.change(f"skill {name}")
+        if not ctx.dry_run:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(text, encoding="utf-8")
+            marker = ctx.paths.skills_dir / name / ".managed-from"
+            marker.write_text(origin + "\n", encoding="utf-8")
+
+
+def _stage_skills(
+    ctx: SyncContext, repo: Path, store: Path, skills: dict[str, dict[str, str]]
+) -> None:
+    """Skills committed to a repo would load in *every* agent session, in every
+    project, once in ~/.agents/skills. Only content the user approved (pinned
+    by SHA-256) is installed; anything new or changed is staged for review in
+    ``~/.agents/projects/<repo>/skills-pending/<skill>/`` and the previously
+    approved global copy is left as it was."""
+    approved = _approvals(store)
+    for name, files in sorted(skills.items()):
+        digest = skill_digest(files)
+        pending = store / SKILLS_PENDING / name
+        if approved.get(name) == digest:
+            _install_skill(ctx, f"{repo} (approved {digest[:12]})", name, files)
+            if pending.is_dir() and not ctx.dry_run:
+                shutil.rmtree(pending)
+            continue
+        marker = pending / ".digest"
+        if marker.is_file() and marker.read_text(encoding="utf-8").strip() == digest:
+            continue  # already staged, unchanged
+        ctx.warn(
+            f"skill {repo.name}/{name} awaiting approval (review "
+            f"{ctx.paths.display(pending)}, then "
+            f"`workgraph agents approve --skill {repo.name}/{name}`)"
+        )
+        ctx.change(f"pending skill {repo.name}/{name}")
+        if ctx.dry_run:
+            continue
+        if pending.exists():
+            shutil.rmtree(pending)
+        for rel, text in files.items():
+            (pending / rel).parent.mkdir(parents=True, exist_ok=True)
+            (pending / rel).write_text(text, encoding="utf-8")
+        marker.write_text(digest + "\n", encoding="utf-8")
+
+
+def _read_tree(root: Path) -> dict[str, str]:
+    return {
+        str(f.relative_to(root)): f.read_text(encoding="utf-8", errors="replace")
+        for f in sorted(root.rglob("*"))
+        if f.is_file() and f.name != ".digest"
+    }
+
+
+def pending_skills(ctx: SyncContext) -> list[str]:
+    """``<repo>/<skill>`` for every staged, unapproved project skill."""
+    if not ctx.paths.projects_dir.is_dir():
+        return []
+    return sorted(
+        f"{d.parent.parent.name}/{d.name}"
+        for d in ctx.paths.projects_dir.glob(f"*/{SKILLS_PENDING}/*")
+        if d.is_dir()
+    )
+
+
+def approve_skill(ctx: SyncContext, ref: str) -> str:
+    """Approve a staged skill (``<repo>/<skill>``) and install it globally."""
+    repo_name, _, name = ref.partition("/")
+    if not repo_name or not _safe_parts([repo_name, name or "."]):
+        raise ValueError(f"expected <repo>/<skill>, got {ref!r}")
+    store = ctx.paths.projects_dir / repo_name
+    pending = store / SKILLS_PENDING / name
+    if not pending.is_dir():
+        raise ValueError(f"no pending skill {ref}")
+    files = _read_tree(pending)
+    digest = skill_digest(files)
+    recorded = (pending / ".digest").read_text(encoding="utf-8").strip()
+    if digest != recorded:
+        raise ValueError(f"{ref} was edited after staging; re-run sync first")
+    approved = _approvals(store)
+    approved[name] = digest
+    ctx.write_text(store / SKILLS_APPROVED, json.dumps(approved, indent=2) + "\n")
+    _install_skill(ctx, f"{repo_name} (approved {digest[:12]})", name, files)
+    shutil.rmtree(pending)
+    return digest
 
 
 def _link_skill_sources(ctx: SyncContext, cfg: ProjectConfig) -> None:

@@ -16,7 +16,7 @@ human-readable history; Release Please will reconcile it on release.
   registry (`~/.mcp/servers.json`), skills folder (`~/.agents/skills`) and
   global AGENTS.md shared by Claude Code, Cursor, VS Code, Junie/IntelliJ,
   Kiro, Copilot CLI, Gemini and Codex; servers added in any client spread to
-  the others (servers from repo `.mcp.json` files wait for
+  the others (servers and skills found in repo files wait for
   `workgraph agents approve`); IntelliJ IDEA's MCP server (`idea`) is shared automatically when
   IntelliJ is installed; opt-in centralisation of repo agent files;
   `com.workgraph.agents-sync` LaunchAgent. `render_plist` gains optional

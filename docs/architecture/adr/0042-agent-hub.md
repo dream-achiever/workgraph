@@ -29,7 +29,7 @@ Ship it as `workgraph agents` (`src/workgraph/agents/`):
 |---|---|
 | `agents sync [--dry-run] [--projects\|--no-projects] [--quiet] [--notify]` | Projects → import → skills → instructions → every client |
 | `agents status` | Dry run incl. projects; exit 1 on drift |
-| `agents approve [<name>…\|--list]` | Promote MCP servers found in repo files from `_pending` into the registry |
+| `agents approve [<name>…] [--skill <repo>/<skill>…] [--list]` | Promote MCP servers / project skills found in repo files into the registry / global skills folder |
 | `agents unhide <repo>\|--all` | Undo project centralisation for a repo and opt it out |
 | `agents autosync install\|uninstall\|status` | `com.workgraph.agents-sync` LaunchAgent: `WatchPaths` on registry, AGENTS.md and every client config + `StartInterval` 300 s |
 
@@ -50,6 +50,14 @@ differs from the legacy hub only in generator names in generated text):
   prompt clients such as Claude Code show. A changed repo entry replaces the
   pending copy, so approval covers the current content. (The legacy script
   imported these silently; flagged by security review, 2026-11-06.)
+- **Repo-sourced skills need approval too:** a skill committed under a
+  repo's `.claude/skills/` (etc.) would otherwise load in every agent
+  session in every project. It is staged in
+  `~/.agents/projects/<repo>/skills-pending/<skill>/` and installed only
+  after `workgraph agents approve --skill <repo>/<skill>`; approval is pinned
+  to a SHA-256 of the skill's files. Changed content is re-staged and the
+  approved global copy is left unchanged. Explicitly configured
+  `skill_sources` stay linked directly (the user chose them).
 - **IntelliJ IDEA:** when IntelliJ is installed, its built-in MCP server
   (`idea`, `http://127.0.0.1:64342/stream`) is added to the registry so every
   client can use it while IntelliJ runs. A user-defined `idea` entry wins.

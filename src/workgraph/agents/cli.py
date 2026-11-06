@@ -53,7 +53,16 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         help="Approve MCP servers found in repo files (held in '_pending')",
     )
     approve.add_argument("names", nargs="*", help="Pending server names")
-    approve.add_argument("--list", action="store_true", help="Show pending servers")
+    approve.add_argument(
+        "--skill",
+        action="append",
+        default=[],
+        metavar="REPO/NAME",
+        help="Approve a staged project skill (repeatable)",
+    )
+    approve.add_argument(
+        "--list", action="store_true", help="Show pending servers and skills"
+    )
 
     unhide = asub.add_parser(
         "unhide", help="Restore a repo's own agent files and stop hiding them"
@@ -128,17 +137,27 @@ def _cmd_approve(args: argparse.Namespace, paths: HubPaths) -> int:
         load_registry,
         pending_servers,
     )
+    from workgraph.agents.projects import approve_skill, pending_skills
 
+    ctx = SyncContext(paths)
     registry = load_registry(paths)
-    pending = pending_servers(registry)
-    if args.list or not args.names:
-        if not pending:
-            print("no pending servers")
-        for name, entry in pending.items():
-            print(f"{name}: {json.dumps(entry)}")
+    if args.list or not (args.names or args.skill):
+        servers, skills = pending_servers(registry), pending_skills(ctx)
+        if not servers and not skills:
+            print("nothing pending")
+        for name, entry in servers.items():
+            print(f"server {name}: {json.dumps(entry)}")
+        for ref in skills:
+            repo, _, skill = ref.partition("/")
+            where = paths.projects_dir / repo / "skills-pending" / skill
+            print(f"skill {ref}: review {where}")
         return 0
-    approved = approve_servers(SyncContext(paths), registry, args.names)
-    print(f"approved {', '.join(approved)}; run `workgraph agents sync` to export")
+    if args.names:
+        approved = approve_servers(ctx, registry, args.names)
+        print(f"approved server(s) {', '.join(approved)}; run `workgraph agents sync`")
+    for ref in args.skill:
+        digest = approve_skill(ctx, ref)
+        print(f"approved skill {ref} (sha256 {digest[:12]}); installed globally")
     return 0
 
 
