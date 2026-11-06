@@ -78,7 +78,10 @@ scheduled check also runs `codegraph upgrade` and `uv tool upgrade
 graphifyy` — the two first-party tools workgraph orchestrates — so both
 stay current too, independently and best-effort (one failing, e.g. offline,
 never blocks the other or workgraph's own update) and with no daemon
-restart needed for either (ADR-0039). Run `workgraph update` any time to
+restart needed for either (ADR-0039). When either tool's version actually
+changes, every discovered repo that already has that tool's index is rebuilt
+from scratch (`codegraph index -f` / `graphify update --force`, ADR-0041);
+`workgraph update --force-reindex` does the same on demand. Run `workgraph update` any time to
 check on demand instead of waiting for the next scheduled check. This only
 applies once `workgraph setup` has run once on a machine — a fresh
 machine's very first install, or any machine not running `workgraph setup`,

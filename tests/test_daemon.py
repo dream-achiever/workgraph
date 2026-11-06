@@ -1106,7 +1106,7 @@ def test_update_external_tools_upgrades_both_when_present(monkeypatch: Any) -> N
     results = update_external_tools()
     assert [r.tool_name for r in results] == ["codegraph", "graphify"]
     assert all(r.ok for r in results)
-    assert run_calls == [
+    assert [c for c in run_calls if "--version" not in c] == [
         ["codegraph", "upgrade"],
         ["uv", "tool", "upgrade", "graphifyy"],
     ]
@@ -1135,7 +1135,10 @@ def test_update_external_tools_skips_missing_binary(monkeypatch: Any) -> None:
     assert "not found on PATH" in by_name["codegraph"].detail
     assert by_name["graphify"].ok is True
     # codegraph was skipped before ever spawning a subprocess for it.
-    assert run_calls == [["uv", "tool", "upgrade", "graphifyy"]]
+    assert [c for c in run_calls if "--version" not in c] == [
+        ["uv", "tool", "upgrade", "graphifyy"]
+    ]
+    assert ["codegraph", "--version"] not in run_calls
 
 
 def test_update_external_tools_one_failure_does_not_block_the_other(
@@ -1380,3 +1383,190 @@ def test_cmd_daemon_uninstall_also_removes_update_checker_launch_agent(
         assert not update_dest.is_file()
     finally:
         update_dest.unlink(missing_ok=True)
+
+
+# --- ADR-0041: reindex after a codegraph/graphify version change ---------
+
+
+def test_update_external_tools_records_version_change(monkeypatch: Any) -> None:
+    """`--version` is read before and after each upgrade; a differing pair
+    sets `version_changed`, an identical pair does not."""
+    from workgraph.daemon import update_external_tools
+
+    versions = {"codegraph": iter(["1.6.2", "1.7.0"]), "graphify": iter(["0.9.54"] * 2)}
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        if argv[-1] == "--version":
+            return _fake_run_result(stdout=f"{next(versions[argv[0]])}\n")
+        return _fake_run_result(stdout="ok")
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    monkeypatch.setattr("workgraph.daemon.shutil.which", lambda n: f"/bin/{n}")
+
+    by_name = {r.tool_name: r for r in update_external_tools()}
+    assert by_name["codegraph"].previous_version == "1.6.2"
+    assert by_name["codegraph"].new_version == "1.7.0"
+    assert by_name["codegraph"].version_changed is True
+    assert by_name["graphify"].version_changed is False
+
+
+def test_version_changed_false_when_a_version_is_unreadable() -> None:
+    from workgraph.daemon import ExternalToolUpdateResult
+
+    assert not ExternalToolUpdateResult(
+        "codegraph", True, "", None, "1.7.0"
+    ).version_changed
+    assert not ExternalToolUpdateResult(
+        "codegraph", True, "", "1.6.2", None
+    ).version_changed
+
+
+def test_reindex_repos_only_touches_indexed_repos(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """codegraph: `index -f` only where `.codegraph/` exists; graphify:
+    `update --force` only where `graphify-out/graph.json` exists. Missing
+    paths and unindexed repos are skipped, never initialised."""
+    from workgraph.daemon import reindex_repos
+
+    cg = tmp_path / "cg"
+    (cg / ".codegraph").mkdir(parents=True)
+    gf = tmp_path / "gf"
+    (gf / "graphify-out").mkdir(parents=True)
+    (gf / "graphify-out" / "graph.json").write_text("{}")
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    gone = tmp_path / "gone"
+
+    calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        calls.append(argv)
+        return _fake_run_result()
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    repos = [cg, gf, plain, gone]
+
+    cg_results = reindex_repos("codegraph", repos)
+    gf_results = reindex_repos("graphify", repos)
+    assert [r.repo_path for r in cg_results] == [cg]
+    assert [r.repo_path for r in gf_results] == [gf]
+    assert calls == [
+        ["codegraph", "index", "-f", "-q", str(cg)],
+        ["graphify", "update", str(gf), "--force"],
+    ]
+
+
+def test_reindex_repos_one_failure_does_not_block_the_rest(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    from workgraph.daemon import reindex_repos
+
+    repos = []
+    for name in ("a", "b", "c"):
+        (tmp_path / name / ".codegraph").mkdir(parents=True)
+        repos.append(tmp_path / name)
+
+    def fake_run(argv: list[str], **_: Any) -> Any:
+        if argv[-1].endswith("/a"):
+            raise subprocess.TimeoutExpired(argv, 1)
+        if argv[-1].endswith("/b"):
+            return _fake_run_result(returncode=2, stderr="lock held")
+        return _fake_run_result()
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
+    results = reindex_repos("codegraph", repos)
+    assert [r.ok for r in results] == [False, False, True]
+    assert "lock held" in results[1].detail
+
+
+def _patch_update_cli(monkeypatch: Any, tool_results: tuple[Any, ...]) -> list[Any]:
+    from workgraph.daemon import SelfUpdateResult
+
+    monkeypatch.setattr(
+        "workgraph.__main__.load_daemon_cli_config",
+        lambda *_a, **_k: (ConfigManager().load_defaults(), None),
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__.check_and_apply_self_update",
+        lambda **_: SelfUpdateResult(False, "1.0.0", "1.0.0", "up to date"),
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__.update_external_tools", lambda **_: tool_results
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__._active_repo_paths", lambda _c: [Path("/r1"), Path("/r2")]
+    )
+    reindex_calls: list[Any] = []
+
+    def fake_reindex(tool_name: str, paths: list[Path], **_: Any) -> tuple[Any, ...]:
+        reindex_calls.append((tool_name, paths))
+        return ()
+
+    monkeypatch.setattr("workgraph.__main__.reindex_repos", fake_reindex)
+    return reindex_calls
+
+
+def test_cmd_update_reindexes_only_the_tool_whose_version_changed(
+    monkeypatch: Any,
+) -> None:
+    from workgraph.daemon import ExternalToolUpdateResult
+
+    calls = _patch_update_cli(
+        monkeypatch,
+        (
+            ExternalToolUpdateResult("codegraph", True, "ok", "1.6.2", "1.7.0"),
+            ExternalToolUpdateResult("graphify", True, "ok", "0.9.54", "0.9.54"),
+        ),
+    )
+    assert main(["update"]) == 0
+    assert calls == [("codegraph", [Path("/r1"), Path("/r2")])]
+
+
+def test_cmd_update_no_version_change_means_no_reindex(monkeypatch: Any) -> None:
+    from workgraph.daemon import ExternalToolUpdateResult
+
+    calls = _patch_update_cli(
+        monkeypatch,
+        (
+            ExternalToolUpdateResult("codegraph", True, "ok", "1.6.2", "1.6.2"),
+            ExternalToolUpdateResult("graphify", False, "offline", "0.9.54", "0.9.54"),
+        ),
+    )
+    assert main(["update"]) == 0
+    assert calls == []
+
+
+def test_cmd_update_force_reindex_rebuilds_both(monkeypatch: Any) -> None:
+    from workgraph.daemon import ExternalToolUpdateResult
+
+    calls = _patch_update_cli(
+        monkeypatch,
+        (
+            ExternalToolUpdateResult("codegraph", True, "ok", "1.6.2", "1.6.2"),
+            ExternalToolUpdateResult("graphify", True, "ok", "0.9.54", "0.9.54"),
+        ),
+    )
+    assert main(["update", "--force-reindex"]) == 0
+    assert [c[0] for c in calls] == ["codegraph", "graphify"]
+
+
+def test_active_repo_paths_reads_discovery_store(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """Real SQLite store: only ACTIVE repos are returned; no db → empty."""
+    from workgraph.__main__ import _active_repo_paths
+    from workgraph.discovery import RepoStore
+
+    config = AppConfig(data_dir=tmp_path)
+    assert _active_repo_paths(config) == []
+
+    db = Database(tmp_path / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    store = RepoStore(db)
+    active = store.upsert_discovered(make_git_repo(tmp_path / "active"))
+    missing = store.upsert_discovered(make_git_repo(tmp_path / "missing"))
+    store.mark_missing(missing.id)
+    db.close()
+
+    assert _active_repo_paths(config) == [active.path]

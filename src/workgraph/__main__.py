@@ -12,6 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from workgraph import __version__
+from workgraph.config import AppConfig
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     UPDATE_LAUNCH_AGENT_LABEL,
@@ -24,6 +25,7 @@ from workgraph.daemon import (
     load_daemon_cli_config,
     probe_status,
     provision_daemon_config,
+    reindex_repos,
     resolve_self_update_source,
     start_daemon,
     stop_daemon,
@@ -477,6 +479,15 @@ def build_parser() -> argparse.ArgumentParser:
             "Path to TOML config (default: platform daemon data_dir/"
             "config.toml) — read only for a persisted self_update_source "
             "override (ADR-0040), else the public default is used"
+        ),
+    )
+    update.add_argument(
+        "--force-reindex",
+        action="store_true",
+        help=(
+            "Rebuild every discovered repo's existing codegraph/graphify "
+            "index even when neither tool's version changed (ADR-0041). "
+            "Without this flag a rebuild only follows a real version change."
         ),
     )
 
@@ -1498,6 +1509,29 @@ def _cmd_setup(args: argparse.Namespace) -> int:
     return 1
 
 
+def _active_repo_paths(config: AppConfig) -> list[Path]:
+    """Paths of every ACTIVE repo the watch daemon has discovered (ADR-0041).
+
+    Never raises: an unreadable data dir yields an empty list, so a reindex
+    problem can never break the self-update check this command exists for.
+    """
+    try:
+        data_dir = resolve_data_dir(config, get_platform())
+        db_path = data_dir / "workgraph.sqlite3"
+        if not db_path.is_file():
+            return []
+        db = Database(db_path)
+        try:
+            Migrator(db).migrate()
+            repos = RepoStore(db).list_repos(status=RepoStatus.ACTIVE)
+        finally:
+            db.close()
+    except Exception as exc:  # best-effort maintenance, never fatal
+        print(f"reindex: could not list repos: {exc}", file=sys.stderr)
+        return []
+    return [r.path for r in repos]
+
+
 def _cmd_update(args: argparse.Namespace) -> int:
     """Run the self-update check on demand (same check the update-checker
     LaunchAgent runs automatically every 24h once `workgraph setup` has
@@ -1528,7 +1562,30 @@ def _cmd_update(args: argparse.Namespace) -> int:
 
     tool_results = update_external_tools()
     for tool_result in tool_results:
-        print(f"{tool_result.tool_name}: ok={tool_result.ok} {tool_result.detail}")
+        prev = tool_result.previous_version or "-"
+        new = tool_result.new_version or "-"
+        print(
+            f"{tool_result.tool_name}: ok={tool_result.ok} "
+            f"version={prev}->{new} {tool_result.detail}"
+        )
+
+    # ADR-0041: a new codegraph/graphify release can change the on-disk index
+    # format or extraction output, so rebuild every existing index from
+    # scratch — but only after a real version change (or on explicit request).
+    force = bool(getattr(args, "force_reindex", False))
+    tools_to_reindex = [r.tool_name for r in tool_results if force or r.version_changed]
+    if tools_to_reindex:
+        repo_paths = _active_repo_paths(config)
+        print(f"reindex: {len(repo_paths)} active repos; tools={tools_to_reindex}")
+        for tool_name in tools_to_reindex:
+            reindexed = reindex_repos(tool_name, repo_paths)
+            failed = [r for r in reindexed if not r.ok]
+            print(
+                f"reindex {tool_name}: ok={len(reindexed) - len(failed)} "
+                f"failed={len(failed)}"
+            )
+            for r in failed:
+                print(f"  FAILED {r.repo_path}: {r.detail}")
 
     # `new_version is not None` means the workgraph install command ran and
     # produced a confirmable read (whether it changed or not) — success
