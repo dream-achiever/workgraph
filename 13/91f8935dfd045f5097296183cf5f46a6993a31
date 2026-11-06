@@ -1,0 +1,51 @@
+src/workgraph/daemon.py
+  s_1106488517acf8::t_a21a3b93226a58 564-674
+  s_1106488517acf8::t_8cfd199d950c83 724-728,731-743
+  s_1106488517acf8::t_80f5efcb369dca 88-96
+  s_1106488517acf8::t_47cf4197d64f67 703-704
+docs/architecture/adr/0041-reindex-on-external-tool-upgrade.md
+  s_1106488517acf8::t_0c73375fb445c0 1-55
+docs/BUILT.md
+  s_1106488517acf8::t_0c73375fb445c0 147
+README.md
+  s_1106488517acf8::t_0c73375fb445c0 81-84
+src/workgraph/__main__.py
+  s_1106488517acf8::t_58feaf877eb26c 15
+  s_1106488517acf8::t_fb142320bea404 28
+  s_1106488517acf8::t_a98979b680378b 484-492
+  s_1106488517acf8::t_15d10fd74b700d 1529
+  s_1106488517acf8::t_a8e336ab1d1548 1512-1528,1530-1534
+  s_1106488517acf8::t_1c431f246851cc 1565-1575,1577-1588
+  s_1106488517acf8::t_6538c394528700 1576
+tests/test_daemon.py
+  s_1106488517acf8::t_b4fa948af2b50c 1559,1567-1569,1572
+  s_1106488517acf8::t_6538c394528700 1416-1421,1494-1496
+  s_1106488517acf8::t_36e04ffd226b15 1386-1415,1422-1493,1497-1558,1560-1566,1570-1571
+  s_1106488517acf8::t_571f2a761b564d 1109,1138-1141
+WORKGRAPH_TRACKING_REPORT.md
+  s_2070363d898b1c::t_c953bdbdc963d3 1-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1391f8935dfd045f5097296183cf5f46a6993a31",
+  "prompts": {},
+  "sessions": {
+    "s_1106488517acf8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df5cbb2b-0099-49f5-a457-5f83765ecacc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_2070363d898b1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c0ccffb-cb88-4eca-9845-1a058b7494cd",
+        "model": "unknown"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
