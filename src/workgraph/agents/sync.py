@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One agent-hub sync run: projects -> registry import -> skills ->
+instructions -> every MCP client (ADR-0042)."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import shutil
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from workgraph.agents.assets import sync_instructions, sync_skills
+from workgraph.agents.context import HubPaths, Runner, SyncContext, _default_runner
+from workgraph.agents.mcp_clients import (
+    ProjectServers,
+    ensure_intellij_server,
+    import_new_servers,
+    load_registry,
+    stage_project_servers,
+    sync_all_clients,
+)
+from workgraph.agents.projects import sync_projects
+
+PROJECT_THROTTLE_SECONDS = 60.0
+BACKUP_RETENTION_DAYS = 14
+
+
+@dataclass
+class SyncReport:
+    changes: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    lines: list[str] = field(default_factory=list)
+    projects_scanned: bool = False
+
+    @property
+    def drift(self) -> bool:
+        return bool(self.changes)
+
+
+def hook_command() -> str:
+    """Shell command the opt-in git hooks run (absolute path, no PATH lookup)."""
+    from workgraph.daemon import resolve_workgraph_executable
+
+    argv = [*resolve_workgraph_executable(), "agents", "sync", "--projects", "--quiet"]
+    return " ".join(f"'{a}'" if " " in a else a for a in argv)
+
+
+def _prune_backups(paths: HubPaths, keep_days: int = BACKUP_RETENTION_DAYS) -> None:
+    if not paths.backups_dir.is_dir():
+        return
+    cutoff = time.time() - keep_days * 86400
+    for entry in paths.backups_dir.iterdir():
+        if entry.is_dir() and entry.stat().st_mtime < cutoff:
+            shutil.rmtree(entry, ignore_errors=True)
+
+
+def _notify(ctx: SyncContext, text: str) -> None:
+    script = f'display notification {json.dumps(text[:200])} with title "Agent sync"'
+    ctx.run(["osascript", "-e", script])
+
+
+def _projects_due(paths: HubPaths, force: bool | None) -> bool:
+    if force is not None:
+        return force
+    stamp = paths.projects_stamp
+    return not stamp.exists() or time.time() - stamp.stat().st_mtime > (
+        PROJECT_THROTTLE_SECONDS
+    )
+
+
+def run_sync(
+    paths: HubPaths | None = None,
+    *,
+    dry_run: bool = False,
+    projects: bool | None = None,
+    notify: bool = False,
+    echo: Callable[[str], None] | None = None,
+    run: Runner = _default_runner,
+    claude_bin: str | None = None,
+) -> SyncReport:
+    """Run one full sync under an exclusive lock.
+
+    ``projects``: True always scans repos, False never, None (default) scans
+    at most once per :data:`PROJECT_THROTTLE_SECONDS` (it costs a few
+    seconds of git calls per root).
+    """
+    hub = paths or HubPaths.default()
+    ctx = SyncContext(
+        hub,
+        dry_run=dry_run,
+        echo=echo,
+        run=run,
+        claude_bin=claude_bin if claude_bin is not None else shutil.which("claude"),
+    )
+    report = SyncReport()
+    hub.mcp_dir.mkdir(parents=True, exist_ok=True)
+    with open(hub.lock_file, "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # one sync at a time (launchd + manual)
+        try:
+            project_servers: ProjectServers = {}
+            if _projects_due(hub, projects):
+                result = sync_projects(ctx, hook_command=hook_command())
+                project_servers = result.servers
+                report.projects_scanned = True
+                if not dry_run:
+                    hub.projects_stamp.touch()
+            registry = load_registry(hub)
+            ensure_intellij_server(ctx, registry)
+            stage_project_servers(ctx, registry, project_servers)
+            import_new_servers(ctx, registry)
+            sync_skills(ctx)
+            sync_instructions(ctx)
+            sync_all_clients(ctx, registry)
+            if not dry_run:
+                _prune_backups(hub)
+                if ctx.changes:
+                    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+                    with hub.sync_log.open("a", encoding="utf-8") as handle:
+                        handle.write(f"[{stamp}]\n" + "\n".join(ctx.lines) + "\n\n")
+                    if notify:
+                        _notify(ctx, "; ".join(ctx.changes))
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+    report.changes, report.warnings, report.lines = ctx.changes, ctx.warnings, ctx.lines
+    return report

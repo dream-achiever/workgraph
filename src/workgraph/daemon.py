@@ -377,8 +377,16 @@ def render_plist(
     keep_alive: bool = True,
     run_at_load: bool = True,
     start_interval_seconds: int | None = None,
+    watch_paths: list[Path] | None = None,
+    environment: dict[str, str] | None = None,
 ) -> str:
     """Render a LaunchAgent plist.
+
+    ``watch_paths`` (``WatchPaths``) makes launchd also start the job when
+    any of those files change, and ``environment`` (``EnvironmentVariables``)
+    sets the job's environment, e.g. an explicit ``PATH`` (ADR-0042's agent
+    hub sync job). Both default to ``None``, which renders exactly the
+    pre-ADR-0042 plist.
 
     Default shape (``keep_alive=True``, ``run_at_load=True``,
     ``start_interval_seconds=None``) is unchanged: the long-running
@@ -399,6 +407,21 @@ def render_plist(
     if start_interval_seconds is not None:
         schedule_lines.append(
             f"  <key>StartInterval</key>\n  <integer>{start_interval_seconds}</integer>"
+        )
+    if watch_paths:
+        items = "\n".join(
+            f"    <string>{_xml_escape(str(p))}</string>" for p in watch_paths
+        )
+        schedule_lines.append(
+            f"  <key>WatchPaths</key>\n  <array>\n{items}\n  </array>"
+        )
+    if environment:
+        items = "\n".join(
+            f"    <key>{_xml_escape(k)}</key>\n    <string>{_xml_escape(v)}</string>"
+            for k, v in environment.items()
+        )
+        schedule_lines.append(
+            f"  <key>EnvironmentVariables</key>\n  <dict>\n{items}\n  </dict>"
         )
     return _PLIST_TEMPLATE.substitute(
         label=_xml_escape(label),

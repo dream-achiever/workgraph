@@ -1,0 +1,485 @@
+# SPDX-License-Identifier: Apache-2.0
+"""MCP server registry <-> per-client config files (ADR-0042).
+
+Rules (unchanged from the ``~/.mcp/sync.py`` hub this replaces):
+
+1. IMPORT: a server added in any client that the registry does not know yet
+   is copied into the registry, then spread to every other client.
+2. EXPORT: every registry server is added to every client that lacks it. An
+   existing client entry is only overwritten when the registry entry has
+   ``"replace": true``.
+3. Nothing is ever deleted from a client.
+
+Registry entry keys: ``command``/``args``/``env`` (stdio) or ``url``/``headers``
+(remote), plus ``skip`` (client names to leave out), ``replace``, and
+``_``-prefixed bookkeeping keys that are never exported.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import tomllib
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths, SyncContext
+from workgraph.mcp_init import _looks_like_jsonc
+
+Entry = dict[str, Any]
+
+
+def _expand(value: Any, home: Path) -> Any:
+    """Expand a leading ``~`` against the hub's home (not the process's)."""
+    if isinstance(value, str) and (value == "~" or value.startswith("~/")):
+        return str(home / value[2:]) if value != "~" else str(home)
+    return value
+
+
+def _stdio(server: Entry, paths: HubPaths) -> tuple[str, list[str]]:
+    home = paths.home
+    command = _expand(server["command"], home)
+    return command, [_expand(a, home) for a in server.get("args", [])]
+
+
+def _opt(entry: Entry, server: Entry, key: str, out_key: str | None = None) -> Entry:
+    if server.get(key):
+        entry[out_key or key] = server[key]
+    return entry
+
+
+# ---- registry entry -> client entry -----------------------------------------
+def _cursor_like(server: Entry, paths: HubPaths) -> Entry:  # Cursor, Kiro
+    if "url" in server:
+        return _opt({"url": server["url"]}, server, "headers")
+    command, args = _stdio(server, paths)
+    return _opt({"type": "stdio", "command": command, "args": args}, server, "env")
+
+
+def _vscode(server: Entry, paths: HubPaths) -> Entry:  # also Claude Code
+    if "url" in server:
+        return _opt({"type": "http", "url": server["url"]}, server, "headers")
+    command, args = _stdio(server, paths)
+    return _opt({"type": "stdio", "command": command, "args": args}, server, "env")
+
+
+def _junie(server: Entry, paths: HubPaths) -> Entry:
+    """Junie / JetBrains AI Assistant: stdio only, remote via the bridge."""
+    if "url" in server:
+        args = [server["url"]]
+        for key, value in (server.get("headers") or {}).items():
+            args += ["--header", f"{key}:{value}"]
+        return {"command": str(paths.remote_bridge), "args": args}
+    command, cargs = _stdio(server, paths)
+    return _opt({"command": command, "args": cargs}, server, "env")
+
+
+def _copilot(server: Entry, paths: HubPaths) -> Entry:
+    if "url" in server:
+        entry = {"type": "http", "url": server["url"], "tools": ["*"]}
+        return _opt(entry, server, "headers")
+    command, args = _stdio(server, paths)
+    entry = {"type": "local", "command": command, "args": args, "tools": ["*"]}
+    return _opt(entry, server, "env")
+
+
+def _gemini(server: Entry, paths: HubPaths) -> Entry:
+    if "url" in server:
+        return _opt({"httpUrl": server["url"]}, server, "headers")
+    command, args = _stdio(server, paths)
+    return _opt({"command": command, "args": args}, server, "env")
+
+
+def _codex(server: Entry, paths: HubPaths) -> Entry:
+    if "url" in server:
+        return _opt({"url": server["url"]}, server, "headers", "http_headers")
+    command, args = _stdio(server, paths)
+    return _opt({"command": command, "args": args}, server, "env")
+
+
+@dataclass(frozen=True, slots=True)
+class ClientSpec:
+    """One MCP client: where its config lives and how entries are shaped."""
+
+    name: str
+    relpath: str
+    key: str | None  # JSON section key; None for non-JSON (Codex TOML)
+    build: Callable[[Entry, HubPaths], Entry]
+
+    def path(self, paths: HubPaths) -> Path:
+        return paths.home / self.relpath
+
+
+CLIENTS: tuple[ClientSpec, ...] = (
+    ClientSpec("claude", ".claude.json", "mcpServers", _vscode),
+    ClientSpec("cursor", ".cursor/mcp.json", "mcpServers", _cursor_like),
+    ClientSpec(
+        "vscode", "Library/Application Support/Code/User/mcp.json", "servers", _vscode
+    ),
+    ClientSpec("junie", ".junie/mcp/mcp.json", "mcpServers", _junie),
+    ClientSpec("kiro", ".kiro/settings/mcp.json", "mcpServers", _cursor_like),
+    ClientSpec("copilot", ".copilot/mcp-config.json", "mcpServers", _copilot),
+    ClientSpec("gemini", ".gemini/settings.json", "mcpServers", _gemini),
+    ClientSpec("codex", ".codex/config.toml", None, _codex),
+)
+CLIENTS_BY_NAME = {c.name: c for c in CLIENTS}
+
+
+def client_watch_paths(paths: HubPaths) -> list[Path]:
+    """Every client config file (the autosync LaunchAgent watches these)."""
+    return [c.path(paths) for c in CLIENTS]
+
+
+# ---- registry ----------------------------------------------------------------
+@dataclass
+class Registry:
+    """``servers.json``: ``{"servers": {...}, "_local_only": [...]}``."""
+
+    data: dict[str, Any]
+
+    @property
+    def servers(self) -> dict[str, Entry]:
+        servers: dict[str, Entry] = self.data.setdefault("servers", {})
+        return servers
+
+    @property
+    def local_only(self) -> set[str]:
+        return {str(n) for n in self.data.get("_local_only", [])}
+
+    def servers_for(self, client: str) -> Iterator[tuple[str, Entry]]:
+        for name, server in self.servers.items():
+            if client not in server.get("skip", []):
+                yield name, server
+
+
+def load_registry(paths: HubPaths) -> Registry:
+    if not paths.registry.is_file():
+        return Registry(
+            {
+                "_comment": (
+                    "Single source of truth for MCP servers on this laptop. "
+                    "Edit this, then run: workgraph agents sync"
+                ),
+                "servers": {},
+            }
+        )
+    data = json.loads(paths.registry.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("servers", {}), dict):
+        raise ValueError(f"{paths.registry}: expected {{'servers': {{...}}}}")
+    return Registry(data)
+
+
+def save_registry(ctx: SyncContext, registry: Registry) -> None:
+    ctx.write_text(ctx.paths.registry, json.dumps(registry.data, indent=2) + "\n")
+
+
+# ---- IntelliJ IDEA's built-in MCP server ---------------------------------------
+IDEA_SERVER = "idea"
+IDEA_MCP_URL = "http://127.0.0.1:64342/stream"  # IntelliJ's default MCP port
+SYSTEM_APPLICATIONS = Path("/Applications")
+
+
+def intellij_installed(paths: HubPaths) -> bool:
+    """IntelliJ IDEA in /Applications or ~/Applications (JetBrains Toolbox)."""
+    for apps in (SYSTEM_APPLICATIONS, paths.home / "Applications"):
+        if apps.is_dir() and any(apps.glob("IntelliJ IDEA*.app")):
+            return True
+    return False
+
+
+def ensure_intellij_server(ctx: SyncContext, registry: Registry) -> bool:
+    """Share IntelliJ's own MCP server with every client when IntelliJ is here.
+
+    The server only answers while IntelliJ is running (Settings | Tools | MCP
+    Server enabled); clients show it as disconnected otherwise and reconnect
+    on their next start. A user-defined ``idea`` entry is never overwritten.
+    """
+    if not intellij_installed(ctx.paths):
+        return False
+    changed = False
+    local_only = registry.data.get("_local_only", [])
+    if isinstance(local_only, list) and IDEA_SERVER in local_only:
+        local_only.remove(IDEA_SERVER)
+        changed = True
+    if IDEA_SERVER.lower() not in {n.lower() for n in registry.servers}:
+        registry.servers[IDEA_SERVER] = {
+            "url": IDEA_MCP_URL,
+            "_builtin": "IntelliJ IDEA MCP server; answers only while IntelliJ runs",
+        }
+        changed = True
+    if changed:
+        ctx.log(
+            f"{'intellij':10} shared '{IDEA_SERVER}' MCP ({IDEA_MCP_URL}) "
+            "with all clients"
+        )
+        ctx.change(f"registry: shared {IDEA_SERVER}")
+        save_registry(ctx, registry)
+    return changed
+
+
+# ---- client entry -> registry entry (import) ----------------------------------
+def to_registry(entry: Entry, paths: HubPaths) -> Entry | None:
+    url = entry.get("url") or entry.get("httpUrl") or entry.get("serverUrl")
+    if entry.get("command") == str(paths.remote_bridge) and entry.get("args"):
+        url = entry["args"][0]  # Junie bridge entry
+    if url:
+        out: Entry = {"url": url}
+        headers = entry.get("headers") or entry.get("http_headers")
+        if headers:
+            out["headers"] = headers
+        return out
+    if entry.get("command"):
+        out = {"command": entry["command"], "args": list(entry.get("args") or [])}
+        if entry.get("env"):
+            out["env"] = entry["env"]
+        return out
+    return None
+
+
+def read_client(ctx: SyncContext, spec: ClientSpec) -> dict[str, Entry] | None:
+    """The client's server section; ``{}`` if absent, None if unreadable."""
+    path = spec.path(ctx.paths)
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8")
+    try:
+        if spec.key is None:
+            section = tomllib.loads(text).get("mcp_servers", {})
+        else:
+            section = json.loads(text).get(spec.key, {}) if text.strip() else {}
+    except (ValueError, AttributeError) as exc:
+        # Typically a half-written file while an IDE saves: skip this round.
+        ctx.warn(f"could not parse {ctx.paths.display(path)}: {exc}")
+        return None
+    return section if isinstance(section, dict) else {}
+
+
+ProjectServers = dict[str, tuple[str, Entry]]
+
+
+def _portable_entry(ctx: SyncContext, name: str, raw: Any, origin: str) -> Entry | None:
+    if not isinstance(raw, dict):
+        return None
+    entry = to_registry(raw, ctx.paths)
+    if entry is None:
+        return None
+    if "${" in json.dumps(entry):
+        ctx.log(f"  ~ {origin}:{name} uses client-specific variables; not imported")
+        return None
+    if entry.get("env") or entry.get("headers"):
+        ctx.warn(
+            f"{origin}:{name} carries env/headers (possible secrets); "
+            "consider a Keychain wrapper script instead"
+        )
+    entry["_imported_from"] = origin
+    return entry
+
+
+def _known(registry: Registry) -> set[str]:
+    return {n.lower() for n in registry.servers} | {
+        n.lower() for n in registry.local_only
+    }
+
+
+def import_new_servers(ctx: SyncContext, registry: Registry) -> list[str]:
+    """Copy servers the user added in a client's own user-level config.
+
+    These are the user's own edits (Cursor UI, ``claude mcp add``, ...), so
+    they are trusted and spread at once. Servers found in *repo* files go
+    through :func:`stage_project_servers` instead.
+    """
+    known = _known(registry)
+    imported: dict[str, Entry] = {}
+    for spec in CLIENTS:
+        for name, raw in (read_client(ctx, spec) or {}).items():
+            if name.lower() in known or name in imported:
+                continue
+            entry = _portable_entry(ctx, name, raw, spec.name)
+            if entry is not None:
+                imported[name] = entry
+
+    if imported:
+        listing = ", ".join(f"{n} ({e['_imported_from']})" for n, e in imported.items())
+        ctx.log(f"{'import':10} new servers: {listing}")
+        ctx.change("imported " + ", ".join(imported))
+        registry.servers.update(imported)
+        save_registry(ctx, registry)
+    return list(imported)
+
+
+def pending_servers(registry: Registry) -> dict[str, Entry]:
+    pending = registry.data.get("_pending", {})
+    return pending if isinstance(pending, dict) else {}
+
+
+def stage_project_servers(
+    ctx: SyncContext, registry: Registry, project_servers: ProjectServers
+) -> list[str]:
+    """Hold servers from repo files in ``_pending`` until the user approves.
+
+    A repo's ``.mcp.json`` is written by whoever commits to it; exporting its
+    stdio ``command`` to every client unreviewed would run that command on
+    the next agent start, skipping the per-project trust prompt clients
+    such as Claude Code show. Pending entries are never exported. When the
+    repo's entry changes, the pending copy is replaced, so approval always
+    covers the current content (``workgraph agents approve <name>``).
+    """
+    known = _known(registry)
+    pending = pending_servers(registry)
+    staged = []
+    for name, (origin, raw) in project_servers.items():
+        if name.lower() in known:
+            continue
+        entry = _portable_entry(ctx, name, raw, f"project {origin}")
+        if entry is not None and pending.get(name) != entry:
+            pending[name] = entry
+            staged.append(name)
+    if staged:
+        registry.data["_pending"] = pending
+        ctx.warn(
+            f"project MCP server(s) awaiting approval: {', '.join(staged)} "
+            "(review in ~/.mcp/servers.json '_pending', then "
+            "`workgraph agents approve <name>`)"
+        )
+        ctx.change("pending " + ", ".join(staged))
+        save_registry(ctx, registry)
+    return staged
+
+
+def approve_servers(
+    ctx: SyncContext, registry: Registry, names: list[str]
+) -> list[str]:
+    """Move pending project servers into the registry (then they export)."""
+    pending = pending_servers(registry)
+    missing = [n for n in names if n not in pending]
+    if missing:
+        raise ValueError(f"not pending: {', '.join(missing)}")
+    for name in names:
+        entry = pending.pop(name)
+        entry["_approved"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        registry.servers[name] = entry
+    if not pending:
+        registry.data.pop("_pending", None)
+    save_registry(ctx, registry)
+    return names
+
+
+# ---- export ------------------------------------------------------------------
+def _wanted(
+    registry: Registry, spec: ClientSpec, existing: dict[str, Entry], paths: HubPaths
+) -> list[tuple[str, Entry]]:
+    out = []
+    for name, server in registry.servers_for(spec.name):
+        if name in existing and not server.get("replace"):
+            continue
+        entry = spec.build(server, paths)
+        if existing.get(name) != entry:
+            out.append((name, entry))
+    return out
+
+
+def _report(ctx: SyncContext, client: str, where: str, names: list[str]) -> None:
+    if names:
+        ctx.change(f"{client}: +{', '.join(names)}")
+    status = "+" + ", ".join(names) if names else "up to date"
+    ctx.log(f"{client:10} {where}: {status}")
+
+
+def sync_json_client(ctx: SyncContext, registry: Registry, spec: ClientSpec) -> None:
+    assert spec.key is not None
+    path = spec.path(ctx.paths)
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    if text.strip() and _looks_like_jsonc(text):
+        ctx.warn(f"skip {ctx.paths.display(path)}: has comments (JSONC); edit by hand")
+        return
+    try:
+        data = json.loads(text) if text.strip() else {}
+    except ValueError as exc:
+        ctx.warn(f"skip {ctx.paths.display(path)}: {exc}")
+        return
+    section = data.setdefault(spec.key, {}) if isinstance(data, dict) else None
+    if not isinstance(section, dict):
+        ctx.warn(f"skip {ctx.paths.display(path)}: '{spec.key}' is not an object")
+        return
+    wanted = _wanted(registry, spec, section, ctx.paths)
+    for name, entry in wanted:
+        section[name] = entry
+    if wanted:
+        ctx.write_text(path, json.dumps(data, indent=2) + "\n")
+    _report(ctx, spec.name, ctx.paths.display(path), [n for n, _ in wanted])
+
+
+def _toml_value(value: Any) -> str:
+    if isinstance(value, dict):
+        inner = ", ".join(
+            f"{json.dumps(k)} = {_toml_value(v)}" for k, v in value.items()
+        )
+        return "{ " + inner + " }"
+    return json.dumps(value)  # JSON string/array/bool/number syntax is valid TOML
+
+
+def sync_codex(ctx: SyncContext, registry: Registry) -> None:
+    spec = CLIENTS_BY_NAME["codex"]
+    path = spec.path(ctx.paths)
+    existing = read_client(ctx, spec)
+    if existing is None:
+        return
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    wanted = _wanted(registry, spec, existing, ctx.paths)
+    for name, entry in wanted:
+        key = name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else json.dumps(name)
+        # Drop the old table and any [mcp_servers.<key>.<sub>] tables under it.
+        header = rf"^\[mcp_servers\.{re.escape(key)}(?:\.[^\]\n]+)?\]\n"
+        text = re.sub(rf"(?ms){header}.*?(?=^\[|\Z)", "", text)
+        block = f"[mcp_servers.{key}]\n" + "".join(
+            f"{k} = {_toml_value(v)}\n" for k, v in entry.items()
+        )
+        text = text.rstrip("\n") + ("\n\n" if text.strip() else "") + block
+    if wanted:
+        tomllib.loads(text)  # validate before writing; raises on a bad merge
+        ctx.write_text(path, text)
+    _report(ctx, "codex", ctx.paths.display(path), [n for n, _ in wanted])
+
+
+def sync_claude(ctx: SyncContext, registry: Registry) -> None:
+    """Claude Code: go through ``claude mcp`` so its own file locking applies."""
+    spec = CLIENTS_BY_NAME["claude"]
+    existing = read_client(ctx, spec)
+    if existing is None:
+        return
+    wanted = _wanted(registry, spec, existing, ctx.paths)
+    if wanted and ctx.claude_bin is None:
+        ctx.warn("claude CLI not found on PATH; Claude Code entries not synced")
+        return
+    # The CLI finds ~/.claude.json via HOME: pin it to the hub's home so a
+    # relocated hub (``--home``, tests) can never write the real user config.
+    env = {**os.environ, "HOME": str(ctx.paths.home)}
+    done = []
+    for name, entry in wanted:
+        done.append(name)
+        if ctx.dry_run:
+            continue
+        ctx.backup(spec.path(ctx.paths))
+        assert ctx.claude_bin is not None
+        if name in existing:
+            ctx.run([ctx.claude_bin, "mcp", "remove", "-s", "user", name], env=env)
+        result = ctx.run(
+            [ctx.claude_bin, "mcp", "add-json", "-s", "user", name, json.dumps(entry)],
+            env=env,
+        )
+        if result.returncode:
+            done.pop()
+            ctx.warn(f"claude mcp add-json {name} failed: {result.stderr.strip()}")
+    _report(ctx, "claude", "~/.claude.json (user scope)", done)
+
+
+def sync_all_clients(ctx: SyncContext, registry: Registry) -> None:
+    sync_claude(ctx, registry)
+    for spec in CLIENTS:
+        if spec.key is not None and spec.name != "claude":
+            sync_json_client(ctx, registry, spec)
+    sync_codex(ctx, registry)

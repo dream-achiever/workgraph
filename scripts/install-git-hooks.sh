@@ -1,8 +1,9 @@
 #!/bin/sh
 # Install git hooks so this checkout reinstalls workgraph after a pull or push.
 #
-# Idempotent. Adds a marked block to post-merge (git pull, merge/ff),
-# post-rewrite (git pull --rebase) and pre-push. Hooks that already exist
+# Idempotent. Adds a marked block to reference-transaction (every `git pull`,
+# including one that pulls nothing), post-merge / post-rewrite (merges and
+# rebases done outside `git pull`, e.g. an IDE's fetch + merge) and pre-push. Hooks that already exist
 # (for example graphify's) are kept: the block is appended, never replaced.
 # Remove with: scripts/install-git-hooks.sh --uninstall
 set -eu
@@ -36,7 +37,7 @@ add_block() {
 }
 
 if [ "${1:-}" = "--uninstall" ]; then
-    for h in post-merge post-rewrite pre-push; do
+    for h in reference-transaction post-merge post-rewrite pre-push; do
         strip_block "$HOOKS_DIR/$h"
         echo "removed workgraph block from $HOOKS_DIR/$h"
     done
@@ -44,7 +45,22 @@ if [ "${1:-}" = "--uninstall" ]; then
 fi
 
 SCRIPT='sh "$(git rev-parse --show-toplevel)/scripts/git-hooks/workgraph-self-install.sh"'
-add_block post-merge "$SCRIPT post-merge || true"
-# post-rewrite gets "rebase" (git pull --rebase) or "amend"; amend is not a pull.
-add_block post-rewrite "if [ \"\${1:-}\" = rebase ]; then $SCRIPT post-rewrite || true; fi"
+# git runs no merge/rebase hook when a pull finds nothing new, but every pull
+# (merge or rebase, with or without new commits) commits exactly one
+# reference transaction that writes ORIG_HEAD while GIT_REFLOG_ACTION is
+# "pull ..." (verified against git 2.50: commit/checkout/fetch never match).
+# The hook must read stdin, or git can get SIGPIPE writing to it.
+add_block reference-transaction "if [ \"\${1:-}\" = committed ]; then
+    case \"\${GIT_REFLOG_ACTION:-}\" in
+    pull*) if grep -q ' ORIG_HEAD\$'; then $SCRIPT pull </dev/null || true; fi ;;
+    *) cat >/dev/null ;;
+    esac
+else
+    cat >/dev/null
+fi"
+# During a pull the reference-transaction block above already ran: skip here
+# so a pull that does bring commits does not install twice.
+add_block post-merge "case \"\${GIT_REFLOG_ACTION:-}\" in pull*) ;; *) $SCRIPT post-merge || true ;; esac"
+# post-rewrite gets "rebase" or "amend"; amend is not a pull.
+add_block post-rewrite "if [ \"\${1:-}\" = rebase ]; then case \"\${GIT_REFLOG_ACTION:-}\" in pull*) ;; *) $SCRIPT post-rewrite || true ;; esac; fi"
 add_block pre-push "$SCRIPT pre-push </dev/null || true"

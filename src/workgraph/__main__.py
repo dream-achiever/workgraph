@@ -302,6 +302,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to TOML config (default: WORKGRAPH_CONFIG or ./.workgraph.toml)",
     )
 
+    from workgraph.agents.cli import add_agents_parser
+
+    add_agents_parser(sub)
+
     mcp_init = sub.add_parser(
         "mcp-init",
         help=(
@@ -584,6 +588,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "mcp-init":
         return _cmd_mcp_init(args)
+
+    if args.command == "agents":
+        from workgraph.agents.cli import cmd_agents
+
+        return cmd_agents(args)
 
     if args.command == "graph":
         return _cmd_graph(args)

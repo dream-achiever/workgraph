@@ -12,6 +12,18 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Added
 
+- ADR-0042: `workgraph agents sync|status|unhide|autosync` — one MCP
+  registry (`~/.mcp/servers.json`), skills folder (`~/.agents/skills`) and
+  global AGENTS.md shared by Claude Code, Cursor, VS Code, Junie/IntelliJ,
+  Kiro, Copilot CLI, Gemini and Codex; servers added in any client spread to
+  the others (servers from repo `.mcp.json` files wait for
+  `workgraph agents approve`); IntelliJ IDEA's MCP server (`idea`) is shared automatically when
+  IntelliJ is installed; opt-in centralisation of repo agent files;
+  `com.workgraph.agents-sync` LaunchAgent. `render_plist` gains optional
+  `watch_paths`/`environment`.
+- `scripts/install-git-hooks.sh` now reinstalls workgraph on every `git pull`,
+  including a pull that brings no commits (`reference-transaction` hook).
+
 - ADR-0034: R40 consumer-side (Feign) wildcard-import fallback —
   `CodeGraphRouteClient.discover_call_sites` gains a narrow, fallback-only
   candidate-file path for `.java` files the import-node query misses due to

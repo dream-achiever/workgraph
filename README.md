@@ -101,6 +101,25 @@ machine's very first install, or any machine not running `workgraph setup`,
 still needs the manual `uv tool install` command above (and `codegraph
 upgrade` / `uv tool upgrade graphifyy` by hand for those two tools).
 
+## Share MCP servers, skills and instructions with every AI client
+
+`workgraph agents` keeps one MCP registry (`~/.mcp/servers.json`), one skills
+folder (`~/.agents/skills`) and one global `~/.agents/AGENTS.md` in sync across
+Claude Code, Cursor, VS Code, Junie/IntelliJ, Kiro, Copilot CLI, Gemini and
+Codex ([ADR-0042](./docs/architecture/adr/0042-agent-hub.md)). A server added
+in any client reaches the others. When IntelliJ IDEA is installed, its own MCP
+server (`idea`) is shared with every client and works while IntelliJ runs.
+
+```bash
+workgraph agents sync --dry-run      # see what would change
+workgraph agents sync                # apply (backups in ~/.mcp/backups)
+workgraph agents autosync install    # macOS: sync on every config change
+workgraph agents status              # exit 1 if anything drifted
+```
+
+Developing workgraph itself? `scripts/install-git-hooks.sh` reinstalls it from
+the checkout on every `git pull` (even one that pulls nothing) and on push.
+
 ## Fresh-machine walkthrough
 
 End-to-end path a stranger can follow on a multi-repo workspace. Commands below
