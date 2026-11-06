@@ -1494,16 +1494,15 @@ def _patch_update_cli(monkeypatch: Any, tool_results: tuple[Any, ...]) -> list[A
     monkeypatch.setattr(
         "workgraph.__main__.update_external_tools", lambda **_: tool_results
     )
-    monkeypatch.setattr(
-        "workgraph.__main__._active_repo_paths", lambda _c: [Path("/r1"), Path("/r2")]
-    )
     reindex_calls: list[Any] = []
-
-    def fake_reindex(tool_name: str, paths: list[Path], **_: Any) -> tuple[Any, ...]:
-        reindex_calls.append((tool_name, paths))
-        return ()
-
-    monkeypatch.setattr("workgraph.__main__.reindex_repos", fake_reindex)
+    monkeypatch.setattr(
+        "workgraph.__main__._start_background_reindex",
+        lambda _cfg, tools, _cp: reindex_calls.append(("background", tools)),
+    )
+    monkeypatch.setattr(
+        "workgraph.__main__._run_reindex",
+        lambda _cfg, tools: reindex_calls.append(("foreground", tools)) or 0,
+    )
     return reindex_calls
 
 
@@ -1520,7 +1519,7 @@ def test_cmd_update_reindexes_only_the_tool_whose_version_changed(
         ),
     )
     assert main(["update"]) == 0
-    assert calls == [("codegraph", [Path("/r1"), Path("/r2")])]
+    assert calls == [("background", ["codegraph"])]
 
 
 def test_cmd_update_no_version_change_means_no_reindex(monkeypatch: Any) -> None:
@@ -1548,7 +1547,99 @@ def test_cmd_update_force_reindex_rebuilds_both(monkeypatch: Any) -> None:
         ),
     )
     assert main(["update", "--force-reindex"]) == 0
-    assert [c[0] for c in calls] == ["codegraph", "graphify"]
+    assert calls == [("background", ["codegraph", "graphify"])]
+
+
+def test_cmd_update_foreground_flag_runs_inline(monkeypatch: Any) -> None:
+    from workgraph.daemon import ExternalToolUpdateResult
+
+    calls = _patch_update_cli(
+        monkeypatch,
+        (ExternalToolUpdateResult("codegraph", True, "ok", "1.6.2", "1.7.0"),),
+    )
+    assert main(["update", "--foreground"]) == 0
+    assert calls == [("foreground", ["codegraph"])]
+
+
+def test_start_background_reindex_skips_when_one_is_running(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    """A live pid in reindex.pid: no second background job is spawned."""
+    from workgraph.__main__ import _start_background_reindex
+    from workgraph.daemon import reindex_pid_path
+
+    config = AppConfig(data_dir=tmp_path)
+    holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        reindex_pid_path(tmp_path).write_text(f"{holder.pid}\n")
+        spawn = MagicMock()
+        monkeypatch.setattr("workgraph.__main__.spawn_background_reindex", spawn)
+        _start_background_reindex(config, ["codegraph"], None)
+        spawn.assert_not_called()
+        assert "already running" in capsys.readouterr().out
+    finally:
+        holder.kill()
+        holder.wait()
+
+
+def test_spawn_background_reindex_detaches_and_logs(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """New session, stdin closed, stdout+stderr appended to the log file,
+    argv re-enters this same interpreter's `workgraph reindex`."""
+    from workgraph.daemon import spawn_background_reindex
+
+    captured: dict[str, Any] = {}
+
+    class FakePopen:
+        pid = 4242
+
+        def __init__(self, argv: list[str], **kwargs: Any) -> None:
+            captured["argv"] = argv
+            captured.update(kwargs)
+
+    monkeypatch.setattr("workgraph.daemon.subprocess.Popen", FakePopen)
+    log = tmp_path / "logs" / "reindex.log"
+    pid = spawn_background_reindex(
+        ["graphify"], log_path=log, config_path=Path("/c.toml")
+    )
+    assert pid == 4242
+    assert captured["argv"] == [
+        sys.executable,
+        "-m",
+        "workgraph",
+        "reindex",
+        "--tools",
+        "graphify",
+        "--config",
+        "/c.toml",
+    ]
+    assert captured["start_new_session"] is True
+    assert captured["stdin"] is subprocess.DEVNULL
+    assert captured["stderr"] is subprocess.STDOUT
+    assert log.exists()
+
+
+def test_cmd_reindex_writes_and_removes_pidfile(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    from workgraph.daemon import reindex_pid_path
+
+    config = AppConfig(data_dir=tmp_path)
+    monkeypatch.setattr(
+        "workgraph.__main__.load_daemon_cli_config", lambda *_a, **_k: (config, None)
+    )
+    seen: dict[str, Any] = {}
+
+    def fake_run(_cfg: Any, tools: list[str]) -> int:
+        seen["pid_during"] = reindex_pid_path(tmp_path).read_text().strip()
+        seen["tools"] = tools
+        return 0
+
+    monkeypatch.setattr("workgraph.__main__._run_reindex", fake_run)
+    assert main(["reindex", "--tools", "codegraph"]) == 0
+    assert seen == {"pid_during": str(os.getpid()), "tools": ["codegraph"]}
+    assert not reindex_pid_path(tmp_path).exists()
 
 
 def test_active_repo_paths_reads_discovery_store(

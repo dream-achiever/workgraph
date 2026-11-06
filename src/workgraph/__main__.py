@@ -15,9 +15,11 @@ from workgraph import __version__
 from workgraph.config import AppConfig
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
+    REINDEX_LOG_FILENAME,
     UPDATE_LAUNCH_AGENT_LABEL,
     DaemonState,
     DaemonStatus,
+    ReindexResult,
     check_and_apply_self_update,
     install_launch_agent,
     install_update_checker_launch_agent,
@@ -25,8 +27,11 @@ from workgraph.daemon import (
     load_daemon_cli_config,
     probe_status,
     provision_daemon_config,
+    reindex_pid_path,
     reindex_repos,
     resolve_self_update_source,
+    running_reindex_pid,
+    spawn_background_reindex,
     start_daemon,
     stop_daemon,
     uninstall_daemon,
@@ -50,7 +55,7 @@ from workgraph.discovery import (
 from workgraph.doctor import DoctorReport, SurfaceReport, inspect_data_dir, run_doctor
 from workgraph.framework import resolve_data_dir
 from workgraph.graph.models import CrossRepoEdge
-from workgraph.instance import InstanceConflictError
+from workgraph.instance import InstanceConflictError, read_lock_pid
 from workgraph.log import configure_logging
 from workgraph.platform import get_platform
 from workgraph.plugins.resolve import ToolNotFoundError
@@ -490,6 +495,36 @@ def build_parser() -> argparse.ArgumentParser:
             "Without this flag a rebuild only follows a real version change."
         ),
     )
+    update.add_argument(
+        "--foreground",
+        action="store_true",
+        help=(
+            "Run the reindex in this process and wait for it, instead of "
+            "starting it in the background (the default)."
+        ),
+    )
+
+    reindex = sub.add_parser(
+        "reindex",
+        help=(
+            "Force-rebuild the existing codegraph/graphify index of every "
+            "active discovered repo (ADR-0041). `workgraph update` starts "
+            "this in the background after a tool version change."
+        ),
+    )
+    reindex.add_argument(
+        "--tools",
+        nargs="+",
+        choices=["codegraph", "graphify"],
+        default=["codegraph", "graphify"],
+        help="Which indexes to rebuild (default: both)",
+    )
+    reindex.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: platform daemon data_dir/config.toml)",
+    )
 
     stats = sub.add_parser(
         "stats",
@@ -564,6 +599,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "update":
         return _cmd_update(args)
+
+    if args.command == "reindex":
+        return _cmd_reindex(args)
 
     print(f"unknown command: {args.command}", file=sys.stderr)
     return 2
@@ -1532,6 +1570,75 @@ def _active_repo_paths(config: AppConfig) -> list[Path]:
     return [r.path for r in repos]
 
 
+def _run_reindex(config: AppConfig, tools: list[str]) -> int:
+    """Rebuild ``tools``' indexes in every active repo, printing progress.
+
+    Returns the number of failed repos.
+    """
+    repo_paths = _active_repo_paths(config)
+    print(f"reindex: {len(repo_paths)} active repos; tools={tools}", flush=True)
+    failures = 0
+    for tool_name in tools:
+        started = time.monotonic()
+
+        def _progress(r: ReindexResult) -> None:
+            status = "ok" if r.ok else f"FAILED {r.detail}"
+            print(f"  {r.tool_name} {r.repo_path}: {status}", flush=True)
+
+        reindexed = reindex_repos(tool_name, repo_paths, on_result=_progress)
+        failed = [r for r in reindexed if not r.ok]
+        failures += len(failed)
+        print(
+            f"reindex {tool_name}: ok={len(reindexed) - len(failed)} "
+            f"failed={len(failed)} in {time.monotonic() - started:.0f}s",
+            flush=True,
+        )
+    return failures
+
+
+def _start_background_reindex(
+    config: AppConfig, tools: list[str], config_path: Path | None
+) -> None:
+    """Start ``workgraph reindex`` detached unless one is already running."""
+    platform = get_platform()
+    data_dir = resolve_data_dir(config, platform)
+    running = running_reindex_pid(data_dir)
+    if running is not None:
+        print(f"reindex: already running (pid {running}); not starting another")
+        return
+    log_path = platform.default_paths().log_dir / REINDEX_LOG_FILENAME
+    try:
+        pid = spawn_background_reindex(
+            tools, log_path=log_path, config_path=config_path
+        )
+    except OSError as exc:
+        print(f"reindex: could not start background job: {exc}", file=sys.stderr)
+        return
+    print(f"reindex: started in background (pid {pid}) tools={tools}")
+    print(f"reindex: follow progress with: tail -f {log_path}")
+
+
+def _cmd_reindex(args: argparse.Namespace) -> int:
+    """`workgraph reindex`: one rebuild at a time, guarded by a pidfile."""
+    config, _config_path = load_daemon_cli_config(args.config, platform=get_platform())
+    data_dir = resolve_data_dir(config, get_platform())
+    running = running_reindex_pid(data_dir)
+    if running is not None:
+        print(f"reindex: already running (pid {running}); exiting")
+        return 0
+    pid_path = reindex_pid_path(data_dir)
+    pid_path.parent.mkdir(parents=True, exist_ok=True)
+    pid_path.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    print(f"=== reindex started {time.strftime('%Y-%m-%d %H:%M:%S')} ===", flush=True)
+    try:
+        failures = _run_reindex(config, list(args.tools))
+    finally:
+        if read_lock_pid(pid_path) == os.getpid():
+            pid_path.unlink(missing_ok=True)
+    print(f"=== reindex finished {time.strftime('%Y-%m-%d %H:%M:%S')} ===", flush=True)
+    return 1 if failures else 0
+
+
 def _cmd_update(args: argparse.Namespace) -> int:
     """Run the self-update check on demand (same check the update-checker
     LaunchAgent runs automatically every 24h once `workgraph setup` has
@@ -1575,17 +1682,10 @@ def _cmd_update(args: argparse.Namespace) -> int:
     force = bool(getattr(args, "force_reindex", False))
     tools_to_reindex = [r.tool_name for r in tool_results if force or r.version_changed]
     if tools_to_reindex:
-        repo_paths = _active_repo_paths(config)
-        print(f"reindex: {len(repo_paths)} active repos; tools={tools_to_reindex}")
-        for tool_name in tools_to_reindex:
-            reindexed = reindex_repos(tool_name, repo_paths)
-            failed = [r for r in reindexed if not r.ok]
-            print(
-                f"reindex {tool_name}: ok={len(reindexed) - len(failed)} "
-                f"failed={len(failed)}"
-            )
-            for r in failed:
-                print(f"  FAILED {r.repo_path}: {r.detail}")
+        if getattr(args, "foreground", False):
+            _run_reindex(config, tools_to_reindex)
+        else:
+            _start_background_reindex(config, tools_to_reindex, args.config)
 
     # `new_version is not None` means the workgraph install command ran and
     # produced a confirmable read (whether it changed or not) — success

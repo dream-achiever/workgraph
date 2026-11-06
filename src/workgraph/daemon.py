@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -633,14 +634,22 @@ def reindex_repos(
     repo_paths: list[Path],
     *,
     timeout: float = _REINDEX_TIMEOUT,
+    on_result: Callable[[ReindexResult], None] | None = None,
 ) -> tuple[ReindexResult, ...]:
     """Force-rebuild ``tool_name``'s index in every indexed repo (ADR-0041).
 
     Runs sequentially (a laptop-wide parallel rebuild would starve the
     machine), best-effort per repo, and never raises. Repos without that
     tool's index, or whose path no longer exists, are skipped silently.
+    ``on_result`` is called after each repo, for live progress output.
     """
     results: list[ReindexResult] = []
+
+    def _record(result: ReindexResult) -> None:
+        results.append(result)
+        if on_result is not None:
+            on_result(result)
+
     for repo_path in repo_paths:
         if not repo_path.is_dir():
             continue
@@ -659,7 +668,7 @@ def reindex_repos(
         except (OSError, subprocess.TimeoutExpired) as exc:
             detail = f"reindex failed to run ({' '.join(argv)}): {exc}"
             logger.warning("reindex: %s: %s: %s", tool_name, repo_path, detail)
-            results.append(ReindexResult(tool_name, repo_path, False, detail))
+            _record(ReindexResult(tool_name, repo_path, False, detail))
             continue
         if proc.returncode != 0:
             detail = (
@@ -667,11 +676,57 @@ def reindex_repos(
                 f"{(proc.stderr or proc.stdout).strip()[:500]}"
             )
             logger.warning("reindex: %s: %s: %s", tool_name, repo_path, detail)
-            results.append(ReindexResult(tool_name, repo_path, False, detail))
+            _record(ReindexResult(tool_name, repo_path, False, detail))
             continue
         logger.info("reindex: %s: %s: ok", tool_name, repo_path)
-        results.append(ReindexResult(tool_name, repo_path, True, "reindexed"))
+        _record(ReindexResult(tool_name, repo_path, True, "reindexed"))
     return tuple(results)
+
+
+REINDEX_PID_FILENAME = "reindex.pid"
+REINDEX_LOG_FILENAME = "reindex.log"
+
+
+def reindex_pid_path(data_dir: Path) -> Path:
+    """Pidfile that marks a running ``workgraph reindex`` (ADR-0041)."""
+    return data_dir.expanduser() / REINDEX_PID_FILENAME
+
+
+def running_reindex_pid(data_dir: Path) -> int | None:
+    """Pid of a live ``workgraph reindex`` for ``data_dir``, else ``None``."""
+    pid = read_lock_pid(reindex_pid_path(data_dir))
+    if pid is not None and pid != os.getpid() and pid_is_alive(pid):
+        return pid
+    return None
+
+
+def spawn_background_reindex(
+    tools: list[str],
+    *,
+    log_path: Path,
+    config_path: Path | None = None,
+) -> int:
+    """Start ``workgraph reindex`` detached and return its pid (ADR-0041).
+
+    The child gets its own session (``start_new_session``), so it outlives
+    the caller: a terminal closing, or the ``com.workgraph.update``
+    LaunchAgent job exiting (launchd only reaps the job's own process
+    group), does not stop it. Output is appended to ``log_path``.
+    """
+    argv = [sys.executable, "-m", "workgraph", "reindex", "--tools", *tools]
+    if config_path is not None:
+        argv += ["--config", str(config_path)]
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("ab") as log:
+        proc = subprocess.Popen(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            close_fds=True,
+        )
+    return proc.pid
 
 
 def update_external_tools(

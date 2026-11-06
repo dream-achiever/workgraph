@@ -37,8 +37,19 @@ version changed:
   reported per repo, never raised. Reindex failures do not change the
   command's exit code (same rule as ADR-0039).
 
+**Background by default.** A rebuild of every repo takes a long time, so
+`workgraph update` does not run it inline. It starts `workgraph reindex
+--tools <changed tools>` as a detached process (`start_new_session=True`,
+stdin closed, output appended to `<log_dir>/reindex.log`) and returns. The new
+session takes the child out of the LaunchAgent job's process group, so launchd
+does not kill it when `workgraph update` exits. A pidfile
+(`<data_dir>/reindex.pid`) allows only one rebuild at a time: `update` does not
+start a second one, and `reindex` exits if one is already running.
+`workgraph update --foreground` runs it inline instead.
+
 `workgraph update --force-reindex` runs the same rebuild without a version
-change, so the developer can trigger it by hand.
+change; `workgraph reindex [--tools ...]` runs it directly in the foreground,
+with no self-update step.
 
 ## Consequences
 

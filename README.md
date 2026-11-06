@@ -81,8 +81,21 @@ never blocks the other or workgraph's own update) and with no daemon
 restart needed for either (ADR-0039). When either tool's version actually
 changes, every discovered repo that already has that tool's index is rebuilt
 from scratch (`codegraph index -f` / `graphify update --force`, ADR-0041);
+the rebuild runs in the background (log: `~/Library/Logs/workgraph/reindex.log`).
 `workgraph update --force-reindex` does the same on demand. Run `workgraph update` any time to
-check on demand instead of waiting for the next scheduled check. This only
+check on demand instead of waiting for the next scheduled check.
+
+**Working on workgraph itself?** Run `scripts/install-git-hooks.sh` once in
+your checkout. After that, every `git pull` (merge or `--rebase`) and every
+`git push` reinstalls workgraph from the checkout in the background (`uv tool
+install --force --reinstall-package workgraph <checkout>`) and restarts the
+watch daemon, so the newest code is always the one running. Register the MCP
+server with the same binary (`~/.local/bin/workgraph mcp ...`, which
+`workgraph mcp-init` prefers), not a checkout's `.venv`, so every new MCP
+session also runs the newest build; MCP sessions already open keep the old
+code until reconnected (the log lists them). Log:
+`~/Library/Logs/workgraph/self-install.log`. Remove with
+`scripts/install-git-hooks.sh --uninstall`. This only
 applies once `workgraph setup` has run once on a machine — a fresh
 machine's very first install, or any machine not running `workgraph setup`,
 still needs the manual `uv tool install` command above (and `codegraph
