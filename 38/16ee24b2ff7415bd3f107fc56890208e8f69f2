@@ -1,0 +1,86 @@
+README.md
+  s_6c69ac335d549b::t_66007ca5b0004f 104-122
+src/workgraph/agents/__init__.py
+  s_6c69ac335d549b::t_0970ae2ca0b4ac 1-8
+src/workgraph/agents/cli.py
+  s_6c69ac335d549b::t_c641881e047d8e 1-41,45-50,58-82,85-120,143-177
+  s_6c69ac335d549b::t_6a3cefdc6adcc5 42-44,51-57,83-84,121-142
+docs/architecture/adr/0042-agent-hub.md
+  s_6c69ac335d549b::t_a734dacbcd57a3 32,45-52
+  s_6c69ac335d549b::t_3260005e88f5f5 1-31,33-44,53-93
+docs/architecture/adr/README.md
+  s_6c69ac335d549b::t_b4f1d847cd00db 54
+src/workgraph/daemon.py
+  s_6c69ac335d549b::t_f5eece46be38f2 414,417,422,425
+  s_6c69ac335d549b::t_c1f8f9d7628dcf 411-413
+  s_6c69ac335d549b::t_b13a2d79b6d5a5 415-416
+  s_6c69ac335d549b::t_0622fe66b78bea 418-421
+  s_6c69ac335d549b::t_cb55a40274c375 423-424
+  s_6c69ac335d549b::t_d1181f09fe7bf9 380-381,385-390
+docs/BUILT.md
+  s_6c69ac335d549b::t_b4f1d847cd00db 10
+  s_6c69ac335d549b::t_a734dacbcd57a3 147
+src/workgraph/agents/mcp_clients.py
+  s_6c69ac335d549b::t_9e72371e6711ee 180-215,218-223
+  s_6c69ac335d549b::t_504e4eb5fa2b8a 21,458-460,469,471-472
+  s_6c69ac335d549b::t_cc20c2d5fa8362 36-39,43-46,56,59,63,66,77,81,85,90,93,97,100,418-420
+  s_6c69ac335d549b::t_c77793fe17025a 1-20,22,24-35,40-42,47-55,57-58,60-62,64-65,67-76,78-80,82-84,86-89,91-92,94-96,98-99,101-179,224-263,284-287,297-298,304-311,369-417,421-457,461-468,470,473-485
+  s_6c69ac335d549b::t_6a3cefdc6adcc5 23,264-283,288-296,299-303,312-368
+  s_6c69ac335d549b::t_001796686ac8c9 216-217
+src/workgraph/agents/projects.py
+  s_6c69ac335d549b::t_9b77324273a92d 1-139,146-165,170-186,190-255,259-311,317-335,340-361,364-450,454-469,473-486
+  s_6c69ac335d549b::t_cd6b277400886b 140-145,166-169,187-189,256-258,312-316,336-339,362-363,451-453,470-472
+scripts/install-git-hooks.sh
+  s_6c69ac335d549b::t_c72fa5f83a59f3 4-6,40,48-65
+src/workgraph/agents/autosync.py
+  s_6c69ac335d549b::t_726f26bb8528df 74,82,89,91,99-100,110,112,114
+  s_6c69ac335d549b::t_0ed9f427adbffb 1-73,75-81,83-88,90,92-98,101-109,111,113,115
+  s_6c69ac335d549b::t_c22cc324f07616 116-117
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_6c69ac335d549b::t_aef8570357a6de 24-25
+src/workgraph/agents/assets.py
+  s_6c69ac335d549b::t_39b28a34b41df9 1-150
+  s_6c69ac335d549b::t_2498bb7e81ad84 151-164
+src/workgraph/agents/sync.py
+  s_6c69ac335d549b::t_726f26bb8528df 89,91,98-99,103,108-109,117,120
+  s_6c69ac335d549b::t_6a3cefdc6adcc5 21,111-112
+  s_6c69ac335d549b::t_946bd01d433884 1-17,19-20,22-59,61-88,90,92-97,100-102,104-107,113-116,118-119,121-127
+  s_6c69ac335d549b::t_9e72371e6711ee 18,60,110
+src/workgraph/agents/context.py
+  s_6c69ac335d549b::t_cd6b277400886b 33
+  s_6c69ac335d549b::t_9b6f8bfad78660 1-32,34-169
+tests/test_self_install_git_hooks.py
+  s_6c69ac335d549b::t_4e6cb92416f836 1-89
+tests/test_agents_hub.py
+  s_6c69ac335d549b::t_d4affde62df4c7 467-470,547-583
+  s_6c69ac335d549b::t_cee22671345611 105-108,156-158,246-254,378-379,424-426,442-444,452-454,473-476,611-614
+  s_6c69ac335d549b::t_4e6cb92416f836 55-60,64-65,265-299
+  s_6c69ac335d549b::t_504e4eb5fa2b8a 31,42,61-63,125-127
+  s_6c69ac335d549b::t_c91909425698cb 1-30,32-41,43-54,66-104,109-124,128-155,159-245,255-264,300-377,380-423,427-441,445-451,455-466,471-472,477-546,584-610,615-640
+CHANGELOG.md
+  s_6c69ac335d549b::t_a734dacbcd57a3 19-20
+  s_6c69ac335d549b::t_b4f1d847cd00db 15-18,21-26
+src/workgraph/__main__.py
+  s_6c69ac335d549b::t_7d3ded9f12ae42 305-308,592-596
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3816ee24b2ff7415bd3f107fc56890208e8f69f2",
+  "prompts": {},
+  "humans": {
+    "h_fd70de9af030d9": {
+      "author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_6c69ac335d549b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d8e07946-3637-48bc-b11b-65f99408cdd5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
