@@ -1,0 +1,41 @@
+docs/BUILT.md
+  s_15b80a2cd81d03::t_fbb4e34219d57e 10,147
+  s_15b80a2cd81d03::t_8603a5f4564f6a 148
+docs/architecture/adr/0042-agent-hub.md
+  s_15b80a2cd81d03::t_fbb4e34219d57e 113-117
+docs/architecture/adr/0043-agent-hub-hooks-and-capability-map.md
+  s_15b80a2cd81d03::t_fbb4e34219d57e 1-66
+docs/architecture/adr/README.md
+  s_15b80a2cd81d03::t_fbb4e34219d57e 55-56
+WorkGraph-Vision-2.1.md
+  s_15b80a2cd81d03::t_fbb4e34219d57e 102
+mkdocs.yml
+  s_15b80a2cd81d03::t_0ac8638092e6ab 182-184
+README.md
+  s_15b80a2cd81d03::t_fbb4e34219d57e 113-124
+CHANGELOG.md
+  s_15b80a2cd81d03::t_fbb4e34219d57e 15-26
+docs/architecture/adr/0044-agent-hub-lessons-loop.md
+  s_15b80a2cd81d03::t_fbb4e34219d57e 1-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6cc4457cc2be2838fff5714accb493600bfc2135",
+  "prompts": {},
+  "humans": {
+    "h_fd70de9af030d9": {
+      "author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_15b80a2cd81d03": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "658aaf35-06c0-4a66-bd99-de65aeda8b7d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
