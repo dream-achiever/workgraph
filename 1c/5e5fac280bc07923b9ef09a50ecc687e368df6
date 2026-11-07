@@ -1,0 +1,79 @@
+mkdocs.yml
+  s_15b80a2cd81d03::t_a4c97a4399bb24 185
+tests/test_agents_hub.py
+  s_15b80a2cd81d03::t_a78ada5e596618 1143-1238,1240-1341
+  s_15b80a2cd81d03::t_0327ae158ac380 1080
+  s_15b80a2cd81d03::t_13f10e8d54712b 1079,1115-1117
+  s_15b80a2cd81d03::t_40a769b99456f0 785,962-1078,1081-1114,1118-1142
+  s_15b80a2cd81d03::t_73da95b36a316a 1239
+  s_15b80a2cd81d03::t_b3c207afad7d51 1342-1355
+docs/architecture/RISKS.md
+  s_15b80a2cd81d03::t_a4c97a4399bb24 51
+README.md
+  s_15b80a2cd81d03::t_a4c97a4399bb24 124-131
+src/workgraph/agents/mcp_update.py
+  s_15b80a2cd81d03::t_65f92f1cb40613 1-103,105-107,109-135,137-143
+  s_15b80a2cd81d03::t_80e79431e4532b 104,108,136
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_15b80a2cd81d03::t_bd3dc225d12069 25
+src/workgraph/agents/doctor.py
+  s_15b80a2cd81d03::t_5529b9885c230a 2
+  s_15b80a2cd81d03::t_4adec7be1e11fb 1,3-18,20-198,202-442
+  s_15b80a2cd81d03::t_22553584079e6b 19,199-201
+tests/conftest.py
+  s_15b80a2cd81d03::t_a78ada5e596618 1-26
+docs/architecture/adr/README.md
+  s_15b80a2cd81d03::t_a4c97a4399bb24 57
+src/workgraph/agents/capabilities.py
+  s_15b80a2cd81d03::t_4adec7be1e11fb 51-61
+docs/architecture/adr/0045-agent-hub-guard-doctor-mcp-update.md
+  s_15b80a2cd81d03::t_a4c97a4399bb24 1-128
+docs/BUILT.md
+  s_15b80a2cd81d03::t_a4c97a4399bb24 10,147
+  s_15b80a2cd81d03::t_f3a0a675bd38f7 148
+CHANGELOG.md
+  s_15b80a2cd81d03::t_a4c97a4399bb24 15-24
+src/workgraph/agents/guard.py
+  s_15b80a2cd81d03::t_65f92f1cb40613 145-150,276-281
+  s_15b80a2cd81d03::t_0d7043a36fa39a 1,3-144,156-172,176-210,214-230,234-254,261-268,272-275,282-288,290-306,310-396
+  s_15b80a2cd81d03::t_40a769b99456f0 2,289
+  s_15b80a2cd81d03::t_13f10e8d54712b 151-155,173-175
+  s_15b80a2cd81d03::t_323714d519c38c 211-213,231-233,255-260,269-271,307-309
+src/workgraph/__main__.py
+  s_15b80a2cd81d03::t_22553584079e6b 1651-1667,1716
+  s_15b80a2cd81d03::t_eae7e680e3d72b 1717
+src/workgraph/agents/cli.py
+  s_15b80a2cd81d03::t_4adec7be1e11fb 114-125,152-155,315-331
+  s_15b80a2cd81d03::t_4a6cd99c955be3 332
+WorkGraph-Vision-2.1.md
+  s_15b80a2cd81d03::t_a4c97a4399bb24 102
+src/workgraph/agents/hooks.py
+  s_15b80a2cd81d03::t_323714d519c38c 84-86,88-89,95-99,103,111-125,127-134,136-140,214,220,225,230-244,248-251
+  s_15b80a2cd81d03::t_b3c207afad7d51 87,90-94,100-102,104-110,126
+docs/architecture/adr/0042-agent-hub.md
+  s_15b80a2cd81d03::t_a4c97a4399bb24 118
+src/workgraph/agents/sync.py
+  s_15b80a2cd81d03::t_09178038e5f2f8 4-5
+  s_15b80a2cd81d03::t_4adec7be1e11fb 19,126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1c5e5fac280bc07923b9ef09a50ecc687e368df6",
+  "prompts": {},
+  "humans": {
+    "h_fd70de9af030d9": {
+      "author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_15b80a2cd81d03": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "658aaf35-06c0-4a66-bd99-de65aeda8b7d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
