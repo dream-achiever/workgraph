@@ -52,5 +52,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0033](./0033-local-only-tool-call-logging.md) | Local-only tool-call logging (`tool_call_log`, Investigation 041) | Accepted |
 | [0034](./0034-r40-consumer-side-parsing-boundary-exception.md) | R40 consumer-side (Feign) wildcard-import fallback — narrow ADR-0021 exception | Accepted |
 | [0042](./0042-agent-hub.md) | Agent hub — one MCP registry, skills folder and AGENTS.md for every AI client | Accepted (widens 0020) |
+| [0043](./0043-agent-hub-hooks-and-capability-map.md) | Agent hub — hook sync, capability map and orchestration chains | Accepted (extends 0042) |
+| [0044](./0044-agent-hub-lessons-loop.md) | Agent hub — lessons loop with gated promotion | Accepted (extends 0043) |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

@@ -110,3 +110,8 @@ and fully reversible.
 - The `idea` endpoint port is IntelliJ's default (64342); if IntelliJ falls
   back to another port, edit the `idea` entry in the registry and set
   `"replace": true`.
+
+## Follow-ups
+
+- ADR-0043 adds hook sync, the capability map and orchestration chains.
+- ADR-0044 adds the lessons loop (capture automatic, promotion approved by a human).

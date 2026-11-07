@@ -179,6 +179,9 @@ nav:
           - "0032 Environment/datasource blast radius": architecture/adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md
           - "0033 Local-only tool-call logging": architecture/adr/0033-local-only-tool-call-logging.md
           - "0034 R40 consumer-side wildcard fallback": architecture/adr/0034-r40-consumer-side-parsing-boundary-exception.md
+          - "0042 Agent hub": architecture/adr/0042-agent-hub.md
+          - "0043 Agent hub hooks, capability map, chains": architecture/adr/0043-agent-hub-hooks-and-capability-map.md
+          - "0044 Agent hub lessons loop": architecture/adr/0044-agent-hub-lessons-loop.md
 
 plugins:
   - search

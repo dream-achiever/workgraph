@@ -12,6 +12,18 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Added
 
+- ADR-0043: `workgraph agents sync` also pushes `~/.agents/hooks.json` (one
+  client-neutral hook registry, additive only) to Claude Code, Gemini CLI and
+  Cursor, and writes `~/.agents/CAPABILITIES.md` / `capabilities.json` — every
+  skill, MCP server and hook, which MCP servers each skill calls, and named
+  orchestration chains from `~/.agents/chains.json` (steps checked against
+  real skills; unknown ones flagged). A managed block in `~/.agents/AGENTS.md`
+  points every agent at the map. Autosync watches `hooks.json` and `chains.json`.
+- ADR-0044: `workgraph agents lessons add|list|promote|reject` — agents record
+  mistakes and fixes in `~/.agents/lessons/ledger.json` (repeats merge and
+  count); a human promotes a lesson into a skill's `SKILL.md` or the global
+  AGENTS.md; sync re-applies promoted lessons after skill upgrades. Capture
+  refuses URLs, shell-like and secret-like text.
 - ADR-0042: `workgraph agents sync|status|unhide|autosync` — one MCP
   registry (`~/.mcp/servers.json`), skills folder (`~/.agents/skills`) and
   global AGENTS.md shared by Claude Code, Cursor, VS Code, Junie/IntelliJ,

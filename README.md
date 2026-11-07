@@ -110,6 +110,18 @@ Codex ([ADR-0042](./docs/architecture/adr/0042-agent-hub.md)). A server added
 in any client reaches the others. When IntelliJ IDEA is installed, its own MCP
 server (`idea`) is shared with every client and works while IntelliJ runs.
 
+Beyond sharing config, the hub lets the pieces work together
+([ADR-0043](./docs/architecture/adr/0043-agent-hub-hooks-and-capability-map.md),
+[ADR-0044](./docs/architecture/adr/0044-agent-hub-lessons-loop.md)):
+
+- `~/.agents/hooks.json` — one hook registry pushed to Claude Code, Gemini CLI
+  and Cursor (existing hooks are never touched).
+- `~/.agents/CAPABILITIES.md` — generated map of every skill, MCP server and
+  hook, plus the named chains you declare in `~/.agents/chains.json` (which
+  step's output feeds the next).
+- `workgraph agents lessons` — agents record mistakes; you approve what becomes
+  part of a skill or your global rules.
+
 ```bash
 workgraph agents sync --dry-run      # see what would change
 workgraph agents sync                # apply (backups in ~/.mcp/backups)
