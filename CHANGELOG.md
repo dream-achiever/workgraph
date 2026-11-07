@@ -12,6 +12,16 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Added
 
+- ADR-0045: production guard (`python -m workgraph.agents.guard`, a built-in
+  pre-tool hook synced to Claude Code, Gemini CLI and Cursor: deny/ask rules for
+  prod-touching commands and mutating MCP tools, protection of its own config
+  and of human-only hub commands, fail-open, secret-free audit log, denials
+  recorded as lessons); `workgraph agents doctor [--json]`; `workgraph agents
+  mcp-update [--check]` (official local MCP npm packages, same major only,
+  `--ignore-scripts`, rollback on failure); `workgraph update` now re-applies the
+  hub; `~/.agents/.hub-version` stamp; stale managed hooks are replaced after a
+  reinstall; the capability-map block now carries production-safety text;
+  `tests/conftest.py` keeps `HubPaths.default()` off the real home.
 - ADR-0043: `workgraph agents sync` also pushes `~/.agents/hooks.json` (one
   client-neutral hook registry, additive only) to Claude Code, Gemini CLI and
   Cursor, and writes `~/.agents/CAPABILITIES.md` / `capabilities.json` — every

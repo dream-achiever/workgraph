@@ -182,6 +182,7 @@ nav:
           - "0042 Agent hub": architecture/adr/0042-agent-hub.md
           - "0043 Agent hub hooks, capability map, chains": architecture/adr/0043-agent-hub-hooks-and-capability-map.md
           - "0044 Agent hub lessons loop": architecture/adr/0044-agent-hub-lessons-loop.md
+          - "0045 Agent hub guard, doctor, MCP updates": architecture/adr/0045-agent-hub-guard-doctor-mcp-update.md
 
 plugins:
   - search

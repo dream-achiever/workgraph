@@ -111,6 +111,18 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     lrej = lsub.add_parser("reject", help="Discard a lesson")
     lrej.add_argument("id")
 
+    doctor = asub.add_parser(
+        "doctor", help="Find what would confuse an agent (exit 1 on errors)"
+    )
+    doctor.add_argument("--json", action="store_true", help="Machine-readable output")
+
+    mcpu = asub.add_parser(
+        "mcp-update", help="Update locally installed official MCP packages (ADR-0045)"
+    )
+    mcpu.add_argument(
+        "--check", action="store_true", help="Report only; install nothing"
+    )
+
     autosync = asub.add_parser(
         "autosync", help="Manage the LaunchAgent that syncs on change (macOS)"
     )
@@ -137,6 +149,10 @@ def cmd_agents(args: argparse.Namespace) -> int:
             return _cmd_hide(args, paths)
         if command == "lessons":
             return _cmd_lessons(args, paths)
+        if command == "doctor":
+            return _cmd_doctor(args, paths)
+        if command == "mcp-update":
+            return _cmd_mcp_update(args, paths)
         return _cmd_autosync(args, paths)
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"agents {command}: {exc}", file=sys.stderr)
@@ -295,4 +311,22 @@ def _cmd_lessons(args: argparse.Namespace, paths: HubPaths) -> int:
     else:
         les.reject_lesson(paths, args.id)
         print(f"rejected {args.id}")
+    return 0
+
+
+def _cmd_doctor(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents import doctor as doc
+
+    findings = doc.run_doctor(paths)
+    print(doc.to_json(findings) if args.json else "\n".join(doc.render(findings)))
+    return 1 if any(f.level == "error" for f in findings) else 0
+
+
+def _cmd_mcp_update(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.mcp_update import update_mcp_packages
+
+    ctx = SyncContext(paths, dry_run=args.check, echo=print)
+    update_mcp_packages(ctx, apply=not args.check)
+    for line in ctx.warnings:
+        print(f"warning: {line}")
     return 0

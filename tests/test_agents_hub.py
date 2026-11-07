@@ -782,6 +782,7 @@ def _new_changes(report: Any) -> list[str]:
 
 
 def _hooks_registry(hub: HubPaths, **hook: Any) -> None:
+    _write_json(hub.agents_dir / "guard.json", {"enabled": False})  # built-in off
     _write_json(hub.agents_dir / "hooks.json", {"hooks": {"triage": hook}})
 
 
@@ -958,3 +959,397 @@ def test_pending_lessons_show_in_map_but_not_their_text(hub: HubPaths) -> None:
     md = (hub.agents_dir / "CAPABILITIES.md").read_text()
     assert "rules: 1" in md and "Guessed a port." not in md
     assert _lessons(hub, "promote", "nonexistent") == 1
+
+
+# ---- production guard (ADR-0045) -----------------------------------------------
+from workgraph.agents import guard  # noqa: E402
+
+
+def _call(tool: str, **tool_input: Any) -> dict[str, Any]:
+    return {"tool_name": tool, "tool_input": tool_input, "session_id": "s1"}
+
+
+def _decide(tool: str, policy: dict[str, Any] | None = None, **tool_input: Any) -> str:
+    return guard.classify(_call(tool, **tool_input), policy or {})[0].severity
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("ls -la", "allow"),
+        ("git status && git diff", "allow"),
+        ("kubectl get pods -n prod", "allow"),
+        ("kubectl logs deploy/api --context production", "allow"),
+        ("kubectl delete pod x -n dev", "ask"),
+        ("kubectl delete pod x -n prod", "deny"),
+        ("helm upgrade api ./chart --kube-context prod", "deny"),
+        ("aws s3 rm s3://b --recursive", "allow"),
+        ("aws ec2 terminate-instances --profile prod", "deny"),
+        ("terraform apply", "ask"),
+        ("psql -h db.prod.internal -c 'select 1'", "ask"),
+        ("psql -h localhost -c 'select 1'", "allow"),
+        ("psql -h db.prod -c 'drop table users'", "deny"),
+        ("psql -h localhost -c 'drop table t'", "ask"),
+        ("git push origin feature", "ask"),
+        ("git push --force origin main", "ask"),
+        ("git push --force origin prod", "deny"),
+        ("rm -rf ~", "deny"),
+        ("rm -rf build", "allow"),
+        ("curl https://api.example/x", "allow"),
+        ("curl -X POST https://api.example/x -d '{}'", "ask"),
+        ("curl -X POST https://api.prod.example/x", "deny"),
+        ("curl -X POST http://localhost:8080/x", "allow"),
+        ("npm publish", "ask"),
+        ("cat ~/.aws/credentials", "ask"),
+        ("echo x >> ~/.agents/hooks.json", "ask"),
+        ("workgraph agents lessons promote abc123", "ask"),
+        ("workgraph agents lessons list", "allow"),
+        ("product catalog --production-ready", "allow"),
+    ],
+)
+def test_guard_shell_rules(command: str, expected: str) -> None:
+    got = _decide("Bash", command=command)
+    if command == "product catalog --production-ready":
+        assert got == "allow"  # 'product' / 'production-ready' are not prod words
+    assert got == expected
+
+
+def test_guard_mcp_and_file_rules() -> None:
+    assert _decide("mcp__gitlab__get_merge_request") == "allow"
+    assert _decide("mcp__gitlab__list_projects") == "allow"
+    assert _decide("mcp__gitlab__accept_merge_request") == "ask"
+    assert _decide("mcp__gitlab__save_note") == "ask"
+    assert _decide("mcp__Telecontext__call_tool") == "ask"
+    assert _decide("mcp__Telecontext__call_readonly_tool") == "allow"
+    assert _decide("mcp__memory__create_entities") == "allow"
+    assert _decide("mcp__git__git_status") == "allow"
+    assert _decide("mcp__git__git_reset") == "ask"
+    assert (
+        _decide("mcp__filesystem__write_file", path="/Users/x/.mcp/servers.json")
+        == "ask"
+    )
+    assert _decide("mcp__filesystem__write_file", path="/Users/x/proj/a.txt") == "allow"
+    assert _decide("Write", file_path="/Users/x/.agents/guard.json") == "ask"
+    assert _decide("Edit", file_path="/Users/x/proj/main.py") == "allow"
+    assert _decide("SomethingUnknown") == "allow"
+
+
+def test_guard_policy_allow_and_extra_words() -> None:
+    cmd = "kubectl delete pod x -n staging-eu"
+    assert _decide("Bash", command=cmd) == "ask"
+    assert _decide("Bash", {"allow": ["staging-eu"]}, command=cmd) == "allow"
+    assert _decide("Bash", {"extra_prod_words": ["staging-eu"]}, command=cmd) == "deny"
+    # deny by user pattern cannot be lifted by allow
+    pol = {"extra_deny": ["secret-host"], "allow": ["secret-host"]}
+    assert _decide("Bash", pol, command="ssh secret-host") == "deny"
+
+
+def test_guard_responses_per_client(tmp_path: Path) -> None:
+    ask = guard.Decision("ask", "git-push", "git-push: x", fix="Leave it.")
+    strict = guard.Decision("ask", "protect-config", "x", strict=True)
+    deny = guard.Decision("deny", "kube-mutate", "x", fix="Don't.")
+    code, out, _ = guard.respond("claude", ask)
+    assert (
+        code == 0
+        and json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "ask"
+    )
+    assert guard.respond("gemini", ask)[0] == 0  # cannot ask: plain ask is allowed
+    assert guard.respond("gemini", strict)[0] == 2  # strict ask becomes deny
+    assert guard.respond("cursor", deny)[0] == 2
+    assert (
+        json.loads(guard.respond("claude", deny)[1])["hookSpecificOutput"][
+            "permissionDecision"
+        ]
+        == "deny"
+    )
+
+
+def test_guard_run_fails_open_logs_denials_and_records_lessons(tmp_path: Path) -> None:
+    home = tmp_path / "h"
+    payload = json.dumps(
+        _call("Bash", command="kubectl delete ns x --context prod -u me:hunter2")
+    )
+    code, out, _ = guard.run("claude", payload, home)
+    assert code == 0 and "deny" in out
+    audit = (home / ".agents/guard/audit.jsonl").read_text()
+    assert "kube-mutate" in audit and "hunter2" not in audit
+    lessons = _read_json(home / ".agents/lessons/ledger.json")["lessons"]
+    assert len(lessons) == 1
+    entry = next(iter(lessons.values()))
+    assert entry["component"] == "rules"
+    assert "--context" not in entry["mistake"]  # generated text, not the command
+    assert "hunter2" not in json.dumps(lessons)
+    guard.run("claude", payload, home)
+    assert (
+        next(
+            iter(_read_json(home / ".agents/lessons/ledger.json")["lessons"].values())
+        )["count"]
+        == 2
+    )
+    # ask decisions are logged but are not "mistakes"
+    guard.run("claude", json.dumps(_call("Bash", command="git push origin x")), home)
+    assert len(_read_json(home / ".agents/lessons/ledger.json")["lessons"]) == 1
+    # garbage input and disabled guard fail open
+    assert guard.run("claude", "not json", home)[0] == 0
+    _write_json(home / ".agents/guard.json", {"enabled": False})
+    assert guard.run("claude", payload, home) == (0, "", "")
+
+
+def test_guard_hook_is_synced_and_stale_copy_replaced(hub: HubPaths) -> None:
+    (hub.home / ".claude").mkdir()
+    (hub.home / ".gemini").mkdir()
+    _write_json(
+        hub.home / ".claude/settings.json",
+        {
+            "hooks": {
+                "PreToolUse": [
+                    {
+                        "matcher": "*",
+                        "hooks": [{"type": "command", "command": "git-ai x"}],
+                    },
+                    {
+                        "matcher": "*",
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": "/old/py -m "
+                                + guard.__name__
+                                + " --client claude",
+                            }
+                        ],
+                    },
+                ]
+            }
+        },
+    )
+    _sync(hub)
+    pre = _read_json(hub.home / ".claude/settings.json")["hooks"]["PreToolUse"]
+    commands = [g["hooks"][0]["command"] for g in pre]
+    assert commands[0] == "git-ai x"
+    guards = [c for c in commands if "workgraph.agents.guard" in c]
+    assert (
+        len(guards) == 1
+        and "/old/py" not in guards[0]
+        and guards[0].endswith("--client claude")
+    )
+    gemini = _read_json(hub.home / ".gemini/settings.json")["hooks"]["BeforeTool"]
+    assert gemini[0]["hooks"][0]["command"].endswith("--client gemini")
+    assert not _new_changes(_sync(hub))  # idempotent
+    _write_json(hub.agents_dir / "guard.json", {"enabled": False})
+    _sync(hub)  # disabling stops adding; it never deletes
+    assert (
+        len(_read_json(hub.home / ".claude/settings.json")["hooks"]["PreToolUse"]) == 2
+    )
+
+
+# ---- doctor, mcp-update, update wiring (ADR-0045) ------------------------------
+from workgraph.agents import doctor, mcp_update  # noqa: E402
+
+
+def _skill(hub: HubPaths, folder: str, body: str) -> None:
+    (hub.skills_dir / folder).mkdir(parents=True, exist_ok=True)
+    (hub.skills_dir / folder / "SKILL.md").write_text(body)
+
+
+def _levels(findings: list[Any], area: str) -> list[str]:
+    return [f.level for f in findings if f.area == area]
+
+
+def test_doctor_finds_what_confuses_agents(hub: HubPaths) -> None:
+    _skill(hub, "a", "---\nname: same\ndescription: one\n---\n")
+    _skill(hub, "b", "---\nname: same\ndescription: two\n---\n")
+    _skill(hub, "c", "---\nname: c\n---\n")  # no description
+    (hub.skills_dir / "d").mkdir()  # no SKILL.md
+    (hub.skills_dir / "dead").symlink_to(hub.home / "nowhere")
+    findings = doctor.run_doctor(hub)
+    text = " | ".join(f.message for f in findings)
+    assert "name 'same' is used by a and b" in text
+    assert "c: no description" in text and "d: no SKILL.md" in text
+    assert "dead: broken link" in text
+    assert any(f.level == "error" for f in findings)
+    # a launcher that does not exist is an error; a present one is fine
+    _write_json(hub.registry, {"servers": {"gone": {"command": "~/bin/nope"}}})
+    assert "error" in _levels(doctor.check_mcp(hub), "mcp")
+    (hub.home / "bin").mkdir()
+    exe = hub.home / "bin/nope"
+    exe.write_text("#!/bin/sh\n")
+    exe.chmod(0o755)
+    assert doctor.check_mcp(hub) == []
+
+
+def test_doctor_checks_guard_hooks_and_clients_without_one(hub: HubPaths) -> None:
+    (hub.home / ".claude").mkdir()
+    (hub.home / ".codex").mkdir()
+    _write_json(
+        hub.home / ".claude/settings.json",
+        {
+            "hooks": {
+                "Stop": [{"hooks": [{"type": "command", "command": "/no/such/prog x"}]}]
+            }
+        },
+    )
+    found = doctor.check_hooks(hub)
+    msgs = [f.message for f in found]
+    assert any("claude: production guard is not installed" in m for m in msgs)
+    assert any("/no/such/prog does not exist" in m for m in msgs)
+    assert any(m.startswith("codex: installed but has no guard") for m in msgs)
+    _sync(hub)  # installs the guard
+    after = [f.message for f in doctor.check_hooks(hub)]
+    assert not any("guard is not installed" in m for m in after)
+
+
+def test_doctor_reports_guard_errors_lessons_and_instructions(hub: HubPaths) -> None:
+    guard._log(hub.home, "errors.log", "2026-11-07 boom")
+    _lessons(hub, "add", "--component", "rules", "--mistake", "m", "--fix", "f")
+    _lessons(hub, "add", "--component", "rules", "--mistake", "m", "--fix", "f")
+    hub.instructions.parent.mkdir(parents=True, exist_ok=True)
+    hub.instructions.write_text(
+        "x\n<!-- CAPABILITY-MAP:START a -->\n<!-- CAPABILITY-MAP:START b -->\n"
+    )
+    findings = doctor.run_doctor(hub)
+    assert any(f.area == "guard" and f.level == "error" for f in findings)
+    assert any(f.area == "lessons" and "ready to review" in f.message for f in findings)
+    assert any(
+        "capability map block appears more than once" in f.message for f in findings
+    )
+
+
+def test_doctor_version_stamp_detects_update_downgrade_and_missing_sync(
+    hub: HubPaths,
+) -> None:
+    assert doctor.check_version(hub)[0].level == "info"  # never synced
+    _sync(hub)
+    assert doctor.check_version(hub) == []
+    stamp = doctor.stamp_path(hub)
+    stamp.write_text(json.dumps({"workgraph": "0.0.1", "schema": 1}))
+    assert "workgraph agents sync" in doctor.check_version(hub)[0].fix
+    stamp.write_text(json.dumps({"workgraph": "9.9.9", "schema": 99}))
+    assert doctor.check_version(hub)[0].level == "error"
+
+
+def test_doctor_cli_exit_code_and_json(
+    hub: HubPaths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run = ["agents", "--home", str(hub.home), "doctor"]
+    _skill(hub, "x", "---\nname: x\ndescription: ok\n---\n")
+    _sync(hub)
+    capsys.readouterr()
+    assert main(run) in (0, 1)
+    _skill(hub, "bad", "---\nname: bad\n---\n")
+    capsys.readouterr()
+    assert main([*run, "--json"]) == 1
+    out = capsys.readouterr().out
+    rows = json.loads(out[out.index("[") :])
+    assert any(r["area"] == "skills" and r["level"] == "error" for r in rows)
+
+
+def test_mcp_update_plan_only_takes_same_major_official_packages() -> None:
+    plan = mcp_update.plan_updates(
+        {
+            "@modelcontextprotocol/server-memory": {
+                "current": "2.0.0",
+                "latest": "2.1.0",
+            },
+            "@playwright/mcp": {"current": "0.0.83", "latest": "0.0.90"},
+            "@modelcontextprotocol/server-filesystem": {
+                "current": "2.2.0",
+                "latest": "3.0.0",
+            },
+            "evil-pkg": {"current": "1.0.0", "latest": "1.0.1"},
+            "same": {"current": "1.0.0", "latest": "1.0.0"},
+        }
+    )
+    actions = {p.name: p.action for p in plan}
+    assert actions == {
+        "@modelcontextprotocol/server-filesystem": "major",
+        "@modelcontextprotocol/server-memory": "upgrade",
+        "@playwright/mcp": "upgrade",
+        "evil-pkg": "skipped",
+    }
+
+
+class _Npm:
+    def __init__(self, outdated: dict[str, Any], install_rc: int = 0) -> None:
+        self.outdated, self.install_rc = outdated, install_rc
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv: list[str], **_kw: Any) -> subprocess.CompletedProcess[str]:
+        self.calls.append(list(argv))
+        if argv[1] == "outdated":
+            return subprocess.CompletedProcess(argv, 1, json.dumps(self.outdated), "")
+        rc = self.install_rc if argv[1] == "install" else 0
+        return subprocess.CompletedProcess(argv, rc, "", "boom" if rc else "")
+
+
+def _node_dir(hub: HubPaths) -> Path:
+    folder = hub.mcp_dir / "node"
+    folder.mkdir(parents=True)
+    (folder / "package.json").write_text('{"v": 1}')
+    (folder / "package-lock.json").write_text('{"lock": 1}')
+    return folder
+
+
+def test_mcp_update_installs_safely_and_restores_on_failure(
+    hub: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mcp_update, "find_npm", lambda _ctx: "/fake/npm")
+    folder = _node_dir(hub)
+    outdated = {
+        "@modelcontextprotocol/server-memory": {"current": "2.0.0", "latest": "2.1.0"},
+        "evil-pkg": {"current": "1.0.0", "latest": "1.0.1"},
+    }
+    ok = _Npm(outdated)
+    ctx = SyncContext(hub, run=ok)
+    mcp_update.update_mcp_packages(ctx)
+    install = next(c for c in ok.calls if c[1] == "install")
+    assert "@modelcontextprotocol/server-memory@2.1.0" in install
+    assert "--ignore-scripts" in install and "--save-exact" in install
+    assert not any("evil-pkg" in a for a in install)
+    assert any("server-memory 2.0.0 -> 2.1.0" in c for c in ctx.changes)
+    # --check installs nothing
+    dry = _Npm(outdated)
+    mcp_update.update_mcp_packages(SyncContext(hub, run=dry, dry_run=True), apply=False)
+    assert not any(c[1] == "install" for c in dry.calls)
+
+    # a failed install restores package.json / lock and reinstalls from the lock
+    class Break(_Npm):
+        def __call__(
+            self, argv: list[str], **kw: Any
+        ) -> subprocess.CompletedProcess[str]:
+            if argv[1] == "install":
+                (folder / "package.json").write_text("CORRUPT")
+            return super().__call__(argv, **kw)
+
+    bad = Break(outdated, install_rc=1)
+    ctx = SyncContext(hub, run=bad)
+    plan = mcp_update.update_mcp_packages(ctx)
+    assert (folder / "package.json").read_text() == '{"v": 1}'
+    assert any(c[1] == "ci" for c in bad.calls)
+    assert any("restored" in w for w in ctx.warnings)
+    assert all(p.action != "upgrade" for p in plan)
+
+
+def test_update_command_reapplies_hub_in_a_sandbox_home(
+    hub: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`workgraph update` calls the hub refresh; conftest keeps it off the real home."""
+    from workgraph import __main__ as entry
+
+    assert HubPaths.default().home != Path.home()
+    monkeypatch.setattr(mcp_update, "find_npm", lambda _ctx: None)
+    entry._update_agent_hub()  # must not raise, must not touch the real home
+    assert (HubPaths.default().agents_dir / ".hub-version").is_file()
+
+
+def test_guard_command_prefers_the_stable_uv_tool_python(hub: HubPaths) -> None:
+    from workgraph.agents.hooks import guard_command
+
+    tool = hub.home / ".local/share/uv/tools/workgraph/bin"
+    tool.mkdir(parents=True)
+    (tool / "python").write_text("")
+    assert guard_command(hub.home).startswith(
+        f"{tool}/python -m workgraph.agents.guard"
+    )
+    (hub.home / "x").mkdir()
+    (tool / "python").unlink()
+    assert "workgraph.agents.guard" in guard_command(hub.home)  # fallback still works

@@ -121,6 +121,14 @@ Beyond sharing config, the hub lets the pieces work together
   step's output feeds the next).
 - `workgraph agents lessons` — agents record mistakes; you approve what becomes
   part of a skill or your global rules.
+- Production guard ([ADR-0045](./docs/architecture/adr/0045-agent-hub-guard-doctor-mcp-update.md)) —
+  a pre-tool hook for Claude Code, Gemini CLI and Cursor that denies or asks
+  before prod-touching commands and mutating MCP tools. A mistake-catcher, not a
+  security boundary: put your real prod names in `extra_prod_words` in
+  `~/.agents/guard.json`.
+- `workgraph agents doctor` — finds what would confuse an agent (duplicate
+  skills, dead hooks, missing guard); `workgraph agents mcp-update` refreshes
+  the official local MCP packages (also run by `workgraph update`).
 
 ```bash
 workgraph agents sync --dry-run      # see what would change

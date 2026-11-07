@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """One agent-hub sync run: projects -> registry import -> skills ->
 instructions -> every MCP client (ADR-0042); hooks and the
-capability map (ADR-0043); promoted lessons (ADR-0044)."""
+capability map (ADR-0043); promoted lessons (ADR-0044); guard hook and
+version stamp (ADR-0045)."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from dataclasses import dataclass, field
 from workgraph.agents.assets import sync_instructions, sync_skills
 from workgraph.agents.capabilities import sync_capabilities
 from workgraph.agents.context import HubPaths, Runner, SyncContext, _default_runner
+from workgraph.agents.doctor import write_stamp
 from workgraph.agents.hooks import sync_hooks
 from workgraph.agents.lessons import sync_lessons
 from workgraph.agents.mcp_clients import (
@@ -121,6 +123,7 @@ def run_sync(
             sync_instructions(ctx)
             sync_all_clients(ctx, registry)
             if not dry_run:
+                write_stamp(hub)
                 _prune_backups(hub)
                 if ctx.changes:
                     stamp = time.strftime("%Y-%m-%d %H:%M:%S")

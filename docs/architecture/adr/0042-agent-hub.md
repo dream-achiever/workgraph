@@ -115,3 +115,4 @@ and fully reversible.
 
 - ADR-0043 adds hook sync, the capability map and orchestration chains.
 - ADR-0044 adds the lessons loop (capture automatic, promotion approved by a human).
+- ADR-0045 adds the production guard, `agents doctor`, official MCP updates and update-proofing.

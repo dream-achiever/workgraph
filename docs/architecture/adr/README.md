@@ -54,5 +54,6 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0042](./0042-agent-hub.md) | Agent hub — one MCP registry, skills folder and AGENTS.md for every AI client | Accepted (widens 0020) |
 | [0043](./0043-agent-hub-hooks-and-capability-map.md) | Agent hub — hook sync, capability map and orchestration chains | Accepted (extends 0042) |
 | [0044](./0044-agent-hub-lessons-loop.md) | Agent hub — lessons loop with gated promotion | Accepted (extends 0043) |
+| [0045](./0045-agent-hub-guard-doctor-mcp-update.md) | Agent hub — production guard, doctor, official MCP updates, update-proof setup | Accepted (extends 0044) |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

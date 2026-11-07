@@ -81,8 +81,63 @@ def hooks_registry_path(paths: HubPaths) -> Path:
     return paths.agents_dir / "hooks.json"
 
 
+GUARD_MODULE = "workgraph.agents.guard"
+
+
+def guard_command(home: Path | None = None) -> str:
+    """Command that runs the production-safety guard (ADR-0045).
+
+    Prefers the interpreter of the ``uv tool`` install of workgraph: that path
+    is stable across updates and reinstalls, and a checkout's ``.venv`` is not
+    (a deleted ``.venv`` would make the hook fail, and a failing hook allows
+    the call). Falls back to however ``workgraph`` resolves. Either way it runs
+    the module directly, which starts faster than the full CLI.
+    """
+    import sys
+
+    from workgraph.daemon import resolve_workgraph_executable
+
+    tool_python = (home or Path.home()) / ".local/share/uv/tools/workgraph/bin/python"
+    if tool_python.exists():
+        python = str(tool_python)
+    else:
+        exe = resolve_workgraph_executable()
+        sibling = Path(exe[0]).parent / "python"
+        python = (
+            exe[0]
+            if len(exe) > 1
+            else (str(sibling) if sibling.exists() else sys.executable)
+        )
+    quoted = f"'{python}'" if " " in python else python
+    return f"{quoted} -m {GUARD_MODULE} --client {{client}}"
+
+
+def builtin_hooks(ctx: SyncContext) -> dict[str, Entry]:
+    """Hooks workgraph itself keeps in place. ``guard.json`` can turn them off."""
+    policy_path = ctx.paths.agents_dir / "guard.json"
+    try:
+        if json.loads(policy_path.read_text(encoding="utf-8")).get("enabled") is False:
+            return {}
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {
+        "workgraph-guard": {
+            "event": "pre_tool",
+            "command": guard_command(ctx.paths.home),
+            "matcher": "*",
+            "timeout": 10,
+            "managed": GUARD_MODULE,
+            "clients": [c.name for c in HOOK_CLIENTS],
+        }
+    }
+
+
 def load_hooks(ctx: SyncContext) -> dict[str, Entry]:
-    """Valid registry hooks by name; bad entries are warned about and dropped."""
+    """Registry hooks plus built-ins, by name. Bad entries are warned about."""
+    return {**builtin_hooks(ctx), **_load_registry(ctx)}
+
+
+def _load_registry(ctx: SyncContext) -> dict[str, Entry]:
     path = hooks_registry_path(ctx.paths)
     if not path.is_file():
         return {}
@@ -156,27 +211,44 @@ def sync_hook_client(
         ctx.warn(f"skip {shown}: not a JSON object")
         return
     added: list[str] = []
+    replaced: list[str] = []
     section: Entry | None = None
     for name, hook in hooks.items():
         allowed = hook.get("clients")
         if allowed is not None and client.name not in allowed:
             continue
+        command = hook["command"].replace("{client}", client.name)
         event = client.events[hook["event"]]
         existing = (section if section is not None else data.get("hooks", data)).get(
             event, []
         )
-        if any(hook["command"] in _commands(g) for g in existing):
+        if any(command in _commands(g) for g in existing):
             continue
         if section is None:
             section = _section(data, client)
         assert section is not None
-        section.setdefault(event, []).append(_entry(client, hook))
+        marker = hook.get("managed")
+        if marker:
+            # A reinstall can move the executable: drop our own stale entry
+            # instead of leaving two guards (or a dead one) behind.
+            kept = [
+                g
+                for g in section.get(event, [])
+                if not any(marker in c and c != command for c in _commands(g))
+            ]
+            if len(kept) != len(section.get(event, [])):
+                section[event] = kept
+                replaced.append(name)
+        section.setdefault(event, []).append(
+            _entry(client, {**hook, "command": command})
+        )
         added.append(name)
     if added and ctx.write_text(path, json.dumps(data, indent=2) + "\n"):
         ctx.change(f"hooks {client.name}: +{', '.join(added)}")
-    ctx.log(
-        f"{'hooks':10} {shown}: {'+' + ', '.join(added) if added else 'up to date'}"
-    )
+    state = ("+" + ", ".join(added)) if added else "up to date"
+    if replaced:
+        state += f" (replaced stale {', '.join(replaced)})"
+    ctx.log(f"{'hooks':10} {shown}: {state}")
 
 
 def sync_hooks(ctx: SyncContext) -> None:

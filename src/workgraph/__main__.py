@@ -1648,6 +1648,23 @@ def _cmd_reindex(args: argparse.Namespace) -> int:
     return 1 if failures else 0
 
 
+def _update_agent_hub() -> None:
+    """After an update: refresh the official local MCP packages and re-apply the
+    agent hub, so new guard rules, hooks and map entries reach every client and
+    a moved executable is repaired (ADR-0045). Best-effort, like ADR-0039."""
+    try:
+        from workgraph.agents.context import HubPaths, SyncContext
+        from workgraph.agents.mcp_update import update_mcp_packages
+        from workgraph.agents.sync import run_sync
+
+        ctx = SyncContext(HubPaths.default(), echo=print)
+        update_mcp_packages(ctx)
+        report = run_sync(projects=False, echo=print)
+        print(f"agent hub: {len(report.changes)} change(s)")
+    except Exception as exc:  # maintenance must not fail the update itself
+        print(f"agent hub: skipped ({exc})")
+
+
 def _cmd_update(args: argparse.Namespace) -> int:
     """Run the self-update check on demand (same check the update-checker
     LaunchAgent runs automatically every 24h once `workgraph setup` has
@@ -1695,6 +1712,8 @@ def _cmd_update(args: argparse.Namespace) -> int:
             _run_reindex(config, tools_to_reindex)
         else:
             _start_background_reindex(config, tools_to_reindex, args.config)
+
+    _update_agent_hub()
 
     # `new_version is not None` means the workgraph install command ran and
     # produced a confirmable read (whether it changed or not) — success

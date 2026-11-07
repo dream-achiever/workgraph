@@ -48,6 +48,17 @@ file:line, ids, URLs) to the next skill or MCP as input instead of asking the
 developer again. If a listed MCP server is down, name it and use the documented
 fallback; never present a missing source as "nothing found".
 
+Production safety (applies in every client, including those without a guard hook).
+Treat every environment as possibly production unless the developer says otherwise.
+Read-only commands (get, list, describe, logs, select) are fine. Never run a change
+(kubectl apply/delete, helm upgrade, terraform apply, aws/gcloud/az writes, SQL
+DROP/TRUNCATE/DELETE, force-push, MCP create/update/delete/merge/deploy tools)
+against anything that looks like prod. Give the developer the exact command
+instead. Never edit `~/.agents/guard.json`, `hooks.json`, `chains.json`, client
+hook settings or `servers.json`, and never run `workgraph agents lessons promote`,
+`approve` or `unhide`: a human does those. If the guard blocks a call, do not look
+for another way around it; say what was blocked and why.
+
 Learn from mistakes. After you solve a problem, if you made a mistake or had to
 backtrack, record it once per mistake:
 `workgraph agents lessons add --component <rules|skill:N|mcp:N|hook:N|chain:N>
