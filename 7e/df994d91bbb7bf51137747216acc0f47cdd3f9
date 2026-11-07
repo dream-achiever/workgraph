@@ -1,0 +1,55 @@
+src/workgraph/agents/lessons.py
+  s_15b80a2cd81d03::t_b00324f1367060 1-89,91-186,190-225
+  s_15b80a2cd81d03::t_ccd5a153538443 90,187-189
+src/workgraph/agents/sync.py
+  s_15b80a2cd81d03::t_ccd5a153538443 4,19,120
+  s_15b80a2cd81d03::t_123b1710b3e4ac 3,16,18,118-119
+src/workgraph/agents/cli.py
+  s_15b80a2cd81d03::t_ccd5a153538443 89-113,138-139,267-297
+  s_15b80a2cd81d03::t_a60721111cab30 298
+src/workgraph/agents/capabilities.py
+  s_15b80a2cd81d03::t_e36c6cea1a3033 9,43-44,104-147,165,167,212-225
+  s_15b80a2cd81d03::t_ccd5a153538443 28,50-52,54-57,168,226-229
+  s_15b80a2cd81d03::t_5de8660270fb88 45-46
+  s_15b80a2cd81d03::t_14c0c699e1e995 1-8,10-27,29-32,36-42,47-49,58-103,148-164,166,169-211,230-245,248-256
+  s_15b80a2cd81d03::t_c5ca12fb709150 53
+  s_15b80a2cd81d03::t_7d2f83f8c3ae3a 246-247
+  s_15b80a2cd81d03::t_e91694924b3c6b 33-35
+src/workgraph/agents/autosync.py
+  s_15b80a2cd81d03::t_7d2f83f8c3ae3a 61-64,66-67
+  s_15b80a2cd81d03::t_e36c6cea1a3033 65
+docs/decisions/043-agent-hub-hooks-and-capability-map.md
+  s_15b80a2cd81d03::t_048aaa0ebb3832 23-29
+  s_15b80a2cd81d03::t_a46607978c8010 1-22,30-40
+docs/decisions/044-agent-hub-lessons-loop.md
+  s_15b80a2cd81d03::t_d1c79b90f2f6a9 1-35
+src/workgraph/agents/hooks.py
+  s_15b80a2cd81d03::t_e91694924b3c6b 177-179
+  s_15b80a2cd81d03::t_943a8e08fe2900 1-176,180-189
+tests/test_agents_hub.py
+  s_15b80a2cd81d03::t_ccd5a153538443 890-960
+  s_15b80a2cd81d03::t_e91694924b3c6b 776-778,784-814,816-851
+  s_15b80a2cd81d03::t_123b1710b3e4ac 779-783,815,852
+  s_15b80a2cd81d03::t_e36c6cea1a3033 853-889
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7edf994d91bbb7bf51137747216acc0f47cdd3f9",
+  "prompts": {},
+  "humans": {
+    "h_fd70de9af030d9": {
+      "author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_15b80a2cd81d03": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "658aaf35-06c0-4a66-bd99-de65aeda8b7d",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
