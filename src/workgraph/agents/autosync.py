@@ -58,7 +58,13 @@ def render_autosync_plist(paths: HubPaths, log_dir: Path) -> str:
         keep_alive=False,
         run_at_load=True,
         start_interval_seconds=AUTOSYNC_INTERVAL_SECONDS,
-        watch_paths=[paths.registry, paths.instructions, *client_watch_paths(paths)],
+        watch_paths=[
+            paths.registry,
+            paths.instructions,
+            paths.agents_dir / "hooks.json",
+            paths.agents_dir / "chains.json",
+            *client_watch_paths(paths),
+        ],
         environment={"PATH": autosync_path_env(paths.home)},
     )
 

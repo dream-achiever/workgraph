@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One hook registry pushed to every agent that supports hooks (ADR-0043).
+
+``~/.agents/hooks.json`` holds client-neutral hooks::
+
+    {"hooks": {"name": {"event": "prompt_submit", "command": "...",
+                         "matcher": "*", "timeout": 5, "clients": ["claude"]}}}
+
+``event`` is one of :data:`EVENTS`; each client gets its own event name and
+entry shape. Sync is additive only: a command already present under the
+client's event is never touched, and hooks other tools wrote (git-ai,
+codegraph, gstack) are never removed or reordered.
+
+Clients without a verified hook file format (Codex, Copilot, Junie, Kiro,
+VS Code) are not written. TODO-VERIFY before adding them: each client's hook
+file location and event names.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths, SyncContext
+
+EVENTS = ("prompt_submit", "pre_tool", "post_tool", "stop")
+Entry = dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class HookClient:
+    name: str
+    relpath: str
+    style: str  # "nested": {matcher, hooks:[{type,command}]}; "flat": {command}
+    events: dict[str, str]
+
+    def path(self, paths: HubPaths) -> Path:
+        return paths.home / self.relpath
+
+
+HOOK_CLIENTS: tuple[HookClient, ...] = (
+    HookClient(
+        "claude",
+        ".claude/settings.json",
+        "nested",
+        {
+            "prompt_submit": "UserPromptSubmit",
+            "pre_tool": "PreToolUse",
+            "post_tool": "PostToolUse",
+            "stop": "Stop",
+        },
+    ),
+    HookClient(
+        "gemini",
+        ".gemini/settings.json",
+        "nested",
+        {
+            "prompt_submit": "BeforeAgent",
+            "pre_tool": "BeforeTool",
+            "post_tool": "AfterTool",
+            "stop": "AfterAgent",
+        },
+    ),
+    HookClient(
+        "cursor",
+        ".cursor/hooks.json",
+        "flat",
+        {
+            "prompt_submit": "beforeSubmitPrompt",
+            "pre_tool": "preToolUse",
+            "post_tool": "postToolUse",
+            "stop": "stop",
+        },
+    ),
+)
+
+
+def hooks_registry_path(paths: HubPaths) -> Path:
+    return paths.agents_dir / "hooks.json"
+
+
+def load_hooks(ctx: SyncContext) -> dict[str, Entry]:
+    """Valid registry hooks by name; bad entries are warned about and dropped."""
+    path = hooks_registry_path(ctx.paths)
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8")).get("hooks", {})
+    except (ValueError, AttributeError) as exc:
+        ctx.warn(f"skip {ctx.paths.display(path)}: {exc}")
+        return {}
+    good: dict[str, Entry] = {}
+    for name, hook in raw.items() if isinstance(raw, dict) else []:
+        if (
+            isinstance(hook, dict)
+            and hook.get("event") in EVENTS
+            and isinstance(hook.get("command"), str)
+            and hook["command"].strip()
+        ):
+            good[name] = hook
+        else:
+            ctx.warn(f"hooks.json: '{name}' needs event in {EVENTS} and a command")
+    return good
+
+
+def _entry(client: HookClient, hook: Entry) -> Entry:
+    if client.style == "flat":
+        return {"command": hook["command"]}
+    inner: Entry = {"type": "command", "command": hook["command"]}
+    if hook.get("timeout"):
+        inner["timeout"] = hook["timeout"]
+    entry: Entry = {"hooks": [inner]}
+    if hook["event"] != "prompt_submit":
+        entry["matcher"] = hook.get("matcher", "*")
+    return entry
+
+
+def _commands(group: Any) -> list[str]:
+    if not isinstance(group, dict):
+        return []
+    out = [group["command"]] if isinstance(group.get("command"), str) else []
+    for inner in group.get("hooks", []):
+        if isinstance(inner, dict) and isinstance(inner.get("command"), str):
+            out.append(inner["command"])
+    return out
+
+
+def _section(data: Entry, client: HookClient) -> Entry | None:
+    """The dict holding event lists: ``data['hooks']``, or the top level for a
+    Cursor file that already keeps events there."""
+    if isinstance(data.get("hooks"), dict):
+        return data["hooks"]  # type: ignore[no-any-return]
+    if client.style == "flat" and any(e in data for e in client.events.values()):
+        return data
+    section: Entry = {}
+    data["hooks"] = section
+    if client.style == "flat":
+        data.setdefault("version", 1)
+    return section
+
+
+def sync_hook_client(
+    ctx: SyncContext, hooks: dict[str, Entry], client: HookClient
+) -> None:
+    path = client.path(ctx.paths)
+    shown = ctx.paths.display(path)
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    try:
+        data = json.loads(text) if text.strip() else {}
+    except ValueError as exc:
+        ctx.warn(f"skip {shown}: {exc} (JSONC? edit by hand)")
+        return
+    if not isinstance(data, dict):
+        ctx.warn(f"skip {shown}: not a JSON object")
+        return
+    added: list[str] = []
+    section: Entry | None = None
+    for name, hook in hooks.items():
+        allowed = hook.get("clients")
+        if allowed is not None and client.name not in allowed:
+            continue
+        event = client.events[hook["event"]]
+        existing = (section if section is not None else data.get("hooks", data)).get(
+            event, []
+        )
+        if any(hook["command"] in _commands(g) for g in existing):
+            continue
+        if section is None:
+            section = _section(data, client)
+        assert section is not None
+        section.setdefault(event, []).append(_entry(client, hook))
+        added.append(name)
+    if added and ctx.write_text(path, json.dumps(data, indent=2) + "\n"):
+        ctx.change(f"hooks {client.name}: +{', '.join(added)}")
+    ctx.log(
+        f"{'hooks':10} {shown}: {'+' + ', '.join(added) if added else 'up to date'}"
+    )
+
+
+def sync_hooks(ctx: SyncContext) -> None:
+    hooks = load_hooks(ctx)
+    if not hooks:
+        return
+    for client in HOOK_CLIENTS:
+        # Only touch clients that are installed (their config dir exists).
+        if client.path(ctx.paths).parent.is_dir():
+            sync_hook_client(ctx, hooks, client)

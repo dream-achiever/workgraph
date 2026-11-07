@@ -86,6 +86,31 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "--no-sync", action="store_true", help="Only update the config; skip the sync"
     )
 
+    lessons = asub.add_parser(
+        "lessons", help="Record and promote lessons from mistakes (ADR-0044)"
+    )
+    lsub = lessons.add_subparsers(dest="lessons_command", required=True)
+    ladd = lsub.add_parser(
+        "add", help="Record a mistake and its fix (agents call this)"
+    )
+    ladd.add_argument(
+        "--component", required=True, help="rules | skill:NAME | mcp:NAME ..."
+    )
+    ladd.add_argument("--mistake", required=True)
+    ladd.add_argument("--fix", required=True)
+    ladd.add_argument(
+        "--session", default="", help="Session id, to count distinct runs"
+    )
+    llist = lsub.add_parser("list", help="Show lessons, most repeated first")
+    llist.add_argument(
+        "--all", action="store_true", help="Include applied and rejected"
+    )
+    llist.add_argument("--component", default=None)
+    lpro = lsub.add_parser("promote", help="Approve: write into the skill or AGENTS.md")
+    lpro.add_argument("id")
+    lrej = lsub.add_parser("reject", help="Discard a lesson")
+    lrej.add_argument("id")
+
     autosync = asub.add_parser(
         "autosync", help="Manage the LaunchAgent that syncs on change (macOS)"
     )
@@ -110,6 +135,8 @@ def cmd_agents(args: argparse.Namespace) -> int:
             return _cmd_unhide(args, paths)
         if command == "hide":
             return _cmd_hide(args, paths)
+        if command == "lessons":
+            return _cmd_lessons(args, paths)
         return _cmd_autosync(args, paths)
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"agents {command}: {exc}", file=sys.stderr)
@@ -236,4 +263,36 @@ def _cmd_autosync(args: argparse.Namespace, paths: HubPaths) -> int:
     else:
         for key, value in autosync_status(paths).items():
             print(f"{key}: {str(value).lower()}")
+    return 0
+
+
+def _cmd_lessons(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents import lessons as les
+
+    sub = args.lessons_command
+    if sub == "add":
+        lid, count = les.add_lesson(
+            paths, args.component, args.mistake, args.fix, args.session
+        )
+        ready = " (recurring: ready to promote)" if count >= les.READY_COUNT else ""
+        print(f"lesson {lid}: seen {count}x{ready}")
+    elif sub == "list":
+        items = les.list_lessons(paths, None if args.all else "pending")
+        items = [i for i in items if args.component in (None, i[1]["component"])]
+        if not items:
+            print("no lessons")
+        for lid, e in items:
+            mark = (
+                "*"
+                if e["count"] >= les.READY_COUNT and e["status"] == "pending"
+                else " "
+            )
+            print(f"{mark} {lid} {e['status']:8} {e['count']}x [{e['component']}]")
+            print(f"    mistake: {e['mistake']}\n    fix:     {e['fix']}")
+    elif sub == "promote":
+        target = les.promote_lesson(SyncContext(paths), args.id)
+        print(f"promoted {args.id} into {paths.display(target)}")
+    else:
+        les.reject_lesson(paths, args.id)
+        print(f"rejected {args.id}")
     return 0

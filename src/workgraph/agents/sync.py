@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """One agent-hub sync run: projects -> registry import -> skills ->
-instructions -> every MCP client (ADR-0042)."""
+instructions -> every MCP client (ADR-0042); hooks and the
+capability map (ADR-0043); promoted lessons (ADR-0044)."""
 
 from __future__ import annotations
 
@@ -12,7 +13,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from workgraph.agents.assets import sync_instructions, sync_skills
+from workgraph.agents.capabilities import sync_capabilities
 from workgraph.agents.context import HubPaths, Runner, SyncContext, _default_runner
+from workgraph.agents.hooks import sync_hooks
+from workgraph.agents.lessons import sync_lessons
 from workgraph.agents.mcp_clients import (
     ProjectServers,
     ensure_intellij_server,
@@ -111,6 +115,9 @@ def run_sync(
             stage_project_servers(ctx, registry, project_servers)
             import_new_servers(ctx, registry)
             sync_skills(ctx)
+            sync_hooks(ctx)
+            sync_capabilities(ctx)
+            sync_lessons(ctx)
             sync_instructions(ctx)
             sync_all_clients(ctx, registry)
             if not dry_run:
