@@ -520,9 +520,10 @@ def _write_index(ctx: SyncContext, index: list[tuple[Path, Path]]) -> None:
         "`~/.agents/projects/<repo>/AGENTS.md` instead; MCP servers are all in "
         "the global registry. Do not recreate hidden files in a repo. To change "
         "a team-shared instruction file, ask the developer to run `workgraph "
-        "agents unhide <repo>` first, edit and commit it, then re-enable hiding "
-        "by removing the repo from `unhidden_repos` in "
-        "`~/.agents/projects/config.json`.\n\n"
+        "agents unhide <repo>` first, then edit, commit and push it. "
+        "`workgraph agents sync` (autosync runs it every 5 minutes) re-hides "
+        "the repo automatically once that agent-file commit is on the "
+        "upstream branch; `workgraph agents hide <repo>` does it at once.\n\n"
         f"| Repo | Path | Instructions |\n|---|---|---|\n{rows}\n{IDX_END}\n"
     )
     old = agents.read_text(encoding="utf-8")
@@ -539,6 +540,7 @@ def sync_projects(ctx: SyncContext, *, hook_command: str) -> ProjectSyncResult:
     result = ProjectSyncResult()
     if not cfg.roots:
         return result
+    _auto_rehide(ctx, cfg)
     unhidden = {str(Path(p).expanduser()) for p in cfg.unhidden_repos}
     _move_workspace_root_files(ctx, cfg, result)
     for repo in find_repos(cfg.roots):
@@ -547,6 +549,121 @@ def sync_projects(ctx: SyncContext, *, hook_command: str) -> ProjectSyncResult:
     _link_skill_sources(ctx, cfg)
     _write_index(ctx, result.index)
     return result
+
+
+def resolve_repo(ctx: SyncContext, raw: Path) -> Path:
+    """``raw`` as a path, or else a repo *name* under the configured roots.
+
+    ``workgraph agents unhide campaign-ai-dlc`` must work from any directory;
+    a bare name would otherwise resolve against the current directory.
+    """
+    path = raw.expanduser()
+    if path.exists():
+        return path.resolve()
+    if len(raw.parts) == 1:
+        for repo in find_repos(load_project_config(ctx).roots):
+            if repo.name == raw.name:
+                return repo.resolve()
+    return path.resolve()
+
+
+def _head(ctx: SyncContext, repo: Path) -> str:
+    result = _git(ctx, repo, "rev-parse", "HEAD")
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def _unhidden_at(cfg: ProjectConfig) -> dict[str, str]:
+    """repo path -> HEAD at unhide (kept in ``extra``: older configs lack it)."""
+    value = cfg.extra.get("unhidden_at")
+    if not isinstance(value, dict):
+        value = {}
+        cfg.extra["unhidden_at"] = value
+    return value
+
+
+def rehide_status(
+    ctx: SyncContext, repo: Path, since: str, keep: list[str]
+) -> tuple[bool, str]:
+    """Whether an unhidden repo has finished its agent-file edit.
+
+    Ready means: an agent file changed after ``since`` (the HEAD at unhide),
+    no agent-file edit is left uncommitted, and the last commit touching one
+    is on the branch's upstream. Requiring a change since unhide stops the
+    periodic autosync from re-hiding a repo the moment it is unhidden.
+    """
+    if not since or _git(ctx, repo, "cat-file", "-t", since).stdout.strip() != "commit":
+        return False, "no unhide baseline commit"
+    changed = [
+        p
+        for p in _git(
+            ctx, repo, "diff", "--name-only", since, "HEAD"
+        ).stdout.splitlines()
+        if is_agent_file(p, keep)
+    ]
+    if not changed:
+        return False, "no agent-file commit since unhide"
+    dirty = [
+        p
+        for p in _git(ctx, repo, "diff", "--name-only", "HEAD").stdout.splitlines()
+        if is_agent_file(p, keep)
+    ]
+    if dirty:
+        return False, f"uncommitted agent-file edits: {', '.join(sorted(dirty))}"
+    upstream = _git(ctx, repo, "rev-parse", "--abbrev-ref", "@{u}")
+    if upstream.returncode != 0:
+        return False, "branch has no upstream to push to"
+    last = _git(
+        ctx, repo, "log", "-1", "--format=%H", f"{since}..HEAD", "--", *changed
+    ).stdout.strip()
+    pushed = _git(ctx, repo, "merge-base", "--is-ancestor", last, "@{u}")
+    if not last or pushed.returncode != 0:
+        return False, f"agent-file commit not pushed to {upstream.stdout.strip()}"
+    return True, f"agent files committed and pushed ({', '.join(sorted(changed))})"
+
+
+def hide_project(ctx: SyncContext, repo: Path) -> list[str]:
+    """Undo ``unhide``: the next project sync hides the repo's agent files again."""
+    repo = repo.expanduser().resolve()
+    cfg = load_project_config(ctx)
+    before = list(cfg.unhidden_repos)
+    cfg.unhidden_repos = [
+        p for p in cfg.unhidden_repos if Path(p).expanduser().resolve() != repo
+    ]
+    _unhidden_at(cfg).pop(str(repo), None)
+    if cfg.unhidden_repos == before:
+        return ["already hidden (not in unhidden_repos)"]
+    save_project_config(ctx, cfg)
+    return ["will be hidden again on the next `workgraph agents sync`"]
+
+
+def _auto_rehide(ctx: SyncContext, cfg: ProjectConfig) -> None:
+    """Re-hide unhidden repos whose agent-file edit is committed and pushed."""
+    if not cfg.unhidden_repos:
+        return
+    baselines = _unhidden_at(cfg)
+    dirty = False
+    for raw in list(cfg.unhidden_repos):
+        repo = Path(raw).expanduser()
+        if not (repo / ".git").exists():
+            continue
+        key = str(repo.resolve())
+        if key not in baselines:
+            # Unhidden before baselines existed: start counting from now.
+            head = _head(ctx, repo)
+            if head:
+                baselines[key] = head
+                dirty = True
+            continue
+        ready, why = rehide_status(ctx, repo, baselines[key], cfg.keep_globs)
+        if not ready:
+            continue
+        cfg.unhidden_repos.remove(raw)
+        baselines.pop(key, None)
+        dirty = True
+        ctx.log(f"  re-hide {repo.name}: {why}")
+        ctx.change(f"re-hid {repo.name} ({why})")
+    if dirty:
+        save_project_config(ctx, cfg)
 
 
 def unhide_project(ctx: SyncContext, repo: Path) -> list[str]:
@@ -585,8 +702,15 @@ def unhide_project(ctx: SyncContext, repo: Path) -> list[str]:
     cfg = load_project_config(ctx)
     if str(repo) not in cfg.unhidden_repos:
         cfg.unhidden_repos.append(str(repo))
-        save_project_config(ctx, cfg)
+    # Baseline for auto re-hide: sync re-hides once an agent file changed
+    # after this commit has been committed and pushed.
+    _unhidden_at(cfg)[str(repo)] = _head(ctx, repo)
+    save_project_config(ctx, cfg)
     done.append("will no longer be hidden")
+    done.append(
+        "re-hidden automatically by sync once an agent-file edit is committed "
+        "and pushed (or run `workgraph agents hide`)"
+    )
     return done
 
 

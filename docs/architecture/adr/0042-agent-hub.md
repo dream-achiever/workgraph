@@ -30,7 +30,8 @@ Ship it as `workgraph agents` (`src/workgraph/agents/`):
 | `agents sync [--dry-run] [--projects\|--no-projects] [--quiet] [--notify]` | Projects → import → skills → instructions → every client |
 | `agents status` | Dry run incl. projects; exit 1 on drift |
 | `agents approve [<name>…] [--skill <repo>/<skill>…] [--list]` | Promote MCP servers / project skills found in repo files into the registry / global skills folder |
-| `agents unhide <repo>\|--all` | Undo project centralisation for a repo and opt it out |
+| `agents unhide <repo>\|--all` | Undo project centralisation for a repo and opt it out (`<repo>` is a path or a repo name under the roots) |
+| `agents hide <repo>\|--all [--no-sync]` | Undo `unhide` now and run a project sync; `sync` also does it automatically (see Projects) |
 | `agents autosync install\|uninstall\|status` | `com.workgraph.agents-sync` LaunchAgent: `WatchPaths` on registry, AGENTS.md and every client config + `StartInterval` 300 s |
 
 Behaviour is a faithful port (verified: a dry run against the live laptop
@@ -70,6 +71,16 @@ differs from the legacy hub only in generator names in generated text):
   sparse-checkout (team and remote unaffected; content read from `HEAD`
   every run), local-only ones moved centrally, merged per-repo AGENTS.md
   indexed from the global one.
+- **Unhide is temporary:** `unhide` records the repo's `HEAD` under
+  `unhidden_at` in the projects config. Every `sync` (so autosync, at most
+  5 minutes later) re-hides the repo once an agent file changed after that
+  commit, no agent-file edit is uncommitted, and the last agent-file commit
+  is on the branch's upstream. Requiring a change since unhide stops autosync
+  from re-hiding a repo the moment it is unhidden; requiring the push makes
+  sure the team copy exists before the working copy hides it. Repos unhidden
+  before this rule get a baseline at their first sync and are not re-hidden
+  until their next pushed agent-file edit. This replaced the manual step
+  "remove the repo from `unhidden_repos`", which was easy to forget.
 
 Hardening over the legacy scripts: atomic writes keeping file mode, JSONC
 client files are skipped (never comment-stripped), a replaced Codex server

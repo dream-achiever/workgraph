@@ -21,6 +21,10 @@ human-readable history; Release Please will reconcile it on release.
   IntelliJ is installed; opt-in centralisation of repo agent files;
   `com.workgraph.agents-sync` LaunchAgent. `render_plist` gains optional
   `watch_paths`/`environment`.
+- `workgraph agents sync` re-hides an unhidden repo automatically once an
+  agent-file edit made after `unhide` is committed and pushed; new
+  `workgraph agents hide <repo>|--all` does it at once. `hide`/`unhide`
+  accept a repo name under the configured roots, not only a path.
 - `scripts/install-git-hooks.sh` now reinstalls workgraph on every `git pull`,
   including a pull that brings no commits (`reference-transaction` hook).
 

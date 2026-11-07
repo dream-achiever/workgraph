@@ -528,6 +528,100 @@ def test_missing_project_config_is_created_without_roots(tmp_path: Path) -> None
     assert _read_json(paths.projects_config)["roots"] == []
 
 
+def _with_upstream(repo: Path, tmp_path: Path) -> None:
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    _git(repo, "remote", "add", "origin", str(remote))
+    _git(repo, "push", "-q", "-u", "origin", "main")
+
+
+def _unhidden(hub: HubPaths) -> list[str]:
+    return list(_read_json(hub.projects_config)["unhidden_repos"])
+
+
+def test_auto_rehide_waits_for_pushed_agent_file_commit(
+    hub: HubPaths, workspace: Path, tmp_path: Path
+) -> None:
+    repo = workspace
+    _with_upstream(repo, tmp_path)
+    _sync(hub, projects=True)
+    unhide_project(SyncContext(hub, run=FakeRunner()), repo)
+    key = str(repo.resolve())
+    assert _read_json(hub.projects_config)["unhidden_at"][key]
+
+    # right after unhide: nothing changed yet, so autosync must not re-hide
+    _sync(hub, projects=True)
+    assert key in _unhidden(hub) and (repo / "AGENTS.md").exists()
+
+    # uncommitted agent-file edit blocks re-hide
+    (repo / "AGENTS.md").write_text("team rules v2\n")
+    _sync(hub, projects=True)
+    assert key in _unhidden(hub)
+
+    # committed but not pushed still blocks
+    _git(repo, "commit", "-q", "-am", "rules v2")
+    report = _sync(hub, projects=True)
+    assert key in _unhidden(hub)
+    assert not [c for c in report.changes if c.startswith("re-hid")]
+
+    # pushed: the next sync re-hides it and hides the files again
+    _git(repo, "push", "-q")
+    report = _sync(hub, projects=True)
+    assert key not in _unhidden(hub)
+    assert key not in _read_json(hub.projects_config)["unhidden_at"]
+    assert any(c.startswith("re-hid svc") for c in report.changes)
+    assert not (repo / "AGENTS.md").exists()
+    assert "team rules v2" in (hub.projects_dir / "svc/AGENTS.md").read_text()
+
+
+def test_auto_rehide_ignores_non_agent_commits(
+    hub: HubPaths, workspace: Path, tmp_path: Path
+) -> None:
+    repo = workspace
+    _with_upstream(repo, tmp_path)
+    _sync(hub, projects=True)
+    unhide_project(SyncContext(hub, run=FakeRunner()), repo)
+    (repo / "main.py").write_text("print(1)\n")
+    _git(repo, "commit", "-q", "-am", "code only")
+    _git(repo, "push", "-q")
+    _sync(hub, projects=True)
+    assert str(repo.resolve()) in _unhidden(hub)
+
+
+def test_legacy_unhidden_repo_gets_baseline_not_rehidden(
+    hub: HubPaths, workspace: Path, tmp_path: Path
+) -> None:
+    repo = workspace
+    _with_upstream(repo, tmp_path)
+    cfg = _read_json(hub.projects_config)
+    cfg["unhidden_repos"] = [str(repo.resolve())]  # unhidden before baselines
+    _write_json(hub.projects_config, cfg)
+    _sync(hub, projects=True)
+    cfg = _read_json(hub.projects_config)
+    assert cfg["unhidden_repos"] == [str(repo.resolve())]
+    assert cfg["unhidden_at"][str(repo.resolve())]
+    assert (repo / "AGENTS.md").exists()
+
+
+def test_cli_hide_by_repo_name_from_any_directory(
+    hub: HubPaths,
+    workspace: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = workspace
+    _sync(hub, projects=True)
+    monkeypatch.chdir(tmp_path)  # "svc" does not exist relative to here
+    home = str(hub.home)
+    assert main(["agents", "--home", home, "unhide", "svc"]) == 0
+    assert str(repo.resolve()) in _unhidden(hub)
+    assert (repo / "AGENTS.md").exists()
+    assert main(["agents", "--home", home, "hide", "svc"]) == 0
+    assert _unhidden(hub) == []
+    assert not (repo / "AGENTS.md").exists()
+    assert main(["agents", "--home", home, "hide", "--all"]) == 0  # nothing left
+
+
 def test_unhide_rejects_non_repo(hub: HubPaths, tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         unhide_project(SyncContext(hub), tmp_path)

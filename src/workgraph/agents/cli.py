@@ -68,8 +68,23 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "unhide", help="Restore a repo's own agent files and stop hiding them"
     )
     target = unhide.add_mutually_exclusive_group(required=True)
-    target.add_argument("repo", nargs="?", type=Path, help="Repo path")
+    target.add_argument(
+        "repo", nargs="?", type=Path, help="Repo path, or repo name under the roots"
+    )
     target.add_argument("--all", action="store_true", help="Every hidden repo")
+
+    hide = asub.add_parser(
+        "hide",
+        help="Undo unhide now (sync also does it once the agent-file edit is pushed)",
+    )
+    hide_target = hide.add_mutually_exclusive_group(required=True)
+    hide_target.add_argument(
+        "repo", nargs="?", type=Path, help="Repo path, or repo name under the roots"
+    )
+    hide_target.add_argument("--all", action="store_true", help="Every unhidden repo")
+    hide.add_argument(
+        "--no-sync", action="store_true", help="Only update the config; skip the sync"
+    )
 
     autosync = asub.add_parser(
         "autosync", help="Manage the LaunchAgent that syncs on change (macOS)"
@@ -93,6 +108,8 @@ def cmd_agents(args: argparse.Namespace) -> int:
             return _cmd_approve(args, paths)
         if command == "unhide":
             return _cmd_unhide(args, paths)
+        if command == "hide":
+            return _cmd_hide(args, paths)
         return _cmd_autosync(args, paths)
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"agents {command}: {exc}", file=sys.stderr)
@@ -162,15 +179,41 @@ def _cmd_approve(args: argparse.Namespace, paths: HubPaths) -> int:
 
 
 def _cmd_unhide(args: argparse.Namespace, paths: HubPaths) -> int:
-    from workgraph.agents.projects import hidden_repos, unhide_project
+    from workgraph.agents.projects import hidden_repos, resolve_repo, unhide_project
 
     ctx = SyncContext(paths)
-    repos = hidden_repos(ctx) if args.all else [args.repo]
+    repos = hidden_repos(ctx) if args.all else [resolve_repo(ctx, args.repo)]
     if not repos:
         print("no hidden repos")
     for repo in repos:
         for line in unhide_project(ctx, repo):
             print(f"{Path(repo).name}: {line}")
+    return 0
+
+
+def _cmd_hide(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.projects import (
+        hide_project,
+        load_project_config,
+        resolve_repo,
+    )
+    from workgraph.agents.sync import run_sync
+
+    ctx = SyncContext(paths)
+    if args.all:
+        repos = [Path(p) for p in load_project_config(ctx).unhidden_repos]
+    else:
+        repos = [resolve_repo(ctx, args.repo)]
+    if not repos:
+        print("no unhidden repos")
+        return 0
+    for repo in repos:
+        for line in hide_project(ctx, repo):
+            print(f"{Path(repo).name}: {line}")
+    if not args.no_sync:
+        report = run_sync(paths, projects=True)
+        for line in report.changes:
+            print(f"synced: {line}")
     return 0
 
 
