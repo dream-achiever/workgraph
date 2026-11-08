@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents.client_table import ClientDef, builtin_clients, load_clients
 from workgraph.agents.context import HubPaths, SyncContext
 from workgraph.mcp_init import _looks_like_jsonc
 
@@ -107,31 +108,54 @@ class ClientSpec:
 
     name: str
     relpath: str
-    key: str | None  # JSON section key; None for non-JSON (Codex TOML)
+    key: str | None  # JSON section key; None for TOML (``[mcp_servers.x]``)
     build: Callable[[Entry, HubPaths], Entry]
+    format: str = "json"  # "json" | "toml"
+    writer: str = "file"  # "file" | "claude-cli"
 
     def path(self, paths: HubPaths) -> Path:
         return paths.home / self.relpath
 
 
-CLIENTS: tuple[ClientSpec, ...] = (
-    ClientSpec("claude", ".claude.json", "mcpServers", _vscode),
-    ClientSpec("cursor", ".cursor/mcp.json", "mcpServers", _cursor_like),
-    ClientSpec(
-        "vscode", "Library/Application Support/Code/User/mcp.json", "servers", _vscode
-    ),
-    ClientSpec("junie", ".junie/mcp/mcp.json", "mcpServers", _junie),
-    ClientSpec("kiro", ".kiro/settings/mcp.json", "mcpServers", _cursor_like),
-    ClientSpec("copilot", ".copilot/mcp-config.json", "mcpServers", _copilot),
-    ClientSpec("gemini", ".gemini/settings.json", "mcpServers", _gemini),
-    ClientSpec("codex", ".codex/config.toml", None, _codex),
+# clients.toml ``mcp.template`` -> entry builder (ADR-0048).
+TEMPLATE_BUILDERS: dict[str, Callable[[Entry, HubPaths], Entry]] = {
+    "vscode-like": _vscode,
+    "cursor-like": _cursor_like,
+    "stdio-bridge": _junie,
+    "copilot": _copilot,
+    "gemini": _gemini,
+    "toml-mcp_servers": _codex,
+}
+
+
+def _spec(client: ClientDef) -> ClientSpec:
+    assert client.mcp is not None
+    m = client.mcp
+    return ClientSpec(
+        client.name, m.path, m.key, TEMPLATE_BUILDERS[m.template], m.format, m.writer
+    )
+
+
+def mcp_specs(paths: HubPaths) -> tuple[ClientSpec, ...]:
+    """Every MCP client: built-in table plus ``~/.agents/clients.toml``."""
+    return tuple(_spec(c) for c in load_clients(paths).values() if c.mcp)
+
+
+# The built-in clients (no user additions); kept for callers that need a
+# fixed set without a hub (tests, docs).
+CLIENTS: tuple[ClientSpec, ...] = tuple(
+    _spec(c) for c in builtin_clients().values() if c.mcp
 )
 CLIENTS_BY_NAME = {c.name: c for c in CLIENTS}
 
 
+def spec_for(paths: HubPaths, name: str) -> ClientSpec | None:
+    return next((s for s in mcp_specs(paths) if s.name == name), None)
+
+
 def client_watch_paths(paths: HubPaths) -> list[Path]:
     """Every client config file (the autosync LaunchAgent watches these)."""
-    return [c.path(paths) for c in CLIENTS]
+    return [c.path(paths) for c in mcp_specs(paths)]
 
 
 # ---- registry ----------------------------------------------------------------
@@ -247,7 +271,7 @@ def read_client(ctx: SyncContext, spec: ClientSpec) -> dict[str, Entry] | None:
         return {}
     text = path.read_text(encoding="utf-8")
     try:
-        if spec.key is None:
+        if spec.format == "toml":
             section = tomllib.loads(text).get("mcp_servers", {})
         else:
             section = json.loads(text).get(spec.key, {}) if text.strip() else {}
@@ -280,9 +304,14 @@ def _portable_entry(ctx: SyncContext, name: str, raw: Any, origin: str) -> Entry
 
 
 def _known(registry: Registry) -> set[str]:
-    return {n.lower() for n in registry.servers} | {
-        n.lower() for n in registry.local_only
-    }
+    """Names import must skip: registered, local-only, or removed on purpose
+    (``agents mcp remove`` tombstones, so a client copy is not re-imported)."""
+    removed = registry.data.get("_removed", [])
+    return (
+        {n.lower() for n in registry.servers}
+        | {n.lower() for n in registry.local_only}
+        | ({str(n).lower() for n in removed} if isinstance(removed, list) else set())
+    )
 
 
 def import_new_servers(ctx: SyncContext, registry: Registry) -> list[str]:
@@ -294,7 +323,9 @@ def import_new_servers(ctx: SyncContext, registry: Registry) -> list[str]:
     """
     known = _known(registry)
     imported: dict[str, Entry] = {}
-    for spec in CLIENTS:
+    for spec in mcp_specs(ctx.paths):
+        if not ctx.manages(spec.name):
+            continue  # not managed: neither written to nor imported from
         for name, raw in (read_client(ctx, spec) or {}).items():
             if name.lower() in known or name in imported:
                 continue
@@ -372,11 +403,15 @@ def approve_servers(
 def _wanted(
     registry: Registry, spec: ClientSpec, existing: dict[str, Entry], paths: HubPaths
 ) -> list[tuple[str, Entry]]:
+    from workgraph.agents.mcp_admin import launch_entry, visible_to
+
     out = []
     for name, server in registry.servers_for(spec.name):
+        if not visible_to(server, spec.name, paths):
+            continue  # e.g. a label-only read-write server: guarded clients only
         if name in existing and not server.get("replace"):
             continue
-        entry = spec.build(server, paths)
+        entry = spec.build(launch_entry(name, server), paths)
         if existing.get(name) != entry:
             out.append((name, entry))
     return out
@@ -423,7 +458,11 @@ def _toml_value(value: Any) -> str:
 
 
 def sync_codex(ctx: SyncContext, registry: Registry) -> None:
-    spec = CLIENTS_BY_NAME["codex"]
+    sync_toml_client(ctx, registry, CLIENTS_BY_NAME["codex"])
+
+
+def sync_toml_client(ctx: SyncContext, registry: Registry, spec: ClientSpec) -> None:
+    """A TOML client keeping servers as ``[mcp_servers.<name>]`` tables."""
     path = spec.path(ctx.paths)
     existing = read_client(ctx, spec)
     if existing is None:
@@ -442,12 +481,14 @@ def sync_codex(ctx: SyncContext, registry: Registry) -> None:
     if wanted:
         tomllib.loads(text)  # validate before writing; raises on a bad merge
         ctx.write_text(path, text)
-    _report(ctx, "codex", ctx.paths.display(path), [n for n, _ in wanted])
+    _report(ctx, spec.name, ctx.paths.display(path), [n for n, _ in wanted])
 
 
-def sync_claude(ctx: SyncContext, registry: Registry) -> None:
+def sync_claude(
+    ctx: SyncContext, registry: Registry, spec: ClientSpec | None = None
+) -> None:
     """Claude Code: go through ``claude mcp`` so its own file locking applies."""
-    spec = CLIENTS_BY_NAME["claude"]
+    spec = spec or CLIENTS_BY_NAME["claude"]
     existing = read_client(ctx, spec)
     if existing is None:
         return
@@ -474,12 +515,18 @@ def sync_claude(ctx: SyncContext, registry: Registry) -> None:
         if result.returncode:
             done.pop()
             ctx.warn(f"claude mcp add-json {name} failed: {result.stderr.strip()}")
-    _report(ctx, "claude", "~/.claude.json (user scope)", done)
+    _report(
+        ctx, spec.name, f"{ctx.paths.display(spec.path(ctx.paths))} (user scope)", done
+    )
 
 
 def sync_all_clients(ctx: SyncContext, registry: Registry) -> None:
-    sync_claude(ctx, registry)
-    for spec in CLIENTS:
-        if spec.key is not None and spec.name != "claude":
+    for spec in mcp_specs(ctx.paths):
+        if not ctx.manages(spec.name):
+            continue
+        if spec.writer == "claude-cli":
+            sync_claude(ctx, registry, spec)
+        elif spec.format == "toml":
+            sync_toml_client(ctx, registry, spec)
+        else:
             sync_json_client(ctx, registry, spec)
-    sync_codex(ctx, registry)

@@ -105,7 +105,7 @@ post-merge squash=0 2026-07-14 19:03:28
 
 | Field | Value |
 |-------|-------|
-| Repo | `/Users/rishabh.sethia/Desktop/Campaign Project/binder` (pre-existing `.codegraph/`) |
+| Repo | `~/Desktop/Campaign Project/binder` (pre-existing `.codegraph/`) |
 | Command | `codegraph sync` twice, back to back |
 
 | Run | Exit code | Stdout (substantive) | Stderr |
@@ -128,7 +128,7 @@ post-merge squash=0 2026-07-14 19:03:28
 
 | Field | Value |
 |-------|-------|
-| Repo | `/Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps` (pre-existing `graphify-out/graph.json`) |
+| Repo | `~/Desktop/Campaign Project/campaign-dps` (pre-existing `graphify-out/graph.json`) |
 | Command | `graphify update .` twice |
 
 | Run | Exit code | Stdout (key lines) | Stderr |

@@ -122,7 +122,7 @@ SHELL_RULES: tuple[Rule, ...] = (
     _r("secrets-read", ASK, r"\bsecurity\s+(find|dump)-|\.aws/credentials|\.ssh/id_|\.netrc",
        "An agent read a credential store.", "Use the tool's own auth; never read credential files."),
     _r("hub-human-only", ASK,
-       r"\bagents\s+(lessons\s+(promote|reject)|approve|unhide|hide|autosync\s+uninstall)\b",
+       r"\bagents\s+(lessons\s+(promote|reject)|todo\s+(done|drop)|mcp\s+(add|remove)|connections\s+reveal|approve|unhide|hide|uninstall|restore|autosync\s+uninstall)\b",
        "An agent ran a human-only hub command.", "Ask the developer to run it.", strict=True),
     _r("protect-config", ASK,
        rf"(>>?|\btee\b|\bsed\s+-i|\bmv\b|\bcp\b|\brm\b|\bperl\s+-pi|\bpython3?\b[^;&|]*open)[^;&|]*({PROTECTED_PATHS})",
@@ -199,9 +199,35 @@ def load_policy(home: Path) -> dict[str, Any]:
     path = home / ".agents" / "guard.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        policy = data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        policy = {}
+    policy["_mcp_risk"] = load_mcp_risk(home)
+    return policy
+
+
+def load_mcp_risk(home: Path) -> dict[str, dict[str, Any]]:
+    """Registry risk blocks by lower-case server name (ADR-0050).
+
+    ``{"read_write": bool, "production": bool}``. Unreadable -> nothing (the
+    guard fails open on its own errors, never on a missing registry).
+    """
+    try:
+        data = json.loads((home / ".mcp" / "servers.json").read_text("utf-8"))
+        servers = data.get("servers", {}) if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
+    out: dict[str, dict[str, Any]] = {}
+    for name, entry in servers.items() if isinstance(servers, dict) else []:
+        block = entry.get("workgraph") if isinstance(entry, dict) else None
+        if not isinstance(block, dict):
+            continue
+        envs = [str(e).lower() for e in block.get("environments") or []]
+        out[str(name).lower()] = {
+            "read_write": block.get("access") == "read-write",
+            "production": any(PROD_RE.search(e) for e in envs),
+        }
+    return out
 
 
 def _prod_re(policy: dict[str, Any]) -> re.Pattern[str]:
@@ -272,16 +298,32 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
         decision, label = classify_file(target), target[-80:]
     else:
         found = classify_mcp(name)
+        parts = name.split("__")
+        server_risk = (
+            policy.get("_mcp_risk", {}).get(parts[1].lower(), {})
+            if len(parts) >= 3
+            else {}
+        )
         decision = (
             Decision(
                 found[0],
                 "mcp-mutation",
                 f"mcp-mutation: {found[1]}",
-                strict=bool(_tokens(name.split("__")[-1]) & _DESTRUCTIVE),
+                strict=bool(_tokens(parts[-1]) & _DESTRUCTIVE)
+                or bool(server_risk.get("read_write")),
             )
             if found
             else Decision()
         )
+        if found and server_risk.get("production"):
+            decision = Decision(
+                DENY,
+                "mcp-prod-mutation",
+                f"mcp-prod-mutation: {found[1]} on a server labelled production",
+                "An agent called a mutating tool of a production MCP server.",
+                "Use read tools; give the developer the exact change instead.",
+                strict=True,
+            )
         label = name
         for key in ("path", "file_path", "source", "destination"):
             if isinstance(args.get(key), str):
@@ -338,7 +380,7 @@ def respond(client: str, decision: Decision) -> tuple[int, str, str]:
     if sev == ALLOW:
         note = f"workgraph guard: {decision.reason}" if decision.severity == ASK else ""
         return 0, "", note
-    reason = f"workgraph guard: {decision.reason}. {decision.fix}".strip()
+    reason = f"workgraph guard: {decision.reason.rstrip('.')}. {decision.fix}".strip()
     if client == "claude":
         out = {
             "hookSpecificOutput": {

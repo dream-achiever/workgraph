@@ -318,8 +318,28 @@ def test_cli_uninstall_refuses_then_confirms_against_real_repo_groups_row(
     check.close()
 
     rc_confirmed = main(["daemon", "uninstall", "--config", str(cfg), "--confirm"])
+    out = capsys.readouterr().out
     assert rc_confirmed == 0
     assert not data_dir.exists()
+    # Plan E6: the confirmed delete first saved a consistent copy beside it.
+    backups = list(data_dir.parent.glob(f"{data_dir.name}-uninstall-backup-*"))
+    assert len(backups) == 1
+    saved = backups[0] / "workgraph.sqlite3"
+    assert f"backed up the database to {saved}" in out
+    assert oct(saved.stat().st_mode & 0o777) == "0o600"
+    restored = Database(saved)
+    assert restored.fetchall("SELECT name FROM repo_groups")[0]["name"] == (
+        "Campaign Project"
+    )
+    restored.close()
+
+
+def test_backup_database_without_a_database_is_a_no_op(tmp_path: Path) -> None:
+    from workgraph.__main__ import backup_database
+
+    (tmp_path / "data").mkdir()
+    assert backup_database(tmp_path / "data") is None
+    assert list(tmp_path.iterdir()) == [tmp_path / "data"]
 
 
 def test_remove_daemon_state_dirs_refuses_unsafe_path(tmp_path: Path) -> None:

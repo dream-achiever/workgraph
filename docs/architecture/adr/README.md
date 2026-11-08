@@ -56,5 +56,13 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0044](./0044-agent-hub-lessons-loop.md) | Agent hub — lessons loop with gated promotion | Accepted (extends 0043) |
 | [0045](./0045-agent-hub-guard-doctor-mcp-update.md) | Agent hub — production guard, doctor, official MCP updates, update-proof setup | Accepted (extends 0044) |
 | [0046](./0046-codegraph-index-self-repair.md) | CodeGraph index self-repair (index folder without a database, old-schema index) | Accepted (amends 0041) |
+| [0047](./0047-hub-consent-undo-and-a0-hardening.md) | Hub consent and undo (`hub.json`, `agents init/uninstall/restore`), failed-job management, explained split brain, macOS-only entry, repo hygiene | Accepted (narrows 0042 rule 3) |
+| [0048](./0048-clients-and-rules-as-data.md) | AI clients, quirks and doctor rules as data (`clients.toml`, `~/.agents/clients.toml`, `~/.agents/doctor.json`) | Accepted (extends 0042) |
+| [0049](./0049-human-action-queue.md) | Human action queue (`workgraph agents todo`) | Accepted (extends 0044) |
+| [0050](./0050-mcp-server-lifecycle.md) | MCP server lifecycle: test, risk labels, launch-time secrets (`env_from`), add/remove, secret scan | Accepted (extends 0042, 0045) |
+| [0051](./0051-index-trust.md) | Index trust: `repos health`, extractor coverage gaps, `graphify-ignore suggest`, skill and instruction checks | Accepted |
+| [0052](./0052-checkout-roles-and-pinned-refs.md) | Checkout roles, `worktree pin/list/role`, MCP `workgraph_checkouts` | Accepted (partial; extends 0032) |
+| [0053](./0053-triggers-preflight-team-profile.md) | Prompt triggers as data, `workgraph preflight`, team profile (servers) | Accepted (extends 0043) |
+| [0054](./0054-data-connections-for-ide-tools.md) | Data connections for IDE database tools (`agents connections`) | Accepted (partial; extends 0050) |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

@@ -179,6 +179,9 @@ def test_startup_resignals_all_active_repos_on_restart(tmp_path: Path) -> None:
     _wire_fake_plugins(app1)
     assert app1.run_once(timeout_seconds=10) == 0
     repo_id = app1.repos.list_repos()[0].id
+    # run_once already shut app1 down; the read above reopened a connection.
+    # Close it, or Python 3.15 reports it unclosed during a later test.
+    app1.database.close()
 
     # --- Downtime: HEAD moves with no workgraph API involved; a second repo
     # also appears under the same root (e.g. freshly cloned while down).

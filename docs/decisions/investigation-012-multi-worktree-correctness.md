@@ -29,7 +29,7 @@ elsewhere):
 
 | Item | Path / value |
 |------|----------------|
-| Campaign fixture | `/Users/rishabh.sethia/Desktop/Campaign Project` |
+| Campaign fixture | `~/Desktop/Campaign Project` |
 | Main checkout | `campaign-dps` @ `dt_fmp_preprod` (`864519796…`) |
 | Sibling worktrees | `campaign-dps-mtv` @ `inv012-mtv` ← `origin/dt_fmp_mtv_preprod` (`041315e7c…`); `campaign-dps-oneapp` @ `inv012-oneapp` ← `origin/CCUS-1493_OneAppWeb-Integration` (`c584403bb…`) |
 | Unrelated member | `binder` |

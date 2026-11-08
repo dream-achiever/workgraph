@@ -2,8 +2,8 @@
 
 **Date of audit:** 2026-09-11
 **Repos audited:**
-- `/Users/rishabh.sethia/Desktop/Campaign Project/campaign-admin-be`
-- `/Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps`
+- `~/Desktop/Campaign Project/campaign-admin-be`
+- `~/Desktop/Campaign Project/campaign-dps`
 
 **Bottom line: No — workgraph did NOT capture 100% of git activity in these repos.**
 It has been aware of and watching both repos since 2026-07-29, but the daemon had

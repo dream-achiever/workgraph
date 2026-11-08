@@ -11,7 +11,7 @@ This document records flag audits and wall-clock timing against the tools actual
 
 **Installed versions:** codegraph `1.2.0`; graphify `0.9.5` (`~/.local/bin/graphify` → uv tool `graphifyy`).
 
-**Fixture repo:** `/Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps` (same family as Investigation 001). Pre-existing `.codegraph/` (`fileCount` 469) and `graphify-out/` (AST reports 406 code files). Probe edit: one tracked Java file (`DPS_Application.java`); restored via `git checkout` afterward.
+**Fixture repo:** `~/Desktop/Campaign Project/campaign-dps` (same family as Investigation 001). Pre-existing `.codegraph/` (`fileCount` 469) and `graphify-out/` (AST reports 406 code files). Probe edit: one tracked Java file (`DPS_Application.java`); restored via `git checkout` afterward.
 
 ---
 

@@ -15,8 +15,8 @@ This document records file-format and CLI audits against tools installed on this
 
 | Repo | CodeGraph DB | Graphify `graph.json` |
 |------|--------------|------------------------|
-| `/Users/rishabh.sethia/dev/workgraph` | `.codegraph/codegraph.db` (~2.9 MB) | `graphify-out/graph.json` (~1.45 MB) |
-| `/Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps` | `.codegraph/codegraph.db` (~48 MB) | `graphify-out/graph.json` (~8.71 MB) |
+| `~/dev/workgraph` | `.codegraph/codegraph.db` (~2.9 MB) | `graphify-out/graph.json` (~1.45 MB) |
+| `~/Desktop/Campaign Project/campaign-dps` | `.codegraph/codegraph.db` (~48 MB) | `graphify-out/graph.json` (~8.71 MB) |
 
 ---
 

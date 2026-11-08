@@ -218,6 +218,30 @@ def _install_hooks(
             hook.chmod(0o755)
 
 
+TEAM_PROFILE = ".workgraph/agents.toml"
+
+
+def _team_profile_servers(repo: Path) -> dict[str, dict[str, object]]:
+    """``[servers.<name>]`` tables of the repo's team profile, if any."""
+    import tomllib
+
+    path = repo / TEAM_PROFILE
+    if not path.is_file():
+        return {}
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, OSError):
+        return {}
+    servers = data.get("servers")
+    if not isinstance(servers, dict):
+        return {}
+    return {
+        str(name): dict(entry)
+        for name, entry in servers.items()
+        if isinstance(entry, dict) and ("command" in entry or "url" in entry)
+    }
+
+
 def _read_mcp(text: str) -> dict[str, Any]:
     try:
         data = json.loads(text)
@@ -316,6 +340,13 @@ def _sync_repo(
                         text,
                     )
                 )
+    # Team profile (ADR-0053): a reviewed, tracked `.workgraph/agents.toml`
+    # recommends MCP servers. They go through the same approval queue as a
+    # repo's .mcp.json (``_pending`` -> `workgraph agents approve`), so nothing
+    # from a repo runs on a laptop before its developer approves it.
+    for name, entry in _team_profile_servers(repo).items():
+        result.servers.setdefault(name, (f"{repo.name} team profile", entry))
+
     if not sources:
         return
 

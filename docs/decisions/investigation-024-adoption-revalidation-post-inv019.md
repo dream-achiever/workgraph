@@ -111,11 +111,11 @@ Same shape as the root workspace's already-correct entry (`~/Desktop/Campaign Pr
       "args": ["serve", "--mcp"]
     },
     "workgraph": {
-      "command": "/Users/rishabh.sethia/dev/workgraph/.venv/bin/workgraph",
-      "args": ["mcp", "--config", "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml"],
+      "command": "~/dev/workgraph/.venv/bin/workgraph",
+      "args": ["mcp", "--config", "~/Desktop/Campaign Project/workgraph.toml"],
       "env": {
-        "WORKGRAPH_CONFIG": "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml",
-        "WORKGRAPH_DATA_DIR": "/Users/rishabh.sethia/Library/Application Support/workgraph",
+        "WORKGRAPH_CONFIG": "~/Desktop/Campaign Project/workgraph.toml",
+        "WORKGRAPH_DATA_DIR": "~/Library/Application Support/workgraph",
         "WORKGRAPH_GROUP": "Campaign Project"
       }
     }
@@ -134,13 +134,13 @@ The proposal above was **applied**, on explicit instruction, to all four files: 
 **Re-verification before writing:** all four files were re-read first and confirmed still `codegraph`-only, unchanged since this doc's prior "Step 1 — current state" check earlier the same day. No drift.
 
 **Values, derivation:** command and config path were **not re-derived independently** — both were read directly from the root workspace's own `~/Desktop/Campaign Project/.cursor/mcp.json` (the already-working entry, unchanged since Investigation 019), then reused verbatim in all four files:
-- `command`: `/Users/rishabh.sethia/dev/workgraph/.venv/bin/workgraph`
-- `--config` / `WORKGRAPH_CONFIG`: `/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml`
+- `command`: `~/dev/workgraph/.venv/bin/workgraph`
+- `--config` / `WORKGRAPH_CONFIG`: `~/Desktop/Campaign Project/workgraph.toml`
 
 Both were confirmed to exist on disk (binary is executable; toml file present) before use.
 
 **Cursor-native substitution — checked, found unusable here:** researched whether Cursor's own mcp.json parser supports variable substitution (`${workspaceFolder}`, `${userHome}`, `${env:NAME}`, etc.) that could express the root's path relative to each member repo's own file, instead of a hardcoded absolute path. Cursor's current docs (cursor.com/docs/mcp.md) do document `${workspaceFolder}`, `${workspaceFolderBasename}`, `${env:NAME}`, `${userHome}`, and `${pathSeparator}`/`${/}` substitutions. Critically, `${workspaceFolder}` resolves **per-file**, to the folder containing that specific `.cursor/mcp.json` — i.e., for a member repo's own file it resolves to that member repo, not to the root one level up. **No parent-relative expression is documented** (no `${workspaceFolder}/..`-equivalent). Since the root binary/config sit one level *above* each member repo, there is no verified, documented way for Cursor's substitution to reach them from inside a member repo's own file. Per the instruction's own fallback rule, this means: use the same literal absolute path in all four files, exactly matching the root's already-working entry — which is what was done. **Do not re-investigate this specific question again** unless Cursor ships a documented parent-relative or multi-root substitution mechanism; re-check cursor.com/docs/mcp.md's changelog before assuming this has changed.
 
-**`WORKGRAPH_DATA_DIR` deliberately omitted** from all four new entries, unlike the root config's entry (which does set it explicitly to `/Users/rishabh.sethia/Library/Application Support/workgraph`, and unlike this doc's own earlier proposal draft above, which had copied that explicit value). Omitting it lets each new entry fall back to the platform default data directory — the same default the `workgraph` daemon itself resolves to when no override is given. Setting it explicitly in some registrations and not others risks a split-brain where an explicit override in one config and a default-resolved path in another silently point at different data directories (the doctor R17 failure class). Omitting it everywhere except the pre-existing root entry (left as-is, not touched by this change) avoids introducing that risk in the four new entries; it does mean the root entry and the four new entries are not byte-identical in their `env` block — that asymmetry is intentional, not an oversight.
+**`WORKGRAPH_DATA_DIR` deliberately omitted** from all four new entries, unlike the root config's entry (which does set it explicitly to `~/Library/Application Support/workgraph`, and unlike this doc's own earlier proposal draft above, which had copied that explicit value). Omitting it lets each new entry fall back to the platform default data directory — the same default the `workgraph` daemon itself resolves to when no override is given. Setting it explicitly in some registrations and not others risks a split-brain where an explicit override in one config and a default-resolved path in another silently point at different data directories (the doctor R17 failure class). Omitting it everywhere except the pre-existing root entry (left as-is, not touched by this change) avoids introducing that risk in the four new entries; it does mean the root entry and the four new entries are not byte-identical in their `env` block — that asymmetry is intentional, not an oversight.
 
 **Not done, per explicit instruction:** no commits, in this repo or any of the four member repos. **Still outstanding, flagged again:** Rishabh has not been given a heads-up that `campaign-admin-be`'s registered MCP tool list now includes `workgraph` — this remains a courtesy notification for Rishabh to send, not an action for this session to take.

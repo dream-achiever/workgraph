@@ -14,20 +14,27 @@ from __future__ import annotations
 
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
-from workgraph.agents.context import SyncContext
+from workgraph.agents.client_table import builtin_clients, load_clients
+from workgraph.agents.context import HubPaths, SyncContext
 
-SKILL_LINKS: tuple[str, ...] = (
-    ".claude/skills",
-    ".junie/skills",
-    ".kiro/skills",
-    ".cursor/skills",
-    ".codex/skills",
-    ".copilot/skills",
-    ".gemini/skills",
-    ".config/opencode/skills",
+
+def skill_links(paths: HubPaths) -> list[tuple[str, str]]:
+    """``(folder relative to home, client)`` for every client that reads
+    skills (built-in table plus ``~/.agents/clients.toml``, ADR-0048)."""
+    return [(c.skills, c.name) for c in load_clients(paths).values() if c.skills]
+
+
+# Built-in values, kept for callers that need them without a hub.
+SKILL_LINKS: tuple[str, ...] = tuple(
+    c.skills for c in builtin_clients().values() if c.skills
 )
+SKILL_LINK_CLIENT: dict[str, str] = {
+    c.skills: c.name for c in builtin_clients().values() if c.skills
+}
+VSCODE_PROMPTS = "Library/Application Support/Code/User/prompts"
 
 # Matches the legacy "(managed by ~/.mcp/sync.py ...)" marker too, so existing
 # blocks are updated in place instead of a second block being appended.
@@ -50,7 +57,9 @@ def sync_skills(ctx: SyncContext) -> None:
     central = ctx.paths.skills_dir
     if not ctx.dry_run:
         central.mkdir(parents=True, exist_ok=True)
-    for rel in SKILL_LINKS:
+    for rel, client in skill_links(ctx.paths):
+        if not ctx.manages(client):
+            continue
         link = ctx.paths.home / rel
         if _points_to(link, central):
             continue
@@ -123,40 +132,20 @@ def sync_instructions(ctx: SyncContext) -> None:
         f"---\napplyTo: '**'\ndescription: Central global agent instructions "
         f"({_GENERATED})\n---\n\n{body}"
     )
-    vscode_dir = home / "Library/Application Support/Code/User/prompts"
-    targets: list[tuple[Path, bool]] = [
-        (
-            home / ".claude/CLAUDE.md",
-            _managed_block(ctx, home / ".claude/CLAUDE.md", f"@{source}"),
-        ),
-        (
-            home / ".codex/AGENTS.md",
-            _managed_block(ctx, home / ".codex/AGENTS.md", body),
-        ),
-        (
-            home / ".gemini/GEMINI.md",
-            _managed_block(ctx, home / ".gemini/GEMINI.md", body),
-        ),
-        (
-            home / ".copilot/copilot-instructions.md",
-            _symlink(ctx, home / ".copilot/copilot-instructions.md", source),
-        ),
-        (home / ".junie/AGENTS.md", _symlink(ctx, home / ".junie/AGENTS.md", source)),
-        (
-            home / ".kiro/steering/central-agents.md",
-            _symlink(ctx, home / ".kiro/steering/central-agents.md", source),
-        ),
-        (
-            home / ".cursor/rules/central-agents.mdc",
-            ctx.write_text(home / ".cursor/rules/central-agents.mdc", cursor_rule),
-        ),
-        (
-            vscode_dir / "central-agents.instructions.md",
-            ctx.write_text(
-                vscode_dir / "central-agents.instructions.md", vscode_prompt
-            ),
-        ),
-    ]
+    writers: dict[str, Callable[[Path], bool]] = {
+        "import": lambda path: _managed_block(ctx, path, f"@{source}"),
+        "block": lambda path: _managed_block(ctx, path, body),
+        "link": lambda path: _symlink(ctx, path, source),
+        "cursor-rule": lambda path: ctx.write_text(path, cursor_rule),
+        "vscode-prompt": lambda path: ctx.write_text(path, vscode_prompt),
+    }
+    targets: list[tuple[Path, bool]] = []
+    for client in load_clients(ctx.paths).values():
+        kind, rel = client.instructions_kind, client.instructions_path
+        if kind is None or rel is None or not ctx.manages(client.name):
+            continue
+        path = home / rel
+        targets.append((path, writers[kind](path)))
     for path, changed in targets:
         shown = ctx.paths.display(path)
         if changed:

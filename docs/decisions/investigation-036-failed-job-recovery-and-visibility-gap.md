@@ -34,7 +34,7 @@ import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-sys.path.insert(0, "/Users/rishabh.sethia/dev/workgraph/tests")
+sys.path.insert(0, "~/dev/workgraph/tests")
 
 from helpers_discovery import make_git_repo
 from workgraph.config import DiscoveryConfig

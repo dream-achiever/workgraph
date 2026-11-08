@@ -20,8 +20,8 @@ This document records empirical CLI/source audits. It is **not** an accepted des
 
 | Repo | Graphify `graph.json` |
 |------|------------------------|
-| `/Users/rishabh.sethia/dev/workgraph` | `graphify-out/graph.json` (reachable) |
-| `/Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps` | `graphify-out/graph.json` (reachable) |
+| `~/dev/workgraph` | `graphify-out/graph.json` (reachable) |
+| `~/Desktop/Campaign Project/campaign-dps` | `graphify-out/graph.json` (reachable) |
 
 ---
 
@@ -57,8 +57,8 @@ Command run:
 
 ```bash
 graphify merge-graphs \
-  /Users/rishabh.sethia/dev/workgraph/graphify-out/graph.json \
-  "/Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps/graphify-out/graph.json" \
+  ~/dev/workgraph/graphify-out/graph.json \
+  "~/Desktop/Campaign Project/campaign-dps/graphify-out/graph.json" \
   --out /tmp/merged-graph.json
 ```
 
@@ -161,7 +161,7 @@ A Phase 2 correlator on this sibling group should emit **non-empty** `shared_dep
 | **campaign-dps → datasnack (Feign + URL)** | contract/API-call | `RecommendationApiFeignClient` `@RequestLine("POST /recommendation/datasnack")` with header `appName: campaign-dps`; wired in `FeignClientConfig` via `${dt.recommendationApi.path}`. `DATASNACK_APOLLO_URL=…/apollo/datasnack` in `application.properties`. `@EnableFeignClients` on `DPS_Application`. |
 | **campaign-dps → binder (stream client name)** | contract/API-call | Across `src/main/resources/stream/application-stream-*.properties`, many `cable.configuration.*_stream.supported.clients=binder` entries (e.g. `gdc_stream`, `hu_stream`, `pl_stream`, …). Names the sibling service as the Kafka/cable client for stream pipelines. |
 | **campaign-dps → campaign-admin-be (HTTP path match)** | contract/API-call | DPS config: `cms.marketing-user-segment-url=…/user-segment/api/v1/cms-dps?natCoKey=`. campaign-admin-be exposes `CmsDpsApi` `@RequestMapping("/user-segment/api/v1/cms-dps")` — path-level contract match without shared Java packages. |
-| **binder → campaign-admin-be (Feign root)** | contract/API-call | binder `application-preprod.properties`: `campaign.admin.feign.root.path=https://campaign-admin.preprod.om.yo-digital.com` (and related CMS campaign API URLs). |
+| **binder → campaign-admin-be (Feign root)** | contract/API-call | binder `application-preprod.properties`: `campaign.admin.feign.root.path=https://campaign-admin.preprod.om.example.internal` (and related CMS campaign API URLs). |
 
 #### B.8 Likely git change-coupling
 

@@ -4,17 +4,33 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
+
+import pytest
 
 from workgraph.db import Database, Migrator
 from workgraph.discovery.groups import RepoGroupStore
 from workgraph.graph.staleness import group_edges_stale
 from workgraph.graph.store import CrossRepoEdgeStore
 
+_OPEN: list[Database] = []
+
+
+@pytest.fixture(autouse=True)
+def _close_databases() -> Iterator[None]:
+    """Close every database ``_db`` opened. An unclosed connection is
+    finalised during whichever later test runs the garbage collector, and
+    pytest then fails *that* test (the order-dependent flake of plan E5)."""
+    yield
+    while _OPEN:
+        _OPEN.pop().close()
+
 
 def _db(tmp_path: Path) -> tuple[Database, RepoGroupStore, CrossRepoEdgeStore]:
     db = Database(tmp_path / "db.sqlite3")
+    _OPEN.append(db)
     assert Migrator(db).migrate() >= 6
     return db, RepoGroupStore(db), CrossRepoEdgeStore(db)
 

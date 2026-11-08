@@ -17,6 +17,7 @@ downgrade that was not followed by a sync is noticed.
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import json
 import os
 import re
@@ -27,25 +28,20 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.assets import MARK_START, SKILL_LINKS
+from workgraph.agents.assets import MARK_START, skill_links
 from workgraph.agents.capabilities import CAP_START
+from workgraph.agents.client_table import load_clients
+from workgraph.agents.clientset import load_enabled
 from workgraph.agents.context import HubPaths
-from workgraph.agents.hooks import GUARD_MODULE, HOOK_CLIENTS, _commands
+from workgraph.agents.hooks import GUARD_MODULE, _commands, hook_clients
 from workgraph.agents.lessons import LESSONS_START, READY_COUNT, list_lessons
 from workgraph.agents.mcp_clients import _expand, load_registry
+from workgraph.agents.todo import list_items
 
 HUB_SCHEMA = 1
 MAX_INSTRUCTIONS_BYTES = 32 * 1024
 GUARD_WINDOW_DAYS = 7
-# Clients that exist on this machine but whose hook format workgraph has not
-# verified, so the guard cannot be installed there (ADR-0043 TODO-VERIFY).
-NO_HOOK_CLIENTS = {
-    "codex": ".codex",
-    "copilot": ".copilot",
-    "junie": ".junie",
-    "kiro": ".kiro",
-    "vscode": "Library/Application Support/Code/User",
-}
+DEFAULT_DESCRIPTION_MAX = 1024
 
 
 @dataclass(frozen=True)
@@ -84,7 +80,30 @@ def _front_matter(text: str) -> dict[str, str]:
     return out
 
 
+def load_rules(paths: HubPaths) -> dict[str, Any]:
+    """``~/.agents/doctor.json`` (ADR-0048): per-skill limits and silences.
+
+    ``{"description_max": {"e2e-*": 300}, "silence": [{"area": "guard",
+    "match": "codex", "reason": "..."}]}``. Unreadable -> no rules.
+    """
+    try:
+        data = json.loads((paths.agents_dir / "doctor.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def description_limit(rules: dict[str, Any], skill: str) -> int:
+    limits = rules.get("description_max")
+    if isinstance(limits, dict):
+        for pattern, value in limits.items():
+            if fnmatch.fnmatch(skill, str(pattern)) and isinstance(value, int):
+                return value
+    return DEFAULT_DESCRIPTION_MAX
+
+
 def check_skills(paths: HubPaths) -> list[Finding]:
+    rules = load_rules(paths)
     out: list[Finding] = []
     central = paths.skills_dir
     names: dict[str, str] = {}
@@ -128,16 +147,25 @@ def check_skills(paths: HubPaths) -> list[Finding]:
                     "add 'description:' to the front matter",
                 )
             )
-        elif len(meta["description"]) > 1024:
+        elif len(meta["description"]) > (
+            limit := description_limit(rules, folder.name)
+        ):
             out.append(
                 Finding(
                     "warn",
                     "skills",
-                    f"{folder.name}: description over 1024 characters",
+                    f"{folder.name}: description over {limit} characters "
+                    f"({len(meta['description'])})",
                     "shorten it",
                 )
             )
-    for rel in SKILL_LINKS:
+    try:
+        enabled = load_enabled(paths)
+    except (ValueError, OSError):
+        enabled = None
+    for rel, client in skill_links(paths):
+        if enabled is not None and client not in enabled:
+            continue  # the developer chose not to manage this client
         link = paths.home / rel
         if link.parent.is_dir() and not (
             link.is_symlink() and link.resolve() == central.resolve()
@@ -208,9 +236,23 @@ def check_hooks(paths: HubPaths) -> list[Finding]:
                 "set enabled to true",
             )
         )
-    for client in HOOK_CLIENTS:
+    try:
+        enabled = load_enabled(paths)
+    except (ValueError, OSError) as exc:
+        out.append(
+            Finding(
+                "error",
+                "hub",
+                f"hub.json unreadable: {exc}",
+                "fix it or run `workgraph agents init`",
+            )
+        )
+        enabled = None
+    for client in hook_clients(paths):
         path = client.path(paths)
         if not path.parent.is_dir():
+            continue
+        if enabled is not None and client.name not in enabled:
             continue
         try:
             data = (
@@ -257,8 +299,14 @@ def check_hooks(paths: HubPaths) -> list[Finding]:
                     "workgraph agents sync",
                 )
             )
-    for name, rel in NO_HOOK_CLIENTS.items():
-        if (paths.home / rel).is_dir():
+    for definition in load_clients(paths).values():
+        # A client that runs MCP tools but has no verified hook format.
+        if definition.hooks is not None or definition.mcp is None:
+            continue
+        name = definition.name
+        if enabled is not None and name not in enabled:
+            continue
+        if definition.is_installed(paths):
             out.append(
                 Finding(
                     "warn",
@@ -376,6 +424,324 @@ def check_lessons(paths: HubPaths) -> list[Finding]:
     ]
 
 
+_VERSION_FILE_RE = re.compile(r"^\.([A-Za-z0-9_-]+)_version$")
+_STRAY_RE = re.compile(r"(\.bak(-\w+)?|\.orig|~)$")
+
+
+def check_skill_hygiene(paths: HubPaths) -> list[Finding]:
+    """Skill copies older than their tool, and stray files (ADR-0051).
+
+    A tool that installs a skill and records its version in
+    ``.<tool>_version`` (graphify does) is compared with ``<tool> --version``.
+    """
+    from workgraph.index_health import tool_version
+
+    central = paths.skills_dir
+    if not central.is_dir():
+        return []
+    out: list[Finding] = []
+    versions: dict[str, str | None] = {}
+    for folder in sorted(p for p in central.iterdir() if p.is_dir()):
+        for item in folder.iterdir():
+            match = _VERSION_FILE_RE.match(item.name)
+            if match and item.is_file():
+                tool = match.group(1)
+                if tool not in versions:
+                    versions[tool] = tool_version(tool)
+                recorded = item.read_text(encoding="utf-8").strip()
+                current = versions[tool]
+                if current and recorded and recorded != current:
+                    out.append(
+                        Finding(
+                            "warn",
+                            "skills",
+                            f"{folder.name}: skill is from {tool} {recorded}, "
+                            f"installed {tool} is {current}",
+                            f"re-run {tool}'s skill installer (one run updates "
+                            "every client: their skill folders link here)",
+                        )
+                    )
+            if _STRAY_RE.search(item.name):
+                out.append(
+                    Finding(
+                        "warn",
+                        "skills",
+                        f"{folder.name}/{item.name}: stray file in the shared "
+                        "skills folder (every client loads this folder)",
+                        f"move it to {paths.display(paths.agents_dir / 'skills-archive')}",
+                    )
+                )
+    return out
+
+
+_BACKTICK_PATH_RE = re.compile(
+    r"`(~/[^`\s]+|/(?:Users|home|opt|usr|etc|Library)/[^`\s]+)`"
+)
+
+
+def check_instruction_paths(paths: HubPaths) -> list[Finding]:
+    """Backticked absolute paths in instruction files must exist (ADR-0051)."""
+    files = [paths.instructions, *sorted(paths.projects_dir.glob("*/AGENTS.md"))]
+    out: list[Finding] = []
+    for source in files:
+        if not source.is_file():
+            continue
+        text = source.read_text(encoding="utf-8", errors="replace")
+        # Only the developer's own text: blocks workgraph generates name
+        # optional hub files (guard.json, ...) on purpose.
+        text = re.sub(
+            r"<!-- (CAPABILITY-MAP|LESSONS|CENTRAL-AGENTS):START.*?" r"<!-- \1:END -->",
+            "",
+            text,
+            flags=re.S,
+        )
+        missing = []
+        for raw in sorted(set(_BACKTICK_PATH_RE.findall(text))):
+            if any(ch in raw for ch in "<>*{}$"):
+                continue  # a placeholder or glob, not a path
+            if not Path(_expand(raw.rstrip(".,;:)"), paths.home)).exists():
+                missing.append(raw)
+        if missing:
+            shown = ", ".join(missing[:5]) + (" ..." if len(missing) > 5 else "")
+            out.append(
+                Finding(
+                    "warn",
+                    "instructions",
+                    f"{paths.display(source)} names paths that do not exist: {shown}",
+                    "fix or remove them; agents follow these paths",
+                )
+            )
+    return out
+
+
+def check_mcp_health(paths: HubPaths) -> list[Finding]:
+    """Last ``agents mcp test`` result per registered stdio server (ADR-0050)."""
+    from workgraph.agents.mcp_probe import (
+        FAILED,
+        UNREACHABLE,
+        entry_sha,
+        load_health,
+    )
+
+    try:
+        servers = load_registry(paths).servers
+    except (ValueError, OSError):
+        return []
+    health = load_health(paths)
+    out: list[Finding] = []
+    untested = []
+    for name, entry in sorted(servers.items()):
+        if "command" not in entry:
+            continue
+        record = health.get(name)
+        if record is None:
+            untested.append(name)
+            continue
+        when = record.get("checked_at", "?")
+        if record.get("entry_sha") != entry_sha(entry):
+            out.append(
+                Finding(
+                    "info",
+                    "mcp",
+                    f"{name}: changed since its last test ({when})",
+                    f"workgraph agents mcp test {name}",
+                )
+            )
+        elif record.get("status") == FAILED:
+            out.append(
+                Finding(
+                    "warn",
+                    "mcp",
+                    f"{name}: last test failed ({when}): {record.get('error', '')}",
+                    f"workgraph agents mcp test {name}",
+                )
+            )
+        elif record.get("status") == UNREACHABLE:
+            out.append(
+                Finding(
+                    "info",
+                    "mcp",
+                    f"{name}: unreachable at last test ({when}): "
+                    f"{record.get('error', '')}",
+                    "connect the network it needs, then test again",
+                )
+            )
+        elif record.get("flaky"):
+            out.append(
+                Finding("info", "mcp", f"{name}: answered only on retry ({when})")
+            )
+    if untested:
+        out.append(
+            Finding(
+                "info",
+                "mcp",
+                f"{len(untested)} stdio server(s) never tested: "
+                f"{', '.join(untested[:8])}{' ...' if len(untested) > 8 else ''}",
+                "workgraph agents mcp test",
+            )
+        )
+    return out
+
+
+def check_mcp_risk(paths: HubPaths) -> list[Finding]:
+    from workgraph.agents.mcp_admin import client_scope, is_production, risk
+
+    try:
+        servers = load_registry(paths).servers
+    except (ValueError, OSError):
+        return []
+    out: list[Finding] = []
+    for name, entry in sorted(servers.items()):
+        block = risk(entry)
+        if not block:
+            continue
+        if block.get("access") == "read-write" and is_production(entry):
+            out.append(
+                Finding(
+                    "error",
+                    "mcp",
+                    f"{name}: read-write access to a production environment",
+                    "use read-only credentials or remove the server",
+                )
+            )
+        elif block.get("enforced_by") == "label-only" and client_scope(entry) == "all":
+            out.append(
+                Finding(
+                    "warn",
+                    "mcp",
+                    f"{name}: read-only only by label, exported to clients "
+                    "without a guard",
+                    'set "clients": "guarded-only" in its workgraph block',
+                )
+            )
+    return out
+
+
+def _script_shell(path: Path) -> str | None:
+    try:
+        with path.open("rb") as handle:
+            first = handle.readline(200).decode("utf-8", "replace")
+    except OSError:
+        return None
+    if not first.startswith("#!"):
+        return None
+    words = first[2:].split()
+    shell = (
+        Path(words[-1] if words and words[0].endswith("env") else words[0]).name
+        if words
+        else ""
+    )
+    return shell if shell in {"sh", "bash", "zsh"} else None
+
+
+def check_launchers(paths: HubPaths) -> list[Finding]:
+    """Shell launchers the registry runs: syntax, and mode if they fetch secrets."""
+    try:
+        servers = load_registry(paths).servers
+    except (ValueError, OSError):
+        return []
+    out: list[Finding] = []
+    seen: set[Path] = set()
+    for name, entry in sorted(servers.items()):
+        command = entry.get("command")
+        if not isinstance(command, str):
+            continue
+        path = Path(_expand(command, paths.home))
+        if path in seen or not path.is_file():
+            continue
+        seen.add(path)
+        shell = _script_shell(path)
+        if shell is None:
+            continue
+        exe = shutil.which(shell) or next(
+            (c for c in (f"/bin/{shell}", f"/usr/bin/{shell}") if Path(c).exists()),
+            None,
+        )
+        if exe:
+            import subprocess
+
+            done = subprocess.run(
+                [exe, "-n", str(path)], capture_output=True, text=True, check=False
+            )
+            if done.returncode != 0:
+                first = (done.stderr or "").strip().splitlines()[:1]
+                out.append(
+                    Finding(
+                        "error",
+                        "mcp",
+                        f"{name}: launcher {paths.display(path)} has a syntax "
+                        f"error: {first[0] if first else done.returncode}",
+                        "fix the script",
+                    )
+                )
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if re.search(
+            r"(?i)secret|security find-|keychain|password|get-secret", text
+        ) and (path.stat().st_mode & 0o077):
+            out.append(
+                Finding(
+                    "warn",
+                    "mcp",
+                    f"{name}: launcher {paths.display(path)} handles secrets and is "
+                    "readable by others",
+                    f"chmod 700 {paths.display(path)}",
+                )
+            )
+    return out
+
+
+def check_secrets(paths: HubPaths) -> list[Finding]:
+    """Literal secrets in agent and editor config (names only, never values)."""
+    from workgraph.agents.mcp_clients import mcp_specs
+    from workgraph.agents.secrets import (
+        scan_editor_settings,
+        scan_file,
+        scan_jetbrains,
+    )
+
+    found = scan_file(paths.registry, level="error", section="servers")
+    try:
+        specs = mcp_specs(paths)
+    except ValueError:
+        specs = ()
+    for spec in specs:
+        section = spec.key if spec.format == "json" else "mcp_servers"
+        found += scan_file(spec.path(paths), section=section)
+    found += scan_editor_settings(paths.home)
+    found += scan_jetbrains(paths.home)
+    out = []
+    for f in found:
+        where = f"{paths.display(f.path)}: {f.key}"
+        fix = f.note or (
+            "move it to env_from (Keychain or a secret provider); the registry "
+            "is copied to every client"
+            if f.level == "error"
+            else "use the tool's own secret storage, or env_from"
+        )
+        message = f"literal secret at {where}" if not f.note else where
+        out.append(Finding(f.level, "secrets", message, fix))
+    return out
+
+
+def check_todo(paths: HubPaths) -> list[Finding]:
+    try:
+        items = list_items(paths)
+    except (ValueError, OSError) as exc:
+        return [
+            Finding("error", "todo", f"queue unreadable: {exc}", "fix or delete it")
+        ]
+    if not items:
+        return []
+    return [
+        Finding(
+            "info",
+            "todo",
+            f"{len(items)} step(s) wait for the developer",
+            "workgraph agents todo list",
+        )
+    ]
+
+
 def check_version(paths: HubPaths) -> list[Finding]:
     path = stamp_path(paths)
     if not path.is_file():
@@ -412,18 +778,80 @@ def check_version(paths: HubPaths) -> list[Finding]:
     return []
 
 
+def check_clients(paths: HubPaths) -> list[Finding]:
+    """The client table loads, and known quirks of installed clients."""
+    try:
+        clients = load_clients(paths)
+    except ValueError as exc:
+        return [Finding("error", "clients", str(exc), "fix ~/.agents/clients.toml")]
+    try:
+        enabled = load_enabled(paths)
+    except (ValueError, OSError):
+        enabled = None
+    out = []
+    for client in clients.values():
+        if not client.is_installed(paths) or not client.quirks:
+            continue
+        if enabled is not None and client.name not in enabled:
+            continue
+        for quirk in client.quirks:
+            out.append(Finding("info", "clients", f"{client.name}: {quirk}"))
+    return out
+
+
+def apply_silences(
+    findings: list[Finding], rules: dict[str, Any]
+) -> tuple[list[Finding], int]:
+    """Drop findings a ``silence`` rule matches (area + message substring).
+
+    A rule without a ``reason`` is ignored: silencing must say why.
+    """
+    rules_list = [
+        r
+        for r in rules.get("silence") or []
+        if isinstance(r, dict) and r.get("reason") and r.get("area")
+    ]
+    kept, dropped = [], 0
+    for f in findings:
+        if any(
+            r["area"] == f.area and str(r.get("match", "")) in f.message
+            for r in rules_list
+        ):
+            dropped += 1
+        else:
+            kept.append(f)
+    return kept, dropped
+
+
 def run_doctor(paths: HubPaths) -> list[Finding]:
     findings: list[Finding] = []
     for check in (
+        check_clients,
         check_skills,
         check_mcp,
         check_hooks,
         check_guard_log,
         check_instructions,
         check_lessons,
+        check_skill_hygiene,
+        check_instruction_paths,
+        check_mcp_health,
+        check_mcp_risk,
+        check_launchers,
+        check_secrets,
+        check_todo,
         check_version,
     ):
         findings.extend(check(paths))
+    findings, silenced = apply_silences(findings, load_rules(paths))
+    if silenced:
+        findings.append(
+            Finding(
+                "info",
+                "doctor",
+                f"{silenced} finding(s) silenced by ~/.agents/doctor.json",
+            )
+        )
     return findings
 
 

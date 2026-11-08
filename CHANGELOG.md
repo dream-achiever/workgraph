@@ -12,6 +12,10 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Fixed
 
+- ADR-0047: `agents doctor` compares pins by resolved path, so a pin to a
+  symlink's target is no longer reported as drift; tests close their SQLite
+  connections (suite passes with `-W error::ResourceWarning`); personal paths
+  and hostnames removed from tracked docs, with a hygiene test.
 - ADR-0046: the CodeGraph plugin repairs two index faults instead of failing
   every sync. A `.codegraph/` folder without a database (CodeGraph then fell
   back to a parent project's index and timed out) is re-initialised with
@@ -22,6 +26,44 @@ human-readable history; Release Please will reconcile it on release.
 
 ### Added
 
+- ADR-0054: `workgraph agents connections list|add|remove|apply|recipe|reveal|mcp`.
+  One registry (`~/.agents/connections.json`, 0600) of data connections that
+  hold secret references, never passwords. `apply` writes SQLTools and the VS
+  Code Kafka extension into every VS Code-family editor without a password
+  (dry run by default, backed up, JSONC skipped, replaced by name); `recipe`
+  prints secret-free fields and quirks for MongoDB for VS Code, JetBrains and
+  Redis for VS Code; `mcp` suggests an official MongoDB/Redis MCP entry with
+  `env_from`. `reveal` is human-only in the guard.
+- ADR-0053: prompt triggers as data (`triggers` in `~/.agents/hooks.json`, one
+  managed `prompt_submit` hook that ignores paths and agent hand-backs);
+  `workgraph preflight [--staged]` (secrets in added lines and tracked build
+  outputs, never printing values, exit 1 on findings); team profile
+  `.workgraph/agents.toml` servers staged as pending for approval.
+- ADR-0052: migration 12 (`checkouts`); `workgraph worktree pin|list|role`
+  (detached worktrees pinned to a tag or branch with cited evidence, drift
+  shown); MCP tool `workgraph_checkouts`.
+- ADR-0051: `workgraph repos health [--fast] [--json]` (index state,
+  freshness, failure groups, extractor coverage gaps with the exact install
+  command); `workgraph graphify-ignore suggest REPO [--write]`;
+  `repos_without_index` in `workgraph doctor`; skill version-file drift,
+  stray `.bak` files and dead instruction paths in `agents doctor`.
+- ADR-0050: MCP server lifecycle — `workgraph agents mcp list|test|add|remove|run`
+  (stdio probe with process-group cleanup, `requires` reachability, flaky
+  marking, `health.json`), risk blocks (`environments`, `access`,
+  `enforced_by`, `clients: guarded-only`) used by the guard, launch-time
+  secrets via `env_from` (Keychain or user-declared provider commands), and a
+  secret scan of editor and JetBrains settings in `agents doctor`.
+- ADR-0049: human action queue `workgraph agents todo add|list|done|drop`;
+  agents can add steps, only a human closes them.
+- ADR-0048: AI clients, quirks and doctor rules as data
+  (`agents/clients.toml`, user overrides in `~/.agents/clients.toml`,
+  silences in `~/.agents/doctor.json`).
+- ADR-0047: `workgraph agents init|uninstall|restore` (consent via
+  `~/.agents/hub.json`, undo of only what the hub wrote, restore from backups);
+  `workgraph jobs list|retry|clear` with grouped failure causes in `doctor`;
+  daemon uninstall backs up the database first (`--no-backup` to skip);
+  doctor explains a project-local MCP config instead of reporting split-brain;
+  non-macOS platforms get a clear message at start-up.
 - ADR-0045: production guard (`python -m workgraph.agents.guard`, a built-in
   pre-tool hook synced to Claude Code, Gemini CLI and Cursor: deny/ask rules for
   prod-touching commands and mutating MCP tools, protection of its own config

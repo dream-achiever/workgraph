@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workgraph.config import DEFAULT_DISCOVERY_EXCLUDE, AppConfig
+from workgraph.config import DEFAULT_DISCOVERY_EXCLUDE, AppConfig, ConfigManager
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
     DaemonStatus,
@@ -50,6 +50,7 @@ from workgraph.discovery.models import (
 )
 from workgraph.discovery.store import RepoStore
 from workgraph.framework import resolve_data_dir
+from workgraph.jobs.failures import FailureGroup, group_failures
 from workgraph.log import default_log_file_path
 from workgraph.mcp.server import resolve_mcp_data_dir
 from workgraph.platform import Platform, get_platform
@@ -126,6 +127,9 @@ class DataDirHealth:
     failed_jobs: tuple[FailedJobInfo, ...]
     failure_trend_count: int | None = None
     failure_trends: tuple[JobFailureTrend, ...] | None = None
+    # Every failed row grouped by repo, kind and cause (plan E3); the
+    # per-row ``failed_jobs`` above stays capped at _FAILED_JOBS_DETAIL_CAP.
+    failure_groups: tuple[FailureGroup, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,6 +243,21 @@ class SurfaceReport:
 
 
 @dataclass(frozen=True, slots=True)
+class RegisteredMcp:
+    """A ``workgraph mcp`` server in the agent-hub registry (plan E4).
+
+    These are the servers AI clients actually launch, so they — not the MCP
+    surface that happens to resolve from the doctor's own cwd — decide
+    whether agents read the daemon's data.
+    """
+
+    name: str
+    data_dir: Path
+    source: str  # "WORKGRAPH_DATA_DIR" | "config <path>" | "defaults"
+    matches_daemon: bool
+
+
+@dataclass(frozen=True, slots=True)
 class DoctorReport:
     """Full diagnosis: every surface plus derived disagreement flags."""
 
@@ -252,6 +271,16 @@ class DoctorReport:
     failed_job_surfaces: tuple[str, ...] = ()
     nested_repo_hints: tuple[NestedRepoHint, ...] = ()
     trending_failure_surfaces: tuple[str, ...] = ()
+    registered_mcp: tuple[RegisteredMcp, ...] = ()
+    # The cwd `.workgraph.toml` the CLI/MCP surfaces read, when no explicit
+    # --config / WORKGRAPH_CONFIG / WORKGRAPH_DATA_DIR overrides it.
+    cwd_project_config: Path | None = None
+    # Active repos whose CodeGraph index is missing or broken (ADR-0051).
+    repos_without_index: tuple[str, ...] = ()
+    # True when the only split is a project-local cwd config while every
+    # registered workgraph MCP server reads the daemon's data_dir: CLI
+    # commands run in that folder use their own data, agents do not.
+    split_brain_explained: bool = False
 
 
 def inspect_data_dir(data_dir: Path) -> DataDirHealth:
@@ -313,6 +342,12 @@ def inspect_data_dir(data_dir: Path) -> DataDirHealth:
             f"ORDER BY updated_at DESC LIMIT {_FAILED_JOBS_DETAIL_CAP}",
         )
         failed_jobs = tuple(_row_to_failed_job(r) for r in failed_rows or ())
+        group_rows = _safe_rows(
+            db,
+            "SELECT payload, kind, last_error, updated_at FROM jobs "
+            "WHERE status = 'failed'",
+        )
+        failure_groups = tuple(group_failures(group_rows or ()))
         failure_trend_count: int | None = None
         failure_trends: tuple[JobFailureTrend, ...] | None = None
         if version >= _JOB_FAILURE_TRENDS_SINCE:
@@ -345,6 +380,7 @@ def inspect_data_dir(data_dir: Path) -> DataDirHealth:
         failed_jobs=failed_jobs,
         failure_trend_count=failure_trend_count,
         failure_trends=failure_trends,
+        failure_groups=failure_groups,
     )
 
 
@@ -384,6 +420,14 @@ def _row_to_failed_job(row: sqlite3.Row) -> FailedJobInfo:
     )
 
 
+def _resolved(path: Path) -> Path:
+    """``path`` with symlinks followed; the path itself if it cannot be."""
+    try:
+        return path.resolve(strict=True)
+    except OSError:
+        return path
+
+
 def inspect_tool_binaries(config: AppConfig) -> tuple[ToolBinaryDrift, ...]:
     """Live-check each configured ``[tools.*] binary`` override, read-only.
 
@@ -403,10 +447,17 @@ def inspect_tool_binaries(config: AppConfig) -> tuple[ToolBinaryDrift, ...]:
         exists = configured.is_file()
         executable = exists and os.access(configured, os.X_OK)
         found = shutil.which(tool_name)
-        # os.path.abspath (not .resolve()) so a stable symlink target isn't
-        # dereferenced just to compare it — same reasoning as R28's fix.
+        # Report the PATH entry as found (abspath, not resolved), but decide
+        # drift on *resolved* paths: a pin to the file that the PATH symlink
+        # points at today (e.g. ~/.local/bin/graphify -> the uv tool's bin)
+        # is the same binary, not drift. A versioned pin whose symlink has
+        # moved on to a newer version still resolves elsewhere -> drift.
         which_now = Path(os.path.abspath(found)) if found is not None else None
-        drifted = which_now is not None and which_now != configured
+        drifted = (
+            which_now is not None
+            and which_now != configured
+            and _resolved(which_now) != _resolved(configured)
+        )
         findings.append(
             ToolBinaryDrift(
                 tool_name=tool_name,
@@ -437,12 +488,70 @@ def _safe_rows(db: Database, sql: str) -> list[sqlite3.Row] | None:
         return None
 
 
+def _cwd_project_config(config_path: Path | None) -> Path | None:
+    if config_path is not None:
+        return None
+    if os.environ.get("WORKGRAPH_CONFIG") or os.environ.get("WORKGRAPH_DATA_DIR"):
+        return None
+    candidate = Path(".workgraph.toml")
+    return candidate.resolve() if candidate.is_file() else None
+
+
+def registered_workgraph_mcp(
+    registry_path: Path, platform: Platform, daemon_data_dir: Path
+) -> tuple[RegisteredMcp, ...]:
+    """Every ``workgraph mcp`` entry in the hub registry and its data_dir.
+
+    Resolved from the entry's own ``env`` and ``--config`` only — never the
+    doctor's cwd, because clients do not launch the server from there.
+    Unreadable registries yield nothing (this is a diagnostic).
+    """
+    try:
+        data = json.loads(registry_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ()
+    servers = data.get("servers") if isinstance(data, dict) else None
+    out: list[RegisteredMcp] = []
+    for name, entry in (servers or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        command = str(entry.get("command") or "")
+        args = [str(a) for a in entry.get("args") or []]
+        if Path(command).name != "workgraph" or not args or args[0] != "mcp":
+            continue
+        raw_env = entry.get("env")
+        env: dict[str, Any] = raw_env if isinstance(raw_env, dict) else {}
+        cfg: str | None = None
+        if "--config" in args and args.index("--config") + 1 < len(args):
+            cfg = args[args.index("--config") + 1]
+        cfg = cfg or env.get("WORKGRAPH_CONFIG")
+        if env.get("WORKGRAPH_DATA_DIR"):
+            data_dir = Path(str(env["WORKGRAPH_DATA_DIR"])).expanduser()
+            source = "WORKGRAPH_DATA_DIR"
+        else:
+            project = Path(cfg).expanduser() if cfg else None
+            config = ConfigManager().load_layered(project_path=project)
+            data_dir = resolve_data_dir(config, platform)
+            source = f"config {project}" if project else "defaults"
+        data_dir = _resolved(data_dir)
+        out.append(
+            RegisteredMcp(
+                name=str(name),
+                data_dir=data_dir,
+                source=source,
+                matches_daemon=data_dir == _resolved(daemon_data_dir),
+            )
+        )
+    return tuple(out)
+
+
 def run_doctor(
     *,
     config_path: Path | None = None,
     platform: Platform | None = None,
     label: str = LAUNCH_AGENT_LABEL,
     probe_daemon: bool = True,
+    hub_registry: Path | None = None,
 ) -> DoctorReport:
     """Resolve and inspect all three surfaces' ``data_dir``, read-only.
 
@@ -537,6 +646,7 @@ def run_doctor(
     # primary. Read-only, like inspect_data_dir — never opens/creates the
     # DB if it does not already exist on disk.
     nested_repo_hints: tuple[NestedRepoHint, ...] = ()
+    repos_without_index: tuple[str, ...] = ()
     if cli_health.sqlite_exists:
         hint_db = Database(cli_health.sqlite_path)
         try:
@@ -544,11 +654,37 @@ def run_doctor(
         finally:
             hint_db.close()
         nested_repo_hints = detect_nested_repos(active_repos)
+        from workgraph.plugins.codegraph import INDEX_OK, index_state
+
+        repos_without_index = tuple(
+            f"{r.path} ({state})"
+            for r in active_repos
+            if r.path.is_dir() and (state := index_state(r.path)) != INDEX_OK
+        )
+
+    registry_path = hub_registry
+    if registry_path is None:
+        from workgraph.agents.context import HubPaths
+
+        registry_path = HubPaths.default().registry
+    registered = registered_workgraph_mcp(registry_path, plat, daemon_report.data_dir)
+    cwd_config = _cwd_project_config(config_path)
+    split_brain = len(distinct) > 1
+    explained = (
+        split_brain
+        and cwd_config is not None
+        and bool(registered)
+        and all(r.matches_daemon for r in registered)
+    )
 
     return DoctorReport(
         surfaces=surfaces,
         distinct_data_dirs=distinct,
-        split_brain=len(distinct) > 1,
+        split_brain=split_brain,
+        registered_mcp=registered,
+        repos_without_index=repos_without_index,
+        cwd_project_config=cwd_config,
+        split_brain_explained=explained,
         requested_group=requested_group,
         group_missing_on=tuple(missing_on),
         log_file=default_log_file_path(plat),

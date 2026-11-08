@@ -144,7 +144,7 @@ def test_inspect_data_dir_reports_head_schema_and_counts(tmp_path: Path) -> None
 
     health = inspect_data_dir(tmp_path)
     assert health.sqlite_exists is True
-    assert health.schema_version == 11  # ADR-0036 migration 11
+    assert health.schema_version == 12  # ADR-0052 migration 12
     assert health.repo_group_count == 1
     assert health.repo_group_names == ("g",)
     assert health.cross_repo_edge_count == 1
@@ -311,7 +311,7 @@ def test_doctor_flags_investigation_016_split_brain(
     }
 
     live_health = by_surface["daemon"].health
-    assert live_health.schema_version == 11  # ADR-0036 migration 11
+    assert live_health.schema_version == 12  # ADR-0052 migration 12
     assert live_health.repo_group_count == 1
     assert live_health.repo_group_names == ("Campaign Project",)
     assert live_health.cross_repo_edge_count == 1
@@ -322,6 +322,83 @@ def test_doctor_flags_investigation_016_split_brain(
     assert stale_health.repo_group_names == ("campaign",)
     assert stale_health.cross_repo_edge_count == 1
     assert stale_health.latest_edge_generation is None
+
+
+def _project_local_split(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, registry: dict[str, object]
+) -> tuple[PosixPlatform, Path]:
+    """A checkout with its own `.workgraph.toml` (plan E4): CLI/MCP in that
+    folder use a project-local data_dir, the daemon uses the default one."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    for name in ("WORKGRAPH_CONFIG", "WORKGRAPH_DATA_DIR", "WORKGRAPH_GROUP"):
+        monkeypatch.delenv(name, raising=False)
+    plat = PosixPlatform("darwin", env={"HOME": str(home)})
+    project = tmp_path / "checkout"
+    project.mkdir()
+    (project / ".workgraph.toml").write_text(
+        f'schema_version = 1\ndata_dir = "{project / ".workgraph-data"}"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(project)
+    hub = tmp_path / "servers.json"
+    hub.write_text(json.dumps({"servers": registry}), encoding="utf-8")
+    return plat, hub
+
+
+def test_doctor_project_local_config_is_explained_when_agents_use_the_daemon(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home_data = tmp_path / "home" / "Library" / "Application Support" / "workgraph"
+    plat, hub = _project_local_split(
+        tmp_path,
+        monkeypatch,
+        {
+            "workgraph": {
+                "command": "/opt/bin/workgraph",
+                "args": ["mcp"],
+                "env": {"WORKGRAPH_DATA_DIR": str(home_data)},
+            },
+            "other": {"command": "/opt/bin/other", "args": ["mcp"]},
+        },
+    )
+    report = run_doctor(platform=plat, probe_daemon=False, hub_registry=hub)
+    assert report.split_brain is True
+    assert report.cwd_project_config == (Path.cwd() / ".workgraph.toml").resolve()
+    assert [(r.name, r.matches_daemon) for r in report.registered_mcp] == [
+        ("workgraph", True)
+    ]
+    assert report.split_brain_explained is True
+
+
+def test_doctor_split_stays_an_error_when_a_registered_server_disagrees(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    plat, hub = _project_local_split(
+        tmp_path,
+        monkeypatch,
+        {
+            "workgraph": {
+                "command": "workgraph",
+                "args": ["mcp"],
+                "env": {"WORKGRAPH_DATA_DIR": str(elsewhere)},
+            }
+        },
+    )
+    report = run_doctor(platform=plat, probe_daemon=False, hub_registry=hub)
+    assert report.registered_mcp[0].matches_daemon is False
+    assert report.split_brain_explained is False
+
+
+def test_doctor_split_stays_an_error_without_registered_servers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plat, hub = _project_local_split(tmp_path, monkeypatch, {})
+    report = run_doctor(platform=plat, probe_daemon=False, hub_registry=hub)
+    assert report.split_brain is True
+    assert report.split_brain_explained is False
 
 
 def test_doctor_cli_exits_nonzero_and_warns_on_split_brain(
@@ -588,6 +665,36 @@ def test_doctor_flags_drifted_tool_binary_when_path_no_longer_matches_which(
         "daemon:codegraph",
         "mcp:codegraph",
     }
+
+
+def test_doctor_pin_to_the_path_symlinks_target_is_not_drift(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Live false positive (plan E1): the config pins the uv tool's real
+    binary while ``PATH`` finds ``~/.local/bin/graphify``, a symlink to that
+    same file. Same binary, so no drift; a symlink that moves to a different
+    file is still drift (previous test)."""
+    home = tmp_path / "home"
+    real = home / ".local" / "share" / "uv" / "tools" / "graphifyy" / "bin" / "graphify"
+    real.parent.mkdir(parents=True)
+    real.write_text("#!/bin/sh\n", encoding="utf-8")
+    real.chmod(0o755)
+    link = home / ".local" / "bin" / "graphify"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(real)
+
+    plat = _write_shared_config_with_tools(
+        tmp_path, monkeypatch, f'[tools.graphify]\nbinary = "{real}"\n'
+    )
+    monkeypatch.setattr("workgraph.doctor.shutil.which", lambda name: str(link))
+
+    report = run_doctor(platform=plat, probe_daemon=False)
+    for surface in report.surfaces:
+        drift = next(d for d in surface.tool_binaries if d.tool_name == "graphify")
+        assert drift.which_now == link
+        assert drift.drifted is False
+        assert drift.stale is False
+    assert report.stale_tool_binaries == ()
 
 
 def test_doctor_cli_exits_nonzero_and_warns_on_stale_tool_binary(

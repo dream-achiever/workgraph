@@ -129,7 +129,7 @@ only.** Same scope as that amendment: which graph/context tool a Cursor agent
 `graphify` CLIs are all available here, unenforced — the hook-level denial is
 removed and `.cursor/mcp.json` registers both `workgraph` and `codegraph`.
 
-**Why now.** Direct product-owner decision (Vaibhav), not a new investigation
+**Why now.** Direct product-owner decision (maintainer), not a new investigation
 superseding Investigation 009 or the 2026-07-30 amendment's reasoning. That
 reasoning — running two overlapping graph/context tools in one checkout
 reproduces the exact duplicate-registration confusion Investigation 009

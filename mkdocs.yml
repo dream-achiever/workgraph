@@ -180,11 +180,26 @@ nav:
           - "0032 Environment/datasource blast radius": architecture/adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md
           - "0033 Local-only tool-call logging": architecture/adr/0033-local-only-tool-call-logging.md
           - "0034 R40 consumer-side wildcard fallback": architecture/adr/0034-r40-consumer-side-parsing-boundary-exception.md
+          - "0035 workgraph_refs scope": architecture/adr/0035-workgraph-refs-scope.md
+          - "0036 Failed-job trend persistence": architecture/adr/0036-failed-job-trend-persistence.md
+          - "0037 Nested-repo discovery scope": architecture/adr/0037-nested-repo-discovery-scope.md
+          - "0038 Daemon self-update": architecture/adr/0038-daemon-self-update.md
+          - "0039 External tool self-update": architecture/adr/0039-external-tool-self-update.md
+          - "0040 Self-update source from origin": architecture/adr/0040-self-update-source-from-origin.md
+          - "0041 Reindex on external tool upgrade": architecture/adr/0041-reindex-on-external-tool-upgrade.md
           - "0042 Agent hub": architecture/adr/0042-agent-hub.md
           - "0043 Agent hub hooks, capability map, chains": architecture/adr/0043-agent-hub-hooks-and-capability-map.md
           - "0044 Agent hub lessons loop": architecture/adr/0044-agent-hub-lessons-loop.md
           - "0045 Agent hub guard, doctor, MCP updates": architecture/adr/0045-agent-hub-guard-doctor-mcp-update.md
           - "0046 CodeGraph index self-repair": architecture/adr/0046-codegraph-index-self-repair.md
+          - "0047 Hub consent, undo and A0 hardening": architecture/adr/0047-hub-consent-undo-and-a0-hardening.md
+          - "0048 Clients and rules as data": architecture/adr/0048-clients-and-rules-as-data.md
+          - "0049 Human action queue": architecture/adr/0049-human-action-queue.md
+          - "0050 MCP server lifecycle": architecture/adr/0050-mcp-server-lifecycle.md
+          - "0051 Index trust": architecture/adr/0051-index-trust.md
+          - "0052 Checkout roles and pinned refs": architecture/adr/0052-checkout-roles-and-pinned-refs.md
+          - "0053 Triggers, preflight, team profile": architecture/adr/0053-triggers-preflight-team-profile.md
+          - "0054 Data connections for IDE tools": architecture/adr/0054-data-connections-for-ide-tools.md
 
 plugins:
   - search

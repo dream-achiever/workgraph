@@ -13,7 +13,7 @@
 
 | Item | Path / value |
 |------|----------------|
-| Campaign fixture workspace | `/Users/rishabh.sethia/Desktop/Campaign Project` (includes sibling `campaign-ai-dlc` among other members) |
+| Campaign fixture workspace | `~/Desktop/Campaign Project` (includes sibling `campaign-ai-dlc` among other members) |
 | Member under test | `campaign-dps` @ `dt_fmp_preprod` (`864519796…`) |
 | Sibling worktree (probe) | `…/Campaign Project/campaign-dps-mtv` from `origin/dt_fmp_mtv_preprod` (`041315e7c…`) — linked worktree (`.git` file → `campaign-dps/.git/worktrees/campaign-dps-mtv`) |
 | Nested worktree (probe) | `…/campaign-dps/inv010-nested-probe` (`.git` file one directory deeper than the registered member root) |
@@ -30,11 +30,11 @@ Read from disk at investigation time (`cat` of the fixture workspace file):
 {
   "mcpServers": {
     "workgraph": {
-      "command": "/Users/rishabh.sethia/dev/workgraph/.venv/bin/workgraph",
-      "args": ["mcp", "--config", "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml"],
+      "command": "~/dev/workgraph/.venv/bin/workgraph",
+      "args": ["mcp", "--config", "~/Desktop/Campaign Project/workgraph.toml"],
       "env": {
-        "WORKGRAPH_CONFIG": "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml",
-        "WORKGRAPH_DATA_DIR": "/Users/rishabh.sethia/Desktop/Campaign Project/.workgraph-data",
+        "WORKGRAPH_CONFIG": "~/Desktop/Campaign Project/workgraph.toml",
+        "WORKGRAPH_DATA_DIR": "~/Desktop/Campaign Project/.workgraph-data",
         "WORKGRAPH_GROUP": "campaign"
       }
     }
@@ -63,15 +63,15 @@ Discovery registered **four** active `repositories` rows (both worktrees as sepa
 ### Verbatim CLI output — `workgraph repos group suggest --config …/.workgraph-inv010.toml`
 
 ```text
-parent_dir:Campaign Project	repos share parent directory /Users/rishabh.sethia/Desktop/Campaign Project
-  /Users/rishabh.sethia/Desktop/Campaign Project/binder
-  /Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps
-  /Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps-mtv
-  /Users/rishabh.sethia/Desktop/Campaign Project/datasnack
-remote_namespace:digital	repos share git remote namespace gitlab.devops.telekom.de/digital
-  /Users/rishabh.sethia/Desktop/Campaign Project/binder
-  /Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps
-  /Users/rishabh.sethia/Desktop/Campaign Project/datasnack
+parent_dir:Campaign Project	repos share parent directory ~/Desktop/Campaign Project
+  ~/Desktop/Campaign Project/binder
+  ~/Desktop/Campaign Project/campaign-dps
+  ~/Desktop/Campaign Project/campaign-dps-mtv
+  ~/Desktop/Campaign Project/datasnack
+remote_namespace:digital	repos share git remote namespace gitlab.example.com/digital
+  ~/Desktop/Campaign Project/binder
+  ~/Desktop/Campaign Project/campaign-dps
+  ~/Desktop/Campaign Project/datasnack
 ```
 
 | Check | Result |
@@ -143,11 +143,11 @@ Many `config_reference` edges from `campaign-dps-mtv` → `campaign-dps` cited l
 There is **no** `workgraph repos discover` subcommand (`workgraph repos` only exposes `group`). Discovery was exercised via `workgraph watch --once` (same reconcile path as the daemon).
 
 Nested probe: linked worktree at  
-`/Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps/inv010-nested-probe`  
+`~/Desktop/Campaign Project/campaign-dps/inv010-nested-probe`  
 with `.git` file content:
 
 ```text
-gitdir: /Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps/.git/worktrees/inv010-nested-probe
+gitdir: ~/Desktop/Campaign Project/campaign-dps/.git/worktrees/inv010-nested-probe
 ```
 
 | Config | Roots | Active repos | Rows with `%inv010-nested%` |

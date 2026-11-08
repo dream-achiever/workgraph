@@ -1,0 +1,94 @@
+# Built-in AI clients the agent hub knows (ADR-0048). One table per client.
+#
+# Add or override a client in ~/.agents/clients.toml with the same keys; a
+# user entry is merged over the built-in one key by key, so a new client is
+# usually one short table. Paths are relative to the home folder (macOS).
+#
+#   installed     folder whose presence means "this client is installed"
+#   mcp           where its MCP servers live:
+#                   path      config file
+#                   key       JSON object that holds the servers (omit for TOML)
+#                   format    "json" (default) or "toml" (a [mcp_servers.<name>] table)
+#                   template  entry shape: vscode-like | cursor-like | stdio-bridge |
+#                             copilot | gemini | toml-mcp_servers
+#                   writer    "file" (default) or "claude-cli" (go through `claude mcp`)
+#   hooks         hook config: path, style ("nested" | "flat"), and the client's own
+#                 name for each hub event (prompt_submit, pre_tool, post_tool, stop).
+#                 A client without hooks gets no guard; `agents doctor` says so.
+#   skills        folder the client reads skills from (linked to ~/.agents/skills)
+#   instructions  how ~/.agents/AGENTS.md reaches it:
+#                   kind  import (managed block holding "@<AGENTS.md>") | block (managed
+#                         block holding the text) | link (symlink) | cursor-rule |
+#                         vscode-prompt (generated files with that client's front matter)
+#                   path  the file
+#   quirks        short known limitations, shown in the capability map and by
+#                 `agents doctor`, so agents and developers do not rediscover them.
+
+[clients.claude]
+installed = ".claude"
+mcp = { path = ".claude.json", key = "mcpServers", template = "vscode-like", writer = "claude-cli" }
+hooks = { path = ".claude/settings.json", style = "nested", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", post_tool = "PostToolUse", stop = "Stop" } }
+skills = ".claude/skills"
+instructions = { kind = "import", path = ".claude/CLAUDE.md" }
+quirks = ["MCP servers added or changed load only in new sessions (or after /mcp reconnect)."]
+
+[clients.cursor]
+installed = ".cursor"
+mcp = { path = ".cursor/mcp.json", key = "mcpServers", template = "cursor-like" }
+hooks = { path = ".cursor/hooks.json", style = "flat", events = { prompt_submit = "beforeSubmitPrompt", pre_tool = "preToolUse", post_tool = "postToolUse", stop = "stop" } }
+skills = ".cursor/skills"
+instructions = { kind = "cursor-rule", path = ".cursor/rules/central-agents.mdc" }
+quirks = ["Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or allow."]
+
+[clients.vscode]
+installed = "Library/Application Support/Code/User"
+mcp = { path = "Library/Application Support/Code/User/mcp.json", key = "servers", template = "vscode-like" }
+instructions = { kind = "vscode-prompt", path = "Library/Application Support/Code/User/prompts/central-agents.instructions.md" }
+quirks = [
+  "No verified hook format: no production guard (relies on AGENTS.md rules).",
+  "MongoDB for VS Code browses one connection at a time; use another tool for two at once.",
+]
+
+[clients.junie]
+installed = ".junie"
+mcp = { path = ".junie/mcp/mcp.json", key = "mcpServers", template = "stdio-bridge" }
+skills = ".junie/skills"
+instructions = { kind = "link", path = ".junie/AGENTS.md" }
+quirks = [
+  "stdio servers only: remote servers go through the ~/.mcp/bin/remote bridge.",
+  "No verified hook format: no production guard.",
+  "JetBrains' MongoDB driver ignores TLS client-certificate options in the URL; set them in the data source's SSL tab.",
+]
+
+[clients.kiro]
+installed = ".kiro"
+mcp = { path = ".kiro/settings/mcp.json", key = "mcpServers", template = "cursor-like" }
+skills = ".kiro/skills"
+instructions = { kind = "link", path = ".kiro/steering/central-agents.md" }
+quirks = ["No verified hook format: no production guard."]
+
+[clients.copilot]
+installed = ".copilot"
+mcp = { path = ".copilot/mcp-config.json", key = "mcpServers", template = "copilot" }
+skills = ".copilot/skills"
+instructions = { kind = "link", path = ".copilot/copilot-instructions.md" }
+quirks = ["No verified hook format: no production guard."]
+
+[clients.gemini]
+installed = ".gemini"
+mcp = { path = ".gemini/settings.json", key = "mcpServers", template = "gemini" }
+hooks = { path = ".gemini/settings.json", style = "nested", events = { prompt_submit = "BeforeAgent", pre_tool = "BeforeTool", post_tool = "AfterTool", stop = "AfterAgent" } }
+skills = ".gemini/skills"
+instructions = { kind = "block", path = ".gemini/GEMINI.md" }
+quirks = ["Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or allow."]
+
+[clients.codex]
+installed = ".codex"
+mcp = { path = ".codex/config.toml", format = "toml", template = "toml-mcp_servers" }
+skills = ".codex/skills"
+instructions = { kind = "block", path = ".codex/AGENTS.md" }
+quirks = ["No verified hook format: no production guard."]
+
+[clients.opencode]
+installed = ".config/opencode"
+skills = ".config/opencode/skills"

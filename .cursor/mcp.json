@@ -7,7 +7,7 @@
         "serve",
         "--mcp",
         "--path",
-        "/Users/rishabh.sethia/dev/workgraph"
+        "${workspaceFolder}"
       ]
     },
     "workgraph": {

@@ -17,10 +17,10 @@ Investigation 017 Steps 1–3 confirmed the stale `.workgraph-data` DB's 79 edge
 
 ```
 Desktop/Campaign Project/workgraph.toml:
-  data_dir = "/Users/rishabh.sethia/Desktop/Campaign Project/.workgraph-data"
+  data_dir = "~/Desktop/Campaign Project/.workgraph-data"
 
 Desktop/Campaign Project/.cursor/mcp.json:
-  WORKGRAPH_DATA_DIR = "/Users/rishabh.sethia/Desktop/Campaign Project/.workgraph-data"
+  WORKGRAPH_DATA_DIR = "~/Desktop/Campaign Project/.workgraph-data"
   WORKGRAPH_GROUP = "campaign"
 ```
 
@@ -32,13 +32,13 @@ Both files edited exactly as Investigation 017 proposed:
 
 ```diff
  schema_version = 1
--data_dir = "/Users/rishabh.sethia/Desktop/Campaign Project/.workgraph-data"
-+data_dir = "/Users/rishabh.sethia/Library/Application Support/workgraph"
+-data_dir = "~/Desktop/Campaign Project/.workgraph-data"
++data_dir = "~/Library/Application Support/workgraph"
 ```
 
 ```diff
--        "WORKGRAPH_DATA_DIR": "/Users/rishabh.sethia/Desktop/Campaign Project/.workgraph-data",
-+        "WORKGRAPH_DATA_DIR": "/Users/rishabh.sethia/Library/Application Support/workgraph",
+-        "WORKGRAPH_DATA_DIR": "~/Desktop/Campaign Project/.workgraph-data",
++        "WORKGRAPH_DATA_DIR": "~/Library/Application Support/workgraph",
 ```
 
 Daemon LaunchAgent itself untouched, as instructed (it already uses Application Support via platform default).

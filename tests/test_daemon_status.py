@@ -248,6 +248,11 @@ def test_daemon_install_start_status_matches_launchctl(tmp_path: Path) -> None:
         assert f"pid = {status.pid}" in printed.stdout
     finally:
         uninstall_launch_agent(home=real_home, unload=True, label=TEST_LABEL)
+        # `setup` also installs the self-update agent (ADR-0038) under
+        # `<label>.update`; without this it stays loaded after the test.
+        uninstall_launch_agent(
+            home=real_home, unload=True, label=f"{TEST_LABEL}.update"
+        )
         if support.exists():
             shutil.rmtree(support, ignore_errors=True)
 
@@ -325,6 +330,11 @@ def test_cli_setup_installs_and_starts_daemon_idempotently(tmp_path: Path) -> No
         from workgraph.daemon import uninstall_launch_agent
 
         uninstall_launch_agent(home=real_home, unload=True, label=TEST_LABEL)
+        # `setup` also installs the self-update agent (ADR-0038) under
+        # `<label>.update`; without this it stays loaded after the test.
+        uninstall_launch_agent(
+            home=real_home, unload=True, label=f"{TEST_LABEL}.update"
+        )
         if support.exists():
             shutil.rmtree(support, ignore_errors=True)
 
@@ -633,5 +643,10 @@ def test_daemon_survives_tool_self_update_r28_shape(
         assert status.responsive is True, status.detail
     finally:
         uninstall_launch_agent(home=real_home, unload=True, label=TEST_LABEL)
+        # `setup` also installs the self-update agent (ADR-0038) under
+        # `<label>.update`; without this it stays loaded after the test.
+        uninstall_launch_agent(
+            home=real_home, unload=True, label=f"{TEST_LABEL}.update"
+        )
         if support.exists():
             shutil.rmtree(support, ignore_errors=True)

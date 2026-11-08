@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 from workgraph.agents.assets import sync_instructions, sync_skills
 from workgraph.agents.capabilities import sync_capabilities
+from workgraph.agents.clientset import load_enabled
 from workgraph.agents.context import HubPaths, Runner, SyncContext, _default_runner
 from workgraph.agents.doctor import write_stamp
 from workgraph.agents.hooks import sync_hooks
@@ -85,6 +86,7 @@ def run_sync(
     echo: Callable[[str], None] | None = None,
     run: Runner = _default_runner,
     claude_bin: str | None = None,
+    clients: frozenset[str] | None = None,
 ) -> SyncReport:
     """Run one full sync under an exclusive lock.
 
@@ -99,6 +101,8 @@ def run_sync(
         echo=echo,
         run=run,
         claude_bin=claude_bin if claude_bin is not None else shutil.which("claude"),
+        # ``clients`` previews a choice before hub.json records it (agents init).
+        clients=clients if clients is not None else load_enabled(hub),
     )
     report = SyncReport()
     hub.mcp_dir.mkdir(parents=True, exist_ok=True)

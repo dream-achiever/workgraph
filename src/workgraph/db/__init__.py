@@ -247,6 +247,28 @@ SCHEMA_MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         """,
     ),
+    (
+        12,
+        """
+        -- ADR-0052: checkout roles and pinned refs. One row per checkout the
+        -- developer gave a role or pinned; every other checkout is a
+        -- 'developer' checkout by default. ``evidence`` is the developer's
+        -- or agent's citation for why this ref is deployed (a pipeline id,
+        -- a release note); workgraph never fetches it from CI.
+        CREATE TABLE checkouts (
+            path TEXT PRIMARY KEY,
+            repo_path TEXT NOT NULL,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'developer',
+            ref TEXT,
+            pinned_sha TEXT,
+            evidence TEXT,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX idx_checkouts_repo ON checkouts (repo_path);
+        """,
+    ),
 )
 
 

@@ -40,7 +40,7 @@ Issues = "https://github.com/workgraph/workgraph/issues"
 Changelog = "https://github.com/workgraph/workgraph/blob/main/CHANGELOG.md"
 
 [project.scripts]
-workgraph = "workgraph.__main__:main"
+workgraph = "workgraph.support:console_main"
 
 [build-system]
 requires = ["hatchling"]

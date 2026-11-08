@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sqlite3
 import sys
 import time
 from collections.abc import Callable
@@ -115,6 +116,14 @@ def _add_daemon_verb_args(p: argparse.ArgumentParser, name: str) -> None:
                 "cross-repo state silently"
             ),
         )
+        p.add_argument(
+            "--no-backup",
+            action="store_true",
+            help=(
+                "With --confirm: do not copy the database to "
+                "<data_dir>-uninstall-backup-<timestamp>/ before deleting it"
+            ),
+        )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -183,6 +192,23 @@ def build_parser() -> argparse.ArgumentParser:
 
     repos = sub.add_parser("repos", help="Repository registry and groups")
     repos_sub = repos.add_subparsers(dest="repos_command", required=True)
+    health = repos_sub.add_parser(
+        "health",
+        help="Per repo: index state, freshness, graph size, failures, coverage gaps",
+    )
+    health.add_argument(
+        "paths", nargs="*", type=Path, help="Repos (default: every active repo)"
+    )
+    health.add_argument("--json", action="store_true")
+    health.add_argument(
+        "--fast", action="store_true", help="Skip the freshness probe (no git calls)"
+    )
+    health.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: platform daemon data_dir/config.toml)",
+    )
     group = repos_sub.add_parser("group", help="Manage repo groups (Phase 1)")
     group_sub = group.add_subparsers(dest="group_command", required=True)
 
@@ -557,6 +583,92 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    wt = sub.add_parser(
+        "worktree", help="Checkout roles and worktrees pinned to a ref (ADR-0052)"
+    )
+    wt_sub = wt.add_subparsers(dest="worktree_command", required=True)
+    wpin = wt_sub.add_parser(
+        "pin", help="Create or move a detached worktree at a ref and record it"
+    )
+    wpin.add_argument("repo", type=Path, help="The repo (any checkout of it)")
+    wpin.add_argument(
+        "name", help="Short name, e.g. prod-de; default path <repo>-<name>"
+    )
+    wpin.add_argument("--ref", required=True, help="Tag, branch or commit")
+    wpin.add_argument("--path", type=Path, default=None)
+    wpin.add_argument("--role", choices=["deployed", "release"], default="deployed")
+    wpin.add_argument("--evidence", default=None, help="Why this ref (cite a source)")
+    wpin.add_argument(
+        "--fetch",
+        action="store_true",
+        help="git fetch --tags origin if the ref is unknown",
+    )
+    wlist = wt_sub.add_parser(
+        "list", help="Checkouts with a role, drift and index state"
+    )
+    wlist.add_argument("--repo", default=None)
+    wlist.add_argument("--role", choices=["developer", "release", "deployed"])
+    wlist.add_argument("--json", action="store_true")
+    wrole = wt_sub.add_parser("role", help="Set a checkout's role (no git changes)")
+    wrole.add_argument("path", type=Path)
+    wrole.add_argument("role", choices=["developer", "release", "deployed"])
+    for wp in (wpin, wlist, wrole):
+        wp.add_argument(
+            "--config",
+            type=Path,
+            default=None,
+            help="Path to TOML config (default: platform daemon data_dir/config.toml)",
+        )
+
+    pre = sub.add_parser(
+        "preflight",
+        help="Before a commit: secrets in the diff, tracked build outputs (read-only)",
+    )
+    pre.add_argument("--staged", action="store_true", help="Check the staged diff")
+    pre.add_argument("--repo", type=Path, default=Path("."))
+
+    gi = sub.add_parser(
+        "graphify-ignore", help="Suggest .graphifyignore lines for data/binary files"
+    )
+    gi_sub = gi.add_subparsers(dest="gi_command", required=True)
+    gis = gi_sub.add_parser("suggest", help="Print suggestions (append with --write)")
+    gis.add_argument("repo", type=Path)
+    gis.add_argument("--write", action="store_true", help="Append them to the file")
+
+    jobs = sub.add_parser(
+        "jobs",
+        help="Failed jobs: list grouped by repo and cause, retry or clear them",
+    )
+    jobs_sub = jobs.add_subparsers(dest="jobs_command", required=True)
+    for verb, verb_help in (
+        ("list", "Failed jobs grouped by repo, kind and cause"),
+        ("retry", "Re-queue the newest failed job of each repo now"),
+        ("clear", "Delete failed jobs (dry run unless --yes)"),
+    ):
+        jp = jobs_sub.add_parser(verb, help=verb_help)
+        jp.add_argument(
+            "--repo",
+            default=None,
+            help="Only this repo: an absolute path or a repo folder name",
+        )
+        jp.add_argument(
+            "--config",
+            type=Path,
+            default=None,
+            help="Path to TOML config (default: platform daemon data_dir/config.toml)",
+        )
+        if verb == "clear":
+            jp.add_argument(
+                "--older-than",
+                type=float,
+                default=None,
+                metavar="DAYS",
+                help="Only failures last updated more than DAYS days ago",
+            )
+            jp.add_argument(
+                "--yes", action="store_true", help="Delete; without it, only count"
+            )
+
     return parser
 
 
@@ -602,6 +714,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "stats":
         return _cmd_stats(args)
+
+    if args.command == "jobs":
+        return _cmd_jobs(args)
+
+    if args.command == "graphify-ignore":
+        return _cmd_graphify_ignore(args)
+
+    if args.command == "worktree":
+        return _cmd_worktree(args)
+
+    if args.command == "preflight":
+        return _cmd_preflight(args)
 
     if args.command == "setup":
         return _cmd_setup(args)
@@ -879,7 +1003,198 @@ def _open_group_store(
     return db, RepoGroupStore(db), RepoStore(db)
 
 
+def _cmd_repos_health(args: argparse.Namespace) -> int:
+    """``workgraph repos health`` (ADR-0051). Read-only."""
+    import json as _json
+
+    from workgraph.discovery.models import RepoStatus
+    from workgraph.discovery.store import RepoStore
+    from workgraph.index_health import missing_extractors, repo_health
+    from workgraph.jobs.failures import load_failure_groups
+
+    config, _config_path = load_daemon_cli_config(args.config, platform=get_platform())
+    db_path = resolve_data_dir(config, get_platform()) / "workgraph.sqlite3"
+    failures: dict[str, str] = {}
+    paths: list[Path] = [p.expanduser().resolve() for p in args.paths]
+    if db_path.is_file():
+        db = Database(db_path)
+        try:
+            if not paths:
+                paths = [
+                    r.path for r in RepoStore(db).list_repos(status=RepoStatus.ACTIVE)
+                ]
+            for group in load_failure_groups(db):
+                if group.repo_path and group.repo_path not in failures:
+                    failures[group.repo_path] = f"{group.cause} ({group.count}x)"
+        finally:
+            db.close()
+    if not paths:
+        print("no repos: pass paths, or let the daemon discover some first")
+        return 0
+    missing = missing_extractors()
+    rows = [
+        repo_health(
+            p,
+            missing=missing,
+            last_failure=failures.get(str(p), ""),
+            probe=not args.fast,
+        )
+        for p in paths
+        if p.is_dir()
+    ]
+    if args.json:
+        print(
+            _json.dumps(
+                [
+                    {
+                        "path": str(r.path),
+                        "codegraph": r.codegraph,
+                        "stale": r.stale,
+                        "freshness": r.freshness,
+                        "graph_nodes": r.graph_nodes,
+                        "graph_bytes": r.graph_bytes,
+                        "last_failure": r.last_failure,
+                        "problems": r.problems,
+                        "notes": r.notes,
+                    }
+                    for r in rows
+                ],
+                indent=2,
+            )
+        )
+        return 0
+    healthy = 0
+    noted = 0
+    for r in rows:
+        healthy += not r.problems
+        noted += bool(r.notes)
+        if not r.problems:
+            continue
+        print(f"{r.path}")
+        for problem in r.problems:
+            print(f"  - {problem}")
+        for note in r.notes:
+            print(f"  note: {note}")
+    print(f"{healthy}/{len(rows)} repo(s) healthy")
+    if noted:
+        print(f"{noted} repo(s) with notes (see --json)")
+    return 0
+
+
+def _cmd_worktree(args: argparse.Namespace) -> int:
+    """``workgraph worktree pin|list|role`` (ADR-0052)."""
+    import json as _json
+
+    from workgraph.checkouts import CheckoutStore, describe, pin_worktree
+
+    config, _config_path = load_daemon_cli_config(args.config, platform=get_platform())
+    db = Database(resolve_data_dir(config, get_platform()) / "workgraph.sqlite3")
+    Migrator(db).migrate()
+    store = CheckoutStore(db)
+    try:
+        if args.worktree_command == "pin":
+            checkout, action = pin_worktree(
+                store,
+                args.repo,
+                args.name,
+                args.ref,
+                path=args.path,
+                role=args.role,
+                evidence=args.evidence,
+                fetch=args.fetch,
+            )
+            print(
+                f"{action} {checkout.path} at {args.ref} "
+                f"({(checkout.pinned_sha or '')[:12]}), role={checkout.role}"
+            )
+            print(
+                "the daemon indexes it on discovery; check: workgraph repos health "
+                f"{checkout.path}"
+            )
+            return 0
+        if args.worktree_command == "role":
+            path = args.path.expanduser().resolve()
+            existing = store.get(path)
+            store.upsert(
+                path,
+                repo_path=existing.repo_path if existing else path,
+                name=existing.name if existing else path.name,
+                role=args.role,
+                ref=existing.ref if existing else None,
+                pinned_sha=existing.pinned_sha if existing else None,
+                evidence=existing.evidence if existing else None,
+            )
+            print(f"{path}: role={args.role}")
+            return 0
+        rows = [describe(c) for c in store.list(repo=args.repo, role=args.role)]
+        if args.json:
+            print(_json.dumps(rows, indent=2))
+            return 0
+        if not rows:
+            print("no checkouts with a role (every checkout is a developer checkout)")
+        for r in rows:
+            state = (
+                "missing"
+                if not r["present"]
+                else (
+                    "DRIFTED"
+                    if r["drifted"]
+                    else "at pin" if r["drifted"] is False else "-"
+                )
+            )
+            print(
+                f"{r['role']:9} {r['path']}  ref={r['ref'] or '-'} "
+                f"{(r['pinned_sha'] or '')[:12]} [{state}] codegraph={r['codegraph']}"
+            )
+            if r["evidence"]:
+                print(f"          evidence: {r['evidence']}")
+        return 0
+    except ValueError as exc:
+        print(f"worktree {args.worktree_command}: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        db.close()
+
+
+def _cmd_preflight(args: argparse.Namespace) -> int:
+    from workgraph.preflight import run_preflight
+
+    try:
+        findings = run_preflight(args.repo.expanduser().resolve(), staged=args.staged)
+    except ValueError as exc:
+        print(f"preflight: {exc}", file=sys.stderr)
+        return 2
+    for f in findings:
+        where = f"{f.path}:{f.line}" if f.line else f.path
+        print(f"{f.kind:12} {where}  ({f.rule})")
+    if not findings:
+        print("preflight: nothing found")
+        return 0
+    print(f"preflight: {len(findings)} finding(s); values are never printed")
+    return 1
+
+
+def _cmd_graphify_ignore(args: argparse.Namespace) -> int:
+    from workgraph.index_health import suggest_ignores, write_ignores
+
+    repo = args.repo.expanduser().resolve()
+    suggestions = suggest_ignores(repo)
+    if not suggestions:
+        print("nothing to suggest: no tracked data or binary files left unignored")
+        return 0
+    for pattern, count in suggestions:
+        print(f"{pattern:16} # {count} tracked file(s)")
+    if args.write:
+        path = write_ignores(repo, [p for p, _ in suggestions])
+        print(f"appended {len(suggestions)} line(s) to {path}")
+    else:
+        print("add --write to append these to .graphifyignore")
+    return 0
+
+
 def _cmd_repos(args: argparse.Namespace) -> int:
+    if args.repos_command == "health":
+        return _cmd_repos_health(args)
     if args.repos_command == "environment":
         return _cmd_repos_environment(args)
     if args.repos_command != "group":
@@ -1112,6 +1427,33 @@ def _cmd_daemon_install(args: argparse.Namespace) -> int:
     return 0
 
 
+def backup_database(data_dir: Path, *, now: float | None = None) -> Path | None:
+    """Copy ``data_dir``'s database next to ``data_dir`` before a deletion.
+
+    Uses SQLite's online backup API, so the copy is consistent even while the
+    WAL holds uncommitted pages. Returns the backup path, or None when there
+    is no database to save. Plan item E6 / RISKS R25.
+    """
+    source = data_dir / "workgraph.sqlite3"
+    if not source.is_file():
+        return None
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
+    folder = data_dir.parent / f"{data_dir.name}-uninstall-backup-{stamp}"
+    folder.mkdir(parents=True, exist_ok=False)
+    target = folder / source.name
+    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    try:
+        dst = sqlite3.connect(target)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+    finally:
+        src.close()
+    os.chmod(target, 0o600)
+    return target
+
+
 def _cmd_daemon_uninstall(args: argparse.Namespace) -> int:
     label = _daemon_label()
     config, _config_path = load_daemon_cli_config(
@@ -1132,6 +1474,18 @@ def _cmd_daemon_uninstall(args: argparse.Namespace) -> int:
         )
         return 1
     if group_count or edge_count:
+        if not args.no_backup:
+            try:
+                backup = backup_database(data_dir)
+            except (OSError, sqlite3.Error) as exc:
+                print(
+                    f"refusing to uninstall {data_dir}: could not back up the "
+                    f"database first ({exc}). Pass --no-backup to delete anyway.",
+                    file=sys.stderr,
+                )
+                return 1
+            if backup is not None:
+                print(f"backed up the database to {backup}")
         print(
             f"WARNING: deleting {data_dir} — "
             f"repo_groups={group_count}, cross_repo_edges={edge_count} will be lost"
@@ -1308,12 +1662,16 @@ def _print_surface_report(report: SurfaceReport) -> None:
             f"which_now={which_disp} drifted={d.drifted}"
         )
     print(f"failed_jobs={h.failed_job_count}")
-    for j in h.failed_jobs:
+    # One line per repo + kind + cause (plan E3): 105 rows of one repo's
+    # timeouts read as one problem, not 105. `workgraph jobs` acts on them.
+    for g in h.failure_groups:
         print(
-            f"  failed_job.{j.job_id} repo_path={j.repo_path or '-'} "
-            f"kind={j.kind} attempts={j.attempts} updated_at={j.updated_at} "
-            f"last_error={_truncate_error(j.last_error)}"
+            f"  failed_group repo_path={g.repo_path or '-'} kind={g.kind} "
+            f"cause={g.cause} count={g.count} last_failed_at={g.last_failed_at} "
+            f"error={g.sample_error or '-'}"
         )
+    if h.failure_groups:
+        print("  -> `workgraph jobs list|retry|clear [--repo NAME]`")
     trend_disp = "-" if h.failure_trend_count is None else str(h.failure_trend_count)
     print(f"failure_trends={trend_disp}")
     for t in h.failure_trends or ():
@@ -1322,16 +1680,6 @@ def _print_surface_report(report: SurfaceReport) -> None:
             f"first_failed_at={t.first_failed_at} last_failed_at={t.last_failed_at}"
         )
     print()
-
-
-def _truncate_error(error: str | None, *, limit: int = 200) -> str:
-    """Clip a free-text ``last_error`` for a single-line doctor print."""
-    if error is None:
-        return "-"
-    collapsed = " ".join(error.split())
-    if len(collapsed) <= limit:
-        return collapsed
-    return collapsed[:limit] + "…"
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
@@ -1354,6 +1702,13 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     for path in report.distinct_data_dirs:
         print(f"  {path}")
     print(f"split_brain={report.split_brain}")
+    if report.cwd_project_config is not None:
+        print(f"cwd_project_config={report.cwd_project_config}")
+    for r in report.registered_mcp:
+        print(
+            f"registered_mcp.{r.name} data_dir={r.data_dir} "
+            f"source={r.source} matches_daemon={r.matches_daemon}"
+        )
     print(f"WORKGRAPH_GROUP={report.requested_group or '-'}")
     if report.group_missing_on:
         print(f"group_missing_on={','.join(report.group_missing_on)}")
@@ -1379,8 +1734,28 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             print(f"  nested={h.nested_path} under repo={h.parent_repo}")
     else:
         print("nested_repo_hints=-")
+    # ADR-0051: informational, like nested_repo_hints (no exit-code change).
+    if report.repos_without_index:
+        print(f"repos_without_index={len(report.repos_without_index)}")
+        for line in report.repos_without_index[:10]:
+            print(f"  {line}")
+        print(
+            "  -> the daemon builds them on the next change; details: "
+            "`workgraph repos health`"
+        )
+    else:
+        print("repos_without_index=-")
 
-    if report.split_brain:
+    if report.split_brain_explained:
+        print(
+            f"\nNOTE: CLI commands run in this folder use its project-local "
+            f"{report.cwd_project_config} (a different data_dir from the "
+            "daemon's). Every registered workgraph MCP server reads the "
+            "daemon's data_dir, so AI agents are not affected. Run from "
+            "another folder, or pass --config, to use the daemon's data.",
+            file=sys.stderr,
+        )
+    elif report.split_brain:
         print(
             "\nWARNING: surfaces resolved different data_dirs — "
             "answers from one surface will not reflect writes made "
@@ -1412,7 +1787,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             "\nWARNING: a job reached terminal FAILED after exhausting "
             "retries — nothing re-drives it automatically until the next "
             "signal for that repo (R34 failure class): "
-            f"{failed}",
+            f"{failed}. See `workgraph jobs list`; then `workgraph jobs "
+            "retry` or `workgraph jobs clear --yes`.",
             file=sys.stderr,
         )
         return 1
@@ -1428,6 +1804,52 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         )
         return 1
     return 0
+
+
+def _cmd_jobs(args: argparse.Namespace) -> int:
+    """``workgraph jobs list|retry|clear`` on the daemon's database (plan E3)."""
+    from workgraph.jobs.failures import (
+        clear_failed,
+        load_failure_groups,
+        retry_failed,
+    )
+
+    config, _config_path = load_daemon_cli_config(args.config, platform=get_platform())
+    data_dir = resolve_data_dir(config, get_platform())
+    db_path = data_dir / "workgraph.sqlite3"
+    if not db_path.is_file():
+        print(f"no database at {db_path}; nothing to do")
+        return 0
+    db = Database(db_path)
+    try:
+        if args.jobs_command == "list":
+            groups = load_failure_groups(db, repo=args.repo)
+            if not groups:
+                print("no failed jobs")
+            for g in groups:
+                print(
+                    f"{g.count:4}x {g.cause:13} {g.kind:16} "
+                    f"{g.repo_path or '-'}\n      last {g.last_failed_at}: "
+                    f"{g.sample_error or '-'}"
+                )
+            return 0
+        if args.jobs_command == "retry":
+            count = retry_failed(db, repo=args.repo)
+            print(f"re-queued {count} job(s); the daemon runs them now")
+            return 0
+        count = clear_failed(
+            db,
+            repo=args.repo,
+            older_than_days=args.older_than,
+            dry_run=not args.yes,
+        )
+        if args.yes:
+            print(f"deleted {count} failed job row(s)")
+        else:
+            print(f"would delete {count} failed job row(s); add --yes to delete")
+        return 0
+    finally:
+        db.close()
 
 
 def _cmd_stats(args: argparse.Namespace) -> int:

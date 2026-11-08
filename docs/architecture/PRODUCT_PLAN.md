@@ -1,6 +1,6 @@
 # Product plan: existing and new features (macOS)
 
-- **Status:** Proposed. Only the items marked **Done** are built.
+- **Status:** In progress. Items marked **Done** are built; the rest are proposed.
 - **Date:** 2026-11-08
 - **Audience:** workgraph maintainers and contributors.
 - **Platform:** macOS only for now. Linux and Windows are deferred (see "Deferred").
@@ -57,7 +57,7 @@ this plan only when it generalises. Company-specific scripts, hosts and secrets 
 
 ## Plan
 
-### A0. Fix what exists before adding
+### A0. Fix what exists before adding — **Done (ADR-0046, ADR-0047)**
 
 | # | Finding | Change |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ this plan only when it generalises. Company-specific scripts, hosts and secrets 
 | E8 | Tracked docs and tests contain one developer's paths, company names and hosts | Replace them with neutral examples. A CI check fails on absolute home paths in tracked files. |
 | E9 | "macOS only" is not stated product-wide | README and getting-started say so. The CLI checks the platform before importing macOS-only modules. |
 
-### A1. Clients, tools and rules as data (ADR-0047)
+### A1. Clients, tools and rules as data (ADR-0048) — **Done**
 
 1. Move the client definitions into a built-in `clients.toml`, which a user file
    `~/.agents/clients.toml` can extend. Today these definitions are the MCP client list, the hook
@@ -91,7 +91,7 @@ this plan only when it generalises. Company-specific scripts, hosts and secrets 
 5. Document how to verify a client's hook format, so contributors can add the guard to each client that
    lacks one.
 
-### A2. MCP server lifecycle (ADR-0048)
+### A2. MCP server lifecycle (ADR-0050) — **Done**
 
 1. **`workgraph agents mcp test [NAME…]`.**
    - For each stdio server: `initialize`, `notifications/initialized`, then `tools/list` with
@@ -151,7 +151,7 @@ this plan only when it generalises. Company-specific scripts, hosts and secrets 
    - Health: last test failed, unreachable, flaky, changed since its last test, or stale.
    - After a sync, a restart hint naming the clients whose MCP section changed.
 
-### A3. Index trust (ADR-0049)
+### A3. Index trust (ADR-0051) — **Done**
 
 1. **`workgraph repos health [REPO]`**, plus a `freshness` field in every MCP answer. It reports:
    - the indexed SHA against HEAD, per tool
@@ -169,7 +169,7 @@ this plan only when it generalises. Company-specific scripts, hosts and secrets 
 5. **Instruction path check.** Backticked paths in instruction files must exist.
 6. **`workgraph graphify-ignore suggest REPO [--write]`.**
 
-### A4. Human action queue (ADR-0050)
+### A4. Human action queue (ADR-0049) — **Done**
 
 Agents often reach steps only the developer can do: approve a credential step, finish MFA or VPN, type
 a password into an IDE dialog, run a blocked command. Today those steps live in chat and get lost.
@@ -183,7 +183,7 @@ a password into an IDE dialog, run a blocked command. Today those steps live in 
 3. `done` can only be run by a human (guard rule `hub-human-only`), so an agent cannot close its own
    item.
 
-### A5. Checkout roles and release-aware context (ADR-0051, extends ADR-0032)
+### A5. Checkout roles and release-aware context (ADR-0052, extends ADR-0032) — **Done except items 3 (role filter inside context/blast/refs; a separate `workgraph_checkouts` tool ships instead) and 4 (tag-expecting environments)**
 
 1. Each checkout gets a role: `developer` (the default), `release` or `deployed`.
    `workgraph worktree list` shows role, ref, SHA, drift and index state.
@@ -193,7 +193,7 @@ a password into an IDE dialog, run a blocked command. Today those steps live in 
 3. `workgraph_context`, `blast_radius` and `refs` accept a `role` filter and return each hit's role.
 4. Environment members can expect a tag as well as a branch.
 
-### A6. Safety and team use (ADR-0052)
+### A6. Safety and team use (ADR-0053) — **Done (team profile: servers only)**
 
 1. **Prompt triggers as data.** A `hooks.json` kind `prompt_trigger` with fields
    `{pattern, message, ignore_paths, ignore_agent_output}`, run by a built-in module.
@@ -202,7 +202,7 @@ a password into an IDE dialog, run a blocked command. Today those steps live in 
 3. **Team profile.** A reviewed `.workgraph/agents.toml` in a repo recommends servers, skills, triggers
    and connections, all through `agents approve`.
 
-### A7. Data connections for IDE database tools (ADR-0053, widens ADR-0020)
+### A7. Data connections for IDE database tools (ADR-0054, widens ADR-0020) — **Done (plaintext opt-in, `requires`, team connections deferred)**
 
 A developer wants the same data store in their agents (MCP) and in their IDE tools: database explorers,
 cache browsers, broker viewers. Each tool stores connections differently and has its own credential

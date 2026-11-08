@@ -29,7 +29,7 @@ So the cheap explanation ("none of these repos declare Mongo/Kafka") is **false*
 `campaign-dps/src/main/resources/stream/application-ledger-nonprod.properties` (the same file Investigation 017 already cited for `cable.configuration.ledger.supported.clients=binder`) has, uncommented, in the same file:
 
 ```properties
-cable.configuration.ledger.bootstrap.servers=kafka1-nco.sandbox.analytics.yo-digital.com:9092,kafka2-nco.sandbox.analytics.yo-digital.com:9092,kafka3-nco.sandbox.analytics.yo-digital.com:9092
+cable.configuration.ledger.bootstrap.servers=kafka1-nco.sandbox.analytics.example.internal:9092,kafka2-nco.sandbox.analytics.example.internal:9092,kafka3-nco.sandbox.analytics.example.internal:9092
 ...
 cable.configuration.ledger.kafka.topic=campaign_process_step_ledger
 ```
@@ -42,7 +42,7 @@ cable.configuration.ledger.kafka.topic=campaign_process_step_ledger
 
 ```properties
 spring.data.mongodb.database=engagement
-spring.data.mongodb.uri=mongodb://engagement:${prod.mongo.configuration.enagement.lm.password}@oa-lm1-mongo.intra.oa.yo-digital.com:27017,.../engagement?authSource=admin
+spring.data.mongodb.uri=mongodb://engagement:${prod.mongo.configuration.enagement.lm.password}@oa-lm1-mongo.intra.oa.example.internal:27017,.../engagement?authSource=admin
 ...
 mongo.configuration.oneapp.gdc.collection=meta_data
 mongo.configuration.oneapp.gdc.usersCollection=users

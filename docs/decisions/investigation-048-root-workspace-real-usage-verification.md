@@ -20,11 +20,11 @@ Investigation 024 found zero real `workgraph_*` MCP calls post-Investigation-019
 {
   "mcpServers": {
     "workgraph": {
-      "command": "/Users/rishabh.sethia/dev/workgraph/.venv/bin/workgraph",
-      "args": ["mcp", "--config", "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml"],
+      "command": "~/dev/workgraph/.venv/bin/workgraph",
+      "args": ["mcp", "--config", "~/Desktop/Campaign Project/workgraph.toml"],
       "env": {
-        "WORKGRAPH_CONFIG": "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml",
-        "WORKGRAPH_DATA_DIR": "/Users/rishabh.sethia/Library/Application Support/workgraph",
+        "WORKGRAPH_CONFIG": "~/Desktop/Campaign Project/workgraph.toml",
+        "WORKGRAPH_DATA_DIR": "~/Library/Application Support/workgraph",
         "WORKGRAPH_GROUP": "Campaign Project"
       }
     }

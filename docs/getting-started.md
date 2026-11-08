@@ -2,6 +2,8 @@
 
 ## Prerequisites
 
+- macOS. workgraph supports macOS only for now: Windows is refused with a
+  clear message, and on Linux only the foreground commands work.
 - Python 3.12 or newer
 - [uv](https://docs.astral.sh/uv/)
 - `codegraph` and `graphify` on `PATH` for sync and MCP/CLI query

@@ -102,6 +102,13 @@ class HubPaths:
             return str(path)
 
 
+def _new_stamp() -> str:
+    now = time.time()
+    return time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + (
+        f"-{int(now % 1 * 1_000_000):06d}"
+    )
+
+
 @dataclass
 class SyncContext:
     """Mutable state for one sync run: dry-run flag, log lines, change list."""
@@ -111,10 +118,19 @@ class SyncContext:
     echo: Callable[[str], None] | None = None
     run: Runner = _default_runner
     claude_bin: str | None = None
-    stamp: str = field(default_factory=lambda: time.strftime("%Y%m%d-%H%M%S"))
+    # One backup folder per run. Microseconds keep two runs in the same
+    # second (autosync + a manual command) from sharing a folder, which
+    # made the second run skip its backups ("once per run").
+    stamp: str = field(default_factory=lambda: _new_stamp())
     lines: list[str] = field(default_factory=list)
     changes: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # Clients this run may write into (plan E7, ``~/.agents/hub.json``);
+    # None = every installed client (no hub.json yet).
+    clients: frozenset[str] | None = None
+
+    def manages(self, client: str) -> bool:
+        return self.clients is None or client in self.clients
 
     @property
     def backup_root(self) -> Path:

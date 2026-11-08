@@ -42,7 +42,7 @@ parent_dir:Campaign Project	repos share parent directory …/Campaign Project
   …/campaign-dps
   …/datasnack
   …/user_survey
-remote_namespace:digital	repos share git remote namespace gitlab.devops.telekom.de/digital
+remote_namespace:digital	repos share git remote namespace gitlab.example.com/digital
   (same five paths)
 ```
 

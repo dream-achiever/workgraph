@@ -14,10 +14,10 @@
 There is a **split-brain data directory**:
 
 1. The **LaunchAgent daemon** (live writer, schema at head) uses  
-   `/Users/rishabh.sethia/Library/Application Support/workgraph/workgraph.sqlite3`.  
+   `~/Library/Application Support/workgraph/workgraph.sqlite3`.  
    That DB has **`repo_groups = 0`**. With no group, `enqueue_correlate_for_repo` never queues `graph.correlate`, so **`cross_repo_edges` and `datasources` stay empty by design** — not a correlate write-path bug.
 2. The **Campaign Cursor MCP** (reader for the Campaign workspace) is configured to use  
-   `/Users/rishabh.sethia/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`.  
+   `~/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`.  
    That DB **does** have group `campaign` and **79** `cross_repo_edges`, but it is **stale** (schema v6; no `datasources`/`environments` tables; last meaningful content ~2026-07-19; **not** written by the running daemon).
 
 Empty `environments` on the daemon DB is a separate, also non-bug fact: environments are **CLI suggest/accept only** and were never accepted into that DB.
@@ -41,7 +41,7 @@ Empty `environments` on the daemon DB is a separate, also non-bug fact: environm
 # ~/Library/LaunchAgents/com.workgraph.watch.plist
 ProgramArguments:
   …/workgraph/.venv/bin/python3 -m workgraph watch
-  --config /Users/rishabh.sethia/Library/Application Support/workgraph/config.toml
+  --config ~/Library/Application Support/workgraph/config.toml
 StandardErrorPath: …/Library/Logs/workgraph/watch.err.log
 # No WORKGRAPH_DATA_DIR / workgraph_DATA_DIR in plist environment
 ```
@@ -51,7 +51,7 @@ $ workgraph daemon status
 state=running
 installed=True
 loaded=True
-data_dir=/Users/rishabh.sethia/Library/Application Support/workgraph
+data_dir=~/Library/Application Support/workgraph
 config=…/Application Support/workgraph/config.toml
 pid=90741
 ```
@@ -73,10 +73,10 @@ schema_version = 1
 | Dev checkout | `…/dev/workgraph/.workgraph-data/workgraph.sqlite3` | 2026-07-23 | Empty local leftover (schema v6, 0 rows) |
 
 **Resolved live daemon SQLite:**  
-`/Users/rishabh.sethia/Library/Application Support/workgraph/workgraph.sqlite3`
+`~/Library/Application Support/workgraph/workgraph.sqlite3`
 
 **Resolved Campaign MCP SQLite (separate):**  
-`/Users/rishabh.sethia/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`
+`~/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`
 
 Shell session for this investigation had **no** `WORKGRAPH_*` / `workgraph_*` env vars set.
 
@@ -219,7 +219,7 @@ Likely trigger file: worktree `README.md` (treated as a doc needing semantic ext
 `configure_logging` (`src/workgraph/log/__init__.py`) attaches a **stdlib `StreamHandler` to stderr** (optional JSON formatter). No `os_log` / Unified Logging.
 
 LaunchAgent redirects stderr →  
-`/Users/rishabh.sethia/Library/Logs/workgraph/watch.err.log`  
+`~/Library/Logs/workgraph/watch.err.log`  
 (stdout file exists but is **0 bytes**).
 
 ### Daemon process
@@ -228,7 +228,7 @@ LaunchAgent redirects stderr →
 launchctl: com.workgraph.watch state=running pid=90741 runs=1 last exit=(never exited)
 watch.lock pid=90741  mtime=2026-07-24 20:22:41
 log: last startup for App Support data_dir at 2026-07-24 20:22:43
-     (roots=['/Users/rishabh.sethia'] repos=15 plugins=['codegraph','graphify'])
+     (roots=['~'] repos=15 plugins=['codegraph','graphify'])
 ongoing: periodic discovery reconcile through 2026-07-25 10:02 local
 ```
 

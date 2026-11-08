@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents.client_table import ClientDef, builtin_clients, load_clients
 from workgraph.agents.context import HubPaths, SyncContext
 
 EVENTS = ("prompt_submit", "pre_tool", "post_tool", "stop")
@@ -40,40 +41,20 @@ class HookClient:
         return paths.home / self.relpath
 
 
-HOOK_CLIENTS: tuple[HookClient, ...] = (
-    HookClient(
-        "claude",
-        ".claude/settings.json",
-        "nested",
-        {
-            "prompt_submit": "UserPromptSubmit",
-            "pre_tool": "PreToolUse",
-            "post_tool": "PostToolUse",
-            "stop": "Stop",
-        },
-    ),
-    HookClient(
-        "gemini",
-        ".gemini/settings.json",
-        "nested",
-        {
-            "prompt_submit": "BeforeAgent",
-            "pre_tool": "BeforeTool",
-            "post_tool": "AfterTool",
-            "stop": "AfterAgent",
-        },
-    ),
-    HookClient(
-        "cursor",
-        ".cursor/hooks.json",
-        "flat",
-        {
-            "prompt_submit": "beforeSubmitPrompt",
-            "pre_tool": "preToolUse",
-            "post_tool": "postToolUse",
-            "stop": "stop",
-        },
-    ),
+def _hook_client(client: ClientDef) -> HookClient:
+    assert client.hooks is not None
+    h = client.hooks
+    return HookClient(client.name, h.path, h.style, dict(h.events))
+
+
+def hook_clients(paths: HubPaths) -> tuple[HookClient, ...]:
+    """Clients with a verified hook format: built-in plus user table (ADR-0048)."""
+    return tuple(_hook_client(c) for c in load_clients(paths).values() if c.hooks)
+
+
+# Built-in hook clients only (no user additions).
+HOOK_CLIENTS: tuple[HookClient, ...] = tuple(
+    _hook_client(c) for c in builtin_clients().values() if c.hooks
 )
 
 
@@ -82,9 +63,10 @@ def hooks_registry_path(paths: HubPaths) -> Path:
 
 
 GUARD_MODULE = "workgraph.agents.guard"
+TRIGGER_MODULE = "workgraph.agents.trigger"
 
 
-def guard_command(home: Path | None = None) -> str:
+def guard_command(home: Path | None = None, module: str = GUARD_MODULE) -> str:
     """Command that runs the production-safety guard (ADR-0045).
 
     Prefers the interpreter of the ``uv tool`` install of workgraph: that path
@@ -109,26 +91,38 @@ def guard_command(home: Path | None = None) -> str:
             else (str(sibling) if sibling.exists() else sys.executable)
         )
     quoted = f"'{python}'" if " " in python else python
-    return f"{quoted} -m {GUARD_MODULE} --client {{client}}"
+    return f"{quoted} -m {module} --client {{client}}"
 
 
 def builtin_hooks(ctx: SyncContext) -> dict[str, Entry]:
     """Hooks workgraph itself keeps in place. ``guard.json`` can turn them off."""
+    from workgraph.agents.trigger import load_triggers
+
+    hooks: dict[str, Entry] = {}
+    if load_triggers(ctx.paths.home):
+        hooks["workgraph-triggers"] = {
+            "event": "prompt_submit",
+            "command": guard_command(ctx.paths.home, TRIGGER_MODULE),
+            "timeout": 10,
+            "managed": TRIGGER_MODULE,
+            "clients": [c.name for c in hook_clients(ctx.paths)],
+        }
     policy_path = ctx.paths.agents_dir / "guard.json"
     try:
         if json.loads(policy_path.read_text(encoding="utf-8")).get("enabled") is False:
-            return {}
+            return hooks
     except (OSError, ValueError, AttributeError):
         pass
     return {
+        **hooks,
         "workgraph-guard": {
             "event": "pre_tool",
             "command": guard_command(ctx.paths.home),
             "matcher": "*",
             "timeout": 10,
             "managed": GUARD_MODULE,
-            "clients": [c.name for c in HOOK_CLIENTS],
-        }
+            "clients": [c.name for c in hook_clients(ctx.paths)],
+        },
     }
 
 
@@ -255,7 +249,8 @@ def sync_hooks(ctx: SyncContext) -> None:
     hooks = load_hooks(ctx)
     if not hooks:
         return
-    for client in HOOK_CLIENTS:
-        # Only touch clients that are installed (their config dir exists).
-        if client.path(ctx.paths).parent.is_dir():
+    for client in hook_clients(ctx.paths):
+        # Only touch clients that are installed (their config dir exists)
+        # and that the developer lets the hub manage (hub.json, plan E7).
+        if client.path(ctx.paths).parent.is_dir() and ctx.manages(client.name):
             sync_hook_client(ctx, hooks, client)

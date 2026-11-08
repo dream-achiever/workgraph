@@ -15,7 +15,7 @@
 $ workgraph doctor
 WARNING: surfaces resolved different data_dirs (Investigation 016/017 failure class).
 === daemon ===
-data_dir=/Users/rishabh.sethia/Library/Application Support/workgraph
+data_dir=~/Library/Application Support/workgraph
 schema_version=9  repo_groups=0  cross_repo_edges=0  latest_edge_generation=0
 daemon_state=not_running  daemon_installed=True  daemon_loaded=False  daemon_responsive=False
 === summary ===
@@ -26,12 +26,12 @@ distinct_data_dirs=2  split_brain=True  group_missing_on=-
 
 **No disagreement with Investigation 026's raw SQL** (`repo_groups=0`, `repo_group_members=0`, `cross_repo_edges=0`, schema v9) — `doctor` confirms it exactly.
 
-The `cli`/`mcp` surfaces both resolve to *this* repo's own `.workgraph-data` (schema v6, also empty) because this session's cwd is `/Users/rishabh.sethia/dev/workgraph`, not Campaign's — that's expected `--config`-less resolution, not a new finding; `distinct_data_dirs=2` / `split_brain=True` here is an artifact of running `doctor` from this repo's own directory, not evidence about the Campaign investigation itself.
+The `cli`/`mcp` surfaces both resolve to *this* repo's own `.workgraph-data` (schema v6, also empty) because this session's cwd is `~/dev/workgraph`, not Campaign's — that's expected `--config`-less resolution, not a new finding; `distinct_data_dirs=2` / `split_brain=True` here is an artifact of running `doctor` from this repo's own directory, not evidence about the Campaign investigation itself.
 
 `workgraph daemon status`:
 ```
 state=not_running installed=True loaded=False data_dir_exists=True
-config=/Users/rishabh.sethia/Library/Application Support/workgraph/config.toml
+config=~/Library/Application Support/workgraph/config.toml
 detail=no instance lock
 ```
 The LaunchAgent is currently **not loaded and not running**, though `install`-time artifacts (plist, config.toml) are present.
@@ -53,9 +53,9 @@ The config.toml, plist, log directory, and sqlite3 file were all **created withi
 
 ```
 23:00:19 IPC listening on .../workgraph/ipc.sock
-23:00:19 discovery.roots empty — scanning default home (/Users/rishabh.sethia)
+23:00:19 discovery.roots empty — scanning default home (~)
 23:00:21 discovery reconcile: 15 active under 1 roots
-23:00:21 startup: roots=['/Users/rishabh.sethia'] repos=15 ... data_dir=.../workgraph
+23:00:21 startup: roots=['~'] repos=15 ... data_dir=.../workgraph
   [13 Campaign repos + LLD-Practice + this workgraph checkout, tracked fresh]
 23:00:23–23:36:05 ... repo.sync jobs run (codegraph ok; graphify plugin failed
   exit=1 on at least one repo — a separate, pre-existing plugin issue, not
@@ -125,7 +125,7 @@ workgraph daemon start        # or the new alias: workgraph start
 workgraph daemon status
 
 # 2. Re-derive the group candidate from the live (now-repopulated) repositories table
-workgraph repos group suggest --config "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml"
+workgraph repos group suggest --config "~/Desktop/Campaign Project/workgraph.toml"
 # Expect: parent_dir:Campaign Project, 11 repos (same set Investigation 019 accepted:
 # avengers, binder, campaign-admin-be, campaign-ai-dlc, campaign-dps, datasnack,
 # datasnack-batch, dt-lambda, offer-selector-service, tasker, user_survey).
@@ -137,11 +137,11 @@ workgraph repos group suggest --config "/Users/rishabh.sethia/Desktop/Campaign P
 
 # 3. Accept (recreates repo_groups + repo_group_members)
 workgraph repos group accept "parent_dir:Campaign Project" --confirm \
-  --config "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml"
+  --config "~/Desktop/Campaign Project/workgraph.toml"
 
 # 4. Correlate to repopulate cross_repo_edges
 workgraph graph deps --group "Campaign Project" --refresh \
-  --config "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml"
+  --config "~/Desktop/Campaign Project/workgraph.toml"
 
 # 5. Re-verify counts match (or reasonably approximate, given 4 days of real commits
 #    since Investigation 019) the prior 978-edge / 11-member baseline
@@ -150,11 +150,11 @@ workgraph doctor
 
 Also unchanged from Investigation 019's posture: the Cursor MCP connection itself needs a human-side reload once this is done — this session cannot do that.
 
-**None of the above was run.** This is a proposal for Vaibhav to review and either run himself or explicitly authorize.
+**None of the above was run.** This is a proposal for the maintainer to review and either run himself or explicitly authorize.
 
 ## Step 5a — Recovery executed (2026-07-31)
 
-Vaibhav authorized running this Step 5 proposal. Executed with every gate
+The maintainer authorized running this Step 5 proposal. Executed with every gate
 from the proposal kept, not skipped, given this still mutates production
 `repo_groups`/`cross_repo_edges` state.
 
@@ -165,7 +165,7 @@ data_dir still showed `repo_groups=0` / `cross_repo_edges=0`, byte-for-byte
 matching this investigation's Step 1 finding — no drift in the day since,
 confirmed rather than assumed.
 
-**Config path used**: `/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml`
+**Config path used**: `~/Desktop/Campaign Project/workgraph.toml`
 — confirmed to still exist at this exact path with an unchanged mtime
 (2026-07-26 22:01:26, same as this investigation's own Step 2 timeline),
 i.e. the same file this investigation already characterized, not a

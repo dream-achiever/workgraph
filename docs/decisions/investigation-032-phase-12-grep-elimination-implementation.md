@@ -103,7 +103,7 @@ the tool. That needs a human-opened fresh chat. Grep lockout hooks are loaded
 ### Step 3 — Verdict (report only)
 
 **Catalog path: fixed-and-confirmed-working in this session.** Residual for
-Vaibhav: (1) optional blind-session smoke test; (2) daemon still down /
+Maintainer: (1) optional blind-session smoke test; (2) daemon still down /
 Application Support still empty groups (Investigation 027) — unrelated to
 whether `workgraph_search` appears in the MCP catalog.
 

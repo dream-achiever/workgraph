@@ -418,6 +418,45 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         return result
 
     @mcp.tool()
+    def workgraph_checkouts(
+        repo: str | None = None,
+        role: str | None = None,
+    ) -> str:
+        """Checkouts with a role (developer | release | deployed) and pinned ref.
+
+        Ask this before reading code to answer "what runs in production?":
+        a ``deployed`` checkout is pinned to the ref the developer recorded,
+        with their evidence. ``drifted=true`` means its HEAD moved away from
+        the pin. Checkouts not listed here are developer checkouts. ADR-0052.
+        """
+        import json as _json
+
+        from workgraph.checkouts import CheckoutStore, describe
+
+        started_at = time.monotonic()
+        db, *_stores = _open()
+        try:
+            rows = [describe(c) for c in CheckoutStore(db).list(repo=repo, role=role)]
+            result = (
+                _json.dumps(rows, indent=2)
+                if rows
+                else "no checkouts with a role yet (all are developer checkouts); "
+                "pin one with `workgraph worktree pin REPO NAME --ref TAG`"
+            )
+            ok = True
+        finally:
+            db.close()
+        _log_call(
+            tool="workgraph_checkouts",
+            started_at=started_at,
+            group_name=None,
+            ok=ok,
+            result=result,
+            cross_repo_aware=False,
+        )
+        return result
+
+    @mcp.tool()
     def workgraph_refs(
         symbol: str,
         active_file: str | None = None,

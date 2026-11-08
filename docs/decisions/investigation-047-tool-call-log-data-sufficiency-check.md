@@ -15,9 +15,9 @@
 
 ```
 WARNING: surfaces resolved different data_dirs
-=== cli ===  data_dir=/Users/rishabh.sethia/dev/workgraph/.workgraph-data       schema_version=10  repo_groups=workgraph-self  cross_repo_edges=0
-=== daemon ==  data_dir=/Users/rishabh.sethia/Library/Application Support/workgraph  schema_version=10  repo_groups=Campaign Project  cross_repo_edges=1286  latest_edge_computed_at=2026-08-02T16:43:47+00:00
-=== mcp ===  data_dir=/Users/rishabh.sethia/dev/workgraph/.workgraph-data       schema_version=10  (same as cli)
+=== cli ===  data_dir=~/dev/workgraph/.workgraph-data       schema_version=10  repo_groups=workgraph-self  cross_repo_edges=0
+=== daemon ==  data_dir=~/Library/Application Support/workgraph  schema_version=10  repo_groups=Campaign Project  cross_repo_edges=1286  latest_edge_computed_at=2026-08-02T16:43:47+00:00
+=== mcp ===  data_dir=~/dev/workgraph/.workgraph-data       schema_version=10  (same as cli)
 === summary === distinct_data_dirs=2
 ```
 
@@ -52,8 +52,8 @@ possibly hold `tool_call_log` rows.**
 ## Step 2 — Real numbers, queried directly
 
 ```sql
-sqlite3 "/Users/rishabh.sethia/dev/workgraph/.workgraph-data/workgraph.sqlite3" "SELECT COUNT(*) FROM tool_call_log;"        -- 1
-sqlite3 "/Users/rishabh.sethia/Library/Application Support/workgraph/workgraph.sqlite3" "SELECT COUNT(*) FROM tool_call_log;" -- 0
+sqlite3 "~/dev/workgraph/.workgraph-data/workgraph.sqlite3" "SELECT COUNT(*) FROM tool_call_log;"        -- 1
+sqlite3 "~/Library/Application Support/workgraph/workgraph.sqlite3" "SELECT COUNT(*) FROM tool_call_log;" -- 0
 ```
 
 **Total real `tool_call_log` rows on this machine, across every live

@@ -22,11 +22,14 @@ Living capability snapshot: [`docs/BUILT.md`](./docs/BUILT.md).
 
 ## Requirements
 
+- **macOS.** workgraph supports macOS only for now. On Windows the CLI stops
+  with one clear message. On Linux it prints a warning and the foreground
+  commands work, but the LaunchAgent daemon, agent-hub autosync and
+  notifications do not (`WORKGRAPH_ALLOW_UNSUPPORTED_OS=1` hides the
+  warning). See the [product plan](./docs/architecture/PRODUCT_PLAN.md).
 - Python **3.12+**
 - [uv](https://docs.astral.sh/uv/)
 - `codegraph` and `graphify` on `PATH` for real syncs and MCP/CLI query verbs
-- macOS for LaunchAgent commands (`daemon install` / `start`) — optional;
-  foreground `workgraph watch` works without it
 
 ## Install workgraph
 

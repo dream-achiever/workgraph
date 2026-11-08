@@ -17,7 +17,7 @@ Investigation 016 showed the LaunchAgent writes Application Support (`repo_group
 
 ## Step 1 — Nothing uniquely lost by retiring the stale MCP DB
 
-Stale DB: `/Users/rishabh.sethia/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`  
+Stale DB: `~/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`  
 Edge mix: `shared_dependency` 39 + `config_reference` 34 + `change_coupling` 6 (no `contract_match` rows). All three types are recomputed by `correlate_group` from manifests / config files / git history — verified by checking **current** evidence for one edge of each type:
 
 ### A — `shared_dependency` (binder ↔ campaign-dps)
@@ -113,7 +113,7 @@ So **both** TOML `data_dir` and `WORKGRAPH_DATA_DIR` currently select the stale 
 Target data_dir:
 
 ```text
-/Users/rishabh.sethia/Library/Application Support/workgraph
+~/Library/Application Support/workgraph
 ```
 
 (SQLite file: `…/workgraph/workgraph.sqlite3`)
@@ -124,20 +124,20 @@ Target data_dir:
 
 ```diff
  schema_version = 1
--data_dir = "/Users/rishabh.sethia/Desktop/Campaign Project/.workgraph-data"
-+data_dir = "/Users/rishabh.sethia/Library/Application Support/workgraph"
+-data_dir = "~/Desktop/Campaign Project/.workgraph-data"
++data_dir = "~/Library/Application Support/workgraph"
 
  [discovery]
- roots = ["/Users/rishabh.sethia/Desktop/Campaign Project/campaign-dps", "/Users/rishabh.sethia/Desktop/Campaign Project/binder", "/Users/rishabh.sethia/Desktop/Campaign Project/datasnack"]
+ roots = ["~/Desktop/Campaign Project/campaign-dps", "~/Desktop/Campaign Project/binder", "~/Desktop/Campaign Project/datasnack"]
 ```
 
 **`Desktop/Campaign Project/.cursor/mcp.json`**
 
 ```diff
        "env": {
-         "WORKGRAPH_CONFIG": "/Users/rishabh.sethia/Desktop/Campaign Project/workgraph.toml",
--        "WORKGRAPH_DATA_DIR": "/Users/rishabh.sethia/Desktop/Campaign Project/.workgraph-data",
-+        "WORKGRAPH_DATA_DIR": "/Users/rishabh.sethia/Library/Application Support/workgraph",
+         "WORKGRAPH_CONFIG": "~/Desktop/Campaign Project/workgraph.toml",
+-        "WORKGRAPH_DATA_DIR": "~/Desktop/Campaign Project/.workgraph-data",
++        "WORKGRAPH_DATA_DIR": "~/Library/Application Support/workgraph",
          "WORKGRAPH_GROUP": "campaign"
        }
 ```
