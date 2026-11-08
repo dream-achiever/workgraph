@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-08
 - **Related:** ADR-0002 (plugins), ADR-0041 (reindex after a tool upgrade),
-  ADR-0045, plan item E2 in [the product plan](../LOCAL_SETUP_LESSONS_PLAN.md)
+  ADR-0045
 
 ## Context
 

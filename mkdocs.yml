@@ -134,6 +134,7 @@ nav:
       - Milestones: architecture/MILESTONES.md
       - Roadmap: architecture/ROADMAP.md
       - Cross-repo roadmap: architecture/CROSS_REPO_ROADMAP.md
+      - Product plan (macOS): architecture/PRODUCT_PLAN.md
       - Layout: architecture/LAYOUT.md
       - Worktree: architecture/WORKTREE.md
       - Tech: architecture/TECH.md
@@ -183,6 +184,7 @@ nav:
           - "0043 Agent hub hooks, capability map, chains": architecture/adr/0043-agent-hub-hooks-and-capability-map.md
           - "0044 Agent hub lessons loop": architecture/adr/0044-agent-hub-lessons-loop.md
           - "0045 Agent hub guard, doctor, MCP updates": architecture/adr/0045-agent-hub-guard-doctor-mcp-update.md
+          - "0046 CodeGraph index self-repair": architecture/adr/0046-codegraph-index-self-repair.md
 
 plugins:
   - search
