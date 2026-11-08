@@ -10,6 +10,20 @@ human-readable history; Release Please will reconcile it on release.
 
 ## [Unreleased]
 
+### Documentation
+
+- Product plan v2 (`docs/architecture/PRODUCT_PLAN.md`): v1 (A0–A7) summarised
+  with its open items; field findings F17–F40; track B (guard that parses
+  commands, visible queues, MCP stage/apply and safe installs, connection
+  matrix and JetBrains writer, checkout roles finished, skill and memory
+  hygiene, trustworthy tests) and track C (hub backup and restore, shared work
+  log, MCP gate, read-only proxy, hub review loop, resumable setup, run
+  configurations, observability connections, team bundle); order, success
+  measures, vision note and open questions.
+- New task guide `docs/agent-hub.md`. README lists all 8 MCP tools and links
+  the guide and plan; roadmap, docs index, architecture index and BUILT.md
+  brought up to date; ADR index gains 0035–0041.
+
 ### Fixed
 
 - ADR-0047: `agents doctor` compares pins by resolved path, so a pin to a

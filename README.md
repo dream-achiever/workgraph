@@ -13,11 +13,13 @@ in workgraph’s own code ([VISION.md](./VISION.md)).
 | Shipped | Out of current M4a / product scope |
 |---------|-------------------------------------|
 | Discover → repo groups → correlate → CLI + MCP query | Git hooks as sync correctness path (FS-primary — ADR-0017) |
-| `workgraph mcp` (`workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`, `workgraph_search`) | systemd / Windows Service |
+| `workgraph mcp` (8 tools: `workgraph_context`, `_blast_radius`, `_coupled_repos`, `_affected_tests`, `_search`, `_files`, `_refs`, `_checkouts`) | systemd / Windows Service |
 | macOS LaunchAgent daemon (`daemon install\|start\|stop\|status`) | General RPC / multi-user daemon |
 
 Cross-repo track: Phases 0–12 shipped
-([CROSS_REPO_ROADMAP](./docs/architecture/CROSS_REPO_ROADMAP.md)).
+([CROSS_REPO_ROADMAP](./docs/architecture/CROSS_REPO_ROADMAP.md)). Agent hub
+and product plan v1 shipped; v2 is planned
+([PRODUCT_PLAN](./docs/architecture/PRODUCT_PLAN.md)).
 Living capability snapshot: [`docs/BUILT.md`](./docs/BUILT.md).
 
 ## Requirements
@@ -133,7 +135,17 @@ Beyond sharing config, the hub lets the pieces work together
   skills, dead hooks, missing guard); `workgraph agents mcp-update` refreshes
   the official local MCP packages (also run by `workgraph update`).
 
+Since product plan v1 (ADR-0046..0054) the hub also has consent and undo
+(`agents init|uninstall|restore`), MCP server testing with launch-time secrets
+and risk labels (`agents mcp`), a queue for steps only you can do
+(`agents todo`), data connections for IDE database tools (`agents
+connections`), index health (`repos health`), pinned release checkouts
+(`worktree pin`) and `preflight`. Task-by-task guide:
+[docs/agent-hub.md](./docs/agent-hub.md). What comes next:
+[product plan](./docs/architecture/PRODUCT_PLAN.md).
+
 ```bash
+workgraph agents init                # first run: pick clients, preview, confirm
 workgraph agents sync --dry-run      # see what would change
 workgraph agents sync                # apply (backups in ~/.mcp/backups)
 workgraph agents autosync install    # macOS: sync on every config change
@@ -322,6 +334,9 @@ Tools exposed by `workgraph mcp`:
 | `workgraph_coupled_repos(repo)` | Which repos are coupled, and why |
 | `workgraph_affected_tests(repo, symbol)` | Recommend in-repo tests for a symbol change (does not run them) |
 | `workgraph_search(pattern, regex?)` | Exhaustive in-process search (`source=local_scan`); structural replacement for grep/rg/ag/ack |
+| `workgraph_files(glob)` | Bounded file-glob listing across the group; matches paths only, reads no file content |
+| `workgraph_refs(symbol)` | Exhaustive structural references to a symbol (config, CI `uses:`, Kubernetes `image:` …) — ADR-0035 |
+| `workgraph_checkouts()` | Checkouts with a role (`developer`, `release`, `deployed`) and pinned ref: ask before answering "what runs in production?" — ADR-0052 |
 
 Same code paths are callable from the CLI for debugging (`graph blast-radius`,
 `graph deps`).
@@ -401,7 +416,7 @@ can be published honestly).
 | Explainability | Semantic match — not independently traceable to a discrete fact | Search side traceable; Deep Search answers are LLM-mediated | **Every cross-repo edge carries `evidence`, `confidence`, `computed_at`, `generation`, and now `source=` provenance including the new `local_file` class** |
 | Branch / environment correctness | Not mentioned in public materials researched | Not mentioned in public materials researched | **Shipped** (`environments`/`datasources`, ADR-0032 Surface A+B, fully closed — corrects Vision 2.1's stale "in progress") |
 | Own published benchmark numbers | 68% fewer turns / 59% lower latency / 48% lower cost, self-published, 205 SWE-bench + 175 monorepo + 1,953 localization tasks | **Not measured** (no equivalent published benchmark found in this brief's research) | **Not measured** — no workgraph-side equivalent exists yet (see Investigation 038 for the benchmark design); do not imply parity with JetBrains's numbers |
-| MCP tool surface size | Not directly comparable (different integration model) | Sourcegraph MCP server (verb set not itemized in this brief's research) | **5 tools** (`workgraph_context`, `workgraph_blast_radius`, `workgraph_coupled_repos`, `workgraph_affected_tests`, `workgraph_search`) — deliberately small regardless of workspace repo count |
+| MCP tool surface size | Not directly comparable (different integration model) | Sourcegraph MCP server (verb set not itemized in this brief's research) | **8 tools** (see the table above) — deliberately small regardless of workspace repo count |
 
 **Monorepo granularity** (not a comparison-table row — no competitor research
 was done for this axis this session, and it isn't a JetBrains/Sourcegraph
@@ -420,6 +435,8 @@ for the precise mechanism.
 
 - Frozen vision: [`VISION.md`](./VISION.md)
 - What is built: [`docs/BUILT.md`](./docs/BUILT.md)
+- Agent hub guide: [`docs/agent-hub.md`](./docs/agent-hub.md)
+- Product plan: [`docs/architecture/PRODUCT_PLAN.md`](./docs/architecture/PRODUCT_PLAN.md)
 - Cross-repo roadmap: [`docs/architecture/CROSS_REPO_ROADMAP.md`](./docs/architecture/CROSS_REPO_ROADMAP.md)
 - Decisions: [`docs/decisions/`](./docs/decisions/index.md)
 - Architecture: [`docs/architecture/`](./docs/architecture/README.md)

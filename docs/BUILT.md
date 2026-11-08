@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-11-08 (product plan A0–A7, ADR-0047..0054) |
+| Last material update | 2026-11-09 (product plan v2 drafted; agent hub guide; doc index fixes) |
 | Source of truth for releases | [`CHANGELOG.md`](https://github.com/dream-achiever/workgraph/blob/main/CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -48,6 +48,9 @@ Humans can treat it as the short answer to “what works today?”
 | **Freshness defense** | `probe_freshness` ignores Graphify stamps that are not commits in the probed repo (Investigation 009) **and** stamps that exist but are not ancestors of this worktree’s HEAD (Investigation 012 / ADR-0031). |
 | **Adoption registration** | ADR-0028: multi-repo product configs = sole `workgraph mcp`; **this checkout** = both `workgraph` and `codegraph` registered, unenforced, as of the 2026-08-07 amendment (`.cursor/rules/provider-first-dev.mdc`). |
 | **`workgraph setup` one-shot auto-provisioning (2026-08-22)** | CLI `workgraph setup` composes `provision_daemon_config` + `install_launch_agent(load=False)` + `start_daemon()` into a single, idempotent command — the "zero manual steps" entry point closing the gap between discovery (already auto-scans `$HOME` by default with no config needed, `effective_discovery_roots()`) and a persistently-running daemon (previously required a human to run `daemon install --load` or `install`+`start` separately). macOS-only (LaunchAgent, matching every other daemon command); on Linux/Windows prints a clear message and exits 2 rather than attempting anything — Linux/Windows daemon parity remains an explicit, documented non-goal (ADR-0006, MILESTONES.md), not silently attempted. Once running, `RunAtLoad`+`KeepAlive` (already true in the plist template) mean zero further action is needed across reboots/crashes. Discovery's FS-primary git watch (`HEAD`/`refs/**`, ADR-0017) is itself process-agnostic — a manual `git` command, an IDE's git integration, or an agent shelling out to `git` all trigger sync identically, since all write to the same on-disk `.git` state. |
+
+| **Agent hub (ADR-0042..0045)** | `workgraph agents sync\|status\|autosync\|unhide\|hide\|approve`: one MCP registry (`~/.mcp/servers.json`), one skills folder and one `~/.agents/AGENTS.md` for 8 AI clients; hook registry, capability map and chains; lessons loop; production guard; `agents doctor`; `agents mcp-update`. Guide: [agent-hub.md](agent-hub.md) |
+| **Product plan v1 A0–A7 (ADR-0046..0054)** | CodeGraph index self-repair; `agents init\|uninstall\|restore` (consent and undo); `jobs list\|retry\|clear`; clients, quirks and doctor rules as data; `agents todo`; `agents mcp list\|test\|add\|remove\|run` with `env_from` secrets, `requires` and risk labels; secret scan; `repos health`; `graphify-ignore suggest`; `worktree pin\|list\|role` + MCP `workgraph_checkouts`; prompt triggers; `preflight`; `agents connections`. Plan: [PRODUCT_PLAN.md](architecture/PRODUCT_PLAN.md) |
 
 ### Explicitly out of scope (not a backlog)
 

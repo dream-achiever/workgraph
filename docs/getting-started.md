@@ -65,6 +65,12 @@ roots = ["~/dev/main-project", "~/dev/main-project/vendor/some-nested-clone"]
 when it notices this situation on an already-registered repo, as a nudge —
 it never registers the nested repo automatically.
 
+## Share one setup with every AI client
+
+To keep MCP servers, skills, rules and hooks the same in Claude Code, Cursor,
+VS Code, Junie, Codex, Gemini, Kiro and Copilot CLI, run
+`workgraph agents init`. See the [agent hub guide](agent-hub.md).
+
 ## Optional: docs and hooks
 
 ```bash

@@ -7,13 +7,16 @@ Horizon is product intent, not a promise of calendar dates.
 
 ```text
 Done     M1 → … → M3.4 `workgraph watch` → M4a daemon lifecycle (macOS)
-         + cross-repo Phases 0–7 and 9 ([CROSS_REPO_ROADMAP](./CROSS_REPO_ROADMAP.md))
-Next     Manual soak of LaunchAgent; Harden / ecosystem
-Later    Windows service parity when scheduled
+         + cross-repo Phases 0–12 ([CROSS_REPO_ROADMAP](./CROSS_REPO_ROADMAP.md))
+         + agent hub (ADR-0042..0045) and product plan v1 A0–A7 (ADR-0046..0054)
+Next     Product plan v2: B (finish and harden what exists), then C (new features)
+         — see [PRODUCT_PLAN.md](./PRODUCT_PLAN.md)
+Later    Linux and Windows parity (deferred in the product plan)
 ```
 
 Frozen why/what-not: root [`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
 How/when for the cross-repo MCP orchestrator: [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md).
+How/when for the agent hub and everything after A7: [PRODUCT_PLAN.md](./PRODUCT_PLAN.md).
 
 ## Near-term (value first)
 
@@ -24,11 +27,14 @@ How/when for the cross-repo MCP orchestrator: [CROSS_REPO_ROADMAP.md](./CROSS_RE
 | Job handler wiring | Done — Decision 020 |
 | `workgraph watch` (MVP) | Done — Decision 021 |
 | Daemon lifecycle (M4a) | Done — Decision 022 / ADR-0018 |
+| Agent hub (one MCP registry, skills folder, instructions for every AI client) | Done — ADR-0042..0045 |
+| Product plan v1 (consent and undo, clients as data, MCP lifecycle, index trust, checkout roles, triggers, data connections) | Done — ADR-0046..0054 |
+| Product plan v2 (B: harden; C: new features) | Next — [PRODUCT_PLAN.md](./PRODUCT_PLAN.md) |
 
 ## Later
 
 - Stable external plugin API, installers, operability, performance budgets
-- Windows parity (fingerprint / service) when cross-platform work is scheduled
+- Linux and Windows parity (file lock, client paths, service manager, notifications) when cross-platform work is scheduled
 
 ## Explicitly out of product scope (unchanged)
 

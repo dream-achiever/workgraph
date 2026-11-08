@@ -48,6 +48,7 @@ validation:
 nav:
   - Home: index.md
   - Getting started: getting-started.md
+  - Agent hub guide: agent-hub.md
   - Contributing: contributing.md
   - Security: security.md
   - Decisions:
@@ -134,7 +135,7 @@ nav:
       - Milestones: architecture/MILESTONES.md
       - Roadmap: architecture/ROADMAP.md
       - Cross-repo roadmap: architecture/CROSS_REPO_ROADMAP.md
-      - Product plan (macOS): architecture/PRODUCT_PLAN.md
+      - Product plan: architecture/PRODUCT_PLAN.md
       - Layout: architecture/LAYOUT.md
       - Worktree: architecture/WORKTREE.md
       - Tech: architecture/TECH.md

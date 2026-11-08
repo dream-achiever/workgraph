@@ -51,6 +51,13 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0032](./0032-environment-aware-snapshot-and-datasource-blast-radius.md) | Environment-aware snapshot isolation and cross-repo datasource blast radius | Accepted (supersedes 0025; amends 0020) |
 | [0033](./0033-local-only-tool-call-logging.md) | Local-only tool-call logging (`tool_call_log`, Investigation 041) | Accepted |
 | [0034](./0034-r40-consumer-side-parsing-boundary-exception.md) | R40 consumer-side (Feign) wildcard-import fallback — narrow ADR-0021 exception | Accepted |
+| [0035](./0035-workgraph-refs-scope.md) | `workgraph_refs` MCP tool scope | Accepted (option a: same-file structural co-occurrence) |
+| [0036](./0036-failed-job-trend-persistence.md) | Persistent failed-job trend (R34) | Accepted (option a, reset on success) |
+| [0037](./0037-nested-repo-discovery-scope.md) | Nested-repo discovery under an already-discovered member | Accepted (option c: manual opt-in) |
+| [0038](./0038-daemon-self-update.md) | Daemon self-update (`workgraph update` LaunchAgent) | Accepted |
+| [0039](./0039-external-tool-self-update.md) | Keep codegraph and graphify current through `workgraph update` | Accepted |
+| [0040](./0040-self-update-source-from-origin.md) | Self-update source resolved from the checkout's `origin` | Accepted |
+| [0041](./0041-reindex-on-external-tool-upgrade.md) | Force-rebuild every index after a codegraph or graphify upgrade | Accepted |
 | [0042](./0042-agent-hub.md) | Agent hub — one MCP registry, skills folder and AGENTS.md for every AI client | Accepted (widens 0020) |
 | [0043](./0043-agent-hub-hooks-and-capability-map.md) | Agent hub — hook sync, capability map and orchestration chains | Accepted (extends 0042) |
 | [0044](./0044-agent-hub-lessons-loop.md) | Agent hub — lessons loop with gated promotion | Accepted (extends 0043) |
