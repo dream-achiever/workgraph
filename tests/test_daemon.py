@@ -1431,6 +1431,9 @@ def test_reindex_repos_only_touches_indexed_repos(
 
     cg = tmp_path / "cg"
     (cg / ".codegraph").mkdir(parents=True)
+    (cg / ".codegraph" / "codegraph.db").write_bytes(b"")
+    broken = tmp_path / "broken"  # index folder without a database
+    (broken / ".codegraph").mkdir(parents=True)
     gf = tmp_path / "gf"
     (gf / "graphify-out").mkdir(parents=True)
     (gf / "graphify-out" / "graph.json").write_text("{}")
@@ -1445,14 +1448,16 @@ def test_reindex_repos_only_touches_indexed_repos(
         return _fake_run_result()
 
     monkeypatch.setattr("workgraph.daemon.subprocess.run", fake_run)
-    repos = [cg, gf, plain, gone]
+    repos = [cg, broken, gf, plain, gone]
 
     cg_results = reindex_repos("codegraph", repos)
     gf_results = reindex_repos("graphify", repos)
-    assert [r.repo_path for r in cg_results] == [cg]
+    assert [r.repo_path for r in cg_results] == [cg, broken]
     assert [r.repo_path for r in gf_results] == [gf]
     assert calls == [
         ["codegraph", "index", "-f", "-q", str(cg)],
+        # `index` refuses a folder without a database; `init` rebuilds it.
+        ["codegraph", "init", str(broken)],
         ["graphify", "update", str(gf), "--force"],
     ]
 

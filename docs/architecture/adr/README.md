@@ -55,5 +55,6 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0043](./0043-agent-hub-hooks-and-capability-map.md) | Agent hub — hook sync, capability map and orchestration chains | Accepted (extends 0042) |
 | [0044](./0044-agent-hub-lessons-loop.md) | Agent hub — lessons loop with gated promotion | Accepted (extends 0043) |
 | [0045](./0045-agent-hub-guard-doctor-mcp-update.md) | Agent hub — production guard, doctor, official MCP updates, update-proof setup | Accepted (extends 0044) |
+| [0046](./0046-codegraph-index-self-repair.md) | CodeGraph index self-repair (index folder without a database, old-schema index) | Accepted (amends 0041) |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

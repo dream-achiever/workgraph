@@ -9,13 +9,28 @@ Verified CLI (installed ``codegraph --help``, 2026-07-15):
 - Status: ``codegraph status [--json] [path]`` → ``initialized`` bool
 
 No speculative “skip if unchanged” gating — Investigation 001 shows sync is cheap.
+
+Self-repair (ADR-0046). Two index faults are repaired instead of failing every
+sync:
+
+- ``.codegraph/`` exists but holds no database (an interrupted init, or a
+  folder copied without its ``.db``). CodeGraph then walks up to the nearest
+  initialised *parent* project, so ``sync`` silently syncs a whole workspace
+  index (and times out) and ``index`` refuses with "not initialized". The fix
+  is ``init`` on the repo itself.
+- ``sync`` fails with a database-schema or corruption error (an index written
+  by an older CodeGraph: ``no such table: unresolved_refs``). The fix is one
+  full ``index`` rebuild; a failed rebuild is not retried for
+  :data:`REBUILD_COOLDOWN_SECONDS`, so a broken repo cannot rebuild on every
+  file change.
 """
 
 from __future__ import annotations
 
 import subprocess
 import time
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from workgraph.events import Event, EventBus
@@ -36,7 +51,49 @@ CODEGRAPH_PLUGIN_NAME = "codegraph"
 CODEGRAPH_INDEX_DIR = ".codegraph"
 OP_SYNC_REPO = "sync_repo"
 OP_INIT_REPO = "init_repo"
+OP_REBUILD_REPO = "rebuild_repo"
 OP_HEALTH = "health"
+
+INDEX_OK = "ok"
+INDEX_BROKEN = "broken"  # .codegraph/ without a database
+INDEX_MISSING = "missing"
+REBUILD_COOLDOWN_SECONDS = 6 * 3600.0
+# Lower-case fragments of SQLite errors that mean the index itself is unusable
+# (old schema or a damaged file), as opposed to a bad source file or a lock.
+_CORRUPT_INDEX_MARKERS = (
+    "no such table",
+    "no such column",
+    "database disk image is malformed",
+    "file is not a database",
+    "sqlite_corrupt",
+)
+
+
+def index_state(repo_path: Path) -> str:
+    """``ok``, ``broken`` (index folder without a ``*.db``) or ``missing``.
+
+    Any ``*.db`` file counts, so a future CodeGraph that renames its database
+    is never mistaken for a broken index (that would rebuild on every sync).
+    """
+    index_dir = repo_path / CODEGRAPH_INDEX_DIR
+    if not index_dir.is_dir():
+        return INDEX_MISSING
+    return INDEX_OK if any(index_dir.glob("*.db")) else INDEX_BROKEN
+
+
+def is_corrupt_index_error(result: PluginResult) -> bool:
+    """True when a failed run's output names an unusable index database."""
+    if result.ok:
+        return False
+    text = f"{result.stderr}\n{result.stdout}".lower()
+    return any(marker in text for marker in _CORRUPT_INDEX_MARKERS)
+
+
+def _first_line(text: str) -> str:
+    for line in text.splitlines():
+        if line.strip():
+            return line.strip()[:300]
+    return ""
 
 
 @dataclass
@@ -51,6 +108,9 @@ class CodeGraphPlugin:
     timeout_seconds: float = 600.0
     bus: EventBus | None = None
     runner: ProcessRunner = field(default_factory=SubprocessRunner)
+    clock: Callable[[], float] = time.monotonic
+    # repo path -> clock() of the last failed rebuild (daemon lifetime only).
+    _failed_rebuilds: dict[str, float] = field(default_factory=dict, repr=False)
 
     @classmethod
     def create(
@@ -91,9 +151,62 @@ class CodeGraphPlugin:
             )
             self._publish_finished(result)
             return result
-        if self.has_index(path):
-            return self._run_cli(OP_SYNC_REPO, ["sync", str(path)], path)
-        return self._run_cli(OP_INIT_REPO, ["init", str(path)], path)
+        state = index_state(path)
+        if state == INDEX_MISSING:
+            return self._run_cli(OP_INIT_REPO, ["init", str(path)], path)
+        if state == INDEX_BROKEN:
+            logger.warning(
+                "codegraph index at %s has no database; re-initialising it "
+                "(sync would otherwise use a parent folder's index)",
+                path,
+            )
+            result = self._run_cli(OP_INIT_REPO, ["init", str(path)], path)
+            return replace(
+                result, detail={**result.detail, "repair": "index_without_database"}
+            )
+        result = self._run_cli(OP_SYNC_REPO, ["sync", str(path)], path)
+        if not is_corrupt_index_error(result):
+            return result
+        return self._rebuild_after_corrupt_sync(path, result)
+
+    def _rebuild_after_corrupt_sync(
+        self, path: Path, failed_sync: PluginResult
+    ) -> PluginResult:
+        """One full ``index`` rebuild; a failed one waits out the cooldown."""
+        key = str(path)
+        sync_error = _first_line(failed_sync.stderr or failed_sync.stdout)
+        last_failure = self._failed_rebuilds.get(key)
+        if (
+            last_failure is not None
+            and self.clock() - last_failure < REBUILD_COOLDOWN_SECONDS
+        ):
+            return replace(
+                failed_sync,
+                detail={
+                    **failed_sync.detail,
+                    "repair": "rebuild_skipped_cooldown",
+                    "sync_error": sync_error,
+                },
+            )
+        logger.warning(
+            "codegraph sync of %s failed on its index database (%s); "
+            "rebuilding the index from scratch",
+            path,
+            sync_error,
+        )
+        rebuilt = self._run_cli(OP_REBUILD_REPO, ["index", "-q", str(path)], path)
+        if rebuilt.ok:
+            self._failed_rebuilds.pop(key, None)
+        else:
+            self._failed_rebuilds[key] = self.clock()
+        return replace(
+            rebuilt,
+            detail={
+                **rebuilt.detail,
+                "repair": "rebuild_after_corrupt_index",
+                "sync_error": sync_error,
+            },
+        )
 
     def invoke(
         self,

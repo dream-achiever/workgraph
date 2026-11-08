@@ -642,8 +642,15 @@ def _reindex_argv(tool_name: str, repo_path: Path) -> list[str] | None:
     so this never creates an index the developer did not already have.
     """
     if tool_name == "codegraph":
-        if not (repo_path / ".codegraph").is_dir():
+        from workgraph.plugins.codegraph import INDEX_BROKEN, INDEX_MISSING, index_state
+
+        state = index_state(repo_path)
+        if state == INDEX_MISSING:
             return None
+        if state == INDEX_BROKEN:
+            # `index` refuses a folder without a database ("not initialized")
+            # and points at a parent project; `init` rebuilds this repo's own.
+            return ["codegraph", "init", str(repo_path)]
         return ["codegraph", "index", "-f", "-q", str(repo_path)]
     if tool_name == "graphify":
         if not (repo_path / "graphify-out" / "graph.json").is_file():

@@ -14,8 +14,13 @@ from workgraph.plugins import PluginInfo, PluginManager
 from workgraph.plugins.codegraph import (
     CODEGRAPH_INDEX_DIR,
     CODEGRAPH_PLUGIN_NAME,
+    INDEX_BROKEN,
+    INDEX_MISSING,
+    INDEX_OK,
+    REBUILD_COOLDOWN_SECONDS,
     CodeGraphPlugin,
     attach_codegraph_plugin,
+    index_state,
 )
 from workgraph.plugins.resolve import ToolNotFoundError, resolve_tool_binary
 from workgraph.plugins.result import EVENT_PLUGIN_FINISHED, EVENT_PLUGIN_STARTED
@@ -87,14 +92,119 @@ def test_ensure_indexed_calls_init_when_missing(tmp_path: Path) -> None:
     assert runner.calls[0][1:] == ["init", str(tmp_path.resolve())]
 
 
+def _usable_index(repo: Path) -> None:
+    (repo / CODEGRAPH_INDEX_DIR).mkdir()
+    (repo / CODEGRAPH_INDEX_DIR / "codegraph.db").write_bytes(b"")
+
+
 def test_ensure_indexed_calls_sync_when_present(tmp_path: Path) -> None:
-    (tmp_path / CODEGRAPH_INDEX_DIR).mkdir()
+    _usable_index(tmp_path)
     runner = FakeRunner()
     plugin = _plugin(tmp_path, runner)
     result = plugin.ensure_indexed(tmp_path)
     assert result.ok is True
     assert result.operation == "sync_repo"
     assert runner.calls[0][1:] == ["sync", str(tmp_path.resolve())]
+
+
+def test_index_state(tmp_path: Path) -> None:
+    assert index_state(tmp_path) == INDEX_MISSING
+    (tmp_path / CODEGRAPH_INDEX_DIR).mkdir()
+    (tmp_path / CODEGRAPH_INDEX_DIR / "daemon.log").write_text("")
+    assert index_state(tmp_path) == INDEX_BROKEN
+    (tmp_path / CODEGRAPH_INDEX_DIR / "renamed-by-future-codegraph.db").write_bytes(b"")
+    assert index_state(tmp_path) == INDEX_OK
+
+
+def test_index_folder_without_database_is_reinitialised_not_synced(
+    tmp_path: Path,
+) -> None:
+    """A `.codegraph/` without a database makes CodeGraph fall back to a
+    parent project: `sync` would sync (and time out on) the whole workspace."""
+    (tmp_path / CODEGRAPH_INDEX_DIR).mkdir()
+    (tmp_path / CODEGRAPH_INDEX_DIR / ".gitignore").write_text("*\n")
+    runner = FakeRunner()
+    result = _plugin(tmp_path, runner).ensure_indexed(tmp_path)
+    assert [c[1:] for c in runner.calls] == [["init", str(tmp_path.resolve())]]
+    assert result.ok is True
+    assert result.operation == "init_repo"
+    assert result.detail["repair"] == "index_without_database"
+
+
+class ScriptedRunner(FakeRunner):
+    """Returns a different (returncode, stderr) per call, in order."""
+
+    def __init__(self, script: list[tuple[int, str]]) -> None:
+        super().__init__()
+        self.script = list(script)
+
+    def run(
+        self,
+        argv: Sequence[str],
+        *,
+        timeout: float,
+        cwd: Path | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        del timeout, cwd
+        self.calls.append(list(argv))
+        code, err = self.script.pop(0)
+        return subprocess.CompletedProcess(list(argv), code, "", err)
+
+
+_SCHEMA_ERROR = "✗ Failed to sync: no such table: unresolved_refs\n"
+
+
+def test_corrupt_index_sync_error_triggers_one_full_rebuild(tmp_path: Path) -> None:
+    _usable_index(tmp_path)
+    runner = ScriptedRunner([(1, _SCHEMA_ERROR), (0, "")])
+    result = _plugin(tmp_path, runner).ensure_indexed(tmp_path)
+    repo = str(tmp_path.resolve())
+    assert [c[1:] for c in runner.calls] == [["sync", repo], ["index", "-q", repo]]
+    assert result.ok is True
+    assert result.operation == "rebuild_repo"
+    assert result.detail["repair"] == "rebuild_after_corrupt_index"
+    assert "unresolved_refs" in result.detail["sync_error"]
+
+
+def test_failed_rebuild_waits_out_cooldown_then_retries(tmp_path: Path) -> None:
+    _usable_index(tmp_path)
+    now = [1000.0]
+    runner = ScriptedRunner(
+        [
+            (1, _SCHEMA_ERROR),  # sync
+            (1, "boom"),  # rebuild fails
+            (1, _SCHEMA_ERROR),  # sync inside cooldown
+            (1, _SCHEMA_ERROR),  # sync after cooldown
+            (0, ""),  # rebuild succeeds
+        ]
+    )
+    plugin = _plugin(tmp_path, runner)
+    plugin.clock = lambda: now[0]
+
+    first = plugin.ensure_indexed(tmp_path)  # sync fails, rebuild fails
+    assert first.ok is False
+    assert first.operation == "rebuild_repo"
+
+    now[0] += 60.0  # inside the cooldown: sync only, no rebuild
+    second = plugin.ensure_indexed(tmp_path)
+    assert second.operation == "sync_repo"
+    assert second.detail["repair"] == "rebuild_skipped_cooldown"
+
+    now[0] += REBUILD_COOLDOWN_SECONDS  # after it: rebuild again, succeeds
+    third = plugin.ensure_indexed(tmp_path)
+    assert third.ok is True
+    assert third.operation == "rebuild_repo"
+    ops = [c[1] for c in runner.calls]
+    assert ops == ["sync", "index", "sync", "sync", "index"]
+
+
+def test_ordinary_sync_failure_is_not_rebuilt(tmp_path: Path) -> None:
+    _usable_index(tmp_path)
+    runner = ScriptedRunner([(1, "✗ Failed to sync: index is locked by pid 42")])
+    result = _plugin(tmp_path, runner).ensure_indexed(tmp_path)
+    assert [c[1] for c in runner.calls] == ["sync"]
+    assert result.ok is False
+    assert "repair" not in result.detail
 
 
 def test_failed_exit_code(tmp_path: Path) -> None:

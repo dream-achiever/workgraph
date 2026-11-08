@@ -10,6 +10,16 @@ human-readable history; Release Please will reconcile it on release.
 
 ## [Unreleased]
 
+### Fixed
+
+- ADR-0046: the CodeGraph plugin repairs two index faults instead of failing
+  every sync. A `.codegraph/` folder without a database (CodeGraph then fell
+  back to a parent project's index and timed out) is re-initialised with
+  `init`. A sync that fails on an old-schema or corrupt index database (`no
+  such table: unresolved_refs`) gets one full `index` rebuild, with a 6-hour
+  cooldown after a failed rebuild. The ADR-0041 reindex uses `init` for the
+  same broken folder, because `index` refuses it.
+
 ### Added
 
 - ADR-0045: production guard (`python -m workgraph.agents.guard`, a built-in
