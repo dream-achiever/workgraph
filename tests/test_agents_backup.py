@@ -187,6 +187,42 @@ def test_include_and_exclude_overrides(hub: HubPaths, tmp_path: Path) -> None:
     assert ".agents/guides/intro.md" not in ex.included
 
 
+def test_included_json_and_markdown_get_their_content_filter(
+    hub: HubPaths, tmp_path: Path
+) -> None:
+    """An included settings file keeps its clean entries; filtered ones go."""
+    _write(
+        hub.home / ".claude" / "settings.json",
+        json.dumps({"hooks": ["ok-hook.sh", "acme-trigger.sh"], "theme": "dark"}),
+    )
+    _write(hub.home / ".claude" / "CLAUDE.md", "# C\n\n## Acme\n\nx\n\n## Keep\n\ny\n")
+    config = bk.BackupConfig(
+        remote="x",
+        checkout=tmp_path / "co",
+        include=(".claude/settings.json", ".claude/CLAUDE.md"),
+    )
+    rules = bk.Filter.from_data({"doc_terms": ["acme"]})
+    ex, _ = bk.build_export(hub, rules, tmp_path / "s", config)
+    assert ".claude/settings.json" in ex.included
+    out = json.loads(
+        (tmp_path / "s" / "home" / ".claude" / "settings.json").read_text()
+    )
+    assert out == {"hooks": ["ok-hook.sh"], "theme": "dark"}
+    md = (tmp_path / "s" / "home" / ".claude" / "CLAUDE.md").read_text()
+    assert "## Keep" in md and "Acme" not in md
+
+
+def test_init_include_adds_paths_and_keeps_earlier_ones(
+    hub: HubPaths, tmp_path: Path
+) -> None:
+    co = tmp_path / "co"
+    bk.init_backup(hub, str(tmp_path / "none.git"), co, (".mcp/lib",))
+    bk.init_backup(hub, str(tmp_path / "none.git"), co, (".claude/settings.json",))
+    config = bk.load_config(hub)
+    assert config is not None
+    assert config.include == (".mcp/lib", ".claude/settings.json")
+
+
 # ---- filter -------------------------------------------------------------------
 def test_soft_term_drops_section_and_keeps_headings_consistent() -> None:
     rules = bk.Filter.from_data({"doc_terms": ["Acme"]})
@@ -398,10 +434,15 @@ def test_deep_merge_lists_and_objects() -> None:
 
 
 # ---- schedule -----------------------------------------------------------------
-def test_schedule_plist_runs_every_six_hours(hub: HubPaths, tmp_path: Path) -> None:
+def test_schedule_plist_runs_hourly_on_the_calendar(
+    hub: HubPaths, tmp_path: Path
+) -> None:
+    """StartInterval counts awake time only: a laptop that slept overnight went 16 h
+    without a backup. A calendar slot missed in sleep runs at the next wake."""
     text = bk.render_schedule_plist(hub, tmp_path / "logs")
     assert bk.BACKUP_LABEL in text
-    assert "<integer>21600</integer>" in text and "RunAtLoad" in text
+    assert "<key>StartCalendarInterval</key>" in text and "<key>Minute</key>" in text
+    assert "<key>StartInterval</key>" not in text and "RunAtLoad" in text
     assert "<string>backup</string>" in text and "<string>--quiet</string>" in text
 
 

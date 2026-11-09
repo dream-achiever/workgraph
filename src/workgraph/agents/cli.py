@@ -236,6 +236,15 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "run", help="Resolve env_from secrets and exec the server (clients call this)"
     )
     mrun.add_argument("name")
+    mwrap = msub.add_parser(
+        "wrap",
+        help="Run any stdio server command behind the gate (for launcher scripts)",
+    )
+    mwrap.add_argument("--name", required=True, help="Server name for budget and audit")
+    mwrap.add_argument(
+        "--env", action="append", default=[], help="Environment (qa, preprod, prod ...)"
+    )
+    mwrap.add_argument("server_cmd", nargs=argparse.REMAINDER, help="-- command [args]")
 
     conn = asub.add_parser(
         "connections", help="Data connections for IDE database tools (ADR-0054)"
@@ -795,6 +804,10 @@ def _cmd_mcp(args: argparse.Namespace, paths: HubPaths) -> int:
     sub = args.mcp_command
     if sub == "run":
         return mcp_admin.run_server(paths, args.name)
+    if sub == "wrap":
+        from workgraph.agents import mcp_wrap
+
+        return mcp_wrap.cmd_wrap(args, paths)
     if sub == "list":
         servers = load_registry(paths).servers
         health = mcp_probe.load_health(paths)

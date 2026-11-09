@@ -20,11 +20,13 @@ from helpers_mcp_relay import Rig
 from workgraph.agents.context import HubPaths
 from workgraph.agents.mcp_gate import (
     AuditLog,
+    GateRefused,
     GateSession,
     build_policy,
     classify,
     load_policy,
     pick_environment,
+    script_gate,
     tier_for,
 )
 from workgraph.agents.mcp_proxy import AllowList
@@ -509,3 +511,104 @@ def test_every_sql_argument_is_classified() -> None:
     assert classify("list_rows", {"statement": "DROP TABLE t"}, pol)[0] == "write"
     # a search string that is not SQL keeps the read classification
     assert classify("search_docs", {"query": "error rate"}, pol)[0] in ("read", "heavy")
+
+
+# ---- direct scripts and `mcp wrap` (one engine for launcher scripts) ------------
+def test_script_gate_audits_and_shares_the_budget(
+    paths: HubPaths, tmp_path: Path
+) -> None:
+    _policy(paths, {"tiers": {"prod": {"burst": 2, "rate_per_min_env": 2,
+                                       "max_wait_s": 0}}})  # fmt: skip
+    ran = []
+    for i in range(2):
+        with script_gate(paths, "script-os", "prod", "opensearch-read",
+                         args={"q": i}, client="run_opensearch.py") as op:  # fmt: skip
+            ran.append(op)
+    with (
+        pytest.raises(GateRefused) as exc,
+        script_gate(paths, "script-os", "prod", "opensearch-read", args={"q": 9}),
+    ):
+        ran.append("must not run")
+    assert len(ran) == 2 and exc.value.retry_after_s
+    calls = [r for r in _audit(tmp_path) if r.get("event") == "call"]
+    assert [c["decision"] for c in calls] == ["allowed", "allowed", "throttled"]
+    assert (
+        calls[0]["client"] == "run_opensearch.py" and calls[0]["server"] == "script-os"
+    )
+    assert (
+        calls[0]["op_class"] == "read"
+    )  # the caller's read, though the name is unknown
+
+
+def test_script_gate_never_serves_a_stored_answer(paths: HubPaths) -> None:
+    runs = 0
+    for _ in range(3):
+        with script_gate(paths, "script-grafana", "qa", "grafana-get", args={"u": 1}):
+            runs += 1
+    assert runs == 3
+
+
+def test_script_gate_write_on_prod_is_refused_and_errors_count(
+    paths: HubPaths, tmp_path: Path
+) -> None:
+    with (
+        pytest.raises(GateRefused),
+        script_gate(paths, "script-x", "prod", "get", op_class="write"),
+    ):
+        pass
+    with pytest.raises(ValueError), script_gate(paths, "script-y", "qa", "search"):
+        raise ValueError("http 500")
+    results = [r for r in _audit(tmp_path) if r.get("event") == "result"]
+    assert results[-1]["status"] == "error"
+
+
+def test_mcp_wrap_runs_any_command_behind_the_gate(
+    paths: HubPaths, tmp_path: Path
+) -> None:
+    import os
+    import subprocess
+    import sys
+
+    from helpers_mcp_relay import FAKE_SERVER
+
+    fake = tmp_path / "fake.py"
+    fake.write_text(FAKE_SERVER)
+    count = tmp_path / "count"
+    env = {**os.environ, "WORKGRAPH_HUB_HOME": str(paths.home),
+           "WORKGRAPH_GATE_DIR": str(tmp_path / "gate"),
+           "FAKE_COUNT": str(count)}  # fmt: skip
+    msgs = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+         "params": {"clientInfo": {"name": "launcher-test"}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+         "params": {"name": "get", "arguments": {"key": "k"}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+         "params": {"name": "get", "arguments": {"key": "k"}}},
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+         "params": {"name": "set", "arguments": {"key": "k"}}},
+    ]  # fmt: skip
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "workgraph", "agents", "mcp", "wrap", "--name",
+         "fmp-redis-prod", "--env", "prod", "--", sys.executable, str(fake)],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
+    )  # fmt: skip
+    assert proc.stdin is not None and proc.stdout is not None
+    replies = {}
+    for m in msgs:
+        proc.stdin.write((json.dumps(m) + "\n").encode())
+        proc.stdin.flush()
+        reply = json.loads(proc.stdout.readline())
+        replies[reply["id"]] = reply
+    proc.stdin.close()
+    proc.wait(timeout=20)
+    proc.stdout.close()
+    assert "result" in replies[2]
+    assert (
+        replies[3]["result"]["_meta"]["workgraph_gate"]["served_from"]
+        == "stored-result"
+    )
+    assert replies[4]["error"]["code"] == -32004  # prod: writes blocked
+    assert count.read_text().split() == ["get"]  # the server saw one call
+    calls = [r for r in _audit(tmp_path) if r.get("event") == "call"]
+    assert {c["server"] for c in calls} == {"fmp-redis-prod"}
+    assert calls[0]["client"] == "launcher-test" and calls[0]["env"] == "prod"

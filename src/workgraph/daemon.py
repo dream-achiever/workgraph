@@ -457,6 +457,7 @@ def render_plist(
     keep_alive: bool = True,
     run_at_load: bool = True,
     start_interval_seconds: int | None = None,
+    start_calendar_minute: int | None = None,
     watch_paths: list[Path] | None = None,
     environment: dict[str, str] | None = None,
 ) -> str:
@@ -484,6 +485,16 @@ def render_plist(
         schedule_lines.append("  <key>RunAtLoad</key>\n  <true/>")
     if keep_alive:
         schedule_lines.append("  <key>KeepAlive</key>\n  <true/>")
+    if start_calendar_minute is not None:
+        # Calendar slots survive sleep: launchd runs a missed slot at the next
+        # wake. StartInterval counts awake time only, so a laptop that sleeps
+        # overnight can go most of a day without a run.
+        schedule_lines.append(
+            "  <key>StartCalendarInterval</key>\n  <dict>\n"
+            "    <key>Minute</key>\n"
+            f"    <integer>{int(start_calendar_minute)}</integer>\n"
+            "  </dict>"
+        )
     if start_interval_seconds is not None:
         schedule_lines.append(
             f"  <key>StartInterval</key>\n  <integer>{start_interval_seconds}</integer>"

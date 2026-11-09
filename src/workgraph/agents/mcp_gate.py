@@ -779,6 +779,9 @@ class GateSession:
     read_tools: frozenset[str] = frozenset()
     clock: Callable[[], float] = time.time
     sleep: Callable[[float], None] = time.sleep
+    # Longest a concurrency slot is held; None = the policy's lease_ttl_s. Direct
+    # scripts with long queries raise it so a running query keeps its slot.
+    lease_ttl_s: float | None = None
 
     def __post_init__(self) -> None:
         directory = gate_dir(self.paths)
@@ -915,7 +918,10 @@ class GateSession:
         return Admission(reply={"jsonrpc": "2.0", "id": msg_id, "error": error})
 
     # -- admission
-    def admit(self, msg: dict[str, Any]) -> Admission:
+    def admit(self, msg: dict[str, Any], *, idempotent: bool = True) -> Admission:
+        """Decide one tools/call. ``idempotent=False`` skips stored answers and
+        replays (a direct script needs its own live response); writes still
+        invalidate the server's stored reads."""
         raw = msg.get("params")
         params: dict[str, Any] = raw if isinstance(raw, dict) else {}
         raw_tool, raw_args = params.get("name"), params.get("arguments")
@@ -954,7 +960,7 @@ class GateSession:
         # Idempotency: stored answer, replayed write, or shared in-flight twin.
         ttl = pol["write_dedupe_window_s"] if kind == "write" else lim["cache_ttl_s"]
         owns = False
-        if enforce and ttl > 0 and has_id:
+        if enforce and ttl > 0 and has_id and idempotent:
             deadline = self.clock() + lim["max_wait_s"]
             while True:
                 row = self.store.idem_lookup(fp)
@@ -1022,7 +1028,8 @@ class GateSession:
                     (f"server:{self.name}", int(lim["max_concurrent_server"])),
                     (f"env:{self.env}", int(lim["max_concurrent_env"])),
                 ]
-                while not self.store.acquire_lease(op_id, caps, pol["lease_ttl_s"]):
+                lease_ttl = max(float(pol["lease_ttl_s"]), float(self.lease_ttl_s or 0))
+                while not self.store.acquire_lease(op_id, caps, lease_ttl):
                     if self.clock() > deadline:
                         rec["wait_ms"] = int((self.clock() - t_wait) * 1000)
                         if owns:
@@ -1171,6 +1178,67 @@ class GateSession:
         )
         self.audit.append(rec)
         return msg
+
+
+# ---- direct scripts (no MCP) ---------------------------------------------------------
+class GateRefused(RuntimeError):
+    """A direct script call was refused (budget, breaker, writes not allowed)."""
+
+    def __init__(self, message: str, retry_after_s: int | None = None) -> None:
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
+
+
+@contextlib.contextmanager
+def script_gate(
+    paths: HubPaths,
+    server: str,
+    env: str,
+    tool: str,
+    *,
+    op_class: str = "read",
+    args: Any = None,
+    client: str = "script",
+    lease_ttl_s: float | None = None,
+) -> Iterator[str]:
+    """Gate one direct call from a script that talks to a cluster without MCP.
+
+    Same budget, concurrency caps, breaker and audit trail as the MCP relays,
+    under the same server/env names. No stored answers: the caller needs its
+    real response. ``op_class="write"`` is treated as a write whatever the
+    tool is called. Raises :class:`GateRefused`; yields the operation id.
+    """
+    is_write = op_class == "write"
+    name = f"write-{tool}" if is_write else tool  # never matches a read rule
+    session = GateSession(
+        paths,
+        server,
+        [env] if env else [],
+        frozenset() if is_write else frozenset({name}),
+        lease_ttl_s=lease_ttl_s,
+    )
+    session.set_client({"name": client})
+    arguments = (
+        args if isinstance(args, dict) else ({} if args is None else {"body": args})
+    )
+    msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+           "params": {"name": name, "arguments": arguments}}  # fmt: skip
+    adm = session.admit(msg, idempotent=False)
+    if adm.reply is not None or adm.ticket is None:
+        error = (adm.reply or {}).get("error") or {}
+        data = error.get("data") or {}
+        raise GateRefused(
+            str(error.get("message") or "refused"), data.get("retry_after_s")
+        )
+    ticket = adm.ticket
+    try:
+        yield ticket.op_id
+    except BaseException as exc:
+        session.finish(
+            ticket, {"error": {"code": -32000, "message": type(exc).__name__}}
+        )
+        raise
+    session.finish(ticket, {"result": {}})
 
 
 # ---- CLI -----------------------------------------------------------------------------

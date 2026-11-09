@@ -34,8 +34,8 @@
   the original as ``<name>.restored``, backs up every file it touches into
   ``~/.mcp/backups/<stamp>/`` (undo with ``workgraph agents restore``), and
   prints a reinstall checklist.
-- **Schedule.** LaunchAgent ``com.workgraph.agents-backup``: every 6 hours
-  and at login.
+- **Schedule.** LaunchAgent ``com.workgraph.agents-backup``: an hourly calendar
+  slot (a slot missed during sleep runs at the next wake) and at login.
 - **Retention.** ``prune`` keeps the newest N entries per kind in
   ``~/.mcp/backups`` and anything newer than D days. Dry run by default.
 """
@@ -69,7 +69,8 @@ from workgraph.agents.secrets import (
 )
 
 BACKUP_LABEL = "com.workgraph.agents-backup"
-BACKUP_INTERVAL_SECONDS = 6 * 3600
+BACKUP_INTERVAL_SECONDS = 3600  # informational: the schedule is an hourly calendar slot
+BACKUP_MINUTE = 17  # launchd StartCalendarInterval minute: hourly, and once after wake
 MAX_FILE = 2 * 1024 * 1024
 DEFAULT_KEEP = 20
 DEFAULT_DAYS = 14
@@ -713,7 +714,17 @@ class Export:
                 else:
                     self.tree(rel)
             else:
-                self.file(rel, "file" if kind == "auto" else kind)
+                self.file(rel, _auto_kind(rel) if kind == "auto" else kind)
+
+
+def _auto_kind(rel: str) -> str:
+    """An ``include`` file gets the filter of its type: JSON entries and markdown
+    blocks carrying filtered material are dropped, other files are all-or-nothing."""
+    if rel.endswith(".json"):
+        return "json"
+    if rel.endswith(".md"):
+        return "doc"
+    return "file"
 
 
 # ---- manifest -----------------------------------------------------------------
@@ -851,7 +862,12 @@ def unpushed_commits(checkout: Path) -> int | None:
     return int(out) if out.isdigit() else None
 
 
-def init_backup(paths: HubPaths, remote: str, checkout: Path | None = None) -> str:
+def init_backup(
+    paths: HubPaths,
+    remote: str,
+    checkout: Path | None = None,
+    include: tuple[str, ...] = (),
+) -> str:
     """Clone ``remote`` into the checkout, or start one pointing at it.
 
     Never creates the remote. An existing checkout is reused (its ``origin``
@@ -894,7 +910,8 @@ def init_backup(paths: HubPaths, remote: str, checkout: Path | None = None) -> s
         BackupConfig(
             remote=remote,
             checkout=target,
-            include=old.include if old else (),
+            # --include adds to what an earlier init configured (never drops paths)
+            include=tuple(dict.fromkeys((*(old.include if old else ()), *include))),
             exclude=old.exclude if old else (),
         ),
     )
@@ -1320,7 +1337,7 @@ def render_schedule_plist(paths: HubPaths, log_dir: Path) -> str:
         label=BACKUP_LABEL,
         keep_alive=False,
         run_at_load=True,
-        start_interval_seconds=BACKUP_INTERVAL_SECONDS,
+        start_calendar_minute=BACKUP_MINUTE,
         environment={"PATH": autosync_path_env(paths.home)},
     )
 
@@ -1443,6 +1460,12 @@ def add_backup_parser(
     init = bsub.add_parser("init", help="Clone or start the local backup checkout")
     init.add_argument("--remote", required=True, help="Private git remote you own")
     init.add_argument("--checkout", type=Path, help="Default: ~/.agents-backup")
+    init.add_argument(
+        "--include",
+        action="append",
+        default=[],
+        help="Extra path under $HOME to back up (repeatable), e.g. .mcp/lib",
+    )
     run = bsub.add_parser("run", help="Export, filter, scan, commit on change, push")
     run.add_argument("--no-push", action="store_true", help="Commit only")
     run.add_argument(
@@ -1454,7 +1477,7 @@ def add_backup_parser(
     restore.add_argument("--from", dest="source", type=Path, help="Backup checkout")
     restore.add_argument("--apply", action="store_true", help="Write the changes")
     schedule = bsub.add_parser(
-        "schedule", help="LaunchAgent: every 6 hours and at login (macOS)"
+        "schedule", help="LaunchAgent: hourly, after wake and at login (macOS)"
     )
     schedule.add_argument("action", choices=["install", "uninstall", "status"])
     schedule.add_argument(
@@ -1473,7 +1496,8 @@ def cmd_backup(args: argparse.Namespace, paths: HubPaths) -> int:
     command = args.backup_command
     try:
         if command == "init":
-            print(init_backup(paths, args.remote, args.checkout))
+            include = tuple(getattr(args, "include", None) or ())
+            print(init_backup(paths, args.remote, args.checkout, include))
             print("next: `workgraph agents backup run --dry-run`")
             return 0
         if command == "run":
@@ -1560,12 +1584,15 @@ def _cmd_schedule(args: argparse.Namespace, paths: HubPaths) -> int:
         verb = "install" if args.action == "install" else "uninstall"
         print(f"workgraph agents backup schedule {verb}")
         if args.action == "install":
-            print(f"# runs every 6 h and at login: {' '.join(schedule_argv())}")
+            print(
+                f"# runs hourly, after wake and at login: {' '.join(schedule_argv())}"
+            )
         return 0
     if args.action == "install":
         dest = install_schedule(paths)
         print(
-            f"installed {BACKUP_LABEL} ({paths.display(dest)}): every 6 h and at login"
+            f"installed {BACKUP_LABEL} ({paths.display(dest)}): "
+            "hourly, after wake and at login"
         )
         return 0
     removed = uninstall_schedule(paths)

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-09
+
+- feat: agents mcp wrap, script gate, hourly calendar backup schedule, backup init --include
+
 ## [0.8.1] - 2026-11-09
 
 ### Added

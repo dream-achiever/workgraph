@@ -112,6 +112,48 @@ def run_wrapped(
         sys.stdout.flush()
 
 
+def run_gated_command(
+    paths: HubPaths,
+    name: str,
+    environments: list[str],
+    cmd: list[str],
+    env: dict[str, str] | None = None,
+) -> int:
+    """Relay stdio to any server command behind the gate only.
+
+    For launcher scripts that build their own command line (and may chain
+    their own read-only proxy): ``agents mcp wrap --name N --env E -- CMD``.
+    The gate's budget, breaker, stored results and audit are shared with
+    every other gated server through ``~/.mcp/gate``.
+    """
+    if not cmd:
+        print(f"mcp wrap {name}: no server command after --", file=sys.stderr)
+        return 2
+    gate = GateSession(paths, name, [e for e in environments if e])
+    relay = Relay(cmd=cmd, env=env, name=name, gate=gate, on_refusal=gate.audit_refusal)
+    old: dict[int, Any] = {}
+    if threading.current_thread() is threading.main_thread():
+
+        def stop(_signum: int, _frame: FrameType | None) -> None:
+            relay.stop()
+
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            old[sig] = signal.signal(sig, stop)
+    try:
+        return relay.run()
+    finally:
+        for signum, handler in old.items():
+            signal.signal(signum, handler)
+        sys.stdout.flush()
+
+
+def cmd_wrap(args: argparse.Namespace, paths: HubPaths) -> int:
+    cmd = list(args.server_cmd or [])
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    return run_gated_command(paths, args.name, list(args.env or []), cmd)
+
+
 def _log_refusal(
     paths: HubPaths, name: str, tool: str | None, _args: dict[str, Any], reason: str
 ) -> None:
