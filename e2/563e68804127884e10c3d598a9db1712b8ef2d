@@ -1,0 +1,45 @@
+tests/test_agents_guard_parsing.py
+  s_47519b3fa924a1::t_fdb080d727617e 1-69,73-159,164-170,172-177,181-210,212-216
+  s_47519b3fa924a1::t_5819e9dc9a044e 70-72
+  s_47519b3fa924a1::t_57d60fce870ea2 211
+  s_47519b3fa924a1::t_cc18bc461fcdab 160-163,178-180
+  s_47519b3fa924a1::t_a3bfcc98a85e43 171
+src/workgraph/agents/guard.py
+  s_47519b3fa924a1::t_1e3cafaeae5afd 96,99,101,103
+  s_47519b3fa924a1::t_9206a1e800bee0 119
+  s_47519b3fa924a1::t_c22be46d4c6edc 236-237
+  s_47519b3fa924a1::t_b32442c0499500 217,221-235,238-249
+  s_47519b3fa924a1::t_28bd7cc1087104 41
+  s_47519b3fa924a1::t_ddd4d37313b846 285-302,306-308,336,342,356,399-400,404-405,415-419,445-468,470-475,479-614,617-951,955-994,996-999,1001-1002,1006-1015,1022-1025
+  s_47519b3fa924a1::t_36f88779d07574 127,130-131
+  s_47519b3fa924a1::t_92a58dd3f452f5 121
+  s_47519b3fa924a1::t_4b4d338d23d778 75-78,81-86
+  s_47519b3fa924a1::t_8a9a146c929d68 111,116
+  s_47519b3fa924a1::t_393ea91f340ded 202
+  s_47519b3fa924a1::t_cc18bc461fcdab 303-305,309-335,337-341,343-355,357-398,401-403,406-414,420-444,476-478,952-954,1003-1004,1016-1021,1152
+  s_47519b3fa924a1::t_594ac09bc8199f 469
+  s_47519b3fa924a1::t_0544763ce4a342 1193
+  s_47519b3fa924a1::t_3eee7a826018d6 1154-1158,1160-1162
+  s_47519b3fa924a1::t_729da0c6400a44 615-616
+  s_47519b3fa924a1::t_dec3aaa8eb4250 250-251
+src/workgraph/agents/path_check.py
+  s_47519b3fa924a1::t_530ade789bed1c 1-71
+docs/architecture/adr/0045-agent-hub-guard-doctor-mcp-update.md
+  s_47519b3fa924a1::t_4b215842c79675 103-120,122-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e2563e68804127884e10c3d598a9db1712b8ef2d",
+  "prompts": {},
+  "sessions": {
+    "s_47519b3fa924a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fcf51b-cfde-4435-a010-340a60c35d64",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
