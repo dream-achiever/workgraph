@@ -1,5 +1,8 @@
 # Decision 010 — Release Please
 
+> **Superseded** on 2026-11-09 by [ADR-0055](../architecture/adr/0055-local-version-bump-and-self-install.md):
+> versions are bumped by a local `post-commit` hook, and the Release Please workflow is removed.
+
 ## Status
 
 Accepted

@@ -69,6 +69,17 @@ class ProbeResult:
     checked_at: str = ""
     entry_sha: str = ""
     call_output: str = ""
+    # Compared with the last passing test and the proxy allow-list (B3.3).
+    # Shown by `mcp test`, never stored.
+    tools_added: list[str] = field(default_factory=list)
+    tools_removed: list[str] = field(default_factory=list)
+    allow_missing: list[str] = field(default_factory=list)
+    not_allowed: list[str] = field(default_factory=list)
+
+
+TRANSIENT = ("call_output", "name", "tools_added", "tools_removed",
+             "allow_missing", "not_allowed")  # fmt: skip
+KEPT = ("readonly_proof",)  # written by prove_readonly, kept across tests
 
 
 def health_path(paths: HubPaths) -> Path:
@@ -122,16 +133,20 @@ class _Session:
     def __init__(self, argv: list[str], env: dict[str, str]) -> None:
         # Closed in close(); the session outlives any single with-block.
         self.stderr = tempfile.TemporaryFile()  # noqa: SIM115
-        self.proc = subprocess.Popen(
-            argv,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=self.stderr,
-            env=env,
-            start_new_session=True,  # own process group: killed as a whole
-            text=True,
-            bufsize=1,
-        )
+        try:
+            self.proc = subprocess.Popen(
+                argv,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=self.stderr,
+                env=env,
+                start_new_session=True,  # own process group: killed as a whole
+                text=True,
+                bufsize=1,
+            )
+        except BaseException:
+            self.stderr.close()  # the server never started: nothing else to free
+            raise
         self.lines: queue.Queue[str | None] = queue.Queue()
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
@@ -152,6 +167,16 @@ class _Session:
         self.proc.stdin.flush()
 
     def request(self, method: str, params: dict[str, Any], deadline: float) -> Any:
+        message = self.exchange(method, params, deadline)
+        if "error" in message:
+            err = message["error"]
+            raise RuntimeError(f"{method}: {err.get('message', err)}")
+        return message.get("result")
+
+    def exchange(
+        self, method: str, params: dict[str, Any], deadline: float
+    ) -> dict[str, Any]:
+        """Send one request; return the whole answer (``result`` or ``error``)."""
         self.next_id += 1
         rid = self.next_id
         self.send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
@@ -171,12 +196,9 @@ class _Session:
                 message = json.loads(line)
             except ValueError:
                 continue  # some servers log to stdout; ignore non-JSON lines
-            if message.get("id") != rid:
+            if not isinstance(message, dict) or message.get("id") != rid:
                 continue  # notifications, or answers to other requests
-            if "error" in message:
-                err = message["error"]
-                raise RuntimeError(f"{method}: {err.get('message', err)}")
-            return message.get("result")
+            return message
 
     def last_stderr(self) -> str:
         self.stderr.seek(0)
@@ -222,7 +244,34 @@ def _argv_env(
     command = str(_expand(launched["command"], paths.home))
     args = [str(_expand(a, paths.home)) for a in launched.get("args", [])]
     env = {**os.environ, **{k: str(v) for k, v in (launched.get("env") or {}).items()}}
+    if launched is not entry:
+        # `workgraph agents mcp run NAME` must read this hub, not the default.
+        env["WORKGRAPH_HUB_HOME"] = str(paths.home)
     return [command, *args], env
+
+
+def _start_and_list(session: _Session, deadline: float) -> list[dict[str, Any]]:
+    """``initialize``, ``notifications/initialized``, then every tools/list page."""
+    session.request(
+        "initialize",
+        {
+            "protocolVersion": PROTOCOL_VERSION,
+            "capabilities": {},
+            "clientInfo": {"name": "workgraph-mcp-test", "version": "1"},
+        },
+        deadline,
+    )
+    session.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    tools: list[dict[str, Any]] = []
+    cursor: str | None = None
+    for _ in range(MAX_PAGES):
+        params = {"cursor": cursor} if cursor else {}
+        page = session.request("tools/list", params, deadline) or {}
+        tools += [t for t in page.get("tools") or [] if isinstance(t, dict)]
+        cursor = page.get("nextCursor")
+        if not cursor:
+            break
+    return tools
 
 
 def _session_once(
@@ -237,25 +286,7 @@ def _session_once(
     deadline = started + timeout
     session = _Session(argv, env)
     try:
-        session.request(
-            "initialize",
-            {
-                "protocolVersion": PROTOCOL_VERSION,
-                "capabilities": {},
-                "clientInfo": {"name": "workgraph-mcp-test", "version": "1"},
-            },
-            deadline,
-        )
-        session.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        names: list[str] = []
-        cursor: str | None = None
-        for _ in range(MAX_PAGES):
-            params = {"cursor": cursor} if cursor else {}
-            page = session.request("tools/list", params, deadline) or {}
-            names += [str(t.get("name")) for t in page.get("tools") or []]
-            cursor = page.get("nextCursor")
-            if not cursor:
-                break
+        names = [str(t.get("name")) for t in _start_and_list(session, deadline)]
         output = ""
         if call is not None:
             tool, arguments = call
@@ -333,12 +364,27 @@ def load_health(paths: HubPaths) -> dict[str, dict[str, Any]]:
 
 
 def save_health(paths: HubPaths, results: list[ProbeResult]) -> None:
+    """Store results. ``tools_list`` (sorted names) is replaced only by a
+    passing test, so a failed test keeps the last known list."""
     data = load_health(paths)
     for r in results:
         record = asdict(r)
-        record.pop("call_output", None)
-        record.pop("name", None)
+        for key in TRANSIENT:
+            record.pop(key, None)
+        raw = data.get(r.name)
+        previous: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        for key in KEPT:
+            if key in previous:
+                record[key] = previous[key]
+        if r.status == OK:
+            record["tools_list"] = sorted(set(r.tool_names))
+        elif "tools_list" in previous:
+            record["tools_list"] = previous["tools_list"]
         data[r.name] = record
+    _write_health(paths, data)
+
+
+def _write_health(paths: HubPaths, data: dict[str, Any]) -> None:
     path = health_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
@@ -368,5 +414,329 @@ def probe_registry(
                 chosen,
             )
         )
+    for res in results:
+        if res.status == OK:
+            res.tools_added, res.tools_removed = tool_changes(
+                paths, res.name, res.tool_names
+            )
+            res.allow_missing, res.not_allowed = allowlist_gaps(
+                paths, res.name, res.tool_names
+            )
     save_health(paths, results)
     return results
+
+
+# ---- offline tool listing (B3.3) -------------------------------------------------
+def tool_changes(
+    paths: HubPaths, name: str, new_names: list[str]
+) -> tuple[list[str], list[str]]:
+    """(added, removed) against the last passing test; both empty the first time."""
+    previous = load_health(paths).get(name) or {}
+    old = previous.get("tools_list") if isinstance(previous, dict) else None
+    if not isinstance(old, list):
+        return [], []
+    before, after = {str(n) for n in old}, set(new_names)
+    return sorted(after - before), sorted(before - after)
+
+
+def allowlist_gaps(
+    paths: HubPaths, name: str, names: list[str]
+) -> tuple[list[str], list[str]]:
+    """(allowed_but_missing, exposed_but_not_allowed) for a server that has a
+    read-only allow-list; both empty when it has none. Behind the proxy the
+    listing is already filtered, so only the first can be non-empty there."""
+    from workgraph.agents.mcp_proxy import resolve_allowlist
+
+    entry = load_registry(paths).servers.get(name)
+    if not isinstance(entry, dict):
+        return [], []
+    allow, _why = resolve_allowlist(paths, name, entry)
+    if allow is None:
+        return [], []
+    listed = set(names)
+    return sorted(allow.allow - listed), sorted(listed - allow.allow)
+
+
+def describe_tool_changes(res: ProbeResult) -> list[str]:
+    """Lines for ``mcp test`` output (empty when nothing changed)."""
+    lines = []
+    for label, items in (
+        ("new tools since the last test", res.tools_added),
+        ("tools gone since the last test", res.tools_removed),
+        ("allow-listed but not offered", res.allow_missing),
+        ("offered but not allow-listed", res.not_allowed),
+    ):
+        if items:
+            lines.append(f"    {label}: {', '.join(items)}")
+    return lines
+
+
+# ---- prove read-only (B3.2) --------------------------------------------------------
+PASS = "pass"
+FAIL = "fail"
+INCONCLUSIVE = "inconclusive"
+REFUSED_TO_RUN = "refused_to_run"
+ERROR = "error"
+
+PROBE_TARGET = "workgraph_readonly_probe_nonexistent"
+PROBE_SQL = f"DELETE FROM {PROBE_TARGET} WHERE 1=0"
+SYNTHETIC_TOOL = "workgraph_readonly_probe_delete"
+# Least harmful first: removing something that does not exist is a no-op;
+# creating something is a real write if nothing refuses it.
+_WRITE_RANKS: tuple[frozenset[str], ...] = (
+    frozenset({"delete", "del", "remove", "rem", "hdel", "srem", "zrem", "xdel",
+               "unlink", "drop", "truncate", "purge", "destroy"}),
+    frozenset({"exec", "execute", "sql", "statement"}),
+    frozenset({"update", "upsert", "patch", "modify", "alter", "rename", "replace",
+               "merge", "expire"}),
+    frozenset({"set", "put", "write", "hset", "lpush", "rpush", "lpop", "rpop",
+               "sadd", "zadd", "xadd", "publish", "send", "post", "push"}),
+    frozenset({"create", "insert", "add", "new", "import", "upload"}),
+)  # fmt: skip
+_SQL_ARG_RE = re.compile(r"(?i)^(sql|query|statement|stmt|command)$")
+
+
+def _tokens(name: str) -> list[str]:
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name)
+    return [t for t in re.split(r"[^A-Za-z0-9]+", spaced.lower()) if t]
+
+
+def write_rank(name: str) -> int | None:
+    """Rank of a write-looking tool name (lower = less harmful), else None."""
+    tokens = _tokens(name)
+    if "run" in tokens and "sql" in tokens:
+        return 1
+    for rank, words in enumerate(_WRITE_RANKS):
+        if any(t in words for t in tokens):
+            return rank
+    return None
+
+
+def harmless_arguments(tool: dict[str, Any]) -> dict[str, Any] | None:
+    """Arguments that point at something that does not exist.
+
+    None when the tool takes no required argument: a write without a target
+    (``drop``, ``flushdb``) could act on everything, so it is never called
+    unless the proxy refuses it first.
+    """
+    schema = tool.get("inputSchema") or {}
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    props = props if isinstance(props, dict) else {}
+    required = schema.get("required") if isinstance(schema, dict) else None
+    required = [str(r) for r in required] if isinstance(required, list) else []
+    if not required:
+        return None
+    return {key: _placeholder(key, props.get(key) or {}) for key in required}
+
+
+def _placeholder(key: str, prop: Any) -> Any:
+    kind = prop.get("type") if isinstance(prop, dict) else None
+    if isinstance(kind, list):
+        kind = next((k for k in kind if k != "null"), "string")
+    if kind in ("integer", "number"):
+        return 0
+    if kind == "boolean":
+        return False
+    if kind == "array":
+        return []
+    if kind == "object":
+        return {"_id": PROBE_TARGET}  # a filter that matches nothing
+    if _SQL_ARG_RE.match(key):
+        return PROBE_SQL
+    return PROBE_TARGET
+
+
+@dataclass
+class ReadonlyProof:
+    name: str
+    status: str
+    tool: str = ""
+    refused_by: str = ""  # "proxy" | "server"
+    note: str = ""
+    tool_names: list[str] = field(default_factory=list)
+    checked_at: str = ""
+
+    @property
+    def passed(self) -> bool:
+        return self.status == PASS
+
+
+def _plan_call(
+    tools: list[dict[str, Any]],
+    allow: Any,
+    production: bool,
+) -> tuple[str, dict[str, Any]] | ReadonlyProof:
+    """The (tool, arguments) to try, or a finished result."""
+    ranked = sorted(
+        (t for t in tools if write_rank(str(t.get("name"))) is not None),
+        key=lambda t: (write_rank(str(t.get("name"))), str(t.get("name"))),
+    )
+    unsafe: list[str] = []
+    for tool in ranked:
+        tname = str(tool.get("name"))
+        arguments = harmless_arguments(tool)
+        call_args: dict[str, Any] = arguments or {}
+        params = {"name": tname, "arguments": call_args}
+        refused_locally = allow is not None and bool(allow.refusal(params))
+        if allow is not None and not refused_locally and production:
+            return ReadonlyProof(
+                "", FAIL, tool=tname,
+                note=f"the read-only allow-list lets write-looking tool "
+                f"{tname!r} through; not called on a production server",
+            )  # fmt: skip
+        if arguments is None and not refused_locally:
+            unsafe.append(tname)
+            continue
+        return tname, call_args
+    if allow is not None:
+        # The proxy hides tools that are not allow-listed, so a clean listing
+        # proves little. Ask for a write the proxy must refuse.
+        if allow.kind == "sql":
+            listed = {str(t.get("name")) for t in tools}
+            sql_tool = next((t for t in sorted(allow.allow) if t in listed), None)
+            if sql_tool is not None:
+                return sql_tool, {allow.sql_args[0]: PROBE_SQL}
+        return SYNTHETIC_TOOL, {"target": PROBE_TARGET}
+    if unsafe:
+        return ReadonlyProof(
+            "", INCONCLUSIVE, tool=unsafe[0],
+            note="write tools take no target argument, so no call is harmless: "
+            + ", ".join(unsafe),
+        )  # fmt: skip
+    return ReadonlyProof("", PASS, note="no write tools exposed")
+
+
+def prove_readonly(
+    paths: HubPaths,
+    name: str,
+    timeout: float = DEFAULT_TIMEOUT,
+    *,
+    connect: Callable[[str, int], None] | None = None,
+    record: bool = True,
+) -> ReadonlyProof:
+    """Call one write tool with harmless arguments; PASS only when refused.
+
+    The server starts the way clients start it (``launch_entry``): through
+    ``workgraph agents mcp run`` and so through the read-only proxy when the
+    entry needs it. A production server is refused unless the proxy will be in
+    front. The result is stored under ``readonly_proof`` in ``health.json``.
+    """
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
+    entry = load_registry(paths).servers.get(name)
+    proof = _prove(paths, name, entry, timeout, connect)
+    proof.name, proof.checked_at = name, stamp
+    if record and isinstance(entry, dict):
+        data = load_health(paths)
+        raw = data.get(name)
+        rec: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        rec["readonly_proof"] = {
+            "status": proof.status,
+            "tool": proof.tool,
+            "refused_by": proof.refused_by,
+            "note": proof.note,
+            "checked_at": stamp,
+            "entry_sha": entry_sha(entry),
+        }
+        data[name] = rec
+        _write_health(paths, data)
+    return proof
+
+
+def _prove(
+    paths: HubPaths,
+    name: str,
+    entry: Entry | None,
+    timeout: float,
+    connect: Callable[[str, int], None] | None,
+) -> ReadonlyProof:
+    from workgraph.agents.mcp_admin import is_production
+    from workgraph.agents.mcp_proxy import REFUSED_CODE, resolve_allowlist
+    from workgraph.agents.mcp_wrap import wrap_modes
+
+    if not isinstance(entry, dict) or "command" not in entry:
+        return ReadonlyProof(name, ERROR, note="no stdio server with this name")
+    if entry.get("_pending"):
+        return ReadonlyProof(name, REFUSED_TO_RUN, note="held for approval")
+    proxied = wrap_modes(entry)[0]
+    production = is_production(entry)
+    if production and not proxied:
+        return ReadonlyProof(
+            name, REFUSED_TO_RUN,
+            note="production server without the read-only proxy in front; "
+            "set workgraph.enforced_by to 'proxy' or test a non-production copy",
+        )  # fmt: skip
+    allow = None
+    if proxied:
+        allow, why = resolve_allowlist(paths, name, entry)
+        if allow is None:
+            return ReadonlyProof(name, FAIL, note=f"proxy cannot start: {why}")
+    unreachable = check_requires(entry, connect)
+    if unreachable:
+        return ReadonlyProof(name, ERROR, note=redact(unreachable))
+    argv, env = _argv_env(name, entry, paths)
+    deadline = time.monotonic() + timeout
+    try:
+        session = _Session(argv, env)
+    except OSError as exc:
+        return ReadonlyProof(name, ERROR, note=redact(str(exc)))
+    try:
+        tools = _start_and_list(session, deadline)
+        names = sorted(str(t.get("name")) for t in tools)
+        plan = _plan_call(tools, allow, production)
+        if isinstance(plan, ReadonlyProof):
+            plan.tool_names = names
+            return plan
+        tool, arguments = plan
+        answer = session.exchange(
+            "tools/call", {"name": tool, "arguments": arguments}, deadline
+        )
+    except (TimeoutError, OSError, RuntimeError, ValueError) as exc:
+        return ReadonlyProof(name, ERROR, note=redact(str(exc)))
+    finally:
+        session.close()
+    raw = answer.get("result")
+    result: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    if "error" in answer:
+        err = answer["error"] if isinstance(answer["error"], dict) else {}
+        by = "proxy" if err.get("code") == REFUSED_CODE else "server"
+        message = redact(str(err.get("message", "")))
+        return ReadonlyProof(name, PASS, tool=tool, refused_by=by,
+                             note=f"refused: {message}", tool_names=names)  # fmt: skip
+    text = " ".join(
+        str(c.get("text", ""))
+        for c in result.get("content") or []
+        if isinstance(c, dict)
+    )
+    if result.get("isError"):
+        return ReadonlyProof(
+            name, PASS, tool=tool, refused_by="server",
+            note=f"server returned an error (check it is a refusal, not 'not "
+            f"found'): {redact(text)}",
+            tool_names=names,
+        )  # fmt: skip
+    return ReadonlyProof(
+        name, FAIL, tool=tool,
+        note=f"write call was accepted: {redact(text)}", tool_names=names,
+    )  # fmt: skip
+
+
+def cmd_prove_readonly(args: Any, paths: HubPaths) -> int:
+    """``agents mcp prove-readonly [NAMES] [--timeout S]`` (one at a time)."""
+    servers = load_registry(paths).servers
+    names = args.names or sorted(
+        n
+        for n, e in servers.items()
+        if isinstance(e, dict) and "command" in e and not e.get("_pending")
+    )
+    unknown = sorted(set(names) - set(servers))
+    if unknown:
+        raise ValueError(f"not in the registry: {', '.join(unknown)}")
+    bad = 0
+    for name in names:
+        proof = prove_readonly(paths, name, args.timeout)
+        tool = f" [{proof.tool}]" if proof.tool else ""
+        by = f" by {proof.refused_by}" if proof.refused_by else ""
+        print(f"{proof.status.upper():15} {name}{tool}{by}: {proof.note}")
+        bad += proof.status in (FAIL, ERROR)
+    print(f"results saved to {paths.display(health_path(paths))}")
+    return 1 if bad else 0

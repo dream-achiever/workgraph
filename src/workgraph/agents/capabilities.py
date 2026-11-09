@@ -166,6 +166,26 @@ def load_chains(
     return chains
 
 
+def scan_guides(folder: Path) -> dict[str, str]:
+    """``~/.agents/guides/*.md`` (B6.5): file name -> first heading or line.
+
+    Guides are the hub's home for setup docs written for people (the field
+    case: a setup guide published as a web page that the developer wanted as
+    Markdown in the hub). Listed so every agent knows they exist.
+    """
+    out: dict[str, str] = {}
+    if not folder.is_dir():
+        return out
+    for path in sorted(folder.glob("*.md")):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        title = next((ln.lstrip("# ").strip() for ln in lines if ln.strip()), "")
+        out[path.name] = title
+    return out
+
+
 def build_capabilities(ctx: SyncContext) -> dict[str, Any]:
     skills = scan_skills(ctx.paths.skills_dir)
     _link_skills(skills)
@@ -212,6 +232,7 @@ def build_capabilities(ctx: SyncContext) -> dict[str, Any]:
     }
     return {
         "chains": chains,
+        "guides": scan_guides(ctx.paths.agents_dir / "guides"),
         "client_quirks": quirks,
         "lessons_pending": pending_counts(ctx.paths),
         "todo_open": open_count(ctx.paths),
@@ -270,6 +291,10 @@ def render_markdown(cap: dict[str, Any]) -> str:
             "Referenced by skills but not in the registry (client-provided or "
             f"plugin servers): {', '.join(unknown)}",
         ]
+    if cap.get("guides"):
+        lines += ["", f"## Guides ({len(cap['guides'])}, in `~/.agents/guides/`)", ""]
+        for name, title in cap["guides"].items():
+            lines.append(f"- `{name}`: {_short(title)}")
     if cap.get("client_quirks"):
         lines += ["", "## Client quirks (known limitations; do not rediscover)", ""]
         for name, items in cap["client_quirks"].items():

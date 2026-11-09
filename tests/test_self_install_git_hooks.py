@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""scripts/install-git-hooks.sh: reinstall workgraph on every `git pull`,
-including a pull that brings nothing, and never on commit/fetch/checkout."""
+"""scripts/install-git-hooks.sh: reinstall workgraph on every `git pull`
+(including one that brings nothing) and on a commit to a release branch, never
+on fetch/checkout/amend or a commit to another branch; bump the version after a
+feature or fix commit (ADR-0055)."""
 
 from __future__ import annotations
 
@@ -63,12 +65,49 @@ def test_every_pull_installs_exactly_once(clone: tuple[Path, Path, Path]) -> Non
     assert _run(log, down, "pull", "-q", "--rebase") == ["pull"]
 
 
+def test_commit_on_main_installs_once(clone: tuple[Path, Path, Path]) -> None:
+    _up, down, log = clone
+    assert _run(log, down, "commit", "-q", "--allow-empty", "-m", "x") == [
+        "post-commit"
+    ]
+
+
 def test_other_operations_do_not_install(clone: tuple[Path, Path, Path]) -> None:
     _up, down, log = clone
-    assert _run(log, down, "commit", "-q", "--allow-empty", "-m", "x") == []
     assert _run(log, down, "fetch", "-q") == []
     assert _run(log, down, "checkout", "-q", "-b", "feat") == []
+    assert _run(log, down, "commit", "-q", "--allow-empty", "-m", "x") == []
     assert _run(log, down, "commit", "-q", "--amend", "--allow-empty", "-m", "y") == []
+
+
+def test_release_branches_are_configurable(clone: tuple[Path, Path, Path]) -> None:
+    _up, down, log = clone
+    _git(down, "config", "workgraph.bumpBranches", "main dev")
+    _git(down, "checkout", "-q", "-b", "dev")
+    assert _run(log, down, "commit", "-q", "--allow-empty", "-m", "x") == [
+        "post-commit"
+    ]
+
+
+def test_post_commit_block_runs_before_other_tools(
+    clone: tuple[Path, Path, Path],
+) -> None:
+    """A tool block that exits early (graphify's does) must not hide ours."""
+    _up, down, log = clone
+    hook = down / ".git/hooks/post-commit"
+    hook.write_text(hook.read_text() + "exit 0\n# other-tool-block\n")
+    subprocess.run(
+        ["sh", "scripts/install-git-hooks.sh"],
+        cwd=down,
+        check=True,
+        capture_output=True,
+    )
+    text = hook.read_text()
+    assert text.index("workgraph-self-install-start") < text.index("other-tool-block")
+    assert text.count("workgraph-self-install-start") == 1
+    assert _run(log, down, "commit", "-q", "--allow-empty", "-m", "x") == [
+        "post-commit"
+    ]
 
 
 def test_merge_outside_pull_still_installs(clone: tuple[Path, Path, Path]) -> None:

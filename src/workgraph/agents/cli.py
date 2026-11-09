@@ -151,11 +151,46 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     )
     tadd.add_argument("--why", default="", help="Why it needs a human")
     tadd.add_argument("--after", default="", help="Id of a step that comes first")
+    tadd.add_argument(
+        "--kind",
+        choices=["step", "run-and-paste"],
+        default="step",
+        help="run-and-paste: the developer attaches the command's output",
+    )
+    tshow = tsub.add_parser("show", help="One step, with any attached output")
+    tshow.add_argument("id")
     tlist = tsub.add_parser("list", help="Open steps, oldest first")
     tlist.add_argument("--all", action="store_true", help="Include closed steps")
     for verb, state in (("done", "done"), ("drop", "dropped")):
         tclose = tsub.add_parser(verb, help=f"Mark a step {state} (developer only)")
         tclose.add_argument("id")
+        if verb == "done":
+            tclose.add_argument(
+                "--output",
+                type=Path,
+                default=None,
+                help="File with the command's output, for the next agent ('-': stdin)",
+            )
+
+    from workgraph.agents import backup as _backup
+    from workgraph.agents import review as _review
+    from workgraph.agents import worklog as _worklog
+
+    _worklog.add_work_parser(asub)
+    _backup.add_backup_parser(asub)
+    _review.add_review_parsers(asub)
+    from workgraph.agents import mcp_wrap as _mcp_wrap
+
+    _mcp_wrap.add_gate_parser(asub)
+    from workgraph.agents.bundle import add_bundle_parser
+    from workgraph.agents.setup_plan import add_setup_parser
+
+    add_setup_parser(asub)
+    add_bundle_parser(asub)
+    from workgraph.agents.trigger import add_trigger_parser
+
+    add_trigger_parser(asub)
+    lsub.add_parser("review", help="Walk pending lessons: promote, reject or skip")
 
     doctor = asub.add_parser(
         "doctor", help="Find what would confuse an agent (exit 1 on errors)"
@@ -174,36 +209,29 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     mtest.add_argument("--call", default=None, help="Also call this tool (one server)")
     mtest.add_argument("--args", default="{}", help="JSON arguments for --call")
     madd = msub.add_parser("add", help="Add a server (validated, backed up, synced)")
-    madd.add_argument("name")
-    target = madd.add_mutually_exclusive_group(required=True)
-    target.add_argument("--command", dest="server_command")
-    target.add_argument("--url")
-    madd.add_argument("--arg", action="append", default=[], help="Repeatable")
-    madd.add_argument("--env", action="append", default=[], metavar="K=V")
-    madd.add_argument("--header", action="append", default=[], metavar="K=V")
-    madd.add_argument(
-        "--env-from",
-        action="append",
-        default=[],
-        metavar="K=REF",
-        help="keychain:<service>/<account> or cmd:<provider>/<ref>",
-    )
-    madd.add_argument("--requires", action="append", default=[], metavar="HOST:PORT")
-    madd.add_argument("--network", default="", help="Name of what --requires needs")
-    madd.add_argument("--environment", action="append", default=[])
-    madd.add_argument("--access", choices=["read-only", "read-write"])
-    madd.add_argument(
-        "--enforced-by", choices=["server-flag", "credential", "label-only"]
-    )
-    madd.add_argument("--clients", choices=["all", "guarded-only"])
-    madd.add_argument("--note", default="")
-    madd.add_argument("--skip", action="append", default=[], metavar="CLIENT")
-    madd.add_argument("--replace", action="store_true")
+    _add_server_args(madd)
     madd.add_argument("--test", action="store_true", help="Test it after adding")
     madd.add_argument("--no-sync", action="store_true")
     mrm = msub.add_parser("remove", help="Remove a server from registry and clients")
     mrm.add_argument("name")
     mrm.add_argument("--no-sync", action="store_true")
+    # Agents change the registry only through `mcp stage` (B3.1). A separate
+    # subcommand, not a flag, so the guard can tell the two apart exactly.
+    mstage = msub.add_parser(
+        "stage", help="Stage an add or remove for the developer (agents use this)"
+    )
+    ssub = mstage.add_subparsers(dest="stage_op", required=True)
+    _add_server_args(ssub.add_parser("add", help="Stage adding a server"))
+    ssub.add_parser("remove", help="Stage removing a server").add_argument("name")
+    msub.add_parser("pending", help="Staged registry changes waiting for the developer")
+    mapply = msub.add_parser(
+        "apply-pending", help="Review and apply staged changes (developer only)"
+    )
+    mapply.add_argument("names", nargs="*", help="Only these servers")
+    mapply.add_argument("--yes", action="store_true", help="Apply without asking")
+    from workgraph.agents import mcp_install as _mcp_install
+
+    _mcp_install.add_part2_parsers(msub, asub)
     mrun = msub.add_parser(
         "run", help="Resolve env_from secrets and exec the server (clients call this)"
     )
@@ -219,9 +247,17 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     cadd.add_argument(
         "--kind",
         required=True,
-        choices=["mongodb", "redis", "kafka", "mysql", "postgres"],
+        choices=list(_connection_kinds()),
     )
-    cadd.add_argument("--host", action="append", required=True, help="Repeatable")
+    cadd.add_argument("--region", default=None, help="cloudwatch-logs: AWS region")
+    cadd.add_argument("--aws-profile", default=None, help="cloudwatch-logs: profile")
+    cadd.add_argument("--url", default=None, help="Base URL (grafana, opensearch)")
+    cadd.add_argument(
+        "--host",
+        action="append",
+        default=[],
+        help="Repeatable (not for cloudwatch-logs)",
+    )
     cadd.add_argument("--port", type=int)
     cadd.add_argument("--database", default="")
     cadd.add_argument("--username", default="")
@@ -250,6 +286,9 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     crev.add_argument("name")
     cmcp = csub.add_parser("mcp", help="Suggested MCP registry entry for a connection")
     cmcp.add_argument("name")
+    from workgraph.agents.connection_matrix import add_connections_part2
+
+    add_connections_part2(csub)
 
     mcpu = asub.add_parser(
         "mcp-update", help="Update locally installed official MCP packages (ADR-0045)"
@@ -264,6 +303,49 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     autosync.add_argument("action", choices=["install", "uninstall", "status"])
 
 
+def _connection_kinds() -> tuple[str, ...]:
+    from workgraph.agents.connections import KINDS
+
+    return tuple(KINDS)
+
+
+def _add_server_args(parser: argparse.ArgumentParser) -> None:
+    """Arguments shared by `mcp add` and `mcp stage add`."""
+    parser.add_argument("name")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--command", dest="server_command")
+    target.add_argument("--url")
+    parser.add_argument("--arg", action="append", default=[], help="Repeatable")
+    parser.add_argument("--env", action="append", default=[], metavar="K=V")
+    parser.add_argument("--header", action="append", default=[], metavar="K=V")
+    parser.add_argument(
+        "--env-from",
+        action="append",
+        default=[],
+        metavar="K=REF",
+        help="keychain:<service>/<account> or cmd:<provider>/<ref>",
+    )
+    parser.add_argument(
+        "--files-from",
+        action="append",
+        default=[],
+        metavar="K=REF",
+        help="Secret file at launch: file:git:<repo>@<ref>:<path> or "
+        "file:keychain:<service>/<account> (K gets the temp file's path)",
+    )
+    parser.add_argument("--requires", action="append", default=[], metavar="HOST:PORT")
+    parser.add_argument("--network", default="", help="Name of what --requires needs")
+    parser.add_argument("--environment", action="append", default=[])
+    parser.add_argument("--access", choices=["read-only", "read-write"])
+    parser.add_argument(
+        "--enforced-by", choices=["server-flag", "credential", "label-only", "proxy"]
+    )
+    parser.add_argument("--clients", choices=["all", "guarded-only"])
+    parser.add_argument("--note", default="")
+    parser.add_argument("--skip", action="append", default=[], metavar="CLIENT")
+    parser.add_argument("--replace", action="store_true")
+
+
 def _paths(args: argparse.Namespace) -> HubPaths:
     return HubPaths(args.home.expanduser()) if args.home else HubPaths.default()
 
@@ -272,6 +354,11 @@ def cmd_agents(args: argparse.Namespace) -> int:
     paths = _paths(args)
     command = args.agents_command
     try:
+        from workgraph.agents import mcp_install
+
+        handled = mcp_install.dispatch_part2(args, paths)
+        if handled is not None:
+            return handled
         if command == "sync":
             return _cmd_sync(args, paths)
         if command == "status":
@@ -300,6 +387,38 @@ def cmd_agents(args: argparse.Namespace) -> int:
             return _cmd_mcp(args, paths)
         if command == "connections":
             return _cmd_connections(args, paths)
+        if command == "work":
+            from workgraph.agents import worklog
+
+            return worklog.cmd_work(args, paths)
+        if command == "backup":
+            from workgraph.agents import backup
+
+            return backup.cmd_backup(args, paths)
+        if command == "trigger":
+            from workgraph.agents import trigger
+
+            return trigger.cmd_trigger(args, paths)
+        if command == "setup":
+            from workgraph.agents import setup_plan
+
+            return setup_plan.cmd_setup(args, paths)
+        if command == "bundle":
+            from workgraph.agents import bundle
+
+            return bundle.cmd_bundle(args, paths)
+        if command == "gate":
+            from workgraph.agents import mcp_wrap
+
+            return mcp_wrap.cmd_gate(args, paths)
+        if command == "session":
+            from workgraph.agents import review
+
+            return review.cmd_session(args, paths)
+        if command == "review":
+            from workgraph.agents import review
+
+            return review.cmd_review(args, paths)
         return _cmd_autosync(args, paths)
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"agents {command}: {exc}", file=sys.stderr)
@@ -570,6 +689,25 @@ def _cmd_lessons(args: argparse.Namespace, paths: HubPaths) -> int:
             )
             print(f"{mark} {lid} {e['status']:8} {e['count']}x [{e['component']}]")
             print(f"    mistake: {e['mistake']}\n    fix:     {e['fix']}")
+    elif sub == "review":
+        if not sys.stdin.isatty():
+            print(
+                "lessons review is interactive; run it in a terminal", file=sys.stderr
+            )
+            return 2
+        for lid, e in les.list_lessons(paths, "pending"):
+            print(f"\n{lid} {e['count']}x [{e['component']}]")
+            print(f"  mistake: {e['mistake']}\n  fix:     {e['fix']}")
+            raw = _ask("[p]romote, [r]eject, [s]kip, [q]uit? ")
+            answer = raw.strip().lower() if raw is not None else None
+            if answer in ("p", "promote"):
+                target = les.promote_lesson(SyncContext(paths), lid)
+                print(f"  promoted into {paths.display(target)}")
+            elif answer in ("r", "reject"):
+                les.reject_lesson(paths, lid)
+                print("  rejected")
+            elif answer in ("q", "quit", None):
+                break
     elif sub == "promote":
         target = les.promote_lesson(SyncContext(paths), args.id)
         print(f"promoted {args.id} into {paths.display(target)}")
@@ -585,7 +723,7 @@ def _cmd_todo(args: argparse.Namespace, paths: HubPaths) -> int:
     sub = args.todo_command
     if sub == "add":
         iid, created = todo.add_item(
-            paths, args.title, args.step_command, args.why, args.after
+            paths, args.title, args.step_command, args.why, args.after, args.kind
         )
         print(f"step {iid} {'recorded' if created else 'already recorded'}")
         return 0
@@ -601,8 +739,31 @@ def _cmd_todo(args: argparse.Namespace, paths: HubPaths) -> int:
                 print(f"    run: {item['command']}")
             if item.get("why"):
                 print(f"    why: {item['why']}")
+            if item.get("kind") == "run-and-paste":
+                print(f"    then: workgraph agents todo done {iid} --output FILE")
         return 0
-    todo.close_item(paths, args.id, "done" if sub == "done" else "dropped")
+    if sub == "show":
+        found = dict(todo.list_items(paths, include_closed=True)).get(args.id)
+        if found is None:
+            print(f"no step {args.id}", file=sys.stderr)
+            return 1
+        for key in ("title", "status", "kind", "command", "why", "created", "closed"):
+            if found.get(key):
+                print(f"{key + ':':9}{found[key]}")
+        output = todo.read_output(paths, args.id)
+        if output is not None:
+            print("output:\n" + output)
+        return 0
+    output = None
+    if sub == "done" and args.output is not None:
+        output = (
+            sys.stdin.read()
+            if str(args.output) == "-"
+            else args.output.read_text(encoding="utf-8", errors="replace")
+        )
+    todo.close_item(
+        paths, args.id, "done" if sub == "done" else "dropped", output=output
+    )
     print(f"step {args.id} {'done' if sub == 'done' else 'dropped'}")
     return 0
 
@@ -628,7 +789,7 @@ def _pairs(items: list[str], what: str) -> dict[str, str]:
 def _cmd_mcp(args: argparse.Namespace, paths: HubPaths) -> int:
     import json
 
-    from workgraph.agents import mcp_admin, mcp_probe
+    from workgraph.agents import mcp_admin, mcp_probe, mcp_stage
     from workgraph.agents.mcp_clients import load_registry
 
     sub = args.mcp_command
@@ -681,9 +842,47 @@ def _cmd_mcp(args: argparse.Namespace, paths: HubPaths) -> int:
             flaky = " [flaky: answered on retry]" if res.flaky else ""
             error = f": {res.error}" if res.error else ""
             print(f"{res.status:11} {res.name}{extra}{flaky}{error}")
+            for line in mcp_probe.describe_tool_changes(res):
+                print(f"            {line}")
+            if res.status == mcp_probe.FAILED:
+                from workgraph.agents.secret_store import check_env_from
+
+                entry = load_registry(paths).servers.get(res.name) or {}
+                for var, state in check_env_from(entry.get("env_from") or {}).items():
+                    if state != "present":
+                        print(f"            secret {var}: {state}")
             bad += res.status == mcp_probe.FAILED
         print(f"results saved to {paths.display(mcp_probe.health_path(paths))}")
         return 1 if bad else 0
+    staging = sub == "stage"
+    if staging:
+        sub = args.stage_op
+        args.test, args.no_sync = False, True
+    if sub == "pending":
+        staged = mcp_stage.list_staged(paths)
+        if not staged:
+            print("no staged changes")
+        for rec in staged:
+            print(f"{rec['op']:6} {rec['name']:28} staged {rec.get('staged_at', '')} "
+                  f"by {rec.get('staged_by', '?')}")  # fmt: skip
+        return 0
+    if sub == "apply-pending":
+
+        def confirm(rec: dict[str, object], lines: list[str]) -> bool:
+            print(f"\n{rec['op']} {rec['name']} (staged by {rec.get('staged_by')})")
+            print("\n".join(lines) or "(no difference)")
+            return bool(args.yes) or (_ask("apply? [y/N] ") or "").strip().lower() in (
+                "y",
+                "yes",
+            )
+
+        done = mcp_stage.apply_pending(
+            SyncContext(paths), args.names or None, confirm=confirm
+        )
+        print(f"applied: {', '.join(done) or 'nothing'}")
+        if done:
+            _print_sync(paths)
+        return 0
     ctx = SyncContext(paths)
     if sub == "add":
         new_entry: dict[str, object] = {}
@@ -698,6 +897,8 @@ def _cmd_mcp(args: argparse.Namespace, paths: HubPaths) -> int:
             new_entry["headers"] = _pairs(args.header, "--header")
         if args.env_from:
             new_entry["env_from"] = _pairs(args.env_from, "--env-from")
+        if args.files_from:
+            new_entry["files_from"] = _pairs(args.files_from, "--files-from")
         if args.requires:
             reqs: list[dict[str, str]] = []
             for target in args.requires:
@@ -721,8 +922,20 @@ def _cmd_mcp(args: argparse.Namespace, paths: HubPaths) -> int:
             new_entry["workgraph"] = risk_block
         if args.skip:
             new_entry["skip"] = list(args.skip)
+        if staging:
+            staged_file = mcp_stage.stage(
+                paths, "add", args.name, new_entry, replace=args.replace
+            )
+            print(f"staged {args.name} in {paths.display(staged_file)}; the developer "
+                  f"applies it with: {mcp_stage.APPLY_COMMAND}")  # fmt: skip
+            return 0
         mcp_admin.add_server(ctx, args.name, new_entry, replace=args.replace)
         print(f"added {args.name} to {paths.display(paths.registry)}")
+    elif staging:
+        staged_file = mcp_stage.stage(paths, "remove", args.name)
+        print(f"staged removal of {args.name} in {paths.display(staged_file)}; the "
+              f"developer applies it with: {mcp_stage.APPLY_COMMAND}")  # fmt: skip
+        return 0
     else:
         touched = mcp_admin.remove_server(ctx, args.name)
         where = ", ".join(touched) if touched else "no client copies"
@@ -798,6 +1011,11 @@ def _cmd_connections(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents import connections as cx
 
     sub = args.conn_command
+    from workgraph.agents.connection_matrix import dispatch_connections_part2
+
+    handled = dispatch_connections_part2(args, paths)
+    if handled is not None:
+        return handled
     conns = cx.load_connections(paths)
     if sub == "list":
         if not conns:
@@ -828,6 +1046,9 @@ def _cmd_connections(args: argparse.Namespace, paths: HubPaths) -> int:
             ("database", args.database),
             ("username", args.username),
             ("secret", args.secret),
+            ("region", args.region),
+            ("aws_profile", args.aws_profile),
+            ("url", args.url),
         ):
             if value:
                 entry[key] = value

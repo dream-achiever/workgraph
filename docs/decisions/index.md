@@ -31,7 +31,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [007](007-mkdocs.md) | MkDocs Material |
 | [008](008-pre-commit.md) | pre-commit hooks |
 | [009](009-github-actions.md) | GitHub Actions CI |
-| [010](010-release-please.md) | Release Please |
+| [010](010-release-please.md) | Release Please (superseded by ADR-0055) |
 | [011](011-dependabot.md) | Dependabot |
 | [012](012-codeowners.md) | CODEOWNERS |
 | [013](013-governance.md) | License and community files |

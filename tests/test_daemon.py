@@ -1385,6 +1385,8 @@ def test_cmd_daemon_uninstall_also_removes_update_checker_launch_agent(
     label = "com.workgraph.watch.test-update-uninstall"
     update_label = f"{label}.update"
     monkeypatch.setenv("WORKGRAPH_LAUNCH_AGENT_LABEL", label)
+    # this test checks the derived <label>.update name, not the suite override
+    monkeypatch.delenv("WORKGRAPH_UPDATE_LAUNCH_AGENT_LABEL", raising=False)
     monkeypatch.setattr("workgraph.__main__.get_platform", lambda: plat)
     monkeypatch.setattr("workgraph.daemon.get_platform", lambda: plat)
     monkeypatch.setattr("workgraph.daemon._launchctl_bootout", MagicMock())

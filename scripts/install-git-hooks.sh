@@ -1,5 +1,7 @@
 #!/bin/sh
-# Install git hooks so this checkout reinstalls workgraph after a pull or push.
+# Install git hooks so this checkout reinstalls workgraph after a commit on a
+# release branch, a pull or a push, and bumps the version after a feature or
+# fix commit (ADR-0055).
 #
 # Idempotent. Adds a marked block to reference-transaction (every `git pull`,
 # including one that pulls nothing), post-merge / post-rewrite (merges and
@@ -23,21 +25,25 @@ strip_block() {
 }
 
 add_block() {
-    hook="$1"; body="$2"
+    hook="$1"; body="$2"; where="${3:-append}"
     path="$HOOKS_DIR/$hook"
     strip_block "$path"
     [ -s "$path" ] || printf '#!/bin/sh\n' >"$path"
-    {
-        echo "$START"
-        echo "$body"
-        echo "$END"
-    } >>"$path"
+    block="$(printf '%s\n%s\n%s' "$START" "$body" "$END")"
+    if [ "$where" = top ]; then
+        # After the shebang, before other tools' blocks: graphify's post-commit
+        # block exits early in several cases, so an appended block may never run.
+        { head -n 1 "$path"; echo "$block"; tail -n +2 "$path"; } >"$path.tmp"
+        cat "$path.tmp" >"$path" && rm -f "$path.tmp"
+    else
+        echo "$block" >>"$path"
+    fi
     chmod +x "$path"
     echo "installed $path"
 }
 
 if [ "${1:-}" = "--uninstall" ]; then
-    for h in reference-transaction post-merge post-rewrite pre-push; do
+    for h in reference-transaction post-merge post-rewrite pre-push post-commit; do
         strip_block "$HOOKS_DIR/$h"
         echo "removed workgraph block from $HOOKS_DIR/$h"
     done
@@ -64,3 +70,17 @@ add_block post-merge "case \"\${GIT_REFLOG_ACTION:-}\" in pull*) ;; *) $SCRIPT p
 # post-rewrite gets "rebase" or "amend"; amend is not a pull.
 add_block post-rewrite "if [ \"\${1:-}\" = rebase ]; then case \"\${GIT_REFLOG_ACTION:-}\" in pull*) ;; *) $SCRIPT post-rewrite || true ;; esac; fi"
 add_block pre-push "$SCRIPT pre-push </dev/null || true"
+# A commit on a release branch (default main; `git config workgraph.bumpBranches`)
+# first bumps the version for feat/fix commits (amending it into the same
+# commit and tagging vX.Y.Z), then reinstalls. The amend runs this hook again
+# with WORKGRAPH_BUMPING=1, which skips the block, so it installs once.
+add_block post-commit "if [ \"\${WORKGRAPH_BUMPING:-0}\" != 1 ]; then
+    _wg_root=\"\$(git rev-parse --show-toplevel)\"
+    python3 \"\$_wg_root/scripts/git-hooks/bump-version.py\" || true
+    _wg_branches=\"\$(git config --get workgraph.bumpBranches || echo main)\"
+    case \" \$_wg_branches \" in
+    *\" \$(git branch --show-current) \"*) $SCRIPT post-commit </dev/null || true ;;
+    esac
+fi" top
+# Publish the vX.Y.Z tags with every push.
+git -C "$ROOT" config push.followTags true

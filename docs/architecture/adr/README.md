@@ -68,8 +68,11 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0049](./0049-human-action-queue.md) | Human action queue (`workgraph agents todo`) | Accepted (extends 0044) |
 | [0050](./0050-mcp-server-lifecycle.md) | MCP server lifecycle: test, risk labels, launch-time secrets (`env_from`), add/remove, secret scan | Accepted (extends 0042, 0045) |
 | [0051](./0051-index-trust.md) | Index trust: `repos health`, extractor coverage gaps, `graphify-ignore suggest`, skill and instruction checks | Accepted |
-| [0052](./0052-checkout-roles-and-pinned-refs.md) | Checkout roles, `worktree pin/list/role`, MCP `workgraph_checkouts` | Accepted (partial; extends 0032) |
+| [0052](./0052-checkout-roles-and-pinned-refs.md) | Checkout roles, `worktree pin/list/role`, MCP `workgraph_checkouts` | Accepted (completed by 0057; extends 0032) |
 | [0053](./0053-triggers-preflight-team-profile.md) | Prompt triggers as data, `workgraph preflight`, team profile (servers) | Accepted (extends 0043) |
-| [0054](./0054-data-connections-for-ide-tools.md) | Data connections for IDE database tools (`agents connections`) | Accepted (partial; extends 0050) |
+| [0054](./0054-data-connections-for-ide-tools.md) | Data connections for IDE database tools (`agents connections`) | Accepted (completed by 0057; extends 0050) |
+| [0055](./0055-local-version-bump-and-self-install.md) | Local version bump and self-install on commit | Accepted (supersedes Decision 010) |
+| [0056](./0056-hub-continuity-safety-and-review.md) | Work log, backup, read-only proxy, gate, guard parsing, session block and review (plan v2 wave 1) | Accepted |
+| [0057](./0057-connections-checkouts-setup-and-mcp-part2.md) | Connection matrix, secret files, checkout roles, setup plans, run configurations, bundle, MCP part 2 (plan v2 wave 2) | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

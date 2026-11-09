@@ -40,6 +40,8 @@ MAX_TITLE = 200
 MAX_TEXT = 500
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 STATUSES = ("open", "done", "dropped")
+KINDS = ("step", "run-and-paste")
+MAX_OUTPUT = 20_000  # characters kept from a pasted-back command output
 
 
 def queue_path(paths: HubPaths) -> Path:
@@ -99,11 +101,16 @@ def add_item(
     command: str = "",
     why: str = "",
     after: str = "",
+    kind: str = "step",
 ) -> tuple[str, bool]:
     """Record a step; return ``(id, created)``. Re-adding reopens nothing."""
     title = _clean("title", title, MAX_TITLE)
     command = _clean("command", command, MAX_TEXT, required=False)
     why = _clean("why", why, MAX_TEXT, required=False)
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {', '.join(KINDS)}")
+    if kind == "run-and-paste" and not command:
+        raise ValueError("a run-and-paste step needs --command")
     with _locked(paths) as data:
         items = data["items"]
         if after and after not in items:
@@ -117,21 +124,57 @@ def add_item(
             "why": why,
             "after": after,
             "status": "open",
+            "kind": kind,
             "created": time.strftime("%Y-%m-%d %H:%M"),
             "closed": "",
         }
         return iid, True
 
 
-def close_item(paths: HubPaths, iid: str, status: str) -> None:
+def output_path(paths: HubPaths, iid: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{8}", iid):
+        raise ValueError(f"bad step id {iid!r}")
+    return paths.agents_dir / "todo" / "outputs" / f"{iid}.txt"
+
+
+def check_output(text: str) -> str:
+    """Pasted-back output: refuse secret-looking lines, keep the tail if long."""
+    bad = [n for n, line in enumerate(text.splitlines(), 1) if looks_secret(line)]
+    if bad:
+        shown = ", ".join(str(n) for n in bad[:5])
+        raise ValueError(
+            f"output line(s) {shown} look like a secret; remove the value and "
+            "attach the output again"
+        )
+    if len(text) > MAX_OUTPUT:
+        text = "[... first part cut ...]\n" + text[-MAX_OUTPUT:]
+    return _CONTROL_RE.sub("", text.replace("\r\n", "\n"))
+
+
+def close_item(
+    paths: HubPaths, iid: str, status: str, *, output: str | None = None
+) -> None:
+    """Close a step. ``output`` (run-and-paste) is stored for the next agent."""
     if status not in ("done", "dropped"):
         raise ValueError(f"status must be done or dropped, not {status!r}")
+    cleaned = check_output(output) if output is not None else None
     with _locked(paths) as data:
         item = data["items"].get(iid)
         if item is None:
             raise ValueError(f"no item {iid}")
+        if cleaned is not None:
+            path = output_path(paths, iid)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(cleaned, encoding="utf-8")
+            path.chmod(0o600)
+            item["output"] = str(path.name)
         item["status"] = status
         item["closed"] = time.strftime("%Y-%m-%d %H:%M")
+
+
+def read_output(paths: HubPaths, iid: str) -> str | None:
+    path = output_path(paths, iid)
+    return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
 def list_items(

@@ -59,12 +59,22 @@ def _launchctl_print() -> subprocess.CompletedProcess[str]:
 
 
 def _bootout() -> None:
+    """Unload the job and wait until launchd says it is gone.
+
+    ``launchctl bootout`` returns before the unload finishes under load. Not
+    waiting made the next "not loaded" assertion flaky, and made the
+    teardown's re-bootstrap of the developer's real daemon fail, leaving it
+    unloaded after the suite.
+    """
     subprocess.run(
         ["launchctl", "bootout", f"gui/{os.getuid()}/{LAUNCH_AGENT_LABEL}"],
         check=False,
         capture_output=True,
         text=True,
     )
+    deadline = time.monotonic() + 15.0
+    while launch_agent_loaded() and time.monotonic() < deadline:
+        time.sleep(0.2)
 
 
 def _wait_status(
@@ -152,17 +162,21 @@ def isolated_agent(tmp_path: Path) -> Iterator[dict[str, Any]]:
         if backup.is_file():
             backup.replace(real_plist)
             if was_loaded:
-                subprocess.run(
-                    [
-                        "launchctl",
-                        "bootstrap",
-                        f"gui/{os.getuid()}",
-                        str(real_plist),
-                    ],
-                    check=False,
-                    capture_output=True,
-                    text=True,
-                )
+                for _attempt in range(5):  # retry while launchd settles
+                    subprocess.run(
+                        [
+                            "launchctl",
+                            "bootstrap",
+                            f"gui/{os.getuid()}",
+                            str(real_plist),
+                        ],
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                    )
+                    if launch_agent_loaded():
+                        break
+                    time.sleep(1.0)
 
 
 def test_install_does_not_start(isolated_agent: dict[str, Any]) -> None:

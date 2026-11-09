@@ -28,7 +28,10 @@ from workgraph.agents.mcp_clients import (
     stage_project_servers,
     sync_all_clients,
 )
+from workgraph.agents.memory import sync_memory
 from workgraph.agents.projects import sync_projects
+from workgraph.agents.restart import record_changes
+from workgraph.agents.review import review_due, write_review
 
 PROJECT_THROTTLE_SECONDS = 60.0
 BACKUP_RETENTION_DAYS = 14
@@ -121,6 +124,7 @@ def run_sync(
             stage_project_servers(ctx, registry, project_servers)
             import_new_servers(ctx, registry)
             sync_skills(ctx)
+            sync_memory(ctx)
             sync_hooks(ctx)
             sync_capabilities(ctx)
             sync_lessons(ctx)
@@ -129,6 +133,7 @@ def run_sync(
             if not dry_run:
                 write_stamp(hub)
                 _prune_backups(hub)
+                record_changes(hub, ctx.changes)
                 if ctx.changes:
                     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
                     with hub.sync_log.open("a", encoding="utf-8") as handle:
@@ -138,4 +143,9 @@ def run_sync(
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
     report.changes, report.warnings, report.lines = ctx.changes, ctx.warnings, ctx.lines
+    if not dry_run and review_due(hub):
+        try:  # outside the sync lock: the review runs the doctor, which is slow
+            write_review(hub)
+        except (OSError, ValueError) as exc:
+            report.warnings.append(f"hub review not written: {exc}")
     return report

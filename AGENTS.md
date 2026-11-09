@@ -1,0 +1,11 @@
+I am building workgraph for the entire world and improving its existing and added new features by solving the problem that I face daily.
+
+# Project instructions for workgraph (every AI agent)
+
+- Read the line above first, every time: plan and build features so they work for any developer on a Mac,
+  not only for this laptop. Generalise the daily problem; keep company names, hosts and secrets out of the repo.
+- End every response with a suggested commit message (a short, imperative subject line summarizing the
+  session's changes), even if the session was docs-only or investigation-only. If nothing was changed at
+  all, say so instead of fabricating one.
+- Commit subjects use Conventional Commits: a `feat` or `fix` commit to `main` bumps the version and
+  reinstalls workgraph (ADR-0055).

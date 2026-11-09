@@ -317,6 +317,40 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to TOML config (default: ./.workgraph.toml if present)",
     )
 
+    env_expect = environment_sub.add_parser(
+        "expect",
+        help="Record the tag (or ref) a member's checkout should be at",
+    )
+    env_expect.add_argument("environment", help="Environment name")
+    env_expect.add_argument("repo", type=Path, help="Member checkout path")
+    expect_what = env_expect.add_mutually_exclusive_group(required=True)
+    expect_what.add_argument("--tag", default=None, help="Expected tag")
+    expect_what.add_argument(
+        "--ref", default=None, help="Expected branch, tag or commit"
+    )
+    expect_what.add_argument(
+        "--clear", action="store_true", help="Forget the expectation"
+    )
+    env_expect.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
+    env_status = environment_sub.add_parser(
+        "status",
+        help="Each member: branch and expected tag vs its checkout (local git only)",
+    )
+    env_status.add_argument("environment", nargs="?", default=None)
+    env_status.add_argument("--json", action="store_true")
+    env_status.add_argument(
+        "--config",
+        type=Path,
+        default=None,
+        help="Path to TOML config (default: ./.workgraph.toml if present)",
+    )
+
     mcp_p = sub.add_parser(
         "mcp",
         help="Run MCP server (context + blast/coupled + affected-tests, stdio)",
@@ -436,6 +470,12 @@ def build_parser() -> argparse.ArgumentParser:
     blast.add_argument(
         "target",
         help="repo:symbol (repo = group member name or path)",
+    )
+    blast.add_argument(
+        "--role",
+        choices=["developer", "release", "deployed"],
+        default=None,
+        help="Only checkouts with this role (worktree role/pin, ADR-0052)",
     )
     blast.add_argument(
         "--group",
@@ -590,11 +630,24 @@ def build_parser() -> argparse.ArgumentParser:
     wpin = wt_sub.add_parser(
         "pin", help="Create or move a detached worktree at a ref and record it"
     )
-    wpin.add_argument("repo", type=Path, help="The repo (any checkout of it)")
     wpin.add_argument(
-        "name", help="Short name, e.g. prod-de; default path <repo>-<name>"
+        "repo", type=Path, nargs="?", help="The repo (any checkout of it)"
     )
-    wpin.add_argument("--ref", required=True, help="Tag, branch or commit")
+    wpin.add_argument(
+        "name",
+        nargs="?",
+        help="Short name, e.g. prod-de; default path <repo>-<name> "
+        "(with --from: default is the role, e.g. <repo>-deployed)",
+    )
+    wpin.add_argument("--ref", default=None, help="Tag, branch or commit")
+    wpin.add_argument(
+        "--from",
+        dest="from_file",
+        type=Path,
+        default=None,
+        help="Pin many: a file of 'repo ref evidence...' lines (# comments and "
+        "blank lines ignored); '-' reads stdin. Never queries CI or deploy systems",
+    )
     wpin.add_argument("--path", type=Path, default=None)
     wpin.add_argument("--role", choices=["deployed", "release"], default="deployed")
     wpin.add_argument("--evidence", default=None, help="Why this ref (cite a source)")
@@ -626,6 +679,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pre.add_argument("--staged", action="store_true", help="Check the staged diff")
     pre.add_argument("--repo", type=Path, default=Path("."))
+
+    from workgraph.runconfigs import add_runconfigs_parser
+
+    add_runconfigs_parser(sub)
 
     gi = sub.add_parser(
         "graphify-ignore", help="Suggest .graphifyignore lines for data/binary files"
@@ -726,6 +783,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "preflight":
         return _cmd_preflight(args)
+
+    if args.command == "runconfigs":
+        from workgraph.runconfigs import cmd_runconfigs
+
+        return cmd_runconfigs(args)
 
     if args.command == "setup":
         return _cmd_setup(args)
@@ -942,7 +1004,9 @@ def _cmd_blast_radius(args: argparse.Namespace) -> int:
                         file=sys.stderr,
                     )
                     return 1
-            req = BlastRadiusRequest(repo=repo, symbol=symbol, group_name=name)
+            req = BlastRadiusRequest(
+                repo=repo, symbol=symbol, group_name=name, role=args.role
+            )
             if args.json:
                 import json
 
@@ -1092,7 +1156,11 @@ def _cmd_worktree(args: argparse.Namespace) -> int:
     Migrator(db).migrate()
     store = CheckoutStore(db)
     try:
+        if args.worktree_command == "pin" and args.from_file is not None:
+            return _cmd_worktree_pin_from(args, store)
         if args.worktree_command == "pin":
+            if args.repo is None or args.name is None or not args.ref:
+                raise ValueError("give REPO NAME --ref REF, or --from FILE")
             checkout, action = pin_worktree(
                 store,
                 args.repo,
@@ -1154,6 +1222,49 @@ def _cmd_worktree(args: argparse.Namespace) -> int:
         return 1
     finally:
         db.close()
+
+
+def _cmd_worktree_pin_from(args: argparse.Namespace, store: object) -> int:
+    """``worktree pin --from FILE``: pin each line, report each, keep going."""
+    from workgraph.checkouts import CheckoutStore, pin_from_lines
+
+    assert isinstance(store, CheckoutStore)
+    if args.repo is not None or args.ref:
+        raise ValueError("--from takes no REPO or --ref; put them in the file")
+    source = args.from_file
+    text = sys.stdin.read() if str(source) == "-" else source.read_text("utf-8")
+    known: dict[str, Path] = {}
+    try:
+        _db, _groups, repos = _open_group_store(args.config)
+        try:
+            for repo in repos.list_repos():
+                known.setdefault(repo.path.name, repo.path)
+        finally:
+            _db.close()
+    except (OSError, ValueError, sqlite3.Error):  # names are optional; paths work
+        known = {}
+    results = pin_from_lines(
+        store,
+        text,
+        name=args.name or args.role,
+        role=args.role,
+        fetch=args.fetch,
+        base_dir=Path.cwd(),
+        resolve_repo=known.get,
+    )
+    if not results:
+        print("worktree pin --from: no 'repo ref evidence' lines found")
+        return 1
+    failed = 0
+    for r in results:
+        mark = "ok  " if r.ok else "FAIL"
+        print(f"{mark} line {r.line_no}: {r.repo} {r.ref or '-'}: {r.message}")
+        failed += 0 if r.ok else 1
+    print(
+        f"{len(results) - failed} pinned, {failed} failed; "
+        "the daemon indexes new worktrees on discovery"
+    )
+    return 1 if failed else 0
 
 
 def _cmd_preflight(args: argparse.Namespace) -> int:
@@ -1291,6 +1402,62 @@ def _cmd_repos(args: argparse.Namespace) -> int:
     return 2
 
 
+def _cmd_repos_environment_expect(args: argparse.Namespace) -> int:
+    from workgraph.discovery.groups import repo_key_for_path
+
+    key = repo_key_for_path(args.repo)
+    db, _groups, _repos = _open_group_store(args.config)
+    try:
+        envs = EnvironmentStore(db)
+        if args.clear:
+            gone = envs.clear_expected_ref(args.environment, key)
+            print(f"{key}: {'cleared' if gone else 'had no'} expected ref")
+            return 0
+        kind = "tag" if args.tag else "ref"
+        ref = args.tag or args.ref
+        envs.set_expected_ref(args.environment, key, ref, kind=kind)
+    finally:
+        db.close()
+    print(f"{args.environment}: {key} expects {kind} {ref}")
+    return 0
+
+
+def _cmd_repos_environment_status(args: argparse.Namespace) -> int:
+    import json as _json
+
+    from workgraph.discovery.environments import environment_status
+
+    db, _groups, _repos = _open_group_store(args.config)
+    try:
+        rows = environment_status(EnvironmentStore(db), args.environment)
+    finally:
+        db.close()
+    if args.json:
+        print(_json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print("(no environments)")
+        return 0
+    off = 0
+    for r in rows:
+        branch_ok = r["on_expected_branch"]
+        line = (
+            f"{r['environment']}\t{r['repo']}\tbranch={r['current_branch'] or '?'}"
+            f" expected={r['expected_branch']}"
+            f" [{'ok' if branch_ok else 'unknown' if branch_ok is None else 'OFF'}]"
+        )
+        if "expect_ref" in r:
+            at = r["at_expected_ref"]
+            verdict = "at" if at else "unknown" if at is None else "NOT AT"
+            line += (
+                f" {r['expect_kind']}={r['expect_ref']} [{verdict}; {r['ref_state']}]"
+            )
+            off += 1 if at is False else 0
+        off += 1 if branch_ok is False and "expect_ref" not in r else 0
+        print(line)
+    return 1 if off else 0
+
+
 def _cmd_repos_environment(args: argparse.Namespace) -> int:
     cmd = args.environment_command
     try:
@@ -1342,6 +1509,10 @@ def _cmd_repos_environment(args: argparse.Namespace) -> int:
                 db.close()
             print(f"added {sid} → environment {env.name}")
             return 0
+        if cmd == "expect":
+            return _cmd_repos_environment_expect(args)
+        if cmd == "status":
+            return _cmd_repos_environment_status(args)
     except (ValueError, KeyError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
@@ -2100,6 +2271,9 @@ def _cmd_update(args: argparse.Namespace) -> int:
     the hardcoded public default, which is wrong for a developer who
     installed from their own (possibly private/forked) checkout.
     """
+    from workgraph.daemon import ensure_tool_path
+
+    ensure_tool_path()  # launchd gives a minimal PATH: find uv and codegraph
     label = _daemon_label()
     config, _config_path = load_daemon_cli_config(args.config, platform=get_platform())
     install_cmd = (
@@ -2107,7 +2281,21 @@ def _cmd_update(args: argparse.Namespace) -> int:
         if config.self_update_source
         else None
     )
-    result = check_and_apply_self_update(label=label, install_cmd=install_cmd)
+    from workgraph.daemon import SelfUpdateResult, local_install_is_newer
+
+    newer = local_install_is_newer()
+    if newer:
+        # Keep the local build; the checkout's git hooks reinstall it on each
+        # commit, pull and push. Push to let the remote catch up.
+        result = SelfUpdateResult(
+            updated=False,
+            previous_version=__version__,
+            new_version=__version__,
+            detail=f"self-update skipped: {newer}; push it, and the git hooks "
+            "keep this install current meanwhile",
+        )
+    else:
+        result = check_and_apply_self_update(label=label, install_cmd=install_cmd)
     print(f"previous_version={result.previous_version}")
     new_version_disp = result.new_version if result.new_version is not None else "-"
     print(f"new_version={new_version_disp}")

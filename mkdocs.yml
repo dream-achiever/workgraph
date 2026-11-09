@@ -1,8 +1,8 @@
 site_name: workgraph
 site_description: Local-first workspace intelligence orchestrator (cross-repo MCP context + CodeGraph/Graphify sync)
-site_url: https://workgraph.github.io/workgraph/
-repo_url: https://github.com/workgraph/workgraph
-repo_name: workgraph/workgraph
+site_url: https://dream-achiever.github.io/workgraph/
+repo_url: https://github.com/dream-achiever/workgraph
+repo_name: dream-achiever/workgraph
 edit_uri: edit/main/docs/
 
 theme:
@@ -201,6 +201,9 @@ nav:
           - "0052 Checkout roles and pinned refs": architecture/adr/0052-checkout-roles-and-pinned-refs.md
           - "0053 Triggers, preflight, team profile": architecture/adr/0053-triggers-preflight-team-profile.md
           - "0054 Data connections for IDE tools": architecture/adr/0054-data-connections-for-ide-tools.md
+          - "0055 Local version bump and self-install": architecture/adr/0055-local-version-bump-and-self-install.md
+          - "0056 Hub continuity, read-only, review (plan v2 wave 1)": architecture/adr/0056-hub-continuity-safety-and-review.md
+          - "0057 Connections, checkouts, setup, MCP part 2 (wave 2)": architecture/adr/0057-connections-checkouts-setup-and-mcp-part2.md
 
 plugins:
   - search

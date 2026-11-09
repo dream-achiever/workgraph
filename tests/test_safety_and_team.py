@@ -64,6 +64,9 @@ def test_bad_triggers_are_skipped_and_main_never_fails(
         )
     )
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    from workgraph.agents.context import HubPaths
+
+    monkeypatch.setattr(HubPaths, "default", classmethod(lambda cls: cls(tmp_path)))
     assert set(trigger.load_triggers(tmp_path)) == {"ok"}
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"prompt": "OPS-1 now"})))
     assert trigger.main([]) == 0

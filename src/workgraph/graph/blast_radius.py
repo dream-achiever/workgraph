@@ -7,7 +7,13 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from workgraph.discovery.environments import EnvironmentStore
+from workgraph.checkouts import (
+    DEFAULT_ROLE,
+    check_role,
+    roles_by_path,
+    roles_for_members,
+)
+from workgraph.discovery.environments import EnvironmentStore, expected_ref_lines
 from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
 from workgraph.graph.codeowners import resolve_repo_owner
 from workgraph.graph.models import CrossRepoEdge
@@ -36,6 +42,8 @@ class BlastRadiusRequest:
     codegraph_binary: str = "codegraph"
     timeout_seconds: float = 60.0
     depth: int = 2
+    # Product plan B5.1: keep only hits from checkouts with this role.
+    role: str | None = None
 
 
 def resolve_member_path(
@@ -340,8 +348,15 @@ def build_blast_radius(
     runner: ProcessRunner | None = None,
     datasource_store: DatasourceStore | None = None,
     environment_store: EnvironmentStore | None = None,
+    checkout_roles: dict[str, str] | None = None,
 ) -> str:
     """In-repo CodeGraph impact + cross-repo edge hops (Phase 5b).
+
+    Product plan B5.1: every hit carries the role of the checkout it came
+    from (``checkout_roles``: resolved path -> role, read from the group
+    store's database when omitted; unregistered checkouts are developer
+    checkouts). ``request.role`` keeps only hops into checkouts with that
+    role and skips the seed's in-repo impact when the seed has another role.
 
     ``datasource_store`` (ADR-0032 Surface B), when provided, adds one more
     hop: symbol -> shared datasource -> other group members' references to
@@ -366,17 +381,27 @@ def build_blast_radius(
     group = groups.get_by_name(name)
     assert group is not None
     edges = edges_store.list_for_group(group.id)
-    hops = hops_from_seed(edges, str(seed_path), seed_name=seed_name)
+    role_filter = check_role(request.role)
+    roles_by_repo = _member_roles(groups, member_paths, checkout_roles)
+    hops = _keep_role(
+        hops_from_seed(edges, str(seed_path), seed_name=seed_name),
+        roles_by_repo,
+        role_filter,
+    )
     neighbor_names = sorted({h.neighbor_name for h in hops})
 
     datasource_hops: list[DatasourceHop] | None = None
     if datasource_store is not None:
         member_names_by_key = {repo_key_for_path(p): p.name for p in member_paths}
-        datasource_hops = datasource_hops_for_repo(
-            datasource_store,
-            environment_store,
-            seed_repo_key=repo_key_for_path(seed_path),
-            member_names_by_key=member_names_by_key,
+        datasource_hops = _keep_role(
+            datasource_hops_for_repo(
+                datasource_store,
+                environment_store,
+                seed_repo_key=repo_key_for_path(seed_path),
+                member_names_by_key=member_names_by_key,
+            ),
+            roles_by_repo,
+            role_filter,
         )
         neighbor_names = sorted(
             set(neighbor_names) | {h.neighbor_name for h in datasource_hops}
@@ -398,18 +423,29 @@ def build_blast_radius(
     )
     mgr.set_host(CODEGRAPH_PLUGIN_NAME, cg)
 
-    impact = mgr.invoke(
-        CODEGRAPH_PLUGIN_NAME,
-        OP_IMPACT,
-        {
-            "path": str(seed_path),
-            "symbol": request.symbol,
-            "query": request.symbol,
-            "json": True,
-            "depth": request.depth,
-            "timeout_seconds": request.timeout_seconds,
-        },
-    )
+    seed_role = roles_by_repo.get(seed_name, DEFAULT_ROLE)
+    impact: dict[str, object]
+    if role_filter is not None and seed_role != role_filter:
+        impact = {
+            "ok": False,
+            "skipped": (
+                f"seed checkout {seed_name} has role={seed_role}, "
+                f"not role={role_filter}"
+            ),
+        }
+    else:
+        impact = mgr.invoke(
+            CODEGRAPH_PLUGIN_NAME,
+            OP_IMPACT,
+            {
+                "path": str(seed_path),
+                "symbol": request.symbol,
+                "query": request.symbol,
+                "json": True,
+                "depth": request.depth,
+                "timeout_seconds": request.timeout_seconds,
+            },
+        )
 
     from workgraph.mcp.freshness import edges_snapshot_line, probe_freshness
 
@@ -440,6 +476,18 @@ def build_blast_radius(
             generation=group.generation,
         )
     )
+    shown = {seed_name} | set(neighbor_names)
+    freshness_lines.extend(
+        expected_ref_lines(
+            environment_store, [p for p in member_paths if p.name in shown]
+        )
+    )
+    if role_filter is not None:
+        from workgraph.mcp.context import role_filter_line
+
+        freshness_lines.append(
+            role_filter_line(role_filter, member_paths, roles_by_repo)
+        )
 
     owners_by_repo = owners_for_repos(member_paths, {seed_name} | set(neighbor_names))
 
@@ -453,7 +501,27 @@ def build_blast_radius(
         seed_freshness=seed_freshness,
         owners_by_repo=owners_by_repo,
         datasource_hops=datasource_hops,
+        roles_by_repo=roles_by_repo,
     )
+
+
+def _member_roles(
+    groups: RepoGroupStore,
+    member_paths: list[Path],
+    checkout_roles: dict[str, str] | None,
+) -> dict[str, str]:
+    """Member name -> checkout role (B5.1); developer when unregistered."""
+    if checkout_roles is None:
+        checkout_roles = roles_by_path(groups._db)  # the group store's database
+    return roles_for_members(member_paths, checkout_roles)
+
+
+def _keep_role[H: (EdgeHop, DatasourceHop)](
+    hops: list[H], roles_by_repo: dict[str, str], role: str | None
+) -> list[H]:
+    if role is None:
+        return list(hops)
+    return [h for h in hops if roles_by_repo.get(h.neighbor_name, DEFAULT_ROLE) == role]
 
 
 def build_coupled_repos(
@@ -567,6 +635,7 @@ def blast_radius_json(
     runner: ProcessRunner | None = None,
     datasource_store: DatasourceStore | None = None,
     environment_store: EnvironmentStore | None = None,
+    checkout_roles: dict[str, str] | None = None,
 ) -> dict[str, object]:
     """JSON payload for ``workgraph graph blast-radius --json``.
 
@@ -588,16 +657,26 @@ def blast_radius_json(
     group = groups.get_by_name(name)
     assert group is not None
     edges = edges_store.list_for_group(group.id)
-    hops = hops_from_seed(edges, str(seed_path), seed_name=seed_name)
+    role_filter = check_role(request.role)
+    roles_by_repo = _member_roles(groups, member_paths, checkout_roles)
+    hops = _keep_role(
+        hops_from_seed(edges, str(seed_path), seed_name=seed_name),
+        roles_by_repo,
+        role_filter,
+    )
 
     datasource_hops: list[DatasourceHop] | None = None
     if datasource_store is not None:
         member_names_by_key = {repo_key_for_path(p): p.name for p in member_paths}
-        datasource_hops = datasource_hops_for_repo(
-            datasource_store,
-            environment_store,
-            seed_repo_key=repo_key_for_path(seed_path),
-            member_names_by_key=member_names_by_key,
+        datasource_hops = _keep_role(
+            datasource_hops_for_repo(
+                datasource_store,
+                environment_store,
+                seed_repo_key=repo_key_for_path(seed_path),
+                member_names_by_key=member_names_by_key,
+            ),
+            roles_by_repo,
+            role_filter,
         )
 
     run = runner or SubprocessRunner()
@@ -611,33 +690,49 @@ def blast_radius_json(
         PluginInfo(name=CODEGRAPH_PLUGIN_NAME, command=(str(cg.binary),), enabled=True)
     )
     mgr.set_host(CODEGRAPH_PLUGIN_NAME, cg)
-    impact = mgr.invoke(
-        CODEGRAPH_PLUGIN_NAME,
-        OP_IMPACT,
-        {
-            "path": str(seed_path),
-            "symbol": request.symbol,
-            "query": request.symbol,
-            "json": True,
-            "depth": request.depth,
-            "timeout_seconds": request.timeout_seconds,
-        },
-    )
+    seed_role = roles_by_repo.get(seed_name, DEFAULT_ROLE)
+    skipped: str | None = None
+    impact: dict[str, object]
+    if role_filter is not None and seed_role != role_filter:
+        skipped = (
+            f"seed checkout {seed_name} has role={seed_role}, not role={role_filter}"
+        )
+        impact = {"ok": False}
+    else:
+        impact = mgr.invoke(
+            CODEGRAPH_PLUGIN_NAME,
+            OP_IMPACT,
+            {
+                "path": str(seed_path),
+                "symbol": request.symbol,
+                "query": request.symbol,
+                "json": True,
+                "depth": request.depth,
+                "timeout_seconds": request.timeout_seconds,
+            },
+        )
+    in_repo: dict[str, object] = {
+        "ok": impact.get("ok"),
+        "stdout": impact.get("stdout"),
+        "error": impact.get("error"),
+        "source": "cli",
+        "provider": "codegraph",
+        "operation": OP_IMPACT,
+        "role": seed_role,
+    }
+    if skipped:
+        in_repo["skipped"] = skipped
     result: dict[str, object] = {
         "group": name,
         "repo": seed_name,
         "symbol": request.symbol,
-        "in_repo_impact": {
-            "ok": impact.get("ok"),
-            "stdout": impact.get("stdout"),
-            "error": impact.get("error"),
-            "source": "cli",
-            "provider": "codegraph",
-            "operation": OP_IMPACT,
-        },
+        "role": seed_role,
+        "role_filter": role_filter,
+        "in_repo_impact": in_repo,
         "cross_repo_hops": [
             {
                 "neighbor": h.neighbor_name,
+                "role": roles_by_repo.get(h.neighbor_name, DEFAULT_ROLE),
                 "edge_type": h.edge.edge_type,
                 "confidence": h.edge.confidence,
                 "src_ref": h.edge.src_ref,
@@ -651,6 +746,7 @@ def blast_radius_json(
         result["datasource_hops"] = [
             {
                 "neighbor": dh.neighbor_name,
+                "role": roles_by_repo.get(dh.neighbor_name, DEFAULT_ROLE),
                 "datasource_kind": dh.datasource_kind,
                 "datasource_name": dh.datasource_name,
                 "symbol_ref": dh.neighbor_symbol_ref,
@@ -678,11 +774,18 @@ def _format_blast(
     owners_by_repo: dict[str, str | None],
     seed_freshness: object | None = None,
     datasource_hops: list[DatasourceHop] | None = None,
+    roles_by_repo: dict[str, str] | None = None,
 ) -> str:
     from workgraph.mcp.freshness import RepoFreshness, stale_impact_warning_lines
 
+    def role_of(repo: str) -> str:
+        if roles_by_repo is None:
+            return ""
+        return f" role={roles_by_repo.get(repo, DEFAULT_ROLE)}"
+
     lines = [
-        f"workgraph_blast_radius group={group_name} repo={seed_name} symbol={symbol!r}",
+        f"workgraph_blast_radius group={group_name} repo={seed_name} symbol={symbol!r}"
+        + role_of(seed_name),
         "",
         "## Freshness (ADR-0017 — commit-only sync)",
         *freshness_lines,
@@ -691,7 +794,9 @@ def _format_blast(
     if isinstance(seed_freshness, RepoFreshness):
         lines.extend(stale_impact_warning_lines(seed_freshness, symbol=symbol))
     lines.append("## In-repo impact (source=cli provider=codegraph operation=impact)")
-    if impact.get("ok"):
+    if impact.get("skipped"):
+        lines.append(f"(skipped: {impact.get('skipped')})")
+    elif impact.get("ok"):
         raw = str(impact.get("stdout") or "").strip()
         if raw:
             try:
@@ -713,13 +818,13 @@ def _format_blast(
         for h in hops:
             by_neighbor.setdefault(h.neighbor_name, []).append(h)
         for neighbor in sorted(by_neighbor):
-            lines.append(f"### {neighbor}")
+            lines.append(f"### {neighbor}{role_of(neighbor)}")
             ranked = sorted(by_neighbor[neighbor], key=lambda x: -x.strength)[:8]
             for h in ranked:
                 edge = h.edge
                 lines.append(
                     f"[cross_repo_edge source=edge_store type={edge.edge_type} "
-                    f"confidence={edge.confidence:.2f}]"
+                    f"confidence={edge.confidence:.2f}{role_of(neighbor)}]"
                 )
                 lines.append(f"src_ref={edge.src_ref}")
                 lines.append(f"dst_ref={edge.dst_ref}")
@@ -737,7 +842,7 @@ def _format_blast(
             for dh in datasource_hops:
                 by_neighbor_ds.setdefault(dh.neighbor_name, []).append(dh)
             for neighbor in sorted(by_neighbor_ds):
-                lines.append(f"### {neighbor}")
+                lines.append(f"### {neighbor}{role_of(neighbor)}")
                 for dh in sorted(
                     by_neighbor_ds[neighbor],
                     key=lambda x: (x.datasource_kind, x.datasource_name),
@@ -749,7 +854,7 @@ def _format_blast(
                     )
                     lines.append(
                         f"[datasource_hop source=edge_store kind={dh.datasource_kind} "
-                        f"name={dh.datasource_name} {label}]"
+                        f"name={dh.datasource_name} {label}{role_of(neighbor)}]"
                     )
                     lines.append(f"symbol_ref={dh.neighbor_symbol_ref}")
                     lines.append("")

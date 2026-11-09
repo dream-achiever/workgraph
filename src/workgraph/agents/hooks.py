@@ -26,7 +26,7 @@ from typing import Any
 from workgraph.agents.client_table import ClientDef, builtin_clients, load_clients
 from workgraph.agents.context import HubPaths, SyncContext
 
-EVENTS = ("prompt_submit", "pre_tool", "post_tool", "stop")
+EVENTS = ("prompt_submit", "pre_tool", "post_tool", "stop", "session_start")
 Entry = dict[str, Any]
 
 
@@ -64,6 +64,7 @@ def hooks_registry_path(paths: HubPaths) -> Path:
 
 GUARD_MODULE = "workgraph.agents.guard"
 TRIGGER_MODULE = "workgraph.agents.trigger"
+SESSION_MODULE = "workgraph.agents.review"
 
 
 def guard_command(home: Path | None = None, module: str = GUARD_MODULE) -> str:
@@ -99,6 +100,24 @@ def builtin_hooks(ctx: SyncContext) -> dict[str, Entry]:
     from workgraph.agents.trigger import load_triggers
 
     hooks: dict[str, Entry] = {}
+    policy_path = ctx.paths.agents_dir / "guard.json"
+    try:
+        policy = json.loads(policy_path.read_text(encoding="utf-8"))
+        policy = policy if isinstance(policy, dict) else {}
+    except (OSError, ValueError):
+        policy = {}
+    session_clients = [
+        c.name for c in hook_clients(ctx.paths) if "session_start" in c.events
+    ]
+    if session_clients and policy.get("session_hook", True) is not False:
+        # B2: open human steps, lessons and unfinished work at session start.
+        hooks["workgraph-session"] = {
+            "event": "session_start",
+            "command": guard_command(ctx.paths.home, SESSION_MODULE),
+            "timeout": 10,
+            "managed": SESSION_MODULE,
+            "clients": session_clients,
+        }
     if load_triggers(ctx.paths.home):
         hooks["workgraph-triggers"] = {
             "event": "prompt_submit",
@@ -107,12 +126,8 @@ def builtin_hooks(ctx: SyncContext) -> dict[str, Entry]:
             "managed": TRIGGER_MODULE,
             "clients": [c.name for c in hook_clients(ctx.paths)],
         }
-    policy_path = ctx.paths.agents_dir / "guard.json"
-    try:
-        if json.loads(policy_path.read_text(encoding="utf-8")).get("enabled") is False:
-            return hooks
-    except (OSError, ValueError, AttributeError):
-        pass
+    if policy.get("enabled") is False:
+        return hooks
     return {
         **hooks,
         "workgraph-guard": {
@@ -161,7 +176,7 @@ def _entry(client: HookClient, hook: Entry) -> Entry:
     if hook.get("timeout"):
         inner["timeout"] = hook["timeout"]
     entry: Entry = {"hooks": [inner]}
-    if hook["event"] != "prompt_submit":
+    if hook["event"] not in ("prompt_submit", "session_start"):
         entry["matcher"] = hook.get("matcher", "*")
     return entry
 
@@ -212,7 +227,9 @@ def sync_hook_client(
         if allowed is not None and client.name not in allowed:
             continue
         command = hook["command"].replace("{client}", client.name)
-        event = client.events[hook["event"]]
+        event = client.events.get(hook["event"])
+        if event is None:
+            continue  # this client has no such event (e.g. session_start)
         existing = (section if section is not None else data.get("hooks", data)).get(
             event, []
         )

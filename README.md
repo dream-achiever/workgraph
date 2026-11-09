@@ -13,7 +13,7 @@ in workgraph’s own code ([VISION.md](./VISION.md)).
 | Shipped | Out of current M4a / product scope |
 |---------|-------------------------------------|
 | Discover → repo groups → correlate → CLI + MCP query | Git hooks as sync correctness path (FS-primary — ADR-0017) |
-| `workgraph mcp` (8 tools: `workgraph_context`, `_blast_radius`, `_coupled_repos`, `_affected_tests`, `_search`, `_files`, `_refs`, `_checkouts`) | systemd / Windows Service |
+| `workgraph mcp` (9 tools: `workgraph_context`, `_blast_radius`, `_coupled_repos`, `_affected_tests`, `_search`, `_files`, `_refs`, `_checkouts`, `_worklog`) | systemd / Windows Service |
 | macOS LaunchAgent daemon (`daemon install\|start\|stop\|status`) | General RPC / multi-user daemon |
 
 Cross-repo track: Phases 0–12 shipped
@@ -40,7 +40,7 @@ workgraph itself — for that, see [CONTRIBUTING.md](./CONTRIBUTING.md)), the
 documented install is:
 
 ```bash
-uv tool install git+https://github.com/workgraph/workgraph
+uv tool install git+https://github.com/dream-achiever/workgraph
 ```
 
 Puts a `workgraph` shim on `PATH` (`~/.local/bin` or your platform's uv-tool
@@ -58,16 +58,15 @@ the real absolute path for whichever of these install shapes you used.
 To upgrade to the latest commit: re-run with `--force`.
 
 ```bash
-uv tool install --force git+https://github.com/workgraph/workgraph
+uv tool install --force git+https://github.com/dream-achiever/workgraph
 ```
 
-**Version pinning:** the command above tracks `main` HEAD intentionally, not
-a tagged release. workgraph is pre-v1 (`Development Status :: 3 - Alpha`)
-with active same-day ADR amendments, and as of this writing no
-release-please tag has actually landed yet (a release PR is open, unmerged)
-— there is nothing stable to pin to today. Once release-please's first tag
-merges, pin with `git+https://github.com/workgraph/workgraph@vX.Y.Z` for
-reproducible installs instead.
+**Version pinning:** the command above tracks `main` HEAD. Every `feat`
+commit to `main` bumps the minor version and every `fix`/`perf`/`refactor`/
+`improve` commit bumps the patch version, each tagged `vX.Y.Z`
+([ADR-0055](./docs/architecture/adr/0055-local-version-bump-and-self-install.md)).
+For a reproducible install, pin a tag:
+`git+https://github.com/dream-achiever/workgraph@vX.Y.Z`.
 
 **Staying current automatically:** once you've run `workgraph setup` (below),
 you do not need to re-run `uv tool install --force` by hand again — `setup`
@@ -144,6 +143,17 @@ connections`), index health (`repos health`), pinned release checkouts
 [docs/agent-hub.md](./docs/agent-hub.md). What comes next:
 [product plan](./docs/architecture/PRODUCT_PLAN.md).
 
+Product plan v2 (ADR-0055..0057) adds: a shared work log so any agent can continue
+another's task (`agents work`), backup and restore of the whole hub to a private
+git repo (`agents backup`), a read-only proxy and a rate-limit gate with an audit
+trail in front of MCP servers (`agents gate`), a guard that reads the commands
+that actually run, staged registry changes (`agents mcp stage` /
+`apply-pending`), a session-start summary and a hub review (`agents session`,
+`agents review`), safe MCP installs and read-only proofs, a connection matrix
+with JetBrains and observability support, resumable setup plans (`agents
+setup`), run configurations as data (`workgraph runconfigs`), team bundles, and
+release-aware context (`role=deployed`).
+
 ```bash
 workgraph agents init                # first run: pick clients, preview, confirm
 workgraph agents sync --dry-run      # see what would change
@@ -170,7 +180,7 @@ workgraph](#install-workgraph) step above. If you're only *using* workgraph
 prefix from every command below — `workgraph` resolves directly.
 
 ```bash
-git clone https://github.com/workgraph/workgraph.git
+git clone https://github.com/dream-achiever/workgraph.git
 cd workgraph
 uv sync
 uv run workgraph version
@@ -337,6 +347,7 @@ Tools exposed by `workgraph mcp`:
 | `workgraph_files(glob)` | Bounded file-glob listing across the group; matches paths only, reads no file content |
 | `workgraph_refs(symbol)` | Exhaustive structural references to a symbol (config, CI `uses:`, Kubernetes `image:` …) — ADR-0035 |
 | `workgraph_checkouts()` | Checkouts with a role (`developer`, `release`, `deployed`) and pinned ref: ask before answering "what runs in production?" — ADR-0052 |
+| `workgraph_worklog(project?, everywhere?)` | Open items of the shared agent work log: who works on what, next steps, gaps — ADR-0057 |
 
 Same code paths are callable from the CLI for debugging (`graph blast-radius`,
 `graph deps`).
@@ -416,7 +427,7 @@ can be published honestly).
 | Explainability | Semantic match — not independently traceable to a discrete fact | Search side traceable; Deep Search answers are LLM-mediated | **Every cross-repo edge carries `evidence`, `confidence`, `computed_at`, `generation`, and now `source=` provenance including the new `local_file` class** |
 | Branch / environment correctness | Not mentioned in public materials researched | Not mentioned in public materials researched | **Shipped** (`environments`/`datasources`, ADR-0032 Surface A+B, fully closed — corrects Vision 2.1's stale "in progress") |
 | Own published benchmark numbers | 68% fewer turns / 59% lower latency / 48% lower cost, self-published, 205 SWE-bench + 175 monorepo + 1,953 localization tasks | **Not measured** (no equivalent published benchmark found in this brief's research) | **Not measured** — no workgraph-side equivalent exists yet (see Investigation 038 for the benchmark design); do not imply parity with JetBrains's numbers |
-| MCP tool surface size | Not directly comparable (different integration model) | Sourcegraph MCP server (verb set not itemized in this brief's research) | **8 tools** (see the table above) — deliberately small regardless of workspace repo count |
+| MCP tool surface size | Not directly comparable (different integration model) | Sourcegraph MCP server (verb set not itemized in this brief's research) | **9 tools** (see the table above) — deliberately small regardless of workspace repo count |
 
 **Monorepo granularity** (not a comparison-table row — no competitor research
 was done for this axis this session, and it isn't a JetBrains/Sourcegraph

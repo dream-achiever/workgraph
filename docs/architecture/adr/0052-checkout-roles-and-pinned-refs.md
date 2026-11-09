@@ -1,6 +1,6 @@
 # ADR-0052: Checkout roles and worktrees pinned to a ref
 
-- **Status:** Accepted (partial; see "Not done")
+- **Status:** Accepted; the items under "Not done" were completed by [ADR-0057](./0057-connections-checkouts-setup-and-mcp-part2.md)
 - **Date:** 2026-11-08
 - **Related:** ADR-0032 (environments), ADR-0031 (worktree freshness), ADR-0020
   (no CI or deploy connectors), [product plan](../PRODUCT_PLAN.md) item A5

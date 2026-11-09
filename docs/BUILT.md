@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-11-09 (product plan v2 drafted; agent hub guide; doc index fixes) |
+| Last material update | 2026-11-09 (product plan v2 built: ADR-0055..0057) |
 | Source of truth for releases | [`CHANGELOG.md`](https://github.com/dream-achiever/workgraph/blob/main/CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -51,6 +51,8 @@ Humans can treat it as the short answer to “what works today?”
 
 | **Agent hub (ADR-0042..0045)** | `workgraph agents sync\|status\|autosync\|unhide\|hide\|approve`: one MCP registry (`~/.mcp/servers.json`), one skills folder and one `~/.agents/AGENTS.md` for 8 AI clients; hook registry, capability map and chains; lessons loop; production guard; `agents doctor`; `agents mcp-update`. Guide: [agent-hub.md](agent-hub.md) |
 | **Product plan v1 A0–A7 (ADR-0046..0054)** | CodeGraph index self-repair; `agents init\|uninstall\|restore` (consent and undo); `jobs list\|retry\|clear`; clients, quirks and doctor rules as data; `agents todo`; `agents mcp list\|test\|add\|remove\|run` with `env_from` secrets, `requires` and risk labels; secret scan; `repos health`; `graphify-ignore suggest`; `worktree pin\|list\|role` + MCP `workgraph_checkouts`; prompt triggers; `preflight`; `agents connections`. Plan: [PRODUCT_PLAN.md](architecture/PRODUCT_PLAN.md) |
+
+| **Product plan v2 (ADR-0055..0057)** | Version bump + tag + reinstall on every `feat`/`fix` commit to `main` (post-commit hook; Release Please removed); `agents work` (shared work log) + MCP `workgraph_worklog`; `agents backup` (fail-closed filter, secret rescan, merge restore, schedule, prune); read-only proxy and `agents gate` behind `agents mcp run`; guard that parses commands + `direct-client` rule + PATH shadowing check; `agents mcp stage`/`pending`/`apply-pending`; `agents session` (Claude Code SessionStart hook) and `agents review`; run-and-paste todo steps; memory centralisation in sync; restart tracker; `mcp install`/`drift`/`prove-readonly`/`launcher`; `agents secret set|check`; connection matrix, `files_from` secret files, JetBrains writer, IDE extensions, observability kinds; role filter on context/blast/refs, `repos environment expect|status`, `worktree pin --from`; `agents setup` plans; `workgraph runconfigs` with daemon self-heal; `agents bundle export`; guides in the capability map. |
 
 ### Explicitly out of scope (not a backlog)
 

@@ -29,7 +29,7 @@ Participation is governed by our [Code of Conduct](./CODE_OF_CONDUCT.md).
 ## Branch and commit conventions
 
 - Branch from `main`.
-- Use [Conventional Commits](https://www.conventionalcommits.org/) so Release Please can draft changelogs:
+- Use [Conventional Commits](https://www.conventionalcommits.org/) so the `post-commit` hook can bump the version (ADR-0055; run `scripts/install-git-hooks.sh` once):
   - `feat:` — user-visible feature (triggers minor by default)
   - `fix:` — bug fix (patch)
   - `docs:`, `chore:`, `ci:`, `test:` — non-release or as configured
@@ -49,7 +49,7 @@ Participation is governed by our [Code of Conduct](./CODE_OF_CONDUCT.md).
 src/workgraph/     # installable package (version CLI only)
 tests/            # pytest
 docs/             # MkDocs + architecture + decisions
-.github/          # CI, Dependabot, CODEOWNERS, Release Please
+.github/          # CI, Dependabot, CODEOWNERS
 ```
 
 ## Questions

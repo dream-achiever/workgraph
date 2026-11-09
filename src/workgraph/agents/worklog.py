@@ -1,0 +1,804 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Shared work log: any agent picks up where another stopped (product plan C2).
+
+One item per task, kept as ``~/.agents/worklog/<project>/<id>.json``. After
+every change the folder also gets a readable ``OPEN.md``, so a client without
+a shell can still see what is open. ``<project>`` is the name of the git
+repository that holds the current folder (or the folder name outside git).
+
+This is the built-in form of the older ``~/.agents/bin/handoff`` script. It
+keeps the same files and field names, so items that script wrote keep
+working, and the script can still read items written here.
+
+- ``workgraph agents work start "title" [--ticket K]`` creates an item owned
+  by the calling agent.
+- ``claim ID [--force]`` takes an item. Another agent's claim holds for two
+  hours; ``--force`` takes it over anyway and records who was replaced.
+  ``claim`` warns when another agent's claimed item lists the same files.
+- ``log ID --done/--next/--gap/--file/--note`` records progress.
+- ``next-done ID N`` ticks off open next step number N.
+- ``status ID open|in-progress|blocked|done [--reason]``. An item cannot be
+  ``done`` while it still has open next steps.
+- ``resume``, ``list [--all] [--everywhere]`` and ``show ID`` read the log.
+
+All text is checked: control characters and secret-looking values are
+refused, so the log never stores a password.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import uuid
+from collections.abc import Generator, Iterable, Mapping
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.secrets import looks_secret
+
+CLAIM_HOURS = 2
+STATUSES = ("open", "in-progress", "blocked", "done")
+MAX_TITLE = 200
+MAX_TEXT = 500
+SESSION_LINES = 8
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_PROJECT_RE = re.compile(r"[^A-Za-z0-9_.-]")
+
+
+# ---------------------------------------------------------------- basics
+
+
+def worklog_root(paths: HubPaths) -> Path:
+    """The folder that holds one sub-folder per project."""
+    return paths.agents_dir / "worklog"
+
+
+def _now(now: dt.datetime | None) -> dt.datetime:
+    moment = now or dt.datetime.now()
+    return moment.astimezone() if moment.tzinfo is None else moment
+
+
+def _stamp(moment: dt.datetime) -> str:
+    return moment.isoformat(timespec="seconds")
+
+
+def _parse(stamp: str) -> dt.datetime | None:
+    if not stamp:
+        return None
+    try:
+        moment = dt.datetime.fromisoformat(stamp)
+    except ValueError:
+        return None
+    return moment.astimezone() if moment.tzinfo is None else moment
+
+
+def agent_name(env: Mapping[str, str] | None = None) -> str:
+    """Who is calling: $WORKGRAPH_AGENT, $HANDOFF_AGENT, else guessed from env."""
+    env = os.environ if env is None else env
+    for key in ("WORKGRAPH_AGENT", "HANDOFF_AGENT"):
+        if env.get(key):
+            return _clean("agent name", env[key], 60)
+    if env.get("CLAUDECODE") or env.get("CLAUDE_CODE_ENTRYPOINT"):
+        return "claude"
+    for prefix, name in (
+        ("CURSOR_", "cursor"),
+        ("CODEX_", "codex"),
+        ("GEMINI_", "gemini"),
+    ):
+        if any(k.startswith(prefix) for k in env):
+            return name
+    if env.get("COPILOT_AGENT") or env.get("GITHUB_COPILOT"):
+        return "copilot"
+    if any("JUNIE" in k for k in env):
+        return "junie"
+    if any(k.startswith("KIRO") for k in env):
+        return "kiro"
+    return "unknown"
+
+
+def _git(cwd: Path, *args: str) -> str:
+    try:
+        result = subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def safe_project(name: str) -> str:
+    """A project name that is safe to use as a folder name."""
+    cleaned = _PROJECT_RE.sub("-", name.strip()).strip(".")
+    if not cleaned:
+        raise ValueError("project name is empty")
+    return cleaned
+
+
+def project_name(cwd: Path | None = None, explicit: str | None = None) -> str:
+    """The git repository name of ``cwd``, else the folder name."""
+    if explicit:
+        return safe_project(explicit)
+    folder = cwd or Path.cwd()
+    top = _git(folder, "rev-parse", "--show-toplevel")
+    return safe_project(Path(top or folder).name)
+
+
+def _clean(label: str, text: str, limit: int, *, required: bool = True) -> str:
+    text = " ".join(str(text).split())
+    if not text:
+        if required:
+            raise ValueError(f"{label} is empty")
+        return ""
+    if len(text) > limit:
+        raise ValueError(f"{label} is over {limit} characters")
+    if _CONTROL_RE.search(text):
+        raise ValueError(f"{label} has control characters")
+    if looks_secret(text):
+        raise ValueError(
+            f"{label} looks like it contains a secret; refer to where it is "
+            "kept (an env var, the Keychain, a secret name) instead"
+        )
+    return text
+
+
+def _check_id(iid: str) -> str:
+    if not _ID_RE.match(iid):
+        raise ValueError(f"{iid!r} is not a work item id")
+    return iid
+
+
+# ---------------------------------------------------------------- storage
+
+
+@contextmanager
+def _locked(paths: HubPaths) -> Generator[None]:
+    """One lock for the whole log, the same file the old script locks."""
+    root = worklog_root(paths)
+    root.mkdir(parents=True, exist_ok=True)
+    with open(root / ".lock", "a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _write(path: Path, text: str) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.chmod(0o600)
+    tmp.replace(path)
+
+
+def _load(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected a JSON object")
+    for key in ("done", "next", "gaps", "files", "notes", "history"):
+        if not isinstance(data.get(key), list):
+            data[key] = []
+    data.setdefault("status", "open")
+    data.setdefault("title", path.stem)
+    data.setdefault("id", path.stem)
+    return data
+
+
+def _find(paths: HubPaths, iid: str) -> Path:
+    _check_id(iid)
+    root = worklog_root(paths)
+    hits = sorted(root.glob(f"*/{iid}.json")) if root.is_dir() else []
+    if not hits:
+        raise ValueError(f"no work item {iid}")
+    return hits[0]
+
+
+def _save(path: Path, item: dict[str, Any], moment: dt.datetime) -> None:
+    item["updated"] = _stamp(moment)
+    _write(path, json.dumps(item, indent=2) + "\n")
+    render_open(path.parent, moment)
+
+
+def get_item(paths: HubPaths, iid: str) -> dict[str, Any]:
+    """One item by id, from any project."""
+    return _load(_find(paths, iid))
+
+
+def _all_items(
+    paths: HubPaths, project: str | None, *, include_done: bool
+) -> list[dict[str, Any]]:
+    root = worklog_root(paths)
+    if not root.is_dir():
+        return []
+    dirs = (
+        [root / safe_project(project)]
+        if project
+        else sorted(d for d in root.iterdir() if d.is_dir())
+    )
+    out = []
+    for folder in dirs:
+        for file in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+            try:
+                item = _load(file)
+            except (OSError, ValueError):
+                continue
+            if include_done or item.get("status") != "done":
+                out.append(item)
+    return sorted(out, key=lambda i: str(i.get("created") or i.get("updated") or ""))
+
+
+def open_items(
+    paths: HubPaths, project: str | None = None, everywhere: bool = False
+) -> list[dict[str, Any]]:
+    """Items not yet done, oldest first, for one project or every project."""
+    if not everywhere and not project:
+        raise ValueError("name a project or pass everywhere=True")
+    return _all_items(paths, None if everywhere else project, include_done=False)
+
+
+def open_item_summaries(
+    paths: HubPaths,
+    project: str | None = None,
+    everywhere: bool = False,
+    now: dt.datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Read-only view of open items for tools without a shell (MCP).
+
+    One dict per item, oldest first: id, project, status, owner, whether the
+    claim is live, title, ticket, branch, open next steps, gaps, files and
+    the last update. Never writes or renders ``OPEN.md``.
+    """
+    out: list[dict[str, Any]] = []
+    for item in open_items(paths, project, everywhere):
+        out.append(
+            {
+                "id": item.get("id"),
+                "project": item.get("project"),
+                "status": item.get("status"),
+                "owner": item.get("owner") or None,
+                "claim_live": claim_live(item, now),
+                "title": item.get("title"),
+                "ticket": item.get("ticket") or None,
+                "branch": item.get("branch") or None,
+                "blocked_reason": item.get("blocked_reason") or None,
+                "next": [_text(n) for n in _pending(item)],
+                "gaps": [_text(g) for g in item.get("gaps", [])],
+                "files": [str(f) for f in item.get("files", [])],
+                "updated": item.get("updated") or item.get("created"),
+            }
+        )
+    return out
+
+
+def _text(entry: object) -> str:
+    return str(entry.get("text", "")) if isinstance(entry, dict) else str(entry)
+
+
+def stale_items(
+    paths: HubPaths, days: int, now: dt.datetime | None = None
+) -> list[dict[str, Any]]:
+    """Open items in any project with no change for ``days`` days or more."""
+    cutoff = _now(now) - dt.timedelta(days=days)
+    out = []
+    for item in _all_items(paths, None, include_done=False):
+        changed = _parse(str(item.get("updated") or item.get("created") or ""))
+        if changed is None or changed <= cutoff:
+            out.append(item)
+    return out
+
+
+# ---------------------------------------------------------------- claims
+
+
+def claim_expiry(item: Mapping[str, Any]) -> dt.datetime | None:
+    """When the current claim ends: ``claimed_at`` + 2 h, else ``claim_expires``."""
+    claimed = _parse(str(item.get("claimed_at") or ""))
+    if claimed is not None:
+        return claimed + dt.timedelta(hours=CLAIM_HOURS)
+    return _parse(str(item.get("claim_expires") or ""))
+
+
+def claim_live(item: Mapping[str, Any], now: dt.datetime | None = None) -> bool:
+    """True while someone holds a claim on the item that has not expired."""
+    if not item.get("owner") or item.get("status") == "done":
+        return False
+    expiry = claim_expiry(item)
+    return expiry is not None and expiry > _now(now)
+
+
+def _set_claim(item: dict[str, Any], owner: str, moment: dt.datetime) -> None:
+    item["owner"] = owner
+    item["claimed_at"] = _stamp(moment)
+    # Kept for the old handoff script, which only reads claim_expires.
+    item["claim_expires"] = _stamp(moment + dt.timedelta(hours=CLAIM_HOURS))
+
+
+def _clear_claim(item: dict[str, Any]) -> None:
+    item["claimed_at"] = ""
+    item["claim_expires"] = ""
+
+
+def _overlaps(a: str, b: str) -> bool:
+    a, b = a.rstrip("/"), b.rstrip("/")
+    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
+def file_conflicts(
+    paths: HubPaths,
+    item: Mapping[str, Any],
+    me: str,
+    now: dt.datetime | None = None,
+) -> list[str]:
+    """Warnings for files that another agent's live claim also lists."""
+    mine = [str(f) for f in item.get("files", [])]
+    if not mine:
+        return []
+    project = str(item.get("project") or "")
+    warnings = []
+    for other in _all_items(paths, project or None, include_done=False):
+        if other.get("id") == item.get("id") or other.get("owner") == me:
+            continue
+        if not claim_live(other, now):
+            continue
+        shared = sorted(
+            {f for f in mine for g in other.get("files", []) if _overlaps(f, str(g))}
+        )
+        if shared:
+            warnings.append(
+                f"{other.get('owner')} is working on {other.get('id')} "
+                f"({other.get('title')}) and lists the same files: {', '.join(shared)}"
+            )
+    return warnings
+
+
+# ---------------------------------------------------------------- changes
+
+
+def start_item(
+    paths: HubPaths,
+    title: str,
+    project: str,
+    *,
+    ticket: str = "",
+    agent: str | None = None,
+    branch: str = "",
+    repo_path: str = "",
+    now: dt.datetime | None = None,
+) -> dict[str, Any]:
+    """Create a new item owned by the caller and return it."""
+    title = _clean("title", title, MAX_TITLE)
+    ticket = _clean("ticket", ticket, 60, required=False)
+    branch = _clean("branch", branch, MAX_TITLE, required=False)
+    me = agent or agent_name()
+    moment = _now(now)
+    with _locked(paths):
+        folder = worklog_root(paths) / safe_project(project)
+        folder.mkdir(parents=True, exist_ok=True)
+        iid = uuid.uuid4().hex[:8]
+        while (folder / f"{iid}.json").exists():
+            iid = uuid.uuid4().hex[:8]
+        item: dict[str, Any] = {
+            "id": iid,
+            "project": folder.name,
+            "title": title,
+            "ticket": ticket,
+            "status": "in-progress",
+            "blocked_reason": "",
+            "owner": me,
+            "claimed_at": "",
+            "claim_expires": "",
+            "branch": branch,
+            "repo_path": repo_path,
+            "created": _stamp(moment),
+            "created_by": me,
+            "done": [],
+            "next": [],
+            "gaps": [],
+            "files": [],
+            "notes": [],
+            "history": [{"at": _stamp(moment), "by": me, "event": "start"}],
+        }
+        _set_claim(item, me, moment)
+        _save(folder / f"{iid}.json", item, moment)
+    return item
+
+
+def claim_item(
+    paths: HubPaths,
+    iid: str,
+    *,
+    force: bool = False,
+    agent: str | None = None,
+    now: dt.datetime | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Take an item; return it and any file-overlap warnings.
+
+    Refused while another agent's claim is under two hours old, unless
+    ``force``. A forced takeover is written into the item's notes.
+    """
+    me = agent or agent_name()
+    moment = _now(now)
+    with _locked(paths):
+        path = _find(paths, iid)
+        item = _load(path)
+        if item.get("status") == "done":
+            raise ValueError(f"{iid} is done; start a new item instead")
+        prev = str(item.get("owner") or "")
+        held = claim_live(item, moment) and prev not in ("", me)
+        if held and not force:
+            expiry = claim_expiry(item)
+            until = expiry.strftime("%H:%M") if expiry else "?"
+            raise ValueError(
+                f"{iid} is claimed by {prev} until {until}. Pick other work, "
+                "or use --force if that agent is gone."
+            )
+        if held:
+            item["notes"].append(
+                {
+                    "text": f"{me} took over from {prev} (claim --force)",
+                    "by": me,
+                    "at": _stamp(moment),
+                }
+            )
+        _set_claim(item, me, moment)
+        if item.get("status") in ("open", "blocked"):
+            item["status"] = "in-progress"
+            item["blocked_reason"] = ""
+        event: dict[str, Any] = {"at": _stamp(moment), "by": me, "event": "claim"}
+        event["from"] = prev
+        if held:
+            event["forced"] = True
+        item["history"].append(event)
+        _save(path, item, moment)
+    return item, file_conflicts(paths, item, me, moment)
+
+
+def log_item(
+    paths: HubPaths,
+    iid: str,
+    *,
+    done: Iterable[str] = (),
+    next_steps: Iterable[str] = (),
+    gaps: Iterable[str] = (),
+    files: Iterable[str] = (),
+    notes: Iterable[str] = (),
+    agent: str | None = None,
+    now: dt.datetime | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Record progress; return the item and any file-overlap warnings."""
+    me = agent or agent_name()
+    moment = _now(now)
+    at = _stamp(moment)
+    done_t = [_clean("done", t, MAX_TEXT) for t in done]
+    next_t = [_clean("next", t, MAX_TEXT) for t in next_steps]
+    gap_t = [_clean("gap", t, MAX_TEXT) for t in gaps]
+    file_t = [_clean("file", t, MAX_TEXT) for t in files]
+    note_t = [_clean("note", t, MAX_TEXT) for t in notes]
+    with _locked(paths):
+        path = _find(paths, iid)
+        item = _load(path)
+        item["done"] += [{"text": t, "by": me, "at": at} for t in done_t]
+        item["next"] += [{"text": t, "by": me, "at": at, "done": False} for t in next_t]
+        item["gaps"] += [{"text": t, "by": me, "at": at} for t in gap_t]
+        item["notes"] += [{"text": t, "by": me, "at": at} for t in note_t]
+        for file in file_t:
+            if file not in item["files"]:
+                item["files"].append(file)
+        if item.get("owner") == me and item.get("status") != "done":
+            _set_claim(item, me, moment)
+        item["history"].append({"at": at, "by": me, "event": "log"})
+        _save(path, item, moment)
+    warnings = file_conflicts(paths, item, me, moment) if file_t else []
+    return item, warnings
+
+
+def _pending(item: Mapping[str, Any]) -> list[dict[str, Any]]:
+    return [
+        n for n in item.get("next", []) if isinstance(n, dict) and not n.get("done")
+    ]
+
+
+def next_done(
+    paths: HubPaths,
+    iid: str,
+    number: int,
+    *,
+    agent: str | None = None,
+    now: dt.datetime | None = None,
+) -> dict[str, Any]:
+    """Tick off open next step ``number`` (1-based, as ``show`` numbers them)."""
+    me = agent or agent_name()
+    moment = _now(now)
+    with _locked(paths):
+        path = _find(paths, iid)
+        item = _load(path)
+        pending = _pending(item)
+        if not 1 <= number <= len(pending):
+            raise ValueError(
+                f"next step {number} does not exist (there are {len(pending)})"
+            )
+        step = pending[number - 1]
+        step["done"] = True
+        item["done"].append(
+            {"text": step.get("text", ""), "by": me, "at": _stamp(moment)}
+        )
+        _save(path, item, moment)
+    return step
+
+
+def set_status(
+    paths: HubPaths,
+    iid: str,
+    status: str,
+    *,
+    reason: str = "",
+    agent: str | None = None,
+    now: dt.datetime | None = None,
+) -> dict[str, Any]:
+    """Change the status. ``done`` is refused while next steps are open."""
+    if status not in STATUSES:
+        raise ValueError(f"status must be one of {', '.join(STATUSES)}")
+    reason = _clean("reason", reason, MAX_TEXT, required=False)
+    me = agent or agent_name()
+    moment = _now(now)
+    with _locked(paths):
+        path = _find(paths, iid)
+        item = _load(path)
+        if status == "done" and _pending(item):
+            raise ValueError(
+                f"{iid} still has {len(_pending(item))} open next step(s). Tick "
+                "them off with next-done, or move them to a new item."
+            )
+        item["status"] = status
+        item["blocked_reason"] = reason if status == "blocked" else ""
+        if status in ("done", "open", "blocked"):
+            _clear_claim(item)
+        item["history"].append(
+            {
+                "at": _stamp(moment),
+                "by": me,
+                "event": f"status:{status}",
+                "reason": reason,
+            }
+        )
+        _save(path, item, moment)
+    return item
+
+
+# ---------------------------------------------------------------- reading
+
+
+def to_markdown(
+    item: Mapping[str, Any], *, full: bool = True, now: dt.datetime | None = None
+) -> str:
+    """One item as markdown, in the same layout the old script used."""
+    ticket = f" ticket {item['ticket']}" if item.get("ticket") else ""
+    lines = [
+        f"### {item.get('title')} `{item.get('id')}` [{item.get('status')}]{ticket}"
+    ]
+    owner = item.get("owner") or "nobody"
+    if claim_live(item, now):
+        expiry = claim_expiry(item)
+        claim = f" (claimed until {expiry.strftime('%H:%M') if expiry else '?'})"
+    else:
+        claim = " (claim expired: free to take)"
+    lines.append(
+        f"- owner: {owner}{claim}; branch `{item.get('branch') or '-'}`; "
+        f"updated {str(item.get('updated', '?'))[:16]}"
+    )
+    if item.get("status") == "blocked" and item.get("blocked_reason"):
+        lines.append(f"- blocked: {item['blocked_reason']}")
+    pending = _pending(item)
+    if pending:
+        lines.append("- next:")
+        lines += [f"  {i}. {n.get('text', '')}" for i, n in enumerate(pending, 1)]
+    if item.get("gaps"):
+        lines.append("- gaps / unsure:")
+        lines += [f"  - {g.get('text', '')} ({g.get('by', '?')})" for g in item["gaps"]]
+    if full:
+        if item.get("done"):
+            lines.append("- done:")
+            lines += [
+                f"  - {d.get('text', '')} ({d.get('by', '?')}, {str(d.get('at', ''))[:16]})"  # noqa: E501
+                for d in item["done"]
+            ]
+        if item.get("files"):
+            lines.append("- files: " + ", ".join(f"`{f}`" for f in item["files"]))
+        if item.get("notes"):
+            lines.append("- notes:")
+            lines += [
+                f"  - {n.get('text', '')} ({n.get('by', '?')})" for n in item["notes"]
+            ]
+    return "\n".join(lines)
+
+
+def render_open(folder: Path, now: dt.datetime | None = None) -> None:
+    """Rewrite ``OPEN.md`` in one project folder from its item files."""
+    items = []
+    for file in sorted(folder.glob("*.json")):
+        try:
+            item = _load(file)
+        except (OSError, ValueError):
+            continue
+        if item.get("status") != "done":
+            items.append(item)
+    items.sort(key=lambda i: str(i.get("created") or ""))
+    body = [
+        f"# Open work in {folder.name}",
+        "",
+        "Generated by `workgraph agents work`. Continue with `workgraph agents work "
+        "claim <id>`; record progress with `workgraph agents work log`.",
+        "",
+    ]
+    body += [to_markdown(i, full=False, now=now) + "\n" for i in items] or [
+        "Nothing open.",
+        "",
+    ]
+    _write(folder / "OPEN.md", "\n".join(body))
+
+
+def session_block(paths: HubPaths, project: str, now: dt.datetime | None = None) -> str:
+    """A short block for a session-start hook: open items, oldest first.
+
+    One line per item (id, status, title, first open next step), at most
+    ``SESSION_LINES`` lines. Empty when nothing is open.
+    """
+    items = open_items(paths, project)
+    if not items:
+        return ""
+    lines = []
+    shown = items if len(items) <= SESSION_LINES else items[: SESSION_LINES - 1]
+    for item in shown:
+        pending = _pending(item)
+        step = f" -> next: {pending[0].get('text', '')}" if pending else ""
+        mark = "*" if claim_live(item, now) else ""
+        title = str(item.get("title", ""))[:80]
+        lines.append(f"{item.get('id')} [{item.get('status')}{mark}] {title}{step}")
+    if len(shown) < len(items):
+        lines.append(
+            f"... and {len(items) - len(shown)} more: workgraph agents work list"
+        )
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- CLI
+
+
+def add_work_parser(asub: Any) -> argparse.ArgumentParser:
+    """Register ``work`` and its subcommands on the ``agents`` subparsers."""
+    work: argparse.ArgumentParser = asub.add_parser(
+        "work", help="Shared work log: continue another agent's work"
+    )
+    work.add_argument("--project", help="Project name (default: current git repo)")
+    wsub = work.add_subparsers(dest="work_command", required=True)
+    start = wsub.add_parser("start", help="New item owned by you; prints its id")
+    start.add_argument("title")
+    start.add_argument("--ticket", default="")
+    claim = wsub.add_parser("claim", help="Take an item (another claim holds 2 h)")
+    claim.add_argument("id")
+    claim.add_argument("--force", action="store_true", help="Take over a live claim")
+    log = wsub.add_parser("log", help="Record done steps, next steps, gaps, files")
+    log.add_argument("id")
+    for flag in ("done", "next", "gap", "file", "note"):
+        log.add_argument(f"--{flag}", action="append", default=[], metavar="TEXT")
+    nd = wsub.add_parser("next-done", help="Tick off next step number N")
+    nd.add_argument("id")
+    nd.add_argument("n", type=int)
+    status = wsub.add_parser("status", help="Set the status")
+    status.add_argument("id")
+    status.add_argument("status", choices=STATUSES)
+    status.add_argument("--reason", default="")
+    wsub.add_parser("resume", help="Open items in this project, in full")
+    lst = wsub.add_parser("list", help="Open items, one line each")
+    lst.add_argument("--all", action="store_true", help="Include done items")
+    lst.add_argument("--everywhere", action="store_true", help="Every project")
+    show = wsub.add_parser("show", help="One item as markdown")
+    show.add_argument("id")
+    return work
+
+
+def _warn(warnings: list[str]) -> None:
+    for line in warnings:
+        print(f"warning: {line}", file=sys.stderr)
+
+
+def cmd_work(
+    args: argparse.Namespace, paths: HubPaths, now: dt.datetime | None = None
+) -> int:
+    """Run one ``agents work`` subcommand; return the exit code."""
+    try:
+        return _dispatch(args, paths, now)
+    except ValueError as exc:
+        print(f"agents work {args.work_command}: {exc}", file=sys.stderr)
+        return 1
+
+
+def _dispatch(
+    args: argparse.Namespace, paths: HubPaths, now: dt.datetime | None
+) -> int:
+    sub = args.work_command
+    explicit = getattr(args, "project", None)
+    if sub == "start":
+        cwd = Path.cwd()
+        item = start_item(
+            paths,
+            args.title,
+            project_name(cwd, explicit),
+            ticket=args.ticket or "",
+            branch=_git(cwd, "rev-parse", "--abbrev-ref", "HEAD"),
+            repo_path=_git(cwd, "rev-parse", "--show-toplevel") or str(cwd),
+            now=now,
+        )
+        print(item["id"])
+        return 0
+    if sub == "claim":
+        item, warnings = claim_item(paths, args.id, force=args.force, now=now)
+        _warn(warnings)
+        print(to_markdown(item, now=now))
+        return 0
+    if sub == "log":
+        _, warnings = log_item(
+            paths,
+            args.id,
+            done=args.done,
+            next_steps=args.next,
+            gaps=args.gap,
+            files=args.file,
+            notes=args.note,
+            now=now,
+        )
+        _warn(warnings)
+        print(f"logged on {args.id}")
+        return 0
+    if sub == "next-done":
+        step = next_done(paths, args.id, args.n, now=now)
+        print(f"done: {step.get('text', '')}")
+        return 0
+    if sub == "status":
+        set_status(paths, args.id, args.status, reason=args.reason, now=now)
+        print(f"{args.id} -> {args.status}")
+        return 0
+    if sub == "show":
+        print(to_markdown(get_item(paths, args.id), now=now))
+        return 0
+    project = project_name(explicit=explicit)
+    if sub == "resume":
+        items = open_items(paths, project)
+        if not items:
+            print(
+                f"No open work for {project}. Start one with: "
+                'workgraph agents work start "<title>"'
+            )
+            return 0
+        print(f"# Open work in {project} (oldest first)\n")
+        for item in items:
+            print(to_markdown(item, now=now) + "\n")
+        print(
+            "Take one with `workgraph agents work claim <id>`. Leave items another "
+            "agent claimed unless the claim expired."
+        )
+        return 0
+    everywhere = args.everywhere
+    items = _all_items(paths, None if everywhere else project, include_done=args.all)
+    if not items:
+        where = "" if everywhere else f" for {project}"
+        print(f"No {'' if args.all else 'open '}work recorded{where}.")
+        return 0
+    for item in items:
+        mark = "*" if claim_live(item, now) else ""
+        print(
+            f"{item.get('id')}  {item.get('status', ''):<11} "
+            f"{str(item.get('project', ''))[:22]:<22} "
+            f"{(item.get('owner') or '-') + mark:<8} next:{len(_pending(item))}  "
+            f"{str(item.get('title', ''))[:70]}"
+        )
+    print("(* = claimed right now)")
+    return 0

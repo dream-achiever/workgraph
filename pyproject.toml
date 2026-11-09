@@ -1,6 +1,6 @@
 [project]
 name = "workgraph"
-version = "0.8.0"
+version = "0.8.1"
 description = "Universal CodeGraph & Graphify synchronization daemon"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -34,10 +34,10 @@ dependencies = [
 ]
 
 [project.urls]
-Documentation = "https://github.com/workgraph/workgraph#readme"
-Repository = "https://github.com/workgraph/workgraph"
-Issues = "https://github.com/workgraph/workgraph/issues"
-Changelog = "https://github.com/workgraph/workgraph/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/dream-achiever/workgraph#readme"
+Repository = "https://github.com/dream-achiever/workgraph"
+Issues = "https://github.com/dream-achiever/workgraph/issues"
+Changelog = "https://github.com/dream-achiever/workgraph/blob/main/CHANGELOG.md"
 
 [project.scripts]
 workgraph = "workgraph.support:console_main"

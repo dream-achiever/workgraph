@@ -13,7 +13,8 @@
 #                             copilot | gemini | toml-mcp_servers
 #                   writer    "file" (default) or "claude-cli" (go through `claude mcp`)
 #   hooks         hook config: path, style ("nested" | "flat"), and the client's own
-#                 name for each hub event (prompt_submit, pre_tool, post_tool, stop).
+#                 name for each hub event (prompt_submit, pre_tool, post_tool, stop,
+#                 session_start). Leave an event out when the format is unverified.
 #                 A client without hooks gets no guard; `agents doctor` says so.
 #   skills        folder the client reads skills from (linked to ~/.agents/skills)
 #   instructions  how ~/.agents/AGENTS.md reaches it:
@@ -27,7 +28,7 @@
 [clients.claude]
 installed = ".claude"
 mcp = { path = ".claude.json", key = "mcpServers", template = "vscode-like", writer = "claude-cli" }
-hooks = { path = ".claude/settings.json", style = "nested", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", post_tool = "PostToolUse", stop = "Stop" } }
+hooks = { path = ".claude/settings.json", style = "nested", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", post_tool = "PostToolUse", stop = "Stop", session_start = "SessionStart" } }
 skills = ".claude/skills"
 instructions = { kind = "import", path = ".claude/CLAUDE.md" }
 quirks = ["MCP servers added or changed load only in new sessions (or after /mcp reconnect)."]

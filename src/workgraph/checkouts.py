@@ -18,6 +18,7 @@ the release checkout, never the developer clone" in every agent brief.
 
 from __future__ import annotations
 
+import sqlite3
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -232,3 +233,156 @@ def describe(checkout: Checkout, git: GitRunner = _git) -> dict[str, Any]:
         "evidence": checkout.evidence,
         "updated_at": checkout.updated_at,
     }
+
+
+# ---- roles on query hits (B5.1) -------------------------------------------------
+DEFAULT_ROLE = "developer"
+
+
+def check_role(role: str | None) -> str | None:
+    """``None``/empty means "no filter"; anything else must be a known role."""
+    if role is None or not role.strip():
+        return None
+    cleaned = role.strip().lower()
+    if cleaned not in ROLES:
+        raise ValueError(f"role must be one of {', '.join(ROLES)}; got {role!r}")
+    return cleaned
+
+
+def roles_by_path(database: Database) -> dict[str, str]:
+    """Resolved checkout path -> role for every checkout with a recorded role.
+
+    Never raises on a database without the ``checkouts`` table (an older
+    schema or a test fixture): every checkout is then a developer checkout.
+    """
+    try:
+        rows = database.fetchall("SELECT path, role FROM checkouts")
+    except sqlite3.OperationalError:  # no checkouts table: no roles recorded
+        return {}
+    out: dict[str, str] = {}
+    for row in rows:
+        out[_norm(Path(row["path"]))] = str(row["role"])
+    return out
+
+
+def role_for(path: Path, roles: dict[str, str]) -> str:
+    """The role of the checkout at ``path``; ``developer`` when unregistered."""
+    return roles.get(_norm(path), DEFAULT_ROLE)
+
+
+def roles_for_members(
+    member_paths: Sequence[Path], roles: dict[str, str]
+) -> dict[str, str]:
+    """Member *name* -> role, the key query results use for each hit."""
+    return {p.name: role_for(p, roles) for p in member_paths}
+
+
+def _norm(path: Path) -> str:
+    try:
+        return str(path.expanduser().resolve())
+    except OSError:
+        return str(path)
+
+
+# ---- pin many from a file (B5.3) -----------------------------------------------
+@dataclass(frozen=True, slots=True)
+class PinLineResult:
+    line_no: int
+    repo: str
+    ref: str
+    ok: bool
+    message: str
+    checkout: Checkout | None = None
+
+
+def parse_pin_lines(text: str) -> list[tuple[int, str, str, str | None]]:
+    """``repo ref evidence...`` lines -> ``(line_no, repo, ref, evidence)``.
+
+    Blank lines and ``#`` comments are skipped. A line with fewer than two
+    fields is returned with an empty ref so the caller reports it per line.
+    """
+    out: list[tuple[int, str, str, str | None]] = []
+    for no, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 2)
+        repo = parts[0]
+        ref = parts[1] if len(parts) > 1 else ""
+        evidence = parts[2].strip() if len(parts) > 2 else None
+        out.append((no, repo, ref, evidence or None))
+    return out
+
+
+def pin_from_lines(
+    store: CheckoutStore,
+    text: str,
+    *,
+    name: str | None = None,
+    role: str = "deployed",
+    fetch: bool = False,
+    base_dir: Path | None = None,
+    resolve_repo: Callable[[str], Path | None] | None = None,
+    git: GitRunner = _git,
+) -> list[PinLineResult]:
+    """Pin each ``repo ref evidence`` line; never stops at the first failure.
+
+    ``name`` defaults to the role, so the same list re-pinned later moves the
+    existing ``<repo>-deployed`` worktree instead of creating a new one.
+    ``repo`` is a path (``~`` and paths relative to ``base_dir`` work) or,
+    through ``resolve_repo``, a name workgraph already knows. Only local git
+    runs; with ``fetch`` git may fetch from ``origin``. No CI or deploy
+    system is ever contacted.
+    """
+    results: list[PinLineResult] = []
+    worktree_name = name or role
+    for no, repo_text, ref, evidence in parse_pin_lines(text):
+        if not ref:
+            results.append(
+                PinLineResult(no, repo_text, ref, False, "expected: repo ref evidence")
+            )
+            continue
+        repo = _resolve_repo_arg(repo_text, base_dir, resolve_repo)
+        if repo is None:
+            results.append(PinLineResult(no, repo_text, ref, False, "repo not found"))
+            continue
+        try:
+            checkout, action = pin_worktree(
+                store,
+                repo,
+                worktree_name,
+                ref,
+                role=role,
+                evidence=evidence,
+                fetch=fetch,
+                git=git,
+            )
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            results.append(PinLineResult(no, repo_text, ref, False, str(exc)))
+            continue
+        results.append(
+            PinLineResult(
+                no,
+                repo_text,
+                ref,
+                True,
+                f"{action} {checkout.path} at {(checkout.pinned_sha or '')[:12]}",
+                checkout,
+            )
+        )
+    return results
+
+
+def _resolve_repo_arg(
+    text: str,
+    base_dir: Path | None,
+    resolve_repo: Callable[[str], Path | None] | None,
+) -> Path | None:
+    candidate = Path(text).expanduser()
+    if not candidate.is_absolute() and base_dir is not None:
+        candidate = base_dir / candidate
+    if candidate.is_dir():
+        return candidate
+    if resolve_repo is not None:
+        return resolve_repo(text)
+    return None

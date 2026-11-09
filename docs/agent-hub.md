@@ -112,6 +112,22 @@ into an editor settings file.
   settings and JetBrains data sources. It reports the file and key, never the value.
 - **`workgraph preflight --staged`** checks a staged diff for secrets and tracked build outputs before you
   commit.
+- **Agents propose, you apply.** Agents may not change the MCP registry. They stage a change with
+  `workgraph agents mcp stage add|remove ...`; you review the diff and apply it with
+  `workgraph agents mcp apply-pending` (`mcp pending` lists what waits).
+- **Read-only that is enforced.** A server labelled production, or `--access read-only --enforced-by proxy`,
+  runs behind workgraph's read-only proxy: the agent sees only allow-listed read tools, and SQL, database
+  pipelines and cloud CLI calls are checked before they reach the server. Allow-lists for common official
+  servers ship with workgraph; add your own in `~/.agents/readonly-allowlists.json`. A production server
+  with its own read-only flag can use `--enforced-by server-flag` instead. Prefer read-only accounts too.
+- **A gate for shared environments.** Set `"gate": true` in a server's `workgraph` block and every call
+  goes through a shared budget per environment, server and client, with concurrency caps, a circuit
+  breaker, cached reads, replayed duplicate writes and a hash-chained audit trail. Policy:
+  `~/.agents/gate.json` (production strict, writes off). `workgraph agents gate status|report|verify|tail`.
+- **The guard reads commands, not text.** It matches the commands that will run, so a heredoc written to a
+  file or a commit message that mentions a dangerous command is not blocked. Anything it cannot model
+  (an interpreter, a script written and run on the same line) is matched as whole text, as before. Each
+  decision says which rule fired and what matched.
 - **Approval for repo-supplied config.** MCP servers and skills found in a repo's own files wait in a
   pending area until you run `workgraph agents approve`.
 
@@ -122,7 +138,29 @@ into an editor settings file.
   lessons become part of a skill or of `AGENTS.md` (`lessons promote`).
 - **Steps only you can do.** An agent that reaches an MFA prompt, a VPN login or a blocked command records
   it with `workgraph agents todo add --title ... --command ... --why ...`. Every agent sees the open list.
-  Only you can close an item (`todo done`).
+  Only you can close an item (`todo done`). For a read the agent may not run itself, it adds
+  `--kind run-and-paste`; you run the command and hand the output back with
+  `workgraph agents todo done ID --output out.txt` (checked for secrets, stored 0600), and the next agent
+  reads it with `todo show ID`. Pending lessons can be walked one by one with `lessons review`.
+- **Shared work log.** Any agent can continue another agent's unfinished task:
+
+  ```bash
+  workgraph agents work start "Port the gate" --ticket ABC-12   # claims it for 2 hours
+  workgraph agents work log ID --done "proxy merged" --next "wire CLI" --gap "grafana tools unverified"
+  workgraph agents work resume                                  # open items for this repo
+  workgraph agents work claim ID                                # take over an expired claim
+  workgraph agents work status ID done                          # refused while next steps are open
+  ```
+
+- **Session start.** `workgraph agents session` prints, in a few lines, the steps waiting for you, lessons
+  waiting for review and unfinished work in the current repo. Claude Code runs it automatically at the
+  start of every session (turn off with `"session_hook": false` in `~/.agents/guard.json`).
+- **Hub review.** `workgraph agents review` writes `~/.agents/pending/hub-review.md`: everything that needs
+  attention (waiting steps, lessons, stale work, clients to restart, doctor findings, backup health, busy
+  clients at the gate, unconfirmed `inferred:` facts, test skills to archive), each with the command that
+  fixes it. `agents sync` refreshes it every 6 hours.
+- **Memory.** `agents sync` moves Claude Code's per-project memory into `~/.agents/memory/<project>/` and
+  links it back, so every client reads it. Nothing is deleted; clashes keep both files.
 
 ## Checkouts and indexes your agents can trust
 
@@ -133,20 +171,112 @@ into an editor settings file.
   `workgraph_checkouts` tells agents which checkout to read for "what runs in production?".
 - `workgraph jobs list|retry|clear` shows and manages failed index jobs, grouped by repo and cause.
 
+## Back up and restore your whole setup
+
+```bash
+echo '{"content_patterns": [], "doc_terms": [], "name_terms": [], "allow_names": []}' \
+  > ~/.agents/backup-filter.json          # what must never leave this Mac (fill it in)
+workgraph agents backup init --remote git@github.com:YOU/agent-hub.git   # a private repo you created
+workgraph agents backup run               # export, filter, secret scan, commit, push
+workgraph agents backup schedule install  # every 6 hours and at login
+workgraph agents backup restore --from ~/agent-hub-clone            # dry run on a new Mac
+workgraph agents backup restore --from ~/agent-hub-clone --apply    # merge, then follow the checklist
+workgraph agents backup prune --yes       # keep the newest 20 hub backups per kind
+```
+
+Without the filter file the backup refuses to run. One secret-looking value anywhere blocks the commit
+and writes a report naming the file and rule, never the value. Skills that an installer owns, Node
+packages and caches are listed in a manifest with their versions instead of being copied.
+
+## Reminders for one repo
+
+A trigger can be scoped to a repo and fire on every prompt you type there, before anything else:
+
+```bash
+workgraph agents trigger add my-project-purpose --first --repo ~/dev/my-project \
+  --message "Why this project exists, in one line every agent reads first."
+workgraph agents trigger list
+workgraph agents trigger remove my-project-purpose
+```
+
+Claude Code, Cursor and Gemini CLI run it on every prompt. Put the same line first in the repo's `AGENTS.md`
+(and the client files that point to it) for the other clients. Adding or removing a trigger is human-only.
+
 ## When something looks wrong
 
 ```bash
 workgraph agents doctor          # what would confuse an agent, each with a fix command
 workgraph doctor                 # daemon, data folders and index coverage
 workgraph agents todo list       # steps waiting for you
+workgraph agents review          # everything that needs attention, with fix commands
 ```
 
-## Not done yet
+The doctor also reports a launcher on `PATH` that hides a system command (an MCP launcher named `git`),
+clients that still run an old MCP config, staged registry changes, steps older than 7 days, more than 10
+waiting lessons, oversized or near-duplicate skills, and production servers that would run behind the
+proxy without an allow-list.
 
-These are planned (see the [product plan](architecture/PRODUCT_PLAN.md)):
+## More connection work
 
-- versioned backup of the whole hub and restore on a new Mac
-- a shared work log so one agent can continue another agent's unfinished task
-- a gate that limits how often agents may call shared environments, with an audit trail
-- read-only enforcement in front of MCP servers that have no read-only mode
-- writing data connections into JetBrains IDEs and more VS Code extensions
+```bash
+workgraph agents connections import stores.json --yes   # stores × environments × tenants -> connections
+workgraph agents connections matrix                     # which cells reach MCP (M) and IDE tools (I)
+workgraph agents connections jetbrains --yes            # IntelliJ-family data sources, no password, prod read-only
+workgraph agents connections extensions --yes           # recommended IDE extensions in every VS Code-family profile
+```
+
+A matrix file is JSON or TOML: `{"stores": {"<store>": {"kind": ..., "environments": {"<env>": {..., "tenants":
+{"<tenant>": {...}}}}}}}`. Fields merge store, then environment, then tenant; a `password` field is refused.
+Production connections are read-only in IDE tools, and their suggested MCP entries run behind the proxy.
+Observability kinds (`opensearch`, `elasticsearch`, `grafana`, `prometheus`, `cloudwatch-logs`) work the same way.
+
+A server that needs a secret **file** (a client certificate, a CA bundle) gets it at launch:
+
+```bash
+workgraph agents mcp add orders-db --command mongodb-mcp-server --arg --readOnly \
+  --files-from MDB_TLS_CERT=file:git:~/dev/orders-service@v1.4.2:certs/client.pem \
+  --files-from MDB_TLS_KEY=file:keychain:orders-db/client-key
+```
+
+Each file is written with mode 0600 into a private temporary folder for as long as the server runs.
+
+## Installing and checking MCP servers safely
+
+```bash
+workgraph agents mcp install @modelcontextprotocol/server-memory --kind npm --yes   # newest release >= 14 days old
+workgraph agents mcp install some-server --kind github --url URL --sha256-url URL  # refused without a real checksum
+workgraph agents mcp drift                       # registry flags the installed server no longer knows
+workgraph agents mcp prove-readonly orders-db    # passes only when a write call is refused
+workgraph agents mcp launcher orders-db          # ~/.mcp/bin/mcp-orders-db, never named like a system command
+workgraph agents secret set keychain:orders-db/password   # `security` prompts; the value never touches argv
+workgraph agents secret check keychain:orders-db/password
+```
+
+## Setup plans, run configurations and team bundles
+
+```bash
+workgraph agents setup new-mac --dry-run      # see the steps; human steps become todo items
+workgraph agents setup new-mac                # runs, pauses at human steps, then: --resume
+workgraph agents setup connections --var matrix=~/stores.json
+workgraph runconfigs apply --env qa --yes     # IntelliJ .run/, VS Code launch.json, CLI scripts from one manifest
+workgraph agents bundle export ~/team-bundle --skills all   # shareable setup, no secrets
+```
+
+`runconfigs` reads `.workgraph/runconfigs.toml` (services, JDK, profiles per environment, environment variables as
+references). Generated files go into `.git/info/exclude` and tracked files are never touched; the daemon re-applies
+them after every checkout, merge and rebase.
+
+## Release-aware context
+
+`workgraph_context`, `workgraph_blast_radius` and `workgraph_refs` accept `role=deployed` (or `release`,
+`developer`) and label every hit with its checkout's role. Pin many repos at once with
+`workgraph worktree pin --from deployed.txt --role deployed` (lines: `repo ref evidence`). Record which tag an
+environment should run with `workgraph repos environment expect prod REPO --tag v1.4.2`, and check it with
+`workgraph repos environment status`. Agents without a shell can read the shared work log through the MCP tool
+`workgraph_worklog`.
+
+## Still open
+
+See the [product plan](architecture/PRODUCT_PLAN.md): the guard for Codex, VS Code and Junie (hook formats
+unverified), skill ownership classes, Eclipse run configurations, automatic import of a bundle's connections and
+skills, and a per-repo sync timeout.

@@ -69,7 +69,7 @@ _SELF_UPDATE_INSTALL_CMD: tuple[str, ...] = (
     "tool",
     "install",
     "--force",
-    "git+https://github.com/workgraph/workgraph",
+    "git+https://github.com/dream-achiever/workgraph",
 )
 _SELF_UPDATE_INSTALL_TIMEOUT = 300.0
 
@@ -114,6 +114,86 @@ name = "graphify"
 command = ["graphify"]
 enabled = true
 """
+
+
+def tool_path_dirs(home: Path | None = None) -> list[str]:
+    """Folders where uv, codegraph, graphify and workgraph usually live.
+
+    LaunchAgents start with a minimal PATH (``/usr/bin:/bin:/usr/sbin:/sbin``),
+    so a scheduled ``workgraph update`` could not find ``uv`` or ``codegraph``
+    and every scheduled update failed silently in ``update.err.log``.
+    """
+    base = home or Path.home()
+    return [
+        str(base / ".local/bin"),
+        str(base / ".cargo/bin"),
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/usr/bin",
+        "/bin",
+        "/usr/sbin",
+        "/sbin",
+    ]
+
+
+def ensure_tool_path(home: Path | None = None) -> str:
+    """Add :func:`tool_path_dirs` to this process's PATH (existing entries
+    first, no duplicates) and return the new value. Child processes started
+    afterwards (``uv``, ``codegraph``, ``git``) inherit it."""
+    current = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d]
+    merged = os.pathsep.join(dict.fromkeys([*current, *tool_path_dirs(home)]))
+    os.environ["PATH"] = merged
+    return merged
+
+
+def local_install_is_newer(home: Path | None = None) -> str | None:
+    """Why a remote reinstall would replace newer local code, or None.
+
+    Developers of workgraph install it from their checkout (the git hooks run
+    ``uv tool install <checkout>``). If that checkout has uncommitted changes
+    or commits its upstream does not have yet, a scheduled ``workgraph
+    update`` that installs the remote source would silently put older code
+    back (seen in the field right after a large uncommitted change). Only
+    local git calls are made; nothing is fetched.
+    """
+    import tomllib
+
+    base = home or Path.home()
+    receipt = base / ".local/share/uv/tools/workgraph/uv-receipt.toml"
+    override = os.environ.get("WORKGRAPH_UV_RECEIPT")
+    if home is None and override:  # tests: never read this machine's install
+        receipt = Path(override)
+    try:
+        data = tomllib.loads(receipt.read_text(encoding="utf-8"))
+        requirement = data["tool"]["requirements"][0]
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+    directory = requirement.get("directory") if isinstance(requirement, dict) else None
+    if not directory or not (Path(directory) / ".git").exists():
+        return None
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", "-C", str(directory), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
+        )
+
+    try:
+        dirty = git("status", "--porcelain", "--untracked-files=no").stdout.strip()
+        if dirty:
+            return f"installed from {directory}, which has uncommitted changes"
+        head = git("rev-parse", "HEAD").stdout.strip()
+        upstream = git("rev-parse", "@{u}").stdout.strip()
+        if head and upstream and head != upstream:
+            ahead = git("merge-base", "--is-ancestor", upstream, head).returncode == 0
+            if ahead:
+                return f"installed from {directory}, which is ahead of its upstream"
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return None
 
 
 def _git_url_to_uv_install_source(url: str) -> str:
@@ -554,6 +634,7 @@ def install_update_checker_launch_agent(
             keep_alive=False,
             run_at_load=True,
             start_interval_seconds=interval_seconds,
+            environment={"PATH": os.pathsep.join(tool_path_dirs(home))},
         ),
         encoding="utf-8",
     )
@@ -879,7 +960,7 @@ def check_and_apply_self_update(
     1. Record ``__version__`` (already imported in this process — the
        *previous* install).
     2. Run ``install_cmd`` (default: ``uv tool install --force
-       git+https://github.com/workgraph/workgraph``) via subprocess.
+       git+https://github.com/dream-achiever/workgraph``) via subprocess.
     3. On success, read the *new* version in a fresh subprocess
        (:func:`_read_fresh_version` — never trust the in-process value).
     4. If it changed: restart the watch LaunchAgent (stop, then start) so

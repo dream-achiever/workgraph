@@ -5,10 +5,68 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Release Please maintains release PRs from Conventional Commits. This file is the
-human-readable history; Release Please will reconcile it on release.
+Versions are bumped locally by the `post-commit` hook (ADR-0055): a `feat`
+commit to `main` that changes package code bumps the minor version, a `fix`,
+`perf`, `refactor` or `improve` commit bumps the patch version. The hook moves
+the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
+
+## [0.8.1] - 2026-11-09
+
+### Added
+
+- ADR-0055: a `feat` commit to `main` that changes package code bumps the minor
+  version (`fix`/`perf`/`refactor`/`improve`: patch), moves these notes under
+  the new version, tags `vX.Y.Z` and reinstalls workgraph; commits on `main`
+  now reinstall too; the default install source is
+  `github.com/dream-achiever/workgraph`.
+- ADR-0056 (plan v2 wave 1): `agents work`, `agents backup`, `agents gate`,
+  the read-only proxy in `agents mcp run`, `agents mcp stage|pending|apply-pending`,
+  `agents session` (SessionStart hook for Claude Code), `agents review`,
+  `todo add --kind run-and-paste` / `todo done --output` / `todo show`,
+  `lessons review`, memory centralisation and the restart tracker in
+  `agents sync`, `WORKGRAPH_HUB_HOME`, new doctor checks.
+- ADR-0057 (plan v2 wave 2): `mcp install|drift|prove-readonly|launcher`,
+  `agents secret set|check`, `connections import|matrix|jetbrains|extensions`,
+  `files_from` secret files at launch, observability connection kinds, role
+  filter on `workgraph_context`/`_blast_radius`/`_refs` and
+  `graph blast-radius --role`, `repos environment expect|status`,
+  `worktree pin --from`, MCP `workgraph_worklog`, `agents setup`,
+  `workgraph runconfigs` (re-applied by the daemon after each sync),
+  `agents bundle export`, guides in the capability map.
+
+- Repo-scoped prompt reminders: a trigger with `repos` (and no `pattern`)
+  fires on every prompt typed inside that repo, `first` ones before the rest;
+  `workgraph agents trigger add|list|remove` (human-only in the guard). This
+  repo's agent files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, Cursor, Copilot,
+  Junie, Kiro) start with the project's purpose line.
+
+### Fixed
+
+- Scheduled `workgraph update` failed on every run under launchd ("No such
+  file or directory: 'uv'", codegraph not found): it now adds the usual tool
+  folders to `PATH`, and the update-checker plist sets `PATH` too.
+- A scheduled `workgraph update` no longer replaces a build installed from a
+  local checkout that has uncommitted changes or is ahead of its upstream
+  (it reinstalled older remote code over new local work).
+- The test suite deleted the developer's real `com.workgraph.update`
+  LaunchAgent on every run (`daemon uninstall` tests stubbed only the watch
+  daemon's removal) and could leave the real watch daemon unloaded (the
+  lifecycle e2e fixture did not wait for `launchctl bootout`). Tests now use
+  an isolated update-checker label and wait for launchd.
+
+### Changed
+
+- The guard matches the commands that will run (heredoc bodies, echo/grep
+  arguments and commit messages are data), falls back to whole-text matching
+  for shapes it does not model, never lowers severity, says what matched, and
+  makes `mcp add|remove|apply-pending|install`, `secret set`, `lessons review`,
+  `backup init|schedule install|restore --apply` human-only.
+
+### Removed
+
+- Release Please workflow and configuration (superseded by ADR-0055).
 
 ### Documentation
 

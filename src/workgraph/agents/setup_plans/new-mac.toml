@@ -1,0 +1,53 @@
+# Built-in setup plan: a new Mac (product plan C6).
+#
+#   workgraph agents setup new-mac [--var backup=PATH]
+#
+# Run steps are workgraph commands (argv lists, no shell). Human steps become
+# items in the action queue (`workgraph agents todo list`); the plan pauses
+# until the item is done, then `--resume` continues. A `check` that exits 0
+# marks the step as already done, so the plan can run again safely.
+
+name = "new-mac"
+title = "Set up workgraph and the agent hub on a new Mac"
+
+[vars.backup]
+default = "~/.agents-backup"
+help = "Checkout of your private hub backup (from `workgraph agents backup init`)"
+
+[[step]]
+id = "install"
+title = "workgraph is installed and on PATH"
+run = ["workgraph", "version"]
+fix = "Install workgraph (see the README), open a new terminal, then resume."
+
+[[step]]
+id = "init"
+title = "Choose the agent clients workgraph manages"
+human = "Run the init wizard and confirm which clients the hub may write into."
+command = "workgraph agents init"
+check = ["test", "-f", "{home}/.agents/hub.json"]
+
+[[step]]
+id = "autosync"
+title = "Install the autosync LaunchAgent"
+human = "Install the background sync so client configs follow the hub."
+command = "workgraph agents autosync install"
+check = ["test", "-f", "{home}/Library/LaunchAgents/com.workgraph.agents-sync.plist"]
+
+[[step]]
+id = "restore"
+title = "Restore the hub from your private backup"
+human = "Review the dry run first (drop --apply), then apply it."
+command = "workgraph agents backup restore --from {backup} --apply"
+
+[[step]]
+id = "setup"
+title = "Install the workgraph watch daemon"
+human = "Run workgraph setup and answer its questions."
+command = "workgraph setup"
+
+[[step]]
+id = "doctor"
+title = "Hub health check"
+run = ["workgraph", "agents", "doctor"]
+fix = "Follow the doctor's fix lines, then resume."

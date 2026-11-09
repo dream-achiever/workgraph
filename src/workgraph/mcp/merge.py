@@ -205,8 +205,13 @@ def format_merged(
     snippets: Sequence[Snippet],
     query: str,
     omitted_by_repo: Mapping[str, int] | None = None,
+    roles_by_repo: Mapping[str, str] | None = None,
 ) -> str:
-    """Render the workgraph_context response body (Phase 1.5 / 5a / ADR-0030)."""
+    """Render the workgraph_context response body (Phase 1.5 / 5a / ADR-0030).
+
+    ``roles_by_repo`` (product plan B5.1) adds ``role=`` to each repo heading
+    and hit header; repos missing from it are developer checkouts.
+    """
     lines: list[str] = [
         f"workgraph_context group={group_name}",
         f"query={query!r}",
@@ -231,15 +236,18 @@ def format_merged(
         by_repo.setdefault(s.repo, []).append(s)
 
     for repo, items in by_repo.items():
-        lines.append(f"### {repo}")
+        role = None
+        if roles_by_repo is not None:
+            role = roles_by_repo.get(repo, "developer")
+        lines.append(f"### {repo}" + (f" role={role}" if role else ""))
         for s in items:
-            lines.append(f"[{_format_snippet_header(s)}]")
+            lines.append(f"[{_format_snippet_header(s, role=role)}]")
             lines.append(s.text)
             lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _format_snippet_header(s: Snippet) -> str:
+def _format_snippet_header(s: Snippet, *, role: str | None = None) -> str:
     """Principle 7: mark edge-store evidence vs CLI-sourced hits; ADR-0030 dedup."""
     if s.provider == "cross_repo_edge":
         base = f"{s.provider} source=edge_store score={s.score:.2f}"
@@ -247,6 +255,8 @@ def _format_snippet_header(s: Snippet) -> str:
         base = f"{s.provider} source=local_file score={s.score:.2f}"
     else:
         base = f"{s.provider} source=cli score={s.score:.2f}"
+    if role:
+        base += f" role={role}"
     if s.also_matched:
         base += f" also_matched_in={','.join(s.also_matched)}"
     return base

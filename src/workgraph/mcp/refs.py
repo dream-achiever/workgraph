@@ -38,6 +38,12 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
+from workgraph.checkouts import (
+    DEFAULT_ROLE,
+    check_role,
+    roles_by_path,
+    roles_for_members,
+)
 from workgraph.graph.config_refs import find_config_references
 from workgraph.graph.models import ConfigHit
 from workgraph.mcp._fanout import fan_out_repos
@@ -59,6 +65,8 @@ class RefsRequest:
     config_path: Path | None = None
     cwd: Path | None = None
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    # Product plan B5.1: only scan members whose checkout has this role.
+    role: str | None = None
 
 
 @dataclass(slots=True)
@@ -77,6 +85,10 @@ def build_refs(request: RefsRequest) -> str:
         raise ContextError("symbol must not be empty")
     if request.max_matches_per_repo < 1:
         raise ContextError("max_matches_per_repo must be >= 1")
+    try:
+        role_filter = check_role(request.role)
+    except ValueError as exc:
+        raise ContextError(str(exc)) from exc
 
     db, groups = _open_stores(request.config_path)
     try:
@@ -91,6 +103,15 @@ def build_refs(request: RefsRequest) -> str:
             raise ContextError(
                 f"no matching repos in group {group.name!r} for repos={wanted!r}"
             )
+        roles_by_repo = roles_for_members(member_paths, roles_by_path(db))
+        if role_filter is not None:
+            targets = [p for p in targets if roles_by_repo[p.name] == role_filter]
+            if not targets:
+                raise ContextError(
+                    f"no repos in group {group.name!r} with role={role_filter} "
+                    "(unregistered checkouts are role=developer; see "
+                    "workgraph_checkouts)"
+                )
 
         n = len(targets)
         per_repo_timeout = max(5.0, min(15.0, request.timeout_seconds / max(1, n)))
@@ -113,6 +134,8 @@ def build_refs(request: RefsRequest) -> str:
             results=results,
             members_searched=len(targets),
             per_repo_timeout=per_repo_timeout,
+            roles_by_repo=roles_by_repo,
+            role_filter=role_filter,
         )
     finally:
         db.close()
@@ -146,7 +169,14 @@ def _format_refs(
     results: Sequence[_RepoRefsResult],
     members_searched: int,
     per_repo_timeout: float,
+    roles_by_repo: dict[str, str] | None = None,
+    role_filter: str | None = None,
 ) -> str:
+    roles = roles_by_repo or {}
+
+    def heading(repo: str) -> str:
+        return f"### {repo} role={roles.get(repo, DEFAULT_ROLE)}"
+
     repos_disp = ",".join(request.repos) if request.repos else "all"
     lines: list[str] = [
         f"workgraph_refs group={group_name} symbol={symbol!r} source=local_scan",
@@ -154,18 +184,20 @@ def _format_refs(
         f"# timeout_seconds={request.timeout_seconds} "
         f"per_repo_timeout={per_repo_timeout:.1f} "
         f"members_searched={members_searched}",
-        "",
     ]
+    if role_filter is not None:
+        lines.append(f"# role={role_filter}")
+    lines.append("")
     any_section = False
     for r in results:
         if r.timed_out:
-            lines.append(f"### {r.repo}")
+            lines.append(heading(r.repo))
             lines.append(f"# timed_out: {r.repo}")
             lines.append("")
             any_section = True
             continue
         if r.error:
-            lines.append(f"### {r.repo}")
+            lines.append(heading(r.repo))
             lines.append(f"# error: {r.error}")
             lines.append("")
             any_section = True
@@ -173,7 +205,7 @@ def _format_refs(
         if not r.hits and r.omitted == 0:
             continue
         any_section = True
-        lines.append(f"### {r.repo}")
+        lines.append(heading(r.repo))
         for hit in r.hits:
             lines.append(f"{hit.file_path}:{hit.line}:{hit.raw_line}")
         if r.omitted:

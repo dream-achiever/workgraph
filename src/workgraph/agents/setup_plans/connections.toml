@@ -1,0 +1,26 @@
+# Built-in setup plan: data connections from a matrix file (product plan C6, B4).
+#
+#   workgraph agents setup connections --var matrix=PATH
+
+name = "connections"
+title = "Import a connection matrix, write it into IDE tools, test MCP servers"
+
+[vars.matrix]
+help = "Connection matrix file (stores x environments x tenants)"
+
+[[step]]
+id = "import"
+title = "Import the connection matrix"
+run = ["workgraph", "agents", "connections", "import", "{matrix}", "--yes"]
+fix = "Fix the matrix file the error names, then resume."
+
+[[step]]
+id = "apply"
+title = "Write connections into IDE tools"
+run = ["workgraph", "agents", "connections", "apply", "--yes"]
+
+[[step]]
+id = "mcp-test"
+title = "Start MCP servers and list their tools"
+run = ["workgraph", "agents", "mcp", "test"]
+fix = "See `workgraph agents doctor` for the failing server, then resume."

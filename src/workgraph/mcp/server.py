@@ -9,6 +9,7 @@ from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
+from workgraph.agents.context import HubPaths
 from workgraph.config import AppConfig
 from workgraph.db import Database, Migrator
 from workgraph.discovery.environments import EnvironmentStore
@@ -170,12 +171,16 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
     def workgraph_context(
         query: str,
         active_file: str | None = None,
+        role: str | None = None,
     ) -> str:
         """Cross-repo context for the caller's repo_group (edge-aware merge).
 
         Resolves the Phase 1 group from ``active_file`` (or cwd / WORKGRAPH_GROUP).
         Fans out via PluginHost verbs to coupled members. Freshness stamps and
         ``source=cli`` / ``source=edge_store`` provenance on every snippet.
+        Every hit carries ``role=`` (developer | release | deployed) of the
+        checkout it came from; ``role`` keeps only hits from checkouts with
+        that role (unregistered checkouts are developer checkouts).
         """
         started_at = time.monotonic()
         try:
@@ -184,6 +189,7 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
                     query=query,
                     active_file=active_file,
                     config_path=_cfg(),
+                    role=role,
                 )
             )
             ok = True
@@ -205,10 +211,13 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         repo: str,
         symbol: str,
         group: str | None = None,
+        role: str | None = None,
     ) -> str:
         """In-repo CodeGraph impact plus cross_repo_edges hops for ``repo``:``symbol``.
 
         Marks in-repo results ``source=cli`` and edge hops ``source=edge_store``.
+        Every hop carries ``role=`` of its checkout; ``role`` (developer |
+        release | deployed) keeps only hops into checkouts with that role.
         """
         started_at = time.monotonic()
         group_name = group or os.environ.get("WORKGRAPH_GROUP") or None
@@ -228,6 +237,7 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
                         symbol=symbol,
                         group_name=group_name,
                         config_path=_cfg(),
+                        role=role,
                     ),
                     groups=groups,
                     edges_store=edges,
@@ -462,8 +472,12 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         active_file: str | None = None,
         repos: list[str] | None = None,
         max_matches_per_repo: int = 50,
+        role: str | None = None,
     ) -> str:
         """Exhaustive same-file/structural references to ``symbol`` across the group.
+
+        Each repo section is headed ``### <repo> role=<role>``; ``role``
+        (developer | release | deployed) scans only checkouts with that role.
 
         Reuses the same structural config scanner behind ``config_reference``
         edges (ADR-0035 Option (a)) — docker-compose ``services:``, GitHub
@@ -483,6 +497,7 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
                     repos=tuple(repos) if repos else None,
                     max_matches_per_repo=max_matches_per_repo,
                     config_path=_cfg(),
+                    role=role,
                 )
             )
             ok = True
@@ -499,7 +514,72 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         )
         return result
 
+    @mcp.tool()
+    def workgraph_worklog(
+        project: str | None = None,
+        everywhere: bool = False,
+    ) -> str:
+        """Open work items from the shared agent work log (read-only).
+
+        Lets a client without a shell see what another agent left open: id,
+        project, status, owner, title, next steps, gaps and last update.
+        ``project`` defaults to the git repository name of the server's
+        working directory; ``everywhere=true`` lists every project. Continue
+        an item with ``workgraph agents work claim <id>``. Provenance:
+        ``source=worklog`` (files under ``~/.agents/worklog``).
+        """
+        started_at = time.monotonic()
+        result = build_worklog(project=project, everywhere=everywhere)
+        _log_call(
+            tool="workgraph_worklog",
+            started_at=started_at,
+            group_name=None,
+            ok=not result.startswith("error:"),
+            result=result,
+            cross_repo_aware=False,
+        )
+        return result
+
     return mcp
+
+
+def build_worklog(
+    *,
+    project: str | None = None,
+    everywhere: bool = False,
+    paths: HubPaths | None = None,
+    cwd: Path | None = None,
+) -> str:
+    """Render ``workgraph_worklog``: a provenance banner, then JSON items.
+
+    Read-only: it never claims, renders ``OPEN.md`` or creates folders.
+    """
+    import json as _json
+
+    from workgraph.agents.worklog import (
+        open_item_summaries,
+        project_name,
+        worklog_root,
+    )
+
+    hub = paths or HubPaths.default()
+    try:
+        scope = (
+            None
+            if everywhere and not project
+            else project_name(cwd or Path.cwd(), project)
+        )
+        items = open_item_summaries(hub, scope, everywhere=scope is None)
+    except (OSError, ValueError) as exc:
+        return f"error: {exc}"
+    banner = (
+        f"workgraph_worklog project={scope or '*'} source=worklog "
+        f"root={worklog_root(hub)} open_items={len(items)}"
+    )
+    if not items:
+        where = "any project" if scope is None else f"project {scope}"
+        return f"{banner}\n(no open work items in {where})\n"
+    return f"{banner}\n{_json.dumps(items, indent=2)}\n"
 
 
 def run_stdio(*, config_path: Path | None = None) -> None:

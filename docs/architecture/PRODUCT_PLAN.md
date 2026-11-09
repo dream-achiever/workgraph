@@ -1,7 +1,7 @@
 # Product plan
 
 - **Version:** 2. Version 1 (A0–A7) is built; see [Version 1: done](#version-1-done).
-- **Status:** Proposed. Each item gets an ADR when work starts.
+- **Status:** Built, except the open items named next to each heading (ADR-0055, ADR-0056, ADR-0057).
 - **Date:** 2026-11-09
 - **Audience:** workgraph maintainers and contributors.
 - **Platform:** macOS only for now. Linux and Windows are deferred (see [Deferred](#deferred)).
@@ -119,7 +119,7 @@ closes.
 
 ### B. Improve what exists
 
-#### B1. Guard that parses commands (F24, F25)
+#### B1. Guard that parses commands (F24, F25) — **Done (ADR-0056)** except item 4 (guard for Codex, VS Code, Junie: hook formats still unverified)
 
 1. Split a shell command into the commands that will actually run. Ignore heredoc bodies, quoted arguments
    to `echo`/`printf`/`cat >`, and comments. Then match rules against those commands.
@@ -130,7 +130,7 @@ closes.
    verified (A1's contributor guide).
 5. Doctor: an executable in a folder on `PATH` that shadows a system command is an error.
 
-#### B2. Queues people see (F22, F23)
+#### B2. Queues people see (F22, F23) — **Done (ADR-0056)**; the session hook runs in Claude Code, other clients use `agents session`
 
 1. A session-start block (hook where the client has one, otherwise the managed instructions block) lists:
    open human steps, lessons waiting for review, and unfinished work items (C2). One line each, oldest first.
@@ -141,9 +141,9 @@ closes.
 4. `agents doctor` warns when an item is older than 7 days, or when more than 10 lessons wait.
 5. `agents lessons review`: walk pending lessons one by one (promote, reject, skip).
 
-#### B3. MCP lifecycle, part 2 (F17, F29, F33, F39)
+#### B3. MCP lifecycle, part 2 (F17, F29, F33, F39) — **Done (ADR-0056, ADR-0057)**
 
-1. **Stage and apply.** `agents mcp add|remove --stage` writes a proposal to `~/.agents/pending/` and a todo.
+1. **Stage and apply.** `agents mcp stage add|remove` writes a proposal to `~/.agents/pending/` and a todo.
    `agents mcp apply-pending` shows the diff, asks, backs up, merges and syncs. This replaces hand-written
    `apply-*.sh` scripts.
 2. **Prove read-only.** `agents mcp test --prove-readonly` calls one write tool with harmless arguments and
@@ -162,7 +162,7 @@ closes.
 7. **Launcher template.** `agents mcp add --launcher` writes a launcher with a prefixed name, stdin kept open,
    process-group cleanup and `env_from` resolution.
 
-#### B4. Data connections, part 2 (F27, F28, F31, F32)
+#### B4. Data connections, part 2 (F27, F28, F31, F32) — **Done (ADR-0057)**
 
 1. **Matrix.** `agents connections import FILE` reads a small YAML: stores × environments × tenants, with
    per-cell host, database and secret reference. One cell becomes one connection. `connections list --matrix`
@@ -179,7 +179,7 @@ closes.
 6. **Tier drives behaviour.** A connection's `environment` sets the read-only flag in IDE tools, the proxy
    (C4) for its MCP server and the gate budget (C3).
 
-#### B5. Checkout roles, finished (A5 leftovers)
+#### B5. Checkout roles, finished (A5 leftovers) — **Done (ADR-0057)**
 
 1. Role filter in `workgraph_context`, `workgraph_blast_radius` and `workgraph_refs`, and the role on each hit.
 2. Environments that expect a tag.
@@ -187,7 +187,7 @@ closes.
    an agent with the user's own tools, produces that list. workgraph still never queries CI or deploy
    systems.
 
-#### B6. Skills and memory hygiene (F30, F35, F38)
+#### B6. Skills and memory hygiene (F30, F35, F38) — **Done (ADR-0056, ADR-0057)**; item 2 (ownership classes in front matter) open: the doctor skips linked skills
 
 1. Skill lint in `agents doctor`: front matter parses, description under 300 characters, size budget, and
    near-duplicate bodies across skills.
@@ -200,7 +200,7 @@ closes.
 5. **Guides folder.** `~/.agents/guides/` is a first-class hub folder for setup docs. The capability map
    lists it.
 
-#### B7. Trustworthy tests (F37, E2)
+#### B7. Trustworthy tests (F37, E2) — items 1 and 2 **Done** (suite green on a clean `HEAD`; `WORKGRAPH_HUB_HOME`); item 3 open
 
 1. Fix or visibly quarantine the 3 tests that fail on a clean `HEAD`. CI shows the quarantine list.
 2. Every hub module reads its state folder from one place, with an environment override for tests. A test
@@ -209,7 +209,7 @@ closes.
 
 ### C. New features
 
-#### C1. Hub backup and restore (F20, F40)
+#### C1. Hub backup and restore (F20, F40) — **Done (ADR-0056)**
 
 `workgraph agents backup init|run|status|restore|schedule`
 
@@ -231,7 +231,7 @@ closes.
 7. **Retention.** `~/.mcp/backups` keeps the last N backups per kind (default 20) and anything newer than
    14 days.
 
-#### C2. Shared work log (F21, F36)
+#### C2. Shared work log (F21, F36) — **Done (ADR-0056)**
 
 `workgraph agents work start|claim|log|resume|list|status|show`
 
@@ -246,7 +246,7 @@ closes.
 6. MCP tool `workgraph_worklog` (read-only) so clients without a shell can read open items.
 7. Replaces ad-hoc handover files. Doctor warns about hand-written `HANDOFF.md` files in the hub.
 
-#### C3. MCP gate (F19)
+#### C3. MCP gate (F19) — **Done (ADR-0056)**
 
 An option of `agents mcp run`: `--gate`, set per server by its risk block.
 
@@ -269,7 +269,7 @@ An option of `agents mcp run`: `--gate`, set per server by its risk block.
 Limit, stated in the docs: the gate sees only MCP traffic. IDE extensions and shell clients connect
 directly. B1's `direct_client` rule covers shell clients that agents run.
 
-#### C4. Read-only proxy (F18)
+#### C4. Read-only proxy (F18) — **Done (ADR-0056)**
 
 An option of `agents mcp run`: `--readonly`, required for any server labelled `production`.
 
@@ -282,7 +282,7 @@ An option of `agents mcp run`: `--readonly`, required for any server labelled `p
    nor `proxy`.
 5. Refusals go to the gate's audit (C3) when both are on, otherwise to their own log.
 
-#### C5. Hub review: the improvement loop (F22)
+#### C5. Hub review: the improvement loop (F22) — **Done (ADR-0056)**
 
 `workgraph agents review` writes `~/.agents/pending/hub-review.md` and prints a short summary.
 
@@ -294,7 +294,7 @@ An option of `agents mcp run`: `--readonly`, required for any server labelled `p
 4. Agents may fix review items they are allowed to fix; the rest stay for the developer. This is the
    "improves itself as agents use it" loop, with a human gate on rules, guard and registry.
 
-#### C6. Guided, resumable setup (F26)
+#### C6. Guided, resumable setup (F26) — **Done (ADR-0057)**
 
 `workgraph agents setup PLAN`
 
@@ -305,7 +305,7 @@ An option of `agents mcp run`: `--readonly`, required for any server labelled `p
 3. Built-in plans: `new-mac` (install, init, autosync, restore from backup) and `connections` (import a
    matrix, apply to IDEs, add MCP servers, test).
 
-#### C7. Run configurations as data (F34)
+#### C7. Run configurations as data (F34) — **Done (ADR-0057)**; Eclipse launch files open
 
 `workgraph runconfigs apply|list|doctor`, opt-in per repo.
 
@@ -318,7 +318,7 @@ An option of `agents mcp run`: `--readonly`, required for any server labelled `p
    touched.
 4. Self-heals after checkout, merge and rebase (the daemon already sees those events).
 
-#### C8. Observability servers (from the field)
+#### C8. Observability servers (from the field) — **Done (ADR-0057)**
 
 Observability is another kind of connection.
 
@@ -328,7 +328,7 @@ Observability is another kind of connection.
    allow-list (C4).
 3. Recommended IDE extensions through B4.5.
 
-#### C9. Team bundle (F21, v1 A6)
+#### C9. Team bundle (F21, v1 A6) — **Done (ADR-0057)**; import of connections, triggers and skills is still manual
 
 1. `workgraph agents bundle export` writes the shareable part of a setup (connection matrix without secrets,
    recommended servers, skills the user owns, triggers, run configurations) to a folder a team can commit.

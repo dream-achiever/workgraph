@@ -1,0 +1,72 @@
+# ADR-0055: Local version bump and self-install on commit
+
+- **Status:** Accepted
+- **Date:** 2026-11-09
+- **Supersedes:** [Decision 010](../../decisions/010-release-please.md) (Release Please)
+- **Related:** ADR-0038 (daemon self-update), ADR-0040 (self-update source from
+  `origin`), `scripts/install-git-hooks.sh`
+
+## Context
+
+- The developer wants the newest workgraph on their Mac automatically after
+  every feature or fix, and the version to move with each one.
+- `workgraph update` (ADR-0038) restarts the watch daemon only when the
+  installed **version** changes. The version stayed `0.8.0` for months while
+  the code changed daily, so a scheduled update installed new code and never
+  restarted the daemon.
+- Release Please was configured but no release PR was ever merged; it would
+  also bump the version a second time in CI on top of any local bump.
+- The git hooks reinstalled workgraph on `pull`, `merge`, `rebase` and `push`,
+  but not on a plain `commit`, the developer's most common operation.
+- The built-in default install source pointed at `github.com/workgraph/workgraph`,
+  not the project's real repository `github.com/dream-achiever/workgraph`.
+
+## Decision
+
+1. **Version bump in a `post-commit` hook** (`scripts/git-hooks/bump-version.py`).
+   On a release branch (default `main`; `git config workgraph.bumpBranches`),
+   for a commit that changes package code (`src/` or `pyproject.toml`):
+   - `feat` → minor; `fix`, `perf`, `refactor`, `improve` → patch;
+     `!` or `BREAKING CHANGE` → major (minor while the version is 0.x);
+     other types → no bump.
+   - Updates `pyproject.toml`, the `workgraph` entry in `uv.lock`, the fallback
+     in `src/workgraph/__init__.py` and `CHANGELOG.md` (the `[Unreleased]`
+     notes move under the new version; the commit subject is used when there
+     were none), amends the commit (`--no-verify`, `WORKGRAPH_BUMPING=1` so
+     the nested hook does nothing), and tags `vX.Y.Z` (annotated).
+   - Never during a rebase, merge, cherry-pick or revert; never when the commit
+     already changes the version; `WORKGRAPH_NO_BUMP=1` skips one commit. A
+     failure prints a line and never blocks the commit.
+2. **Reinstall on commit.** The same `post-commit` block then runs the existing
+   background self-install (`uv tool install --force --reinstall-package
+   workgraph <checkout>` and a daemon restart) when the commit is on a release
+   branch. The block is placed at the **top** of the hook: graphify's
+   `post-commit` block exits early in several cases, so an appended block would
+   often never run.
+3. **Tags travel with pushes.** The installer sets `push.followTags true`.
+4. **Release Please is removed** (workflow, config, manifest).
+5. **Default install source** is `git+https://github.com/dream-achiever/workgraph`.
+   A checkout's own `origin` still wins (ADR-0040), so a private SSH remote
+   keeps working.
+
+## Consequences
+
+- Every shipped feature or fix changes the version, so `workgraph update`
+  (daily) and the hooks (commit, pull, merge, rebase, push) both restart the
+  daemon onto the new build.
+- History is rewritten once per bumping commit (an amend right after the
+  commit, before any push). A commit already pushed is never amended: the hook
+  runs only at commit time.
+- `docs`, `test` and `chore` commits do not bump; their code still installs.
+- A developer who prefers manual versions sets `WORKGRAPH_NO_BUMP=1` or removes
+  the hook with `scripts/install-git-hooks.sh --uninstall`.
+
+## Verification
+
+- `tests/test_bump_version.py`: bump rules, changelog move, `uv.lock` scope,
+  end-to-end commits through the installed hook (feat bumps, amends once,
+  tags, installs once; docs-only and other-branch commits do not bump; a commit
+  that sets the version is left alone).
+- `tests/test_self_install_git_hooks.py`: commit on `main` installs once,
+  configurable release branches, the block runs before another tool's
+  early-exiting block.

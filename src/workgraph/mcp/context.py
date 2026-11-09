@@ -9,8 +9,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from workgraph.checkouts import (
+    DEFAULT_ROLE,
+    check_role,
+    roles_by_path,
+    roles_for_members,
+)
 from workgraph.db import Database, Migrator
-from workgraph.discovery.environments import EnvironmentStore
+from workgraph.discovery.environments import EnvironmentStore, expected_ref_lines
 from workgraph.discovery.groups import RepoGroup, RepoGroupStore, repo_key_for_path
 from workgraph.discovery.store import RepoStore
 from workgraph.framework import resolve_data_dir
@@ -69,6 +75,9 @@ class ContextRequest:
     codegraph_binary: str = "codegraph"
     graphify_binary: str = "graphify"
     timeout_seconds: float = 60.0
+    # Product plan B5.1: keep only hits from checkouts with this role
+    # (developer | release | deployed); ``None`` keeps every member.
+    role: str | None = None
 
 
 def build_context(
@@ -89,6 +98,10 @@ def build_context(
     query = request.query.strip()
     if not query:
         raise ContextError("query must not be empty")
+    try:
+        role_filter = check_role(request.role)
+    except ValueError as exc:
+        raise ContextError(str(exc)) from exc
 
     db, groups, _repos, edges_store, datasources, environments = _open_stores(
         request.config_path
@@ -147,6 +160,13 @@ def build_context(
             hops = hops_from_seed(
                 edges, str(seed_path.resolve()), seed_name=seed_path.name
             ) + datasource_hops_to_edge_hops(datasource_hops, seed_name=seed_path.name)
+            # B5.1: every hit carries its checkout's role; the optional filter
+            # drops members whose checkout has another role before fan-out.
+            roles_by_repo = roles_for_members(member_paths, roles_by_path(db))
+            if role_filter is not None:
+                query_paths = [
+                    p for p in query_paths if roles_by_repo[p.name] == role_filter
+                ]
 
             mgr = build_query_manager(
                 runner=runner,
@@ -182,6 +202,12 @@ def build_context(
             snippets.extend(
                 structural_edge_snippets(hops, query=query, seed_name=seed_path.name)
             )
+            if role_filter is not None:
+                snippets = [
+                    s
+                    for s in snippets
+                    if roles_by_repo.get(s.repo, DEFAULT_ROLE) == role_filter
+                ]
             fused = apply_edge_boosts(
                 snippets, query=query, seed_name=seed_path.name, hops=hops
             )
@@ -208,15 +234,33 @@ def build_context(
             if so_line:
                 freshness_lines.append(so_line)
             freshness_lines.append(datasource_hop_freshness_note(len(datasource_hops)))
+            freshness_lines.extend(expected_ref_lines(environments, member_paths))
+            if role_filter is not None:
+                freshness_lines.append(
+                    role_filter_line(role_filter, member_paths, roles_by_repo)
+                )
             return format_merged(
                 group_name=group.name,
                 freshness_lines=freshness_lines,
                 snippets=merged.snippets,
                 query=query,
                 omitted_by_repo=merged.omitted_by_repo,
+                roles_by_repo=roles_by_repo,
             )
     finally:
         db.close()
+
+
+def role_filter_line(
+    role: str, member_paths: Sequence[Path], roles_by_repo: dict[str, str]
+) -> str:
+    """Say which members a role filter kept, so an empty answer is explained."""
+    kept = sorted(p.name for p in member_paths if roles_by_repo[p.name] == role)
+    shown = ", ".join(kept) if kept else "none"
+    return (
+        f"# role filter: role={role} matches {len(kept)} of {len(member_paths)} "
+        f"members ({shown}); unregistered checkouts are role=developer"
+    )
 
 
 def _open_stores(

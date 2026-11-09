@@ -1,6 +1,6 @@
 # ADR-0054: Data connections for IDE database tools
 
-- **Status:** Accepted (partial)
+- **Status:** Accepted; completed by [ADR-0057](./0057-connections-checkouts-setup-and-mcp-part2.md) (matrix, JetBrains writer, more tools, secret files). MongoDB for VS Code presets now carry the username only, no password.
 - **Date:** 2026-11-08
 - **Related:** ADR-0050 (secret references, `env_from`, MCP risk labels),
   ADR-0048 (tool quirks as data), ADR-0045 (guard), ADR-0020 (data-store

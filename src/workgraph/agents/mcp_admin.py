@@ -8,12 +8,18 @@ Registry entry keys added here (never exported to clients as-is):
   An entry with ``env_from`` is exported as ``workgraph agents mcp run NAME``,
   which resolves the references at start and passes the values in the child's
   environment only (``secrets.resolve_env_from``).
+- ``files_from``: ``{"VAR": "file:git:<repo>@<ref>:<path>"}`` or
+  ``"file:keychain:<service>/<account>"`` — written to a 0600 file in a
+  private temporary folder at start, removed when the server exits; ``VAR``
+  holds the path (``secret_files``, product plan B4.2).
 - ``requires``: ``[{"tcp": "host:port", "network": "corporate VPN"}]`` —
   checked by ``agents mcp test`` before starting the server.
 - ``workgraph``: the risk block —
   ``{"environments": [...], "access": "read-only"|"read-write",
-  "enforced_by": "server-flag"|"credential"|"label-only",
-  "clients": "all"|"guarded-only", "notes": "..."}``.
+  "enforced_by": "server-flag"|"credential"|"label-only"|"proxy",
+  "clients": "all"|"guarded-only", "gate": true|false, "notes": "..."}``.
+  ``enforced_by: proxy`` and production environments run the server behind
+  the read-only proxy, ``gate: true`` behind the gate (``mcp_wrap``).
   ``enforced_by: label-only`` (nothing but this label keeps it read-only)
   defaults ``clients`` to ``guarded-only``; the guard turns mutating tools of
   a read-write server into a strict ask; the doctor flags read-write in
@@ -40,7 +46,7 @@ from workgraph.agents.mcp_clients import (
 from workgraph.agents.secrets import looks_secret, resolve_env_from, secret_value
 
 ACCESS = ("read-only", "read-write")
-ENFORCED_BY = ("server-flag", "credential", "label-only")
+ENFORCED_BY = ("server-flag", "credential", "label-only", "proxy")
 CLIENT_SCOPES = ("all", "guarded-only")
 PROD_RE = re.compile(r"(?<![a-z0-9])(prod|production|prd|live)(?![a-z0-9])", re.I)
 
@@ -88,8 +94,11 @@ def visible_to(entry: Entry, client: str, paths: HubPaths) -> bool:
 
 # ---- launch-time secrets ------------------------------------------------------------
 def launch_entry(name: str, entry: Entry) -> Entry:
-    """What clients run. ``env_from`` entries go through ``mcp run``."""
-    if not entry.get("env_from") or "url" in entry:
+    """What clients run. ``env_from`` entries and entries that need the
+    read-only proxy or the gate go through ``mcp run``."""
+    from workgraph.agents.mcp_wrap import needs_wrap
+
+    if "url" in entry or not (entry.get("env_from") or needs_wrap(entry)):
         return entry
     from workgraph.daemon import resolve_workgraph_executable
 
@@ -127,6 +136,26 @@ def run_server(paths: HubPaths, name: str) -> int:
     }
     command = str(_expand(entry["command"], paths.home))
     args = [str(_expand(a, paths.home)) for a in entry.get("args", [])]
+    from workgraph.agents import mcp_wrap
+
+    cleanup = None
+    if entry.get("files_from"):
+        from workgraph.agents.secret_files import materialise
+
+        try:
+            files_env, cleanup = materialise(paths, entry["files_from"])
+        except ValueError as exc:
+            print(f"mcp run {name}: {exc}", file=sys.stderr)
+            return 1
+        env.update(files_env)
+    if mcp_wrap.needs_wrap(entry):
+        try:
+            return mcp_wrap.run_wrapped(
+                paths, name, {**entry, "command": command, "args": args}, env
+            )
+        finally:
+            if cleanup is not None:
+                cleanup()
     sys.stdout.flush()
     os.execvpe(command, [command, *args], env)  # does not return
 

@@ -732,7 +732,7 @@ def check_todo(paths: HubPaths) -> list[Finding]:
         ]
     if not items:
         return []
-    return [
+    out = [
         Finding(
             "info",
             "todo",
@@ -740,6 +740,213 @@ def check_todo(paths: HubPaths) -> list[Finding]:
             "workgraph agents todo list",
         )
     ]
+    cutoff = time.strftime(
+        "%Y-%m-%d %H:%M", time.localtime(time.time() - TODO_STALE_DAYS * 86400)
+    )
+    old = [iid for iid, item in items if str(item.get("created", "")) < cutoff]
+    if old:
+        out.append(
+            Finding(
+                "warn",
+                "todo",
+                f"{len(old)} step(s) waited over {TODO_STALE_DAYS} days: {', '.join(old[:5])}",
+                "run them, or `workgraph agents todo drop ID`",
+            )
+        )
+    return out
+
+
+TODO_STALE_DAYS = 7
+LESSONS_WAITING_LIMIT = 10
+SKILL_MAX_LINES = 500
+SKILL_DUPLICATE_RATIO = 0.9
+
+
+def check_lessons_waiting(paths: HubPaths) -> list[Finding]:
+    try:
+        waiting = list_lessons(paths, "pending")
+    except (ValueError, OSError):
+        return []  # check_lessons reports an unreadable ledger
+    if len(waiting) <= LESSONS_WAITING_LIMIT:
+        return []
+    return [
+        Finding(
+            "warn",
+            "lessons",
+            f"{len(waiting)} lessons wait for review (over {LESSONS_WAITING_LIMIT})",
+            "workgraph agents lessons review",
+        )
+    ]
+
+
+def _launcher_dirs(paths: HubPaths) -> set[Path]:
+    """Folders that hold MCP launchers: ``~/.mcp/bin`` and any folder under
+    ``~/.mcp`` that a registry command lives in. Shared folders such as
+    ``~/.local/bin`` are left out: tools there shadow on purpose."""
+    mcp_root = paths.mcp_dir.resolve()
+    dirs = {(paths.mcp_dir / "bin").resolve()}
+    try:
+        servers = load_registry(paths).servers
+    except (ValueError, OSError):
+        servers = {}
+    for server in servers.values():
+        command = server.get("command")
+        if isinstance(command, str) and "/" in command:
+            folder = Path(_expand(command, paths.home)).parent.resolve()
+            if folder == mcp_root or mcp_root in folder.parents:
+                dirs.add(folder)
+    return dirs
+
+
+def check_path_shadowing(paths: HubPaths) -> list[Finding]:
+    """An MCP launcher on PATH named like a system command (field: an MCP
+    launcher called ``git`` broke every terminal ``git``). Toolchains that
+    deliberately come first on PATH (a JDK, a virtualenv) are not reported."""
+    from workgraph.agents.path_check import shadowed_commands
+
+    launcher_dirs = _launcher_dirs(paths)
+    return [
+        Finding(
+            "error",
+            "path",
+            f"{name}: {shadow} hides {system} for every shell on this PATH",
+            "rename the launcher (for example mcp-" + name + ") or move its folder "
+            "off PATH",
+        )
+        for name, shadow, system in shadowed_commands(os.environ.get("PATH", ""))
+        if Path(shadow).parent.resolve() in launcher_dirs
+    ]
+
+
+def check_restarts(paths: HubPaths) -> list[Finding]:
+    from workgraph.agents.restart import pending_restarts
+
+    return [
+        Finding(
+            "warn",
+            "clients",
+            f"{client} still runs MCP config from before {when}",
+            f"restart {client}",
+        )
+        for client, when in pending_restarts(paths)
+    ]
+
+
+def check_staged(paths: HubPaths) -> list[Finding]:
+    from workgraph.agents.mcp_stage import list_staged
+
+    staged = list_staged(paths)
+    if not staged:
+        return []
+    names = ", ".join(f"{r['op']} {r['name']}" for r in staged[:5])
+    return [
+        Finding(
+            "info",
+            "mcp",
+            f"{len(staged)} staged registry change(s): {names}",
+            "workgraph agents mcp apply-pending",
+        )
+    ]
+
+
+def check_readonly_proxy(paths: HubPaths) -> list[Finding]:
+    """A server that will run behind the read-only proxy needs an allow-list,
+    or ``agents mcp run`` refuses to start it (C4)."""
+    from workgraph.agents.mcp_proxy import resolve_allowlist
+    from workgraph.agents.mcp_wrap import wrap_modes
+
+    try:
+        servers = load_registry(paths).servers
+    except (ValueError, OSError):
+        return []  # check_mcp reports it
+    out = []
+    for name, entry in sorted(servers.items()):
+        if "command" not in entry or not wrap_modes(entry)[0]:
+            continue
+        allow, why = resolve_allowlist(paths, name, entry)
+        if allow is None:
+            out.append(
+                Finding(
+                    "error",
+                    "mcp",
+                    f"{name}: runs behind the read-only proxy but has no allow-list "
+                    f"({why}); it will refuse to start",
+                    "add a profile to ~/.agents/readonly-allowlists.json, or "
+                    "set enforced_by: server-flag if the server has a read-only flag",
+                )
+            )
+    return out
+
+
+def check_handoff_files(paths: HubPaths) -> list[Finding]:
+    """Hand-written handover files next to the shared work log (C2)."""
+    out = []
+    for root in (paths.agents_dir, paths.mcp_dir):
+        for name in ("HANDOFF.md", "handoff.md", "HANDOVER.md"):
+            path = root / name
+            if path.is_file():
+                out.append(
+                    Finding(
+                        "info",
+                        "worklog",
+                        f"{paths.display(path)} is a hand-written handover",
+                        "move open items into `workgraph agents work start/log`",
+                    )
+                )
+    return out
+
+
+def check_skill_size(paths: HubPaths) -> list[Finding]:
+    """Oversized skills and near-duplicate skill bodies (B6.1). Linked
+    (installer- or repo-owned) skills are not checked: they are edited
+    elsewhere."""
+    import difflib
+
+    from workgraph.agents.bundle import owned_skills
+
+    out: list[Finding] = []
+    bodies: list[tuple[str, str]] = []
+    central = paths.skills_dir
+    if not central.is_dir():
+        return out
+    # Only skills the user owns: installer-owned ones (gstack, graphify,
+    # npx skills) are rewritten by their installer, so advice is noise.
+    owned = set(owned_skills(paths))
+    for folder in sorted(central.iterdir()):
+        md = folder / "SKILL.md"
+        if folder.name not in owned or not md.is_file():
+            continue
+        text = md.read_text(encoding="utf-8", errors="replace")
+        lines = text.count("\n")
+        if lines > SKILL_MAX_LINES:
+            out.append(
+                Finding(
+                    "warn",
+                    "skills",
+                    f"{folder.name}: {lines} lines (budget {SKILL_MAX_LINES})",
+                    "split it into smaller linked skills (skill agent-hub)",
+                )
+            )
+        body = text.split("---", 2)[-1].strip()[:6000]
+        if len(body) > 400:
+            bodies.append((folder.name, body))
+    for i, (name_a, a) in enumerate(bodies):
+        for name_b, b in bodies[i + 1 :]:
+            matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+            if matcher.real_quick_ratio() < SKILL_DUPLICATE_RATIO:
+                continue
+            if matcher.quick_ratio() < SKILL_DUPLICATE_RATIO:
+                continue
+            if matcher.ratio() >= SKILL_DUPLICATE_RATIO:
+                out.append(
+                    Finding(
+                        "warn",
+                        "skills",
+                        f"{name_a} and {name_b} are near duplicates",
+                        "merge them, or link one from the other",
+                    )
+                )
+    return out
 
 
 def check_version(paths: HubPaths) -> list[Finding]:
@@ -841,6 +1048,13 @@ def run_doctor(paths: HubPaths) -> list[Finding]:
         check_secrets,
         check_todo,
         check_version,
+        check_lessons_waiting,
+        check_path_shadowing,
+        check_restarts,
+        check_staged,
+        check_handoff_files,
+        check_skill_size,
+        check_readonly_proxy,
     ):
         findings.extend(check(paths))
     findings, silenced = apply_silences(findings, load_rules(paths))

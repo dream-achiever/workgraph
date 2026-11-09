@@ -24,3 +24,19 @@ def _hub_never_uses_real_home(
     monkeypatch.setattr(
         HubPaths, "default", classmethod(lambda cls: cls(Path(sandbox)))
     )
+
+
+@pytest.fixture(autouse=True)
+def _never_touch_real_launch_agents_or_install(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``workgraph daemon uninstall`` also removes the update-checker
+    LaunchAgent. Tests that stubbed only the watch daemon's removal deleted
+    the developer's real ``com.workgraph.update`` on every run. Tests get an
+    isolated label (a test that sets its own env var still wins) and never
+    read this machine's uv install receipt."""
+    monkeypatch.setenv(
+        "WORKGRAPH_UPDATE_LAUNCH_AGENT_LABEL", "com.workgraph.update.pytest"
+    )
+    receipt = tmp_path_factory.mktemp("no-uv-receipt") / "uv-receipt.toml"
+    monkeypatch.setenv("WORKGRAPH_UV_RECEIPT", str(receipt))

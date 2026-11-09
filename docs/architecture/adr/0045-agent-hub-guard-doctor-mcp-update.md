@@ -100,9 +100,27 @@ already established, and it is limited as above.
 
 ## Consequences
 
+- **Amendment (product plan B1).** Shell rules now match the commands that
+  will run, not the raw text: `guard.executed_commands()` splits on `;`, `&&`,
+  `||`, `|`, `&`, newlines and subshells, splits `$(...)`, backticks, `<(...)`,
+  `bash -c`, `eval`, `ssh host CMD`, `watch` and `find -exec` again, drops
+  comments, treats `echo`/`printf` arguments, grep patterns and git/gh message
+  options as data, and drops heredoc bodies that go to a file or text tool
+  (`cat > f <<EOF`). A heredoc or piped text into a shell is split again; into
+  any other program (SQL into `psql`) it stays attached. Program rules
+  (`kube-mutate`, `git-push`, ...) fire only for a command that runs that
+  program. Prod words are judged per command plus variable assignments. Text
+  the splitter cannot read falls back to whole-text matching. Each decision
+  carries `matched` (short text), shown in the hook reason and in
+  `audit.jsonl`, redacted. New rule `direct-client`: `psql`, `mysql`, `mongosh`,
+  `mongo`, `redis-cli`, Kafka console tools, `kcat` and `curl` pointed at a host
+  that `~/.agents/connections.json` labels production ask (strict), and deny
+  on an obvious write. `agents/path_check.shadowed_commands()` finds user PATH
+  executables that hide a system command (wired into doctor separately).
+  Tests: `tests/test_agents_guard_parsing.py`.
 - **The guard is a mistake-catcher, not a security boundary.** It matches
-  command text. A prod host with no prod word in the command, an obfuscated
-  command (`sh -c "$(...)"`, base64, a script file that calls kubectl), or an MCP
+  command text. A prod host with no prod word or connection label, an obfuscated
+  command (base64, a script file that calls kubectl), or an MCP
   tool whose name has no mutating verb is not caught. A hostile agent can get
   around it. Use `extra_prod_words` for your real prod names (cluster, namespace
   and host names).

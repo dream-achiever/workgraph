@@ -43,7 +43,9 @@ class HubPaths:
 
     @classmethod
     def default(cls) -> HubPaths:
-        return cls(Path.home())
+        """The real home, or ``$WORKGRAPH_HUB_HOME`` (a relocated hub, tests)."""
+        override = os.environ.get("WORKGRAPH_HUB_HOME", "").strip()
+        return cls(Path(override).expanduser() if override else Path.home())
 
     @property
     def mcp_dir(self) -> Path:

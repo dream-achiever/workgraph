@@ -154,6 +154,7 @@ class RepoSyncHandler:
             path,
             [r["name"] for r in results],
         )
+        _heal_runconfigs(path)
 
     def _resolve_path(self, job: Job) -> Path:
         try:
@@ -177,6 +178,19 @@ class RepoSyncHandler:
         if not isinstance(raw_path, str) or not raw_path:
             raise RuntimeError("repo.sync payload requires path or known repo_id")
         return Path(raw_path).expanduser().resolve()
+
+
+def _heal_runconfigs(path: Path) -> None:
+    """Re-apply generated IDE run configurations after a checkout, merge or
+    rebase (plan C7). A repo without a ``.workgraph/runconfigs.toml`` manifest
+    is untouched; this never fails a sync."""
+    try:
+        from workgraph.runconfigs import heal
+
+        for line in heal(path):
+            logger.info("RUNCONFIGS_HEALED path=%s %s", path, line)
+    except Exception:  # optional step: must never fail repo.sync
+        logger.warning("RUNCONFIGS_HEAL_FAILED path=%s", path, exc_info=True)
 
 
 def _normalize_plugin_result(name: str, raw: dict[str, object]) -> dict[str, object]:

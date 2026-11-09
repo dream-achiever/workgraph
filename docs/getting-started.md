@@ -11,7 +11,7 @@
 ## Install
 
 ```bash
-git clone https://github.com/workgraph/workgraph.git
+git clone https://github.com/dream-achiever/workgraph.git
 cd workgraph
 uv sync
 ```

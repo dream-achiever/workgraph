@@ -29,7 +29,7 @@ TEMPLATES = (
 MCP_FORMATS = ("json", "toml")
 MCP_WRITERS = ("file", "claude-cli")
 HOOK_STYLES = ("nested", "flat")
-HOOK_EVENTS = ("prompt_submit", "pre_tool", "post_tool", "stop")
+HOOK_EVENTS = ("prompt_submit", "pre_tool", "post_tool", "stop", "session_start")
 INSTRUCTION_KINDS = ("import", "block", "link", "cursor-rule", "vscode-prompt")
 
 

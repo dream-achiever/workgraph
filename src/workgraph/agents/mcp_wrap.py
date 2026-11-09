@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Run a registry server behind the read-only proxy and/or the gate (C3, C4).
+
+``agents mcp run NAME`` calls :func:`run_wrapped` instead of ``exec`` when the
+entry's risk block asks for it (:func:`needs_wrap`):
+
+- read-only proxy: ``access: read-only`` with ``enforced_by: proxy``, or any
+  production environment (``prod``, ``production``, ...);
+- gate: ``gate: true``.
+
+Both run in this one python process (``mcp_proxy.Relay``), which relays stdio
+between the client and the child server.
+"""
+
+from __future__ import annotations
+
+import argparse
+import signal
+import sys
+import threading
+from functools import partial
+from types import FrameType
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.mcp_admin import is_production, risk
+from workgraph.agents.mcp_gate import GateSession, run_cli
+from workgraph.agents.mcp_proxy import (
+    AllowList,
+    Relay,
+    find_profile,
+    load_profiles,
+    readonly_log,
+    resolve_allowlist,
+)
+
+
+def wrap_modes(entry: dict[str, Any]) -> tuple[bool, bool]:
+    """(read-only proxy, gate) for a registry entry."""
+    block = risk(entry)
+    # Production needs something that enforces read-only: the server's own
+    # read-only flag (``server-flag``) or this proxy. Everything else is proxied.
+    readonly = (
+        block.get("access") == "read-only" and block.get("enforced_by") == "proxy"
+    ) or (is_production(entry) and block.get("enforced_by") != "server-flag")
+    return readonly, block.get("gate") is True
+
+
+def needs_wrap(entry: dict[str, Any]) -> bool:
+    # ``files_from`` (B4.2): secret files exist only while the server runs, so
+    # the relay stays in this process to remove them when the server exits.
+    return "command" in entry and (
+        any(wrap_modes(entry)) or bool(entry.get("files_from"))
+    )
+
+
+def _read_tools(paths: HubPaths, name: str, entry: dict[str, Any]) -> frozenset[str]:
+    """Allow-listed tools of the matching profile count as reads for the gate."""
+    profiles = load_profiles(paths)
+    pname = find_profile(profiles, name, entry)
+    allow = profiles.get(pname, {}).get("allow") if pname else None
+    return frozenset(str(t) for t in allow) if isinstance(allow, list) else frozenset()
+
+
+def run_wrapped(
+    paths: HubPaths, name: str, entry: dict[str, Any], env: dict[str, str]
+) -> int:
+    """Relay stdio to the server with the proxy and/or gate in front of it.
+
+    ``entry['command']`` and ``entry['args']`` must already be expanded.
+    """
+    readonly, gated = wrap_modes(entry)
+    allow: AllowList | None = None
+    if readonly:
+        allow, why = resolve_allowlist(paths, name, entry)
+        if allow is None:
+            print(
+                f"mcp run {name}: the read-only proxy is required but {why}. "
+                "Not starting the server.",
+                file=sys.stderr,
+            )
+            return 2
+    gate: GateSession | None = None
+    if gated:
+        envs = [str(e) for e in risk(entry).get("environments") or []]
+        reads = allow.allow if allow is not None else _read_tools(paths, name, entry)
+        gate = GateSession(paths, name, envs, reads)
+    sink = (
+        gate.audit_refusal if gate is not None else partial(_log_refusal, paths, name)
+    )
+    relay = Relay(
+        cmd=[str(entry["command"]), *(str(a) for a in entry.get("args") or [])],
+        env=env,
+        name=name,
+        readonly=allow,
+        gate=gate,
+        on_refusal=sink,
+    )
+    old: dict[int, Any] = {}
+    if threading.current_thread() is threading.main_thread():
+
+        def stop(_signum: int, _frame: FrameType | None) -> None:
+            relay.stop()
+
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            old[sig] = signal.signal(sig, stop)
+    try:
+        return relay.run()
+    finally:
+        for signum, handler in old.items():
+            signal.signal(signum, handler)
+        sys.stdout.flush()
+
+
+def _log_refusal(
+    paths: HubPaths, name: str, tool: str | None, _args: dict[str, Any], reason: str
+) -> None:
+    readonly_log(paths, name, tool, reason)
+
+
+# ---- CLI: workgraph agents gate ... --------------------------------------------------
+def add_gate_parser(asub: Any) -> argparse.ArgumentParser:
+    gate: argparse.ArgumentParser = asub.add_parser(
+        "gate", help="MCP gate: shared budget, breaker and audit trail"
+    )
+    gsub = gate.add_subparsers(dest="gate_command", required=True)
+    gsub.add_parser("status", help="Policy, buckets, running calls, breakers")
+    report = gsub.add_parser("report", help="Decisions per client, server, env")
+    report.add_argument("--since", default="24h", help="30m, 24h, 7d ...")
+    gsub.add_parser("verify", help="Check the hash chain of the audit trail")
+    tail = gsub.add_parser("tail", help="Last audit records")
+    tail.add_argument("-n", type=int, default=20)
+    gsub.add_parser("policy", help="Print the effective policy")
+    reset = gsub.add_parser("reset-breaker", help="Close a server's circuit breaker")
+    reset.add_argument("name")
+    return gate
+
+
+def cmd_gate(args: argparse.Namespace, paths: HubPaths) -> int:
+    return run_cli(args, paths)

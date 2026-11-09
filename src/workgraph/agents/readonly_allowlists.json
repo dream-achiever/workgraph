@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "_doc": "Read-only tool allow-lists for common official MCP servers (C4). A profile is picked by workgraph.readonly.profile, by the server name, or by a 'match' token found in the command or its arguments. Extend or add profiles in ~/.agents/readonly-allowlists.json (same format; 'allow' and 'deny_args' are added to a shipped profile of the same name).",
+  "profiles": {
+    "mongodb-mcp-server": {
+      "match": [
+        "mongodb-mcp-server"
+      ],
+      "kind": "mongo",
+      "allow": [
+        "find",
+        "aggregate",
+        "count",
+        "explain",
+        "list-databases",
+        "list-collections",
+        "collection-schema",
+        "collection-indexes",
+        "collection-storage-size",
+        "db-stats"
+      ]
+    },
+    "redis-mcp-server": {
+      "match": [
+        "redis-mcp-server",
+        "mcp-redis"
+      ],
+      "kind": "generic",
+      "allow": [
+        "get",
+        "hget",
+        "hgetall",
+        "hexists",
+        "type",
+        "llen",
+        "lrange",
+        "smembers",
+        "zrange",
+        "xrange",
+        "json_get",
+        "scan_keys",
+        "dbsize",
+        "info"
+      ]
+    },
+    "mcp-server-mysql": {
+      "match": [
+        "mcp-server-mysql"
+      ],
+      "kind": "sql",
+      "sql_args": [
+        "sql",
+        "query"
+      ],
+      "allow": [
+        "mysql_query"
+      ]
+    },
+    "opensearch-mcp-server-py": {
+      "match": [
+        "opensearch-mcp-server-py",
+        "opensearch-mcp-server"
+      ],
+      "kind": "generic",
+      "allow": [
+        "ListIndexTool",
+        "IndexMappingTool",
+        "SearchIndexTool",
+        "MsearchTool",
+        "CountTool",
+        "ExplainTool",
+        "ClusterHealthTool",
+        "PPLQueryTool",
+        "GetShardsTool",
+        "GetClusterStateTool",
+        "GetIndexInfoTool",
+        "GetIndexStatsTool",
+        "CatNodesTool",
+        "GetNodesTool",
+        "GetAllocationTool",
+        "GetLongRunningTasksTool",
+        "ListClustersTool"
+      ]
+    },
+    "mcp-grafana": {
+      "match": [
+        "mcp-grafana"
+      ],
+      "kind": "generic",
+      "allow": [
+        "search_dashboards",
+        "search_folders",
+        "get_dashboard_by_uid",
+        "get_dashboard_summary",
+        "get_dashboard_property",
+        "get_dashboard_panel_queries",
+        "list_datasources",
+        "get_datasource_by_uid",
+        "get_datasource_by_name",
+        "query_prometheus",
+        "list_prometheus_metric_metadata",
+        "list_prometheus_metric_names",
+        "list_prometheus_label_names",
+        "list_prometheus_label_values",
+        "query_loki_logs",
+        "query_loki_stats",
+        "list_loki_label_names",
+        "list_loki_label_values",
+        "list_alert_rules",
+        "get_alert_rule_by_uid",
+        "list_contact_points",
+        "get_annotations",
+        "get_annotation_tags",
+        "generate_deeplink"
+      ]
+    },
+    "mcp-confluent": {
+      "match": [
+        "@confluentinc/mcp-confluent",
+        "mcp-confluent"
+      ],
+      "kind": "generic",
+      "allow": [
+        "list-topics",
+        "search-topics-by-name",
+        "get-topic-config",
+        "list-consumer-groups"
+      ]
+    },
+    "awslabs.cloudwatch-mcp-server": {
+      "match": [
+        "awslabs.cloudwatch-mcp-server",
+        "cloudwatch-mcp-server"
+      ],
+      "kind": "generic",
+      "allow": [
+        "describe_log_groups",
+        "analyze_log_group",
+        "execute_log_insights_query",
+        "execute_cwl_insights_batch",
+        "get_logs_insight_query_results",
+        "get_metric_data",
+        "get_metric_metadata",
+        "analyze_metric",
+        "get_active_alarms",
+        "get_alarm_history",
+        "get_recommended_metric_alarms",
+        "execute_promql_query",
+        "execute_promql_range_query",
+        "get_promql_labels",
+        "get_promql_label_values",
+        "get_promql_series",
+        "recommend_indexes_account",
+        "recommend_indexes_loggroup"
+      ]
+    },
+    "awslabs.aws-api-mcp-server": {
+      "match": [
+        "awslabs.aws-api-mcp-server",
+        "aws-api-mcp-server"
+      ],
+      "kind": "aws",
+      "allow": [
+        "call_aws",
+        "suggest_aws_commands"
+      ],
+      "deny_args": [
+        "secretsmanager +(get-secret-value|batch-get-secret-value)",
+        "ssm +get-parameters?\\b",
+        "kms +(decrypt|generate-data-key)",
+        "sts +(assume-role|get-session-token|get-federation-token)",
+        "get-login-password",
+        "get-authorization-token",
+        "generate-db-auth-token",
+        "create-access-key",
+        "\\bs3 +(cp|mv|rm|sync|mb|rb|presign)\\b"
+      ]
+    },
+    "mcp-server-elasticsearch": {
+      "match": [
+        "@elastic/mcp-server-elasticsearch",
+        "mcp-server-elasticsearch"
+      ],
+      "kind": "generic",
+      "allow": [
+        "list_indices",
+        "get_mappings",
+        "search",
+        "esql",
+        "get_shards"
+      ]
+    }
+  }
+}

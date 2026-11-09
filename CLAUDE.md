@@ -1,6 +1,3 @@
-# Project instructions for workgraph
+I am building workgraph for the entire world and improving its existing and added new features by solving the problem that I face daily.
 
-- End every response with a suggested commit message (a short, imperative
-  subject line summarizing the session's changes), even if the session was
-  docs-only or investigation-only. If nothing was changed at all, say so
-  instead of fabricating one.
+@AGENTS.md
