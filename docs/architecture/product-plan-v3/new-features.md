@@ -102,3 +102,24 @@ lists failed index jobs.
    elsewhere in the repo or hub.
 3. It verifies that every non-empty line of the original is in exactly one part (apart from the old table of
    contents) and refuses to apply otherwise.
+
+## E9. workgraph owns the personal setup (open question 1, decided)
+
+1. Each personal hub script gets a workgraph owner: the size linter → `agents lint` (D3); the chat-handoff tool →
+   `agents handoff` (E1); the local-model job runner → `agents schedule` (E2), `agents brief` (E3),
+   `agents mcp profile` (E5), local-model client rows (E6), and `agents search --corpus hub` (E7); the hub backup
+   script → `agents backup` (with D4); the handoff script → `agents work` (already done in version 2).
+2. `agents adopt SCRIPT` replaces a personal script with a three-line alias that calls workgraph. It moves the
+   script's site settings into the matching local config, stages hooks and schedules through D2, and backs up the
+   original. Doctor lists personal scripts that still duplicate a workgraph command.
+3. Built-in setup plan `personal-productivity` (C6): schedule, brief, handoff hooks, lint hook, MCP profiles and
+   local-model clients in one resumable plan.
+
+## Version 2 leftovers
+
+| # | From v2 | What is left |
+| --- | --- | --- |
+| V2-1 | B7.3 | Per-repo sync timeout for large repos |
+| V2-2 | C7 | Eclipse launch files in `workgraph runconfigs` |
+| V2-3 | C9 | Import a bundle's connections, triggers and skills (today only servers go through the team profile) |
+| V2-4 | B1.4, B6.2 | Guard for Codex, VS Code and Junie, and skill ownership classes; folded into D8 and D3 |

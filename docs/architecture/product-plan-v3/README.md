@@ -75,6 +75,8 @@ Principles 1–11 from versions 1 and 2 still apply ([PRODUCT_PLAN.md](../PRODUC
 | E6 | Local model runtimes as clients | F60 | Planned |
 | E7 | Search over the hub's own knowledge | F61 | Planned |
 | E8 | Doc splitter | F62 | Planned |
+| E9 | workgraph owns the personal setup (`agents adopt`, setup plan) | F55–F62 | Planned |
+| V2-1..4 | Version 2 leftovers | v2 | Planned |
 
 When an item ships, change its status here to `Done (ADR-NNNN)`, and record it in [BUILT.md](../../BUILT.md)
 and the [CHANGELOG](https://github.com/dream-achiever/workgraph/blob/main/CHANGELOG.md).

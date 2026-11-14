@@ -8,6 +8,7 @@ Sizes: S is a day or less, M is a few days, L is a week or more.
 
 | Step | Depends on | Size | Why here |
 | --- | --- | --- | --- |
+| V2-1..V2-4 | — | M | Version 2 leftovers (see [new-features.md](./new-features.md#version-2-leftovers)) |
 | D1 | — | S | Every later feature scripts the work log; it needs a machine interface first |
 | D4 | — | S | A false block in the backup teaches agents to rename things to dodge the filter |
 | D3 | — | M | Agents edit skills and rules every day; a single budget owner stops them from growing back |
@@ -25,6 +26,7 @@ Sizes: S is a day or less, M is a few days, L is a week or more.
 | E6 | E5, Vision ADR | M | Client rows as data on top of A1 |
 | E7 | Vision ADR | M | Extends an existing MCP tool |
 | E8 | D3 | M | The lint finds big docs; the splitter fixes them |
+| E9 | D3, D4, E1, E2, E3 | M | Last: every personal script hands over once its replacement ships |
 
 ## Success measures
 
@@ -45,12 +47,11 @@ Sizes: S is a day or less, M is a few days, L is a week or more.
 
 ## Open questions
 
-1. **Personal scripts that already exist.** The field built `context-handoff`, `agent-files-lint`, a job runner
-   and an ad-hoc backup scan in the user's hub. Once E1, D3, E2 and D4 ship, should those scripts hand over to
-   workgraph (the pattern `handoff` → `agents work` used in version 2), or be retired with a doctor hint?
-2. **One LaunchAgent per scheduled command, or one dispatcher.** Per-command is simpler to inspect in launchd;
-   a dispatcher makes the shared lock and power checks one code path. The plan assumes one dispatcher LaunchAgent
-   that reads the schedule file.
+1. **Personal scripts that already exist — decided 2026-11-14: workgraph owns the whole setup.** Each script in
+   the user's hub becomes a thin alias that hands over to the workgraph command that replaces it (item E9), the
+   pattern `handoff` → `agents work` used in version 2. Site-specific values move into local config files.
+2. **One LaunchAgent per scheduled command, or one dispatcher — decided: one dispatcher LaunchAgent** that reads
+   the schedule file, so the shared lock and the power checks are one code path.
 3. **Transcript formats.** Claude Code's transcript is JSON lines with token usage; other clients either hide
    theirs or change the format between versions. Ship readers as data with a version check, and fall back to
    rule-only behaviour when a reader does not match.
