@@ -214,6 +214,7 @@ nav:
           - "0059 Agent-file lint and doc splitter (v3 wave 2)": architecture/adr/0059-agent-file-lint-and-doc-splitter.md
           - "0060 Stage and apply human-only files (v3 wave 3)": architecture/adr/0060-stage-and-apply-human-only-files.md
           - "0061 Local models and delegation": architecture/adr/0061-local-models-provider-and-delegation.md
+          - "0062 Pending-work brief": architecture/adr/0062-pending-work-brief.md
 
 plugins:
   - search

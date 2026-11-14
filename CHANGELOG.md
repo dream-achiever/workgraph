@@ -12,6 +12,23 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-11-14
+
+### Added
+
+- `agents brief run|status|repo|slot|schedule` (plan v3 E3, ADR-0062): every
+  type of pending work in chosen repos, optionally one branch per repo (work
+  items, next steps, gaps, uncommitted, unpushed, not pulled, TODO/FIXME added
+  on the branch, stashes, developer steps, lessons, proposals) in
+  `~/.agents/pending/brief.md`. A LaunchAgent delivers it once per slot
+  (default every morning and Friday night) when you open the laptop, with a
+  notification. The summary comes from a local model only.
+
+### Fixed
+
+- The local-model router never picks an Ollama `*-cloud` tag for any task kind,
+  including models pulled outside workgraph (ADR-0062).
+
 ## [0.11.0] - 2026-11-14
 
 ### Added

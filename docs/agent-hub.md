@@ -314,6 +314,23 @@ Let Claude, Cursor or Codex keep the hard problems and hand simple work to a fre
 - `~/.agents/models.json` pins a model per kind (`routes`), turns kinds off (`disabled_kinds`), and sets the
   battery rule (`small`, `normal`, `off`). Usage without text is logged to `~/.agents/models/usage.jsonl`.
 
+## Pending-work brief every morning and Friday night
+
+One list of everything still to do in the repos you choose, when you open the laptop (ADR-0062).
+
+- `workgraph agents brief repo add ~/src/app [--branch my-feature]` adds a repo. With `--branch`, only work items
+  filed on that branch count, and git facts come from that branch even when another one is checked out.
+- `workgraph agents brief run` writes `~/.agents/pending/brief.md` now: blocked, stale and open work items with
+  their next steps and gaps, uncommitted changes, commits not pushed or not pulled, TODO/FIXME lines the branch
+  added, stashes, and the hub queues (your steps, lessons, staged proposals). `--no-model` skips the summary.
+- `workgraph agents brief schedule install` adds a LaunchAgent that checks every 30 minutes, at login and after
+  wake. It writes the brief once per slot (default `morning` 05:00-12:00 daily, `friday-night` Friday
+  18:00-23:59) and only after recent keyboard or trackpad input, then shows a notification.
+  `brief slot set NAME --days mon-fri --from 07:00 --to 10:00` changes the slots.
+- The summary on top comes only from a local model (Ollama on 127.0.0.1; cloud tags are refused), is cut to 12
+  lines and marked `local-draft`; unknown ids and numbers are flagged. Without a model, the facts are still
+  written. `brief status` shows the repos, slots, next slot, last run and last skip.
+
 ## Still open
 
 See the [product plan](architecture/PRODUCT_PLAN.md): the guard for Codex, VS Code and Junie (hook formats

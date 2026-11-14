@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from workgraph.agents.localmodels.policy import Power, Settings, licence_of
+from workgraph.agents.localmodels.runtime import is_cloud_tag
 
 MIN_INSTRUCT_PARAMS = 3e9
 
@@ -154,6 +155,8 @@ class Route:
 
 
 def _allowed(m: Model, s: Settings) -> str:
+    if is_cloud_tag(m.name):
+        return "a cloud tag runs on a remote service, not on this machine"
     if not s.licence_ok(m.licence):
         return f"licence {m.licence} not accepted"
     if m.gb > s.max_model_gb:

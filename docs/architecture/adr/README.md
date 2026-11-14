@@ -78,5 +78,6 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0059](./0059-agent-file-lint-and-doc-splitter.md) | `agents lint` (budgets file, owners by content, strict front matter, opt-in pre-commit) and `agents split-doc` (plan v3 wave 2) | Accepted |
 | [0060](./0060-stage-and-apply-human-only-files.md) | `agents pending stage\|list\|show\|apply\|reject` for hooks, triggers, chains, guard and client hooks (plan v3 wave 3) | Accepted |
 | [0061](./0061-local-models-provider-and-delegation.md) | Free local models as a managed provider: `agents models`, `agents delegate`, MCP `workgraph_delegate`; amends VISION principle 4 for the hub | Accepted |
+| [0062](./0062-pending-work-brief.md) | Pending-work brief: `agents brief` per repo/branch, morning and Friday-night slots on opening the laptop, local models only; router refuses cloud tags | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.
