@@ -1,0 +1,71 @@
+src/workgraph/agents/brief/runner.py
+  s_e0f2b663db6ad9::t_88855b79938590 76,149,168-175,217-219,224-231,233-237
+  s_e0f2b663db6ad9::t_8f22f406de5272 186,189
+  s_e0f2b663db6ad9::t_9beb3597933439 128-134
+  s_e0f2b663db6ad9::t_8f746766a45271 1-75,77-127,135-148,150-167,176-185,187-188,190-216,220-223,232,238-241
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_e0f2b663db6ad9::t_6a14c979b10004 30-31
+src/workgraph/agents/brief/config.py
+  s_e0f2b663db6ad9::t_92ece5235cc00b 1-224,228-259
+  s_e0f2b663db6ad9::t_88855b79938590 225-227
+src/workgraph/agents/localmodels/router.py
+  s_e0f2b663db6ad9::t_e19562a194bf74 22,158-159
+src/workgraph/agents/brief/cli.py
+  s_e0f2b663db6ad9::t_8f22f406de5272 80-82
+  s_e0f2b663db6ad9::t_ecde3601c6adcd 1-49,53-79,83-91,96-105,107-142,147-185,190-193
+  s_e0f2b663db6ad9::t_88855b79938590 50-52,92-95,106,143-146,186-189
+CHANGELOG.md
+  s_e0f2b663db6ad9::t_2f3696fcf383b0 15-29
+docs/architecture/adr/README.md
+  s_e0f2b663db6ad9::t_2f3696fcf383b0 81
+docs/architecture/adr/0062-pending-work-brief.md
+  s_e0f2b663db6ad9::t_fcdeef37a44598 1-71
+src/workgraph/agents/brief/__init__.py
+  s_e0f2b663db6ad9::t_44c44903c7cdf2 1-20
+tests/test_agents_brief.py
+  s_e0f2b663db6ad9::t_cc62358b4c5480 22,24-27,32,35-52,302-304,349
+  s_e0f2b663db6ad9::t_88855b79938590 28-31,33,53,72-75,78,92-94,247-256,258-260,281-283,338-344,362-364,443-456
+  s_e0f2b663db6ad9::t_ceb8f554fdd99b 1,3-21,23,34,54-71,76-77,79-91,95-246,257,261-280,284-301,305-337,345-348,350-361,365-367,382-442,457-461
+  s_e0f2b663db6ad9::t_7d926236eeff7d 2
+  s_e0f2b663db6ad9::t_8f22f406de5272 368-381
+src/workgraph/agents/brief/schedule.py
+  s_e0f2b663db6ad9::t_63d0c2b2f3c8c6 1-91
+src/workgraph/agents/brief/facts.py
+  s_e0f2b663db6ad9::t_88855b79938590 133-135,149-153,224-226,242-246,258-262,270-274,287,321-330
+  s_e0f2b663db6ad9::t_0dc82388bbacbd 116-117,120,123,175-184
+  s_e0f2b663db6ad9::t_b88e81599b4189 156,158-163
+  s_e0f2b663db6ad9::t_9b79279e397dc3 360-366
+  s_e0f2b663db6ad9::t_f844154775c8d1 1-115,118-119,121-122,124-132,136-148,154-155,157,164-174,185-223,227-241,247-257,263-269,275-286,288-318,357-359,367-388
+  s_e0f2b663db6ad9::t_5eb6e10cc3301d 356
+  s_e0f2b663db6ad9::t_9beb3597933439 319-320,331-355
+src/workgraph/agents/brief/slots.py
+  s_e0f2b663db6ad9::t_bd4ed791dadaf5 1-57,59-83
+  s_e0f2b663db6ad9::t_88855b79938590 58
+mkdocs.yml
+  s_e0f2b663db6ad9::t_2f3696fcf383b0 217
+src/workgraph/agents/brief/summary.py
+  s_e0f2b663db6ad9::t_02de9bf355e782 1-17,20-21,28-30,36-47,49-76,78-79,81
+  s_e0f2b663db6ad9::t_9beb3597933439 18-19,22-27,31-35,48,77,80
+docs/agent-hub.md
+  s_e0f2b663db6ad9::t_2f3696fcf383b0 317-333
+src/workgraph/agents/brief/macos.py
+  s_e0f2b663db6ad9::t_e4ab696c17605f 1-80
+src/workgraph/agents/cli.py
+  s_e0f2b663db6ad9::t_7452ca5dbdd9a6 211-213,470-473
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "06036d75461490ee994e52c0b5f25e44086820bd",
+  "prompts": {},
+  "sessions": {
+    "s_e0f2b663db6ad9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e44f52b6-066b-4481-8cb7-e2046b284266",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
