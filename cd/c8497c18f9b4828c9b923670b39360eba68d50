@@ -1,0 +1,64 @@
+docs/architecture/ROADMAP.md
+  s_0e3b2adeff98a1::t_19847d289c9ed3 48
+  s_0e3b2adeff98a1::t_3ce52ceeddedc6 34-35
+  s_0e3b2adeff98a1::t_945d0f4e214e49 20-21
+  s_0e3b2adeff98a1::t_bdd7185b8aa319 11-14
+docs/architecture/product-plan-v3/order-and-measures.md
+  s_0e3b2adeff98a1::t_1fdbc28f54e814 1-72
+docs/index.md
+  s_0e3b2adeff98a1::t_80c62da486552f 20-21
+  s_0e3b2adeff98a1::t_730258586e7212 9-10
+docs/architecture/product-plan-v3/README.md
+  s_0e3b2adeff98a1::t_0faef1859e10a2 71
+  s_0e3b2adeff98a1::t_7c8b9a0d9c2e9e 1-70,72-88
+docs/architecture/PRODUCT_PLAN.md
+  s_0e3b2adeff98a1::t_ad40cd4bf96803 5-7
+docs/architecture/product-plan-v3/improve.md
+  s_0e3b2adeff98a1::t_730396ca70820b 58-60
+  s_0e3b2adeff98a1::t_e02e7f1ef92083 1-52,54-57,61-101
+  s_0e3b2adeff98a1::t_bd43d877601b7d 53
+docs/architecture/product-plan-v3/findings.md
+  s_0e3b2adeff98a1::t_88ea9b6464ce07 1-23,25-49
+  s_0e3b2adeff98a1::t_660d9f34c7ece5 24
+docs/agent-hub.md
+  s_0e3b2adeff98a1::t_fdf4ed5b52f3f6 282-295
+  s_0e3b2adeff98a1::t_48283f262a19da 11-12
+docs/architecture/README.md
+  s_0e3b2adeff98a1::t_8a93fe229654dd 5-6
+  s_0e3b2adeff98a1::t_4e7cdbceb9db50 35-36
+  s_0e3b2adeff98a1::t_14896613b95aa9 10
+mkdocs.yml
+  s_0e3b2adeff98a1::t_972b0e9c4a6c70 138-144
+CHANGELOG.md
+  s_0e3b2adeff98a1::t_e3c985371d2c78 15-27
+README.md
+  s_0e3b2adeff98a1::t_9eedfee98d2f6f 157-164
+  s_0e3b2adeff98a1::t_f8c052bf4772ca 21-22
+  s_0e3b2adeff98a1::t_1cb2122b579540 144
+docs/architecture/product-plan-v3/new-features.md
+  s_0e3b2adeff98a1::t_b0c36eedb7b0da 96
+  s_0e3b2adeff98a1::t_df009cda1cd832 30,32-33
+  s_0e3b2adeff98a1::t_183e49e499a0bb 88-90
+  s_0e3b2adeff98a1::t_a4661798e6e253 1-29,31,34-87,91-95,97-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cdc8497c18f9b4828c9b923670b39360eba68d50",
+  "prompts": {},
+  "humans": {
+    "h_fd70de9af030d9": {
+      "author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_0e3b2adeff98a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cb79ae69-3460-4fda-a311-597edeb39b88",
+        "model": "unknown"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
