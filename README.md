@@ -18,8 +18,8 @@ in workgraph’s own code ([VISION.md](./VISION.md)).
 
 Cross-repo track: Phases 0–12 shipped
 ([CROSS_REPO_ROADMAP](./docs/architecture/CROSS_REPO_ROADMAP.md)). Agent hub
-and product plan v1 shipped; v2 is planned
-([PRODUCT_PLAN](./docs/architecture/PRODUCT_PLAN.md)).
+and product plans v1 and v2 shipped ([PRODUCT_PLAN](./docs/architecture/PRODUCT_PLAN.md)); v3 is planned
+([product plan v3](./docs/architecture/product-plan-v3/README.md)).
 Living capability snapshot: [`docs/BUILT.md`](./docs/BUILT.md).
 
 ## Requirements
@@ -141,7 +141,7 @@ and risk labels (`agents mcp`), a queue for steps only you can do
 connections`), index health (`repos health`), pinned release checkouts
 (`worktree pin`) and `preflight`. Task-by-task guide:
 [docs/agent-hub.md](./docs/agent-hub.md). What comes next:
-[product plan](./docs/architecture/PRODUCT_PLAN.md).
+[product plan v3](./docs/architecture/product-plan-v3/README.md).
 
 Product plan v2 (ADR-0055..0057) adds: a shared work log so any agent can continue
 another's task (`agents work`), backup and restore of the whole hub to a private
@@ -153,6 +153,14 @@ that actually run, staged registry changes (`agents mcp stage` /
 with JetBrains and observability support, resumable setup plans (`agents
 setup`), run configurations as data (`workgraph runconfigs`), team bundles, and
 release-aware context (`role=deployed`).
+
+Product plan v3 (planned) comes from the same kind of field sessions: a machine
+interface for the work log, stage and apply for hooks, chains and triggers, an
+agent-file lint with size budgets as data, a chat handoff that carries a
+fact-based capsule into the next chat, scheduled user commands that respect
+battery and Low Power Mode, a morning brief, a grounding check for
+agent-written text, MCP profiles for small-context models, and local model
+runtimes as clients. workgraph still never runs a model itself.
 
 ```bash
 workgraph agents init                # first run: pick clients, preview, confirm

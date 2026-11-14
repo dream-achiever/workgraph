@@ -2,11 +2,12 @@
 
 **Status:** M4a shipped (v0.8.0); cross-repo Phases **0–12** shipped
 ([CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md)); agent hub and product
-plan v1 (A0–A7) shipped, v2 planned ([PRODUCT_PLAN.md](./PRODUCT_PLAN.md));
+plans v1 and v2 shipped ([PRODUCT_PLAN.md](./PRODUCT_PLAN.md)), v3 planned
+([product-plan-v3/](./product-plan-v3/README.md));
 living snapshot [BUILT.md](../BUILT.md). Frozen vision:
 [`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
 **Audience:** Maintainers, contributors, and future plugin authors
-**Last updated:** 2026-11-09
+**Last updated:** 2026-11-14
 
 workgraph is a local-first **workspace intelligence orchestrator**: a
 cross-platform daemon that discovers repositories and keeps provider tools
@@ -31,7 +32,8 @@ those providers and does not use embeddings or LLMs in its own code.
 | 5 | Repository layout | [LAYOUT.md](./LAYOUT.md) |
 | 6 | Architecture Decision Records | [adr/README.md](./adr/README.md) |
 | 7 | Roadmap | [ROADMAP.md](./ROADMAP.md) |
-| 7a | Product plan (agent hub and beyond) | [PRODUCT_PLAN.md](./PRODUCT_PLAN.md) |
+| 7a | Product plan v1 and v2 (agent hub and beyond) | [PRODUCT_PLAN.md](./PRODUCT_PLAN.md) |
+| 7b | Product plan v3 (planned) | [product-plan-v3/README.md](./product-plan-v3/README.md) |
 | 8 | Milestones | [MILESTONES.md](./MILESTONES.md) |
 | 9 | Risk analysis | [RISKS.md](./RISKS.md) |
 | 10 | Technology decisions | [TECH.md](./TECH.md) (+ ADRs) |

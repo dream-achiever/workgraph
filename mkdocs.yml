@@ -135,7 +135,13 @@ nav:
       - Milestones: architecture/MILESTONES.md
       - Roadmap: architecture/ROADMAP.md
       - Cross-repo roadmap: architecture/CROSS_REPO_ROADMAP.md
-      - Product plan: architecture/PRODUCT_PLAN.md
+      - Product plan (v1, v2): architecture/PRODUCT_PLAN.md
+      - Product plan v3:
+          - Overview: architecture/product-plan-v3/README.md
+          - Field findings: architecture/product-plan-v3/findings.md
+          - "Track D: improve": architecture/product-plan-v3/improve.md
+          - "Track E: new features": architecture/product-plan-v3/new-features.md
+          - Order and measures: architecture/product-plan-v3/order-and-measures.md
       - Layout: architecture/LAYOUT.md
       - Worktree: architecture/WORKTREE.md
       - Tech: architecture/TECH.md

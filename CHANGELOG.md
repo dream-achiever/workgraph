@@ -12,6 +12,19 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+### Documentation
+
+- Product plan v3 (`docs/architecture/product-plan-v3/`), from field sessions on
+  local models, agent-file hygiene and long chats: work log machine interface,
+  stage and apply for hooks, chains and triggers, agent-file lint, backup
+  scanner precision, secret-file permission watch, a review that shrinks the
+  queues, pinned-ref drift, hook health (track D); chat handoff, scheduled user
+  commands with power rules, morning brief, grounding check, MCP profiles,
+  local model runtimes as clients, hub knowledge search, doc splitter (track E).
+- Status lines in README, docs index, architecture index and roadmap now say
+  plan v2 is built and v3 is next; the agent hub guide links v3 and lists
+  patterns that work today.
+
 ## [0.9.0] - 2026-11-09
 
 - feat: agents mcp wrap, script gate, hourly calendar backup schedule, backup init --include

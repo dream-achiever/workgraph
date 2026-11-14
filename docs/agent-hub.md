@@ -8,8 +8,8 @@ and format. Something added to one client is invisible to the others, so you end
 server eight times and the clients slowly drift apart.
 
 `workgraph agents` (the **agent hub**) keeps one copy of each thing and writes it into every client you
-choose. This page covers what the hub does today. For what comes next, see the
-[product plan](architecture/PRODUCT_PLAN.md).
+choose. This page covers what the hub does today. For what comes next, see
+[product plan v3](architecture/product-plan-v3/README.md).
 
 !!! note "macOS only"
     The hub uses macOS LaunchAgents, the macOS Keychain and macOS notifications. Linux and Windows are
@@ -279,4 +279,17 @@ environment should run with `workgraph repos environment expect prod REPO --tag 
 
 See the [product plan](architecture/PRODUCT_PLAN.md): the guard for Codex, VS Code and Junie (hook formats
 unverified), skill ownership classes, Eclipse run configurations, automatic import of a bundle's connections and
-skills, and a per-repo sync timeout.
+skills, and a per-repo sync timeout. Hook formats and skill ownership are scheduled in
+[product plan v3](architecture/product-plan-v3/README.md) (items D8 and D3).
+
+## Patterns worth copying until v3 ships
+
+The field sessions behind plan v3 used these patterns with today's commands. They work now:
+
+- **Keep personal scripts generic.** Put site paths, repo names and hosts in a local config file that the backup
+  does not include, so a script in `~/.agents/bin` passes the backup's employer filter.
+- **Check every exit code** of a `workgraph agents …` call in a script, and keep work item titles under 200
+  characters (put detail in `work log --next`).
+- **Run work commands from the target repo,** or pass `--project`, so items land in the right project.
+- **Restore `chmod 600`** on an editor's settings file after installing an extension; the editor may rewrite it.
+- **Give small-context models a few MCP servers,** not the whole registry.

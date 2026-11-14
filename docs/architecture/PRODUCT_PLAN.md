@@ -2,6 +2,9 @@
 
 - **Version:** 2. Version 1 (A0–A7) is built; see [Version 1: done](#version-1-done).
 - **Status:** Built, except the open items named next to each heading (ADR-0055, ADR-0056, ADR-0057).
+- **Next:** [Product plan version 3](./product-plan-v3/README.md) (planned, 2026-11-14): background jobs with
+  power rules, agent-file lint, chat handoff, local model runtimes as clients, and stage-and-apply for every
+  human-only file. This page stays as the record of versions 1 and 2.
 - **Date:** 2026-11-09
 - **Audience:** workgraph maintainers and contributors.
 - **Platform:** macOS only for now. Linux and Windows are deferred (see [Deferred](#deferred)).
