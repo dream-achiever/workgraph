@@ -115,6 +115,12 @@ into an editor settings file.
 - **Agents propose, you apply.** Agents may not change the MCP registry. They stage a change with
   `workgraph agents mcp stage add|remove ...`; you review the diff and apply it with
   `workgraph agents mcp apply-pending` (`mcp pending` lists what waits).
+  The same works for `hooks.json`, `chains.json`, `guard.json` and a client's own hook settings:
+  `workgraph agents pending stage hooks|triggers|chains|guard|client-hooks NAME --value JSON --why TEXT`
+  (optional `--test-file` with `{input, expect}` cases). `agents pending show ID` shows the diff and the test
+  command; `--run-tests` (yours only) runs it in a macOS sandbox with no network and no access to your
+  environment's secrets. `agents pending apply` shows one combined diff, asks once, then runs the tests, backs up
+  and closes the todo; `agents pending reject ID` keeps the proposal in `rejected/`.
 - **Read-only that is enforced.** A server labelled production, or `--access read-only --enforced-by proxy`,
   runs behind workgraph's read-only proxy: the agent sees only allow-listed read tools, and SQL, database
   pipelines and cloud CLI calls are checked before they reach the server. Allow-lists for common official
@@ -289,6 +295,24 @@ them after every checkout, merge and rebase.
 environment should run with `workgraph repos environment expect prod REPO --tag v1.4.2`, and check it with
 `workgraph repos environment status`. Agents without a shell can read the shared work log through the MCP tool
 `workgraph_worklog`.
+
+## Free local models for simple work
+
+Let Claude, Cursor or Codex keep the hard problems and hand simple work to a free model on your Mac.
+
+- `workgraph agents models status` shows the runtime (Ollama on 127.0.0.1), power, the size budget (a third
+  of RAM unless you set `max_model_gb`), every installed model with its capabilities and licence, and which
+  model each task kind uses.
+- `workgraph agents models check|install NAME` refuses cloud tags, licences that are not Apache-2.0, MIT or
+  BSD (unless you list them in `accept_licences`), models over the budget and pulls that would leave less than
+  2 GB of disk, before anything downloads. `models update` re-pulls only changed layers;
+  `models uninstall NAME` asks first.
+- `workgraph agents delegate summarise|classify|commit-msg|extract|rewrite|explain|draft --input FILE`, or the
+  MCP tool `workgraph_delegate`, returns a `local-draft`: invented ids, paths, versions and numbers are marked
+  by `verify-text`. On battery, large kinds use the smallest model. If no model fits, the agent is told to do the
+  task itself.
+- `~/.agents/models.json` pins a model per kind (`routes`), turns kinds off (`disabled_kinds`), and sets the
+  battery rule (`small`, `normal`, `off`). Usage without text is logged to `~/.agents/models/usage.jsonl`.
 
 ## Still open
 

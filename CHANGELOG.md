@@ -12,6 +12,34 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-14
+
+### Added
+
+- `agents pending stage|list|show|apply|reject` (plan v3 D2, ADR-0060): agents
+  stage changes to `hooks.json` (hooks, triggers), `chains.json`, `guard.json`
+  and a client's own hook settings as one validated proposal with an optional
+  test that runs only after the developer's yes, under `sandbox-exec` (no
+  network, no inherited secrets); the developer sees one combined diff, applies it with a
+  backup, and the matching todo closes. The doctor flags hand-written
+  `apply-*.sh` and `*proposal*.md` files.
+- Free local models (ADR-0061): `agents models list|status|route|check|
+  install|uninstall|update` manage Ollama models on 127.0.0.1 with a licence
+  gate (Apache-2.0/MIT/BSD unless accepted in `~/.agents/models.json`), cloud
+  tag refusal, a RAM-based size budget and a disk check before any download.
+  `agents delegate KIND` and the MCP tools `workgraph_delegate` and
+  `workgraph_local_models` let Claude, Cursor and other agents hand summaries,
+  labels, commit messages, extraction, rewrites, explanations and drafts to the
+  model that fits by capability and power state; every answer is a labelled
+  `local-draft` checked with `verify-text`.
+
+### Changed
+
+- The guard keeps `agents pending apply|reject|show --run-tests` and `agents models uninstall`
+  human-only.
+- VISION principle 4 is amended for the agent hub (ADR-0061): the engine stays
+  model-free; the hub may manage and call a local runtime on loopback.
+
 ## [0.10.0] - 2026-11-14
 
 ### Added

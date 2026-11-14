@@ -202,6 +202,12 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents.split_doc import add_split_parser
 
     add_split_parser(asub)
+    from workgraph.agents.pending import add_pending_parser
+
+    add_pending_parser(asub)
+    from workgraph.agents.localmodels.cli import add_models_parsers
+
+    add_models_parsers(asub)
     lsub.add_parser("review", help="Walk pending lessons: promote, reject or skip")
 
     doctor = asub.add_parser(
@@ -448,6 +454,16 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents import lint
 
             return lint.cmd_lint(args, paths)
+        if command in ("models", "delegate"):
+            from workgraph.agents.localmodels import cli as models_cli
+
+            if command == "models":
+                return models_cli.cmd_models(args, paths)
+            return models_cli.cmd_delegate(args, paths)
+        if command == "pending":
+            from workgraph.agents import pending
+
+            return pending.cmd_pending(args, paths)
         if command == "verify-text":
             from workgraph.agents import verify_text
 

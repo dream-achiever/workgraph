@@ -76,5 +76,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0057](./0057-connections-checkouts-setup-and-mcp-part2.md) | Connection matrix, secret files, checkout roles, setup plans, run configurations, bundle, MCP part 2 (plan v2 wave 2) | Accepted |
 | [0058](./0058-machine-interface-backup-precision-grounding.md) | Work log `--json`, hub project, whole-word backup terms, `backup check`, `verify-text` (plan v3 wave 1) | Accepted |
 | [0059](./0059-agent-file-lint-and-doc-splitter.md) | `agents lint` (budgets file, owners by content, strict front matter, opt-in pre-commit) and `agents split-doc` (plan v3 wave 2) | Accepted |
+| [0060](./0060-stage-and-apply-human-only-files.md) | `agents pending stage\|list\|show\|apply\|reject` for hooks, triggers, chains, guard and client hooks (plan v3 wave 3) | Accepted |
+| [0061](./0061-local-models-provider-and-delegation.md) | Free local models as a managed provider: `agents models`, `agents delegate`, MCP `workgraph_delegate`; amends VISION principle 4 for the hub | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

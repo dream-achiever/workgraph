@@ -74,6 +74,11 @@ providers (today: CodeGraph, Graphify).
    mode fully disabled. If a ranking or correlation feature only works
    because Graphify's LLM mode happened to be on, that feature is broken,
    not merely degraded.
+   **[amendment, ADR-0061]** The agent hub (`workgraph agents ...`) may
+   install, update and call free local models through a runtime on
+   127.0.0.1 (`agents models`, `agents delegate`), never a hosted or paid
+   API. Their output is a labelled, grounding-checked draft for the calling
+   agent; no index, graph, ranking or other engine result ever uses it.
 5. **Deterministic by design.** Same workspace state, same metadata, same
    graph, same query → same output, every time.
 6. **Incremental by default.** Only rebuild what changed — affected

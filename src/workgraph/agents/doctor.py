@@ -1053,6 +1053,29 @@ def apply_silences(
     return kept, dropped
 
 
+def check_proposals(paths: HubPaths) -> list[Finding]:
+    from workgraph.agents.pending import APPLY_COMMAND, list_proposals, stray_proposals
+
+    out = []
+    staged = list_proposals(paths)
+    if staged:
+        names = ", ".join(r["id"] for r in staged[:5])
+        out.append(
+            Finding("info", "pending", f"{len(staged)} staged proposal(s): {names}",
+                    APPLY_COMMAND)
+        )  # fmt: skip
+    for path in stray_proposals(paths):
+        out.append(
+            Finding(
+                "warn",
+                "pending",
+                f"hand-written proposal {paths.display(path)}",
+                "stage it instead: workgraph agents pending stage KIND NAME --value ...",
+            )
+        )
+    return out
+
+
 def run_doctor(paths: HubPaths) -> list[Finding]:
     findings: list[Finding] = []
     for check in (
@@ -1075,6 +1098,7 @@ def run_doctor(paths: HubPaths) -> list[Finding]:
         check_path_shadowing,
         check_restarts,
         check_staged,
+        check_proposals,
         check_handoff_files,
         check_skill_size,
         check_agent_files,

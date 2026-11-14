@@ -60,7 +60,7 @@ Principles 1–11 from versions 1 and 2 still apply ([PRODUCT_PLAN.md](../PRODUC
 | Item | Title | Closes | Status |
 | --- | --- | --- | --- |
 | D1 | Work log as a machine interface | F41, F42 | Done (ADR-0058) |
-| D2 | Stage and apply for every human-only file | F43, F44 | Planned |
+| D2 | Stage and apply for every human-only file | F43, F44 | Done (ADR-0060) |
 | D3 | Agent-file lint (sizes, strict front matter, owners) | F45–F48 | Done (ADR-0059) |
 | D4 | Backup scanner precision | F49 | Done (ADR-0058) |
 | D5 | Secret-file permission watch | F50 | Planned |
@@ -72,7 +72,7 @@ Principles 1–11 from versions 1 and 2 still apply ([PRODUCT_PLAN.md](../PRODUC
 | E3 | Morning brief | F57 | Planned |
 | E4 | Grounding check for agent-written text | F58 | Done (ADR-0058) |
 | E5 | MCP profiles | F59 | Planned |
-| E6 | Local model runtimes as clients | F60 | Planned |
+| E6 | Local model runtimes as clients | F60 | Partly done (ADR-0061: models + delegate; client rows open) |
 | E7 | Search over the hub's own knowledge | F61 | Planned |
 | E8 | Doc splitter | F62 | Done (ADR-0059) |
 | E9 | workgraph owns the personal setup (`agents adopt`, setup plan) | F55–F62 | Planned |
@@ -82,6 +82,10 @@ When an item ships, change its status here to `Done (ADR-NNNN)`, and record it i
 and the [CHANGELOG](https://github.com/dream-achiever/workgraph/blob/main/CHANGELOG.md).
 
 ## Vision note
+
+**Decided in [ADR-0061](../adr/0061-local-models-provider-and-delegation.md):** the hub may install,
+update and call free local models on loopback (`agents models`, `agents delegate`); the engine stays
+model-free. The original note follows.
 
 Two items sit close to the frozen non-goal "no embeddings or LLM inference in workgraph". E6 (local model
 runtimes) and E3's `--summarise-with` stay within it, because workgraph only writes client configuration and

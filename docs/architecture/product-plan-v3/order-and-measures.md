@@ -43,7 +43,7 @@ Sizes: S is a day or less, M is a few days, L is a week or more.
   with no step from the developer except "new chat" (E1).
 - No scheduled job runs a model on battery, and a job's failure shows in the next session block (E2).
 - Every id and number in a brief or capsule summary appears in its sources, or is marked (E3, E4).
-- workgraph's own code still makes no model calls and no embeddings (Vision ADR).
+- The engine makes no model calls and no embeddings; the hub calls only a loopback runtime (ADR-0061).
 
 ## Open questions
 
@@ -66,7 +66,8 @@ Scheduler backends, notifications without `osascript`, power detection without `
 
 ## Out of scope
 
-- Downloading, choosing, running or ranking models, and embeddings in workgraph's own code (principle 12).
+- Models or embeddings in the engine (index, graph, ranking). The hub may manage and call free local models on
+  loopback since [ADR-0061](../adr/0061-local-models-provider-and-delegation.md).
 - Opening a new chat window for the user. No client allows it; E1 stops at the capsule and the reminder.
 - Querying CI, deploy, ticket or chat systems. Tag drift (D7) lists candidates from git only.
 - Editing installer-owned or repo-owned skills. Lint reports them as "not yours".

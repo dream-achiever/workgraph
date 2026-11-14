@@ -540,7 +540,106 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         )
         return result
 
+    @mcp.tool()
+    def workgraph_delegate(
+        kind: str,
+        text: str,
+        sources: str = "",
+        labels: list[str] | None = None,
+        fields: list[str] | None = None,
+        instruction: str = "",
+    ) -> str:
+        """Hand a simple task to a free local model on this machine.
+
+        Use it for work that does not need you: ``summarise``, ``classify``
+        (give ``labels``), ``commit-msg`` (text = a diff), ``extract`` (give
+        ``fields``; returns JSON), ``rewrite`` (plain English), ``explain``
+        (code or a log) and ``draft``. The answer is a ``local-draft``: ids,
+        paths, versions and numbers not found in ``text`` + ``sources`` are
+        marked with a warning sign, so read it before you use it. If no local
+        model fits (none installed, battery rule, disabled kind) it says so;
+        then do the task yourself. Data never leaves 127.0.0.1.
+        Provenance: ``source=local-model`` (Ollama via workgraph, ADR-0061).
+        """
+        started_at = time.monotonic()
+        result = build_delegate(
+            kind, text, sources=sources, labels=labels, fields=fields,
+            instruction=instruction,
+        )  # fmt: skip
+        _log_call(
+            tool="workgraph_delegate",
+            started_at=started_at,
+            group_name=None,
+            ok=not result.startswith("error:"),
+            result=result,
+            cross_repo_aware=False,
+        )
+        return result
+
+    @mcp.tool()
+    def workgraph_local_models() -> str:
+        """Local models you can delegate to, and the model each task kind uses.
+
+        Read-only: runtime version, power state, installed models with
+        capabilities and licence, and the route per kind (summarise, classify,
+        commit-msg, extract, rewrite, explain, draft, embed, autocomplete,
+        vision). Call it once before delegating with ``workgraph_delegate``.
+        Provenance: ``source=local-model``.
+        """
+        started_at = time.monotonic()
+        result = build_local_models()
+        _log_call(
+            tool="workgraph_local_models",
+            started_at=started_at,
+            group_name=None,
+            ok=not result.startswith("error:"),
+            result=result,
+            cross_repo_aware=False,
+        )
+        return result
+
     return mcp
+
+
+def build_delegate(
+    kind: str,
+    text: str,
+    *,
+    sources: str = "",
+    labels: list[str] | None = None,
+    fields: list[str] | None = None,
+    instruction: str = "",
+    paths: HubPaths | None = None,
+) -> str:
+    """Render ``workgraph_delegate``: a provenance banner, then the draft."""
+    from workgraph.agents.localmodels.delegate import run
+    from workgraph.agents.localmodels.runtime import ModelRuntimeError
+
+    try:
+        r = run(
+            paths or HubPaths.default(), kind, text, sources=sources,
+            labels=labels, fields=fields, instruction=instruction,
+        )  # fmt: skip
+    except (ModelRuntimeError, ValueError, OSError) as exc:
+        return f"error: {exc}"
+    banner = (
+        f"workgraph_delegate kind={kind} model={r.model or '-'} source=local-model "
+        f"label={r.label} unverified={len(r.unverified)}"
+    )
+    return f"{banner}\n{r.render()}"
+
+
+def build_local_models(paths: HubPaths | None = None) -> str:
+    import json as _json
+
+    from workgraph.agents.localmodels import manage
+    from workgraph.agents.localmodels.runtime import ModelRuntimeError, Ollama
+
+    try:
+        st = manage.status(paths or HubPaths.default(), Ollama())
+    except (ModelRuntimeError, ValueError, OSError) as exc:
+        return f"error: {exc}"
+    return f"workgraph_local_models source=local-model\n{_json.dumps(st, indent=2)}\n"
 
 
 def build_worklog(

@@ -132,7 +132,7 @@ SHELL_RULES: tuple[Rule, ...] = (
     _r("secrets-read", ASK, r"\bsecurity\s+(find|dump)-|\.aws/credentials|\.ssh/id_|\.netrc",
        "An agent read a credential store.", "Use the tool's own auth; never read credential files."),
     _r("hub-human-only", ASK,
-       r"\bagents\s+(lessons\s+(promote|reject|review)|todo\s+(done|drop)|mcp\s+(add|remove)|mcp\s+(apply-pending|install)|secret\s+set|trigger\s+(add|remove)|connections\s+reveal|approve|unhide|hide|uninstall|restore|autosync\s+uninstall|backup\s+(init|schedule\s+install|restore\b[^;&|]*--apply))\b",
+       r"\bagents\s+(lessons\s+(promote|reject|review)|todo\s+(done|drop)|mcp\s+(add|remove)|mcp\s+(apply-pending|install)|pending\s+(apply|reject|show\b[^;&|]*--run-tests)|models\s+uninstall|secret\s+set|trigger\s+(add|remove)|connections\s+reveal|approve|unhide|hide|uninstall|restore|autosync\s+uninstall|backup\s+(init|schedule\s+install|restore\b[^;&|]*--apply))\b",
        "An agent ran a human-only hub command.", "Ask the developer to run it.", strict=True),
     _r("protect-config", ASK,
        rf"(>>?|\btee\b|\bsed\s+-i|\bmv\b|\bcp\b|\brm\b|\bperl\s+-pi|\bpython3?\b[^;&|]*open)[^;&|]*({PROTECTED_PATHS})",

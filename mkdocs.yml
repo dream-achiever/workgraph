@@ -212,6 +212,8 @@ nav:
           - "0057 Connections, checkouts, setup, MCP part 2 (wave 2)": architecture/adr/0057-connections-checkouts-setup-and-mcp-part2.md
           - "0058 Machine interface, backup precision, grounding (v3 wave 1)": architecture/adr/0058-machine-interface-backup-precision-grounding.md
           - "0059 Agent-file lint and doc splitter (v3 wave 2)": architecture/adr/0059-agent-file-lint-and-doc-splitter.md
+          - "0060 Stage and apply human-only files (v3 wave 3)": architecture/adr/0060-stage-and-apply-human-only-files.md
+          - "0061 Local models and delegation": architecture/adr/0061-local-models-provider-and-delegation.md
 
 plugins:
   - search
