@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tomllib
 from importlib.metadata import PackageNotFoundError
+from pathlib import Path
 
 import pytest
 
@@ -25,7 +27,12 @@ def test_read_version_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
         raise PackageNotFoundError(_name)
 
     monkeypatch.setattr(workgraph, "version", _missing)
-    assert _read_version() == "0.8.0"
+    # The post-commit bump (ADR-0055) keeps the fallback equal to pyproject.
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    expected = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
+    assert _read_version() == expected
 
 
 def test_main_prints_version(capsys: pytest.CaptureFixture[str]) -> None:

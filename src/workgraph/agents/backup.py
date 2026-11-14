@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Hub backup, restore and backup retention (product plan C1).
 
-``workgraph agents backup init|run|status|restore|schedule|prune``
+``workgraph agents backup init|run|status|check|restore|schedule|prune``
 
 - **Target.** A private git remote the user names at ``init``. workgraph
   pushes with the user's own git and credentials, never creates a remote and
@@ -17,6 +17,13 @@
        "doc_terms": [word, ...],           # soft: Markdown blocks are dropped
        "name_terms": [word, ...],          # path names that stay home
        "allow_names": [file name, ...]}    # exceptions to name_terms
+
+  Terms match whole word parts: a term next to a letter does not match
+  (``om`` in ``commit``), but digits, ``_``, ``-`` and camelCase humps end a
+  word (``natco`` in ``natcoKey``). ``{"term": "x", "substring": true}`` opts
+  one term into substring matching; use it for plurals and glued words.
+  ``backup check PATH...`` shows what a run would do with given files, with
+  the term and line of every hit, and writes nothing.
 
   Without the file the backup refuses to run (fail closed). A soft term in
   Markdown drops only the matching block; a dropped heading takes its whole
@@ -235,12 +242,51 @@ class FilterMissingError(RuntimeError):
     pass
 
 
+# A term matches a whole word part. Word parts end at anything that is not a
+# letter (digits, ``_``, ``-``, ``.``) and at a camelCase hump, so ``natco``
+# hits ``natcoKey``, ``myNatco`` and ``natco_2`` but not ``signature`` for
+# ``nat``. Letter classes are case-sensitive inside the ignore-case pattern.
+_WORD_EDGE_L = r"(?:(?<![A-Za-z])|(?<=(?-i:[a-z]))(?=(?-i:[A-Z])))"
+_WORD_EDGE_R = (
+    r"(?:(?![A-Za-z])|(?<=(?-i:[a-z]))(?=(?-i:[A-Z]))"
+    r"|(?<=(?-i:[A-Z]))(?=(?-i:[A-Z][a-z])))"
+)
+
+
+def _term_entries(raw: Any) -> list[tuple[str, bool]]:
+    """``doc_terms``/``name_terms`` entries as ``(term, substring)``.
+
+    A plain string matches whole word parts only (see ``_WORD_EDGE_L``), so
+    ``acme`` hits ``acme-api``, ``acmeApi`` and ``ACME42`` but not ``acmeist``.
+    ``{"term": "...", "substring": true}`` opts one term into substring
+    matching (product plan v3 D4).
+    """
+    out: list[tuple[str, bool]] = []
+    for entry in raw or ():
+        if isinstance(entry, dict):
+            term = str(entry.get("term") or "")
+            substring = bool(entry.get("substring"))
+        else:
+            term, substring = str(entry), False
+        if term:
+            out.append((term, substring))
+    return out
+
+
+def term_pattern(term: str, substring: bool = False) -> str:
+    """Regex source for one filter term (case is ignored by the caller)."""
+    escaped = re.escape(term)
+    return escaped if substring else f"{_WORD_EDGE_L}{escaped}{_WORD_EDGE_R}"
+
+
 @dataclass(frozen=True)
 class Filter:
     hard: tuple[re.Pattern[str], ...] = ()
     soft: re.Pattern[str] | None = None
     name_terms: tuple[str, ...] = ()
     allow_names: frozenset[str] = frozenset()
+    soft_terms: tuple[tuple[str, re.Pattern[str]], ...] = ()
+    name_patterns: tuple[tuple[str, re.Pattern[str]], ...] = ()
 
     @classmethod
     def from_data(cls, data: dict[str, Any]) -> Filter:
@@ -249,17 +295,24 @@ class Filter:
             for p in data.get("content_patterns") or ()
             if p
         )
-        terms = [str(t) for t in data.get("doc_terms") or () if t]
+        doc = _term_entries(data.get("doc_terms"))
         soft = (
-            re.compile("|".join(re.escape(t) for t in terms), re.IGNORECASE)
-            if terms
+            re.compile("|".join(term_pattern(t, s) for t, s in doc), re.IGNORECASE)
+            if doc
             else None
         )
+        names = _term_entries(data.get("name_terms"))
         return cls(
             hard=hard,
             soft=soft,
-            name_terms=tuple(str(t).lower() for t in data.get("name_terms") or () if t),
+            name_terms=tuple(t.lower() for t, _ in names),
             allow_names=frozenset(str(n) for n in data.get("allow_names") or ()),
+            soft_terms=tuple(
+                (t, re.compile(term_pattern(t, s), re.IGNORECASE)) for t, s in doc
+            ),
+            name_patterns=tuple(
+                (t, re.compile(term_pattern(t, s), re.IGNORECASE)) for t, s in names
+            ),
         )
 
     def hard_hit(self, text: str) -> bool:
@@ -271,11 +324,45 @@ class Filter:
     def any_hit(self, text: str) -> bool:
         return self.hard_hit(text) or self.soft_hit(text)
 
-    def name_blocked(self, rel: str) -> bool:
+    def name_term(self, rel: str) -> str | None:
+        """The ``name_terms`` entry that keeps ``rel`` home, if any."""
         parts = Path(rel).parts
         if parts and parts[-1] in self.allow_names:
-            return False
-        return any(t in p.lower() for p in parts for t in self.name_terms)
+            return None
+        for term, rx in self.name_patterns:
+            if any(rx.search(p) for p in parts):
+                return term
+        return None
+
+    def name_blocked(self, rel: str) -> bool:
+        return self.name_term(rel) is not None
+
+    def explain(self, text: str, *, soft: bool = True) -> list[tuple[int, str]]:
+        """``(line, label)`` for every filter hit; never the matched text.
+
+        Hard patterns are named by index (``content_patterns[2]``) because a
+        pattern can spell out what it protects; terms are the user's own words
+        and are named as written.
+        """
+        hits: list[tuple[int, str]] = []
+        for number, line in enumerate(text.splitlines(), 1):
+            for idx, rx in enumerate(self.hard):
+                if rx.search(line):
+                    hits.append((number, f"content_patterns[{idx}]"))
+            if soft:
+                for term, rx in self.soft_terms:
+                    if rx.search(line):
+                        hits.append((number, f"doc term {term!r}"))
+        return hits
+
+    def first_hit(self, text: str, *, soft: bool = True) -> str:
+        """Short ``label, line N`` for the first hit, for skip reasons."""
+        hits = self.explain(text, soft=soft)
+        if not hits:
+            return ""
+        line, label = hits[0]
+        more = f", +{len(hits) - 1} more" if len(hits) > 1 else ""
+        return f"{label}, line {line}{more}"
 
 
 def load_filter(paths: HubPaths) -> Filter:
@@ -457,8 +544,123 @@ def scan_file(path: Path) -> list[str]:
             data = None
     if data is not None:
         hits += [f"secret at {key}" for key in find_secrets(data)]
-    hits += text_secret_hits(text, prose=path.suffix == ".md")
+    hits += secret_hit_lines(text, prose=path.suffix == ".md")
     return sorted(set(hits))
+
+
+def secret_hit_lines(text: str, *, prose: bool = True) -> list[str]:
+    """``rule (line N)`` for each secret rule that matches; never the value.
+
+    Rules are tried line by line first, so the report can point at a line;
+    a rule that matches only across lines is reported without one.
+    """
+    found: dict[str, int | None] = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        for name in text_secret_hits(line, prose=prose):
+            found.setdefault(name, number)
+    for name in text_secret_hits(text, prose=prose):
+        found.setdefault(name, None)
+    return [
+        f"{name} (line {line})" if line is not None else name
+        for name, line in found.items()
+    ]
+
+
+@dataclass
+class CheckResult:
+    """What a backup run would do with one file (``backup check``)."""
+
+    path: str
+    verdict: str  # kept | blocks dropped | left out | blocked | unreadable
+    hits: list[str] = field(default_factory=list)
+
+    def to_json(self) -> dict[str, Any]:
+        return {"path": self.path, "verdict": self.verdict, "hits": self.hits}
+
+
+def check_file(path: Path, rules: Filter, rel: str | None = None) -> CheckResult:
+    """Filter and scan one file the way ``Export.file`` does; write nothing.
+
+    ``rel`` is the name the name terms see: the path under home for files in
+    home (as a backup run sees them), else the path under the folder checked.
+    """
+    shown = str(path)
+    term = rules.name_term(rel if rel is not None else path.name)
+    if term is not None:
+        return CheckResult(shown, "left out", [f"name term {term!r}"])
+    text = _read_text(path)
+    if text is None:
+        return CheckResult(shown, "unreadable", ["binary, unreadable or over 2 MB"])
+    explained = [f"line {n}: {label}" for n, label in rules.explain(text)]
+    if path.suffix == ".json":
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return CheckResult(shown, "left out", ["invalid JSON"])
+        text = json.dumps(filter_json(data, rules), indent=2) + "\n"
+        if rules.hard_hit(text):
+            return CheckResult(shown, "left out", explained)
+    elif rules.hard_hit(text):
+        return CheckResult(shown, "left out", explained)
+    elif path.suffix == ".md":
+        text, dropped = filter_markdown(text, rules)
+        if not text:
+            return CheckResult(shown, "left out", explained or ["nothing left"])
+        if dropped:
+            secrets = secret_hit_lines(text, prose=True)
+            if secrets:
+                return CheckResult(shown, "blocked", secrets)
+            return CheckResult(shown, "blocks dropped", explained)
+    elif rules.soft_hit(text):
+        return CheckResult(shown, "left out", explained)
+    secrets = scan_text(text, path.suffix)
+    if secrets:
+        return CheckResult(shown, "blocked", secrets)
+    verdict = "blocks dropped" if explained and path.suffix == ".json" else "kept"
+    return CheckResult(shown, verdict, explained)
+
+
+def scan_text(text: str, suffix: str) -> list[str]:
+    """``scan_file`` for text already in memory."""
+    hits: list[str] = []
+    data: Any = None
+    if suffix in {".json", ".toml"}:
+        try:
+            data = json.loads(text) if suffix == ".json" else tomllib.loads(text)
+        except ValueError:
+            data = None
+    if data is not None:
+        hits += [f"secret at {key}" for key in find_secrets(data)]
+    hits += secret_hit_lines(text, prose=suffix == ".md")
+    return sorted(set(hits))
+
+
+def check_paths(paths: HubPaths, targets: list[Path]) -> list[CheckResult]:
+    """``backup check``: files (folders are walked) as a backup run sees them."""
+    rules = load_filter(paths)
+    out: list[CheckResult] = []
+    for target in targets:
+        target = target.expanduser()
+        target = target.absolute()
+        if target.is_dir():
+            base = target
+            files = sorted(
+                f
+                for f in target.rglob("*")
+                if f.is_file() and not (set(f.relative_to(base).parts) & SKIP_PARTS)
+            )
+        elif target.exists():
+            base, files = target.parent, [target]
+        else:
+            out.append(CheckResult(str(target), "unreadable", ["no such file"]))
+            continue
+        for f in files:
+            try:
+                rel = str(f.relative_to(paths.home))
+            except ValueError:
+                rel = str(f.relative_to(base))
+            out.append(check_file(f, rules, rel))
+    return out
 
 
 def scan_tree(root: Path) -> list[tuple[str, list[str]]]:
@@ -530,8 +732,9 @@ class Export:
         if src.is_symlink():
             self.linked.append(rel)
             return
-        if self.rules.name_blocked(rel):
-            self.skip(rel, "filtered name")
+        term = self.rules.name_term(rel)
+        if term is not None:
+            self.skip(rel, f"filtered name (name term {term!r})")
             return
         text = _read_text(src)
         if text is None:
@@ -545,10 +748,12 @@ class Export:
                 return
             text = json.dumps(filter_json(data, self.rules), indent=2) + "\n"
             if self.rules.hard_hit(text):  # belt and braces after the filter
-                self.skip(rel, "hard filter pattern after JSON filtering")
+                why = self.rules.first_hit(text, soft=False)
+                self.skip(rel, f"hard filter pattern after JSON filtering ({why})")
                 return
         elif self.rules.hard_hit(text):
-            self.skip(rel, "hard filter pattern")
+            why = self.rules.first_hit(text, soft=False)
+            self.skip(rel, f"hard filter pattern ({why})")
             return
         elif kind == "doc" or rel.endswith(".md"):
             text, _ = filter_markdown(text, self.rules)
@@ -556,7 +761,8 @@ class Export:
                 self.skip(rel, "nothing left after the filter")
                 return
         elif self.rules.soft_hit(text):
-            self.skip(rel, "filtered term outside Markdown")
+            why = self.rules.first_hit(text)
+            self.skip(rel, f"filtered term outside Markdown ({why})")
             return
         self.write(rel, text, src.stat().st_mode)
 
@@ -709,8 +915,9 @@ class Export:
             elif kind == "memory":
                 self.memory(rel)
             elif kind == "tree" or (kind == "auto" and path.is_dir()):
-                if self.rules.name_blocked(rel):
-                    self.skip(rel, "filtered name")
+                term = self.rules.name_term(rel)
+                if term is not None:
+                    self.skip(rel, f"filtered name (name term {term!r})")
                 else:
                     self.tree(rel)
             else:
@@ -1473,6 +1680,12 @@ def add_backup_parser(
     )
     run.add_argument("--quiet", action="store_true", help="Print only problems")
     bsub.add_parser("status", help="Last run, last push, blocked files")
+    check = bsub.add_parser(
+        "check",
+        help="Show what a backup run would do with these files (writes nothing)",
+    )
+    check.add_argument("targets", nargs="+", type=Path, metavar="PATH")
+    check.add_argument("--json", action="store_true", help="Print JSON")
     restore = bsub.add_parser("restore", help="Restore a backup (dry run by default)")
     restore.add_argument("--from", dest="source", type=Path, help="Backup checkout")
     restore.add_argument("--apply", action="store_true", help="Write the changes")
@@ -1509,6 +1722,8 @@ def cmd_backup(args: argparse.Namespace, paths: HubPaths) -> int:
             return 0
         if command == "restore":
             return _cmd_restore(args, paths)
+        if command == "check":
+            return _cmd_check(args, paths)
         if command == "schedule":
             return _cmd_schedule(args, paths)
         return _cmd_prune(args, paths)
@@ -1518,6 +1733,20 @@ def cmd_backup(args: argparse.Namespace, paths: HubPaths) -> int:
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"agents backup {command}: {exc}", file=sys.stderr)
         return 1
+
+
+def _cmd_check(args: argparse.Namespace, paths: HubPaths) -> int:
+    """Exit 0 when every file would be kept as is, 3 when any is filtered or
+    blocked, so agents can run it before adding a path to ``--include``."""
+    results = check_paths(paths, list(args.targets))
+    if args.json:
+        print(json.dumps([r.to_json() for r in results], indent=2))
+    else:
+        for r in results:
+            print(f"{r.verdict:<14} {r.path}")
+            for hit in r.hits:
+                print(f"    {hit}")
+    return 0 if all(r.verdict == "kept" for r in results) else 3
 
 
 def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:

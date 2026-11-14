@@ -74,5 +74,7 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [0055](./0055-local-version-bump-and-self-install.md) | Local version bump and self-install on commit | Accepted (supersedes Decision 010) |
 | [0056](./0056-hub-continuity-safety-and-review.md) | Work log, backup, read-only proxy, gate, guard parsing, session block and review (plan v2 wave 1) | Accepted |
 | [0057](./0057-connections-checkouts-setup-and-mcp-part2.md) | Connection matrix, secret files, checkout roles, setup plans, run configurations, bundle, MCP part 2 (plan v2 wave 2) | Accepted |
+| [0058](./0058-machine-interface-backup-precision-grounding.md) | Work log `--json`, hub project, whole-word backup terms, `backup check`, `verify-text` (plan v3 wave 1) | Accepted |
+| [0059](./0059-agent-file-lint-and-doc-splitter.md) | `agents lint` (budgets file, owners by content, strict front matter, opt-in pre-commit) and `agents split-doc` (plan v3 wave 2) | Accepted |
 
 New decisions get the next number. Change a decision only by **superseding** ADR (new file + status update), never silent rewrite of history.

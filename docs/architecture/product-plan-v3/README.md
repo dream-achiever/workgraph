@@ -59,10 +59,10 @@ Principles 1–11 from versions 1 and 2 still apply ([PRODUCT_PLAN.md](../PRODUC
 
 | Item | Title | Closes | Status |
 | --- | --- | --- | --- |
-| D1 | Work log as a machine interface | F41, F42 | Planned |
+| D1 | Work log as a machine interface | F41, F42 | Done (ADR-0058) |
 | D2 | Stage and apply for every human-only file | F43, F44 | Planned |
-| D3 | Agent-file lint (sizes, strict front matter, owners) | F45–F48 | Planned |
-| D4 | Backup scanner precision | F49 | Planned |
+| D3 | Agent-file lint (sizes, strict front matter, owners) | F45–F48 | Done (ADR-0059) |
+| D4 | Backup scanner precision | F49 | Done (ADR-0058) |
 | D5 | Secret-file permission watch | F50 | Planned |
 | D6 | A review that shrinks the queues | F51, F52 | Planned |
 | D7 | Pinned-ref drift | F53 | Planned |
@@ -70,11 +70,11 @@ Principles 1–11 from versions 1 and 2 still apply ([PRODUCT_PLAN.md](../PRODUC
 | E1 | Chat handoff | F55 | Planned |
 | E2 | Scheduled user commands with power rules | F56 | Planned |
 | E3 | Morning brief | F57 | Planned |
-| E4 | Grounding check for agent-written text | F58 | Planned |
+| E4 | Grounding check for agent-written text | F58 | Done (ADR-0058) |
 | E5 | MCP profiles | F59 | Planned |
 | E6 | Local model runtimes as clients | F60 | Planned |
 | E7 | Search over the hub's own knowledge | F61 | Planned |
-| E8 | Doc splitter | F62 | Planned |
+| E8 | Doc splitter | F62 | Done (ADR-0059) |
 | E9 | workgraph owns the personal setup (`agents adopt`, setup plan) | F55–F62 | Planned |
 | V2-1..4 | Version 2 leftovers | v2 | Planned |
 

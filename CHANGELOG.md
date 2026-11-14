@@ -12,6 +12,44 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-14
+
+### Added
+
+- `agents work` machine interface (plan v3 D1, ADR-0058): `--json` on every
+  subcommand with a JSON error object on failure; `start --next/--file/--gap`
+  in one call, `--quiet`, `--title-trim`; a clear error for long titles.
+- Hub project: the hub folder files work under `hub`; `agents`, `.agents` and
+  `agent-hub` are aliases, and existing items move once with a backup. Outside
+  a git repository, `work start` warns which project it uses.
+- `--json` on `agents todo add`, `agents lessons add` and `agents review`.
+- `agents backup check PATH... [--json]` shows what a backup run would do with
+  given files, with the term and line of every hit (plan v3 D4).
+- `agents verify-text FILE --sources FILE...` flags ids, ticket keys, versions,
+  paths, dates and numbers that no source contains (plan v3 E4).
+- `agents lint` (plan v3 D3, ADR-0059): size budgets for skills, references,
+  descriptions, rule sections, `AGENTS.md`, hub docs and hooks from one file,
+  `~/.agents/budgets.json`; owners by content markers; strict front matter
+  with `--fix`; repo mode; opt-in pre-commit with `--install-hook REPO`.
+- `agents split-doc FILE [--apply]` splits a long skill or doc by heading into
+  linked parts (plan v3 E8).
+
+### Changed
+
+- Backup `doc_terms` and `name_terms` match whole word parts instead of
+  substrings; `{"term": ..., "substring": true}` restores substring matching
+  for one term. Skip reasons and the secret rescan name the term and line.
+
+- The doctor's skill size check uses the lint budgets (150 lines for a
+  `SKILL.md` by default) instead of its own 500-line limit.
+
+### Fixed
+
+- `tests/test_agents_bundle.py` no longer holds an absolute home path, so the
+  repository hygiene test passes.
+- `tests/test_version.py` reads the expected fallback version from
+  `pyproject.toml`, so a version bump no longer breaks it.
+
 ### Documentation
 
 - Product plan v3 (`docs/architecture/product-plan-v3/`), from field sessions on

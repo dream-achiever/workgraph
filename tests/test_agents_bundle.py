@@ -49,7 +49,7 @@ def hub(tmp_path: Path) -> HubPaths:
                         "hosts": ["db.qa.example.com"],
                         "username": "alice",
                         "secret": "keychain:orders-db/alice",
-                        "tls": {"ca": "/Users/alice/ca.pem"},
+                        "tls": {"ca": str(paths.home / "ca.pem")},
                     }
                 }
             }

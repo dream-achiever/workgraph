@@ -22,6 +22,7 @@ injection channel into every agent (ADR-0044).
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import time
 from collections.abc import Callable
@@ -274,7 +275,7 @@ def session_block(
         match = re.search(r"\. (\d+) item\(s\)\.", path.read_text(encoding="utf-8"))
         if match and int(match.group(1)):
             lines.append(
-                f"Hub review: {match.group(1)} item(s) in " f"{paths.display(path)}."
+                f"Hub review: {match.group(1)} item(s) in {paths.display(path)}."
             )
     return "\n".join(lines)
 
@@ -309,6 +310,7 @@ def add_review_parsers(asub: Any) -> None:
         "review", help="Write ~/.agents/pending/hub-review.md: everything to act on"
     )
     review.add_argument("--quiet", action="store_true", help="Only write the file")
+    review.add_argument("--json", action="store_true", help="Print JSON")
 
 
 def cmd_session(args: argparse.Namespace, paths: HubPaths) -> int:
@@ -319,6 +321,24 @@ def cmd_session(args: argparse.Namespace, paths: HubPaths) -> int:
 
 def cmd_review(args: argparse.Namespace, paths: HubPaths) -> int:
     sections = write_review(paths)
+    if getattr(args, "json", False):
+        print(
+            json.dumps(
+                {
+                    "file": str(review_path(paths)),
+                    "sections": [
+                        {
+                            "title": sec.title,
+                            "count": len(sec.lines),
+                            "lines": sec.lines,
+                        }
+                        for sec in sections
+                    ],
+                },
+                indent=2,
+            )
+        )
+        return 0
     if not args.quiet:
         for section in sections:
             print(f"{len(section.lines):3}  {section.title}")

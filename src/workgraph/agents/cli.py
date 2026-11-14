@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -132,6 +133,7 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     ladd.add_argument(
         "--session", default="", help="Session id, to count distinct runs"
     )
+    ladd.add_argument("--json", action="store_true", help="Print JSON")
     llist = lsub.add_parser("list", help="Show lessons, most repeated first")
     llist.add_argument(
         "--all", action="store_true", help="Include applied and rejected"
@@ -157,6 +159,7 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         default="step",
         help="run-and-paste: the developer attaches the command's output",
     )
+    tadd.add_argument("--json", action="store_true", help="Print JSON")
     tshow = tsub.add_parser("show", help="One step, with any attached output")
     tshow.add_argument("id")
     tlist = tsub.add_parser("list", help="Open steps, oldest first")
@@ -190,6 +193,15 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents.trigger import add_trigger_parser
 
     add_trigger_parser(asub)
+    from workgraph.agents.verify_text import add_verify_parser
+
+    add_verify_parser(asub)
+    from workgraph.agents.lint import add_lint_parser
+
+    add_lint_parser(asub)
+    from workgraph.agents.split_doc import add_split_parser
+
+    add_split_parser(asub)
     lsub.add_parser("review", help="Walk pending lessons: promote, reject or skip")
 
     doctor = asub.add_parser(
@@ -428,6 +440,18 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents import review
 
             return review.cmd_review(args, paths)
+        if command == "split-doc":
+            from workgraph.agents import split_doc
+
+            return split_doc.cmd_split_doc(args, paths)
+        if command == "lint":
+            from workgraph.agents import lint
+
+            return lint.cmd_lint(args, paths)
+        if command == "verify-text":
+            from workgraph.agents import verify_text
+
+            return verify_text.cmd_verify_text(args, paths)
         return _cmd_autosync(args, paths)
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"agents {command}: {exc}", file=sys.stderr)
@@ -504,7 +528,7 @@ def _cmd_init(args: argparse.Namespace, paths: HubPaths) -> int:
     known = known_clients(paths)
     unknown = sorted(set(chosen) - set(known))
     if unknown:
-        print(f"unknown client(s): {', '.join(unknown)}; " f"known: {', '.join(known)}")
+        print(f"unknown client(s): {', '.join(unknown)}; known: {', '.join(known)}")
         return 2
     selection = frozenset(chosen)
     preview = run_sync(
@@ -683,6 +707,13 @@ def _cmd_lessons(args: argparse.Namespace, paths: HubPaths) -> int:
         lid, count = les.add_lesson(
             paths, args.component, args.mistake, args.fix, args.session
         )
+        if getattr(args, "json", False):
+            print(
+                json.dumps(
+                    {"id": lid, "count": count, "ready": count >= les.READY_COUNT}
+                )
+            )
+            return 0
         ready = " (recurring: ready to promote)" if count >= les.READY_COUNT else ""
         print(f"lesson {lid}: seen {count}x{ready}")
     elif sub == "list":
@@ -734,6 +765,9 @@ def _cmd_todo(args: argparse.Namespace, paths: HubPaths) -> int:
         iid, created = todo.add_item(
             paths, args.title, args.step_command, args.why, args.after, args.kind
         )
+        if getattr(args, "json", False):
+            print(json.dumps({"id": iid, "created": created}))
+            return 0
         print(f"step {iid} {'recorded' if created else 'already recorded'}")
         return 0
     if sub == "list":

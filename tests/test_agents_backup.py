@@ -572,3 +572,103 @@ def test_json_filter_checks_numbers() -> None:
     rules = bk.Filter.from_data({"content_patterns": ["123456789012"]})
     out = bk.filter_json({"account": 123456789012, "ok": 1, "flag": True}, rules)
     assert out == {"ok": 1, "flag": True}
+
+
+# ---- product plan v3 D4: whole-word terms and `backup check` -------------------
+@pytest.mark.parametrize(
+    ("term", "text", "hit"),
+    [
+        ("acme", "see acme-api", True),
+        ("acme", "acmeApi and more", True),
+        ("acme", "ACME42 ticket", True),
+        ("acme", "acme_cfg", True),
+        ("acme", "myAcme client", True),
+        ("acme", "the acmeist", False),
+        ("om", "commit often", False),
+        ("om", "omnibus", False),
+        ("dt", "width", False),
+    ],
+)
+def test_terms_match_whole_word_parts(term: str, text: str, hit: bool) -> None:
+    rules = bk.Filter.from_data({**EMPTY_FILTER, "doc_terms": [term]})
+    assert rules.soft_hit(text) is hit
+
+
+def test_substring_term_is_opt_in() -> None:
+    rules = bk.Filter.from_data(
+        {**EMPTY_FILTER, "doc_terms": [{"term": "acme", "substring": True}]}
+    )
+    assert rules.soft_hit("the acmeist")
+    assert not bk.Filter.from_data({**EMPTY_FILTER, "doc_terms": ["acme"]}).soft_hit(
+        "the acmeist"
+    )
+
+
+def test_name_terms_match_whole_parts_and_report_the_term() -> None:
+    rules = bk.Filter.from_data(
+        {**EMPTY_FILTER, "name_terms": ["om", {"term": "corp", "substring": True}]}
+    )
+    assert rules.name_term(".agents/guides/om-notes.md") == "om"
+    assert rules.name_term(".agents/guides/commit.md") is None
+    assert rules.name_term(".agents/guides/megacorp.md") == "corp"
+
+
+def test_explain_names_term_and_line_never_the_text() -> None:
+    rules = bk.Filter.from_data(
+        {**EMPTY_FILTER, "doc_terms": ["acme"], "content_patterns": [r"s3cr3t-\d+"]}
+    )
+    hits = rules.explain("ok\nacme api\nkey s3cr3t-42\n")
+    assert hits == [(2, "doc term 'acme'"), (3, "content_patterns[0]")]
+    assert "s3cr3t" not in rules.first_hit("key s3cr3t-42")
+
+
+def test_skip_reason_names_term_and_line(hub: HubPaths, tmp_path: Path) -> None:
+    filt = {**EMPTY_FILTER, "doc_terms": ["acme"]}
+    (hub.agents_dir / "backup-filter.json").write_text(json.dumps(filt))
+    _write(hub.agents_dir / "hub.json", '{"a": 1}')
+    _write(hub.home / ".mcp" / "bin" / "tool.sh", "#!/bin/sh\n# x\necho acme\n")
+    ex, _ = bk.build_export(hub, bk.load_filter(hub), tmp_path / "out", None)
+    reasons = dict(ex.excluded)
+    assert reasons[".mcp/bin/tool.sh"] == (
+        "filtered term outside Markdown (doc term 'acme', line 3)"
+    )
+
+
+def test_secret_rescan_reports_line(tmp_path: Path) -> None:
+    text = '# x\n\nok\napi_token = "abcd1234efgh5678"\n'
+    path = _write(tmp_path / "x.md", text)
+    hits = bk.scan_file(path)
+    assert hits and all("line 4" in h for h in hits)
+
+
+def test_backup_check_reports_verdicts(hub: HubPaths, tmp_path: Path) -> None:
+    filt = {**EMPTY_FILTER, "doc_terms": ["acme"], "name_terms": ["private"]}
+    (hub.agents_dir / "backup-filter.json").write_text(json.dumps(filt))
+    clean = _write(tmp_path / "c" / "clean.md", "# A\n\nfine\n")
+    mixed = _write(tmp_path / "c" / "mixed.md", "# A\n\nfine\n\n## B\n\nacme here\n")
+    script = _write(tmp_path / "c" / "run.sh", "echo acme\n")
+    named = _write(tmp_path / "c" / "private-notes.md", "# A\n")
+    results = {Path(r.path).name: r for r in bk.check_paths(hub, [tmp_path / "c"])}
+    assert results[clean.name].verdict == "kept"
+    assert results[mixed.name].verdict == "blocks dropped"
+    assert results[mixed.name].hits == ["line 7: doc term 'acme'"]
+    assert results[script.name].verdict == "left out"
+    assert results[named.name].verdict == "left out"
+    assert results[named.name].hits == ["name term 'private'"]
+
+
+def test_backup_check_cli_exit_codes(
+    hub: HubPaths, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (hub.agents_dir / "backup-filter.json").write_text(
+        json.dumps({**EMPTY_FILTER, "doc_terms": ["acme"]})
+    )
+    clean = _write(tmp_path / "clean.md", "# A\n\nfine\n")
+    dirty = _write(tmp_path / "dirty.sh", "acme\n")
+    ns = argparse.Namespace(backup_command="check", targets=[clean], json=True)
+    assert bk.cmd_backup(ns, hub) == 0
+    assert json.loads(capsys.readouterr().out)[0]["verdict"] == "kept"
+    ns.targets = [clean, dirty]
+    ns.json = False
+    assert bk.cmd_backup(ns, hub) == 3
+    assert "left out" in capsys.readouterr().out

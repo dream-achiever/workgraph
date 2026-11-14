@@ -758,7 +758,6 @@ def check_todo(paths: HubPaths) -> list[Finding]:
 
 TODO_STALE_DAYS = 7
 LESSONS_WAITING_LIMIT = 10
-SKILL_MAX_LINES = 500
 SKILL_DUPLICATE_RATIO = 0.9
 
 
@@ -896,9 +895,43 @@ def check_handoff_files(paths: HubPaths) -> list[Finding]:
     return out
 
 
+def check_agent_files(paths: HubPaths) -> list[Finding]:
+    """Hub files over their hard size limit or with invalid front matter
+    (plan v3 D3). Budgets: ``~/.agents/budgets.json``, one source for the
+    doctor and ``agents lint``."""
+    from workgraph.agents.lint import run_lint
+
+    try:
+        report = run_lint(paths)
+    except (OSError, ValueError) as exc:
+        return [Finding("warn", "agent-files", str(exc), "fix ~/.agents/budgets.json")]
+    out = []
+    for row in report.results:
+        if row.level == "over":
+            out.append(
+                Finding(
+                    "warn",
+                    "agent-files",
+                    f"{paths.display(Path(row.path.split('#')[0]))}: {row.value} "
+                    f"{row.unit} ({row.kind} limit {row.hard})",
+                    "split it: workgraph agents split-doc FILE (skill agent-hub)",
+                )
+            )
+        elif row.level == "invalid":
+            out.append(
+                Finding(
+                    "warn",
+                    "agent-files",
+                    f"{row.path}: {row.detail}",
+                    "workgraph agents lint --fix",
+                )
+            )
+    return out
+
+
 def check_skill_size(paths: HubPaths) -> list[Finding]:
-    """Oversized skills and near-duplicate skill bodies (B6.1). Linked
-    (installer- or repo-owned) skills are not checked: they are edited
+    """Near-duplicate skill bodies (B6.1); sizes moved to ``check_agent_files``.
+    Linked (installer- or repo-owned) skills are not checked: they are edited
     elsewhere."""
     import difflib
 
@@ -917,16 +950,6 @@ def check_skill_size(paths: HubPaths) -> list[Finding]:
         if folder.name not in owned or not md.is_file():
             continue
         text = md.read_text(encoding="utf-8", errors="replace")
-        lines = text.count("\n")
-        if lines > SKILL_MAX_LINES:
-            out.append(
-                Finding(
-                    "warn",
-                    "skills",
-                    f"{folder.name}: {lines} lines (budget {SKILL_MAX_LINES})",
-                    "split it into smaller linked skills (skill agent-hub)",
-                )
-            )
         body = text.split("---", 2)[-1].strip()[:6000]
         if len(body) > 400:
             bodies.append((folder.name, body))
@@ -1054,6 +1077,7 @@ def run_doctor(paths: HubPaths) -> list[Finding]:
         check_staged,
         check_handoff_files,
         check_skill_size,
+        check_agent_files,
         check_readonly_proxy,
     ):
         findings.extend(check(paths))

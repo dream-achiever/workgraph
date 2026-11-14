@@ -152,6 +152,18 @@ into an editor settings file.
   workgraph agents work status ID done                          # refused while next steps are open
   ```
 
+  Agents use the machine form: `work start "title" --next "step" --file path --json` records the item and
+  its first steps in one call, and every `work` subcommand (also `todo add`, `lessons add`, `review`) takes
+  `--json`. Work about the hub itself is filed under the project `hub` (`agents` and `agent-hub` are aliases).
+- **Keep agent files small.** `workgraph agents lint` reports skills, rules, hub docs and hooks over their
+  budget (set the numbers once in `~/.agents/budgets.json`), skips skills an installer owns, and finds
+  front matter that strict YAML parsers reject (`--fix` quotes it). `workgraph agents split-doc FILE` splits
+  a long file by heading into linked parts (dry run first, `--apply` to write). For a repo:
+  `agents lint ~/dev/my-repo`, and `agents lint --install-hook ~/dev/my-repo` adds an opt-in pre-commit check.
+- **Check what an agent wrote.** `workgraph agents verify-text report.md --sources ticket.txt log.txt` marks
+  every id, ticket key, version, path, date and number that none of the sources contain, so an invented
+  detail is caught before anyone acts on it. Exit code 4 means something needs checking.
+
 - **Session start.** `workgraph agents session` prints, in a few lines, the steps waiting for you, lessons
   waiting for review and unfinished work in the current repo. Claude Code runs it automatically at the
   start of every session (turn off with `"session_hook": false` in `~/.agents/guard.json`).
@@ -178,13 +190,16 @@ echo '{"content_patterns": [], "doc_terms": [], "name_terms": [], "allow_names":
   > ~/.agents/backup-filter.json          # what must never leave this Mac (fill it in)
 workgraph agents backup init --remote git@github.com:YOU/agent-hub.git   # a private repo you created
 workgraph agents backup run               # export, filter, secret scan, commit, push
-workgraph agents backup schedule install  # every 6 hours and at login
+workgraph agents backup check ~/.mcp/lib  # before --include: what would be kept, dropped or blocked
+workgraph agents backup schedule install  # every hour, after wake and at login
 workgraph agents backup restore --from ~/agent-hub-clone            # dry run on a new Mac
 workgraph agents backup restore --from ~/agent-hub-clone --apply    # merge, then follow the checklist
 workgraph agents backup prune --yes       # keep the newest 20 hub backups per kind
 ```
 
-Without the filter file the backup refuses to run. One secret-looking value anywhere blocks the commit
+Filter terms match whole word parts: `acme` catches `acme-api`, `acmeApi` and `ACME42`, not `acmeist`.
+For plurals or glued words, write the term as `{"term": "acme", "substring": true}`. Without the filter
+file the backup refuses to run. One secret-looking value anywhere blocks the commit
 and writes a report naming the file and rule, never the value. Skills that an installer owns, Node
 packages and caches are listed in a manifest with their versions instead of being copied.
 

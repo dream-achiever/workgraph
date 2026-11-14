@@ -266,3 +266,90 @@ def test_cli_round_trip(
         _cli(hub, ["work", "--project", "demo", "list", "--all", "--everywhere"]) == 0
     )
     assert "done" in capsys.readouterr().out
+
+
+# ---- product plan v3 D1: machine interface, hub project ------------------------
+def test_start_records_next_files_gaps_in_one_call(
+    hub: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WORKGRAPH_AGENT", "claude")
+    argv = ["work", "--project", "demo", "start", "Ship it", "--json"]
+    argv += ["--next", "a", "--next", "b", "--file", "x.py", "--gap", "unsure"]
+    assert _cli(hub, argv) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["project"] == "demo" and out["status"] == "in-progress"
+    assert out["next"] == 2
+    item = worklog.get_item(hub, out["id"])
+    assert [n["text"] for n in item["next"]] == ["a", "b"]
+    assert item["files"] == ["x.py"] and item["gaps"][0]["text"] == "unsure"
+
+
+def test_long_title_error_names_limit_and_trim_keeps_full_text(hub: HubPaths) -> None:
+    long = "word " * 60
+    with pytest.raises(ValueError, match=r"title is 299 characters; the limit is 200"):
+        worklog.start_item(hub, long, "demo", agent="claude", now=T0)
+    item = worklog.start_item(hub, long, "demo", agent="claude", title_trim=True)
+    assert len(item["title"]) <= worklog.MAX_TITLE
+    assert item["title"].endswith("word…")
+    assert item["next"][0]["text"] == long.strip()
+
+
+def test_json_on_every_subcommand_and_errors(
+    hub: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WORKGRAPH_AGENT", "claude")
+    iid = _start(hub)
+    for argv in (
+        ["work", "log", iid, "--next", "x", "--json"],
+        ["work", "show", iid, "--json"],
+        ["work", "claim", iid, "--json"],
+        ["work", "next-done", iid, "1", "--json"],
+        ["work", "status", iid, "blocked", "--reason", "waiting", "--json"],
+        ["work", "--project", "demo", "list", "--json"],
+        ["work", "--project", "demo", "resume", "--json"],
+    ):
+        assert _cli(hub, argv) == 0, argv
+        json.loads(capsys.readouterr().out)
+    assert _cli(hub, ["work", "show", "nope1234", "--json"]) == 1
+    assert "no work item" in json.loads(capsys.readouterr().out)["error"]
+
+
+def test_hub_folder_and_aliases_resolve_to_hub(hub: HubPaths, tmp_path: Path) -> None:
+    sub = hub.agents_dir / "skills"
+    sub.mkdir()
+    assert worklog.resolve_project(sub, hub_dir=hub.agents_dir) == ("hub", "")
+    for alias in ("agents", "agent-hub", "Agents"):
+        assert worklog.project_name(explicit=alias) == "hub"
+    other = tmp_path / "loose"
+    other.mkdir()
+    name, warning = worklog.resolve_project(other, hub_dir=hub.agents_dir)
+    assert name == "loose" and "not inside a git repository" in warning
+
+
+def test_alias_folders_move_into_hub_once_with_backup(hub: HubPaths) -> None:
+    a = worklog.start_item(hub, "one", "x1", agent="claude", now=T0)
+    b = worklog.start_item(hub, "two", "x2", agent="claude", now=T0)
+    root = worklog.worklog_root(hub)
+    (root / "x1").rename(root / "agents")  # as older tools filed them
+    (root / "x2").rename(root / "agent-hub")
+    assert worklog.start_item(hub, "new", "agents", agent="c")["project"] == "hub"
+    assert sorted(worklog.migrate_hub_aliases(hub)) == sorted([a["id"], b["id"]])
+    assert not (root / "agents").exists() and not (root / "agent-hub").exists()
+    assert worklog.get_item(hub, a["id"])["project"] == "hub"
+    backups = list(hub.backups_dir.glob("*-worklog-hub/agents/*.json"))
+    assert backups and backups[0].name == f"{a['id']}.json"
+    assert worklog.migrate_hub_aliases(hub) == []
+
+
+def test_project_flag_works_before_and_after_subcommand(
+    hub: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("WORKGRAPH_AGENT", "claude")
+    _start(hub)
+    capsys.readouterr()
+    for argv in (
+        ["work", "--project", "demo", "list", "--json"],
+        ["work", "list", "--project", "demo", "--json"],
+    ):
+        assert _cli(hub, argv) == 0
+        assert json.loads(capsys.readouterr().out)["project"] == "demo"

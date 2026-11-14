@@ -7,7 +7,7 @@ Humans can treat it as the short answer to “what works today?”
 | Field | Value |
 |-------|-------|
 | Package version | **0.8.0** (see `README.md` / packaging) |
-| Last material update | 2026-11-09 (product plan v2 built: ADR-0055..0057) |
+| Last material update | 2026-11-14 (product plan v3 waves 1-2: ADR-0058, ADR-0059) |
 | Source of truth for releases | [`CHANGELOG.md`](https://github.com/dream-achiever/workgraph/blob/main/CHANGELOG.md) |
 | Source of truth for sequencing | [`architecture/MILESTONES.md`](architecture/MILESTONES.md) |
 
@@ -53,6 +53,8 @@ Humans can treat it as the short answer to “what works today?”
 | **Product plan v1 A0–A7 (ADR-0046..0054)** | CodeGraph index self-repair; `agents init\|uninstall\|restore` (consent and undo); `jobs list\|retry\|clear`; clients, quirks and doctor rules as data; `agents todo`; `agents mcp list\|test\|add\|remove\|run` with `env_from` secrets, `requires` and risk labels; secret scan; `repos health`; `graphify-ignore suggest`; `worktree pin\|list\|role` + MCP `workgraph_checkouts`; prompt triggers; `preflight`; `agents connections`. Plan: [PRODUCT_PLAN.md](architecture/PRODUCT_PLAN.md) |
 
 | **Product plan v2 (ADR-0055..0057)** | Version bump + tag + reinstall on every `feat`/`fix` commit to `main` (post-commit hook; Release Please removed); `agents work` (shared work log) + MCP `workgraph_worklog`; `agents backup` (fail-closed filter, secret rescan, merge restore, schedule, prune); read-only proxy and `agents gate` behind `agents mcp run`; guard that parses commands + `direct-client` rule + PATH shadowing check; `agents mcp stage`/`pending`/`apply-pending`; `agents session` (Claude Code SessionStart hook) and `agents review`; run-and-paste todo steps; memory centralisation in sync; restart tracker; `mcp install`/`drift`/`prove-readonly`/`launcher`; `agents secret set|check`; connection matrix, `files_from` secret files, JetBrains writer, IDE extensions, observability kinds; role filter on context/blast/refs, `repos environment expect|status`, `worktree pin --from`; `agents setup` plans; `workgraph runconfigs` with daemon self-heal; `agents bundle export`; guides in the capability map. |
+| **Product plan v3, wave 1 (ADR-0058)** | `agents work` machine interface (`--json` on every subcommand, `start --next/--file/--gap/--title-trim/--quiet`, hub project `hub` with `agents`/`agent-hub` folded in once, with a backup); `--json` on `todo add`, `lessons add`, `review`; backup terms match whole word parts (camelCase, digits and `_` end a word) with a per-term substring opt-in, skip reasons name the term and line; `agents backup check PATH...`; `agents verify-text FILE --sources ...` grounding check (ids, tickets, versions, paths, dates, numbers). |
+| **Product plan v3, wave 2 (ADR-0059)** | `agents lint [PATH...] [--all] [--json] [--fix]`: size budgets from `~/.agents/budgets.json` (one source, also used by the doctor's `agent-files` section), installer-owned and linked skills counted as not yours by content markers, strict front-matter check with a safe `--fix`, `AGENTS.md` hand-written vs generated lines, repo mode, opt-in pre-commit (`--install-hook`, `--staged`); `agents split-doc FILE [--apply]` splits by heading into linked parts with an index, rebased links and a backup. |
 
 ### Explicitly out of scope (not a backlog)
 

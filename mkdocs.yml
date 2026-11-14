@@ -210,6 +210,8 @@ nav:
           - "0055 Local version bump and self-install": architecture/adr/0055-local-version-bump-and-self-install.md
           - "0056 Hub continuity, read-only, review (plan v2 wave 1)": architecture/adr/0056-hub-continuity-safety-and-review.md
           - "0057 Connections, checkouts, setup, MCP part 2 (wave 2)": architecture/adr/0057-connections-checkouts-setup-and-mcp-part2.md
+          - "0058 Machine interface, backup precision, grounding (v3 wave 1)": architecture/adr/0058-machine-interface-backup-precision-grounding.md
+          - "0059 Agent-file lint and doc splitter (v3 wave 2)": architecture/adr/0059-agent-file-lint-and-doc-splitter.md
 
 plugins:
   - search
