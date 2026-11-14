@@ -1,0 +1,103 @@
+docs/architecture/adr/0058-machine-interface-backup-precision-grounding.md
+  s_ad69248927b85a::t_1e8543b6cbb5ab 1-79
+src/workgraph/agents/review.py
+  s_ad69248927b85a::t_649a74204a25fd 313,324-329,335-341
+  s_ad69248927b85a::t_40cf0d8c48937b 25,278,330-334
+docs/architecture/adr/README.md
+  s_ad69248927b85a::t_3509f364fb0907 78
+  s_ad69248927b85a::t_502ae3d46d8af0 77
+docs/BUILT.md
+  s_ad69248927b85a::t_502ae3d46d8af0 56
+  s_ad69248927b85a::t_3509f364fb0907 10,57
+tests/test_agents_worklog.py
+  s_ad69248927b85a::t_cb3feb8f430ebc 342-355
+  s_ad69248927b85a::t_c523f78b56d41c 330-331,333-335
+  s_ad69248927b85a::t_7b9965d860dd20 269-329,332,336-341
+tests/test_version.py
+  s_ad69248927b85a::t_a9652f19463104 8,10
+  s_ad69248927b85a::t_043a39c3a6f78e 30-35
+mkdocs.yml
+  s_ad69248927b85a::t_502ae3d46d8af0 213
+  s_ad69248927b85a::t_3509f364fb0907 214
+tests/test_agents_verify_text.py
+  s_ad69248927b85a::t_f0f643feae85e3 108-111
+  s_ad69248927b85a::t_52ca0f43eb7380 1-104
+  s_ad69248927b85a::t_a1e8eca9e79824 105-107,112-116
+src/workgraph/agents/worklog.py
+  s_ad69248927b85a::t_ad6a434700d981 31,57-60,132-155,157,159-161,163-191,195-225,458-469,479-482,485-502,504-507,533-538
+  s_ad69248927b85a::t_3852d06f044819 192-194,1003-1008
+  s_ad69248927b85a::t_c523f78b56d41c 513
+  s_ad69248927b85a::t_6c61961368eb2d 37,809-814,820-823,827-829,832-840,843,847,850,854-855,858,868-871,876,878-881,884-889,895-898,902,905-907,911,915-918,921-932,937-940,943,954-957,961-964,967-971,974-978,980,983-985,1002,1009,1024-1049
+  s_ad69248927b85a::t_cb3feb8f430ebc 824-826
+  s_ad69248927b85a::t_153a21ad29b16e 882-883
+src/workgraph/agents/doctor.py
+  s_ad69248927b85a::t_c3c0ddc6152467 898-931,933-934,1080
+tests/test_agents_backup.py
+  s_ad69248927b85a::t_a5bd8c9c5d2ac0 575-637,639-674
+  s_ad69248927b85a::t_1ba60b5a77910d 638
+docs/architecture/adr/0059-agent-file-lint-and-doc-splitter.md
+  s_ad69248927b85a::t_1bcca8e2b21e5f 1-71
+src/workgraph/agents/backup.py
+  s_ad69248927b85a::t_153a21ad29b16e 250-253
+  s_ad69248927b85a::t_98d3fad1c9905c 4,21-26
+  s_ad69248927b85a::t_534189dada296e 547,551-580,587,589-643,645,647-649,651-652,654-656,663-665,1683-1688,1725-1726,1738-1749
+  s_ad69248927b85a::t_dace7af1dcf2eb 581-586,588,644,646,650,653,657-662
+  s_ad69248927b85a::t_5c83490622dd59 254-258,261-281,288-289,298,300-301,304,308,310-315,327-328,331-365,735-737,751-752,755-756,764-765,918-920
+  s_ad69248927b85a::t_ea065c75cbc7b9 245-249,259-260
+  s_ad69248927b85a::t_9f9d00ffc738e1 27,1750-1751
+src/workgraph/agents/cli.py
+  s_ad69248927b85a::t_40cf0d8c48937b 7,531
+  s_ad69248927b85a::t_0025bc3f570105 202-204,443-446
+  s_ad69248927b85a::t_649a74204a25fd 136,162,710-716,768-770
+  s_ad69248927b85a::t_a9652f19463104 199-201,447-450
+  s_ad69248927b85a::t_e0c90256d17a06 196-198,451-454
+src/workgraph/agents/verify_text.py
+  s_ad69248927b85a::t_52ca0f43eb7380 140-141,144-148,169
+  s_ad69248927b85a::t_a1e8eca9e79824 76-91,135-136
+  s_ad69248927b85a::t_421982dd1ca75d 1-23,25-54,63-75,92-98,100-105,108-110,112-134,137-139,142-143,149-168,170-226
+  s_ad69248927b85a::t_093f06277414e2 24,99,106-107,111
+  s_ad69248927b85a::t_954785cf84e207 55-62
+CHANGELOG.md
+  s_ad69248927b85a::t_502ae3d46d8af0 15-27,34-40,44-47,50
+  s_ad69248927b85a::t_3509f364fb0907 28-33,41-43,48-49
+docs/agent-hub.md
+  s_ad69248927b85a::t_3509f364fb0907 158-162
+  s_ad69248927b85a::t_2257e3a718055d 155-157,163-166,193-194,200-202
+src/workgraph/agents/split_doc.py
+  s_ad69248927b85a::t_9124bd813fd5f7 1-207
+src/workgraph/agents/lint.py
+  s_ad69248927b85a::t_d52f1362714431 1-86,90-223,228-461,465-569,580-645
+  s_ad69248927b85a::t_b33d2705a9c368 87-89,224-227
+  s_ad69248927b85a::t_a9652f19463104 462-464,570-579
+tests/test_agents_lint.py
+  s_ad69248927b85a::t_91ad4334b89bc4 1-49,51-179
+  s_ad69248927b85a::t_a098e7b7c4af13 50
+docs/architecture/product-plan-v3/README.md
+  s_ad69248927b85a::t_502ae3d46d8af0 62,65,73
+  s_ad69248927b85a::t_3509f364fb0907 64,77
+tests/test_agents_split_doc.py
+  s_ad69248927b85a::t_91ad4334b89bc4 1-87
+tests/test_agents_bundle.py
+  s_ad69248927b85a::t_0b46529fa95034 52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "994376f3d9e78cc995d5994d071c5376c5e34549",
+  "prompts": {},
+  "humans": {
+    "h_fd70de9af030d9": {
+      "author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_ad69248927b85a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2eb471c7-bee9-4d6a-9133-cab36b7e33c9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
