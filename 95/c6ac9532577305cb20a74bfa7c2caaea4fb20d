@@ -1,0 +1,112 @@
+docs/architecture/adr/0060-stage-and-apply-human-only-files.md
+  s_5aae45d3f9db0c::t_cb4cacaf23b086 32-40,63-65
+  s_5aae45d3f9db0c::t_d9e50f2e25c737 1-31,41-62
+docs/BUILT.md
+  s_5aae45d3f9db0c::t_bf10f82e152981 10,58-59
+src/workgraph/agents/localmodels/delegate.py
+  s_5aae45d3f9db0c::t_9b6cc66b3f54be 1-38,41-46,50-55,59-78,83-86,90-151,155-156,164-167,175-182,191-194
+  s_5aae45d3f9db0c::t_49bc355fecafa0 39-40
+  s_5aae45d3f9db0c::t_180bed1831fa70 47-48,56-58,79-82
+  s_5aae45d3f9db0c::t_56214508e3432b 49
+  s_5aae45d3f9db0c::t_aa4a23d0f0908e 87-89,152-154
+  s_5aae45d3f9db0c::t_60f75634e456b9 157-163,168-174,183-190
+src/workgraph/agents/localmodels/cli.py
+  s_5aae45d3f9db0c::t_d7216d3717f714 159-164
+  s_5aae45d3f9db0c::t_dc18f233089cc4 1-15,19,25-30,37-39,43-45,49-51,59-82,91,93-105,110-127,135-157,170-174,178-179,184,188-190
+  s_5aae45d3f9db0c::t_60f75634e456b9 24,52-58,83-90,92,128-131,134,165-168
+  s_5aae45d3f9db0c::t_aa4a23d0f0908e 16-18,20-23,40-42,46-48,106,109,158,169,175-177,180,183,185-187
+  s_5aae45d3f9db0c::t_27c974b479c02f 31-36
+  s_5aae45d3f9db0c::t_180bed1831fa70 107-108,132-133,181-182
+docs/architecture/product-plan-v3/README.md
+  s_5aae45d3f9db0c::t_bf10f82e152981 63,75,86-88
+  s_5aae45d3f9db0c::t_3692733091ee0d 89
+tests/test_agents_pending.py
+  s_5aae45d3f9db0c::t_018b0e6456dc63 169
+  s_5aae45d3f9db0c::t_610f4595532087 220,225-226,235
+  s_5aae45d3f9db0c::t_dbdb141f44f554 118,121-133,185-192,221-224
+  s_5aae45d3f9db0c::t_d20601dc48c032 1-32,37-49,56-57,61-89,93-95,99-105,115-117,119-120,134-137,147-152,156-168,170-175,193,198-208,213-215,227-234,236
+  s_5aae45d3f9db0c::t_aa4a23d0f0908e 33-36,50-55,58-60,90-92,96-98,138-146,153-155,194-197,209-212,216-219
+  s_5aae45d3f9db0c::t_60f75634e456b9 106-114,176-184
+docs/architecture/product-plan-v3/order-and-measures.md
+  s_5aae45d3f9db0c::t_6def9dc56c984f 46,69-70
+src/workgraph/agents/localmodels/policy.py
+  s_5aae45d3f9db0c::t_aa4a23d0f0908e 60-62,105-107,142-144
+  s_5aae45d3f9db0c::t_2c491f24805933 1-28,42-43,45-59,63-104,108-141,145-157
+  s_5aae45d3f9db0c::t_60f75634e456b9 29-41,44
+docs/agent-hub.md
+  s_5aae45d3f9db0c::t_c68192a1c61262 118-119,299-315
+  s_5aae45d3f9db0c::t_cb4cacaf23b086 120-123
+  s_5aae45d3f9db0c::t_73492b1b4b7136 316
+src/workgraph/agents/doctor.py
+  s_5aae45d3f9db0c::t_0b28f6eade2108 1056-1078,1101
+src/workgraph/agents/localmodels/router.py
+  s_5aae45d3f9db0c::t_aa4a23d0f0908e 164-166,173-175,187-189,192-197
+  s_5aae45d3f9db0c::t_54e06f14f81519 1-35,109-163,167-172,176-186,190-191,198-205
+  s_5aae45d3f9db0c::t_60f75634e456b9 36-108
+src/workgraph/agents/localmodels/manage.py
+  s_5aae45d3f9db0c::t_aa4a23d0f0908e 27,52,59,63-65,82-84,133-144
+  s_5aae45d3f9db0c::t_60f75634e456b9 109-114,117,163-169,219-226,228,231-235
+  s_5aae45d3f9db0c::t_d7216d3717f714 123-125
+  s_5aae45d3f9db0c::t_f16e466b902727 1-26,28-45,62,66-67,70-73,77-81,85-108,121,129-132,145-162,170-178,181-218,227,229-230,236
+  s_5aae45d3f9db0c::t_27c974b479c02f 46-51,53-58,60-61,68-69,74-76,115-116,118-120,122,126-128,179-180
+src/workgraph/agents/localmodels/runtime.py
+  s_5aae45d3f9db0c::t_60f75634e456b9 79-86,89-91,93,125-126,128,140-150,152-164
+  s_5aae45d3f9db0c::t_aa4a23d0f0908e 27-30,38-42,198-200,204-206,212-214,217-219
+  s_5aae45d3f9db0c::t_ff6896e4e92f52 33,50,99,101,135,138,167,215
+  s_5aae45d3f9db0c::t_f5e7da45743c45 1-26,31-32,34-37,43-49,51-78,87-88,92,94-98,100,102-124,127,129-134,136-137,139,151,165-166,168-197,201-203,207-211,216
+src/workgraph/agents/cli.py
+  s_5aae45d3f9db0c::t_0b28f6eade2108 205-207,463-466
+  s_5aae45d3f9db0c::t_231455f5b08e57 208-210,457-462
+src/workgraph/agents/guard.py
+  s_5aae45d3f9db0c::t_dbdb141f44f554 135
+tests/test_agents_localmodels.py
+  s_5aae45d3f9db0c::t_d7216d3717f714 412-435
+  s_5aae45d3f9db0c::t_60f75634e456b9 37,50-57,136-143,166-176,183-191,218-233,243-253,385-390
+  s_5aae45d3f9db0c::t_aa4a23d0f0908e 28-30,33-36,74-77,99-101,127-129,144-146,193-195,202-205,207-210,234-236,256-259,272-274,280-282,286-288,312-314,317-322,325-331,368-373,375-377,400-411
+  s_5aae45d3f9db0c::t_9aec84e5c0659f 1-27,31-32,38-49,58-73,78-98,102-125,130-135,147-164,177-182,192,196-201,206,211-212,214-217,237-242,254-255,260-266,268-271,275-279,283-285,289-311,315-316,323-324,332-351,353-367,374,378-384,391-399
+  s_5aae45d3f9db0c::t_180bed1831fa70 126,165,213,267,352
+docs/architecture/adr/0061-local-models-provider-and-delegation.md
+  s_5aae45d3f9db0c::t_f1b4aab8e14e1e 1-80
+docs/architecture/adr/README.md
+  s_5aae45d3f9db0c::t_bf10f82e152981 79-80
+VISION.md
+  s_5aae45d3f9db0c::t_bf10f82e152981 77-81
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_5aae45d3f9db0c::t_cb4cacaf23b086 28
+  s_5aae45d3f9db0c::t_8da7277405b51f 29
+CHANGELOG.md
+  s_5aae45d3f9db0c::t_bf10f82e152981 15-19,22-35,37-40
+  s_5aae45d3f9db0c::t_cb4cacaf23b086 20-21,36
+src/workgraph/mcp/server.py
+  s_5aae45d3f9db0c::t_22e11dfa5187d9 543-600,604-642
+  s_5aae45d3f9db0c::t_1559548e2db063 643-644
+src/workgraph/agents/pending.py
+  s_5aae45d3f9db0c::t_dbdb141f44f554 630-631
+  s_5aae45d3f9db0c::t_64c358661a2470 191
+  s_5aae45d3f9db0c::t_b5e515a82bc3e5 353-387,392-393,411-412,465-469,477,479-486,532-536,608-610
+  s_5aae45d3f9db0c::t_aa4a23d0f0908e 130-132,200-202,426-429,432-434,445-449,553-557,561-564,575,615,618,622-624,626,629,633-635
+  s_5aae45d3f9db0c::t_fd65d751b77f9c 195-198
+  s_5aae45d3f9db0c::t_b879c5143e84a8 1-39,41-129,133-190,192-194,199,203-315,320,322-352,388-391,402-410,413-425,430-431,435-444,450-453,455-464,470-476,478,487-531,537-552,558-560,576-578,583-591,596,601-607,611-614,619-621,625,632,636-644
+  s_5aae45d3f9db0c::t_60f75634e456b9 316-319,321,394-401,565-574,579-582,592-595,597-600
+  s_5aae45d3f9db0c::t_180bed1831fa70 40,454,616-617,627-628
+src/workgraph/agents/localmodels/__init__.py
+  s_5aae45d3f9db0c::t_ff6896e4e92f52 1-8
+mkdocs.yml
+  s_5aae45d3f9db0c::t_bf10f82e152981 215-216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "95c6ac9532577305cb20a74bfa7c2caaea4fb20d",
+  "prompts": {},
+  "sessions": {
+    "s_5aae45d3f9db0c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b3b4202-9f18-4b3a-85c1-5a08e57038bf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
