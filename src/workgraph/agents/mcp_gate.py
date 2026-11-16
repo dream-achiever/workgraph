@@ -177,6 +177,8 @@ READ_TOOLS = frozenset(
         "list-knowledge-sources", "search-knowledge", "list-topics",
         "search-topics-by-name", "get-topic-config", "list-consumer-groups",
         "consume-messages", "suggest_aws_commands",
+        # opensearch-mcp-server-py read tools (CamelCase; same set as prod proxy ALLOW_OS in ~/.mcp/bin/fmp-prod)
+        "listindextool", "indexmappingtool", "searchindextool", "msearchtool", "counttool", "explaintool", "clusterhealthtool", "pplquerytool", "getshardstool", "getclusterstatetool", "getindexinfotool", "getindexstatstool", "catnodestool", "getnodestool", "getallocationtool", "getlongrunningtaskstool", "listclusterstool",
     }
 )  # fmt: skip
 READ_PREFIXES = (

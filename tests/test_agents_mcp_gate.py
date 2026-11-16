@@ -90,6 +90,15 @@ def _rig(rigs: list[Rig], *args: Any, **kwargs: Any) -> GateRig:
 
 
 # ---- policy and classification -------------------------------------------------------
+def test_opensearch_mcp_read_tools_are_reads() -> None:
+    """2026-11-16: SearchIndexTool/CountTool were refused as 'unknown-tool-treated-as-write' on prod."""
+    pol = build_policy({})
+    for tool in ("SearchIndexTool", "CountTool", "ListIndexTool", "IndexMappingTool", "MsearchTool", "ExplainTool"):
+        assert classify(tool, {"index": "x"}, pol)[0] in ("read", "heavy"), tool
+    assert classify("DeleteIndexTool", {"index": "x"}, pol)[0] == "write"
+    assert classify("CreateIndexTool", {"index": "x"}, pol)[0] == "write"
+
+
 def test_classify_reads_writes_heavy() -> None:
     pol = build_policy({})
     assert classify("hgetall", {}, pol)[0] == "read"
