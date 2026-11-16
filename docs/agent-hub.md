@@ -331,6 +331,22 @@ One list of everything still to do in the repos you choose, when you open the la
   lines and marked `local-draft`; unknown ids and numbers are flagged. Without a model, the facts are still
   written. `brief status` shows the repos, slots, next slot, last run and last skip.
 
+## Learn from your own daily fixes
+
+When you fix a daily problem with a script, hook, LaunchAgent or skill in some repo, workgraph can track it as
+product input (ADR-0063).
+
+- `workgraph agents learn source add ~/src/tooling --branch my-branch --base origin/main` watches your own commits
+  (those not on the team's base ref). `learn source plan ~/dev/workgraph/docs/architecture` sets where plan item
+  ids are checked.
+- `workgraph agents learn scan` adds new commits to `~/.agents/learn/ledger.json`. It sorts files by kind and
+  matches themes to the workgraph feature that owns each one. The report is `~/.agents/pending/learn.md`. The
+  brief runs it for you, and the session start says how many commits are waiting.
+- `workgraph agents learn decide SHA --as planned --item E11 --note "..."` records a decision. The statuses are
+  adopted, planned, site-specific, duplicate and skipped.
+- `workgraph agents learn check` exits 0 only when every commit is decided and every item named exists in the
+  plan. The skill `workgraph-learn` walks an agent through the loop.
+
 ## Still open
 
 See the [product plan](architecture/PRODUCT_PLAN.md): the guard for Codex, VS Code and Junie (hook formats

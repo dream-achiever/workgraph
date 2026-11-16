@@ -5,6 +5,7 @@
 - **Date:** 2026-11-14
 - **Audience:** workgraph maintainers and contributors.
 - **Platform:** macOS only for now (unchanged; see [Deferred](./order-and-measures.md#deferred)).
+- **Next:** [version 4](../product-plan-v4/README.md) adds items learned from daily work by `agents learn`.
 
 ## Why a version 3
 

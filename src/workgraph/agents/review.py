@@ -257,6 +257,19 @@ def session_block(
                           "(`workgraph agents lessons review`)")  # fmt: skip
     except (OSError, ValueError):
         pass
+    try:
+        from workgraph.agents.learn import config as learn_cfg
+        from workgraph.agents.learn.report import waiting_count
+
+        learn = learn_cfg.load(paths)
+        waiting_learn = waiting_count(paths, learn) if learn.sources else 0
+        if waiting_learn:
+            counts.append(
+                f"{waiting_learn} tooling commit(s) wait for a product decision "
+                "(`workgraph agents learn scan`, skill `workgraph-learn`)"
+            )
+    except (OSError, ValueError):
+        pass
     if counts:
         lines.append("workgraph hub: " + "; ".join(counts) + ".")
     try:

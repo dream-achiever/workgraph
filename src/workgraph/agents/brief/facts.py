@@ -43,6 +43,7 @@ TYPES: dict[str, str] = {
     "lesson": "Lessons waiting for review",
     "proposal": "Staged proposals to apply or reject",
     "hub-review": "Hub review",
+    "learn": "Tooling commits waiting for a product decision",
 }
 STALE_DAYS = 3
 LIST_CAP = 12  # lines per type and repo; the count is always exact
@@ -262,6 +263,7 @@ def hub_items(paths: HubPaths) -> list[Item]:
         )
         for r in list_proposals(paths)
     ]
+    items += _learn_items(paths)
     review = review_path(paths)
     if review.is_file():
         m = re.search(r"(\d+) item\(s\)", review.read_text(encoding="utf-8"))
@@ -274,6 +276,25 @@ def hub_items(paths: HubPaths) -> list[Item]:
                 )
             )
     return items
+
+
+def _learn_items(paths: HubPaths) -> list[Item]:
+    """Undecided rows after a local scan (no network); empty when learn is unused."""
+    from workgraph.agents.learn import config as learn_cfg
+    from workgraph.agents.learn import ledger, scan
+
+    config = learn_cfg.load(paths)
+    if not config.sources:
+        return []
+    scan.scan(paths, config)
+    return [
+        Item(
+            "learn",
+            f"`{r['sha'][:9]}` {r['source']}: {r.get('subject', '')}",
+            "workgraph agents learn decide",
+        )
+        for r in ledger.rows(ledger.load(paths), status="new")
+    ]
 
 
 def _safe(label: str, fn: Any, *args: Any) -> tuple[list[Item], list[str]]:

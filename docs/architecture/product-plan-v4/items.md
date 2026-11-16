@@ -1,0 +1,84 @@
+# Items (plan v4)
+
+## E10. Learn from daily tooling commits (F63). Done, ADR-0063
+
+`agents learn source|scan|list|show|decide|check|status|forget`. It keeps a ledger per (source, commit). Themes are
+data. A decision is one of adopted, planned, site-specific, duplicate or skipped. `check` exits 1 for an unscanned,
+undecided or rebased commit, or for a decision whose item is missing from the plan. Scans run with each brief, and
+the session start shows the count. Skill: `workgraph-learn`.
+
+## E11. Jobs with preconditions and event triggers (F64, F70; extends v3 E2)
+
+1. A job in `agents schedule` has `steps` (commands run in order, each with a timeout) and `requires`, a list of
+   preconditions: `host:NAME[:PORT]` reachable, `route:CIDR` in the routing table, `command:ARGV` exits 0 (for a
+   VPN or login check the user owns), `ac-power` and `not-low-power`.
+2. `ensure` per precondition, optional: a user command that tries to establish it (for example, connect the VPN),
+   then waits up to `ensure_wait_minutes`. If it still fails, the run is **deferred**: it is recorded as deferred,
+   not failed, and nothing runs (Principle 17).
+3. Triggers besides the clock: `on: network-change` (launchd `WatchPaths` on the system network configuration),
+   `on: wake`, `on: login`, plus a fallback interval. `once_per_day_after_success: true` makes every trigger after
+   a successful run that day exit at once.
+4. One report per run (steps, durations, exit codes, deferred reason), one notification, and a hub todo when a
+   step asks for human review (exit code 3 by convention).
+5. `brief` and `learn` become jobs of this dispatcher. Their own LaunchAgent goes away.
+
+## E12. Source preflight, blockers first (F65)
+
+1. `workgraph agents preflight [--only NAMES] [--json] [--ensure]` checks every MCP server and connection in the
+   registry. It checks the routing table and DNS first, which is instant, then makes one bounded probe per
+   source. All checks run concurrently, and the total time is the slowest check.
+2. The output starts with **blockers**: each unusable source with its reason (`no route`, `dns`, `401`,
+   `timeout`, `login expired`) and the fix command. Usable sources follow. `--json` prints
+   `{source: {usable, reason, ms}}`.
+3. A trigger can tell agents to run it before any evidence-gathering task, so a run never finds a dead source
+   halfway through.
+
+## E13. Job self-repair: a remedies table as data (F66)
+
+1. `~/.agents/remedies.json`: `{match: [substrings or regex], remedy: text, repair: optional command}`. Built-in
+   rows cover a local model runtime that is down, a dirty tree, a branch checked out where a detached tag is
+   expected, network errors and expired logins.
+2. A job failure is matched against the table, and the first match is shown in the report and the notification.
+   A `repair` runs automatically only if it is on an allow-list of local, reversible actions (start a local
+   service, pull a local model). It never edits code or config.
+3. When nothing matches, an optional advisory note comes from a local model through `agents delegate`. It is
+   marked as a local draft and never acted on.
+4. Coverage check: a job can declare its expected inputs (for example, every repo in a registry). A missing input
+   is reported as a gap, not skipped silently.
+
+## E14. Stage a model-proposed patch, tested in a sandbox (F67; extends ADR-0060)
+
+1. `agents pending stage patch --repo PATH --diff FILE --tests "ARGV" [--only-file PATH]` refuses a diff that
+   touches files other than the allowed one, or that adds, deletes or renames files.
+2. The diff is applied in a throw-away copy. The tests run under `sandbox-exec`, with no network, writes only in
+   the copy, and an allow-listed environment. Without `sandbox-exec`, the patch is staged as `untested`.
+3. `pending show` displays the diff and the test result. A human runs `pending apply`, which runs `git apply` in
+   the repo. Nothing commits or pushes.
+
+## E15. Result shaping for oversized tool results (F72)
+
+1. Per-tool rules in the proxy: `fields` (a JSON path allow-list), `max_items` and `max_bytes`. The full result is
+   stored locally, and the agent gets the shaped result with a note on how to fetch more.
+2. `agents gate report` lists the tools whose results were cut most often, so the rules can be tuned.
+
+## D7 extended. Deployed-ref drift (F68; extends v3 D7)
+
+1. Tag series by pattern: semver, prefixed semver and date series (`prefix-YYYY.MM.DD[-N]`). "Newer" means newer
+   within the same series.
+2. `--proof-command ARGV`: a user command that prints JSON (`{tag, commit, proven: bool, evidence}`) for a
+   candidate. workgraph cross-checks the commit against `git ls-remote` and records the evidence. Without a proof,
+   a candidate stays a candidate.
+3. Rollback: report when the proven tag is older than the pin.
+4. Recovery candidates: tags newer than an incident's tag, listed for the user to prove.
+5. Apply touches only the pin (and its detached, clean checkout). A dirty tree or a checked-out branch is reported
+   and skipped (E13 remedy).
+
+## D10. Credential fallback and secrets already pushed (F69)
+
+1. `agents connections` can hold an ordered list of credential sources for one connection (Keychain item,
+   git-ignored env file, environment variable). A probe tries them in order and reports `credentials_tried` (names
+   only, never values).
+2. `workgraph preflight --history [--since REF]` scans pushed history for secrets. Each finding names the commit,
+   path and rule (never the value), lists which remote branches contain it, and opens a hub todo to **rotate** the
+   secret. It never rewrites history.
+3. Secret-file watch (v3 D5) also flags a secret file that git tracks.

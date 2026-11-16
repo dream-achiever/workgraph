@@ -12,6 +12,21 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-16
+
+### Added
+
+- `agents learn source|scan|list|show|decide|check|status|forget` (plan v4 E10,
+  ADR-0063): watch a repo/branch (minus a team base ref) where you fix daily
+  problems; every commit lands in a ledger with file kinds, themes (data in
+  `learn/themes.json` plus `~/.agents/learn.json`) and a patch id; each gets a
+  decision (adopted, planned, site-specific, duplicate, skipped); `learn check`
+  exits 1 for an unscanned, undecided or rebased commit, or a plan item that the
+  plan does not contain. The brief scans and lists waiting commits; the session
+  start counts them.
+- Product plan v4 (`docs/architecture/product-plan-v4/`), the first plan fed by
+  `agents learn`: findings F63–F72, items E10–E15, D7 extended, D10.
+
 ## [0.12.0] - 2026-11-14
 
 ### Added
