@@ -1,0 +1,21 @@
+src/workgraph/agents/mcp_gate.py
+  s_eb8c3ad28aedff::t_2fc51627705cf5 180-181
+tests/test_agents_mcp_gate.py
+  s_eb8c3ad28aedff::t_c1f2f893f6f639 93-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dbc921dd49a5ee40d1ce3c5fcca4752536ae54c2",
+  "prompts": {},
+  "sessions": {
+    "s_eb8c3ad28aedff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1fa91624-e3e8-4e87-9749-e67a22d06d38",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
