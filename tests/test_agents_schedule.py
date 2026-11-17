@@ -519,8 +519,13 @@ def test_cli_remedies_match(
 def test_guard_makes_install_human_only() -> None:
     from workgraph.agents import guard
 
-    src = Path(guard.__file__).read_text()
-    assert r"schedule\s+(install|uninstall)" in src
+    # Registering or installing a job is human-only: jobs run unattended later.
+    for sub in ("add x --step 'echo hi' --every 5", "remove x", "install", "uninstall"):
+        decision = guard.classify_shell(f"workgraph agents schedule {sub}", {})
+        assert decision.rule == "hub-human-only", sub
+    for sub in ("list", "status", "logs x"):
+        decision = guard.classify_shell(f"workgraph agents schedule {sub}", {})
+        assert decision.severity == "allow", sub
 
 
 def test_review_and_session_show_failed_jobs(paths: HubPaths) -> None:

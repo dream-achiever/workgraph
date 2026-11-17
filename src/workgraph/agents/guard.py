@@ -56,7 +56,9 @@ CAN_ASK = {"claude"}
 
 PROD_RE = re.compile(r"(?<![a-z0-9])(prod|production|prd)(?![a-z0-9])")
 PROTECTED_PATHS = (
-    r"\.agents/(guard|hooks|chains)\.json|\.claude/settings(\.local)?\.json|"
+    # schedule/remedies: background jobs and repairs run later without a person
+    r"\.agents/(guard|hooks|chains|schedule|remedies)\.json|"
+    r"\.claude/settings(\.local)?\.json|"
     r"\.cursor/hooks\.json|\.gemini/settings\.json|\.mcp/servers\.json|"
     r"\.agents/lessons/ledger\.json|\.agents/AGENTS\.md"
 )
@@ -135,7 +137,7 @@ SHELL_RULES: tuple[Rule, ...] = (
     _r("secrets-read", ASK, r"\bsecurity\s+(find|dump)-|\.aws/credentials|\.ssh/id_|\.netrc",
        "An agent read a credential store.", "Use the tool's own auth; never read credential files."),
     _r("hub-human-only", ASK,
-       r"\bagents\s+(lessons\s+(promote|reject|review)|todo\s+(done|drop)|mcp\s+(add|remove)|mcp\s+(apply-pending|install)|pending\s+(apply|reject|show\b[^;&|]*--run-tests)|models\s+uninstall|secret\s+set|trigger\s+(add|remove)|connections\s+reveal|approve|unhide|hide|uninstall|restore|autosync\s+uninstall|schedule\s+(install|uninstall)|backup\s+(init|schedule\s+install|restore\b[^;&|]*--apply))\b",
+       r"\bagents\s+(lessons\s+(promote|reject|review)|todo\s+(done|drop)|mcp\s+(add|remove)|mcp\s+(apply-pending|install)|pending\s+(apply|reject|show\b[^;&|]*--run-tests)|models\s+uninstall|secret\s+set|trigger\s+(add|remove)|connections\s+reveal|approve|unhide|hide|uninstall|restore|autosync\s+uninstall|schedule\s+(add|remove|install|uninstall)|backup\s+(init|schedule\s+install|restore\b[^;&|]*--apply))\b",
        "An agent ran a human-only hub command.", "Ask the developer to run it.", strict=True),
     _r("protect-config", ASK,
        rf"(>>?|\btee\b|\bsed\s+-i|\bmv\b|\bcp\b|\brm\b|\bperl\s+-pi|\bpython3?\b[^;&|]*open)[^;&|]*({PROTECTED_PATHS})",

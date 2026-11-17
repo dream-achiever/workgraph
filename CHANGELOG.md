@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-11-17
+
+- feat(agents): plan v3/v4 — handoff, job scheduler, preflight, MCP profiles, hub search, result shaping, ref drift, patch staging, bundle import, Eclipse launch files (ADR-0064..0069)
+
 ## [0.14.0] - 2026-11-17
 
 - feat(agents): plan v3/v4 — handoff, job scheduler, preflight, MCP profiles, hub search, result shaping, ref drift, patch staging, bundle import, Eclipse launch files (ADR-0064..0069)

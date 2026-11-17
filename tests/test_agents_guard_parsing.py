@@ -110,6 +110,12 @@ CORPUS = [
     ("gcloud compute instances delete-access-config vm", "ask"),
     ("gcloud compute instances delete-access-config vm --project prod-x", "deny"),
     ("kubectl config set-context dev", "ask"),
+    # background jobs persist and run unattended: registering one is human-only
+    ("workgraph agents schedule add x --step 'sh evil.sh' --every 10", "ask"),
+    ("workgraph agents schedule remove x", "ask"),
+    ("workgraph agents schedule list", "allow"),
+    ("echo '{}' > ~/.agents/schedule.json", "ask"),
+    ("cat > ~/.agents/remedies.json <<'EOF'\n[]\nEOF", "ask"),
 ]
 
 
