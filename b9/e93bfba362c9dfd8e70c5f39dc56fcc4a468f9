@@ -1,0 +1,151 @@
+tests/test_agents_mcp_gate.py
+  s_ad11ee6716697d::t_b7c0d3a2c1cad7 94,96-97
+src/workgraph/agents/schedule/launchd.py
+  s_ad11ee6716697d::t_09021b1f1d4597 1-122
+src/workgraph/agents/schedule/model.py
+  s_ad11ee6716697d::t_09021b1f1d4597 1-254
+src/workgraph/agents/bundle.py
+  s_ad11ee6716697d::t_9ca22fdaaf6c4e 458-497,501-502
+src/workgraph/drift.py
+  s_ad11ee6716697d::t_aad115a5d140f1 1-478
+tests/test_runconfigs.py
+  s_ad11ee6716697d::t_0e0bf554a66cdf 301-351
+tests/test_agents_pending.py
+  s_ad11ee6716697d::t_aad115a5d140f1 237-395
+src/workgraph/agents/schedule/runner.py
+  s_ad11ee6716697d::t_09021b1f1d4597 1-472
+src/workgraph/agents/schedule/__init__.py
+  s_ad11ee6716697d::t_09021b1f1d4597 1-16
+docs/architecture/adr/0065-jobs-preconditions-triggers-remedies.md
+  s_ad11ee6716697d::t_09021b1f1d4597 1-60
+src/workgraph/agents/bundle_import.py
+  s_ad11ee6716697d::t_f1ca6280cb9bec 1-159
+src/workgraph/config/__init__.py
+  s_ad11ee6716697d::t_0029dea6380abf 264-283,297,406-407,425,475-496
+  s_ad11ee6716697d::t_c9cd413f596d4e 263,497-498
+src/workgraph/agents/review.py
+  s_ad11ee6716697d::t_aad115a5d140f1 178-181,185,187,210-212
+  s_ad11ee6716697d::t_09021b1f1d4597 182-184,186,188,290-295
+  s_ad11ee6716697d::t_4f8dd31a113ce4 189,203,213,296-298
+src/workgraph/runconfigs.py
+  s_ad11ee6716697d::t_5e3dd572df12db 13-17,27,113,256-259,369-372,512-611,833-834,836,861-862
+  s_ad11ee6716697d::t_7e8b423dd8491f 893-897
+src/workgraph/agents/credentials.py
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 1-283
+tests/test_agents_bundle.py
+  s_ad11ee6716697d::t_9c6ea05ddb8752 199,205-207,256-258,261
+  s_ad11ee6716697d::t_5e961e566e96ff 231,248
+  s_ad11ee6716697d::t_7afaf2aa085ff4 197-198,200-204,208-230,232-247,249-255,259-260,262
+tests/test_agents_preflight.py
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 1-398
+src/workgraph/agents/schedule/conditions.py
+  s_ad11ee6716697d::t_09021b1f1d4597 1-147
+src/workgraph/plugins/codegraph.py
+  s_ad11ee6716697d::t_9c6ea05ddb8752 246-250
+  s_ad11ee6716697d::t_202b5ad062c692 245,251-257
+src/workgraph/agents/pending.py
+  s_ad11ee6716697d::t_aad115a5d140f1 31-32,287,472-475,478,480-481,483-486,488-489,503-506,532-537,546-552,577-599,601-604,644,647,659-663,688-690,701
+src/workgraph/agents/connections.py
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 259-262,621-624,626-629
+src/workgraph/agents/patch_stage.py
+  s_ad11ee6716697d::t_aad115a5d140f1 1-288
+src/workgraph/agents/schedule/cli.py
+  s_ad11ee6716697d::t_09021b1f1d4597 1-397
+mkdocs.yml
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 224
+  s_ad11ee6716697d::t_e1346a29942bc9 223
+  s_ad11ee6716697d::t_aad115a5d140f1 226
+  s_ad11ee6716697d::t_6ba2ad949398a5 225
+docs/architecture/adr/0066-source-preflight-and-credential-fallback.md
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 1-53
+tests/test_agents_guard_parsing.py
+  s_ad11ee6716697d::t_96bec887694700 102-107
+  s_ad11ee6716697d::t_26210164f4c1f2 108-112
+src/workgraph/jobs/__init__.py
+  s_ad11ee6716697d::t_202b5ad062c692 57-59,103-106,108,234,237
+src/workgraph/agents/mcp_gate.py
+  s_ad11ee6716697d::t_b7c0d3a2c1cad7 180-185
+  s_ad11ee6716697d::t_7977e7671abe37 1321-1332
+src/workgraph/agents/source_preflight.py
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 1-526
+docs/architecture/adr/0069-pinned-ref-drift-and-patch-staging.md
+  s_ad11ee6716697d::t_aad115a5d140f1 1-74
+tests/test_sync_repo_timeouts.py
+  s_ad11ee6716697d::t_1fd104412303d4 1-50,54-78,81-86,90-96
+  s_ad11ee6716697d::t_64ef1daac069f4 87
+  s_ad11ee6716697d::t_92aacdca8a15cd 79-80,88-89
+  s_ad11ee6716697d::t_9c6ea05ddb8752 51-53
+src/workgraph/plugins/graphify.py
+  s_ad11ee6716697d::t_202b5ad062c692 228,234-240
+  s_ad11ee6716697d::t_9c6ea05ddb8752 229-233
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_ad11ee6716697d::t_09021b1f1d4597 32-33
+src/workgraph/__main__.py
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 712-722,1260-1262,1423-1424,1440-1477
+  s_ad11ee6716697d::t_aad115a5d140f1 659-688,1200-1208,1279-1374
+  s_ad11ee6716697d::t_4e13a9a5c179b5 1375-1376,1478-1480
+src/workgraph/preflight.py
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 25,114-219
+src/workgraph/agents/schedule/remedies.py
+  s_ad11ee6716697d::t_09021b1f1d4597 1-181
+tests/test_worktree_drift.py
+  s_ad11ee6716697d::t_aad115a5d140f1 1-325
+tests/test_agents_schedule.py
+  s_ad11ee6716697d::t_09021b1f1d4597 1-535
+src/workgraph/agents/guard.py
+  s_ad11ee6716697d::t_09021b1f1d4597 138
+  s_ad11ee6716697d::t_e830151b1ff1f6 122
+  s_ad11ee6716697d::t_5502882712eb0a 113-116
+src/workgraph/framework.py
+  s_ad11ee6716697d::t_202b5ad062c692 132-137
+docs/architecture/adr/README.md
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 84
+  s_ad11ee6716697d::t_e1346a29942bc9 83
+  s_ad11ee6716697d::t_aad115a5d140f1 86
+  s_ad11ee6716697d::t_6ba2ad949398a5 85
+src/workgraph/agents/doctor.py
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 723-734
+src/workgraph/agents/cli.py
+  s_ad11ee6716697d::t_0e64d1f2d6e16e 217,221-223,320-324,503-506,511-514,1148-1149,1162-1166,1177-1178
+  s_ad11ee6716697d::t_6ba2ad949398a5 220
+  s_ad11ee6716697d::t_09021b1f1d4597 224-227,515-518
+  s_ad11ee6716697d::t_d3349558378b9e 218-219,274-284,913-920
+docs/architecture/adr/0067-mcp-profiles-hub-search-result-shaping.md
+  s_ad11ee6716697d::t_b4cc9cc6b44790 1-78
+src/workgraph/agents/hub_search.py
+  s_ad11ee6716697d::t_ec1df1eed7a3d0 1-265
+src/workgraph/agents/mcp_profiles.py
+  s_ad11ee6716697d::t_fc84a925acb167 1-295
+src/workgraph/agents/mcp_proxy.py
+  s_ad11ee6716697d::t_c433061e0c0600 49,456,465,548-556,580,641-650
+src/workgraph/agents/mcp_wrap.py
+  s_ad11ee6716697d::t_e23d3c114b2d59 36,53,55-57,102,138-145
+src/workgraph/agents/result_shaping.py
+  s_ad11ee6716697d::t_5a780088f5efa1 1-416
+src/workgraph/agents/sync.py
+  s_ad11ee6716697d::t_258042f4cf34fb 31,134
+src/workgraph/mcp/server.py
+  s_ad11ee6716697d::t_482d9f9fa0b1aa 356,363-367,370-392
+tests/test_agents_hub_search.py
+  s_ad11ee6716697d::t_9f85c230332124 1-123
+tests/test_agents_mcp_profiles.py
+  s_ad11ee6716697d::t_d1cd52ba3857cc 1-143
+tests/test_agents_result_shaping.py
+  s_ad11ee6716697d::t_5274c548529849 1-190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9e93bfba362c9dfd8e70c5f39dc56fcc4a468f9",
+  "prompts": {},
+  "sessions": {
+    "s_ad11ee6716697d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a007460-15c1-4fb5-9189-fa15796b8e75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
