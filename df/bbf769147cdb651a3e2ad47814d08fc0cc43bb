@@ -1,0 +1,25 @@
+tests/test_agents_guard_parsing.py
+  s_ad11ee6716697d::t_158f703c032835 113-118
+tests/test_agents_schedule.py
+  s_ad11ee6716697d::t_64c609675b7123 522-526
+  s_ad11ee6716697d::t_ec65d254757d29 527-528
+src/workgraph/agents/guard.py
+  s_ad11ee6716697d::t_af34afdbba4e26 59-61
+  s_ad11ee6716697d::t_257c02d0e72322 140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfbbf769147cdb651a3e2ad47814d08fc0cc43bb",
+  "prompts": {},
+  "sessions": {
+    "s_ad11ee6716697d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a007460-15c1-4fb5-9189-fa15796b8e75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
