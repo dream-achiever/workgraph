@@ -214,6 +214,17 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents.learn.cli import add_learn_parser
 
     add_learn_parser(asub)
+    from workgraph.agents.hub_search import add_search_parser
+
+    add_search_parser(asub)
+
+    from workgraph.agents.source_preflight import add_preflight_parser
+
+    add_preflight_parser(asub)
+
+    from workgraph.agents.schedule.cli import add_schedule_parser
+
+    add_schedule_parser(asub)
     lsub.add_parser("review", help="Walk pending lessons: promote, reject or skip")
 
     doctor = asub.add_parser(
@@ -260,6 +271,17 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
         "run", help="Resolve env_from secrets and exec the server (clients call this)"
     )
     mrun.add_argument("name")
+    from workgraph.agents.mcp_profiles import add_profile_parser
+
+    add_profile_parser(msub)
+    mres = msub.add_parser(
+        "result", help="Fetch a stored full result the proxy shaped (E15)"
+    )
+    mres.add_argument("id", nargs="?", help="result id from the proxy note")
+    mres.add_argument("--path", default="", help="JSON path to show, e.g. items[].name")
+    mres.add_argument("--offset", type=int, default=0, help="byte offset")
+    mres.add_argument("--limit", type=int, default=20000, help="bytes to print")
+    mres.add_argument("--list", action="store_true", help="recently stored results")
     mwrap = msub.add_parser(
         "wrap",
         help="Run any stdio server command behind the gate (for launcher scripts)",
@@ -295,7 +317,11 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     cadd.add_argument("--database", default="")
     cadd.add_argument("--username", default="")
     cadd.add_argument(
-        "--secret", default=None, help="keychain:<svc>/<acct> or cmd:<p>/<ref>"
+        "--secret",
+        action="append",
+        default=[],
+        help="Repeatable, tried in order: keychain:<svc>/<acct>, cmd:<p>/<ref>, "
+        "env:<VAR> or envfile:<path>#<KEY>",
     )
     cadd.add_argument("--tls-ca", default=None)
     cadd.add_argument("--tls-cert", default=None)
@@ -474,10 +500,22 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents.brief import cli as brief_cli
 
             return brief_cli.cmd_brief(args, paths)
+        if command == "search":
+            from workgraph.agents import hub_search
+
+            return hub_search.cmd_search(args, paths)
         if command == "learn":
             from workgraph.agents.learn import cli as learn_cli
 
             return learn_cli.cmd_learn(args, paths)
+        if command == "preflight":
+            from workgraph.agents import source_preflight
+
+            return source_preflight.cmd_preflight(args, paths)
+        if command == "schedule":
+            from workgraph.agents.schedule import cli as schedule_cli
+
+            return schedule_cli.cmd_schedule(args, paths)
         if command == "verify-text":
             from workgraph.agents import verify_text
 
@@ -872,6 +910,14 @@ def _cmd_mcp(args: argparse.Namespace, paths: HubPaths) -> int:
         from workgraph.agents import mcp_wrap
 
         return mcp_wrap.cmd_wrap(args, paths)
+    if sub == "profile":
+        from workgraph.agents import mcp_profiles
+
+        return mcp_profiles.cmd_profile(args, paths)
+    if sub == "result":
+        from workgraph.agents import result_shaping
+
+        return result_shaping.cmd_result(args, paths)
     if sub == "list":
         servers = load_registry(paths).servers
         health = mcp_probe.load_health(paths)
@@ -1099,7 +1145,8 @@ def _cmd_connections(args: argparse.Namespace, paths: HubPaths) -> int:
             print("no connections (add one with `workgraph agents connections add`)")
         for name, c in sorted(conns.items()):
             env = "/".join(c.get("environments", [])) or "-"
-            held = "secret ref" if c.get("secret") else "no secret"
+            n_src = len(c.get("secrets") or ([c["secret"]] if c.get("secret") else []))
+            held = f"{n_src} credential source(s)" if n_src else "no secret"
             print(f"{name:28} {c['kind']:8} {env:14} {', '.join(c['hosts'])}  ({held})")
         return 0
     if sub == "add":
@@ -1112,6 +1159,11 @@ def _cmd_connections(args: argparse.Namespace, paths: HubPaths) -> int:
             )
             if v
         }
+        # One value keeps the old 'secret' field (and its error); env:/envfile:
+        # sources and several values go to the ordered 'secrets' list.
+        one_ref = len(args.secret) == 1 and not args.secret[0].startswith(
+            ("env:", "envfile:")
+        )
         entry: dict[str, object] = {
             "kind": args.kind,
             "hosts": list(args.host),
@@ -1122,7 +1174,8 @@ def _cmd_connections(args: argparse.Namespace, paths: HubPaths) -> int:
             ("port", args.port),
             ("database", args.database),
             ("username", args.username),
-            ("secret", args.secret),
+            ("secret", args.secret[0] if one_ref else None),
+            ("secrets", args.secret if args.secret and not one_ref else None),
             ("region", args.region),
             ("aws_profile", args.aws_profile),
             ("url", args.url),

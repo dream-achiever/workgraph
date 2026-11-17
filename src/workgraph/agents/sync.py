@@ -28,6 +28,7 @@ from workgraph.agents.mcp_clients import (
     stage_project_servers,
     sync_all_clients,
 )
+from workgraph.agents.mcp_profiles import sync_profiles
 from workgraph.agents.memory import sync_memory
 from workgraph.agents.projects import sync_projects
 from workgraph.agents.restart import record_changes
@@ -130,6 +131,7 @@ def run_sync(
             sync_lessons(ctx)
             sync_instructions(ctx)
             sync_all_clients(ctx, registry)
+            sync_profiles(ctx)
             if not dry_run:
                 write_stamp(hub)
                 _prune_backups(hub)

@@ -177,8 +177,12 @@ READ_TOOLS = frozenset(
         "list-knowledge-sources", "search-knowledge", "list-topics",
         "search-topics-by-name", "get-topic-config", "list-consumer-groups",
         "consume-messages", "suggest_aws_commands",
-        # opensearch-mcp-server-py read tools (CamelCase; same set as prod proxy ALLOW_OS in ~/.mcp/bin/fmp-prod)
-        "listindextool", "indexmappingtool", "searchindextool", "msearchtool", "counttool", "explaintool", "clusterhealthtool", "pplquerytool", "getshardstool", "getclusterstatetool", "getindexinfotool", "getindexstatstool", "catnodestool", "getnodestool", "getallocationtool", "getlongrunningtaskstool", "listclusterstool",
+        # opensearch-mcp-server-py read tools (CamelCase names, lower-cased)
+        "listindextool", "indexmappingtool", "searchindextool", "msearchtool",
+        "counttool", "explaintool", "clusterhealthtool", "pplquerytool",
+        "getshardstool", "getclusterstatetool", "getindexinfotool",
+        "getindexstatstool", "catnodestool", "getnodestool", "getallocationtool",
+        "getlongrunningtaskstool", "listclusterstool",
     }
 )  # fmt: skip
 READ_PREFIXES = (
@@ -1314,6 +1318,18 @@ def cmd_report(paths: HubPaths, since: str) -> int:
         print(f"{key[0]:<22} {key[1]:<28} {key[2]:<10} {key[3]:<6} {decisions}")
     if not rows:
         print("(no operations recorded in this window)")
+    from workgraph.agents.result_shaping import cut_counts, rules_path
+
+    cuts = cut_counts(paths, span)
+    if cuts:
+        where = paths.display(rules_path(paths))
+        print(f"\nresults cut by the proxy (since {since}; tune {where}):")
+        print(f"{'server':<28} {'tool':<32} {'cuts':>5} {'bytes saved':>12}")
+        for row in cuts:
+            print(
+                f"{row['server']:<28} {row['tool']:<32} {row['cuts']:>5} "
+                f"{row['bytes_saved']:>12}"
+            )
     return 0
 
 

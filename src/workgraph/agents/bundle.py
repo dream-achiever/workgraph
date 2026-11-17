@@ -455,9 +455,51 @@ def add_bundle_parser(
         help="Run-configuration manifest or workspace (default: nearest "
         ".workgraph/runconfigs.toml above the current folder)",
     )
+    imp = bsub.add_parser(
+        "import",
+        help="Add a bundle's connections, stage its triggers, copy chosen skills "
+        "(dry run unless --yes)",
+    )
+    imp.add_argument("folder", type=Path, help="Folder that holds bundle.json")
+    imp.add_argument("--skills", default="", help="Comma-separated, or 'all'")
+    imp.add_argument("--yes", action="store_true", help="Apply (default: dry run)")
+    imp.add_argument("--json", action="store_true")
+
+
+def _cmd_import(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.bundle_import import import_bundle
+
+    skills = [s.strip() for s in args.skills.split(",") if s.strip()]
+    try:
+        result = import_bundle(paths, args.folder, apply=args.yes, skills=skills)
+    except ValueError as exc:
+        print(f"bundle import: {exc}")
+        return 2
+    if args.json:
+        print(json.dumps({"applied": bool(args.yes), **result.to_json()}, indent=2))
+        return 0
+    verb = "" if args.yes else "would "
+    for name in result.connections:
+        print(f"  {verb}add connection {name}")
+    for name in result.triggers:
+        print(f"  {verb}stage trigger {name} (apply: workgraph agents pending apply)")
+    for name in result.skills:
+        print(f"  {verb}copy skill {name}")
+    for note in result.skipped:
+        print(f"  skipped: {note}")
+    if result.available_skills and not skills:
+        print("  skills in the bundle (add with --skills a,b or all): "
+              + ", ".join(result.available_skills))  # fmt: skip
+    if result.todos:
+        print(f"  todos opened: {', '.join(result.todos)}")
+    if not args.yes:
+        print("dry run: nothing changed; run again with --yes")
+    return 0
 
 
 def cmd_bundle(args: argparse.Namespace, paths: HubPaths) -> int:
+    if args.bundle_command == "import":
+        return _cmd_import(args, paths)
     if args.bundle_command != "export":
         raise ValueError(f"unknown bundle command {args.bundle_command!r}")
     runconfigs = args.runconfigs

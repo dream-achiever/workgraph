@@ -194,3 +194,69 @@ def test_refresh_never_deletes_outside_the_bundle(tmp_path: Path) -> None:
     _clear_earlier_bundle(out)
     assert outside.read_text() == "keep"
     assert not (out / "README.md").exists()
+
+
+# ---- import (plan v3 V2-3) ---------------------------------------------------
+def _teammate(tmp_path: Path) -> HubPaths:
+    other = HubPaths(tmp_path / "mate")
+    other.mcp_dir.mkdir(parents=True)
+    other.skills_dir.mkdir(parents=True)
+    (other.agents_dir / "connections.json").write_text(
+        json.dumps(
+            {"connections": {"keep-mine": {"kind": "mysql", "hosts": ["x.local"]}}}
+        )
+    )
+    return other
+
+
+def test_import_dry_run_changes_nothing(hub: HubPaths, tmp_path: Path) -> None:
+    from workgraph.agents.bundle_import import import_bundle
+
+    out = tmp_path / "bundle"
+    bundle.export_bundle(hub, out, include_skills=["my-skill"])
+    mate = _teammate(tmp_path)
+    before = (mate.agents_dir / "connections.json").read_text()
+    result = import_bundle(mate, out, skills=["all"])
+    assert result.connections == ["orders-qa"]
+    assert result.triggers == ["ticket"]
+    assert result.skills == ["my-skill"]
+    assert (mate.agents_dir / "connections.json").read_text() == before
+    assert not (mate.skills_dir / "my-skill").exists()
+    assert not (mate.agents_dir / "pending").exists()
+
+
+def test_import_applies_connections_stages_triggers_copies_skills(
+    hub: HubPaths, tmp_path: Path
+) -> None:
+    from workgraph.agents import connections, pending
+    from workgraph.agents.bundle_import import import_bundle
+
+    out = tmp_path / "bundle"
+    bundle.export_bundle(hub, out, include_skills=["my-skill"])
+    mate = _teammate(tmp_path)
+    result = import_bundle(mate, out, apply=True, skills=["my-skill", "nope"])
+
+    conns = connections.load_connections(mate)
+    assert set(conns) == {"keep-mine", "orders-qa"}
+    assert conns["orders-qa"]["username"] == "<username>"  # placeholder kept
+    assert "alice" not in json.dumps(conns)
+    # the trigger is staged for the developer, never merged into hooks.json
+    assert not (mate.agents_dir / "hooks.json").exists()
+    assert [r["name"] for r in pending.list_proposals(mate)] == ["ticket"]
+    assert (mate.skills_dir / "my-skill" / "SKILL.md").is_file()
+    assert any("nope: not in the bundle" in s for s in result.skipped)
+    assert len(result.todos) == 2  # connection fill-in + trigger review
+
+    # a second import keeps what the teammate already has
+    again = import_bundle(mate, out, apply=True, skills=["my-skill"])
+    assert again.connections == []
+    assert any("my-skill: already in the hub" in s for s in again.skipped)
+
+
+def test_import_refuses_a_folder_without_bundle_json(
+    hub: HubPaths, tmp_path: Path
+) -> None:
+    from workgraph.agents.bundle_import import import_bundle
+
+    with pytest.raises(ValueError, match=r"bundle\.json"):
+        import_bundle(hub, tmp_path)

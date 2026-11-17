@@ -28,6 +28,8 @@ guard      ``~/.agents/guard.json``        ``allow``, ``extra_deny``,
                                            ``extra_prod_words`` or ``enabled``
 client-hooks the client's hook settings    the client's own event name
            (``--client claude``)           (``UserPromptSubmit``)
+patch      one file in a git repo          optional; default <repo>-<file stem>
+           (``--repo --diff --tests``)     (see ``patch_stage``, ADR-0069)
 ========== =============================== =====================================
 
 List values (guard lists, client hook groups) are merged by appending items not
@@ -282,7 +284,7 @@ def list_proposals(paths: HubPaths) -> list[Record]:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if isinstance(data, dict) and data.get("kind") in KINDS:
+        if isinstance(data, dict) and data.get("kind") in (*KINDS, "patch"):
             out.append(data)
     return out
 
@@ -467,15 +469,24 @@ def apply(
     Staged test commands run only after the developer said yes (they were
     shown first), and a failing test stops the write.
     """
-    records = [r for r in list_proposals(ctx.paths) if not ids or r["id"] in ids]
-    missing = set(ids or ()) - {r["id"] for r in records}
+    from workgraph.agents import patch_stage
+
+    chosen = [r for r in list_proposals(ctx.paths) if not ids or r["id"] in ids]
+    missing = set(ids or ()) - {r["id"] for r in chosen}
     if missing:
         raise ValueError(f"no staged proposal: {', '.join(sorted(missing))}")
-    if not records:
+    if not chosen:
         return []
+    patches = [r for r in chosen if r["kind"] == patch_stage.KIND]
+    records = [r for r in chosen if r["kind"] != patch_stage.KIND]
     changes = plan(ctx.paths, records)
-    if not confirm(records, diff_lines(ctx.paths, changes), {}):
+    shown = diff_lines(ctx.paths, changes)
+    for record in patches:
+        shown += patch_stage.describe(record)
+    if not confirm(chosen, shown, {}):
         return []
+    for record in patches:  # checked before anything is written
+        patch_stage.apply_patch(record, dry_run=True)
     tests = {} if skip_tests else {r["id"]: run_tests(ctx.paths, r) for r in records}
     failed = [f"{rid}: {t.label} ({t.detail})" for rid, res in tests.items()
               for t in res if not t.ok]  # fmt: skip
@@ -489,7 +500,10 @@ def apply(
     if not ctx.dry_run:
         for record in records:
             _archive(ctx.paths, record, "applied", "done")
-    return [r["id"] for r in records]
+        for record in patches:
+            print(patch_stage.apply_patch(record))
+            _archive(ctx.paths, record, "applied", "done")
+    return [r["id"] for r in chosen]
 
 
 def reject(paths: HubPaths, pid: str) -> Record:
@@ -515,8 +529,12 @@ def add_pending_parser(asub: Any) -> None:
     )
     psub = parser.add_subparsers(dest="pending_command", required=True)
     st = psub.add_parser("stage", help="Stage a change (agents use this)")
-    st.add_argument("kind", choices=KINDS)
-    st.add_argument("name", help="Entry name, guard key, or client event name")
+    st.add_argument("kind", choices=(*KINDS, "patch"))
+    st.add_argument(
+        "name",
+        nargs="?",
+        help="Entry name, guard key, or client event name (patch: optional)",
+    )
     val = st.add_mutually_exclusive_group()
     val.add_argument("--value", help="The entry as JSON")
     val.add_argument("--value-file", type=Path, help="The entry as a JSON file")
@@ -525,6 +543,13 @@ def add_pending_parser(asub: Any) -> None:
     st.add_argument("--why", required=True, help="Why the change is needed")
     st.add_argument("--test-file", type=Path, help="JSON test (see module help)")
     st.add_argument("--json", action="store_true")
+    st.add_argument("--repo", type=Path, help="patch: the git repo")
+    st.add_argument("--diff", type=Path, help="patch: a unified diff file")
+    st.add_argument("--tests", help="patch: test command run in the sandboxed copy")
+    st.add_argument("--only-file", help="patch: the one file the diff may change")
+    st.add_argument(
+        "--timeout", type=int, default=600, help="patch: test timeout in seconds"
+    )
     ls = psub.add_parser("list", help="Staged proposals (and staged MCP changes)")
     ls.add_argument("--json", action="store_true")
     sh = psub.add_parser("show", help="Diff and test result of one proposal")
@@ -549,7 +574,34 @@ def _print_tests(results: list[TestResult]) -> None:
 
 def cmd_pending(args: argparse.Namespace, paths: HubPaths) -> int:
     sub = args.pending_command
+    if sub == "stage" and args.kind == "patch":
+        from workgraph.agents.patch_stage import stage_patch
+
+        if args.repo is None or args.diff is None or not args.tests:
+            raise ValueError("stage patch needs --repo, --diff and --tests")
+        rec = stage_patch(
+            paths,
+            repo=args.repo,
+            diff=args.diff.read_text(encoding="utf-8"),
+            tests=args.tests,
+            why=args.why,
+            only_file=args.only_file,
+            name=args.name,
+            timeout=args.timeout,
+        )
+        if args.json:
+            print(json.dumps({k: v for k, v in rec.items() if k != "diff"}, indent=2))
+        else:
+            print(
+                f"staged {rec['id']} (tests {rec['test_status']}); the developer "
+                f"applies it with `{APPLY_COMMAND} {rec['id']}` (todo {rec['todo']})"
+            )
+        return 0
     if sub == "stage":
+        if not args.name:
+            raise ValueError("give NAME")
+        if args.repo or args.diff or args.tests or args.only_file:
+            raise ValueError("--repo, --diff, --tests and --only-file are for patch")
         raw = (
             args.value_file.read_text(encoding="utf-8")
             if args.value_file
@@ -589,9 +641,10 @@ def cmd_pending(args: argparse.Namespace, paths: HubPaths) -> int:
             print(json.dumps({"proposals": recs, "mcp": mcp}, indent=2))
             return 0
         for r in recs:
+            extra = f" [tests {r['test_status']}]" if r["kind"] == "patch" else ""
             print(
                 f"{r['id']:36} {r['op']:6} by {r.get('staged_by', '?')} "
-                f"{r.get('staged_at', '')}  {r['why'][:60]}"
+                f"{r.get('staged_at', '')}  {r['why'][:60]}{extra}"
             )
         for m in mcp:
             print(
@@ -603,6 +656,11 @@ def cmd_pending(args: argparse.Namespace, paths: HubPaths) -> int:
         return 0
     if sub == "show":
         rec = get(paths, args.id)
+        if rec["kind"] == "patch":
+            from workgraph.agents.patch_stage import describe
+
+            print("\n".join(describe(rec)))
+            return 0 if rec["test_status"] != "failed" else 1
         print(f"{rec['id']}: {rec['op']} {rec['kind']} {rec['name']} — {rec['why']}")
         print("\n".join(diff_lines(paths, plan(paths, [rec]))) or "(no difference)")
         for cmd in test_commands(rec):
@@ -627,7 +685,9 @@ def cmd_pending(args: argparse.Namespace, paths: HubPaths) -> int:
                 f"{r['id']}: {r['op']} {r['kind']} {r['name']} "
                 f"(by {r.get('staged_by')}) — {r['why']}"
             )
-            for cmd in [] if args.skip_tests else test_commands(r):
+            for cmd in (
+                [] if args.skip_tests or r["kind"] == "patch" else test_commands(r)
+            ):
                 print(f"  after yes, test runs in a sandbox: {cmd}")
         print("\n".join(lines) or "(no difference)")
         answer = (
@@ -638,7 +698,7 @@ def cmd_pending(args: argparse.Namespace, paths: HubPaths) -> int:
     ctx = SyncContext(paths)
     done = apply(ctx, args.ids or None, confirm=confirm, skip_tests=args.skip_tests)
     print(f"applied: {', '.join(done) or 'nothing'}")
-    if done:
+    if any(not d.startswith("patch-") for d in done):
         print(f"undo: workgraph agents restore {ctx.stamp} --yes")
         _print_sync(paths)
     return 0

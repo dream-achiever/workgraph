@@ -175,6 +175,18 @@ def restart_lines(paths: HubPaths) -> list[str]:
     ]
 
 
+def drift_lines(paths: HubPaths) -> list[str]:
+    from workgraph.drift import review_lines
+
+    return review_lines(paths.agents_dir)
+
+
+def job_lines(paths: HubPaths) -> list[str]:
+    from workgraph.agents.schedule.runner import problem_lines
+
+    return problem_lines(paths)
+
+
 def _safe(source: Callable[[], list[str]], label: str) -> list[str]:
     try:
         return source()
@@ -188,12 +200,17 @@ def build_review(paths: HubPaths, *, now: float | None = None) -> list[Section]:
         ("Steps waiting for the developer", lambda: todo_lines(paths, now)),
         ("Lessons waiting for review", lambda: lesson_lines(paths)),
         ("Blocked or stale work items", lambda: work_lines(paths, now)),
+        ("Scheduled jobs that failed or found gaps", lambda: job_lines(paths)),
         ("Clients to restart", lambda: restart_lines(paths)),
         ("Doctor findings", lambda: doctor_lines(paths)),
         ("Backup", lambda: backup_lines(paths)),
         ("Busy clients at the MCP gate", lambda: gate_lines(paths)),
         ("Inferred facts to confirm", lambda: inferred_lines(paths, now)),
         ("Test skills to archive", lambda: e2e_lines(paths, now)),
+        (
+            "Pinned-ref drift (candidates, never claimed deployed)",
+            lambda: drift_lines(paths),
+        ),
     ]
     return [Section(title, _safe(fn, title.lower())) for title, fn in sources]
 
@@ -268,6 +285,15 @@ def session_block(
                 f"{waiting_learn} tooling commit(s) wait for a product decision "
                 "(`workgraph agents learn scan`, skill `workgraph-learn`)"
             )
+    except (OSError, ValueError):
+        pass
+    try:
+        from workgraph.agents.schedule.runner import failed_count
+
+        failed_jobs = failed_count(paths)
+        if failed_jobs:
+            counts.append(f"{failed_jobs} scheduled job(s) failed "
+                          "(`workgraph agents schedule status`)")  # fmt: skip
     except (OSError, ValueError):
         pass
     if counts:

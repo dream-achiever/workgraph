@@ -33,6 +33,7 @@ from workgraph.agents.mcp_proxy import (
     readonly_log,
     resolve_allowlist,
 )
+from workgraph.agents.result_shaping import Shaper
 
 
 def wrap_modes(entry: dict[str, Any]) -> tuple[bool, bool]:
@@ -49,8 +50,11 @@ def wrap_modes(entry: dict[str, Any]) -> tuple[bool, bool]:
 def needs_wrap(entry: dict[str, Any]) -> bool:
     # ``files_from`` (B4.2): secret files exist only while the server runs, so
     # the relay stays in this process to remove them when the server exits.
+    # ``shape: true`` (E15): run through the relay so result-shaping rules apply.
     return "command" in entry and (
-        any(wrap_modes(entry)) or bool(entry.get("files_from"))
+        any(wrap_modes(entry))
+        or bool(entry.get("files_from"))
+        or risk(entry).get("shape") is True
     )
 
 
@@ -95,6 +99,7 @@ def run_wrapped(
         readonly=allow,
         gate=gate,
         on_refusal=sink,
+        shaper=Shaper.load(paths, name),
     )
     old: dict[int, Any] = {}
     if threading.current_thread() is threading.main_thread():
@@ -130,7 +135,14 @@ def run_gated_command(
         print(f"mcp wrap {name}: no server command after --", file=sys.stderr)
         return 2
     gate = GateSession(paths, name, [e for e in environments if e])
-    relay = Relay(cmd=cmd, env=env, name=name, gate=gate, on_refusal=gate.audit_refusal)
+    relay = Relay(
+        cmd=cmd,
+        env=env,
+        name=name,
+        gate=gate,
+        on_refusal=gate.audit_refusal,
+        shaper=Shaper.load(paths, name),
+    )
     old: dict[int, Any] = {}
     if threading.current_thread() is threading.main_thread():
 

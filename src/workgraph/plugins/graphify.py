@@ -225,6 +225,19 @@ class GraphifyPlugin:
                 OP_UPDATE_REPO, ["update", str(path.resolve())], path.resolve()
             ).to_dict()
         if operation in {OP_SYNC_REPO, "sync"}:
+            raw_t = payload.get("timeout_seconds")
+            if (
+                isinstance(raw_t, (int, float))
+                and not isinstance(raw_t, bool)
+                and raw_t > 0
+            ):
+                # Per-repo sync timeout (plan v3 V2-1), for this call only.
+                saved = self.timeout_seconds
+                self.timeout_seconds = float(raw_t)
+                try:
+                    return self.ensure_indexed(path).to_dict()
+                finally:
+                    self.timeout_seconds = saved
             return self.ensure_indexed(path).to_dict()
         if operation == OP_QUERY:
             return self._run_query(path, payload).to_dict()

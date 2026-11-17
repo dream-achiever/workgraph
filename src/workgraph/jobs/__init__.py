@@ -54,6 +54,9 @@ class RepoSyncHandler:
 
     plugins: PluginManager
     repos: RepoStore | None = None
+    # Per-repo timeout (seconds) for large repos, from ``[sync] repo_timeouts``
+    # (plan v3 V2-1). None keeps each plugin's own default.
+    timeout_for: Callable[[Path], float | None] | None = None
 
     def __call__(self, job: Job) -> None:
         """Worker entrypoint for :data:`JOB_KIND_REPO_SYNC`."""
@@ -97,8 +100,12 @@ class RepoSyncHandler:
                     path,
                 )
                 continue
+            payload: dict[str, object] = {"path": str(path)}
+            timeout = self.timeout_for(path) if self.timeout_for else None
+            if timeout:
+                payload["timeout_seconds"] = timeout
             try:
-                raw = self.plugins.invoke(info.name, OP_SYNC_REPO, {"path": str(path)})
+                raw = self.plugins.invoke(info.name, OP_SYNC_REPO, payload)
             except Exception as exc:
                 # Isolate plugin crashes: continue other plugins; fail the job.
                 logger.exception(
@@ -224,8 +231,9 @@ def register_repo_sync_handler(
     *,
     plugins: PluginManager,
     repos: RepoStore | None = None,
+    timeout_for: Callable[[Path], float | None] | None = None,
 ) -> RepoSyncHandler:
     """Register :class:`RepoSyncHandler` for :data:`JOB_KIND_REPO_SYNC`."""
-    handler = RepoSyncHandler(plugins=plugins, repos=repos)
+    handler = RepoSyncHandler(plugins=plugins, repos=repos, timeout_for=timeout_for)
     handlers.register(JOB_KIND_REPO_SYNC, handler)
     return handler

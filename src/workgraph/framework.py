@@ -129,7 +129,12 @@ def build_container(
     group_store = RepoGroupStore(database)
     edge_store = CrossRepoEdgeStore(database)
     datasource_store = DatasourceStore(database)
-    register_repo_sync_handler(handlers, plugins=plugins, repos=repo_store)
+    register_repo_sync_handler(
+        handlers,
+        plugins=plugins,
+        repos=repo_store,
+        timeout_for=app_config.sync.timeout_for,
+    )
     register_correlate_handler(
         handlers, groups=group_store, edges=edge_store, datasources=datasource_store
     )

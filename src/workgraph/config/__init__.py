@@ -261,6 +261,27 @@ class ToolsConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class SyncConfig:
+    """Per-repo index timeouts (plan v3 V2-1).
+
+    ``repo_timeouts`` maps a repo folder to the seconds one ``repo.sync`` may
+    take per plugin. The longest matching folder wins (a repo or any parent).
+    Repos with no match keep ``tools.<plugin>.timeout_seconds``.
+    """
+
+    repo_timeouts: tuple[tuple[Path, float], ...] = ()
+
+    def timeout_for(self, repo: Path) -> float | None:
+        best: tuple[int, float] | None = None
+        for folder, seconds in self.repo_timeouts:
+            if repo == folder or folder in repo.parents:
+                depth = len(folder.parts)
+                if best is None or depth > best[0]:
+                    best = (depth, seconds)
+        return best[1] if best else None
+
+
+@dataclass(frozen=True, slots=True)
 class AppConfig:
     """Root configuration document (schema_version must be 1)."""
 
@@ -273,6 +294,7 @@ class AppConfig:
     tools: ToolsConfig = field(default_factory=ToolsConfig)
     stats: StatsConfig = field(default_factory=StatsConfig)
     plugins: tuple[PluginConfig, ...] = ()
+    sync: SyncConfig = field(default_factory=SyncConfig)
     # ADR-0040: a `uv tool install`-compatible source (typically resolved
     # from the installing checkout's own `git remote get-url origin` at
     # `workgraph setup`/`daemon install` time — see
@@ -381,6 +403,8 @@ def config_from_mapping(
     if len(plugins) != len(plugins_raw):
         raise ConfigError("each plugins entry must be a table")
 
+    sync = _parse_sync(data.get("sync", {}), base_dir=base_dir, env=env)
+
     self_update_source_raw = data.get("self_update_source")
     if self_update_source_raw is None:
         self_update_source: str | None = None
@@ -398,6 +422,7 @@ def config_from_mapping(
         discovery=discovery,
         tools=tools,
         stats=stats,
+        sync=sync,
         plugins=plugins,
         self_update_source=self_update_source,
     )
@@ -445,6 +470,30 @@ def _parse_tools(
             raw.get("graphify"), name="graphify", base_dir=base_dir, env=env
         ),
     )
+
+
+def _parse_sync(
+    raw: Any,
+    *,
+    base_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> SyncConfig:
+    if raw is None:
+        return SyncConfig()
+    if not isinstance(raw, dict):
+        raise ConfigError("sync must be a table")
+    table = raw.get("repo_timeouts", {})
+    if not isinstance(table, dict):
+        raise ConfigError("sync.repo_timeouts must be a table of folder = seconds")
+    out: list[tuple[Path, float]] = []
+    for folder, seconds in table.items():
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+            raise ConfigError(f"sync.repo_timeouts[{folder!r}] must be a number")
+        if seconds <= 0:
+            raise ConfigError(f"sync.repo_timeouts[{folder!r}] must be > 0")
+        path = expand_config_path(str(folder), base_dir=base_dir, env=env)
+        out.append((path.resolve(), float(seconds)))
+    return SyncConfig(repo_timeouts=tuple(out))
 
 
 def _parse_discovery(

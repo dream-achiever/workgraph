@@ -220,6 +220,10 @@ nav:
           - "0061 Local models and delegation": architecture/adr/0061-local-models-provider-and-delegation.md
           - "0062 Pending-work brief": architecture/adr/0062-pending-work-brief.md
           - "0063 Learn from daily tooling commits": architecture/adr/0063-learn-from-daily-tooling-commits.md
+          - "0065 Jobs with preconditions, triggers and remedies": architecture/adr/0065-jobs-preconditions-triggers-remedies.md
+          - "0066 Source preflight and credential fallback": architecture/adr/0066-source-preflight-and-credential-fallback.md
+          - "0067 MCP profiles, hub search, result shaping": architecture/adr/0067-mcp-profiles-hub-search-result-shaping.md
+          - "0069 Pinned-ref drift and patch staging": architecture/adr/0069-pinned-ref-drift-and-patch-staging.md
 
 plugins:
   - search

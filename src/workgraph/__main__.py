@@ -656,6 +656,36 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="git fetch --tags origin if the ref is unknown",
     )
+    wpin.add_argument(
+        "--check-newer",
+        action="store_true",
+        help="List tags newer than each pin in its tag series (candidates only; "
+        "git fetch --tags first). REPO, if given, filters the pins",
+    )
+    wpin.add_argument(
+        "--proof-command",
+        default=None,
+        help="Your command that prints JSON {tag, commit, proven, evidence}; "
+        "{repo} {name} {path} {ref} {tag} are filled in ({tag}: once per candidate)",
+    )
+    wpin.add_argument(
+        "--incident", default=None, help="List recovery candidates newer than TAG"
+    )
+    wpin.add_argument(
+        "--apply",
+        action="store_true",
+        help="With --check-newer: move each pin to its newest proven tag "
+        "(detached, clean checkouts only)",
+    )
+    wpin.add_argument(
+        "--no-fetch", action="store_true", help="With --check-newer: local tags only"
+    )
+    wpin.add_argument(
+        "--work-item",
+        action="store_true",
+        help="With --check-newer: open one work item per pin with new drift",
+    )
+    wpin.add_argument("--json", action="store_true")
     wlist = wt_sub.add_parser(
         "list", help="Checkouts with a role, drift and index state"
     )
@@ -679,6 +709,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pre.add_argument("--staged", action="store_true", help="Check the staged diff")
     pre.add_argument("--repo", type=Path, default=Path("."))
+    pre.add_argument(
+        "--history",
+        action="store_true",
+        help="Scan pushed history (remote-tracking refs) for secrets; opens a "
+        "rotation todo per finding. Never rewrites history",
+    )
+    pre.add_argument("--since", default=None, help="With --history: commits after REF")
+    pre.add_argument(
+        "--no-todo", action="store_true", help="With --history: report only"
+    )
+    pre.add_argument("--json", action="store_true")
 
     from workgraph.runconfigs import add_runconfigs_parser
 
@@ -1156,6 +1197,15 @@ def _cmd_worktree(args: argparse.Namespace) -> int:
     Migrator(db).migrate()
     store = CheckoutStore(db)
     try:
+        if args.worktree_command == "pin" and args.check_newer:
+            return _cmd_worktree_check_newer(args, store)
+        if args.worktree_command == "pin" and (
+            args.apply or args.proof_command or args.incident or args.work_item
+        ):
+            raise ValueError(
+                "--apply, --proof-command, --incident and --work-item "
+                "need --check-newer"
+            )
         if args.worktree_command == "pin" and args.from_file is not None:
             return _cmd_worktree_pin_from(args, store)
         if args.worktree_command == "pin":
@@ -1207,7 +1257,9 @@ def _cmd_worktree(args: argparse.Namespace) -> int:
                 else (
                     "DRIFTED"
                     if r["drifted"]
-                    else "at pin" if r["drifted"] is False else "-"
+                    else "at pin"
+                    if r["drifted"] is False
+                    else "-"
                 )
             )
             print(
@@ -1222,6 +1274,104 @@ def _cmd_worktree(args: argparse.Namespace) -> int:
         return 1
     finally:
         db.close()
+
+
+def _cmd_worktree_check_newer(args: argparse.Namespace, store: object) -> int:
+    """``worktree pin --check-newer``: newer-tag candidates, proofs, rollback."""
+    import json as _json
+    import shlex
+
+    from workgraph.agents.context import HubPaths
+    from workgraph.checkouts import CheckoutStore
+    from workgraph.drift import apply_proven, check_checkout, record_drift
+
+    assert isinstance(store, CheckoutStore)
+    if args.ref or args.from_file is not None:
+        raise ValueError("--check-newer takes no --ref or --from")
+    repo_filter = str(args.repo) if args.repo is not None else None
+    pins = [c for c in store.list(repo=repo_filter) if c.ref and c.pinned_sha]
+    if args.name:
+        pins = [c for c in pins if c.name == args.name]
+    proof = shlex.split(args.proof_command) if args.proof_command else None
+    results = []
+    for checkout in pins:
+        result = check_checkout(
+            checkout,
+            fetch=not args.no_fetch,
+            proof_argv=proof,
+            incident=args.incident,
+        )
+        if args.apply and not result["skipped"]:
+            outcome = apply_proven(store, checkout, result)
+            moved = store.get(checkout.path)
+            if outcome["action"] == "moved" and moved is not None:
+                # Drift is now measured from the new pin (local tags, no fetch).
+                result = check_checkout(moved, fetch=False, incident=args.incident)
+            result["apply"] = outcome
+        results.append(result)
+    hub = HubPaths.default()
+    new = record_drift(hub.agents_dir, results)
+    if args.work_item and new:
+        from workgraph.agents.worklog import safe_project, start_item
+
+        for r in new:
+            item = start_item(
+                hub,
+                f"Pinned ref drift: {r['name']} at {r['ref']}",
+                safe_project(Path(r["repo"]).name),
+                next_steps=[
+                    "prove a candidate with your own command, then: workgraph "
+                    f"worktree pin {r['repo']} {r['name']} --check-newer "
+                    "--proof-command ... --apply"
+                ],
+                gaps=[
+                    c["tag"] + " (candidate, not proven)" for c in r["candidates"][:10]
+                ],
+                title_trim=True,
+            )
+            r["work_item"] = item["id"]
+    if args.json:
+        print(_json.dumps(results, indent=2))
+        return 0
+    if not pins:
+        print("no pinned checkouts (workgraph worktree pin REPO NAME --ref TAG)")
+    for r in results:
+        print(f"{r['path']}  pinned at {r['ref']} ({(r['pinned_sha'] or '')[:12]})")
+        if r["evidence"]:
+            print(f"  pin evidence: {r['evidence']}")
+        if r["skipped"]:
+            print(f"  skipped: {r['skipped']}")
+            continue
+        if r["fetch_error"]:
+            print(f"  git fetch failed (local tags only): {r['fetch_error']}")
+        if not r["candidates"]:
+            print(f"  no newer tag in series {r['series']}")
+        for c in r["candidates"]:
+            print(f"  candidate {c['tag']} ({(c['sha'] or '')[:12]}): not proven")
+        for p in r["proofs"]:
+            mark = "PROVEN" if p["proven"] else "not proven"
+            why = f" ({p['reason']})" if p["reason"] else ""
+            print(f"  proof {p['tag']} [{p['relation']}] {mark}{why}: {p['evidence']}")
+        for e in r["proof_errors"]:
+            print(f"  proof command failed: {e}")
+        if r["rollback"]:
+            print(
+                f"  ROLLBACK: proven {r['rollback']['tag']} is older than the pin "
+                f"{r['ref']}"
+            )
+        if r["recovery"]:
+            print(
+                f"  recovery candidates after {args.incident}: "
+                + ", ".join(r["recovery"])
+            )
+        if "apply" in r:
+            a = r["apply"]
+            print(f"  apply: {a['action']} {a.get('tag', '')} {a.get('reason', '')}")
+        if "work_item" in r:
+            print(f"  work item {r['work_item']}")
+    if new:
+        print(f"{len(new)} pin(s) with new drift; listed in the hub review")
+    return 0
 
 
 def _cmd_worktree_pin_from(args: argparse.Namespace, store: object) -> int:
@@ -1270,6 +1420,8 @@ def _cmd_worktree_pin_from(args: argparse.Namespace, store: object) -> int:
 def _cmd_preflight(args: argparse.Namespace) -> int:
     from workgraph.preflight import run_preflight
 
+    if args.history:
+        return _cmd_preflight_history(args)
     try:
         findings = run_preflight(args.repo.expanduser().resolve(), staged=args.staged)
     except ValueError as exc:
@@ -1282,6 +1434,47 @@ def _cmd_preflight(args: argparse.Namespace) -> int:
         print("preflight: nothing found")
         return 0
     print(f"preflight: {len(findings)} finding(s); values are never printed")
+    return 1
+
+
+def _cmd_preflight_history(args: argparse.Namespace) -> int:
+    import json
+
+    from workgraph.preflight import rotation_todos, scan_history
+
+    repo = args.repo.expanduser().resolve()
+    try:
+        findings = scan_history(repo, since=args.since)
+    except ValueError as exc:
+        print(f"preflight: {exc}", file=sys.stderr)
+        return 2
+    todos = rotation_todos(repo, findings) if findings and not args.no_todo else []
+    if args.json:
+        print(json.dumps({
+            "findings": [
+                {"commit": f.commit, "path": f.path, "rule": f.rule,
+                 "strong": f.strong, "branches": list(f.branches)}
+                for f in findings
+            ],
+            "todos": [{"id": i, "state": s} for i, s in todos],
+        }, indent=2))  # fmt: skip
+        return 1 if findings else 0
+    for f in findings:
+        where = ", ".join(f.branches[:3]) or "?"
+        if len(f.branches) > 3:
+            where += f" (+{len(f.branches) - 3} more)"
+        label = "secret" if f.strong else "check"
+        print(f"{label:7} {f.commit[:9]} {f.path}  ({f.rule})  on: {where}")
+    for iid, state in todos:
+        print(f"todo {iid}: rotate ({state})")
+    if not findings:
+        print("preflight --history: nothing found in pushed history")
+        return 0
+    print(
+        f"preflight --history: {len(findings)} finding(s); values are never printed. "
+        "Rotate each 'secret' (removing it from history does not un-leak it); "
+        "look at each 'check' (a heuristic match) and rotate it if it is real."
+    )
     return 1
 
 

@@ -10,7 +10,11 @@ turns it into the files each tool reads, inside each service's repo:
 - VS Code family: entries in ``.vscode/launch.json`` marked ``"workgraph":
   true`` (merged; entries without the mark are never touched; a file that is
   not plain JSON, e.g. JSONC with comments, is left alone);
-- a CLI script ``.workgraph/run/<name>-<env>.sh``.
+- a CLI script ``.workgraph/run/<name>-<env>.sh``;
+- Eclipse (opt-in, ``eclipse = true`` at the top of the manifest):
+  ``.workgraph/eclipse/<name> [<env>].launch`` (a Spring Boot launch for
+  Spring Tools, a Java application launch, or a program launch that runs the
+  CLI script). Eclipse finds ``.launch`` files anywhere in an imported project.
 
 Git stays clean: every generated path goes into the repo's
 ``.git/info/exclude`` (a managed block), and a path git already tracks is
@@ -20,6 +24,7 @@ the CLI script resolves them at launch, IDE files never hold a value.
 Manifest::
 
     environments = ["qa", "preprod"]        # optional; default: profile keys
+    eclipse = true                          # optional; also write .launch files
 
     [[service]]
     name = "orders"
@@ -105,6 +110,7 @@ class Manifest:
     workspace: Path
     services: tuple[Service, ...]
     environments: tuple[str, ...]
+    eclipse: bool = False  # also write Eclipse .launch files (plan v3 V2-2)
 
 
 def _str_list(value: Any, where: str) -> tuple[str, ...]:
@@ -247,7 +253,10 @@ def parse_manifest(data: dict[str, Any], path: Path) -> Manifest:
                 if e not in found:
                     found.append(e)
         envs = tuple(found) or ("local",)
-    return Manifest(path, workspace, tuple(services), envs)
+    eclipse = data.get("eclipse", False)
+    if not isinstance(eclipse, bool):
+        raise ValueError("eclipse must be true or false")
+    return Manifest(path, workspace, tuple(services), envs, eclipse)
 
 
 def load_manifest(path: Path) -> Manifest:
@@ -356,6 +365,10 @@ class Resolved:
     @property
     def run_file(self) -> str:
         return f".run/{self.title}.xml"
+
+    @property
+    def eclipse_file(self) -> str:
+        return f".workgraph/eclipse/{self.title}.launch"
 
     @property
     def script(self) -> str:
@@ -493,6 +506,106 @@ def render_intellij(r: Resolved) -> str:
         + '<component name="ProjectRunConfigurationManager">\n'
         + body
         + '    <method v="2" />\n  </configuration>\n</component>\n'
+    )
+
+
+def _eattr(kind: str, key: str, value: str) -> str:
+    return f"<{kind}Attribute key={quoteattr(key)} value={quoteattr(value)}/>\n"
+
+
+def render_eclipse(r: Resolved) -> str:
+    """An Eclipse ``.launch`` file. Like the IntelliJ file it holds plain
+    values only; a service with secret references runs through the script."""
+    s = r.service
+    plain, refs = _split_env(r.env_vars)
+    head = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n'
+        f"<!-- {MARK}: edit .workgraph/runconfigs.toml, "
+        "then `workgraph runconfigs apply` -->\n"
+    )
+    project = s.module or s.repo.name
+    env_block = ""
+    if plain:
+        env_block = (
+            '<mapAttribute key="org.eclipse.debug.core.environmentVariables">\n'
+            + "".join(
+                f"<mapEntry key={quoteattr(k)} value={quoteattr(v)}/>\n"
+                for k, v in sorted(plain.items())
+            )
+            + "</mapAttribute>\n"
+        )
+    favs = (
+        '<listAttribute key="org.eclipse.debug.ui.favoriteGroups">\n'
+        '<listEntry value="org.eclipse.debug.ui.launchGroup.run"/>\n'
+        '<listEntry value="org.eclipse.debug.ui.launchGroup.debug"/>\n'
+        "</listAttribute>\n"
+    )
+    if r.is_jvm and not refs:
+        ltype = (
+            "org.springframework.ide.eclipse.boot.launch"
+            if s.kind == "spring-boot"
+            else "org.eclipse.jdt.launching.localJavaApplication"
+        )
+        body = (
+            _eattr("string", "org.eclipse.jdt.launching.MAIN_TYPE", s.main_class)
+            + _eattr("string", "org.eclipse.jdt.launching.PROJECT_ATTR", project)
+            + (
+                _eattr(
+                    "string",
+                    "org.eclipse.jdt.launching.VM_ARGUMENTS",
+                    " ".join(s.vm_args),
+                )
+                if s.vm_args
+                else ""
+            )
+            + (
+                _eattr(
+                    "string",
+                    "org.eclipse.jdt.launching.PROGRAM_ARGUMENTS",
+                    shlex.join(s.args),
+                )
+                if s.args
+                else ""
+            )
+            + (
+                _eattr(
+                    "string",
+                    "org.eclipse.jdt.launching.JRE_CONTAINER",
+                    "org.eclipse.jdt.launching.JRE_CONTAINER/"
+                    "org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/"
+                    f"JavaSE-{java_major(r.java)}",
+                )
+                if r.java
+                else ""
+            )
+            + (
+                _eattr("string", "spring.boot.launch.profile", r.profiles)
+                if s.kind == "spring-boot" and r.profiles
+                else ""
+            )
+            + env_block
+        )
+    else:  # program launch: the CLI script resolves references at launch
+        ltype = "org.eclipse.ui.externaltools.ProgramLaunchConfigurationType"
+        body = (
+            _eattr("string", "org.eclipse.ui.externaltools.ATTR_LOCATION", "/bin/sh")
+            + _eattr(
+                "string",
+                "org.eclipse.ui.externaltools.ATTR_TOOL_ARGUMENTS",
+                str(s.repo / r.script),
+            )
+            + _eattr(
+                "string",
+                "org.eclipse.ui.externaltools.ATTR_WORKING_DIRECTORY",
+                str(s.repo),
+            )
+        )
+    return (
+        head
+        + f"<launchConfiguration type={quoteattr(ltype)}>\n"
+        + body
+        + favs
+        + "</launchConfiguration>\n"
     )
 
 
@@ -717,10 +830,10 @@ def _launch_merge(
     return out
 
 
-def _generated(service: Service, env: str) -> tuple[str, str]:
-    """(IntelliJ file, CLI script) for one service and environment."""
+def _generated(service: Service, env: str) -> tuple[str, str, str]:
+    """(IntelliJ file, CLI script, Eclipse file) for one service and environment."""
     r = Resolved(service, env, "", "", "", {}, ())
-    return r.run_file, r.script
+    return r.run_file, r.script, r.eclipse_file
 
 
 def plan_repo(
@@ -745,6 +858,8 @@ def plan_repo(
     for r in resolved:
         want[r.run_file] = render_intellij(r)
         want[r.script] = render_script(r, providers)
+        if manifest.eclipse:
+            want[r.eclipse_file] = render_eclipse(r)
     entries = [e for r in resolved if (e := render_vscode(r)) is not None]
     for r in resolved:
         if render_vscode(r) is None:
@@ -775,7 +890,11 @@ def plan_repo(
     # Stale generated files: recorded before, no longer produced by the manifest.
     record = _load_record(repo)
     produced_all = {
-        p for s in services for e in manifest.environments for p in _generated(s, e)
+        p
+        for s in services
+        for e in manifest.environments
+        for p in _generated(s, e)
+        if manifest.eclipse or not p.endswith(".launch")
     }
     stale = {
         rel

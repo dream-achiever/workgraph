@@ -234,3 +234,162 @@ def test_doctor_flags_hand_written_proposals(paths: HubPaths) -> None:
     (folder / "morning-brief.md").write_text("report\n")
     found = [f for f in doctor.check_proposals(paths) if f.level == "warn"]
     assert len(found) == 2 and all("agents pending stage" in f.fix for f in found)
+
+
+# ---- E14: stage a model-proposed patch (ADR-0069) ----------------------------------
+import subprocess  # noqa: E402
+
+from workgraph.agents import patch_stage as ps  # noqa: E402
+
+
+def _git(*argv: str, cwd: Path) -> str:
+    return subprocess.run(
+        ["git", *argv], cwd=cwd, capture_output=True, text=True, check=True
+    ).stdout
+
+
+@pytest.fixture
+def code_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "proj"
+    repo.mkdir()
+    _git("init", "-q", "-b", "main", cwd=repo)
+    _git("config", "user.email", "t@example.com", cwd=repo)
+    _git("config", "user.name", "t", cwd=repo)
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    (repo / "other.py").write_text("X = 1\n")
+    (repo / "check.sh").write_text(
+        "grep -q 'return a + b' calc.py || { echo bad; exit 1; }\n"
+    )
+    _git("add", "-A", cwd=repo)
+    _git("commit", "-q", "-m", "init", cwd=repo)
+    return repo
+
+
+FIX = """--- a/calc.py
++++ b/calc.py
+@@ -1,2 +1,2 @@
+ def add(a, b):
+-    return a - b
++    return a + b
+"""
+
+
+def test_patch_shapes_are_refused() -> None:
+    assert ps.check_diff(FIX, None) == "calc.py"
+    two = FIX + "--- a/other.py\n+++ b/other.py\n@@ -1 +1 @@\n-X = 1\n+X = 2\n"
+    with pytest.raises(ValueError, match="2 files"):
+        ps.check_diff(two, None)
+    with pytest.raises(ValueError, match=r"other than calc\.py"):
+        ps.check_diff(two, "calc.py")
+    for bad, msg in (
+        ("diff --git a/n.py b/n.py\nnew file mode 100644\n", "adds a file"),
+        ("diff --git a/x b/x\ndeleted file mode 100644\n", "deletes a file"),
+        ("diff --git a/x b/y\nsimilarity index 90%\nrename from x\n", "renames"),
+        ("--- /dev/null\n+++ b/new.py\n@@ -0,0 +1 @@\n+x\n", "adds or deletes"),
+        ("--- a/../etc/p\n+++ b/../etc/p\n@@ -1 +1 @@\n-a\n+b\n", "outside the repo"),
+    ):
+        with pytest.raises(ValueError, match=msg):
+            ps.check_diff(bad, None)
+
+
+@pytest.mark.skipif(not pd.tests_supported(), reason="needs sandbox-exec")
+def test_stage_patch_tests_in_copy_then_human_applies(
+    paths: HubPaths, code_repo: Path, tmp_path: Path
+) -> None:
+    outside = tmp_path / "escaped.txt"
+    tests = f"/bin/sh -c 'sh check.sh && (touch {outside} || true)'"
+    rec = ps.stage_patch(paths, repo=code_repo, diff=FIX, tests=tests, why="fix add",
+                         agent="t")  # fmt: skip
+    assert rec["test_status"] == "passed" and rec["file"] == "calc.py"
+    assert not outside.exists()  # the sandbox allows writes only in the copy
+    assert "a - b" in (code_repo / "calc.py").read_text()  # repo untouched
+    assert pd.get(paths, rec["id"])["kind"] == "patch"
+    items = dict(todo.list_items(paths))
+    assert (
+        items[rec["todo"]]["command"] == f"workgraph agents pending apply {rec['id']}"
+    )
+
+    done = pd.apply(SyncContext(paths), [rec["id"]], confirm=_yes)
+    assert done == [rec["id"]]
+    assert "a + b" in (code_repo / "calc.py").read_text()
+    assert _git("status", "--porcelain", cwd=code_repo).strip() == "M calc.py"
+    assert _git("log", "--oneline", cwd=code_repo).count("\n") == 1  # no commit
+    assert (
+        dict(todo.list_items(paths, include_closed=True))[rec["todo"]]["status"]
+        == "done"
+    )
+
+
+@pytest.mark.skipif(not pd.tests_supported(), reason="needs sandbox-exec")
+def test_failing_tests_stage_nothing(paths: HubPaths, code_repo: Path) -> None:
+    wrong = FIX.replace("a + b", "a * b")
+    with pytest.raises(ValueError, match="tests failed"):
+        ps.stage_patch(paths, repo=code_repo, diff=wrong, tests="sh check.sh",
+                       why="w", agent="t")  # fmt: skip
+    assert pd.list_proposals(paths) == []
+
+
+def test_without_sandbox_patch_is_untested(
+    paths: HubPaths, code_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pd, "tests_supported", lambda: False)
+    rec = ps.stage_patch(paths, repo=code_repo, diff=FIX, tests="sh check.sh",
+                         why="w", agent="t")  # fmt: skip
+    assert rec["test_status"] == "untested"
+
+
+def test_patch_that_does_not_apply_is_refused(paths: HubPaths, code_repo: Path) -> None:
+    stale = FIX.replace("return a - b", "return b - a")
+    with pytest.raises(ValueError, match="does not apply"):
+        ps.stage_patch(paths, repo=code_repo, diff=stale, tests="true", why="w",
+                       agent="t")  # fmt: skip
+
+
+def test_apply_refuses_when_file_changed_since_staging(
+    paths: HubPaths, code_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pd, "tests_supported", lambda: False)
+    rec = ps.stage_patch(paths, repo=code_repo, diff=FIX, tests="true", why="w",
+                         agent="t")  # fmt: skip
+    (code_repo / "calc.py").write_text("def add(a, b):\n    return a - b  # edited\n")
+    with pytest.raises(ValueError, match="changed since"):
+        pd.apply(SyncContext(paths), [rec["id"]], confirm=_yes)
+    assert pd.get(paths, rec["id"])  # still staged
+
+
+def test_cli_stage_patch_and_show(
+    paths: HubPaths,
+    code_repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import argparse
+
+    monkeypatch.setattr(pd, "tests_supported", lambda: False)
+    parser = argparse.ArgumentParser()
+    pd.add_pending_parser(parser.add_subparsers(dest="command"))
+    diff = tmp_path / "fix.diff"
+    diff.write_text(FIX)
+    args = parser.parse_args(
+        ["pending", "stage", "patch", "--repo", str(code_repo), "--diff", str(diff),
+         "--tests", "sh check.sh", "--only-file", "calc.py", "--why", "fix", "--json"]
+    )  # fmt: skip
+    assert pd.cmd_pending(args, paths) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["test_status"] == "untested" and "diff" not in out
+    args = parser.parse_args(["pending", "show", out["id"]])
+    assert pd.cmd_pending(args, paths) == 0
+    shown = capsys.readouterr().out
+    assert "+    return a + b" in shown and "untested" in shown
+
+
+def test_guard_keeps_patch_apply_human_only() -> None:
+    staged = guard.classify_shell(
+        "workgraph agents pending stage patch --repo r --diff d --tests t --why w", {}
+    )
+    assert staged.rule != "hub-human-only"
+    assert (
+        guard.classify_shell("workgraph agents pending apply patch-x", {}).rule
+        == "hub-human-only"
+    )

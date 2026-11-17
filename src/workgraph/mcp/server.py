@@ -353,14 +353,43 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         repos: list[str] | None = None,
         max_matches_per_repo: int = 50,
         context_lines: int = 0,
+        corpus: str = "repos",
     ) -> str:
         """Exhaustive, deterministic pattern search across the caller's repo_group.
 
         In-process walk (not PluginHost). Does not rank or budget-merge hits —
         returns line-numbered matches up to ``max_matches_per_repo`` with an
         explicit omitted count. Provenance: ``source=local_scan`` (ADR-0030).
+
+        ``corpus="hub"`` searches the agent hub's own knowledge instead (skills,
+        memory, guides, lessons and folders in ``~/.agents/search.json``): the
+        best-matching sections by query words, each named by file and heading,
+        at most ``max_matches_per_repo`` of them. A hit is a lead, not evidence.
         """
         started_at = time.monotonic()
+        if corpus == "hub":
+            from workgraph.agents import hub_search
+            from workgraph.agents.context import HubPaths
+
+            try:
+                hits = hub_search.search(
+                    HubPaths.default(), pattern, limit=max_matches_per_repo
+                )
+                result = hub_search.format_hits(pattern, hits)
+                ok = True
+            except ValueError as exc:
+                result, ok = f"error: {exc}", False
+            _log_call(
+                tool="workgraph_search",
+                started_at=started_at,
+                group_name=None,
+                ok=ok,
+                result=result,
+                cross_repo_aware=False,
+            )
+            return result
+        if corpus != "repos":
+            return f"error: corpus must be 'repos' or 'hub', got {corpus!r}"
         try:
             result = build_search(
                 SearchRequest(

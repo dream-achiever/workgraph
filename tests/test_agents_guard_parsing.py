@@ -99,6 +99,17 @@ CORPUS = [
     # fail safe: unparseable shell falls back to whole-text matching
     ("echo 'unterminated && kubectl delete pod x", "ask"),
     ("f() { kubectl delete pod x; }; f", "ask"),
+    # field bug: a hyphenated data word (a CI job name) is not a command, even when
+    # an interpreter forces whole-text matching
+    ("python3 proof.py --job deployment-kubectl-apply-prod", "allow"),
+    ("python3 proof.py --job deploy-helm-upgrade-prod --zone eu-az-create", "allow"),
+    ("python3 -c \"import os; os.system('/usr/local/bin/kubectl apply -f x')\"", "ask"),
+    ("python3 x.py && gcloud compute instances delete vm-1", "ask"),
+    # hyphenated verbs after a real program still count
+    ("gcloud compute instance-groups managed delete-instances g --instances=a", "ask"),
+    ("gcloud compute instances delete-access-config vm", "ask"),
+    ("gcloud compute instances delete-access-config vm --project prod-x", "deny"),
+    ("kubectl config set-context dev", "ask"),
 ]
 
 

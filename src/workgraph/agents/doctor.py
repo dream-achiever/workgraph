@@ -720,6 +720,18 @@ def check_secrets(paths: HubPaths) -> list[Finding]:
         )
         message = f"literal secret at {where}" if not f.note else where
         out.append(Finding(f.level, "secrets", message, fix))
+    from workgraph.agents.credentials import tracked_secret_files
+
+    for name, path in tracked_secret_files(paths):
+        out.append(
+            Finding(
+                "error",
+                "secrets",
+                f"connection {name}: secret file {paths.display(path)} is tracked by git",
+                "rotate the secret (it may be pushed: `workgraph preflight --history`), "
+                "then `git rm --cached` it and add it to .gitignore",
+            )
+        )
     return out
 
 

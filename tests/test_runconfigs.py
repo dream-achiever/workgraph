@@ -298,3 +298,54 @@ def test_cmd_provider_reference(workspace: Path, tmp_path: Path) -> None:
              paths=hub)  # fmt: skip
     script = (workspace / "orders-service/.workgraph/run/orders-qa.sh").read_text()
     assert 'DB_PASSWORD="$(vault kv get -field=v secret/orders)"' in script
+
+
+def test_eclipse_launch_files_are_opt_in(workspace: Path) -> None:
+    """Plan v3 V2-2: Eclipse .launch files, only when the manifest asks."""
+    repo = workspace / "orders-service"
+    assert not any(".launch" in p for p in _apply(workspace).written)
+
+    manifest = workspace / ".workgraph" / "runconfigs.toml"
+    manifest.write_text("eclipse = true\n" + MANIFEST)
+    report = _apply(workspace)
+    names = {p.split("/", 1)[1] for p in report.written}
+    assert ".workgraph/eclipse/orders [qa].launch" in names
+    assert ".workgraph/eclipse/tool [preprod].launch" in names
+    assert _git(repo, "status", "--porcelain") == ""
+
+    # orders holds secret references -> it runs through the script, never a value
+    orders = (repo / ".workgraph/eclipse/orders [qa].launch").read_text()
+    assert rc.MARK in orders[:400]
+    assert "ProgramLaunchConfigurationType" in orders
+    assert "orders-qa.sh" in orders
+    assert "keychain" not in orders and "DB_PASSWORD" not in orders
+
+    # a JVM service with plain values only gets a real Spring Boot launch
+    manifest.write_text(
+        "eclipse = true\n"
+        + MANIFEST.replace('DB_PASSWORD = "keychain:orders-db/dev"\n', "").replace(
+            'API_KEY = "$ORDERS_API_KEY"\n', ""
+        )
+    )
+    _apply(workspace)
+    boot = (repo / ".workgraph/eclipse/orders [qa].launch").read_text()
+    assert 'type="org.springframework.ide.eclipse.boot.launch"' in boot
+    assert 'value="com.example.OrdersApplication"' in boot
+    assert 'key="spring.boot.launch.profile" value="qa,local"' in boot
+    assert "JavaSE-17" in boot
+    assert '<mapEntry key="AWS_PROFILE" value="orders-dev"/>' in boot
+
+    # turning it off removes the files it wrote
+    manifest.write_text(MANIFEST)
+    off = _apply(workspace)
+    assert any(".launch" in p for p in off.removed)
+    assert not (repo / ".workgraph/eclipse/orders [qa].launch").exists()
+
+
+def test_eclipse_flag_must_be_bool(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="eclipse"):
+        rc.parse_manifest(
+            {"eclipse": "yes", "service": [{"name": "a", "repo": ".", "kind": "command",
+                                            "command": ["x"]}]},
+            tmp_path / "runconfigs.toml",
+        )

@@ -22,6 +22,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from workgraph.agents.context import HubPaths
 from workgraph.agents.secrets import URL_CREDENTIALS_RE, VALUE_RE, is_reference
 
 _ASSIGN_RE = re.compile(
@@ -110,3 +111,109 @@ def run_preflight(repo: Path, *, staged: bool) -> list[PreflightFinding]:
         if p and _BUILD_RE.search(p)
     ]
     return findings
+
+
+# ---- pushed history (plan v4 D10.2, ADR-0066) -------------------------------------
+@dataclass(frozen=True, slots=True)
+class HistoryFinding:
+    commit: str
+    path: str
+    rule: str
+    branches: tuple[str, ...]
+
+    @property
+    def strong(self) -> bool:
+        """A known token format or a URL password, not a heuristic assignment."""
+        return self.rule in STRONG_RULES
+
+
+STRONG_RULES = frozenset({"known token or private key", "credentials in a URL"})
+
+
+def remote_refs(repo: Path) -> list[str]:
+    """Remote-tracking branches (what has been pushed), without ``*/HEAD``."""
+    out = _git(repo, "for-each-ref", "--format=%(refname:short)", "refs/remotes")
+    return [r for r in out.split() if r and not r.endswith("/HEAD")]
+
+
+def _scan_log(log: str) -> list[tuple[str, str, str]]:
+    """``git log -p`` output -> (commit, path, rule), first hit per pair."""
+    found: list[tuple[str, str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+    commit, path = "", ""
+    for raw in log.splitlines():
+        if raw.startswith("\0commit "):
+            commit, path = raw.split()[1], ""
+            continue
+        if raw.startswith("+++ "):
+            path = raw[6:] if raw.startswith("+++ b/") else ""
+            continue
+        if not commit or not path or not raw.startswith("+") or raw.startswith("+++"):
+            continue
+        if _SKIP_FILES.search(path):
+            continue
+        rule = secret_rule(raw[1:])
+        if rule and (commit, path, rule) not in seen:
+            seen.add((commit, path, rule))
+            found.append((commit, path, rule))
+    return found
+
+
+def scan_history(
+    repo: Path, *, since: str | None = None, max_branch_lookups: int = 50
+) -> list[HistoryFinding]:
+    """Secrets added in commits reachable from remote-tracking refs.
+
+    Read-only: never fetches, never rewrites history. A finding names the commit,
+    path and rule, never the value. ``since`` limits the scan to commits after
+    that ref (``REF..remotes``).
+    """
+    refs = remote_refs(repo)
+    if not refs:
+        return []
+    argv = ["log", "-p", "--no-color", "--unified=0", "--no-ext-diff",
+            "--format=%x00commit %H", *refs]  # fmt: skip
+    if since:
+        argv += ["--not", since]
+    out: list[HistoryFinding] = []
+    for i, (commit, path, rule) in enumerate(_scan_log(_git(repo, *argv))):
+        branches: tuple[str, ...] = ()
+        if i < max_branch_lookups:
+            text = _git(repo, "branch", "-r", "--contains", commit)
+            branches = tuple(
+                b.strip() for b in text.splitlines() if b.strip() and "->" not in b
+            )
+        out.append(HistoryFinding(commit, path, rule, branches))
+    return out
+
+
+def rotation_todos(
+    repo: Path, findings: list[HistoryFinding], *, paths: HubPaths | None = None
+) -> list[tuple[str, str]]:
+    """One hub todo per (path, rule) for strong findings: rotate the secret.
+
+    Heuristic findings (``password = ...`` style) are reported but open no todo,
+    because test fixtures and examples match them too. Never rewrites history.
+    """
+    from workgraph.agents.todo import add_item
+
+    paths = paths or HubPaths.default()
+    groups: dict[tuple[str, str], list[HistoryFinding]] = {}
+    for f in (f for f in findings if f.strong):
+        groups.setdefault((f.path, f.rule), []).append(f)
+    made = []
+    for (path, rule), items in groups.items():
+        commits = ", ".join(sorted({f.commit[:9] for f in items})[:5])
+        branches = ", ".join(sorted({b for f in items for b in f.branches})[:5])
+        title = f"Rotate a secret pushed in {repo.name}: {path}"[:120]
+        why = (
+            f"{rule} in pushed history (commits {commits}; remote branches "
+            f"{branches or 'unknown'}). Rewriting history does not un-leak it."
+        )
+        command = (
+            f"rotate the credential at its issuer, then keep the new one in a "
+            f"git-ignored mode-600 file or the Keychain (repo {repo})"
+        )
+        iid, created = add_item(paths, title, command, why)
+        made.append((iid, "created" if created else "already open"))
+    return made

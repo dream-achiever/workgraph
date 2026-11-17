@@ -256,6 +256,10 @@ def validate(name: str, conn: dict[str, Any]) -> dict[str, Any]:
             "secret must be a reference: keychain:<service>/<account> "
             "or cmd:<provider>/<ref>"
         )
+    if "secrets" in conn:
+        from workgraph.agents.credentials import validate_sources
+
+        conn["secrets"] = validate_sources(conn["secrets"])
     return conn
 
 
@@ -614,9 +618,15 @@ def reveal(paths: HubPaths, name: str) -> str:
     conn = load_connections(paths).get(name)
     if conn is None:
         raise ValueError(f"no connection {name!r}")
-    if not conn.get("secret"):
+    from workgraph.agents.credentials import resolve_first, sources
+
+    items = sources(conn)
+    if not items:
         raise ValueError(f"{name} has no secret reference")
-    return resolve_reference(paths, conn["secret"])
+    if not conn.get("secrets"):
+        return resolve_reference(paths, items[0])
+    value, _ = resolve_first(paths, items)
+    return value
 
 
 def risk_block(name: str, conn: dict[str, Any], *, server_flag: bool) -> dict[str, Any]:

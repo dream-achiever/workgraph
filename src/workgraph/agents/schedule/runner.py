@@ -1,0 +1,472 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One job run, and the dispatcher tick that decides which jobs run.
+
+A run: check ``requires`` -> (``ensure`` and wait) -> deferred, or run the
+steps in order -> one report (steps, durations, exit codes, deferred reason,
+remedy, gaps) -> state, history, notification, and a hub todo when a step
+exits :data:`~.model.HUMAN_REVIEW_EXIT`.
+
+The dispatcher (``schedule dispatch``, run by the one LaunchAgent) holds a
+machine-wide lock, so only one job runs at a time. It detects the events
+since its last tick (login: boot time changed; wake: a long gap between
+ticks; network-change: the default route changed) and runs each due job.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import fcntl
+import glob
+import json
+import os
+import subprocess
+import time
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.schedule import conditions, remedies
+from workgraph.agents.schedule.model import (
+    HUMAN_REVIEW_EXIT,
+    Job,
+    due_reason,
+    load_jobs,
+    load_state,
+    save_state,
+    state_dir,
+)
+
+TAIL_CHARS = 4000
+WAKE_GAP_MINUTES = 20
+ENSURE_POLL_S = 30
+HISTORY_KEEP_BYTES = 512_000
+
+
+# ---- environment (injectable) -----------------------------------------------------
+@dataclass
+class StepResult:
+    argv: list[str]
+    exit: int
+    seconds: float
+    tail: str = ""
+    timed_out: bool = False
+
+
+StepRunner = Callable[[list[str], int, Path], StepResult]
+
+
+def _resolve(argv: list[str]) -> list[str]:
+    out = [os.path.expanduser(a) if a.startswith("~") else a for a in argv]
+    if out and out[0] == "workgraph":
+        from workgraph.daemon import resolve_workgraph_executable
+
+        return [*resolve_workgraph_executable(), *out[1:]]
+    return out
+
+
+def _env(home: Path) -> dict[str, str]:
+    from workgraph.daemon import tool_path_dirs
+
+    env = dict(os.environ)
+    env["PATH"] = ":".join(tool_path_dirs(home))
+    return env
+
+
+def run_step(argv: list[str], timeout_s: int, log: Path) -> StepResult:
+    """Run one step, append its output to ``log``, keep the tail for matching."""
+    start = time.monotonic()
+    log.parent.mkdir(parents=True, exist_ok=True)
+    real = _resolve(argv)
+    try:
+        done = subprocess.run(
+            real,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+            env=_env(Path.home()),
+        )
+        rc, out, timed_out = (
+            done.returncode,
+            (done.stdout or "") + (done.stderr or ""),
+            False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raw = exc.stdout or b""
+        out = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
+        rc, timed_out = 124, True
+        out += f"\n[timed out after {timeout_s}s]"
+    except OSError as exc:
+        rc, out, timed_out = 127, f"cannot start {real[0]}: {exc}", False
+    with log.open("a", encoding="utf-8") as fh:
+        stamp = dt.datetime.now().isoformat(timespec="seconds")
+        fh.write(f"\n=== {stamp} $ {' '.join(argv)}\n")
+        fh.write(out)
+        fh.write(f"\n=== exit {rc}\n")
+    return StepResult(
+        argv, rc, round(time.monotonic() - start, 2), out[-TAIL_CHARS:], timed_out
+    )
+
+
+def _boot_time() -> str:
+    try:
+        return subprocess.run(
+            ["/usr/sbin/sysctl", "-n", "kern.boottime"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _net_fingerprint() -> str:
+    table = conditions._route_table()
+    lines = [ln.split()[:2] for ln in table.splitlines() if ln.startswith("default")]
+    return json.dumps(lines)
+
+
+def _notify(title: str, message: str) -> bool:
+    from workgraph.agents.brief.macos import notify
+
+    return notify(title, message)
+
+
+def _advise(paths: HubPaths, job: Job, tail: str) -> str:
+    from workgraph.agents.localmodels import delegate
+
+    result = delegate.run(
+        paths,
+        "draft",
+        tail[-3000:],
+        instruction=f"A scheduled job '{job.name}' failed with this output. "
+        "Suggest the likely cause and one safe next step.",
+        timeout=120,
+    )
+    return f"[{result.label}] {result.text}" if result.model else ""
+
+
+@dataclass
+class Env:
+    probes: conditions.Probes = field(default_factory=conditions.Probes)
+    step: StepRunner = run_step
+    now: Callable[[], dt.datetime] = dt.datetime.now
+    sleep: Callable[[float], None] = time.sleep
+    notify: Callable[[str, str], bool] = _notify
+    advise: Callable[[HubPaths, Job, str], str] = _advise
+    repair: Callable[[list[str]], int] | None = None
+    boot_time: Callable[[], str] = _boot_time
+    net_fingerprint: Callable[[], str] = _net_fingerprint
+
+
+# ---- report -----------------------------------------------------------------------
+@dataclass
+class RunReport:
+    job: str
+    status: str  # ok | failed | deferred | review | skipped
+    started: str
+    reason: str = ""  # why it ran
+    deferred: list[str] = field(default_factory=list)
+    steps: list[dict[str, Any]] = field(default_factory=list)
+    remedy: dict[str, Any] | None = None
+    repair: str = ""
+    advice: str = ""
+    gaps: list[str] = field(default_factory=list)
+    todo: str = ""
+    seconds: float = 0.0
+
+    def to_json(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def summary(self) -> str:
+        if self.status == "deferred":
+            return f"{self.job}: deferred ({'; '.join(self.deferred)})"
+        bad = [s for s in self.steps if s["exit"]]
+        line = f"{self.job}: {self.status}"
+        if bad:
+            line += f" (step `{' '.join(bad[0]['argv'])}` exit {bad[0]['exit']})"
+        if self.remedy:
+            line += f" -> {self.remedy['remedy']}"
+        if self.gaps:
+            line += f"; {len(self.gaps)} gap(s)"
+        return line
+
+
+def log_dir(paths: HubPaths) -> Path:
+    return paths.home / "Library" / "Logs" / "workgraph" / "jobs"
+
+
+def log_file(paths: HubPaths, name: str) -> Path:
+    return log_dir(paths) / f"{name}.log"
+
+
+def report_file(paths: HubPaths, name: str) -> Path:
+    return state_dir(paths) / "reports" / f"{name}.md"
+
+
+def history_file(paths: HubPaths) -> Path:
+    return state_dir(paths) / "history.jsonl"
+
+
+def render_report(r: RunReport) -> str:
+    out = [
+        f"# Job `{r.job}`: {r.status}",
+        "",
+        f"- started: {r.started} ({r.seconds}s); why: {r.reason or 'manual'}",
+    ]
+    if r.deferred:
+        out.append("- deferred, nothing ran: " + "; ".join(r.deferred))
+    for s in r.steps:
+        flag = " (timed out)" if s.get("timed_out") else ""
+        out.append(
+            f"- step `{' '.join(s['argv'])}`: exit {s['exit']}, {s['seconds']}s{flag}"
+        )
+    if r.remedy:
+        out.append(
+            f"- remedy ({r.remedy['name']}, {r.remedy['source']}): {r.remedy['remedy']}"
+        )
+    if r.repair:
+        out.append(f"- {r.repair}")
+    if r.advice:
+        out.append(f"- advice (local draft, not acted on): {r.advice}")
+    for g in r.gaps:
+        out.append(f"- gap: {g}")
+    if r.todo:
+        out.append(f"- human review: todo {r.todo}")
+    return "\n".join(out) + "\n"
+
+
+def _record(paths: HubPaths, r: RunReport) -> None:
+    path = report_file(paths, r.job)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_report(r), encoding="utf-8")
+    hist = history_file(paths)
+    if hist.is_file() and hist.stat().st_size > HISTORY_KEEP_BYTES:
+        lines = hist.read_text(encoding="utf-8").splitlines()
+        hist.write_text("\n".join(lines[len(lines) // 2 :]) + "\n", encoding="utf-8")
+    with hist.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(r.to_json(), sort_keys=True) + "\n")
+
+
+# ---- one run ------------------------------------------------------------------------
+def gaps(job: Job) -> list[str]:
+    out = []
+    for pattern in job.expects:
+        expanded = os.path.expanduser(pattern)
+        if not glob.glob(expanded):
+            out.append(f"expected input missing: {pattern}")
+    return out
+
+
+def _wait_for(job: Job, env: Env) -> list[str]:
+    """Run ``ensure`` and poll until the preconditions hold or time runs out."""
+    blockers = conditions.failing(job.requires, env.probes)
+    if not blockers or not job.ensure:
+        return blockers
+    env.probes.command(list(job.ensure))
+    deadline = env.now() + dt.timedelta(minutes=job.ensure_wait_minutes)
+    while True:
+        blockers = conditions.failing(job.requires, env.probes)
+        if not blockers or env.now() >= deadline:
+            return blockers
+        env.sleep(ENSURE_POLL_S)
+
+
+def run_job(
+    paths: HubPaths,
+    job: Job,
+    *,
+    env: Env | None = None,
+    force: bool = False,
+    reason: str = "manual",
+) -> RunReport:
+    env = env or Env()
+    began = env.now()
+    started_mono = time.monotonic()
+    report = RunReport(job.name, "ok", began.isoformat(timespec="seconds"), reason)
+    if not force and job.requires:
+        blockers = _wait_for(job, env)
+        if blockers:
+            report.status, report.deferred = "deferred", blockers
+    if report.status != "deferred":
+        log = log_file(paths, job.name)
+        for step in job.steps:
+            res = env.step(step.argv, step.timeout_s, log)
+            report.steps.append(asdict(res) | {"tail": ""})
+            if res.exit == HUMAN_REVIEW_EXIT:
+                report.status = "review"
+                break
+            if res.exit != 0:
+                report.status = "failed"
+                _remedy(paths, job, report, res.tail, env)
+                break
+        report.gaps = gaps(job)
+    report.seconds = round(time.monotonic() - started_mono, 2)
+    if report.status == "review":
+        from workgraph.agents.todo import add_item
+
+        report.todo, _ = add_item(
+            paths,
+            f"Review the output of scheduled job {job.name}",
+            command=f"workgraph agents schedule logs {job.name}",
+            why="a step exited 3, which asks for human review",
+        )
+    _update_state(paths, job, report, began)
+    _record(paths, report)
+    _maybe_notify(job, report, env)
+    return report
+
+
+def _remedy(paths: HubPaths, job: Job, report: RunReport, tail: str, env: Env) -> None:
+    try:
+        found = remedies.match(paths, tail)
+    except ValueError as exc:
+        report.repair = f"remedies table unreadable: {exc}"
+        return
+    if found:
+        report.remedy = found.to_json()
+        if found.repair:
+            _, msg = remedies.run_repair(found, env.repair)
+            report.repair = msg
+        return
+    if job.advise:
+        try:
+            report.advice = env.advise(paths, job, tail)
+        except Exception as exc:  # advice is optional; never fail the report
+            report.advice = f"(no advice: {type(exc).__name__})"
+
+
+def _update_state(paths: HubPaths, job: Job, r: RunReport, began: dt.datetime) -> None:
+    state = load_state(paths)
+    js = state["jobs"].setdefault(job.name, {})
+    stamp = began.isoformat(timespec="seconds")
+    js["last_status"] = r.status
+    js["last_start"] = stamp
+    if r.status == "deferred":
+        js["last_deferred"] = stamp
+        js["last_skip_reason"] = "; ".join(r.deferred)
+    else:
+        js["last_attempt"] = stamp
+        js["last_exit"] = next((s["exit"] for s in r.steps if s["exit"]), 0)
+        if r.status in ("ok", "review"):
+            js["last_success"] = stamp
+        js["gaps"] = r.gaps
+    save_state(paths, state)
+
+
+def _maybe_notify(job: Job, r: RunReport, env: Env) -> None:
+    if job.notify == "never":
+        return
+    if job.notify == "always" or r.status in ("failed", "review") or r.gaps:
+        env.notify(f"workgraph job {job.name}: {r.status}", r.summary())
+
+
+# ---- dispatcher -------------------------------------------------------------------
+@contextmanager
+def machine_lock(paths: HubPaths) -> Generator[bool]:
+    path = state_dir(paths) / ".lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def detect_events(paths: HubPaths, env: Env) -> set[str]:
+    state = load_state(paths)
+    tick = state.get("tick", {})
+    now = env.now()
+    events: set[str] = set()
+    boot, net = env.boot_time(), env.net_fingerprint()
+    if not tick or (boot and tick.get("boot") != boot):
+        events.add("login")
+    last = tick.get("last")
+    if last:
+        gap = now - dt.datetime.fromisoformat(last)
+        if gap > dt.timedelta(minutes=WAKE_GAP_MINUTES):
+            events.add("wake")
+    if tick and net != tick.get("net"):
+        events.add("network-change")
+    state["tick"] = {
+        "last": now.isoformat(timespec="seconds"),
+        "boot": boot,
+        "net": net,
+    }
+    save_state(paths, state)
+    return events
+
+
+def dispatch(
+    paths: HubPaths, *, env: Env | None = None, only: str | None = None
+) -> dict[str, Any]:
+    """One tick: run each due job, one at a time. Never raises for a job."""
+    env = env or Env()
+    with machine_lock(paths) as got:
+        if not got:
+            return {"status": "busy", "events": [], "runs": []}
+        events = detect_events(paths, env)
+        jobs = load_jobs(paths)
+        runs = []
+        for name, job in sorted(jobs.items()):
+            if only and name != only:
+                continue
+            why = due_reason(
+                job, load_state(paths)["jobs"].get(name, {}), env.now(), events
+            )
+            if not why:
+                continue
+            try:
+                runs.append(run_job(paths, job, env=env, reason=why).to_json())
+            except Exception as exc:  # one broken job must not stop the others
+                runs.append(
+                    {
+                        "job": name,
+                        "status": "failed",
+                        "reason": why,
+                        "error": f"{type(exc).__name__}: {exc}",
+                    }
+                )
+        return {"status": "ok", "events": sorted(events), "runs": runs}
+
+
+# ---- views for review / session -----------------------------------------------------
+def problem_lines(paths: HubPaths) -> list[str]:
+    """Jobs whose last run failed or found gaps (for the hub review)."""
+    try:
+        state = load_state(paths)
+        jobs = load_jobs(paths)
+    except (OSError, ValueError):
+        return []
+    out = []
+    for name in sorted(jobs):
+        js = state["jobs"].get(name, {})
+        if js.get("last_status") == "failed":
+            out.append(
+                f"job {name} failed at {js.get('last_start')} "
+                f"(exit {js.get('last_exit')}) "
+                f"-> `workgraph agents schedule status {name}`"
+            )
+        for g in js.get("gaps", []) or []:
+            out.append(f"job {name}: {g}")
+    return out
+
+
+def failed_count(paths: HubPaths) -> int:
+    try:
+        state = load_state(paths)
+        jobs = load_jobs(paths)
+    except (OSError, ValueError):
+        return 0
+    return sum(
+        1 for n in jobs if state["jobs"].get(n, {}).get("last_status") == "failed"
+    )

@@ -1,0 +1,254 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Jobs as data (``~/.agents/schedule.json``), their state, and due logic."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import re
+import shlex
+import tempfile
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+
+EVENTS = ("network-change", "wake", "login")
+NOTIFY = ("failure", "always", "never")
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+DEFAULT_TIMEOUT_S = 900
+DEFAULT_RETRY_MINUTES = 15
+HUMAN_REVIEW_EXIT = 3
+_NAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
+_TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+_REQ_RE = re.compile(
+    r"(network|ac-power|not-low-power|idle-minutes:\d+|host:[^\s:]+(:\d+)?|"
+    r"route:[0-9.]+/\d+|command:.+)"
+)
+
+
+@dataclass
+class Step:
+    argv: list[str]
+    timeout_s: int = DEFAULT_TIMEOUT_S
+
+    @classmethod
+    def parse(cls, raw: Any) -> Step:
+        if isinstance(raw, str):
+            return cls(shlex.split(raw))
+        if isinstance(raw, list):
+            return cls([str(a) for a in raw])
+        argv = raw.get("argv") or shlex.split(str(raw.get("run", "")))
+        return cls([str(a) for a in argv], int(raw.get("timeout_s", DEFAULT_TIMEOUT_S)))
+
+
+@dataclass
+class Job:
+    name: str
+    steps: list[Step]
+    at: list[str] = field(default_factory=list)  # "HH:MM" local times
+    every_minutes: int = 0  # interval, also the fallback for event triggers
+    on: list[str] = field(default_factory=list)  # network-change | wake | login
+    days: list[str] = field(default_factory=list)  # empty = every day
+    requires: list[str] = field(default_factory=list)
+    ensure: list[str] = field(default_factory=list)  # argv
+    ensure_wait_minutes: int = 0
+    retry_minutes: int = DEFAULT_RETRY_MINUTES  # after a deferred run
+    once_per_day_after_success: bool = False
+    expects: list[str] = field(default_factory=list)  # paths/globs that must exist
+    writes: list[str] = field(default_factory=list)  # declared outputs
+    notify: str = "failure"
+    advise: bool = False  # ask a local model for a note on unknown failures
+    enabled: bool = True
+    builtin: str = ""
+
+    def validate(self) -> None:
+        if not _NAME_RE.fullmatch(self.name):
+            raise ValueError(
+                f"job name {self.name!r}: use lower case letters, digits, '.', '_', '-'"
+            )
+        if not self.steps or any(not s.argv for s in self.steps):
+            raise ValueError(f"job {self.name}: needs at least one step with a command")
+        for t in self.at:
+            if not _TIME_RE.fullmatch(t):
+                raise ValueError(f"job {self.name}: time {t!r} is not HH:MM")
+        for e in self.on:
+            if e not in EVENTS:
+                raise ValueError(
+                    f"job {self.name}: event {e!r}; use {', '.join(EVENTS)}"
+                )
+        for d in self.days:
+            if d not in DAYS:
+                raise ValueError(f"job {self.name}: day {d!r}; use {', '.join(DAYS)}")
+        for r in self.requires:
+            if not _REQ_RE.fullmatch(r):
+                raise ValueError(f"job {self.name}: unknown precondition {r!r}")
+        if self.notify not in NOTIFY:
+            raise ValueError(
+                f"job {self.name}: notify must be one of {', '.join(NOTIFY)}"
+            )
+        if self.every_minutes < 0 or self.ensure_wait_minutes < 0:
+            raise ValueError(f"job {self.name}: minutes must not be negative")
+        if not (self.at or self.every_minutes or self.on):
+            raise ValueError(
+                f"job {self.name}: give --at, --every or --on (when should it run?)"
+            )
+
+    def to_json(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["steps"] = [asdict(s) for s in self.steps]
+        return {
+            k: v
+            for k, v in data.items()
+            if v not in ([], "", 0, False) or k in ("name", "steps", "enabled")
+        }
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> Job:
+        known = {f for f in cls.__dataclass_fields__ if f != "steps"}
+        kwargs = {k: v for k, v in data.items() if k in known}
+        job = cls(steps=[Step.parse(s) for s in data.get("steps", [])], **kwargs)
+        return job
+
+
+# ---- built-in jobs ------------------------------------------------------------------
+def builtin_job(kind: str) -> Job:
+    """Jobs workgraph itself offers; ``workgraph`` is resolved at run time."""
+    if kind == "brief":
+        # brief decides its own slots and waits for the user; check every 30 min.
+        return Job(
+            name="brief",
+            steps=[Step(["workgraph", "agents", "brief", "run", "--scheduled"], 1800)],
+            every_minutes=30,
+            on=["wake", "login"],
+            notify="never",  # the brief sends its own notification
+            writes=["~/.agents/pending/brief.md"],
+            builtin="brief",
+        )
+    if kind == "learn":
+        return Job(
+            name="learn",
+            steps=[Step(["workgraph", "agents", "learn", "scan"], 300)],
+            at=["09:00"],
+            on=["login"],
+            once_per_day_after_success=True,
+            writes=["~/.agents/pending/learn.md"],
+            builtin="learn",
+        )
+    raise ValueError(f"no built-in job {kind!r}; use brief or learn")
+
+
+BUILTINS = ("brief", "learn")
+
+
+# ---- files --------------------------------------------------------------------------
+def schedule_file(paths: HubPaths) -> Path:
+    return paths.agents_dir / "schedule.json"
+
+
+def state_dir(paths: HubPaths) -> Path:
+    return paths.agents_dir / "schedule"
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2, sort_keys=True)
+        fh.write("\n")
+    os.replace(tmp, path)
+
+
+def _read_json(path: Path, default: Any) -> Any:
+    if not path.is_file():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        raise ValueError(f"{path}: not valid JSON ({exc})") from exc
+
+
+def load_jobs(paths: HubPaths) -> dict[str, Job]:
+    data = _read_json(schedule_file(paths), {"jobs": {}})
+    jobs: dict[str, Job] = {}
+    for name, raw in (data.get("jobs") or {}).items():
+        job = Job.from_json({**raw, "name": name})
+        jobs[name] = job
+    return jobs
+
+
+def save_jobs(paths: HubPaths, jobs: dict[str, Job]) -> None:
+    out = {}
+    for name, job in sorted(jobs.items()):
+        data = job.to_json()
+        data.pop("name", None)
+        out[name] = data
+    _write_json(schedule_file(paths), {"version": 1, "jobs": out})
+
+
+def state_file(paths: HubPaths) -> Path:
+    return state_dir(paths) / "state.json"
+
+
+def load_state(paths: HubPaths) -> dict[str, Any]:
+    data: dict[str, Any] = _read_json(state_file(paths), {})
+    data.setdefault("jobs", {})
+    return data
+
+
+def save_state(paths: HubPaths, state: dict[str, Any]) -> None:
+    _write_json(state_file(paths), state)
+
+
+# ---- due logic ----------------------------------------------------------------------
+def _parse(stamp: str | None) -> dt.datetime | None:
+    if not stamp:
+        return None
+    try:
+        return dt.datetime.fromisoformat(stamp)
+    except ValueError:
+        return None
+
+
+def due_reason(
+    job: Job, jstate: dict[str, Any], now: dt.datetime, events: set[str]
+) -> str:
+    """Why ``job`` should run now (``""`` when it should not).
+
+    ``jstate`` keys: ``last_attempt`` (a run that was not deferred),
+    ``last_success``, ``last_deferred``. A deferred run does not use up its
+    slot: the job stays due and is retried every ``retry_minutes``.
+    """
+    if not job.enabled:
+        return ""
+    if job.days and DAYS[now.weekday()] not in job.days:
+        return ""
+    last_success = _parse(jstate.get("last_success"))
+    if (
+        job.once_per_day_after_success
+        and last_success
+        and last_success.date() == now.date()
+    ):
+        return ""
+    last_deferred = _parse(jstate.get("last_deferred"))
+    last_attempt = _parse(jstate.get("last_attempt"))
+    if last_deferred and (last_attempt is None or last_deferred > last_attempt):
+        if now - last_deferred < dt.timedelta(minutes=max(job.retry_minutes, 1)):
+            return ""
+        return "retry after deferral"
+    hit = sorted(set(job.on) & events)
+    if hit:
+        return "event " + ",".join(hit)
+    for t in sorted(job.at, reverse=True):
+        hh, mm = (int(x) for x in t.split(":"))
+        slot = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if slot <= now and (last_attempt is None or last_attempt < slot):
+            return f"slot {t}"
+    if job.every_minutes:
+        if last_attempt is None:
+            return "first run"
+        if now - last_attempt >= dt.timedelta(minutes=job.every_minutes):
+            return f"every {job.every_minutes} min"
+    return ""

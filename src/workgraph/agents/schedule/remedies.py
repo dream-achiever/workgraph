@@ -1,0 +1,181 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Failure -> remedy, as data (E13).
+
+Rows come from ``~/.agents/remedies.json`` (``{"remedies": [...]}``, checked
+first) and then the built-in rows below. A row is ``{"name", "match": [...],
+"remedy": text, "repair": optional action}``. ``match`` items are
+case-insensitive substrings, or regular expressions written ``re:...``.
+
+A ``repair`` runs automatically only when it names an action on the
+allow-list (:data:`REPAIRS`): local and reversible (start the local model
+runtime, pull a local model). Anything else is shown as advice and never
+run. workgraph never edits code or config to repair a job.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from workgraph.agents.context import HubPaths
+
+BUILTIN: list[dict[str, object]] = [
+    {
+        "name": "local-model-runtime-down",
+        "match": [
+            "127.0.0.1:11434",
+            "localhost:11434",
+            "re:ollama.*(refused|not running)",
+        ],
+        "remedy": "The local model runtime is not running. Start it (Ollama app or "
+        "`ollama serve`); `workgraph agents models status` checks it.",
+        "repair": "start-ollama",
+    },
+    {
+        "name": "dirty-tree",
+        "match": [
+            "re:(uncommitted changes|working tree (is )?(not clean|dirty))",
+            "would be overwritten by checkout",
+            "please commit your changes",
+        ],
+        "remedy": "The repo has uncommitted changes. Commit or stash them by hand; "
+        "the job never discards work.",
+    },
+    {
+        "name": "branch-not-detached",
+        "match": [
+            "re:expected (a )?detached",
+            "is checked out at",
+            "already checked out",
+            "not in detached head",
+        ],
+        "remedy": "A branch is checked out where the job expects a detached tag. "
+        "Check out the tag (`git switch --detach TAG`) after saving any work.",
+    },
+    {
+        "name": "network",
+        "match": [
+            "could not resolve host",
+            "network is unreachable",
+            "connection timed out",
+            "re:name or service not known",
+            "temporary failure in name resolution",
+            "no route to host",
+        ],
+        "remedy": "No network or no route. Check Wi-Fi/VPN; give the job a "
+        "`--requires` precondition so it defers instead of failing.",
+    },
+    {
+        "name": "login-expired",
+        "match": [
+            "re:\\b401\\b",
+            "unauthorized",
+            "token has expired",
+            "re:(sso|session|credentials?) (has )?expired",
+            "authentication failed",
+            "re:login (is )?required",
+        ],
+        "remedy": "A login or token has expired. Sign in again (a developer step); "
+        "the job will run at its next trigger.",
+    },
+]
+
+# Allow-listed repairs: name -> argv builder. Local and reversible only.
+REPAIRS: dict[str, Callable[[str], list[str]]] = {
+    "start-ollama": lambda _arg: ["/usr/bin/open", "-g", "-a", "Ollama"],
+    "pull-model": lambda arg: ["ollama", "pull", arg],
+}
+
+
+@dataclass(frozen=True)
+class Remedy:
+    name: str
+    remedy: str
+    repair: str = ""
+    source: str = "built-in"
+
+    @property
+    def repair_allowed(self) -> bool:
+        kind, _, arg = self.repair.partition(":")
+        if kind not in REPAIRS:
+            return False
+        return kind != "pull-model" or bool(re.fullmatch(r"[\w.:/-]{1,80}", arg))
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "name": self.name,
+            "remedy": self.remedy,
+            "repair": self.repair,
+            "repair_allowed": self.repair_allowed,
+            "source": self.source,
+        }
+
+
+def remedies_file(paths: HubPaths) -> Path:
+    return paths.agents_dir / "remedies.json"
+
+
+def load_rows(paths: HubPaths) -> list[tuple[dict[str, object], str]]:
+    rows: list[tuple[dict[str, object], str]] = []
+    path = remedies_file(paths)
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise ValueError(f"{path}: not valid JSON ({exc})") from exc
+        for row in data.get("remedies", []) if isinstance(data, dict) else []:
+            if isinstance(row, dict) and row.get("match") and row.get("remedy"):
+                rows.append((row, "user"))
+    rows.extend((row, "built-in") for row in BUILTIN)
+    return rows
+
+
+def _hits(pattern: str, text: str) -> bool:
+    if pattern.startswith("re:"):
+        try:
+            return bool(re.search(pattern[3:], text, re.IGNORECASE))
+        except re.error:
+            return False
+    return pattern.lower() in text.lower()
+
+
+def match(paths: HubPaths, text: str) -> Remedy | None:
+    """The first row whose ``match`` hits ``text``."""
+    for row, source in load_rows(paths):
+        patterns = row.get("match")
+        items = [patterns] if isinstance(patterns, str) else list(patterns or [])  # type: ignore[call-overload]
+        if any(_hits(str(p), text) for p in items):
+            return Remedy(
+                name=str(row.get("name", "unnamed")),
+                remedy=str(row["remedy"]),
+                repair=str(row.get("repair", "") or ""),
+                source=source,
+            )
+    return None
+
+
+def run_repair(
+    remedy: Remedy, runner: Callable[[list[str]], int] | None = None
+) -> tuple[bool, str]:
+    """Run an allow-listed repair; ``(ran_ok, message)``."""
+    if not remedy.repair:
+        return False, ""
+    if not remedy.repair_allowed:
+        return False, f"repair {remedy.repair!r} is not on the allow-list; not run"
+    kind, _, arg = remedy.repair.partition(":")
+    argv = REPAIRS[kind](arg)
+
+    def _default(a: list[str]) -> int:
+        try:
+            return subprocess.run(
+                a, capture_output=True, timeout=600, check=False
+            ).returncode
+        except (OSError, subprocess.SubprocessError):
+            return 127
+
+    rc = (runner or _default)(argv)
+    return rc == 0, f"repair {remedy.repair}: exit {rc}"

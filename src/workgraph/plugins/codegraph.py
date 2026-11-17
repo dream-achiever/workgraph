@@ -242,6 +242,19 @@ class CodeGraphPlugin:
         if operation == OP_INIT_REPO:
             return self._run_cli(OP_INIT_REPO, ["init", str(path)], path).to_dict()
         if operation in {OP_SYNC_REPO, "sync"}:
+            raw_t = payload.get("timeout_seconds")
+            if (
+                isinstance(raw_t, (int, float))
+                and not isinstance(raw_t, bool)
+                and raw_t > 0
+            ):
+                # Per-repo sync timeout (plan v3 V2-1), for this call only.
+                saved = self.timeout_seconds
+                self.timeout_seconds = float(raw_t)
+                try:
+                    return self.ensure_indexed(path).to_dict()
+                finally:
+                    self.timeout_seconds = saved
             return self.ensure_indexed(path).to_dict()
         query_args = self._query_argv(operation, path, payload)
         if query_args is not None:

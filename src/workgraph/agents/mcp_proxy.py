@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.result_shaping import Shaper
 
 if TYPE_CHECKING:
     from workgraph.agents.mcp_gate import GateSession, Ticket
@@ -452,6 +453,7 @@ class Relay:
     readonly: AllowList | None = None
     gate: GateSession | None = None
     on_refusal: RefusalSink | None = None
+    shaper: Shaper | None = None
     in_fd: int = 0
     out_fd: int = 1
     grace_s: float = 5.0
@@ -460,6 +462,7 @@ class Relay:
     _in_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
     _state_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
     _list_ids: set[str] = field(default_factory=set, init=False)
+    _call_tools: dict[str, str] = field(default_factory=dict, init=False)
     _pending: dict[str, Ticket] = field(default_factory=dict, init=False)
     _workers: list[threading.Thread] = field(default_factory=list, init=False)
     _client_gone: bool = field(default=False, init=False)
@@ -542,6 +545,15 @@ class Relay:
             if ticket is not None:
                 self.gate.finish(ticket, None, cancelled=True)
         elif method == "tools/call":
+            tool_name = params.get("name")
+            if (
+                self.shaper is not None
+                and "id" in msg
+                and isinstance(tool_name, str)
+                and self.shaper.rule_for(tool_name) is not None
+            ):
+                with self._state_lock:
+                    self._call_tools[_id_key(msg["id"])] = tool_name
             if self.readonly is not None:
                 why = self.readonly.refusal(msg.get("params"))
                 if why:
@@ -565,7 +577,7 @@ class Relay:
         try:
             admission = gate.admit(msg)
             if admission.reply is not None:
-                self.to_client(admission.reply)
+                self.to_client(self._shape(admission.reply))
                 return
             ticket = admission.ticket
             assert ticket is not None
@@ -626,6 +638,16 @@ class Relay:
             self.readonly.filter_tools(msg["result"])
         if ticket is not None and self.gate is not None:
             self.gate.finish(ticket, msg)
+        return self._shape(msg)
+
+    def _shape(self, msg: Any) -> Any:
+        """Apply the shaping rule of the call this reply answers (E15)."""
+        if self.shaper is None or not isinstance(msg, dict) or "id" not in msg:
+            return msg
+        with self._state_lock:
+            tool = self._call_tools.pop(_id_key(msg["id"]), None)
+        if tool is not None and isinstance(msg.get("result"), dict):
+            self.shaper.apply(tool, msg["result"])
         return msg
 
     def handle_server_line(self, raw: bytes) -> None:
