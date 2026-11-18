@@ -1088,6 +1088,58 @@ def check_proposals(paths: HubPaths) -> list[Finding]:
     return out
 
 
+def _models_status(paths: HubPaths) -> dict[str, Any]:
+    from workgraph.agents.localmodels.manage import status
+    from workgraph.agents.localmodels.runtime import Ollama
+
+    return status(paths, Ollama())
+
+
+def check_models(paths: HubPaths, status_fn: Any = None) -> list[Finding]:
+    """Local models (ADR-0061): runtime reachable, nothing installed that the
+    router must skip (over budget, licence not accepted), every delegable task
+    kind routed. Battery-off and disabled kinds are choices, not problems."""
+    try:
+        st = (status_fn or _models_status)(paths)
+    except Exception as exc:  # noqa: BLE001 - a broken settings file is a finding
+        return [
+            Finding("warn", "models", f"local model status failed: {exc}",
+                    "workgraph agents models status")
+        ]  # fmt: skip
+    rt = st.get("runtime") or {}
+    if not rt.get("reachable"):
+        return [
+            Finding("info", "models",
+                    f"no local model runtime at {rt.get('url')} (optional; nothing is delegated)",
+                    "ollama serve  # or set WORKGRAPH_MODELS_URL")
+        ]  # fmt: skip
+    out = []
+    for m in st.get("models") or []:
+        if not m.get("allowed"):
+            out.append(
+                Finding("warn", "models",
+                        f"{m['name']} ({m['gb']} GB, {m['licence']}) is over the "
+                        f"{st.get('budget_gb')} GB budget or its licence is not accepted; "
+                        "the router never uses it",
+                        f"workgraph agents models uninstall {m['name']}  # or edit "
+                        "max_model_gb / accept_licences in ~/.agents/models.json")
+            )  # fmt: skip
+    unrouted = sorted(
+        kind
+        for kind, r in (st.get("routes") or {}).items()
+        if r.get("delegable")
+        and not r.get("model")
+        and not any(w in r.get("reason", "") for w in ("disabled", "battery"))
+    )
+    if unrouted:
+        out.append(
+            Finding("warn", "models",
+                    f"no allowed local model for task kind(s): {', '.join(unrouted)}",
+                    "workgraph agents models status  # then: workgraph agents models install <name>")
+        )  # fmt: skip
+    return out
+
+
 def run_doctor(paths: HubPaths) -> list[Finding]:
     findings: list[Finding] = []
     for check in (
@@ -1115,6 +1167,7 @@ def run_doctor(paths: HubPaths) -> list[Finding]:
         check_skill_size,
         check_agent_files,
         check_readonly_proxy,
+        check_models,
     ):
         findings.extend(check(paths))
     findings, silenced = apply_silences(findings, load_rules(paths))

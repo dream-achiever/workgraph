@@ -40,3 +40,11 @@ def _never_touch_real_launch_agents_or_install(
     )
     receipt = tmp_path_factory.mktemp("no-uv-receipt") / "uv-receipt.toml"
     monkeypatch.setenv("WORKGRAPH_UV_RECEIPT", str(receipt))
+
+
+@pytest.fixture(autouse=True)
+def _never_call_the_real_model_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``agents doctor`` checks local models; point it at a closed local port so
+    results never depend on whether Ollama runs on this machine. Tests that
+    need a URL set their own (``monkeypatch.setenv`` / ``delenv`` wins)."""
+    monkeypatch.setenv("WORKGRAPH_MODELS_URL", "http://127.0.0.1:9")
