@@ -12,6 +12,12 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-11-18
+
+- feat(agents): chat handoff `agents handoff` with hooks via sync (ADR-0064); secret-file mode watch, ranked review with lesson groups, `skills archive --merged`, hook health (ADR-0068). Both were listed in 0.14.0/0.15.0 notes but only land now.
+- feat(agents): local-model front ends as clients (`agents models clients`, `models client-config continue`, doctor check) and `agents adopt` for personal scripts, setup plan `personal-productivity` (ADR-0070)
+- fix(agents): ruff clean-up in the doctor's local-model check
+
 ## [0.15.0] - 2026-11-17
 
 - feat(agents): plan v3/v4 — handoff, job scheduler, preflight, MCP profiles, hub search, result shaping, ref drift, patch staging, bundle import, Eclipse launch files (ADR-0064..0069)

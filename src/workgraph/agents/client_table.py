@@ -29,8 +29,34 @@ TEMPLATES = (
 MCP_FORMATS = ("json", "toml")
 MCP_WRITERS = ("file", "claude-cli")
 HOOK_STYLES = ("nested", "flat")
-HOOK_EVENTS = ("prompt_submit", "pre_tool", "post_tool", "stop", "session_start")
+HOOK_EVENTS = (
+    "prompt_submit",
+    "pre_tool",
+    "post_tool",
+    "stop",
+    "session_start",
+    "pre_compact",
+)
 INSTRUCTION_KINDS = ("import", "block", "link", "cursor-rule", "vscode-prompt")
+MODEL_WRITERS = ("continue-yaml",)
+
+
+@dataclass(frozen=True, slots=True)
+class ModelsDef:
+    """Where a local-model front end keeps its model names and endpoints (E6).
+
+    ``paths``: candidate config files (first existing wins; JSON with comments
+    or YAML by suffix). ``models``/``endpoints``: dotted paths into the file;
+    ``*`` walks list items or object values, ``@keys`` yields object keys.
+    ``provider_key``/``providers``: skip entries whose provider is not local.
+    """
+
+    paths: tuple[str, ...]
+    models: tuple[str, ...]
+    endpoints: tuple[str, ...] = ()
+    provider_key: str | None = None
+    providers: tuple[str, ...] = ()
+    writer: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +85,7 @@ class ClientDef:
     instructions_kind: str | None = None
     instructions_path: str | None = None
     quirks: tuple[str, ...] = ()
+    models: ModelsDef | None = None
 
     def is_installed(self, paths: HubPaths) -> bool:
         return (paths.home / self.installed).is_dir()
@@ -146,6 +173,7 @@ def _parse(name: str, raw: dict[str, Any], where: str) -> ClientDef:
     if not isinstance(quirks, list) or not all(isinstance(q, str) for q in quirks):
         raise ValueError(f"{where}: {name}.quirks must be a list of strings")
     skills = raw.get("skills")
+    models = _parse_models(name, raw.get("models"), where)
     return ClientDef(
         name=name,
         installed=raw["installed"],
@@ -155,6 +183,38 @@ def _parse(name: str, raw: dict[str, Any], where: str) -> ClientDef:
         instructions_kind=kind,
         instructions_path=path,
         quirks=tuple(quirks),
+        models=models,
+    )
+
+
+def _strings(value: Any, where: str) -> tuple[str, ...]:
+    if isinstance(value, str):
+        return (value,)
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError(f"{where} must be a string or a list of strings")
+    return tuple(value)
+
+
+def _parse_models(name: str, raw: Any, where: str) -> ModelsDef | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or "path" not in raw or "models" not in raw:
+        raise ValueError(f"{where}: {name}.models needs 'path' and 'models'")
+    writer = raw.get("writer")
+    if writer is not None:
+        _choice(f"{where} {name}.models.writer", writer, MODEL_WRITERS)
+    provider_key = raw.get("provider_key")
+    return ModelsDef(
+        paths=_strings(raw["path"], f"{where}: {name}.models.path"),
+        models=_strings(raw["models"], f"{where}: {name}.models.models"),
+        endpoints=_strings(
+            raw.get("endpoints", []), f"{where}: {name}.models.endpoints"
+        ),
+        provider_key=provider_key if isinstance(provider_key, str) else None,
+        providers=_strings(
+            raw.get("providers", []), f"{where}: {name}.models.providers"
+        ),
+        writer=writer,
     )
 
 

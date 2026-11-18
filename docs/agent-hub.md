@@ -29,6 +29,7 @@ choose. This page covers what the hub does today. For what comes next, see
 | `~/.agents/connections.json` | Data connections for IDE database tools (secret references, never passwords) | `agents connections` |
 | `~/.agents/clients.toml` | Your additions to the built-in client table | you |
 | `~/.agents/doctor.json` | Doctor rules you silenced, each with a reason | you |
+| `~/.agents/mode-watch.json` | Secret-file mode watch on/off and extra files to keep at `600` | `agents doctor --watch-modes` |
 | `~/.agents/lessons/`, `~/.agents/todo/` | Lessons from agent mistakes; steps only you can do | CLI only |
 | `~/.agents/CAPABILITIES.md` | Generated map of skills, MCP servers, hooks and chains | `agents sync` |
 | `~/.mcp/health.json` | Last test result per MCP server | `agents mcp test` |
@@ -105,11 +106,18 @@ into an editor settings file.
 
 ## Safety
 
-- **Production guard.** A pre-tool hook (Claude Code, Gemini CLI, Cursor) that denies or asks before
+- **Production guard.** A pre-tool hook (Claude Code, Gemini CLI, Cursor, VS Code agent hooks, Junie) that denies or asks before
   commands and MCP tools that touch production or change things. Add your own production names to
   `extra_prod_words` in `~/.agents/guard.json`. It catches mistakes; it is not a security boundary.
 - **Secret scan.** `workgraph agents doctor` scans the registry, every managed client file, editor
   settings and JetBrains data sources. It reports the file and key, never the value.
+- **Secret-file mode watch.** `workgraph agents doctor --watch-modes on` lets the watch daemon put secret-holding
+  files (editor settings with connections, MCP profiles, handoff capsules, rows in `~/.agents/mode-watch.json`)
+  back to `600` within a tick, and logs each restore; `off` only notifies. Installing or updating an editor
+  extension may rewrite that editor's settings file and reset its mode.
+- **Hook health.** `workgraph agents doctor --measure-hooks` times every hook per client (throw-away `HOME`, short
+  timeout); doctor then warns when a prompt's hooks exceed `hook_ms` in `~/.agents/budgets.json`.
+  `workgraph agents status` lists what each client without hooks gets only as rules.
 - **`workgraph preflight --staged`** checks a staged diff for secrets and tracked build outputs before you
   commit.
 - **Agents propose, you apply.** Agents may not change the MCP registry. They stage a change with
@@ -314,6 +322,21 @@ Let Claude, Cursor or Codex keep the hard problems and hand simple work to a fre
 - `~/.agents/models.json` pins a model per kind (`routes`), turns kinds off (`disabled_kinds`), and sets the
   battery rule (`small`, `normal`, `off`). Usage without text is logged to `~/.agents/models/usage.jsonl`.
 
+### Editors and agents that talk to the local model
+
+Continue, Zed and opencode are rows in the client table with a `models` section (plan v3 E6). Add another
+front end with the same keys in `~/.agents/clients.toml`.
+
+- `workgraph agents models clients` reads each installed front end's own config and checks only three things:
+  every endpoint is on this Mac (a remote one is never called), it answers, and every model it names is
+  installed. `agents doctor` reports the same problems.
+- `workgraph agents models client-config continue` prints a Continue config built from the router's picks
+  among your installed models (a fast chat model, a larger one for AC power, a fill-in-the-middle model for
+  autocomplete, an embedding model). `--write` writes it; `--force` replaces an existing file and keeps `.bak`.
+- A pattern that keeps the Mac responsive: one small default model, a larger one only on AC power,
+  autocomplete with a debounce of about 400 ms and a short timeout, one request at a time, and no model larger
+  than the memory left beside your IDEs. This is guidance; workgraph does not enforce it in the editor.
+
 ## Pending-work brief every morning and Friday night
 
 One list of everything still to do in the repos you choose, when you open the laptop (ADR-0062).
@@ -347,16 +370,28 @@ product input (ADR-0063).
 - `workgraph agents learn check` exits 0 only when every commit is decided and every item named exists in the
   plan. The skill `workgraph-learn` walks an agent through the loop.
 
+## Hand your personal scripts over to workgraph
+
+Scripts you wrote in `~/.agents/bin` before workgraph had the feature can become thin aliases (ADR-0070).
+
+- `workgraph agents adopt` lists the scripts workgraph knows an owner for and whether each is still personal.
+- `workgraph agents adopt NAME` is a dry run: the alias, the settings it would move into the workgraph config,
+  and the LaunchAgents and hook files that call the script (they keep working: the path stays the same).
+  `--yes` writes it and keeps the original in `~/.agents/bin/.adopted/`; `--undo` puts it back. Only mapped
+  subcommands go to workgraph; everything else, and every call when `workgraph` is not on `PATH`, runs the
+  original. Add your own scripts in `~/.agents/adopt.toml`.
+- `workgraph agents setup personal-productivity` walks the whole layer once: scheduler, brief, handoff hooks,
+  MCP profiles, local-model clients and adopting scripts.
+
 ## Still open
 
-See the [product plan](architecture/PRODUCT_PLAN.md): the guard for Codex, VS Code and Junie (hook formats
-unverified), skill ownership classes, Eclipse run configurations, automatic import of a bundle's connections and
-skills, and a per-repo sync timeout. Hook formats and skill ownership are scheduled in
-[product plan v3](architecture/product-plan-v3/README.md) (items D8 and D3).
+Product plans [v3](architecture/product-plan-v3/README.md) and [v4](architecture/product-plan-v4/README.md)
+are built. Hook formats for Codex, Kiro and Copilot CLI are still unverified on this platform, so those
+clients get the rules but no guard; `agents doctor` says so.
 
-## Patterns worth copying until v3 ships
+## Patterns worth copying
 
-The field sessions behind plan v3 used these patterns with today's commands. They work now:
+The field sessions behind plan v3 used these patterns:
 
 - **Keep personal scripts generic.** Put site paths, repo names and hosts in a local config file that the backup
   does not include, so a script in `~/.agents/bin` passes the backup's employer filter.

@@ -1,0 +1,61 @@
+# Built-in setup plan: the personal productivity layer (plan v3 E9, ADR-0070).
+#
+#   workgraph agents setup personal-productivity [--resume | --status | --dry-run]
+#
+# One resumable plan for the pieces that used to be personal scripts: the job
+# scheduler, the pending-work brief, chat-handoff hooks, MCP profiles for
+# small-context clients, local-model front ends, and adopting the old scripts.
+# Steps that install background jobs or rewrite hook-run scripts are human steps
+# (the guard keeps them human-only); `check` marks a step done when it already is.
+
+name = "personal-productivity"
+title = "Scheduler, brief, handoff hooks, MCP profiles, local-model clients, adopt personal scripts"
+
+[[step]]
+id = "doctor"
+title = "Hub health check before changes"
+run = ["workgraph", "agents", "doctor"]
+fix = "Follow the doctor's fix lines, then resume."
+
+[[step]]
+id = "schedule"
+title = "One job dispatcher LaunchAgent (the brief moves into it)"
+human = "Install the dispatcher; --migrate-brief moves the brief's own LaunchAgent into it."
+command = "workgraph agents schedule install --migrate-brief"
+check = ["test", "-f", "{home}/Library/LaunchAgents/com.workgraph.agents-schedule.plist"]
+
+[[step]]
+id = "brief"
+title = "Pending-work brief writes once"
+run = ["workgraph", "agents", "brief", "run", "--no-model"]
+fix = "Add a repo with `workgraph agents brief repo add PATH`, then resume."
+
+[[step]]
+id = "handoff-hooks"
+title = "Chat-handoff hooks reach every client that has a hook format"
+run = ["workgraph", "agents", "sync"]
+fix = "See `workgraph agents handoff status` for clients that only get the rule."
+
+[[step]]
+id = "mcp-profiles"
+title = "MCP profiles for small-context clients"
+run = ["workgraph", "agents", "mcp", "profile", "list"]
+fix = "Add one with `workgraph agents mcp profile add NAME SERVER...`, then resume."
+
+[[step]]
+id = "model-clients"
+title = "Local-model front ends name only installed models on loopback"
+run = ["workgraph", "agents", "models", "clients"]
+fix = "Install the named model, or write the config: `workgraph agents models client-config continue --write`."
+
+[[step]]
+id = "adopt"
+title = "Personal scripts that workgraph now owns become aliases"
+human = "Review each dry run (`workgraph agents adopt NAME`), then add --yes for the ones you want."
+command = "workgraph agents adopt"
+
+[[step]]
+id = "doctor-after"
+title = "Hub health check after changes"
+run = ["workgraph", "agents", "doctor"]
+fix = "Follow the doctor's fix lines, then resume."

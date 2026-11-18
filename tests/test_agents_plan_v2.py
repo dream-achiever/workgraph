@@ -229,7 +229,7 @@ def test_session_hook_only_for_clients_with_the_event(paths: HubPaths) -> None:
     built = hooks.builtin_hooks(SyncContext(paths))
     session = built["workgraph-session"]
     assert session["event"] == "session_start"
-    assert session["clients"] == ["claude"]
+    assert session["clients"] == ["claude", "junie"]  # junie: ADR-0068
     (paths.agents_dir / "guard.json").write_text(json.dumps({"session_hook": False}))
     assert "workgraph-session" not in hooks.builtin_hooks(SyncContext(paths))
 

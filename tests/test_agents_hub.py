@@ -782,10 +782,11 @@ def _new_changes(report: Any) -> list[str]:
 
 
 def _hooks_registry(hub: HubPaths, **hook: Any) -> None:
-    # built-in guard and session hooks off
+    # built-in guard, session and handoff hooks off
     _write_json(
         hub.agents_dir / "guard.json", {"enabled": False, "session_hook": False}
     )
+    _write_json(hub.agents_dir / "handoff.json", {"hooks": False})
     _write_json(hub.agents_dir / "hooks.json", {"hooks": {"triage": hook}})
 
 

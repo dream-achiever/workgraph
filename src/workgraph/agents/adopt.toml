@@ -1,0 +1,40 @@
+# Personal hub scripts that a workgraph command now owns (plan v3 E9, ADR-0070).
+#
+# `workgraph agents adopt NAME` replaces ~/.agents/bin/NAME with a short shell alias
+# and keeps the original in ~/.agents/bin/.adopted/NAME. Map only what is proven
+# argument-compatible; anything else passes through to the kept original, so a hook
+# or LaunchAgent that calls the script keeps working. Add your own scripts in
+# ~/.agents/adopt.toml with the same keys.
+#
+#   command      every call goes to `workgraph <command...> "$@"` (full alias)
+#   subcommands  first argument -> workgraph argv; other arguments go to the original
+#   settings     JSON keys moved into the workgraph config on adopt; a key the target
+#                already sets is left alone. from/to are relative to the home folder;
+#                map is { source key = "dotted.target.key" }
+#   why          one line shown by `agents adopt` and `agents doctor`
+
+[scripts.agent-files-lint]
+command = ["agents", "lint"]
+why = "`agents lint` reads the same budgets and accepts the same arguments (D3)"
+
+[scripts.context-handoff]
+command = ["agents", "handoff"]
+why = "`agents handoff` has the same subcommands and options, plus --client (E1)"
+
+[scripts.handoff]
+command = ["agents", "work"]
+why = "`agents work` is the same work log with the same subcommands (ADR-0056)"
+
+[scripts.hub-backup]
+why = "`agents review` owns the hub review; run, status and restore stay with the script, which hands them to `agents backup` itself once ~/.agents/backup.json exists and guards against two schedules"
+[scripts.hub-backup.subcommands]
+review = ["agents", "review"]
+
+[scripts.localai]
+why = "`agents models client-config` owns the Continue config (E6); health stays with the script (it also writes pending/localai-health.md for its schedule), as do the other jobs until their arguments and outputs match"
+[scripts.localai.subcommands]
+continue-config = ["agents", "models", "client-config", "continue", "--write"]
+[[scripts.localai.settings]]
+from = ".agents/localai.json"
+to = ".agents/models.json"
+map = { fast = "routes.summarise", deep = "routes.draft", fim = "routes.autocomplete", embed = "routes.embed" }

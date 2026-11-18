@@ -46,13 +46,21 @@ ALLOW, ASK, DENY = "allow", "ask", "deny"
 _RANK = {ALLOW: 0, ASK: 1, DENY: 2}
 SHELL_TOOLS = {
     "bash", "shell", "run_shell_command", "execute_bash", "run_terminal_cmd",
-    "terminal", "execute_command",
+    "terminal", "execute_command", "run_in_terminal",
 }  # fmt: skip
 FILE_TOOLS = {
     "write", "edit", "multiedit", "notebookedit", "write_file", "replace",
     "create_file", "edit_file", "str_replace_editor",
+    # VS Code agent tools (ADR-0068)
+    "replace_string_in_file", "multi_replace_string_in_file",
+    "insert_edit_into_file",
 }  # fmt: skip
-CAN_ASK = {"claude"}
+# Clients whose pre-tool hook can ask the developer (ADR-0068 verified VS Code
+# agent hooks and Junie CLI hooks; Cursor and Gemini cannot ask).
+CAN_ASK = {"claude", "vscode", "junie"}
+# Clients that read Claude Code's hookSpecificOutput JSON (VS Code's chat hook
+# service parses the same shape).
+CLAUDE_JSON = {"claude", "vscode"}
 
 PROD_RE = re.compile(r"(?<![a-z0-9])(prod|production|prd)(?![a-z0-9])")
 PROTECTED_PATHS = (
@@ -137,7 +145,7 @@ SHELL_RULES: tuple[Rule, ...] = (
     _r("secrets-read", ASK, r"\bsecurity\s+(find|dump)-|\.aws/credentials|\.ssh/id_|\.netrc",
        "An agent read a credential store.", "Use the tool's own auth; never read credential files."),
     _r("hub-human-only", ASK,
-       r"\bagents\s+(lessons\s+(promote|reject|review)|todo\s+(done|drop)|mcp\s+(add|remove)|mcp\s+(apply-pending|install)|pending\s+(apply|reject|show\b[^;&|]*--run-tests)|models\s+uninstall|secret\s+set|trigger\s+(add|remove)|connections\s+reveal|approve|unhide|hide|uninstall|restore|autosync\s+uninstall|schedule\s+(add|remove|install|uninstall)|backup\s+(init|schedule\s+install|restore\b[^;&|]*--apply))\b",
+       r"\bagents\s+(lessons\s+(promote|reject|review)|todo\s+(done|drop|age\b[^;&|]*--answer)|skills\s+archive\b[^;&|]*--yes|adopt\b[^;&|]*--(yes|undo)|mcp\s+(add|remove)|mcp\s+(apply-pending|install)|pending\s+(apply|reject|show\b[^;&|]*--run-tests)|models\s+uninstall|secret\s+set|trigger\s+(add|remove)|connections\s+reveal|approve|unhide|hide|uninstall|restore|autosync\s+uninstall|schedule\s+(add|remove|install|uninstall)|backup\s+(init|schedule\s+install|restore\b[^;&|]*--apply))\b",
        "An agent ran a human-only hub command.", "Ask the developer to run it.", strict=True),
     _r("protect-config", ASK,
        rf"(>>?|\btee\b|\bsed\s+-i|\bmv\b|\bcp\b|\brm\b|\bperl\s+-pi|\bpython3?\b[^;&|]*open)[^;&|]*({PROTECTED_PATHS})",
@@ -478,9 +486,9 @@ class _Lexer:
         word: list[str] = []
         started = quoted = False
         target: str | None = None  # redirection operator waiting for its word
-        pending: list[tuple[str, bool, bool, _Seg]] = (
-            []
-        )  # delimiter, strip tabs, quoted, owner
+        pending: list[
+            tuple[str, bool, bool, _Seg]
+        ] = []  # delimiter, strip tabs, quoted, owner
         depth = 0
 
         def finish_word() -> None:
@@ -1104,7 +1112,11 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
         label = _redact(cmd)[:80]
     elif low in FILE_TOOLS:
         target = str(
-            args.get("file_path") or args.get("path") or args.get("target_file") or ""
+            args.get("file_path")
+            or args.get("filePath")
+            or args.get("path")
+            or args.get("target_file")
+            or ""
         )
         decision, label = classify_file(target), target[-80:]
     else:
@@ -1199,7 +1211,10 @@ def respond(client: str, decision: Decision) -> tuple[int, str, str]:
     reason = (
         f"workgraph guard: {decision.reason.rstrip('.')}.{matched} {decision.fix}"
     ).strip()
-    if client == "claude":
+    if client == "junie":
+        # Junie CLI: {"decision": allow|ask|deny, "reason": ...} on stdout.
+        return 0, json.dumps({"decision": sev, "reason": reason}), ""
+    if client in CLAUDE_JSON:
         out = {
             "hookSpecificOutput": {
                 "hookEventName": "PreToolUse",

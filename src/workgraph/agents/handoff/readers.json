@@ -1,0 +1,11 @@
+{
+  "_comment": "Transcript readers, one per client (ADR-0064). 'format' names a parser in handoff/transcript.py; 'versions' are the client version prefixes the parser was checked against (an entry with another version falls back to rule-only behaviour); 'dir' is where the client keeps transcripts, relative to home; 'folder' is how the client names the folder for a working directory.",
+  "claude": {
+    "format": "claude-jsonl",
+    "versions": ["1.", "2."],
+    "dir": ".claude/projects",
+    "folder": "non-alnum-to-dash",
+    "glob": "*.jsonl",
+    "payload_key": "transcript_path"
+  }
+}

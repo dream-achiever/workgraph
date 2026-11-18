@@ -41,6 +41,22 @@ def add_models_parsers(asub: Any) -> None:
         "update", help="Re-pull installed models (changed layers only)"
     )
     up.add_argument("names", nargs="*", help="Default: every installed model")
+    cl = msub.add_parser(
+        "clients",
+        help="Local-model front ends (Continue, Zed, opencode): loopback, "
+        "endpoint answers, every named model installed",
+    )
+    cl.add_argument("--json", action="store_true")
+    cc = msub.add_parser(
+        "client-config",
+        help="Write a front end's model config from the router's picks "
+        "(prints it unless --write)",
+    )
+    cc.add_argument("client", help="A client whose models table has a writer")
+    cc.add_argument("--write", action="store_true", help="Write the file")
+    cc.add_argument(
+        "--force", action="store_true", help="Replace an existing file (keeps .bak)"
+    )
 
     dg = asub.add_parser("delegate", help="Hand a simple task to a local model")
     dg.add_argument(
@@ -115,6 +131,10 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.localmodels.runtime import Ollama
 
     rt, sub = Ollama(), args.models_command
+    if sub == "clients":
+        return _cmd_clients(args, paths)
+    if sub == "client-config":
+        return _cmd_client_config(args, paths, rt)
     if sub in ("list", "status"):
         st = manage.status(paths, rt)
         if args.json:
@@ -188,3 +208,72 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
     for u in results:
         print(f"{u.model:32} {u.status}{'  ' + u.detail if u.detail else ''}")
     return 1 if any(u.status == "failed" for u in results) else 0
+
+
+def _cmd_clients(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.localmodels.clients import check
+
+    found = check(paths)
+    if args.json:
+        print(json.dumps([c.to_json() for c in found], indent=2))
+    else:
+        if not found:
+            print(
+                "no installed local-model clients (see `models` rows in clients.toml)"
+            )
+        for c in found:
+            where = c.path or "no config file"
+            print(f"{c.client}: {where}")
+            if c.path:
+                print(f"  endpoints: {', '.join(c.endpoints) or '(runtime default)'}")
+                print(f"  models:    {', '.join(c.models) or '-'}")
+            for level, message, fix in c.problems:
+                print(f"  {level}: {message}\n    fix: {fix}")
+    return 1 if any(c.problems for c in found) else 0
+
+
+def _cmd_client_config(args: argparse.Namespace, paths: HubPaths, rt: Any) -> int:
+    import shutil
+
+    from workgraph.agents.client_table import load_clients
+    from workgraph.agents.localmodels import manage, policy
+    from workgraph.agents.localmodels.clients import continue_picks, continue_yaml
+    from workgraph.agents.localmodels.router import route
+    from workgraph.agents.localmodels.runtime import ModelRuntimeError
+
+    client = load_clients(paths).get(args.client)
+    if client is None or client.models is None or client.models.writer is None:
+        writable = sorted(
+            n for n, c in load_clients(paths).items() if c.models and c.models.writer
+        )
+        print(f"no config writer for {args.client!r}; writable: {', '.join(writable)}")
+        return 2
+    try:
+        models = manage.inventory(rt)
+    except ModelRuntimeError as exc:
+        print(f"model runtime not reachable: {exc}")
+        return 1
+    settings = policy.load_settings(paths)
+    on_ac = policy.Power(ac=True, low_power=False, battery="?")
+    routes = {
+        k: route(k, models, settings, on_ac).model
+        for k in ("summarise", "draft", "autocomplete", "embed")
+    }
+    picks = continue_picks(routes)
+    if not picks:
+        print("no allowed installed model fits; see `workgraph agents models status`")
+        return 3
+    text = continue_yaml(picks, rt.url)
+    target = paths.home / client.models.paths[0]
+    if not args.write:
+        print(f"# would write {target}\n{text}", end="")
+        return 0
+    if target.exists() and not args.force:
+        print(f"{target} exists; add --force to replace it (a .bak copy is kept)")
+        return 1
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        shutil.copy2(target, target.with_name(target.name + ".bak"))
+    target.write_text(text, encoding="utf-8")
+    print(f"wrote {target}")
+    return 0

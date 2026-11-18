@@ -140,9 +140,15 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     )
     llist.add_argument("--component", default=None)
     lpro = lsub.add_parser("promote", help="Approve: write into the skill or AGENTS.md")
-    lpro.add_argument("id")
+    lpro.add_argument("id", nargs="?")
+    lpro.add_argument("--group", default=None, help="Every lesson of one group")
     lrej = lsub.add_parser("reject", help="Discard a lesson")
-    lrej.add_argument("id")
+    lrej.add_argument("id", nargs="?")
+    lrej.add_argument("--group", default=None, help="Every lesson of one group")
+    lgrp = lsub.add_parser(
+        "groups", help="Pending lessons grouped by component and shared words"
+    )
+    lgrp.add_argument("--json", action="store_true", help="Print JSON")
 
     todo = asub.add_parser("todo", help="Steps only the developer can do (ADR-0049)")
     tsub = todo.add_subparsers(dest="todo_command", required=True)
@@ -164,6 +170,19 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     tshow.add_argument("id")
     tlist = tsub.add_parser("list", help="Open steps, oldest first")
     tlist.add_argument("--all", action="store_true", help="Include closed steps")
+    tage = tsub.add_parser(
+        "age", help="Steps older than 30 days: keep, drop or snooze (asked once)"
+    )
+    tage.add_argument("--days", type=int, default=30)
+    tage.add_argument("--json", action="store_true", help="Print JSON")
+    tage.add_argument(
+        "--answer",
+        nargs=2,
+        metavar=("ID", "keep|drop|snooze"),
+        default=None,
+        help="Answer for one step without the prompt (developer only)",
+    )
+    tage.add_argument("--snooze-days", type=int, default=14)
     for verb, state in (("done", "done"), ("drop", "dropped")):
         tclose = tsub.add_parser(verb, help=f"Mark a step {state} (developer only)")
         tclose.add_argument("id")
@@ -225,12 +244,47 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents.schedule.cli import add_schedule_parser
 
     add_schedule_parser(asub)
-    lsub.add_parser("review", help="Walk pending lessons: promote, reject or skip")
+    from workgraph.agents.handoff.cli import add_handoff_parser
+
+    add_handoff_parser(asub)
+    from workgraph.agents.adopt import add_adopt_parser
+
+    add_adopt_parser(asub)
+    lrev = lsub.add_parser(
+        "review", help="Walk pending lessons: promote, reject or skip"
+    )
+    lrev.add_argument(
+        "--group", action="store_true", help="One decision per group of similar lessons"
+    )
+    skills = asub.add_parser("skills", help="Housekeeping for hub skills")
+    ssub = skills.add_subparsers(dest="skills_command", required=True)
+    sarch = ssub.add_parser(
+        "archive", help="Move finished e2e-* skills to ~/.agents/skills-archive"
+    )
+    sarch.add_argument(
+        "--merged",
+        action="store_true",
+        required=True,
+        help="e2e skills whose branch is merged or whose work item is done",
+    )
+    sarch.add_argument("--yes", action="store_true", help="Move them (default: list)")
+    sarch.add_argument("--json", action="store_true", help="Print JSON")
 
     doctor = asub.add_parser(
         "doctor", help="Find what would confuse an agent (exit 1 on errors)"
     )
     doctor.add_argument("--json", action="store_true", help="Machine-readable output")
+    doctor.add_argument(
+        "--watch-modes",
+        choices=["on", "off", "status"],
+        default=None,
+        help="Secret-file mode watch: on restores the mode, off only notifies",
+    )
+    doctor.add_argument(
+        "--measure-hooks",
+        action="store_true",
+        help="Time every hook (throw-away HOME, short timeout) and cache it",
+    )
 
     mcp = asub.add_parser("mcp", help="Test, list, add and remove MCP servers")
     msub = mcp.add_subparsers(dest="mcp_command", required=True)
@@ -440,6 +494,8 @@ def cmd_agents(args: argparse.Namespace) -> int:
             return _cmd_doctor(args, paths)
         if command == "todo":
             return _cmd_todo(args, paths)
+        if command == "skills":
+            return _cmd_skills(args, paths)
         if command == "mcp-update":
             return _cmd_mcp_update(args, paths)
         if command == "mcp":
@@ -516,6 +572,14 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents.schedule import cli as schedule_cli
 
             return schedule_cli.cmd_schedule(args, paths)
+        if command == "adopt":
+            from workgraph.agents import adopt
+
+            return adopt.cmd_adopt(args, paths)
+        if command == "handoff":
+            from workgraph.agents.handoff import cli as handoff_cli
+
+            return handoff_cli.cmd_handoff(args, paths)
         if command == "verify-text":
             from workgraph.agents import verify_text
 
@@ -554,6 +618,17 @@ def _cmd_status(paths: HubPaths) -> int:
         print(f"drift: {line}")
     for line in report.warnings:
         print(f"warning: {line}")
+    from workgraph.agents.clientset import load_enabled
+    from workgraph.agents.hook_health import rule_only
+
+    try:
+        enabled = load_enabled(paths)
+    except (ValueError, OSError):
+        enabled = None
+    for client, behaviours in sorted(rule_only(paths).items()):
+        if enabled is not None and client not in enabled:
+            continue
+        print(f"rules only: {client}: {', '.join(behaviours)}")
     print("in sync" if not report.drift else f"{len(report.changes)} item(s) drifted")
     return 1 if report.drift else 0
 
@@ -797,6 +872,32 @@ def _cmd_lessons(args: argparse.Namespace, paths: HubPaths) -> int:
             )
             print(f"{mark} {lid} {e['status']:8} {e['count']}x [{e['component']}]")
             print(f"    mistake: {e['mistake']}\n    fix:     {e['fix']}")
+    elif sub == "groups":
+        from workgraph.agents.lesson_groups import pending_groups
+
+        groups = pending_groups(paths)
+        if getattr(args, "json", False):
+            print(json.dumps([
+                {"group": g.gid, "component": g.component, "seen": g.seen,
+                 "words": g.words[:6], "lessons": [lid for lid, _ in g.members]}
+                for g in groups
+            ], indent=2))  # fmt: skip
+            return 0
+        if not groups:
+            print("no pending lessons")
+        for g in groups:
+            print(f"{g.gid} [{g.component}] {len(g.members)} lesson(s), seen "
+                  f"{g.seen}x; words: {', '.join(g.words[:6])}")  # fmt: skip
+            for lid, e in g.members:
+                print(f"    {lid} {e['count']}x {e['mistake'][:100]}")
+        return 0
+    elif sub == "review" and getattr(args, "group", False):
+        if not sys.stdin.isatty():
+            print(
+                "lessons review is interactive; run it in a terminal", file=sys.stderr
+            )
+            return 2
+        return _review_lesson_groups(paths)
     elif sub == "review":
         if not sys.stdin.isatty():
             print(
@@ -816,12 +917,61 @@ def _cmd_lessons(args: argparse.Namespace, paths: HubPaths) -> int:
                 print("  rejected")
             elif answer in ("q", "quit", None):
                 break
-    elif sub == "promote":
-        target = les.promote_lesson(SyncContext(paths), args.id)
-        print(f"promoted {args.id} into {paths.display(target)}")
     else:
-        les.reject_lesson(paths, args.id)
-        print(f"rejected {args.id}")
+        ids = _lesson_ids(args, paths)
+        for lid in ids:
+            if sub == "promote":
+                target = les.promote_lesson(SyncContext(paths), lid)
+                print(f"promoted {lid} into {paths.display(target)}")
+            else:
+                les.reject_lesson(paths, lid)
+                print(f"rejected {lid}")
+    return 0
+
+
+def _lesson_ids(args: argparse.Namespace, paths: HubPaths) -> list[str]:
+    from workgraph.agents.lesson_groups import find_group
+
+    if bool(args.id) == bool(getattr(args, "group", None)):
+        raise ValueError("give one lesson id or --group GID")
+    if args.id:
+        return [args.id]
+    return [lid for lid, _ in find_group(paths, args.group).members]
+
+
+def _review_lesson_groups(paths: HubPaths) -> int:
+    from workgraph.agents import lessons as les
+    from workgraph.agents.lesson_groups import pending_groups
+
+    def decide(lid: str, answer: str) -> None:
+        if answer == "p":
+            target = les.promote_lesson(SyncContext(paths), lid)
+            print(f"  {lid} promoted into {paths.display(target)}")
+        else:
+            les.reject_lesson(paths, lid)
+            print(f"  {lid} rejected")
+
+    for group in pending_groups(paths):
+        print(f"\n{group.gid} [{group.component}] {len(group.members)} lesson(s), "
+              f"seen {group.seen}x")  # fmt: skip
+        for lid, e in group.members:
+            print(f"  {lid} {e['count']}x mistake: {e['mistake']}\n"
+                  f"  {' ' * len(lid)}     fix:     {e['fix']}")  # fmt: skip
+        raw = _ask(
+            "[p]romote all, [r]eject all, split one by one [x], [s]kip, [q]uit? "
+        )
+        answer = (raw or "q").strip().lower()[:1]
+        if answer == "q":
+            break
+        if answer in ("p", "r"):
+            for lid, _ in group.members:
+                decide(lid, answer)
+        elif answer == "x":
+            for lid, e in group.members:
+                one = _ask(f"  {lid} {e['mistake'][:70]} [p]romote/[r]eject/[s]kip? ")
+                pick = (one or "s").strip().lower()[:1]
+                if pick in ("p", "r"):
+                    decide(lid, pick)
     return 0
 
 
@@ -865,6 +1015,8 @@ def _cmd_todo(args: argparse.Namespace, paths: HubPaths) -> int:
         if output is not None:
             print("output:\n" + output)
         return 0
+    if sub == "age":
+        return _cmd_todo_age(args, paths)
     output = None
     if sub == "done" and args.output is not None:
         output = (
@@ -879,8 +1031,94 @@ def _cmd_todo(args: argparse.Namespace, paths: HubPaths) -> int:
     return 0
 
 
+def _cmd_todo_age(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents import review_rank as rr
+
+    if args.answer:
+        iid, answer = args.answer
+        done = rr.answer_aged(paths, iid, answer, snooze_days=args.snooze_days)
+        print(f"step {iid}: {done}")
+        return 0
+    aged = rr.aged_todos(paths, days=args.days)
+    if args.json:
+        print(json.dumps([
+            {"id": iid, "title": item.get("title", ""), "age_days": round(age)}
+            for iid, item, age in aged
+        ], indent=2))  # fmt: skip
+        return 0
+    if not aged:
+        print(f"no open step older than {args.days} days waits for an answer")
+        return 0
+    interactive = sys.stdin.isatty()
+    for iid, item, age in aged:
+        print(f"{iid} ({age:.0f} days) {item.get('title', '')}")
+        if not interactive:
+            print(f"    answer: workgraph agents todo age --answer {iid} "
+                  "keep|drop|snooze")  # fmt: skip
+            continue
+        raw = _ask("  still needed? [k]eep, [d]rop, [s]nooze, [q]uit: ")
+        pick = (raw or "q").strip().lower()[:1]
+        if pick == "q":
+            break
+        answer = {"k": "keep", "d": "drop", "s": "snooze"}.get(pick)
+        if answer:
+            print("  " + rr.answer_aged(paths, iid, answer,
+                                        snooze_days=args.snooze_days))  # fmt: skip
+    return 0
+
+
+def _cmd_skills(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.skill_archive import archive, finished_skills
+
+    found = finished_skills(paths)
+    if args.json:
+        print(json.dumps([
+            {"skill": f.name, "path": str(f.path), "reason": f.reason} for f in found
+        ], indent=2))  # fmt: skip
+        if not args.yes:
+            return 0
+    elif not found:
+        print("no finished e2e skill found")
+        return 0
+    else:
+        for f in found:
+            print(f"{f.name}: {f.reason}")
+    if not args.yes:
+        print(f"dry run: {len(found)} skill(s); move them with "
+              "`workgraph agents skills archive --merged --yes`")  # fmt: skip
+        return 0
+    for dest in archive(paths, found):
+        print(f"archived -> {paths.display(dest)}")
+    return 0
+
+
 def _cmd_doctor(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents import doctor as doc
+
+    if getattr(args, "watch_modes", None):
+        from workgraph.agents import mode_watch
+
+        if args.watch_modes in ("on", "off"):
+            mode_watch.set_enabled(paths, args.watch_modes == "on")
+        state = mode_watch.status(paths)
+        if args.json:
+            print(json.dumps(state, indent=2))
+        else:
+            print(f"secret-file mode watch: {'on' if state['enabled'] else 'off'} "
+                  f"({state['watched']} file(s) watched, "
+                  f"{state['restores_logged']} restore(s) logged)")  # fmt: skip
+            for row in state["too_open"]:
+                print(f"  too open: {row['path']} is {row['actual']}, "
+                      f"expected {row['expected']}")  # fmt: skip
+        return 0
+    if getattr(args, "measure_hooks", False):
+        from workgraph.agents.hook_health import measure
+
+        result = measure(paths)
+        for client, events in sorted(result["clients"].items()):
+            for event, row in sorted(events.items()):
+                print(f"{client:8} {event:14} {row['count']} hook(s) "
+                      f"{row['total_ms']} ms")  # fmt: skip
 
     findings = doc.run_doctor(paths)
     print(doc.to_json(findings) if args.json else "\n".join(doc.render(findings)))

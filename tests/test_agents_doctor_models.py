@@ -14,7 +14,14 @@ def _st(models=(), routes=None, reachable=True):
         "runtime": {"url": "http://127.0.0.1:11434", "reachable": reachable},
         "budget_gb": 8.0,
         "models": list(models),
-        "routes": routes or {"summarise": {"model": "qwen3.5:4b", "reason": "smallest fit", "delegable": True}},
+        "routes": routes
+        or {
+            "summarise": {
+                "model": "qwen3.5:4b",
+                "reason": "smallest fit",
+                "delegable": True,
+            }
+        },
     }
 
 
@@ -29,7 +36,11 @@ def test_healthy_runtime_has_no_findings(tmp_path: Path) -> None:
 
 def test_unreachable_runtime_is_info_only(tmp_path: Path) -> None:
     (f,) = doctor.check_models(_hub(tmp_path), lambda p: _st(reachable=False))
-    assert f.level == "info" and f.area == "models" and "no local model runtime" in f.message
+    assert (
+        f.level == "info"
+        and f.area == "models"
+        and "no local model runtime" in f.message
+    )
 
 
 def test_model_over_budget_or_licence_is_a_warning(tmp_path: Path) -> None:
@@ -40,10 +51,26 @@ def test_model_over_budget_or_licence_is_a_warning(tmp_path: Path) -> None:
 
 def test_unrouted_delegable_kind_warns_but_choices_do_not(tmp_path: Path) -> None:
     routes = {
-        "summarise": {"model": None, "reason": "no allowed installed model has chat", "delegable": True},
-        "draft": {"model": None, "reason": "disabled in models.json", "delegable": True},
-        "explain": {"model": None, "reason": "on battery or Low Power Mode (models.json battery=off)", "delegable": True},
-        "embed": {"model": None, "reason": "no allowed installed model has embedding", "delegable": False},
+        "summarise": {
+            "model": None,
+            "reason": "no allowed installed model has chat",
+            "delegable": True,
+        },
+        "draft": {
+            "model": None,
+            "reason": "disabled in models.json",
+            "delegable": True,
+        },
+        "explain": {
+            "model": None,
+            "reason": "on battery or Low Power Mode (models.json battery=off)",
+            "delegable": True,
+        },
+        "embed": {
+            "model": None,
+            "reason": "no allowed installed model has embedding",
+            "delegable": False,
+        },
     }
     (f,) = doctor.check_models(_hub(tmp_path), lambda p: _st(routes=routes))
     assert f.level == "warn" and f.message.endswith("summarise")

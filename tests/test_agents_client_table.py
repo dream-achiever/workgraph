@@ -72,7 +72,14 @@ def test_builtin_table_matches_the_clients_workgraph_always_supported() -> None:
         "gemini",
         "codex",
     ]
-    assert {c.name for c in HOOK_CLIENTS} == {"claude", "cursor", "gemini"}
+    # VS Code and Junie hook formats verified in ADR-0068.
+    assert {c.name for c in HOOK_CLIENTS} == {
+        "claude",
+        "cursor",
+        "gemini",
+        "vscode",
+        "junie",
+    }
     codex = builtin_clients()["codex"]
     assert codex.mcp is not None and codex.mcp.format == "toml"
     assert builtin_clients()["claude"].mcp.writer == "claude-cli"  # type: ignore[union-attr]

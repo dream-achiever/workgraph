@@ -139,14 +139,20 @@ def e2e_lines(paths: HubPaths, now: float) -> list[str]:
     return out
 
 
-def doctor_lines(paths: HubPaths) -> list[str]:
+def doctor_lines(paths: HubPaths, findings: list[Any] | None = None) -> list[str]:
     from workgraph.agents.doctor import run_doctor
 
     return [
         f"{f.level} [{f.area}] {f.message}" + (f" -> `{f.fix}`" if f.fix else "")
-        for f in run_doctor(paths)
+        for f in (run_doctor(paths) if findings is None else findings)
         if f.level in ("error", "warn")
     ]
+
+
+def mode_lines(paths: HubPaths) -> list[str]:
+    from workgraph.agents.mode_watch import review_lines
+
+    return review_lines(paths)
 
 
 def backup_lines(paths: HubPaths) -> list[str]:
@@ -194,15 +200,36 @@ def _safe(source: Callable[[], list[str]], label: str) -> list[str]:
         return [f"could not read {label}: {exc}"]
 
 
+TOP_TITLE = "Top 5 by impact and age"
+
+
+def _doctor_findings(paths: HubPaths) -> list[Any]:
+    from workgraph.agents.doctor import run_doctor
+
+    try:
+        return run_doctor(paths)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        return []
+
+
 def build_review(paths: HubPaths, *, now: float | None = None) -> list[Section]:
+    """Every section; the first is the ranked top 5 (D6), each with a command."""
+    from workgraph.agents.review_rank import TOP_N, rank, top_lines
+
     now = time.time() if now is None else now
+    findings = _doctor_findings(paths)
     sources: list[tuple[str, Callable[[], list[str]]]] = [
+        (
+            TOP_TITLE,
+            lambda: top_lines(rank(paths, now=now, doctor_findings=findings), TOP_N),
+        ),
         ("Steps waiting for the developer", lambda: todo_lines(paths, now)),
         ("Lessons waiting for review", lambda: lesson_lines(paths)),
         ("Blocked or stale work items", lambda: work_lines(paths, now)),
         ("Scheduled jobs that failed or found gaps", lambda: job_lines(paths)),
+        ("Secret files too open", lambda: mode_lines(paths)),
         ("Clients to restart", lambda: restart_lines(paths)),
-        ("Doctor findings", lambda: doctor_lines(paths)),
+        ("Doctor findings", lambda: doctor_lines(paths, findings)),
         ("Backup", lambda: backup_lines(paths)),
         ("Busy clients at the MCP gate", lambda: gate_lines(paths)),
         ("Inferred facts to confirm", lambda: inferred_lines(paths, now)),
@@ -217,7 +244,7 @@ def build_review(paths: HubPaths, *, now: float | None = None) -> list[Section]:
 
 def render_review(sections: list[Section], *, now: float | None = None) -> str:
     stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(now))
-    total = sum(len(s.lines) for s in sections)
+    total = sum(len(s.lines) for s in sections if s.title != TOP_TITLE)
     out = [
         "# Hub review",
         "",
@@ -379,8 +406,15 @@ def cmd_review(args: argparse.Namespace, paths: HubPaths) -> int:
         )
         return 0
     if not args.quiet:
+        top = next((s for s in sections if s.title == TOP_TITLE), None)
+        if top and top.lines:
+            print(f"{TOP_TITLE}:")
+            for n, line in enumerate(top.lines, 1):
+                print(f"  {n}. {line}")
+            print()
         for section in sections:
-            print(f"{len(section.lines):3}  {section.title}")
+            if section.title != TOP_TITLE:
+                print(f"{len(section.lines):3}  {section.title}")
         print(f"written: {paths.display(review_path(paths))}")
     return 0
 

@@ -7,6 +7,7 @@ import os
 import signal
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -57,6 +58,9 @@ class WatchApp:
     _started: bool = False
     _lock: InstanceLock | None = None
     _ipc: IpcServer | None = None
+    # Cheap periodic checks run between pool polls; each throttles itself and
+    # never raises (secret-file mode watch, plan v3 D5).
+    side_ticks: list[Callable[[], object]] = field(default_factory=list)
 
     @classmethod
     def from_container(
@@ -100,6 +104,11 @@ class WatchApp:
             while not self._stop.is_set():
                 self.discovery.poll()
                 self.pool.poll_once()
+                for side_tick in self.side_ticks:
+                    try:
+                        side_tick()
+                    except Exception:  # a side check never stops the daemon
+                        logger.debug("side tick failed", exc_info=True)
                 self._stop.wait(timeout=self.poll_interval_seconds)
         finally:
             self.shutdown()
@@ -338,6 +347,9 @@ def build_watch_app(
         background=background,
     )
     app = WatchApp.from_container(container, platform=plat)
+    from workgraph.agents.mode_watch import DaemonTicker
+
+    app.side_ticks.append(DaemonTicker())
     container.register_instance(WatchApp, app)
     return app
 

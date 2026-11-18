@@ -1,6 +1,6 @@
 # Product plan, version 3
 
-- **Status:** Planned. Nothing in this folder is built yet. Versions 1 and 2 are built: see
+- **Status:** Built (2026-11-18): every item is done; see the table below. Versions 1 and 2 are built: see
   [PRODUCT_PLAN.md](../PRODUCT_PLAN.md).
 - **Date:** 2026-11-14
 - **Audience:** workgraph maintainers and contributors.
@@ -64,20 +64,20 @@ Principles 1–11 from versions 1 and 2 still apply ([PRODUCT_PLAN.md](../PRODUC
 | D2 | Stage and apply for every human-only file | F43, F44 | Done (ADR-0060) |
 | D3 | Agent-file lint (sizes, strict front matter, owners) | F45–F48 | Done (ADR-0059) |
 | D4 | Backup scanner precision | F49 | Done (ADR-0058) |
-| D5 | Secret-file permission watch | F50 | Planned |
-| D6 | A review that shrinks the queues | F51, F52 | Planned |
-| D7 | Pinned-ref drift | F53 | Planned |
-| D8 | Hook health and the remaining client hook formats | F54 | Planned |
-| E1 | Chat handoff | F55 | Planned |
-| E2 | Scheduled user commands with power rules | F56 | Planned |
-| E3 | Morning brief | F57 | Planned |
+| D5 | Secret-file permission watch | F50 | Done (ADR-0068) |
+| D6 | A review that shrinks the queues | F51, F52 | Done (ADR-0068) |
+| D7 | Pinned-ref drift | F53 | Done (ADR-0069) |
+| D8 | Hook health and the remaining client hook formats | F54 | Done (ADR-0068) |
+| E1 | Chat handoff | F55 | Done (ADR-0064) |
+| E2 | Scheduled user commands with power rules | F56 | Done (ADR-0065, as v4 E11) |
+| E3 | Morning brief | F57 | Done (ADR-0062) |
 | E4 | Grounding check for agent-written text | F58 | Done (ADR-0058) |
-| E5 | MCP profiles | F59 | Planned |
-| E6 | Local model runtimes as clients | F60 | Partly done (ADR-0061: models + delegate; client rows open) |
-| E7 | Search over the hub's own knowledge | F61 | Planned |
+| E5 | MCP profiles | F59 | Done (ADR-0067) |
+| E6 | Local model runtimes as clients | F60 | Done (ADR-0061, ADR-0070) |
+| E7 | Search over the hub's own knowledge | F61 | Done (ADR-0067) |
 | E8 | Doc splitter | F62 | Done (ADR-0059) |
-| E9 | workgraph owns the personal setup (`agents adopt`, setup plan) | F55–F62 | Planned |
-| V2-1..4 | Version 2 leftovers | v2 | Planned |
+| E9 | workgraph owns the personal setup (`agents adopt`, setup plan) | F55–F62 | Done (ADR-0070) |
+| V2-1..4 | Version 2 leftovers | v2 | Done (V2-1..3 shipped in v0.13.0 without their own ADR, see BUILT.md; V2-4 in ADR-0068 and ADR-0059) |
 
 When an item ships, change its status here to `Done (ADR-NNNN)`, and record it in [BUILT.md](../../BUILT.md)
 and the [CHANGELOG](https://github.com/dream-achiever/workgraph/blob/main/CHANGELOG.md).

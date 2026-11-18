@@ -11,9 +11,9 @@ entry shape. Sync is additive only: a command already present under the
 client's event is never touched, and hooks other tools wrote (git-ai,
 codegraph, gstack) are never removed or reordered.
 
-Clients without a verified hook file format (Codex, Copilot, Junie, Kiro,
-VS Code) are not written. TODO-VERIFY before adding them: each client's hook
-file location and event names.
+Clients without a verified hook file format (Codex, Kiro, Copilot CLI) are
+not written. VS Code (Copilot agent hooks) and Junie were verified for
+ADR-0068; ``clients.toml`` records each format and its source.
 """
 
 from __future__ import annotations
@@ -26,7 +26,14 @@ from typing import Any
 from workgraph.agents.client_table import ClientDef, builtin_clients, load_clients
 from workgraph.agents.context import HubPaths, SyncContext
 
-EVENTS = ("prompt_submit", "pre_tool", "post_tool", "stop", "session_start")
+EVENTS = (
+    "prompt_submit",
+    "pre_tool",
+    "post_tool",
+    "stop",
+    "session_start",
+    "pre_compact",
+)
 Entry = dict[str, Any]
 
 
@@ -65,6 +72,15 @@ def hooks_registry_path(paths: HubPaths) -> Path:
 GUARD_MODULE = "workgraph.agents.guard"
 TRIGGER_MODULE = "workgraph.agents.trigger"
 SESSION_MODULE = "workgraph.agents.review"
+HANDOFF_MODULE = "workgraph.agents.handoff.hook"
+# handoff hook event -> hub event (ADR-0064)
+HANDOFF_EVENTS = {
+    "prompt": "prompt_submit",
+    "precompact": "pre_compact",
+    "session-start": "session_start",
+}
+# A hand-rolled handoff hook already in a client's settings: keep it, add none.
+LEGACY_HANDOFF = "context-handoff hook"
 
 
 def guard_command(home: Path | None = None, module: str = GUARD_MODULE) -> str:
@@ -126,6 +142,7 @@ def builtin_hooks(ctx: SyncContext) -> dict[str, Entry]:
             "managed": TRIGGER_MODULE,
             "clients": [c.name for c in hook_clients(ctx.paths)],
         }
+    hooks.update(handoff_hooks(ctx))
     if policy.get("enabled") is False:
         return hooks
     return {
@@ -139,6 +156,34 @@ def builtin_hooks(ctx: SyncContext) -> dict[str, Entry]:
             "clients": [c.name for c in hook_clients(ctx.paths)],
         },
     }
+
+
+def handoff_hooks(ctx: SyncContext) -> dict[str, Entry]:
+    """Chat-handoff hooks (E1) for clients that have a transcript reader.
+
+    Off when ``~/.agents/handoff.json`` says ``"hooks": false``. Clients with
+    no reader or no matching event get only the managed rule.
+    """
+    from workgraph.agents.handoff import config as handoff_config
+    from workgraph.agents.handoff.transcript import reader_for
+
+    if not handoff_config.load(ctx.paths.home).get("hooks", True):
+        return {}
+    out: dict[str, Entry] = {}
+    clients = [c for c in hook_clients(ctx.paths) if reader_for(c.name)]
+    for event, hub_event in HANDOFF_EVENTS.items():
+        names = [c.name for c in clients if hub_event in c.events]
+        if not names:
+            continue
+        out[f"workgraph-handoff-{event}"] = {
+            "event": hub_event,
+            "command": f"{guard_command(ctx.paths.home, HANDOFF_MODULE)} {event}",
+            "timeout": 10,
+            "managed": f"-m {HANDOFF_MODULE} ",
+            "skip_if": f"{LEGACY_HANDOFF} {event}",
+            "clients": names,
+        }
+    return out
 
 
 def load_hooks(ctx: SyncContext) -> dict[str, Entry]:
@@ -176,7 +221,7 @@ def _entry(client: HookClient, hook: Entry) -> Entry:
     if hook.get("timeout"):
         inner["timeout"] = hook["timeout"]
     entry: Entry = {"hooks": [inner]}
-    if hook["event"] not in ("prompt_submit", "session_start"):
+    if hook["event"] not in ("prompt_submit", "session_start", "pre_compact"):
         entry["matcher"] = hook.get("matcher", "*")
     return entry
 
@@ -235,6 +280,9 @@ def sync_hook_client(
         )
         if any(command in _commands(g) for g in existing):
             continue
+        legacy = hook.get("skip_if")
+        if legacy and any(legacy in c for g in existing for c in _commands(g)):
+            continue  # a hand-rolled hook already does this job
         if section is None:
             section = _section(data, client)
         assert section is not None

@@ -22,13 +22,33 @@
 #                         block holding the text) | link (symlink) | cursor-rule |
 #                         vscode-prompt (generated files with that client's front matter)
 #                   path  the file
+#                 Verified formats (2026-11-17): claude, cursor, gemini (earlier ADRs);
+#                 vscode (Copilot agent hooks, read from ~/.copilot/hooks/*.json by
+#                 VS Code's chat hook service; Claude-compatible payload and
+#                 hookSpecificOutput); junie (Junie CLI docs: ~/.junie/config.json,
+#                 nested matcher/hooks, no PostToolUse). Not verified on this platform
+#                 (no local install or docs to check against): codex, kiro, copilot CLI.
 #   quirks        short known limitations, shown in the capability map and by
 #                 `agents doctor`, so agents and developers do not rediscover them.
+#   models        local-model front ends (plan v3 E6): where the client names its models
+#                 and endpoints, so `agents models clients` and `agents doctor` can check
+#                 that every endpoint is on loopback and answers, and every model exists.
+#                   path          config file, or a list (first existing wins); JSON
+#                                 (comments allowed) or YAML by suffix
+#                   models        dotted paths to model names; `*` walks lists/objects,
+#                                 `@keys` takes an object's keys
+#                   endpoints     dotted paths to base URLs (default: the hub runtime)
+#                   provider_key  key beside a model that names its provider, and
+#                   providers     the local providers to check (others are skipped)
+#                   writer        "continue-yaml": `agents models client-config` can
+#                                 write this file from the router's choices
+#                 workgraph never picks a model here on its own: the writer uses the
+#                 router over models the developer installed, and only on request.
 
 [clients.claude]
 installed = ".claude"
 mcp = { path = ".claude.json", key = "mcpServers", template = "vscode-like", writer = "claude-cli" }
-hooks = { path = ".claude/settings.json", style = "nested", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", post_tool = "PostToolUse", stop = "Stop", session_start = "SessionStart" } }
+hooks = { path = ".claude/settings.json", style = "nested", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", post_tool = "PostToolUse", stop = "Stop", session_start = "SessionStart", pre_compact = "PreCompact" } }
 skills = ".claude/skills"
 instructions = { kind = "import", path = ".claude/CLAUDE.md" }
 quirks = ["MCP servers added or changed load only in new sessions (or after /mcp reconnect)."]
@@ -44,20 +64,23 @@ quirks = ["Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or
 [clients.vscode]
 installed = "Library/Application Support/Code/User"
 mcp = { path = "Library/Application Support/Code/User/mcp.json", key = "servers", template = "vscode-like" }
+hooks = { path = ".copilot/hooks/workgraph.json", style = "flat", events = { pre_tool = "PreToolUse", post_tool = "PostToolUse" } }
 instructions = { kind = "vscode-prompt", path = "Library/Application Support/Code/User/prompts/central-agents.instructions.md" }
 quirks = [
-  "No verified hook format: no production guard (relies on AGENTS.md rules).",
+  "Agent hooks are a preview: they run only with the chat.useHooks setting on.",
+  "Hooks verified for tool calls only; prompt and session events get the AGENTS.md rules.",
   "MongoDB for VS Code browses one connection at a time; use another tool for two at once.",
 ]
 
 [clients.junie]
 installed = ".junie"
 mcp = { path = ".junie/mcp/mcp.json", key = "mcpServers", template = "stdio-bridge" }
+hooks = { path = ".junie/config.json", style = "nested", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", stop = "Stop", session_start = "SessionStart" } }
 skills = ".junie/skills"
 instructions = { kind = "link", path = ".junie/AGENTS.md" }
 quirks = [
   "stdio servers only: remote servers go through the ~/.mcp/bin/remote bridge.",
-  "No verified hook format: no production guard.",
+  "Hooks are read from ~/.junie/config.json only (project hook files are ignored); no PostToolUse event.",
   "JetBrains' MongoDB driver ignores TLS client-certificate options in the URL; set them in the data source's SSL tab.",
 ]
 
@@ -66,14 +89,14 @@ installed = ".kiro"
 mcp = { path = ".kiro/settings/mcp.json", key = "mcpServers", template = "cursor-like" }
 skills = ".kiro/skills"
 instructions = { kind = "link", path = ".kiro/steering/central-agents.md" }
-quirks = ["No verified hook format: no production guard."]
+quirks = ["Hook format not verified on this platform: no production guard (AGENTS.md rules only)."]
 
 [clients.copilot]
 installed = ".copilot"
 mcp = { path = ".copilot/mcp-config.json", key = "mcpServers", template = "copilot" }
 skills = ".copilot/skills"
 instructions = { kind = "link", path = ".copilot/copilot-instructions.md" }
-quirks = ["No verified hook format: no production guard."]
+quirks = ["Copilot CLI hook format not verified on this platform: no production guard. VS Code reads ~/.copilot/hooks for its agent hooks (see vscode)."]
 
 [clients.gemini]
 installed = ".gemini"
@@ -88,8 +111,25 @@ installed = ".codex"
 mcp = { path = ".codex/config.toml", format = "toml", template = "toml-mcp_servers" }
 skills = ".codex/skills"
 instructions = { kind = "block", path = ".codex/AGENTS.md" }
-quirks = ["No verified hook format: no production guard."]
+quirks = ["Hook format not verified on this platform: no production guard (AGENTS.md rules only)."]
 
 [clients.opencode]
 installed = ".config/opencode"
 skills = ".config/opencode/skills"
+
+# Local-model front ends (E6). Continue verified against its config.yaml schema v1
+# (2026-11-18); Zed and opencode from vendor docs, not verified on this platform.
+[clients.continue]
+installed = ".continue"
+models = { path = ".continue/config.yaml", models = ["models.*.model"], endpoints = ["models.*.apiBase"], provider_key = "provider", providers = ["ollama"], writer = "continue-yaml" }
+quirks = ["Continue reads MCP servers from ~/.continue/mcpServers/*.yaml (not written by sync yet)."]
+
+[clients.opencode.models]
+path = [".config/opencode/opencode.json", ".config/opencode/opencode.jsonc"]
+models = ["provider.ollama.models.@keys"]
+endpoints = ["provider.ollama.options.baseURL"]
+
+[clients.zed]
+installed = ".config/zed"
+models = { path = ".config/zed/settings.json", models = ["language_models.ollama.available_models.*.name"], endpoints = ["language_models.ollama.api_url"] }
+quirks = ["Model rows from Zed docs; not verified on this platform."]

@@ -122,6 +122,8 @@ def load_budgets(paths: HubPaths) -> Budgets:
         for key, value in data.items():
             if key == "owner_markers":
                 markers += [str(m) for m in value or () if m]
+            elif key == "hook_ms":
+                continue  # hook run-time budgets: read by hook_health (D8)
             elif key in DEFAULT_BUDGETS:
                 if (
                     not isinstance(value, list)
@@ -134,7 +136,7 @@ def load_budgets(paths: HubPaths) -> Budgets:
             elif not key.startswith("_"):
                 raise ValueError(
                     f"{path}: unknown key {key!r}; known: "
-                    + ", ".join([*DEFAULT_BUDGETS, "owner_markers"])
+                    + ", ".join([*DEFAULT_BUDGETS, "owner_markers", "hook_ms"])
                 )
         source = str(path)
     return Budgets(limits, tuple(markers), source)

@@ -707,7 +707,9 @@ def check_secrets(paths: HubPaths) -> list[Finding]:
     for spec in specs:
         section = spec.key if spec.format == "json" else "mcp_servers"
         found += scan_file(spec.path(paths), section=section)
-    found += scan_editor_settings(paths.home)
+    # The file-mode row of editor settings is reported by check_secret_modes
+    # (D5), with the fix; keep one finding per problem.
+    found += [f for f in scan_editor_settings(paths.home) if f.key != "(file mode)"]
     found += scan_jetbrains(paths.home)
     out = []
     for f in found:
@@ -1101,7 +1103,7 @@ def check_models(paths: HubPaths, status_fn: Any = None) -> list[Finding]:
     kind routed. Battery-off and disabled kinds are choices, not problems."""
     try:
         st = (status_fn or _models_status)(paths)
-    except Exception as exc:  # noqa: BLE001 - a broken settings file is a finding
+    except Exception as exc:  # a broken settings file is a finding
         return [
             Finding("warn", "models", f"local model status failed: {exc}",
                     "workgraph agents models status")
@@ -1140,6 +1142,79 @@ def check_models(paths: HubPaths, status_fn: Any = None) -> list[Finding]:
     return out
 
 
+def check_personal_scripts(paths: HubPaths) -> list[Finding]:
+    """Personal ~/.agents/bin scripts that a workgraph command now owns (E9)."""
+    from workgraph.agents import adopt
+
+    try:
+        rows = adopt.scan(paths)
+    except ValueError as exc:
+        return [Finding("error", "adopt", str(exc), "fix ~/.agents/adopt.toml")]
+    return [
+        Finding(
+            "info",
+            "adopt",
+            f"{paths.display(Path(r.path))} duplicates {r.owner}",
+            f"workgraph agents adopt {r.name}  # dry run; the developer adds --yes",
+        )
+        for r in rows
+        if r.state == "personal"
+    ]
+
+
+def check_model_clients(paths: HubPaths, probe: Any = None) -> list[Finding]:
+    """Local-model front ends (plan v3 E6): loopback endpoints that answer and
+    name only installed models."""
+    from workgraph.agents.localmodels import clients as lmc
+
+    try:
+        found = lmc.check(paths, probe or lmc.default_probe)
+    except ValueError as exc:
+        return [Finding("error", "clients", str(exc), "fix ~/.agents/clients.toml")]
+    return [
+        Finding(level, "models", message, fix)
+        for c in found
+        for level, message, fix in c.problems
+    ]
+
+
+def check_secret_modes(paths: HubPaths) -> list[Finding]:
+    """Secret-holding files more open than their registered mode (D5)."""
+    from workgraph.agents import mode_watch
+
+    on = bool(mode_watch.load_config(paths).get("enabled"))
+    out = [
+        Finding(
+            "warn",
+            "secrets",
+            f"{paths.display(i.path)} ({i.why}) is {i.actual:o}, expected {i.expected:o}",
+            "the watch daemon restores it"
+            if on
+            else f"chmod {i.expected:o} '{i.path}', or workgraph agents doctor --watch-modes on",
+        )
+        for i in mode_watch.check(paths)
+    ]
+    if not mode_watch.config_path(paths).is_file() and mode_watch.registered(paths):
+        out.append(
+            Finding(
+                "info",
+                "secrets",
+                "secret-file mode watch is not configured",
+                "workgraph agents doctor --watch-modes on (or off: notify only)",
+            )
+        )
+    return out
+
+
+def check_hook_health(paths: HubPaths) -> list[Finding]:
+    """Hooks per client and event, with cached run times (D8)."""
+    from workgraph.agents.hook_health import findings
+
+    return [
+        Finding(level, "hooks", message, fix) for level, message, fix in findings(paths)
+    ]
+
+
 def run_doctor(paths: HubPaths) -> list[Finding]:
     findings: list[Finding] = []
     for check in (
@@ -1168,6 +1243,10 @@ def run_doctor(paths: HubPaths) -> list[Finding]:
         check_agent_files,
         check_readonly_proxy,
         check_models,
+        check_model_clients,
+        check_personal_scripts,
+        check_secret_modes,
+        check_hook_health,
     ):
         findings.extend(check(paths))
     findings, silenced = apply_silences(findings, load_rules(paths))

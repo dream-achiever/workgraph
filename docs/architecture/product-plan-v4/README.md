@@ -1,6 +1,6 @@
 # Product plan, version 4: learned from daily work
 
-- **Status:** In progress. E10 is built (ADR-0063); the other items are planned.
+- **Status:** Built (2026-11-18): every item is done; see the table below.
 - **Date:** 2026-11-16
 - **Audience:** workgraph maintainers and contributors.
 - **Platform:** macOS only for now (unchanged).
@@ -46,13 +46,13 @@ Principles 1–15 from versions 1–3 still apply. New:
 | Item | Title | Closes | Status |
 | --- | --- | --- | --- |
 | E10 | Learn from daily tooling commits (`agents learn`) | F63 | Done (ADR-0063) |
-| E11 | Jobs with preconditions and event triggers | F64, F70 | Planned |
-| E12 | Source preflight, blockers first | F65 | Planned |
-| E13 | Job self-repair: a remedies table as data | F66 | Planned |
-| E14 | Stage a model-proposed patch, tested in a sandbox | F67 | Planned |
-| E15 | Result shaping for oversized tool results | F72 | Planned |
-| D7 (ext.) | Deployed-ref drift: tag series, proof command, rollback | F68 | Planned (extends v3 D7) |
-| D10 | Credential fallback and secrets already pushed | F69 | Planned |
+| E11 | Jobs with preconditions and event triggers | F64, F70 | Done (ADR-0065) |
+| E12 | Source preflight, blockers first | F65 | Done (ADR-0066) |
+| E13 | Job self-repair: a remedies table as data | F66 | Done (ADR-0065) |
+| E14 | Stage a model-proposed patch, tested in a sandbox | F67 | Done (ADR-0069) |
+| E15 | Result shaping for oversized tool results | F72 | Done (ADR-0067) |
+| D7 (ext.) | Deployed-ref drift: tag series, proof command, rollback | F68 | Done (ADR-0069) |
+| D10 | Credential fallback and secrets already pushed | F69 | Done (ADR-0066) |
 
 Adopted with no new item: F71 (the script gate is ADR-0056, C3), build outputs in a commit (ADR-0053), grounding
 policy for agent text (ADR-0058), local semantic recall (v3 E7).

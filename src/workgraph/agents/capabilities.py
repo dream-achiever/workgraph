@@ -76,6 +76,12 @@ a human-only hub command), record it instead of leaving it in chat:
 --why "<why it needs a human>"`. Never put a secret in it. Mention open steps
 (`workgraph agents todo list`) when they block the current task. Only the
 developer closes them.
+
+Long chats. When a chat is long or degrading and no handoff hook has told you
+(`workgraph agents handoff status` shows which clients have one), run
+`workgraph agents handoff check`; to hand off, write a 10-15 line summary and run
+`workgraph agents handoff capsule --summary-file <file>`, then ask for a new chat.
+In a new chat, run `workgraph agents handoff resume` first.
 {CAP_END}
 """
 
