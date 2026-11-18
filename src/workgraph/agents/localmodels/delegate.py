@@ -28,7 +28,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import policy
 from workgraph.agents.localmodels.manage import inventory
 from workgraph.agents.localmodels.router import KINDS, route
-from workgraph.agents.localmodels.runtime import Ollama
+from workgraph.agents.localmodels.runtime import Runtime
 
 MAX_INPUT_CHARS = 60_000  # ~15k tokens: past this, the caller should split
 NUM_CTX = 32_768
@@ -127,7 +127,7 @@ def run(
     instruction: str = "",
     model: str | None = None,
     timeout: float = 180,
-    rt: Ollama | None = None,
+    rt: Runtime | None = None,
     power: policy.Power | None = None,
 ) -> Result:
     from workgraph.agents.verify_text import mark, unverified
@@ -140,7 +140,10 @@ def run(
         raise ValueError("nothing to work on: give --input or --text")
     if len(text) > MAX_INPUT_CHARS:
         raise ValueError(f"input is over {MAX_INPUT_CHARS} characters; split it first")
-    rt = rt or Ollama()
+    if rt is None:
+        from workgraph.agents.localmodels.backend import make_runtime
+
+        rt = make_runtime(paths)
     settings = policy.load_settings(paths)
     models = inventory(rt)
     if model is None:

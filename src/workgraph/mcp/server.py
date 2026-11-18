@@ -588,7 +588,7 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         marked with a warning sign, so read it before you use it. If no local
         model fits (none installed, battery rule, disabled kind) it says so;
         then do the task yourself. Data never leaves 127.0.0.1.
-        Provenance: ``source=local-model`` (Ollama via workgraph, ADR-0061).
+        Provenance: ``source=local-model`` (a loopback runtime via workgraph, ADR-0061).
         """
         started_at = time.monotonic()
         result = build_delegate(
@@ -662,10 +662,12 @@ def build_local_models(paths: HubPaths | None = None) -> str:
     import json as _json
 
     from workgraph.agents.localmodels import manage
-    from workgraph.agents.localmodels.runtime import ModelRuntimeError, Ollama
+    from workgraph.agents.localmodels.backend import make_runtime
+    from workgraph.agents.localmodels.runtime import ModelRuntimeError
 
+    hub = paths or HubPaths.default()
     try:
-        st = manage.status(paths or HubPaths.default(), Ollama())
+        st = manage.status(hub, make_runtime(hub))
     except (ModelRuntimeError, ValueError, OSError) as exc:
         return f"error: {exc}"
     return f"workgraph_local_models source=local-model\n{_json.dumps(st, indent=2)}\n"

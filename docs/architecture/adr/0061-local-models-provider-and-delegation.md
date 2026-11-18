@@ -71,9 +71,8 @@ other tools on the developer's behalf.
 - VISION.md gets an amendment note under principle 4 pointing here. The
   feature litmus test's "works completely offline" holds for delegation;
   installs need the network, as installing workgraph itself does.
-- One adapter today (Ollama). LM Studio and llama.cpp servers expose
-  compatible endpoints and can be added as adapters behind the same loopback
-  rule.
+- One adapter at first (Ollama). LM Studio and llama.cpp were added behind
+  the same loopback rule in [ADR-0071](0071-openai-compatible-model-runtimes.md).
 - Output quality depends on the model; the label, the grounding check and the
   "do it yourself" fallback keep a weak answer from passing as checked work.
 - The personal `localai` script can become a thin alias of these commands

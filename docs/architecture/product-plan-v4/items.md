@@ -61,6 +61,27 @@ the session start shows the count. Skill: `workgraph-learn`.
    stored locally, and the agent gets the shaped result with a note on how to fetch more.
 2. `agents gate report` lists the tools whose results were cut most often, so the rules can be tuned.
 
+## E16. Query-cost guard for production data servers (F73; extends ADR-0056)
+
+1. One more proxy layer per MCP server in the registry: a rule set per store kind (document, key-value, SQL,
+   log/stream) as data, applied to every `tools/call` before it reaches the server. It refuses or rewrites (row
+   limit, server-side time limit), never widens.
+2. Planner-only pre-flight where the store has one (`explain` without execution, `EXPLAIN`): a full scan or an
+   unreadable plan is refused. Unknown tools, pre-flight errors and timeouts refuse (fail closed).
+3. Defaults ship with workgraph; a user policy file can only tighten them (smaller numbers, merged deny lists,
+   intersected allow lists). A broken file means the defaults.
+4. A refusal is a tool result with `isError` and the reason, so the agent can change its query; the audit line
+   names tool and rule, never argument values. `agents gate report` counts refusals per rule.
+
+## E17. Plan status checked against evidence (F74)
+
+1. A tracker file per plan: items with status, owner and evidence checks (`path`, `grep`, `no_grep`, `glob_min`,
+   `git_ancestor`, or a test command). Manual evidence needs a `verified` date and expires.
+2. `agents plan check` fails when a `done` item's evidence fails, when an open item's evidence all passes (stale),
+   or when the generated status block in the plan README differs; `--write` regenerates it.
+3. `--freeze VERSION` says whether a plan version can be frozen (no open or stale items). It never tags.
+4. workgraph's own `product-plan-v*` status tables move to this, and `learn check` reads the tracker for item ids.
+
 ## D7 extended. Deployed-ref drift (F68; extends v3 D7)
 
 1. Tag series by pattern: semver, prefixed semver and date series (`prefix-YYYY.MM.DD[-N]`). "Newer" means newer

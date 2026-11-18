@@ -1091,10 +1091,10 @@ def check_proposals(paths: HubPaths) -> list[Finding]:
 
 
 def _models_status(paths: HubPaths) -> dict[str, Any]:
+    from workgraph.agents.localmodels.backend import make_runtime
     from workgraph.agents.localmodels.manage import status
-    from workgraph.agents.localmodels.runtime import Ollama
 
-    return status(paths, Ollama())
+    return status(paths, make_runtime(paths))
 
 
 def check_models(paths: HubPaths, status_fn: Any = None) -> list[Finding]:

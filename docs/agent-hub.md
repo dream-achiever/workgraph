@@ -322,6 +322,27 @@ Let Claude, Cursor or Codex keep the hard problems and hand simple work to a fre
 - `~/.agents/models.json` pins a model per kind (`routes`), turns kinds off (`disabled_kinds`), and sets the
   battery rule (`small`, `normal`, `off`). Usage without text is logged to `~/.agents/models/usage.jsonl`.
 
+### LM Studio or llama.cpp instead of Ollama
+
+workgraph talks to LM Studio and llama.cpp's `llama-server` through their OpenAI-compatible API, with the same
+127.0.0.1-only rule (ADR-0071). Pick the runtime in `~/.agents/models.json`, or for one shell with
+`WORKGRAPH_MODELS_RUNTIME`:
+
+```json
+{"runtime": "lmstudio",
+ "url": "http://127.0.0.1:1234",
+ "licences": {"qwen3-4b-instruct": "apache-2.0"}}
+```
+
+- `runtime` is `ollama` (default), `lmstudio` (port 1234) or `llamacpp` (port 8080); `url` is only needed for
+  another port.
+- These servers do not report a licence, so state each model's licence in `licences` after reading its model
+  card. A model without one is listed but never used, and `models route KIND` tells you why.
+- Download, update and remove models in LM Studio or with llama.cpp. `models install|update|uninstall` work
+  only with Ollama, where workgraph can check licence and size before the download.
+- Thinking is switched off for delegated work, so a hybrid model answers instead of spending its token budget
+  thinking.
+
 ### Editors and agents that talk to the local model
 
 Continue, Zed and opencode are rows in the client table with a `models` section (plan v3 E6). Add another

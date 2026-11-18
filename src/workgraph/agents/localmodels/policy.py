@@ -7,7 +7,10 @@ Settings live in ``~/.agents/models.json`` (all optional)::
      "accept_licences": ["llama-community"],  # non-free licences you accept
      "routes": {"summarise": "qwen3.5:4b"},   # pin a model to a task kind
      "disabled_kinds": ["draft"],             # never delegate these
-     "battery": "small"}                      # small | normal | off
+     "battery": "small",                      # small | normal | off
+     "runtime": "ollama",                     # ollama | lmstudio | llamacpp
+     "url": "http://127.0.0.1:1234",          # default: the runtime's own port
+     "licences": {"qwen3-4b": "apache-2.0"}}  # LM Studio/llama.cpp report none
 """
 
 from __future__ import annotations
@@ -69,6 +72,9 @@ class Settings:
     routes: dict[str, str] = field(default_factory=dict)
     disabled_kinds: list[str] = field(default_factory=list)
     battery: str = "small"
+    runtime: str = "ollama"
+    url: str = ""
+    licences: dict[str, str] = field(default_factory=dict)
 
     def licence_ok(self, licence: str) -> bool:
         return licence in FREE_LICENCES or licence in self.accept_licences
@@ -96,6 +102,11 @@ def load_settings(paths: HubPaths, ram_bytes: int | None = None) -> Settings:
         routes={str(k): str(v) for k, v in (data.get("routes") or {}).items()},
         disabled_kinds=[str(x) for x in data.get("disabled_kinds") or []],
         battery=battery,
+        runtime=str(data.get("runtime") or "ollama"),
+        url=str(data.get("url") or ""),
+        licences={
+            str(k): str(v).lower() for k, v in (data.get("licences") or {}).items()
+        },
     )
 
 

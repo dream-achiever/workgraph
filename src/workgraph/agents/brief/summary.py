@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import policy
-from workgraph.agents.localmodels.runtime import ModelRuntimeError, Ollama
+from workgraph.agents.localmodels.runtime import ModelRuntimeError, Runtime
 
 MAX_FACT_CHARS = 16_000
 MAX_LINES = 12
@@ -46,7 +46,7 @@ def summarise(
     facts_text: str,
     *,
     sources: str = "",
-    rt: Ollama | None = None,
+    rt: Runtime | None = None,
     power: policy.Power | None = None,
     timeout: float = 240,
 ) -> Summary:
@@ -55,7 +55,10 @@ def summarise(
     from workgraph.agents.verify_text import mark, unverified
 
     try:
-        rt = rt or Ollama()
+        if rt is None:
+            from workgraph.agents.localmodels.backend import make_runtime
+
+            rt = make_runtime(paths)
         chosen = route(
             "summarise",
             inventory(rt),

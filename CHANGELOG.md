@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-11-19
+
+- feat(agents): LM Studio and llama.cpp as model runtimes (`runtime` / `url` / `licences` in models.json or `WORKGRAPH_MODELS_RUNTIME`); one OpenAI-compatible adapter behind the loopback rule, thinking off by default, Continue provider follows the runtime, route reasons name what blocks a capable model (ADR-0071)
+- fix(agents): close HTTP error responses from the model runtime instead of leaking the socket
+
 ## [0.16.0] - 2026-11-18
 
 - feat(agents): chat handoff `agents handoff` with hooks via sync (ADR-0064); secret-file mode watch, ranked review with lesson groups, `skills archive --merged`, hook health (ADR-0068). Both were listed in 0.14.0/0.15.0 notes but only land now.

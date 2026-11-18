@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Ollama adapter: the only place workgraph talks to a model runtime (ADR-0061).
+"""Ollama adapter and the loopback rule every runtime adapter shares (ADR-0061).
 
 The runtime must listen on the loopback interface. ``OLLAMA_HOST`` /
 ``WORKGRAPH_MODELS_URL`` pointing anywhere else is refused, so a delegated
 prompt can never leave the machine and no paid or cloud API is ever called.
+LM Studio and llama.cpp go through the same rule (``openai_compat``,
+ADR-0071); ``backend.make_runtime`` picks the adapter.
 The public model registry is read only to check size and licence before a
 pull the developer asked for; nothing is sent to it but the model name.
 """
@@ -17,7 +19,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 DEFAULT_URL = "http://127.0.0.1:11434"
 REGISTRY = "https://registry.ollama.ai"
@@ -34,24 +36,59 @@ class ModelRuntimeError(RuntimeError):
     """The runtime is down, refused the call, or is not on loopback."""
 
 
-def runtime_url() -> str:
-    raw = (
-        os.environ.get("WORKGRAPH_MODELS_URL")
-        or os.environ.get("OLLAMA_HOST")
-        or DEFAULT_URL
-    )
+def loopback_url(raw: str, default_port: int = 11434) -> str:
+    """Normalise ``raw`` to ``http://host:port`` and refuse any non-loopback host."""
     raw = raw.strip().rstrip("/")
     if "://" not in raw:
-        raw = "http://" + (raw if ":" in raw else raw + ":11434")
+        raw = "http://" + (raw if ":" in raw else f"{raw}:{default_port}")
     host = urllib.parse.urlparse(raw).hostname or ""
-    if host == "0.0.0.0":  # Ollama's "listen everywhere"; we still connect locally
+    if host == "0.0.0.0":  # "listen everywhere"; we still connect locally
         raw = raw.replace("0.0.0.0", "127.0.0.1", 1)
     elif host not in LOOPBACK:
         raise ModelRuntimeError(
             f"model runtime {raw} is not on this machine; workgraph only calls a "
-            "runtime on 127.0.0.1 (set WORKGRAPH_MODELS_URL=http://127.0.0.1:11434)"
+            f"runtime on 127.0.0.1 (set WORKGRAPH_MODELS_URL=http://127.0.0.1:"
+            f"{default_port})"
         )
     return raw
+
+
+def runtime_url() -> str:
+    return loopback_url(
+        os.environ.get("WORKGRAPH_MODELS_URL")
+        or os.environ.get("OLLAMA_HOST")
+        or DEFAULT_URL
+    )
+
+
+class Runtime(Protocol):
+    """What the rest of ``localmodels`` needs from a model runtime adapter."""
+
+    url: str
+    label: str
+    can_install: bool
+
+    def version(self) -> str: ...
+    def installed(self) -> list[dict[str, Any]]: ...
+    def loaded(self) -> list[dict[str, Any]]: ...
+    def show(self, name: str) -> dict[str, Any]: ...
+    def delete(self, name: str) -> None: ...
+    def pull(self, name: str) -> Iterator[dict[str, Any]]: ...
+    def registry_info(self, name: str) -> RegistryInfo: ...
+    def chat(
+        self,
+        model: str,
+        system: str,
+        user: str,
+        *,
+        max_tokens: int,
+        num_ctx: int,
+        timeout: float,
+        think: bool = False,
+    ) -> dict[str, Any]: ...
+    def embed(
+        self, model: str, texts: list[str], timeout: float
+    ) -> list[list[float]]: ...
 
 
 def is_cloud_tag(name: str) -> bool:
@@ -74,6 +111,8 @@ class Ollama:
 
     url: str = field(default_factory=runtime_url)
     opener: Callable[..., Any] = urllib.request.urlopen
+    label: str = "Ollama"
+    can_install: bool = True  # registry gives size + licence before a pull
 
     # ---- local runtime ----------------------------------------------------
     def _req(
@@ -95,7 +134,8 @@ class Ollama:
             with self.opener(req, timeout=timeout) as resp:
                 body = resp.read()
         except urllib.error.HTTPError as exc:
-            detail = exc.read()[:300].decode(errors="replace")
+            with exc:  # an unclosed HTTPError leaks its socket
+                detail = exc.read()[:300].decode(errors="replace")
             raise ModelRuntimeError(f"{path}: HTTP {exc.code} {detail}") from exc
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as exc:
             raise ModelRuntimeError(

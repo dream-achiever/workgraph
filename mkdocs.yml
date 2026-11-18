@@ -227,6 +227,7 @@ nav:
           - "0068 Mode watch, ranked review, hook health": architecture/adr/0068-mode-watch-ranked-review-hook-health.md
           - "0069 Pinned-ref drift and patch staging": architecture/adr/0069-pinned-ref-drift-and-patch-staging.md
           - "0070 Local-model clients and adopt": architecture/adr/0070-local-model-clients-and-adopt.md
+          - "0071 LM Studio and llama.cpp runtimes": architecture/adr/0071-openai-compatible-model-runtimes.md
 
 plugins:
   - search

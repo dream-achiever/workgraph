@@ -22,7 +22,7 @@ from workgraph.agents.brief.config import BriefConfig, load_config
 from workgraph.agents.brief.summary import Summary, summarise
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import policy
-from workgraph.agents.localmodels.runtime import Ollama
+from workgraph.agents.localmodels.runtime import Runtime
 
 HISTORY_KEEP = 60
 NOTIFY_TYPES = ("blocked", "next-step", "uncommitted", "unpushed", "human-step")
@@ -120,7 +120,7 @@ def build_and_write(
     slot_names: list[str],
     use_model: bool,
     now: dt.datetime,
-    rt: Ollama | None = None,
+    rt: Runtime | None = None,
     power: policy.Power | None = None,
 ) -> RunResult:
     facts = facts_mod.collect(paths, config, now)
@@ -156,7 +156,7 @@ def run_now(
     *,
     use_model: bool = True,
     now: dt.datetime | None = None,
-    rt: Ollama | None = None,
+    rt: Runtime | None = None,
     power: policy.Power | None = None,
 ) -> RunResult:
     config = load_config(paths)
@@ -181,7 +181,7 @@ def run_scheduled(
     now: dt.datetime | None = None,
     present: Callable[[float, float], bool] | None = None,
     notifier: Callable[[str, str], bool] = macos.notify,
-    rt: Ollama | None = None,
+    rt: Runtime | None = None,
     power: policy.Power | None = None,
     use_model: bool = True,
 ) -> RunResult:
@@ -204,7 +204,7 @@ def _scheduled(
     now: dt.datetime,
     present: Callable[[float, float], bool] | None,
     notifier: Callable[[str, str], bool],
-    rt: Ollama | None,
+    rt: Runtime | None,
     power: policy.Power | None,
 ) -> RunResult:
     if not config.repos:

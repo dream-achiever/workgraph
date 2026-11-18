@@ -192,8 +192,16 @@ def route(
     ]
     if not fits:
         need = " + ".join(sorted(kind.needs))
+        blocked = [m for m in models if kind.needs <= m.capabilities]
+        why = ""
+        if blocked:  # capable but not allowed: say what blocks the first one
+            m = min(blocked, key=lambda m: (m.size, m.name))
+            more = f", +{len(blocked) - 1} more" if len(blocked) > 1 else ""
+            why = f" ({m.name}: {_allowed(m, settings)}{more})"
+            if m.licence == "unknown":
+                why += "; state its licence in models.json licences"
         return Route(
-            kind_name, None, f"{pin_note}no allowed installed model has {need}"
+            kind_name, None, f"{pin_note}no allowed installed model has {need}{why}"
         )
     smallest = kind.size == "small" or (
         power.constrained and settings.battery == "small"
@@ -205,4 +213,5 @@ def route(
     else:
         pick = max(fits, key=lambda m: (m.size, m.name))
         why = "largest fit within the budget"
-    return Route(kind_name, pick.name, f"{pin_note}{why}: {pick.gb} GB, {pick.licence}")
+    size = f"{pick.gb} GB" if pick.size else "size unknown"
+    return Route(kind_name, pick.name, f"{pin_note}{why}: {size}, {pick.licence}")

@@ -92,20 +92,25 @@ def _read(path: str) -> str:
 
 def cmd_delegate(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.localmodels.delegate import run
+    from workgraph.agents.localmodels.runtime import ModelRuntimeError
 
     text = _read(args.input) if args.input else (args.text or "")
     sources = "\n".join(_read(s) for s in args.sources)
-    result = run(
-        paths,
-        args.kind,
-        text,
-        sources=sources,
-        labels=_split(args.labels),
-        fields=_split(args.fields),
-        instruction=args.instruction,
-        model=args.model,
-        timeout=args.timeout,
-    )
+    try:
+        result = run(
+            paths,
+            args.kind,
+            text,
+            sources=sources,
+            labels=_split(args.labels),
+            fields=_split(args.fields),
+            instruction=args.instruction,
+            model=args.model,
+            timeout=args.timeout,
+        )
+    except (ModelRuntimeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result.to_json(), indent=2))
     else:
@@ -120,19 +125,24 @@ def _print_models(st: dict[str, Any]) -> None:
         flag = "" if m["allowed"] else "  (not allowed: licence or budget)"
         caps = ",".join(c for c in m["capabilities"] if c != "completion")
         print(
-            f"{m['name']:32} {m['gb']:>5} GB  {m['params_b']:>5}B  "
+            f"{m['name']:32} {m['gb'] or '?':>5} GB  {m['params_b']:>5}B  "
             f"{m['licence']:12} {caps}{flag}"
         )
 
 
 def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.localmodels import manage, policy
+    from workgraph.agents.localmodels.backend import make_runtime
     from workgraph.agents.localmodels.router import route
-    from workgraph.agents.localmodels.runtime import Ollama
 
-    rt, sub = Ollama(), args.models_command
+    sub = args.models_command
     if sub == "clients":
         return _cmd_clients(args, paths)
+    try:
+        rt = make_runtime(paths)
+    except ValueError as exc:  # unknown runtime, bad models.json
+        print(exc)
+        return 2
     if sub == "client-config":
         return _cmd_client_config(args, paths, rt)
     if sub in ("list", "status"):
@@ -146,7 +156,8 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
         if sub == "status":
             p = st["power"]
             print(
-                f"Ollama {st['runtime']['version']} at {st['runtime']['url']}; "
+                f"{st['runtime']['name']} {st['runtime']['version']} at "
+                f"{st['runtime']['url']}; "
                 f"{'AC' if p['ac'] else 'battery ' + p['battery'] + '%'}"
                 f"{', Low Power Mode' if p['low_power'] else ''}; "
                 f"budget {st['budget_gb']} GB; "
@@ -263,7 +274,9 @@ def _cmd_client_config(args: argparse.Namespace, paths: HubPaths, rt: Any) -> in
     if not picks:
         print("no allowed installed model fits; see `workgraph agents models status`")
         return 3
-    text = continue_yaml(picks, rt.url)
+    from workgraph.agents.localmodels.backend import runtime_name
+
+    text = continue_yaml(picks, rt.url, runtime_name(settings))
     target = paths.home / client.models.paths[0]
     if not args.write:
         print(f"# would write {target}\n{text}", end="")

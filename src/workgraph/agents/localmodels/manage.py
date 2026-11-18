@@ -24,13 +24,23 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import policy
 from workgraph.agents.localmodels.router import KINDS, Model, Route, model_from, route
-from workgraph.agents.localmodels.runtime import ModelRuntimeError, Ollama, is_cloud_tag
+from workgraph.agents.localmodels.runtime import (
+    ModelRuntimeError,
+    Runtime,
+    is_cloud_tag,
+)
 
 DISK_MARGIN = 2_000_000_000  # keep 2 GB free after a pull
 Progress = Callable[[str], None]
 
 
-def inventory(rt: Ollama) -> list[Model]:
+def _installs(rt: Runtime) -> None:
+    """Refuse early on a runtime (LM Studio, llama.cpp) that manages its own models."""
+    if not rt.can_install:
+        rt.registry_info("")  # raises ModelRuntimeError with the fix
+
+
+def inventory(rt: Runtime) -> list[Model]:
     return [model_from(tag, rt.show(str(tag["name"]))) for tag in rt.installed()]
 
 
@@ -50,7 +60,7 @@ UNKNOWN_LICENCE_HINT = (
 
 
 def check(
-    rt: Ollama,
+    rt: Runtime,
     name: str,
     settings: policy.Settings,
     *,
@@ -95,7 +105,7 @@ def _log(paths: HubPaths, event: dict[str, Any]) -> None:
         fh.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), **event}) + "\n")
 
 
-def _pull(rt: Ollama, name: str, progress: Progress) -> None:
+def _pull(rt: Runtime, name: str, progress: Progress) -> None:
     last = ""
     for line in rt.pull(name):
         status = str(line.get("status", ""))
@@ -108,7 +118,7 @@ def _pull(rt: Ollama, name: str, progress: Progress) -> None:
 
 def install(
     paths: HubPaths,
-    rt: Ollama,
+    rt: Runtime,
     name: str,
     settings: policy.Settings,
     progress: Progress,
@@ -118,6 +128,7 @@ def install(
     """Pull ``name`` if it passes the gate. ``licence_after_pull`` lets a model
     whose registry entry lists no licence through; the runtime's licence is
     checked after the pull either way, and a non-free model is removed again."""
+    _installs(rt)
     gate = check(rt, name, settings)
     problems = [
         p
@@ -145,7 +156,8 @@ def install(
     return model
 
 
-def uninstall(paths: HubPaths, rt: Ollama, name: str) -> None:
+def uninstall(paths: HubPaths, rt: Runtime, name: str) -> None:
+    _installs(rt)
     names = {m["name"] for m in rt.installed()}
     if name not in names and f"{name}:latest" not in names:
         raise ValueError(f"{name} is not installed")
@@ -162,12 +174,13 @@ class Update:
 
 def update(
     paths: HubPaths,
-    rt: Ollama,
+    rt: Runtime,
     settings: policy.Settings,
     names: list[str],
     progress: Progress,
 ) -> list[Update]:
     """Re-pull installed models; only changed layers download."""
+    _installs(rt)
     before = {m["name"]: m.get("digest", "") for m in rt.installed()}
     targets = names or sorted(before)
     out = []
@@ -195,12 +208,17 @@ def update(
     return out
 
 
-def status(paths: HubPaths, rt: Ollama) -> dict[str, Any]:
+def status(paths: HubPaths, rt: Runtime) -> dict[str, Any]:
     """Everything an agent needs to decide whether to delegate (JSON-ready)."""
     settings = policy.load_settings(paths)
     power = policy.power_state()
     out: dict[str, Any] = {
-        "runtime": {"url": rt.url, "version": None, "reachable": False},
+        "runtime": {
+            "name": rt.label,
+            "url": rt.url,
+            "version": None,
+            "reachable": False,
+        },
         "power": asdict(power),
         "budget_gb": settings.max_model_gb,
         "models": [],

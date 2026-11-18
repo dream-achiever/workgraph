@@ -178,8 +178,14 @@ def _same(a: str, b: str) -> bool:
 
 
 def default_probe(endpoint: str) -> list[str]:
-    rt = Ollama(url=_base(endpoint))
-    return [str(t.get("name") or t.get("model")) for t in rt.installed()]
+    """Model names at ``endpoint``: Ollama's API first, then OpenAI ``/v1``."""
+    from workgraph.agents.localmodels.openai_compat import OpenAICompat
+
+    try:
+        tags = Ollama(url=_base(endpoint)).installed()
+    except ModelRuntimeError:
+        tags = OpenAICompat(product="llamacpp", url=_base(endpoint)).installed()
+    return [str(t.get("name") or t.get("model")) for t in tags]
 
 
 def check(
@@ -281,8 +287,18 @@ def continue_picks(routes: dict[str, str | None]) -> list[Pick]:
     return picks
 
 
-def continue_yaml(picks: list[Pick], endpoint: str) -> str:
+# workgraph runtime name -> Continue provider id and apiBase suffix
+CONTINUE_PROVIDERS = {
+    "ollama": ("ollama", ""),
+    "lmstudio": ("lmstudio", "/v1/"),
+    "llamacpp": ("llama.cpp", ""),
+}
+
+
+def continue_yaml(picks: list[Pick], endpoint: str, runtime: str = "ollama") -> str:
     q = json.dumps  # a JSON string is a valid YAML scalar
+    provider, suffix = CONTINUE_PROVIDERS[runtime]
+    endpoint = endpoint.rstrip("/") + suffix
     lines = [
         "# Written by `workgraph agents models client-config continue`.",
         "# Models are the router's picks among installed free models; re-run after",
@@ -296,7 +312,7 @@ def continue_yaml(picks: list[Pick], endpoint: str) -> str:
     for p in picks:
         lines += [
             f"  - name: {q(p.model + ' (' + p.label + ')')}",
-            "    provider: ollama",
+            f"    provider: {q(provider)}",
             f"    model: {q(p.model)}",
             f"    apiBase: {q(endpoint)}",
             f"    roles: [{', '.join(p.roles)}]",
@@ -305,8 +321,7 @@ def continue_yaml(picks: list[Pick], endpoint: str) -> str:
             lines += [
                 "    defaultCompletionOptions:",
                 f"      maxTokens: {p.max_tokens}",
-                "      keepAlive: 300",
-            ]
+            ] + (["      keepAlive: 300"] if runtime == "ollama" else [])
         if p.autocomplete:
             lines += [
                 "    autocompleteOptions:",
