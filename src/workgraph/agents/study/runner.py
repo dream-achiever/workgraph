@@ -17,9 +17,16 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study import curriculum, render, screenshot, wallpaper
+from workgraph.agents.study import (
+    curriculum,
+    kb,
+    notes_out,
+    render,
+    screenshot,
+    wallpaper,
+)
 from workgraph.agents.study import generate as gen
-from workgraph.agents.study.config import StudyConfig, study_dir
+from workgraph.agents.study.config import StudyConfig, notes_roots, study_dir
 from workgraph.agents.study.models import Roles
 
 Log = Callable[[str], None]
@@ -148,9 +155,15 @@ def generate(
             propose=gen.propose(chat, roles.writer),
             embed=embed,
         )
-    pack = gen.build_pack(chat, roles.writer, roles.reviewer, pick, cfg.questions, log)
+    notes = related_notes(paths, cfg, roles, embed, pick.concept, log)
+    pack = gen.build_pack(
+        chat, roles.writer, roles.reviewer, pick, cfg.questions, log, notes
+    )
     pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
+    pack["notes_write"] = write_back(
+        cfg, pack, day.isoformat(), slug(pick.concept), log
+    )
     pack_dir.mkdir(parents=True, exist_ok=True)
     (pack_dir / "pack.json").write_text(
         json.dumps(pack, indent=2) + "\n", encoding="utf-8"
@@ -168,6 +181,72 @@ def generate(
     state["history"] = history
     save_state(paths, state)
     return Generated(pack_dir, True, pick.concept)
+
+
+# --------------------------------------------------------------------- notes
+NOTE_MIN_SCORE = 0.35
+
+
+def related_notes(
+    paths: HubPaths,
+    cfg: StudyConfig,
+    roles: Roles,
+    embed: kb.Embed | None,
+    concept: str,
+    log: Log,
+) -> list[dict[str, Any]]:
+    """Index the developer's notes (incrementally) and return the closest chunks."""
+    roots = notes_roots(cfg)
+    if not roots or embed is None or not roles.embedder:
+        return []
+    try:
+        counts = kb.build(
+            paths, roots, {roots[0] / cfg.notes_dir}, roles.embedder, embed, log
+        )
+        log(
+            f"notes index: {counts['files']} files, {counts['chunks']} chunks "
+            f"({counts['embedded']} newly embedded)"
+        )
+        hits = kb.search(paths, concept, embed, k=6)
+    except (OSError, RuntimeError, ValueError) as exc:
+        log(f"notes skipped: {exc}")
+        return []
+    return [
+        {
+            "file": h.file,
+            "name": Path(h.file).name,
+            "heading": h.heading,
+            "text": h.text,
+            "score": h.score,
+        }
+        for h in hits
+        if h.score >= NOTE_MIN_SCORE
+    ]
+
+
+def write_back(
+    cfg: StudyConfig, pack: dict[str, Any], day: str, name: str, log: Log
+) -> dict[str, str]:
+    """The day's note in the first notes folder, committed when it is a git repo."""
+    roots = [r for r in notes_roots(cfg) if r.is_dir()]
+    if not roots:
+        return {}
+    try:
+        note = notes_out.write(pack, day, name, roots[0], cfg.notes_dir)
+    except OSError as exc:
+        log(f"could not write the note: {exc}")
+        return {"error": str(exc)}
+    status = "written"
+    if cfg.notes_commit:
+        index = note.parent / "README.md"
+        status = notes_out.commit(
+            roots[0],
+            [note, index],
+            f"docs(study): {day} {pack['title']}",
+            cfg.notes_push,
+        )
+    log(f"note {note} ({status})")
+    return {"file": str(note), "status": status}
 
 
 # --------------------------------------------------------------------- tick

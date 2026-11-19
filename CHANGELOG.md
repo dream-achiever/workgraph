@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-11-20
+
+- feat(agents): agents study grounds packs in your notes and writes them back (ADR-0077)
+
 ## [0.20.0] - 2026-11-20
 
 - feat(agents): daily interview study cards on the lock screen from local models (ADR-0077)

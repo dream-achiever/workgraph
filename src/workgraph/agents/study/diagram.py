@@ -207,12 +207,102 @@ def table(spec: dict[str, Any]) -> str:
     )
 
 
+def _clip(
+    cx: float, cy: float, tx: float, ty: float, w: float, h: float
+) -> tuple[float, float]:
+    """Where the line from (cx, cy) to the centre (tx, ty) enters a w x h box."""
+    dx, dy = cx - tx, cy - ty
+    if not dx and not dy:
+        return tx, ty
+    scale = min(
+        (w / 2) / abs(dx) if dx else float("inf"),
+        (h / 2) / abs(dy) if dy else float("inf"),
+    )
+    return tx + dx * scale, ty + dy * scale
+
+
+def classes(spec: dict[str, Any]) -> str:
+    """UML-style class boxes on a grid with inheritance and association lines."""
+    items = [
+        c for c in spec.get("classes") or [] if isinstance(c, dict) and c.get("name")
+    ]
+    items = items[:9]
+    if not items:
+        return ""
+    box_w, line_h, per_row, gap = 230, 17, 3, 70
+    boxes: dict[str, tuple[float, float, float, float]] = {}
+    rows_h: list[float] = []
+    for i, c in enumerate(items):
+        members = [str(m) for m in (c.get("fields") or [])][:5] + [
+            str(m) for m in (c.get("methods") or [])
+        ][:5]
+        h = 44 + max(1, len(members)) * line_h + 12
+        row = i // per_row
+        if len(rows_h) <= row:
+            rows_h.append(0)
+        rows_h[row] = max(rows_h[row], h)
+    y_of = [10 + sum(rows_h[:r]) + r * gap for r in range(len(rows_h))]
+    parts: list[str] = []
+    body: list[str] = []
+    for i, c in enumerate(items):
+        row, col = divmod(i, per_row)
+        x, y = 10 + col * (box_w + gap), y_of[row]
+        fields = [str(m) for m in (c.get("fields") or [])][:5]
+        methods = [str(m) for m in (c.get("methods") or [])][:5]
+        h = 44 + max(1, len(fields) + len(methods)) * line_h + 12
+        boxes[str(c["name"])] = (x, y, box_w, h)
+        stereo = str(c.get("stereotype") or "")
+        body.append(
+            f'<rect class="d-node" x="{x}" y="{y}" width="{box_w}" '
+            f'height="{h:.0f}" rx="6"/>'
+        )
+        title = (f"«{stereo}» " if stereo else "") + str(c["name"])
+        body.append(_text(x + box_w / 2, y + 20, [title[:30]], "d-label", 14))
+        body.append(
+            f'<line class="d-life" x1="{x}" y1="{y + 36}" '
+            f'x2="{x + box_w}" y2="{y + 36}"/>'
+        )
+        for j, m in enumerate(fields + methods):
+            ty = y + 52 + j * line_h
+            body.append(
+                f'<text class="d-elabel" x="{x + 10}" y="{ty:.0f}" font-size="12">'
+                f"{_esc(m[:34])}</text>"
+            )
+    for r in spec.get("relations") or []:
+        if not isinstance(r, dict):
+            continue
+        a, b = boxes.get(str(r.get("from"))), boxes.get(str(r.get("to")))
+        if not a or not b or a == b:
+            continue
+        ax, ay = a[0] + a[2] / 2, a[1] + a[3] / 2
+        bx, by = b[0] + b[2] / 2, b[1] + b[3] / 2
+        x1, y1 = _clip(bx, by, ax, ay, a[2], a[3])
+        x2, y2 = _clip(ax, ay, bx, by, b[2], b[3])
+        kind = str(r.get("kind", "association"))
+        dash = ' stroke-dasharray="6 4"' if kind in ("implements", "uses") else ""
+        marker = "tri" if kind in ("inherits", "implements") else "arr"
+        parts.append(
+            f'<line class="d-edge" x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" '
+            f'y2="{y2:.0f}"{dash} marker-end="url(#{marker})"/>'
+        )
+        label = str(r.get("label") or ("" if marker == "tri" else kind))
+        if label:
+            parts.append(
+                _text((x1 + x2) / 2, (y1 + y2) / 2 - 8, [label[:22]], "d-elabel", 12)
+            )
+    width = min(len(items), per_row) * (box_w + gap) - gap + 20
+    height = y_of[-1] + rows_h[-1] + 20
+    return _svg(width, height, parts + body)
+
+
 def _svg(width: float, height: float, parts: list[str]) -> str:
     defs = (
         '<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" '
         'markerHeight="7" orient="auto-start-reverse">'
         '<path class="d-arrow" d="M0,0 L10,5 L0,10 z"/>'
-        "</marker></defs>"
+        '</marker><marker id="tri" viewBox="0 0 12 12" refX="11" refY="6" '
+        'markerWidth="12" markerHeight="12" orient="auto-start-reverse">'
+        '<path class="d-tri" d="M1,1 L11,6 L1,11 z"/></marker></defs>'
     )
     return (
         f'<svg class="d-svg" viewBox="0 0 {width:.0f} {height:.0f}" '
@@ -229,6 +319,8 @@ def render(spec: object) -> str:
             return sequence(spec)
         if kind == "table":
             return table(spec)
+        if kind == "class":
+            return classes(spec)
         return flow(spec)
     except (TypeError, ValueError, KeyError):
         return ""

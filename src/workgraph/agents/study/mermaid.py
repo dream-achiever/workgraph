@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Diagram specs (``diagram.py`` shapes) as Mermaid or Markdown for notes in a repo.
+
+GitHub, GitLab, Obsidian and VS Code render Mermaid in Markdown, so the daily
+note shows the same picture as the cards. Labels are quoted and stripped of
+characters Mermaid treats as syntax.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+_ID = re.compile(r"[^A-Za-z0-9_]")
+
+
+def _id(raw: object) -> str:
+    out = _ID.sub("_", str(raw)) or "n"
+    return out if out[0].isalpha() else f"n_{out}"
+
+
+def _label(raw: object) -> str:
+    return re.sub(r'["`<>{}|\[\]]', "", str(raw)).strip()[:60]
+
+
+def flow(spec: dict[str, Any]) -> str:
+    nodes = [n for n in spec.get("nodes") or [] if isinstance(n, dict) and n.get("id")]
+    if len(nodes) < 2:
+        return ""
+    ids = {str(n["id"]) for n in nodes}
+    lines = ["flowchart LR"]
+    lines += [f'  {_id(n["id"])}["{_label(n.get("label") or n["id"])}"]' for n in nodes]
+    for e in spec.get("edges") or []:
+        if (
+            not isinstance(e, dict)
+            or str(e.get("from")) not in ids
+            or str(e.get("to")) not in ids
+        ):
+            continue
+        text = _label(e.get("label") or "")
+        arrow = f'-->|"{text}"|' if text else "-->"
+        lines.append(f"  {_id(e['from'])} {arrow} {_id(e['to'])}")
+    return "\n".join(lines)
+
+
+def sequence(spec: dict[str, Any]) -> str:
+    actors = [str(a) for a in spec.get("actors") or [] if str(a).strip()]
+    msgs = [m for m in spec.get("messages") or [] if isinstance(m, dict)]
+    msgs = [
+        m for m in msgs if str(m.get("from")) in actors and str(m.get("to")) in actors
+    ]
+    if len(actors) < 2 or not msgs:
+        return ""
+    lines = ["sequenceDiagram"]
+    lines += [f"  participant {_id(a)} as {_label(a)}" for a in actors]
+    lines += [
+        f"  {_id(m['from'])}->>{_id(m['to'])}: {_label(m.get('label', '')) or ' '}"
+        for m in msgs
+    ]
+    return "\n".join(lines)
+
+
+def classes(spec: dict[str, Any]) -> str:
+    items = [
+        c for c in spec.get("classes") or [] if isinstance(c, dict) and c.get("name")
+    ]
+    if not items:
+        return ""
+    lines = ["classDiagram"]
+    for c in items:
+        name = _id(c["name"])
+        lines.append(f"  class {name} {{")
+        if c.get("stereotype"):
+            lines.append(f"    <<{_label(c['stereotype'])}>>")
+        lines += [f"    {_label(f)}" for f in c.get("fields") or []]
+        lines += [f"    {_label(m)}" for m in c.get("methods") or []]
+        lines.append("  }")
+    arrows = {
+        "inherits": "<|--",
+        "implements": "<|..",
+        "has": "*--",
+        "uses": "..>",
+        "association": "-->",
+    }
+    for r in spec.get("relations") or []:
+        if not isinstance(r, dict) or not r.get("from") or not r.get("to"):
+            continue
+        kind = str(r.get("kind", "association"))
+        arrow = arrows.get(kind, "-->")
+        a, b = _id(r["from"]), _id(r["to"])
+        if kind in ("inherits", "implements"):  # Parent <|-- Child
+            a, b = b, a
+        label = _label(r.get("label") or "")
+        lines.append(f"  {a} {arrow} {b}" + (f" : {label}" if label else ""))
+    return "\n".join(lines)
+
+
+def table(spec: dict[str, Any]) -> str:
+    cols = [_label(c) for c in spec.get("columns") or []]
+    rows = [r for r in spec.get("rows") or [] if isinstance(r, list)]
+    if len(cols) < 2 or not rows:
+        return ""
+    out = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+    for r in rows:
+        cells = [
+            str(c).replace("|", "/") for c in (list(r) + [""] * len(cols))[: len(cols)]
+        ]
+        out.append("| " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
+def markdown(spec: object) -> str:
+    """A fenced Mermaid block (or a Markdown table); ``""`` for a bad spec."""
+    if not isinstance(spec, dict):
+        return ""
+    kind = str(spec.get("kind") or "flow").lower()
+    if kind == "table":
+        return table(spec)
+    body = {"sequence": sequence, "class": classes}.get(kind, flow)(spec)
+    return f"```mermaid\n{body}\n```" if body else ""

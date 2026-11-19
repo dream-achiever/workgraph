@@ -99,3 +99,37 @@ concepts = [
   "Writing a technical design doc and getting buy-in",
   "Incident response and blameless postmortems",
 ]
+
+[roles.lld]
+title = "Low-Level Design (LLD / machine coding)"
+focus = "object-oriented design, SOLID, design patterns, class diagrams, thread safety, extensibility and clean, testable code in Java"
+concepts = [
+  "SOLID principles with refactoring examples",
+  "Design a parking lot",
+  "Design a thread-safe LRU cache",
+  "Design an in-memory rate limiter",
+  "Design an elevator system",
+  "Design Splitwise (expense sharing)",
+  "Design a movie ticket booking system (BookMyShow)",
+  "Design a vending machine (State pattern)",
+  "Design a logging framework (Chain of Responsibility)",
+  "Design a pub-sub message broker",
+  "Design a task scheduler with delayed and recurring jobs",
+  "Design a ride-sharing service (driver matching)",
+  "Design a hotel booking system",
+  "Design a library management system",
+  "Design an ATM",
+  "Design an in-memory file system",
+  "Design a notification service with pluggable channels",
+  "Design snake and ladder",
+  "Design chess",
+  "Design an inventory and order management system",
+  "Design a URL shortener (LLD view)",
+  "Strategy vs State pattern",
+  "Observer pattern and event listeners",
+  "Factory, Abstract Factory and Builder",
+  "Decorator vs Proxy vs Adapter",
+  "Thread-safe Singleton and its alternatives",
+  "Command pattern with undo and redo",
+  "Concurrency in LLD: locks, atomic types and concurrent collections",
+]

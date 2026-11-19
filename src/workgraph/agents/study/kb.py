@@ -1,0 +1,259 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The developer's own notes as a searchable knowledge base (local embeddings).
+
+Text files (Markdown, plain text, HTML) under the configured folders are cut
+into heading-sized chunks and embedded with the local embedding model. The
+index lives in ``~/.agents/study/kb/`` (``index.json`` + ``vectors.f32``) and is
+rebuilt incrementally: chunks of unchanged files keep their vectors. Vectors
+are cut to ``DIMS`` (Matryoshka-style models keep most quality) and normalised,
+so search is a dot product in pure Python.
+"""
+
+from __future__ import annotations
+
+import array
+import hashlib
+import json
+import math
+import re
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study.config import study_dir
+
+TEXT_EXT = {".md", ".markdown", ".txt", ".html", ".htm"}
+SKIP_DIRS = {
+    ".git",
+    "node_modules",
+    "graphify-out",
+    ".codegraph",
+    ".venv",
+    "__pycache__",
+    ".idea",
+}
+MAX_FILE_BYTES = 6_000_000
+CHUNK_CHARS = 1600
+DIMS = 256
+BATCH = 32
+
+Embed = Callable[[list[str]], list[list[float]]]
+Log = Callable[[str], None]
+
+
+@dataclass(frozen=True)
+class Hit:
+    file: str
+    heading: str
+    text: str
+    score: float
+
+
+# ---------------------------------------------------------------- text extraction
+class _HtmlText(HTMLParser):
+    """HTML to text with ``#`` markers for h1-h3 so chunks follow headings."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+        self.skip = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("script", "style", "svg", "noscript"):
+            self.skip += 1
+        elif tag in ("h1", "h2", "h3"):
+            self.out.append("\n" + "#" * int(tag[1]) + " ")
+        elif tag in ("p", "div", "li", "tr", "br", "pre", "h4", "h5", "section"):
+            self.out.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("script", "style", "svg", "noscript") and self.skip:
+            self.skip -= 1
+        elif tag in ("h1", "h2", "h3"):
+            self.out.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self.skip:
+            self.out.append(data)
+
+
+def html_to_text(raw: str) -> str:
+    parser = _HtmlText()
+    parser.feed(raw)
+    return "".join(parser.out)
+
+
+def file_text(path: Path) -> str:
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    if path.suffix.lower() in (".html", ".htm"):
+        raw = html_to_text(raw)
+    return re.sub(r"[ \t]+\n", "\n", re.sub(r"\n{3,}", "\n\n", raw))
+
+
+def chunks(text: str) -> Iterator[tuple[str, str]]:
+    """(heading path, text) pieces of at most ``CHUNK_CHARS``."""
+    trail: list[str] = []
+    buf: list[str] = []
+
+    def flush() -> Iterator[tuple[str, str]]:
+        body = "\n".join(buf).strip()
+        buf.clear()
+        heading = " > ".join(trail)
+        while len(body) > 40:
+            piece, body = body[:CHUNK_CHARS], body[CHUNK_CHARS:]
+            if body:  # do not cut a word in two
+                cut = piece.rfind("\n", CHUNK_CHARS // 2)
+                cut = cut if cut > 0 else piece.rfind(" ", CHUNK_CHARS // 2)
+                if cut > 0:
+                    piece, body = piece[:cut], piece[cut:] + body
+            yield heading, piece.strip()
+
+    for line in text.split("\n"):
+        m = re.match(r"^(#{1,4})\s+(.+?)\s*#*$", line)
+        if m:
+            yield from flush()
+            level = len(m.group(1))
+            trail[:] = [*trail[: level - 1], m.group(2).strip()[:80]]
+            continue
+        buf.append(line)
+        if sum(len(b) for b in buf) > CHUNK_CHARS * 3:
+            yield from flush()
+    yield from flush()
+
+
+# ---------------------------------------------------------------- index
+def kb_dir(paths: HubPaths) -> Path:
+    return study_dir(paths) / "kb"
+
+
+def discover(roots: list[Path], exclude: set[Path]) -> list[Path]:
+    found = []
+    for root in roots:
+        if root.is_file():
+            found.append(root)
+            continue
+        for p in sorted(root.rglob("*")):
+            if any(part in SKIP_DIRS for part in p.relative_to(root).parts[:-1]):
+                continue
+            if any(p.is_relative_to(e) for e in exclude):
+                continue
+            if (
+                p.is_file()
+                and p.suffix.lower() in TEXT_EXT
+                and p.stat().st_size <= MAX_FILE_BYTES
+            ):
+                found.append(p)
+    return found
+
+
+def _norm(v: list[float]) -> list[float]:
+    v = v[:DIMS]
+    n = math.sqrt(sum(x * x for x in v)) or 1.0
+    return [x / n for x in v]
+
+
+def _stamp(p: Path) -> str:
+    st = p.stat()
+    return f"{st.st_size}:{int(st.st_mtime)}"
+
+
+def load_index(paths: HubPaths) -> tuple[dict[str, Any], array.array[float]]:
+    meta_f, vec_f = kb_dir(paths) / "index.json", kb_dir(paths) / "vectors.f32"
+    vecs: array.array[float] = array.array("f")
+    if not meta_f.is_file() or not vec_f.is_file():
+        return {"files": {}, "chunks": [], "model": ""}, vecs
+    meta = json.loads(meta_f.read_text(encoding="utf-8"))
+    vecs.frombytes(vec_f.read_bytes())
+    if len(vecs) != len(meta.get("chunks", [])) * DIMS:
+        return {"files": {}, "chunks": [], "model": ""}, array.array("f")
+    return meta, vecs
+
+
+def build(
+    paths: HubPaths,
+    roots: list[Path],
+    exclude: set[Path],
+    model: str,
+    embed: Embed,
+    log: Log,
+) -> dict[str, int]:
+    """Bring the index up to date; returns counts (files, reused, embedded, chunks)."""
+    old, old_vecs = load_index(paths)
+    if old.get("model") != model:
+        old, old_vecs = {"files": {}, "chunks": [], "model": model}, array.array("f")
+    by_file: dict[str, list[int]] = {}
+    for i, c in enumerate(old["chunks"]):
+        by_file.setdefault(c["file"], []).append(i)
+    files: dict[str, str] = {}
+    new_chunks: list[dict[str, str]] = []
+    vecs: array.array[float] = array.array("f")
+    todo: list[dict[str, str]] = []
+    reused = 0
+    for p in discover(roots, exclude):
+        key, stamp = str(p), _stamp(p)
+        files[key] = stamp
+        if old["files"].get(key) == stamp and key in by_file:
+            for i in by_file[key]:
+                new_chunks.append(old["chunks"][i])
+                vecs.extend(old_vecs[i * DIMS : (i + 1) * DIMS])
+            reused += 1
+            continue
+        try:
+            text = file_text(p)
+        except OSError:
+            continue
+        for heading, body in chunks(text):
+            todo.append({"file": key, "heading": heading, "text": body})
+    for start in range(0, len(todo), BATCH):
+        batch = todo[start : start + BATCH]
+        inputs = [f"{c['heading']}\n{c['text']}"[:2000] for c in batch]
+        out = embed(inputs)
+        if len(out) != len(batch):
+            raise RuntimeError("embedding model returned a wrong number of vectors")
+        for c, v in zip(batch, out, strict=True):
+            new_chunks.append(c)
+            vecs.extend(_norm(v))
+        if start and start % (BATCH * 20) == 0:
+            log(f"  embedded {start}/{len(todo)} new chunks")
+    d = kb_dir(paths)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "vectors.f32").write_bytes(vecs.tobytes())
+    meta = {"files": files, "chunks": new_chunks, "model": model, "dims": DIMS}
+    (d / "index.json").write_text(json.dumps(meta), encoding="utf-8")
+    return {
+        "files": len(files),
+        "reused": reused,
+        "embedded": len(todo),
+        "chunks": len(new_chunks),
+    }
+
+
+def search(
+    paths: HubPaths, query: str, embed: Embed, k: int = 6, per_file: int = 2
+) -> list[Hit]:
+    meta, vecs = load_index(paths)
+    if not meta["chunks"]:
+        return []
+    q = _norm(embed([query])[0])
+    scored = []
+    for i in range(len(meta["chunks"])):
+        row = vecs[i * DIMS : (i + 1) * DIMS]
+        scored.append((sum(a * b for a, b in zip(q, row, strict=False)), i))
+    scored.sort(reverse=True)
+    hits: list[Hit] = []
+    seen: dict[str, int] = {}
+    texts: set[str] = set()
+    for score, i in scored:
+        c = meta["chunks"][i]
+        digest = hashlib.sha1(c["text"][:300].encode()).hexdigest()
+        if seen.get(c["file"], 0) >= per_file or digest in texts:
+            continue  # near-identical copies of a note live in several files
+        seen[c["file"]] = seen.get(c["file"], 0) + 1
+        texts.add(digest)
+        hits.append(Hit(c["file"], c["heading"], c["text"], round(score, 3)))
+        if len(hits) >= k:
+            break
+    return hits

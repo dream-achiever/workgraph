@@ -56,6 +56,12 @@ class StudyConfig:
         default_factory=lambda: {"writer": "", "reviewer": "", "embedder": ""}
     )
     notify: bool = True
+    # the developer's own notes: searched for each concept, and the day's pack
+    # is written back into the first folder (``notes_dir``) and committed there
+    notes_paths: list[str] = field(default_factory=list)
+    notes_dir: str = "daily-study"
+    notes_commit: bool = True
+    notes_push: bool = False
 
     def validate(self) -> None:
         parse_hhmm(self.quiet_from)
@@ -66,6 +72,8 @@ class StudyConfig:
             raise ValueError("rotate_minutes: at least 1")
         if not self.roles:
             raise ValueError("roles: give at least one")
+        if "/" in self.notes_dir or self.notes_dir.startswith("."):
+            raise ValueError("notes write_dir: a plain folder name, e.g. daily-study")
 
     def in_quiet(self, now: dt.datetime) -> bool:
         start, end, t = (
@@ -93,6 +101,12 @@ class StudyConfig:
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
             "notify": self.notify,
+            "notes": {
+                "paths": self.notes_paths,
+                "write_dir": self.notes_dir,
+                "commit": self.notes_commit,
+                "push": self.notes_push,
+            },
         }
 
 
@@ -102,6 +116,7 @@ def load(paths: HubPaths) -> StudyConfig:
         return StudyConfig()
     raw = json.loads(path.read_text(encoding="utf-8"))
     quiet = raw.get("quiet") or {}
+    notes = raw.get("notes") or {}
     cfg = StudyConfig(
         roles=[str(r) for r in raw.get("roles") or DEFAULT_ROLES],
         quiet_from=str(quiet.get("from", "11:00")),
@@ -115,6 +130,10 @@ def load(paths: HubPaths) -> StudyConfig:
             **{k: str(v) for k, v in (raw.get("models") or {}).items()},
         },
         notify=bool(raw.get("notify", True)),
+        notes_paths=[str(x) for x in notes.get("paths") or []],
+        notes_dir=str(notes.get("write_dir") or "daily-study"),
+        notes_commit=bool(notes.get("commit", True)),
+        notes_push=bool(notes.get("push", False)),
     )
     cfg.validate()
     return cfg
@@ -126,3 +145,9 @@ def save(paths: HubPaths, cfg: StudyConfig) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(cfg.to_json(), indent=2) + "\n", encoding="utf-8")
     return path
+
+
+def notes_roots(cfg: StudyConfig) -> list[Path]:
+    return [
+        Path(p).expanduser() for p in cfg.notes_paths if Path(p).expanduser().exists()
+    ]

@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Write the day's pack back into the developer's notes folder as Markdown.
+
+``<folder>/<notes_dir>/<day>-<slug>.md`` holds the concept, Mermaid diagrams,
+every question with its answer, links to the related sections of the
+developer's own notes and the gaps the model found in them. ``README.md``
+there is the index, newest first. When the folder is a git repo and
+``commit`` is on, only these files are committed (never pushed unless
+``push`` is on), so the developer's other work in the repo is untouched.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.study import mermaid
+
+Run = Callable[..., "subprocess.CompletedProcess[str]"]
+INDEX_HEAD = (
+    "# Daily study notes\n\n"
+    "Written by `workgraph agents study` with local models. Newest first.\n\n"
+)
+
+
+def _run(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        argv, cwd=cwd, capture_output=True, text=True, timeout=120, check=False
+    )
+
+
+def _link(note_file: str, out_dir: Path, heading: str) -> str:
+    try:
+        rel = os.path.relpath(note_file, out_dir)
+    except ValueError:
+        rel = note_file
+    href = rel.replace(" ", "%20")
+    name = Path(note_file).name
+    return f"[{name}]({href})" + (f" / {heading}" if heading else "")
+
+
+def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
+    lines = [
+        f"# {pack['title']}",
+        "",
+        f"*{day} · {pack.get('role_title', '')} · written by local models "
+        f"({pack.get('models', {}).get('writer', '?')}, reviewed by "
+        f"{pack.get('models', {}).get('reviewer', '?')}); check facts that matter.*",
+        "",
+        f"> {pack.get('one_liner', '')}",
+        "",
+        "## Why it matters",
+        "",
+        str(pack.get("why_it_matters", "")),
+        "",
+        "## Key points",
+        "",
+        *[f"- {p}" for p in pack.get("key_points") or []],
+        "",
+    ]
+    for title, spec in (
+        ("How it works", pack.get("diagram")),
+        ("Compared with alternatives", pack.get("comparison")),
+    ):
+        block = mermaid.markdown(spec)
+        if block:
+            lines += [f"## {title}", "", block, ""]
+    if pack.get("pitfalls"):
+        lines += ["## Common pitfalls", "", *[f"- {p}" for p in pack["pitfalls"]], ""]
+    gaps = pack.get("notes_review") or []
+    if gaps:
+        lines += ["## Gaps and fixes in your notes", ""]
+        for g in gaps:
+            lines += [
+                f"- **{_link(g['file'], out_dir, g['heading'])}** — {g['problem']}",
+                f"  - Fix: {g['fix']}",
+            ]
+        lines.append("")
+    if pack.get("notes"):
+        lines += ["## Related in your notes", ""]
+        lines += [f"- {_link(n['file'], out_dir, n['heading'])}" for n in pack["notes"]]
+        lines.append("")
+    lines += ["## Interview questions", ""]
+    for i, q in enumerate(pack.get("questions") or [], 1):
+        lines += [
+            f"### Q{i}. {q['q']}",
+            "",
+            f"*Level: {q['level']}*"
+            + (" · revised after review" if q.get("revised") else ""),
+            "",
+        ]
+        if q.get("tldr"):
+            lines += [f"> **TL;DR:** {q['tldr']}", ""]
+        lines += [
+            "<details><summary>Answer</summary>",
+            "",
+            str(q.get("answer_md", "")).strip(),
+            "",
+        ]
+        block = mermaid.markdown(q.get("diagram"))
+        if block:
+            lines += [block, ""]
+        lines += ["</details>", ""]
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def write(
+    pack: dict[str, Any], day: str, slug: str, folder: Path, notes_dir: str
+) -> Path:
+    out_dir = folder / notes_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    note = out_dir / f"{day}-{slug}.md"
+    note.write_text(note_markdown(pack, day, out_dir), encoding="utf-8")
+    entries = sorted((p for p in out_dir.glob("????-??-??-*.md")), reverse=True)
+    rows = []
+    for p in entries:
+        title = p.read_text(encoding="utf-8").split("\n", 1)[0].lstrip("# ").strip()
+        rows.append(f"- {p.name[:10]} · [{title}]({p.name.replace(' ', '%20')})")
+    (out_dir / "README.md").write_text(
+        INDEX_HEAD + "\n".join(rows) + "\n", encoding="utf-8"
+    )
+    return note
+
+
+def commit(
+    folder: Path, files: list[Path], message: str, push: bool, run: Run = _run
+) -> str:
+    """Commit only ``files``; returns a short status line."""
+    if run(["git", "rev-parse", "--is-inside-work-tree"], folder).returncode != 0:
+        return "not a git repo; files written only"
+    rels = [str(f.relative_to(folder)) for f in files]
+    run(["git", "add", "--", *rels], folder)
+    done = run(["git", "commit", "-m", message, "--only", "--", *rels], folder)
+    if done.returncode != 0:
+        text = (done.stdout + done.stderr).strip().splitlines()
+        return "commit skipped: " + (text[-1] if text else f"exit {done.returncode}")
+    status = "committed"
+    if push:
+        pushed = run(["git", "push"], folder)
+        status += ", pushed" if pushed.returncode == 0 else ", push failed"
+    return status

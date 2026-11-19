@@ -410,3 +410,156 @@ def test_backup_never_taken_while_a_card_shows(paths: HubPaths) -> None:
     scr.ours = False  # System Events answered "missing value" for a moment
     _tick(paths, scr, EVENING + dt.timedelta(minutes=10))
     assert scr.backups == 1
+
+
+# ---------------------------------------------------------------- notes
+def _fake_embed(texts: list[str]) -> list[list[float]]:
+    """Bag-of-letters vectors: texts sharing words score higher."""
+    out = []
+    for t in texts:
+        v = [0.0] * 300
+        for w in t.lower().split():
+            v[hash(w) % 300] += 1.0
+        out.append(v)
+    return out
+
+
+def test_html_text_and_heading_chunks() -> None:
+    from workgraph.agents.study import kb
+
+    assert "# Title" in kb.html_to_text("<h1>Title</h1><script>x()</script><p>Body</p>")
+    pieces = list(
+        kb.chunks(
+            "# A\nintro text here that is long enough to keep it\n## B\n"
+            + "word " * 800
+        )
+    )
+    assert pieces[0][0] == "A" and all(h.startswith("A > B") for h, _ in pieces[1:])
+    assert all(len(t) <= kb.CHUNK_CHARS for _, t in pieces)
+
+
+def test_kb_build_is_incremental_and_search_ranks(
+    paths: HubPaths, tmp_path: Path
+) -> None:
+    from workgraph.agents.study import kb
+
+    notes = tmp_path / "notes"
+    (notes / "daily-study").mkdir(parents=True)
+    (notes / "a.md").write_text("# Hashing\nconsistent hashing ring virtual nodes " * 5)
+    (notes / "b.md").write_text(
+        "# Kafka\npartitions consumer groups offsets rebalancing " * 5
+    )
+    (notes / "daily-study" / "x.md").write_text("# Own output\nconsistent hashing " * 5)
+    first = kb.build(
+        paths, [notes], {notes / "daily-study"}, "e", _fake_embed, lambda m: None
+    )
+    assert first["files"] == 2 and first["embedded"] == 2
+    again = kb.build(
+        paths, [notes], {notes / "daily-study"}, "e", _fake_embed, lambda m: None
+    )
+    assert again["reused"] == 2 and again["embedded"] == 0
+    hits = kb.search(paths, "consistent hashing virtual nodes", _fake_embed, k=2)
+    assert Path(hits[0].file).name == "a.md" and hits[0].score > hits[1].score
+
+
+def test_mermaid_export_for_every_kind() -> None:
+    from workgraph.agents.study import mermaid
+
+    assert mermaid.markdown(OUTLINE["diagram"]).startswith("```mermaid\nflowchart LR")
+    seq = {
+        "kind": "sequence",
+        "actors": ["A b", "C"],
+        "messages": [{"from": "A b", "to": "C", "label": "x"}],
+    }
+    assert "A_b->>C: x" in mermaid.markdown(seq)
+    cls = {
+        "kind": "class",
+        "classes": [{"name": "Car", "fields": ["id"]}, {"name": "Vehicle"}],
+        "relations": [{"from": "Car", "to": "Vehicle", "kind": "inherits"}],
+    }
+    out = mermaid.markdown(cls)
+    assert "classDiagram" in out and "Vehicle <|-- Car" in out
+    assert mermaid.markdown(OUTLINE["comparison"]).startswith("| Option | Use |")
+    assert mermaid.markdown({"kind": "flow", "nodes": []}) == ""
+
+
+def test_class_diagram_svg() -> None:
+    cls = {
+        "kind": "class",
+        "classes": [{"name": "Lot", "methods": ["park()"]}, {"name": "Spot"}],
+        "relations": [{"from": "Lot", "to": "Spot", "kind": "has"}],
+    }
+    out = diagram.render(cls)
+    assert "<svg" in out and "Lot" in out and "park()" in out
+
+
+def test_review_notes_maps_ids_to_files() -> None:
+    pick = curriculum.Pick(_roles()["a"], "C", "curriculum")
+    notes = [{"file": "/n/a.md", "name": "a.md", "heading": "H", "text": "old claim"}]
+
+    def chat(model: str, system: str, user: str, max_tokens: int) -> str:
+        return json.dumps(
+            {
+                "gaps": [
+                    {"id": "N1", "problem": "wrong", "fix": "right"},
+                    {"id": "N9", "problem": "bad id", "fix": "x"},
+                ]
+            }
+        )
+
+    gaps = gen.review_notes(
+        chat, "big", pick, {"key_points": ["p"], "questions": []}, notes
+    )
+    assert gaps == [
+        {"file": "/n/a.md", "heading": "H", "problem": "wrong", "fix": "right"}
+    ]
+
+
+def test_notes_write_back_and_commit_only_own_files(tmp_path: Path) -> None:
+    import subprocess
+
+    from workgraph.agents.study import notes_out
+
+    repo = tmp_path / "kb"
+    repo.mkdir()
+    git = ["git", "-C", str(repo)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "config", "user.email", "t@example.com"], check=True)
+    subprocess.run([*git, "config", "user.name", "t"], check=True)
+    (repo / "mine.md").write_text("untouched work in progress")
+    pick = curriculum.Pick(_roles()["a"], "C", "curriculum")
+    pack = gen.build_pack(FakeChat(), "big", "small", pick, 3, lambda m: None)
+    pack["notes"] = [{"file": str(repo / "mine.md"), "heading": "H", "score": 0.5}]
+    pack["notes_review"] = [
+        {"file": str(repo / "mine.md"), "heading": "H", "problem": "p", "fix": "f"}
+    ]
+    note = notes_out.write(pack, "2026-11-20", "c", repo, "daily-study")
+    text = note.read_text()
+    assert (
+        "```mermaid" in text
+        and "Gaps and fixes in your notes" in text
+        and "(../mine.md)" in text
+    )
+    status = notes_out.commit(
+        repo, [note, note.parent / "README.md"], "docs(study): c", push=False
+    )
+    assert status == "committed"
+    tracked = subprocess.run(
+        [*git, "ls-files"], capture_output=True, text=True
+    ).stdout.split()
+    assert tracked == ["daily-study/2026-11-20-c.md", "daily-study/README.md"]
+    assert notes_out.commit(tmp_path, [], "x", push=False).startswith(
+        ("not a git", "commit skipped")
+    )
+
+
+def test_config_notes_roundtrip(paths: HubPaths, tmp_path: Path) -> None:
+    cfg = cfgmod.StudyConfig(notes_paths=[str(tmp_path)], notes_push=True)
+    cfgmod.save(paths, cfg)
+    again = cfgmod.load(paths)
+    assert (
+        again.notes_paths == [str(tmp_path)] and again.notes_push and again.notes_commit
+    )
+    assert cfgmod.notes_roots(again) == [tmp_path]
+    with pytest.raises(ValueError):
+        cfgmod.StudyConfig(notes_dir="../x").validate()

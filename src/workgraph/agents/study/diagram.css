@@ -8,3 +8,4 @@
 table{border-collapse:collapse;width:100%;font-size:.92em}
 th,td{border:1px solid var(--line);padding:.35em .55em;text-align:left;vertical-align:top}
 th{background:var(--node)}
+.d-tri{fill:var(--bg);stroke:var(--accent2);stroke-width:1.5}

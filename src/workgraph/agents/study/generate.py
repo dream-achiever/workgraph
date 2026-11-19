@@ -52,7 +52,7 @@ Rules: exactly {n} questions ordered from basic to staff, mixing theory, design,
 debugging and trade-off questions the way real {title} loops ask them. The
 diagram has 4 to 9 nodes and shows how the concept works. The comparison table
 has 3 to 5 rows comparing the concept with its alternatives (or its variants).
-"""
+{extra}"""
 
 ANSWER = """Concept: {concept}
 Interview question ({level}): {q}
@@ -72,9 +72,11 @@ If a picture helps, end with ONE diagram block (flow, sequence or table):
 ```
 Use the flow shape
 {{"kind":"flow","nodes":[{{"id","label"}}],"edges":[{{"from","to","label"}}]}}
-or the table shape {{"kind":"table","columns":[...],"rows":[[...]]}} when those fit
-better.
-"""
+or the table shape {{"kind":"table","columns":[...],"rows":[[...]]}} or the class shape
+{{"kind":"class","classes":[{{"name","stereotype","fields":[...],"methods":[...]}}],
+ "relations":[{{"from","to","kind":"inherits|implements|has|uses","label"}}]}}
+when those fit better.
+{extra}"""
 
 REVIEW = """You check an interview answer for factual errors.
 Question: {q}
@@ -164,13 +166,15 @@ def propose(chat: Chat, model: str) -> Callable[[Role, list[str]], str]:
     return _propose
 
 
-def outline(chat: Chat, writer: str, pick: Pick, n: int) -> dict[str, Any]:
+def outline(
+    chat: Chat, writer: str, pick: Pick, n: int, extra: str = ""
+) -> dict[str, Any]:
     system = SYSTEM.format(title=pick.role.title, focus=pick.role.focus)
     data = _json_call(
         chat,
         writer,
         system,
-        OUTLINE.format(concept=pick.concept, n=n, title=pick.role.title),
+        OUTLINE.format(concept=pick.concept, n=n, title=pick.role.title, extra=extra),
         3000,
     )
     questions = [
@@ -188,13 +192,19 @@ def outline(chat: Chat, writer: str, pick: Pick, n: int) -> dict[str, Any]:
 
 
 def answer(
-    chat: Chat, writer: str, reviewer: str, pick: Pick, q: dict[str, Any], log: Log
+    chat: Chat,
+    writer: str,
+    reviewer: str,
+    pick: Pick,
+    q: dict[str, Any],
+    log: Log,
+    extra: str = "",
 ) -> dict[str, Any]:
     system = SYSTEM.format(title=pick.role.title, focus=pick.role.focus)
     text = chat(
         writer,
         system,
-        ANSWER.format(concept=pick.concept, level=q["level"], q=q["q"]),
+        ANSWER.format(concept=pick.concept, level=q["level"], q=q["q"], extra=extra),
         1400,
     )
     body, spec = split_answer(text)
@@ -236,16 +246,112 @@ def answer(
     }
 
 
+NOTES = """
+The developer's own notes on this topic (from their study folder; they may be
+incomplete or wrong). Build on them, use the same terms where they are right,
+and correct them where they are wrong:
+{notes}
+"""
+
+CLASS_HINT = """
+This is a low-level design topic: use the class shape for the main diagram,
+show the key classes, interfaces and relations, and include short Java code.
+"""
+
+NOTES_REVIEW = """Topic: {concept}
+Correct reference points (model answer summary):
+{summary}
+
+Excerpts from the developer's own notes, each with an id:
+{notes}
+
+Find what in THESE NOTES is wrong, outdated or missing for interviews on this
+topic. Reply with one JSON object and nothing else:
+{{"gaps": [{{"id": "note id", "problem": "what is wrong or missing, short",
+            "fix": "the corrected or missing content, 1-3 sentences"}}]}}
+At most 6 gaps; only real problems; an empty list is fine.
+"""
+
+
+def notes_block(notes: list[dict[str, Any]], limit: int) -> str:
+    parts, used = [], 0
+    for i, n in enumerate(notes, 1):
+        piece = f"[N{i}] {n['name']} > {n['heading']}\n{n['text'].strip()}"
+        if used + len(piece) > limit:
+            piece = piece[: max(0, limit - used)]
+        if not piece:
+            break
+        parts.append(piece)
+        used += len(piece)
+    return "\n\n".join(parts)
+
+
+def review_notes(
+    chat: Chat,
+    writer: str,
+    pick: Pick,
+    pack: dict[str, Any],
+    notes: list[dict[str, Any]],
+) -> list[dict[str, str]]:
+    """Gaps and errors in the developer's notes, tied back to file and heading."""
+    if not notes:
+        return []
+    summary = "\n".join(f"- {p}" for p in pack.get("key_points") or [])
+    summary += "\n" + "\n".join(
+        f"- {q['q']}: {q.get('tldr') or ''}" for q in pack.get("questions") or []
+    )
+    user = NOTES_REVIEW.format(
+        concept=pick.concept, summary=summary, notes=notes_block(notes, 6000)
+    )
+    try:
+        data = _json_call(
+            chat, writer, "You are a careful technical editor.", user, 1500
+        )
+    except ValueError:
+        return []
+    out = []
+    for g in data.get("gaps") or []:
+        if not isinstance(g, dict):
+            continue
+        ref = str(g.get("id", "")).strip().strip("[]").upper().lstrip("N")
+        if not ref.isdigit() or not 1 <= int(ref) <= len(notes):
+            continue
+        note = notes[int(ref) - 1]
+        out.append(
+            {
+                "file": note["file"],
+                "heading": note["heading"],
+                "problem": str(g.get("problem") or "").strip(),
+                "fix": str(g.get("fix") or "").strip(),
+            }
+        )
+    return [g for g in out if g["problem"]][:6]
+
+
 def build_pack(
-    chat: Chat, writer: str, reviewer: str, pick: Pick, n: int, log: Log
+    chat: Chat,
+    writer: str,
+    reviewer: str,
+    pick: Pick,
+    n: int,
+    log: Log,
+    notes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    log(f"outline: {pick.concept} ({pick.role.id}) with {writer}")
-    data = outline(chat, writer, pick, n)
+    notes = notes or []
+    hint = CLASS_HINT if "class diagram" in pick.role.focus.lower() else ""
+    outline_extra = hint + (
+        NOTES.format(notes=notes_block(notes, 5000)) if notes else ""
+    )
+    answer_extra = hint + (
+        NOTES.format(notes=notes_block(notes[:3], 2500)) if notes else ""
+    )
+    log(f"outline: {pick.concept} ({pick.role.id}) with {writer}; {len(notes)} note(s)")
+    data = outline(chat, writer, pick, n, outline_extra)
     answers = []
     for i, q in enumerate(data["questions"], 1):
         log(f"answer {i}/{len(data['questions'])}: {q['q'][:80]}")
-        answers.append(answer(chat, writer, reviewer, pick, q, log))
-    return {
+        answers.append(answer(chat, writer, reviewer, pick, q, log, answer_extra))
+    pack = {
         "concept": pick.concept,
         "role": pick.role.id,
         "role_title": pick.role.title,
@@ -259,4 +365,12 @@ def build_pack(
         "comparison": data.get("comparison"),
         "questions": answers,
         "models": {"writer": writer, "reviewer": reviewer},
+        "notes": [
+            {"file": x["file"], "heading": x["heading"], "score": x.get("score", 0)}
+            for x in notes
+        ],
     }
+    if notes:
+        log("reviewing your notes against the pack")
+        pack["notes_review"] = review_notes(chat, writer, pick, pack, notes)
+    return pack

@@ -67,6 +67,27 @@ def add_study_parser(asub: Any) -> None:
     c.add_argument("--embedder")
     c.add_argument("--notify", choices=["on", "off"])
     s.add_parser("roles", help="Study roles and how many concepts each has left")
+    nt = s.add_parser(
+        "notes", help="Your own notes folders: searched per concept, packs written back"
+    )
+    nsub = nt.add_subparsers(dest="notes_command", required=True)
+    nadd = nsub.add_parser(
+        "add", help="Add a notes folder (the first one gets the daily notes)"
+    )
+    nadd.add_argument("path")
+    nadd.add_argument(
+        "--no-commit", action="store_true", help="write notes, do not git commit"
+    )
+    nadd.add_argument(
+        "--push", action="store_true", help="also git push after each commit"
+    )
+    nrm = nsub.add_parser("remove", help="Stop using a notes folder")
+    nrm.add_argument("path")
+    nsub.add_parser("list", help="Notes folders and index size")
+    nsub.add_parser("index", help="Build or refresh the notes index now")
+    nsearch = nsub.add_parser("search", help="Search your notes by meaning")
+    nsearch.add_argument("query")
+    nsearch.add_argument("-k", type=int, default=6)
     sch = s.add_parser(
         "schedule", help="Add or remove the `study` job in agents schedule"
     )
@@ -87,6 +108,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "resume": _resume,
             "config": _config,
             "roles": _roles,
+            "notes": _notes,
             "schedule": _schedule,
         }[command]
         return handler(args, paths, cfg)
@@ -316,6 +338,55 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if changed:
         print(f"saved {cfgmod.save(paths, cfg)}")
     print(json.dumps(cfg.to_json(), indent=2))
+    return 0
+
+
+def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from pathlib import Path
+
+    from workgraph.agents.study import kb
+
+    cmd = args.notes_command
+    if cmd in ("add", "remove"):
+        target = str(Path(args.path).expanduser().resolve())
+        if cmd == "add":
+            if not Path(target).is_dir():
+                raise ValueError(f"{target} is not a folder")
+            if target not in cfg.notes_paths:
+                cfg.notes_paths.append(target)
+            cfg.notes_commit = not args.no_commit
+            cfg.notes_push = bool(args.push)
+        else:
+            cfg.notes_paths = [p for p in cfg.notes_paths if p != target]
+        cfgmod.save(paths, cfg)
+        print(json.dumps(cfg.to_json()["notes"], indent=2))
+        return 0
+    meta, _ = kb.load_index(paths)
+    if cmd == "list":
+        for p in cfg.notes_paths:
+            print(p)
+        print(f"index: {len(meta['files'])} files, {len(meta['chunks'])} chunks")
+        return 0
+    rt, roles = _models(paths, cfg)
+    if not roles.embedder:
+        raise ValueError("no embedding model installed (e.g. qwen3-embedding:0.6b)")
+
+    def embed(texts: list[str]) -> list[list[float]]:
+        return list(rt.embed(roles.embedder, texts, timeout=300))
+
+    roots = cfgmod.notes_roots(cfg)
+    if not roots:
+        raise ValueError(
+            "no notes folder; add one: workgraph agents study notes add PATH"
+        )
+    if cmd == "index":
+        counts = kb.build(
+            paths, roots, {roots[0] / cfg.notes_dir}, roles.embedder, embed, _log
+        )
+        print(json.dumps(counts))
+        return 0
+    for h in kb.search(paths, args.query, embed, k=args.k):
+        print(f"{h.score:.3f}  {h.file} > {h.heading}")
     return 0
 
 

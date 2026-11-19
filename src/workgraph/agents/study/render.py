@@ -116,6 +116,7 @@ def page(pack: dict[str, Any], day: str) -> str:
 {how_section}
 {compared_section}
 {pitfalls_section}
+{notes_section(pack)}
 <section><h2>Interview questions</h2>
 <p class="note">Try each one aloud first, then open it.</p>
 <nav><ol>{nav}</ol></nav>{"".join(blocks)}</section>
@@ -161,9 +162,45 @@ def _card(corner: str, right: str, text: str, fig: str) -> str:
 </body></html>"""
 
 
+def _gaps_html(gaps: list[dict[str, str]]) -> str:
+    return (
+        "<ul>"
+        + "".join(
+            f"<li><strong>{_e(Path(g['file']).name)}</strong> &rsaquo; "
+            f"{_e(g['heading'])}: "
+            f"{inline(g['problem'])}<br><em>Fix:</em> {inline(g['fix'])}</li>"
+            for g in gaps
+        )
+        + "</ul>"
+    )
+
+
+def notes_section(pack: dict[str, Any]) -> str:
+    """Gaps found in the developer's notes and links to the related sections."""
+    out = ""
+    gaps = pack.get("notes_review") or []
+    if gaps:
+        title = "<h2>Gaps and fixes in your notes</h2>"
+        out += f"<section>{title}{_gaps_html(gaps)}</section>"
+    notes = pack.get("notes") or []
+    if notes:
+        items = "".join(
+            f'<li><a href="{_e(Path(n["file"]).as_uri())}">'
+            f"{_e(Path(n['file']).name)}</a>"
+            f" &rsaquo; {_e(n['heading'])}</li>"
+            for n in notes
+        )
+        out += f"<section><h2>Related in your notes</h2><ul>{items}</ul></section>"
+    written = (pack.get("notes_write") or {}).get("file")
+    if written:
+        out += f'<p class="note">Saved to your notes: {_e(written)}</p>'
+    return out
+
+
 def cards(pack: dict[str, Any], day: str) -> list[str]:
     qs = pack.get("questions") or []
-    total = len(qs) + 1
+    gaps = pack.get("notes_review") or []
+    total = len(qs) + 1 + (1 if gaps else 0)
     head = (
         f'<div class="k">{_e(pack.get("role_title", ""))}</div>'
         f'<div class="t">{_e(pack["title"])}</div>'
@@ -208,6 +245,16 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
                 right,
                 text,
                 diagram.render(q.get("diagram")),
+            )
+        )
+    if gaps:
+        out.append(
+            _card(
+                head + f'<div class="s">{_e(day)} · your notes · {total}/{total}</div>',
+                "Fix these in your notes",
+                '<p class="q">Gaps and errors found in your own notes</p>'
+                + _gaps_html(gaps),
+                "",
             )
         )
     return out
