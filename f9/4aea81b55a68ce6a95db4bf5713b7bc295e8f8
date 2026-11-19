@@ -1,0 +1,44 @@
+src/workgraph/agents/adopt.toml
+  s_129512d1210398::t_fb756e3c7dbc07 41-44
+src/workgraph/agents/schedule/model.py
+  s_129512d1210398::t_06569bc14c05b2 36,45-55,77,113
+src/workgraph/agents/doctor.py
+  s_129512d1210398::t_eaed835f74797d 1170-1197,1281
+tests/test_agents_adopt_launchd.py
+  s_129512d1210398::t_10d75e18e75d7c 38-42,58-59,66,73,79,99-100,106,128,130,132,177
+  s_129512d1210398::t_7f99a000c62918 1-37,43-57,60-65,67-72,74-78,80-98,101-105,107-127,129,131,133-176,178-196,198-216
+  s_129512d1210398::t_872d52ffcabd4c 197
+  s_129512d1210398::t_d9387b32563af4 217-239
+src/workgraph/agents/adopt.py
+  s_129512d1210398::t_fb756e3c7dbc07 305-312,317-320,324,326-340
+docs/architecture/adr/0076-adopt-launchagents-into-schedule.md
+  s_129512d1210398::t_273d73e8c2a507 1-50
+src/workgraph/agents/schedule/cli.py
+  s_129512d1210398::t_571c6feeb929d7 240-242
+docs/architecture/adr/README.md
+  s_129512d1210398::t_273d73e8c2a507 95
+src/workgraph/agents/adopt_launchd.py
+  s_129512d1210398::t_d4078ba10e40ef 126-128,184-185,192-194,209,254-256,380-383
+  s_129512d1210398::t_8c8e80588c3fd8 195,198,201
+  s_129512d1210398::t_f989c168336962 1-125,129-183,186-191,196-197,199-200,202-208,210-253,257-379,384
+src/workgraph/agents/schedule/runner.py
+  s_129512d1210398::t_ec527df1b85030 78
+  s_129512d1210398::t_7f426d42d6db79 58
+  s_129512d1210398::t_06569bc14c05b2 91,299-300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f94aea81b55a68ce6a95db4bf5713b7bc295e8f8",
+  "prompts": {},
+  "sessions": {
+    "s_129512d1210398": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b958038b-2156-4d73-ad71-4d2b061619da",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
