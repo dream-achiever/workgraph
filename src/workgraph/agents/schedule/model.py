@@ -33,6 +33,7 @@ _REQ_RE = re.compile(
 class Step:
     argv: list[str]
     timeout_s: int = DEFAULT_TIMEOUT_S
+    cwd: str = ""  # working directory; empty = the dispatcher's
 
     @classmethod
     def parse(cls, raw: Any) -> Step:
@@ -41,7 +42,17 @@ class Step:
         if isinstance(raw, list):
             return cls([str(a) for a in raw])
         argv = raw.get("argv") or shlex.split(str(raw.get("run", "")))
-        return cls([str(a) for a in argv], int(raw.get("timeout_s", DEFAULT_TIMEOUT_S)))
+        return cls(
+            [str(a) for a in argv],
+            int(raw.get("timeout_s", DEFAULT_TIMEOUT_S)),
+            str(raw.get("cwd") or ""),
+        )
+
+    def to_json(self) -> dict[str, Any]:
+        data = asdict(self)
+        if not self.cwd:
+            data.pop("cwd")
+        return data
 
 
 @dataclass
@@ -63,6 +74,7 @@ class Job:
     advise: bool = False  # ask a local model for a note on unknown failures
     enabled: bool = True
     builtin: str = ""
+    origin: str = ""  # e.g. "launchd:com.example.job" when adopted (ADR-0076)
 
     def validate(self) -> None:
         if not _NAME_RE.fullmatch(self.name):
@@ -98,7 +110,7 @@ class Job:
 
     def to_json(self) -> dict[str, Any]:
         data = asdict(self)
-        data["steps"] = [asdict(s) for s in self.steps]
+        data["steps"] = [s.to_json() for s in self.steps]
         return {
             k: v
             for k, v in data.items()

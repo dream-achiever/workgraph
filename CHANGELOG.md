@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-19
+
+- feat(agents): adopt hand-written LaunchAgents into agents schedule (ADR-0076)
+
 ## [0.18.0] - 2026-11-19
 
 - feat(agents): finish plan v4: query-cost guard, plan check, precommit guard, bench (ADR-0072..0075)

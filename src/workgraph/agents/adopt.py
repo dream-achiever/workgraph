@@ -302,17 +302,42 @@ def add_adopt_parser(asub: Any) -> None:
         "--yes", action="store_true", help="Write the alias (keeps the original)"
     )
     p.add_argument("--undo", action="store_true", help="Put the kept original back")
+    p.add_argument(
+        "--launchd",
+        action="store_true",
+        help="NAME is a LaunchAgent label: convert it to an `agents schedule` job",
+    )
+    p.add_argument(
+        "--as", dest="as_name", default="", help="schedule job name (with --launchd)"
+    )
     p.add_argument("--json", action="store_true")
 
 
 def cmd_adopt(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents import adopt_launchd
+
+    if getattr(args, "launchd", False):
+        return adopt_launchd.cmd(args, paths)
     try:
         if not args.name:
             rows = scan(paths)
+            agents = adopt_launchd.scan(paths)
             if args.json:
-                print(json.dumps([r.__dict__ for r in rows], indent=2))
-            for r in [] if args.json else rows:
-                print(f"{r.name:18} {r.state:9} {r.owner}")
+                print(
+                    json.dumps(
+                        {
+                            "scripts": [r.__dict__ for r in rows],
+                            "launchagents": [a.to_json() for a in agents],
+                        },
+                        indent=2,
+                    )
+                )
+                return 0
+            print("Scripts in ~/.agents/bin:")
+            for r in rows:
+                print(f"  {r.name:18} {r.state:9} {r.owner}")
+            print("\nLaunchAgents (adopt with --launchd LABEL):")
+            adopt_launchd.print_table(agents)
             return 0
         if args.undo:
             print(f"restored {undo(paths, args.name)}")

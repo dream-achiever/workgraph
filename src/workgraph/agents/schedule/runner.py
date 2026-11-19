@@ -55,7 +55,7 @@ class StepResult:
     timed_out: bool = False
 
 
-StepRunner = Callable[[list[str], int, Path], StepResult]
+StepRunner = Callable[..., StepResult]  # (argv, timeout_s, log, cwd="")
 
 
 def _resolve(argv: list[str]) -> list[str]:
@@ -75,7 +75,7 @@ def _env(home: Path) -> dict[str, str]:
     return env
 
 
-def run_step(argv: list[str], timeout_s: int, log: Path) -> StepResult:
+def run_step(argv: list[str], timeout_s: int, log: Path, cwd: str = "") -> StepResult:
     """Run one step, append its output to ``log``, keep the tail for matching."""
     start = time.monotonic()
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -88,6 +88,7 @@ def run_step(argv: list[str], timeout_s: int, log: Path) -> StepResult:
             timeout=timeout_s,
             check=False,
             env=_env(Path.home()),
+            cwd=os.path.expanduser(cwd) if cwd else None,
         )
         rc, out, timed_out = (
             done.returncode,
@@ -295,7 +296,8 @@ def run_job(
     if report.status != "deferred":
         log = log_file(paths, job.name)
         for step in job.steps:
-            res = env.step(step.argv, step.timeout_s, log)
+            extra = {"cwd": step.cwd} if step.cwd else {}
+            res = env.step(step.argv, step.timeout_s, log, **extra)
             report.steps.append(asdict(res) | {"tail": ""})
             if res.exit == HUMAN_REVIEW_EXIT:
                 report.status = "review"

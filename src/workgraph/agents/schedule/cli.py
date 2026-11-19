@@ -237,7 +237,9 @@ def _cmd_list(args: argparse.Namespace, paths: HubPaths) -> int:
     if not jobs:
         print("no jobs (workgraph agents schedule add NAME --step CMD --at HH:MM)")
     for name, job in sorted(jobs.items()):
-        steps = " && ".join(" ".join(s.argv) for s in job.steps)
+        steps = " && ".join(
+            " ".join(s.argv) + (f"  (in {s.cwd})" if s.cwd else "") for s in job.steps
+        )
         print(f"{name}: {_when(job)}\n    {steps}")
     return 0
 

@@ -1167,6 +1167,34 @@ def check_personal_scripts(paths: HubPaths) -> list[Finding]:
     ]
 
 
+def check_personal_launchagents(paths: HubPaths) -> list[Finding]:
+    """Hand-written LaunchAgents that `agents schedule` could own (ADR-0076)."""
+    from workgraph.agents import adopt_launchd
+
+    out = []
+    for a in adopt_launchd.scan(paths):
+        if a.state == "adoptable":
+            out.append(
+                Finding(
+                    "info",
+                    "adopt",
+                    f"LaunchAgent {a.label} runs outside workgraph's schedule",
+                    f"workgraph agents adopt --launchd {a.label}  # dry run",
+                )
+            )
+        elif a.state == "blocked":
+            out.append(
+                Finding(
+                    "info",
+                    "adopt",
+                    f"LaunchAgent {a.label} cannot move to the schedule yet: "
+                    f"{a.blockers[0]}",
+                    "keep it, or file the missing trigger as a workgraph feature",
+                )
+            )
+    return out
+
+
 def check_model_clients(paths: HubPaths, probe: Any = None) -> list[Finding]:
     """Local-model front ends (plan v3 E6): loopback endpoints that answer and
     name only installed models."""
@@ -1250,6 +1278,7 @@ def run_doctor(paths: HubPaths) -> list[Finding]:
         check_models,
         check_model_clients,
         check_personal_scripts,
+        check_personal_launchagents,
         check_secret_modes,
         check_hook_health,
     ):

@@ -38,3 +38,7 @@ continue-config = ["agents", "models", "client-config", "continue", "--write"]
 from = ".agents/localai.json"
 to = ".agents/models.json"
 map = { fast = "routes.summarise", deep = "routes.draft", fim = "routes.autocomplete", embed = "routes.embed" }
+
+[scripts.unhide-project]
+command = ["agents", "unhide"]
+why = "`agents unhide` takes the same repo path or --all and also stops future hiding (ADR-0042)"
