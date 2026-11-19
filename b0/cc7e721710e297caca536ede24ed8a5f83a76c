@@ -1,0 +1,181 @@
+src/workgraph/agents/bench/ledger.py
+  s_54a74ff41fc432::t_a9771063ae4b6a 1-113
+  s_54a74ff41fc432::t_23d84c8572a7ef 114-130
+src/workgraph/agents/query_guard/decision.py
+  s_54a74ff41fc432::t_ba23efd65fb75b 1-75
+docs/architecture/product-plan-v4/items.md
+  s_54a74ff41fc432::t_810f10c4b112fa 106
+  s_54a74ff41fc432::t_86f1d6a074417c 76
+  s_54a74ff41fc432::t_43a80b10c00e7b 110
+  s_54a74ff41fc432::t_0b58310b2dd77a 64
+src/workgraph/agents/bench/runner.py
+  s_54a74ff41fc432::t_aadc09409261f7 1-23,27-58,67-78,87-94,98-107,111-130,132-148,153-171,179-188
+  s_54a74ff41fc432::t_3abe49dfbdc631 24-26,59-66,79-86,95-97,108-110,131,149-152,172-178
+src/workgraph/agents/bench/cli.py
+  s_54a74ff41fc432::t_095f1fa4c14cc9 32-36,65
+  s_54a74ff41fc432::t_3abe49dfbdc631 18-20,28-31,37-41,43-45,52-54,67-69,75-83,85,90-93,95-97,100-102,116-123,138-141,156-159,167-169,181-186
+  s_54a74ff41fc432::t_78fde6707ea0bc 1-17,21-27,42,46-51,55-64,66,70-74,84,86-89,94,98-99,103-115,124-137,142-155,160-166,170-180,187
+src/workgraph/agents/precommit/__init__.py
+  s_54a74ff41fc432::t_59ad04c4a1e843 1-2
+src/workgraph/agents/query_guard/query_guard.json
+  s_54a74ff41fc432::t_d81410c7b9d0c2 1-88
+docs/architecture/product-plan-v4/tracker.yaml
+  s_54a74ff41fc432::t_86f1d6a074417c 104,109,111,115-116
+  s_54a74ff41fc432::t_57503e284ff96f 1-103,105-108,110,112-114,117-120,122,124,126,129-132,134,136,138
+  s_54a74ff41fc432::t_810f10c4b112fa 121,123,125,127-128
+  s_54a74ff41fc432::t_43a80b10c00e7b 133,135,137,139-140
+src/workgraph/agents/mcp_proxy.py
+  s_54a74ff41fc432::t_8d4774c294e4e3 15-18
+  s_54a74ff41fc432::t_27ff766ada3785 57,61,463,477-479,573-576,578,582-655,657-667,672-679,734-742,758-760,762,764-768,770-771,773-776,789-791,793-795,923-928
+  s_54a74ff41fc432::t_95ad01345c9bd0 668-671
+  s_54a74ff41fc432::t_a06357bc48f66f 656,769,772
+src/workgraph/agents/query_guard/policy.py
+  s_54a74ff41fc432::t_66b82c61cd1240 57
+  s_54a74ff41fc432::t_dd18fd957804ee 1-52,55-56,58-66,69-107,109-133
+  s_54a74ff41fc432::t_7e7dccc72e75d1 53-54
+  s_54a74ff41fc432::t_d56c5cb5567608 108
+  s_54a74ff41fc432::t_663bd2f7dc6489 67-68
+docs/architecture/product-plan-v3/README.md
+  s_54a74ff41fc432::t_b78d6fe404ffe8 61-63,84,86-87
+  s_54a74ff41fc432::t_f41311f63c9a4c 3
+src/workgraph/agents/precommit/defaults.json
+  s_54a74ff41fc432::t_3bdd7e0398a640 1-36
+src/workgraph/agents/guard.py
+  s_54a74ff41fc432::t_7276676bfe421b 111
+  s_54a74ff41fc432::t_299314d0e3cda7 110,112-114,153
+docs/architecture/adr/0074-precommit-secret-and-dump-guard.md
+  s_54a74ff41fc432::t_d358565315f61b 1-49
+src/workgraph/agents/plan/cli.py
+  s_54a74ff41fc432::t_b966f73978befc 104,107
+  s_54a74ff41fc432::t_40e20ae9b0a6fe 11-12,19,60-74,86-87
+  s_54a74ff41fc432::t_f41ec3ad691a0b 1-10,13-18,20-59,75-85,88-103,108-142,145-152
+  s_54a74ff41fc432::t_ff177ed3646547 105-106,143-144
+tests/test_agents_query_guard.py
+  s_54a74ff41fc432::t_08f3c63b18134e 1-42,44-100,102-107,111-120,124-152,156-160,173,183-184,193-196,198-204,208-220,224-225,227-236,241-279,284-287,296-301,307,311,328-331,333-356,360,368,372-380,382,384-385,389-405,407-458,462-475,483-486,494-497
+  s_54a74ff41fc432::t_e94805ee29f481 108-110,121-123,153-155,161-172,174-182,185-192,205-207,221-223,237-240,280-283,288-295,302-306,308-310,312-327,357-359,361-367,369-371,386-388,459-461,476-482,487-493
+  s_54a74ff41fc432::t_8711810328bd4b 43,101,197,226,332,381,383,406
+src/workgraph/agents/query_guard/rules_document.py
+  s_54a74ff41fc432::t_d56c5cb5567608 163-164,305-306,310,316,319,327-328
+  s_54a74ff41fc432::t_95ad01345c9bd0 28-35,237-243,246-250,254-267,275-286,290-296,312-315,324-326,329-330
+  s_54a74ff41fc432::t_22a2bb5e22578e 1-27,36-156,158-159,161-162,165-195,197,199-236,244-245,251-253,268-274,287-289,297-304,307-309,311,317-318,320-323,331-341,343
+  s_54a74ff41fc432::t_37a594eece1ae5 157,160,196,198,342
+src/workgraph/agents/query_guard/__init__.py
+  s_54a74ff41fc432::t_03497536619e27 1-7
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_54a74ff41fc432::t_e800559c039e38 35
+src/workgraph/agents/query_guard/rules_kv.py
+  s_54a74ff41fc432::t_443be6b3ad0dd5 1-67,73-76
+  s_54a74ff41fc432::t_95ad01345c9bd0 68-72
+src/workgraph/agents/plan/__init__.py
+  s_54a74ff41fc432::t_b421a7430c9206 1-2
+src/workgraph/agents/plan/status_block.py
+  s_54a74ff41fc432::t_53a0a4286585c7 1-7,11-67
+  s_54a74ff41fc432::t_b966f73978befc 8-10
+docs/architecture/adr/0072-query-cost-guard.md
+  s_54a74ff41fc432::t_6d5ba5549d9a47 1-63
+tests/test_agents_plan_check.py
+  s_54a74ff41fc432::t_96686bc562174b 256-263
+  s_54a74ff41fc432::t_b10e45bbc57e5f 45-51,69,79-82,94,113-119,125-127,135-140,144-149,179,249
+  s_54a74ff41fc432::t_86f1d6a074417c 59-66,120,141,150,181-194,222-229
+  s_54a74ff41fc432::t_a6024ba32bcde1 1-44,52-58,67-68,70-78,83-93,95-112,121-124,128-134,142-143,151-178,180,195-221,230-248,250-255
+src/workgraph/agents/precommit/hook.py
+  s_54a74ff41fc432::t_69c573dcc96b8b 1-68,72-82,87-95
+  s_54a74ff41fc432::t_fea8e8864b7c74 69-71,83-86
+src/workgraph/agents/precommit/config.py
+  s_54a74ff41fc432::t_17821487be660d 88-89
+  s_54a74ff41fc432::t_fea8e8864b7c74 44-46
+  s_54a74ff41fc432::t_aec933cc288e67 1-43,47-87,90-91
+tests/test_agents_bench.py
+  s_54a74ff41fc432::t_60ce6385d5b4b2 1-32,38-44,57,60-69,78-83,87,97-104,109-110,112-114,118-126,131-139,141,149-209,213-214
+  s_54a74ff41fc432::t_a49856cb13ca7d 58-59
+  s_54a74ff41fc432::t_cb1926391e6d68 33-37,45-56,70-77,84-86,88-92,94-96,105-108,111,115-117,127-130,140,142-148,210-212
+  s_54a74ff41fc432::t_095f1fa4c14cc9 93,215-217,221-226,240-243
+  s_54a74ff41fc432::t_42f212b3d6c9bc 218-220,227-239
+src/workgraph/agents/mcp_wrap.py
+  s_54a74ff41fc432::t_8d4774c294e4e3 9-12,39,62,66-71,98-107,124
+src/workgraph/agents/bench/cases.py
+  s_54a74ff41fc432::t_3abe49dfbdc631 26-30,49-51,88-92,101,103-105,112-114
+  s_54a74ff41fc432::t_cac125a28d7d08 1-25,31-48,52-87,93-100,102,106-111,115
+docs/architecture/adr/0075-scored-replay-bench.md
+  s_54a74ff41fc432::t_a0c5b70fd87583 1-51
+src/workgraph/agents/query_guard/rules_stream.py
+  s_54a74ff41fc432::t_1b60ae6fc77fba 1-25
+docs/agent-hub.md
+  s_54a74ff41fc432::t_f41311f63c9a4c 392-430
+docs/BUILT.md
+  s_54a74ff41fc432::t_f41311f63c9a4c 10,62,159
+src/workgraph/agents/query_guard/guard.py
+  s_54a74ff41fc432::t_9d31c4f2d51fb5 1-22,24-26,29-85,87-99,108-187
+  s_54a74ff41fc432::t_95ad01345c9bd0 100-107
+  s_54a74ff41fc432::t_c263e0b68543fd 23,27-28,86
+tests/helpers_mcp_relay.py
+  s_54a74ff41fc432::t_655279ebd2e734 85,101
+src/workgraph/agents/precommit/cli.py
+  s_54a74ff41fc432::t_7c5b9bbd00f191 1,3-17,20-47,61-67,72,77-87,92-99,105-130,133-134,136-151,157-162
+  s_54a74ff41fc432::t_17821487be660d 2,131-132,135
+  s_54a74ff41fc432::t_fea8e8864b7c74 18-19,48-60,68-71,73-76,88-91,100-104,152-156
+src/workgraph/agents/cli.py
+  s_54a74ff41fc432::t_b966f73978befc 236-238,576-579
+  s_54a74ff41fc432::t_299314d0e3cda7 239-241,580-583
+  s_54a74ff41fc432::t_4bba771c86f818 242-244,584-587
+src/workgraph/agents/learn/scan.py
+  s_54a74ff41fc432::t_b966f73978befc 22,186-189,230
+docs/architecture/product-plan-v3/tracker.yaml
+  s_54a74ff41fc432::t_57503e284ff96f 1-192
+docs/architecture/product-plan-v4/README.md
+  s_54a74ff41fc432::t_810f10c4b112fa 62
+  s_54a74ff41fc432::t_43a80b10c00e7b 3,48,63
+  s_54a74ff41fc432::t_b78d6fe404ffe8 4,47,49,64,69-70
+  s_54a74ff41fc432::t_86f1d6a074417c 61
+  s_54a74ff41fc432::t_0b58310b2dd77a 60
+src/workgraph/agents/precommit/scan.py
+  s_54a74ff41fc432::t_fea8e8864b7c74 35-40,60-62,72-74,137-139,153-162
+  s_54a74ff41fc432::t_1fd7b2cca3141a 1-34,41-59,63-71,75-136,140-152,163-172
+tests/test_agents_precommit.py
+  s_54a74ff41fc432::t_fb50f05fa6e2bb 1-184
+  s_54a74ff41fc432::t_7a168276c1a7a7 185-227
+src/workgraph/agents/query_guard/rules_sql.py
+  s_54a74ff41fc432::t_95ad01345c9bd0 207-209,212-213,237-240,243-244,258-260,263-264
+  s_54a74ff41fc432::t_78fe8d29afa19a 1-114,116,118-123,125,127-160,162,164-206,214-217,219-222,224-236,245-257,265-293
+  s_54a74ff41fc432::t_d56c5cb5567608 210-211,241-242,261-262
+  s_54a74ff41fc432::t_2f8d83d7952c0f 115,117,124,126,161,163,218,223
+src/workgraph/agents/plan/evidence.py
+  s_54a74ff41fc432::t_593f44a80f0b9d 1-32,40-45,51-95
+  s_54a74ff41fc432::t_b966f73978befc 33-39,46-50
+docs/architecture/adr/README.md
+  s_54a74ff41fc432::t_7d1bb29762764e 92
+  s_54a74ff41fc432::t_43a80b10c00e7b 94
+  s_54a74ff41fc432::t_cd591cf76c2fbf 91
+  s_54a74ff41fc432::t_810f10c4b112fa 93
+docs/architecture/adr/0073-plan-status-checked-against-evidence.md
+  s_54a74ff41fc432::t_229819789d04eb 1-69
+src/workgraph/agents/plan/tracker.py
+  s_54a74ff41fc432::t_b783bed3f21abc 1-11,13-51,55-116,123-133,136-158,161-197,201-205
+  s_54a74ff41fc432::t_b966f73978befc 52-54,117-122,198-200,206-211
+  s_54a74ff41fc432::t_ff177ed3646547 12,134-135,159-160
+src/workgraph/preflight.py
+  s_54a74ff41fc432::t_b157701cc7b88e 32-34,78
+  s_54a74ff41fc432::t_6a08a702a51075 71-74
+src/workgraph/agents/bench/__init__.py
+  s_54a74ff41fc432::t_11f6fb9c8849d5 1-2
+src/workgraph/agents/mcp_admin.py
+  s_54a74ff41fc432::t_3c9a68f47dc993 71-81
+src/workgraph/agents/mcp_gate.py
+  s_54a74ff41fc432::t_784b0a47a38f1a 1321-1322,1325-1335
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b0cc7e721710e297caca536ede24ed8a5f83a76c",
+  "prompts": {},
+  "sessions": {
+    "s_54a74ff41fc432": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4685adb9-fa6b-4d33-89d5-8d53948df404",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
