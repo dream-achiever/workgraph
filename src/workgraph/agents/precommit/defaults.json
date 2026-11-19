@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "_doc": "Pre-commit guard defaults (ADR-0074). A repo adds to them in .workgraph/precommit.json (same keys). Globs match the file name, or the path when they contain '/'.",
+  "scanner": "builtin",
+  "baseline": ".workgraph/secrets-baseline.json",
+  "gitleaks_config": ".gitleaks.toml",
+  "refuse_names": [
+    {"glob": ".env", "why": "env file (secrets belong in a git-ignored file or a secret store)"},
+    {"glob": ".env.*", "why": "env file (secrets belong in a git-ignored file or a secret store)"},
+    {"glob": ".*.env", "why": "local env override file"},
+    {"glob": "*.pem", "why": "private key or certificate"},
+    {"glob": "*.key", "why": "private key"},
+    {"glob": "id_rsa", "why": "SSH private key"},
+    {"glob": "id_ecdsa", "why": "SSH private key"},
+    {"glob": "id_ed25519", "why": "SSH private key"},
+    {"glob": "*.p12", "why": "certificate store with a private key"},
+    {"glob": "*.pfx", "why": "certificate store with a private key"},
+    {"glob": "*.jks", "why": "Java keystore"},
+    {"glob": "*.keystore", "why": "keystore"},
+    {"glob": ".netrc", "why": "credentials file"},
+    {"glob": "*.har", "why": "raw browser capture (cookies, tokens, user data); redact it first"},
+    {"glob": "dump.rdb", "why": "Redis dump"},
+    {"glob": "*.dump", "why": "database dump"},
+    {"glob": "*.bson", "why": "MongoDB dump"},
+    {"glob": "*.sql.gz", "why": "database dump"},
+    {"glob": "query_result*.csv", "why": "query export (production data)"}
+  ],
+  "allow_names": [
+    ".env.example",
+    ".env.sample",
+    ".env.template",
+    "*.redacted.har",
+    "*/fixtures/redacted/*",
+    "*.pub"
+  ]
+}

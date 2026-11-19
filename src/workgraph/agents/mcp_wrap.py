@@ -6,7 +6,10 @@ entry's risk block asks for it (:func:`needs_wrap`):
 
 - read-only proxy: ``access: read-only`` with ``enforced_by: proxy``, or any
   production environment (``prod``, ``production``, ...);
-- gate: ``gate: true``.
+- gate: ``gate: true``;
+- query-cost guard (E16, ADR-0072): behind the read-only proxy when the
+  server's profile maps to a store kind, or when the entry sets
+  ``workgraph.query_guard.store``.
 
 Both run in this one python process (``mcp_proxy.Relay``), which relays stdio
 between the client and the child server.
@@ -33,6 +36,7 @@ from workgraph.agents.mcp_proxy import (
     readonly_log,
     resolve_allowlist,
 )
+from workgraph.agents.query_guard.guard import QueryGuard, resolve_guard
 from workgraph.agents.result_shaping import Shaper
 
 
@@ -55,7 +59,14 @@ def needs_wrap(entry: dict[str, Any]) -> bool:
         any(wrap_modes(entry))
         or bool(entry.get("files_from"))
         or risk(entry).get("shape") is True
+        or _guard_store(entry) not in ("", "none")
     )
+
+
+def _guard_store(entry: dict[str, Any]) -> str:
+    block = risk(entry).get("query_guard")
+    store = block.get("store") if isinstance(block, dict) else None
+    return store if isinstance(store, str) else ""
 
 
 def _read_tools(paths: HubPaths, name: str, entry: dict[str, Any]) -> frozenset[str]:
@@ -84,6 +95,16 @@ def run_wrapped(
                 file=sys.stderr,
             )
             return 2
+    guard: QueryGuard | None = None
+    profile = find_profile(load_profiles(paths), name, entry)
+    guard, why = resolve_guard(paths, name, entry, profile=profile, readonly=readonly)
+    if why:
+        print(
+            f"mcp run {name}: the query-cost guard is configured but {why}. "
+            "Not starting the server.",
+            file=sys.stderr,
+        )
+        return 2
     gate: GateSession | None = None
     if gated:
         envs = [str(e) for e in risk(entry).get("environments") or []]
@@ -100,6 +121,7 @@ def run_wrapped(
         gate=gate,
         on_refusal=sink,
         shaper=Shaper.load(paths, name),
+        guard=guard,
     )
     old: dict[int, Any] = {}
     if threading.current_thread() is threading.main_thread():

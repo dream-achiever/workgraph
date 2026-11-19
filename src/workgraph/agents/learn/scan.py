@@ -19,6 +19,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.learn import classify, ledger
 from workgraph.agents.learn.config import Config, Source
+from workgraph.agents.plan.tracker import tracker_ids
 
 FILES_CAP = 200  # file names kept per row; the count is always exact
 
@@ -182,6 +183,10 @@ def check(paths: HubPaths, config: Config) -> Check:
     book = ledger.load(paths)
     result = Check()
     text = plan_text(config.plan_dir) if config.plan_dir else ""
+    # ADR-0073: tracker ids first; plans without a tracker are searched as text.
+    ids = (
+        tracker_ids([Path(config.plan_dir).expanduser()]) if config.plan_dir else set()
+    )
     if config.plan_dir and not text:
         result.problems.append(f"plan_dir {config.plan_dir}: no markdown found")
     if not config.sources:
@@ -222,7 +227,7 @@ def check(paths: HubPaths, config: Config) -> Check:
                     result.problems.append(
                         f"{source.name}: {sha[:9]} names {item} but plan_dir is not set"
                     )
-                elif text and not _item_in_plan(item, text):
+                elif item not in ids and text and not _item_in_plan(item, text):
                     result.problems.append(
                         f"{source.name}: {sha[:9]} names {item}, "
                         f"which is not in {config.plan_dir}"

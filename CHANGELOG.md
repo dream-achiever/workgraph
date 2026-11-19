@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-11-19
+
+- feat(agents): finish plan v4: query-cost guard, plan check, precommit guard, bench (ADR-0072..0075)
+
 ## [0.17.1] - 2026-11-19
 
 - fix(agents): doctor skips installer skill stores; PyYAML runtime dep; plan v4 F75/F76, E18

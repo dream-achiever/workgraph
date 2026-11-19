@@ -1,0 +1,140 @@
+# Plan tracker (ADR-0073). Status lives here only; `workgraph agents plan check --write`
+# regenerates the status block in README.md. Evidence paths are relative to the repo root.
+plan: 'Product plan v4: learned from daily work'
+version: v4
+state: open
+readme: README.md
+max_age_days: 30
+items:
+- id: E10
+  title: Learn from daily tooling commits (`agents learn`)
+  closes:
+  - F63
+  status: done
+  owner: agent
+  adr: ADR-0063
+  evidence:
+  - path: docs/architecture/adr/0063-learn-from-daily-tooling-commits.md
+  - path: src/workgraph/agents/learn/scan.py
+  - path: src/workgraph/agents/learn/ledger.py
+- id: E11
+  title: Jobs with preconditions and event triggers
+  closes:
+  - F64
+  - F70
+  status: done
+  owner: agent
+  adr: ADR-0065
+  evidence:
+  - path: docs/architecture/adr/0065-jobs-preconditions-triggers-remedies.md
+  - path: src/workgraph/agents/schedule/conditions.py
+  - path: src/workgraph/agents/schedule/launchd.py
+- id: E12
+  title: Source preflight, blockers first
+  closes:
+  - F65
+  status: done
+  owner: agent
+  adr: ADR-0066
+  evidence:
+  - path: docs/architecture/adr/0066-source-preflight-and-credential-fallback.md
+  - path: src/workgraph/agents/source_preflight.py
+- id: E13
+  title: 'Job self-repair: a remedies table as data'
+  closes:
+  - F66
+  status: done
+  owner: agent
+  adr: ADR-0065
+  evidence:
+  - path: docs/architecture/adr/0065-jobs-preconditions-triggers-remedies.md
+  - path: src/workgraph/agents/schedule/remedies.py
+- id: E14
+  title: Stage a model-proposed patch, tested in a sandbox
+  closes:
+  - F67
+  status: done
+  owner: agent
+  adr: ADR-0069
+  evidence:
+  - path: docs/architecture/adr/0069-pinned-ref-drift-and-patch-staging.md
+  - path: src/workgraph/agents/patch_stage.py
+- id: E15
+  title: Result shaping for oversized tool results
+  closes:
+  - F72
+  status: done
+  owner: agent
+  adr: ADR-0067
+  evidence:
+  - path: docs/architecture/adr/0067-mcp-profiles-hub-search-result-shaping.md
+  - path: src/workgraph/agents/result_shaping.py
+- id: D7 (ext.)
+  title: 'Deployed-ref drift: tag series, proof command, rollback'
+  closes:
+  - F68
+  status: done
+  owner: agent
+  adr: ADR-0069
+  evidence:
+  - path: docs/architecture/adr/0069-pinned-ref-drift-and-patch-staging.md
+  - path: src/workgraph/drift.py
+- id: D10
+  title: Credential fallback and secrets already pushed
+  closes:
+  - F69
+  status: done
+  owner: agent
+  adr: ADR-0066
+  evidence:
+  - path: docs/architecture/adr/0066-source-preflight-and-credential-fallback.md
+  - path: src/workgraph/agents/credentials.py
+  - path: src/workgraph/preflight.py
+- id: E16
+  title: Query-cost guard for production data servers
+  closes:
+  - F73
+  status: done
+  owner: agent
+  adr: ADR-0072
+  evidence:
+  - path: docs/architecture/adr/0072-query-cost-guard.md
+  - path: src/workgraph/agents/query_guard/guard.py
+  - path: src/workgraph/agents/query_guard/query_guard.json
+  - test: uv run pytest -q tests/test_agents_query_guard.py
+- id: E17
+  title: Plan status checked against evidence (`agents plan check`)
+  closes:
+  - F74
+  status: done
+  owner: agent
+  adr: ADR-0073
+  evidence:
+  - path: docs/architecture/adr/0073-plan-status-checked-against-evidence.md
+  - path: src/workgraph/agents/plan/tracker.py
+  - grep: {path: src/workgraph/agents/learn/scan.py, pattern: tracker_ids}
+  - test: uv run pytest -q tests/test_agents_plan_check.py
+- id: D10 (ext.)
+  title: Pre-commit secret and data-dump guard (`agents precommit install`)
+  closes:
+  - F75
+  status: done
+  owner: agent
+  adr: ADR-0074
+  evidence:
+  - path: docs/architecture/adr/0074-precommit-secret-and-dump-guard.md
+  - path: src/workgraph/agents/precommit/hook.py
+  - grep: {path: src/workgraph/agents/guard.py, pattern: commit-no-verify}
+  - test: uv run pytest -q tests/test_agents_precommit.py
+- id: E18
+  title: Scored replay bench for prompts, skills and models
+  closes:
+  - F76
+  status: done
+  owner: agent
+  adr: ADR-0075
+  evidence:
+  - path: docs/architecture/adr/0075-scored-replay-bench.md
+  - path: src/workgraph/agents/bench/ledger.py
+  - path: src/workgraph/agents/bench/runner.py
+  - test: uv run pytest -q tests/test_agents_bench.py

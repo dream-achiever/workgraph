@@ -61,7 +61,7 @@ the session start shows the count. Skill: `workgraph-learn`.
    stored locally, and the agent gets the shaped result with a note on how to fetch more.
 2. `agents gate report` lists the tools whose results were cut most often, so the rules can be tuned.
 
-## E16. Query-cost guard for production data servers (F73; extends ADR-0056)
+## E16. Query-cost guard for production data servers (F73; extends ADR-0056). Done, ADR-0072
 
 1. One more proxy layer per MCP server in the registry: a rule set per store kind (document, key-value, SQL,
    log/stream) as data, applied to every `tools/call` before it reaches the server. It refuses or rewrites (row
@@ -73,7 +73,7 @@ the session start shows the count. Skill: `workgraph-learn`.
 4. A refusal is a tool result with `isError` and the reason, so the agent can change its query; the audit line
    names tool and rule, never argument values. `agents gate report` counts refusals per rule.
 
-## E17. Plan status checked against evidence (F74)
+## E17. Plan status checked against evidence (F74). Done, ADR-0073
 
 1. A tracker file per plan: items with status, owner and evidence checks (`path`, `grep`, `no_grep`, `glob_min`,
    `git_ancestor`, or a test command). Manual evidence needs a `verified` date and expires.
@@ -103,11 +103,11 @@ the session start shows the count. Skill: `workgraph-learn`.
    path and rule (never the value), lists which remote branches contain it, and opens a hub todo to **rotate** the
    secret. It never rewrites history.
 3. Secret-file watch (v3 D5) also flags a secret file that git tracks.
-4. `agents precommit install` adds a pre-commit hook to a repo: secret scan of the staged diff with a reviewed
+4. Done, ADR-0074. `agents precommit install` adds a pre-commit hook to a repo: secret scan of the staged diff with a reviewed
    baseline (only new findings fail), refuse env files and data dumps by name pattern from config, block when the
    scanner is missing. Never bypassed by the agent (F75).
 
-## E18. Scored replay bench for prompts, skills and models (F76)
+## E18. Scored replay bench for prompts, skills and models (F76). Done, ADR-0075
 
 1. `agents bench run --cases DIR` replays labelled cases (input, expected fields) through a named prompt or skill step
    on a chosen model and scores each expected field.

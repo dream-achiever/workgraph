@@ -1318,7 +1318,20 @@ def cmd_report(paths: HubPaths, since: str) -> int:
         print(f"{key[0]:<22} {key[1]:<28} {key[2]:<10} {key[3]:<6} {decisions}")
     if not rows:
         print("(no operations recorded in this window)")
+    from workgraph.agents.query_guard.guard import refusal_counts
+    from workgraph.agents.query_guard.policy import user_policy_path
     from workgraph.agents.result_shaping import cut_counts, rules_path
+
+    guarded = refusal_counts(paths, span)
+    if guarded:
+        where = paths.display(user_policy_path(paths))
+        print(f"\nquery-cost guard per rule (since {since}; tighten in {where}):")
+        print(f"{'server':<28} {'rule':<34} {'refused':>8} {'rewritten':>10}")
+        for row in guarded:
+            print(
+                f"{row['server']:<28} {row['rule']:<34} {row['refused']:>8} "
+                f"{row['rewritten']:>10}"
+            )
 
     cuts = cut_counts(paths, span)
     if cuts:

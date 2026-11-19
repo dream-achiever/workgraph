@@ -29,6 +29,9 @@ _ASSIGN_RE = re.compile(
     r"(?i)\b(pass(word|wd)?|secret|token|api[_-]?key|private[_-]?key|"
     r"client[_-]?secret)\b[\"']?\s*[:=]\s*[\"']?([^\s\"',;]{6,})"
 )
+# An unquoted value that is code, not a literal: a call or subscript
+# (``os.environ[``, ``getenv(``) or a dotted name (``settings.api_token``).
+_CODE_VALUE_RE = re.compile(r"[(\[]|^[A-Za-z_]\w*(\.[A-Za-z_]\w*)+$")
 _BUILD_RE = re.compile(
     r"(^|/)(target|build|dist|node_modules|__pycache__|\.gradle|out)/|"
     r"\.(class|pyc|pyo|o|so|dylib|jar|war)$|(^|/)\.DS_Store$"
@@ -65,9 +68,14 @@ def secret_rule(line: str) -> str | None:
     if match and not is_reference(match.group(1)):
         return "credentials in a URL"
     match = _ASSIGN_RE.search(line)
+    quoted = match is not None and line[match.start(3) - 1 : match.start(3)] in (
+        "'",
+        '"',
+    )
     if (
         match
         and not is_reference(match.group(3))
+        and (quoted or not _CODE_VALUE_RE.search(match.group(3)))
         and not re.match(
             r"^(true|false|null|none|changeme|example|placeholder|xxx+|\*+)$",
             match.group(3),

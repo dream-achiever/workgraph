@@ -389,7 +389,45 @@ product input (ADR-0063).
 - `workgraph agents learn decide SHA --as planned --item E11 --note "..."` records a decision. The statuses are
   adopted, planned, site-specific, duplicate and skipped.
 - `workgraph agents learn check` exits 0 only when every commit is decided and every item named exists in the
-  plan. The skill `workgraph-learn` walks an agent through the loop.
+  plan (a `tracker.yaml` id, or text in a plan without a tracker). The skill `workgraph-learn` walks an agent
+  through the loop.
+
+## Plan status that is checked, not claimed
+
+A plan folder can hold a `tracker.yaml`: each item has a status, an owner and evidence checks (`path`, `grep`,
+`no_grep`, `glob_min`, `git_ancestor`, `test`). See ADR-0073.
+
+- `workgraph agents plan check [PATH]` fails when a `done` item's evidence fails, when an open item's evidence
+  already passes (stale), or when the README status block is out of date. `--write` regenerates the block,
+  `--tests` also runs `test` evidence, and `--strict` fails on unverifiable checks and expired manual evidence.
+- `workgraph agents plan check --freeze v4` says whether that plan version can be frozen. It never tags.
+
+## Keep secrets and data dumps out of commits
+
+- `workgraph agents precommit install [REPO]` adds a pre-commit hook. It never overwrites an existing hook or a
+  hook manager; in that case it prints the line to add (ADR-0074).
+- The hook refuses env files, keys, keystores, raw browser captures and database dumps by name, and scans the
+  staged diff for secrets (built-in rules, or `gitleaks` when `.workgraph/precommit.json` says so). Findings
+  name file, line and rule, never the value.
+- `workgraph agents precommit baseline` (a person runs it) writes reviewed findings as fingerprints, so only new
+  findings fail. Agents are asked before `git commit --no-verify`.
+
+## Production reads that cannot hurt the cluster
+
+A production server behind the read-only proxy also gets the query-cost guard when its profile maps to a store
+kind (document, key-value, SQL, stream), or when its registry entry sets `workgraph.query_guard.store` (ADR-0072).
+It refuses unbounded scans, deny-listed stages, wide ranges and deep offsets, runs a planner-only explain first,
+lowers limits to the cap and adds a SQL `LIMIT` and timeout. Tighten the limits in `~/.agents/query-guard.json`;
+`workgraph agents gate report` counts refusals per rule.
+
+## Bench prompts, skills and models before you change them
+
+- `workgraph agents bench run --cases DIR --skill NAME --model qwen3.5:4b` replays labelled cases on a local
+  model (or `--command ARGV` for any harness you own) and appends a scored line to `~/.agents/bench/ledger.jsonl`.
+  A run whose preconditions are not proven (an unanswered case, uncommitted cases or prompt, a failed
+  `--requires`) is stored as invalid (ADR-0075).
+- `workgraph agents bench compare --suite S` exits 1 when the latest run is invalid or worse than the best valid
+  run. `bench route --suite S --kind K [--write]` pins the best model for a task kind in `models.json`.
 
 ## Hand your personal scripts over to workgraph
 

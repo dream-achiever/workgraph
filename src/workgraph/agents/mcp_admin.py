@@ -68,6 +68,17 @@ def validate_risk(block: dict[str, Any]) -> dict[str, Any]:
     ):
         if key in block and block[key] not in allowed:
             raise ValueError(f"workgraph.{key} must be one of {', '.join(allowed)}")
+    guard = block.get("query_guard")
+    if guard is not None:
+        stores = ("document", "key-value", "sql", "stream", "none")
+        if not isinstance(guard, dict):
+            raise ValueError("workgraph.query_guard must be an object")
+        if "store" in guard and guard["store"] not in stores:
+            raise ValueError(
+                f"workgraph.query_guard.store must be one of {', '.join(stores)}"
+            )
+        if "tools" in guard and not isinstance(guard["tools"], dict):
+            raise ValueError("workgraph.query_guard.tools must map tool names to roles")
     return block
 
 

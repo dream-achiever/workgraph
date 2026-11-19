@@ -12,6 +12,10 @@ The proxy sits between an MCP client (our stdin/stdout) and the real server
   ``mongo`` (no ``$out``/``$merge`` stages, no server-side JavaScript),
   ``aws`` (only read operations of ``aws <service> <op>``) plus the
   ``deny_args`` regex list of any profile.
+- With a query-cost guard (E16, ADR-0072), a call that passed the allow-list
+  is then checked for how much work it does (``query_guard``), maybe after a
+  planner-only pre-flight sent under an internal id; refusals come back as
+  ``isError`` tool results.
 - Notifications, other requests and server-to-client requests pass through.
 
 It fails closed: an unparsable call, unknown tool or unparsable SQL is
@@ -50,9 +54,11 @@ from workgraph.agents.result_shaping import Shaper
 
 if TYPE_CHECKING:
     from workgraph.agents.mcp_gate import GateSession, Ticket
+    from workgraph.agents.query_guard.guard import QueryGuard, Verdict
 
 REFUSED_CODE = -32001
 GATE_ERROR_CODE = -32003
+GUARD_ID_PREFIX = "wg-query-guard-"
 NO_WORKAROUND = (
     "Do not try to get this another way (another server, a shell client or a "
     "script); ask the developer instead."
@@ -454,6 +460,7 @@ class Relay:
     gate: GateSession | None = None
     on_refusal: RefusalSink | None = None
     shaper: Shaper | None = None
+    guard: QueryGuard | None = None
     in_fd: int = 0
     out_fd: int = 1
     grace_s: float = 5.0
@@ -467,6 +474,9 @@ class Relay:
     _workers: list[threading.Thread] = field(default_factory=list, init=False)
     _client_gone: bool = field(default=False, init=False)
     _stopping: bool = field(default=False, init=False)
+    _guard_seq: int = field(default=0, init=False)
+    _guard_waiting: dict[str, list[Any]] = field(default_factory=dict, init=False)
+    _guard_notes: dict[str, str] = field(default_factory=dict, init=False)
 
     # -- io
     def _write(self, fd: int, data: bytes) -> bool:
@@ -560,16 +570,112 @@ class Relay:
                     tool = params.get("name")
                     self._refuse(msg, tool if isinstance(tool, str) else None, why)
                     return None
+            if self.guard is not None:
+                if "id" in msg:  # a call without an id cannot get a refusal: drop it
+                    self._spawn(self._guarded_call, msg)
+                return None
             if self.gate is not None:
-                worker = threading.Thread(
-                    target=self._gated_call, args=(msg,), daemon=True
-                )
-                with self._state_lock:
-                    self._workers = [w for w in self._workers if w.is_alive()]
-                    self._workers.append(worker)
-                worker.start()
+                self._spawn(self._gated_call, msg)
                 return None
         return msg
+
+    def _spawn(self, target: Callable[[dict[str, Any]], None], msg: Any) -> None:
+        worker = threading.Thread(target=target, args=(msg,), daemon=True)
+        with self._state_lock:
+            self._workers = [w for w in self._workers if w.is_alive()]
+            self._workers.append(worker)
+        worker.start()
+
+    # -- query-cost guard (E16, ADR-0072)
+    def _guarded_call(self, msg: dict[str, Any]) -> None:
+        guard = self.guard
+        assert guard is not None
+        raw = msg.get("params")
+        params: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        tool = params.get("name")
+        args = params.get("arguments")
+        try:
+            verdict = guard.decide(tool, {} if args is None else args, self._preflight)
+        except Exception as exc:  # fail closed, never forward unchecked
+            verdict = _guard_verdict(f"guard error ({type(exc).__name__})")
+        if verdict.refusal:
+            self._guard_refuse(msg, tool if isinstance(tool, str) else None, verdict)
+            return
+        if verdict.arguments is not None:
+            msg = {**msg, "params": {**params, "arguments": verdict.arguments}}
+        if verdict.note:
+            with self._state_lock:
+                self._guard_notes[_id_key(msg["id"])] = verdict.note
+        if self.gate is not None:
+            self._gated_call(msg)
+        else:
+            self.to_child(msg)
+
+    def _preflight(
+        self, tool: str, arguments: dict[str, Any], timeout: float
+    ) -> tuple[Any, str]:
+        """Send a planner-only call to the server and wait for its reply."""
+        slot: list[Any] = [threading.Event(), None]
+        with self._state_lock:
+            self._guard_seq += 1
+            rid = f"{GUARD_ID_PREFIX}{self._guard_seq}"
+            self._guard_waiting[rid] = slot
+        self.to_child(
+            {
+                "jsonrpc": "2.0",
+                "id": rid,
+                "method": "tools/call",
+                "params": {"name": tool, "arguments": arguments},
+            }
+        )
+        done = slot[0].wait(timeout)
+        with self._state_lock:
+            self._guard_waiting.pop(rid, None)
+        if not done:
+            return None, "the planner pre-flight timed out, so the cost is unknown"
+        reply = slot[1] if isinstance(slot[1], dict) else {}
+        if "error" in reply:
+            err = reply.get("error")
+            text = err.get("message", err) if isinstance(err, dict) else err
+            return None, (
+                f"the planner pre-flight failed ({str(text)[:200]}), so the cost is "
+                "unknown"
+            )
+        return reply.get("result"), ""
+
+    def _guard_refuse(
+        self, msg: dict[str, Any], tool: str | None, verdict: Verdict
+    ) -> None:
+        params = msg.get("params")
+        args = params.get("arguments") if isinstance(params, dict) else None
+        sink = self.on_refusal
+        if sink is not None:
+            sink(
+                tool,
+                args if isinstance(args, dict) else {},
+                f"query-guard {verdict.rule}",
+            )
+        self.to_client(
+            {
+                "jsonrpc": "2.0",
+                "id": msg["id"],
+                "result": {
+                    "isError": True,
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": (
+                                f"Refused by the workgraph query-cost guard "
+                                f"({self.name}, rule {verdict.rule}): "
+                                f"{verdict.refusal}. Change the query (narrower "
+                                "filter, smaller limit) instead of retrying it "
+                                f"unchanged. {NO_WORKAROUND}"
+                            ),
+                        }
+                    ],
+                },
+            }
+        )
 
     def _gated_call(self, msg: dict[str, Any]) -> None:
         gate = self.gate
@@ -625,7 +731,15 @@ class Relay:
             and ("result" in msg or "error" in msg)
         ):
             return msg
-        key = _id_key(msg["id"])
+        rid = msg["id"]
+        if isinstance(rid, str) and rid.startswith(GUARD_ID_PREFIX):
+            with self._state_lock:
+                slot = self._guard_waiting.get(rid)
+            if slot is not None:
+                slot[1] = msg
+                slot[0].set()
+            return None  # pre-flight replies never reach the client
+        key = _id_key(rid)
         with self._state_lock:
             is_list = key in self._list_ids
             self._list_ids.discard(key)
@@ -641,13 +755,25 @@ class Relay:
         return self._shape(msg)
 
     def _shape(self, msg: Any) -> Any:
-        """Apply the shaping rule of the call this reply answers (E15)."""
-        if self.shaper is None or not isinstance(msg, dict) or "id" not in msg:
+        """Apply the shaping rule of the call this reply answers (E15) and
+        the query guard's note on rewritten arguments (E16)."""
+        if not isinstance(msg, dict) or "id" not in msg:
             return msg
+        key = _id_key(msg["id"])
         with self._state_lock:
-            tool = self._call_tools.pop(_id_key(msg["id"]), None)
-        if tool is not None and isinstance(msg.get("result"), dict):
-            self.shaper.apply(tool, msg["result"])
+            tool = self._call_tools.pop(key, None)
+            note = self._guard_notes.pop(key, None)
+        result = msg.get("result")
+        if self.shaper is not None and tool is not None and isinstance(result, dict):
+            self.shaper.apply(tool, result)
+        if (
+            note
+            and isinstance(result, dict)
+            and isinstance(result.get("content"), list)
+        ):
+            result["content"].append(
+                {"type": "text", "text": f"[workgraph query guard: {note}]"}
+            )
         return msg
 
     def handle_server_line(self, raw: bytes) -> None:
@@ -660,9 +786,13 @@ class Relay:
             )
             return
         if isinstance(msg, list):
-            self.to_client([self.on_server(m) for m in msg])
+            out = [r for r in (self.on_server(m) for m in msg) if r is not None]
+            if out:
+                self.to_client(out)
         else:
-            self.to_client(self.on_server(msg))
+            reply = self.on_server(msg)
+            if reply is not None:
+                self.to_client(reply)
 
     # -- lifecycle
     def stop(self) -> None:
@@ -790,3 +920,9 @@ class Relay:
         for ticket in tickets:
             gate.finish(ticket, None, cancelled=True)
         gate.session_end()
+
+
+def _guard_verdict(reason: str) -> Verdict:
+    from workgraph.agents.query_guard.guard import Verdict
+
+    return Verdict(refusal=reason, rule="guard.error")

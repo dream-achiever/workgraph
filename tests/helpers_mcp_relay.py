@@ -82,6 +82,7 @@ class Rig:
         on_refusal: Any = None,
         count: Path | None = None,
         cmd: list[str] | None = None,
+        guard: Any = None,
     ) -> None:
         script = tmp / "fake_server.py"
         script.write_text(FAKE_SERVER)
@@ -97,6 +98,7 @@ class Rig:
             readonly=readonly,
             gate=gate,
             on_refusal=on_refusal,
+            guard=guard,
             in_fd=self.c_read,
             out_fd=self.r_write,
             grace_s=2.0,

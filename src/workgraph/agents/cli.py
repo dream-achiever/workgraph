@@ -233,6 +233,15 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents.learn.cli import add_learn_parser
 
     add_learn_parser(asub)
+    from workgraph.agents.plan.cli import add_plan_parser
+
+    add_plan_parser(asub)
+    from workgraph.agents.precommit.cli import add_precommit_parser
+
+    add_precommit_parser(asub)
+    from workgraph.agents.bench.cli import add_bench_parser
+
+    add_bench_parser(asub)
     from workgraph.agents.hub_search import add_search_parser
 
     add_search_parser(asub)
@@ -564,6 +573,18 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents.learn import cli as learn_cli
 
             return learn_cli.cmd_learn(args, paths)
+        if command == "plan":
+            from workgraph.agents.plan import cli as plan_cli
+
+            return plan_cli.cmd_plan(args, paths)
+        if command == "precommit":
+            from workgraph.agents.precommit import cli as precommit_cli
+
+            return precommit_cli.cmd_precommit(args, paths)
+        if command == "bench":
+            from workgraph.agents.bench import cli as bench_cli
+
+            return bench_cli.cmd_bench(args, paths)
         if command == "preflight":
             from workgraph.agents import source_preflight
 

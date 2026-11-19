@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "_doc": "Query-cost guard defaults (ADR-0072). A user file ~/.agents/query-guard.json can only tighten them: smaller numbers, merged deny lists and refuse_tools, intersected allowed_* lists, and tools set to \"refuse\". Tool roles for renamed tools go in the registry entry (workgraph.query_guard.tools).",
+  "preflight_timeout_s": 15,
+  "profiles": {
+    "mongodb-mcp-server": "document",
+    "redis-mcp-server": "key-value",
+    "mcp-server-mysql": "sql",
+    "mcp-confluent": "stream"
+  },
+  "stores": {
+    "document": {
+      "limits": {
+        "max_limit": 100,
+        "max_sample_size": 100,
+        "max_full_index_scan_limit": 20
+      },
+      "deny_stages": [
+        "$out", "$merge", "$lookup", "$graphLookup", "$unionWith", "$sample", "$changeStream",
+        "$changeStreamSplitLargeEvent", "$currentOp", "$listSessions", "$listLocalSessions",
+        "$listSampledQueries", "$planCacheStats", "$documents", "$search", "$searchMeta",
+        "$vectorSearch", "$rankFusion", "$scoreFusion", "$collStats", "$indexStats", "$queryStats"
+      ],
+      "deny_operators": ["$where", "$function", "$accumulator"],
+      "allowed_explain_verbosity": ["queryPlanner", "queryPlannerExtended"],
+      "explain_tool": "explain",
+      "tools": {
+        "list-databases": "metadata",
+        "list-collections": "metadata",
+        "collection-indexes": "metadata",
+        "collection-storage-size": "metadata",
+        "db-stats": "metadata",
+        "collection-schema": "sample",
+        "find": "find",
+        "count": "count",
+        "aggregate": "aggregate",
+        "explain": "explain"
+      }
+    },
+    "key-value": {
+      "limits": {
+        "max_range": 100,
+        "max_offset": 10000,
+        "max_scan_count": 1000,
+        "max_stream_count": 100
+      },
+      "refuse_tools": ["hgetall", "smembers"],
+      "tools": {
+        "get": "o1",
+        "hget": "o1",
+        "hexists": "o1",
+        "type": "o1",
+        "llen": "o1",
+        "dbsize": "o1",
+        "info": "o1",
+        "json_get": "o1",
+        "lrange": {"role": "range", "start": "start", "stop": "stop"},
+        "zrange": {"role": "range", "start": "start", "stop": "end"},
+        "xrange": {"role": "count", "arg": "count", "default": 1, "limit": "max_stream_count"},
+        "scan_keys": {"role": "count", "arg": "count", "default": 100, "limit": "max_scan_count"},
+        "hgetall": "refuse",
+        "smembers": "refuse"
+      }
+    },
+    "sql": {
+      "dialect": "mysql",
+      "limits": {
+        "max_execution_time_ms": 5000,
+        "max_limit": 1000,
+        "max_offset": 10000,
+        "max_full_scan_rows": 100000,
+        "max_rows_any_table": 1000000,
+        "max_join_rows": 1000000
+      },
+      "tools": {
+        "mysql_query": {"role": "query", "args": ["sql", "query"]}
+      }
+    },
+    "stream": {
+      "tools": {
+        "list-topics": "metadata",
+        "search-topics-by-name": "metadata",
+        "get-topic-config": "metadata",
+        "list-consumer-groups": "metadata"
+      }
+    }
+  }
+}
