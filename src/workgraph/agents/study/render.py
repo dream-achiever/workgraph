@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Turn a pack into ``index.html`` (full study page) and lock-screen card HTML.
+
+Cards keep clear of what macOS draws on the lock screen: the clock (top
+centre) and the user picture and password field (bottom centre). Long answers
+shrink their font until they fit, so a card never cuts text off silently.
+"""
+
+from __future__ import annotations
+
+import html
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.study import diagram
+from workgraph.agents.study.markdown import inline, to_html
+
+HERE = Path(__file__).parent
+
+
+def _css(name: str) -> str:
+    return (HERE / name).read_text(encoding="utf-8")
+
+
+DIAGRAM_CSS = _css("diagram.css")
+
+LEVEL_COLORS = {
+    "basic": "#3fb950",
+    "intermediate": "#58a6ff",
+    "senior": "#d29922",
+    "staff": "#f85149",
+}
+
+
+def _e(text: object) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def _level(level: str) -> str:
+    color = LEVEL_COLORS.get(level, "#8b949e")
+    return f'<span class="lvl" style="--c:{color}">{_e(level)}</span>'
+
+
+def _bullets(items: list[str]) -> str:
+    return (
+        "<ul>" + "".join(f"<li>{inline(i)}</li>" for i in items) + "</ul>"
+        if items
+        else ""
+    )
+
+
+# --------------------------------------------------------------------------- page
+PAGE_CSS = _css("page.css")
+
+
+def page(pack: dict[str, Any], day: str) -> str:
+    qs = pack.get("questions") or []
+    nav = "".join(
+        f'<li><a href="#q{i}">{_e(q["q"])}</a></li>' for i, q in enumerate(qs, 1)
+    )
+    blocks = []
+    for i, q in enumerate(qs, 1):
+        fig = diagram.render(q.get("diagram"))
+        notes = ""
+        if q.get("revised"):
+            notes = (
+                '<p class="note">'
+                "Revised once after the reviewer model flagged issues.</p>"
+            )
+        elif q.get("review_issues"):
+            notes = (
+                '<p class="note">Reviewer notes (check these): '
+                + _e("; ".join(q["review_issues"]))
+                + "</p>"
+            )
+        tldr = (
+            f'<p class="tldr">TL;DR: {inline(q["tldr"])}</p>' if q.get("tldr") else ""
+        )
+        blocks.append(
+            f'<details id="q{i}"><summary>{_level(q["level"])}Q{i}. '
+            f"{_e(q['q'])}</summary><div>"
+            f"{tldr}{to_html(q.get('answer_md', ''))}"
+            f"{f'<div class=fig>{fig}</div>' if fig else ''}{notes}</div></details>"
+        )
+    main_fig = diagram.render(pack.get("diagram"))
+    table = diagram.render(pack.get("comparison"))
+    models = pack.get("models") or {}
+    how_section = (
+        f'<section><h2>How it works</h2><div class="box fig">{main_fig}</div></section>'
+        if main_fig
+        else ""
+    )
+    compared_section = (
+        f'<section><h2>Compared with alternatives</h2><div class="fig">{table}</div>'
+        "</section>"
+        if table
+        else ""
+    )
+    pitfalls_section = (
+        f"<section><h2>Common pitfalls</h2>{_bullets(pack.get('pitfalls') or [])}"
+        "</section>"
+        if pack.get("pitfalls")
+        else ""
+    )
+    writer = _e(models.get("writer", "?"))
+    reviewer = _e(models.get("reviewer", "?"))
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{_e(pack["title"])}</title><style>{PAGE_CSS}{DIAGRAM_CSS}</style></head><body><main>
+<p class="meta">{_e(day)} · {_e(pack.get("role_title", ""))}</p>
+<h1>{_e(pack["title"])}</h1>
+<p class="lead">{inline(pack.get("one_liner", ""))}</p>
+<section><h2>Why it matters</h2>
+<p>{inline(pack.get("why_it_matters", ""))}</p></section>
+<section><h2>Key points</h2>{_bullets(pack.get("key_points") or [])}</section>
+{how_section}
+{compared_section}
+{pitfalls_section}
+<section><h2>Interview questions</h2>
+<p class="note">Try each one aloud first, then open it.</p>
+<nav><ol>{nav}</ol></nav>{"".join(blocks)}</section>
+<p class="note">Written on this Mac by local models: writer {writer},
+reviewer {reviewer}. Check facts that matter.</p>
+</main></body></html>"""
+
+
+# --------------------------------------------------------------------------- cards
+CARD_CSS = _css("card.css")
+
+FIT_JS = """
+<script>
+// shrink the answer until it fits; if one column is not enough, use two
+// columns beside a narrower diagram; mark the card when it still overflows
+for (const el of document.querySelectorAll('.text')) {
+  const fig = el.parentElement.querySelector('.fig');
+  const over = () => el.classList.contains('full')
+      ? el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2
+      : el.scrollHeight > el.clientHeight + 2;
+  const shrink = (from, to) => {
+    for (let s = from; over() && s >= to; s -= 0.5) el.style.fontSize = s + 'px';
+  };
+  shrink(19, 14);
+  if (over()) {
+    el.classList.add('full');
+    if (fig) fig.classList.add('narrow');
+    shrink(18, 11);
+  }
+  if (over()) el.parentElement.classList.add('cut');
+}
+</script>
+"""
+
+
+def _card(corner: str, right: str, text: str, fig: str) -> str:
+    cls = "text" if fig else "text full"
+    fig_html = f'<div class="fig">{fig}</div>' if fig else ""
+    return f"""<!doctype html><html><head><meta charset="utf-8">
+<style>{CARD_CSS}{DIAGRAM_CSS}</style></head>
+<body><div class="corner">{corner}</div><div class="right">{right}</div>
+<div class="band"><div class="{cls}">{text}</div>{fig_html}</div>{FIT_JS}
+</body></html>"""
+
+
+def cards(pack: dict[str, Any], day: str) -> list[str]:
+    qs = pack.get("questions") or []
+    total = len(qs) + 1
+    head = (
+        f'<div class="k">{_e(pack.get("role_title", ""))}</div>'
+        f'<div class="t">{_e(pack["title"])}</div>'
+    )
+    overview_text = (
+        f'<p class="q">{inline(pack.get("one_liner", ""))}</p>'
+        f"<p>{inline(pack.get('why_it_matters', ''))}</p>"
+        f"<h3>Key points</h3>{_bullets(pack.get('key_points') or [])}"
+        + (
+            f"<h3>Pitfalls</h3>{_bullets(pack.get('pitfalls') or [])}"
+            if pack.get("pitfalls")
+            else ""
+        )
+    )
+    figs = "".join(
+        x
+        for x in (
+            diagram.render(pack.get("diagram")),
+            diagram.render(pack.get("comparison")),
+        )
+        if x
+    )
+    out = [
+        _card(
+            head + f'<div class="s">{_e(day)} · overview · 1/{total}</div>',
+            "Concept of the day",
+            overview_text,
+            figs,
+        )
+    ]
+    for i, q in enumerate(qs, 2):
+        tldr = f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
+        answer = to_html(q.get("answer_md", ""))
+        text = f'<p class="q">{_level(q["level"])}{_e(q["q"])}</p>{tldr}{answer}'
+        right = "Interview question" + (
+            " · revised after review" if q.get("revised") else ""
+        )
+        out.append(
+            _card(
+                head
+                + f'<div class="s">{_e(day)} · question {i - 1} · {i}/{total}</div>',
+                right,
+                text,
+                diagram.render(q.get("diagram")),
+            )
+        )
+    return out

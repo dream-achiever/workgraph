@@ -1,0 +1,101 @@
+# Built-in study roles and the concepts each one is interviewed on.
+# Add a role or concepts in ~/.agents/study/curriculum.toml (same shape);
+# entries there are added to these. Concepts are taken round-robin across the
+# configured roles; when a role runs out, the writer model proposes a new
+# concept and the embedding model rejects ones too close to past days.
+
+[roles.backend-senior]
+title = "Backend SDE-3 / SDE-4 / Senior Software Engineer"
+focus = "distributed systems, system design trade-offs, data stores, reliability, performance and leading design reviews"
+concepts = [
+  "Consistent hashing and virtual nodes",
+  "CAP theorem and PACELC in real databases",
+  "Database indexing internals: B-trees vs LSM-trees",
+  "Transaction isolation levels and anomalies",
+  "Optimistic vs pessimistic locking",
+  "Database replication: leader-follower, multi-leader, leaderless",
+  "Sharding and partitioning strategies",
+  "Caching patterns: cache-aside, write-through, write-back and invalidation",
+  "Rate limiting algorithms: token bucket, leaky bucket, sliding window",
+  "Idempotency keys and exactly-once processing",
+  "Distributed transactions: two-phase commit vs saga",
+  "Transactional outbox and change data capture",
+  "Kafka internals: partitions, consumer groups, offsets and rebalancing",
+  "Message delivery semantics: at-most, at-least and exactly once",
+  "Raft consensus and leader election",
+  "Load balancing algorithms and L4 vs L7",
+  "Circuit breaker, bulkhead, retry with backoff and jitter",
+  "API design: REST vs gRPC vs GraphQL",
+  "Pagination: offset vs cursor (keyset)",
+  "Event sourcing and CQRS",
+  "Designing a URL shortener at scale",
+  "Designing a notification system",
+  "Designing a distributed job scheduler",
+  "Designing a news feed (fan-out on write vs read)",
+  "Observability: logs, metrics, traces and SLOs",
+  "JVM garbage collection: G1, ZGC and tuning",
+  "Java concurrency: thread pools, CompletableFuture and virtual threads",
+  "Connection pooling and backpressure",
+  "Bloom filters, HyperLogLog and count-min sketch",
+  "Clock skew, logical clocks and vector clocks",
+  "Blue-green, canary and rolling deployments",
+  "Multi-region active-active architecture",
+  "Redis data structures, persistence and cluster mode",
+  "MongoDB document modelling and index design",
+  "Search engines: inverted index and relevance scoring",
+  "Back-of-the-envelope capacity estimation",
+]
+
+[roles.ai-engineer]
+title = "AI Engineer / Senior AI Engineer"
+focus = "LLM application architecture, retrieval, evaluation, agents, serving cost and latency, and safety"
+concepts = [
+  "Transformer architecture and self-attention",
+  "Tokenization and context windows",
+  "Embeddings and vector similarity search",
+  "Vector indexes: HNSW, IVF and product quantization",
+  "Retrieval-augmented generation (RAG) end to end",
+  "Chunking strategies for RAG",
+  "Hybrid search and re-ranking",
+  "Evaluating LLM applications: offline evals, LLM-as-judge and golden sets",
+  "Hallucination: causes, detection and mitigation",
+  "Prompt engineering patterns and structured output",
+  "Function calling and tool use",
+  "AI agents: planning, memory and the ReAct loop",
+  "Multi-agent orchestration patterns",
+  "Model Context Protocol (MCP) and tool integration",
+  "Fine-tuning vs RAG vs prompting",
+  "LoRA and parameter-efficient fine-tuning",
+  "RLHF, DPO and preference optimisation",
+  "LLM inference: KV cache, batching and speculative decoding",
+  "Quantization for model serving",
+  "LLM serving latency and cost optimisation",
+  "Prompt caching and semantic caching",
+  "Guardrails, prompt injection and jailbreak defence",
+  "Data privacy and PII handling in LLM systems",
+  "Observability for LLM apps: tracing, token cost and quality drift",
+  "Designing a customer-support copilot",
+  "Designing an enterprise document Q&A system",
+  "Small local models vs frontier models: routing and fallback",
+  "Streaming responses and UX for LLM apps",
+]
+
+[roles.forward-deployed]
+title = "Forward Deployed Engineer"
+focus = "shipping AI and backend solutions inside customer environments: discovery, integration, security reviews, demos and production hand-off"
+concepts = [
+  "Customer discovery: turning a vague problem into a scoped deliverable",
+  "Integrating with legacy enterprise systems (SSO, SAP, mainframes, file drops)",
+  "Authentication and authorization: OAuth 2.0, OIDC and SAML",
+  "Deploying into customer VPCs and on-prem environments",
+  "Building a proof of concept that survives to production",
+  "Data pipelines for messy customer data",
+  "Security reviews, compliance and data residency",
+  "Debugging production issues in an environment you do not own",
+  "Measuring business impact and ROI of an AI deployment",
+  "Handling scope creep and conflicting stakeholder requests",
+  "Designing an LLM workflow for a regulated industry",
+  "Webhooks, polling and event-driven integration",
+  "Writing a technical design doc and getting buy-in",
+  "Incident response and blameless postmortems",
+]

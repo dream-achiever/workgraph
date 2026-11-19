@@ -1,0 +1,10 @@
+.d-svg{width:100%;height:auto;max-height:100%}
+.d-node{fill:var(--node);stroke:var(--accent);stroke-width:1.5}
+.d-label{fill:var(--fg);font-weight:600}
+.d-elabel{fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.d-edge{fill:none;stroke:var(--accent2);stroke-width:1.8}
+.d-arrow{fill:var(--accent2)}
+.d-life{stroke:var(--muted);stroke-dasharray:4 5}
+table{border-collapse:collapse;width:100%;font-size:.92em}
+th,td{border:1px solid var(--line);padding:.35em .55em;text-align:left;vertical-align:top}
+th{background:var(--node)}

@@ -1,0 +1,379 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``workgraph agents study``: tick, generate, render, open, status, pause, resume.
+
+Also config, roles and schedule.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import subprocess
+import sys
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import config as cfgmod
+from workgraph.agents.study import curriculum, models, runner, wallpaper
+
+JOB = "study"
+
+
+def add_study_parser(asub: Any) -> None:
+    p = asub.add_parser(
+        "study",
+        help=(
+            "Daily interview concept + Q&A cards on the lock screen, "
+            "written by local models"
+        ),
+    )
+    s = p.add_subparsers(dest="study_command")
+    t = s.add_parser(
+        "tick", help="Write today's pack if due, then rotate or restore the picture"
+    )
+    t.add_argument(
+        "--scheduled",
+        action="store_true",
+        help="scheduler mode (generation window and backoff apply)",
+    )
+    t.add_argument("--next", action="store_true", help="show the next card now")
+    g = s.add_parser("generate", help="Write the study day's pack now")
+    g.add_argument(
+        "--force", action="store_true", help="replace the day's pack with a new concept"
+    )
+    g.add_argument("--concept", help="study this concept instead of the next one")
+    s.add_parser("render", help="Re-render the latest pack's page and cards")
+    o = s.add_parser(
+        "open", help="Open the full study page (all answers) in the browser"
+    )
+    o.add_argument("--day", help="YYYY-MM-DD (default: current study day)")
+    st = s.add_parser(
+        "status", help="Settings, models, latest pack and what is on screen"
+    )
+    st.add_argument("--json", action="store_true")
+    s.add_parser("pause", help="Stop cards and restore your picture until `resume`")
+    s.add_parser("resume", help="Show cards again outside quiet hours")
+    c = s.add_parser("config", help="Show or change settings")
+    c.add_argument(
+        "--roles", help="comma list, e.g. backend-senior,ai-engineer,forward-deployed"
+    )
+    c.add_argument("--quiet-from", help="HH:MM: cards off from (default 11:00)")
+    c.add_argument("--quiet-to", help="HH:MM: cards on again at (default 18:00)")
+    c.add_argument("--questions", type=int)
+    c.add_argument("--rotate-minutes", type=int)
+    c.add_argument("--writer")
+    c.add_argument("--reviewer")
+    c.add_argument("--embedder")
+    c.add_argument("--notify", choices=["on", "off"])
+    s.add_parser("roles", help="Study roles and how many concepts each has left")
+    sch = s.add_parser(
+        "schedule", help="Add or remove the `study` job in agents schedule"
+    )
+    sch.add_argument("action", choices=["install", "remove", "print"])
+
+
+def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
+    command = getattr(args, "study_command", None) or "status"
+    try:
+        cfg = cfgmod.load(paths)
+        handler = {
+            "tick": _tick,
+            "generate": _generate,
+            "render": _render,
+            "open": _open,
+            "status": _status,
+            "pause": _pause,
+            "resume": _resume,
+            "config": _config,
+            "roles": _roles,
+            "schedule": _schedule,
+        }[command]
+        return handler(args, paths, cfg)
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(f"study: {exc}", file=sys.stderr)
+        return 1
+
+
+def _log(msg: str) -> None:
+    print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", flush=True)
+
+
+def _models(paths: HubPaths, cfg: cfgmod.StudyConfig) -> tuple[Any, models.Roles]:
+    from workgraph.agents.localmodels.backend import make_runtime
+
+    rt = make_runtime(paths)
+    return rt, models.pick(rt.installed(), cfg.models)
+
+
+def _generate_now(
+    paths: HubPaths, cfg: cfgmod.StudyConfig, force: bool, concept: str | None
+) -> runner.Generated:
+    rt, roles = _models(paths, cfg)
+    _log(
+        f"models: writer {roles.writer}, reviewer {roles.reviewer}, "
+        f"embedder {roles.embedder or '-'}"
+        + (
+            f"; skipped {', '.join(roles.skipped)} (base or cloud)"
+            if roles.skipped
+            else ""
+        )
+    )
+
+    def chat(model: str, system: str, user: str, max_tokens: int) -> str:
+        return str(
+            rt.chat(
+                model, system, user, max_tokens=max_tokens, num_ctx=8192, timeout=900
+            )["text"]
+        )
+
+    def embed(texts: list[str]) -> list[list[float]]:
+        return list(rt.embed(roles.embedder, texts, timeout=120))
+
+    return runner.generate(
+        paths,
+        cfg,
+        roles,
+        chat,
+        embed if roles.embedder else None,
+        dt.datetime.now(),
+        _log,
+        force=force or bool(concept),
+        concept=concept,
+    )
+
+
+def _generate(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    res = _generate_now(paths, cfg, args.force, args.concept)
+    word = "wrote" if res.created else "already have"
+    print(f"{word} {res.concept}: {res.pack_dir / 'index.html'}")
+    return 0
+
+
+def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    now = dt.datetime.now()
+    state = runner.load_state(paths)
+    day = cfg.study_day(now)
+    if (
+        runner.pack_for(paths, day) is None
+        and not state.get("paused")
+        and (not args.scheduled or runner.may_generate(cfg, now, state))
+    ):
+        try:
+            res = _generate_now(paths, cfg, False, None)
+            _log(f"pack ready: {res.concept}")
+            state = runner.load_state(paths)
+            state.pop("last_error", None)
+            state.pop("last_error_at", None)
+        except (ValueError, RuntimeError, OSError) as exc:
+            _log(f"generation failed, showing the last pack: {exc}")
+            state = runner.load_state(paths)
+            state["last_error"], state["last_error_at"] = (
+                str(exc)[:300],
+                now.isoformat(timespec="seconds"),
+            )
+        runner.save_state(paths, state)
+    result = runner.tick(paths, cfg, dt.datetime.now(), force_next=args.next)
+    _log(f"{result.action}{': ' + result.detail if result.detail else ''}")
+    if result.new_pack and cfg.notify:
+        pack = runner.latest_pack(paths, cfg.study_day(now))
+        if pack is not None:
+            from workgraph.agents.brief.macos import notify
+
+            data = json.loads((pack / "pack.json").read_text(encoding="utf-8"))
+            notify(
+                f"Concept of the day: {data.get('title', '')}",
+                f"{len(data.get('questions') or [])} interview questions on your "
+                "lock screen. "
+                "Full answers: workgraph agents study open",
+            )
+    return 0
+
+
+def _render(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    pack = runner.latest_pack(paths, cfg.study_day(dt.datetime.now()))
+    if pack is None:
+        raise ValueError("no pack yet; run `workgraph agents study generate`")
+    pngs = runner.render_pack(pack, paths, _log)
+    print(f"{pack / 'index.html'} and {len(pngs)} cards")
+    return 0
+
+
+def _open(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    day = (
+        dt.date.fromisoformat(args.day)
+        if args.day
+        else cfg.study_day(dt.datetime.now())
+    )
+    pack = runner.pack_for(paths, day) or runner.latest_pack(paths, day)
+    if pack is None:
+        raise ValueError("no pack yet; run `workgraph agents study generate`")
+    page = pack / "index.html"
+    print(page)
+    if sys.platform == "darwin":
+        subprocess.run(["/usr/bin/open", str(page)], check=False)
+    return 0
+
+
+def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    now = dt.datetime.now()
+    state = runner.load_state(paths)
+    pack = runner.latest_pack(paths, cfg.study_day(now))
+    from workgraph.agents.schedule.model import load_jobs
+
+    data: dict[str, Any] = {
+        "config": cfg.to_json(),
+        "quiet_now": cfg.in_quiet(now),
+        "paused": bool(state.get("paused")),
+        "showing": bool(state.get("showing")),
+        "rotation": state.get("rotation") or {},
+        "latest_pack": str(pack) if pack else "",
+        "days_studied": len(state.get("history") or []),
+        "last_error": state.get("last_error", ""),
+        "scheduled": JOB in load_jobs(paths),
+    }
+    try:
+        _, roles = _models(paths, cfg)
+        data["models"] = {
+            "writer": roles.writer,
+            "reviewer": roles.reviewer,
+            "embedder": roles.embedder,
+            "skipped": list(roles.skipped),
+        }
+    except (ValueError, RuntimeError) as exc:
+        data["models"] = {"error": str(exc)}
+    if args.json:
+        print(json.dumps(data, indent=2))
+        return 0
+    now_state = "quiet" if data["quiet_now"] else "cards on"
+    print(
+        f"roles: {', '.join(cfg.roles)}; "
+        f"quiet {cfg.quiet_from}-{cfg.quiet_to} (now {now_state})"
+    )
+    print(f"models: {data['models']}")
+    print(
+        f"latest pack: {data['latest_pack'] or '-'}; "
+        f"days studied: {data['days_studied']}"
+    )
+    showing = "yes" if data["showing"] else "no"
+    paused = " (paused)" if data["paused"] else ""
+    print(f"on screen: {showing}{paused}; rotation {data['rotation']}")
+    scheduled = (
+        "yes" if data["scheduled"] else "no (workgraph agents study schedule install)"
+    )
+    print(f"scheduled job `{JOB}`: {scheduled}")
+    if data["last_error"]:
+        print(f"last error: {data['last_error']}")
+    return 0
+
+
+def _pause(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    state = runner.load_state(paths)
+    state["paused"] = True
+    runner.save_state(paths, state)
+    res = runner.tick(paths, cfg, dt.datetime.now())
+    print(f"paused; {res.detail or res.action}")
+    return 0
+
+
+def _resume(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    state = runner.load_state(paths)
+    state["paused"] = False
+    runner.save_state(paths, state)
+    res = runner.tick(paths, cfg, dt.datetime.now())
+    print(f"resumed; {res.action}{': ' + res.detail if res.detail else ''}")
+    return 0
+
+
+def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    changed = False
+    if args.roles:
+        known = curriculum.load_roles(paths)
+        roles = [r.strip() for r in args.roles.split(",") if r.strip()]
+        bad = [r for r in roles if r not in known]
+        if bad:
+            raise ValueError(f"unknown role(s) {bad}; known: {sorted(known)}")
+        cfg.roles, changed = roles, True
+    for attr, val in (("quiet_from", args.quiet_from), ("quiet_to", args.quiet_to)):
+        if val:
+            setattr(cfg, attr, val)
+            changed = True
+    for attr, val in (
+        ("questions", args.questions),
+        ("rotate_minutes", args.rotate_minutes),
+    ):
+        if val is not None:
+            setattr(cfg, attr, val)
+            changed = True
+    for role in ("writer", "reviewer", "embedder"):
+        val = getattr(args, role)
+        if val is not None:
+            cfg.models[role], changed = val, True
+    if args.notify:
+        cfg.notify, changed = args.notify == "on", True
+    if changed:
+        print(f"saved {cfgmod.save(paths, cfg)}")
+    print(json.dumps(cfg.to_json(), indent=2))
+    return 0
+
+
+def _roles(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    done = {
+        h.get("concept", "").lower()
+        for h in runner.load_state(paths).get("history", [])
+    }
+    for rid, role in sorted(curriculum.load_roles(paths).items()):
+        left = sum(1 for c in role.concepts if c.lower() not in done)
+        mark = "*" if rid in cfg.roles else " "
+        print(f"{mark} {rid:20} {left:3}/{len(role.concepts)} left  {role.title}")
+    print(
+        "* = in your rotation; add roles or concepts in",
+        cfgmod.study_dir(paths) / "curriculum.toml",
+    )
+    return 0
+
+
+def study_job() -> Any:
+    from workgraph.agents.schedule.model import Job, Step
+
+    return Job(
+        name=JOB,
+        steps=[Step(["workgraph", "agents", "study", "tick", "--scheduled"], 2700)],
+        every_minutes=10,
+        on=["wake", "login"],
+        notify="failure",
+        writes=["~/.agents/study/packs"],
+    )
+
+
+def _schedule(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    from workgraph.agents.schedule.model import load_jobs, save_jobs
+
+    job = study_job()
+    if args.action == "print":
+        print(json.dumps(job.to_json(), indent=2))
+        return 0
+    jobs = load_jobs(paths)
+    if args.action == "remove":
+        jobs.pop(JOB, None)
+        save_jobs(paths, jobs)
+        state = runner.load_state(paths)
+        if state.get("showing") and wallpaper.restore(runner.backup_file(paths)):
+            state["showing"] = False
+            runner.save_state(paths, state)
+        print(f"removed job {JOB}; your desktop picture is restored")
+        return 0
+    job.validate()
+    jobs[JOB] = job
+    save_jobs(paths, jobs)
+    print(f"added job {JOB}: every {job.every_minutes} min, on wake and login")
+    print(
+        "cards show outside quiet hours "
+        f"({cfg.quiet_from}-{cfg.quiet_to}); the day's pack is written from "
+        f"{runner.GENERATE_LEAD_MINUTES} min before cards start"
+    )
+    return 0

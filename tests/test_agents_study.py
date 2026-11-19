@@ -1,0 +1,412 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Daily study cards: config, roles, curriculum, generation, rendering (ADR-0077)."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from workgraph.agents import HubPaths
+from workgraph.agents.study import cli as study_cli
+from workgraph.agents.study import config as cfgmod
+from workgraph.agents.study import curriculum, diagram, models, render, runner
+from workgraph.agents.study import generate as gen
+from workgraph.agents.study.markdown import to_html
+
+EVENING = dt.datetime(2026, 11, 19, 20, 0)
+NOON = dt.datetime(2026, 11, 19, 13, 0)
+MORNING = dt.datetime(2026, 11, 20, 8, 0)
+
+
+@pytest.fixture
+def paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> HubPaths:
+    monkeypatch.setenv("WORKGRAPH_BROWSER", str(tmp_path / "no-browser"))
+    return HubPaths(tmp_path)
+
+
+# ---------------------------------------------------------------- config
+def test_quiet_hours_and_study_day() -> None:
+    cfg = cfgmod.StudyConfig()
+    assert cfg.in_quiet(NOON)
+    assert not cfg.in_quiet(EVENING)
+    assert not cfg.in_quiet(MORNING)
+    assert not cfg.in_quiet(dt.datetime(2026, 11, 19, 18, 0))
+    assert cfg.in_quiet(dt.datetime(2026, 11, 19, 11, 0))
+    # the evening pack is still current next morning; a new day starts at 11:00
+    assert cfg.study_day(EVENING) == dt.date(2026, 11, 19)
+    assert cfg.study_day(MORNING) == dt.date(2026, 11, 19)
+    assert cfg.study_day(NOON) == dt.date(2026, 11, 19)
+
+
+def test_quiet_window_across_midnight() -> None:
+    cfg = cfgmod.StudyConfig(quiet_from="23:00", quiet_to="06:00")
+    assert cfg.in_quiet(dt.datetime(2026, 1, 1, 2, 0))
+    assert not cfg.in_quiet(dt.datetime(2026, 1, 1, 12, 0))
+
+
+def test_config_validation_and_roundtrip(paths: HubPaths) -> None:
+    with pytest.raises(ValueError):
+        cfgmod.StudyConfig(quiet_from="25:00").validate()
+    with pytest.raises(ValueError):
+        cfgmod.StudyConfig(questions=1).validate()
+    cfg = cfgmod.StudyConfig(roles=["ai-engineer"], questions=5)
+    cfgmod.save(paths, cfg)
+    again = cfgmod.load(paths)
+    assert again.roles == ["ai-engineer"] and again.questions == 5
+
+
+# ---------------------------------------------------------------- models
+def test_model_roles_skip_base_and_cloud() -> None:
+    installed = [
+        {"name": "qwen3.5:9b", "size": 7_600},
+        {"name": "qwen3.5:4b", "size": 4_000},
+        {"name": "qwen2.5-coder:1.5b-base", "size": 900},
+        {"name": "qwen3-embedding:0.6b", "size": 600},
+        {"name": "gpt-oss:120b-cloud", "size": 10},
+    ]
+    roles = models.pick(installed, {})
+    assert (roles.writer, roles.reviewer, roles.embedder) == (
+        "qwen3.5:9b",
+        "qwen3.5:4b",
+        "qwen3-embedding:0.6b",
+    )
+    assert (
+        "qwen2.5-coder:1.5b-base" in roles.skipped
+        and "gpt-oss:120b-cloud" in roles.skipped
+    )
+    assert models.pick(installed, {"writer": "x:1b"}).writer == "x:1b"
+    with pytest.raises(ValueError):
+        models.pick([{"name": "e:embed", "size": 1}], {})
+
+
+def test_single_model_reviews_itself() -> None:
+    roles = models.pick([{"name": "only:4b", "size": 1}], {})
+    assert roles.writer == roles.reviewer == "only:4b" and roles.embedder == ""
+
+
+# ---------------------------------------------------------------- curriculum
+def _roles() -> dict[str, curriculum.Role]:
+    return {
+        "a": curriculum.Role("a", "A", "fa", ("A1", "A2")),
+        "b": curriculum.Role("b", "B", "fb", ("B1",)),
+    }
+
+
+def test_roles_take_turns_and_skip_done() -> None:
+    roles = _roles()
+    assert curriculum.next_concept(roles, ["a", "b"], []).concept == "A1"
+    assert (
+        curriculum.next_concept(roles, ["a", "b"], [{"concept": "A1"}]).concept == "B1"
+    )
+    hist = [{"concept": "A1"}, {"concept": "B1"}]
+    assert curriculum.next_concept(roles, ["a", "b"], hist).concept == "A2"
+    with pytest.raises(ValueError):
+        curriculum.next_concept(roles, ["zzz"], [])
+
+
+def test_exhausted_role_asks_model_and_rejects_near_duplicates() -> None:
+    roles = _roles()
+    hist = [{"concept": "B1"}]
+    proposals = iter(["B1", "Almost B1", "Fresh idea"])
+    vectors = {"Almost B1": [1.0, 0.0], "B1": [1.0, 0.01], "Fresh idea": [0.0, 1.0]}
+    pick = curriculum.next_concept(
+        roles,
+        ["b"],
+        hist,
+        propose=lambda role, past: next(proposals),
+        embed=lambda texts: [vectors[t] for t in texts],
+    )
+    assert (pick.concept, pick.source) == ("Fresh idea", "model")
+
+
+def test_builtin_curriculum_loads_and_user_file_extends(paths: HubPaths) -> None:
+    extra = cfgmod.study_dir(paths) / "curriculum.toml"
+    extra.parent.mkdir(parents=True)
+    extra.write_text(
+        '[roles.ai-engineer]\nconcepts = ["My extra"]\n'
+        '[roles.sre]\ntitle = "SRE"\nconcepts = ["SLOs"]\n'
+    )
+    roles = curriculum.load_roles(paths)
+    assert {"backend-senior", "ai-engineer", "forward-deployed", "sre"} <= set(roles)
+    assert roles["ai-engineer"].concepts[-1] == "My extra"
+    assert len(roles["backend-senior"].concepts) > 20
+
+
+# ---------------------------------------------------------------- generation
+OUTLINE = {
+    "title": "Consistent hashing",
+    "one_liner": "Keys map to a ring.",
+    "why_it_matters": "Sharding.",
+    "key_points": ["p1", "p2"],
+    "diagram": {
+        "kind": "flow",
+        "nodes": [{"id": "a", "label": "Key"}, {"id": "b", "label": "Ring"}],
+        "edges": [{"from": "a", "to": "b"}],
+    },
+    "comparison": {
+        "kind": "table",
+        "columns": ["Option", "Use"],
+        "rows": [["mod N", "static"]],
+    },
+    "pitfalls": ["x"],
+    "questions": [
+        {"q": "What is it?", "level": "basic"},
+        {"q": "Why vnodes?", "level": "weird"},
+        {"q": "Hot keys?", "level": "staff"},
+    ],
+}
+ANSWER = (
+    "Direct answer.\n\n### How it works\n1. hash\n2. walk\n\n```diagram\n"
+    '{"kind":"sequence","actors":["C","S"],'
+    '"messages":[{"from":"C","to":"S","label":"get"}]}\n```'
+)
+
+
+class FakeChat:
+    def __init__(self, review_ok: bool = True) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.review_ok = review_ok
+
+    def __call__(self, model: str, system: str, user: str, max_tokens: int) -> str:
+        self.calls.append((model, user[:30]))
+        if "Write the study outline" in user:
+            return "Sure!\n```json\n" + json.dumps(OUTLINE) + "\n```"
+        if "check an interview answer" in user:
+            return json.dumps(
+                {
+                    "ok": self.review_ok,
+                    "issues": [] if self.review_ok else ["wrong claim"],
+                    "tldr": "Short.",
+                }
+            )
+        if "reviewer found" in user:
+            return "Fixed answer that is long enough. " * 10
+        return "<think>hmm</think>" + ANSWER
+
+
+def test_parse_json_tolerates_fences_and_think() -> None:
+    assert gen.parse_json('<think>{"x":1}</think> text {"a": {"b": 2}} tail') == {
+        "a": {"b": 2}
+    }
+    with pytest.raises(ValueError):
+        gen.parse_json("no json")
+
+
+def test_split_answer_extracts_diagram() -> None:
+    body, spec = gen.split_answer(ANSWER)
+    assert "```diagram" not in body and spec and spec["kind"] == "sequence"
+    body, spec = gen.split_answer("text\n```diagram\n{broken\n```")
+    assert spec is None
+
+
+def test_build_pack_normalises_levels_and_reviews() -> None:
+    pick = curriculum.Pick(_roles()["a"], "Consistent hashing", "curriculum")
+    chat = FakeChat()
+    pack = gen.build_pack(chat, "big", "small", pick, 3, lambda m: None)
+    assert [q["level"] for q in pack["questions"]] == ["basic", "intermediate", "staff"]
+    assert (
+        pack["questions"][0]["tldr"] == "Short." and not pack["questions"][0]["revised"]
+    )
+    assert {m for m, _ in chat.calls} == {"big", "small"}
+
+
+def test_reviewer_issues_trigger_one_revision() -> None:
+    pick = curriculum.Pick(_roles()["a"], "C", "curriculum")
+    pack = gen.build_pack(
+        FakeChat(review_ok=False), "big", "small", pick, 3, lambda m: None
+    )
+    q = pack["questions"][0]
+    assert q["revised"] and q["answer_md"].startswith("Fixed answer")
+    assert q["diagram"]["kind"] == "sequence"  # kept from the first draft
+
+
+# ---------------------------------------------------------------- rendering
+def test_diagrams_render_and_bad_specs_are_empty() -> None:
+    assert "<svg" in diagram.render(OUTLINE["diagram"])
+    assert "<svg" in diagram.render(
+        {
+            "kind": "sequence",
+            "actors": ["A", "B"],
+            "messages": [{"from": "A", "to": "B", "label": "hi"}],
+        }
+    )
+    assert "<table" in diagram.render(OUTLINE["comparison"])
+    assert diagram.render({"kind": "flow", "nodes": [{"id": "a"}]}) == ""
+    assert diagram.render("nope") == ""
+    cyc = {
+        "nodes": [{"id": "a", "label": "<b>"}, {"id": "b"}],
+        "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "a"}],
+    }
+    out = diagram.render(cyc)
+    assert "<b>" not in out and "&lt;b&gt;" in out
+
+
+def test_markdown_escapes_and_formats() -> None:
+    out = to_html(
+        "# Head\nText **bold** and `x<y`\n\n- a\n- b\n\n```\n<script>\n```\n\n"
+        "| A | B |\n|---|---|\n| 1 | 2 |"
+    )
+    assert "<script>" not in out and "&lt;script&gt;" in out
+    assert "<strong>bold</strong>" in out and "<code>x&lt;y</code>" in out
+    assert out.count("<li>") == 2 and "<table>" in out and "<h3>Head</h3>" in out
+
+
+def test_page_and_cards(paths: HubPaths) -> None:
+    pick = curriculum.Pick(_roles()["a"], "C", "curriculum")
+    pack = gen.build_pack(FakeChat(), "big", "small", pick, 3, lambda m: None)
+    page = render.page(pack, "2026-11-19")
+    assert page.count("<details") == 3 and "TL;DR" in page and "<svg" in page
+    cards = render.cards(pack, "2026-11-19")
+    assert len(cards) == 4 and "1/4" in cards[0] and "question 3" in cards[3]
+
+
+# ---------------------------------------------------------------- runner
+class Screen:
+    def __init__(self) -> None:
+        self.shown: list[Path] = []
+        self.restored = 0
+        self.backups = 0
+        self.ours = False
+
+    def show(self, png: Path) -> None:
+        self.shown.append(png)
+        self.ours = True
+
+    def restore(self, backup: Path) -> bool:
+        self.restored += 1
+        self.ours = False
+        return True
+
+    def is_ours(self, root: Path) -> bool:
+        return self.ours
+
+    def backup(self, f: Path) -> bool:
+        self.backups += 1
+        return True
+
+
+def _pack(paths: HubPaths, day: str, cards: int = 3) -> Path:
+    d = runner.packs_dir(paths) / f"{day}-topic"
+    (d / "cards").mkdir(parents=True)
+    (d / "pack.json").write_text(
+        json.dumps({"concept": "topic", "title": "T", "questions": []})
+    )
+    for i in range(1, cards + 1):
+        (d / "cards" / f"card-{i:02d}.png").write_bytes(b"png")
+    return d
+
+
+def _tick(
+    paths: HubPaths, scr: Screen, now: dt.datetime, **kw: Any
+) -> runner.TickResult:
+    return runner.tick(
+        paths,
+        cfgmod.StudyConfig(),
+        now,
+        show=scr.show,
+        restore=scr.restore,
+        is_ours=scr.is_ours,
+        backup=scr.backup,
+        **kw,
+    )
+
+
+def test_tick_rotates_outside_quiet_and_restores_inside(paths: HubPaths) -> None:
+    scr = Screen()
+    assert _tick(paths, scr, EVENING).action == "no-pack"
+    _pack(paths, "2026-11-19")
+    first = _tick(paths, scr, EVENING)
+    assert first.action == "shown" and first.new_pack and scr.backups == 1
+    assert _tick(paths, scr, EVENING + dt.timedelta(minutes=4)).action == "kept"
+    _tick(paths, scr, EVENING + dt.timedelta(minutes=10))
+    assert [p.name for p in scr.shown] == ["card-01.png", "card-02.png"]
+    assert scr.backups == 1  # the card on screen is ours: no second backup
+    res = _tick(paths, scr, NOON + dt.timedelta(days=1))
+    assert res.action == "restored" and scr.restored == 1
+    assert _tick(paths, scr, NOON + dt.timedelta(days=1, minutes=10)).action == "quiet"
+
+
+def test_next_day_pack_starts_at_first_card_and_morning_keeps_evening_pack(
+    paths: HubPaths,
+) -> None:
+    scr = Screen()
+    _pack(paths, "2026-11-19")
+    _tick(paths, scr, EVENING)
+    _tick(paths, scr, MORNING)  # still the 19th's pack
+    assert runner.load_state(paths)["rotation"]["pack"] == "2026-11-19-topic"
+    _pack(paths, "2026-11-20")
+    res = _tick(paths, scr, dt.datetime(2026, 11, 20, 18, 5))
+    assert res.new_pack and scr.shown[-1].name == "card-01.png"
+
+
+def test_pause_restores_and_blocks(paths: HubPaths) -> None:
+    scr = Screen()
+    _pack(paths, "2026-11-19")
+    _tick(paths, scr, EVENING)
+    state = runner.load_state(paths)
+    state["paused"] = True
+    runner.save_state(paths, state)
+    assert _tick(paths, scr, EVENING + dt.timedelta(minutes=20)).action == "restored"
+    assert _tick(paths, scr, EVENING + dt.timedelta(minutes=40)).action == "paused"
+
+
+def test_generation_window() -> None:
+    cfg = cfgmod.StudyConfig()
+    assert not runner.may_generate(cfg, NOON, {})
+    assert runner.may_generate(cfg, dt.datetime(2026, 11, 19, 17, 20), {})
+    assert runner.may_generate(cfg, EVENING, {})
+    failed = {"last_error_at": (EVENING - dt.timedelta(minutes=5)).isoformat()}
+    assert not runner.may_generate(cfg, EVENING, failed)
+
+
+def test_generate_is_idempotent_and_records_history(paths: HubPaths) -> None:
+    cfg = cfgmod.StudyConfig(roles=["backend-senior"], questions=3)
+    roles = models.Roles("big", "small", "")
+    logs: list[str] = []
+    first = runner.generate(paths, cfg, roles, FakeChat(), None, EVENING, logs.append)
+    assert first.created and (first.pack_dir / "index.html").is_file()
+    assert any("no Chromium-based browser" in line for line in logs)
+    again = runner.generate(paths, cfg, roles, FakeChat(), None, MORNING, logs.append)
+    assert not again.created and again.pack_dir == first.pack_dir
+    hist = runner.load_state(paths)["history"]
+    assert (
+        len(hist) == 1 and hist[0]["concept"] == "Consistent hashing and virtual nodes"
+    )
+    manual = runner.generate(
+        paths,
+        cfg,
+        roles,
+        FakeChat(),
+        None,
+        EVENING,
+        logs.append,
+        force=True,
+        concept="Raft",
+    )
+    assert manual.concept == "Raft" and len(runner.load_state(paths)["history"]) == 1
+
+
+def test_schedule_install_adds_one_job(
+    paths: HubPaths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from workgraph.agents.schedule.model import load_jobs
+
+    args = argparse.Namespace(study_command="schedule", action="install")
+    assert study_cli.cmd_study(args, paths) == 0
+    job = load_jobs(paths)["study"]
+    assert job.every_minutes == 10 and job.steps[0].argv[-2:] == ["tick", "--scheduled"]
+    assert "added job study" in capsys.readouterr().out
+
+
+def test_backup_never_taken_while_a_card_shows(paths: HubPaths) -> None:
+    scr = Screen()
+    _pack(paths, "2026-11-19")
+    _tick(paths, scr, EVENING)
+    scr.ours = False  # System Events answered "missing value" for a moment
+    _tick(paths, scr, EVENING + dt.timedelta(minutes=10))
+    assert scr.backups == 1
