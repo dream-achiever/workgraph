@@ -1,4 +1,4 @@
-# Findings F63–F72 (plan v4)
+# Findings F63–F76 (plan v4)
 
 Input: 26 commits on one developer's personal tooling branch of a team repo (2026-09-22 to 2026-11-16). These are
 the commits not on the team's base branch. Each one is decided in the `agents learn` ledger, and `learn check`
@@ -18,6 +18,8 @@ passes. Each finding names the general problem, not the site.
 | F72 | A tool returned about 40k tokens for one pipeline. They planned a filtered wrapper or a local summariser. | Oversized tool results need field selection and size caps at the proxy, before they reach a context window. |
 | F73 | Wrote a guard in front of read-only production database MCP servers that refuses query shapes able to hurt a cluster (unbounded scans, deny-listed aggregation stages and operators, large ranges, verbose explains). It runs a planner-only explain first and fails closed. Its local policy file can only tighten the limits. | Read-only is not harmless: one read can load a production cluster. The proxy limits which tools and how often; it also needs to limit how much work one call may do. |
 | F74 | Kept a versioned improvement plan whose tracker is checked against evidence in both directions: a `done` item must pass its checks (file exists, pattern present or absent, commit merged), an open item whose checks all pass is stale, and manual evidence expires. The status table is generated and a version can only be frozen when it is clean. | Hand-written plan status tables drift from the code. Status should be a claim the tool can check. |
+| F75 | Added a git pre-commit hook that runs a secret scanner on staged changes with site rules (database URIs, JDBC, basic auth), refuses env files and production data dumps by file name, and keeps a reviewed baseline so only new findings fail. It blocks when the scanner is missing. | Secrets and production data must be stopped before the commit, not only found later in pushed history. |
+| F76 | Wrote an offline bench that replays labelled past incidents through the agent's prompts, scores each run, and appends it to a ledger with the commit, model and preconditions (a run whose preconditions are unproven is stored as invalid). A compare mode shows the delta against the best valid run, and a prompt or skill change needs a run that is not worse. | Prompt, skill and model changes are made blind. Agents need a scored, replayable bench with a ledger, the same way code needs tests. |
 
 Also seen, and already covered: build outputs committed by accident (`workgraph preflight`, ADR-0053), a grounding
 policy for agent-written text (`agents verify-text`, ADR-0058), and local semantic recall used as a lead, not a

@@ -1,6 +1,6 @@
 [project]
 name = "workgraph"
-version = "0.17.0"
+version = "0.17.1"
 description = "Universal CodeGraph & Graphify synchronization daemon"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -31,6 +31,9 @@ dependencies = [
   # matches mcp's own requirement.
   "pydantic-settings>=2.5.2,<2.15",
   "watchdog>=6.0.0",
+  # Client configs (Continue config.yaml, connection matrices) are YAML; without it
+  # `agents doctor` blamed valid files ("reading YAML needs PyYAML").
+  "pyyaml>=6.0",
 ]
 
 [project.urls]

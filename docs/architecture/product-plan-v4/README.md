@@ -38,8 +38,8 @@ Principles 1–15 from versions 1–3 still apply. New:
 
 | File | Topic |
 | --- | --- |
-| [findings.md](./findings.md) | What the ledger showed (F63–F74) |
-| [items.md](./items.md) | Items D7 (extended), D10, E10–E17 |
+| [findings.md](./findings.md) | What the ledger showed (F63–F76) |
+| [items.md](./items.md) | Items D7 (extended), D10, E10–E18 |
 
 ## Status
 
@@ -55,6 +55,8 @@ Principles 1–15 from versions 1–3 still apply. New:
 | D10 | Credential fallback and secrets already pushed | F69 | Done (ADR-0066) |
 | E16 | Query-cost guard for production data servers | F73 | Planned |
 | E17 | Plan status checked against evidence (`agents plan check`) | F74 | Planned |
+| D10 (ext.) | Pre-commit secret and data-dump guard (`agents precommit install`) | F75 | Planned |
+| E18 | Scored replay bench for prompts, skills and models | F76 | Planned |
 
 Adopted with no new item: F71 (the script gate is ADR-0056, C3), build outputs in a commit (ADR-0053), grounding
 policy for agent text (ADR-0058), local semantic recall (v3 E7).

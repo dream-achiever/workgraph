@@ -61,7 +61,7 @@ def load_config(path: Path) -> Any:
     if path.suffix in (".yaml", ".yml"):
         try:
             import yaml  # type: ignore[import-untyped]
-        except ImportError as exc:  # pragma: no cover - pyyaml ships with mkdocs
+        except ImportError as exc:  # pragma: no cover - pyyaml is a runtime dependency
             raise ValueError(f"{path.name}: reading YAML needs PyYAML") from exc
         return yaml.safe_load(text)
     return json.loads(strip_jsonc(text))

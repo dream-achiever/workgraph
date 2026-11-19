@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-11-19
+
+- fix(agents): doctor skips installer skill stores; PyYAML runtime dep; plan v4 F75/F76, E18
+
 ## [0.17.0] - 2026-11-19
 
 - feat(agents): LM Studio and llama.cpp as model runtimes (`runtime` / `url` / `licences` in models.json or `WORKGRAPH_MODELS_RUNTIME`); one OpenAI-compatible adapter behind the loopback rule, thinking off by default, Continue provider follows the runtime, route reasons name what blocks a capable model (ADR-0071)

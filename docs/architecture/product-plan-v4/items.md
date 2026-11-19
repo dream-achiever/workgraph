@@ -103,3 +103,15 @@ the session start shows the count. Skill: `workgraph-learn`.
    path and rule (never the value), lists which remote branches contain it, and opens a hub todo to **rotate** the
    secret. It never rewrites history.
 3. Secret-file watch (v3 D5) also flags a secret file that git tracks.
+4. `agents precommit install` adds a pre-commit hook to a repo: secret scan of the staged diff with a reviewed
+   baseline (only new findings fail), refuse env files and data dumps by name pattern from config, block when the
+   scanner is missing. Never bypassed by the agent (F75).
+
+## E18. Scored replay bench for prompts, skills and models (F76)
+
+1. `agents bench run --cases DIR` replays labelled cases (input, expected fields) through a named prompt or skill step
+   on a chosen model and scores each expected field.
+2. Each run appends one ledger line: commit, model, prompt/skill hash, score per case, preconditions. A run whose
+   preconditions are not proven is stored with `valid: false` and never becomes the best run.
+3. `agents bench compare` prints the delta against the best valid run; a prompt or skill change is accepted only with
+   a run that is not worse. The local-model eval (job G) is one bench suite and decides model routing per task.

@@ -35,6 +35,7 @@ from workgraph.agents.clientset import load_enabled
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hooks import GUARD_MODULE, _commands, hook_clients
 from workgraph.agents.lessons import LESSONS_START, READY_COUNT, list_lessons
+from workgraph.agents.lint import INSTALLER_NAMES
 from workgraph.agents.mcp_clients import _expand, load_registry
 from workgraph.agents.todo import list_items
 
@@ -116,6 +117,10 @@ def check_skills(paths: HubPaths) -> list[Finding]:
             )
             continue
         md = folder / "SKILL.md"
+        if not md.is_file() and folder.name in INSTALLER_NAMES:
+            # Installer-owned stores (e.g. the Claude desktop app's ``synced/``)
+            # hold skills one level down; they are not the user's to fix.
+            continue
         if not md.is_file():
             out.append(
                 Finding(
