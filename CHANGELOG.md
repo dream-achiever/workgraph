@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.27.4] - 2026-11-20
+
+- fix(agents): study retries missing note write-backs; evolve keeps only trackable, non-repeat ideas; backup scan skips regex and template false positives
+
 ## [0.27.3] - 2026-11-20
 
 - fix(agents): gpt-oss gets a think level so answers fit the budget; evolve retries non-JSON ideas, strips repo-name paths and quotes the failure cause (ADR-0079)

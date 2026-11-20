@@ -216,7 +216,7 @@ def _ideas(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) 
     if command == "list":
         rows = [
             i for i in data["ideas"].values()
-            if args.all or i["status"] not in ("rejected", "done")
+            if getattr(args, "all", False) or i["status"] not in ("rejected", "done")
         ]  # fmt: skip
         if getattr(args, "json", False):
             print(json.dumps(rows, indent=1))

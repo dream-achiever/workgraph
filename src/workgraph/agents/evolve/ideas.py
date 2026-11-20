@@ -35,6 +35,9 @@ Log = Callable[[str], None]
 
 DUP_COSINE = 0.86
 DUP_JACCARD = 0.6
+# Same cited fact: two titles for one fix scored 0.785 and 0.853 live
+# (2026-11-20); every other pair that day scored <= 0.47.
+DUP_SAME_FACT = 0.75
 MIN_VALUE = 3
 
 SYSTEM = (
@@ -139,6 +142,7 @@ class Track:
     review_what: str
     review_value: str
     kinds: tuple[str, ...] = ()  # signal kinds it may cite; () = all
+    new_dirs: bool = False  # evidence may sit in a folder that does not exist yet
 
 
 PRODUCT = Track(
@@ -156,7 +160,19 @@ CAREER = Track(
     "a practice task for an engineer preparing for senior interviews",
     "how much it raises the chance of passing those interviews",
     ("skill",),
+    new_dirs=True,
 )
+
+
+def default_evidence(title: str) -> list[dict[str, Any]]:
+    """Done-when checks for a practice task whose own checks were all dropped:
+    a README in its own folder that discusses the trade-offs."""
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:48] or "task"
+    readme = f"practice/{slug}/README.md"
+    return [
+        {"path": readme},
+        {"grep": {"path": readme, "pattern": "(?i)trade-?offs"}},
+    ]
 
 
 @dataclass
@@ -212,12 +228,19 @@ def layout(root: Path) -> str:
 
 
 def clean_evidence(
-    raw: Any, root: Path, log: Log, title: str, alias: str = ""
+    raw: Any,
+    root: Path,
+    log: Log,
+    title: str,
+    alias: str = "",
+    new_dirs: bool = False,
 ) -> list[dict[str, Any]]:
     keep: list[dict[str, Any]] = []
     for check in raw if isinstance(raw, list) else []:
         check = tracking.strip_repo_prefix(check, root, alias)
-        problem = tracking.check_problem(check) or tracking.invented_tree(check, root)
+        problem = tracking.check_problem(check) or (
+            "" if new_dirs else tracking.invented_tree(check, root)
+        )
         if problem:
             log(f"  drop check for {title!r}: {problem}")
             continue
@@ -233,12 +256,17 @@ def _duplicate_of(
     text: str,
     vec: list[float] | None,
     data: dict[str, Any],
+    facts: frozenset[str] = frozenset(),
 ) -> str | None:
+    """An existing idea this one repeats. Answering the same fact (by its text:
+    ids are numbered per run) lowers the bar from DUP_COSINE to DUP_SAME_FACT."""
     for iid, idea in data["ideas"].items():
         other = f"{idea.get('title')}. {idea.get('problem')}"
         old = data["vectors"].get(iid)
+        same_fact = bool(facts & set((idea.get("signal_texts") or {}).values()))
         if vec is not None and old:
-            if _cos(vec, old) >= DUP_COSINE:
+            cos = _cos(vec, old)
+            if cos >= DUP_COSINE or (same_fact and cos >= DUP_SAME_FACT):
                 return str(iid)
         elif _jaccard(text, other) >= DUP_JACCARD:
             return str(iid)
@@ -310,6 +338,17 @@ def generate(
         repo = str(raw.get("repo") or "")
         if repo not in roots:
             repo = "hub" if "hub" in roots else sorted(roots)[0]
+        # Every kept idea must be trackable from evidence, never from a model.
+        evidence = clean_evidence(
+            raw.get("evidence"), roots[repo], log, title, repo, track.new_dirs
+        )
+        if not evidence:
+            if not track.new_dirs:
+                out.dropped.append(f"{title}: no checkable evidence")
+                continue
+            evidence = clean_evidence(
+                default_evidence(title), roots[repo], log, title, repo, True
+            )
         review = _review(chat, reviewer, title, problem, proposal, cited, known, track)
         if not review["keep"]:
             out.dropped.append(f"{title}: reviewer {reviewer}: {review['reason']}")
@@ -321,7 +360,8 @@ def generate(
                 vec = embed([text])[0]
             except Exception as exc:
                 log(f"ideas: embedder failed ({exc}); word overlap instead")
-        dup = _duplicate_of(text, vec, data)
+        facts = frozenset(known[s].text for s in cited)
+        dup = _duplicate_of(text, vec, data, facts)
         if dup:
             old = data["ideas"][dup]
             old["seen"] = int(old.get("seen", 1)) + 1
@@ -339,9 +379,7 @@ def generate(
             "signals": cited,
             "signal_texts": {s: known[s].text for s in cited},
             "repo": repo,
-            "evidence": clean_evidence(
-                raw.get("evidence"), roots[repo], log, title, repo
-            ),
+            "evidence": evidence,
             "effort": str(raw.get("effort") or "M")[:1].upper(),
             "status": "proposed",
             "created": today.isoformat(),

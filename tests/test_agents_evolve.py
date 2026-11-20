@@ -225,7 +225,9 @@ def _idea(title: str, sig: list[str], evidence: list[Any] | None = None) -> Any:
         "proposal": "do it",
         "signals": sig,
         "repo": "r",
-        "evidence": evidence or [],
+        # A product idea without a checkable outcome is dropped, so the default
+        # is a new top-level file that no test repo has yet.
+        "evidence": [{"path": "NEW_FEATURE.md"}] if evidence is None else evidence,
         "effort": "S",
     }
 
@@ -603,6 +605,67 @@ def test_accept_refuses_invented_folders(tmp_path: Path) -> None:
     assert "folder hub/ does not exist" in track.accept_problem(idea, tmp_path)
     idea = {"evidence": [{"path": "src/new.py"}]}
     assert track.accept_problem(idea, tmp_path) == ""
+
+
+def test_career_task_may_create_its_own_folder(tmp_path: Path) -> None:
+    notes = tmp_path / "LLD-Practice"
+    notes.mkdir()
+    idea = {"track": "career", "evidence": [{"path": "atm/README.md"}]}
+    assert track.accept_problem(idea, notes) == ""
+    idea = {"track": "product", "evidence": [{"path": "atm/README.md"}]}
+    assert "folder atm/ does not exist" in track.accept_problem(idea, notes)
+
+
+def test_every_kept_idea_has_checkable_evidence(tmp_path: Path) -> None:
+    notes = tmp_path / "LLD-Practice"
+    notes.mkdir()
+    facts = [*SIGNALS, Signal("S2", "skill", "role lld: notes barely cover ATM")]
+    # career: new folder kept; no usable checks -> default README checks
+    data: dict[str, Any] = {"ideas": {}, "vectors": {}}
+    reply = {
+        "ideas": [
+            {**_idea("Thread-safe ATM in Java", ["S2"],
+                     [{"path": "lld/atm/Atm.java"}]), "repo": "LLD-Practice"},
+            {**_idea("Design a parking lot with tests", ["S2"],
+                     [{"path": "/abs/x"}]), "repo": "LLD-Practice"},
+        ]
+    }  # fmt: skip
+    chat, _ = _fake_chat(reply, {})
+    out = ideas.generate(
+        data, facts, {"LLD-Practice": notes}, "Senior LLD", 2, chat, "writer",
+        "reviewer", None, TODAY, lambda m: None, track=ideas.CAREER,
+    )  # fmt: skip
+    assert len(out.added) == 2
+    first, second = (data["ideas"][i]["evidence"] for i in out.added)
+    assert first == [{"path": "lld/atm/Atm.java"}]
+    assert second == ideas.default_evidence("Design a parking lot with tests")
+    assert second[0] == {"path": "practice/design-a-parking-lot-with-tests/README.md"}
+    for i in out.added:  # each one can be accepted and tracked
+        assert track.accept_problem(data["ideas"][i], notes) == ""
+    # product: an idea with no checkable evidence is dropped, not kept untracked
+    data2: dict[str, Any] = {"ideas": {}, "vectors": {}}
+    chat2, _ = _fake_chat(
+        {"ideas": [_idea("Make probes faster today", ["P1"], [])]}, {}
+    )
+    out2 = ideas.generate(
+        data2, facts, {"r": tmp_path}, "d", 2, chat2, "writer", "reviewer",
+        None, TODAY, lambda m: None,
+    )  # fmt: skip
+    assert out2.added == [] and "no checkable evidence" in out2.dropped[0]
+
+
+def test_same_fact_repeat_is_counted_not_added() -> None:
+    fact = "lesson: check local_path, not the folder name"
+    data: dict[str, Any] = {
+        "ideas": {"IDEA-1": {"title": "Centralize path resolution", "problem": "p",
+                             "signal_texts": {"L4": fact}}},
+        "vectors": {"IDEA-1": [1.0, 0.0]},
+    }  # fmt: skip
+    near = [0.78, (1 - 0.78**2) ** 0.5]  # cosine 0.78: below DUP_COSINE
+    assert ideas._duplicate_of("x", near, data) is None  # different fact
+    assert ideas._duplicate_of("x", near, data, frozenset({fact})) == "IDEA-1"
+    far = [0.5, 0.75**0.5]  # same fact, but a different idea
+    assert ideas._duplicate_of("x", far, data, frozenset({fact})) is None
 
 
 def test_repo_name_prefix_is_stripped(tmp_path: Path) -> None:

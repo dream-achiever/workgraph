@@ -44,6 +44,11 @@ up on the next wake or login, once a day after success).
    concepts the notes cover below the coverage `THIN` score. They land in the study notes folder (e.g. a
    low-level design with tests, a written system design), so their evidence checks are files there and their
    progress is measured exactly like product ideas. No notes folder means no career pass.
+3b'. **Every kept idea is trackable.** A product idea whose evidence checks are all dropped (malformed,
+   invented folder, already passing) is dropped with `no checkable evidence`, so nothing lands on the list
+   that could only be judged by a model. A career task creates its own folder, so its checks may name a
+   folder that does not exist yet (also at accept time); when none survive it gets
+   `practice/<slug>/README.md` and a grep for `trade-offs` in it.
 4. **Tracking.** Ideas are `proposed` until the developer (or an agent on their behalf) accepts one. Accepting
    needs at least one evidence check and **every check must fail at that moment**, so the checks measure the new
    work. Evidence is frozen after acceptance. From then on the status is derived each run, never written by a

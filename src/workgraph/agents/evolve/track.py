@@ -197,7 +197,13 @@ def accept_problem(idea: dict[str, Any], root: Path) -> str:
     checks = idea.get("evidence") or []
     if not checks:
         return "no evidence checks; add one with `evolve ideas evidence ID --add ...`"
-    bad = [p for c in checks if (p := check_problem(c) or invented_tree(c, root))]
+    # A practice task (career track) creates its own new folder on purpose.
+    new_dirs = idea.get("track") == "career"
+    bad = [
+        p
+        for c in checks
+        if (p := check_problem(c) or ("" if new_dirs else invented_tree(c, root)))
+    ]
     if bad:
         return "; ".join(bad)
     res = outcomes(idea, root, tests=True)

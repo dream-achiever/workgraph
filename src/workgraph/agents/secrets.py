@@ -35,7 +35,9 @@ from workgraph.agents.context import HubPaths
 # A value that is a reference, not a secret: $VAR, ${VAR}, ${input:x},
 # {env:X}, <placeholder>, keychain:/cmd: references.
 _REFERENCE_RE = re.compile(
-    r"^\s*(\$\{?[A-Za-z_][\w:.-]*\}?|\{env:[^}]+\}|<[^>]*>|(keychain|cmd|file:git|file:keychain):\S+)\s*$"
+    r"^\s*(\$\{?[A-Za-z_][\w:.-]*\}?|\{env:[^}]+\}|<[^>]*>|(keychain|cmd|file:git|file:keychain):\S+"
+    # printf / str.format placeholders: a template, never a value
+    r"|%(\(\w+\))?s|\{\w*\})\s*$"
 )
 SECRET_KEY_RE = re.compile(
     r"(?i)(^|[_.-])(pass(word|wd|phrase)?|pwd|secret|token|api[_-]?key|"

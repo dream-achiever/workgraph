@@ -517,12 +517,26 @@ def filter_json(node: Any, rules: Filter) -> Any:
 
 
 # ---- secret rescan ------------------------------------------------------------
+# A regex source (``TOKEN_SOURCE = '\\d+(?:\\.\\d+)*'``) is code, not a secret:
+# escaped classes or a non-capturing group never appear in generated tokens.
+_REGEX_LITERAL_RE = re.compile(r"\\\\?[dwsDWSb]|\(\?[:=!<]")
+
+
+def _regex_literal(assignment: str) -> bool:
+    quoted = re.search(r"['\"]([^'\"]*)['\"]\s*$", assignment)
+    return bool(quoted and _REGEX_LITERAL_RE.search(quoted.group(1)))
+
+
 def text_secret_hits(text: str, *, prose: bool = True) -> list[str]:
     """Rule names that match ``text``; ``prose=False`` adds the code-only rules."""
     rules = (
         _TEXT_SECRET_RULES if prose else {**_TEXT_SECRET_RULES, **_CODE_SECRET_RULES}
     )
-    hits = [name for name, rx in rules.items() if rx.search(text)]
+    hits = [
+        name
+        for name, rx in rules.items()
+        if any(not _regex_literal(m.group(0)) for m in rx.finditer(text))
+    ]
     for match in URL_CREDENTIALS_RE.finditer(text):
         if not is_reference(match.group(1)):
             hits.append("url-credentials")

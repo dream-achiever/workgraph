@@ -560,6 +560,19 @@ def test_legacy_employer_filter_is_used(tmp_path: Path) -> None:
         ),
         ("notes.md", "Token: see the Keychain item for this server\n", False),
         ("notes.md", 'api_token = "abcd1234efgh5678"\n', True),
+        # A regex source named *_TOKEN_* is code, not a secret.
+        (
+            "lib.js",
+            "const PHASE_TOKEN_SOURCE = '\\\\d+[A-Za-z]?(?:\\\\.\\\\d+)*';\n",
+            False,
+        ),
+        ("lib.py", 'ID_TOKEN_RE = "(?:[a-z]+)-\\\\w{4,}"\n', False),
+        # ...but a real literal on the same kind of name still trips.
+        ("lib.js", "const PHASE_TOKEN = 'abcd1234efgh5678';\n", True),
+        # A printf/format template in a URL is not a credential.
+        ("test.md", "printf 'mongodb+srv://%s:%s@host' u fake\n", False),
+        ("test.md", "url = 'mongodb://{user}:{}@host'\n", False),
+        ("test.md", "mongodb+srv://admin:hunter2pass@host\n", True),
     ],
 )
 def test_secret_rescan_rules(tmp_path: Path, name: str, text: str, hit: bool) -> None:

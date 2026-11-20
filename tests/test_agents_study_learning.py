@@ -368,6 +368,45 @@ def test_write_back_commits_side_files(paths: HubPaths, tmp_path: Path) -> None:
     assert notes_out.INDEX_HEAD in (repo / "daily-study" / "README.md").read_text()
 
 
+def test_pack_never_written_is_written_once(tmp_path: Path) -> None:
+    repo = tmp_path / "kb"
+    repo.mkdir()
+    for args in (
+        ["init", "-q"],
+        ["config", "user.email", "t@example.com"],
+        ["config", "user.name", "t"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *args], check=True)
+    pack_dir = tmp_path / "packs" / "2026-11-19-consistent-hashing"
+    pack_dir.mkdir(parents=True)
+    pack = {"title": "Consistent hashing", "questions": []}
+    (pack_dir / "pack.json").write_text(json.dumps(pack))
+    # no notes folder configured: nothing to do
+    assert not runner.ensure_written(cfgmod.StudyConfig(), pack_dir, quiet)
+    cfg = cfgmod.StudyConfig(notes_paths=[str(repo)])
+    assert runner.ensure_written(cfg, pack_dir, quiet)
+    saved = json.loads((pack_dir / "pack.json").read_text())
+    assert saved["notes_write"]["status"] == "committed"
+    assert (repo / "daily-study" / "2026-11-19-consistent-hashing.md").is_file()
+    commits = subprocess.run(
+        ["git", "-C", str(repo), "rev-list", "--count", "HEAD"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    # second tick: already written, no new commit
+    assert not runner.ensure_written(cfg, pack_dir, quiet)
+    again = subprocess.run(
+        ["git", "-C", str(repo), "rev-list", "--count", "HEAD"],
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert commits == again == "1"
+    # a failed write is retried
+    saved["notes_write"] = {"error": "disk full"}
+    (pack_dir / "pack.json").write_text(json.dumps(saved))
+    assert runner.ensure_written(cfg, pack_dir, quiet)
+
+
 def test_refresh_notes_only_when_changed(paths: HubPaths, tmp_path: Path) -> None:
     notes = tmp_path / "notes"
     notes.mkdir()

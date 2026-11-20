@@ -105,6 +105,9 @@
      coverage is missing < 0.72 ≤ thin < 0.82 ≤ strong (was 0.50/0.62, which rated every concept strong).
    - A pack built while another index build holds the lock searches the existing index instead of
      dropping the notes.
+   - *Write-back retry*: each scheduled tick outside quiet hours writes the current pack's note when it
+     never reached the notes folder (`runner.ensure_written`: made before a folder was set, or the write
+     failed) and records the result in `pack.json` `notes_write`; a written pack is never committed twice.
 
 ## Consequences
 

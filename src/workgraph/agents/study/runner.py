@@ -360,6 +360,24 @@ def refresh_notes(
     return counts
 
 
+def ensure_written(cfg: StudyConfig, pack_dir: Path, log: Log) -> bool:
+    """Write the pack's note when it never reached the notes folder (made
+    before a notes folder was set, or the write failed). True when written."""
+    if not cfg.notes_paths:
+        return False
+    file = pack_dir / "pack.json"
+    pack = json.loads(file.read_text(encoding="utf-8"))
+    done = pack.get("notes_write") or {}
+    if done.get("file") and not done.get("error"):
+        return False
+    result = write_back(cfg, pack, pack_dir.name[:10], pack_dir.name[11:], log)
+    if not result.get("file"):
+        return False
+    pack["notes_write"] = result
+    file.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
+    return True
+
+
 # --------------------------------------------------------------------- improve
 def improve_step(
     paths: HubPaths, cfg: StudyConfig, roles: Roles, chat: gen.Chat, log: Log

@@ -241,6 +241,12 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         runner.save_state(paths, state)
     if args.scheduled and not state.get("paused") and not cfg.in_quiet(now):
         _refresh_notes(paths, cfg)
+        current = runner.latest_pack(paths, day)
+        if current is not None:
+            try:
+                runner.ensure_written(cfg, current, _log)
+            except (OSError, ValueError) as exc:
+                _log(f"note write-back skipped: {exc}")
         if not generated:
             _improve_in_background(paths, cfg)
     result = runner.tick(paths, cfg, dt.datetime.now(), force_next=args.next)
@@ -492,7 +498,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         }
     except (ValueError, RuntimeError) as exc:
         data["models"] = {"error": str(exc)}
-    if args.json:
+    if getattr(args, "json", False):  # bare `study` falls back to status
         print(json.dumps(data, indent=2))
         return 0
     now_state = "quiet" if data["quiet_now"] else "cards on"
