@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.31.3] - 2026-11-20
+
+- fix(agents): clicking the "Concept of the day" notification opens the large-print study PDF (it pointed at the small card images)
+
 ## [0.31.2] - 2026-11-20
 
 - fix(agents): study never runs local models on battery or in Low Power Mode: ticks do not start the pack writer or re-index notes, `study generate` waits for mains power (`--on-battery` to override), and a running writer stops after saving its progress when the Mac is unplugged and resumes from there on mains power

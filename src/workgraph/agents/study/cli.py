@@ -405,10 +405,10 @@ def _show(
                     (
                         f"Concept of the day: {data.get('title', '')}",
                         f"{len(data.get('questions') or [])} interview questions; "
-                        "click to scroll through every card",
+                        "click to read every card in large print",
                     )
                 ],
-                runner.card_pngs(pack),
+                runner.open_target(pack),
             )
 
 

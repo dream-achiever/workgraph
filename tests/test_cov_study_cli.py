@@ -1097,3 +1097,29 @@ def test_generate_wait_exits_quietly_when_paused(
     assert _cli(paths, "generate", "--wait") == 0
     assert "paused on battery" in capsys.readouterr().out
     assert "last_error" not in runner.load_state(paths)
+
+
+def test_new_pack_announcement_click_opens_the_large_print_pdf(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Clicking "Concept of the day" opens the PDF, not the small card images."""
+    from workgraph.agents.study import lockscreen
+
+    day = cfgmod.StudyConfig().study_day(dt.datetime.now())
+    d = _pack(paths, day)
+    (d / "study.pdf").write_bytes(b"%PDF")
+    monkeypatch.setattr(
+        runner, "tick", lambda *a, **k: runner.TickResult("shown", "", True)
+    )
+    monkeypatch.setattr(lockscreen, "step", lambda *a, **k: "")
+    posted: list[tuple[Any, Any]] = []
+    monkeypatch.setattr(
+        lockscreen,
+        "default_post",
+        lambda p: lambda items, target: posted.append((items, target)) or 1,
+    )
+    study_cli._show(paths, cfgmod.StudyConfig(), dt.datetime.now(), force_next=False)
+    ((items, target),) = posted
+    assert items[0][0].startswith("Concept of the day: ")
+    assert "large print" in items[0][1]
+    assert target == [d / "study.pdf"]
