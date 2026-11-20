@@ -193,7 +193,7 @@ class Ollama:
         payload = {
             "model": model,
             "stream": False,
-            "think": think,
+            "think": think_value(model, think),
             "messages": [
                 {"role": "system", "content": clock.stamp(system)},
                 {"role": "user", "content": user},
@@ -259,3 +259,17 @@ class Ollama:
             raise ModelRuntimeError(
                 f"registry not reachable ({exc}); are you offline?"
             ) from exc
+
+
+# models that ignore a boolean ``think`` and take a level instead: without
+# this, "off" still reasons at full depth and the reasoning uses up
+# ``num_predict`` before any answer is written
+_THINK_LEVELS = ("gpt-oss",)
+
+
+def think_value(model: str, think: bool) -> bool | str:
+    """The ``think`` value the runtime honours for this model."""
+    repo = model.split(":", 1)[0].rsplit("/", 1)[-1].lower()
+    if repo.startswith(_THINK_LEVELS):
+        return "high" if think else "low"
+    return think

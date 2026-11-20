@@ -433,3 +433,13 @@ def test_unknown_registry_licence(
         manage.install(
             paths, rt, "llama:3b", _settings(), lambda _s: None, licence_after_pull=True
         )
+
+
+def test_think_value_maps_gpt_oss_to_levels() -> None:
+    from workgraph.agents.localmodels.runtime import think_value
+
+    assert think_value("gpt-oss:20b", False) == "low"
+    assert think_value("gpt-oss:120b", True) == "high"
+    assert think_value("library/gpt-oss:20b", False) == "low"
+    assert think_value("qwen3.5:9b", False) is False
+    assert think_value("qwen3.5:9b", True) is True

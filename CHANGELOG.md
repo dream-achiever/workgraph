@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.27.2] - 2026-11-20
+
+- fix(agents): gpt-oss gets a think level so answers fit the budget; evolve retries non-JSON ideas, strips repo-name paths and quotes the failure cause (ADR-0079)
+
 ## [0.27.1] - 2026-11-20
 
 - fix(agents): evolve probes keep why they failed; ideas cannot cite invented folders (ADR-0079 §3b-3c)

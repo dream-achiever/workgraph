@@ -603,3 +603,57 @@ def test_accept_refuses_invented_folders(tmp_path: Path) -> None:
     assert "folder hub/ does not exist" in track.accept_problem(idea, tmp_path)
     idea = {"evidence": [{"path": "src/new.py"}]}
     assert track.accept_problem(idea, tmp_path) == ""
+
+
+def test_repo_name_prefix_is_stripped(tmp_path: Path) -> None:
+    root = tmp_path / "LLD-Practice"
+    (root / "daily-study").mkdir(parents=True)
+    got = track.strip_repo_prefix({"path": "LLD-Practice/atm/README.md"}, root)
+    assert got == {"path": "atm/README.md"}
+    grep = {"grep": {"path": "LLD-Practice/x.md", "pattern": "ATM"}}
+    assert track.strip_repo_prefix(grep, root) == {
+        "grep": {"path": "x.md", "pattern": "ATM"}
+    }
+    assert track.strip_repo_prefix({"path": "daily-study/a.md"}, root) == {
+        "path": "daily-study/a.md"
+    }
+    kept = ideas.clean_evidence(
+        [{"path": "LLD-Practice/ATM_LLD.md"}], root, lambda m: None, "t"
+    )
+    assert kept == [{"path": "ATM_LLD.md"}]
+
+
+def test_reason_line_prefers_the_cause() -> None:
+    tail = "\n".join(
+        [
+            "TOTAL 9000 950 82%",
+            "FAIL Required test coverage of 90.0% not reached. Total coverage: 82.38%",
+            "===== 1860 passed in 267.51s =====",
+        ]
+    )
+    assert "Required test coverage" in probes.reason_line(tail)
+    assert probes.reason_line("a\n=== 2 failed, 3 passed ===") == (
+        "=== 2 failed, 3 passed ==="
+    )
+    assert probes.reason_line("only line") == "only line"
+    assert probes.reason_line("") == ""
+
+
+def test_writer_gets_a_second_larger_try(tmp_path: Path) -> None:
+    budgets: list[int] = []
+
+    def chat(model: str, system: str, user: str, max_tokens: int) -> str:
+        if model == "writer":
+            budgets.append(max_tokens)
+            if len(budgets) == 1:
+                return "thinking ran out"
+            assert "JSON object only" in user
+            return json.dumps({"ideas": [_idea("Retry the flaky probe", ["P1"])]})
+        return json.dumps({"grounded": True, "verdict": "keep", "value": 4})
+
+    data: dict[str, Any] = {"ideas": {}, "vectors": {}}
+    out = ideas.generate(
+        data, SIGNALS, {"r": tmp_path}, "d", 1, chat, "writer", "reviewer",
+        None, TODAY, lambda m: None,
+    )  # fmt: skip
+    assert budgets == [3000, 6000] and len(out.added) == 1

@@ -199,6 +199,20 @@ _KEY_LINE = re.compile(
 MAX_KEY_LINES = 15
 
 
+_REASON = re.compile(
+    r"^(FAILED|ERROR)\b|Required test coverage|^Found \d+ errors?|^error[:\[]"
+    r"|\berror: |^npm ERR!|\d+ (failed|errors?)\b",
+    re.IGNORECASE,
+)
+
+
+def reason_line(tail: str) -> str:
+    """The line that best says why a probe failed (the last line otherwise)."""
+    lines = tail.splitlines()
+    hits = [ln for ln in lines if _REASON.search(ln)]
+    return (hits or lines or [""])[-1]
+
+
 def summary_tail(text: str) -> str:
     """Why-it-failed lines first, then the last lines, each line redacted.
 

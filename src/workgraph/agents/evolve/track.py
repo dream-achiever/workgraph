@@ -132,6 +132,21 @@ def _check_path(check: dict[str, Any]) -> str:
     return ""
 
 
+def strip_repo_prefix(check: Any, root: Path) -> Any:
+    """``LLD-Practice/x.md`` -> ``x.md`` when the model repeated the repo name."""
+    if not isinstance(check, dict) or len(check) != 1:
+        return check
+    kind, arg = next(iter(check.items()))
+    prefix = root.name + "/"
+    if (root / root.name).exists():
+        return check  # a real sub-folder of the same name
+    if kind == "path" and isinstance(arg, str) and arg.startswith(prefix):
+        return {kind: arg[len(prefix) :]}
+    if isinstance(arg, dict) and str(arg.get("path", "")).startswith(prefix):
+        return {kind: {**arg, "path": str(arg["path"])[len(prefix) :]}}
+    return check
+
+
 def invented_tree(check: Any, root: Path) -> str:
     """A check under a top-level folder the repo does not have is invented."""
     rel = _check_path(check) if isinstance(check, dict) and check else ""

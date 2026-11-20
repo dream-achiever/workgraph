@@ -126,6 +126,9 @@ nothing else:
 }}]}}"""
 
 
+RETRY = {3000: "", 6000: "\n\nReply with the JSON object only: no reasoning, no prose."}
+
+
 @dataclass(frozen=True)
 class Track:
     """One kind of idea: who proposes it, what it may cite, where it lands."""
@@ -211,6 +214,7 @@ def layout(root: Path) -> str:
 def clean_evidence(raw: Any, root: Path, log: Log, title: str) -> list[dict[str, Any]]:
     keep: list[dict[str, Any]] = []
     for check in raw if isinstance(raw, list) else []:
+        check = tracking.strip_repo_prefix(check, root)
         problem = tracking.check_problem(check) or tracking.invented_tree(check, root)
         if problem:
             log(f"  drop check for {title!r}: {problem}")
@@ -277,10 +281,14 @@ def generate(
             f"{name}: {layout(root)}" for name, root in sorted(roots.items())
         ),
     )
-    try:
-        reply = parse_json(chat(writer, track.system, user, 3000))
-    except ValueError as exc:
-        log(f"ideas[{track.name}]: writer reply was not JSON ({exc})")
+    reply: dict[str, Any] = {}
+    for budget in (3000, 6000):  # a reasoning model may spend the first budget
+        try:
+            reply = parse_json(chat(writer, track.system, user + RETRY[budget], budget))
+            break
+        except ValueError as exc:
+            log(f"ideas[{track.name}]: writer reply was not JSON ({exc})")
+    if not reply:
         return out
     for raw in (reply.get("ideas") or [])[: n * 2]:
         if len(out.added) >= n or not isinstance(raw, dict):

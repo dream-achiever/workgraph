@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.evolve.probes import ProbeResult
+from workgraph.agents.evolve.probes import ProbeResult, reason_line
 
 LIMITS = {"P": 12, "J": 8, "L": 10, "G": 10, "T": 8, "C": 15, "S": 12, "Q": 4}
 SKILL_KINDS = ("skill",)  # what career ideas may cite
@@ -63,7 +63,7 @@ def from_probes(results: list[ProbeResult], regressions: list[str]) -> list[Sign
         "probe",
         (
             f"{'REGRESSION ' if r.name in regressions else ''}probe {r.name} "
-            f"{r.status} (exit {r.exit}): {r.tail.splitlines()[-1] if r.tail else ''}"
+            f"{r.status} (exit {r.exit}): {reason_line(r.tail)}"
             for r in results
             if r.status != "pass"
         ),
