@@ -1,0 +1,99 @@
+tests/test_agents_evolve.py
+  s_c0fec612fa8ea9::t_ef867a1e8c5ddc 63-77,79-87
+  s_04b8f04a07b207::t_41f0e469434712 541-542
+  s_c0fec612fa8ea9::t_e322da3a36d505 78
+  s_04b8f04a07b207::t_0a44b05b2d4946 438-540,543-550
+  s_c0fec612fa8ea9::t_79e3dd116628b9 131-138
+  s_c0fec612fa8ea9::t_ede2a9307c1d95 1-62,88-130,139-349,353-354,356-360,364-369,376-402,411-437
+  s_c0fec612fa8ea9::t_fe5897aac28f15 350-352,355,361-363,403-410
+  s_c0fec612fa8ea9::t_57b48cbb0f4c79 370-375
+src/workgraph/agents/evolve/config.py
+  s_c0fec612fa8ea9::t_70d41b1c3f3dda 1-9,11,14-40,42-54,57-69,71-86,88-108
+  s_04b8f04a07b207::t_55cab39dc6ce38 10,12-13
+  s_04b8f04a07b207::t_358ec5a9cd29e6 41,55-56,70,87
+src/workgraph/agents/evolve/ideas.py
+  s_c0fec612fa8ea9::t_6159fe92952ded 255-258,337-342
+  s_04b8f04a07b207::t_63db7d478cc04f 269
+  s_c0fec612fa8ea9::t_7fb23b2203e14a 278
+  s_04b8f04a07b207::t_61d8855ba4ee13 27-28,141,183
+  s_c0fec612fa8ea9::t_00abdf9c2b8371 1-26,29-70,72-83,85-88,153-182,184-222,224-227,232-235,240-246,248,250-254,259-268,270-277,279-290,292-321,323-326,329-334,336,343-357
+  s_04b8f04a07b207::t_f42c04d7672058 71,84,89-140,142-152,223,228-231,236-239,247,249,291,322,327-328,335
+src/workgraph/agents/cli.py
+  s_c0fec612fa8ea9::t_6159fe92952ded 236-238,578-581
+src/workgraph/agents/evolve/signals.py
+  s_04b8f04a07b207::t_29696084257d1c 12-14
+  s_c0fec612fa8ea9::t_6159fe92952ded 89-91
+  s_04b8f04a07b207::t_453207d07dfd04 225
+  s_04b8f04a07b207::t_1a497dfec26265 30-31
+  s_04b8f04a07b207::t_63db7d478cc04f 241
+  s_04b8f04a07b207::t_6118c70865f046 168-192,194-224,226-240,242-258,273-274
+  s_c0fec612fa8ea9::t_6de73996c2f7f7 1-11,15-29,32-88,92-167,259-272,275
+  s_04b8f04a07b207::t_5b2f703015a261 193
+src/workgraph/agents/evolve/track.py
+  s_c0fec612fa8ea9::t_79e3dd116628b9 21,29-46,48-68,101
+  s_c0fec612fa8ea9::t_50c252bc05fe02 1-20,22-28,47,69-77,81-92,96,100,102-187
+  s_c0fec612fa8ea9::t_6159fe92952ded 78-80,93-95,97-99
+src/workgraph/agents/evolve/probes.py
+  s_c0fec612fa8ea9::t_6159fe92952ded 116-121
+  s_c0fec612fa8ea9::t_ef867a1e8c5ddc 6-8,17,28-29,68-84,93-94,97,99,102-103,105-106
+  s_c0fec612fa8ea9::t_70d41b1c3f3dda 1-5,9-16,18-27,30-67,85-92,95-96,98,100-101,104,107-115,122-204
+src/workgraph/agents/evolve/cli.py
+  s_04b8f04a07b207::t_63db7d478cc04f 64-66,228-229,297-298
+  s_c0fec612fa8ea9::t_594b0332273755 2,24,137-138,355
+  s_c0fec612fa8ea9::t_6159fe92952ded 1,3-23,25-63,67-136,139-179,182-227,230-296,299-354,356-357
+  s_c0fec612fa8ea9::t_ef867a1e8c5ddc 180-181
+src/workgraph/agents/evolve/runner.py
+  s_c0fec612fa8ea9::t_6159fe92952ded 34-36,101-103
+  s_c0fec612fa8ea9::t_2abb28a6993396 1,3-33,37-63,66-68,95-100,104-131,133-139,141-143,145-182,189-200,202-204,209-217,221,224-228,240-264
+  s_c0fec612fa8ea9::t_594b0332273755 2,206-208
+  s_c0fec612fa8ea9::t_7fb23b2203e14a 239
+  s_c0fec612fa8ea9::t_b33447d216fc69 140,144,183-186,188,201,205
+  s_04b8f04a07b207::t_f49c320e0ff13b 218-220,222-223
+  s_c0fec612fa8ea9::t_f06d8ab6395c57 187
+  s_04b8f04a07b207::t_358ec5a9cd29e6 64-65,69-94,132,229-238
+src/workgraph/agents/review.py
+  s_c0fec612fa8ea9::t_6159fe92952ded 329-335
+  s_c0fec612fa8ea9::t_f2c629e2db79a2 328
+docs/architecture/adr/README.md
+  s_c0fec612fa8ea9::t_1cc007361a1d60 98
+docs/architecture/adr/0079-daily-evolve-loop.md
+  s_04b8f04a07b207::t_99c6c865574e60 34-40
+  s_c0fec612fa8ea9::t_1cc007361a1d60 1-33,41-60
+src/workgraph/agents/evolve/store.py
+  s_c0fec612fa8ea9::t_594b0332273755 28
+  s_c0fec612fa8ea9::t_50c252bc05fe02 1-27,29-54
+src/workgraph/agents/study/coverage.py
+  s_04b8f04a07b207::t_ada58add40345f 135-139
+src/workgraph/agents/evolve/__init__.py
+  s_c0fec612fa8ea9::t_70d41b1c3f3dda 1
+  s_c0fec612fa8ea9::t_594b0332273755 2-5
+src/workgraph/agents/evolve/report.py
+  s_04b8f04a07b207::t_63db7d478cc04f 95-96,123-126
+  s_c0fec612fa8ea9::t_6159fe92952ded 51-52,59-64,66-69,71-73,166-168
+  s_c0fec612fa8ea9::t_594b0332273755 97-98
+  s_c0fec612fa8ea9::t_2abb28a6993396 1-50,53-58,65,70,74-94,99-122,127-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2fff83758c0d9b0c7d912823fc892b0881253663",
+  "prompts": {},
+  "sessions": {
+    "s_04b8f04a07b207": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c667cdf-e767-4a5b-8aaa-e4ae2cd7ad01",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_c0fec612fa8ea9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3075111c-af44-4637-af7e-370fb0967a63",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
