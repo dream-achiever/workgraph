@@ -1102,10 +1102,41 @@ def _models_status(paths: HubPaths) -> dict[str, Any]:
     return status(paths, make_runtime(paths))
 
 
-def check_models(paths: HubPaths, status_fn: Any = None) -> list[Finding]:
+def _models_in_use(
+    paths: HubPaths, models: list[dict[str, Any]]
+) -> dict[str, list[str]]:
+    """Model name -> features that pick it outside the router (study, evolve).
+
+    Both pick their own writer/reviewer/embedder (any size), so a model over the
+    router's budget can still be the study writer; uninstalling it would break
+    the daily cards. Unreadable configs count as "uses nothing"."""
+    from workgraph.agents.evolve import config as evolve_cfg
+    from workgraph.agents.study import config as study_cfg
+    from workgraph.agents.study.models import pick
+
+    installed = [
+        {"name": m["name"], "size": int(float(m.get("gb") or 0) * 1e9)} for m in models
+    ]
+    out: dict[str, list[str]] = {}
+    for feature, load in (("study", study_cfg.load), ("evolve", evolve_cfg.load)):
+        try:
+            roles = pick(installed, load(paths).models)
+        except Exception:  # no chat model, broken config: nothing in use
+            continue
+        for role in ("writer", "reviewer", "embedder"):
+            name = getattr(roles, role)
+            if name:
+                out.setdefault(name, []).append(f"{feature} {role}")
+    return out
+
+
+def check_models(
+    paths: HubPaths, status_fn: Any = None, in_use_fn: Any = None
+) -> list[Finding]:
     """Local models (ADR-0061): runtime reachable, nothing installed that the
     router must skip (over budget, licence not accepted), every delegable task
-    kind routed. Battery-off and disabled kinds are choices, not problems."""
+    kind routed. Battery-off and disabled kinds are choices, not problems.
+    A model the router skips but study/evolve use is info, never "uninstall"."""
     try:
         st = (status_fn or _models_status)(paths)
     except Exception as exc:  # a broken settings file is a finding
@@ -1121,16 +1152,28 @@ def check_models(paths: HubPaths, status_fn: Any = None) -> list[Finding]:
                     "ollama serve  # or set WORKGRAPH_MODELS_URL")
         ]  # fmt: skip
     out = []
-    for m in st.get("models") or []:
-        if not m.get("allowed"):
+    models = st.get("models") or []
+    skipped = [m for m in models if not m.get("allowed")]
+    in_use = (in_use_fn or _models_in_use)(paths, models) if skipped else {}
+    for m in skipped:
+        users = in_use.get(m["name"])
+        if users:
             out.append(
-                Finding("warn", "models",
-                        f"{m['name']} ({m['gb']} GB, {m['licence']}) is over the "
-                        f"{st.get('budget_gb')} GB budget or its licence is not accepted; "
-                        "the router never uses it",
-                        f"workgraph agents models uninstall {m['name']}  # or edit "
-                        "max_model_gb / accept_licences in ~/.agents/models.json")
+                Finding("info", "models",
+                        f"{m['name']} ({m['gb']} GB) is over the {st.get('budget_gb')} GB "
+                        f"delegate budget, so the router skips it; used by {', '.join(users)}",
+                        "keep it; to free RAM pin smaller models in ~/.agents/study/config.json "
+                        "and ~/.agents/evolve/config.json (models.writer) first")
             )  # fmt: skip
+            continue
+        out.append(
+            Finding("warn", "models",
+                    f"{m['name']} ({m['gb']} GB, {m['licence']}) is over the "
+                    f"{st.get('budget_gb')} GB budget or its licence is not accepted; "
+                    "nothing uses it (router, study, evolve)",
+                    f"workgraph agents models uninstall {m['name']}  # or edit "
+                    "max_model_gb / accept_licences in ~/.agents/models.json")
+        )  # fmt: skip
     unrouted = sorted(
         kind
         for kind, r in (st.get("routes") or {}).items()
