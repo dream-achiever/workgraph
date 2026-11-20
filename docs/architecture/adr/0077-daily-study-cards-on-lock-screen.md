@@ -43,6 +43,14 @@
    shown the next morning. The scheduled tick writes the day's pack only from 45 minutes before quiet hours
    end, so the model does not run during work hours; after a failure it waits 30 minutes and keeps showing the
    last pack. One notification announces each new pack when cards start.
+8. **The developer's own notes** (`study notes add <folder> [--push]`): Markdown/HTML/text files are chunked
+   and embedded by the local embedder into `~/.agents/study/kb` (incremental, by mtime). The best hits for
+   the concept go into the writer's prompt; the reviewer lists gaps and errors in those notes (file and
+   heading). The pack is written back as `<folder>/daily-study/<day>-<slug>.md` (Mermaid diagrams) with a
+   `README.md` index. Existing notes are never edited in place. When the folder is a git repo only these two
+   files are committed. With `--push` the branch is pushed to its upstream with `GIT_TERMINAL_PROMPT=0`;
+   if the remote moved on (e.g. a web upload) the commit is rebased once (`pull --rebase --autostash`) and
+   pushed again, and a failed rebase is aborted so the repo is left as it was. No upstream means no push.
 
 ## Consequences
 

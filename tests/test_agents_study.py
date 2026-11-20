@@ -553,6 +553,77 @@ def test_notes_write_back_and_commit_only_own_files(tmp_path: Path) -> None:
     )
 
 
+def _git(repo: Path, *args: str) -> str:
+    import subprocess
+
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def _clone(remote: Path, dest: Path) -> Path:
+    import subprocess
+
+    subprocess.run(["git", "clone", "-q", str(remote), str(dest)], check=True)
+    _git(dest, "config", "user.email", "t@example.com")
+    _git(dest, "config", "user.name", "t")
+    return dest
+
+
+def _bare_with_seed(tmp_path: Path) -> Path:
+    import subprocess
+
+    remote = tmp_path / "remote.git"
+    subprocess.run(
+        ["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True
+    )
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    _git(seed, "init", "-q", "-b", "main")
+    _git(seed, "config", "user.email", "t@example.com")
+    _git(seed, "config", "user.name", "t")
+    (seed / "a.md").write_text("a")
+    _git(seed, "add", "a.md")
+    _git(seed, "commit", "-qm", "seed")
+    _git(seed, "push", "-q", str(remote), "main")
+    return remote
+
+
+def test_notes_push_rebases_when_remote_moved(tmp_path: Path) -> None:
+    from workgraph.agents.study import notes_out
+
+    remote = _bare_with_seed(tmp_path)
+    mine = _clone(remote, tmp_path / "mine")
+    web = _clone(remote, tmp_path / "web")
+    (web / "upload.md").write_text("uploaded on the web")
+    _git(web, "add", "upload.md")
+    _git(web, "commit", "-qm", "Add files via upload")
+    _git(web, "push", "-q")
+    (mine / "wip.md").write_text("uncommitted work stays")
+    note = mine / "daily-study" / "2026-11-20-c.md"
+    note.parent.mkdir()
+    note.write_text("# C\n")
+    status = notes_out.commit(mine, [note], "docs(study): c", push=True)
+    assert status == "committed, pushed after rebase"
+    log = _git(remote, "log", "--format=%s", "main").splitlines()
+    assert log[:2] == ["docs(study): c", "Add files via upload"]
+    assert (mine / "wip.md").read_text() == "uncommitted work stays"
+
+
+def test_notes_push_skips_without_upstream(tmp_path: Path) -> None:
+    from workgraph.agents.study import notes_out
+
+    repo = tmp_path / "solo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "config", "user.name", "t")
+    note = repo / "n.md"
+    note.write_text("n")
+    status = notes_out.commit(repo, [note], "docs(study): n", push=True)
+    assert status == "committed, push skipped: branch has no upstream"
+
+
 def test_config_notes_roundtrip(paths: HubPaths, tmp_path: Path) -> None:
     cfg = cfgmod.StudyConfig(notes_paths=[str(tmp_path)], notes_push=True)
     cfgmod.save(paths, cfg)

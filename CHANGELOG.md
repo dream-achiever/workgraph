@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-11-20
+
+- feat(agents): study pushes notes to the upstream and rebases once when the remote moved (ADR-0077)
+
 ## [0.21.0] - 2026-11-20
 
 - feat(agents): agents study grounds packs in your notes and writes them back (ADR-0077)

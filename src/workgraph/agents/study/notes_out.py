@@ -5,8 +5,9 @@
 every question with its answer, links to the related sections of the
 developer's own notes and the gaps the model found in them. ``README.md``
 there is the index, newest first. When the folder is a git repo and
-``commit`` is on, only these files are committed (never pushed unless
-``push`` is on), so the developer's other work in the repo is untouched.
+``commit`` is on, only these files are committed, so the developer's other
+work in the repo is untouched. With ``push`` on, the branch is pushed to its
+upstream (rebasing once onto a remote that moved on).
 """
 
 from __future__ import annotations
@@ -27,9 +28,21 @@ INDEX_HEAD = (
 
 
 def _run(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        argv, cwd=cwd, capture_output=True, text=True, timeout=120, check=False
-    )
+    # Scheduled runs have no terminal: fail fast instead of waiting on a
+    # credential prompt nobody can answer.
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        return subprocess.run(
+            argv,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, 124, "", "timed out")
 
 
 def _link(note_file: str, out_dir: Path, heading: str) -> str:
@@ -139,6 +152,35 @@ def commit(
         return "commit skipped: " + (text[-1] if text else f"exit {done.returncode}")
     status = "committed"
     if push:
-        pushed = run(["git", "push"], folder)
-        status += ", pushed" if pushed.returncode == 0 else ", push failed"
+        status += ", " + _push(folder, run)
     return status
+
+
+def _last_line(proc: subprocess.CompletedProcess[str]) -> str:
+    text = (proc.stdout + proc.stderr).strip().splitlines()
+    return text[-1] if text else f"exit {proc.returncode}"
+
+
+def _push(folder: Path, run: Run) -> str:
+    """Push the current branch to its upstream.
+
+    When the remote moved on (e.g. a file uploaded on the web), rebase the
+    local commits onto it once and retry. A failed rebase is aborted so the
+    repo is left exactly as it was; the commit stays local for the next run.
+    """
+    upstream = run(
+        ["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], folder
+    )
+    if upstream.returncode != 0:
+        return "push skipped: branch has no upstream"
+    pushed = run(["git", "push"], folder)
+    if pushed.returncode == 0:
+        return "pushed"
+    pulled = run(["git", "pull", "--rebase", "--autostash"], folder)
+    if pulled.returncode != 0:
+        run(["git", "rebase", "--abort"], folder)
+        return "push failed: " + _last_line(pulled)
+    pushed = run(["git", "push"], folder)
+    if pushed.returncode == 0:
+        return "pushed after rebase"
+    return "push failed: " + _last_line(pushed)
