@@ -1,0 +1,26 @@
+src/workgraph/agents/doctor.py
+  s_b0dae8e5fefd5a::t_9be85c19cfb7f0 1155-1160,1162-1166,1168
+  s_b0dae8e5fefd5a::t_bc7b5861c7f7db 1169-1176
+  s_b0dae8e5fefd5a::t_37b2f23009e9a3 1108-1116,1120-1135,1138-1139
+  s_b0dae8e5fefd5a::t_d672a48dd51c15 1105-1107,1117-1119
+tests/test_agents_doctor_models.py
+  s_b0dae8e5fefd5a::t_d672a48dd51c15 48
+  s_b0dae8e5fefd5a::t_e7dba388792bf3 52-72
+  s_b0dae8e5fefd5a::t_9b9765d16fa7c1 73-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05406620221721cc6221b574c7572881a2743f8d",
+  "prompts": {},
+  "sessions": {
+    "s_b0dae8e5fefd5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0966d734-d1e9-4186-922c-13c23bf4dd10",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
