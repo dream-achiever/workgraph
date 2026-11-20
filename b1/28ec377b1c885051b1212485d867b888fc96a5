@@ -1,0 +1,38 @@
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_e61312b625f288::t_8f0fe281daff19 126-133
+tests/test_cov_study_cli.py
+  s_e61312b625f288::t_1680550d6f1669 304
+src/workgraph/agents/study/progress.py
+  s_e61312b625f288::t_5ef27250a92d82 14,160
+  s_e61312b625f288::t_b7db7f2e755d54 114-116,203-205,211
+  s_e61312b625f288::t_b34a4db8e43a55 46,76,170-171,186-193,207
+  s_e61312b625f288::t_45aa041ae79c8e 1-13,15-45,47-75,77-113,117-159,161-169,172-185,194-202,206,208-210,212-224
+src/workgraph/agents/study/cli.py
+  s_e61312b625f288::t_b34a4db8e43a55 686
+  s_e61312b625f288::t_5ef27250a92d82 2
+  s_e61312b625f288::t_11a37ce640b541 17,19,63-75,180,244,251-252,568-569,606-607,626-685,687-700
+  s_e61312b625f288::t_8dc6ea0fa64eed 701-702
+src/workgraph/agents/study/runner.py
+  s_e61312b625f288::t_408c9df1237cbd 192-193
+tests/test_agents_study_progress.py
+  s_e61312b625f288::t_4279c3aef4830e 1-128,130-143,146-230
+  s_e61312b625f288::t_b34a4db8e43a55 129,144-145
+CHANGELOG.md
+  s_e61312b625f288::t_8f0fe281daff19 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b128ec377b1c885051b1212485d867b888fc96a5",
+  "prompts": {},
+  "sessions": {
+    "s_e61312b625f288": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "da8c7f40-9e39-4ac8-b236-9bf976a00b91",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
