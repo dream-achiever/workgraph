@@ -67,6 +67,23 @@ def test_command_problem(cmd: str) -> str:
     return ""
 
 
+MAX_PATTERN = 200
+# a quantified group that itself holds a quantifier, e.g. (a+)+ or (\w*x)*:
+# the shape behind catastrophic backtracking
+_NESTED_QUANT = re.compile(r"\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)\s*[+*{]")
+
+
+def regex_risk(pattern: str) -> str:
+    """Why a model-written pattern may backtrack for ever ('' when bounded)."""
+    if len(pattern) > MAX_PATTERN:
+        return f"pattern longer than {MAX_PATTERN} characters"
+    if re.search(r"\\[1-9]|\(\?P=", pattern):
+        return "back-references are not allowed"
+    if _NESTED_QUANT.search(pattern):
+        return "nested quantifiers are not allowed (catastrophic backtracking)"
+    return ""
+
+
 def check_problem(check: Any) -> str:
     """Why a check is not acceptable ('' when it is)."""
     if not isinstance(check, dict) or len(check) != 1:
@@ -83,8 +100,12 @@ def check_problem(check: Any) -> str:
             return f"{kind}: needs {{path, pattern}}"
         if not _REL_OK.match(arg["path"]) or not arg.get("pattern"):
             return f"{kind}: relative path and a pattern"
+        pattern = str(arg["pattern"])
+        slow = regex_risk(pattern)
+        if slow:
+            return f"{kind}: {slow}"
         try:
-            re.compile(str(arg["pattern"]))
+            re.compile(pattern)
         except re.error as exc:
             return f"{kind}: bad pattern ({exc})"
         return ""
