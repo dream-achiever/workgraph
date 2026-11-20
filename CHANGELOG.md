@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.30.2] - 2026-11-20
+
+- fix(agents): clicking a study card notification (and `study open`) shows all cards in Preview to scroll through, not the web page; the web page (`study open --page`) gets its styles back in light mode (an unclosed `@media` block dropped them and drew diagrams solid black)
+
 - fix(agents): study notifications come from a small `Workgraph Study` app, so clicking a card opens the study page instead of an empty Script Editor document
 
 ## [0.30.1] - 2026-11-20

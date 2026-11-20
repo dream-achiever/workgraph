@@ -132,15 +132,16 @@ def _step(
     cfg: cfgmod.StudyConfig = ON,
     force: bool = False,
 ) -> str:
-    pages: list[Path] = []
+    targets: list[list[Path]] = []
 
-    def post(items: list[tuple[str, str]], page: Path) -> int:
+    def post(items: list[tuple[str, str]], cards: list[Path]) -> int:
         sent.extend(items)
-        pages.append(page)
+        targets.append(cards)
         return len(items)
 
     out = lockscreen.step(paths, cfg, NOW, lock=lambda: lock, post=post, force=force)
-    assert all(p.name == "index.html" for p in pages)
+    for cards in targets:  # a click opens every card image, in order
+        assert [c.name for c in cards] == [f"card-0{i}.png" for i in range(1, 6)]
     return out
 
 
@@ -290,8 +291,8 @@ def test_default_post_uses_app_then_falls_back(
         notifier, "post", lambda p, items, page: got.append(page) or len(items)
     )
     post = lockscreen.default_post(paths)
-    assert post([("a", "b")], Path("/x/index.html")) == 1
-    assert got == [Path("/x/index.html")]
+    assert post([("a", "b")], [Path("/x/card-01.png")]) == 1
+    assert got == [[Path("/x/card-01.png")]]
 
     def broken(*a: object) -> int:
         raise RuntimeError("osacompile failed")
@@ -300,5 +301,36 @@ def test_default_post_uses_app_then_falls_back(
     monkeypatch.setattr(lockscreen.time, "sleep", lambda s: None)
     banners: list[str] = []
     monkeypatch.setattr(macos, "notify", lambda t, m: banners.append(t) or True)
-    assert post([("a", "b"), ("c", "d")], Path("/x")) == 2
+    assert post([("a", "b"), ("c", "d")], []) == 2
     assert banners == ["a", "c"]
+
+
+@pytest.mark.parametrize("name", ["page.css", "card.css", "diagram.css"])
+def test_stylesheets_are_balanced(name: str) -> None:
+    """An unclosed @media block silently dropped every page style in light mode."""
+    from workgraph.agents.study import render as r
+
+    css = (r.HERE / name).read_text(encoding="utf-8")
+    depth = 0
+    for ch in css:
+        depth += {"{": 1, "}": -1}.get(ch, 0)
+        assert depth >= 0, name
+    assert depth == 0, name
+
+
+def test_open_shows_cards_in_preview_or_page(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import subprocess
+
+    runs: list[list[str]] = []
+    monkeypatch.setattr(study_cli.sys, "platform", "darwin")
+    monkeypatch.setattr(subprocess, "run", lambda argv, **k: runs.append(argv) or None)
+    assert _cli(paths, "open", "--day", "2026-11-20") == 0
+    assert runs[-1][:3] == ["/usr/bin/open", "-a", "Preview"]
+    assert [Path(a).name for a in runs[-1][3:]] == [
+        f"card-0{i}.png" for i in range(1, 6)
+    ]
+    assert "5 cards" in capsys.readouterr().out
+    assert _cli(paths, "open", "--day", "2026-11-20", "--page") == 0
+    assert runs[-1][-1].endswith("index.html")

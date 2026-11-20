@@ -219,7 +219,7 @@ def card_texts(pack: dict[str, Any]) -> list[tuple[str, str]]:
         out.append(
             (
                 f"Spaced review: {r.get('from_title', '')}",
-                f"{q.get('q', '')}\nRecall first, then: workgraph agents study open",
+                f"{q.get('q', '')}\nRecall first, then: workgraph agents study open --page",
             )
         )
     return out

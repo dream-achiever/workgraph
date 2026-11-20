@@ -29,7 +29,7 @@ from workgraph.agents.study import render, runner, wallpaper
 from workgraph.agents.study.config import StudyConfig
 
 Run = Callable[[list[str]], bytes]
-Post = Callable[[list[tuple[str, str]], Path], int]
+Post = Callable[[list[tuple[str, str]], list[Path]], int]
 
 
 def _ioreg(argv: list[str]) -> bytes:
@@ -103,7 +103,7 @@ def step(
         return ""
     n = len(texts)
     items = [(f"{n - i}/{n} {t}", b) for i, (t, b) in enumerate(reversed(texts))]
-    sent = (post or default_post(paths))(items, pack_dir / "index.html")
+    sent = (post or default_post(paths))(items, runner.card_pngs(pack_dir))
     state = runner.load_state(paths)
     state["lock_posted"] = key
     runner.save_state(paths, state)
@@ -111,13 +111,13 @@ def step(
 
 
 def default_post(paths: HubPaths) -> Post:
-    """Through the notifier app (a click opens the page); plain banners if not."""
+    """Through the notifier app (a click opens the cards); plain banners if not."""
 
-    def post(items: list[tuple[str, str]], page: Path) -> int:
+    def post(items: list[tuple[str, str]], cards: list[Path]) -> int:
         from workgraph.agents.study import notifier
 
         try:
-            return notifier.post(paths, items, page)
+            return notifier.post(paths, items, cards)
         except (RuntimeError, OSError, subprocess.SubprocessError):
             from workgraph.agents.brief.macos import notify
 
@@ -144,8 +144,9 @@ def status_lines(cfg: StudyConfig, managed: str) -> list[str]:
         lines.append(
             "  all cards are posted as notifications each time the screen locks "
             "(within 5 min) by the app ~/Applications/Workgraph Study.app; a click "
-            "opens the study page. To read them there: System Settings > "
-            "Notifications > Workgraph Study: allow, Show previews: Always"
+            "opens all cards in Preview to scroll through. To read them there: "
+            "System Settings > Notifications > Workgraph Study: allow, "
+            "Show previews: Always"
         )
     elif managed:
         lines.append(

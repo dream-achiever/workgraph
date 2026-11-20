@@ -301,7 +301,11 @@ def test_generate_default_runs_detached(
     )
     assert _cli(paths, "generate", "--force", "--concept", "Raft") == 0
     out = capsys.readouterr().out
-    assert "background (pid 7)" in out and "study progress --follow" in out and "/l/g.log" in out
+    assert (
+        "background (pid 7)" in out
+        and "study progress --follow" in out
+        and "/l/g.log" in out
+    )
     assert seen == [(True, "Raft")]
     with runner._generation_lock(paths):
         assert _cli(paths, "generate") == 0

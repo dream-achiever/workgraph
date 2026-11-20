@@ -149,7 +149,9 @@
      Study.app` (bundle id `dev.workgraph.study-notifier`, no Dock icon, ad-hoc signed, rebuilt when its
      version or the hub path changes). Cards are written to `~/.agents/study/notify/queue.tsv` and the app is
      started with `open -g -W`; it posts them under its own name. A click starts or reopens the app with an
-     empty queue, and it opens the page in `notify/open-target` (the day's pack). If the app cannot be
+     empty queue, and it opens the card images listed in `notify/open-target` in Preview, one window
+     whose sidebar scrolls through every card (the developer wants the cards, not a long web page).
+     `study open` does the same; `study open --page` opens the web page. If the app cannot be
      built, plain `osascript` banners are the fallback.
    - *What is on screen*: since macOS 26 System Events answers `missing value` for the desktop picture, so
      `wallpaper.is_ours` falls back to the image paths in the wallpaper store. Without it a card left on

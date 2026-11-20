@@ -7,7 +7,8 @@ builds a tiny AppleScript app (``osacompile``, part of macOS, nothing to
 install) in ``~/Applications``. workgraph writes the cards to a queue file
 and starts the app in the background; the app posts them under its own name.
 When a notification is clicked macOS starts (or reopens) the app; with an
-empty queue it opens the page named in ``open-target`` (the day's pack).
+empty queue it opens the files listed in ``open-target`` (the day's card
+images, one per line) in Preview, whose sidebar scrolls through all cards.
 
 The app is rebuilt when ``APP_VERSION`` changes or the hub moves. macOS asks
 once to allow its notifications.
@@ -26,7 +27,7 @@ from workgraph.agents.study.config import study_dir
 
 APP_NAME = "Workgraph Study"
 BUNDLE_ID = "dev.workgraph.study-notifier"
-APP_VERSION = "1"
+APP_VERSION = "2"
 Run = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
 
 
@@ -59,8 +60,15 @@ def script(paths: HubPaths) -> str:
     return f"""-- workgraph study notifier {APP_VERSION}
 on openTarget()
 	try
-		set p to read (POSIX file {t}) as «class utf8»
-		if p is not "" then do shell script "/usr/bin/open " & quoted form of p
+		set cmd to "/usr/bin/open -a Preview"
+		set n to 0
+		repeat with p in paragraphs of (read (POSIX file {t}) as «class utf8»)
+			if (p as text) is not "" then
+				set cmd to cmd & " " & quoted form of (p as text)
+				set n to n + 1
+			end if
+		end repeat
+		if n > 0 then do shell script cmd
 	end try
 end openTarget
 
@@ -133,15 +141,17 @@ def _clean(text: str) -> str:
 def post(
     paths: HubPaths,
     items: list[tuple[str, str]],
-    open_target: Path | None = None,
+    open_target: list[Path] | None = None,
     run: Run = _run,
 ) -> int:
     """Post notifications in order (the last one ends on top); returns how many."""
     if sys.platform != "darwin" or not items:
         return 0
     app = ensure_app(paths, run)
-    if open_target is not None:
-        target_file(paths).write_text(str(open_target), encoding="utf-8")
+    if open_target:
+        target_file(paths).write_text(
+            "\n".join(str(p) for p in open_target) + "\n", encoding="utf-8"
+        )
     lines = [f"{_clean(t)[:120]}\t{_clean(b)[:400]}" for t, b in items]
     q = queue_file(paths)
     tmp = q.with_suffix(".tmp")

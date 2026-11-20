@@ -56,7 +56,7 @@ def test_app_built_once_with_bundle_id_and_hidden(paths: HubPaths) -> None:
     assert len(mac.calls) == 2  # stamp matches: not rebuilt
     src = (notifier._dir(paths) / "notifier.applescript").read_text(encoding="utf-8")
     assert str(notifier.queue_file(paths)) in src
-    assert "on reopen" in src and "/usr/bin/open" in src
+    assert "on reopen" in src and "/usr/bin/open -a Preview" in src
 
 
 def test_rebuilt_when_version_changes(
@@ -71,11 +71,13 @@ def test_rebuilt_when_version_changes(
 
 def test_post_queues_in_order_and_sets_click_target(paths: HubPaths) -> None:
     mac = FakeMac(paths)
-    page = paths.home / "pack" / "index.html"
+    cards = [paths.home / "pack" / "cards" / f"card-0{i}.png" for i in (1, 2)]
     items = [("2/2 Q\tone", "line\nbreak"), ("1/2 Concept", "summary")]
-    assert notifier.post(paths, items, page, run=mac) == 2
+    assert notifier.post(paths, items, cards, run=mac) == 2
     assert mac.posted == ["2/2 Q one\tline break", "1/2 Concept\tsummary"]
-    assert notifier.target_file(paths).read_text(encoding="utf-8") == str(page)
+    assert notifier.target_file(paths).read_text(encoding="utf-8").split() == [
+        str(c) for c in cards
+    ]
     assert mac.calls[-1][:3] == ["/usr/bin/open", "-g", "-W"]
 
 

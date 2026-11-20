@@ -60,9 +60,12 @@ def add_study_parser(asub: Any) -> None:
     g.add_argument("--show", action="store_true", help=argparse.SUPPRESS)
     s.add_parser("render", help="Re-render the latest pack's page and cards")
     o = s.add_parser(
-        "open", help="Open the full study page (all answers) in the browser"
+        "open", help="Open all of the day's cards in Preview to scroll through"
     )
     o.add_argument("--day", help="YYYY-MM-DD (default: current study day)")
+    o.add_argument(
+        "--page", action="store_true", help="the long web page instead of the cards"
+    )
     st = s.add_parser(
         "status", help="Settings, models, latest pack and what is on screen"
     )
@@ -362,10 +365,10 @@ def _show(
                     (
                         f"Concept of the day: {data.get('title', '')}",
                         f"{len(data.get('questions') or [])} interview questions; "
-                        "click to read every card and answer",
+                        "click to scroll through every card",
                     )
                 ],
-                pack / "index.html",
+                runner.card_pngs(pack),
             )
 
 
@@ -579,10 +582,16 @@ def _open(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     pack = runner.pack_for(paths, day) or runner.latest_pack(paths, day)
     if pack is None:
         raise ValueError("no pack yet; run `workgraph agents study generate`")
-    page = pack / "index.html"
-    print(page)
+    cards = [] if args.page else runner.card_pngs(pack)
+    if cards:
+        print(f"{len(cards)} cards: {cards[0].parent}")
+        argv = ["/usr/bin/open", "-a", "Preview", *map(str, cards)]
+    else:
+        page = pack / "index.html"
+        print(page)
+        argv = ["/usr/bin/open", str(page)]
     if sys.platform == "darwin":
-        subprocess.run(["/usr/bin/open", str(page)], check=False)
+        subprocess.run(argv, check=False)
     return 0
 
 
