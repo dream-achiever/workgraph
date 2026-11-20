@@ -768,3 +768,17 @@ def test_quiet_days_round_trip(paths: HubPaths) -> None:
 
     cfgmod.save(paths, cfgmod.StudyConfig(quiet_days=["mon", "wed"]))
     assert cfgmod.load(paths).quiet_days == ["mon", "wed"]
+
+
+def test_builtin_roles_cover_agentic_and_senior_fde(tmp_path: Path) -> None:
+    from workgraph.agents import HubPaths
+    from workgraph.agents.study.config import DEFAULT_ROLES
+    from workgraph.agents.study.curriculum import load_roles
+
+    roles = load_roles(HubPaths(tmp_path))
+    agentic = roles["agentic-engineering"]
+    assert agentic.title == "Agentic AI / Agentic Engineering"
+    assert len(agentic.concepts) >= 20
+    assert "Senior Forward Deployed Engineer" in roles["forward-deployed"].title
+    assert "agentic-engineering" in DEFAULT_ROLES
+    assert all(r in roles for r in DEFAULT_ROLES)

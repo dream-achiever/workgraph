@@ -30,7 +30,12 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
-DEFAULT_ROLES = ["backend-senior", "ai-engineer", "forward-deployed"]
+DEFAULT_ROLES = [
+    "backend-senior",
+    "ai-engineer",
+    "agentic-engineering",
+    "forward-deployed",
+]
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 DEFAULT_QUIET_DAYS = WEEKDAYS[:5]
 

@@ -47,7 +47,7 @@ concepts = [
 ]
 
 [roles.ai-engineer]
-title = "AI Engineer / Senior AI Engineer"
+title = "AI Engineer / Senior AI Engineer / Applied AI Engineer"
 focus = "LLM application architecture, retrieval, evaluation, agents, serving cost and latency, and safety"
 concepts = [
   "Transformer architecture and self-attention",
@@ -81,8 +81,8 @@ concepts = [
 ]
 
 [roles.forward-deployed]
-title = "Forward Deployed Engineer"
-focus = "shipping AI and backend solutions inside customer environments: discovery, integration, security reviews, demos and production hand-off"
+title = "Forward Deployed Engineer / Senior Forward Deployed Engineer"
+focus = "shipping AI and backend solutions inside customer environments: discovery, integration, security reviews, demos, production hand-off, and at senior level owning the customer outcome and leading other engineers"
 concepts = [
   "Customer discovery: turning a vague problem into a scoped deliverable",
   "Integrating with legacy enterprise systems (SSO, SAP, mainframes, file drops)",
@@ -98,6 +98,39 @@ concepts = [
   "Webhooks, polling and event-driven integration",
   "Writing a technical design doc and getting buy-in",
   "Incident response and blameless postmortems",
+  "Deploying an AI agent into a customer's workflow: scoping, guardrails and rollout",
+  "Evaluating an LLM solution on the customer's own data before go-live",
+  "Turning field deployments into reusable product features",
+  "Leading a multi-team customer deployment as the senior engineer on site",
+  "Presenting architecture trade-offs to customer executives and engineers",
+]
+
+[roles.agentic-engineering]
+title = "Agentic AI / Agentic Engineering"
+focus = "designing, building, evaluating and operating LLM agents and multi-agent systems in production, and engineering with AI coding agents"
+concepts = [
+  "What makes a system agentic: workflows vs autonomous agents",
+  "The agent loop: plan, act, observe, reflect",
+  "Tool design for agents: schemas, errors and idempotency",
+  "Agent memory: short-term context, long-term stores and summarisation",
+  "Context engineering: what goes into the window and why",
+  "Multi-agent patterns: orchestrator-worker, routing, parallel and debate",
+  "Model Context Protocol (MCP): servers, clients, tools and resources",
+  "Agent-to-agent protocols and agent interoperability",
+  "Human-in-the-loop approvals and interruptible agents",
+  "Evaluating agents: task success, trajectories and regression suites",
+  "Agent observability: traces, spans, cost and failure taxonomy",
+  "Sandboxing and permissions for agents that run code",
+  "Prompt injection and data exfiltration through tools",
+  "Durable execution for long-running agents: checkpoints and retries",
+  "Cost and latency control: model routing, caching and early exit",
+  "Structured outputs and reliable tool calling",
+  "Coding agents: repo context, planning, tests and review loops",
+  "Agentic engineering practice: specs, small diffs and verification",
+  "Designing an autonomous customer-support agent",
+  "Designing a research agent with retrieval and citations",
+  "Designing a multi-agent incident-triage system",
+  "Local vs frontier models in agent systems: when each fits",
 ]
 
 [roles.lld]
