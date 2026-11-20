@@ -1,0 +1,33 @@
+src/workgraph/agents/evolve/ideas.py
+  s_04b8f04a07b207::t_717d3e81acdccc 55-57,107-109,186-189,191,195-207,209-210,276-278
+  s_04b8f04a07b207::t_f2abbbe203e352 190,192-194,208
+  s_04b8f04a07b207::t_4cd56f18e55264 214
+src/workgraph/agents/evolve/track.py
+  s_04b8f04a07b207::t_4cd56f18e55264 126-145,183
+src/workgraph/agents/evolve/probes.py
+  s_04b8f04a07b207::t_3ac7e08d22a09d 188,193-211
+  s_04b8f04a07b207::t_93a41b24f7929e 212-213
+docs/architecture/adr/0079-daily-evolve-loop.md
+  s_04b8f04a07b207::t_5158f15b20d21f 34-39
+tests/test_agents_evolve.py
+  s_04b8f04a07b207::t_4cd56f18e55264 586-588,590-591
+  s_04b8f04a07b207::t_48c5fbdf79fa04 558-578
+  s_04b8f04a07b207::t_f2abbbe203e352 579-585,589,592-597
+  s_04b8f04a07b207::t_26937868a7df9c 598-605
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5406425ebfc4b00658eb564b18e7022d1f94baa5",
+  "prompts": {},
+  "sessions": {
+    "s_04b8f04a07b207": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c667cdf-e767-4a5b-8aaa-e4ae2cd7ad01",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
