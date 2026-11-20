@@ -62,6 +62,10 @@ class StudyConfig:
     notes_dir: str = "daily-study"
     notes_commit: bool = True
     notes_push: bool = False
+    # spaced repetition: earlier questions shown again as extra cards each day
+    review_cards: int = 2
+    # pick the concepts your notes cover least first (needs the notes index)
+    prefer_weak: bool = True
 
     def validate(self) -> None:
         parse_hhmm(self.quiet_from)
@@ -72,6 +76,8 @@ class StudyConfig:
             raise ValueError("rotate_minutes: at least 1")
         if not self.roles:
             raise ValueError("roles: give at least one")
+        if not 0 <= self.review_cards <= 6:
+            raise ValueError("review_cards: 0 to 6")
         if "/" in self.notes_dir or self.notes_dir.startswith("."):
             raise ValueError("notes write_dir: a plain folder name, e.g. daily-study")
 
@@ -101,6 +107,8 @@ class StudyConfig:
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
             "notify": self.notify,
+            "review_cards": self.review_cards,
+            "prefer_weak": self.prefer_weak,
             "notes": {
                 "paths": self.notes_paths,
                 "write_dir": self.notes_dir,
@@ -130,6 +138,8 @@ def load(paths: HubPaths) -> StudyConfig:
             **{k: str(v) for k, v in (raw.get("models") or {}).items()},
         },
         notify=bool(raw.get("notify", True)),
+        review_cards=int(raw.get("review_cards", 2)),
+        prefer_weak=bool(raw.get("prefer_weak", True)),
         notes_paths=[str(x) for x in notes.get("paths") or []],
         notes_dir=str(notes.get("write_dir") or "daily-study"),
         notes_commit=bool(notes.get("commit", True)),

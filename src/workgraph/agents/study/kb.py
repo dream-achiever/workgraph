@@ -172,6 +172,33 @@ def load_index(paths: HubPaths) -> tuple[dict[str, Any], array.array[float]]:
     return meta, vecs
 
 
+CHECKPOINT_CHUNKS = 400  # save progress this often so a killed run loses little
+
+
+def _save(d: Path, meta: dict[str, Any], vecs: array.array[float]) -> None:
+    d.mkdir(parents=True, exist_ok=True)
+    vtmp, mtmp = d / "vectors.f32.tmp", d / "index.json.tmp"
+    vtmp.write_bytes(vecs.tobytes())
+    mtmp.write_text(json.dumps(meta), encoding="utf-8")
+    vtmp.replace(d / "vectors.f32")
+    mtmp.replace(d / "index.json")
+
+
+def changed_files(paths: HubPaths, roots: list[Path], exclude: set[Path]) -> list[Path]:
+    """Notes files that are new or changed since the index was built (stat only)."""
+    meta_f = kb_dir(paths) / "index.json"
+    known: dict[str, str] = {}
+    if meta_f.is_file():
+        try:
+            known = json.loads(meta_f.read_text(encoding="utf-8")).get("files", {})
+        except ValueError:
+            known = {}
+    found = discover(roots, exclude)
+    gone = set(known) - {str(p) for p in found}
+    out = [p for p in found if known.get(str(p)) != _stamp(p)]
+    return out + [Path(g) for g in sorted(gone)]
+
+
 def build(
     paths: HubPaths,
     roots: list[Path],
@@ -179,8 +206,15 @@ def build(
     model: str,
     embed: Embed,
     log: Log,
+    max_new: int | None = None,
 ) -> dict[str, int]:
-    """Bring the index up to date; returns counts (files, reused, embedded, chunks)."""
+    """Bring the index up to date; returns counts.
+
+    Changed files are re-embedded in batches across files; a file's new chunks
+    replace its old ones only when all of them are embedded. Progress is saved
+    every ``CHECKPOINT_CHUNKS``. With ``max_new`` at most that many chunks are
+    embedded (whole files); the rest keep their old chunks until the next run.
+    """
     old, old_vecs = load_index(paths)
     if old.get("model") != model:
         old, old_vecs = {"files": {}, "chunks": [], "model": model}, array.array("f")
@@ -188,46 +222,78 @@ def build(
     for i, c in enumerate(old["chunks"]):
         by_file.setdefault(c["file"], []).append(i)
     files: dict[str, str] = {}
-    new_chunks: list[dict[str, str]] = []
+    chunks_out: list[dict[str, str]] = []
     vecs: array.array[float] = array.array("f")
-    todo: list[dict[str, str]] = []
+
+    def keep_old(key: str) -> None:
+        for i in by_file.get(key, []):
+            chunks_out.append(old["chunks"][i])
+            vecs.extend(old_vecs[i * DIMS : (i + 1) * DIMS])
+        if key in old["files"] and key in by_file:
+            files[key] = old["files"][key]
+
+    todo: list[tuple[str, str, list[dict[str, str]]]] = []
     reused = 0
     for p in discover(roots, exclude):
         key, stamp = str(p), _stamp(p)
-        files[key] = stamp
         if old["files"].get(key) == stamp and key in by_file:
-            for i in by_file[key]:
-                new_chunks.append(old["chunks"][i])
-                vecs.extend(old_vecs[i * DIMS : (i + 1) * DIMS])
+            keep_old(key)
             reused += 1
             continue
         try:
             text = file_text(p)
         except OSError:
             continue
-        for heading, body in chunks(text):
-            todo.append({"file": key, "heading": heading, "text": body})
-    for start in range(0, len(todo), BATCH):
-        batch = todo[start : start + BATCH]
-        inputs = [f"{c['heading']}\n{c['text']}"[:2000] for c in batch]
+        pieces = [{"file": key, "heading": h, "text": b} for h, b in chunks(text)]
+        todo.append((key, stamp, pieces))
+    budget = sum(len(t[2]) for t in todo) if max_new is None else max_new
+    chosen: list[tuple[str, str, list[dict[str, str]]]] = []
+    used = 0
+    for item in todo:
+        if chosen and used + len(item[2]) > budget:
+            keep_old(item[0])  # deferred: old chunks stay searchable
+            continue
+        chosen.append(item)
+        used += len(item[2])
+    total = used
+    d = kb_dir(paths)
+    queue = [(key, c) for key, _, pieces in chosen for c in pieces]
+    stamps = {key: stamp for key, stamp, _ in chosen}
+    left = {key: len(pieces) for key, _, pieces in chosen}
+    for key in [k for k, n in left.items() if n == 0]:
+        files[key] = stamps[key]  # a file with no text: nothing to embed
+    ready: dict[str, list[tuple[dict[str, str], list[float]]]] = {}
+    since_save = embedded = 0
+    meta: dict[str, Any] = {}
+    for start in range(0, len(queue), BATCH):
+        batch = queue[start : start + BATCH]
+        inputs = [f"{c['heading']}\n{c['text']}"[:2000] for _, c in batch]
         out = embed(inputs)
         if len(out) != len(batch):
             raise RuntimeError("embedding model returned a wrong number of vectors")
-        for c, v in zip(batch, out, strict=True):
-            new_chunks.append(c)
-            vecs.extend(_norm(v))
-        if start and start % (BATCH * 20) == 0:
-            log(f"  embedded {start}/{len(todo)} new chunks")
-    d = kb_dir(paths)
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "vectors.f32").write_bytes(vecs.tobytes())
-    meta = {"files": files, "chunks": new_chunks, "model": model, "dims": DIMS}
-    (d / "index.json").write_text(json.dumps(meta), encoding="utf-8")
+        for (key, c), v in zip(batch, out, strict=True):
+            ready.setdefault(key, []).append((c, _norm(v)))
+            left[key] -= 1
+            if left[key] == 0:
+                for chunk, vec in ready.pop(key):
+                    chunks_out.append(chunk)
+                    vecs.extend(vec)
+                files[key] = stamps[key]
+        embedded += len(batch)
+        since_save += len(batch)
+        if since_save >= CHECKPOINT_CHUNKS:
+            log(f"  embedded {embedded}/{total} new chunks (saved)")
+            meta = {"files": files, "chunks": chunks_out, "model": model, "dims": DIMS}
+            _save(d, meta, vecs)
+            since_save = 0
+    meta = {"files": files, "chunks": chunks_out, "model": model, "dims": DIMS}
+    _save(d, meta, vecs)
     return {
         "files": len(files),
         "reused": reused,
-        "embedded": len(todo),
-        "chunks": len(new_chunks),
+        "embedded": embedded,
+        "deferred": len(todo) - len(chosen),
+        "chunks": len(chunks_out),
     }
 
 

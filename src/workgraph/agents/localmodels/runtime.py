@@ -21,6 +21,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from workgraph.agents.localmodels import clock
+
 DEFAULT_URL = "http://127.0.0.1:11434"
 REGISTRY = "https://registry.ollama.ai"
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
@@ -193,7 +195,7 @@ class Ollama:
             "stream": False,
             "think": think,
             "messages": [
-                {"role": "system", "content": system},
+                {"role": "system", "content": clock.stamp(system)},
                 {"role": "user", "content": user},
             ],
             "options": {

@@ -35,5 +35,7 @@ def test_yaml_client_config_loads_without_extras(tmp_path: Path) -> None:
     from workgraph.agents.localmodels.clients import load_config
 
     cfg = tmp_path / "config.yaml"
-    cfg.write_text("models:\n  - name: local\n    model: qwen3.5:4b\n", encoding="utf-8")
+    cfg.write_text(
+        "models:\n  - name: local\n    model: qwen3.5:4b\n", encoding="utf-8"
+    )
     assert load_config(cfg)["models"][0]["model"] == "qwen3.5:4b"

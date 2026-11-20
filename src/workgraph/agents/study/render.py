@@ -200,7 +200,8 @@ def notes_section(pack: dict[str, Any]) -> str:
 def cards(pack: dict[str, Any], day: str) -> list[str]:
     qs = pack.get("questions") or []
     gaps = pack.get("notes_review") or []
-    total = len(qs) + 1 + (1 if gaps else 0)
+    reviews = pack.get("reviews") or []
+    total = len(qs) + 1 + (1 if gaps else 0) + len(reviews)
     head = (
         f'<div class="k">{_e(pack.get("role_title", ""))}</div>'
         f'<div class="t">{_e(pack["title"])}</div>'
@@ -255,6 +256,25 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
                 '<p class="q">Gaps and errors found in your own notes</p>'
                 + _gaps_html(gaps),
                 "",
+            )
+        )
+    for r in reviews:
+        q = r["q"]
+        tldr = f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
+        text = (
+            f'<p class="q">{_level(q.get("level", ""))}{_e(q["q"])}</p>{tldr}'
+            + to_html(q.get("answer_md", ""))
+        )
+        n = len(out) + 1
+        out.append(
+            _card(
+                f'<div class="k">Spaced review</div>'
+                f'<div class="t">{_e(r.get("from_title", ""))}</div>'
+                f'<div class="s">{_e(r.get("from_day", ""))} · review · '
+                f"{n}/{total}</div>",
+                "Recall first, then read",
+                text,
+                diagram.render(q.get("diagram")),
             )
         )
     return out

@@ -51,6 +51,23 @@
    files are committed. With `--push` the branch is pushed to its upstream with `GIT_TERMINAL_PROMPT=0`;
    if the remote moved on (e.g. a web upload) the commit is rebased once (`pull --rebase --autostash`) and
    pushed again, and a failed rebase is aborted so the repo is left as it was. No upstream means no push.
+   The index saves every 400 chunks, so a killed first build (20k chunks is normal) resumes where it stopped.
+9. **Learning loop** (all local, no cloud model):
+   - *Spaced review* (`srs.py`): every question is a Leitner item (intervals 1, 3, 7, 14, 30, 60, 120 days).
+     Each new pack adds `review_cards` (default 2) due questions from earlier packs as extra cards; showing
+     one counts as a pass. `study quiz` asks, reads a typed answer and the writer grades it 0–10 against the
+     stored answer: ≥ 7 moves the item up, < 4 sends it back to box 0. Results go to `quiz-log.jsonl`.
+   - *Coverage* (`coverage.py`): each curriculum concept is compared with every notes chunk; the best
+     score gives strong / thin / missing (`COVERAGE.md`). With `prefer_weak` (default on) the next concept
+     in a role is the one the notes cover least. Cached until the index or the concept list changes.
+   - *Note fixes* (`fixes.py`): each reviewer gap in a Markdown/text note is staged as a patch that inserts
+     a marked `Study fix` block at the end of that heading's section. `study fixes list|show|apply|reject`;
+     apply refuses when the section changed since staging, then commits only the patched files.
+   - *Fresh index*: the scheduled tick, outside quiet hours, re-embeds changed notes files (stat check;
+     at most 600 chunks per tick, whole files only, old chunks stay searchable until replaced).
+   - *Concept map* (`linkmap.py`): concepts are related when they drew on the same notes file. Each daily
+     note gets "See also"; `MAP.md` (Mermaid) shows concepts and the notes they use. Graphify is not used
+     here: its `update` re-extracts code only, and document extraction needs an LLM backend.
 
 ## Consequences
 

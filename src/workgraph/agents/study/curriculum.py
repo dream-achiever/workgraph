@@ -2,9 +2,10 @@
 """Which concept to study next: built-in roles plus ``~/.agents/study/curriculum.toml``.
 
 Roles take turns day by day. Inside a role the first concept not studied yet
-is taken. When a role has no concept left, ``propose`` (the writer model)
-suggests one and ``embed`` (the embedding model) rejects any suggestion whose
-cosine similarity to a past concept is above ``SIMILAR``.
+is taken, or, with ``rank`` (notes coverage, lower = weaker), the concept the
+developer's notes cover least. When a role has no concept left, ``propose``
+(the writer model) suggests one and ``embed`` (the embedding model) rejects
+any suggestion whose cosine similarity to a past concept is above ``SIMILAR``.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ class Role:
 class Pick:
     role: Role
     concept: str
-    source: str  # "curriculum" | "model"
+    source: str  # "curriculum" | "weak-notes" | "model" | "manual"
 
 
 def _read(path: Path) -> dict[str, dict[str, object]]:
@@ -83,15 +84,18 @@ def next_concept(
     history: list[dict[str, str]],
     propose: Callable[[Role, list[str]], str] | None = None,
     embed: Callable[[list[str]], list[list[float]]] | None = None,
+    rank: Callable[[str], float] | None = None,
 ) -> Pick:
     unknown = [r for r in order if r not in roles]
     if unknown:
         raise ValueError(f"unknown role(s) {unknown}; known: {sorted(roles)}")
     done = {h.get("concept", "").strip().lower() for h in history}
     role = roles[order[len(history) % len(order)]]
-    for concept in role.concepts:
-        if concept.strip().lower() not in done:
-            return Pick(role, concept, "curriculum")
+    left = [c for c in role.concepts if c.strip().lower() not in done]
+    if left:
+        if rank is not None:  # stable: ties keep curriculum order
+            return Pick(role, min(left, key=rank), "weak-notes")
+        return Pick(role, left[0], "curriculum")
     if propose is None:
         raise ValueError(
             f"role {role.id}: every concept studied; add more in curriculum.toml"

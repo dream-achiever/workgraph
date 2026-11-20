@@ -197,7 +197,9 @@ def test_chat_strips_thinking_and_counts_tokens(server: str) -> None:
     assert path == "/v1/chat/completions" and body["max_tokens"] == 50
     assert body["reasoning_effort"] == "none"
     assert body["chat_template_kwargs"] == {"enable_thinking": False}
-    assert body["messages"][0] == {"role": "system", "content": "sys"}
+    system = body["messages"][0]
+    assert system["role"] == "system" and system["content"].endswith("\n\nsys")
+    assert system["content"].startswith("Current date and time on this computer:")
 
 
 def test_strict_server_gets_a_retry_without_switches(server: str) -> None:

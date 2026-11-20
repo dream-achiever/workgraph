@@ -24,6 +24,7 @@ Run = Callable[..., "subprocess.CompletedProcess[str]"]
 INDEX_HEAD = (
     "# Daily study notes\n\n"
     "Written by `workgraph agents study` with local models. Newest first.\n\n"
+    "Also: [concept map](MAP.md) · [notes coverage](COVERAGE.md)\n\n"
 )
 
 
@@ -96,6 +97,14 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
         lines += ["## Related in your notes", ""]
         lines += [f"- {_link(n['file'], out_dir, n['heading'])}" for n in pack["notes"]]
         lines.append("")
+    if pack.get("see_also"):
+        lines += ["## See also (earlier concepts on the same notes)", ""]
+        lines += [
+            f"- {s['day']} · [{s['title']}]({s['name'].replace(' ', '%20')}.md)"
+            f" — {s['shared']} shared note(s)"
+            for s in pack["see_also"]
+        ]
+        lines.append("")
     lines += ["## Interview questions", ""]
     for i, q in enumerate(pack.get("questions") or [], 1):
         lines += [
@@ -118,6 +127,19 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
             lines += [block, ""]
         lines += ["</details>", ""]
     return "\n".join(lines).rstrip() + "\n"
+
+
+def write_extra(folder: Path, notes_dir: str, files: dict[str, str]) -> list[Path]:
+    """Side files next to the daily notes (``MAP.md``, ``COVERAGE.md``)."""
+    out_dir = folder / notes_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written = []
+    for name, text in files.items():
+        target = out_dir / name
+        if not target.is_file() or target.read_text(encoding="utf-8") != text:
+            target.write_text(text, encoding="utf-8")
+        written.append(target)
+    return written
 
 
 def write(

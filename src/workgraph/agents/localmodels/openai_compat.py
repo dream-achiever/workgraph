@@ -27,6 +27,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
+from workgraph.agents.localmodels import clock
 from workgraph.agents.localmodels.runtime import (
     ModelRuntimeError,
     RegistryInfo,
@@ -190,7 +191,7 @@ class OpenAICompat:
             "temperature": 0.2,
             "max_tokens": max_tokens,
             "messages": [
-                {"role": "system", "content": system},
+                {"role": "system", "content": clock.stamp(system)},
                 {"role": "user", "content": user},
             ],
         }

@@ -18,11 +18,15 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
+    coverage,
     curriculum,
+    fixes,
     kb,
+    linkmap,
     notes_out,
     render,
     screenshot,
+    srs,
     wallpaper,
 )
 from workgraph.agents.study import generate as gen
@@ -148,12 +152,14 @@ def generate(
         role = all_roles[cfg.roles[len(history) % len(cfg.roles)]]
         pick = curriculum.Pick(role, concept, "manual")
     else:
+        scores = coverage.cached_scores(paths) if cfg.prefer_weak else {}
         pick = curriculum.next_concept(
             all_roles,
             cfg.roles,
             history,
             propose=gen.propose(chat, roles.writer),
             embed=embed,
+            rank=(lambda c: scores.get(c.strip().lower(), 1.0)) if scores else None,
         )
     notes = related_notes(paths, cfg, roles, embed, pick.concept, log)
     pack = gen.build_pack(
@@ -161,10 +167,26 @@ def generate(
     )
     pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
-    pack["notes_write"] = write_back(
-        cfg, pack, day.isoformat(), slug(pick.concept), log
+    pack["reviews"] = schedule_reviews(paths, cfg, pack, pack_dir.name, day, log)
+    staged = fixes.stage(
+        paths, pack.get("notes_review") or [], day.isoformat(), pack["title"]
     )
+    pack["fixes_staged"] = [f["id"] for f in staged]
+    if staged:
+        log(
+            f"{len(staged)} fix(es) for your notes staged; review with "
+            "`workgraph agents study fixes list`"
+        )
     pack_dir.mkdir(parents=True, exist_ok=True)
+    (pack_dir / "pack.json").write_text(
+        json.dumps(pack, indent=2) + "\n", encoding="utf-8"
+    )
+    packs = linkmap.load_packs(packs_dir(paths))
+    pack["see_also"] = linkmap.see_also(packs, pack_dir.name)
+    extra = side_files(paths, cfg, all_roles, embed, packs, day, log)
+    pack["notes_write"] = write_back(
+        cfg, pack, day.isoformat(), slug(pick.concept), log, extra
+    )
     (pack_dir / "pack.json").write_text(
         json.dumps(pack, indent=2) + "\n", encoding="utf-8"
     )
@@ -225,14 +247,21 @@ def related_notes(
 
 
 def write_back(
-    cfg: StudyConfig, pack: dict[str, Any], day: str, name: str, log: Log
+    cfg: StudyConfig,
+    pack: dict[str, Any],
+    day: str,
+    name: str,
+    log: Log,
+    extra: dict[str, str] | None = None,
 ) -> dict[str, str]:
-    """The day's note in the first notes folder, committed when it is a git repo."""
+    """The day's note (+ map and coverage) in the first notes folder, committed
+    when it is a git repo."""
     roots = [r for r in notes_roots(cfg) if r.is_dir()]
     if not roots:
         return {}
     try:
         note = notes_out.write(pack, day, name, roots[0], cfg.notes_dir)
+        side = notes_out.write_extra(roots[0], cfg.notes_dir, extra or {})
     except OSError as exc:
         log(f"could not write the note: {exc}")
         return {"error": str(exc)}
@@ -241,12 +270,86 @@ def write_back(
         index = note.parent / "README.md"
         status = notes_out.commit(
             roots[0],
-            [note, index],
+            [note, index, *side],
             f"docs(study): {day} {pack['title']}",
             cfg.notes_push,
         )
     log(f"note {note} ({status})")
     return {"file": str(note), "status": status}
+
+
+def schedule_reviews(
+    paths: HubPaths,
+    cfg: StudyConfig,
+    pack: dict[str, Any],
+    name: str,
+    day: dt.date,
+    log: Log,
+) -> list[dict[str, Any]]:
+    """Pick due questions from earlier packs as review cards; add today's."""
+    data = srs.load(paths)
+    picked = []
+    for key in srs.due(data, day, cfg.review_cards, exclude=name):
+        q = srs.question(packs_dir(paths), key)
+        if q is None:
+            data["items"].pop(key, None)  # its pack is gone
+            continue
+        picked.append(q)
+        srs.seen(data, key, day)
+    srs.add_pack(data, name, len(pack.get("questions") or []), day)
+    srs.save(paths, data)
+    if picked:
+        log(f"{len(picked)} review card(s) from earlier days")
+    return picked
+
+
+def side_files(
+    paths: HubPaths,
+    cfg: StudyConfig,
+    all_roles: dict[str, curriculum.Role],
+    embed: kb.Embed | None,
+    packs: list[dict[str, Any]],
+    day: dt.date,
+    log: Log,
+) -> dict[str, str]:
+    """MAP.md always; COVERAGE.md when the notes index and an embedder exist."""
+    roots = [r for r in notes_roots(cfg) if r.is_dir()]
+    if not roots:
+        return {}
+    out_dir = roots[0] / cfg.notes_dir
+    files = {"MAP.md": linkmap.map_markdown(packs, out_dir)}
+    if embed is not None:
+        try:
+            rows = coverage.compute(paths, all_roles, cfg.roles, embed)
+        except (OSError, RuntimeError, ValueError) as exc:
+            log(f"coverage skipped: {exc}")
+            rows = []
+        if rows:
+            files["COVERAGE.md"] = coverage.markdown(rows, out_dir, day.isoformat())
+            weak = sum(1 for r in rows if r.level != "strong")
+            log(f"coverage: {weak}/{len(rows)} concepts thin or missing in your notes")
+    return files
+
+
+REINDEX_BUDGET = 600  # chunks per scheduled tick; the rest waits for the next
+
+
+def refresh_notes(
+    paths: HubPaths, cfg: StudyConfig, embedder: str, embed: kb.Embed, log: Log
+) -> dict[str, int] | None:
+    """Re-embed changed notes files (budgeted); None when nothing changed."""
+    roots = notes_roots(cfg)
+    if not roots:
+        return None
+    exclude = {roots[0] / cfg.notes_dir}
+    if not kb.changed_files(paths, roots, exclude):
+        return None
+    counts = kb.build(paths, roots, exclude, embedder, embed, log, REINDEX_BUDGET)
+    log(
+        f"notes index refreshed: {counts['embedded']} chunks embedded, "
+        f"{counts['deferred']} file(s) left for the next tick"
+    )
+    return counts
 
 
 # --------------------------------------------------------------------- tick

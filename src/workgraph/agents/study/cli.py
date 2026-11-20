@@ -66,6 +66,12 @@ def add_study_parser(asub: Any) -> None:
     c.add_argument("--reviewer")
     c.add_argument("--embedder")
     c.add_argument("--notify", choices=["on", "off"])
+    c.add_argument("--review-cards", type=int, help="spaced-review cards per day")
+    c.add_argument(
+        "--prefer-weak",
+        choices=["on", "off"],
+        help="study concepts your notes cover least first",
+    )
     s.add_parser("roles", help="Study roles and how many concepts each has left")
     nt = s.add_parser(
         "notes", help="Your own notes folders: searched per concept, packs written back"
@@ -88,6 +94,31 @@ def add_study_parser(asub: Any) -> None:
     nsearch = nsub.add_parser("search", help="Search your notes by meaning")
     nsearch.add_argument("query")
     nsearch.add_argument("-k", type=int, default=6)
+    qz = s.add_parser(
+        "quiz", help="Interview mode: answer questions, a local model scores you"
+    )
+    qz.add_argument("-n", type=int, default=3, help="questions (default 3)")
+    fx = s.add_parser(
+        "fixes", help="Fixes for your notes found by the reviewer: review and apply"
+    )
+    fsub = fx.add_subparsers(dest="fixes_command", required=True)
+    fl = fsub.add_parser("list", help="Staged fixes (pending by default)")
+    fl.add_argument("--all", action="store_true", help="also applied and rejected")
+    fsh = fsub.add_parser("show", help="Show a fix as a diff")
+    fsh.add_argument("id")
+    fap = fsub.add_parser("apply", help="Apply fixes to your notes and commit them")
+    fap.add_argument("ids", nargs="+", help="fix ids")
+    frj = fsub.add_parser("reject", help="Drop fixes")
+    frj.add_argument("ids", nargs="+")
+    cov = s.add_parser(
+        "coverage", help="How well your notes cover each concept in your roles"
+    )
+    cov.add_argument("--json", action="store_true")
+    cov.add_argument(
+        "--write",
+        action="store_true",
+        help="also write COVERAGE.md and MAP.md into the notes folder and commit",
+    )
     sch = s.add_parser(
         "schedule", help="Add or remove the `study` job in agents schedule"
     )
@@ -109,6 +140,9 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "config": _config,
             "roles": _roles,
             "notes": _notes,
+            "quiz": _quiz,
+            "fixes": _fixes,
+            "coverage": _coverage,
             "schedule": _schedule,
         }[command]
         return handler(args, paths, cfg)
@@ -142,22 +176,12 @@ def _generate_now(
         )
     )
 
-    def chat(model: str, system: str, user: str, max_tokens: int) -> str:
-        return str(
-            rt.chat(
-                model, system, user, max_tokens=max_tokens, num_ctx=8192, timeout=900
-            )["text"]
-        )
-
-    def embed(texts: list[str]) -> list[list[float]]:
-        return list(rt.embed(roles.embedder, texts, timeout=120))
-
     return runner.generate(
         paths,
         cfg,
         roles,
-        chat,
-        embed if roles.embedder else None,
+        _chat(rt),
+        _embedder(rt, roles.embedder) if roles.embedder else None,
         dt.datetime.now(),
         _log,
         force=force or bool(concept),
@@ -197,6 +221,8 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 now.isoformat(timespec="seconds"),
             )
         runner.save_state(paths, state)
+    if args.scheduled and not state.get("paused") and not cfg.in_quiet(now):
+        _refresh_notes(paths, cfg)
     result = runner.tick(paths, cfg, dt.datetime.now(), force_next=args.next)
     _log(f"{result.action}{': ' + result.detail if result.detail else ''}")
     if result.new_pack and cfg.notify:
@@ -211,6 +237,158 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 "lock screen. "
                 "Full answers: workgraph agents study open",
             )
+    return 0
+
+
+def _refresh_notes(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
+    """Pick up changed notes between packs (budgeted, never in quiet hours)."""
+    if not cfg.notes_paths:
+        return
+    try:
+        rt, roles = _models(paths, cfg)
+        if roles.embedder:
+            runner.refresh_notes(
+                paths, cfg, roles.embedder, _embedder(rt, roles.embedder), _log
+            )
+    except (ValueError, RuntimeError, OSError) as exc:
+        _log(f"notes refresh skipped: {exc}")
+
+
+def _embedder(rt: Any, model: str) -> Any:
+    def embed(texts: list[str]) -> list[list[float]]:
+        return list(rt.embed(model, texts, timeout=300))
+
+    return embed
+
+
+def _chat(rt: Any) -> Any:
+    def chat(model: str, system: str, user: str, max_tokens: int) -> str:
+        return str(
+            rt.chat(
+                model, system, user, max_tokens=max_tokens, num_ctx=8192, timeout=900
+            )["text"]
+        )
+
+    return chat
+
+
+def _quiz(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import quiz
+
+    now = dt.datetime.now()
+    pack = runner.latest_pack(paths, cfg.study_day(now))
+    items = quiz.pick(paths, pack.name if pack else "", now.date(), max(1, args.n))
+    if not items:
+        raise ValueError("nothing to quiz yet; run `workgraph agents study generate`")
+    rt, roles = _models(paths, cfg)
+    print(f"grader: {roles.writer} (local). Ctrl-C to stop.")
+
+    def ask(prompt: str) -> str:
+        print(prompt)
+        lines: list[str] = []
+        try:
+            while True:
+                line = input()
+                if not line.strip() and lines:
+                    break
+                lines.append(line)
+        except EOFError:
+            pass
+        return "\n".join(lines)
+
+    try:
+        res = quiz.run(paths, _chat(rt), roles.writer, items, ask, print, now.date())
+    except KeyboardInterrupt:
+        print("\nstopped")
+        return 0
+    if res:
+        avg = sum(r["score"] for r in res) / len(res)
+        print(f"\n{len(res)} answered, average {avg:.1f}/10")
+    return 0
+
+
+def _fixes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from pathlib import Path
+
+    from workgraph.agents.study import fixes, notes_out
+
+    cmd = args.fixes_command
+    if cmd == "list":
+        rows = fixes.list_fixes(paths, None if args.all else "pending")
+        for r in rows:
+            print(
+                f"{r['id']}  {r['status']:8} {r['day']}  {Path(r['file']).name} > "
+                f"{r['heading'].split(' > ')[-1]}\n          {r['problem']}"
+            )
+        if not rows:
+            print("no staged fixes")
+        return 0
+    if cmd == "show":
+        r = fixes.get(paths, args.id)
+        print(f"{r['file']}\n{r['problem']}\n")
+        print(fixes.diff(r))
+        return 0
+    if cmd == "reject":
+        for pid in args.ids:
+            fixes.reject(paths, pid)
+            print(f"rejected {pid}")
+        return 0
+    changed: list[Path] = []
+    for pid in args.ids:
+        try:
+            changed.append(fixes.apply(paths, pid))
+            print(f"applied {pid}")
+        except ValueError as exc:
+            print(f"{pid}: {exc}", file=sys.stderr)
+    roots = cfgmod.notes_roots(cfg)
+    if changed and roots and cfg.notes_commit:
+        mine = [f for f in changed if f.is_relative_to(roots[0])]
+        if mine:
+            status = notes_out.commit(
+                roots[0],
+                sorted(set(mine)),
+                f"docs(study): apply {len(args.ids)} reviewed fix(es) to notes",
+                cfg.notes_push,
+            )
+            print(f"notes repo: {status}")
+    return 0 if changed else 1
+
+
+def _coverage(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    from workgraph.agents.study import coverage, linkmap
+
+    rt, roles = _models(paths, cfg)
+    if not roles.embedder:
+        raise ValueError("no embedding model installed (e.g. qwen3-embedding:0.6b)")
+    all_roles = curriculum.load_roles(paths)
+    rows = coverage.compute(paths, all_roles, cfg.roles, _embedder(rt, roles.embedder))
+    if args.json:
+        print(json.dumps([r.__dict__ | {"level": r.level} for r in rows], indent=1))
+    else:
+        for r in sorted(rows, key=lambda x: (x.role, x.score)):
+            print(f"{r.level:8} {r.score:.2f}  {r.role:18} {r.concept}")
+    if args.write:
+        day = cfg.study_day(dt.datetime.now())
+        packs = linkmap.load_packs(runner.packs_dir(paths))
+        extra = runner.side_files(
+            paths, cfg, all_roles, _embedder(rt, roles.embedder), packs, day, _log
+        )
+        roots = [r for r in cfgmod.notes_roots(cfg) if r.is_dir()]
+        if roots:
+            from workgraph.agents.study import notes_out
+
+            side = notes_out.write_extra(roots[0], cfg.notes_dir, extra)
+            status = "written"
+            if cfg.notes_commit:
+                status = notes_out.commit(
+                    roots[0],
+                    side,
+                    "docs(study): notes coverage and concept map",
+                    cfg.notes_push,
+                )
+            print(f"{', '.join(p.name for p in side)}: {status}")
     return 0
 
 
@@ -335,6 +513,10 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             cfg.models[role], changed = val, True
     if args.notify:
         cfg.notify, changed = args.notify == "on", True
+    if args.review_cards is not None:
+        cfg.review_cards, changed = args.review_cards, True
+    if args.prefer_weak:
+        cfg.prefer_weak, changed = args.prefer_weak == "on", True
     if changed:
         print(f"saved {cfgmod.save(paths, cfg)}")
     print(json.dumps(cfg.to_json(), indent=2))
