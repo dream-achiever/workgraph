@@ -115,6 +115,14 @@
      `~/.agents/study/.generate.lock`. A scheduled tick that finds a manual `generate` (or another tick)
      writing logs "another run is writing a pack" and keeps rotating the last pack, instead of starting a
      second 10–20 minute model run on the same day.
+   - *A pack survives its caller* (`study/background.py`): `study generate` and the scheduled tick start the
+     writer as a detached process (`setsid`, output in `~/.agents/study/logs/generate.log`) and return at
+     once. Before, the writer ran inside the caller: a closed terminal, an ended agent session or the
+     tick's 45-minute step timeout killed it and 10–20 minutes of model work were lost. `generate --wait`
+     keeps the old attached behaviour. The writer records a failure in `state.json` so ticks back off.
+   - *Killed runs resume* (`runner.save_partial`): the outline and every finished answer are saved
+     atomically to `~/.agents/study/partial/<day>.json`; the next run for that day keeps the same concept
+     and continues at the first missing answer. The file is removed when the pack is written.
    - *What is on screen*: since macOS 26 System Events answers `missing value` for the desktop picture, so
      `wallpaper.is_ours` falls back to the image paths in the wallpaper store. Without it a card left on
      screen after a crash would be backed up as the developer's own picture.

@@ -494,8 +494,16 @@ def build_pack(
     n: int,
     log: Log,
     notes: list[dict[str, Any]] | None = None,
+    saved: dict[str, Any] | None = None,
+    save: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
+    """Write the pack; ``saved``/``save`` let a killed run resume.
+
+    ``save`` gets the outline and the answers so far after every model step;
+    passing that dict back as ``saved`` skips the work already done.
+    """
     notes = notes or []
+    progress: dict[str, Any] = dict(saved or {})
     hint = CLASS_HINT if "class diagram" in pick.role.focus.lower() else ""
     outline_extra = hint + (
         NOTES.format(notes=notes_block(notes, 5000)) if notes else ""
@@ -503,12 +511,28 @@ def build_pack(
     answer_extra = hint + (
         NOTES.format(notes=notes_block(notes[:3], 2500)) if notes else ""
     )
-    log(f"outline: {pick.concept} ({pick.role.id}) with {writer}; {len(notes)} note(s)")
-    data = outline(chat, writer, pick, n, outline_extra)
-    answers = []
-    for i, q in enumerate(data["questions"], 1):
-        log(f"answer {i}/{len(data['questions'])}: {q['q'][:80]}")
+    if isinstance(progress.get("outline"), dict):
+        data = progress["outline"]
+        log(f"outline: {pick.concept} ({pick.role.id}) resumed from the last run")
+    else:
+        log(
+            f"outline: {pick.concept} ({pick.role.id}) with {writer}; "
+            f"{len(notes)} note(s)"
+        )
+        data = outline(chat, writer, pick, n, outline_extra)
+        progress = {"outline": data, "answers": []}
+        if save:
+            save(progress)
+    answers: list[dict[str, Any]] = list(progress.get("answers") or [])
+    total = len(data["questions"])
+    if answers:
+        log(f"{len(answers)}/{total} answer(s) kept from the last run")
+    for i, q in enumerate(data["questions"][len(answers) :], len(answers) + 1):
+        log(f"answer {i}/{total}: {q['q'][:80]}")
         answers.append(answer(chat, writer, reviewer, pick, q, log, answer_extra))
+        progress["answers"] = answers
+        if save:
+            save(progress)
     pack = {
         "concept": pick.concept,
         "role": pick.role.id,

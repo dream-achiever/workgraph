@@ -160,7 +160,7 @@ def test_generate_logs_models_and_passes_force_for_a_concept(
         return runner.Generated(runner.packs_dir(paths) / "d-x", True, "X")
 
     monkeypatch.setattr(runner, "generate", fake_generate)
-    assert _cli(paths, "generate", "--concept", "Paxos") == 0
+    assert _cli(paths, "generate", "--wait", "--concept", "Paxos") == 0
     out = capsys.readouterr().out
     assert "models: writer w:9b, reviewer r:4b, embedder e:1b" in out
     assert "skipped base:1b, c:cloud (base or cloud)" in out
@@ -180,7 +180,7 @@ def test_generate_existing_pack_without_embedder(
         return runner.Generated(Path("/p/d-y"), False, "Y")
 
     monkeypatch.setattr(runner, "generate", fake_generate)
-    assert _cli(paths, "generate") == 0
+    assert _cli(paths, "generate", "--wait") == 0
     out = capsys.readouterr().out
     assert "embedder -" in out and "skipped" not in out
     assert "already have Y: /p/d-y/index.html" in out
@@ -198,56 +198,115 @@ class Ticks:
         return self.result
 
 
-def test_tick_generates_missing_pack_and_notifies(
+def test_tick_starts_background_writer_and_notifies(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     from workgraph.agents.brief import macos
+    from workgraph.agents.study import background
 
     _fake_models(monkeypatch)
-    st = runner.load_state(paths)
-    st.update(last_error="old", last_error_at="2026-01-01T00:00:00")
-    runner.save_state(paths, st)
+    started: list[Any] = []
 
-    def fake_generate(paths, cfg, *a, **k):  # type: ignore[no-untyped-def]
-        d = _pack(paths, cfg.study_day(dt.datetime.now()), "Consistent hashing", 3)
-        return runner.Generated(d, True, "Consistent hashing")
+    def fake_start(paths: HubPaths, *a: Any, **k: Any) -> background.Started:
+        started.append(a)
+        return background.Started(4242, Path("/tmp/generate.log"))
 
-    monkeypatch.setattr(runner, "generate", fake_generate)
+    monkeypatch.setattr(background, "start", fake_start)
+    monkeypatch.setattr(
+        runner, "generate", lambda *a, **k: pytest.fail("tick must not write inline")
+    )
+    _pack(paths, dt.date(2020, 1, 1), "Consistent hashing", 3)
     ticks = Ticks(runner.TickResult("shown", "card 1/3", True))
     monkeypatch.setattr(runner, "tick", ticks)
     sent: list[tuple[str, str]] = []
     monkeypatch.setattr(macos, "notify", lambda t, b, *a, **k: sent.append((t, b)))
     assert _cli(paths, "tick", "--next") == 0
     out = capsys.readouterr().out
-    assert "pack ready: Consistent hashing" in out and "shown: card 1/3" in out
+    assert "writing today's pack in the background (pid 4242" in out
+    assert "shown: card 1/3" in out and len(started) == 1
     assert ticks.calls == [{"force_next": True}]
-    state = runner.load_state(paths)
-    assert "last_error" not in state and "last_error_at" not in state
-    assert sent[0][0] == "Concept of the day: Consistent hashing"
-    assert sent[0][1].startswith("3 interview questions on your lock screen")
+    # a writer already holds the lock: no second one
+    with runner._generation_lock(paths):
+        assert _cli(paths, "tick") == 0
+    assert "being written in the background" in capsys.readouterr().out
+    assert len(started) == 1
 
 
-def test_tick_records_generation_failure_and_skips_notify_when_off(
+def test_tick_records_start_failure_and_skips_notify_when_off(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     from workgraph.agents.brief import macos
+    from workgraph.agents.study import background
 
     _save_cfg(paths, notify=False)
     _fake_models(monkeypatch)
 
     def boom(*a: Any, **k: Any) -> Any:
-        raise RuntimeError("ollama is down " + "x" * 400)
+        raise OSError("cannot fork " + "x" * 400)
 
-    monkeypatch.setattr(runner, "generate", boom)
+    monkeypatch.setattr(background, "start", boom)
     monkeypatch.setattr(runner, "tick", Ticks(runner.TickResult("no-pack", "", True)))
     monkeypatch.setattr(macos, "notify", lambda *a, **k: pytest.fail("notified"))
     assert _cli(paths, "tick") == 0
     out = capsys.readouterr().out
-    assert "generation failed, showing the last pack: ollama is down" in out
+    assert "generation failed, showing the last pack: cannot fork" in out
     assert out.rstrip().endswith("no-pack")
     state = runner.load_state(paths)
-    assert state["last_error"].startswith("ollama is down")
+    assert state["last_error"].startswith("cannot fork")
     assert len(state["last_error"]) == 300 and state["last_error_at"]
+
+
+def test_generate_wait_records_error_then_clears_it_and_shows(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _fake_models(monkeypatch)
+
+    def boom(*a: Any, **k: Any) -> Any:
+        raise RuntimeError("ollama is down")
+
+    monkeypatch.setattr(runner, "generate", boom)
+    assert _cli(paths, "generate", "--wait") == 1
+    assert runner.load_state(paths)["last_error"] == "ollama is down"
+    d = _pack(paths, dt.date(2020, 1, 1), "Raft", 3)
+    monkeypatch.setattr(
+        runner, "generate", lambda *a, **k: runner.Generated(d, True, "Raft")
+    )
+    ticks = Ticks(runner.TickResult("shown", "card 1/3", False))
+    monkeypatch.setattr(runner, "tick", ticks)
+    assert _cli(paths, "generate", "--wait", "--show") == 0
+    assert "last_error" not in runner.load_state(paths)
+    assert ticks.calls == [{"force_next": False}]
+    with runner._generation_lock(paths):
+        monkeypatch.setattr(
+            runner,
+            "generate",
+            lambda *a, **k: (_ for _ in ()).throw(runner.GenerationBusy("busy")),
+        )
+        assert _cli(paths, "generate", "--wait") == 1
+    assert runner.load_state(paths).get("last_error") is None
+
+
+def test_generate_default_runs_detached(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from workgraph.agents.study import background
+
+    seen: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(
+        background,
+        "start",
+        lambda p, force, concept: (
+            seen.append((force, concept)) or background.Started(7, Path("/l/g.log"))
+        ),
+    )
+    assert _cli(paths, "generate", "--force", "--concept", "Raft") == 0
+    out = capsys.readouterr().out
+    assert "background (pid 7)" in out and "tail -f /l/g.log" in out
+    assert seen == [(True, "Raft")]
+    with runner._generation_lock(paths):
+        assert _cli(paths, "generate") == 0
+    assert "already being written" in capsys.readouterr().out
+    assert len(seen) == 1
 
 
 def test_tick_new_pack_without_any_pack_does_not_notify(

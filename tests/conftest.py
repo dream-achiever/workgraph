@@ -48,3 +48,16 @@ def _never_call_the_real_model_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     results never depend on whether Ollama runs on this machine. Tests that
     need a URL set their own (``monkeypatch.setenv`` / ``delenv`` wins)."""
     monkeypatch.setenv("WORKGRAPH_MODELS_URL", "http://127.0.0.1:9")
+
+
+@pytest.fixture(autouse=True)
+def _never_spawn_a_study_writer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``agents study tick``/``generate`` start a detached pack writer. A test
+    must never start a real one: it would outlive the test and run real models
+    on the hub it was given. Tests that check the spawn pass their own popen."""
+    from workgraph.agents.study import background
+
+    def refuse(argv: list[str], **kw: object) -> object:
+        raise OSError("tests never start a real study writer")
+
+    monkeypatch.setattr(background, "_popen", refuse)

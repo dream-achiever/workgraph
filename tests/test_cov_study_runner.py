@@ -114,7 +114,7 @@ def test_generate_logs_staged_note_fixes(
 ) -> None:
     from workgraph.agents.study import generate as gen
 
-    def fake_build(chat, writer, reviewer, pick, n, log, notes):  # type: ignore[no-untyped-def]
+    def fake_build(chat, writer, reviewer, pick, n, log, notes, **kw):  # type: ignore[no-untyped-def]
         return {"title": "Raft", "questions": [], "notes_review": [{"x": 1}]}
 
     monkeypatch.setattr(gen, "build_pack", fake_build)

@@ -809,10 +809,12 @@ def test_quiet_off_cli_values() -> None:
 
 
 def test_generation_lock_refuses_a_second_writer(paths: HubPaths) -> None:
-    with runner._generation_lock(paths):
-        with pytest.raises(runner.GenerationBusy):
-            with runner._generation_lock(paths):
-                pass
+    with (
+        runner._generation_lock(paths),
+        pytest.raises(runner.GenerationBusy),
+        runner._generation_lock(paths),
+    ):
+        pass
     with runner._generation_lock(paths):  # freed after the first writer ends
         pass
 
@@ -842,3 +844,72 @@ def test_is_ours_reads_store_when_system_events_says_missing(tmp_path: Path) -> 
     )
     assert not wallpaper.is_ours(cards, missing, other)
     assert wallpaper.store_pictures(tmp_path / "none.plist") == []
+
+
+# ------------------------------------------------ killed runs resume, detached
+def test_build_pack_saves_after_each_answer_and_resumes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pick = curriculum.Pick(
+        curriculum.Role("a", "A", "fa", ("A1",)), "Raft", "curriculum"
+    )
+    outline = {"title": "Raft", "questions": [{"q": "Q1"}, {"q": "Q2"}, {"q": "Q3"}]}
+    calls: list[str] = []
+    monkeypatch.setattr(gen, "outline", lambda *a: calls.append("outline") or outline)
+
+    def fake_answer(chat, w, r, pick, q, log, extra):  # type: ignore[no-untyped-def]
+        if q["q"] == "Q3" and "die" in calls:
+            raise KeyboardInterrupt  # the run is killed during answer 3
+        calls.append(q["q"])
+        return {"q": q["q"], "a": "ok"}
+
+    monkeypatch.setattr(gen, "answer", fake_answer)
+    saves: list[dict[str, Any]] = []
+    calls.append("die")
+    with pytest.raises(KeyboardInterrupt):
+        gen.build_pack(None, "w", "r", pick, 3, lambda m: None, save=saves.append)  # type: ignore[arg-type]
+    last = json.loads(json.dumps(saves[-1]))
+    assert [a["q"] for a in last["answers"]] == ["Q1", "Q2"]
+    calls.clear()
+    pack = gen.build_pack(None, "w", "r", pick, 3, lambda m: None, saved=last)  # type: ignore[arg-type]
+    assert calls == ["Q3"]  # no new outline, Q1/Q2 kept
+    assert [a["q"] for a in pack["questions"]] == ["Q1", "Q2", "Q3"]
+
+
+def test_partial_round_trip_and_generation_running(paths: HubPaths) -> None:
+    day = dt.date(2026, 11, 20)
+    assert runner.load_partial(paths, day) is None
+    runner.save_partial(paths, day, {"concept": "Raft", "role": "lld", "answers": []})
+    got = runner.load_partial(paths, day)
+    assert got and got["concept"] == "Raft" and got["source"] == "curriculum"
+    assert runner.load_partial(paths, dt.date(2026, 11, 21)) is None
+    runner.clear_partials(paths)
+    assert runner.load_partial(paths, day) is None
+    assert not runner.generation_running(paths)
+    with runner._generation_lock(paths):
+        assert runner.generation_running(paths)
+
+
+def test_background_start_is_detached_and_logs(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import background
+
+    seen: dict[str, Any] = {}
+
+    class FakePopen:
+        def __init__(self, argv: list[str], **kw: Any) -> None:
+            seen.update(argv=argv, **kw)
+            self.pid = 99
+
+    log = background.log_path(paths)
+    log.parent.mkdir(parents=True)
+    log.write_bytes(b"x" * (background.LOG_MAX_BYTES + 1))
+    got = background.start(paths, True, "Raft", popen=FakePopen)  # type: ignore[arg-type]
+    assert got.pid == 99 and got.log == log
+    assert seen["start_new_session"] is True
+    assert seen["env"]["WORKGRAPH_HUB_HOME"] == str(paths.home)
+    assert seen["argv"][-5:] == ["--wait", "--show", "--force", "--concept", "Raft"]
+    assert seen["argv"][1:3] == ["-m", "workgraph"]
+    assert log.with_suffix(".log.1").stat().st_size > background.LOG_MAX_BYTES
+    assert log.stat().st_size < 100

@@ -43,6 +43,13 @@ def add_study_parser(asub: Any) -> None:
         "--force", action="store_true", help="replace the day's pack with a new concept"
     )
     g.add_argument("--concept", help="study this concept instead of the next one")
+    g.add_argument(
+        "--wait",
+        action="store_true",
+        help="write in this terminal and wait (default: a background writer that "
+        "survives closing the terminal and resumes after a kill)",
+    )
+    g.add_argument("--show", action="store_true", help=argparse.SUPPRESS)
     s.add_parser("render", help="Re-render the latest pack's page and cards")
     o = s.add_parser(
         "open", help="Open the full study page (all answers) in the browser"
@@ -214,9 +221,36 @@ def _generate_now(
 def _generate(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
 ) -> int:
-    res = _generate_now(paths, cfg, args.force, args.concept)
+    from workgraph.agents.study import background
+
+    if not args.wait:
+        if runner.generation_running(paths):
+            print(
+                "a pack is already being written; follow it with: "
+                f"tail -f {background.log_path(paths)}"
+            )
+            return 0
+        started = background.start(paths, args.force, args.concept)
+        print(
+            f"writing the pack in the background (pid {started.pid}); it keeps "
+            "going if you close this terminal and resumes if it is killed.\n"
+            f"follow it: tail -f {started.log}\n"
+            "when it ends the first card goes on the lock screen (outside quiet hours)"
+        )
+        return 0
+    try:
+        res = _generate_now(paths, cfg, args.force, args.concept)
+    except runner.GenerationBusy as exc:
+        print(f"study: {exc}", file=sys.stderr)
+        return 1
+    except (ValueError, RuntimeError, OSError) as exc:
+        _record_error(paths, exc)  # ticks back off instead of retrying every run
+        raise
+    _record_error(paths, None)
     word = "wrote" if res.created else "already have"
     print(f"{word} {res.concept}: {res.pack_dir / 'index.html'}")
+    if args.show:
+        _show(paths, cfg, dt.datetime.now(), force_next=False)
     return 0
 
 
@@ -232,13 +266,16 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     ):
         try:
             generated = True
-            res = _generate_now(paths, cfg, False, None)
-            _log(f"pack ready: {res.concept}")
-            state = runner.load_state(paths)
-            state.pop("last_error", None)
-            state.pop("last_error_at", None)
-        except runner.GenerationBusy as exc:
-            _log(str(exc))
+            if runner.generation_running(paths):
+                _log("a pack is being written in the background; showing the last pack")
+            else:
+                from workgraph.agents.study import background
+
+                started = background.start(paths)
+                _log(
+                    f"writing today's pack in the background (pid {started.pid}, "
+                    f"log {started.log}); showing the last pack until it is ready"
+                )
             state = runner.load_state(paths)
         except (ValueError, RuntimeError, OSError) as exc:
             _log(f"generation failed, showing the last pack: {exc}")
@@ -258,7 +295,26 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 _log(f"note write-back skipped: {exc}")
         if not generated:
             _improve_in_background(paths, cfg)
-    result = runner.tick(paths, cfg, dt.datetime.now(), force_next=args.next)
+    _show(paths, cfg, now, force_next=args.next)
+    return 0
+
+
+def _record_error(paths: HubPaths, exc: BaseException | None) -> None:
+    state = runner.load_state(paths)
+    if exc is None:
+        state.pop("last_error", None)
+        state.pop("last_error_at", None)
+    else:
+        state["last_error"] = str(exc)[:300]
+        state["last_error_at"] = dt.datetime.now().isoformat(timespec="seconds")
+    runner.save_state(paths, state)
+
+
+def _show(
+    paths: HubPaths, cfg: cfgmod.StudyConfig, now: dt.datetime, force_next: bool
+) -> None:
+    """Rotate/restore the picture; announce a new pack once."""
+    result = runner.tick(paths, cfg, dt.datetime.now(), force_next=force_next)
     _log(f"{result.action}{': ' + result.detail if result.detail else ''}")
     if result.new_pack and cfg.notify:
         pack = runner.latest_pack(paths, cfg.study_day(now))
@@ -272,14 +328,13 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 "lock screen. "
                 "Full answers: workgraph agents study open",
             )
-    return 0
 
 
 def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
     """One answer re-checked per tick, only on mains power (models are heavy)."""
     from workgraph.agents.localmodels.policy import power_state
 
-    if not cfg.auto_improve:
+    if not cfg.auto_improve or runner.generation_running(paths):
         return
     if not power_state().ac:
         _log("improve: skipped on battery")

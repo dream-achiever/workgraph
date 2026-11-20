@@ -128,6 +128,45 @@ class Generated:
     concept: str
 
 
+def _partial_dir(paths: HubPaths) -> Path:
+    return study_dir(paths) / "partial"
+
+
+def load_partial(paths: HubPaths, day: dt.date) -> dict[str, Any] | None:
+    """Progress of a pack run that was killed (outline, finished answers)."""
+    f = _partial_dir(paths) / f"{day.isoformat()}.json"
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not data.get("concept") or not data.get("role"):
+        return None
+    data.setdefault("source", "curriculum")
+    return data
+
+
+def save_partial(paths: HubPaths, day: dt.date, data: dict[str, Any]) -> None:
+    d = _partial_dir(paths)
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / f"{day.isoformat()}.json.tmp"
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(d / f"{day.isoformat()}.json")  # atomic: a kill never half-writes
+
+
+def clear_partials(paths: HubPaths) -> None:
+    for f in _partial_dir(paths).glob("*.json"):
+        f.unlink(missing_ok=True)
+
+
+def generation_running(paths: HubPaths) -> bool:
+    """True while some process holds the pack-writer lock."""
+    try:
+        with _generation_lock(paths):
+            return False
+    except GenerationBusy:
+        return True
+
+
 class GenerationBusy(RuntimeError):
     """Another process is writing a pack right now (manual run or a tick)."""
 
@@ -195,7 +234,16 @@ def _generate_locked(
     state = load_state(paths)
     history = [h for h in state.get("history", []) if h.get("day") != day.isoformat()]
     all_roles = curriculum.load_roles(paths)
-    if concept:
+    partial = load_partial(paths, day)
+    resumed = partial is not None and (
+        not concept or concept.strip().lower() == partial["concept"].strip().lower()
+    )
+    if partial is not None and resumed and partial.get("role") in all_roles:
+        pick = curriculum.Pick(
+            all_roles[partial["role"]], partial["concept"], partial["source"]
+        )
+        log(f"resuming the unfinished pack for {day}: {pick.concept}")
+    elif concept:
         role = all_roles[cfg.roles[len(history) % len(cfg.roles)]]
         pick = curriculum.Pick(role, concept, "manual")
     else:
@@ -209,8 +257,24 @@ def _generate_locked(
             rank=(lambda c: scores.get(c.strip().lower(), 1.0)) if scores else None,
         )
     notes = related_notes(paths, cfg, roles, embed, pick.concept, log)
+    base = {"concept": pick.concept, "role": pick.role.id, "source": pick.source}
+    if not (partial is not None and partial.get("concept") == pick.concept):
+        partial = None  # a different concept: start fresh
+        save_partial(paths, day, base)
+
+    def _save(progress: dict[str, Any]) -> None:
+        save_partial(paths, day, {**base, **progress})
+
     pack = gen.build_pack(
-        chat, roles.writer, roles.reviewer, pick, cfg.questions, log, notes
+        chat,
+        roles.writer,
+        roles.reviewer,
+        pick,
+        cfg.questions,
+        log,
+        notes,
+        saved=partial,
+        save=_save,
     )
     pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
@@ -251,6 +315,7 @@ def _generate_locked(
     state = load_state(paths)  # re-read: a tick may have run meanwhile
     state["history"] = history
     save_state(paths, state)
+    clear_partials(paths)
     return Generated(pack_dir, True, pick.concept)
 
 
