@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-11-20
+
+- feat(agents): study quiet hours can be switched off for a day; one pack writer at a time; detect cards from the wallpaper store
+
 ## [0.27.4] - 2026-11-20
 
 - fix(agents): study retries missing note write-backs; evolve keeps only trackable, non-repeat ideas; backup scan skips regex and template false positives

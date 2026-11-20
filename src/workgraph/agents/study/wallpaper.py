@@ -50,9 +50,48 @@ def current(run: Run = _run) -> list[str]:
     ]
 
 
-def is_ours(cards_root: Path, run: Run = _run) -> bool:
+def store_pictures(store: Path = STORE) -> list[str]:
+    """Image paths named in the wallpaper store (nested plists and bookmarks).
+
+    Newer macOS answers ``missing value`` to System Events for the picture, so
+    the store is the reliable source for what is on screen.
+    """
+    import plistlib
+    import re
+    from urllib.parse import unquote
+
+    if not store.is_file():
+        return []
+    found: list[str] = []
+
+    def walk(x: object) -> None:
+        if isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+        elif isinstance(x, bytes):
+            try:
+                walk(plistlib.loads(x))
+            except Exception:  # not a nested plist: scan the raw bytes
+                text = x.decode("latin-1")
+                found.extend(
+                    unquote(m) for m in re.findall(r"file://([^\x00\"]+)", text)
+                )
+        elif isinstance(x, str) and x.startswith("file://"):
+            found.append(unquote(x[len("file://") :]))
+
+    try:
+        walk(plistlib.loads(store.read_bytes()))
+    except Exception:
+        return []
+    return found
+
+
+def is_ours(cards_root: Path, run: Run = _run, store: Path = STORE) -> bool:
     root = str(cards_root.resolve())
-    pics = current(run)
+    pics = current(run) or store_pictures(store)
     return bool(pics) and all(str(Path(p).resolve()).startswith(root) for p in pics)
 
 

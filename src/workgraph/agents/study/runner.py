@@ -8,10 +8,12 @@ changes the picture only every ``rotate_minutes``.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
+import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -126,7 +128,51 @@ class Generated:
     concept: str
 
 
+class GenerationBusy(RuntimeError):
+    """Another process is writing a pack right now (manual run or a tick)."""
+
+
+@contextlib.contextmanager
+def _generation_lock(paths: HubPaths) -> Iterator[None]:
+    """One pack writer at a time: a long model run must not be started twice.
+
+    An OS lock, so it is freed even if the writer is killed.
+    """
+    import fcntl
+
+    d = study_dir(paths)
+    d.mkdir(parents=True, exist_ok=True)
+    fd = os.open(d / ".generate.lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise GenerationBusy(
+                "another run is writing a pack right now; showing the last pack"
+            ) from exc
+        yield
+    finally:
+        os.close(fd)
+
+
 def generate(
+    paths: HubPaths,
+    cfg: StudyConfig,
+    roles: Roles,
+    chat: gen.Chat,
+    embed: Callable[[list[str]], list[list[float]]] | None,
+    now: dt.datetime,
+    log: Log,
+    force: bool = False,
+    concept: str | None = None,
+) -> Generated:
+    with _generation_lock(paths):
+        return _generate_locked(
+            paths, cfg, roles, chat, embed, now, log, force=force, concept=concept
+        )
+
+
+def _generate_locked(
     paths: HubPaths,
     cfg: StudyConfig,
     roles: Roles,

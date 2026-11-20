@@ -108,6 +108,16 @@
    - *Write-back retry*: each scheduled tick outside quiet hours writes the current pack's note when it
      never reached the notes folder (`runner.ensure_written`: made before a folder was set, or the write
      failed) and records the result in `pack.json` `notes_write`; a written pack is never committed twice.
+   - *Quiet hours off for a day* (`study config --quiet-off today|YYYY-MM-DD|clear`, stored as
+     `quiet.off_until`): cards show all day up to and including that date, for testing or a day off; quiet
+     hours come back on their own the day after, so nothing has to be remembered and undone.
+   - *One pack writer at a time*: `runner.generate` takes a non-blocking `flock` on
+     `~/.agents/study/.generate.lock`. A scheduled tick that finds a manual `generate` (or another tick)
+     writing logs "another run is writing a pack" and keeps rotating the last pack, instead of starting a
+     second 10–20 minute model run on the same day.
+   - *What is on screen*: since macOS 26 System Events answers `missing value` for the desktop picture, so
+     `wallpaper.is_ours` falls back to the image paths in the wallpaper store. Without it a card left on
+     screen after a crash would be backed up as the developer's own picture.
 
 ## Consequences
 

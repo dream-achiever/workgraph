@@ -782,3 +782,63 @@ def test_builtin_roles_cover_agentic_and_senior_fde(tmp_path: Path) -> None:
     assert "Senior Forward Deployed Engineer" in roles["forward-deployed"].title
     assert "agentic-engineering" in DEFAULT_ROLES
     assert all(r in roles for r in DEFAULT_ROLES)
+
+
+# ------------------------------------------- quiet-off override, lock, store
+def test_quiet_off_until_skips_quiet_hours_then_expires(paths: HubPaths) -> None:
+    cfg = cfgmod.StudyConfig(quiet_off_until="2026-11-20")
+    fri_noon = dt.datetime(2026, 11, 20, 12, 0)
+    assert not cfg.in_quiet(fri_noon)
+    assert cfg.quiet_off(fri_noon)
+    # the next weekday the override is gone without any action
+    assert cfg.in_quiet(dt.datetime(2026, 11, 23, 12, 0))
+    cfgmod.save(paths, cfg)
+    assert cfgmod.load(paths).quiet_off_until == "2026-11-20"
+    assert "off_until" not in cfgmod.StudyConfig().to_json()["quiet"]
+    with pytest.raises(ValueError):
+        cfgmod.StudyConfig(quiet_off_until="tomorrow").validate()
+
+
+def test_quiet_off_cli_values() -> None:
+    today = dt.date(2026, 11, 20)
+    assert study_cli._quiet_off_date("today", today) == "2026-11-20"
+    assert study_cli._quiet_off_date("2026-11-22", today) == "2026-11-22"
+    assert study_cli._quiet_off_date("clear", today) == ""
+    with pytest.raises(ValueError):
+        study_cli._quiet_off_date("2026-11-19", today)
+
+
+def test_generation_lock_refuses_a_second_writer(paths: HubPaths) -> None:
+    with runner._generation_lock(paths):
+        with pytest.raises(runner.GenerationBusy):
+            with runner._generation_lock(paths):
+                pass
+    with runner._generation_lock(paths):  # freed after the first writer ends
+        pass
+
+
+def test_is_ours_reads_store_when_system_events_says_missing(tmp_path: Path) -> None:
+    import plistlib
+    import subprocess
+
+    from workgraph.agents.study import wallpaper
+
+    cards = tmp_path / "packs"
+    png = cards / "d" / "cards" / "card 01.png"
+    inner = plistlib.dumps(
+        {"url": {"relative": "file://" + str(png).replace(" ", "%20")}}
+    )
+    store = tmp_path / "Index.plist"
+    store.write_bytes(plistlib.dumps({"AllSpacesAndDisplays": {"Config": inner}}))
+
+    def missing(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, "missing value\n", "")
+
+    assert wallpaper.store_pictures(store) == [str(png)]
+    assert wallpaper.is_ours(cards, missing, store)
+    other = tmp_path / "Other.plist"
+    other.write_bytes(
+        plistlib.dumps({"x": plistlib.dumps({"u": "file:///Pictures/me.heic"})})
+    )
+    assert not wallpaper.is_ours(cards, missing, other)
+    assert wallpaper.store_pictures(tmp_path / "none.plist") == []

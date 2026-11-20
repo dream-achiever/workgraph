@@ -85,6 +85,9 @@ class StudyConfig:
     quiet_to: str = "18:00"
     # weekdays the quiet window applies on; other days show cards all day
     quiet_days: list[str] = field(default_factory=lambda: list(DEFAULT_QUIET_DAYS))
+    # YYYY-MM-DD: quiet hours are off up to and including this day (testing, a
+    # day off); afterwards they apply again on their own
+    quiet_off_until: str = ""
     questions: int = 8
     rotate_minutes: int = 10
     models: dict[str, str] = field(
@@ -110,6 +113,8 @@ class StudyConfig:
         bad = [d for d in self.quiet_days if d not in WEEKDAYS]
         if bad:
             raise ValueError(f"quiet days {bad}: use mon..sun")
+        if self.quiet_off_until:
+            dt.date.fromisoformat(self.quiet_off_until)
         if not 3 <= self.questions <= 15:
             raise ValueError("questions: 3 to 15")
         if self.rotate_minutes < 1:
@@ -121,7 +126,15 @@ class StudyConfig:
         if "/" in self.notes_dir or self.notes_dir.startswith("."):
             raise ValueError("notes write_dir: a plain folder name, e.g. daily-study")
 
+    def quiet_off(self, now: dt.datetime) -> bool:
+        """True while a ``quiet_off_until`` override covers ``now``'s date."""
+        if not self.quiet_off_until:
+            return False
+        return now.date() <= dt.date.fromisoformat(self.quiet_off_until)
+
     def in_quiet(self, now: dt.datetime) -> bool:
+        if self.quiet_off(now):
+            return False
         start, end, t = (
             parse_hhmm(self.quiet_from),
             parse_hhmm(self.quiet_to),
@@ -149,6 +162,7 @@ class StudyConfig:
                 "from": self.quiet_from,
                 "to": self.quiet_to,
                 "days": self.quiet_days,
+                **({"off_until": self.quiet_off_until} if self.quiet_off_until else {}),
             },
             "questions": self.questions,
             "rotate_minutes": self.rotate_minutes,
@@ -182,6 +196,7 @@ def load(paths: HubPaths) -> StudyConfig:
             if isinstance(quiet.get("days"), list)
             else list(DEFAULT_QUIET_DAYS)
         ),
+        quiet_off_until=str(quiet.get("off_until") or ""),
         questions=int(raw.get("questions", 8)),
         rotate_minutes=int(raw.get("rotate_minutes", 10)),
         models={

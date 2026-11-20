@@ -64,6 +64,12 @@ def add_study_parser(asub: Any) -> None:
         "--quiet-days",
         help="days quiet hours apply: mon-fri (default), all, none or mon,wed,...",
     )
+    c.add_argument(
+        "--quiet-off",
+        metavar="today|YYYY-MM-DD|clear",
+        help="cards all day, quiet hours off up to and including this day "
+        "(e.g. to test); they come back on their own the day after",
+    )
     c.add_argument("--questions", type=int)
     c.add_argument("--rotate-minutes", type=int)
     c.add_argument("--writer")
@@ -231,6 +237,9 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             state = runner.load_state(paths)
             state.pop("last_error", None)
             state.pop("last_error_at", None)
+        except runner.GenerationBusy as exc:
+            _log(str(exc))
+            state = runner.load_state(paths)
         except (ValueError, RuntimeError, OSError) as exc:
             _log(f"generation failed, showing the last pack: {exc}")
             state = runner.load_state(paths)
@@ -506,6 +515,11 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         f"roles: {', '.join(cfg.roles)}; "
         f"quiet {cfg.quiet_from}-{cfg.quiet_to} on {_days(cfg.quiet_days)} "
         f"(now {now_state})"
+        + (
+            f"; quiet hours off until end of {cfg.quiet_off_until}"
+            if cfg.quiet_off(now)
+            else ""
+        )
     )
     print(f"models: {data['models']}")
     print(
@@ -561,6 +575,17 @@ def _days(days: list[str]) -> str:
     return ",".join(days) or "no day"
 
 
+def _quiet_off_date(text: str, today: dt.date | None = None) -> str:
+    text = text.strip().lower()
+    if text in ("clear", "none", "off", ""):
+        return ""
+    today = today or dt.date.today()
+    day = today if text == "today" else dt.date.fromisoformat(text)
+    if day < today:
+        raise ValueError(f"--quiet-off {text}: that day has passed")
+    return day.isoformat()
+
+
 def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     changed = False
     if args.roles:
@@ -576,6 +601,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             changed = True
     if args.quiet_days is not None:
         cfg.quiet_days, changed = cfgmod.parse_days(args.quiet_days), True
+    if args.quiet_off is not None:
+        cfg.quiet_off_until, changed = _quiet_off_date(args.quiet_off), True
     for attr, val in (
         ("questions", args.questions),
         ("rotate_minutes", args.rotate_minutes),
