@@ -211,10 +211,12 @@ def layout(root: Path) -> str:
     return ", ".join([*top, *deep, *files][:LAYOUT_MAX]) or "(empty)"
 
 
-def clean_evidence(raw: Any, root: Path, log: Log, title: str) -> list[dict[str, Any]]:
+def clean_evidence(
+    raw: Any, root: Path, log: Log, title: str, alias: str = ""
+) -> list[dict[str, Any]]:
     keep: list[dict[str, Any]] = []
     for check in raw if isinstance(raw, list) else []:
-        check = tracking.strip_repo_prefix(check, root)
+        check = tracking.strip_repo_prefix(check, root, alias)
         problem = tracking.check_problem(check) or tracking.invented_tree(check, root)
         if problem:
             log(f"  drop check for {title!r}: {problem}")
@@ -337,7 +339,9 @@ def generate(
             "signals": cited,
             "signal_texts": {s: known[s].text for s in cited},
             "repo": repo,
-            "evidence": clean_evidence(raw.get("evidence"), roots[repo], log, title),
+            "evidence": clean_evidence(
+                raw.get("evidence"), roots[repo], log, title, repo
+            ),
             "effort": str(raw.get("effort") or "M")[:1].upper(),
             "status": "proposed",
             "created": today.isoformat(),

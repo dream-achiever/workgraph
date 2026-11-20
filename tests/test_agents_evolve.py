@@ -657,3 +657,12 @@ def test_writer_gets_a_second_larger_try(tmp_path: Path) -> None:
         None, TODAY, lambda m: None,
     )  # fmt: skip
     assert budgets == [3000, 6000] and len(out.added) == 1
+
+
+def test_repo_key_prefix_is_stripped_too(tmp_path: Path) -> None:
+    hub = tmp_path / ".agents"
+    (hub / "skills").mkdir(parents=True)
+    check = {"path": "hub/skills/x/SKILL.md"}
+    assert track.strip_repo_prefix(check, hub, "hub") == {"path": "skills/x/SKILL.md"}
+    kept = ideas.clean_evidence([check], hub, lambda m: None, "t", "hub")
+    assert kept == [{"path": "skills/x/SKILL.md"}]
