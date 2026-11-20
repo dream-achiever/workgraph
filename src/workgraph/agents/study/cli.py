@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``workgraph agents study``: tick, generate, render, open, status, pause, resume.
+"""``workgraph agents study``: tick, generate, progress, status and the rest.
 
 Also config, roles and schedule.
 """
@@ -14,8 +14,9 @@ import sys
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study import background, curriculum, models, runner, wallpaper
 from workgraph.agents.study import config as cfgmod
-from workgraph.agents.study import curriculum, models, runner, wallpaper
+from workgraph.agents.study import progress as progressmod
 
 JOB = "study"
 
@@ -59,6 +60,19 @@ def add_study_parser(asub: Any) -> None:
         "status", help="Settings, models, latest pack and what is on screen"
     )
     st.add_argument("--json", action="store_true")
+    pr = s.add_parser(
+        "progress",
+        help="Is the pack writer working? Answers done, current step, time left",
+    )
+    pr.add_argument(
+        "--follow",
+        "-f",
+        action="store_true",
+        help="stream the writer's log with a heartbeat until it finishes",
+    )
+    pr.add_argument("--json", action="store_true")
+    pr.add_argument("--interval", type=float, default=2.0, help=argparse.SUPPRESS)
+    pr.add_argument("--heartbeat", type=float, default=60.0, help=argparse.SUPPRESS)
     s.add_parser("pause", help="Stop cards and restore your picture until `resume`")
     s.add_parser("resume", help="Show cards again outside quiet hours")
     c = s.add_parser("config", help="Show or change settings")
@@ -163,6 +177,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "render": _render,
             "open": _open,
             "status": _status,
+            "progress": _progress,
             "pause": _pause,
             "resume": _resume,
             "config": _config,
@@ -221,20 +236,20 @@ def _generate_now(
 def _generate(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
 ) -> int:
-    from workgraph.agents.study import background
 
     if not args.wait:
         if runner.generation_running(paths):
             print(
                 "a pack is already being written; follow it with: "
-                f"tail -f {background.log_path(paths)}"
+                "workgraph agents study progress --follow"
             )
             return 0
         started = background.start(paths, args.force, args.concept)
         print(
             f"writing the pack in the background (pid {started.pid}); it keeps "
             "going if you close this terminal and resumes if it is killed.\n"
-            f"follow it: tail -f {started.log}\n"
+            "follow it: workgraph agents study progress --follow "
+            f"(log: {started.log})\n"
             "when it ends the first card goes on the lock screen (outside quiet hours)"
         )
         return 0
@@ -269,8 +284,6 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             if runner.generation_running(paths):
                 _log("a pack is being written in the background; showing the last pack")
             else:
-                from workgraph.agents.study import background
-
                 started = background.start(paths)
                 _log(
                     f"writing today's pack in the background (pid {started.pid}, "
@@ -552,6 +565,8 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         "last_error": state.get("last_error", ""),
         "scheduled": JOB in load_jobs(paths),
     }
+    snap = _snapshot(paths)
+    data["writer"] = snap.to_json()
     try:
         _, roles = _models(paths, cfg)
         data["models"] = {
@@ -588,6 +603,8 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         "yes" if data["scheduled"] else "no (workgraph agents study schedule install)"
     )
     print(f"scheduled job `{JOB}`: {scheduled}")
+    for line in progressmod.describe(snap):
+        print(line)
     from workgraph.agents.study import improve
 
     for rev, st in sorted(improve.stats(paths).items()):
@@ -604,6 +621,83 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if data["last_error"]:
         print(f"last error: {data['last_error']}")
     return 0
+
+
+def _snapshot(paths: HubPaths) -> progressmod.Snapshot:
+    def loaded() -> list[dict[str, Any]]:
+        from workgraph.agents.localmodels.backend import make_runtime
+
+        return make_runtime(paths).loaded()
+
+    return progressmod.snapshot(paths, loaded=loaded)
+
+
+def _progress(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    snap = _snapshot(paths)
+    if args.json:
+        print(json.dumps(snap.to_json(), indent=2))
+        return 0
+    for line in progressmod.describe(snap):
+        print(line)
+    if not args.follow:
+        if snap.running and snap.log:
+            print("  follow it: workgraph agents study progress --follow")
+        return 0
+    if not snap.running:
+        for line in snap.last_lines:
+            print(f"  | {line}")
+        return 0
+    return _follow(paths, snap, args.interval, args.heartbeat)
+
+
+def _follow(
+    paths: HubPaths, snap: progressmod.Snapshot, interval: float, heartbeat: float
+) -> int:
+    """Print new log lines as they come; a heartbeat while a model is thinking."""
+    import time
+
+    log = snap.log or background.log_path(paths)
+    pos = log.stat().st_size if log.is_file() else 0
+    last_beat = time.monotonic()
+    try:
+        while True:
+            time.sleep(interval)
+            if log.is_file():
+                size = log.stat().st_size
+                if size < pos:  # rotated
+                    pos = 0
+                if size > pos:
+                    with log.open("rb") as fh:
+                        fh.seek(pos)
+                        chunk = fh.read(size - pos)
+                    pos = size
+                    sys.stdout.write(chunk.decode("utf-8", errors="replace"))
+                    sys.stdout.flush()
+                    last_beat = time.monotonic()
+            if not runner.generation_running(paths):
+                print("writer finished")
+                for line in progressmod.describe(_snapshot(paths)):
+                    print(line)
+                return 0
+            if time.monotonic() - last_beat >= heartbeat:
+                cur = _snapshot(paths)
+                mem = "models in memory: " + progressmod.memory(cur)
+                left = (
+                    f", ~{progressmod.ago(cur.eta_s)} left"
+                    if cur.eta_s is not None
+                    else ""
+                )
+                flag = " STALLED?" if cur.stalled else ""
+                _log(
+                    f"…still working{flag}: {cur.done}/{cur.total} answers, "
+                    f"last activity {progressmod.ago(cur.idle_s)} ago, {mem}{left}"
+                )
+                last_beat = time.monotonic()
+    except KeyboardInterrupt:
+        print("\nstopped following; the writer keeps going")
+        return 0
 
 
 def _pause(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:

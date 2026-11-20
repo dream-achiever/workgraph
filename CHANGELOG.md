@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-11-20
+
+- feat(agents): `study progress [--follow]` and a `writer:` line in `study status` show whether the local-model pack writer is working, how far along it is and how long is left
+
 ## [0.29.0] - 2026-11-20
 
 - feat(agents): study packs are written by a detached writer that resumes after a kill; quiet hours can be off for a day

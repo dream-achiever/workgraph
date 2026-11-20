@@ -123,6 +123,14 @@
    - *Killed runs resume* (`runner.save_partial`): the outline and every finished answer are saved
      atomically to `~/.agents/study/partial/<day>.json`; the next run for that day keeps the same concept
      and continues at the first missing answer. The file is removed when the pack is written.
+   - *Progress is visible* (`study/progress.py`): a model call can run for minutes without a log line, so
+     a detached writer looked the same whether it was working or dead. `study progress` (and a `writer:`
+     line in `study status`) joins what is on disk: the writer lock (held, and the pid the writer now
+     writes into it), the partial pack (answers done of total), the log (current step and how long it has
+     run, seconds since the last line, median time per answer and the time left) and the models Ollama has
+     in memory (`/api/ps`). No log line for 15 minutes while the lock is held reads `STALLED?` with what to
+     check; killing the writer is safe because it resumes. `study progress --follow` streams new log lines,
+     prints a heartbeat every minute while a model is thinking, and exits when the writer ends.
    - *What is on screen*: since macOS 26 System Events answers `missing value` for the desktop picture, so
      `wallpaper.is_ours` falls back to the image paths in the wallpaper store. Without it a card left on
      screen after a crash would be backed up as the developer's own picture.

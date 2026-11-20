@@ -189,6 +189,8 @@ def _generation_lock(paths: HubPaths) -> Iterator[None]:
             raise GenerationBusy(
                 "another run is writing a pack right now; showing the last pack"
             ) from exc
+        os.ftruncate(fd, 0)  # who holds it, for `study progress`
+        os.write(fd, f"{os.getpid()}\n".encode())
         yield
     finally:
         os.close(fd)
