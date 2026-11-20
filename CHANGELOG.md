@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-11-20
+
+- feat(agents): study quiet hours apply on chosen weekdays only, default mon-fri (ADR-0077)
+
 ## [0.24.1] - 2026-11-20
 
 - fix(agents): study notes search is hybrid and its thresholds are tuned on real notes (ADR-0077 §10)

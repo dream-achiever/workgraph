@@ -60,6 +60,10 @@ def add_study_parser(asub: Any) -> None:
     )
     c.add_argument("--quiet-from", help="HH:MM: cards off from (default 11:00)")
     c.add_argument("--quiet-to", help="HH:MM: cards on again at (default 18:00)")
+    c.add_argument(
+        "--quiet-days",
+        help="days quiet hours apply: mon-fri (default), all, none or mon,wed,...",
+    )
     c.add_argument("--questions", type=int)
     c.add_argument("--rotate-minutes", type=int)
     c.add_argument("--writer")
@@ -494,7 +498,8 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     now_state = "quiet" if data["quiet_now"] else "cards on"
     print(
         f"roles: {', '.join(cfg.roles)}; "
-        f"quiet {cfg.quiet_from}-{cfg.quiet_to} (now {now_state})"
+        f"quiet {cfg.quiet_from}-{cfg.quiet_to} on {_days(cfg.quiet_days)} "
+        f"(now {now_state})"
     )
     print(f"models: {data['models']}")
     print(
@@ -544,6 +549,12 @@ def _resume(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     return 0
 
 
+def _days(days: list[str]) -> str:
+    if days == cfgmod.WEEKDAYS[:5]:
+        return "mon-fri"
+    return ",".join(days) or "no day"
+
+
 def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     changed = False
     if args.roles:
@@ -557,6 +568,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         if val:
             setattr(cfg, attr, val)
             changed = True
+    if args.quiet_days is not None:
+        cfg.quiet_days, changed = cfgmod.parse_days(args.quiet_days), True
     for attr, val in (
         ("questions", args.questions),
         ("rotate_minutes", args.rotate_minutes),
@@ -685,7 +698,8 @@ def _schedule(
     print(f"added job {JOB}: every {job.every_minutes} min, on wake and login")
     print(
         "cards show outside quiet hours "
-        f"({cfg.quiet_from}-{cfg.quiet_to}); the day's pack is written from "
+        f"({cfg.quiet_from}-{cfg.quiet_to} on {_days(cfg.quiet_days)}); "
+        "the day's pack is written from "
         f"{runner.GENERATE_LEAD_MINUTES} min before cards start"
     )
     return 0

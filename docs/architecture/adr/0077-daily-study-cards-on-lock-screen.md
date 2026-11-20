@@ -12,7 +12,9 @@
 - **The content should be private and free.** The models are already on the Mac (ADR-0061). A cloud model for
   a daily automated job would break the "automation runs on local models" rule and cost money.
 - **Work hours are off limits.** The developer chooses quiet hours (default 11:00–18:00) when no card may show
-  and their own desktop picture must be back.
+  and their own desktop picture must be back. Quiet hours apply only on `quiet.days` (default Monday to Friday,
+  `config --quiet-days mon-fri|all|none|mon,wed`): on the other days cards show all day. A window that crosses
+  midnight belongs to the day it started.
 - **macOS has no public API for a lock-screen-only image.** Since macOS 14 the lock screen shows the desktop
   picture, so the desktop picture is the only portable way to put an image there.
 

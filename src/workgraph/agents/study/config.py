@@ -4,15 +4,18 @@
 Example::
 
     {"roles": ["backend-senior", "ai-engineer", "forward-deployed"],
-     "quiet": {"from": "11:00", "to": "18:00"},
+     "quiet": {"from": "11:00", "to": "18:00",
+               "days": ["mon", "tue", "wed", "thu", "fri"]},
      "questions": 8, "rotate_minutes": 10,
      "models": {"writer": "", "reviewer": "", "embedder": ""},
      "notify": true}
 
 Empty model names are picked from the installed local models (``models.py``).
 Quiet hours are when no card is shown: the developer's own desktop picture
-is restored. A "study day" starts when quiet hours start, so the pack written
-before the evening is the one shown that evening and the next morning.
+is restored. They apply only on ``quiet.days`` (default Monday to Friday, i.e.
+work hours); on the other days cards show all day. A "study day" starts at
+``quiet.from``, so the pack written before the evening is the one shown that
+evening and the next morning.
 """
 
 from __future__ import annotations
@@ -28,6 +31,31 @@ from workgraph.agents.context import HubPaths
 
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 DEFAULT_ROLES = ["backend-senior", "ai-engineer", "forward-deployed"]
+WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+DEFAULT_QUIET_DAYS = WEEKDAYS[:5]
+
+
+def parse_days(text: str) -> list[str]:
+    """``mon-fri``, ``mon,wed,fri``, ``all`` or ``none`` -> ordered day names."""
+    text = text.strip().lower()
+    if text in ("", "none"):
+        return []
+    if text in ("all", "every", "daily"):
+        return list(WEEKDAYS)
+    days: set[str] = set()
+    for raw in text.replace(" ", "").split(","):
+        if "-" in raw:
+            a, b = (x[:3] for x in raw.split("-", 1))
+            if a not in WEEKDAYS or b not in WEEKDAYS:
+                raise ValueError(f"days {raw!r}: use mon..sun")
+            i, j = WEEKDAYS.index(a), WEEKDAYS.index(b)
+            span = range(i, j + 1) if i <= j else [*range(i, 7), *range(0, j + 1)]
+            days.update(WEEKDAYS[k] for k in span)
+        else:
+            if raw[:3] not in WEEKDAYS:
+                raise ValueError(f"day {raw!r}: use mon..sun")
+            days.add(raw[:3])
+    return [d for d in WEEKDAYS if d in days]
 
 
 def study_dir(paths: HubPaths) -> Path:
@@ -50,6 +78,8 @@ class StudyConfig:
     roles: list[str] = field(default_factory=lambda: list(DEFAULT_ROLES))
     quiet_from: str = "11:00"
     quiet_to: str = "18:00"
+    # weekdays the quiet window applies on; other days show cards all day
+    quiet_days: list[str] = field(default_factory=lambda: list(DEFAULT_QUIET_DAYS))
     questions: int = 8
     rotate_minutes: int = 10
     models: dict[str, str] = field(
@@ -72,6 +102,9 @@ class StudyConfig:
     def validate(self) -> None:
         parse_hhmm(self.quiet_from)
         parse_hhmm(self.quiet_to)
+        bad = [d for d in self.quiet_days if d not in WEEKDAYS]
+        if bad:
+            raise ValueError(f"quiet days {bad}: use mon..sun")
         if not 3 <= self.questions <= 15:
             raise ValueError("questions: 3 to 15")
         if self.rotate_minutes < 1:
@@ -92,8 +125,11 @@ class StudyConfig:
         if start == end:
             return False
         if start < end:
-            return start <= t < end
-        return t >= start or t < end  # quiet window across midnight
+            inside, began = start <= t < end, now.date()
+        else:  # quiet window across midnight: it began the day before
+            inside = t >= start or t < end
+            began = now.date() - dt.timedelta(days=1) if t < end else now.date()
+        return inside and WEEKDAYS[began.weekday()] in self.quiet_days
 
     def study_day(self, now: dt.datetime) -> dt.date:
         """The day whose pack is current: a new day starts at ``quiet_from``."""
@@ -104,7 +140,11 @@ class StudyConfig:
     def to_json(self) -> dict[str, Any]:
         return {
             "roles": self.roles,
-            "quiet": {"from": self.quiet_from, "to": self.quiet_to},
+            "quiet": {
+                "from": self.quiet_from,
+                "to": self.quiet_to,
+                "days": self.quiet_days,
+            },
             "questions": self.questions,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -132,6 +172,11 @@ def load(paths: HubPaths) -> StudyConfig:
         roles=[str(r) for r in raw.get("roles") or DEFAULT_ROLES],
         quiet_from=str(quiet.get("from", "11:00")),
         quiet_to=str(quiet.get("to", "18:00")),
+        quiet_days=(
+            [str(d).lower()[:3] for d in quiet["days"]]
+            if isinstance(quiet.get("days"), list)
+            else list(DEFAULT_QUIET_DAYS)
+        ),
         questions=int(raw.get("questions", 8)),
         rotate_minutes=int(raw.get("rotate_minutes", 10)),
         models={

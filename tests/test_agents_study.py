@@ -722,3 +722,49 @@ def test_config_notes_roundtrip(paths: HubPaths, tmp_path: Path) -> None:
     assert cfgmod.notes_roots(again) == [tmp_path]
     with pytest.raises(ValueError):
         cfgmod.StudyConfig(notes_dir="../x").validate()
+
+
+# ---------------------------------------------------- quiet days (weekdays only)
+def test_quiet_hours_only_on_weekdays_by_default() -> None:
+    import datetime as _dt
+
+    from workgraph.agents.study.config import StudyConfig
+
+    cfg = StudyConfig()
+    fri_noon = _dt.datetime(2026, 11, 20, 12, 0)  # Friday
+    sat_noon = _dt.datetime(2026, 11, 21, 12, 0)
+    sun_noon = _dt.datetime(2026, 11, 22, 12, 0)
+    mon_1030 = _dt.datetime(2026, 11, 23, 10, 30)
+    mon_1800 = _dt.datetime(2026, 11, 23, 18, 0)
+    assert cfg.in_quiet(fri_noon)
+    assert not cfg.in_quiet(sat_noon)
+    assert not cfg.in_quiet(sun_noon)
+    assert not cfg.in_quiet(mon_1030)
+    assert not cfg.in_quiet(mon_1800)
+
+
+def test_quiet_days_parse_and_cross_midnight() -> None:
+    import datetime as _dt
+
+    import pytest as _pytest
+
+    from workgraph.agents.study.config import StudyConfig, parse_days
+
+    assert parse_days("mon-fri") == ["mon", "tue", "wed", "thu", "fri"]
+    assert parse_days("Fri-Mon") == ["mon", "fri", "sat", "sun"]
+    assert parse_days("all") == ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    assert parse_days("none") == []
+    assert parse_days("monday,wed") == ["mon", "wed"]
+    with _pytest.raises(ValueError):
+        parse_days("funday")
+    # a night window that starts Friday 23:00 still counts on Saturday 01:00
+    cfg = StudyConfig(quiet_from="23:00", quiet_to="06:00", quiet_days=["fri"])
+    assert cfg.in_quiet(_dt.datetime(2026, 11, 21, 1, 0))  # Sat 01:00
+    assert not cfg.in_quiet(_dt.datetime(2026, 11, 22, 1, 0))  # Sun 01:00 (Sat night)
+
+
+def test_quiet_days_round_trip(paths: HubPaths) -> None:
+    from workgraph.agents.study import config as cfgmod
+
+    cfgmod.save(paths, cfgmod.StudyConfig(quiet_days=["mon", "wed"]))
+    assert cfgmod.load(paths).quiet_days == ["mon", "wed"]
