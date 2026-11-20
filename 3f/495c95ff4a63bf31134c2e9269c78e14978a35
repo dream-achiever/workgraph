@@ -1,0 +1,23 @@
+src/workgraph/agents/study/curriculum.toml
+  s_04b8f04a07b207::t_deede0f9dbb0af 50,84-85,101-133
+tests/test_agents_study.py
+  s_04b8f04a07b207::t_5e733c18734c28 771-784
+src/workgraph/agents/study/config.py
+  s_04b8f04a07b207::t_67a45feb80f7d3 33-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f495c95ff4a63bf31134c2e9269c78e14978a35",
+  "prompts": {},
+  "sessions": {
+    "s_04b8f04a07b207": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c667cdf-e767-4a5b-8aaa-e4ae2cd7ad01",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
