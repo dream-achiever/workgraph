@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-11-20
+
+- fix(agents): study notes search is hybrid and its thresholds are tuned on real notes (ADR-0077 §10)
+
 ## [0.24.0] - 2026-11-20
 
 - feat(agents): study answers are cross-checked by two model families and keep improving (ADR-0077 §10)

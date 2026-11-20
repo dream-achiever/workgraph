@@ -363,6 +363,56 @@ def _build(
     }
 
 
+LEX_WEIGHT = 0.15  # hybrid search: dense similarity + this x keyword match
+_STOP = frozenset(
+    [
+        "a",
+        "an",
+        "and",
+        "the",
+        "of",
+        "for",
+        "to",
+        "in",
+        "on",
+        "with",
+        "how",
+        "what",
+        "why",
+        "when",
+        "does",
+        "do",
+        "is",
+        "are",
+        "vs",
+        "versus",
+        "design",
+        "system",
+        "systems",
+        "using",
+        "use",
+    ]
+)
+
+
+def terms(query: str) -> list[str]:
+    """Query words that carry meaning (for the keyword part of the score)."""
+    words = re.findall(r"[a-z0-9][a-z0-9+#.-]*", query.lower())
+    return [w.strip(".-") for w in words if len(w) > 2 and w not in _STOP]
+
+
+def lexical(words: list[str], heading: str, text: str) -> float:
+    """0..1: share of ``words`` in the heading (full) or only the text (half)."""
+    if not words:
+        return 0.0
+    head, body = heading.lower(), text.lower()
+    got = 0.0
+    for w in words:
+        pat = re.compile(rf"(?<![a-z0-9]){re.escape(w)}")
+        got += 1.0 if pat.search(head) else 0.5 if pat.search(body) else 0.0
+    return got / len(words)
+
+
 def search(
     paths: HubPaths, query: str, embed: Embed, k: int = 6, per_file: int = 2
 ) -> list[Hit]:
@@ -370,10 +420,16 @@ def search(
     if not meta["chunks"]:
         return []
     q = _norm(embed([query])[0])
-    scored = []
+    words = terms(query)
+    dense = []
     for i in range(len(meta["chunks"])):
         row = vecs[i * DIMS : (i + 1) * DIMS]
-        scored.append((sum(a * b for a, b in zip(q, row, strict=False)), i))
+        dense.append((sum(a * b for a, b in zip(q, row, strict=False)), i))
+    dense.sort(reverse=True)
+    scored = []
+    for d, i in dense[: max(200, k * 20)]:  # rerank the dense top with keywords
+        c = meta["chunks"][i]
+        scored.append((d + LEX_WEIGHT * lexical(words, c["heading"], c["text"]), i))
     scored.sort(reverse=True)
     hits: list[Hit] = []
     seen: dict[str, int] = {}

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import array
 import hashlib
+import heapq
 import json
 import math
 import operator
@@ -26,7 +27,8 @@ from workgraph.agents.study.config import study_dir
 from workgraph.agents.study.curriculum import Role
 
 DIMS = 96
-STRONG, THIN = 0.62, 0.50  # tuned on real notes; see ADR-0077
+RERANK = 40  # dense candidates per concept that get the keyword bonus
+STRONG, THIN = 0.82, 0.72  # hybrid scores on real notes; see ADR-0077 §10
 
 
 @dataclass(frozen=True)
@@ -58,7 +60,7 @@ def _key(meta: dict[str, Any], concepts: list[tuple[str, str]]) -> str:
     h = hashlib.sha1()
     h.update(json.dumps(sorted(meta.get("files", {}).items())).encode())
     h.update(json.dumps(concepts).encode())
-    h.update(f"{DIMS}".encode())
+    h.update(f"{DIMS}:{kb.LEX_WEIGHT}:{RERANK}".encode())
     return h.hexdigest()
 
 
@@ -79,13 +81,32 @@ def compute(
         qs: list[list[float]] = []
         for start in range(0, len(names), kb.BATCH):
             qs += [_cut(v) for v in embed(names[start : start + kb.BATCH])]
-        best = [(-1.0, -1)] * len(qs)
+        words = [kb.terms(c) for c in names]
+        top: list[list[tuple[float, int]]] = [[] for _ in qs]
         for i in range(len(meta["chunks"])):
             row = _cut(vecs[i * kb.DIMS : i * kb.DIMS + DIMS])
             for j, q in enumerate(qs):
                 s = sum(map(operator.mul, q, row))
-                if s > best[j][0]:
-                    best[j] = (s, i)
+                if len(top[j]) < RERANK or s > top[j][0][0]:
+                    heapq.heappush(top[j], (s, i))
+                    if len(top[j]) > RERANK:
+                        heapq.heappop(top[j])
+        best = []
+        for j, cand in enumerate(top):  # same hybrid score as search
+            scored = [
+                (
+                    s
+                    + kb.LEX_WEIGHT
+                    * kb.lexical(
+                        words[j],
+                        meta["chunks"][i]["heading"],
+                        meta["chunks"][i]["text"],
+                    ),
+                    i,
+                )
+                for s, i in cand
+            ]
+            best.append(max(scored) if scored else (-1.0, -1))
         for (role, concept), (score, i) in zip(concepts, best, strict=True):
             c = meta["chunks"][i] if i >= 0 else {"file": "", "heading": ""}
             rows.append(Cover(role, concept, round(score, 3), c["file"], c["heading"]))

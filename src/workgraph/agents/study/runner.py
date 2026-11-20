@@ -209,7 +209,9 @@ def generate(
 
 
 # --------------------------------------------------------------------- notes
-NOTE_MIN_SCORE = 0.35
+# hybrid score (kb.search) on LLD-Practice (20k chunks): matching sections
+# score 0.72-0.99; unrelated ones up to ~0.71 for long "Design X" concepts
+NOTE_MIN_SCORE = 0.72
 
 
 def related_notes(
@@ -225,13 +227,16 @@ def related_notes(
     if not roots or embed is None or not roles.embedder:
         return []
     try:
-        counts = kb.build(
-            paths, roots, {roots[0] / cfg.notes_dir}, roles.embedder, embed, log
-        )
-        log(
-            f"notes index: {counts['files']} files, {counts['chunks']} chunks "
-            f"({counts['embedded']} newly embedded)"
-        )
+        try:
+            counts = kb.build(
+                paths, roots, {roots[0] / cfg.notes_dir}, roles.embedder, embed, log
+            )
+            log(
+                f"notes index: {counts['files']} files, {counts['chunks']} chunks "
+                f"({counts['embedded']} newly embedded)"
+            )
+        except kb.IndexBusy:  # another build runs: search what is indexed so far
+            log("notes index busy; searching the existing index")
         hits = kb.search(paths, concept, embed, k=6)
     except (OSError, RuntimeError, ValueError) as exc:
         log(f"notes skipped: {exc}")

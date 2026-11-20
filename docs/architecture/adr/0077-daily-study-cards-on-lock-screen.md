@@ -92,6 +92,17 @@
      reviewer is unreliable.
    - *Notes index safety*: one index writer at a time (`flock`); readers retry a half-swapped save and
      recover the metadata from `index.json.tmp` after a crash between the two swaps.
+   - *Hybrid notes search* (`kb.terms`/`kb.lexical`): the dense top 200 is reranked with
+     `dense + 0.15 x keyword match` (query words in the heading count 1, only in the text 0.5; stop words
+     like "design" and "system" ignored). Pure embeddings ranked a "semantic cache" section first for
+     "consistent hashing"; hybrid finds the "Consistent Hashing" section. Coverage uses the same score on its
+     top 40 dense candidates per concept.
+   - *Thresholds from real notes* (79 files, 20,724 chunks): matching sections score 0.72–0.99, off-topic
+     queries ≤ 0.56, and long "Design X" concepts with no note reach ~0.71 on unrelated text. So notes used
+     in a pack need ≥ 0.72 (`NOTE_MIN_SCORE`, was 0.35, which fed unrelated notes into every prompt), and
+     coverage is missing < 0.72 ≤ thin < 0.82 ≤ strong (was 0.50/0.62, which rated every concept strong).
+   - A pack built while another index build holds the lock searches the existing index instead of
+     dropping the notes.
 
 ## Consequences
 

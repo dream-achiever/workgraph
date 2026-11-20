@@ -414,7 +414,7 @@ def _coverage(
         for r in sorted(rows, key=lambda x: (x.role, x.score)):
             print(f"{r.level:8} {r.score:.2f}  {r.role:18} {r.concept}")
     if args.write:
-        day = cfg.study_day(dt.datetime.now())
+        day = dt.date.today()  # a report: the calendar date, not the study day
         packs = linkmap.load_packs(runner.packs_dir(paths))
         extra = runner.side_files(
             paths, cfg, all_roles, _embedder(rt, roles.embedder), packs, day, _log

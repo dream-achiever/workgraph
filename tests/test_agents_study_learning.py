@@ -469,3 +469,31 @@ def test_raw_answer_keeps_the_diagram_for_the_reviewer() -> None:
     q = {"answer_md": "Text.", "diagram": {"kind": "table", "columns": ["a"]}}
     body, spec = gen.split_answer(improve.raw_answer(q))
     assert body == "Text." and spec == q["diagram"]
+
+
+def test_related_notes_search_while_another_build_runs(
+    paths: HubPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "ring.md").write_text("# Ring\n" + "consistent hashing ring nodes " * 20)
+    kb.build(paths, [notes], set(), "e", embed, quiet)
+    cfg = cfgmod.StudyConfig(notes_paths=[str(notes)])
+
+    def busy(*_a: Any, **_k: Any) -> dict[str, int]:
+        raise kb.IndexBusy("busy")
+
+    monkeypatch.setattr(kb, "build", busy)
+    monkeypatch.setattr(runner, "NOTE_MIN_SCORE", 0.0)
+    roles = models.Roles("w", "r", "e")
+    got = runner.related_notes(paths, cfg, roles, embed, "consistent hashing", quiet)
+    assert got and got[0]["name"] == "ring.md"
+
+
+def test_hybrid_keywords_rank_the_named_section_first() -> None:
+    assert kb.terms("Design a Parking Lot system") == ["parking", "lot"]
+    words = kb.terms("consistent hashing")
+    assert kb.lexical(words, "6. Consistent Hashing", "") == 1.0
+    assert kb.lexical(words, "Caching", "uses consistent hashing here") == 0.5
+    assert kb.lexical(words, "Semantic cache", "embeddings") == 0.0
+    assert kb.lexical([], "x", "y") == 0.0
