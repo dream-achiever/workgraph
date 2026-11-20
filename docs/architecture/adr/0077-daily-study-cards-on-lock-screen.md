@@ -170,6 +170,16 @@
      `wallpaper.is_ours` falls back to the image paths in the wallpaper store. Without it a card left on
      screen after a crash would be backed up as the developer's own picture.
 
+   - *Battery*: local models are the only heavy work (minutes of full CPU/GPU, heat). They run only on mains
+     power and outside Low Power Mode (`cli.on_mains`, `policy.power_state().constrained`): a tick on
+     battery shows cards but starts no writer, re-indexes no notes and re-checks no answers; `study
+     generate` says it waits for mains power unless `--on-battery` is given (passed on to the detached
+     writer). The writer asks again after every saved step (`runner.generate(may_run=...)`), so pulling the
+     plug stops it within one answer with the progress saved (`PausedOnBattery`, not an error, no retry
+     back-off); the next tick on mains power resumes it. What still runs on battery is cheap: the 10-minute
+     tick (wallpaper swap), the 5-minute lock check (`ioreg`) and notifications, all as launchd
+     `ProcessType=Background` jobs. Rendering (headless Chrome, seconds) happens only after a pack is written.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

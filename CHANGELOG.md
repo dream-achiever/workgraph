@@ -12,6 +12,12 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.31.2] - 2026-11-20
+
+- fix(agents): study never runs local models on battery or in Low Power Mode: ticks do not start the pack writer or re-index notes, `study generate` waits for mains power (`--on-battery` to override), and a running writer stops after saving its progress when the Mac is unplugged and resumes from there on mains power
+
+- fix(agents): large-print study PDF pages take the Mac screen's shape (text 32 px in a 60-character column, diagrams drawn plus large step lists)
+
 ## [0.31.1] - 2026-11-20
 
 - fix(agents): large-print study PDF pages take the Mac screen's shape

@@ -52,6 +52,12 @@ def add_study_parser(asub: Any) -> None:
     )
     g.add_argument("--concept", help="study this concept instead of the next one")
     g.add_argument(
+        "--on-battery",
+        action="store_true",
+        help="write even on battery or in Low Power Mode (default: wait for mains "
+        "power, since local models drain and heat the battery)",
+    )
+    g.add_argument(
         "--wait",
         action="store_true",
         help="write in this terminal and wait (default: a background writer that "
@@ -238,8 +244,19 @@ def _models(paths: HubPaths, cfg: cfgmod.StudyConfig) -> tuple[Any, models.Roles
     return rt, models.pick(rt.installed(), cfg.models)
 
 
+def on_mains() -> bool:
+    """Heavy local-model work only on mains power and outside Low Power Mode."""
+    from workgraph.agents.localmodels.policy import power_state
+
+    return not power_state().constrained
+
+
 def _generate_now(
-    paths: HubPaths, cfg: cfgmod.StudyConfig, force: bool, concept: str | None
+    paths: HubPaths,
+    cfg: cfgmod.StudyConfig,
+    force: bool,
+    concept: str | None,
+    on_battery: bool = False,
 ) -> runner.Generated:
     rt, roles = _models(paths, cfg)
     _log(
@@ -262,6 +279,7 @@ def _generate_now(
         _log,
         force=force or bool(concept),
         concept=concept,
+        may_run=None if on_battery else on_mains,
     )
 
 
@@ -269,6 +287,13 @@ def _generate(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
 ) -> int:
 
+    on_battery = bool(getattr(args, "on_battery", False))
+    if not on_battery and not on_mains():
+        print(
+            "on battery or in Low Power Mode: the pack is written when you plug in "
+            "(the next tick starts it); add --on-battery to write now anyway"
+        )
+        return 0
     if not args.wait:
         if runner.generation_running(paths):
             print(
@@ -276,7 +301,9 @@ def _generate(
                 "workgraph agents study progress --follow"
             )
             return 0
-        started = background.start(paths, args.force, args.concept)
+        started = background.start(
+            paths, args.force, args.concept, on_battery=on_battery
+        )
         print(
             f"writing the pack in the background (pid {started.pid}); it keeps "
             "going if you close this terminal and resumes if it is killed.\n"
@@ -286,7 +313,10 @@ def _generate(
         )
         return 0
     try:
-        res = _generate_now(paths, cfg, args.force, args.concept)
+        res = _generate_now(paths, cfg, args.force, args.concept, on_battery)
+    except runner.PausedOnBattery as exc:
+        _log(str(exc))
+        return 0
     except runner.GenerationBusy as exc:
         print(f"study: {exc}", file=sys.stderr)
         return 1
@@ -313,7 +343,9 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     ):
         try:
             generated = True
-            if runner.generation_running(paths):
+            if not runner.generation_running(paths) and not on_mains():
+                _log("on battery: today's pack is written when you plug in")
+            elif runner.generation_running(paths):
                 _log("a pack is being written in the background; showing the last pack")
             else:
                 started = background.start(paths)
@@ -394,11 +426,9 @@ def _lockscreen(
 
 def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
     """One answer re-checked per tick, only on mains power (models are heavy)."""
-    from workgraph.agents.localmodels.policy import power_state
-
     if not cfg.auto_improve or runner.generation_running(paths):
         return
-    if not power_state().ac:
+    if not on_mains():
         _log("improve: skipped on battery")
         return
     try:
@@ -424,6 +454,8 @@ def _refresh_notes(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
     """Pick up changed notes between packs (budgeted, never in quiet hours)."""
     if not cfg.notes_paths:
         return
+    if not on_mains():
+        return  # embedding notes is model work: wait for mains power
     try:
         rt, roles = _models(paths, cfg)
         if roles.embedder:

@@ -226,6 +226,11 @@ class GenerationBusy(RuntimeError):
     """Another process is writing a pack right now (manual run or a tick)."""
 
 
+class PausedOnBattery(Exception):
+    """The Mac went on battery (or Low Power Mode): the writer stopped after
+    saving its progress and resumes from there on mains power."""
+
+
 @contextlib.contextmanager
 def _generation_lock(paths: HubPaths) -> Iterator[None]:
     """One pack writer at a time: a long model run must not be started twice.
@@ -261,10 +266,22 @@ def generate(
     log: Log,
     force: bool = False,
     concept: str | None = None,
+    may_run: Callable[[], bool] | None = None,
 ) -> Generated:
+    """``may_run`` is asked before the model starts and after every saved step;
+    when it says no, ``PausedOnBattery`` is raised with the progress saved."""
     with _generation_lock(paths):
         return _generate_locked(
-            paths, cfg, roles, chat, embed, now, log, force=force, concept=concept
+            paths,
+            cfg,
+            roles,
+            chat,
+            embed,
+            now,
+            log,
+            force=force,
+            concept=concept,
+            may_run=may_run,
         )
 
 
@@ -278,6 +295,7 @@ def _generate_locked(
     log: Log,
     force: bool = False,
     concept: str | None = None,
+    may_run: Callable[[], bool] | None = None,
 ) -> Generated:
     day = cfg.study_day(now)
     existing = pack_for(paths, day)
@@ -319,8 +337,17 @@ def _generate_locked(
         partial = None  # a different concept: start fresh
         save_partial(paths, day, base)
 
+    def _check() -> None:
+        if may_run is not None and not may_run():
+            raise PausedOnBattery(
+                f"{pick.concept}: paused on battery; resumes on mains power"
+            )
+
     def _save(progress: dict[str, Any]) -> None:
         save_partial(paths, day, {**base, **progress})
+        _check()
+
+    _check()
 
     pack = gen.build_pack(
         chat,

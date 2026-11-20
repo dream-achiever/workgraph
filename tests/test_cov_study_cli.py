@@ -20,9 +20,8 @@ from typing import Any
 import pytest
 
 from workgraph.agents import HubPaths
-from workgraph.agents.study import cli as study_cli
-from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import (
+    background,
     coverage,
     curriculum,
     fixes,
@@ -34,6 +33,8 @@ from workgraph.agents.study import (
     runner,
     wallpaper,
 )
+from workgraph.agents.study import cli as study_cli
+from workgraph.agents.study import config as cfgmod
 
 ROLES = models.Roles("writer:9b", "reviewer:4b", "embed:0.6b")
 NO_EMBED = models.Roles("writer:9b", "reviewer:4b", "")
@@ -41,7 +42,11 @@ NO_EMBED = models.Roles("writer:9b", "reviewer:4b", "")
 
 @pytest.fixture
 def paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> HubPaths:
+    from workgraph.agents.localmodels import policy
+
     monkeypatch.setenv("WORKGRAPH_BROWSER", str(tmp_path / "no-browser"))
+    # on mains power unless a test says otherwise (never the real laptop's state)
+    monkeypatch.setattr(policy, "power_state", lambda: policy.Power(True, False, "?"))
     hub = HubPaths(tmp_path / "home")
     hub.agents_dir.mkdir(parents=True)
     return hub
@@ -153,8 +158,11 @@ def test_generate_logs_models_and_passes_force_for_a_concept(
     )
     seen: dict[str, Any] = {}
 
-    def fake_generate(paths, cfg, roles, chat, embed, now, log, force, concept):  # type: ignore[no-untyped-def]
+    def fake_generate(
+        paths, cfg, roles, chat, embed, now, log, force, concept, may_run
+    ):  # type: ignore[no-untyped-def]
         seen.update(force=force, concept=concept, roles=roles)
+        assert may_run is study_cli.on_mains  # stops on battery
         assert chat("w:9b", "s", "u", 5) == "text by w:9b"
         assert embed(["x"]) == [[1.0, 1.0]]
         return runner.Generated(runner.packs_dir(paths) / "d-x", True, "X")
@@ -175,7 +183,9 @@ def test_generate_existing_pack_without_embedder(
     _fake_models(monkeypatch, NO_EMBED)
     seen: dict[str, Any] = {}
 
-    def fake_generate(paths, cfg, roles, chat, embed, now, log, force, concept):  # type: ignore[no-untyped-def]
+    def fake_generate(
+        paths, cfg, roles, chat, embed, now, log, force, concept, may_run
+    ):  # type: ignore[no-untyped-def]
         seen.update(force=force, embed=embed)
         return runner.Generated(Path("/p/d-y"), False, "Y")
 
@@ -295,7 +305,7 @@ def test_generate_default_runs_detached(
     monkeypatch.setattr(
         background,
         "start",
-        lambda p, force, concept: (
+        lambda p, force, concept, on_battery=False: (
             seen.append((force, concept)) or background.Started(7, Path("/l/g.log"))
         ),
     )
@@ -346,7 +356,9 @@ def test_scheduled_tick_refreshes_notes_and_improves_when_nothing_generated(
         refreshed.append((embedder, embed(["abc"])))
 
     monkeypatch.setattr(runner, "refresh_notes", fake_refresh)
-    monkeypatch.setattr(policy, "power_state", lambda: SimpleNamespace(ac=True))
+    monkeypatch.setattr(
+        policy, "power_state", lambda: SimpleNamespace(ac=True, constrained=False)
+    )
     improved: list[str] = []
 
     def fake_improve(paths, cfg, roles, chat, log):  # type: ignore[no-untyped-def]
@@ -405,14 +417,18 @@ def test_improve_in_background_branches(
     _fake_models(monkeypatch)
     monkeypatch.setattr(runner, "improve_step", lambda *a: pytest.fail("ran"))
     study_cli._improve_in_background(paths, cfgmod.StudyConfig(auto_improve=False))
-    monkeypatch.setattr(policy, "power_state", lambda: SimpleNamespace(ac=False))
+    monkeypatch.setattr(
+        policy, "power_state", lambda: SimpleNamespace(ac=False, constrained=True)
+    )
     study_cli._improve_in_background(paths, cfgmod.StudyConfig())
     assert "improve: skipped on battery" in capsys.readouterr().out
 
     def broken(*a: Any) -> bool:
         raise OSError("disk full")
 
-    monkeypatch.setattr(policy, "power_state", lambda: SimpleNamespace(ac=True))
+    monkeypatch.setattr(
+        policy, "power_state", lambda: SimpleNamespace(ac=True, constrained=False)
+    )
     monkeypatch.setattr(runner, "improve_step", broken)
     study_cli._improve_in_background(paths, cfgmod.StudyConfig())
     assert "improve skipped: disk full" in capsys.readouterr().out
@@ -984,3 +1000,100 @@ def test_study_job_shape() -> None:
     job = study_cli.study_job()
     assert job.every_minutes == 10 and job.on == ["wake", "login"]
     assert job.steps[0].argv == ["workgraph", "agents", "study", "tick", "--scheduled"]
+
+
+# ------------------------------------------------------------------ battery
+def _on_battery(monkeypatch: pytest.MonkeyPatch, low_power: bool = False) -> None:
+    from workgraph.agents.localmodels import policy
+
+    ac = low_power  # Low Power Mode on mains power counts as constrained too
+    monkeypatch.setattr(
+        policy, "power_state", lambda: policy.Power(ac, low_power, "40")
+    )
+
+
+@pytest.mark.parametrize("low_power", [False, True])
+def test_generate_waits_for_mains_power_unless_asked(
+    paths: HubPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    low_power: bool,
+) -> None:
+    _on_battery(monkeypatch, low_power)
+    started: list[Any] = []
+    monkeypatch.setattr(
+        background,
+        "start",
+        lambda *a, **k: started.append(k) or SimpleNamespace(pid=1, log=Path("/l")),
+    )
+    assert _cli(paths, "generate") == 0
+    assert "written when you plug in" in capsys.readouterr().out
+    assert started == []
+    monkeypatch.setattr(runner, "generation_running", lambda p: False)
+    assert _cli(paths, "generate", "--on-battery") == 0
+    assert started == [{"on_battery": True}]
+
+
+def test_worker_argv_carries_on_battery() -> None:
+    assert "--on-battery" in background.worker_argv(False, None, True)
+    assert "--on-battery" not in background.worker_argv(False, None)
+
+
+def test_tick_on_battery_starts_no_writer_and_no_notes_refresh(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _on_battery(monkeypatch)
+    monkeypatch.setattr(runner, "generation_running", lambda p: False)
+    monkeypatch.setattr(
+        background, "start", lambda *a, **k: pytest.fail("writer started")
+    )
+    monkeypatch.setattr(study_cli, "_models", lambda *a: pytest.fail("model used"))
+    monkeypatch.setattr(study_cli, "_show", lambda *a, **k: None)
+    cfg = cfgmod.StudyConfig(notes_paths=["/n"], quiet_days=[])
+    cfgmod.save(paths, cfg)
+    assert _cli(paths, "tick", "--scheduled") == 0
+    out = capsys.readouterr().out
+    assert "on battery: today's pack is written when you plug in" in out
+
+
+def test_writer_pauses_with_progress_saved_when_unplugged(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import generate as gen
+
+    power = iter([True, True, False])  # before start, after outline, after answer 1
+
+    def fake_build(chat, w, r, pick, n, log, notes, saved=None, save=None):  # type: ignore[no-untyped-def]
+        assert save is not None
+        save({"outline": {"questions": []}, "answers": []})
+        save({"outline": {"questions": []}, "answers": [{"q": "a"}]})
+        pytest.fail("kept writing on battery")
+
+    monkeypatch.setattr(gen, "build_pack", fake_build)
+    monkeypatch.setattr(runner, "related_notes", lambda *a: [])
+    with pytest.raises(runner.PausedOnBattery, match="resumes on mains power"):
+        runner.generate(
+            paths,
+            cfgmod.StudyConfig(),
+            SimpleNamespace(writer="w", reviewer="r", embedder=""),  # type: ignore[arg-type]
+            lambda *a: "",
+            None,
+            dt.datetime(2026, 11, 20, 20, 0),
+            lambda m: None,
+            may_run=lambda: next(power),
+        )
+    day = cfgmod.StudyConfig().study_day(dt.datetime(2026, 11, 20, 20, 0))
+    saved = runner.load_partial(paths, day)
+    assert saved is not None and saved["answers"] == [{"q": "a"}]
+
+
+def test_generate_wait_exits_quietly_when_paused(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def paused(*a: Any, **k: Any) -> Any:
+        raise runner.PausedOnBattery("Raft: paused on battery; resumes on mains power")
+
+    monkeypatch.setattr(study_cli, "_generate_now", paused)
+    assert _cli(paths, "generate", "--wait") == 0
+    assert "paused on battery" in capsys.readouterr().out
+    assert "last_error" not in runner.load_state(paths)
