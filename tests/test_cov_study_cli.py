@@ -946,8 +946,9 @@ def test_schedule_print_and_remove_restores_picture(
     from workgraph.agents.schedule.model import load_jobs
 
     assert _cli(paths, "schedule", "print") == 0
-    job = json.loads(capsys.readouterr().out)
-    assert job["name"] == "study" and "study" not in load_jobs(paths)
+    jobs = json.loads(capsys.readouterr().out)
+    assert [j["name"] for j in jobs] == ["study", "study-lock"]
+    assert "study" not in load_jobs(paths)
     assert _cli(paths, "schedule", "install") == 0
     out = capsys.readouterr().out
     assert "cards show outside quiet hours (11:00-18:00 on mon-fri)" in out
@@ -964,7 +965,7 @@ def test_schedule_print_and_remove_restores_picture(
     st["showing"] = True
     runner.save_state(paths, st)
     assert _cli(paths, "schedule", "remove") == 0
-    assert "removed job study; your desktop picture is restored" in (
+    assert "removed jobs study, study-lock; your desktop picture is restored" in (
         capsys.readouterr().out
     )
     assert "study" not in load_jobs(paths)

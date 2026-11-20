@@ -15,7 +15,7 @@ import pytest
 from workgraph.agents import HubPaths
 from workgraph.agents.study import cli as study_cli
 from workgraph.agents.study import config as cfgmod
-from workgraph.agents.study import render, runner, wallpaper
+from workgraph.agents.study import lockscreen, render, runner, wallpaper
 
 PACK = {
     "concept": "Design an ATM",
@@ -83,11 +83,31 @@ def test_lock_notify_config_roundtrip(tmp_path: Path) -> None:
         ("off", "/L/WP.jpg", False),
     ],
 )
-def test_lock_notify_on(
+def test_enabled(
     mode: str, managed: str, on: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(wallpaper, "managed_picture", lambda: managed)
-    assert study_cli.lock_notify_on(cfgmod.StudyConfig(lock_notify=mode)) is on
+    assert lockscreen.enabled(cfgmod.StudyConfig(lock_notify=mode)) is on
+
+
+def _ioreg(users: list[dict[str, object]]) -> Callable[[list[str]], bytes]:
+    return lambda argv: plistlib.dumps({"IOConsoleUsers": users})
+
+
+def test_screen_lock_from_ioreg() -> None:
+    on: dict[str, object] = {"kCGSSessionOnConsoleKey": True}
+    other: dict[str, object] = {
+        "kCGSSessionOnConsoleKey": False,
+        "CGSSessionScreenIsLocked": True,
+    }
+    assert lockscreen.screen_lock(_ioreg([other, on])) == lockscreen.Lock(False)
+    locked = {**on, "CGSSessionScreenIsLocked": True, "CGSSessionScreenLockedTime": 7}
+    assert lockscreen.screen_lock(_ioreg([locked])) == lockscreen.Lock(True, "7")
+    assert lockscreen.screen_lock(
+        _ioreg([{**on, "CGSSessionScreenIsLocked": True}])
+    ) == lockscreen.Lock(True, "")
+    assert lockscreen.screen_lock(lambda argv: b"garbage") == lockscreen.Lock(False)
+    assert lockscreen.screen_lock(_ioreg([])) == lockscreen.Lock(False)
 
 
 @pytest.fixture
@@ -101,74 +121,127 @@ def paths(tmp_path: Path) -> HubPaths:
     return hub
 
 
-def test_tick_sends_shown_card_as_notification_when_managed(
+NOW = dt.datetime(2026, 11, 20, 20, 0)
+ON = cfgmod.StudyConfig(quiet_days=[], lock_notify="on")
+
+
+def _step(
     paths: HubPaths,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    monkeypatch.setattr(wallpaper, "managed_picture", lambda: "/L/WP.jpg")
+    lock: lockscreen.Lock,
+    sent: list[tuple[str, str]],
+    cfg: cfgmod.StudyConfig = ON,
+    force: bool = False,
+) -> str:
+    pages: list[Path] = []
+
+    def post(items: list[tuple[str, str]], page: Path) -> int:
+        sent.extend(items)
+        pages.append(page)
+        return len(items)
+
+    out = lockscreen.step(paths, cfg, NOW, lock=lambda: lock, post=post, force=force)
+    assert all(p.name == "index.html" for p in pages)
+    return out
+
+
+def test_all_cards_posted_once_per_lock_card_one_last(paths: HubPaths) -> None:
     sent: list[tuple[str, str]] = []
-    from workgraph.agents.brief import macos
+    assert _step(paths, lockscreen.Lock(False), sent) == ""
+    assert sent == []
+    msg = _step(paths, lockscreen.Lock(True, "100"), sent)
+    assert msg == "lock screen: posted 5/5 cards of 2026-11-20-design-an-atm"
+    assert [t.split(" ")[0] for t, _ in sent] == ["5/5", "4/5", "3/5", "2/5", "1/5"]
+    assert sent[-1] == ("1/5 Concept of the day: Design an ATM", PACK["one_liner"])
+    assert _step(paths, lockscreen.Lock(True, "100"), sent) == ""  # same lock
+    assert len(sent) == 5
+    _step(paths, lockscreen.Lock(True, "200"), sent)  # a new lock
+    assert len(sent) == 10
 
-    monkeypatch.setattr(macos, "notify", _recorder(sent))
-    cfg = cfgmod.StudyConfig(quiet_days=[])
-    monkeypatch.setattr(runner, "tick", _tick_with(cfg, []))
-    study_cli._show(paths, cfg, runner_now(), force_next=False)
-    # new pack: card 1 only once (the "concept of the day" banner is not doubled)
-    assert sent == [("Concept of the day: Design an ATM", PACK["one_liner"])]
-    assert "card sent as a notification" in capsys.readouterr().out
-    study_cli._show(paths, cfg, runner_now(), force_next=True)
-    assert sent[-1][0] == "Design an ATM · Q1/2"
+
+def test_unlock_resets_when_lock_time_unknown(paths: HubPaths) -> None:
+    sent: list[tuple[str, str]] = []
+    _step(paths, lockscreen.Lock(True), sent)
+    _step(paths, lockscreen.Lock(True), sent)
+    assert len(sent) == 5
+    _step(paths, lockscreen.Lock(False), sent)
+    assert "lock_posted" not in runner.load_state(paths)
+    _step(paths, lockscreen.Lock(True), sent)
+    assert len(sent) == 10
 
 
-def test_tick_without_managed_picture_sends_only_new_pack_banner(
+def test_nothing_when_off_quiet_paused_or_no_pack(
+    paths: HubPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[tuple[str, str]] = []
+    locked = lockscreen.Lock(True, "1")
+    monkeypatch.setattr(wallpaper, "managed_picture", lambda: "")
+    assert _step(paths, locked, sent, cfg=cfgmod.StudyConfig(quiet_days=[])) == ""
+    quiet = cfgmod.StudyConfig(lock_notify="on", quiet_from="00:00", quiet_to="23:59")
+    assert _step(paths, locked, sent, cfg=quiet) == ""
+    runner.save_state(paths, {"paused": True})
+    assert _step(paths, locked, sent) == ""
+    empty = HubPaths(tmp_path / "empty")
+    assert _step(empty, locked, sent) == ""
+    assert sent == []
+
+
+def test_force_posts_even_unlocked_and_off(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(wallpaper, "managed_picture", lambda: "")
     sent: list[tuple[str, str]] = []
-    from workgraph.agents.brief import macos
-
-    monkeypatch.setattr(macos, "notify", _recorder(sent))
-    cfg = cfgmod.StudyConfig(quiet_days=[])
-    monkeypatch.setattr(runner, "tick", _tick_with(cfg, []))
-    study_cli._show(paths, cfg, runner_now(), force_next=False)
-    study_cli._show(paths, cfg, runner_now(), force_next=True)
-    assert len(sent) == 1 and "interview questions" in sent[0][1]
+    off = cfgmod.StudyConfig(quiet_days=[], lock_notify="off")
+    assert "posted 5/5" in _step(paths, lockscreen.Lock(False), sent, off, True)
 
 
-def _recorder(sent: list[tuple[str, str]]) -> Callable[[str, str], bool]:
-    def notify(title: str, message: str) -> bool:
-        sent.append((title, message))
-        return True
-
-    return notify
-
-
-def runner_now() -> dt.datetime:
-    return dt.datetime(2026, 11, 20, 20, 0)
+def _cli(paths: HubPaths, *argv: str) -> int:
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command")
+    study_cli.add_study_parser(sub)
+    return study_cli.cmd_study(parser.parse_args(["study", *argv]), paths)
 
 
-def _tick_with(
-    cfg: cfgmod.StudyConfig, shown: list[str]
-) -> Callable[..., runner.TickResult]:
-    real = runner.tick
+def test_cli_lockscreen_and_schedule(
+    paths: HubPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    calls: list[bool] = []
 
-    def tick(
-        paths: HubPaths,
-        cfg_: cfgmod.StudyConfig,
-        now: dt.datetime,
-        force_next: bool = False,
-    ) -> runner.TickResult:
-        return real(
-            paths,
-            cfg_,
-            runner_now(),
-            show=lambda png: shown.append(png.name),
-            is_ours=lambda root: True,
-            force_next=force_next,
-        )
+    def fake_step(*a: object, force: bool = False, **k: object) -> str:
+        calls.append(force)
+        return "lock screen: posted 5/5 cards of x" if force else ""
 
-    return tick
+    monkeypatch.setattr(lockscreen, "step", fake_step)
+    assert _cli(paths, "lockscreen") == 0
+    assert _cli(paths, "lockscreen", "--now") == 0
+    assert calls == [False, True]
+    assert "posted 5/5" in capsys.readouterr().out
+    monkeypatch.setattr(lockscreen, "step", lambda *a, **k: "")
+    assert _cli(paths, "lockscreen", "--now") == 0
+    assert "nothing to post" in capsys.readouterr().out
+    from workgraph.agents.schedule.model import load_jobs
+
+    assert _cli(paths, "schedule", "install") == 0
+    jobs = load_jobs(paths)
+    assert jobs["study-lock"].every_minutes == 5
+    assert jobs["study-lock"].steps[0].argv[-1] == "lockscreen"
+    assert _cli(paths, "schedule", "print") == 0
+    assert "study-lock" in capsys.readouterr().out
+
+
+def test_tick_logs_lock_posting(
+    paths: HubPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(
+        runner, "tick", lambda *a, **k: runner.TickResult("kept", "card 1/5")
+    )
+    monkeypatch.setattr(lockscreen, "step", lambda *a, **k: "lock screen: posted 5/5")
+    study_cli._show(paths, ON, NOW, force_next=False)
+    out = capsys.readouterr().out
+    assert "kept: card 1/5" in out and "lock screen: posted 5/5" in out
 
 
 def test_status_explains_managed_lock_screen(
@@ -201,4 +274,31 @@ def test_status_explains_managed_lock_screen(
     assert cfgmod.load(paths).lock_notify == "on"
     monkeypatch.setattr(wallpaper, "managed_picture", lambda: "")
     assert study_cli.cmd_study(parser.parse_args(["study", "status"]), paths) == 0
-    assert "also sent as notifications" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "shows the card (desktop picture)" in out
+    assert "each time the screen locks" in out
+
+
+def test_default_post_uses_app_then_falls_back(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.brief import macos
+    from workgraph.agents.study import notifier
+
+    got: list[object] = []
+    monkeypatch.setattr(
+        notifier, "post", lambda p, items, page: got.append(page) or len(items)
+    )
+    post = lockscreen.default_post(paths)
+    assert post([("a", "b")], Path("/x/index.html")) == 1
+    assert got == [Path("/x/index.html")]
+
+    def broken(*a: object) -> int:
+        raise RuntimeError("osacompile failed")
+
+    monkeypatch.setattr(notifier, "post", broken)
+    monkeypatch.setattr(lockscreen.time, "sleep", lambda s: None)
+    banners: list[str] = []
+    monkeypatch.setattr(macos, "notify", lambda t, m: banners.append(t) or True)
+    assert post([("a", "b"), ("c", "d")], Path("/x")) == 2
+    assert banners == ["a", "c"]

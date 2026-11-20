@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The study notifier app: own sender, a click opens the study page (ADR-0077)."""
+
+from __future__ import annotations
+
+import plistlib
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from workgraph.agents import HubPaths
+from workgraph.agents.study import notifier
+
+
+class FakeMac:
+    """osacompile writes a minimal bundle; open drains the queue like the app."""
+
+    def __init__(self, paths: HubPaths) -> None:
+        self.paths = paths
+        self.calls: list[list[str]] = []
+        self.posted: list[str] = []
+
+    def __call__(self, argv: list[str]) -> subprocess.CompletedProcess[str]:
+        self.calls.append(argv)
+        if argv[0] == "/usr/bin/osacompile":
+            app = Path(argv[2])
+            (app / "Contents").mkdir(parents=True, exist_ok=True)
+            (app / "Contents" / "Info.plist").write_bytes(
+                plistlib.dumps({"CFBundleName": "x"})
+            )
+        if argv[0] == "/usr/bin/open":
+            q = notifier.queue_file(self.paths)
+            self.posted += q.read_text(encoding="utf-8").splitlines()
+            q.unlink()
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+
+@pytest.fixture
+def paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> HubPaths:
+    monkeypatch.setattr(notifier.sys, "platform", "darwin")
+    hub = HubPaths(tmp_path / "home")
+    hub.agents_dir.mkdir(parents=True)
+    return hub
+
+
+def test_app_built_once_with_bundle_id_and_hidden(paths: HubPaths) -> None:
+    mac = FakeMac(paths)
+    app = notifier.ensure_app(paths, mac)
+    assert app == paths.home / "Applications" / "Workgraph Study.app"
+    info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    assert info["CFBundleIdentifier"] == notifier.BUNDLE_ID
+    assert info["LSUIElement"] is True
+    assert [c[0] for c in mac.calls] == ["/usr/bin/osacompile", "/usr/bin/codesign"]
+    notifier.ensure_app(paths, mac)
+    assert len(mac.calls) == 2  # stamp matches: not rebuilt
+    src = (notifier._dir(paths) / "notifier.applescript").read_text(encoding="utf-8")
+    assert str(notifier.queue_file(paths)) in src
+    assert "on reopen" in src and "/usr/bin/open" in src
+
+
+def test_rebuilt_when_version_changes(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mac = FakeMac(paths)
+    notifier.ensure_app(paths, mac)
+    monkeypatch.setattr(notifier, "APP_VERSION", "99")
+    notifier.ensure_app(paths, mac)
+    assert sum(c[0] == "/usr/bin/osacompile" for c in mac.calls) == 2
+
+
+def test_post_queues_in_order_and_sets_click_target(paths: HubPaths) -> None:
+    mac = FakeMac(paths)
+    page = paths.home / "pack" / "index.html"
+    items = [("2/2 Q\tone", "line\nbreak"), ("1/2 Concept", "summary")]
+    assert notifier.post(paths, items, page, run=mac) == 2
+    assert mac.posted == ["2/2 Q one\tline break", "1/2 Concept\tsummary"]
+    assert notifier.target_file(paths).read_text(encoding="utf-8") == str(page)
+    assert mac.calls[-1][:3] == ["/usr/bin/open", "-g", "-W"]
+
+
+def test_post_errors_and_no_ops(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert notifier.post(paths, [], None, run=FakeMac(paths)) == 0
+
+    def failing(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 1, "", "boom")
+
+    with pytest.raises(RuntimeError, match="osacompile failed"):
+        notifier.ensure_app(paths, failing)
+    mac = FakeMac(paths)
+    notifier.ensure_app(paths, mac)
+
+    def open_fails(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        rc = 1 if argv[0] == "/usr/bin/open" else 0
+        return subprocess.CompletedProcess(argv, rc, "", "denied")
+
+    with pytest.raises(RuntimeError, match="could not start"):
+        notifier.post(paths, [("a", "b")], None, run=open_fails)
+    monkeypatch.setattr(notifier.sys, "platform", "linux")
+    assert notifier.post(paths, [("a", "b")], None, run=mac) == 0

@@ -131,15 +131,26 @@
      in memory (`/api/ps`). No log line for 15 minutes while the lock is held reads `STALLED?` with what to
      check; killing the writer is safe because it resumes. `study progress --follow` streams new log lines,
      prints a heartbeat every minute while a model is thinking, and exits when the writer ends.
-   - *A managed wallpaper* (`wallpaper.managed_picture`, `lock_notify`): on a Mac with an MDM profile
-     `com.apple.desktop` that sets `override-picture-path` (per Mac or per user under
-     `/Library/Managed Preferences`), macOS shows the organization's picture on the lock screen whatever the
-     desktop holds; the log said `shown` while the developer saw the company picture. workgraph does not
-     work around a locked organization setting. Instead, with `lock_notify` `auto` (default), each card
-     shown is also posted as a notification with its plain text (`render.card_texts`, same order as the
-     cards), and notifications do show on the lock screen; `on` always does it, `off` never. `study status`
-     names the managed picture and the setting needed to read notification text there (Show previews:
-     Always).
+   - *A managed wallpaper; all cards on the lock screen* (`wallpaper.managed_picture`, `study/lockscreen.py`,
+     `lock_notify`): on a Mac with an MDM profile `com.apple.desktop` that sets `override-picture-path` (per
+     Mac or per user under `/Library/Managed Preferences`), macOS shows the organization's picture on the lock
+     screen whatever the desktop holds; the log said `shown` while the developer saw the company picture.
+     workgraph does not work around a locked organization setting. Notifications do show on the lock screen,
+     so each time the screen locks (`ioreg` console user `CGSSessionScreenIsLocked`) every card of the
+     current pack is posted once as a notification (`render.card_texts`), last card first so card 1 is on
+     top and the developer scrolls through all of them. Once per lock (keyed by pack and
+     `CGSSessionScreenLockedTime`, or reset on unlock), never while unlocked, never in quiet hours or paused.
+     A cheap `study-lock` job (every 5 minutes, the dispatcher's resolution, no model work) runs
+     `study lockscreen`; the study tick does the same step. `lock_notify` `auto` (default) does this only on
+     a managed Mac, `on` always, `off` never; `study lockscreen --now` posts at once to test.
+   - *Notifications have their own sender* (`study/notifier.py`): `osascript` notifications are sent as
+     Script Editor, so a click on a card opened an empty Script Editor document. workgraph builds a tiny
+     AppleScript app with `osacompile` (part of macOS, nothing to install) at `~/Applications/Workgraph
+     Study.app` (bundle id `dev.workgraph.study-notifier`, no Dock icon, ad-hoc signed, rebuilt when its
+     version or the hub path changes). Cards are written to `~/.agents/study/notify/queue.tsv` and the app is
+     started with `open -g -W`; it posts them under its own name. A click starts or reopens the app with an
+     empty queue, and it opens the page in `notify/open-target` (the day's pack). If the app cannot be
+     built, plain `osascript` banners are the fallback.
    - *What is on screen*: since macOS 26 System Events answers `missing value` for the desktop picture, so
      `wallpaper.is_ours` falls back to the image paths in the wallpaper store. Without it a card left on
      screen after a crash would be backed up as the developer's own picture.

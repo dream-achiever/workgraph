@@ -12,9 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+- fix(agents): study notifications come from a small `Workgraph Study` app, so clicking a card opens the study page instead of an empty Script Editor document
+
 ## [0.30.1] - 2026-11-20
 
-- fix(agents): on a Mac whose organization locks the wallpaper, study cards reach the lock screen as notifications and `study status` says why the picture there is not the card
+- fix(agents): on a Mac whose organization locks the wallpaper, all of the day's study cards are posted as notifications each time the screen locks (new `study-lock` job, `study lockscreen`), and `study status` says why the picture there is not the card
 
 ## [0.30.0] - 2026-11-20
 
