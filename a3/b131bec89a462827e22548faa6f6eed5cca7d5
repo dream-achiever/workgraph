@@ -1,0 +1,23 @@
+tests/test_agents_evolve.py
+  s_04b8f04a07b207::t_01530be9bba00b 660-668
+src/workgraph/agents/evolve/track.py
+  s_04b8f04a07b207::t_01530be9bba00b 135-137,141-148
+src/workgraph/agents/evolve/ideas.py
+  s_04b8f04a07b207::t_01530be9bba00b 214-216,219,342-344
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3b131bec89a462827e22548faa6f6eed5cca7d5",
+  "prompts": {},
+  "sessions": {
+    "s_04b8f04a07b207": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c667cdf-e767-4a5b-8aaa-e4ae2cd7ad01",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
