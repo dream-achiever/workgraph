@@ -31,6 +31,12 @@ up on the next wake or login, once a day after success).
    grounded and worth at least 3/5, and it is not a near-duplicate (embedding cosine 0.86, word overlap without an
    embedder). A repeat raises the earlier idea's `seen` count instead. Model-proposed evidence checks are kept
    only when safe and not already passing.
+3b. **Grounded evidence paths.** The writer sees each repo's real layout (folders first, packages under
+   `src/*`, then top-level files). A `path`/`grep` check under a top-level folder the repo does not have is
+   invented and dropped, and `accept` refuses it too (new top-level files and globs are allowed).
+3c. **Probe output says why.** A probe keeps the lines that explain a failure (`FAILED`, `ERROR`, coverage not
+   reached, the pass/fail summary, `Found N errors`) after its last lines, each line redacted on its own, so
+   the `P` fact quotes the cause, not the middle of a coverage table.
 3a. **Two tracks.** *Product* ideas improve the tools and may cite `P J L G T C Q` facts (`Q` = study answers
    still disputed this week, so the study setup itself gets improved). *Career* ideas (`career_ideas_per_day`,
    default 2) are practice tasks for the target roles of `agents study` and may cite only `S` skill facts:

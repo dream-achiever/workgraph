@@ -555,3 +555,51 @@ def test_runner_knows_the_notes_repo_and_target_roles(
     assert cfgmod.EvolveConfig().career_ideas_per_day == 2
     with pytest.raises(ValueError):
         cfgmod.EvolveConfig(career_ideas_per_day=11).validate()
+
+
+def test_probe_tail_keeps_why_it_failed() -> None:
+    cov = [f"src/pkg/m{i}.py   100   5   95%   " + "1-2, " * 40 for i in range(60)]
+    text = "\n".join(
+        [
+            "FAILED tests/test_a.py::test_x - assert 1 == 2",
+            *cov,
+            "TOTAL  9000  950  89%",
+            "FAIL Required test coverage of 90% not reached. Total coverage: 89.1%",
+            "========== 1 failed, 1800 passed in 280.1s ==========",
+            "",
+        ]
+    )
+    tail = probes.summary_tail(text)
+    lines = tail.splitlines()
+    assert lines[-1].startswith("==========") and "1 failed" in lines[-1]
+    assert any(ln.startswith("FAILED tests/test_a.py") for ln in lines)
+    assert any("Required test coverage" in ln for ln in lines)
+    assert all(len(ln) <= 300 for ln in lines)  # redacted per line, not cut whole
+    assert len(lines) <= probes.TAIL_LINES + probes.MAX_KEY_LINES
+
+
+def test_layout_and_invented_trees(tmp_path: Path) -> None:
+    (tmp_path / "src" / "pkg" / "agents").mkdir(parents=True)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "README.md").write_text("")
+    assert ideas.layout(tmp_path) == "docs/, src/, src/pkg/agents/, README.md"
+    assert track.invented_tree({"path": "src/pkg/agents/new.py"}, tmp_path) == ""
+    assert track.invented_tree({"path": "NEW_NOTE.md"}, tmp_path) == ""
+    assert "hub/" in track.invented_tree({"path": "hub/backup/x.py"}, tmp_path)
+    grep = {"grep": {"path": "topology/repos.yaml", "pattern": "x"}}
+    assert "topology/" in track.invented_tree(grep, tmp_path)
+    assert track.invented_tree({"test": "pytest tests/test_x.py"}, tmp_path) == ""
+    log: list[str] = []
+    kept = ideas.clean_evidence(
+        [{"path": "src/pkg/new.py"}, {"path": "invented/x.py"}], tmp_path,
+        log.append, "t",
+    )  # fmt: skip
+    assert kept == [{"path": "src/pkg/new.py"}] and "does not exist" in log[0]
+
+
+def test_accept_refuses_invented_folders(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    idea = {"evidence": [{"path": "src/new.py"}, {"path": "hub/backup/x.py"}]}
+    assert "folder hub/ does not exist" in track.accept_problem(idea, tmp_path)
+    idea = {"evidence": [{"path": "src/new.py"}]}
+    assert track.accept_problem(idea, tmp_path) == ""

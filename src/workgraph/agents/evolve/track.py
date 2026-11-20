@@ -123,6 +123,26 @@ def check_problem(check: Any) -> str:
     return ""
 
 
+def _check_path(check: dict[str, Any]) -> str:
+    kind, arg = next(iter(check.items()))
+    if kind == "path":
+        return str(arg)
+    if isinstance(arg, dict):
+        return str(arg.get("path") or arg.get("pattern") or "")
+    return ""
+
+
+def invented_tree(check: Any, root: Path) -> str:
+    """A check under a top-level folder the repo does not have is invented."""
+    rel = _check_path(check) if isinstance(check, dict) and check else ""
+    first = rel.split("/", 1)[0]
+    if "/" not in rel or not first or any(c in first for c in "*?["):
+        return ""  # a new top-level file, or a glob: allowed
+    if (root / first).is_dir():
+        return ""
+    return f"folder {first}/ does not exist in {root.name}"
+
+
 def outcomes(
     idea: dict[str, Any], root: Path, tests: bool = True
 ) -> list[tuple[str, str]]:
@@ -160,7 +180,7 @@ def accept_problem(idea: dict[str, Any], root: Path) -> str:
     checks = idea.get("evidence") or []
     if not checks:
         return "no evidence checks; add one with `evolve ideas evidence ID --add ...`"
-    bad = [p for c in checks if (p := check_problem(c))]
+    bad = [p for c in checks if (p := check_problem(c) or invented_tree(c, root))]
     if bad:
         return "; ".join(bad)
     res = outcomes(idea, root, tests=True)

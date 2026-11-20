@@ -180,15 +180,35 @@ def run(probe: Probe) -> ProbeResult:
     except OSError as exc:
         return ProbeResult(probe.name, "error", -1, 0.0, str(exc), probe.cwd)
     text = (done.stdout or "") + (done.stderr or "")
-    tail = "\n".join(text.strip().splitlines()[-TAIL_LINES:])
     return ProbeResult(
         probe.name,
         "pass" if done.returncode == 0 else "fail",
         done.returncode,
         round(time.monotonic() - start, 1),
-        _redact(tail),
+        summary_tail(text),
         probe.cwd,
     )
+
+
+# lines that say why a run failed; they are kept even when far from the end
+_KEY_LINE = re.compile(
+    r"^(FAILED|ERROR)\b|Required test coverage|^=+ .*(passed|failed|error).* =+$"
+    r"|^Found \d+ errors?|^error[:\[]|\berror: |^npm ERR!",
+    re.IGNORECASE,
+)
+MAX_KEY_LINES = 15
+
+
+def summary_tail(text: str) -> str:
+    """Why-it-failed lines first, then the last lines, each line redacted.
+
+    The last line is the summary (``2 failed, 10 passed``, ``Found 3 errors``);
+    ``key[-1]`` is what the daily facts quote.
+    """
+    lines = [ln.rstrip() for ln in text.strip().splitlines() if ln.strip()]
+    key = [ln for ln in lines if _KEY_LINE.search(ln)][-MAX_KEY_LINES:]
+    rest = [ln for ln in lines[-TAIL_LINES:] if ln not in key]
+    return "\n".join(_redact(ln) for ln in [*rest, *key])
 
 
 def compare(

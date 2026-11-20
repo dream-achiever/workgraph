@@ -52,6 +52,9 @@ Facts from today's checks (cite them by id):
 Ideas already on the list (do not repeat them):
 {existing}
 
+Real folders of each repo (evidence paths must start in one of these):
+{layout}
+
 Propose up to {n} innovative ideas that would remove a failure, a repeated
 mistake or a manual step above, or make the product clearly better for every
 developer (not only this one). Reply with one JSON object and nothing else:
@@ -100,6 +103,9 @@ Skill facts from the developer's study data (cite them by id):
 
 Practice already on the list (do not repeat it):
 {existing}
+
+Real folders of the notes repo (evidence paths must start in one of these):
+{layout}
 
 Propose up to {n} practice tasks for this week, each done in 1-5 evenings, that
 close a gap above: a working low-level design in code with tests, a written
@@ -177,10 +183,35 @@ def grounded_signals(raw: Any, known: dict[str, Signal]) -> list[str]:
     return [s for s in dict.fromkeys(ids) if s in known]
 
 
+LAYOUT_MAX = 40
+
+
+def layout(root: Path) -> str:
+    """Top-level folders, the packages under ``src/*``, then top-level files."""
+    try:
+        entries = [p for p in root.iterdir() if not p.name.startswith((".", "__"))]
+        top = sorted(p.name + "/" for p in entries if p.is_dir())
+        files = sorted(p.name for p in entries if not p.is_dir())
+        deep = (
+            sorted(
+                f"src/{pkg.name}/{p.name}/"
+                for pkg in (root / "src").iterdir()
+                if pkg.is_dir()
+                for p in pkg.iterdir()
+                if p.is_dir() and not p.name.startswith((".", "__"))
+            )
+            if (root / "src").is_dir()
+            else []
+        )
+    except OSError:
+        return "(unreadable)"
+    return ", ".join([*top, *deep, *files][:LAYOUT_MAX]) or "(empty)"
+
+
 def clean_evidence(raw: Any, root: Path, log: Log, title: str) -> list[dict[str, Any]]:
     keep: list[dict[str, Any]] = []
     for check in raw if isinstance(raw, list) else []:
-        problem = tracking.check_problem(check)
+        problem = tracking.check_problem(check) or tracking.invented_tree(check, root)
         if problem:
             log(f"  drop check for {title!r}: {problem}")
             continue
@@ -242,6 +273,9 @@ def generate(
         existing="\n".join(existing) or "- (none)",
         n=n,
         repos=", ".join(sorted(roots)),
+        layout="\n".join(
+            f"{name}: {layout(root)}" for name, root in sorted(roots.items())
+        ),
     )
     try:
         reply = parse_json(chat(writer, track.system, user, 3000))

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-11-20
+
+- fix(agents): evolve probes keep why they failed; ideas cannot cite invented folders (ADR-0079 §3b-3c)
+
 ## [0.27.0] - 2026-11-20
 
 - feat(agents): study adds an Agentic AI / Agentic Engineering role and senior FDE concepts (ADR-0077)
