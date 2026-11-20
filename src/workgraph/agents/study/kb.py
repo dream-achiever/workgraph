@@ -12,10 +12,13 @@ so search is a dot product in pure Python.
 from __future__ import annotations
 
 import array
+import contextlib
 import hashlib
 import json
 import math
+import os
 import re
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -160,16 +163,65 @@ def _stamp(p: Path) -> str:
     return f"{st.st_size}:{int(st.st_mtime)}"
 
 
-def load_index(paths: HubPaths) -> tuple[dict[str, Any], array.array[float]]:
-    meta_f, vec_f = kb_dir(paths) / "index.json", kb_dir(paths) / "vectors.f32"
-    vecs: array.array[float] = array.array("f")
-    if not meta_f.is_file() or not vec_f.is_file():
-        return {"files": {}, "chunks": [], "model": ""}, vecs
-    meta = json.loads(meta_f.read_text(encoding="utf-8"))
-    vecs.frombytes(vec_f.read_bytes())
+def _empty() -> tuple[dict[str, Any], array.array[float]]:
+    return {"files": {}, "chunks": [], "model": ""}, array.array("f")
+
+
+def _read_pair(
+    meta_f: Path, vec_f: Path
+) -> tuple[dict[str, Any], array.array[float]] | None:
+    """The index when ``meta_f`` and ``vec_f`` agree, else None."""
+    try:
+        meta = json.loads(meta_f.read_text(encoding="utf-8"))
+        vecs: array.array[float] = array.array("f")
+        vecs.frombytes(vec_f.read_bytes())
+    except (OSError, ValueError):
+        return None
     if len(vecs) != len(meta.get("chunks", [])) * DIMS:
-        return {"files": {}, "chunks": [], "model": ""}, array.array("f")
+        return None
     return meta, vecs
+
+
+def load_index(paths: HubPaths) -> tuple[dict[str, Any], array.array[float]]:
+    d = kb_dir(paths)
+    meta_f, vec_f = d / "index.json", d / "vectors.f32"
+    if not meta_f.is_file() or not vec_f.is_file():
+        return _empty()
+    for attempt in range(3):  # a writer swaps the two files one after the other
+        pair = _read_pair(meta_f, vec_f)
+        if pair is not None:
+            return pair
+        # a crash between the two swaps leaves the new metadata in the .tmp file
+        pair = _read_pair(d / "index.json.tmp", vec_f)
+        if pair is not None:
+            return pair
+        if attempt < 2:
+            time.sleep(0.3)
+    return _empty()
+
+
+class IndexBusy(RuntimeError):
+    """Another process is building the notes index right now."""
+
+
+@contextlib.contextmanager
+def _writer_lock(d: Path) -> Iterator[None]:
+    """One index writer at a time (an OS lock: freed even if the process dies)."""
+    import fcntl
+
+    d.mkdir(parents=True, exist_ok=True)
+    fd = os.open(d / ".build.lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise IndexBusy(
+                "another notes index build is running; it saves progress, "
+                "try again when it ends"
+            ) from exc
+        yield
+    finally:
+        os.close(fd)
 
 
 CHECKPOINT_CHUNKS = 400  # save progress this often so a killed run loses little
@@ -214,7 +266,21 @@ def build(
     replace its old ones only when all of them are embedded. Progress is saved
     every ``CHECKPOINT_CHUNKS``. With ``max_new`` at most that many chunks are
     embedded (whole files); the rest keep their old chunks until the next run.
+    Raises :class:`IndexBusy` while another process builds the index.
     """
+    with _writer_lock(kb_dir(paths)):
+        return _build(paths, roots, exclude, model, embed, log, max_new)
+
+
+def _build(
+    paths: HubPaths,
+    roots: list[Path],
+    exclude: set[Path],
+    model: str,
+    embed: Embed,
+    log: Log,
+    max_new: int | None,
+) -> dict[str, int]:
     old, old_vecs = load_index(paths)
     if old.get("model") != model:
         old, old_vecs = {"files": {}, "chunks": [], "model": model}, array.array("f")

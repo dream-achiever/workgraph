@@ -69,12 +69,37 @@
      note gets "See also"; `MAP.md` (Mermaid) shows concepts and the notes they use. Graphify is not used
      here: its `update` re-extracts code only, and document extraction needs an LLM backend.
 
+10. **Correctness first: cross-checked answers and background improvement.** A small reviewer from the
+    writer's own family made the answers worse: in the first pack every answer was "revised", often to match
+    a wrong review claim. Now:
+   - *Roles*: the reviewer is the largest chat model of **another family** than the writer (`models.family`:
+     `qwen3.5:9b` -> `qwen`, `gpt-oss:20b` -> `gpt-oss`), else the largest other model. Different families
+     make different mistakes.
+   - *Claim check* (`generate.check_answer`): every reviewer claim goes to the writer as judge (`VERIFY`);
+     only claims both models accept are confirmed. The writer revises once with the confirmed issues; the
+     reviewer checks the revision and its claims are judged again. The revision is kept only when it has
+     fewer confirmed errors, so a revision never makes an answer worse. Each answer stores
+     `check = {status: verified|fixed|disputed|unchecked, confirmed, rejected, open, reviewer, judge,
+     tried}`; page, cards and notes show one label (`check_label`) and list open points to verify.
+   - *Note fixes* need the reviewer's agreement too (`confirm_gaps`); without a judgement nothing is staged.
+   - *Background improvement* (`improve.py`): outside quiet hours, on mains power, a tick that did not write
+     a pack re-checks one answer: never checked, still disputed, or not yet seen by the current reviewer
+     (a better model was installed). The pack, page, cards and daily note are rewritten. One reviewer never
+     checks the same answer twice; a lock keeps runs apart. `study improve -n N` runs it by hand;
+     `study config --auto-improve off` stops it.
+   - *Quality ledger*: every check appends to `quality.jsonl`; `study status` prints per reviewer the
+     answers checked, errors confirmed and the share of its claims that were rejected, which shows when a
+     reviewer is unreliable.
+   - *Notes index safety*: one index writer at a time (`flock`); readers retry a half-swapped save and
+     recover the metadata from `index.json.tmp` after a crash between the two swaps.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.
 - The first card needs the Automation permission for System Events (macOS asks once).
-- Answers come from small local models; the reviewer catches some errors, and the page says to check facts that
-  matter. A stronger local model can be named as `writer`.
+- Answers come from local models. Cross-family checking removes many errors but not all; answers whose
+  problems could not be fixed are marked "open points" so the developer knows what to verify. A stronger model
+  is picked up automatically, and the background loop re-checks older answers with it.
 - No browser means no cards; the HTML page is still written and `status` says why.
 - Linux and Windows are out of scope (workgraph is macOS-first); the generator and page are portable, the
   wallpaper module is not.

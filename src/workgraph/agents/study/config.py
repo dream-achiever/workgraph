@@ -66,6 +66,8 @@ class StudyConfig:
     review_cards: int = 2
     # pick the concepts your notes cover least first (needs the notes index)
     prefer_weak: bool = True
+    # re-check older answers in the background (one per tick, on mains power)
+    auto_improve: bool = True
 
     def validate(self) -> None:
         parse_hhmm(self.quiet_from)
@@ -109,6 +111,7 @@ class StudyConfig:
             "notify": self.notify,
             "review_cards": self.review_cards,
             "prefer_weak": self.prefer_weak,
+            "auto_improve": self.auto_improve,
             "notes": {
                 "paths": self.notes_paths,
                 "write_dir": self.notes_dir,
@@ -140,6 +143,7 @@ def load(paths: HubPaths) -> StudyConfig:
         notify=bool(raw.get("notify", True)),
         review_cards=int(raw.get("review_cards", 2)),
         prefer_weak=bool(raw.get("prefer_weak", True)),
+        auto_improve=bool(raw.get("auto_improve", True)),
         notes_paths=[str(x) for x in notes.get("paths") or []],
         notes_dir=str(notes.get("write_dir") or "daily-study"),
         notes_commit=bool(notes.get("commit", True)),

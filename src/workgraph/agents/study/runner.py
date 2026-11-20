@@ -21,6 +21,7 @@ from workgraph.agents.study import (
     coverage,
     curriculum,
     fixes,
+    improve,
     kb,
     linkmap,
     notes_out,
@@ -167,6 +168,8 @@ def generate(
     )
     pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
+    for q in pack["questions"]:
+        improve.record(paths, pack_dir.name, q, roles.writer, "generate")
     pack["reviews"] = schedule_reviews(paths, cfg, pack, pack_dir.name, day, log)
     staged = fixes.stage(
         paths, pack.get("notes_review") or [], day.isoformat(), pack["title"]
@@ -350,6 +353,30 @@ def refresh_notes(
         f"{counts['deferred']} file(s) left for the next tick"
     )
     return counts
+
+
+# --------------------------------------------------------------------- improve
+def improve_step(
+    paths: HubPaths, cfg: StudyConfig, roles: Roles, chat: gen.Chat, log: Log
+) -> bool:
+    """Re-check one older answer; re-render and re-write its note. False: idle."""
+    all_roles = curriculum.load_roles(paths)
+
+    def focus_of(role: str) -> str:
+        r = all_roles.get(role)
+        return r.focus if r else ""
+
+    res = improve.improve_one(
+        paths, packs_dir(paths), chat, roles.writer, roles.reviewer, focus_of, log
+    )
+    if res is None:
+        return False
+    pack_dir = res[0]
+    pack = json.loads((pack_dir / "pack.json").read_text(encoding="utf-8"))
+    render_pack(pack_dir, paths, log)
+    if pack.get("notes_write", {}).get("file"):
+        write_back(cfg, pack, pack_dir.name[:10], pack_dir.name[11:], log)
+    return True
 
 
 # --------------------------------------------------------------------- tick

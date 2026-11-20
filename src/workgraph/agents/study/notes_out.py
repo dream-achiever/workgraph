@@ -18,6 +18,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents.study import generate as gen
 from workgraph.agents.study import mermaid
 
 Run = Callable[..., "subprocess.CompletedProcess[str]"]
@@ -111,9 +112,14 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
             f"### Q{i}. {q['q']}",
             "",
             f"*Level: {q['level']}*"
-            + (" · revised after review" if q.get("revised") else ""),
+            + (f" · {gen.check_label(q)}" if gen.check_label(q) else ""),
             "",
         ]
+        if q.get("review_issues"):
+            lines += [
+                "> **Open points (verify yourself):** " + "; ".join(q["review_issues"]),
+                "",
+            ]
         if q.get("tldr"):
             lines += [f"> **TL;DR:** {q['tldr']}", ""]
         lines += [

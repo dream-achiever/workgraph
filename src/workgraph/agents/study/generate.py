@@ -4,7 +4,10 @@
 1. writer  -> outline JSON: summary, key points, diagram, comparison, questions
 2. writer  -> a full Markdown answer per question (+ an optional diagram block)
 3. reviewer-> JSON verdict per answer: factual issues and a one-line TL;DR
-4. writer  -> one revision when the reviewer found issues
+4. writer  -> checks each reviewer claim; only claims both models accept count
+5. writer  -> one revision with the confirmed issues; the reviewer checks it
+   again and the revision is kept only when it has fewer confirmed errors
+   (a weak or wrong reviewer can never make an answer worse)
 
 ``Chat`` is ``(model, system, user, max_tokens) -> text`` so tests pass a fake.
 """
@@ -86,8 +89,10 @@ Answer:
 >>>
 Reply with one JSON object and nothing else:
 {{"ok": true or false, "issues": ["each factual error or important omission, short"],
-  "tldr": "the answer in one sentence under 25 words"}}
-Set ok to false only for real errors, not style.
+  "tldr": "the correct core point of the answer, in one sentence under 25 words"}}
+Set ok to false only for real errors, not style. The tldr states the fact a
+candidate should remember (e.g. "Adding a node moves only about 1/N of keys"),
+never your review: no words like "the answer", "incorrect" or "claims".
 """
 
 REVISE = """Question: {q}
@@ -99,6 +104,20 @@ A reviewer found these problems:
 {issues}
 Rewrite the full answer in the same Markdown format, fixing every real problem.
 Keep the diagram block if it was right.
+"""
+
+VERIFY = """Question: {q}
+Answer under review:
+<<<
+{answer}
+>>>
+Another reviewer says this answer has these problems:
+{issues}
+Check each claim yourself. A claim is valid only if the answer really contains
+that factual error or leaves out something an interviewer expects. A claim that
+is itself wrong, vague, or only about style or wording is invalid.
+Reply with one JSON object and nothing else:
+{{"verdicts": [{{"n": 1, "valid": true or false, "why": "short reason"}}]}}
 """
 
 PROPOSE = """Past concepts already studied:
@@ -191,6 +210,81 @@ def outline(
     return data
 
 
+def _review(
+    chat: Chat, reviewer: str, q: str, body: str, log: Log
+) -> dict[str, Any] | None:
+    try:
+        return _json_call(
+            chat,
+            reviewer,
+            "You are a careful technical reviewer.",
+            REVIEW.format(q=q, answer=body),
+            REVIEW_TOKENS,
+        )
+    except ValueError as exc:
+        log(f"  review skipped: {exc}")
+        return None
+
+
+_CRITIQUE = re.compile(
+    r"\b(the answer|this answer|incorrect(ly)?|claims?|misrepresent|fails to)\b", re.I
+)
+
+
+def _tldr(verdict: dict[str, Any] | None) -> str:
+    """The reviewer's one-liner, unless it is a critique instead of a summary."""
+    text = str((verdict or {}).get("tldr") or "").strip()
+    return "" if _CRITIQUE.search(text) else text
+
+
+def _issues(verdict: dict[str, Any] | None) -> list[str]:
+    if not verdict or verdict.get("ok") is not False:
+        return []
+    return [str(i).strip() for i in verdict.get("issues") or [] if str(i).strip()]
+
+
+def confirm(
+    chat: Chat, model: str, q: str, body: str, issues: list[str], log: Log
+) -> tuple[list[str], list[str]] | None:
+    """(confirmed, rejected) reviewer claims, judged by a second model.
+
+    None when the judge gave no usable reply: nothing is confirmed then.
+    """
+    if not issues:
+        return [], []
+    try:
+        data = _json_call(
+            chat,
+            model,
+            "You are a careful, fair technical judge.",
+            VERIFY.format(
+                q=q,
+                answer=body,
+                issues="\n".join(f"{n}. {i}" for n, i in enumerate(issues, 1)),
+            ),
+            REVIEW_TOKENS,
+        )
+    except ValueError as exc:
+        log(f"  claim check skipped: {exc}")
+        return None
+    valid: set[int] = set()
+    for v in data.get("verdicts") or []:
+        if not isinstance(v, dict):
+            continue
+        try:
+            n = int(str(v.get("n")))
+        except (TypeError, ValueError):
+            continue
+        if v.get("valid") is True and 1 <= n <= len(issues):
+            valid.add(n)
+    confirmed = [i for n, i in enumerate(issues, 1) if n in valid]
+    rejected = [i for n, i in enumerate(issues, 1) if n not in valid]
+    return confirmed, rejected
+
+
+REVIEW_TOKENS = 700
+
+
 def answer(
     chat: Chat,
     writer: str,
@@ -208,42 +302,106 @@ def answer(
         1400,
     )
     body, spec = split_answer(text)
-    verdict: dict[str, Any] = {}
-    revised = False
-    if reviewer:
-        try:
-            verdict = _json_call(
-                chat,
-                reviewer,
-                "You are a careful technical reviewer.",
-                REVIEW.format(q=q["q"], answer=body),
-                500,
-            )
-        except ValueError as exc:
-            log(f"  review skipped: {exc}")
-        issues = [str(i) for i in verdict.get("issues") or [] if str(i).strip()]
-        if verdict.get("ok") is False and issues:
-            log(f"  revising after {len(issues)} reviewer issue(s)")
-            again = chat(
-                writer,
-                system,
-                REVISE.format(
-                    q=q["q"], answer=text, issues="\n".join(f"- {i}" for i in issues)
-                ),
-                1400,
-            )
-            new_body, new_spec = split_answer(again)
-            if len(new_body) > 200:
-                body, spec, revised = new_body, new_spec or spec, True
-    return {
-        "q": q["q"],
-        "level": q["level"],
-        "answer_md": body,
-        "diagram": spec,
-        "tldr": str(verdict.get("tldr") or "").strip(),
-        "review_issues": [str(i) for i in verdict.get("issues") or []],
-        "revised": revised,
+    out: dict[str, Any] = {"q": q["q"], "level": q["level"]}
+    out.update(check_answer(chat, writer, reviewer, system, q["q"], text, log))
+    if out.pop("_keep_draft", True):
+        out["answer_md"], out["diagram"] = body, spec
+    return out
+
+
+def check_answer(
+    chat: Chat,
+    writer: str,
+    reviewer: str,
+    system: str,
+    q: str,
+    text: str,
+    log: Log,
+) -> dict[str, Any]:
+    """Fact-check ``text`` (writer's raw answer); maybe revise it.
+
+    Returns the pack fields: ``tldr``, ``check``, ``revised``, ``review_issues``
+    and, when a revision is kept, ``answer_md``/``diagram`` with
+    ``_keep_draft`` False.
+    """
+    body, spec = split_answer(text)
+    check: dict[str, Any] = {
+        "reviewer": reviewer,
+        "judge": writer,
+        "status": "unchecked",
+        "confirmed": [],
+        "rejected": [],
+        "open": [],
     }
+    out: dict[str, Any] = {
+        "tldr": "",
+        "check": check,
+        "revised": False,
+        "review_issues": [],
+        "_keep_draft": True,
+    }
+    if not reviewer:
+        return out
+    verdict = _review(chat, reviewer, q, body, log)
+    if verdict is None:
+        return out
+    out["tldr"] = _tldr(verdict)
+    issues = _issues(verdict)
+    judged = confirm(chat, writer, q, body, issues, log)
+    if judged is None:  # no judgement: show the claims, change nothing
+        check.update(status="disputed", open=issues)
+        out["review_issues"] = issues
+        return out
+    confirmed, rejected = judged
+    check.update(confirmed=confirmed, rejected=rejected, status="verified")
+    if rejected:
+        log(f"  {len(rejected)} reviewer claim(s) rejected by {writer}")
+    if not confirmed:
+        return out
+    log(f"  revising after {len(confirmed)} confirmed issue(s)")
+    again = chat(
+        writer,
+        system,
+        REVISE.format(q=q, answer=text, issues="\n".join(f"- {i}" for i in confirmed)),
+        1400,
+    )
+    new_body, new_spec = split_answer(again)
+    if len(new_body) <= 200:
+        check.update(status="disputed", open=confirmed)
+        out["review_issues"] = confirmed
+        return out
+    verdict2 = _review(chat, reviewer, q, new_body, log)
+    left = _issues(verdict2)
+    still = (confirm(chat, writer, q, new_body, left, log) or (left, []))[0]
+    if verdict2 is not None and len(still) < len(confirmed):
+        out.update(answer_md=new_body, diagram=new_spec or spec, revised=True)
+        out["_keep_draft"] = False
+        out["tldr"] = _tldr(verdict2) or out["tldr"]
+        check.update(status="fixed" if not still else "disputed", open=still)
+        out["review_issues"] = still
+    else:  # the revision is not better: keep the first answer, show the issues
+        log("  revision not better; kept the first answer")
+        check.update(status="disputed", open=confirmed)
+        out["review_issues"] = confirmed
+    return out
+
+
+def check_label(q: dict[str, Any]) -> str:
+    """One line on how far an answer was fact-checked (page, cards, notes)."""
+    c = q.get("check")
+    if not isinstance(c, dict):  # packs written before cross-checking
+        return "revised after review" if q.get("revised") else ""
+    status = c.get("status")
+    rej = len(c.get("rejected") or [])
+    rejected = f"; {rej} wrong reviewer claim(s) ignored" if rej else ""
+    if status == "verified":
+        return f"fact-checked by {c.get('reviewer')} and {c.get('judge')}{rejected}"
+    if status == "fixed":
+        n = len(c.get("confirmed") or [])
+        return f"{n} confirmed error(s) fixed after cross-check{rejected}"
+    if status == "disputed":
+        return "open points: verify before you rely on them"
+    return "not fact-checked"
 
 
 NOTES = """
@@ -372,5 +530,40 @@ def build_pack(
     }
     if notes:
         log("reviewing your notes against the pack")
-        pack["notes_review"] = review_notes(chat, writer, pick, pack, notes)
+        gaps = review_notes(chat, writer, pick, pack, notes)
+        pack["notes_review"] = confirm_gaps(
+            chat, reviewer, writer, pick, gaps, notes, log
+        )
     return pack
+
+
+def confirm_gaps(
+    chat: Chat,
+    reviewer: str,
+    writer: str,
+    pick: Pick,
+    gaps: list[dict[str, str]],
+    notes: list[dict[str, Any]],
+    log: Log,
+) -> list[dict[str, str]]:
+    """Keep only note fixes a second model agrees with (they edit your notes)."""
+    if not gaps or not reviewer or reviewer == writer:
+        return gaps
+    claims = [
+        f"In {g['heading'] or g['file']}: {g['problem']} Suggested fix: {g['fix']}"
+        for g in gaps
+    ]
+    judged = confirm(
+        chat,
+        reviewer,
+        f"The developer's notes on {pick.concept}",
+        notes_block(notes, 6000),
+        claims,
+        log,
+    )
+    if judged is None:
+        return []  # unchecked fixes never reach the notes
+    kept = [g for g, c in zip(gaps, claims, strict=True) if c in judged[0]]
+    if len(kept) < len(gaps):
+        log(f"  {len(gaps) - len(kept)} note fix(es) dropped: {reviewer} disagreed")
+    return kept

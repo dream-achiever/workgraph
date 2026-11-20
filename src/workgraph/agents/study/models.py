@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Pick the writer, reviewer and embedder from the installed local models.
 
-writer   = the largest chat model (writes the overview and the answers)
-reviewer = the smallest other chat model (checks each answer, writes TL;DRs)
+writer   = the largest chat model (writes the overview and the answers, and
+           judges the reviewer's claims)
+reviewer = the largest chat model of another family (checks each answer and
+           the note fixes). Another family makes different mistakes, so a claim
+           both models accept is far more likely true; a small reviewer from the
+           same family mostly adds its own errors. Without another family: the
+           largest other model.
 embedder = a model whose name says ``embed`` (keeps concepts from repeating)
 
 Base (completion-only) models cannot follow instructions and cloud tags run
@@ -11,6 +16,7 @@ remotely, so both are skipped. A name set in config always wins.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -34,6 +40,12 @@ def _is_base(name: str) -> bool:
     return tag == "base" or tag.endswith("-base") or "-base-" in tag
 
 
+def family(name: str) -> str:
+    """``qwen3.5:9b`` -> ``qwen``; ``gpt-oss:20b`` -> ``gpt-oss``."""
+    repo = name.split(":", 1)[0].rsplit("/", 1)[-1].lower()
+    return re.sub(r"[\d.]+$", "", repo).rstrip("-_") or repo
+
+
 def pick(installed: list[dict[str, Any]], configured: dict[str, str]) -> Roles:
     names = {
         str(m.get("name") or m.get("model") or ""): int(m.get("size") or 0)
@@ -50,8 +62,9 @@ def pick(installed: list[dict[str, Any]], configured: dict[str, str]) -> Roles:
         sorted(n for n in names if n not in {c[1] for c in chat} and n not in embeds)
     )
     writer = configured.get("writer") or (chat[0][1] if chat else "")
-    others = [n for _, n in chat if n != writer]
-    reviewer = configured.get("reviewer") or (others[-1] if others else writer)
+    others = [n for _, n in chat if n != writer]  # largest first
+    foreign = [n for n in others if family(n) != family(writer)]
+    reviewer = configured.get("reviewer") or (foreign or others or [writer])[0]
     embedder = configured.get("embedder") or (embeds[0] if embeds else "")
     if not writer:
         raise ValueError(

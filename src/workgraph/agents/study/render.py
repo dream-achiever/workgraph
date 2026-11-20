@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.study import diagram
+from workgraph.agents.study import generate as gen
 from workgraph.agents.study.markdown import inline, to_html
 
 HERE = Path(__file__).parent
@@ -61,15 +62,13 @@ def page(pack: dict[str, Any], day: str) -> str:
     blocks = []
     for i, q in enumerate(qs, 1):
         fig = diagram.render(q.get("diagram"))
-        notes = ""
-        if q.get("revised"):
-            notes = (
-                '<p class="note">'
-                "Revised once after the reviewer model flagged issues.</p>"
-            )
-        elif q.get("review_issues"):
-            notes = (
-                '<p class="note">Reviewer notes (check these): '
+        label = gen.check_label(q)
+        notes = (
+            f'<p class="note">{_e(label[:1].upper() + label[1:])}.</p>' if label else ""
+        )
+        if q.get("review_issues"):
+            notes += (
+                '<p class="note">Open points (verify yourself): '
                 + _e("; ".join(q["review_issues"]))
                 + "</p>"
             )
@@ -236,9 +235,8 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
         tldr = f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
         answer = to_html(q.get("answer_md", ""))
         text = f'<p class="q">{_level(q["level"])}{_e(q["q"])}</p>{tldr}{answer}'
-        right = "Interview question" + (
-            " · revised after review" if q.get("revised") else ""
-        )
+        label = gen.check_label(q)
+        right = "Interview question" + (f" · {label}" if label else "")
         out.append(
             _card(
                 head

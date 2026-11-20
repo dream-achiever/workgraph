@@ -72,6 +72,11 @@ def add_study_parser(asub: Any) -> None:
         choices=["on", "off"],
         help="study concepts your notes cover least first",
     )
+    c.add_argument(
+        "--auto-improve",
+        choices=["on", "off"],
+        help="re-check older answers in the background (on mains power)",
+    )
     s.add_parser("roles", help="Study roles and how many concepts each has left")
     nt = s.add_parser(
         "notes", help="Your own notes folders: searched per concept, packs written back"
@@ -119,6 +124,12 @@ def add_study_parser(asub: Any) -> None:
         action="store_true",
         help="also write COVERAGE.md and MAP.md into the notes folder and commit",
     )
+    imp = s.add_parser(
+        "improve",
+        help="Fact-check older answers again with the current models "
+        "(the scheduled tick does one per run outside quiet hours)",
+    )
+    imp.add_argument("-n", type=int, default=1, help="answers to re-check (default 1)")
     sch = s.add_parser(
         "schedule", help="Add or remove the `study` job in agents schedule"
     )
@@ -143,6 +154,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "quiz": _quiz,
             "fixes": _fixes,
             "coverage": _coverage,
+            "improve": _improve,
             "schedule": _schedule,
         }[command]
         return handler(args, paths, cfg)
@@ -202,12 +214,14 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     now = dt.datetime.now()
     state = runner.load_state(paths)
     day = cfg.study_day(now)
+    generated = False
     if (
         runner.pack_for(paths, day) is None
         and not state.get("paused")
         and (not args.scheduled or runner.may_generate(cfg, now, state))
     ):
         try:
+            generated = True
             res = _generate_now(paths, cfg, False, None)
             _log(f"pack ready: {res.concept}")
             state = runner.load_state(paths)
@@ -223,6 +237,8 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         runner.save_state(paths, state)
     if args.scheduled and not state.get("paused") and not cfg.in_quiet(now):
         _refresh_notes(paths, cfg)
+        if not generated:
+            _improve_in_background(paths, cfg)
     result = runner.tick(paths, cfg, dt.datetime.now(), force_next=args.next)
     _log(f"{result.action}{': ' + result.detail if result.detail else ''}")
     if result.new_pack and cfg.notify:
@@ -237,6 +253,34 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 "lock screen. "
                 "Full answers: workgraph agents study open",
             )
+    return 0
+
+
+def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
+    """One answer re-checked per tick, only on mains power (models are heavy)."""
+    from workgraph.agents.localmodels.policy import power_state
+
+    if not cfg.auto_improve:
+        return
+    if not power_state().ac:
+        _log("improve: skipped on battery")
+        return
+    try:
+        rt, roles = _models(paths, cfg)
+        runner.improve_step(paths, cfg, roles, _chat(rt), _log)
+    except (ValueError, RuntimeError, OSError) as exc:
+        _log(f"improve skipped: {exc}")
+
+
+def _improve(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    rt, roles = _models(paths, cfg)
+    _log(f"models: writer {roles.writer}, reviewer {roles.reviewer}")
+    done = 0
+    for _ in range(max(1, args.n)):
+        if not runner.improve_step(paths, cfg, roles, _chat(rt), _log):
+            break
+        done += 1
+    print(f"re-checked {done} answer(s)" if done else "nothing to re-check")
     return 0
 
 
@@ -464,6 +508,19 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         "yes" if data["scheduled"] else "no (workgraph agents study schedule install)"
     )
     print(f"scheduled job `{JOB}`: {scheduled}")
+    from workgraph.agents.study import improve
+
+    for rev, st in sorted(improve.stats(paths).items()):
+        claims = st["confirmed"] + st["rejected"]
+        wrong = (
+            f", {100 * st['rejected'] // claims}% of its claims rejected"
+            if claims
+            else ""
+        )
+        print(
+            f"reviewer {rev}: {st['answers']} answer(s) checked, "
+            f"{st['confirmed']} error(s) confirmed{wrong}, {st['open']} open"
+        )
     if data["last_error"]:
         print(f"last error: {data['last_error']}")
     return 0
@@ -517,6 +574,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.review_cards, changed = args.review_cards, True
     if args.prefer_weak:
         cfg.prefer_weak, changed = args.prefer_weak == "on", True
+    if args.auto_improve:
+        cfg.auto_improve, changed = args.auto_improve == "on", True
     if changed:
         print(f"saved {cfgmod.save(paths, cfg)}")
     print(json.dumps(cfg.to_json(), indent=2))

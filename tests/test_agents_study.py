@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +83,21 @@ def test_model_roles_skip_base_and_cloud() -> None:
     assert models.pick(installed, {"writer": "x:1b"}).writer == "x:1b"
     with pytest.raises(ValueError):
         models.pick([{"name": "e:embed", "size": 1}], {})
+
+
+def test_reviewer_comes_from_another_family() -> None:
+    installed = [
+        {"name": "gpt-oss:20b", "size": 13},
+        {"name": "qwen3.5:9b", "size": 7},
+        {"name": "qwen3.5:4b", "size": 4},
+        {"name": "gemma3:1b", "size": 1},
+    ]
+    roles = models.pick(installed, {})
+    assert (roles.writer, roles.reviewer) == ("gpt-oss:20b", "qwen3.5:9b")
+    same = models.pick(installed[1:3], {})
+    assert (same.writer, same.reviewer) == ("qwen3.5:9b", "qwen3.5:4b")
+    assert models.family("hf.co/org/Qwen3.5:9b") == "qwen"
+    assert models.family("gpt-oss:20b") == "gpt-oss"
 
 
 def test_single_model_reviews_itself() -> None:
@@ -168,20 +184,31 @@ ANSWER = (
 
 
 class FakeChat:
-    def __init__(self, review_ok: bool = True) -> None:
+    def __init__(
+        self, review_ok: bool = True, judge_agrees: bool = True, fix_works: bool = True
+    ) -> None:
         self.calls: list[tuple[str, str]] = []
         self.review_ok = review_ok
+        self.judge_agrees = judge_agrees
+        self.fix_works = fix_works
 
     def __call__(self, model: str, system: str, user: str, max_tokens: int) -> str:
         self.calls.append((model, user[:30]))
         if "Write the study outline" in user:
             return "Sure!\n```json\n" + json.dumps(OUTLINE) + "\n```"
         if "check an interview answer" in user:
+            ok = self.review_ok or ("Fixed answer" in user and self.fix_works)
+            return json.dumps(
+                {"ok": ok, "issues": [] if ok else ["wrong claim"], "tldr": "Short."}
+            )
+        if "Another reviewer says" in user:
+            n = user.count("\n- ") + len(re.findall(r"^\d+\. ", user, re.M))
             return json.dumps(
                 {
-                    "ok": self.review_ok,
-                    "issues": [] if self.review_ok else ["wrong claim"],
-                    "tldr": "Short.",
+                    "verdicts": [
+                        {"n": i, "valid": self.judge_agrees, "why": "."}
+                        for i in range(1, max(n, 1) + 1)
+                    ]
                 }
             )
         if "reviewer found" in user:
@@ -223,6 +250,43 @@ def test_reviewer_issues_trigger_one_revision() -> None:
     q = pack["questions"][0]
     assert q["revised"] and q["answer_md"].startswith("Fixed answer")
     assert q["diagram"]["kind"] == "sequence"  # kept from the first draft
+    assert q["check"]["status"] == "fixed" and q["check"]["confirmed"] == [
+        "wrong claim"
+    ]
+    assert "1 confirmed error(s) fixed" in gen.check_label(q)
+
+
+def test_wrong_reviewer_claims_are_rejected_not_applied() -> None:
+    pick = curriculum.Pick(_roles()["a"], "C", "curriculum")
+    chat = FakeChat(review_ok=False, judge_agrees=False)
+    pack = gen.build_pack(chat, "big", "small", pick, 3, lambda m: None)
+    q = pack["questions"][0]
+    assert not q["revised"] and not q["answer_md"].startswith("Fixed answer")
+    assert q["check"]["status"] == "verified"
+    assert q["check"]["rejected"] == ["wrong claim"] and q["review_issues"] == []
+    assert not any("reviewer found" in u for _, u in chat.calls)
+    assert "1 wrong reviewer claim(s) ignored" in gen.check_label(q)
+
+
+def test_revision_that_is_not_better_is_discarded() -> None:
+    pick = curriculum.Pick(_roles()["a"], "C", "curriculum")
+    chat = FakeChat(review_ok=False, fix_works=False)
+    pack = gen.build_pack(chat, "big", "small", pick, 3, lambda m: None)
+    q = pack["questions"][0]
+    assert not q["revised"] and not q["answer_md"].startswith("Fixed answer")
+    assert q["check"]["status"] == "disputed" and q["review_issues"] == ["wrong claim"]
+    assert gen.check_label(q).startswith("open points")
+
+
+def test_tldr_drops_critiques() -> None:
+    assert gen._tldr({"tldr": "Adding a node moves about 1/N of keys."}) != ""
+    assert gen._tldr({"tldr": "The answer incorrectly claims SHA-1 is safe."}) == ""
+    assert gen._tldr(None) == ""
+
+
+def test_old_packs_still_label() -> None:
+    assert gen.check_label({"revised": True}) == "revised after review"
+    assert gen.check_label({}) == ""
 
 
 # ---------------------------------------------------------------- rendering
@@ -513,6 +577,30 @@ def test_review_notes_maps_ids_to_files() -> None:
     assert gaps == [
         {"file": "/n/a.md", "heading": "H", "problem": "wrong", "fix": "right"}
     ]
+
+
+def test_note_fixes_need_the_reviewers_agreement() -> None:
+    pick = curriculum.Pick(_roles()["a"], "C", "curriculum")
+    notes = [{"file": "/n/a.md", "name": "a.md", "heading": "H", "text": "old"}]
+    gaps = [
+        {"file": "/n/a.md", "heading": "H", "problem": "real", "fix": "f1"},
+        {"file": "/n/a.md", "heading": "H", "problem": "made up", "fix": "f2"},
+    ]
+
+    def judge(model: str, system: str, user: str, max_tokens: int) -> str:
+        assert model == "small"
+        return json.dumps({"verdicts": [{"n": 1, "valid": True}, {"n": 2}]})
+
+    kept = gen.confirm_gaps(judge, "small", "big", pick, gaps, notes, lambda m: None)
+    assert [g["problem"] for g in kept] == ["real"]
+
+    def broken(model: str, system: str, user: str, max_tokens: int) -> str:
+        return "no json"
+
+    assert (
+        gen.confirm_gaps(broken, "small", "big", pick, gaps, notes, lambda m: None)
+        == []
+    )
 
 
 def test_notes_write_back_and_commit_only_own_files(tmp_path: Path) -> None:

@@ -99,6 +99,47 @@ def test_kb_checkpoint_survives_a_crash(
     assert again["reused"] == 4 and again["embedded"] == 2
 
 
+def test_kb_one_writer_at_a_time(paths: HubPaths, tmp_path: Path) -> None:
+    import fcntl
+    import os
+
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "a.md").write_text("# a\n" + "alpha words " * 20)
+    d = kb.kb_dir(paths)
+    d.mkdir(parents=True)
+    fd = os.open(d / ".build.lock", os.O_RDWR | os.O_CREAT)
+    fcntl.flock(fd, fcntl.LOCK_EX)  # another process is building
+    try:
+        with pytest.raises(kb.IndexBusy):
+            kb.build(paths, [notes], set(), "e", embed, quiet)
+    finally:
+        os.close(fd)
+    assert kb.build(paths, [notes], set(), "e", embed, quiet)["embedded"] == 1
+
+
+def test_kb_reader_survives_a_half_swapped_save(
+    paths: HubPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    notes = tmp_path / "notes"
+    notes.mkdir()
+    (notes / "a.md").write_text("# a\n" + "alpha words " * 20)
+    kb.build(paths, [notes], set(), "e", embed, quiet)
+    (notes / "b.md").write_text("# b\n" + "beta words " * 20)
+    kb.build(paths, [notes], set(), "e", embed, quiet)
+    d = kb.kb_dir(paths)
+    # crash between the swaps: new vectors in place, new metadata still in .tmp
+    meta = json.loads((d / "index.json").read_text())
+    (d / "index.json.tmp").write_text(json.dumps(meta))
+    meta["chunks"] = meta["chunks"][:1]
+    (d / "index.json").write_text(json.dumps(meta))
+    monkeypatch.setattr(kb.time, "sleep", lambda _s: None)
+    got, vecs = kb.load_index(paths)
+    assert len(got["chunks"]) == 2 and len(vecs) == 2 * kb.DIMS
+    (d / "index.json.tmp").unlink()
+    assert kb.load_index(paths)[0]["chunks"] == []  # truly broken: start over
+
+
 # ---------------------------------------------------------------- spaced review
 def _pack(packs: Path, name: str, n: int = 3) -> None:
     d = packs / name
@@ -343,3 +384,88 @@ def test_config_new_fields_roundtrip(paths: HubPaths) -> None:
     assert again.review_cards == 4 and not again.prefer_weak
     with pytest.raises(ValueError):
         cfgmod.StudyConfig(review_cards=9).validate()
+
+
+# ---------------------------------------------------------------- improve
+def _improve_pack(packs: Path, name: str, check: dict[str, Any] | None) -> Path:
+    d = packs / name
+    d.mkdir(parents=True)
+    q: dict[str, Any] = {"q": "Q1", "level": "basic", "answer_md": "Old answer."}
+    if check is not None:
+        q["check"] = check
+    (d / "pack.json").write_text(
+        json.dumps({"title": name, "role": "r", "role_title": "R", "questions": [q]})
+    )
+    return d
+
+
+class JudgeChat:
+    """Reviewer flags one claim; judge agrees; the fix is accepted."""
+
+    def __call__(self, model: str, system: str, user: str, max_tokens: int) -> str:
+        if "check an interview answer" in user:
+            ok = "Better answer" in user
+            return json.dumps(
+                {"ok": ok, "issues": [] if ok else ["error"], "tldr": "One line."}
+            )
+        if "Another reviewer says" in user:
+            return json.dumps({"verdicts": [{"n": 1, "valid": True}]})
+        return "Better answer, long enough to keep. " * 10
+
+
+def test_improve_rechecks_old_and_disputed_once_per_reviewer(
+    paths: HubPaths, tmp_path: Path
+) -> None:
+    from workgraph.agents.study import improve
+
+    packs = tmp_path / "packs"
+    _improve_pack(packs, "2026-11-18-a", None)  # before cross-checking
+    _improve_pack(packs, "2026-11-19-b", {"status": "verified", "reviewer": "rev"})
+    got = improve.candidates(packs, "rev")
+    assert [d.name for d, _ in got] == ["2026-11-18-a"]
+    assert len(improve.candidates(packs, "newer-model")) == 2  # a better reviewer
+
+    res = improve.improve_one(
+        paths, packs, JudgeChat(), "writer", "rev", lambda r: "focus", quiet
+    )
+    assert res is not None and res[2] is True
+    q = json.loads((packs / "2026-11-18-a" / "pack.json").read_text())["questions"][0]
+    assert q["answer_md"].startswith("Better answer") and q["revised"]
+    assert q["check"]["status"] == "fixed" and q["check"]["tried"] == ["rev"]
+    assert improve.candidates(packs, "rev") == []  # never twice with one reviewer
+    st = improve.stats(paths)["rev"]
+    assert st == {"answers": 1, "confirmed": 1, "rejected": 0, "open": 0}
+
+
+def test_improve_skips_when_another_run_holds_the_lock(
+    paths: HubPaths, tmp_path: Path
+) -> None:
+    import fcntl
+    import os
+
+    from workgraph.agents.study import improve
+
+    packs = tmp_path / "packs"
+    _improve_pack(packs, "2026-11-18-a", None)
+    d = cfgmod.study_dir(paths)
+    d.mkdir(parents=True, exist_ok=True)
+    fd = os.open(d / ".improve.lock", os.O_RDWR | os.O_CREAT)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    try:
+        assert (
+            improve.improve_one(
+                paths, packs, JudgeChat(), "w", "rev", lambda r: "", quiet
+            )
+            is None
+        )
+    finally:
+        os.close(fd)
+
+
+def test_raw_answer_keeps_the_diagram_for_the_reviewer() -> None:
+    from workgraph.agents.study import generate as gen
+    from workgraph.agents.study import improve
+
+    q = {"answer_md": "Text.", "diagram": {"kind": "table", "columns": ["a"]}}
+    body, spec = gen.split_answer(improve.raw_answer(q))
+    assert body == "Text." and spec == q["diagram"]
