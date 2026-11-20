@@ -1,0 +1,59 @@
+src/workgraph/agents/study/generate.py
+  s_cc39573ca10214::t_d077b49b08b77a 275
+  s_cc39573ca10214::t_27ac39f7895381 365,534-536
+  s_cc39573ca10214::t_a7f5a02abe5880 7-10,109-122,213-228,240-274,276-287,305-341,343-347,349-364,366-378,380-404
+  s_cc39573ca10214::t_57f12629a069e6 92-95,229-239,348,379
+  s_cc39573ca10214::t_799d31e63b0ded 533,538-569
+src/workgraph/agents/study/notes_out.py
+  s_cc39573ca10214::t_27ac39f7895381 21
+  s_cc39573ca10214::t_799d31e63b0ded 115,118-122
+src/workgraph/agents/study/improve.py
+  s_cc39573ca10214::t_b0ff2851ac51c6 137
+  s_cc39573ca10214::t_d95a17b3c9632d 91
+  s_cc39573ca10214::t_96d39287113135 1-90,92-136,138-190
+src/workgraph/agents/study/models.py
+  s_cc39573ca10214::t_7342cadfbe9cc0 4-10,19,43-48,65-67
+src/workgraph/agents/study/cli.py
+  s_cc39573ca10214::t_2f95f8660ff61b 75-79,515-519,577-578
+  s_cc39573ca10214::t_3de7447e792d23 127-132,157,217,224,240-241,259-286,511-514,520-523
+src/workgraph/agents/study/render.py
+  s_cc39573ca10214::t_27ac39f7895381 16,66-68
+  s_cc39573ca10214::t_799d31e63b0ded 65,69-71,238-239
+src/workgraph/agents/study/config.py
+  s_cc39573ca10214::t_3de7447e792d23 69-70
+  s_cc39573ca10214::t_81c96301c2086a 114,146
+tests/test_agents_study_learning.py
+  s_cc39573ca10214::t_564be3fd8972df 102-142
+  s_cc39573ca10214::t_39e5d7899f315d 387-471
+src/workgraph/agents/study/kb.py
+  s_cc39573ca10214::t_ef7ebeda1a755e 15,19,21,166-169,173-179,181,185-226,269,271-283
+  s_cc39573ca10214::t_64c3c18ca5e8be 170-172
+src/workgraph/agents/study/runner.py
+  s_cc39573ca10214::t_f6c113b60a74c8 171-172,358-379
+  s_cc39573ca10214::t_d95a17b3c9632d 24
+  s_cc39573ca10214::t_6db3ceeac85648 380-381
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_cc39573ca10214::t_d0c1d17cd716f1 72-95,100-102
+tests/test_agents_study.py
+  s_cc39573ca10214::t_bb5369271090b6 582-599,601-605
+  s_cc39573ca10214::t_b0ff2851ac51c6 281-286
+  s_cc39573ca10214::t_57b77e89eae0aa 88-102
+  s_cc39573ca10214::t_635102e913926f 9,187-189,192-193,200-205,208-211,253-280,287-289
+  s_cc39573ca10214::t_57686672d97bc1 600
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "512dc9d1cf9fe5427e7905d92a2120e64fa12661",
+  "prompts": {},
+  "sessions": {
+    "s_cc39573ca10214": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "113edba9-f7d6-4b7c-956f-004d40d476eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
