@@ -326,6 +326,14 @@ def session_block(
     if counts:
         lines.append("workgraph hub: " + "; ".join(counts) + ".")
     try:
+        from workgraph.agents.evolve.report import session_line
+
+        evolve = session_line(paths)
+        if evolve:
+            lines.append(evolve)
+    except (OSError, ValueError):
+        pass
+    try:
         name = worklog.project_name(explicit=project)
         work = worklog.session_block(paths, name)
     except (OSError, ValueError):

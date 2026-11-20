@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-11-20
+
+- feat(agents): daily evolve loop - probes, grounded product and career ideas, evidence-derived progress (ADR-0079)
+
 ## [0.25.0] - 2026-11-20
 
 - feat(agents): study quiet hours apply on chosen weekdays only, default mon-fri (ADR-0077)

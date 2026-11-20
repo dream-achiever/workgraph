@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Progress of accepted ideas, derived from evidence only (ADR-0079).
+
+A model never sets a status. Each accepted idea carries evidence checks (the
+``plan`` check kinds: path, grep, no_grep, glob_min, git_ancestor, test) that
+all failed when it was accepted, so they measure the new work. Every run:
+
+* all checks pass                    -> ``done``
+* was done, a check fails again      -> ``regressed``
+* some checks pass or a commit names the idea id -> ``in-progress``
+* otherwise                          -> ``planned``
+
+Every status change is appended to the idea's history with the check
+outcomes that caused it.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+import shlex
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.plan.evidence import KINDS, run_check
+
+_REL_OK = re.compile(r"^(?!/)(?!.*\.\.)[\w./*\-@+ ]+$")
+# a test check runs unattended, so arguments are allowlisted one by one:
+# a fixed runner prefix, a few harmless flags, and relative test paths or
+# node ids. Options that load code or config (-p, -c, --rootdir, ...) fail.
+_TEST_PREFIXES = (
+    ["uv", "run", "--quiet", "pytest"],
+    ["uv", "run", "pytest"],
+    ["uv", "run", "python", "-m", "pytest"],
+    ["python3", "-m", "pytest"],
+    ["python", "-m", "pytest"],
+    ["pytest"],
+)
+_TEST_FLAGS = {"-q", "-x", "--quiet", "-v"}
+_NODE_OK = re.compile(
+    r"^(?!/)(?!.*\.\.)[\w./\-]+\.py(::[\w\[\]\-.]+)*$"
+    r"|^(?!/)(?!.*\.\.)[\w./\-]+/?$"
+)
+_NPM_OK = (["npm", "test"], ["npm", "test", "--silent"], ["npm", "run", "test"])
+
+
+def test_command_problem(cmd: str) -> str:
+    """Why this unattended test command is refused ('' when allowed)."""
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError as exc:
+        return f"test: {exc}"
+    if any(tokens == list(t) for t in _NPM_OK):
+        return ""
+    prefix = next((p for p in _TEST_PREFIXES if tokens[: len(p)] == p), None)
+    if prefix is None:
+        return "test: only pytest or npm test commands may run unattended"
+    rest = tokens[len(prefix) :]
+    paths = [t for t in rest if not t.startswith("-")]
+    bad = [t for t in rest if t.startswith("-") and t not in _TEST_FLAGS]
+    bad += [t for t in paths if not _NODE_OK.match(t)]
+    if bad:
+        return f"test: argument(s) not allowed unattended: {' '.join(bad)}"
+    if not paths:
+        return "test: name the test file(s) that prove the idea"
+    return ""
+
+
+def check_problem(check: Any) -> str:
+    """Why a check is not acceptable ('' when it is)."""
+    if not isinstance(check, dict) or len(check) != 1:
+        return f"malformed check {check!r}"
+    kind, arg = next(iter(check.items()))
+    if kind not in KINDS:
+        return f"unknown check kind {kind!r}"
+    if kind == "path":
+        return (
+            "" if isinstance(arg, str) and _REL_OK.match(arg) else "path: relative path"
+        )
+    if kind in ("grep", "no_grep"):
+        if not isinstance(arg, dict) or not isinstance(arg.get("path"), str):
+            return f"{kind}: needs {{path, pattern}}"
+        if not _REL_OK.match(arg["path"]) or not arg.get("pattern"):
+            return f"{kind}: relative path and a pattern"
+        try:
+            re.compile(str(arg["pattern"]))
+        except re.error as exc:
+            return f"{kind}: bad pattern ({exc})"
+        return ""
+    if kind == "glob_min":
+        ok = isinstance(arg, dict) and isinstance(arg.get("pattern"), str)
+        return (
+            "" if ok and _REL_OK.match(arg["pattern"]) else "glob_min: {pattern, min}"
+        )
+    if kind == "git_ancestor":
+        return (
+            "" if re.fullmatch(r"[0-9a-f]{7,40}", str(arg)) else "git_ancestor: a sha"
+        )
+    if kind == "test":
+        return test_command_problem(str(arg).strip())
+    return ""
+
+
+def outcomes(
+    idea: dict[str, Any], root: Path, tests: bool = True
+) -> list[tuple[str, str]]:
+    return [run_check(c, root, tests=tests) for c in idea.get("evidence") or []]
+
+
+def linked_commits(iid: str, repos: list[Path]) -> list[str]:
+    out: list[str] = []
+    for repo in repos:
+        try:
+            done = subprocess.run(
+                ["git", "-C", str(repo), "log", "--all", "--fixed-strings",
+                 f"--grep={iid}", "--format=%h %s"],
+                capture_output=True, text=True, timeout=30, check=False,
+            )  # fmt: skip
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        out += [f"{repo.name} {line}" for line in done.stdout.splitlines() if line]
+    return out
+
+
+def derive(previous: str, results: list[tuple[str, str]], commits: list[str]) -> str:
+    passed = sum(1 for o, _ in results if o == "pass")
+    if results and passed == len(results):
+        return "done"
+    if previous in ("done", "regressed"):
+        return "regressed"
+    if passed or commits:
+        return "in-progress"
+    return "planned"
+
+
+def accept_problem(idea: dict[str, Any], root: Path) -> str:
+    """Why this idea cannot be accepted yet ('' when it can)."""
+    checks = idea.get("evidence") or []
+    if not checks:
+        return "no evidence checks; add one with `evolve ideas evidence ID --add ...`"
+    bad = [p for c in checks if (p := check_problem(c))]
+    if bad:
+        return "; ".join(bad)
+    res = outcomes(idea, root, tests=True)
+    passing = [d for o, d in res if o == "pass"]
+    unknown = [d for o, d in res if o not in ("pass", "fail")]
+    if passing:
+        return (
+            "these checks pass already, so they cannot measure the new work: "
+            + "; ".join(passing)
+        )
+    if unknown:
+        return "these checks cannot be decided here: " + "; ".join(unknown)
+    return ""
+
+
+def update(
+    idea: dict[str, Any],
+    root: Path,
+    repos: list[Path],
+    today: dt.date,
+    tests: bool = True,
+) -> str | None:
+    """Re-derive the status in place; return the new status when it changed."""
+    res = outcomes(idea, root, tests=tests)
+    commits = linked_commits(str(idea["id"]), repos)
+    previous = str(idea.get("status"))
+    status = derive(previous, res, commits)
+    idea["checks"] = [{"outcome": o, "detail": d} for o, d in res]
+    idea["passed"] = sum(1 for o, _ in res if o == "pass")
+    idea["commits"] = commits
+    idea["checked"] = today.isoformat()
+    if status == previous:
+        return None
+    idea["status"] = status
+    idea.setdefault("history", []).append(
+        {
+            "day": today.isoformat(),
+            "from": previous,
+            "to": status,
+            "why": [f"{o}: {d}" for o, d in res] + [f"commit {c}" for c in commits[:3]],
+        }
+    )
+    if status == "done":
+        idea["done_on"] = today.isoformat()
+    return status

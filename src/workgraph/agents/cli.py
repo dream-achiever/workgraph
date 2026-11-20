@@ -233,6 +233,9 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents.study.cli import add_study_parser
 
     add_study_parser(asub)
+    from workgraph.agents.evolve.cli import add_evolve_parser
+
+    add_evolve_parser(asub)
     from workgraph.agents.learn.cli import add_learn_parser
 
     add_learn_parser(asub)
@@ -572,6 +575,10 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents.study import cli as study_cli
 
             return study_cli.cmd_study(args, paths)
+        if command == "evolve":
+            from workgraph.agents.evolve import cli as evolve_cli
+
+            return evolve_cli.cmd_evolve(args, paths)
         if command == "search":
             from workgraph.agents import hub_search
 

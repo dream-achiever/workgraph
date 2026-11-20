@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Health probes: real commands with exit codes, never a model's opinion.
+
+Each configured repo gets the probes its own files declare: pytest (a
+``tests`` folder or pytest config), ruff (``[tool.ruff``), mypy
+(``[tool.mypy``) - in the exact form the repo's CI runs them when
+``.github/workflows/*.yml`` or ``.gitlab-ci.yml`` has a ``uv run`` line for
+the tool - ``npm test`` / ``npm run lint`` (``package.json`` scripts)
+and ``workgraph agents plan check`` (``docs/**/tracker.yaml``). The hub gets
+``workgraph agents doctor``. Results are compared with the last run, so a
+probe that passed before and fails now is a regression.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+TAIL_LINES = 25
+_CI_RE = re.compile(r"(?:run:|-)\s*(uv run (ruff check|mypy|pytest)\b[^#\n]*)")
+_SHELL_META = re.compile(r"[;&|$`<>]")
+
+
+@dataclass(frozen=True)
+class Probe:
+    name: str
+    argv: list[str]
+    cwd: str = ""
+    timeout_s: int = 1800
+
+
+@dataclass
+class ProbeResult:
+    name: str
+    status: str  # pass | fail | timeout | error
+    exit: int
+    seconds: float
+    tail: str
+    cwd: str = ""
+
+    def to_json(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def workgraph_argv() -> list[str]:
+    exe = shutil.which("workgraph")
+    return [exe] if exe else [sys.executable, "-m", "workgraph"]
+
+
+def _python_prefix(repo: Path) -> list[str] | None:
+    uv = shutil.which("uv")
+    if uv and (repo / "uv.lock").is_file():
+        return [uv, "run", "--quiet"]
+    venv = repo / ".venv" / "bin" / "python"
+    if venv.is_file():
+        return [str(venv), "-m"]
+    return None
+
+
+def ci_commands(repo: Path) -> dict[str, list[str]]:
+    """First ``uv run ruff check|mypy|pytest`` line per tool in the repo's CI."""
+    files = sorted((repo / ".github" / "workflows").glob("*.y*ml"))
+    files += [f for f in (repo / ".gitlab-ci.yml",) if f.is_file()]
+    found: dict[str, list[str]] = {}
+    for f in files:
+        try:
+            text = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for match in _CI_RE.finditer(text):
+            line, tool = match.group(1).strip(), match.group(2).split()[0]
+            if tool not in found and not _SHELL_META.search(line):
+                found[tool] = shlex.split(line)[2:]  # drop "uv run"
+    return found
+
+
+def discover(repo: Path, timeout_s: int = 1800) -> list[Probe]:
+    """The checks a repo declares for itself (none when it declares none)."""
+    out: list[Probe] = []
+    label = repo.name
+    pyproject = repo / "pyproject.toml"
+    if pyproject.is_file():
+        text = pyproject.read_text(encoding="utf-8", errors="replace")
+        prefix = _python_prefix(repo)
+        ci = ci_commands(repo)
+        target = "src" if (repo / "src").is_dir() else "."
+        if prefix is not None:
+            if (repo / "tests").is_dir() or "[tool.pytest" in text:
+                argv = ci.get("pytest") or ["pytest", "-q", "-p", "no:cacheprovider"]
+                out.append(
+                    Probe(f"{label}:pytest", [*prefix, *argv], str(repo), timeout_s)
+                )
+            if "[tool.ruff" in text:
+                argv = ci.get("ruff") or ["ruff", "check", "."]
+                out.append(Probe(f"{label}:ruff", [*prefix, *argv], str(repo)))
+            if "[tool.mypy" in text:
+                argv = ci.get("mypy") or ["mypy", target]
+                out.append(Probe(f"{label}:mypy", [*prefix, *argv], str(repo), 900))
+    package = repo / "package.json"
+    if package.is_file() and shutil.which("npm"):
+        try:
+            scripts = json.loads(package.read_text(encoding="utf-8")).get("scripts", {})
+        except (OSError, ValueError):
+            scripts = {}
+        test = str(scripts.get("test") or "")
+        if test and "no test specified" not in test:
+            out.append(
+                Probe(
+                    f"{label}:npm-test",
+                    ["npm", "test", "--silent"],
+                    str(repo),
+                    timeout_s,
+                )
+            )
+        if scripts.get("lint"):
+            out.append(Probe(f"{label}:npm-lint", ["npm", "run", "lint"], str(repo)))
+    docs = repo / "docs"
+    if docs.is_dir() and any(docs.rglob("tracker.yaml")):
+        out.append(
+            Probe(
+                f"{label}:plan-check",
+                [*workgraph_argv(), "agents", "plan", "check", str(docs)],
+                str(repo),
+                600,
+            )
+        )
+    return out
+
+
+def builtin() -> list[Probe]:
+    return [Probe("hub:doctor", [*workgraph_argv(), "agents", "doctor"], "", 600)]
+
+
+def custom(raw: list[dict[str, str]], timeout_s: int) -> list[Probe]:
+    return [
+        Probe(
+            str(p["name"]),
+            shlex.split(str(p["run"])),
+            str(Path(p["cwd"]).expanduser()) if p.get("cwd") else "",
+            int(p.get("timeout_s", timeout_s)),
+        )
+        for p in raw
+    ]
+
+
+def _redact(text: str) -> str:
+    try:
+        from workgraph.agents.mcp_probe import redact
+
+        return redact(text)
+    except ImportError:  # pragma: no cover - redact ships with workgraph
+        return text
+
+
+def run(probe: Probe) -> ProbeResult:
+    start = time.monotonic()
+    try:
+        done = subprocess.run(
+            probe.argv,
+            cwd=probe.cwd or None,
+            capture_output=True,
+            text=True,
+            timeout=probe.timeout_s,
+            check=False,
+            stdin=subprocess.DEVNULL,
+        )
+    except subprocess.TimeoutExpired:
+        return ProbeResult(
+            probe.name, "timeout", -1, round(time.monotonic() - start, 1),
+            f"timed out after {probe.timeout_s}s", probe.cwd,
+        )  # fmt: skip
+    except OSError as exc:
+        return ProbeResult(probe.name, "error", -1, 0.0, str(exc), probe.cwd)
+    text = (done.stdout or "") + (done.stderr or "")
+    tail = "\n".join(text.strip().splitlines()[-TAIL_LINES:])
+    return ProbeResult(
+        probe.name,
+        "pass" if done.returncode == 0 else "fail",
+        done.returncode,
+        round(time.monotonic() - start, 1),
+        _redact(tail),
+        probe.cwd,
+    )
+
+
+def compare(
+    today: list[ProbeResult], before: dict[str, str]
+) -> tuple[list[str], list[str]]:
+    """(regressions, recoveries): names that went pass->bad or bad->pass."""
+    reg = [r.name for r in today if r.status != "pass" and before.get(r.name) == "pass"]
+    rec = [
+        r.name
+        for r in today
+        if r.status == "pass" and before.get(r.name) not in (None, "pass")
+    ]
+    return reg, rec

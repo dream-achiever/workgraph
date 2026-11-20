@@ -132,6 +132,11 @@ def _store(paths: HubPaths, key: str, rows: list[Cover]) -> None:
     )
 
 
+def cached_rows(paths: HubPaths) -> list[dict[str, Any]]:
+    """The last computed rows (role, concept, score, file, heading)."""
+    return [dict(r) for r in _load(paths).get("rows") or []]
+
+
 def cached_scores(paths: HubPaths) -> dict[str, float]:
     """concept (lower case) -> score from the last computation, for ranking."""
     rows = _load(paths).get("rows") or []
