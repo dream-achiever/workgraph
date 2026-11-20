@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-11-20
+
+- fix(agents): on a Mac whose organization locks the wallpaper, study cards reach the lock screen as notifications and `study status` says why the picture there is not the card
+
 ## [0.30.0] - 2026-11-20
 
 - feat(agents): `study progress [--follow]` and a `writer:` line in `study status` show whether the local-model pack writer is working, how far along it is and how long is left

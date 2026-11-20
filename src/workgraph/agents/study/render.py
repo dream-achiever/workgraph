@@ -196,6 +196,35 @@ def notes_section(pack: dict[str, Any]) -> str:
     return out
 
 
+def card_texts(pack: dict[str, Any]) -> list[tuple[str, str]]:
+    """(title, body) of each card, in the same order as ``cards``, as plain text.
+
+    For a notification: macOS shows it on the lock screen when the wallpaper
+    cannot be changed (an organization's profile locks it).
+    """
+    qs = pack.get("questions") or []
+    title = str(pack.get("title") or pack.get("concept") or "")
+    out = [(f"Concept of the day: {title}", str(pack.get("one_liner") or ""))]
+    for i, q in enumerate(qs, 1):
+        body = str(q.get("q") or "")
+        if q.get("tldr"):
+            body += f"\n\u2192 {q['tldr']}"
+        out.append((f"{title} \u00b7 Q{i}/{len(qs)}", body))
+    if pack.get("notes_review"):
+        out.append(
+            (f"{title} \u00b7 your notes", "Gaps and errors found in your notes")
+        )
+    for r in pack.get("reviews") or []:
+        q = r.get("q") or {}
+        out.append(
+            (
+                f"Spaced review: {r.get('from_title', '')}",
+                f"{q.get('q', '')}\nRecall first, then: workgraph agents study open",
+            )
+        )
+    return out
+
+
 def cards(pack: dict[str, Any], day: str) -> list[str]:
     qs = pack.get("questions") or []
     gaps = pack.get("notes_review") or []

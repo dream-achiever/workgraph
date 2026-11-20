@@ -131,6 +131,15 @@
      in memory (`/api/ps`). No log line for 15 minutes while the lock is held reads `STALLED?` with what to
      check; killing the writer is safe because it resumes. `study progress --follow` streams new log lines,
      prints a heartbeat every minute while a model is thinking, and exits when the writer ends.
+   - *A managed wallpaper* (`wallpaper.managed_picture`, `lock_notify`): on a Mac with an MDM profile
+     `com.apple.desktop` that sets `override-picture-path` (per Mac or per user under
+     `/Library/Managed Preferences`), macOS shows the organization's picture on the lock screen whatever the
+     desktop holds; the log said `shown` while the developer saw the company picture. workgraph does not
+     work around a locked organization setting. Instead, with `lock_notify` `auto` (default), each card
+     shown is also posted as a notification with its plain text (`render.card_texts`, same order as the
+     cards), and notifications do show on the lock screen; `on` always does it, `off` never. `study status`
+     names the managed picture and the setting needed to read notification text there (Show previews:
+     Always).
    - *What is on screen*: since macOS 26 System Events answers `missing value` for the desktop picture, so
      `wallpaper.is_ours` falls back to the image paths in the wallpaper store. Without it a card left on
      screen after a crash would be backed up as the developer's own picture.

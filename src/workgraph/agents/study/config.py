@@ -39,6 +39,8 @@ DEFAULT_ROLES = [
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 DEFAULT_QUIET_DAYS = WEEKDAYS[:5]
 
+LOCK_NOTIFY = ("auto", "on", "off")
+
 
 def parse_days(text: str) -> list[str]:
     """``mon-fri``, ``mon,wed,fri``, ``all`` or ``none`` -> ordered day names."""
@@ -94,6 +96,10 @@ class StudyConfig:
         default_factory=lambda: {"writer": "", "reviewer": "", "embedder": ""}
     )
     notify: bool = True
+    # each shown card also as a notification, which macOS shows on the lock
+    # screen: "auto" = only when an organization (MDM) locks the wallpaper,
+    # because then the lock screen shows its picture instead of the card
+    lock_notify: str = "auto"
     # the developer's own notes: searched for each concept, and the day's pack
     # is written back into the first folder (``notes_dir``) and committed there
     notes_paths: list[str] = field(default_factory=list)
@@ -121,6 +127,8 @@ class StudyConfig:
             raise ValueError("rotate_minutes: at least 1")
         if not self.roles:
             raise ValueError("roles: give at least one")
+        if self.lock_notify not in LOCK_NOTIFY:
+            raise ValueError(f"lock_notify: one of {', '.join(LOCK_NOTIFY)}")
         if not 0 <= self.review_cards <= 6:
             raise ValueError("review_cards: 0 to 6")
         if "/" in self.notes_dir or self.notes_dir.startswith("."):
@@ -168,6 +176,7 @@ class StudyConfig:
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
             "notify": self.notify,
+            "lock_notify": self.lock_notify,
             "review_cards": self.review_cards,
             "prefer_weak": self.prefer_weak,
             "auto_improve": self.auto_improve,
@@ -206,6 +215,7 @@ def load(paths: HubPaths) -> StudyConfig:
             **{k: str(v) for k, v in (raw.get("models") or {}).items()},
         },
         notify=bool(raw.get("notify", True)),
+        lock_notify=str(raw.get("lock_notify") or "auto"),
         review_cards=int(raw.get("review_cards", 2)),
         prefer_weak=bool(raw.get("prefer_weak", True)),
         auto_improve=bool(raw.get("auto_improve", True)),

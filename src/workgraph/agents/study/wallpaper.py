@@ -22,6 +22,7 @@ from pathlib import Path
 STORE = (
     Path.home() / "Library/Application Support/com.apple.wallpaper/Store/Index.plist"
 )
+MANAGED = Path("/Library/Managed Preferences")
 Run = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
 
 
@@ -87,6 +88,32 @@ def store_pictures(store: Path = STORE) -> list[str]:
     except Exception:
         return []
     return found
+
+
+def managed_picture(managed: Path = MANAGED, user: str | None = None) -> str:
+    """The picture an organization (MDM profile) forces, or "" when none.
+
+    A ``com.apple.desktop`` profile with ``override-picture-path`` wins over
+    any picture set here: macOS shows it on the lock screen (and may put it
+    back on the desktop), so a card set as wallpaper never reaches the lock
+    screen. Profiles are per Mac or per user.
+    """
+    import getpass
+    import plistlib
+
+    user = user or getpass.getuser()
+    for f in (
+        managed / user / "com.apple.desktop.plist",
+        managed / "com.apple.desktop.plist",
+    ):
+        try:
+            data = plistlib.loads(f.read_bytes())
+        except (OSError, ValueError, plistlib.InvalidFileException):
+            continue
+        pic = data.get("override-picture-path") if isinstance(data, dict) else None
+        if isinstance(pic, str) and pic:
+            return pic
+    return ""
 
 
 def is_ours(cards_root: Path, run: Run = _run, store: Path = STORE) -> bool:

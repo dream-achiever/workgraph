@@ -97,6 +97,12 @@ def add_study_parser(asub: Any) -> None:
     c.add_argument("--reviewer")
     c.add_argument("--embedder")
     c.add_argument("--notify", choices=["on", "off"])
+    c.add_argument(
+        "--lock-notify",
+        choices=list(cfgmod.LOCK_NOTIFY),
+        help="each card also as a notification, which shows on the lock screen "
+        "(auto: only when your organization locks the wallpaper)",
+    )
     c.add_argument("--review-cards", type=int, help="spaced-review cards per day")
     c.add_argument(
         "--prefer-weak",
@@ -328,8 +334,15 @@ def _show(
 ) -> None:
     """Rotate/restore the picture; announce a new pack once."""
     result = runner.tick(paths, cfg, dt.datetime.now(), force_next=force_next)
-    _log(f"{result.action}{': ' + result.detail if result.detail else ''}")
-    if result.new_pack and cfg.notify:
+    sent = False
+    if result.action == "shown" and lock_notify_on(cfg):
+        sent = _notify_card(paths)
+    note = "; lock screen is your organization's picture, card sent as a notification"
+    _log(
+        f"{result.action}{': ' + result.detail if result.detail else ''}"
+        + (note if sent else "")
+    )
+    if result.new_pack and cfg.notify and not sent:
         pack = runner.latest_pack(paths, cfg.study_day(now))
         if pack is not None:
             from workgraph.agents.brief.macos import notify
@@ -341,6 +354,30 @@ def _show(
                 "lock screen. "
                 "Full answers: workgraph agents study open",
             )
+
+
+def lock_notify_on(cfg: cfgmod.StudyConfig) -> bool:
+    if cfg.lock_notify == "auto":
+        return bool(wallpaper.managed_picture())
+    return cfg.lock_notify == "on"
+
+
+def _notify_card(paths: HubPaths) -> bool:
+    """Post the card now on screen as a notification (shown on the lock screen)."""
+    from workgraph.agents.brief.macos import notify
+    from workgraph.agents.study import render
+
+    rot = runner.load_state(paths).get("rotation") or {}
+    pack = runner.packs_dir(paths) / str(rot.get("pack") or "")
+    try:
+        data = json.loads((pack / "pack.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    texts = render.card_texts(data)
+    if not texts:
+        return False
+    title, body = texts[int(rot.get("index", 0)) % len(texts)]
+    return notify(title, body)
 
 
 def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
@@ -567,6 +604,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     }
     snap = _snapshot(paths)
     data["writer"] = snap.to_json()
+    data["managed_picture"] = wallpaper.managed_picture()
     try:
         _, roles = _models(paths, cfg)
         data["models"] = {
@@ -599,6 +637,8 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     showing = "yes" if data["showing"] else "no"
     paused = " (paused)" if data["paused"] else ""
     print(f"on screen: {showing}{paused}; rotation {data['rotation']}")
+    for line in _lock_screen_lines(cfg, data["managed_picture"]):
+        print(line)
     scheduled = (
         "yes" if data["scheduled"] else "no (workgraph agents study schedule install)"
     )
@@ -621,6 +661,31 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if data["last_error"]:
         print(f"last error: {data['last_error']}")
     return 0
+
+
+def _lock_screen_lines(cfg: cfgmod.StudyConfig, managed: str) -> list[str]:
+    on = cfg.lock_notify == "on" or (cfg.lock_notify == "auto" and bool(managed))
+    if managed:
+        lines = [
+            f"lock screen: your organization's picture ({managed}, set by a "
+            "management profile); cards are only on the desktop"
+        ]
+        if on:
+            lines.append(
+                "  cards reach the lock screen as notifications; to see their text "
+                "there: System Settings > Notifications > Show previews: Always "
+                "(and allow Script Editor)"
+            )
+        else:
+            lines.append(
+                "  turn on lock-screen notifications: "
+                "workgraph agents study config --lock-notify auto"
+            )
+        return lines
+    return [
+        "lock screen: shows the card (desktop picture)"
+        + ("; also sent as notifications" if on else "")
+    ]
 
 
 def _snapshot(paths: HubPaths) -> progressmod.Snapshot:
@@ -765,6 +830,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             cfg.models[role], changed = val, True
     if args.notify:
         cfg.notify, changed = args.notify == "on", True
+    if args.lock_notify:
+        cfg.lock_notify, changed = args.lock_notify, True
     if args.review_cards is not None:
         cfg.review_cards, changed = args.review_cards, True
     if args.prefer_weak:
