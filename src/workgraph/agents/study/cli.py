@@ -136,8 +136,8 @@ def add_study_parser(asub: Any) -> None:
     c.add_argument(
         "--reader-dirs",
         help="comma-separated synced folders (Google Drive, Dropbox, OneDrive) that "
-        "get the large-print 'Workgraph Study.pdf' to read on a phone; 'none' to "
-        "clear (iCloud Drive is used on its own when this Mac has it)",
+        "get the large-print 'Workgraph Study.pdf' to read on another device; "
+        "'none' to clear (iCloud Drive is used on its own when this Mac has it)",
     )
     s.add_parser("roles", help="Study roles and how many concepts each has left")
     nt = s.add_parser(

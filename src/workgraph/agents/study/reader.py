@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The day's cards as one large-print, phone-shaped PDF to read anywhere.
+"""The day's cards as one large-print PDF, page shaped like the Mac's screen.
 
 Lock-screen cards must fit one screen, so long answers used to shrink until
 they were hard to read. The reader never shrinks text: each card starts a new
-page and a long answer flows onto the next one. The page is phone-shaped, so
-the same file reads well on a phone (in a car, on a train) and in Preview.
+page and a long answer flows onto the next one. Pages have the screen's shape,
+so in Preview's full screen one page fills the display; on a phone or tablet
+the same file zooms to fit.
 
 ``Workgraph Study.pdf`` is copied, always under that name, into each sync
 folder (iCloud Drive when the Mac has it, plus ``reader.dirs`` in the config),
@@ -35,12 +36,18 @@ ICLOUD = Path("Library/Mobile Documents/com~apple~CloudDocs")
 
 
 def _fig(spec: Any) -> str:
-    out = diagram.as_steps(spec)
+    """The drawing, then (for flows and sequences) the same steps in large text."""
+    drawn = diagram.render(spec)
+    steps = diagram.as_steps(spec)
+    out = drawn + (steps if steps != drawn else "")
     return f'<div class="fig">{out}</div>' if out else ""
 
 
 def _card(tag: str, body: str) -> str:
-    return f'<section class="card"><p class="tag">{_e(tag)}</p>{body}</section>'
+    return (
+        f'<section class="card"><div class="col"><p class="tag">{_e(tag)}</p>'
+        f"{body}</div></section>"
+    )
 
 
 def _question(q: dict[str, Any]) -> str:
@@ -53,7 +60,12 @@ def _question(q: dict[str, Any]) -> str:
     )
 
 
-def html(pack: dict[str, Any], day: str) -> str:
+def page_css(width: int, height: int) -> str:
+    """Page size in CSS px: one page per screen (Preview full screen)."""
+    return f"@page{{size:{width}px {height}px;margin:0}}.card{{min-height:{height}px}}"
+
+
+def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -> str:
     """Same cards, same order as ``render.cards``; text at a fixed large size."""
     qs = pack.get("questions") or []
     gaps = pack.get("notes_review") or []
@@ -92,7 +104,8 @@ def html(pack: dict[str, Any], day: str) -> str:
         )
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        f"<title>{_e(title)}</title><style>{READER_CSS}{DIAGRAM_CSS}</style></head>"
+        f"<title>{_e(title)}</title><style>{READER_CSS}"
+        f"{page_css(width, height)}{DIAGRAM_CSS}</style></head>"
         f"<body>{''.join(cards)}</body></html>"
     )
 

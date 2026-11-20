@@ -49,21 +49,25 @@ def test_reader_text_never_shrinks_below_a_large_size() -> None:
         int(x) for x in re.findall(r"font[-a-z]*:[^;]*?(\d+)px", reader.READER_CSS)
     ]
     assert min(sizes) >= 17  # labels; body text is larger
-    assert "font:500 25px" in reader.READER_CSS
-    assert "@page{size:430px 932px" in reader.READER_CSS
+    assert "font:500 32px" in reader.READER_CSS
+    out = reader.html(_pack(), "d", 1512, 982)
+    assert "@page{size:1512px 982px;margin:0}.card{min-height:982px}" in out
     assert "<script" not in reader.html(_pack(), "d")  # nothing shrinks it
 
 
-def test_diagrams_become_large_text_steps_on_narrow_pages() -> None:
+def test_diagrams_also_come_as_large_text_steps() -> None:
     steps = diagram.as_steps(FLOW)
     assert steps.count("<li>") == 1  # the edge without "to" is skipped
     assert "<b>ATM</b> → <b>Bank &lt;core&gt;</b>: auth" in steps
     seq = {"kind": "sequence", "messages": [{"from": "U", "to": "S"}]}
     assert "<b>U</b> → <b>S</b></li>" in diagram.as_steps(seq)
-    table = {"kind": "table", "columns": ["a"], "rows": [["1"]]}
+    table = {"kind": "table", "columns": ["a", "b"], "rows": [["1", "2"]]}
     assert diagram.as_steps(table) == diagram.render(table)
     assert diagram.as_steps(None) == diagram.as_steps({"kind": "flow"}) == ""
-    assert 'class="steps"' in reader.html(_pack(diagram=FLOW), "d")
+    both = reader.html(_pack(diagram=FLOW), "d")
+    assert 'class="steps"' in both and "<svg" in both  # drawing + large steps
+    tab = reader.html(_pack(diagram=table), "d")
+    assert tab.count("<table") == 1  # a table is not repeated
 
 
 def test_markdown_rule_is_a_line_not_dashes() -> None:

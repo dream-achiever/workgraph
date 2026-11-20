@@ -114,7 +114,7 @@ def render_pack(pack_dir: Path, paths: HubPaths, log: Log) -> list[Path]:
         )
         pngs.append(png)
     log(f"rendered {len(pngs)} cards at {scr.width}x{scr.height}@{scr.scale}x")
-    write_reader(pack_dir, pack, day, browser, paths, log)
+    write_reader(pack_dir, pack, day, browser, paths, log, scr)
     return pngs
 
 
@@ -136,6 +136,7 @@ def write_reader(
     browser: Path,
     paths: HubPaths,
     log: Log,
+    scr: screenshot.Screen | None = None,
 ) -> Path | None:
     """Print the large-print PDF, copy it to the sync folders, point the app at it.
 
@@ -145,7 +146,10 @@ def write_reader(
     from workgraph.agents.study import notifier
 
     html_file = pack_dir / "reader.html"
-    html_file.write_text(reader.html(pack, day), encoding="utf-8")
+    scr = scr or screenshot.Screen(1512, 982, 2)
+    html_file.write_text(
+        reader.html(pack, day, scr.width, scr.height), encoding="utf-8"
+    )
     pdf = pack_dir / "study.pdf"
     try:
         screenshot.print_pdf(

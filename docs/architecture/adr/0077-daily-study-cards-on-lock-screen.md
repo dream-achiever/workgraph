@@ -157,14 +157,15 @@
    - *Large print, anywhere* (`study/reader.py`, `reader.css`): lock-screen cards must fit one screen, and
      shrinking long answers to 11 px strained the eyes. Card images now shrink only to 20 px, then use two
      columns over the full width (a squeezed diagram is dropped there) and say where the rest is. Every
-     render also prints `study.pdf`: the same cards in the same order on phone-shaped pages (430x932 px)
-     with text fixed at 25 px, pure black page and near-white text (high contrast in sunlight and no glare
-     at night). A long answer flows onto the next page instead of shrinking; flow and sequence diagrams
-     become numbered `A -> B: label` lines (`diagram.as_steps`) because a wide diagram is unreadable at
-     phone width. The PDF is copied, always as `Workgraph Study.pdf`, to iCloud Drive (`Workgraph Study`
-     folder, when the Mac is signed in) and to each `reader.dirs` folder (`study config --reader-dirs`:
-     a synced Google Drive, Dropbox or OneDrive folder), so a phone shortcut or Files favourite opens the
-     latest day offline, in a car or on a train. A failed print is logged and leaves the cards as they are.
+     render also prints `study.pdf`: the same cards in the same order on pages shaped like the Mac's screen
+     (`screenshot.screen()`, so Preview in full screen shows one page per screen), text fixed at 32 px in a
+     column of about 60 characters, pure black page and near-white text (high contrast in sunlight, no
+     glare at night). A long answer flows onto the next page instead of shrinking; flow and sequence
+     diagrams are drawn and then repeated as numbered `A -> B: label` lines (`diagram.as_steps`), because
+     diagram labels stay small. The PDF is copied, always as `Workgraph Study.pdf`, to iCloud Drive
+     (`Workgraph Study` folder, when the Mac is signed in) and to each `reader.dirs` folder
+     (`study config --reader-dirs`: a synced Google Drive, Dropbox or OneDrive folder), so another device
+     opens the latest day under a fixed name. A failed print is logged and leaves the cards as they are.
    - *What is on screen*: since macOS 26 System Events answers `missing value` for the desktop picture, so
      `wallpaper.is_ours` falls back to the image paths in the wallpaper store. Without it a card left on
      screen after a crash would be backed up as the developer's own picture.
