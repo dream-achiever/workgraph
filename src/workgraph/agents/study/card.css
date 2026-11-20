@@ -1,7 +1,7 @@
 :root{
   --bg:#0a0f1c;
   --fg:#eef2f8;
-  --muted:#a3adbd;
+  --muted:#c9d1dc;
   --line:#2b3550;
   --node:#141c30;
   --accent:#6ea8ff;
@@ -17,10 +17,10 @@ body{background:radial-gradient(1200px 800px at 15% 10%,#16213d 0,var(--bg) 60%)
   font-weight:700;
   letter-spacing:.08em;
   text-transform:uppercase;
-  font-size:1.25vh;
+  font-size:1.6vh;
 }
 .corner .t{font-size:2.7vh;font-weight:800;line-height:1.2;margin-top:.6vh}
-.corner .s{color:var(--muted);font-size:1.4vh;margin-top:.5vh}
+.corner .s{color:var(--muted);font-size:1.8vh;margin-top:.5vh}
 .right{
   position:absolute;
   top:3.2vh;
@@ -28,10 +28,10 @@ body{background:radial-gradient(1200px 800px at 15% 10%,#16213d 0,var(--bg) 60%)
   width:28vw;
   text-align:right;
   color:var(--muted);
-  font-size:1.5vh;
+  font-size:1.9vh;
 }
 .band{position:absolute;top:27vh;bottom:15vh;left:3vw;right:3vw;display:flex;gap:2.5vw}
-.text{flex:1 1 58%;overflow:hidden;font-size:19px;line-height:1.45}
+.text{flex:1 1 58%;overflow:hidden;font-size:26px;line-height:1.45;font-weight:500}
 .text.full{column-count:2;column-gap:2.5vw;column-fill:auto}
 .fig{flex:1 1 42%;display:flex;flex-direction:column;justify-content:center;gap:2vh;min-width:0}
 .q{font-size:1.35em;font-weight:750;line-height:1.3;margin:0 0 .5em}
@@ -60,6 +60,5 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}
   margin-right:.5em;
   vertical-align:middle;
 }
-.fig.narrow{flex:0 0 28%}
 .text.full{flex:1 1 72%}
-.band.cut::after{content:"Full answer: workgraph agents study open --page";position:absolute;bottom:-3.2vh;left:0;color:var(--accent);font-size:1.5vh}
+.band.cut::after{content:"Continued in large print: click the card, or run workgraph agents study open";position:absolute;bottom:-3.6vh;left:0;color:var(--accent);font-size:2vh}

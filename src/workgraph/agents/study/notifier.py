@@ -6,9 +6,10 @@ a card on the lock screen opened an empty Script Editor document. This module
 builds a tiny AppleScript app (``osacompile``, part of macOS, nothing to
 install) in ``~/Applications``. workgraph writes the cards to a queue file
 and starts the app in the background; the app posts them under its own name.
-When a notification is clicked macOS starts (or reopens) the app; with an
-empty queue it opens the files listed in ``open-target`` (the day's card
-images, one per line) in Preview, whose sidebar scrolls through all cards.
+When a notification is clicked, or the app is opened from Spotlight or the
+Dock, macOS starts (or reopens) the app; with an empty queue it opens the
+files listed in ``open-target`` (the day's large-print PDF, else the card
+images, one per line) in Preview to scroll through all cards.
 
 The app is rebuilt when ``APP_VERSION`` changes or the hub moves. macOS asks
 once to allow its notifications.

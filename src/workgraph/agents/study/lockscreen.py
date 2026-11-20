@@ -103,7 +103,7 @@ def step(
         return ""
     n = len(texts)
     items = [(f"{n - i}/{n} {t}", b) for i, (t, b) in enumerate(reversed(texts))]
-    sent = (post or default_post(paths))(items, runner.card_pngs(pack_dir))
+    sent = (post or default_post(paths))(items, runner.open_target(pack_dir))
     state = runner.load_state(paths)
     state["lock_posted"] = key
     runner.save_state(paths, state)

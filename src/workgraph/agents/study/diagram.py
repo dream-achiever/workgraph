@@ -324,3 +324,35 @@ def render(spec: object) -> str:
         return flow(spec)
     except (TypeError, ValueError, KeyError):
         return ""
+
+
+def as_steps(spec: object) -> str:
+    """A flow or sequence as a numbered list of large text (narrow screens).
+
+    A wide diagram on a phone-width page has tiny labels; ``A -> B: label``
+    lines stay readable. Tables and class diagrams render as usual.
+    """
+    if not isinstance(spec, dict):
+        return ""
+    kind = str(spec.get("kind") or "flow").lower()
+    if kind not in ("flow", "sequence"):
+        return render(spec)
+    if kind == "flow":
+        names = {
+            str(n.get("id")): str(n.get("label") or n.get("id"))
+            for n in spec.get("nodes") or []
+            if isinstance(n, dict) and n.get("id")
+        }
+        steps = spec.get("edges") or []
+    else:
+        names = {}
+        steps = spec.get("messages") or []
+    items = []
+    for st in steps:
+        if not isinstance(st, dict) or not st.get("from") or not st.get("to"):
+            continue
+        a = names.get(str(st["from"]), str(st["from"]))
+        b = names.get(str(st["to"]), str(st["to"]))
+        label = f": {_esc(st['label'])}" if st.get("label") else ""
+        items.append(f"<li><b>{_esc(a)}</b> \u2192 <b>{_esc(b)}</b>{label}</li>")
+    return f'<ol class="steps">{"".join(items)}</ol>' if items else ""

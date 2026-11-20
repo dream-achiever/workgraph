@@ -1,0 +1,65 @@
+/* Large-print reader: one phone-shaped PDF page per card, text never shrinks.
+   Pure black page and near-white text: high contrast in sunlight at full
+   brightness, no glare at night. A long answer flows onto the next page. */
+@page{size:430px 932px;margin:0}
+:root{
+  --bg:#000;
+  --fg:#f4f4f4;
+  --muted:#c8c8c8;
+  --line:#5a5a5a;
+  --node:#1c1c1c;
+  --accent:#ffd60a;
+  --accent2:#64d2ff;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--fg);
+  font:500 25px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.card{
+  padding:34px 26px 40px;
+  min-height:932px;
+  break-before:page;
+  box-decoration-break:clone;
+  -webkit-box-decoration-break:clone;
+}
+.card:first-child{break-before:auto}
+.tag{color:var(--accent);font-size:19px;font-weight:700;letter-spacing:.04em;margin:0 0 14px}
+.title{font-size:31px;font-weight:800;line-height:1.25;margin:0 0 18px}
+.q{font-size:29px;font-weight:800;line-height:1.3;margin:0 0 18px}
+.tldr{border-left:5px solid var(--accent);padding-left:14px;font-weight:600;margin:0 0 18px}
+h3,h4,h5{color:var(--accent);font-size:26px;margin:24px 0 6px}
+p,ul,ol{margin:0 0 16px}
+ul,ol{padding-left:28px}
+li{margin:0 0 10px}
+strong{color:#fff}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.88em;color:var(--accent2)}
+pre{
+  background:var(--node);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:12px;
+  white-space:pre-wrap;
+  word-break:break-word;
+  font-size:19px;
+}
+pre code{color:var(--fg)}
+.fig{margin:18px 0;break-inside:avoid}
+.fig table{font-size:19px}
+.steps li::marker{color:var(--accent);font-weight:800}
+hr{border:0;border-top:2px solid var(--line);margin:22px 0}
+.lvl{
+  display:inline-block;
+  font-size:17px;
+  font-weight:800;
+  text-transform:uppercase;
+  color:var(--c);
+  border:2px solid var(--c);
+  border-radius:999px;
+  padding:0 10px;
+  margin:0 0 10px;
+}
+.foot{color:var(--muted);font-size:19px;margin-top:24px}

@@ -27,6 +27,7 @@ from workgraph.agents.study import (
     kb,
     linkmap,
     notes_out,
+    reader,
     render,
     screenshot,
     srs,
@@ -113,7 +114,57 @@ def render_pack(pack_dir: Path, paths: HubPaths, log: Log) -> list[Path]:
         )
         pngs.append(png)
     log(f"rendered {len(pngs)} cards at {scr.width}x{scr.height}@{scr.scale}x")
+    write_reader(pack_dir, pack, day, browser, paths, log)
     return pngs
+
+
+def reader_pdf(pack_dir: Path) -> Path | None:
+    pdf = pack_dir / "study.pdf"
+    return pdf if pdf.is_file() else None
+
+
+def open_target(pack_dir: Path) -> list[Path]:
+    """What a click on a card opens: the large-print PDF, else the card images."""
+    pdf = reader_pdf(pack_dir)
+    return [pdf] if pdf else card_pngs(pack_dir)
+
+
+def write_reader(
+    pack_dir: Path,
+    pack: dict[str, Any],
+    day: str,
+    browser: Path,
+    paths: HubPaths,
+    log: Log,
+) -> Path | None:
+    """Print the large-print PDF, copy it to the sync folders, point the app at it.
+
+    A failure here is logged and leaves the lock-screen cards as they are.
+    """
+    from workgraph.agents.study import config as cfgmod
+    from workgraph.agents.study import notifier
+
+    html_file = pack_dir / "reader.html"
+    html_file.write_text(reader.html(pack, day), encoding="utf-8")
+    pdf = pack_dir / "study.pdf"
+    try:
+        screenshot.print_pdf(
+            browser, html_file, pdf, study_dir(paths) / ".browser-profile"
+        )
+    except (RuntimeError, OSError, ValueError) as exc:
+        log(f"large-print PDF skipped: {exc}")
+        return None
+    try:
+        extra = cfgmod.load(paths).reader_dirs
+    except (OSError, ValueError):
+        extra = []
+    copies = reader.export(pdf, reader.sync_dirs(paths.home, extra))
+    target = notifier.target_file(paths)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(f"{pdf}\n", encoding="utf-8")
+    where = ", ".join(str(c.parent) for c in copies) or "no sync folder"
+    log(f"large-print PDF {pdf} (copied to {where})")
+    return pdf
 
 
 def card_pngs(pack_dir: Path) -> list[Path]:

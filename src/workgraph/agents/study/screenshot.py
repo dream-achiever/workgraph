@@ -90,3 +90,27 @@ def shoot(
     if not png.is_file():
         tail = (done.stderr or done.stdout or "").strip().splitlines()[-1:]
         raise RuntimeError(f"browser wrote no screenshot ({' '.join(tail)[:200]})")
+
+
+def print_pdf(browser: Path, html_file: Path, pdf: Path, profile: Path) -> None:
+    """Print ``html_file`` to ``pdf``; the page size comes from its ``@page`` rule."""
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+    pdf.unlink(missing_ok=True)
+    argv = [
+        str(browser),
+        "--headless=new",
+        "--disable-gpu",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-extensions",
+        f"--user-data-dir={profile}",
+        "--no-pdf-header-footer",
+        f"--print-to-pdf={pdf}",
+        html_file.resolve().as_uri(),
+    ]
+    done = subprocess.run(
+        argv, capture_output=True, text=True, timeout=120, check=False
+    )
+    if not pdf.is_file():
+        tail = (done.stderr or done.stdout or "").strip().splitlines()[-1:]
+        raise RuntimeError(f"browser wrote no PDF ({' '.join(tail)[:200]})")

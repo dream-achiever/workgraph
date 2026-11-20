@@ -80,6 +80,9 @@ def test_render_pack_shoots_every_card_with_a_browser(
         png.write_bytes(b"png")
 
     monkeypatch.setattr(screenshot, "shoot", fake_shoot)
+    monkeypatch.setattr(
+        screenshot, "print_pdf", lambda b, h, pdf, prof: pdf.write_bytes(b"%PDF")
+    )
     logs, log = _logs()
     pngs = runner.render_pack(d, paths, log)
     assert (d / "index.html").is_file()
@@ -87,7 +90,10 @@ def test_render_pack_shoots_every_card_with_a_browser(
     assert shots[0][:3] == (browser, "card-01.html", "card-01.png")
     assert shots[0][3] == cfgmod.study_dir(paths) / ".browser-profile"
     assert (d / "cards" / "card-01.html").read_text()
-    assert logs == [f"rendered {len(pngs)} cards at 800x600@2x"]
+    assert logs[0] == f"rendered {len(pngs)} cards at 800x600@2x"
+    assert logs[1].endswith("(copied to no sync folder)")
+    assert runner.open_target(d) == [d / "study.pdf"]
+    assert (d / "reader.html").is_file()
 
 
 # ------------------------------------------------------------------ generate

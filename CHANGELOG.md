@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-11-20
+
+- feat(agents): study cards in large print: one phone-shaped PDF of the day (text fixed at 25 px, black page, long answers continue on the next page, diagrams as step lists) opened by a card click, `study open` or the Workgraph Study app, and copied to iCloud Drive or `study config --reader-dirs` folders to read on a phone; lock-screen cards no longer shrink text below 20 px
+
 ## [0.30.2] - 2026-11-20
 
 - fix(agents): clicking a study card notification (and `study open`) shows all cards in Preview to scroll through, not the web page; the web page (`study open --page`) gets its styles back in light mode (an unclosed `@media` block dropped them and drew diagrams solid black)

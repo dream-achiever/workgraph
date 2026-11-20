@@ -60,7 +60,9 @@ def add_study_parser(asub: Any) -> None:
     g.add_argument("--show", action="store_true", help=argparse.SUPPRESS)
     s.add_parser("render", help="Re-render the latest pack's page and cards")
     o = s.add_parser(
-        "open", help="Open all of the day's cards in Preview to scroll through"
+        "open",
+        help="Open the day's cards in large print (one PDF) in Preview to scroll "
+        "through",
     )
     o.add_argument("--day", help="YYYY-MM-DD (default: current study day)")
     o.add_argument(
@@ -130,6 +132,12 @@ def add_study_parser(asub: Any) -> None:
         "--auto-improve",
         choices=["on", "off"],
         help="re-check older answers in the background (on mains power)",
+    )
+    c.add_argument(
+        "--reader-dirs",
+        help="comma-separated synced folders (Google Drive, Dropbox, OneDrive) that "
+        "get the large-print 'Workgraph Study.pdf' to read on a phone; 'none' to "
+        "clear (iCloud Drive is used on its own when this Mac has it)",
     )
     s.add_parser("roles", help="Study roles and how many concepts each has left")
     nt = s.add_parser(
@@ -582,9 +590,9 @@ def _open(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     pack = runner.pack_for(paths, day) or runner.latest_pack(paths, day)
     if pack is None:
         raise ValueError("no pack yet; run `workgraph agents study generate`")
-    cards = [] if args.page else runner.card_pngs(pack)
+    cards = [] if args.page else runner.open_target(pack)
     if cards:
-        print(f"{len(cards)} cards: {cards[0].parent}")
+        print(cards[0] if len(cards) == 1 else f"{len(cards)} cards: {cards[0].parent}")
         argv = ["/usr/bin/open", "-a", "Preview", *map(str, cards)]
     else:
         page = pack / "index.html"
@@ -823,6 +831,13 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.prefer_weak, changed = args.prefer_weak == "on", True
     if args.auto_improve:
         cfg.auto_improve, changed = args.auto_improve == "on", True
+    if args.reader_dirs is not None:
+        cfg.reader_dirs = (
+            [d.strip() for d in args.reader_dirs.split(",") if d.strip()]
+            if args.reader_dirs.strip().lower() != "none"
+            else []
+        )
+        changed = True
     if changed:
         print(f"saved {cfgmod.save(paths, cfg)}")
     print(json.dumps(cfg.to_json(), indent=2))

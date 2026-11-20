@@ -3,7 +3,8 @@
 
 Cards keep clear of what macOS draws on the lock screen: the clock (top
 centre) and the user picture and password field (bottom centre). Long answers
-shrink their font until they fit, so a card never cuts text off silently.
+shrink their font down to a readable floor; what still does not fit is in the
+large-print PDF (``reader.py``), which a click on the card opens.
 """
 
 from __future__ import annotations
@@ -129,8 +130,9 @@ CARD_CSS = _css("card.css")
 
 FIT_JS = """
 <script>
-// shrink the answer until it fits; if one column is not enough, use two
-// columns beside a narrower diagram; mark the card when it still overflows
+// shrink the answer to a readable floor; if one column is not enough, use two
+// columns over the full width (a squeezed diagram is unreadable, and the
+// large-print PDF keeps it); mark the card when it still overflows
 for (const el of document.querySelectorAll('.text')) {
   const fig = el.parentElement.querySelector('.fig');
   const over = () => el.classList.contains('full')
@@ -139,11 +141,11 @@ for (const el of document.querySelectorAll('.text')) {
   const shrink = (from, to) => {
     for (let s = from; over() && s >= to; s -= 0.5) el.style.fontSize = s + 'px';
   };
-  shrink(19, 14);
+  shrink(26, 22);
   if (over()) {
     el.classList.add('full');
-    if (fig) fig.classList.add('narrow');
-    shrink(18, 11);
+    if (fig) fig.style.display = 'none';
+    shrink(24, 20);
   }
   if (over()) el.parentElement.classList.add('cut');
 }
@@ -219,7 +221,7 @@ def card_texts(pack: dict[str, Any]) -> list[tuple[str, str]]:
         out.append(
             (
                 f"Spaced review: {r.get('from_title', '')}",
-                f"{q.get('q', '')}\nRecall first, then: workgraph agents study open --page",
+                f"{q.get('q', '')}\nRecall first, then click to read the answer",
             )
         )
     return out

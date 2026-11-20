@@ -112,6 +112,9 @@ class StudyConfig:
     prefer_weak: bool = True
     # re-check older answers in the background (one per tick, on mains power)
     auto_improve: bool = True
+    # extra folders that get the large-print ``Workgraph Study.pdf`` (a synced
+    # Google Drive, Dropbox or OneDrive folder); iCloud Drive is used on its own
+    reader_dirs: list[str] = field(default_factory=list)
 
     def validate(self) -> None:
         parse_hhmm(self.quiet_from)
@@ -180,6 +183,7 @@ class StudyConfig:
             "review_cards": self.review_cards,
             "prefer_weak": self.prefer_weak,
             "auto_improve": self.auto_improve,
+            "reader": {"dirs": self.reader_dirs},
             "notes": {
                 "paths": self.notes_paths,
                 "write_dir": self.notes_dir,
@@ -219,6 +223,7 @@ def load(paths: HubPaths) -> StudyConfig:
         review_cards=int(raw.get("review_cards", 2)),
         prefer_weak=bool(raw.get("prefer_weak", True)),
         auto_improve=bool(raw.get("auto_improve", True)),
+        reader_dirs=[str(x) for x in (raw.get("reader") or {}).get("dirs") or []],
         notes_paths=[str(x) for x in notes.get("paths") or []],
         notes_dir=str(notes.get("write_dir") or "daily-study"),
         notes_commit=bool(notes.get("commit", True)),

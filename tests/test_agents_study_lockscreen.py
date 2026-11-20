@@ -305,7 +305,9 @@ def test_default_post_uses_app_then_falls_back(
     assert banners == ["a", "c"]
 
 
-@pytest.mark.parametrize("name", ["page.css", "card.css", "diagram.css"])
+@pytest.mark.parametrize(
+    "name", ["page.css", "card.css", "diagram.css", "reader.css"]
+)
 def test_stylesheets_are_balanced(name: str) -> None:
     """An unclosed @media block silently dropped every page style in light mode."""
     from workgraph.agents.study import render as r
@@ -334,3 +336,7 @@ def test_open_shows_cards_in_preview_or_page(
     assert "5 cards" in capsys.readouterr().out
     assert _cli(paths, "open", "--day", "2026-11-20", "--page") == 0
     assert runs[-1][-1].endswith("index.html")
+    pdf = runner.packs_dir(paths) / "2026-11-20-design-an-atm" / "study.pdf"
+    pdf.write_bytes(b"%PDF")
+    assert _cli(paths, "open", "--day", "2026-11-20") == 0
+    assert runs[-1] == ["/usr/bin/open", "-a", "Preview", str(pdf)]

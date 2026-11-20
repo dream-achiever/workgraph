@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The day's cards as one large-print, phone-shaped PDF to read anywhere.
+
+Lock-screen cards must fit one screen, so long answers used to shrink until
+they were hard to read. The reader never shrinks text: each card starts a new
+page and a long answer flows onto the next one. The page is phone-shaped, so
+the same file reads well on a phone (in a car, on a train) and in Preview.
+
+``Workgraph Study.pdf`` is copied, always under that name, into each sync
+folder (iCloud Drive when the Mac has it, plus ``reader.dirs`` in the config),
+so a phone shortcut or a Files favourite always opens the latest day.
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.study import diagram
+from workgraph.agents.study import generate as gen
+from workgraph.agents.study.markdown import inline, to_html
+from workgraph.agents.study.render import (
+    DIAGRAM_CSS,
+    _bullets,
+    _e,
+    _gaps_html,
+    _level,
+)
+
+HERE = Path(__file__).parent
+READER_CSS = (HERE / "reader.css").read_text(encoding="utf-8")
+PDF_NAME = "Workgraph Study.pdf"
+ICLOUD = Path("Library/Mobile Documents/com~apple~CloudDocs")
+
+
+def _fig(spec: Any) -> str:
+    out = diagram.as_steps(spec)
+    return f'<div class="fig">{out}</div>' if out else ""
+
+
+def _card(tag: str, body: str) -> str:
+    return f'<section class="card"><p class="tag">{_e(tag)}</p>{body}</section>'
+
+
+def _question(q: dict[str, Any]) -> str:
+    tldr = f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
+    label = gen.check_label(q)
+    foot = f'<p class="foot">{_e(label[:1].upper() + label[1:])}.</p>' if label else ""
+    return (
+        f'{_level(str(q.get("level", "")))}<p class="q">{_e(q.get("q", ""))}</p>'
+        f"{tldr}{to_html(q.get('answer_md', ''))}{_fig(q.get('diagram'))}{foot}"
+    )
+
+
+def html(pack: dict[str, Any], day: str) -> str:
+    """Same cards, same order as ``render.cards``; text at a fixed large size."""
+    qs = pack.get("questions") or []
+    gaps = pack.get("notes_review") or []
+    reviews = pack.get("reviews") or []
+    total = len(qs) + 1 + (1 if gaps else 0) + len(reviews)
+    title = str(pack.get("title") or pack.get("concept") or "")
+    overview = (
+        f'<p class="title">{_e(title)}</p>'
+        f'<p class="tldr">{inline(pack.get("one_liner", ""))}</p>'
+        f"<p>{inline(pack.get('why_it_matters', ''))}</p>"
+        f"<h3>Key points</h3>{_bullets(pack.get('key_points') or [])}"
+        f"{_fig(pack.get('diagram'))}{_fig(pack.get('comparison'))}"
+        + (
+            f"<h3>Pitfalls</h3>{_bullets(pack.get('pitfalls') or [])}"
+            if pack.get("pitfalls")
+            else ""
+        )
+    )
+    cards = [_card(f"{day} · Concept of the day · 1/{total}", overview)]
+    for i, q in enumerate(qs, 1):
+        cards.append(_card(f"{title} · Q{i}/{len(qs)} · {i + 1}/{total}", _question(q)))
+    if gaps:
+        cards.append(
+            _card(
+                f"{title} · your notes · {len(cards) + 1}/{total}",
+                '<p class="q">Fix these in your notes</p>' + _gaps_html(gaps),
+            )
+        )
+    for r in reviews:
+        cards.append(
+            _card(
+                f"Spaced review · {r.get('from_title', '')} · {len(cards) + 1}/{total}",
+                '<p class="foot">Recall the answer first, then read.</p>'
+                + _question(r.get("q") or {}),
+            )
+        )
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f"<title>{_e(title)}</title><style>{READER_CSS}{DIAGRAM_CSS}</style></head>"
+        f"<body>{''.join(cards)}</body></html>"
+    )
+
+
+def sync_dirs(home: Path, extra: list[str]) -> list[Path]:
+    """Folders the PDF is copied into: iCloud Drive (if signed in) and ``extra``."""
+    out: list[Path] = []
+    icloud = home / ICLOUD
+    if icloud.is_dir():
+        out.append(icloud / "Workgraph Study")
+    for raw in extra:
+        path = Path(raw).expanduser()
+        if path not in out:
+            out.append(path)
+    return out
+
+
+def export(pdf: Path, dirs: list[Path]) -> list[Path]:
+    """Copy ``pdf`` as ``Workgraph Study.pdf`` into each folder; returns copies."""
+    copies = []
+    for folder in dirs:
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            dest = folder / PDF_NAME
+            tmp = folder / f".{PDF_NAME}.tmp"
+            shutil.copyfile(pdf, tmp)
+            tmp.replace(dest)  # a syncing phone never sees half a file
+            copies.append(dest)
+        except OSError:
+            continue
+    return copies

@@ -18,6 +18,7 @@ _ITAL = re.compile(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])")
 _CODE = re.compile(r"`([^`]+)`")
 _LIST = re.compile(r"^(\s*)([-*+]|\d+[.)])\s+(.*)$")
 _HEAD = re.compile(r"^(#{1,6})\s+(.*)$")
+_RULE = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")
 
 
 def inline(text: str) -> str:
@@ -87,6 +88,10 @@ def to_html(text: str) -> str:
                 i += 1
             out.append(_table(rows))
             continue
+        elif _RULE.match(line):
+            flush_para()
+            close_lists()
+            out.append("<hr>")
         elif m := _HEAD.match(line):
             flush_para()
             close_lists()
