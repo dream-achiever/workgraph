@@ -38,7 +38,12 @@ def ledger_path(paths: HubPaths) -> Path:
 
 
 def record(
-    paths: HubPaths, pack: str, q: dict[str, Any], writer: str, mode: str
+    paths: HubPaths,
+    pack: str,
+    q: dict[str, Any],
+    writer: str,
+    mode: str,
+    sources: list[dict[str, Any]] | None = None,
 ) -> None:
     """One ledger row per reviewer (a panel scores each model on its own)."""
     c = q.get("check") or {}
@@ -51,6 +56,7 @@ def record(
         "status": c.get("status", "unchecked"),
         "open": len(c.get("open") or []),
         "revised": bool(q.get("revised")),
+        "sources": sorted({str(x.get("source") or "") for x in sources or []} - {""}),
     }
     by = c.get("by_reviewer") or {}
     if by:
@@ -155,8 +161,13 @@ def recheck(
     system = gen.SYSTEM.format(title=pack.get("role_title") or "", focus=focus)
     old = q.get("check") if isinstance(q.get("check"), dict) else {}
     panel = gen._panel(reviewer)
-    fresh = [r for r in panel if r not in _seen(old)] or panel  # only new eyes
-    res = gen.check_answer(chat, writer, fresh, system, q["q"], raw_answer(q), log)
+    new_eyes = [r for r in panel if r not in _seen(old)] or panel
+    from workgraph.agents.study.fresh import sources_block
+
+    ctx = sources_block(list(pack.get("sources") or []))
+    res = gen.check_answer(
+        chat, writer, new_eyes, system, q["q"], raw_answer(q), log, ctx
+    )
     changed = not res.pop("_keep_draft", True)
     tried = sorted(_seen(old) | set(gen._panel(reviewer)))
     res["check"]["tried"] = tried
@@ -213,6 +224,6 @@ def improve_one(
         tmp = d / "pack.json.tmp"
         tmp.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
         tmp.replace(d / "pack.json")
-        record(paths, d.name, q, writer, "improve")
+        record(paths, d.name, q, writer, "improve", pack.get("sources"))
         log(f"improve: {d.name} Q{i + 1} -> {gen.check_label(q) or 'unchanged'}")
         return d, i, changed

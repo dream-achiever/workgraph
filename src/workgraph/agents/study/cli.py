@@ -145,6 +145,17 @@ def add_study_parser(asub: Any) -> None:
         "first: a number, or 'all' (unreliable reviewers are benched on their own)",
     )
     c.add_argument(
+        "--priority-roles",
+        help="comma list of roles that get every other study day (e.g. "
+        "ai-engineer,agentic-engineering); 'none' to clear",
+    )
+    c.add_argument(
+        "--fresh-days",
+        type=int,
+        help="on a priority role's day, take the concept from the most up-voted AI "
+        "papers of the last N days (public Hugging Face list); 0 = off",
+    )
+    c.add_argument(
         "--fixes-auto",
         choices=["on", "off"],
         help="apply note fixes every local model agreed on and commit them to "
@@ -157,6 +168,15 @@ def add_study_parser(asub: Any) -> None:
         "'none' to clear (iCloud Drive is used on its own when this Mac has it)",
     )
     s.add_parser("roles", help="Study roles and how many concepts each has left")
+    so = s.add_parser(
+        "sources",
+        help="Where fresh concepts come from: tier, health, newest item, quality",
+    )
+    so.add_argument(
+        "--check",
+        action="store_true",
+        help="read every source now (all topics) and update its health",
+    )
     nt = s.add_parser(
         "notes", help="Your own notes folders: searched per concept, packs written back"
     )
@@ -231,6 +251,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "resume": _resume,
             "config": _config,
             "roles": _roles,
+            "sources": _sources,
             "notes": _notes,
             "quiz": _quiz,
             "fixes": _fixes,
@@ -873,6 +894,16 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         changed = True
     if args.fixes_auto:
         cfg.fixes_auto, changed = args.fixes_auto == "on", True
+    if args.priority_roles is not None:
+        text = args.priority_roles.strip()
+        cfg.priority_roles = (
+            [r.strip() for r in text.split(",") if r.strip()]
+            if text.lower() != "none"
+            else []
+        )
+        changed = True
+    if args.fresh_days is not None:
+        cfg.fresh_days, changed = args.fresh_days, True
     if args.reader_dirs is not None:
         cfg.reader_dirs = (
             [d.strip() for d in args.reader_dirs.split(",") if d.strip()]
@@ -932,6 +963,23 @@ def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         return 0
     for h in kb.search(paths, args.query, embed, k=args.k):
         print(f"{h.score:.3f}  {h.file} > {h.heading}")
+    return 0
+
+
+def _sources(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import sources
+
+    today = dt.date.today()
+    if args.check:
+        sources.collect(paths, {"ai", "backend"}, today, max(cfg.fresh_days, 14), _log)
+    for line in sources.report(paths, today):
+        print(line)
+    window = f"last {cfg.fresh_days} days" if cfg.fresh_days else "off"
+    print(
+        f"fresh concepts: {window}; priority roles: "
+        f"{', '.join(cfg.priority_roles) or '-'}; add or drop sources in "
+        f"{cfgmod.study_dir(paths) / 'sources.toml'}"
+    )
     return 0
 
 

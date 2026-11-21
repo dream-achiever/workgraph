@@ -31,7 +31,10 @@ SYSTEM = (
     "You are a staff-level engineer and interviewer at a top product company. You "
     "prepare a candidate for {title} interviews ({focus}). You are precise, concrete "
     "and practical: real numbers, real systems, real trade-offs. Never invent APIs, "
-    "papers or product features; say 'it depends' only with the deciding factors."
+    "papers or product features; say 'it depends' only with the deciding factors. "
+    "Teach the state of practice as of today's date (given above): prefer what is "
+    "current over what was, and flag anything that may have changed since your "
+    "training data rather than presenting it as settled."
 )
 
 OUTLINE = """Concept of the day: {concept}
@@ -211,14 +214,14 @@ def outline(
 
 
 def _review(
-    chat: Chat, reviewer: str, q: str, body: str, log: Log
+    chat: Chat, reviewer: str, q: str, body: str, log: Log, context: str = ""
 ) -> dict[str, Any] | None:
     try:
         return _json_call(
             chat,
             reviewer,
             "You are a careful technical reviewer.",
-            REVIEW.format(q=q, answer=body),
+            REVIEW.format(q=q, answer=body) + context,
             REVIEW_TOKENS,
         )
     except ValueError as exc:
@@ -244,7 +247,13 @@ def _issues(verdict: dict[str, Any] | None) -> list[str]:
 
 
 def confirm(
-    chat: Chat, model: str, q: str, body: str, issues: list[str], log: Log
+    chat: Chat,
+    model: str,
+    q: str,
+    body: str,
+    issues: list[str],
+    log: Log,
+    context: str = "",
 ) -> tuple[list[str], list[str]] | None:
     """(confirmed, rejected) reviewer claims, judged by a second model.
 
@@ -261,7 +270,8 @@ def confirm(
                 q=q,
                 answer=body,
                 issues="\n".join(f"{n}. {i}" for n, i in enumerate(issues, 1)),
-            ),
+            )
+            + context,
             REVIEW_TOKENS,
         )
     except ValueError as exc:
@@ -293,6 +303,7 @@ def answer(
     q: dict[str, Any],
     log: Log,
     extra: str = "",
+    context: str = "",
 ) -> dict[str, Any]:
     system = SYSTEM.format(title=pick.role.title, focus=pick.role.focus)
     text = chat(
@@ -303,7 +314,7 @@ def answer(
     )
     body, spec = split_answer(text)
     out: dict[str, Any] = {"q": q["q"], "level": q["level"]}
-    out.update(check_answer(chat, writer, reviewer, system, q["q"], text, log))
+    out.update(check_answer(chat, writer, reviewer, system, q["q"], text, log, context))
     if out.pop("_keep_draft", True):
         out["answer_md"], out["diagram"] = body, spec
     return out
@@ -322,7 +333,12 @@ def _panel(reviewers: Reviewers) -> list[str]:
 
 
 def panel_review(
-    chat: Chat, reviewers: list[str], q: str, body: str, log: Log
+    chat: Chat,
+    reviewers: list[str],
+    q: str,
+    body: str,
+    log: Log,
+    context: str = "",
 ) -> tuple[str, list[str], dict[str, list[str]]] | None:
     """Every reviewer checks ``body``: (tldr, merged claims, claims per reviewer).
 
@@ -334,7 +350,7 @@ def panel_review(
     by: dict[str, list[str]] = {}
     answered = False
     for r in reviewers:
-        verdict = _review(chat, r, q, body, log)
+        verdict = _review(chat, r, q, body, log, context)
         if verdict is None:
             continue
         answered = True
@@ -366,8 +382,12 @@ def check_answer(
     q: str,
     text: str,
     log: Log,
+    context: str = "",
 ) -> dict[str, Any]:
     """Fact-check ``text`` (writer's raw answer) with a reviewer panel; maybe revise.
+
+    ``context`` (dated sources of a fresh concept) is shown to every reviewer
+    and the judge, so a fact newer than their training data is not rejected.
 
     ``reviewer`` is one model or the panel (every installed chat model the
     roles allow, other families first). Every reviewer's claims are merged and
@@ -398,12 +418,12 @@ def check_answer(
     }
     if not panel:
         return out
-    first = panel_review(chat, panel, q, body, log)
+    first = panel_review(chat, panel, q, body, log, context)
     if first is None:
         return out
     out["tldr"], issues, by = first
     check["reviewers"] = list(by)  # the ones that answered
-    judged = confirm(chat, writer, q, body, issues, log)
+    judged = confirm(chat, writer, q, body, issues, log, context)
     if judged is None:  # no judgement: show the claims, change nothing
         check.update(status="disputed", open=issues)
         out["review_issues"] = issues
@@ -431,9 +451,9 @@ def check_answer(
         check.update(status="disputed", open=confirmed)
         out["review_issues"] = confirmed
         return out
-    second = panel_review(chat, panel, q, new_body, log)
+    second = panel_review(chat, panel, q, new_body, log, context)
     left = second[1] if second else []
-    still = (confirm(chat, writer, q, new_body, left, log) or (left, []))[0]
+    still = (confirm(chat, writer, q, new_body, left, log, context) or (left, []))[0]
     if second is not None and len(still) < len(confirmed):
         out.update(answer_md=new_body, diagram=new_spec or spec, revised=True)
         out["_keep_draft"] = False
@@ -586,6 +606,10 @@ def build_pack(
     notes = notes or []
     progress: dict[str, Any] = dict(saved or {})
     hint = hint_for(pick.role.focus)
+    from workgraph.agents.study.fresh import sources_block
+
+    srcs = sources_block(list(pick.sources))  # "" unless a fresh concept
+    hint = hint + srcs
     outline_extra = hint + (
         NOTES.format(notes=notes_block(notes, 5000)) if notes else ""
     )
@@ -610,7 +634,7 @@ def build_pack(
         log(f"{len(answers)}/{total} answer(s) kept from the last run")
     for i, q in enumerate(data["questions"][len(answers) :], len(answers) + 1):
         log(f"answer {i}/{total}: {q['q'][:80]}")
-        answers.append(answer(chat, writer, reviewer, pick, q, log, answer_extra))
+        answers.append(answer(chat, writer, reviewer, pick, q, log, answer_extra, srcs))
         progress["answers"] = answers
         if save:
             save(progress)
@@ -632,6 +656,7 @@ def build_pack(
             "reviewer": (_panel(reviewer) or [""])[0],
             "reviewers": _panel(reviewer),
         },
+        "sources": list(pick.sources),
         "notes": [
             {"file": x["file"], "heading": x["heading"], "score": x.get("score", 0)}
             for x in notes

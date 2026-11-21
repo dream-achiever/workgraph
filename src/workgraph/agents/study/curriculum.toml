@@ -6,6 +6,7 @@
 
 [roles.backend-senior]
 title = "Backend SDE-3 / SDE-4 / Senior Software Engineer"
+topics = ["backend"]
 focus = "distributed systems, system design trade-offs, data stores, reliability, performance and leading design reviews"
 concepts = [
   "Consistent hashing and virtual nodes",
@@ -48,6 +49,7 @@ concepts = [
 
 [roles.ai-engineer]
 title = "AI Engineer / Senior AI Engineer / Applied AI Engineer"
+topics = ["ai"]
 focus = "LLM application architecture, retrieval, evaluation, agents, serving cost and latency, and safety"
 concepts = [
   "Transformer architecture and self-attention",
@@ -82,6 +84,7 @@ concepts = [
 
 [roles.forward-deployed]
 title = "Forward Deployed Engineer / Senior Forward Deployed Engineer"
+topics = ["ai", "backend"]
 focus = "shipping AI and backend solutions inside customer environments: discovery, integration, security reviews, demos, production hand-off, and at senior level owning the customer outcome and leading other engineers"
 concepts = [
   "Customer discovery: turning a vague problem into a scoped deliverable",
@@ -107,6 +110,7 @@ concepts = [
 
 [roles.agentic-engineering]
 title = "Agentic AI / Agentic Engineering"
+topics = ["ai"]
 focus = "designing, building, evaluating and operating LLM agents and multi-agent systems in production, and engineering with AI coding agents"
 concepts = [
   "What makes a system agentic: workflows vs autonomous agents",
@@ -135,6 +139,7 @@ concepts = [
 
 [roles.lld]
 title = "Low-Level Design (LLD / machine coding)"
+topics = ["backend"]
 focus = "object-oriented design, SOLID, design patterns, class diagrams, thread safety, extensibility and clean, testable code in Java"
 concepts = [
   "SOLID principles with refactoring examples",
@@ -169,6 +174,7 @@ concepts = [
 
 [roles.principal-engineer]
 title = "Principal Engineer / Staff+ Engineer"
+topics = ["backend", "ai"]
 focus = "multi-year technical strategy, architecture across many teams, build vs buy, migrations at scale, cost, risk, and influence without authority; answers weigh org and business impact, not only the design"
 concepts = [
   "Writing a technical strategy and a multi-year architecture roadmap",
@@ -193,6 +199,7 @@ concepts = [
 
 [roles.bar-raiser]
 title = "Bar Raiser / Senior Behavioural and Leadership Interviews"
+topics = ["backend", "ai"]
 focus = "behavioural interviews scored against leadership principles: STAR stories with measurable results, ownership, judgement, raising the hiring bar, conflict, failure and how a bar raiser probes and decides"
 concepts = [
   "The bar raiser role: what they assess and how a hiring decision is made",

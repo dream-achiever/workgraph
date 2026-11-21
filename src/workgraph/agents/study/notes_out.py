@@ -85,6 +85,13 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
             lines += [f"## {title}", "", block, ""]
     if pack.get("pitfalls"):
         lines += ["## Common pitfalls", "", *[f"- {p}" for p in pack["pitfalls"]], ""]
+    if pack.get("sources"):
+        lines += ["## Sources (recent papers)", ""]
+        lines += [
+            f"- [S{i}] [{x.get('title', '')}]({x.get('url', '')}) ({x.get('date', '')})"
+            for i, x in enumerate(pack["sources"], 1)
+        ]
+        lines.append("")
     gaps = pack.get("notes_review") or []
     if gaps:
         lines += ["## Gaps and fixes in your notes", ""]

@@ -13,8 +13,9 @@ from __future__ import annotations
 import math
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import study_dir
@@ -29,13 +30,34 @@ class Role:
     title: str
     focus: str
     concepts: tuple[str, ...]
+    # which study sources (sources.toml ``topics``) fresh concepts come from
+    topics: tuple[str, ...] = ("ai",)
 
 
 @dataclass(frozen=True)
 class Pick:
     role: Role
     concept: str
-    source: str  # "curriculum" | "weak-notes" | "model" | "manual"
+    source: str  # "curriculum" | "weak-notes" | "model" | "manual" | "fresh"
+    # dated papers behind a "fresh" concept (fresh.py); empty otherwise
+    sources: tuple[dict[str, Any], ...] = field(default=())
+
+
+def schedule(order: list[str], priority: list[str]) -> list[str]:
+    """Day-by-day role order: priority roles take every other day.
+
+    ``[a, b, c]`` with priority ``[a]`` -> ``[a, b, a, c]``. Without priority
+    roles (or when every role is one) the order is unchanged.
+    """
+    first = [r for r in order if r in priority]
+    rest = [r for r in order if r not in priority]
+    if not first or not rest:
+        return list(order)
+    n = max(len(rest), len(first))
+    out: list[str] = []
+    for i in range(n):
+        out += [first[i % len(first)], rest[i % len(rest)]]
+    return out
 
 
 def _read(path: Path) -> dict[str, dict[str, object]]:
@@ -48,6 +70,7 @@ def load_roles(paths: HubPaths) -> dict[str, Role]:
     titles: dict[str, str] = {}
     focuses: dict[str, str] = {}
     concepts: dict[str, list[str]] = {}
+    topics: dict[str, tuple[str, ...]] = {}
     for path in (BUILTIN, study_dir(paths) / "curriculum.toml"):
         for rid, raw in _read(path).items():
             titles[rid] = str(raw.get("title", titles.get(rid, rid)))
@@ -55,8 +78,17 @@ def load_roles(paths: HubPaths) -> dict[str, Role]:
             extra = raw.get("concepts")
             added = [str(c) for c in extra] if isinstance(extra, list) else []
             concepts[rid] = concepts.get(rid, []) + added
+            tops = raw.get("topics")
+            if isinstance(tops, list):
+                topics[rid] = tuple(str(t) for t in tops)
     return {
-        rid: Role(rid, titles[rid], focuses[rid], tuple(concepts[rid]))
+        rid: Role(
+            rid,
+            titles[rid],
+            focuses[rid],
+            tuple(concepts[rid]),
+            topics.get(rid, ("ai",)),
+        )
         for rid in titles
     }
 
@@ -85,12 +117,23 @@ def next_concept(
     propose: Callable[[Role, list[str]], str] | None = None,
     embed: Callable[[list[str]], list[list[float]]] | None = None,
     rank: Callable[[str], float] | None = None,
+    priority: list[str] | None = None,
+    fresh: Callable[[Role, list[str]], tuple[str, list[dict[str, Any]]]] | None = None,
 ) -> Pick:
+    """``priority`` roles get every other day; on their days ``fresh`` (newest
+    papers, fresh.py) is asked first and the curriculum is the fallback."""
     unknown = [r for r in order if r not in roles]
     if unknown:
         raise ValueError(f"unknown role(s) {unknown}; known: {sorted(roles)}")
     done = {h.get("concept", "").strip().lower() for h in history}
-    role = roles[order[len(history) % len(order)]]
+    days = schedule(order, priority or [])
+    role = roles[days[len(history) % len(days)]]
+    past = [h["concept"] for h in history if h.get("concept")]
+    if fresh is not None and role.id in (priority or []):
+        concept, sources = fresh(role, past)
+        new = concept and concept.strip().lower() not in done
+        if new and not (embed is not None and too_similar(concept, past[-200:], embed)):
+            return Pick(role, concept, "fresh", tuple(sources))
     left = [c for c in role.concepts if c.strip().lower() not in done]
     if left:
         if rank is not None:  # stable: ties keep curriculum order
@@ -100,7 +143,6 @@ def next_concept(
         raise ValueError(
             f"role {role.id}: every concept studied; add more in curriculum.toml"
         )
-    past = [h["concept"] for h in history if h.get("concept")]
     for _ in range(4):
         candidate = propose(role, past[-60:]).strip().strip('"').strip()
         if not candidate or candidate.lower() in done:

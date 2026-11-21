@@ -199,6 +199,58 @@
      principles, STAR). Behavioural topics get a STAR hint: the example is a template the candidate fills
      in; the model must not invent facts about them.
 
+12. **Newest AI engineering concepts first, dated by the laptop clock** (`study/fresh.py`).
+   - *Priority days*: `study config --priority-roles ai-engineer,agentic-engineering` gives those roles
+     every other study day (`curriculum.schedule`: `[a, b, c]` with priority `a` -> `a b a c`).
+   - *Fresh concepts*: with `--fresh-days N` (default 0 = off) a priority day first reads the public
+     Hugging Face daily-papers list (`/api/daily_papers?date=`) for the last N days by the laptop's date
+     (no account or key; nothing about the developer is sent), keeps the 25 most up-voted papers, and asks
+     the writer for ONE AI *engineering* concept (building, serving, evaluating, securing or operating LLM
+     and agent systems; not theory, benchmarks or domain science) plus the papers it comes from. Repeats
+     and near-repeats (embedder) are refused; offline or nothing fitting falls back to the curriculum.
+   - *Grounding*: a local model knows nothing after its training cutoff, so the chosen papers (title, date,
+     link, abstract) travel with the pack as `sources` and are given to the writer, every reviewer and the
+     judge (`check_answer(context=...)`), also on background re-checks. A new fact is therefore not
+     "corrected" away by a model that never saw it, and the writer marks details found in neither the
+     sources nor its certain knowledge as unverified. The page and the daily note list the sources.
+   - Every prompt asks for the state of practice as of the laptop's date (the runtime stamps the date).
+
+13. **Fresh concepts from a self-maintaining set of sources** (`study/sources.toml`, `sources.py`, `feeds.py`,
+    `article.py`, `fresh.py`). §12 read one list of research papers; papers alone are mostly research, and
+    the developer asked for official engineering blogs first.
+   - *Registry* (37 sources, all verified live on 2026-11-21): official engineering/research blogs (OpenAI,
+     Anthropic via its sitemap, Google DeepMind and Research, Meta, Microsoft Research, AWS ML, NVIDIA,
+     Hugging Face, GitHub, Databricks, Cloudflare, Netflix, Airbnb, Pinterest, Spotify, Stripe, Dropbox),
+     papers (HF daily papers), expert blogs (Simon Willison, Lilian Weng, Eugene Yan, Chip Huyen, Sebastian
+     Raschka, Hamel Husain, Interconnects, Latent Space, Pragmatic Engineer, ByteByteGo, Martin Fowler,
+     InfoQ), an aggregator (Hacker News, 200+ points) and Medium tags. Each has a tier and topics; roles
+     have topics (`curriculum.toml`). It ships with workgraph and updates with releases;
+     `~/.agents/study/sources.toml` adds sources or disables one (`enabled = false`).
+   - *Reading*: in parallel (8 at a time, about 8 s for all), RSS/Atom/sitemap/JSON, gzip, http(s) only,
+     3 MB cap. XML with an `<!ENTITY>` or a DOCTYPE in its prolog is refused before parsing (no entity
+     bombs; expat never fetches external entities), so the stdlib parser is safe without a new dependency.
+   - *No SSRF*: feed items name URLs chosen by strangers, so every fetch (feeds, article pages, feed
+     discovery) and every redirect hop must resolve only to public addresses (`feeds.public_url`:
+     loopback, private, link-local such as 169.254.169.254, reserved and multicast are refused).
+   - *Ranking*: tier trust (official 1.0, expert 0.9, papers 0.8, aggregator 0.7, community 0.5) x learned
+     source quality x recency, + 0.25 per other source with a similar title (corroboration), + a small
+     up-vote bonus; at most 3 items per source in the writer's shortlist of 30, so hundreds of papers a
+     week cannot crowd out the engineering blogs (first live run without the cap picked a research topic).
+   - *Corroboration gate*: a fresh concept needs an official, papers or expert source, or two different
+     sources; Medium or Hacker News alone is never enough (one retry, then the curriculum).
+   - *Grounding*: the chosen articles' full text (the feed's own content when long enough, else the page's
+     `<article>`/`<main>` text, 6000 characters each) is the pack's `sources` for the writer, every
+     reviewer and the judge, and is listed with links on the page and in the daily note.
+   - *Self-healing*: per-source health in `sources-state.json`; after 3 failures in a row the site's own
+     advertised feed (`<link rel=alternate>`) replaces a moved URL, else the source rests 7 days and is
+     tried again. *Self-tuning*: ledger rows carry the pack's source names; `sources.quality` =
+     1 / (1 + confirmed errors per answer) lowers sources whose answers needed fixes. *Self-updating*: a
+     site the aggregator links 3+ times in the window that advertises a feed is added as `community` (at
+     most 20). `study sources [--check]` shows tier, health, newest item and learned quality.
+   - *Limits*: nothing makes answers 100% correct. Every new fact is tied to a named, dated, linked source;
+     the gate, five cross-family models and the claim judge remove most errors, and what is left is marked
+     unverified so the developer checks it against the linked source.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

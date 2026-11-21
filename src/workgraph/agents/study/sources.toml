@@ -1,0 +1,199 @@
+# Where the newest concepts come from (ADR-0077 §13). Ships with workgraph;
+# ~/.agents/study/sources.toml (same shape) adds sources or overrides one by
+# name (set enabled = false to drop it).
+#
+# kind:  rss (RSS or Atom) | sitemap (dated URLs under `paths`) | hf-papers
+# tier:  official  = the company's own engineering / research blog
+#        papers    = research papers (peer signal: up-votes)
+#        expert    = long-running blogs by known practitioners
+#        aggregator= ranked link lists (Hacker News); also feeds discovery
+#        community = open platforms (Medium tags): never enough on their own
+# topics: which roles may use it (curriculum.toml `topics`)
+
+[sources.openai]
+url = "https://openai.com/news/rss.xml"
+tier = "official"
+topics = ["ai"]
+
+[sources.anthropic]
+kind = "sitemap"
+url = "https://www.anthropic.com/sitemap.xml"
+paths = ["/news/", "/engineering/", "/research/"]
+tier = "official"
+topics = ["ai"]
+
+[sources.google-deepmind]
+url = "https://deepmind.google/blog/rss.xml"
+tier = "official"
+topics = ["ai"]
+
+[sources.google-research]
+url = "https://research.google/blog/rss/"
+tier = "official"
+topics = ["ai"]
+
+[sources.google-developers]
+url = "https://developers.googleblog.com/feeds/posts/default"
+tier = "official"
+topics = ["ai", "backend"]
+
+[sources.meta-engineering]
+url = "https://engineering.fb.com/feed/"
+tier = "official"
+topics = ["ai", "backend"]
+
+[sources.microsoft-research]
+url = "https://www.microsoft.com/en-us/research/feed/"
+tier = "official"
+topics = ["ai"]
+
+[sources.aws-machine-learning]
+url = "https://aws.amazon.com/blogs/machine-learning/feed/"
+tier = "official"
+topics = ["ai"]
+
+[sources.nvidia-developer]
+url = "https://developer.nvidia.com/blog/feed"
+tier = "official"
+topics = ["ai"]
+
+[sources.hugging-face-blog]
+url = "https://huggingface.co/blog/feed.xml"
+tier = "official"
+topics = ["ai"]
+
+[sources.github-ai]
+url = "https://github.blog/ai-and-ml/feed/"
+tier = "official"
+topics = ["ai"]
+
+[sources.databricks]
+url = "https://www.databricks.com/feed"
+tier = "official"
+topics = ["ai", "backend"]
+
+[sources.cloudflare]
+url = "https://blog.cloudflare.com/rss/"
+tier = "official"
+topics = ["ai", "backend"]
+
+[sources.netflix-tech]
+url = "https://netflixtechblog.com/feed"
+tier = "official"
+topics = ["ai", "backend"]
+
+[sources.airbnb-engineering]
+url = "https://medium.com/feed/airbnb-engineering"
+tier = "official"
+topics = ["ai", "backend"]
+
+[sources.pinterest-engineering]
+url = "https://medium.com/feed/pinterest-engineering"
+tier = "official"
+topics = ["ai", "backend"]
+
+[sources.spotify-engineering]
+url = "https://engineering.atspotify.com/feed/"
+tier = "official"
+topics = ["ai", "backend"]
+
+[sources.stripe]
+url = "https://stripe.com/blog/feed.rss"
+tier = "official"
+topics = ["backend"]
+
+[sources.dropbox-tech]
+url = "https://dropbox.tech/feed"
+tier = "official"
+topics = ["backend"]
+
+[sources.hf-daily-papers]
+kind = "hf-papers"
+url = "https://huggingface.co/api/daily_papers?date={day}"
+tier = "papers"
+topics = ["ai"]
+
+[sources.simon-willison]
+url = "https://simonwillison.net/atom/everything/"
+tier = "expert"
+topics = ["ai"]
+
+[sources.lilian-weng]
+url = "https://lilianweng.github.io/index.xml"
+tier = "expert"
+topics = ["ai"]
+
+[sources.eugene-yan]
+url = "https://eugeneyan.com/rss/"
+tier = "expert"
+topics = ["ai"]
+
+[sources.chip-huyen]
+url = "https://huyenchip.com/feed.xml"
+tier = "expert"
+topics = ["ai"]
+
+[sources.sebastian-raschka]
+url = "https://magazine.sebastianraschka.com/feed"
+tier = "expert"
+topics = ["ai"]
+
+[sources.hamel-husain]
+url = "https://hamel.dev/index.xml"
+tier = "expert"
+topics = ["ai"]
+
+[sources.interconnects]
+url = "https://www.interconnects.ai/feed"
+tier = "expert"
+topics = ["ai"]
+
+[sources.latent-space]
+url = "https://www.latent.space/feed"
+tier = "expert"
+topics = ["ai"]
+
+[sources.pragmatic-engineer]
+url = "https://newsletter.pragmaticengineer.com/feed"
+tier = "expert"
+topics = ["ai", "backend"]
+
+[sources.bytebytego]
+url = "https://blog.bytebytego.com/feed"
+tier = "expert"
+topics = ["backend", "ai"]
+
+[sources.martin-fowler]
+url = "https://martinfowler.com/feed.atom"
+tier = "expert"
+topics = ["backend", "ai"]
+
+[sources.infoq-ai]
+url = "https://feed.infoq.com/ai-ml-data-eng/"
+tier = "expert"
+topics = ["ai"]
+
+[sources.hacker-news]
+url = "https://hnrss.org/frontpage?points=200"
+tier = "aggregator"
+topics = ["ai", "backend"]
+
+[sources.medium-llm]
+url = "https://medium.com/feed/tag/llm"
+tier = "community"
+topics = ["ai"]
+
+[sources.medium-ai-agents]
+url = "https://medium.com/feed/tag/ai-agents"
+tier = "community"
+topics = ["ai"]
+
+[sources.medium-rag]
+url = "https://medium.com/feed/tag/rag"
+tier = "community"
+topics = ["ai"]
+
+[sources.medium-system-design]
+url = "https://medium.com/feed/tag/system-design"
+tier = "community"
+topics = ["backend"]

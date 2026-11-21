@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-11-21
+
+- feat(agents): study takes fresh concepts from 37 self-maintaining sources (official engineering and research blogs, expert blogs, papers, Hacker News, Medium), ranked by trust, learned quality, recency and corroboration, gated on an official/papers/expert or second source, grounded in the articles' full text; sources heal moved feeds, rest dead ones, learn quality from fact-checks and discover new blogs; `study sources [--check]`
+- feat(agents): study puts the newest AI engineering concepts first: priority roles get every other day (`--priority-roles`), and on those days the concept comes from the most up-voted AI papers of the last N days by the laptop's date (`--fresh-days`), with the dated papers given to the writer, every reviewer and the judge and listed on the page and in the daily note
+
 ## [0.32.0] - 2026-11-21
 
 - feat(agents): study checks every answer with a panel of all installed local chat models (other families first, `study config --reviewers N|all`), benches a reviewer whose claims the judge keeps rejecting (self-tuning from the quality ledger), applies note fixes every model agreed on when `--fixes-auto on`, and adds Principal Engineer and Bar Raiser roles (STAR templates, never invented stories)

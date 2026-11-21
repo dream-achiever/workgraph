@@ -118,6 +118,11 @@ class StudyConfig:
     # apply note fixes every model agreed on to the notes repo and commit them,
     # without ``study fixes apply`` (off: they wait for the developer)
     fixes_auto: bool = False
+    # roles that get every other study day (e.g. the AI roles)
+    priority_roles: list[str] = field(default_factory=list)
+    # on a priority role's day, pick the concept from the most up-voted AI
+    # papers of the last N days (public Hugging Face list); 0 = off
+    fresh_days: int = 0
     # extra folders that get the large-print ``Workgraph Study.pdf`` (a synced
     # Google Drive, Dropbox or OneDrive folder); iCloud Drive is used on its own
     reader_dirs: list[str] = field(default_factory=list)
@@ -140,6 +145,11 @@ class StudyConfig:
             raise ValueError(f"lock_notify: one of {', '.join(LOCK_NOTIFY)}")
         if not 0 <= self.reviewers <= 8:
             raise ValueError("reviewers: 0 (all installed models) to 8")
+        if not 0 <= self.fresh_days <= 60:
+            raise ValueError("fresh_days: 0 (off) to 60")
+        bad_p = [r for r in self.priority_roles if r not in self.roles]
+        if bad_p:
+            raise ValueError(f"priority roles {bad_p} are not in roles")
         if not 0 <= self.review_cards <= 6:
             raise ValueError("review_cards: 0 to 6")
         if "/" in self.notes_dir or self.notes_dir.startswith("."):
@@ -193,6 +203,8 @@ class StudyConfig:
             "auto_improve": self.auto_improve,
             "reviewers": self.reviewers,
             "fixes_auto": self.fixes_auto,
+            "priority_roles": self.priority_roles,
+            "fresh_days": self.fresh_days,
             "reader": {"dirs": self.reader_dirs},
             "notes": {
                 "paths": self.notes_paths,
@@ -235,6 +247,8 @@ def load(paths: HubPaths) -> StudyConfig:
         auto_improve=bool(raw.get("auto_improve", True)),
         reviewers=int(raw.get("reviewers", 2)),
         fixes_auto=bool(raw.get("fixes_auto", False)),
+        priority_roles=[str(r) for r in raw.get("priority_roles") or []],
+        fresh_days=int(raw.get("fresh_days", 0)),
         reader_dirs=[str(x) for x in (raw.get("reader") or {}).get("dirs") or []],
         notes_paths=[str(x) for x in notes.get("paths") or []],
         notes_dir=str(notes.get("write_dir") or "daily-study"),

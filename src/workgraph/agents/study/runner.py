@@ -315,7 +315,10 @@ def _generate_locked(
     )
     if partial is not None and resumed and partial.get("role") in all_roles:
         pick = curriculum.Pick(
-            all_roles[partial["role"]], partial["concept"], partial["source"]
+            all_roles[partial["role"]],
+            partial["concept"],
+            partial["source"],
+            tuple(partial.get("sources") or ()),
         )
         log(f"resuming the unfinished pack for {day}: {pick.concept}")
     elif concept:
@@ -330,9 +333,24 @@ def _generate_locked(
             propose=gen.propose(chat, roles.writer),
             embed=embed,
             rank=(lambda c: scores.get(c.strip().lower(), 1.0)) if scores else None,
+            priority=cfg.priority_roles,
+            fresh=fresh_picker(paths, cfg, chat, roles.writer, now, log),
         )
     notes = related_notes(paths, cfg, roles, embed, pick.concept, log)
-    base = {"concept": pick.concept, "role": pick.role.id, "source": pick.source}
+    base = {
+        "concept": pick.concept,
+        "role": pick.role.id,
+        "source": pick.source,
+        "sources": list(pick.sources),
+    }
+    if pick.source == "fresh":
+        log(
+            f"fresh concept from {len(pick.sources)} recent source(s): "
+            + "; ".join(
+                f"{x['title']} ({x.get('source', '')}, {x['date']})"
+                for x in pick.sources
+            )
+        )
     if not (partial is not None and partial.get("concept") == pick.concept):
         partial = None  # a different concept: start fresh
         save_partial(paths, day, base)
@@ -363,7 +381,9 @@ def _generate_locked(
     pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
     for q in pack["questions"]:
-        improve.record(paths, pack_dir.name, q, roles.writer, "generate")
+        improve.record(
+            paths, pack_dir.name, q, roles.writer, "generate", pack.get("sources")
+        )
     pack["reviews"] = schedule_reviews(paths, cfg, pack, pack_dir.name, day, log)
     staged = fixes.stage(
         paths, pack.get("notes_review") or [], day.isoformat(), pack["title"]
@@ -573,6 +593,40 @@ def ensure_written(cfg: StudyConfig, pack_dir: Path, log: Log) -> bool:
     pack["notes_write"] = result
     file.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
     return True
+
+
+# --------------------------------------------------------------------- fresh
+def fresh_picker(
+    paths: HubPaths,
+    cfg: StudyConfig,
+    chat: gen.Chat,
+    writer: str,
+    now: dt.datetime,
+    log: Log,
+) -> Callable[[curriculum.Role, list[str]], tuple[str, list[dict[str, Any]]]] | None:
+    """Newest-papers concept for priority days (None when ``fresh_days`` is 0)."""
+    if cfg.fresh_days <= 0:
+        return None
+    from workgraph.agents.study import fresh, sources
+
+    def pick(
+        role: curriculum.Role, past: list[str]
+    ) -> tuple[str, list[dict[str, Any]]]:
+        today = now.date()
+        items = sources.collect(paths, set(role.topics), today, cfg.fresh_days, log)
+        if not items:
+            log("fresh: no recent items (offline?); using the curriculum")
+            return "", []
+        ranked = fresh.rank(items, today, cfg.fresh_days, sources.quality(paths))
+        concept, used = fresh.choose(
+            chat, writer, role, ranked, past, today, cfg.fresh_days, log
+        )
+        if not concept:
+            log(f"fresh: nothing interview-worthy and backed in {len(items)} item(s)")
+            return "", []
+        return concept, fresh.ground(used)
+
+    return pick
 
 
 # --------------------------------------------------------------------- note fixes

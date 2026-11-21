@@ -34,6 +34,24 @@ LEVEL_COLORS = {
 }
 
 
+def sources_html(pack: dict[str, Any]) -> str:
+    """Dated papers behind a fresh concept, with links (https only)."""
+    items = []
+    for i, src in enumerate(pack.get("sources") or [], 1):
+        url = str(src.get("url") or "")
+        title = _e(src.get("title", ""))
+        safe = url.startswith("https://")
+        link = f'<a href="{_e(url)}">{title}</a>' if safe else title
+        items.append(f"<li>[S{i}] {link} ({_e(src.get('date', ''))})</li>")
+    if not items:
+        return ""
+    return (
+        "<section><h2>New this month: sources</h2><ul>"
+        + "".join(items)
+        + "</ul></section>"
+    )
+
+
 def _e(text: object) -> str:
     return html.escape(str(text), quote=True)
 
@@ -102,6 +120,7 @@ def page(pack: dict[str, Any], day: str) -> str:
         if pack.get("pitfalls")
         else ""
     )
+    sources_section = sources_html(pack)
     writer = _e(models.get("writer", "?"))
     reviewer = _e(models.get("reviewer", "?"))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -116,6 +135,7 @@ def page(pack: dict[str, Any], day: str) -> str:
 {how_section}
 {compared_section}
 {pitfalls_section}
+{sources_section}
 {notes_section(pack)}
 <section><h2>Interview questions</h2>
 <p class="note">Try each one aloud first, then open it.</p>
