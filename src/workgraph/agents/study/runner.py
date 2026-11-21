@@ -352,7 +352,7 @@ def _generate_locked(
     pack = gen.build_pack(
         chat,
         roles.writer,
-        roles.reviewer,
+        roles.reviewers,
         pick,
         cfg.questions,
         log,
@@ -369,7 +369,9 @@ def _generate_locked(
         paths, pack.get("notes_review") or [], day.isoformat(), pack["title"]
     )
     pack["fixes_staged"] = [f["id"] for f in staged]
-    if staged:
+    if staged and cfg.fixes_auto:
+        pack["fixes_applied"] = apply_fixes(paths, cfg, [f["id"] for f in staged], log)
+    elif staged:
         log(
             f"{len(staged)} fix(es) for your notes staged; review with "
             "`workgraph agents study fixes list`"
@@ -573,6 +575,39 @@ def ensure_written(cfg: StudyConfig, pack_dir: Path, log: Log) -> bool:
     return True
 
 
+# --------------------------------------------------------------------- note fixes
+def apply_fixes(
+    paths: HubPaths, cfg: StudyConfig, ids: list[str], log: Log
+) -> list[str]:
+    """Apply staged note fixes; commit only the patched files. Applied ids.
+
+    A fix whose section changed since staging is refused and stays pending.
+    """
+    from workgraph.agents.study import notes_out
+
+    changed: list[Path] = []
+    done: list[str] = []
+    for pid in ids:
+        try:
+            changed.append(fixes.apply(paths, pid))
+            done.append(pid)
+            log(f"applied note fix {pid}")
+        except ValueError as exc:
+            log(f"note fix {pid} not applied: {exc}")
+    roots = notes_roots(cfg)
+    if changed and roots and cfg.notes_commit:
+        mine = sorted({f for f in changed if f.is_relative_to(roots[0])})
+        if mine:
+            status = notes_out.commit(
+                roots[0],
+                mine,
+                f"docs(study): apply {len(done)} reviewed fix(es) to notes",
+                cfg.notes_push,
+            )
+            log(f"notes repo: {status}")
+    return done
+
+
 # --------------------------------------------------------------------- improve
 def improve_step(
     paths: HubPaths, cfg: StudyConfig, roles: Roles, chat: gen.Chat, log: Log
@@ -585,7 +620,7 @@ def improve_step(
         return r.focus if r else ""
 
     res = improve.improve_one(
-        paths, packs_dir(paths), chat, roles.writer, roles.reviewer, focus_of, log
+        paths, packs_dir(paths), chat, roles.writer, roles.reviewers, focus_of, log
     )
     if res is None:
         return False

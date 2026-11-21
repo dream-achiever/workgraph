@@ -170,7 +170,7 @@ def test_generate_logs_models_and_passes_force_for_a_concept(
     monkeypatch.setattr(runner, "generate", fake_generate)
     assert _cli(paths, "generate", "--wait", "--concept", "Paxos") == 0
     out = capsys.readouterr().out
-    assert "models: writer w:9b, reviewer r:4b, embedder e:1b" in out
+    assert "models: writer w:9b, reviewers r:4b, embedder e:1b" in out
     assert "skipped base:1b, c:cloud (base or cloud)" in out
     assert "wrote X: " in out and out.rstrip().endswith("d-x/index.html")
     assert seen["force"] is True and seen["concept"] == "Paxos"
@@ -463,7 +463,7 @@ def test_improve_counts_rechecks_until_idle(
     monkeypatch.setattr(runner, "improve_step", lambda *a: next(answers))
     assert _cli(paths, "improve", "-n", "5") == 0
     out = capsys.readouterr().out
-    assert "models: writer writer:9b, reviewer reviewer:4b" in out
+    assert "models: writer writer:9b, reviewers reviewer:4b" in out
     assert "re-checked 2 answer(s)" in out
     monkeypatch.setattr(runner, "improve_step", lambda *a: False)
     assert _cli(paths, "improve", "-n", "0") == 0
@@ -605,11 +605,12 @@ def test_fixes_apply_commits_only_own_notes(
     monkeypatch.setattr(notes_out, "commit", fake_commit)
     assert _cli(paths, "fixes", "apply", "aaaa1111", "bbbb2222", "cccc3333") == 0
     cap = capsys.readouterr()
-    assert "applied aaaa1111" in cap.out and "applied bbbb2222" in cap.out
-    assert "cccc3333: no staged fix" in cap.err
+    assert "applied note fix aaaa1111" in cap.out
+    assert "applied note fix bbbb2222" in cap.out
+    assert "note fix cccc3333 not applied: no staged fix" in cap.out
     assert "notes repo: committed, pushed" in cap.out
     assert commits == [
-        (mine, [mine / "a.md"], "docs(study): apply 3 reviewed fix(es) to notes", True)
+        (mine, [mine / "a.md"], "docs(study): apply 2 reviewed fix(es) to notes", True)
     ]
     # only the second folder's file changed: nothing to commit in the first
     commits.clear()
@@ -749,7 +750,8 @@ def test_status_json(
     runner.save_state(paths, st)
     assert _cli(paths, "status", "--json") == 0
     data = json.loads(capsys.readouterr().out)
-    assert data["models"] == {"writer": "w", "reviewer": "r", "embedder": "e",
+    assert data["models"] == {"writer": "w", "reviewer": "r", "reviewers": ["r"],
+                              "benched": [], "embedder": "e",
                               "skipped": ["b"]}  # fmt: skip
     assert data["latest_pack"] == str(pack) and data["days_studied"] == 1
     assert data["showing"] is True and data["paused"] is False
@@ -1075,7 +1077,7 @@ def test_writer_pauses_with_progress_saved_when_unplugged(
         runner.generate(
             paths,
             cfgmod.StudyConfig(),
-            SimpleNamespace(writer="w", reviewer="r", embedder=""),  # type: ignore[arg-type]
+            SimpleNamespace(writer="w", reviewer="r", reviewers=("r",), embedder=""),  # type: ignore[arg-type]
             lambda *a: "",
             None,
             dt.datetime(2026, 11, 20, 20, 0),

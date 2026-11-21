@@ -180,6 +180,25 @@
      tick (wallpaper swap), the 5-minute lock check (`ioreg`) and notifications, all as launchd
      `ProcessType=Background` jobs. Rendering (headless Chrome, seconds) happens only after a pack is written.
 
+11. **Every installed model checks; the setup tunes itself** (`models.py`, `generate.panel_review`).
+   - *Reviewer panel*: every installed chat model except the writer reviews each answer, other families
+     first, then larger first; `study config --reviewers N|all` caps the panel (default 2, 0 = all). The
+     claims are merged (same wording asked once) and the writer judges them in one call, as before. The
+     revision is reviewed by the same panel, so the confirmed-error counts compare like with like.
+     Each answer stores `check.reviewers` and `check.by_reviewer` (confirmed/rejected per model).
+   - *Self-tuning*: the quality ledger gets one row per reviewer, and `models.pick` reads it: a reviewer
+     with at least 10 answers and 60% or more of its claims rejected is benched (left out of the panel,
+     shown in `study status`), unless nothing else is left. Installing a better model adds it to the panel
+     on the next run, and the background loop re-checks older answers with only the models that have not
+     seen them yet.
+   - *Note fixes without a human*: the writer finds gaps in the developer's notes; each other panel model
+     judges them in turn and a gap survives only when all agree. With `study config --fixes-auto on`
+     (default off) the surviving fixes are applied and committed (only the patched files), and pushed when
+     notes push is on; a section edited since staging is refused and stays pending.
+   - *Roles*: `principal-engineer` (strategy, migrations, cost, influence) and `bar-raiser` (leadership
+     principles, STAR). Behavioural topics get a STAR hint: the example is a template the candidate fills
+     in; the model must not invent facts about them.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from workgraph.agents.study.curriculum import Pick, Role
@@ -288,7 +288,7 @@ REVIEW_TOKENS = 700
 def answer(
     chat: Chat,
     writer: str,
-    reviewer: str,
+    reviewer: Reviewers,
     pick: Pick,
     q: dict[str, Any],
     log: Log,
@@ -309,24 +309,80 @@ def answer(
     return out
 
 
+Reviewers = str | Sequence[str]
+
+
+def _panel(reviewers: Reviewers) -> list[str]:
+    items = [reviewers] if isinstance(reviewers, str) else list(reviewers)
+    out: list[str] = []
+    for r in items:
+        if r and r not in out:
+            out.append(r)
+    return out
+
+
+def panel_review(
+    chat: Chat, reviewers: list[str], q: str, body: str, log: Log
+) -> tuple[str, list[str], dict[str, list[str]]] | None:
+    """Every reviewer checks ``body``: (tldr, merged claims, claims per reviewer).
+
+    None when no reviewer gave a usable reply. A claim two reviewers word the
+    same way is asked once.
+    """
+    tldr = ""
+    merged: list[str] = []
+    by: dict[str, list[str]] = {}
+    answered = False
+    for r in reviewers:
+        verdict = _review(chat, r, q, body, log)
+        if verdict is None:
+            continue
+        answered = True
+        tldr = tldr or _tldr(verdict)
+        mine = _issues(verdict)
+        by[r] = mine
+        for i in mine:
+            if i.lower() not in {m.lower() for m in merged}:
+                merged.append(i)
+    return (tldr, merged, by) if answered else None
+
+
+def _tally(by: dict[str, list[str]], confirmed: list[str]) -> dict[str, dict[str, int]]:
+    ok = {c.lower() for c in confirmed}
+    return {
+        r: {
+            "confirmed": sum(1 for i in claims if i.lower() in ok),
+            "rejected": sum(1 for i in claims if i.lower() not in ok),
+        }
+        for r, claims in by.items()
+    }
+
+
 def check_answer(
     chat: Chat,
     writer: str,
-    reviewer: str,
+    reviewer: Reviewers,
     system: str,
     q: str,
     text: str,
     log: Log,
 ) -> dict[str, Any]:
-    """Fact-check ``text`` (writer's raw answer); maybe revise it.
+    """Fact-check ``text`` (writer's raw answer) with a reviewer panel; maybe revise.
+
+    ``reviewer`` is one model or the panel (every installed chat model the
+    roles allow, other families first). Every reviewer's claims are merged and
+    judged by the writer; only claims the judge accepts count. The revision is
+    reviewed by the same panel, so the error counts compare like with like.
 
     Returns the pack fields: ``tldr``, ``check``, ``revised``, ``review_issues``
     and, when a revision is kept, ``answer_md``/``diagram`` with
     ``_keep_draft`` False.
     """
     body, spec = split_answer(text)
+    panel = _panel(reviewer)
     check: dict[str, Any] = {
-        "reviewer": reviewer,
+        "reviewer": panel[0] if panel else "",
+        "reviewers": panel,
         "judge": writer,
         "status": "unchecked",
         "confirmed": [],
@@ -340,20 +396,25 @@ def check_answer(
         "review_issues": [],
         "_keep_draft": True,
     }
-    if not reviewer:
+    if not panel:
         return out
-    verdict = _review(chat, reviewer, q, body, log)
-    if verdict is None:
+    first = panel_review(chat, panel, q, body, log)
+    if first is None:
         return out
-    out["tldr"] = _tldr(verdict)
-    issues = _issues(verdict)
+    out["tldr"], issues, by = first
+    check["reviewers"] = list(by)  # the ones that answered
     judged = confirm(chat, writer, q, body, issues, log)
     if judged is None:  # no judgement: show the claims, change nothing
         check.update(status="disputed", open=issues)
         out["review_issues"] = issues
         return out
     confirmed, rejected = judged
-    check.update(confirmed=confirmed, rejected=rejected, status="verified")
+    check.update(
+        confirmed=confirmed,
+        rejected=rejected,
+        status="verified",
+        by_reviewer=_tally(by, confirmed),
+    )
     if rejected:
         log(f"  {len(rejected)} reviewer claim(s) rejected by {writer}")
     if not confirmed:
@@ -370,13 +431,13 @@ def check_answer(
         check.update(status="disputed", open=confirmed)
         out["review_issues"] = confirmed
         return out
-    verdict2 = _review(chat, reviewer, q, new_body, log)
-    left = _issues(verdict2)
+    second = panel_review(chat, panel, q, new_body, log)
+    left = second[1] if second else []
     still = (confirm(chat, writer, q, new_body, left, log) or (left, []))[0]
-    if verdict2 is not None and len(still) < len(confirmed):
+    if second is not None and len(still) < len(confirmed):
         out.update(answer_md=new_body, diagram=new_spec or spec, revised=True)
         out["_keep_draft"] = False
-        out["tldr"] = _tldr(verdict2) or out["tldr"]
+        out["tldr"] = second[0] or out["tldr"]
         check.update(status="fixed" if not still else "disputed", open=still)
         out["review_issues"] = still
     else:  # the revision is not better: keep the first answer, show the issues
@@ -395,7 +456,8 @@ def check_label(q: dict[str, Any]) -> str:
     rej = len(c.get("rejected") or [])
     rejected = f"; {rej} wrong reviewer claim(s) ignored" if rej else ""
     if status == "verified":
-        return f"fact-checked by {c.get('reviewer')} and {c.get('judge')}{rejected}"
+        who = ", ".join(c.get("reviewers") or [c.get("reviewer")])
+        return f"fact-checked by {who} and {c.get('judge')}{rejected}"
     if status == "fixed":
         n = len(c.get("confirmed") or [])
         return f"{n} confirmed error(s) fixed after cross-check{rejected}"
@@ -415,6 +477,25 @@ CLASS_HINT = """
 This is a low-level design topic: use the class shape for the main diagram,
 show the key classes, interfaces and relations, and include short Java code.
 """
+
+STAR_HINT = """
+This is a behavioural / leadership topic: in "### How it works" give what the
+interviewer scores and how they probe; in "### Example" give a STAR story
+(Situation, Task, Action, Result with a number) clearly marked as a TEMPLATE
+the candidate fills with their own experience. Never invent facts about the
+candidate. Use a table diagram (what a strong vs weak answer shows) if a
+picture helps.
+"""
+
+
+def hint_for(focus: str) -> str:
+    low = focus.lower()
+    if "class diagram" in low:
+        return CLASS_HINT
+    if "behavioural" in low or "behavioral" in low:
+        return STAR_HINT
+    return ""
+
 
 NOTES_REVIEW = """Topic: {concept}
 Correct reference points (model answer summary):
@@ -489,7 +570,7 @@ def review_notes(
 def build_pack(
     chat: Chat,
     writer: str,
-    reviewer: str,
+    reviewer: Reviewers,
     pick: Pick,
     n: int,
     log: Log,
@@ -504,7 +585,7 @@ def build_pack(
     """
     notes = notes or []
     progress: dict[str, Any] = dict(saved or {})
-    hint = CLASS_HINT if "class diagram" in pick.role.focus.lower() else ""
+    hint = hint_for(pick.role.focus)
     outline_extra = hint + (
         NOTES.format(notes=notes_block(notes, 5000)) if notes else ""
     )
@@ -546,7 +627,11 @@ def build_pack(
         "diagram": data.get("diagram"),
         "comparison": data.get("comparison"),
         "questions": answers,
-        "models": {"writer": writer, "reviewer": reviewer},
+        "models": {
+            "writer": writer,
+            "reviewer": (_panel(reviewer) or [""])[0],
+            "reviewers": _panel(reviewer),
+        },
         "notes": [
             {"file": x["file"], "heading": x["heading"], "score": x.get("score", 0)}
             for x in notes
@@ -563,31 +648,42 @@ def build_pack(
 
 def confirm_gaps(
     chat: Chat,
-    reviewer: str,
+    reviewer: Reviewers,
     writer: str,
     pick: Pick,
     gaps: list[dict[str, str]],
     notes: list[dict[str, Any]],
     log: Log,
 ) -> list[dict[str, str]]:
-    """Keep only note fixes a second model agrees with (they edit your notes)."""
-    if not gaps or not reviewer or reviewer == writer:
+    """Keep only note fixes every other model agrees with (they edit your notes).
+
+    The writer found the gaps; each reviewer in the panel judges them and a
+    gap survives only when all of them accept it, because a fix may be applied
+    to the developer's notes without a human in the loop.
+    """
+    judges = [r for r in _panel(reviewer) if r != writer]
+    if not gaps or not judges:
         return gaps
-    claims = [
-        f"In {g['heading'] or g['file']}: {g['problem']} Suggested fix: {g['fix']}"
-        for g in gaps
-    ]
-    judged = confirm(
-        chat,
-        reviewer,
-        f"The developer's notes on {pick.concept}",
-        notes_block(notes, 6000),
-        claims,
-        log,
-    )
-    if judged is None:
-        return []  # unchecked fixes never reach the notes
-    kept = [g for g, c in zip(gaps, claims, strict=True) if c in judged[0]]
-    if len(kept) < len(gaps):
-        log(f"  {len(gaps) - len(kept)} note fix(es) dropped: {reviewer} disagreed")
+    kept = list(gaps)
+    for judge in judges:
+        claims = [
+            f"In {g['heading'] or g['file']}: {g['problem']} Suggested fix: {g['fix']}"
+            for g in kept
+        ]
+        judged = confirm(
+            chat,
+            judge,
+            f"The developer's notes on {pick.concept}",
+            notes_block(notes, 6000),
+            claims,
+            log,
+        )
+        if judged is None:
+            return []  # unchecked fixes never reach the notes
+        before = len(kept)
+        kept = [g for g, c in zip(kept, claims, strict=True) if c in judged[0]]
+        if len(kept) < before:
+            log(f"  {before - len(kept)} note fix(es) dropped: {judge} disagreed")
+        if not kept:
+            break
     return kept

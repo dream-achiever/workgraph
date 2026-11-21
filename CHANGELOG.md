@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-11-21
+
+- feat(agents): study checks every answer with a panel of all installed local chat models (other families first, `study config --reviewers N|all`), benches a reviewer whose claims the judge keeps rejecting (self-tuning from the quality ledger), applies note fixes every model agreed on when `--fixes-auto on`, and adds Principal Engineer and Bar Raiser roles (STAR templates, never invented stories)
+
 ## [0.31.3] - 2026-11-20
 
 - fix(agents): clicking the "Concept of the day" notification opens the large-print study PDF (it pointed at the small card images)

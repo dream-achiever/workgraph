@@ -112,6 +112,12 @@ class StudyConfig:
     prefer_weak: bool = True
     # re-check older answers in the background (one per tick, on mains power)
     auto_improve: bool = True
+    # reviewers that check every answer: the installed chat models other than
+    # the writer, other families first (0 = all of them)
+    reviewers: int = 2
+    # apply note fixes every model agreed on to the notes repo and commit them,
+    # without ``study fixes apply`` (off: they wait for the developer)
+    fixes_auto: bool = False
     # extra folders that get the large-print ``Workgraph Study.pdf`` (a synced
     # Google Drive, Dropbox or OneDrive folder); iCloud Drive is used on its own
     reader_dirs: list[str] = field(default_factory=list)
@@ -132,6 +138,8 @@ class StudyConfig:
             raise ValueError("roles: give at least one")
         if self.lock_notify not in LOCK_NOTIFY:
             raise ValueError(f"lock_notify: one of {', '.join(LOCK_NOTIFY)}")
+        if not 0 <= self.reviewers <= 8:
+            raise ValueError("reviewers: 0 (all installed models) to 8")
         if not 0 <= self.review_cards <= 6:
             raise ValueError("review_cards: 0 to 6")
         if "/" in self.notes_dir or self.notes_dir.startswith("."):
@@ -183,6 +191,8 @@ class StudyConfig:
             "review_cards": self.review_cards,
             "prefer_weak": self.prefer_weak,
             "auto_improve": self.auto_improve,
+            "reviewers": self.reviewers,
+            "fixes_auto": self.fixes_auto,
             "reader": {"dirs": self.reader_dirs},
             "notes": {
                 "paths": self.notes_paths,
@@ -223,6 +233,8 @@ def load(paths: HubPaths) -> StudyConfig:
         review_cards=int(raw.get("review_cards", 2)),
         prefer_weak=bool(raw.get("prefer_weak", True)),
         auto_improve=bool(raw.get("auto_improve", True)),
+        reviewers=int(raw.get("reviewers", 2)),
+        fixes_auto=bool(raw.get("fixes_auto", False)),
         reader_dirs=[str(x) for x in (raw.get("reader") or {}).get("dirs") or []],
         notes_paths=[str(x) for x in notes.get("paths") or []],
         notes_dir=str(notes.get("write_dir") or "daily-study"),

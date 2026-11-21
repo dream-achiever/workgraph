@@ -166,3 +166,49 @@ concepts = [
   "Command pattern with undo and redo",
   "Concurrency in LLD: locks, atomic types and concurrent collections",
 ]
+
+[roles.principal-engineer]
+title = "Principal Engineer / Staff+ Engineer"
+focus = "multi-year technical strategy, architecture across many teams, build vs buy, migrations at scale, cost, risk, and influence without authority; answers weigh org and business impact, not only the design"
+concepts = [
+  "Writing a technical strategy and a multi-year architecture roadmap",
+  "Architecture decision records and one-way vs two-way door decisions",
+  "Migrating a monolith to services: strangler fig, seams and when not to",
+  "Zero-downtime data migrations: dual writes, backfills and cut-over",
+  "Build vs buy vs open source: total cost of ownership",
+  "Platform engineering: paved roads, golden paths and internal developer platforms",
+  "Cloud cost engineering: unit economics and FinOps at scale",
+  "Designing for reliability: error budgets, SLO-driven prioritisation and toil",
+  "Large-scale incident command and organisational learning",
+  "Technical debt: measuring it, pricing it and paying it down",
+  "API and data contracts across teams: versioning and deprecation",
+  "Choosing consistency models for a company-wide data platform",
+  "Security architecture: zero trust, secrets and least privilege by default",
+  "Scaling engineering through standards, reviews and mentoring",
+  "Influencing without authority: aligning many teams on one design",
+  "Evaluating and adopting AI in an engineering organisation",
+  "Designing a global multi-tenant SaaS platform",
+  "Designing a company-wide event streaming platform",
+]
+
+[roles.bar-raiser]
+title = "Bar Raiser / Senior Behavioural and Leadership Interviews"
+focus = "behavioural interviews scored against leadership principles: STAR stories with measurable results, ownership, judgement, raising the hiring bar, conflict, failure and how a bar raiser probes and decides"
+concepts = [
+  "The bar raiser role: what they assess and how a hiring decision is made",
+  "STAR and STAR+L answers: structure, depth and measurable results",
+  "Customer obsession: stories that start from the customer",
+  "Ownership: acting beyond your scope and long-term thinking",
+  "Dive deep: stories that show you know the details and the data",
+  "Disagree and commit: pushing back with data, then committing",
+  "Bias for action vs insisting on high standards",
+  "Deliver results: hitting a goal under pressure and setbacks",
+  "Earn trust: admitting mistakes and handling a failure story",
+  "Hire and develop the best: raising the bar and mentoring",
+  "Invent and simplify: a story where you removed complexity",
+  "Handling conflict with a peer, manager or other team",
+  "Leading through ambiguity and changing requirements",
+  "Probing follow-ups a bar raiser asks and how to answer them",
+  "Red flags interviewers look for in senior candidates",
+  "Telling the story of your hardest technical decision",
+]

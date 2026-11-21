@@ -140,6 +140,17 @@ def add_study_parser(asub: Any) -> None:
         help="re-check older answers in the background (on mains power)",
     )
     c.add_argument(
+        "--reviewers",
+        help="how many installed chat models check every answer, other families "
+        "first: a number, or 'all' (unreliable reviewers are benched on their own)",
+    )
+    c.add_argument(
+        "--fixes-auto",
+        choices=["on", "off"],
+        help="apply note fixes every local model agreed on and commit them to "
+        "your notes repo (off: they wait for `study fixes apply`)",
+    )
+    c.add_argument(
         "--reader-dirs",
         help="comma-separated synced folders (Google Drive, Dropbox, OneDrive) that "
         "get the large-print 'Workgraph Study.pdf' to read on another device; "
@@ -239,9 +250,12 @@ def _log(msg: str) -> None:
 
 def _models(paths: HubPaths, cfg: cfgmod.StudyConfig) -> tuple[Any, models.Roles]:
     from workgraph.agents.localmodels.backend import make_runtime
+    from workgraph.agents.study import improve
 
     rt = make_runtime(paths)
-    return rt, models.pick(rt.installed(), cfg.models)
+    return rt, models.pick(
+        rt.installed(), cfg.models, improve.stats(paths), cfg.reviewers
+    )
 
 
 def on_mains() -> bool:
@@ -260,7 +274,7 @@ def _generate_now(
 ) -> runner.Generated:
     rt, roles = _models(paths, cfg)
     _log(
-        f"models: writer {roles.writer}, reviewer {roles.reviewer}, "
+        f"models: writer {roles.writer}, reviewers {', '.join(roles.reviewers)}, "
         f"embedder {roles.embedder or '-'}"
         + (
             f"; skipped {', '.join(roles.skipped)} (base or cloud)"
@@ -440,7 +454,7 @@ def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
 
 def _improve(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     rt, roles = _models(paths, cfg)
-    _log(f"models: writer {roles.writer}, reviewer {roles.reviewer}")
+    _log(f"models: writer {roles.writer}, reviewers {', '.join(roles.reviewers)}")
     done = 0
     for _ in range(max(1, args.n)):
         if not runner.improve_step(paths, cfg, roles, _chat(rt), _log):
@@ -522,7 +536,7 @@ def _quiz(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
 def _fixes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from pathlib import Path
 
-    from workgraph.agents.study import fixes, notes_out
+    from workgraph.agents.study import fixes
 
     cmd = args.fixes_command
     if cmd == "list":
@@ -545,25 +559,8 @@ def _fixes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
             fixes.reject(paths, pid)
             print(f"rejected {pid}")
         return 0
-    changed: list[Path] = []
-    for pid in args.ids:
-        try:
-            changed.append(fixes.apply(paths, pid))
-            print(f"applied {pid}")
-        except ValueError as exc:
-            print(f"{pid}: {exc}", file=sys.stderr)
-    roots = cfgmod.notes_roots(cfg)
-    if changed and roots and cfg.notes_commit:
-        mine = [f for f in changed if f.is_relative_to(roots[0])]
-        if mine:
-            status = notes_out.commit(
-                roots[0],
-                sorted(set(mine)),
-                f"docs(study): apply {len(args.ids)} reviewed fix(es) to notes",
-                cfg.notes_push,
-            )
-            print(f"notes repo: {status}")
-    return 0 if changed else 1
+    done = runner.apply_fixes(paths, cfg, list(args.ids), _log)
+    return 0 if done else 1
 
 
 def _coverage(
@@ -660,6 +657,8 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         data["models"] = {
             "writer": roles.writer,
             "reviewer": roles.reviewer,
+            "reviewers": list(roles.reviewers),
+            "benched": list(roles.benched),
             "embedder": roles.embedder,
             "skipped": list(roles.skipped),
         }
@@ -707,6 +706,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         print(
             f"reviewer {rev}: {st['answers']} answer(s) checked, "
             f"{st['confirmed']} error(s) confirmed{wrong}, {st['open']} open"
+            + (" (benched: too many wrong claims)" if models.unreliable(st) else "")
         )
     if data["last_error"]:
         print(f"last error: {data['last_error']}")
@@ -863,6 +863,16 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.prefer_weak, changed = args.prefer_weak == "on", True
     if args.auto_improve:
         cfg.auto_improve, changed = args.auto_improve == "on", True
+    if args.reviewers is not None:
+        text = args.reviewers.strip().lower()
+        try:
+            cfg.reviewers = 0 if text == "all" else int(text)
+        except ValueError:
+            print("--reviewers: a number or 'all'", file=sys.stderr)
+            return 2
+        changed = True
+    if args.fixes_auto:
+        cfg.fixes_auto, changed = args.fixes_auto == "on", True
     if args.reader_dirs is not None:
         cfg.reader_dirs = (
             [d.strip() for d in args.reader_dirs.split(",") if d.strip()]

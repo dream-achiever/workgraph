@@ -40,24 +40,43 @@ def ledger_path(paths: HubPaths) -> Path:
 def record(
     paths: HubPaths, pack: str, q: dict[str, Any], writer: str, mode: str
 ) -> None:
+    """One ledger row per reviewer (a panel scores each model on its own)."""
     c = q.get("check") or {}
-    row = {
+    base = {
         "at": dt.datetime.now().isoformat(timespec="seconds"),
         "mode": mode,
         "pack": pack,
         "q": str(q.get("q", ""))[:120],
         "writer": writer,
-        "reviewer": c.get("reviewer", ""),
         "status": c.get("status", "unchecked"),
-        "confirmed": len(c.get("confirmed") or []),
-        "rejected": len(c.get("rejected") or []),
         "open": len(c.get("open") or []),
         "revised": bool(q.get("revised")),
     }
+    by = c.get("by_reviewer") or {}
+    if by:
+        rows = [
+            {
+                **base,
+                "reviewer": r,
+                "confirmed": int(n.get("confirmed", 0)),
+                "rejected": int(n.get("rejected", 0)),
+            }
+            for r, n in by.items()
+        ]
+    else:
+        rows = [
+            {
+                **base,
+                "reviewer": c.get("reviewer", ""),
+                "confirmed": len(c.get("confirmed") or []),
+                "rejected": len(c.get("rejected") or []),
+            }
+        ]
     path = ledger_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(row) + "\n")
+        for row in rows:
+            fh.write(json.dumps(row) + "\n")
 
 
 def stats(paths: HubPaths) -> dict[str, dict[str, int]]:
@@ -81,17 +100,25 @@ def stats(paths: HubPaths) -> dict[str, dict[str, int]]:
     return out
 
 
-def needs_check(q: dict[str, Any], reviewer: str) -> bool:
+def _seen(c: dict[str, Any]) -> set[str]:
+    return (
+        set(c.get("tried") or [])
+        | set(c.get("reviewers") or [])
+        | {str(c.get("reviewer") or "")}
+    ) - {""}
+
+
+def needs_check(q: dict[str, Any], reviewer: gen.Reviewers) -> bool:
+    panel = gen._panel(reviewer)
     c = q.get("check")
-    if not reviewer:
+    if not panel:
         return False
     if not isinstance(c, dict):
         return True
-    tried = set(c.get("tried") or []) | {str(c.get("reviewer") or "")}
-    return reviewer not in tried  # a reviewer that has not seen it yet
+    return any(r not in _seen(c) for r in panel)  # a reviewer that has not seen it
 
 
-def candidates(packs: Path, reviewer: str) -> list[tuple[Path, int]]:
+def candidates(packs: Path, reviewer: gen.Reviewers) -> list[tuple[Path, int]]:
     """(pack dir, question index), newest pack first."""
     dirs = sorted((p.parent for p in packs.glob("*/pack.json")), reverse=True)
     out = []
@@ -119,7 +146,7 @@ def recheck(
     i: int,
     chat: gen.Chat,
     writer: str,
-    reviewer: str,
+    reviewer: gen.Reviewers,
     focus: str,
     log: Log,
 ) -> bool:
@@ -127,11 +154,11 @@ def recheck(
     q = pack["questions"][i]
     system = gen.SYSTEM.format(title=pack.get("role_title") or "", focus=focus)
     old = q.get("check") if isinstance(q.get("check"), dict) else {}
-    res = gen.check_answer(chat, writer, reviewer, system, q["q"], raw_answer(q), log)
+    panel = gen._panel(reviewer)
+    fresh = [r for r in panel if r not in _seen(old)] or panel  # only new eyes
+    res = gen.check_answer(chat, writer, fresh, system, q["q"], raw_answer(q), log)
     changed = not res.pop("_keep_draft", True)
-    tried = sorted(
-        set(old.get("tried") or []) | {str(old.get("reviewer") or ""), reviewer} - {""}
-    )
+    tried = sorted(_seen(old) | set(gen._panel(reviewer)))
     res["check"]["tried"] = tried
     if not res["tldr"]:
         res["tldr"] = gen._tldr({"tldr": q.get("tldr", "")})
@@ -163,7 +190,7 @@ def improve_one(
     packs: Path,
     chat: gen.Chat,
     writer: str,
-    reviewer: str,
+    reviewer: gen.Reviewers,
     focus_of: Callable[[str], str],
     log: Log,
 ) -> tuple[Path, int, bool] | None:
@@ -178,7 +205,8 @@ def improve_one(
         d, i = todo[0]
         pack = json.loads((d / "pack.json").read_text(encoding="utf-8"))
         q = pack["questions"][i]
-        log(f"improve: re-checking {d.name} Q{i + 1} with {reviewer}")
+        who = ", ".join(gen._panel(reviewer))
+        log(f"improve: re-checking {d.name} Q{i + 1} with {who}")
         changed = recheck(
             pack, i, chat, writer, reviewer, focus_of(pack.get("role", "")), log
         )
