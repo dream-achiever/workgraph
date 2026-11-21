@@ -1,0 +1,89 @@
+src/workgraph/agents/study/improve.py
+  s_80da8c52a3a3c1::t_48e42d925fa471 41-46,59,164,169,227
+  s_80da8c52a3a3c1::t_c669cf2d0a24de 165-168,170
+src/workgraph/agents/study/sources.py
+  s_80da8c52a3a3c1::t_0c1f54b87f1f24 58
+  s_80da8c52a3a3c1::t_39523774d576fd 1-39,41-57,59-79,83-144,147-153,155-236,240-254
+  s_80da8c52a3a3c1::t_ff2140a130ec25 40
+  s_80da8c52a3a3c1::t_97ac8d47cdf76e 145-146
+  s_80da8c52a3a3c1::t_48e42d925fa471 80-82,154,237-239
+src/workgraph/agents/study/runner.py
+  s_80da8c52a3a3c1::t_8bd9d3c56f950f 318-321,336,340-347,353,598-599,606-609,611-614,619,621,623-624,628-629
+  s_80da8c52a3a3c1::t_48e42d925fa471 337,349-352,384-386,600-605,610,615-618,620,622,625-627
+  s_80da8c52a3a3c1::t_09829f9ac38a31 348
+  s_80da8c52a3a3c1::t_69f8a8e99caff9 630-631
+src/workgraph/agents/study/curriculum.py
+  s_80da8c52a3a3c1::t_48e42d925fa471 18,33-34,73,85-91
+  s_80da8c52a3a3c1::t_e40957e5bcd5b2 16,41-60,120-121,123-124,129-136
+  s_80da8c52a3a3c1::t_0c1f54b87f1f24 81-83
+tests/test_agents_study_fresh.py
+  s_80da8c52a3a3c1::t_084f915ec8cb47 1-104,108-122
+  s_80da8c52a3a3c1::t_a1a0c474db8fe2 105-107
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_80da8c52a3a3c1::t_09829f9ac38a31 218-231,235-253
+  s_80da8c52a3a3c1::t_12b40301632919 202-217
+  s_80da8c52a3a3c1::t_ffe9f01866a7d1 232-234
+src/workgraph/agents/study/fresh.py
+  s_80da8c52a3a3c1::t_48e42d925fa471 43-77,175-177
+  s_80da8c52a3a3c1::t_e789ec2be31284 259
+  s_80da8c52a3a3c1::t_6de70b3f929df9 1,24-28,31-34,79-80,86-89,103,107-117,120-121,137,178-183,185-187,193,198-200,211,213,247-248,254-256,258,261
+  s_80da8c52a3a3c1::t_6cbf3c8cd1aab5 249-252
+  s_80da8c52a3a3c1::t_838b126a607b06 2-23,29-30,35-37,39-42,78,81-85,90-102,104-106,118-119,122-136,138-145,147-155,174,184,188-190,192,194-197,201-210,212,214-246,253,257,260,262
+  s_80da8c52a3a3c1::t_ff2140a130ec25 38,146,156-173,191
+tests/test_agents_study.py
+  s_80da8c52a3a3c1::t_ac0a792689c964 860
+src/workgraph/agents/study/render.py
+  s_80da8c52a3a3c1::t_a024a8f9e94962 43-44
+  s_80da8c52a3a3c1::t_4b9b3b27343fdf 37-42,45-54,123,138
+CHANGELOG.md
+  s_80da8c52a3a3c1::t_09829f9ac38a31 15
+  s_80da8c52a3a3c1::t_12b40301632919 16
+src/workgraph/agents/study/feeds.py
+  s_80da8c52a3a3c1::t_48c59c121dc8e1 1-15,17-18,21-45,55,78-86,89-109,115,121-165,167-174,176-239,241-255
+  s_80da8c52a3a3c1::t_3db2da9f184f4c 87
+  s_80da8c52a3a3c1::t_596e75667475e6 88
+  s_80da8c52a3a3c1::t_290d0bf567d9df 20,116-119,166,175,240
+  s_80da8c52a3a3c1::t_58dce1b5e36827 110-114,120
+  s_80da8c52a3a3c1::t_db471f2ceeabdb 16,19,46-54,56-77
+src/workgraph/agents/study/cli.py
+  s_80da8c52a3a3c1::t_92680debfaabc8 977,979-981
+  s_80da8c52a3a3c1::t_139e352b98bc4b 151,157,171-179,254,897-906,969-976,978,982
+  s_80da8c52a3a3c1::t_02c72d1d598899 147-150,152-156,983-985
+src/workgraph/agents/study/sources.toml
+  s_80da8c52a3a3c1::t_a686269c0620ee 1-199
+src/workgraph/agents/study/article.py
+  s_80da8c52a3a3c1::t_4f136c935323d9 1-75
+src/workgraph/agents/study/config.py
+  s_80da8c52a3a3c1::t_e40957e5bcd5b2 121-125,148-152,206-207,250-251
+src/workgraph/agents/study/generate.py
+  s_80da8c52a3a3c1::t_8bd9d3c56f950f 317,637
+  s_80da8c52a3a3c1::t_ad6b902ab3f164 34-37,217,224,250-256,273-274,306,336-341,353,385,389-391,421,426,454,456
+  s_80da8c52a3a3c1::t_c669cf2d0a24de 609-612,659
+src/workgraph/agents/study/curriculum.toml
+  s_80da8c52a3a3c1::t_48e42d925fa471 9,52,87,113,142,177,202
+tests/test_agents_study_sources.py
+  s_80da8c52a3a3c1::t_6488048713f78a 103,106-108,110-118,120-128,130-132,136-137
+  s_80da8c52a3a3c1::t_f280344757f89b 19,176,189,243
+  s_80da8c52a3a3c1::t_6e9cf650c2bbee 1-10,12,14-18,20-27,30-66,70-84,88-91,93-102,105,138-141,145-175,177,182-188,190-223,227-242,244-309
+  s_80da8c52a3a3c1::t_b870f14d187946 11,104,109,119,129,133-135
+  s_80da8c52a3a3c1::t_1fa356db0005ea 85-87,142-144,224-226
+  s_80da8c52a3a3c1::t_e789ec2be31284 13,28-29,67-69,92,178-181
+src/workgraph/agents/study/notes_out.py
+  s_80da8c52a3a3c1::t_7b78b43e1a3241 88-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ee91b1e7cc81bd1f3f1842b6fce9c63275eaf38",
+  "prompts": {},
+  "sessions": {
+    "s_80da8c52a3a3c1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23534971-e4a1-4d49-a045-15045fde91c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
