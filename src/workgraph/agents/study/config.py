@@ -123,6 +123,11 @@ class StudyConfig:
     # on a priority role's day, pick the concept from the most up-voted AI
     # papers of the last N days (public Hugging Face list); 0 = off
     fresh_days: int = 0
+    # basics first: every pack opens with a primer (plain words, prerequisites,
+    # glossary, mental model); a prerequisite you lack (``study basics``, or a
+    # weak quiz answer) becomes the day's concept at most every N days (0 = off)
+    primer: bool = True
+    basics_every: int = 2
     # extra folders that get the large-print ``Workgraph Study.pdf`` (a synced
     # Google Drive, Dropbox or OneDrive folder); iCloud Drive is used on its own
     reader_dirs: list[str] = field(default_factory=list)
@@ -147,6 +152,8 @@ class StudyConfig:
             raise ValueError("reviewers: 0 (all installed models) to 8")
         if not 0 <= self.fresh_days <= 60:
             raise ValueError("fresh_days: 0 (off) to 60")
+        if not 0 <= self.basics_every <= 30:
+            raise ValueError("basics_every: 0 (off) to 30")
         bad_p = [r for r in self.priority_roles if r not in self.roles]
         if bad_p:
             raise ValueError(f"priority roles {bad_p} are not in roles")
@@ -205,6 +212,8 @@ class StudyConfig:
             "fixes_auto": self.fixes_auto,
             "priority_roles": self.priority_roles,
             "fresh_days": self.fresh_days,
+            "primer": self.primer,
+            "basics_every": self.basics_every,
             "reader": {"dirs": self.reader_dirs},
             "notes": {
                 "paths": self.notes_paths,
@@ -249,6 +258,8 @@ def load(paths: HubPaths) -> StudyConfig:
         fixes_auto=bool(raw.get("fixes_auto", False)),
         priority_roles=[str(r) for r in raw.get("priority_roles") or []],
         fresh_days=int(raw.get("fresh_days", 0)),
+        primer=bool(raw.get("primer", True)),
+        basics_every=int(raw.get("basics_every", 2)),
         reader_dirs=[str(x) for x in (raw.get("reader") or {}).get("dirs") or []],
         notes_paths=[str(x) for x in notes.get("paths") or []],
         notes_dir=str(notes.get("write_dir") or "daily-study"),

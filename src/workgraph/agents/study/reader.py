@@ -70,7 +70,9 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
     qs = pack.get("questions") or []
     gaps = pack.get("notes_review") or []
     reviews = pack.get("reviews") or []
-    total = len(qs) + 1 + (1 if gaps else 0) + len(reviews)
+    primer = pack.get("primer") or {}
+    has_primer = bool(primer.get("answer_md"))
+    total = len(qs) + 1 + has_primer + (1 if gaps else 0) + len(reviews)
     title = str(pack.get("title") or pack.get("concept") or "")
     overview = (
         f'<p class="title">{_e(title)}</p>'
@@ -85,8 +87,17 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
         )
     )
     cards = [_card(f"{day} · Concept of the day · 1/{total}", overview)]
+    if has_primer:
+        cards.append(
+            _card(
+                f"{title} · Basics first · 2/{total}",
+                '<p class="foot">New to this? Read this before the questions.</p>'
+                + _question(primer),
+            )
+        )
     for i, q in enumerate(qs, 1):
-        cards.append(_card(f"{title} · Q{i}/{len(qs)} · {i + 1}/{total}", _question(q)))
+        n = len(cards) + 1
+        cards.append(_card(f"{title} · Q{i}/{len(qs)} · {n}/{total}", _question(q)))
     if gaps:
         cards.append(
             _card(
@@ -98,8 +109,8 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
         cards.append(
             _card(
                 f"Spaced review · {r.get('from_title', '')} · {len(cards) + 1}/{total}",
-                '<p class="foot">Recall the answer first, then read.</p>'
-                + _question(r.get("q") or {}),
+                '<p class="foot">Reason it out first: why does it work, what breaks '
+                "otherwise? Then read.</p>" + _question(r.get("q") or {}),
             )
         )
     return (

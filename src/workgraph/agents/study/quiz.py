@@ -25,7 +25,7 @@ Say = Callable[[str], None]
 
 GRADE = """Interview question: {q}
 
-Reference answer (from a strong candidate):
+Background: how a strong candidate answered {about}
 <<<
 {ref}
 >>>
@@ -35,22 +35,64 @@ Candidate's answer:
 {mine}
 >>>
 
-Grade the candidate like a senior interviewer. Reply with one JSON object only:
-{{"score": 0-10, "good": ["what they got right, short"],
-  "missed": ["important points missing or wrong, short"],
-  "feedback": "2-3 sentences: how to make this a strong-hire answer"}}
+Grade the candidate's UNDERSTANDING like a senior interviewer, not how closely
+they match the background. Reward correct reasoning: why it works, what breaks
+otherwise, justified trade-offs, sound numbers. A different approach that is
+correct and well argued scores as high as the background. Recited terms or
+definitions without reasoning score low. Reply with one JSON object only:
+{{"score": 0-10, "good": ["sound reasoning they showed, short"],
+  "missed": ["wrong or missing reasoning, short"],
+  "misconception": "the wrong mental model behind their mistakes, or empty",
+  "feedback": "2-3 sentences: the reasoning step to fix, not facts to memorise"}}
 An empty or off-topic answer scores 0. Do not reward length.
 """
 
+VARIANT = """A learner already saw this interview question and its answer:
+Question: {q}
+Answer (summary): {tldr}
 
-def grade(chat: Chat, model: str, q: str, ref: str, mine: str) -> dict[str, Any]:
+Write ONE new question that tests the same understanding in a situation they
+have not seen: different numbers, a different system or a changed constraint,
+so the old answer cannot be repeated word for word. It must need the same
+reasoning. Reply with the question only, under 60 words.
+"""
+
+
+def variant(chat: Chat, model: str, q: dict[str, Any]) -> str:
+    """A fresh scenario for a question seen before; "" when the model fails."""
+    try:
+        text = chat(
+            model,
+            "You are a senior technical interviewer.",
+            VARIANT.format(q=q.get("q", ""), tldr=q.get("tldr") or "-"),
+            200,
+        )
+    except (RuntimeError, OSError, ValueError):
+        return ""
+    import re
+
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip().strip('"')
+    return text if 15 <= len(text) <= 600 else ""
+
+
+def grade(
+    chat: Chat, model: str, q: str, ref: str, mine: str, original: str = ""
+) -> dict[str, Any]:
+    """``original``: the question ``ref`` answers when ``q`` is a new variant."""
     if not mine.strip():
-        return {"score": 0.0, "good": [], "missed": ["no answer"], "feedback": ""}
+        return {
+            "score": 0.0,
+            "good": [],
+            "missed": ["no answer"],
+            "misconception": "",
+            "feedback": "",
+        }
+    about = f"a related question ({original}):" if original else "this question:"
     data = _json_call(
         chat,
         model,
         "You are a fair, strict technical interviewer.",
-        GRADE.format(q=q, ref=ref[:5000], mine=mine[:5000]),
+        GRADE.format(q=q, about=about, ref=ref[:5000], mine=mine[:5000]),
         700,
     )
     try:
@@ -61,8 +103,22 @@ def grade(chat: Chat, model: str, q: str, ref: str, mine: str) -> dict[str, Any]
         "score": score,
         "good": [str(x) for x in data.get("good") or []][:5],
         "missed": [str(x) for x in data.get("missed") or []][:6],
+        "misconception": str(data.get("misconception") or "").strip(),
         "feedback": str(data.get("feedback") or "").strip(),
     }
+
+
+def flag_basics(paths: HubPaths, key: str, score: float, day: dt.date) -> list[str]:
+    """A weak answer: the pack's unrated prerequisites become gaps (basics.py)."""
+    if score >= srs.POOR:
+        return []
+    from workgraph.agents.study import basics
+
+    data = basics.load(paths)
+    flagged = basics.flag_pack(data, key.rpartition("#")[0], day)
+    if flagged:
+        basics.save(paths, data)
+    return flagged
 
 
 def pick(paths: HubPaths, current: str, day: dt.date, n: int) -> list[dict[str, Any]]:
@@ -101,16 +157,30 @@ def run(
     results = []
     for i, item in enumerate(items, 1):
         q = item["q"]
+        # seen before: a new scenario, so the old answer cannot be recited
+        seen = int(data["items"].get(item["key"], {}).get("seen", 0))
+        asked = variant(chat, model, q) if seen else ""
+        tag = " · new scenario" if asked else ""
         say(
-            f"\nQ{i}/{len(items)} [{q.get('level', '')}] ({item['from_title']}, "
-            f"{item['from_day']})\n{q['q']}"
+            f"\nQ{i}/{len(items)} [{q.get('level', '')}{tag}] ({item['from_title']}, "
+            f"{item['from_day']})\n{asked or q['q']}"
         )
-        mine = ask("Your answer (finish with an empty line; 'skip' to skip): ")
+        mine = ask(
+            "Your answer: reason it out, say why (empty line ends; 'skip' skips): "
+        )
         if mine.strip().lower() == "skip":
             continue
-        verdict = grade(chat, model, q["q"], q.get("answer_md", ""), mine)
+        verdict = grade(
+            chat,
+            model,
+            asked or q["q"],
+            q.get("answer_md", ""),
+            mine,
+            original=q["q"] if asked else "",
+        )
         box = srs.graded(data, item["key"], verdict["score"], day)
         srs.save(paths, data)
+        weak = flag_basics(paths, item["key"], verdict["score"], day)
         say(
             f"Score {verdict['score']:.0f}/10 · next review in "
             f"{srs.INTERVALS[box]} day(s)"
@@ -119,13 +189,18 @@ def run(
             say(f"  + {g}")
         for m in verdict["missed"]:
             say(f"  - {m}")
+        if verdict.get("misconception"):
+            say(f"  Wrong mental model: {verdict['misconception']}")
         if verdict["feedback"]:
             say(f"  {verdict['feedback']}")
         if q.get("tldr"):
             say(f"  Model answer in one line: {q['tldr']}")
+        if weak:
+            say(f"  Basics to learn first (a beginner pack follows): {', '.join(weak)}")
         row = {
             "at": dt.datetime.now().isoformat(timespec="seconds"),
             "key": item["key"],
+            **({"asked": asked} if asked else {}),
             **verdict,
         }
         log_f.parent.mkdir(parents=True, exist_ok=True)

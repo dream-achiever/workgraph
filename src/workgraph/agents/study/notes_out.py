@@ -76,6 +76,12 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
         *[f"- {p}" for p in pack.get("key_points") or []],
         "",
     ]
+    primer = pack.get("primer") or {}
+    if primer.get("answer_md"):
+        lines += ["## Basics first", "", primer["answer_md"].strip(), ""]
+        block = mermaid.markdown(primer.get("diagram"))
+        if block:
+            lines += [block, ""]
     for title, spec in (
         ("How it works", pack.get("diagram")),
         ("Compared with alternatives", pack.get("comparison")),

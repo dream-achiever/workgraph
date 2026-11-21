@@ -15,7 +15,7 @@ import pytest
 from workgraph.agents import HubPaths
 from workgraph.agents.study import cli as study_cli
 from workgraph.agents.study import config as cfgmod
-from workgraph.agents.study import curriculum, diagram, models, render, runner
+from workgraph.agents.study import curriculum, diagram, models, reader, render, runner
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.markdown import to_html
 
@@ -325,8 +325,13 @@ def test_page_and_cards(paths: HubPaths) -> None:
     pack = gen.build_pack(FakeChat(), "big", "small", pick, 3, lambda m: None)
     page = render.page(pack, "2026-11-19")
     assert page.count("<details") == 3 and "TL;DR" in page and "<svg" in page
+    assert "Basics first" in page  # the primer comes before the questions
+    assert page.index("Basics first") < page.index("Interview questions")
     cards = render.cards(pack, "2026-11-19")
-    assert len(cards) == 4 and "1/4" in cards[0] and "question 3" in cards[3]
+    assert len(cards) == 5 and "1/5" in cards[0] and "basics" in cards[1]
+    assert "question 3" in cards[4] and "5/5" in cards[4]
+    assert len(render.card_texts(pack)) == 5
+    assert reader.html(pack, "2026-11-19").count('class="card"') == 5
 
 
 # ---------------------------------------------------------------- runner
@@ -867,11 +872,29 @@ def test_build_pack_saves_after_each_answer_and_resumes(
     saves: list[dict[str, Any]] = []
     calls.append("die")
     with pytest.raises(KeyboardInterrupt):
-        gen.build_pack(None, "w", "r", pick, 3, lambda m: None, save=saves.append)  # type: ignore[arg-type]
+        gen.build_pack(
+            None,  # type: ignore[arg-type]
+            "w",
+            "r",
+            pick,
+            3,
+            lambda m: None,
+            save=saves.append,
+            with_primer=False,
+        )
     last = json.loads(json.dumps(saves[-1]))
     assert [a["q"] for a in last["answers"]] == ["Q1", "Q2"]
     calls.clear()
-    pack = gen.build_pack(None, "w", "r", pick, 3, lambda m: None, saved=last)  # type: ignore[arg-type]
+    pack = gen.build_pack(
+        None,  # type: ignore[arg-type]
+        "w",
+        "r",
+        pick,
+        3,
+        lambda m: None,
+        saved=last,
+        with_primer=False,
+    )
     assert calls == ["Q3"]  # no new outline, Q1/Q2 kept
     assert [a["q"] for a in pack["questions"]] == ["Q1", "Q2", "Q3"]
 

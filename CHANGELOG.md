@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-11-21
+
+- feat(agents): study trains understanding, not memorising: the primer builds each concept from the problem it solves, questions are scenarios to predict, decide, debug or justify, the quiz grades reasoning and names the wrong mental model, and a question seen before comes back as a new scenario
+- feat(agents): study teaches the basics first: every pack opens with a reviewed primer (plain words, prerequisites, glossary, mental model, check yourself); prerequisites you lack (`study basics rate|gap|known`, or a weak quiz answer) become beginner packs at most every `basics_every` days
+
 ## [0.33.0] - 2026-11-21
 
 - feat(agents): study takes fresh concepts from 37 self-maintaining sources (official engineering and research blogs, expert blogs, papers, Hacker News, Medium), ranked by trust, learned quality, recency and corroboration, gated on an official/papers/expert or second source, grounded in the articles' full text; sources heal moved feeds, rest dead ones, learn quality from fact-checks and discover new blogs; `study sources [--check]`

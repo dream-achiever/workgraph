@@ -190,7 +190,7 @@ def test_generate_adds_review_cards_and_map(paths: HubPaths, tmp_path: Path) -> 
     ]
     assert any("2 review card(s)" in line for line in logs)
     cards = render.cards(pack, "2026-11-20")
-    assert len(cards) == 1 + 3 + 2 and "Spaced review" in cards[-1]
+    assert len(cards) == 1 + 1 + 3 + 2 and "Spaced review" in cards[-1]
     items = srs.load(paths)["items"]
     assert items[f"{first.pack_dir.name}#1"]["box"] == 1
     assert items[f"{second.pack_dir.name}#3"]["box"] == 0

@@ -20,6 +20,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
+    basics,
     coverage,
     curriculum,
     fixes,
@@ -335,6 +336,7 @@ def _generate_locked(
             rank=(lambda c: scores.get(c.strip().lower(), 1.0)) if scores else None,
             priority=cfg.priority_roles,
             fresh=fresh_picker(paths, cfg, chat, roles.writer, now, log),
+            basics=basics_picker(paths, cfg, history),
         )
     notes = related_notes(paths, cfg, roles, embed, pick.concept, log)
     base = {
@@ -377,6 +379,7 @@ def _generate_locked(
         notes,
         saved=partial,
         save=_save,
+        with_primer=cfg.primer,
     )
     pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
@@ -384,6 +387,7 @@ def _generate_locked(
         improve.record(
             paths, pack_dir.name, q, roles.writer, "generate", pack.get("sources")
         )
+    note_basics(paths, pack, pick, pack_dir.name, day, log)
     pack["reviews"] = schedule_reviews(paths, cfg, pack, pack_dir.name, day, log)
     staged = fixes.stage(
         paths, pack.get("notes_review") or [], day.isoformat(), pack["title"]
@@ -416,6 +420,7 @@ def _generate_locked(
             "concept": pick.concept,
             "role": pick.role.id,
             "pack": pack_dir.name,
+            "source": pick.source,
         }
     )
     state = load_state(paths)  # re-read: a tick may have run meanwhile
@@ -423,6 +428,39 @@ def _generate_locked(
     save_state(paths, state)
     clear_partials(paths)
     return Generated(pack_dir, True, pick.concept)
+
+
+# -------------------------------------------------------------------- basics
+def basics_picker(
+    paths: HubPaths, cfg: StudyConfig, history: list[dict[str, Any]]
+) -> Callable[[set[str]], str | None] | None:
+    """A prerequisite you lack, when today may be a basics day (basics.py)."""
+    if not basics.due_today(history, cfg.basics_every):
+        return None
+    return lambda done: basics.next_gap(basics.load(paths), done)
+
+
+def note_basics(
+    paths: HubPaths,
+    pack: dict[str, Any],
+    pick: curriculum.Pick,
+    pack_name: str,
+    day: dt.date,
+    log: Log,
+) -> None:
+    """Record the pack's prerequisites; a beginner pack marks its gap studied."""
+    data = basics.load(paths)
+    names = list((pack.get("primer") or {}).get("prerequisites") or [])
+    added = basics.record(data, names, pack_name, day)
+    if pick.source == "basics":
+        basics.mark(data, pick.concept, "studied", day)
+    if names or pick.source == "basics":
+        basics.save(paths, data)
+    if added:
+        log(
+            f"{added} new prerequisite(s): {', '.join(names)}; say which you lack "
+            "with `workgraph agents study basics rate`"
+        )
 
 
 # --------------------------------------------------------------------- notes

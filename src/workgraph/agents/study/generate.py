@@ -55,7 +55,10 @@ Write the study outline as one JSON object and nothing else:
                 "level": "basic|intermediate|senior|staff"}}]
 }}
 Rules: exactly {n} questions ordered from basic to staff, mixing theory, design,
-debugging and trade-off questions the way real {title} loops ask them. The
+debugging and trade-off questions the way real {title} loops ask them. Test
+understanding, not recall: at most one "what is X" question; the others give a
+concrete scenario (numbers, a failure, a constraint) and ask to predict, decide,
+debug or justify, so a memorised definition cannot answer them. The
 diagram has 4 to 9 nodes and shows how the concept works. The comparison table
 has 3 to 5 rows comparing the concept with its alternatives (or its variants).
 {extra}"""
@@ -65,8 +68,9 @@ Interview question ({level}): {q}
 
 Write the model answer a strong candidate gives, in Markdown, 300-500 words:
 - open with a 1-2 sentence direct answer;
-- then "### How it works" (numbered steps or bullets);
-- then "### Trade-offs" (bullets, with when to choose what);
+- then "### How it works" (numbered steps; each step says why it is needed,
+  i.e. what would break without it);
+- then "### Trade-offs" (bullets, with when to choose what, and the reason);
 - then "### Example" (a concrete scenario with numbers, or a short
   code/pseudo-code block);
 - then "### Follow-ups" (2 follow-up questions an interviewer asks, each with a
@@ -122,6 +126,43 @@ is itself wrong, vague, or only about style or wording is invalid.
 Reply with one JSON object and nothing else:
 {{"verdicts": [{{"n": 1, "valid": true or false, "why": "short reason"}}]}}
 """
+
+PRIMER = """Concept: {concept}
+
+The learner can program but may not know the basics this concept builds on.
+The goal is understanding, not memorising: the learner should be able to
+re-invent this concept from the problem. Teach it in Markdown, 400-600 words,
+with exactly these sections:
+- "### The problem": a concrete situation with real numbers, the naive solution
+  a smart beginner would try first, and exactly where and why it breaks.
+- "### The idea": how {concept} removes that specific break, in plain words,
+  plus one everyday analogy (say where the analogy stops being true).
+- "### Prerequisites": 3 to 6 bullets, most basic first, each written as
+  "- **Name**: what it is in one or two sentences, and why {concept} needs it".
+- "### Mental model": 3-5 numbered steps of what really happens; each step says
+  why it is needed (what would go wrong without it); then one tiny worked
+  example using real numbers.
+- "### Glossary": only the terms the steps above did not explain, as
+  "- **Term**: one-line meaning".
+- "### Think it through": 3 questions that need reasoning, not recall
+  ("what happens if ...", "why not just ...", "what breaks when ..."), each
+  followed by the reasoning in one or two sentences.
+If a picture helps, end with ONE diagram block in the flow shape
+```diagram
+{{"kind":"flow","nodes":[{{"id":"a","label":"..."}}],"edges":[{{"from":"a","to":"b","label":"..."}}]}}
+```
+{extra}"""
+
+PRIMER_Q = "The basics behind {concept}, for someone new to it"
+
+BEGINNER = (
+    "\nThe learner is new to this topic: it is a prerequisite of harder concepts "
+    "they study. Teach it from first principles: define every term on first use, "
+    "use an everyday analogy and small examples with real numbers. Only basic and "
+    "intermediate questions, simplest first; end with how it is used in the "
+    "senior-level concepts that build on it.\n"
+)
+BEGINNER_LEVELS = ("basic", "intermediate")
 
 PROPOSE = """Past concepts already studied:
 {past}
@@ -206,8 +247,9 @@ def outline(
     ]
     if len(questions) < 3:
         raise ValueError(f"outline for {pick.concept!r} has {len(questions)} questions")
+    allowed = BEGINNER_LEVELS if pick.source == "basics" else LEVELS
     for q in questions:
-        q["level"] = q.get("level") if q.get("level") in LEVELS else "intermediate"
+        q["level"] = q.get("level") if q.get("level") in allowed else "intermediate"
     data["questions"] = questions[:n]
     data["title"] = str(data.get("title") or pick.concept)
     return data
@@ -587,6 +629,34 @@ def review_notes(
     return [g for g in out if g["problem"]][:6]
 
 
+def primer(
+    chat: Chat,
+    writer: str,
+    reviewer: Reviewers,
+    pick: Pick,
+    log: Log,
+    extra: str = "",
+    context: str = "",
+) -> dict[str, Any]:
+    """The "basics first" section, checked by the same panel as every answer.
+
+    Shaped like an answer (``q``/``answer_md``/``check``) so the renderers and
+    ``check_answer`` reuse their code; ``prerequisites`` feeds ``basics.json``.
+    """
+    from workgraph.agents.study.basics import parse_prereqs
+
+    system = SYSTEM.format(title=pick.role.title, focus=pick.role.focus)
+    q = PRIMER_Q.format(concept=pick.concept)
+    text = chat(writer, system, PRIMER.format(concept=pick.concept, extra=extra), 1600)
+    body, spec = split_answer(text)
+    out: dict[str, Any] = {"q": q, "level": "basic"}
+    out.update(check_answer(chat, writer, reviewer, system, q, text, log, context))
+    if out.pop("_keep_draft", True):
+        out["answer_md"], out["diagram"] = body, spec
+    out["prerequisites"] = parse_prereqs(out.get("answer_md", ""))
+    return out
+
+
 def build_pack(
     chat: Chat,
     writer: str,
@@ -597,6 +667,7 @@ def build_pack(
     notes: list[dict[str, Any]] | None = None,
     saved: dict[str, Any] | None = None,
     save: Callable[[dict[str, Any]], None] | None = None,
+    with_primer: bool = True,
 ) -> dict[str, Any]:
     """Write the pack; ``saved``/``save`` let a killed run resume.
 
@@ -609,7 +680,7 @@ def build_pack(
     from workgraph.agents.study.fresh import sources_block
 
     srcs = sources_block(list(pick.sources))  # "" unless a fresh concept
-    hint = hint + srcs
+    hint = hint + srcs + (BEGINNER if pick.source == "basics" else "")
     outline_extra = hint + (
         NOTES.format(notes=notes_block(notes, 5000)) if notes else ""
     )
@@ -626,6 +697,14 @@ def build_pack(
         )
         data = outline(chat, writer, pick, n, outline_extra)
         progress = {"outline": data, "answers": []}
+        if save:
+            save(progress)
+    basics = progress.get("primer")
+    basics = basics if isinstance(basics, dict) else None
+    if with_primer and basics is None:
+        log(f"primer: the basics behind {pick.concept}")
+        basics = primer(chat, writer, reviewer, pick, log, hint, srcs)
+        progress["primer"] = basics
         if save:
             save(progress)
     answers: list[dict[str, Any]] = list(progress.get("answers") or [])
@@ -650,6 +729,7 @@ def build_pack(
         "pitfalls": [str(p) for p in data.get("pitfalls") or []][:5],
         "diagram": data.get("diagram"),
         "comparison": data.get("comparison"),
+        **({"primer": basics} if basics else {}),
         "questions": answers,
         "models": {
             "writer": writer,

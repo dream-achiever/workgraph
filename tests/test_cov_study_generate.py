@@ -258,7 +258,7 @@ def test_build_pack_with_notes_and_class_hint() -> None:
     replies += [gaps, agree]
     chat = Script(*replies)
     logs, log = _logs()
-    pack = gen.build_pack(chat, "w", "r", pick, 3, log, NOTES)
+    pack = gen.build_pack(chat, "w", "r", pick, 3, log, NOTES, with_primer=False)
     assert "low-level design topic" in chat.calls[0][1]
     assert "The developer's own notes" in chat.calls[0][1]
     assert "low-level design topic" in chat.calls[1][1]

@@ -24,7 +24,9 @@ from workgraph.agents.study import background, runner
 from workgraph.agents.study.config import study_dir
 
 STALL_SECONDS = 15 * 60  # one model call with a revision took ~5 min at most
-_STEP = re.compile(r"^\[(\d\d:\d\d:\d\d)\] (outline: .*|answer (\d+)/(\d+): .*)$")
+_STEP = re.compile(
+    r"^\[(\d\d:\d\d:\d\d)\] (outline: .*|primer: .*|answer (\d+)/(\d+): .*)$"
+)
 _HEADER = "=== "
 
 

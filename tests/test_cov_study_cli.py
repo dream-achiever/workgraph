@@ -1065,7 +1065,7 @@ def test_writer_pauses_with_progress_saved_when_unplugged(
 
     power = iter([True, True, False])  # before start, after outline, after answer 1
 
-    def fake_build(chat, w, r, pick, n, log, notes, saved=None, save=None):  # type: ignore[no-untyped-def]
+    def fake_build(chat, w, r, pick, n, log, notes, saved=None, save=None, **kw):  # type: ignore[no-untyped-def]
         assert save is not None
         save({"outline": {"questions": []}, "answers": []})
         save({"outline": {"questions": []}, "answers": [{"q": "a"}]})

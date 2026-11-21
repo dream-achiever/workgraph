@@ -251,6 +251,34 @@
      the gate, five cross-family models and the claim judge remove most errors, and what is left is marked
      unverified so the developer checks it against the linked source.
 
+14. **Basics first** (2026-11-21). An interview pack assumes the basics; a developer who lacks them
+   reads the answers without understanding them. So:
+   - *Primer*: every pack opens with "Basics first" (`generate.primer`): plain words with an analogy,
+     the prerequisites (3-6, most basic first), a glossary of the terms the answers use, a mental model
+     from first principles with a worked example, and three check-yourself questions. It is checked by
+     the same reviewer panel and claim judge as every answer, and is card 2 on the lock screen, in the
+     PDF, on the page and in the daily note. `--primer off` drops it.
+   - *Ledger*: the primer's prerequisites land in `~/.agents/study/basics.json` as `new`. The developer
+     marks them `known` or `gap` (`study basics rate|known|gap`); a quiz answer under 4/10 turns that
+     pack's unrated prerequisites into gaps on its own.
+   - *Beginner day*: a gap (the one most packs need first) becomes the day's concept as a `basics` pack:
+     first-principles hint, only basic and intermediate questions; it is then `studied`. At most every
+     `basics_every` study days (default 2, 0 = off), so the interview track never stalls behind an
+     ever-growing list of foundations.
+
+15. **Understanding, not memorising** (2026-11-21). The goal is to reason about a concept in a situation
+   never seen before, not to recite an answer. So:
+   - *Primer* builds the concept from its problem: "The problem" (the naive solution and where it breaks,
+     with numbers), "The idea" (how the concept removes that break), a mental model whose steps each
+     say why they are needed, and "Think it through" questions (predict, why not, what breaks).
+   - *Questions*: at most one "what is X"; the rest give a scenario and ask to predict, decide, debug or
+     justify. *Answers*: every step says why it is needed.
+   - *Quiz*: graded on reasoning, not on overlap with the model answer; a different correct approach
+     scores as high, recited terms score low, and the grader names the wrong mental model. A question
+     seen before (as a card or in a quiz) comes back as a new scenario that needs the same reasoning
+     (`quiz.variant`), so it cannot be answered from memory; the original is the fallback.
+   - *Review cards* ask to reason it out (why, what breaks) before reading, not to recall.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

@@ -71,6 +71,23 @@ def _bullets(items: list[str]) -> str:
 
 # --------------------------------------------------------------------------- page
 PAGE_CSS = _css("page.css")
+PRIMER_TITLE = "Basics first"
+
+
+def primer_section(pack: dict[str, Any]) -> str:
+    """Plain words, prerequisites, glossary and mental model, before the questions."""
+    p = pack.get("primer") or {}
+    if not p.get("answer_md"):
+        return ""
+    fig = diagram.render(p.get("diagram"))
+    label = gen.check_label(p)
+    note = f'<p class="note">{_e(label[:1].upper() + label[1:])}.</p>' if label else ""
+    return (
+        f"<section><h2>{PRIMER_TITLE}</h2>"
+        '<p class="note">New to this? Read this before the interview questions.</p>'
+        f"{to_html(p['answer_md'])}"
+        f"{f'<div class=fig>{fig}</div>' if fig else ''}{note}</section>"
+    )
 
 
 def page(pack: dict[str, Any], day: str) -> str:
@@ -132,6 +149,7 @@ def page(pack: dict[str, Any], day: str) -> str:
 <section><h2>Why it matters</h2>
 <p>{inline(pack.get("why_it_matters", ""))}</p></section>
 <section><h2>Key points</h2>{_bullets(pack.get("key_points") or [])}</section>
+{primer_section(pack)}
 {how_section}
 {compared_section}
 {pitfalls_section}
@@ -227,6 +245,16 @@ def card_texts(pack: dict[str, Any]) -> list[tuple[str, str]]:
     qs = pack.get("questions") or []
     title = str(pack.get("title") or pack.get("concept") or "")
     out = [(f"Concept of the day: {title}", str(pack.get("one_liner") or ""))]
+    primer = pack.get("primer") or {}
+    if primer.get("answer_md"):
+        need = ", ".join(primer.get("prerequisites") or [])
+        out.append(
+            (
+                f"{title} \u00b7 {PRIMER_TITLE.lower()}",
+                (f"You need: {need}\n" if need else "")
+                + (primer.get("tldr") or "Plain words, glossary, mental model"),
+            )
+        )
     for i, q in enumerate(qs, 1):
         body = str(q.get("q") or "")
         if q.get("tldr"):
@@ -241,7 +269,8 @@ def card_texts(pack: dict[str, Any]) -> list[tuple[str, str]]:
         out.append(
             (
                 f"Spaced review: {r.get('from_title', '')}",
-                f"{q.get('q', '')}\nRecall first, then click to read the answer",
+                f"{q.get('q', '')}\nReason it out first (why, what breaks), "
+                "then click to read",
             )
         )
     return out
@@ -251,7 +280,9 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
     qs = pack.get("questions") or []
     gaps = pack.get("notes_review") or []
     reviews = pack.get("reviews") or []
-    total = len(qs) + 1 + (1 if gaps else 0) + len(reviews)
+    primer = pack.get("primer") or {}
+    has_primer = bool(primer.get("answer_md"))
+    total = len(qs) + 1 + has_primer + (1 if gaps else 0) + len(reviews)
     head = (
         f'<div class="k">{_e(pack.get("role_title", ""))}</div>'
         f'<div class="t">{_e(pack["title"])}</div>'
@@ -282,16 +313,28 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
             figs,
         )
     ]
+    if has_primer:
+        label = gen.check_label(primer)
+        out.append(
+            _card(
+                head + f'<div class="s">{_e(day)} · basics · 2/{total}</div>',
+                PRIMER_TITLE + (f" · {label}" if label else ""),
+                '<p class="q">New to this? The basics first</p>'
+                + to_html(primer["answer_md"]),
+                diagram.render(primer.get("diagram")),
+            )
+        )
     for i, q in enumerate(qs, 2):
         tldr = f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
         answer = to_html(q.get("answer_md", ""))
         text = f'<p class="q">{_level(q["level"])}{_e(q["q"])}</p>{tldr}{answer}'
         label = gen.check_label(q)
         right = "Interview question" + (f" · {label}" if label else "")
+        n = i + has_primer
         out.append(
             _card(
                 head
-                + f'<div class="s">{_e(day)} · question {i - 1} · {i}/{total}</div>',
+                + f'<div class="s">{_e(day)} · question {i - 1} · {n}/{total}</div>',
                 right,
                 text,
                 diagram.render(q.get("diagram")),
@@ -321,7 +364,7 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
                 f'<div class="t">{_e(r.get("from_title", ""))}</div>'
                 f'<div class="s">{_e(r.get("from_day", ""))} · review · '
                 f"{n}/{total}</div>",
-                "Recall first, then read",
+                "Reason it out, then read",
                 text,
                 diagram.render(q.get("diagram")),
             )

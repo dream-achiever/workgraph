@@ -38,7 +38,7 @@ class Role:
 class Pick:
     role: Role
     concept: str
-    source: str  # "curriculum" | "weak-notes" | "model" | "manual" | "fresh"
+    source: str  # "curriculum" | "weak-notes" | "model" | "manual" | "fresh" | "basics"
     # dated papers behind a "fresh" concept (fresh.py); empty otherwise
     sources: tuple[dict[str, Any], ...] = field(default=())
 
@@ -119,9 +119,13 @@ def next_concept(
     rank: Callable[[str], float] | None = None,
     priority: list[str] | None = None,
     fresh: Callable[[Role, list[str]], tuple[str, list[dict[str, Any]]]] | None = None,
+    basics: Callable[[set[str]], str | None] | None = None,
 ) -> Pick:
     """``priority`` roles get every other day; on their days ``fresh`` (newest
-    papers, fresh.py) is asked first and the curriculum is the fallback."""
+    papers, fresh.py) is asked first and the curriculum is the fallback.
+
+    ``basics`` (basics.py) returns a prerequisite you lack, or None; when it
+    names one, the day teaches that as a beginner pack first."""
     unknown = [r for r in order if r not in roles]
     if unknown:
         raise ValueError(f"unknown role(s) {unknown}; known: {sorted(roles)}")
@@ -129,6 +133,9 @@ def next_concept(
     days = schedule(order, priority or [])
     role = roles[days[len(history) % len(days)]]
     past = [h["concept"] for h in history if h.get("concept")]
+    gap = basics(done) if basics is not None else None
+    if gap and gap.strip().lower() not in done:
+        return Pick(role, gap.strip(), "basics")
     if fresh is not None and role.id in (priority or []):
         concept, sources = fresh(role, past)
         new = concept and concept.strip().lower() not in done

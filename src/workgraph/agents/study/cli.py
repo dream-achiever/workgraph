@@ -22,6 +22,7 @@ from workgraph.agents.study import (
     runner,
     wallpaper,
 )
+from workgraph.agents.study import basics as basics_mod
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import progress as progressmod
 
@@ -156,6 +157,18 @@ def add_study_parser(asub: Any) -> None:
         "papers of the last N days (public Hugging Face list); 0 = off",
     )
     c.add_argument(
+        "--primer",
+        choices=["on", "off"],
+        help="open every pack with the basics: plain words, prerequisites, "
+        "glossary, mental model",
+    )
+    c.add_argument(
+        "--basics-every",
+        type=int,
+        help="a prerequisite you lack becomes the day's concept (a beginner pack) "
+        "at most every N study days; 0 = off (default 2)",
+    )
+    c.add_argument(
         "--fixes-auto",
         choices=["on", "off"],
         help="apply note fixes every local model agreed on and commit them to "
@@ -168,6 +181,23 @@ def add_study_parser(asub: Any) -> None:
         "'none' to clear (iCloud Drive is used on its own when this Mac has it)",
     )
     s.add_parser("roles", help="Study roles and how many concepts each has left")
+    bs = s.add_parser(
+        "basics",
+        help="Basics first: the prerequisites your concepts need, and which you lack",
+    )
+    bsub = bs.add_subparsers(dest="basics_command")
+    bl = bsub.add_parser("list", help="Prerequisites and their status (default)")
+    bl.add_argument("--status", choices=list(basics_mod.STATUSES))
+    bl.add_argument("--json", action="store_true")
+    bsub.add_parser(
+        "rate", help="Say for each unrated prerequisite whether you know it"
+    )
+    for name, text in (
+        ("gap", "You do not know these: a beginner pack teaches each one first"),
+        ("known", "You know these: never scheduled"),
+    ):
+        b = bsub.add_parser(name, help=text)
+        b.add_argument("names", nargs="+", help="prerequisite names (quote spaces)")
     so = s.add_parser(
         "sources",
         help="Where fresh concepts come from: tier, health, newest item, quality",
@@ -251,6 +281,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "resume": _resume,
             "config": _config,
             "roles": _roles,
+            "basics": _basics,
             "sources": _sources,
             "notes": _notes,
             "quiz": _quiz,
@@ -551,6 +582,69 @@ def _quiz(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     if res:
         avg = sum(r["score"] for r in res) / len(res)
         print(f"\n{len(res)} answered, average {avg:.1f}/10")
+    return 0
+
+
+def _basics(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    today = dt.date.today()
+    data = basics_mod.load(paths)
+    cmd = getattr(args, "basics_command", None) or "list"
+    if cmd in ("gap", "known"):
+        for name in args.names:
+            basics_mod.mark(data, name, cmd, today)
+        basics_mod.save(paths, data)
+        print(f"{len(args.names)} marked {cmd}")
+        if cmd == "gap" and cfg.basics_every:
+            print("the next basics day teaches the gap most of your concepts need")
+        return 0
+    if cmd == "rate":
+        return _rate_basics(paths, data, today)
+    rows = sorted(
+        data["items"].values(),
+        key=lambda v: (
+            basics_mod.STATUSES.index(v.get("status", "new")),
+            -len(v.get("packs", [])),
+        ),
+    )
+    if getattr(args, "status", None):
+        rows = [r for r in rows if r.get("status") == args.status]
+    if getattr(args, "json", False):
+        print(json.dumps(rows, indent=2))
+        return 0
+    for r in rows:
+        n = len(r.get("packs", []))
+        print(f"{r.get('status', 'new'):8} {n:>3} pack(s)  {r['name']}")
+    c = basics_mod.counts(data)
+    print(
+        ", ".join(f"{n} {k}" for k, n in c.items())
+        + f"; basics day at most every {cfg.basics_every} day(s)"
+        + ("" if cfg.basics_every else " (off)")
+        + ("" if cfg.primer else "; primer off")
+    )
+    if c["new"]:
+        print("rate the new ones: workgraph agents study basics rate")
+    return 0
+
+
+def _rate_basics(paths: HubPaths, data: dict[str, Any], today: dt.date) -> int:
+    new = [v for v in data["items"].values() if v.get("status", "new") == "new"]
+    if not new:
+        print("nothing to rate; new prerequisites appear with each day's pack")
+        return 0
+    print("Can you explain it to someone? y = yes, n = no, s = skip, q = quit")
+    marked = 0
+    for v in sorted(new, key=lambda v: -len(v.get("packs", []))):
+        try:
+            answer = input(f"{v['name']} [y/n/s/q] ").strip().lower()[:1]
+        except EOFError:
+            break
+        if answer == "q":
+            break
+        if answer in ("y", "n"):
+            basics_mod.mark(data, v["name"], "known" if answer == "y" else "gap", today)
+            marked += 1
+    basics_mod.save(paths, data)
+    print(f"{marked} rated")
     return 0
 
 
@@ -894,6 +988,10 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         changed = True
     if args.fixes_auto:
         cfg.fixes_auto, changed = args.fixes_auto == "on", True
+    if args.primer:
+        cfg.primer, changed = args.primer == "on", True
+    if args.basics_every is not None:
+        cfg.basics_every, changed = args.basics_every, True
     if args.priority_roles is not None:
         text = args.priority_roles.strip()
         cfg.priority_roles = (
