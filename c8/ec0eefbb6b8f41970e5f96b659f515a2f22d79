@@ -1,0 +1,96 @@
+src/workgraph/agents/study/config.py
+  s_4bfca9b56851fe::t_00678d9f5713f9 9,254-256
+  s_4bfca9b56851fe::t_8853d4322e168b 93-99,166-167,212-213
+src/workgraph/agents/study/runner.py
+  s_4bfca9b56851fe::t_b5c01372886723 40
+  s_4bfca9b56851fe::t_1fbd7a0b7f8c0a 94-102,125,148,170-172,729
+  s_4bfca9b56851fe::t_8853d4322e168b 394,566-570
+src/workgraph/agents/study/card.css
+  s_4bfca9b56851fe::t_b632fe42fd4573 65
+src/workgraph/agents/study/models.py
+  s_4bfca9b56851fe::t_b632fe42fd4573 4-9,20-25,38-40,51-52,55-57,62-63,94-106,110-115,121,140-147,149-166
+  s_4bfca9b56851fe::t_54f0ec90639fba 107-109,178
+src/workgraph/agents/study/evals.py
+  s_4bfca9b56851fe::t_54f0ec90639fba 81-83,123-128
+  s_4bfca9b56851fe::t_767eab09eb2a73 1-80,84-122,129-275
+src/workgraph/agents/study/cli.py
+  s_4bfca9b56851fe::t_b5c01372886723 19,327
+  s_4bfca9b56851fe::t_cc020600e798d8 41-44,108,312-313,526-530,839
+  s_4bfca9b56851fe::t_2a7e6ac0537477 124-130,134-138,140-144,331-335,573-582,584,589-613,1027,1032-1034
+tests/test_agents_study.py
+  s_4bfca9b56851fe::t_c6085e8c266d44 96-101,103-108
+src/workgraph/agents/study/sample-pack.json
+  s_4bfca9b56851fe::t_69d2791177ec1d 1-397
+src/workgraph/agents/study/generate.py
+  s_4bfca9b56851fe::t_d801e142b463c1 6-12,17-18,25,137-179,252-257,259-268,270-275,304,331,381-382,405-409,435-466,479-483,491-492,494,496-499,505-525,557-559,567-569,573,588-589,591,593,606,621,623,656-668,809-810,816-819,821,859-876,882-883,885,903
+tests/test_cov_study_cli.py
+  s_4bfca9b56851fe::t_c6085e8c266d44 754,874
+src/workgraph/agents/localmodels/runtime.py
+  s_4bfca9b56851fe::t_76a919a2be317a 90,193,195-196,210-211
+src/workgraph/agents/study/render.py
+  s_4bfca9b56851fe::t_b632fe42fd4573 93-104,123,340-342
+src/workgraph/agents/study/page.css
+  s_4bfca9b56851fe::t_b632fe42fd4573 70
+src/workgraph/agents/study/quiz.py
+  s_4bfca9b56851fe::t_1e0e82fd5e8220 50-61,109,138-140,144,154,169,219
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_4bfca9b56851fe::t_fd075d5a2256b2 282-335
+src/workgraph/agents/study/improve.py
+  s_4bfca9b56851fe::t_8853d4322e168b 31,57,90-96,106-109,144,175-177,230
+src/workgraph/agents/study/golden.toml
+  s_4bfca9b56851fe::t_02a8590734ff08 1-149
+src/workgraph/agents/study/reader.py
+  s_4bfca9b56851fe::t_776bdfa695d66d 30
+  s_4bfca9b56851fe::t_b632fe42fd4573 55-57
+src/workgraph/agents/study/doctor.py
+  s_4bfca9b56851fe::t_23e87d89d0ec55 6-7,27
+  s_4bfca9b56851fe::t_f59e5d0ee08872 1-5,8-26,28-135,137-207
+  s_4bfca9b56851fe::t_54f0ec90639fba 136
+tests/test_agents_study_panel.py
+  s_4bfca9b56851fe::t_c6085e8c266d44 38-40,43,45,50
+tests/test_agents_study_plan.py
+  s_4bfca9b56851fe::t_54f0ec90639fba 66-68,134-136,194-196,247-249,257-262,308-312,332-334,345-347,398-401,413-415,419-424,474-477,536-538,543-545,579-582
+  s_4bfca9b56851fe::t_ea021d5a6e7191 569-571,585-586
+  s_4bfca9b56851fe::t_ab7f373aa2346a 221-222,306
+  s_4bfca9b56851fe::t_23e87d89d0ec55 471
+  s_4bfca9b56851fe::t_b5c01372886723 20-30
+  s_4bfca9b56851fe::t_95b25fa670e413 1-19,31-65,69-133,137-193,197-220,223-246,250-256,263-305,307,313-331,335-344,348-397,402-412,416-418,425-470,472-473,478-535,539-542,546-568,572-578,583-584,587-595
+src/workgraph/agents/study/learn.py
+  s_4bfca9b56851fe::t_8cfb3492e5d7fe 1-145,149-239,241-249,252-339,343,347-348,352-377
+  s_4bfca9b56851fe::t_54f0ec90639fba 146-148,240,250-251,340-342,344-346,349-351
+src/workgraph/agents/brief/facts.py
+  s_4bfca9b56851fe::t_ca524afa71db89 267,282-292
+  s_4bfca9b56851fe::t_88bc74acaa6512 293-294
+tests/test_agents_study_learning.py
+  s_4bfca9b56851fe::t_c6085e8c266d44 167-170,198-199
+src/workgraph/agents/study/cli_learn.py
+  s_4bfca9b56851fe::t_7ed54c6dc07db2 496
+  s_4bfca9b56851fe::t_ab7f373aa2346a 484
+  s_4bfca9b56851fe::t_c8380858d20c30 1-116,122-240,244-291,293-438,442-460,464-483,485-495,497-514
+  s_4bfca9b56851fe::t_54f0ec90639fba 117-121,241-243,292,439-441,461-463
+src/workgraph/agents/localmodels/openai_compat.py
+  s_4bfca9b56851fe::t_76a919a2be317a 186,199-203
+src/workgraph/agents/study/reader.css
+  s_4bfca9b56851fe::t_b632fe42fd4573 68
+src/workgraph/agents/study/srs.py
+  s_4bfca9b56851fe::t_ab7f373aa2346a 10-11
+  s_4bfca9b56851fe::t_8853d4322e168b 6-9,82,84,102-128,131-132,137
+src/workgraph/agents/study/packs.py
+  s_4bfca9b56851fe::t_e843d6071c7bf8 1-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c8ec0eefbb6b8f41970e5f96b659f515a2f22d79",
+  "prompts": {},
+  "sessions": {
+    "s_4bfca9b56851fe": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "977ef6f2-bf91-49ec-919e-5202f035801a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
