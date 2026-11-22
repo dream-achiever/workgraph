@@ -100,6 +100,7 @@ def render_pack(
     folders and the notification click still opens the real day's cards.
     """
     pack = load_pack(pack_dir)
+    pack["_name"] = pack_dir.name  # for rating links; never written back
     day = pack_dir.name[:10]
     (pack_dir / "index.html").write_text(render.page(pack, day), encoding="utf-8")
     browser = screenshot.find_browser()
@@ -331,11 +332,15 @@ def _generate_locked(
             partial["concept"],
             partial["source"],
             tuple(partial.get("sources") or ()),
+            tuple(partial.get("notes") or ()),
         )
         log(f"resuming the unfinished pack for {day}: {pick.concept}")
     elif concept:
         role = all_roles[cfg.roles[len(history) % len(cfg.roles)]]
         pick = curriculum.Pick(role, concept, "manual")
+    elif (rv := revisit_pick(paths, all_roles, history, day)) is not None:
+        pick = rv
+        log(f"revisit: {pick.concept} ({len(pick.notes)} wrong mental model(s))")
     else:
         scores = coverage.cached_scores(paths) if cfg.prefer_weak else {}
         pick = curriculum.next_concept(
@@ -355,6 +360,7 @@ def _generate_locked(
         "role": pick.role.id,
         "source": pick.source,
         "sources": list(pick.sources),
+        **({"notes": list(pick.notes)} if pick.notes else {}),
     }
     if pick.source == "fresh":
         log(
@@ -439,10 +445,36 @@ def _generate_locked(
     state["history"] = history
     save_state(paths, state)
     clear_partials(paths)
+    if pick.source == "revisit":
+        from workgraph.agents.study import learn
+
+        learn.revisit_done(paths, pick.concept, day)
     return Generated(pack_dir, True, pick.concept)
 
 
 # -------------------------------------------------------------------- basics
+def revisit_pick(
+    paths: HubPaths,
+    all_roles: dict[str, curriculum.Role],
+    history: list[dict[str, Any]],
+    day: dt.date,
+) -> curriculum.Pick | None:
+    """A concept the learner answered weakly with a named misconception, at
+    most every ``learn.REVISIT_EVERY`` days (fed by mock, quiz and today)."""
+    from workgraph.agents.study import learn
+
+    rv = learn.next_revisit(paths, history, day)
+    if rv is None or rv["role"] not in all_roles:
+        return None
+    return curriculum.Pick(
+        all_roles[rv["role"]],
+        rv["concept"],
+        "revisit",
+        (),
+        tuple(rv["misconceptions"]),
+    )
+
+
 def basics_picker(
     paths: HubPaths, cfg: StudyConfig, history: list[dict[str, Any]]
 ) -> Callable[[set[str]], str | None] | None:

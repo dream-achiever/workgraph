@@ -35,6 +35,10 @@ EVAL_CALLS_PER_TICK = 4
 
 
 def add_parsers(s: Any) -> None:
+    qz = s.add_parser(
+        "quiz", help="Interview mode: answer questions, a local model scores you"
+    )
+    qz.add_argument("-n", type=int, default=3, help="questions (default 3)")
     t = s.add_parser(
         "today", help="5-minute warm-up: 2 due reviews + 1 new question, graded"
     )
@@ -71,6 +75,8 @@ def add_parsers(s: Any) -> None:
     x.add_argument("format", choices=["anki", "markdown"])
     x.add_argument("--out", help="file to write (default in ~/.agents/study)")
     s.add_parser("doctor", help="Check this Mac: models, browser, schedule, time")
+    ru = s.add_parser("rate-url", help=argparse.SUPPRESS)  # the app's link handler
+    ru.add_argument("url")
     i = s.add_parser("init", help="First run: check, configure, schedule, sample")
     i.add_argument("--yes", action="store_true", help="accept defaults, ask nothing")
     i.add_argument(
@@ -149,6 +155,45 @@ def _self_rate(paths: HubPaths, items: list[dict[str, Any]], day: dt.date) -> in
         if row.get("gaps"):
             print(f"  basics to learn first: {', '.join(row['gaps'])}")
     return rated
+
+
+def _quiz(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import quiz
+
+    now = dt.datetime.now()
+    from workgraph.agents.study.runner import latest_pack
+
+    pack = latest_pack(paths, cfg.study_day(now))
+    items = quiz.pick(paths, pack.name if pack else "", now.date(), max(1, args.n))
+    if not items:
+        raise ValueError("nothing to quiz yet; run `workgraph agents study generate`")
+    rt, roles = _base()._models(paths, cfg)
+    print(f"grader: {roles.writer} (local). Ctrl-C to stop.")
+
+    def ask(prompt: str) -> str:
+        print(prompt)
+        lines: list[str] = []
+        try:
+            while True:
+                line = input()
+                if not line.strip() and lines:
+                    break
+                lines.append(line)
+        except EOFError:
+            pass
+        return "\n".join(lines)
+
+    try:
+        res = quiz.run(
+            paths, _base()._chat(rt), roles.writer, items, ask, print, now.date()
+        )
+    except KeyboardInterrupt:
+        print("\nstopped")
+        return 0
+    if res:
+        avg = sum(r["score"] for r in res) / len(res)
+        print(f"\n{len(res)} answered, average {avg:.1f}/10")
+    return 0
 
 
 def _today(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -261,6 +306,10 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             box = srs.graded(data, item["key"], score, day)
             srs.save(paths, data)
             weak = quiz.flag_basics(paths, item["key"], score, day)
+            for g in grades:
+                learn.note_weak(
+                    paths, item["key"], score, g.get("misconception") or "", day
+                )
             print(f"Score {score:.1f}/10 · next review in {srs.INTERVALS[box]} day(s)")
             for g in grades:
                 for m in g["missed"]:
@@ -289,7 +338,10 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         weak = [t for t, s in scores if s < 5]
         print(f"\nMock done: {len(scores)} answered, average {avg:.1f}/10")
         if weak:
-            print("Weak (back in spaced review from tomorrow): " + "; ".join(weak))
+            print(
+                "Weak (back in spaced review from tomorrow; a revisit pack aimed at "
+                "your mistakes follows within a week): " + "; ".join(weak)
+            )
     return 0
 
 
@@ -501,7 +553,21 @@ def _init(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     return 0
 
 
+def _rate_url(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    """A rating link clicked in the PDF or page: record it. The app shows the
+    printed line as a notification (posting through the app from here would
+    wait on the app that is running this command)."""
+    key, rating = learn.parse_rate_url(args.url)
+    row = learn.rate(paths, key, rating, dt.date.today())
+    print(f"{rating}: next review in {srs.INTERVALS[row['box']]} day(s)")
+    return 0
+
+
 HANDLERS = {
+    "rate-url": _rate_url,
+    "quiz": _quiz,
     "today": _today,
     "review": _review,
     "rate": _review,

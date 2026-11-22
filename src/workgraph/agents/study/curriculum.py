@@ -41,6 +41,8 @@ class Pick:
     source: str  # "curriculum" | "weak-notes" | "model" | "manual" | "fresh" | "basics"
     # dated papers behind a "fresh" concept (fresh.py); empty otherwise
     sources: tuple[dict[str, Any], ...] = field(default=())
+    # a "revisit" day: the wrong mental models the learner showed (learn.py)
+    notes: tuple[str, ...] = ()
 
 
 def schedule(order: list[str], priority: list[str]) -> list[str]:

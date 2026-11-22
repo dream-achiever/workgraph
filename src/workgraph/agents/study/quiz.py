@@ -197,6 +197,12 @@ def run(
         box = srs.graded(data, item["key"], verdict["score"], day)
         srs.save(paths, data)
         weak = flag_basics(paths, item["key"], verdict["score"], day)
+        from workgraph.agents.study.learn import note_weak
+
+        if note_weak(
+            paths, item["key"], verdict["score"], verdict["misconception"], day
+        ):
+            say("  This concept comes back in a revisit pack aimed at that mistake")
         say(
             f"Score {verdict['score']:.0f}/10 · next review in "
             f"{srs.INTERVALS[box]} day(s)"

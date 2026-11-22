@@ -11,6 +11,11 @@ Dock, macOS starts (or reopens) the app; with an empty queue it opens the
 files listed in ``open-target`` (the day's large-print PDF, else the card
 images, one per line) in Preview to scroll through all cards.
 
+The app also owns the ``workgraph-study://`` link scheme: a "Got it / Shaky /
+Missed" link in the PDF or page runs ``study rate-url <link>``, which accepts
+only a rating of an existing question (``learn.parse_rate_url``), and the app
+shows the result as a notification.
+
 The app is rebuilt when ``APP_VERSION`` changes or the hub moves. macOS asks
 once to allow its notifications.
 """
@@ -28,7 +33,12 @@ from workgraph.agents.study.config import study_dir
 
 APP_NAME = "Workgraph Study"
 BUNDLE_ID = "dev.workgraph.study-notifier"
-APP_VERSION = "2"
+APP_VERSION = "3"
+URL_SCHEME = "workgraph-study"  # rating links in the PDF and page (learn.rate_url)
+LSREGISTER = (
+    "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
+    "LaunchServices.framework/Support/lsregister"
+)
 Run = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
 
 
@@ -56,8 +66,22 @@ def _osa(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def workgraph_bin() -> str:
+    """The workgraph executable the app calls for a rating link."""
+    import shutil
+
+    # the PATH entry as found, not resolved: a resolved path points into the
+    # tool's versioned install and breaks on a self-update (RISKS.md R28)
+    found = shutil.which("workgraph")
+    return found or str(Path(sys.argv[0]).absolute())
+
+
 def script(paths: HubPaths) -> str:
     q, t = _osa(str(queue_file(paths))), _osa(str(target_file(paths)))
+    rate = _osa(
+        f"WORKGRAPH_HUB_HOME={_shq(str(paths.home))} {_shq(workgraph_bin())} "
+        "agents study rate-url "
+    )
     return f"""-- workgraph study notifier {APP_VERSION}
 on openTarget()
 	try
@@ -97,11 +121,25 @@ end run
 on reopen
 	openTarget()
 end reopen
+
+on open location theURL
+	try
+		set msg to do shell script {rate} & quoted form of theURL
+		display notification msg with title "Study rating saved"
+	on error errText
+		display notification errText with title "Study rating not saved"
+	end try
+end open location
 """
 
 
+def _shq(text: str) -> str:
+    """Single-quoted for /bin/sh."""
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
 def _stamp(paths: HubPaths) -> str:
-    return f"{APP_VERSION}|{study_dir(paths)}"
+    return f"{APP_VERSION}|{study_dir(paths)}|{workgraph_bin()}"
 
 
 def ensure_app(paths: HubPaths, run: Run = _run) -> Path:
@@ -127,11 +165,18 @@ def ensure_app(paths: HubPaths, run: Run = _run) -> Path:
             "CFBundleIdentifier": BUNDLE_ID,
             "CFBundleName": APP_NAME,
             "LSUIElement": True,  # no Dock icon, no menu bar
+            "CFBundleURLTypes": [
+                {
+                    "CFBundleURLName": "Workgraph Study rating",
+                    "CFBundleURLSchemes": [URL_SCHEME],
+                }
+            ],
             "WorkgraphStamp": _stamp(paths),
         }
     )
     info.write_bytes(plistlib.dumps(data))
     run(["/usr/bin/codesign", "--force", "--sign", "-", str(app)])  # ad hoc
+    run([LSREGISTER, "-f", str(app)])  # so rating links open this app
     return app
 
 

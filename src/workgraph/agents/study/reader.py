@@ -20,6 +20,7 @@ from typing import Any
 
 from workgraph.agents.study import diagram
 from workgraph.agents.study import generate as gen
+from workgraph.agents.study.learn import rate_links
 from workgraph.agents.study.markdown import inline, to_html
 from workgraph.agents.study.render import (
     DIAGRAM_CSS,
@@ -98,9 +99,13 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
                 + _question(primer),
             )
         )
+    name = "" if pack.get("sample") else str(pack.get("_name") or "")
     for i, q in enumerate(qs, 1):
         n = len(cards) + 1
-        cards.append(_card(f"{title} · Q{i}/{len(qs)} · {n}/{total}", _question(q)))
+        rate = rate_links(f"{name}#{i}") if name and gen.reviewable(q) else ""
+        cards.append(
+            _card(f"{title} · Q{i}/{len(qs)} · {n}/{total}", _question(q) + rate)
+        )
     if gaps:
         cards.append(
             _card(
@@ -113,7 +118,9 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
             _card(
                 f"Spaced review · {r.get('from_title', '')} · {len(cards) + 1}/{total}",
                 '<p class="foot">Reason it out first: why does it work, what breaks '
-                "otherwise? Then read.</p>" + _question(r.get("q") or {}),
+                "otherwise? Then read.</p>"
+                + _question(r.get("q") or {})
+                + (rate_links(str(r["key"])) if r.get("key") else ""),
             )
         )
     return (

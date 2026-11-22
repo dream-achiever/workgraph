@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-11-22
+
+- feat(agents): study rates answers in one click, revisits concepts you got wrong, and splits its CLI and checker into small modules
+
 ## [0.35.0] - 2026-11-22
 
 - feat(agents): study answers judged by an independent model, the learning loop counts attempts, and init/doctor ready any Mac

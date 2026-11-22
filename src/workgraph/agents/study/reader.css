@@ -66,3 +66,4 @@ hr{border:0;border-top:2px solid var(--line);margin:22px 0}
 }
 .foot{color:var(--muted);font-size:24px;margin-top:24px}
 .open{border:3px solid #f0b357;border-radius:10px;padding:10px 16px;margin:0 0 18px;color:#ffe2b0}.open ul{margin:6px 0 0 1.2em;padding:0}
+.rate{font-size:.8em;color:var(--muted,#aab)}.rate a{color:#9cc3ff}

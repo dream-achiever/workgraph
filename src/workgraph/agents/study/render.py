@@ -107,9 +107,14 @@ def page(pack: dict[str, Any], day: str) -> str:
     nav = "".join(
         f'<li><a href="#q{i}">{_e(q["q"])}</a></li>' for i, q in enumerate(qs, 1)
     )
+    from workgraph.agents.study.learn import rate_links
+
+    name = "" if pack.get("sample") else str(pack.get("_name") or "")
     blocks = []
     for i, q in enumerate(qs, 1):
         fig = diagram.render(q.get("diagram"))
+        ok = name and gen.reviewable(q)
+        fig_rate = rate_links(f"{name}#{i}") if ok else ""
         label = gen.check_label(q)
         notes = (
             f'<p class="note">{_e(label[:1].upper() + label[1:])}.</p>' if label else ""
@@ -127,7 +132,8 @@ def page(pack: dict[str, Any], day: str) -> str:
             f'<details id="q{i}"><summary>{_level(q["level"])}Q{i}. '
             f"{_e(q['q'])}</summary><div>"
             f"{tldr}{to_html(q.get('answer_md', ''))}"
-            f"{f'<div class=fig>{fig}</div>' if fig else ''}{notes}</div></details>"
+            f"{f'<div class=fig>{fig}</div>' if fig else ''}{notes}{fig_rate}"
+            "</div></details>"
         )
     main_fig = diagram.render(pack.get("diagram"))
     table = diagram.render(pack.get("comparison"))

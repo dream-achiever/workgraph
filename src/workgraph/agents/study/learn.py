@@ -45,6 +45,44 @@ RATING_WORDS = {
 }
 
 
+RATE_SCHEME = "workgraph-study"
+_KEY = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9-]{1,120}#\d{1,3}$")
+
+
+def rate_url(key: str, rating: str) -> str:
+    """A link the Workgraph Study app turns into ``study review KEY RATING``."""
+    from urllib.parse import quote
+
+    return f"{RATE_SCHEME}://rate/{quote(key, safe='')}/{rating}"
+
+
+def parse_rate_url(url: str) -> tuple[str, str]:
+    """(key, rating) from a rating link; ValueError for anything else.
+
+    Any web page can open a custom-scheme link, so only this one exact shape
+    is accepted, and all it can do is record a rating for an existing question.
+    """
+    from urllib.parse import unquote, urlsplit
+
+    parts = urlsplit(url.strip())
+    segs = parts.path.strip("/").split("/")
+    if parts.scheme != RATE_SCHEME or parts.netloc != "rate" or len(segs) != 2:
+        raise ValueError("not a study rating link")
+    key, rating = unquote(segs[0]), segs[1]
+    if not _KEY.fullmatch(key) or rating not in srs.RATINGS:
+        raise ValueError("not a study rating link")
+    return key, rating
+
+
+def rate_links(key: str) -> str:
+    """HTML: "How did you do? Got it · Shaky · Missed" as rating links."""
+    links = " · ".join(
+        f'<a href="{rate_url(key, r)}">{label}</a>'
+        for r, label in (("got", "Got it"), ("shaky", "Shaky"), ("missed", "Missed"))
+    )
+    return f'<p class="rate">After you tried it: {links}</p>'
+
+
 def log_path(paths: HubPaths) -> Path:
     return study_dir(paths) / "quiz-log.jsonl"
 
@@ -124,6 +162,96 @@ def today_items(
             if q and gen.reviewable(q["q"]):
                 out.append(q)
     return out[:n]
+
+
+# ------------------------------------------------------------------ revisit
+REVISIT_EVERY = 7  # days between revisit packs, so new concepts keep coming
+WEAK = 5.0  # a graded answer below this with a named misconception is revisited
+
+
+def revisit_path(paths: HubPaths) -> Path:
+    return study_dir(paths) / "revisit.json"
+
+
+def _load_revisit(paths: HubPaths) -> dict[str, Any]:
+    try:
+        data = json.loads(revisit_path(paths).read_text(encoding="utf-8"))
+        if isinstance(data.get("items"), dict):
+            return dict(data)
+    except (OSError, ValueError):
+        pass
+    return {"items": {}}
+
+
+def _save_revisit(paths: HubPaths, data: dict[str, Any]) -> None:
+    path = revisit_path(paths)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def note_weak(
+    paths: HubPaths, key: str, score: float, misconception: str, day: dt.date
+) -> bool:
+    """A weak graded answer that names a wrong mental model: its concept comes
+    back as a revisit pack built around that mistake. True when recorded."""
+    from workgraph.agents.study.runner import packs_dir
+
+    text = misconception.strip()
+    if score >= WEAK or not text:
+        return False
+    pack = key.rpartition("#")[0]
+    try:
+        meta = load_pack(packs_dir(paths) / pack)
+    except (OSError, ValueError):
+        return False
+    data = _load_revisit(paths)
+    item = data["items"].setdefault(
+        pack,
+        {
+            "concept": str(meta.get("concept") or meta.get("title") or ""),
+            "role": str(meta.get("role") or ""),
+            "misconceptions": [],
+            "first": day.isoformat(),
+        },
+    )
+    if item.get("done"):  # weak again after a revisit: once more
+        item.pop("done", None)
+        item["misconceptions"] = []
+    if text not in item["misconceptions"]:
+        item["misconceptions"] = [*item["misconceptions"], text][-5:]
+    _save_revisit(paths, data)
+    return True
+
+
+def next_revisit(
+    paths: HubPaths, history: list[dict[str, Any]], day: dt.date
+) -> dict[str, Any] | None:
+    """The oldest pending revisit, unless one was written in the last
+    ``REVISIT_EVERY`` days. ``{pack, concept, role, misconceptions}``."""
+    since = (day - dt.timedelta(days=REVISIT_EVERY - 1)).isoformat()
+    if any(
+        h.get("source") == "revisit" and str(h.get("day", "")) >= since for h in history
+    ):
+        return None
+    pending = [
+        (str(v.get("first", "")), k, v)
+        for k, v in _load_revisit(paths)["items"].items()
+        if not v.get("done") and v.get("misconceptions") and v.get("concept")
+    ]
+    if not pending:
+        return None
+    _, pack, v = min(pending, key=lambda x: (x[0], x[1]))
+    return {"pack": pack, **v}
+
+
+def revisit_done(paths: HubPaths, concept: str, day: dt.date) -> None:
+    data = _load_revisit(paths)
+    for v in data["items"].values():
+        if str(v.get("concept", "")).lower() == concept.lower() and not v.get("done"):
+            v["done"] = day.isoformat()
+    _save_revisit(paths, data)
 
 
 # ------------------------------------------------------------------- report

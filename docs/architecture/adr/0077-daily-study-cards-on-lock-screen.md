@@ -319,6 +319,20 @@
      30+ days old), overdue reviews, basics gaps closed, the weakest pack and the disputed share. The
      agents brief shows one study line. Every attempt is a row in `quiz-log.jsonl` with a `mode`.
    - Default dose: 5 questions a day (was 8).
+   - *One-click ratings*: every settled answer in the PDF and on the page ends with "After you tried it:
+     Got it · Shaky · Missed" links (`workgraph-study://rate/<pack>%23<n>/<rating>`, `learn.rate_url`).
+     The Workgraph Study app claims the scheme (`CFBundleURLTypes`, registered with `lsregister`) and
+     runs the hidden `study rate-url <link>`, which accepts only that exact shape for an existing
+     question (`learn.parse_rate_url`; any web page can open a custom-scheme link, so nothing else is
+     possible) and the app shows the result as a notification. Disputed answers and the sample pack have
+     no links. macOS does not route links to an app inside a temporary folder; the app lives in
+     `~/Applications`. The app calls the installed `workgraph`, so the links work from the release that
+     ships `rate-url`.
+   - *Weak answers steer what comes next* (`learn.note_weak`, `runner.revisit_pick`): a graded answer
+     (quiz, today, mock) under 5 that names a wrong mental model queues its concept in `revisit.json`.
+     At most every 7 days the oldest one becomes the day's concept with `source: revisit`; the writer
+     gets the misconceptions (`Pick.notes`, `generate.REVISIT`) and builds the overview and questions
+     around them. A concept answered weakly again after its revisit is queued again.
 
 18. **Ready for any Mac** (2026-11-22).
    - `study doctor`: runtime, chat models (3 of 2+ families for an independent judge), embedder, memory
@@ -329,7 +343,12 @@
      history, no spaced review, the real PDF and notification target untouched), so the first cards show in
      seconds instead of after a 15-30 minute model run.
    - Commands are grouped in `--help` (daily / setup / more); `settings` is an alias of `config`, `rate` of
-     `review`. New commands live in `cli_learn.py`, not in `cli.py`.
+     `review`.
+   - *Smaller modules*: `cli.py` (parser, dispatch, pack/display/schedule commands, 725 lines, was 1,232)
+     with `cli_learn.py` (learning and setup) and `cli_manage.py` (settings and knowledge: config, notes,
+     sources, roles, basics, fixes, coverage); each registers its own parsers and handlers. `generate.py`
+     (pack writing, ~540 lines, was 960) with `check.py` (panel, judge, revision) and `llm.py` (`Chat`,
+     JSON helpers); `generate` re-exports their names so existing callers keep working.
    - `study export anki|markdown`: Anki "Import File" text (front, back, tags; scenario questions only, no
      disputed answers) or one Markdown file.
 

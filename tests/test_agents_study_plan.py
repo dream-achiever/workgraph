@@ -593,3 +593,88 @@ def test_ollama_and_openai_runtimes_send_the_schema(
     oc.label = "LM Studio"
     oc.chat("m", "s", "u", max_tokens=5, num_ctx=8, timeout=1, fmt=schema)
     assert sent[-1]["response_format"]["json_schema"]["schema"] == schema
+
+
+# --------------------------------------------------------- rating links
+def test_rate_url_round_trip_and_rejects_anything_else() -> None:
+    url = learn.rate_url("2026-11-20-design-an-atm#3", "got")
+    assert url == "workgraph-study://rate/2026-11-20-design-an-atm%233/got"
+    assert learn.parse_rate_url(url) == ("2026-11-20-design-an-atm#3", "got")
+    for bad in (
+        "https://rate/2026-11-20-a%231/got",
+        "workgraph-study://rate/2026-11-20-a%231/perfect",
+        "workgraph-study://rate/..%2F..%2Fetc%231/got",
+        "workgraph-study://rate/2026-11-20-a%231/got/extra",
+        "workgraph-study://delete/2026-11-20-a%231/got",
+        "workgraph-study://rate/2026-11-20-a%3Brm%20-rf%231/got",
+    ):
+        with pytest.raises(ValueError):
+            learn.parse_rate_url(bad)
+
+
+def test_pages_carry_rating_links_except_disputed_and_sample(paths: HubPaths) -> None:
+    from workgraph.agents.study import reader
+
+    d = _write_pack(runner.packs_dir(paths), "2026-11-22-b", ["verified", "disputed"])
+    pack = packs.load_pack(d)
+    pack["_name"] = d.name
+    page = render.page(pack, "2026-11-22")
+    pdf = reader.html(pack, "2026-11-22")
+    link = "workgraph-study://rate/2026-11-22-b%231/got"
+    assert link in page and link in pdf
+    assert "2026-11-22-b%232" not in page + pdf  # disputed: nothing to rate yet
+    pack["sample"] = True
+    assert "workgraph-study://" not in render.page(pack, "2026-11-22")
+
+
+def test_cli_rate_url_records_the_rating(
+    paths: HubPaths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _srs_with_pack(paths)
+    url = learn.rate_url("2026-11-20-a#2", "shaky")
+    assert _cli(paths, "rate-url", url) == 0
+    assert capsys.readouterr().out.strip() == "shaky: next review in 1 day(s)"
+    assert learn.attempts(paths)[-1]["rating"] == "shaky"
+    assert _cli(paths, "rate-url", "workgraph-study://rate/x/got") == 1
+
+
+# --------------------------------------------------------------- revisit
+def test_weak_answer_with_a_misconception_becomes_a_revisit_day(
+    paths: HubPaths,
+) -> None:
+    _srs_with_pack(paths)
+    assert not learn.note_weak(paths, "2026-11-20-a#1", 8, "x", D)  # strong
+    assert not learn.note_weak(paths, "2026-11-20-a#1", 2, "", D)  # no model named
+    assert learn.note_weak(paths, "2026-11-20-a#1", 3, "thinks writes are atomic", D)
+    learn.note_weak(paths, "2026-11-20-a#2", 2, "thinks writes are atomic", D)
+    rv = learn.next_revisit(paths, [], D)
+    assert rv is not None and rv["concept"] == "T" and rv["role"] == "lld"
+    assert rv["misconceptions"] == ["thinks writes are atomic"]
+    recent = [{"day": "2026-11-20", "source": "revisit"}]
+    assert learn.next_revisit(paths, recent, D) is None  # once a week at most
+    learn.revisit_done(paths, "T", D)
+    assert learn.next_revisit(paths, [], D) is None
+
+
+def test_revisit_pick_and_hint_reach_the_writer(paths: HubPaths) -> None:
+    role = Role("lld", "LLD", "object design", ("x",))
+    _srs_with_pack(paths)
+    learn.note_weak(paths, "2026-11-20-a#1", 2, "confuses state and strategy", D)
+    pick = runner.revisit_pick(paths, {"lld": role}, [], D)
+    assert pick is not None and pick.source == "revisit"
+    assert pick.notes == ("confuses state and strategy",)
+    prompts: list[str] = []
+
+    def chat(model: str, system: str, user: str, max_tokens: int) -> str:
+        prompts.append(user)
+        if "Write the study outline" in user:
+            return json.dumps(
+                {
+                    "title": "T",
+                    "questions": [{"q": f"q{i}?", "level": "senior"} for i in range(3)],
+                }
+            )
+        return "An answer. " * 30
+
+    gen.build_pack(chat, "w", (), pick, 3, _quiet, with_primer=False)
+    assert "A REVISIT" in prompts[0] and "confuses state and strategy" in prompts[0]

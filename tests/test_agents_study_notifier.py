@@ -51,12 +51,19 @@ def test_app_built_once_with_bundle_id_and_hidden(paths: HubPaths) -> None:
     info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
     assert info["CFBundleIdentifier"] == notifier.BUNDLE_ID
     assert info["LSUIElement"] is True
-    assert [c[0] for c in mac.calls] == ["/usr/bin/osacompile", "/usr/bin/codesign"]
+    assert [c[0] for c in mac.calls] == [
+        "/usr/bin/osacompile",
+        "/usr/bin/codesign",
+        notifier.LSREGISTER,
+    ]
+    assert info["CFBundleURLTypes"][0]["CFBundleURLSchemes"] == ["workgraph-study"]
     notifier.ensure_app(paths, mac)
-    assert len(mac.calls) == 2  # stamp matches: not rebuilt
+    assert len(mac.calls) == 3  # stamp matches: not rebuilt
     src = (notifier._dir(paths) / "notifier.applescript").read_text(encoding="utf-8")
     assert str(notifier.queue_file(paths)) in src
     assert "on reopen" in src and "/usr/bin/open -a Preview" in src
+    assert "on open location" in src and "agents study rate-url" in src
+    assert f"WORKGRAPH_HUB_HOME='{paths.home}'" in src
 
 
 def test_rebuilt_when_version_changes(
