@@ -16,6 +16,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
     background,
+    cli_learn,
     curriculum,
     lockscreen,
     models,
@@ -37,7 +38,10 @@ def add_study_parser(asub: Any) -> None:
             "written by local models"
         ),
     )
-    s = p.add_subparsers(dest="study_command")
+    s = p.add_subparsers(
+        dest="study_command", metavar="COMMAND", description=cli_learn.GROUPS
+    )
+    cli_learn.add_parsers(s)
     t = s.add_parser(
         "tick", help="Write today's pack if due, then rotate or restore the picture"
     )
@@ -101,7 +105,7 @@ def add_study_parser(asub: Any) -> None:
     pr.add_argument("--heartbeat", type=float, default=60.0, help=argparse.SUPPRESS)
     s.add_parser("pause", help="Stop cards and restore your picture until `resume`")
     s.add_parser("resume", help="Show cards again outside quiet hours")
-    c = s.add_parser("config", help="Show or change settings")
+    c = s.add_parser("config", aliases=["settings"], help="Show or change settings")
     c.add_argument(
         "--roles", help="comma list, e.g. backend-senior,ai-engineer,forward-deployed"
     )
@@ -117,11 +121,27 @@ def add_study_parser(asub: Any) -> None:
         help="cards all day, quiet hours off up to and including this day "
         "(e.g. to test); they come back on their own the day after",
     )
-    c.add_argument("--questions", type=int)
+    c.add_argument("--questions", type=int, help="questions per pack (default 5)")
+    c.add_argument(
+        "--budget-minutes",
+        type=int,
+        help="minutes a pack may take; behind it the rest get one reviewer "
+        "(default 25, 0 = no budget)",
+    )
     c.add_argument("--rotate-minutes", type=int)
     c.add_argument("--writer")
     c.add_argument("--reviewer")
+    c.add_argument(
+        "--judge",
+        help="model that rules on reviewer claims (default: best in `study eval`, "
+        "else the largest model of another family than the writer)",
+    )
     c.add_argument("--embedder")
+    c.add_argument(
+        "--auto-eval",
+        choices=["on", "off"],
+        help="measure installed models on planted errors in the background",
+    )
     c.add_argument("--notify", choices=["on", "off"])
     c.add_argument(
         "--lock-notify",
@@ -289,6 +309,8 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "coverage": _coverage,
             "improve": _improve,
             "schedule": _schedule,
+            "settings": _config,
+            **cli_learn.HANDLERS,
         }[command]
         return handler(args, paths, cfg)
     except (ValueError, RuntimeError, OSError) as exc:
@@ -302,11 +324,15 @@ def _log(msg: str) -> None:
 
 def _models(paths: HubPaths, cfg: cfgmod.StudyConfig) -> tuple[Any, models.Roles]:
     from workgraph.agents.localmodels.backend import make_runtime
-    from workgraph.agents.study import improve
+    from workgraph.agents.study import evals, improve
 
     rt = make_runtime(paths)
     return rt, models.pick(
-        rt.installed(), cfg.models, improve.stats(paths), cfg.reviewers
+        rt.installed(),
+        cfg.models,
+        improve.stats(paths, independent=True),
+        cfg.reviewers,
+        evals.summary(paths),
     )
 
 
@@ -498,6 +524,11 @@ def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
         _log("improve: skipped on battery")
         return
     try:
+        if cli_learn.eval_in_background(paths, cfg):
+            return  # measuring the models first makes every later check better
+    except (ValueError, RuntimeError, OSError) as exc:
+        _log(f"eval skipped: {exc}")
+    try:
         rt, roles = _models(paths, cfg)
         runner.improve_step(paths, cfg, roles, _chat(rt), _log)
     except (ValueError, RuntimeError, OSError) as exc:
@@ -539,15 +570,47 @@ def _embedder(rt: Any, model: str) -> Any:
     return embed
 
 
-def _chat(rt: Any) -> Any:
-    def chat(model: str, system: str, user: str, max_tokens: int) -> str:
+class _RuntimeChat:
+    """``generate.Chat`` over a model runtime; ``.json`` asks for structured
+    output with a schema and falls back to a plain call when the runtime or
+    model refuses one (an older server or model without grammar support)."""
+
+    def __init__(self, rt: Any) -> None:
+        self.rt = rt
+        self.no_schema: set[str] = set()
+
+    def __call__(self, model: str, system: str, user: str, max_tokens: int) -> str:
         return str(
-            rt.chat(
+            self.rt.chat(
                 model, system, user, max_tokens=max_tokens, num_ctx=8192, timeout=900
             )["text"]
         )
 
-    return chat
+    def json(
+        self, model: str, system: str, user: str, max_tokens: int, schema: Any
+    ) -> str:
+        if model in self.no_schema:
+            return self(model, system, user, max_tokens)
+        try:
+            return str(
+                self.rt.chat(
+                    model,
+                    system,
+                    user,
+                    max_tokens=max_tokens,
+                    num_ctx=8192,
+                    timeout=900,
+                    fmt=schema,
+                )["text"]
+            )
+        except (RuntimeError, TypeError) as exc:  # TypeError: runtime without fmt
+            self.no_schema.add(model)
+            _log(f"  {model}: no structured output ({str(exc)[:80]}); plain JSON")
+            return self(model, system, user, max_tokens)
+
+
+def _chat(rt: Any) -> Any:
+    return _RuntimeChat(rt)
 
 
 def _quiz(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -773,6 +836,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             "writer": roles.writer,
             "reviewer": roles.reviewer,
             "reviewers": list(roles.reviewers),
+            "judge": roles.judge,
             "benched": list(roles.benched),
             "embedder": roles.embedder,
             "skipped": list(roles.skipped),
@@ -960,11 +1024,14 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     for attr, val in (
         ("questions", args.questions),
         ("rotate_minutes", args.rotate_minutes),
+        ("budget_minutes", args.budget_minutes),
     ):
         if val is not None:
             setattr(cfg, attr, val)
             changed = True
-    for role in ("writer", "reviewer", "embedder"):
+    if args.auto_eval:
+        cfg.auto_eval, changed = args.auto_eval == "on", True
+    for role in ("writer", "reviewer", "judge", "embedder"):
         val = getattr(args, role)
         if val is not None:
             cfg.models[role], changed = val, True

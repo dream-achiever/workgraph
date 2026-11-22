@@ -90,6 +90,18 @@ def primer_section(pack: dict[str, Any]) -> str:
     )
 
 
+def open_box(q: dict[str, Any]) -> str:
+    """Open points of a disputed answer, shown ABOVE it so they are read first."""
+    points = gen.open_points(q)
+    if not points:
+        return ""
+    items = "".join(f"<li>{_e(p)}</li>" for p in points)
+    return (
+        '<div class="open"><b>Verify first: the cross-check could not settle '
+        f"these</b><ul>{items}</ul></div>"
+    )
+
+
 def page(pack: dict[str, Any], day: str) -> str:
     qs = pack.get("questions") or []
     nav = "".join(
@@ -108,7 +120,7 @@ def page(pack: dict[str, Any], day: str) -> str:
                 + _e("; ".join(q["review_issues"]))
                 + "</p>"
             )
-        tldr = (
+        tldr = open_box(q) + (
             f'<p class="tldr">TL;DR: {inline(q["tldr"])}</p>' if q.get("tldr") else ""
         )
         blocks.append(
@@ -325,7 +337,9 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
             )
         )
     for i, q in enumerate(qs, 2):
-        tldr = f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
+        tldr = open_box(q) + (
+            f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
+        )
         answer = to_html(q.get("answer_md", ""))
         text = f'<p class="q">{_level(q["level"])}{_e(q["q"])}</p>{tldr}{answer}'
         label = gen.check_label(q)

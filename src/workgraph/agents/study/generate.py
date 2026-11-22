@@ -3,19 +3,26 @@
 
 1. writer  -> outline JSON: summary, key points, diagram, comparison, questions
 2. writer  -> a full Markdown answer per question (+ an optional diagram block)
-3. reviewer-> JSON verdict per answer: factual issues and a one-line TL;DR
-4. writer  -> checks each reviewer claim; only claims both models accept count
-5. writer  -> one revision with the confirmed issues; the reviewer checks it
+3. panel   -> JSON verdict per answer: factual issues and a one-line TL;DR.
+   The first ``Panel.first`` reviewers check; the rest are asked only when
+   those disagree (one finds problems, another finds none).
+4. judge   -> checks each reviewer claim; only claims the judge accepts count.
+   The judge is a model that wrote neither the answer nor the claims
+   (``Panel.judge``); the writer judges only when nothing else is installed.
+5. writer  -> one revision with the confirmed issues; the reviewers check it
    again and the revision is kept only when it has fewer confirmed errors
    (a weak or wrong reviewer can never make an answer worse)
 
 ``Chat`` is ``(model, system, user, max_tokens) -> text`` so tests pass a fake.
+A chat that also has ``.json(model, system, user, max_tokens, schema)`` gets
+the JSON calls with a schema the runtime enforces (structured output).
 """
 
 from __future__ import annotations
 
 import json
 import re
+import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -127,6 +134,49 @@ Reply with one JSON object and nothing else:
 {{"verdicts": [{{"n": 1, "valid": true or false, "why": "short reason"}}]}}
 """
 
+REVIEW_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "ok": {"type": "boolean"},
+        "issues": {"type": "array", "items": {"type": "string"}},
+        "tldr": {"type": "string"},
+    },
+    "required": ["ok", "issues", "tldr"],
+}
+VERIFY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "verdicts": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "n": {"type": "integer"},
+                    "valid": {"type": "boolean"},
+                    "why": {"type": "string"},
+                },
+                "required": ["n", "valid", "why"],
+            },
+        }
+    },
+    "required": ["verdicts"],
+}
+OUTLINE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"},
+        "questions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"q": {"type": "string"}, "level": {"type": "string"}},
+                "required": ["q", "level"],
+            },
+        },
+    },
+    "required": ["title", "questions"],
+}
+
 PRIMER = """Concept: {concept}
 
 The learner can program but may not know the basics this concept builds on.
@@ -199,18 +249,30 @@ def split_answer(text: str) -> tuple[str, dict[str, Any] | None]:
 
 
 def _json_call(
-    chat: Chat, model: str, system: str, user: str, max_tokens: int
+    chat: Chat,
+    model: str,
+    system: str,
+    user: str,
+    max_tokens: int,
+    schema: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    reply = chat(model, system, user, max_tokens)
+    """One JSON object from ``model``; one retry with the parse error and twice
+    the tokens (a cut-off reply is the usual cause). With ``schema`` and a chat
+    that supports it, the runtime constrains the reply to that schema."""
+    structured = getattr(chat, "json", None) if schema is not None else None
+
+    def call(text: str, tokens: int) -> str:
+        if structured is not None:
+            return str(structured(model, system, text, tokens, schema))
+        return chat(model, system, text, tokens)
+
     try:
-        return parse_json(reply)
-    except ValueError:
-        fix = chat(
-            model,
-            system,
-            user
-            + "\nYour last reply was not valid JSON. Reply with the JSON object only.",
-            max_tokens,
+        return parse_json(call(user, max_tokens))
+    except ValueError as exc:
+        fix = call(
+            user + f"\nYour last reply was not valid JSON ({exc}). Reply with the "
+            "complete JSON object only, every string closed.",
+            max_tokens * 2,
         )
         return parse_json(fix)
 
@@ -239,6 +301,7 @@ def outline(
         system,
         OUTLINE.format(concept=pick.concept, n=n, title=pick.role.title, extra=extra),
         3000,
+        OUTLINE_SCHEMA,
     )
     questions = [
         q
@@ -265,6 +328,7 @@ def _review(
             "You are a careful technical reviewer.",
             REVIEW.format(q=q, answer=body) + context,
             REVIEW_TOKENS,
+            REVIEW_SCHEMA,
         )
     except ValueError as exc:
         log(f"  review skipped: {exc}")
@@ -314,7 +378,8 @@ def confirm(
                 issues="\n".join(f"{n}. {i}" for n, i in enumerate(issues, 1)),
             )
             + context,
-            REVIEW_TOKENS,
+            judge_tokens(len(issues)),
+            VERIFY_SCHEMA,
         )
     except ValueError as exc:
         log(f"  claim check skipped: {exc}")
@@ -335,6 +400,11 @@ def confirm(
 
 
 REVIEW_TOKENS = 700
+
+
+def judge_tokens(claims: int) -> int:
+    """A verdict per claim: 12 claims with reasons do not fit in 700 tokens."""
+    return max(REVIEW_TOKENS, 200 + 90 * claims)
 
 
 def answer(
@@ -362,6 +432,38 @@ def answer(
     return out
 
 
+class Panel(tuple[str, ...]):
+    """The reviewers plus how to use them; passes through as a plain sequence.
+
+    ``judge``: the model that rules on the reviewers' claims ("" = the writer).
+    ``first``: reviewers in the first round (0 = all at once). The others are
+    asked only when ``escalate`` is on and the first round disagrees.
+    """
+
+    judge: str
+    first: int
+    escalate: bool
+
+    def __new__(
+        cls,
+        items: Sequence[str] = (),
+        judge: str = "",
+        first: int = 0,
+        escalate: bool = True,
+    ) -> Panel:
+        self = super().__new__(cls, tuple(items))
+        self.judge, self.first, self.escalate = judge, first, escalate
+        return self
+
+    def lean(self) -> Panel:
+        """Behind the time budget: one reviewer, no escalation."""
+        return Panel(self, self.judge, 1, False)
+
+    def only(self, items: Sequence[str]) -> Panel:
+        """Other reviewers, same judge and rules."""
+        return Panel(items, self.judge, self.first, self.escalate)
+
+
 Reviewers = str | Sequence[str]
 
 
@@ -374,6 +476,11 @@ def _panel(reviewers: Reviewers) -> list[str]:
     return out
 
 
+def disagree(by: dict[str, list[str]]) -> bool:
+    """Some reviewers found problems and others found none."""
+    return len({bool(v) for v in by.values()}) > 1
+
+
 def panel_review(
     chat: Chat,
     reviewers: list[str],
@@ -381,27 +488,41 @@ def panel_review(
     body: str,
     log: Log,
     context: str = "",
+    first: int = 0,
+    escalate: bool = True,
 ) -> tuple[str, list[str], dict[str, list[str]]] | None:
-    """Every reviewer checks ``body``: (tldr, merged claims, claims per reviewer).
+    """The panel checks ``body``: (tldr, merged claims, claims per reviewer).
 
-    None when no reviewer gave a usable reply. A claim two reviewers word the
-    same way is asked once.
+    With ``first`` > 0 only that many reviewers check at first; the rest are
+    asked when ``escalate`` is on and the first round disagrees or did not
+    answer. None when no reviewer gave a usable reply. A claim two reviewers
+    word the same way is asked once.
     """
     tldr = ""
     merged: list[str] = []
     by: dict[str, list[str]] = {}
     answered = False
-    for r in reviewers:
-        verdict = _review(chat, r, q, body, log, context)
-        if verdict is None:
-            continue
-        answered = True
-        tldr = tldr or _tldr(verdict)
-        mine = _issues(verdict)
-        by[r] = mine
-        for i in mine:
-            if i.lower() not in {m.lower() for m in merged}:
-                merged.append(i)
+
+    def ask(names: list[str]) -> None:
+        nonlocal tldr, answered
+        for r in names:
+            verdict = _review(chat, r, q, body, log, context)
+            if verdict is None:
+                continue
+            answered = True
+            tldr = tldr or _tldr(verdict)
+            mine = _issues(verdict)
+            by[r] = mine
+            for i in mine:
+                if i.lower() not in {m.lower() for m in merged}:
+                    merged.append(i)
+
+    head = reviewers[:first] if first > 0 else reviewers
+    rest = reviewers[len(head) :]
+    ask(head)
+    if rest and escalate and (disagree(by) or not by):
+        log(f"  reviewers disagree; asking {len(rest)} more")
+        ask(rest)
     return (tldr, merged, by) if answered else None
 
 
@@ -433,8 +554,9 @@ def check_answer(
 
     ``reviewer`` is one model or the panel (every installed chat model the
     roles allow, other families first). Every reviewer's claims are merged and
-    judged by the writer; only claims the judge accepts count. The revision is
-    reviewed by the same panel, so the error counts compare like with like.
+    judged by ``Panel.judge`` (the writer when none is set); only claims the
+    judge accepts count. The revision is reviewed by the reviewers that checked
+    the first draft, so the error counts compare like with like.
 
     Returns the pack fields: ``tldr``, ``check``, ``revised``, ``review_issues``
     and, when a revision is kept, ``answer_md``/``diagram`` with
@@ -442,10 +564,13 @@ def check_answer(
     """
     body, spec = split_answer(text)
     panel = _panel(reviewer)
+    judge = getattr(reviewer, "judge", "") or writer
+    first = int(getattr(reviewer, "first", 0) or 0)
+    escalate = bool(getattr(reviewer, "escalate", True))
     check: dict[str, Any] = {
         "reviewer": panel[0] if panel else "",
         "reviewers": panel,
-        "judge": writer,
+        "judge": judge,
         "status": "unchecked",
         "confirmed": [],
         "rejected": [],
@@ -460,12 +585,12 @@ def check_answer(
     }
     if not panel:
         return out
-    first = panel_review(chat, panel, q, body, log, context)
-    if first is None:
+    found = panel_review(chat, panel, q, body, log, context, first, escalate)
+    if found is None:
         return out
-    out["tldr"], issues, by = first
+    out["tldr"], issues, by = found
     check["reviewers"] = list(by)  # the ones that answered
-    judged = confirm(chat, writer, q, body, issues, log, context)
+    judged = confirm(chat, judge, q, body, issues, log, context)
     if judged is None:  # no judgement: show the claims, change nothing
         check.update(status="disputed", open=issues)
         out["review_issues"] = issues
@@ -478,7 +603,7 @@ def check_answer(
         by_reviewer=_tally(by, confirmed),
     )
     if rejected:
-        log(f"  {len(rejected)} reviewer claim(s) rejected by {writer}")
+        log(f"  {len(rejected)} reviewer claim(s) rejected by {judge}")
     if not confirmed:
         return out
     log(f"  revising after {len(confirmed)} confirmed issue(s)")
@@ -493,9 +618,9 @@ def check_answer(
         check.update(status="disputed", open=confirmed)
         out["review_issues"] = confirmed
         return out
-    second = panel_review(chat, panel, q, new_body, log, context)
+    second = panel_review(chat, list(by), q, new_body, log, context)
     left = second[1] if second else []
-    still = (confirm(chat, writer, q, new_body, left, log, context) or (left, []))[0]
+    still = (confirm(chat, judge, q, new_body, left, log, context) or (left, []))[0]
     if second is not None and len(still) < len(confirmed):
         out.update(answer_md=new_body, diagram=new_spec or spec, revised=True)
         out["_keep_draft"] = False
@@ -526,6 +651,19 @@ def check_label(q: dict[str, Any]) -> str:
     if status == "disputed":
         return "open points: verify before you rely on them"
     return "not fact-checked"
+
+
+def open_points(q: dict[str, Any]) -> list[str]:
+    """What a disputed answer may get wrong; shown above the answer."""
+    c = q.get("check")
+    if not isinstance(c, dict) or c.get("status") != "disputed":
+        return []
+    return [str(x) for x in c.get("open") or [] if str(x).strip()][:5]
+
+
+def reviewable(q: dict[str, Any]) -> bool:
+    """Spaced review and quizzes skip answers with unresolved open points."""
+    return not open_points(q)
 
 
 NOTES = """
@@ -668,12 +806,19 @@ def build_pack(
     saved: dict[str, Any] | None = None,
     save: Callable[[dict[str, Any]], None] | None = None,
     with_primer: bool = True,
+    budget_s: float = 0,
+    clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, Any]:
     """Write the pack; ``saved``/``save`` let a killed run resume.
 
     ``save`` gets the outline and the answers so far after every model step;
     passing that dict back as ``saved`` skips the work already done.
+
+    ``budget_s`` (0 = none): when this run falls behind an even share of the
+    budget per answer, the remaining answers get one reviewer and no
+    escalation (``Panel.lean``), so a pack does not take an hour.
     """
+    started = clock()
     notes = notes or []
     progress: dict[str, Any] = dict(saved or {})
     hint = hint_for(pick.role.focus)
@@ -711,13 +856,33 @@ def build_pack(
     total = len(data["questions"])
     if answers:
         log(f"{len(answers)}/{total} answer(s) kept from the last run")
-    for i, q in enumerate(data["questions"][len(answers) :], len(answers) + 1):
+    start_at = len(answers)
+    lean = False
+    for i, q in enumerate(data["questions"][start_at:], start_at + 1):
+        done = i - 1 - start_at
+        todo = total - start_at
+        if (
+            budget_s
+            and not lean
+            and isinstance(reviewer, Panel)
+            and done
+            and clock() - started > budget_s * done / todo
+        ):
+            lean = True
+            reviewer = reviewer.lean()
+            log(
+                f"  behind the {budget_s / 60:.0f}-min budget: one reviewer, "
+                "no escalation for the rest"
+            )
         log(f"answer {i}/{total}: {q['q'][:80]}")
         answers.append(answer(chat, writer, reviewer, pick, q, log, answer_extra, srcs))
         progress["answers"] = answers
         if save:
             save(progress)
+    from workgraph.agents.study.packs import SCHEMA_VERSION
+
     pack = {
+        "schema_version": SCHEMA_VERSION,
         "concept": pick.concept,
         "role": pick.role.id,
         "role_title": pick.role.title,
@@ -735,6 +900,7 @@ def build_pack(
             "writer": writer,
             "reviewer": (_panel(reviewer) or [""])[0],
             "reviewers": _panel(reviewer),
+            "judge": getattr(reviewer, "judge", "") or writer,
         },
         "sources": list(pick.sources),
         "notes": [

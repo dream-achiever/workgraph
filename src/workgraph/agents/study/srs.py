@@ -3,10 +3,12 @@
 
 Every question of every pack is an item ``<pack>#<n>`` (n from 1) in a
 Leitner box. Box ``b`` is due ``INTERVALS[b]`` days after it was last seen.
-A review card on the lock screen counts as a passive pass (one box up);
-``study quiz`` scores an answer: a good one moves the item up, a weak one keeps
-its box, a poor one sends it back to box 0. State lives in
-``~/.agents/study/srs.json``.
+A review card on the lock screen is exposure, not recall: it never moves an
+item up, it only waits the item's current interval before showing it again.
+Only an attempt moves it: ``study quiz``/``today``/``mock`` scores an answer
+and ``study review`` takes a self-rating (got it / shaky / missed). A good one
+moves the item up, a weak one keeps its box, a poor one sends it back to
+box 0. State lives in ``~/.agents/study/srs.json``.
 """
 
 from __future__ import annotations
@@ -77,10 +79,9 @@ def due(data: dict[str, Any], day: dt.date, limit: int, exclude: str = "") -> li
 
 
 def seen(data: dict[str, Any], key: str, day: dt.date) -> None:
-    """A passive review (shown as a card): one box up."""
+    """Shown as a review card: same box, due again after its interval."""
     item = data["items"].setdefault(key, {"box": 0, "due": "", "seen": 0})
-    item["box"] = min(int(item.get("box", 0)) + 1, len(INTERVALS) - 1)
-    item["due"] = _due(item["box"], day)
+    item["due"] = _due(int(item.get("box", 0)), day)
     item["seen"] = int(item.get("seen", 0)) + 1
     item["last"] = day.isoformat()
 
@@ -98,13 +99,42 @@ def graded(data: dict[str, Any], key: str, score: float, day: dt.date) -> int:
     return box
 
 
+RATINGS = {"got": 8.0, "shaky": 5.5, "missed": 2.0}  # self-rating -> score
+
+
+def due_reviewable(
+    packs: Path, data: dict[str, Any], day: dt.date, limit: int, exclude: str = ""
+) -> list[dict[str, Any]]:
+    """Due questions whose answers have no open points (see ``reviewable``).
+
+    A disputed answer waits until background improvement settles it, so the
+    developer never rehearses an unconfirmed answer. Items of a deleted pack
+    are dropped from ``data``.
+    """
+    from workgraph.agents.study.generate import reviewable
+
+    out: list[dict[str, Any]] = []
+    for key in due(data, day, max(limit * 4, limit + 10), exclude):
+        q = question(packs, key)
+        if q is None:
+            data["items"].pop(key, None)  # its pack is gone
+            continue
+        if reviewable(q["q"]):
+            out.append(q)
+        if len(out) >= limit:
+            break
+    return out
+
+
 def question(packs: Path, key: str) -> dict[str, Any] | None:
     """The stored question (with its pack title and day) for ``key``."""
+    from workgraph.agents.study.packs import load_pack
+
     pack, _, n = key.rpartition("#")
     f = packs / pack / "pack.json"
     if not n.isdigit() or not f.is_file():
         return None
-    data = json.loads(f.read_text(encoding="utf-8"))
+    data = load_pack(f)
     qs = data.get("questions") or []
     i = int(n) - 1
     if not 0 <= i < len(qs):

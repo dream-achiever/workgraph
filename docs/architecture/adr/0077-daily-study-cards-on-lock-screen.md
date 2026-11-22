@@ -279,6 +279,60 @@
      (`quiz.variant`), so it cannot be answered from memory; the original is the fallback.
    - *Review cards* ask to reason it out (why, what breaks) before reading, not to recall.
 
+16. **Answers you can trust: an independent judge, measured models** (2026-11-22). Three days of real use
+   showed 14 of 23 checks still `disputed`, and the writer judged the claims against its own answer
+   (rejecting 10-12 per answer), so benching a reviewer on "rejected claims" measured the writer's
+   defensiveness, not the reviewer.
+   - *Judge* (`models.pick`): never the writer, never a reviewer of the same answer. The best judge in
+     `study eval`, else the largest model of another family than the writer; with fewer than three chat
+     models the writer judges (stored as `check.judge`, `models.judge` in the pack, `judge` in the ledger).
+     `study config --judge` overrides.
+   - *Structured output*: outline, review, verdict and grade calls pass a JSON schema (`format` in Ollama,
+     `response_format` in OpenAI-compatible servers; `fmt=` on `Runtime.chat`). A runtime or model that
+     refuses a schema falls back to plain JSON once per model. A parse failure retries with the error and
+     twice the tokens; the verdict call sizes its tokens to the number of claims (`judge_tokens`).
+   - *Escalating panel* (`generate.Panel`): the first two reviewers check; the rest only when those
+     disagree (one finds problems, another none). The revision is reviewed by the first-round reviewers.
+   - *Time budget* (`budget_minutes`, default 25): a pack that falls behind an even share per answer gives
+     the remaining answers one reviewer and no escalation (`Panel.lean`). `study doctor` estimates the time.
+   - *Open points first*: a disputed answer shows "Verify first" with its open points above the answer on
+     the card, in the PDF and on the page; it stays out of spaced review and quizzes (`srs.due_reviewable`)
+     until background improvement settles it.
+   - *Eval* (`evals.py`, `golden.toml`, 20 cases, 5 clean, extendable in `~/.agents/study/golden.toml`):
+     each model reviews answers with planted errors (case accuracy + keyword recall, no model in the
+     scoring) and judges the true claims plus one false claim. Results are cached per (model, case hash) in
+     `eval.json`; the scheduled tick measures 4 items per run before re-checking answers (`auto_eval`). With
+     8+ cases a model's scores pick the judge, order the panel and bench a reviewer below 0.35. Without
+     them, only ledger rows with an independent judge count for benching (`improve.stats(independent=True)`).
+   - *Pack schema* (`packs.py`): `schema_version` 2; `load_pack` upgrades older packs on read.
+
+17. **Close the learning loop: attempts, not exposure** (2026-11-22). No quiz had ever run and a card on
+   screen counted as a spaced-review pass, so an item could reach the 120-day box unread.
+   - A shown card keeps its box (`srs.seen`); only an attempt moves it: a quiz grade, or a self-rating
+     `study review <pack>#<n> got|shaky|missed` (8 / 5.5 / 2 on the quiz scale). "missed" turns the pack's
+     unrated prerequisites into basics gaps, like a quiz answer under 4.
+   - `study today`: 2 due reviews + 1 unattempted question of the current pack, graded by the local writer
+     on reasoning (§15); `--rate` (or no model) rates yourself instead.
+   - `study mock --minutes 20 -n 4`: one question from each of the weakest packs, asked as a new scenario,
+     with one follow-up per answer ("what if the primary dies?"); the mean grade moves the item.
+   - `study report [--days 7]`: attempts by mode, mean score by role, 30-day retention (reasoning on items
+     30+ days old), overdue reviews, basics gaps closed, the weakest pack and the disputed share. The
+     agents brief shows one study line. Every attempt is a row in `quiz-log.jsonl` with a `mode`.
+   - Default dose: 5 questions a day (was 8).
+
+18. **Ready for any Mac** (2026-11-22).
+   - `study doctor`: runtime, chat models (3 of 2+ families for an independent judge), embedder, memory
+     against the largest model with a model set sized to the Mac's RAM (`doctor.TIERS`), browser,
+     notifications app, schedule, power, eval progress and pack time; each problem with the fixing command.
+   - `study init [--yes] [--pull]`: the checks, roles and quiet hours, model downloads (asked, or `--pull`),
+     the schedule, and a bundled sample pack rendered in `~/.agents/study/sample` (not a study day: no
+     history, no spaced review, the real PDF and notification target untouched), so the first cards show in
+     seconds instead of after a 15-30 minute model run.
+   - Commands are grouped in `--help` (daily / setup / more); `settings` is an alias of `config`, `rate` of
+     `review`. New commands live in `cli_learn.py`, not in `cli.py`.
+   - `study export anki|markdown`: Anki "Import File" text (front, back, tags; scenario questions only, no
+     disputed answers) or one Markdown file.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

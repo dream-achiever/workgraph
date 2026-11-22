@@ -1,0 +1,377 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The learner's side of study: attempts, not exposure (ADR-0077 §17).
+
+- ``rate``: a self-rating (got it / shaky / missed) is an attempt; it moves the
+  spaced-review item like a quiz grade. "missed" also turns the pack's unrated
+  prerequisites into basics gaps.
+- ``today_items``: the 5-minute warm-up, 2 due reviews + 1 new question from
+  the current pack, never an answer with open points.
+- ``report``: what was learned in the last N days, from the attempt log.
+- ``mock_items``/``FOLLOW_UP``: a timed mixed interview with one follow-up per
+  answer, so the grader tests transfer, not recall.
+- ``export_anki``/``export_markdown``: the questions in tools people already use.
+
+Every attempt (quiz, warm-up, rating, mock) is one row in
+``~/.agents/study/quiz-log.jsonl`` with a ``mode``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import html
+import json
+import random
+import re
+import statistics
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import generate as gen
+from workgraph.agents.study import srs
+from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.packs import load_pack
+
+RATING_WORDS = {
+    "got": "got",
+    "g": "got",
+    "yes": "got",
+    "shaky": "shaky",
+    "s": "shaky",
+    "missed": "missed",
+    "m": "missed",
+    "no": "missed",
+}
+
+
+def log_path(paths: HubPaths) -> Path:
+    return study_dir(paths) / "quiz-log.jsonl"
+
+
+def append_log(paths: HubPaths, row: dict[str, Any]) -> None:
+    path = log_path(paths)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row) + "\n")
+
+
+def attempts(paths: HubPaths) -> list[dict[str, Any]]:
+    path = log_path(paths)
+    if not path.is_file():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("key"):
+            rows.append(row)
+    return rows
+
+
+def rate(paths: HubPaths, key: str, word: str, day: dt.date) -> dict[str, Any]:
+    """A self-rating for item ``key``; returns the log row (with the new box)."""
+    rating = RATING_WORDS.get(word.strip().lower())
+    if rating is None:
+        raise ValueError("rating: got, shaky or missed")
+    from workgraph.agents.study.quiz import flag_basics
+    from workgraph.agents.study.runner import packs_dir
+
+    if srs.question(packs_dir(paths), key) is None:
+        raise ValueError(f"no question {key!r} (expected <pack>#<n>)")
+    data = srs.load(paths)
+    score = srs.RATINGS[rating]
+    box = srs.graded(data, key, score, day)
+    srs.save(paths, data)
+    weak = flag_basics(paths, key, score, day)
+    row = {
+        "at": dt.datetime.now().isoformat(timespec="seconds"),
+        "mode": "rate",
+        "key": key,
+        "rating": rating,
+        "score": score,
+        "box": box,
+        **({"gaps": weak} if weak else {}),
+    }
+    append_log(paths, row)
+    return row
+
+
+def today_items(
+    paths: HubPaths, current: str, day: dt.date, n: int = 3
+) -> list[dict[str, Any]]:
+    """Up to ``n - 1`` due reviews, then one question of the current pack the
+    developer has not attempted yet (fills up when fewer reviews are due)."""
+    from workgraph.agents.study.runner import packs_dir
+
+    packs = packs_dir(paths)
+    data = srs.load(paths)
+    out = srs.due_reviewable(packs, data, day, max(0, n - 1), exclude=current)
+    tried = {r["key"] for r in attempts(paths)}
+    if current:
+        keys = sorted(
+            (k for k in data["items"] if k.startswith(current + "#")),
+            key=lambda k: int(k.rpartition("#")[2]),
+        )
+        for k in keys:
+            if len(out) >= n:
+                break
+            if k in tried or any(o["key"] == k for o in out):
+                continue
+            q = srs.question(packs, k)
+            if q and gen.reviewable(q["q"]):
+                out.append(q)
+    return out[:n]
+
+
+# ------------------------------------------------------------------- report
+def _role_of(packs: Path, pack: str, cache: dict[str, str]) -> str:
+    if pack not in cache:
+        try:
+            cache[pack] = str(load_pack(packs / pack).get("role") or "-")
+        except (OSError, ValueError):
+            cache[pack] = "-"
+    return cache[pack]
+
+
+def report(paths: HubPaths, today: dt.date, days: int = 7) -> dict[str, Any]:
+    """Numbers for the last ``days`` days (all from files on disk)."""
+    from workgraph.agents.study import basics
+    from workgraph.agents.study.runner import load_state, packs_dir
+
+    packs = packs_dir(paths)
+    since = today - dt.timedelta(days=days - 1)
+    rows = [
+        r for r in attempts(paths) if str(r.get("at", ""))[:10] >= since.isoformat()
+    ]
+    roles: dict[str, list[float]] = defaultdict(list)
+    cache: dict[str, str] = {}
+    for r in rows:
+        roles[_role_of(packs, r["key"].rpartition("#")[0], cache)].append(
+            float(r.get("score", 0))
+        )
+    # weakest concept over all attempts: lowest mean score, at least one attempt
+    by_pack: dict[str, list[float]] = defaultdict(list)
+    for r in attempts(paths):
+        by_pack[r["key"].rpartition("#")[0]].append(float(r.get("score", 0)))
+    weakest = (
+        min(by_pack.items(), key=lambda kv: statistics.mean(kv[1]))[0]
+        if by_pack
+        else ""
+    )
+    old = [  # reasoning on items first seen 30+ days ago (the retention signal)
+        float(r.get("score", 0))
+        for r in rows
+        if r.get("mode") != "rate"
+        and r["key"][:10] <= (today - dt.timedelta(days=30)).isoformat()
+    ]
+    data = srs.load(paths)
+    overdue = sum(
+        1 for v in data["items"].values() if v.get("due", "9999") < today.isoformat()
+    )
+    gaps = basics.load(paths)["items"].values()
+    closed = sum(
+        1
+        for g in gaps
+        if g.get("status") in ("known", "studied")
+        and str(g.get("changed", "")) >= since.isoformat()
+    )
+    written = [
+        h
+        for h in load_state(paths).get("history") or []
+        if str(h.get("day", "")) >= since.isoformat()
+    ]
+    status: Counter[str] = Counter()
+    for f in packs.glob("*/pack.json"):
+        try:
+            for q in load_pack(f).get("questions") or []:
+                status[str((q.get("check") or {}).get("status") or "unchecked")] += 1
+        except (OSError, ValueError):
+            continue
+    answers = sum(status.values())
+    return {
+        "since": since.isoformat(),
+        "days": days,
+        "packs_written": len(written),
+        "attempts": len(rows),
+        "by_mode": dict(Counter(str(r.get("mode") or "quiz") for r in rows)),
+        "mean_score": round(statistics.mean(float(r.get("score", 0)) for r in rows), 1)
+        if rows
+        else None,
+        "by_role": {k: round(statistics.mean(v), 1) for k, v in sorted(roles.items())},
+        "retention_30d": round(statistics.mean(old), 1) if old else None,
+        "overdue": overdue,
+        "gaps_closed": closed,
+        "gaps_open": sum(1 for g in gaps if g.get("status") == "gap"),
+        "weakest": weakest,
+        "answers": answers,
+        "disputed_share": round(status["disputed"] / answers, 2) if answers else None,
+        "answer_status": dict(status),
+    }
+
+
+def report_lines(r: dict[str, Any]) -> list[str]:
+    def num(v: Any, suffix: str = "") -> str:
+        return "-" if v is None else f"{v}{suffix}"
+
+    modes = ", ".join(f"{k} {v}" for k, v in sorted(r["by_mode"].items())) or "none"
+    lines = [
+        f"Study report, last {r['days']} days (since {r['since']})",
+        f"  packs written      {r['packs_written']}",
+        f"  attempts           {r['attempts']} ({modes}); target 15 a week",
+        f"  mean score         {num(r['mean_score'], '/10')}",
+        f"  30-day retention   {num(r['retention_30d'], '/10')} "
+        "(reasoning on items 30+ days old; target 7)",
+        f"  reviews overdue    {r['overdue']}",
+        f"  basics gaps        {r['gaps_closed']} closed, {r['gaps_open']} open",
+        f"  answers disputed   {num(r['disputed_share'])} of {r['answers']} "
+        "(target 0.25 or less)",
+    ]
+    if r["by_role"]:
+        lines.append(
+            "  by role            "
+            + ", ".join(f"{k} {v}/10" for k, v in r["by_role"].items())
+        )
+    if r["weakest"]:
+        lines.append(f"  revisit            {r['weakest']} (lowest mean score)")
+    if not r["attempts"]:
+        lines.append("  next: `workgraph agents study today` (5 minutes, 3 questions)")
+    return lines
+
+
+def brief_line(paths: HubPaths, today: dt.date) -> str:
+    """One line for the agents brief; "" when study is not in use."""
+    if not srs.srs_path(paths).is_file():
+        return ""
+    r = report(paths, today, 7)
+    due = len(srs.due(srs.load(paths), today, 50))
+    return f"{r['attempts']} attempt(s) this week (target 15), {due} review(s) due" + (
+        f", revisit {r['weakest']}" if r["weakest"] else ""
+    )
+
+
+# --------------------------------------------------------------------- mock
+FOLLOW_UP = """Interview question: {q}
+Candidate's answer:
+<<<
+{mine}
+>>>
+Ask ONE follow-up an interviewer would ask next to test whether the candidate
+really understands: change a constraint, add a failure ("what if the cache node
+dies?"), or ask why they chose that over an alternative. Reply with the
+question only, under 40 words.
+"""
+
+
+def follow_up(chat: gen.Chat, model: str, q: str, mine: str) -> str:
+    try:
+        text = chat(
+            model,
+            "You are a senior technical interviewer.",
+            FOLLOW_UP.format(q=q, mine=mine[:3000]),
+            160,
+        )
+    except (RuntimeError, OSError, ValueError):
+        return ""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip().strip('"')
+    return text if 10 <= len(text) <= 400 else ""
+
+
+def mock_items(
+    paths: HubPaths, n: int, rng: random.Random | None = None
+) -> list[dict[str, Any]]:
+    """One question from each of ``n`` different past packs; weaker packs first."""
+    from workgraph.agents.study.runner import packs_dir
+
+    rng = rng or random.Random()
+    packs = packs_dir(paths)
+    scores: dict[str, list[float]] = defaultdict(list)
+    for r in attempts(paths):
+        scores[r["key"].rpartition("#")[0]].append(float(r.get("score", 0)))
+    names = [p.parent.name for p in packs.glob("*/pack.json")]
+    rng.shuffle(names)
+    names.sort(key=lambda p: statistics.mean(scores[p]) if scores[p] else 5.0)
+    out = []
+    for name in names:
+        try:
+            qs = load_pack(packs / name).get("questions") or []
+        except (OSError, ValueError):
+            continue
+        idx = [i for i, q in enumerate(qs) if gen.reviewable(q) and q.get("answer_md")]
+        if not idx:
+            continue
+        i = rng.choice(idx)
+        q = srs.question(packs, srs.item_id(name, i + 1))
+        if q:
+            out.append(q)
+        if len(out) >= n:
+            break
+    return out
+
+
+# ------------------------------------------------------------------- export
+_DEFINITION = re.compile(r"^\s*(what is|what are|define|name)\b", re.I)
+
+
+def _questions(packs: Path) -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
+    out = []
+    for f in sorted(packs.glob("*/pack.json")):
+        try:
+            pack = load_pack(f)
+        except (OSError, ValueError):
+            continue
+        for q in pack.get("questions") or []:
+            if q.get("answer_md") and gen.reviewable(q):
+                out.append((f.parent.name, pack, q))
+    return out
+
+
+def export_anki(packs: Path, out: Path) -> int:
+    """Anki "Import File" text: front, back, tags. Scenario questions only:
+    a "what is X" card trains recall of a definition, not reasoning."""
+    from workgraph.agents.study.markdown import to_html
+
+    rows = []
+    for name, pack, q in _questions(packs):
+        if _DEFINITION.match(q["q"]):
+            continue
+        front = (
+            html.escape(q["q"])
+            + f"<br><small>{html.escape(pack.get('title', ''))}</small>"
+        )
+        back = (
+            f"<b>{html.escape(q['tldr'])}</b><br>" if q.get("tldr") else ""
+        ) + to_html(q["answer_md"])
+        tags = f"workgraph-study {pack.get('role', '')} {name[:10]}"
+        rows.append(
+            "\t".join(
+                x.replace("\t", " ").replace("\n", " ") for x in (front, back, tags)
+            )
+        )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(
+        "#separator:tab\n#html:true\n#tags column:3\n" + "\n".join(rows) + "\n",
+        encoding="utf-8",
+    )
+    return len(rows)
+
+
+def export_markdown(packs: Path, out: Path) -> int:
+    lines = ["# Workgraph study questions", ""]
+    count = 0
+    for name, pack, q in _questions(packs):
+        lines += [
+            f"## {q['q']}",
+            "",
+            f"*{pack.get('title', '')} · {name[:10]} · {q.get('level', '')}*",
+            "",
+        ]
+        if q.get("tldr"):
+            lines += [f"> {q['tldr']}", ""]
+        lines += [q["answer_md"].strip(), ""]
+        count += 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines), encoding="utf-8")
+    return count

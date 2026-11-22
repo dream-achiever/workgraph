@@ -1,0 +1,397 @@
+{
+ "concept": "Design an ATM",
+ "role": "lld",
+ "role_title": "Low-Level Design (LLD / machine coding)",
+ "source": "weak-notes",
+ "title": "ATM Design",
+ "one_liner": "Design an ATM that is secure, scalable, and fault\u2011tolerant.",
+ "why_it_matters": "ATMs are critical financial services; they must handle concurrent users, enforce security, and recover from failures. Interviewers use this to gauge understanding of distributed systems, security, and clean design.",
+ "key_points": [
+  "Separate concerns: UI, transaction, persistence, security.",
+  "Use stateless services for scalability.",
+  "Persist state in a durable store, not memory.",
+  "Encrypt sensitive data in transit and at rest.",
+  "Implement circuit breakers for external services.",
+  "Design for graceful degradation and rollback."
+ ],
+ "pitfalls": [
+  "Assuming single\u2011threaded UI handles concurrency.",
+  "Storing PINs in plain text.",
+  "Ignoring rollback on partial failures."
+ ],
+ "diagram": {
+  "kind": "flow",
+  "nodes": [
+   {
+    "id": "1",
+    "label": "ATM UI"
+   },
+   {
+    "id": "2",
+    "label": "ATM Controller"
+   },
+   {
+    "id": "3",
+    "label": "Transaction Service"
+   },
+   {
+    "id": "4",
+    "label": "Banking API"
+   },
+   {
+    "id": "5",
+    "label": "Persistence Layer"
+   },
+   {
+    "id": "6",
+    "label": "Security Module"
+   }
+  ],
+  "edges": [
+   {
+    "from": "1",
+    "to": "2",
+    "label": "user input"
+   },
+   {
+    "from": "2",
+    "to": "3",
+    "label": "process request"
+   },
+   {
+    "from": "3",
+    "to": "4",
+    "label": "call bank"
+   },
+   {
+    "from": "4",
+    "to": "5",
+    "label": "persist state"
+   },
+   {
+    "from": "3",
+    "to": "6",
+    "label": "auth & audit"
+   },
+   {
+    "from": "6",
+    "to": "3",
+    "label": "token"
+   }
+  ]
+ },
+ "comparison": {
+  "kind": "table",
+  "columns": [
+   "Option",
+   "Strength",
+   "Weakness",
+   "Use when"
+  ],
+  "rows": [
+   [
+    "Monolithic ATM",
+    "Simple deployment",
+    "Hard to scale",
+    "Small branch"
+   ],
+   [
+    "Microservice ATM",
+    "Independent scaling",
+    "Complex orchestration",
+    "Large network"
+   ],
+   [
+    "Serverless ATM",
+    "Zero ops",
+    "Cold start latency",
+    "Low traffic, bursty usage"
+   ],
+   [
+    "Hybrid (UI + Service)",
+    "Fast UI, robust backend",
+    "Two codebases",
+    "Enterprise with legacy UI"
+   ]
+  ]
+ },
+ "questions": [
+  {
+   "q": "Design the transaction flow for a cash withdrawal.",
+   "level": "intermediate",
+   "tldr": "The bank must authorize the transaction and confirm fund availability before any local debit or cash dispensing occurs.",
+   "check": {
+    "reviewer": "qwen3.5:9b",
+    "judge": "gpt-oss:20b",
+    "status": "verified",
+    "confirmed": [],
+    "rejected": [
+     "Critical security flaw: The code performs the account debit before receiving explicit authorization from the bank; in reality, the debit must only occur after the bank confirms approval.",
+     "Logical error in pseudo-code: The `if (!authService.authoriseWithdrawal(...))` check does not throw an exception if declined; it proceeds to debit the account regardless of the result.",
+     "Missing critical step: The flow omits the mandatory 'Cash Availability Check' against the Bank's ledger (not just local ATM inventory) before authorizing, as the bank must confirm funds exist and are available for withdrawal."
+    ],
+    "open": []
+   },
+   "revised": false,
+   "answer_md": "**Direct answer**  \nA cash\u2011withdrawal transaction in an ATM is a stateful, multi\u2011step process that validates the card, authenticates the PIN, checks the account balance, authorises the transaction with the bank, debits the account, dispenses cash, and finally logs the event.  \n\n---\n\n### How it works  \n\n1. **Card insertion** \u2013 `CardReader` reads PAN, expiry, and chip data.  \n2. **PIN entry** \u2013 `PinPad` collects PIN, sends encrypted PIN block to `AuthService`.  \n3. **Session start** \u2013 `SessionManager` creates a `TransactionSession` with a unique ID and a timeout.  \n4. **Balance check** \u2013 `AccountService` queries the bank\u2019s core system for the current balance.  \n5. **Authorisation** \u2013 `AuthService` sends a withdrawal request to the bank\u2019s `TransactionGateway`.  \n6. **Cash availability** \u2013 `CashDispenser` checks internal cash inventory for the requested amount.  \n7. **Debit & dispense** \u2013 On success, `AccountService` debits the account, `CashDispenser` releases the notes, and `ReceiptPrinter` prints a receipt.  \n8. **Audit & logging** \u2013 `AuditService` records the transaction, and `MonitoringService` updates real\u2011time dashboards.  \n9. **Session end** \u2013 `SessionManager` invalidates the session and resets the machine state.  \n\n---\n\n### Trade\u2011offs  \n\n| Decision | When to choose | Pros | Cons |\n|----------|----------------|------|------|\n| **Synchronous vs. asynchronous bank call** | Low\u2011latency, high reliability | Immediate feedback, simpler flow | Higher load on bank, risk of timeout |\n| **Local cache of balances** | High\u2011traffic branches | Faster response, reduced network | Stale data, consistency issues |\n| **Hardware\u2011based PIN encryption vs. software** | Security\u2011critical deployments | Stronger protection against skimming | Higher cost, more complex integration |\n| **Cash dispenser pre\u2011load vs. on\u2011demand** | High cash demand | Faster dispense, less downtime | Requires more storage, risk of over\u2011stock |\n| **Single\u2011threaded vs. multi\u2011threaded session handling** | Simple ATMs | Easier to reason about state | Poor scalability, potential deadlocks |\n\n---\n\n### Example  \n\n```java\n// Pseudo\u2011code for a withdrawal of \u20b92000\nSession session = sessionMgr.startSession(card);\nif (!authService.verifyPin(session, enteredPin)) {\n    throw new AuthFailedException();\n}\n\ndouble balance = accountService.getBalance(session.getAccountId());\nif (balance < 2000) throw new InsufficientFundsException();\n\nif (!cashDispenser.hasCash(2000)) throw new OutOfCashException();\n\nTransactionResponse resp = authService.authoriseWithdrawal(session, 2000);\nif (!resp.isApproved()) throw new TransactionDeclinedException();\n\naccountService.debit(session.getAccountId(), 2000);\ncashDispenser.dispense(2000);\nreceiptPrinter.print(session, 2000);\nauditService.log(session, 2000, resp.getId());\nsessionMgr.endSession(session);\n```\n\n---\n\n### Follow\u2011ups  \n\n1. **How would you handle a network failure during authorisation?**  \n   *Retry with exponential back\u2011off, but if still failing, abort and roll back the debit.*\n\n2. **What design pattern would you use to decouple the ATM UI from the business logic?**  \n   *Command pattern \u2013 each button press creates a command object that the UI sends to a controller.*\n\n---",
+   "diagram": {
+    "kind": "class",
+    "classes": [
+     {
+      "name": "ATM",
+      "stereotype": "component",
+      "fields": [
+       "CardReader cr",
+       "PinPad pp",
+       "CashDispenser cd",
+       "ReceiptPrinter rp",
+       "SessionManager sm"
+      ],
+      "methods": [
+       "withdraw(amount)"
+      ]
+     },
+     {
+      "name": "SessionManager",
+      "stereotype": "service",
+      "fields": [
+       "Map<String,TransactionSession> sessions"
+      ],
+      "methods": [
+       "startSession(card)",
+       "endSession(session)"
+      ]
+     },
+     {
+      "name": "TransactionSession",
+      "stereotype": "entity",
+      "fields": [
+       "String id",
+       "String accountId",
+       "Date startTime"
+      ],
+      "methods": []
+     },
+     {
+      "name": "AuthService",
+      "stereotype": "service",
+      "methods": [
+       "verifyPin(session,pin)",
+       "authoriseWithdrawal(session,amount)"
+      ]
+     },
+     {
+      "name": "AccountService",
+      "stereotype": "service",
+      "methods": [
+       "getBalance(accountId)",
+       "debit(accountId,amount)"
+      ]
+     },
+     {
+      "name": "CashDispenser",
+      "stereotype": "hardware",
+      "methods": [
+       "hasCash(amount)",
+       "dispense(amount)"
+      ]
+     },
+     {
+      "name": "AuditService",
+      "stereotype": "service",
+      "methods": [
+       "log(session,amount,txnId)"
+      ]
+     },
+     {
+      "name": "ReceiptPrinter",
+      "stereotype": "hardware",
+      "methods": [
+       "print(session,amount)"
+      ]
+     }
+    ],
+    "relations": [
+     {
+      "from": "ATM",
+      "to": "SessionManager",
+      "kind": "uses"
+     },
+     {
+      "from": "ATM",
+      "to": "AuthService",
+      "kind": "uses"
+     },
+     {
+      "from": "ATM",
+      "to": "AccountService",
+      "kind": "uses"
+     },
+     {
+      "from": "ATM",
+      "to": "CashDispenser",
+      "kind": "uses"
+     },
+     {
+      "from": "ATM",
+      "to": "AuditService",
+      "kind": "uses"
+     },
+     {
+      "from": "ATM",
+      "to": "ReceiptPrinter",
+      "kind": "uses"
+     }
+    ]
+   }
+  },
+  {
+   "q": "Show a Java interface for the Transaction Service and explain its responsibilities.",
+   "level": "senior",
+   "tldr": "The TransactionService interface defines session management and transaction processing while ensuring atomicity and thread safety.",
+   "check": {
+    "reviewer": "qwen3.5:9b",
+    "judge": "gpt-oss:20b",
+    "status": "verified",
+    "confirmed": [],
+    "rejected": [],
+    "open": []
+   },
+   "revised": false,
+   "answer_md": "**Answer**\n\nA senior\u2011level candidate would answer:\n\n> The `TransactionService` is the fa\u00e7ade that orchestrates all ATM\u2011related operations.  \n> It validates the card, authorises the user, performs the debit/credit, updates the account ledger, and emits audit events, all while guaranteeing atomicity and thread safety.\n\n---\n\n### How it works\n\n1. **Card & PIN validation** \u2013 `validateCard(Card card)` checks magnetic stripe/IC data and forwards the PIN to `AuthService`.  \n2. **Session creation** \u2013 on success, a `Session` object is created with a unique `sessionId` and a timeout.  \n3. **Transaction request** \u2013 `process(TransactionRequest req)` is called with the session, amount, and type (withdraw/deposit).  \n4. **Business logic** \u2013 `TransactionProcessor` checks balance, overdraft limits, and applies fees.  \n5. **Persistence** \u2013 `AccountRepository` updates the ledger inside a database transaction.  \n6. **Audit & notifications** \u2013 `AuditService` logs the event; `NotificationService` pushes a receipt to the user.  \n7. **Response** \u2013 `TransactionResponse` contains status, new balance, and a printable receipt.\n\n---\n\n### Trade\u2011offs\n\n| Decision | When to choose | Why |\n|----------|----------------|-----|\n| **Synchronous vs. asynchronous** | Small\u2011scale ATM network | Simpler code, immediate feedback |\n| **Monolithic service vs. micro\u2011service** | High throughput, global deployment | Isolation, independent scaling |\n| **In\u2011memory cache for balances** | Low latency, high read frequency | Reduces DB load but risks stale data |\n| **Two\u2011phase commit vs. optimistic locking** | Multi\u2011branch ATM network | Guarantees consistency across branches |\n| **Use of event sourcing** | Auditable, replayable history | Adds complexity but improves traceability |\n\n---\n\n### Example\n\n```java\npublic interface TransactionService {\n    Session startSession(Card card, String pin) throws AuthException;\n    TransactionResponse process(Session session, TransactionRequest req)\n            throws InsufficientFundsException, TransactionException;\n    void endSession(Session session);\n}\n```\n\n```java\n// Concrete usage\nSession s = txService.startSession(card, \"1234\");\nTransactionRequest req = new TransactionRequest(Withdrawal, 200.0);\nTransactionResponse resp = txService.process(s, req);\nSystem.out.println(\"New balance: \" + resp.getNewBalance());\ntxService.endSession(s);\n```\n\n*Scenario:*  \n- Card balance: \u20b910,000  \n- Withdrawal request: \u20b92,500  \n- Overdraft limit: \u20b90  \n- Fee: \u20b910  \n\nResult:  \n- New balance: \u20b97,490  \n- Receipt printed with transaction ID, timestamp, and fee breakdown.\n\n---\n\n### Follow\u2011ups\n\n1. **How would you handle a network partition between the ATM and the bank server?**  \n   *Use a local transaction buffer and retry logic; fall back to offline mode with a \u201cpending\u201d flag.*\n\n2. **What design pattern would you use to plug in different authentication mechanisms?**  \n   *Strategy pattern \u2013 `AuthStrategy` interface with implementations for PIN, biometrics, or smart\u2011card.*\n\n---",
+   "diagram": {
+    "kind": "class",
+    "classes": [
+     {
+      "name": "TransactionService",
+      "stereotype": "interface",
+      "methods": [
+       "startSession",
+       "process",
+       "endSession"
+      ]
+     },
+     {
+      "name": "AuthService",
+      "stereotype": "class",
+      "methods": [
+       "authenticate"
+      ]
+     },
+     {
+      "name": "TransactionProcessor",
+      "stereotype": "class",
+      "methods": [
+       "validate",
+       "applyFees"
+      ]
+     },
+     {
+      "name": "AccountRepository",
+      "stereotype": "class",
+      "methods": [
+       "updateBalance"
+      ]
+     },
+     {
+      "name": "AuditService",
+      "stereotype": "class",
+      "methods": [
+       "log"
+      ]
+     },
+     {
+      "name": "NotificationService",
+      "stereotype": "class",
+      "methods": [
+       "sendReceipt"
+      ]
+     },
+     {
+      "name": "Session",
+      "stereotype": "class",
+      "fields": [
+       "sessionId",
+       "userId",
+       "expiresAt"
+      ]
+     },
+     {
+      "name": "TransactionRequest",
+      "stereotype": "class",
+      "fields": [
+       "type",
+       "amount"
+      ]
+     },
+     {
+      "name": "TransactionResponse",
+      "stereotype": "class",
+      "fields": [
+       "status",
+       "newBalance"
+      ]
+     }
+    ],
+    "relations": [
+     {
+      "from": "TransactionService",
+      "to": "AuthService",
+      "kind": "uses"
+     },
+     {
+      "from": "TransactionService",
+      "to": "TransactionProcessor",
+      "kind": "uses"
+     },
+     {
+      "from": "TransactionProcessor",
+      "to": "AccountRepository",
+      "kind": "uses"
+     },
+     {
+      "from": "TransactionProcessor",
+      "to": "AuditService",
+      "kind": "uses"
+     },
+     {
+      "from": "TransactionProcessor",
+      "to": "NotificationService",
+      "kind": "uses"
+     }
+    ]
+   }
+  },
+  {
+   "q": "Discuss trade\u2011offs between using a relational DB vs. a NoSQL store for persistence.",
+   "level": "senior",
+   "tldr": "Relational DBs ensure ACID consistency for financial transactions, while NoSQL offers horizontal scalability and lower latency for logging.",
+   "check": {
+    "reviewer": "qwen3.5:9b",
+    "judge": "gpt-oss:20b",
+    "status": "verified",
+    "confirmed": [],
+    "rejected": [],
+    "open": []
+   },
+   "revised": false,
+   "answer_md": "**Direct answer**  \nFor an ATM, a relational DB is usually preferred for transactional consistency and ACID guarantees, while a NoSQL store can be used for high\u2011throughput, low\u2011latency logging or analytics.  \n\n---\n\n### How it works  \n\n1. **Client \u2192 Server**: ATM sends a transaction request (withdraw, balance).  \n2. **Server \u2192 DB**:  \n   * *Relational*: SQL transaction (`BEGIN \u2026 COMMIT`) updates `Accounts` and `Transactions` tables.  \n   * *NoSQL*: Write\u2011ahead log entry to a document or key\u2011value store, then update a counter.  \n3. **Server \u2192 Client**: Response with success/failure and updated balance.  \n4. **Background**: Replication/consistency checks run asynchronously.\n\n---\n\n### Trade\u2011offs  \n\n| Aspect | Relational DB | NoSQL Store |\n|--------|---------------|-------------|\n| **ACID** | Strong consistency, rollback on failure | Eventual consistency (unless using strong\u2011consistency mode) |\n| **Schema** | Fixed schema, migrations needed | Flexible schema, schema\u2011less documents |\n| **Transactions** | Multi\u2011row, multi\u2011table ACID | Limited or no multi\u2011document transactions (unless using multi\u2011document ACID in newer engines) |\n| **Scalability** | Vertical scaling, sharding complex | Horizontal scaling, easy sharding |\n| **Latency** | Slightly higher due to joins and locks | Lower for simple key\u2011value lookups |\n| **Analytics** | Good for complex joins, reporting | Good for time\u2011series logs, real\u2011time dashboards |\n| **Operational cost** | Mature tooling, licensing | Often open\u2011source, cheaper at scale |\n\n**When to choose**  \n*Use relational* if you need guaranteed balance accuracy, audit trails, and regulatory compliance.  \n*Use NoSQL* for high\u2011volume transaction logs, fraud detection streams, or when the schema is expected to evolve rapidly.\n\n---\n\n### Example  \n\nAssume an ATM processes 10\u202fk withdrawals per minute.  \n*Relational* table `Accounts` (id, balance) and `Transactions` (id, acct_id, amount, ts).  \n```sql\nBEGIN;\nUPDATE Accounts SET balance = balance - :amt WHERE id = :acct_id AND balance >= :amt;\nINSERT INTO Transactions(acct_id, amount, ts) VALUES (:acct_id, -:amt, NOW());\nCOMMIT;\n```\n*NoSQL* (e.g., DynamoDB) uses a single item per account with an atomic counter.  \n```java\nUpdateItemRequest req = new UpdateItemRequest()\n    .withTableName(\"Accounts\")\n    .withKey(Collections.singletonMap(\"id\", new AttributeValue(acctId)))\n    .withUpdateExpression(\"SET balance = balance - :amt\")\n    .withConditionExpression(\"balance >= :amt\")\n    .withExpressionAttributeValues(Collections.singletonMap(\":amt\", new AttributeValue().withN(String.valueOf(amount))));\ndynamoClient.updateItem(req);\n```\nThe NoSQL version offers lower latency but relies on conditional writes for consistency.\n\n---\n\n### Follow\u2011ups  \n\n1. **How would you handle a rollback if a withdrawal fails after the balance is deducted?**  \n   *Use a compensating transaction or a two\u2011phase commit in the relational DB; in NoSQL, rely on conditional writes and retry logic.*\n\n2. **What monitoring would you put in place for the chosen persistence layer?**  \n   *Track transaction latency, deadlock rates, and consistency anomalies; use metrics dashboards and alerting.*\n\n---\n\n```class\n{\"kind\":\"class\",\"classes\":[\n  {\"name\":\"ATM\",\"stereotype\":\"component\",\"fields\":[\"private AccountService accountService\"],\"methods\":[\"withdraw()\", \"balanceInquiry()\"]},\n  {\"name\":\"AccountService\",\"stereotype\":\"interface\",\"methods\":[\"processWithdrawal()\", \"getBalance()\"]},\n  {\"name\":\"RelationalAccountService\",\"stereotype\":\"class\",\"fields\":[\"private DataSource ds\"],\"methods\":[\"processWithdrawal()\", \"getBalance()\"]},\n  {\"name\":\"NoSQLAccountService\",\"stereotype\":\"class\",\"fields\":[\"private DynamoDBClient client\"],\"methods\":[\"processWithdrawal()\", \"getBalance()\"]},\n  {\"name\":\"Account\",\"stereotype\":\"entity\",\"fields\":[\"id\", \"balance\"],\"methods\":[]},\n  {\"name\":\"Transaction\",\"stereotype\":\"entity\",\"fields\":[\"id\", \"acctId\", \"amount\", \"timestamp\"],\"methods\":[]}\n],\"relations\":[\n  {\"from\":\"ATM\",\"to\":\"AccountService\",\"kind\":\"uses\"},\n  {\"from\":\"RelationalAccountService\",\"to\":\"Account\",\"kind\":\"has\"},\n  {\"from\":\"NoSQLAccountService\",\"to\":\"Account\",\"kind\":\"has\"},\n  {\"from\":\"RelationalAccountService\",\"to\":\"Transaction\",\"kind\":\"has\"}\n]}\n```",
+   "diagram": null
+  }
+ ],
+ "schema_version": 2,
+ "sample": true,
+ "models": {
+  "writer": "sample",
+  "reviewer": "sample",
+  "reviewers": [
+   "sample"
+  ],
+  "judge": "sample"
+ },
+ "notes": [],
+ "reviews": [],
+ "sources": [],
+ "fixes_staged": [],
+ "see_also": []
+}

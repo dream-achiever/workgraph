@@ -37,6 +37,7 @@ from workgraph.agents.study import (
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.config import StudyConfig, notes_roots, study_dir
 from workgraph.agents.study.models import Roles
+from workgraph.agents.study.packs import load_pack
 
 Log = Callable[[str], None]
 
@@ -90,9 +91,15 @@ def latest_pack(paths: HubPaths, upto: dt.date) -> Path | None:
 
 
 # --------------------------------------------------------------------- render
-def render_pack(pack_dir: Path, paths: HubPaths, log: Log) -> list[Path]:
-    """Write index.html and card PNGs; returns the PNGs (empty without a browser)."""
-    pack = json.loads((pack_dir / "pack.json").read_text(encoding="utf-8"))
+def render_pack(
+    pack_dir: Path, paths: HubPaths, log: Log, publish: bool = True
+) -> list[Path]:
+    """Write index.html and card PNGs; returns the PNGs (empty without a browser).
+
+    ``publish`` False (a sample pack): the PDF is not copied to the sync
+    folders and the notification click still opens the real day's cards.
+    """
+    pack = load_pack(pack_dir)
     day = pack_dir.name[:10]
     (pack_dir / "index.html").write_text(render.page(pack, day), encoding="utf-8")
     browser = screenshot.find_browser()
@@ -115,7 +122,7 @@ def render_pack(pack_dir: Path, paths: HubPaths, log: Log) -> list[Path]:
         )
         pngs.append(png)
     log(f"rendered {len(pngs)} cards at {scr.width}x{scr.height}@{scr.scale}x")
-    write_reader(pack_dir, pack, day, browser, paths, log, scr)
+    write_reader(pack_dir, pack, day, browser, paths, log, scr, publish)
     return pngs
 
 
@@ -138,6 +145,7 @@ def write_reader(
     paths: HubPaths,
     log: Log,
     scr: screenshot.Screen | None = None,
+    publish: bool = True,
 ) -> Path | None:
     """Print the large-print PDF, copy it to the sync folders, point the app at it.
 
@@ -159,6 +167,9 @@ def write_reader(
     except (RuntimeError, OSError, ValueError) as exc:
         log(f"large-print PDF skipped: {exc}")
         return None
+    if not publish:
+        log(f"large-print PDF {pdf}")
+        return pdf
     try:
         extra = cfgmod.load(paths).reader_dirs
     except (OSError, ValueError):
@@ -380,6 +391,7 @@ def _generate_locked(
         saved=partial,
         save=_save,
         with_primer=cfg.primer,
+        budget_s=cfg.budget_minutes * 60,
     )
     pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
@@ -551,14 +563,11 @@ def schedule_reviews(
 ) -> list[dict[str, Any]]:
     """Pick due questions from earlier packs as review cards; add today's."""
     data = srs.load(paths)
-    picked = []
-    for key in srs.due(data, day, cfg.review_cards, exclude=name):
-        q = srs.question(packs_dir(paths), key)
-        if q is None:
-            data["items"].pop(key, None)  # its pack is gone
-            continue
-        picked.append(q)
-        srs.seen(data, key, day)
+    picked = srs.due_reviewable(
+        packs_dir(paths), data, day, cfg.review_cards, exclude=name
+    )
+    for q in picked:
+        srs.seen(data, q["key"], day)
     srs.add_pack(data, name, len(pack.get("questions") or []), day)
     srs.save(paths, data)
     if picked:
@@ -717,7 +726,7 @@ def improve_step(
     if res is None:
         return False
     pack_dir = res[0]
-    pack = json.loads((pack_dir / "pack.json").read_text(encoding="utf-8"))
+    pack = load_pack(pack_dir)
     render_pack(pack_dir, paths, log)
     if pack.get("notes_write", {}).get("file"):
         write_back(cfg, pack, pack_dir.name[:10], pack_dir.name[11:], log)

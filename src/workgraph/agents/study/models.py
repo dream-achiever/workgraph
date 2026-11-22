@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """Pick the writer, reviewer and embedder from the installed local models.
 
-writer   = the largest chat model (writes the overview and the answers, and
-           judges the reviewer's claims)
+writer   = the largest chat model (writes the overview and the answers)
+judge    = rules on the reviewers' claims. It must not be the writer (a model
+           defending its own answer rejected 10-12 claims per answer) nor a
+           reviewer (it would accept its own claims): the best judge in
+           ``study eval``, else the largest model of another family than the
+           writer. With fewer than three chat models the writer judges.
 reviewer = the largest chat model of another family (checks each answer and
            the note fixes). Another family makes different mistakes, so a claim
            both models accept is far more likely true; a small reviewer from the
@@ -13,11 +17,12 @@ panel    = every reviewer that checks each answer: all other chat models,
            other families first, then larger first, at most ``size`` of them
            (0 = all). The first one is ``reviewer``.
 
-Self-tuning: ``reliability`` (from the quality ledger, ``improve.stats``) benches
-a reviewer whose claims the judge rejected too often (``BENCH_SHARE`` of them
-over at least ``BENCH_MIN_ANSWERS`` answers): it mostly adds noise, so it leaves
-the panel until a later model or more data changes that. A benched model is
-kept only when nothing else is left.
+Self-tuning: ``evals`` (``study eval``: planted errors with known answers)
+order the panel by measured skill and bench a reviewer that scores below
+``BENCH_EVAL_SCORE``. Without eval data, ``reliability`` (the quality ledger,
+only rows an independent judge ruled on) benches a reviewer whose claims were
+rejected too often (``BENCH_SHARE`` over at least ``BENCH_MIN_ANSWERS``
+answers). A benched model is kept only when nothing else is left.
 
 Base (completion-only) models cannot follow instructions and cloud tags run
 remotely, so both are skipped. A name set in config always wins.
@@ -30,6 +35,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from workgraph.agents.localmodels.runtime import is_cloud_tag
+from workgraph.agents.study.generate import Panel
+
+FIRST_ROUND = 2  # reviewers asked first; the rest only when these disagree
 
 
 @dataclass(frozen=True)
@@ -40,14 +48,19 @@ class Roles:
     skipped: tuple[str, ...] = ()
     panel: tuple[str, ...] = ()
     benched: tuple[str, ...] = ()
+    judge: str = ""
+    first: int = FIRST_ROUND
 
     @property
-    def reviewers(self) -> tuple[str, ...]:
-        return self.panel or ((self.reviewer,) if self.reviewer else ())
+    def reviewers(self) -> Panel:
+        names = self.panel or ((self.reviewer,) if self.reviewer else ())
+        return Panel(names, self.judge, self.first)
 
 
 BENCH_MIN_ANSWERS = 10
 BENCH_SHARE = 0.6
+MIN_EVAL_CASES = 8  # eval results count once a model has this many cases
+BENCH_EVAL_SCORE = 0.35
 
 
 def rejected_share(s: dict[str, int]) -> float:
@@ -78,11 +91,34 @@ def family(name: str) -> str:
     return re.sub(r"[\d.]+$", "", repo).rstrip("-_") or repo
 
 
+def chat_models(installed: list[dict[str, Any]]) -> list[str]:
+    """Local instruction-following chat models, largest first."""
+    sizes = {
+        str(m.get("name") or m.get("model") or ""): int(m.get("size") or 0)
+        for m in installed
+    }
+    return [
+        n
+        for s, n in sorted(((s, n) for n, s in sizes.items()), reverse=True)
+        if n and not is_cloud_tag(n) and not _is_embed(n) and not _is_base(n)
+    ]
+
+
+def _measured(
+    evals: dict[str, dict[str, float]] | None, name: str, key: str
+) -> float | None:
+    e = (evals or {}).get(name) or {}
+    if int(e.get("cases", 0)) < MIN_EVAL_CASES or key not in e:
+        return None
+    return float(e[key])
+
+
 def pick(
     installed: list[dict[str, Any]],
     configured: dict[str, str],
     reliability: dict[str, dict[str, int]] | None = None,
     size: int = 1,
+    evals: dict[str, dict[str, float]] | None = None,
 ) -> Roles:
     names = {
         str(m.get("name") or m.get("model") or ""): int(m.get("size") or 0)
@@ -101,10 +137,33 @@ def pick(
     writer = configured.get("writer") or (chat[0][1] if chat else "")
     others = [n for _, n in chat if n != writer]  # largest first
     rel = reliability or {}
-    benched = tuple(n for n in others if unreliable(rel.get(n)))
+
+    def bad(n: str) -> bool:
+        score = _measured(evals, n, "reviewer")
+        if score is not None:
+            return score < BENCH_EVAL_SCORE
+        return unreliable(rel.get(n))
+
+    benched = tuple(n for n in others if bad(n))
     usable = [n for n in others if n not in benched] or others
-    # other families first (they make different mistakes), then larger first
-    ranked = sorted(usable, key=lambda n: family(n) == family(writer))
+    # judge: never the writer, never a reviewer of the same answer
+    judge = configured.get("judge") or ""
+    if not judge and len(others) >= 2:
+        scored = [(_measured(evals, n, "judge"), n) for n in others]
+        known = [(s, n) for s, n in scored if s is not None]
+        if known:
+            judge = max(known, key=lambda x: x[0])[1]
+        else:  # another family than the writer, then larger
+            judge = sorted(others, key=lambda n: family(n) == family(writer))[0]
+    usable = [n for n in usable if n != judge] or [n for n in others if n != judge]
+    # measured skill first; else other families first, then larger first
+    ranked = sorted(
+        usable,
+        key=lambda n: (
+            -(_measured(evals, n, "reviewer") or 0.0),
+            family(n) == family(writer),
+        ),
+    )
     if configured.get("reviewer"):
         first = configured["reviewer"]
         ranked = [first] + [n for n in ranked if n != first]
@@ -116,4 +175,4 @@ def pick(
             "no local chat model installed; pull one first, e.g. "
             "`workgraph agents models pull qwen3.5:9b`"
         )
-    return Roles(writer, panel[0], embedder, skipped, panel, benched)
+    return Roles(writer, panel[0], embedder, skipped, panel, benched, judge or writer)

@@ -27,6 +27,7 @@ from workgraph.agents.study.render import (
     _e,
     _gaps_html,
     _level,
+    open_box,
 )
 
 HERE = Path(__file__).parent
@@ -51,7 +52,9 @@ def _card(tag: str, body: str) -> str:
 
 
 def _question(q: dict[str, Any]) -> str:
-    tldr = f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
+    tldr = open_box(q) + (
+        f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
+    )
     label = gen.check_label(q)
     foot = f'<p class="foot">{_e(label[:1].upper() + label[1:])}.</p>' if label else ""
     return (

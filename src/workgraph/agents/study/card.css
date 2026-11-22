@@ -62,3 +62,4 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}
 }
 .text.full{flex:1 1 72%}
 .band.cut::after{content:"Continued in large print: click the card, or run workgraph agents study open";position:absolute;bottom:-3.6vh;left:0;color:var(--accent);font-size:2vh}
+.open{border:2px solid #f0b357;border-radius:.4em;padding:.35em .7em;margin:0 0 .7em;color:#ffe2b0}.open ul{margin:.2em 0 0 1.1em;padding:0}

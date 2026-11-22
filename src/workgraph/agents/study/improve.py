@@ -28,6 +28,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.packs import load_pack
 
 Log = Callable[[str], None]
 LOOKBACK_PACKS = 30
@@ -53,6 +54,7 @@ def record(
         "pack": pack,
         "q": str(q.get("q", ""))[:120],
         "writer": writer,
+        "judge": str(c.get("judge") or writer),
         "status": c.get("status", "unchecked"),
         "open": len(c.get("open") or []),
         "revised": bool(q.get("revised")),
@@ -85,8 +87,13 @@ def record(
             fh.write(json.dumps(row) + "\n")
 
 
-def stats(paths: HubPaths) -> dict[str, dict[str, int]]:
-    """Per reviewer: answers checked, claims confirmed and rejected."""
+def stats(paths: HubPaths, independent: bool = False) -> dict[str, dict[str, int]]:
+    """Per reviewer: answers checked, claims confirmed and rejected.
+
+    ``independent``: only rows whose judge was not the writer. Rows judged by
+    the writer measure how defensive the writer is, not how good the reviewer
+    is, so they must not bench a reviewer.
+    """
     out: dict[str, dict[str, int]] = {}
     path = ledger_path(paths)
     if not path.is_file():
@@ -95,6 +102,10 @@ def stats(paths: HubPaths) -> dict[str, dict[str, int]]:
         try:
             row = json.loads(line)
         except ValueError:
+            continue
+        if independent and (
+            not row.get("judge") or row.get("judge") == row.get("writer")
+        ):
             continue
         s = out.setdefault(
             str(row.get("reviewer") or "-"),
@@ -130,7 +141,7 @@ def candidates(packs: Path, reviewer: gen.Reviewers) -> list[tuple[Path, int]]:
     out = []
     for d in dirs[:LOOKBACK_PACKS]:
         try:
-            pack = json.loads((d / "pack.json").read_text(encoding="utf-8"))
+            pack = load_pack(d)
         except (OSError, ValueError):
             continue
         for i, q in enumerate(pack.get("questions") or []):
@@ -161,7 +172,9 @@ def recheck(
     system = gen.SYSTEM.format(title=pack.get("role_title") or "", focus=focus)
     old = q.get("check") if isinstance(q.get("check"), dict) else {}
     panel = gen._panel(reviewer)
-    new_eyes = [r for r in panel if r not in _seen(old)] or panel
+    new_eyes: gen.Reviewers = [r for r in panel if r not in _seen(old)] or panel
+    if isinstance(reviewer, gen.Panel):  # keep the judge and the rules
+        new_eyes = reviewer.only(new_eyes)
     from workgraph.agents.study.fresh import sources_block
 
     ctx = sources_block(list(pack.get("sources") or []))
@@ -214,7 +227,7 @@ def improve_one(
         if not todo:
             return None
         d, i = todo[0]
-        pack = json.loads((d / "pack.json").read_text(encoding="utf-8"))
+        pack = load_pack(d)
         q = pack["questions"][i]
         who = ", ".join(gen._panel(reviewer))
         log(f"improve: re-checking {d.name} Q{i + 1} with {who}")

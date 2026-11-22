@@ -6,7 +6,7 @@ Example::
     {"roles": ["backend-senior", "ai-engineer", "forward-deployed"],
      "quiet": {"from": "11:00", "to": "18:00",
                "days": ["mon", "tue", "wed", "thu", "fri"]},
-     "questions": 8, "rotate_minutes": 10,
+     "questions": 5, "budget_minutes": 25, "rotate_minutes": 10,
      "models": {"writer": "", "reviewer": "", "embedder": ""},
      "notify": true}
 
@@ -90,7 +90,13 @@ class StudyConfig:
     # YYYY-MM-DD: quiet hours are off up to and including this day (testing, a
     # day off); afterwards they apply again on their own
     quiet_off_until: str = ""
-    questions: int = 8
+    # questions per pack: 5 is a dose a developer finishes (was 8)
+    questions: int = 5
+    # minutes a pack may take; behind it, the rest get one reviewer (0 = none)
+    budget_minutes: int = 25
+    # measure every installed model on planted errors (``study eval``) a few
+    # calls per scheduled tick, on mains power outside quiet hours
+    auto_eval: bool = True
     rotate_minutes: int = 10
     models: dict[str, str] = field(
         default_factory=lambda: {"writer": "", "reviewer": "", "embedder": ""}
@@ -157,6 +163,8 @@ class StudyConfig:
         bad_p = [r for r in self.priority_roles if r not in self.roles]
         if bad_p:
             raise ValueError(f"priority roles {bad_p} are not in roles")
+        if not 0 <= self.budget_minutes <= 240:
+            raise ValueError("budget_minutes: 0 to 240")
         if not 0 <= self.review_cards <= 6:
             raise ValueError("review_cards: 0 to 6")
         if "/" in self.notes_dir or self.notes_dir.startswith("."):
@@ -201,6 +209,8 @@ class StudyConfig:
                 **({"off_until": self.quiet_off_until} if self.quiet_off_until else {}),
             },
             "questions": self.questions,
+            "budget_minutes": self.budget_minutes,
+            "auto_eval": self.auto_eval,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
             "notify": self.notify,
@@ -241,7 +251,9 @@ def load(paths: HubPaths) -> StudyConfig:
             else list(DEFAULT_QUIET_DAYS)
         ),
         quiet_off_until=str(quiet.get("off_until") or ""),
-        questions=int(raw.get("questions", 8)),
+        questions=int(raw.get("questions", 5)),
+        budget_minutes=int(raw.get("budget_minutes", 25)),
+        auto_eval=bool(raw.get("auto_eval", True)),
         rotate_minutes=int(raw.get("rotate_minutes", 10)),
         models={
             "writer": "",

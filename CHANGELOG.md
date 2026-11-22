@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-11-22
+
+- feat(agents): study answers judged by an independent model, the learning loop counts attempts, and init/doctor ready any Mac
+
 ## [0.34.0] - 2026-11-21
 
 - feat(agents): study trains understanding, not memorising: the primer builds each concept from the problem it solves, questions are scenarios to predict, decide, debug or justify, the quiz grades reasoning and names the wrong mental model, and a question seen before comes back as a new scenario

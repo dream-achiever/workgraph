@@ -47,6 +47,18 @@ definitions without reasoning score low. Reply with one JSON object only:
 An empty or off-topic answer scores 0. Do not reward length.
 """
 
+GRADE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "score": {"type": "number"},
+        "good": {"type": "array", "items": {"type": "string"}},
+        "missed": {"type": "array", "items": {"type": "string"}},
+        "misconception": {"type": "string"},
+        "feedback": {"type": "string"},
+    },
+    "required": ["score", "good", "missed", "misconception", "feedback"],
+}
+
 VARIANT = """A learner already saw this interview question and its answer:
 Question: {q}
 Answer (summary): {tldr}
@@ -94,6 +106,7 @@ def grade(
         "You are a fair, strict technical interviewer.",
         GRADE.format(q=q, about=about, ref=ref[:5000], mine=mine[:5000]),
         700,
+        GRADE_SCHEMA,
     )
     try:
         score = max(0.0, min(10.0, float(data.get("score", 0))))
@@ -122,11 +135,13 @@ def flag_basics(paths: HubPaths, key: str, score: float, day: dt.date) -> list[s
 
 
 def pick(paths: HubPaths, current: str, day: dt.date, n: int) -> list[dict[str, Any]]:
-    """Due review items first, then the current pack's questions."""
+    """Due review items first, then the current pack's questions; never an
+    answer with open points (it would grade against an unconfirmed answer)."""
+    from workgraph.agents.study.generate import reviewable
     from workgraph.agents.study.runner import packs_dir
 
     data = srs.load(paths)
-    keys = srs.due(data, day, n)
+    keys = [q["key"] for q in srs.due_reviewable(packs_dir(paths), data, day, n)]
     if current:
         pack_items = sorted(
             (k for k in data["items"] if k.startswith(current + "#")),
@@ -136,7 +151,7 @@ def pick(paths: HubPaths, current: str, day: dt.date, n: int) -> list[dict[str, 
     out = []
     for k in keys:
         q = srs.question(packs_dir(paths), k)
-        if q:
+        if q and reviewable(q["q"]):
             out.append(q)
         if len(out) >= n:
             break
@@ -151,6 +166,7 @@ def run(
     ask: Ask,
     say: Say,
     day: dt.date,
+    mode: str = "quiz",
 ) -> list[dict[str, Any]]:
     data = srs.load(paths)
     log_f = study_dir(paths) / "quiz-log.jsonl"
@@ -200,6 +216,7 @@ def run(
         row = {
             "at": dt.datetime.now().isoformat(timespec="seconds"),
             "key": item["key"],
+            "mode": mode,
             **({"asked": asked} if asked else {}),
             **verdict,
         }

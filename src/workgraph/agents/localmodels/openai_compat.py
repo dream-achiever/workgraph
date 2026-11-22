@@ -183,6 +183,7 @@ class OpenAICompat:
         num_ctx: int,
         timeout: float,
         think: bool = False,
+        fmt: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del num_ctx  # set when the model is loaded in the app
         payload: dict[str, Any] = {
@@ -195,6 +196,11 @@ class OpenAICompat:
                 {"role": "user", "content": user},
             ],
         }
+        if fmt is not None:  # structured output (LM Studio, llama.cpp server)
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "reply", "schema": fmt},
+            }
         if not think:  # hybrid models otherwise spend max_tokens thinking
             payload.update(THINK_OFF)
         start = time.monotonic()

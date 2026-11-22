@@ -93,9 +93,19 @@ def test_reviewer_comes_from_another_family() -> None:
         {"name": "gemma3:1b", "size": 1},
     ]
     roles = models.pick(installed, {})
-    assert (roles.writer, roles.reviewer) == ("gpt-oss:20b", "qwen3.5:9b")
+    # the largest other-family model judges, so it does not also review
+    assert (roles.writer, roles.judge, roles.reviewer) == (
+        "gpt-oss:20b",
+        "qwen3.5:9b",
+        "qwen3.5:4b",
+    )
     same = models.pick(installed[1:3], {})
-    assert (same.writer, same.reviewer) == ("qwen3.5:9b", "qwen3.5:4b")
+    # two models: nobody else is left to judge, so the writer does
+    assert (same.writer, same.reviewer, same.judge) == (
+        "qwen3.5:9b",
+        "qwen3.5:4b",
+        "qwen3.5:9b",
+    )
     assert models.family("hf.co/org/Qwen3.5:9b") == "qwen"
     assert models.family("gpt-oss:20b") == "gpt-oss"
 

@@ -87,6 +87,7 @@ class Runtime(Protocol):
         num_ctx: int,
         timeout: float,
         think: bool = False,
+        fmt: dict[str, Any] | None = None,
     ) -> dict[str, Any]: ...
     def embed(
         self, model: str, texts: list[str], timeout: float
@@ -189,8 +190,10 @@ class Ollama:
         num_ctx: int,
         timeout: float,
         think: bool = False,
+        fmt: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        payload = {
+        """``fmt``: a JSON schema the reply must follow (Ollama structured output)."""
+        payload: dict[str, Any] = {
             "model": model,
             "stream": False,
             "think": think_value(model, think),
@@ -204,6 +207,8 @@ class Ollama:
                 "num_ctx": num_ctx,
             },
         }
+        if fmt is not None:
+            payload["format"] = fmt
         try:
             r = self._req("/api/chat", payload, timeout=timeout)
         except ModelRuntimeError as exc:

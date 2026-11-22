@@ -164,7 +164,10 @@ def test_srs_boxes_and_due_order(paths: HubPaths) -> None:
         "2026-11-19-b#2",
     ]
     srs.seen(data, "2026-11-18-a#1", D)
-    assert data["items"]["2026-11-18-a#1"]["due"] == "2026-11-23"  # box 1: 3 days
+    item = data["items"]["2026-11-18-a#1"]
+    # shown is exposure, not recall: same box, back after the box-0 interval
+    assert item["box"] == 0 and item["due"] == "2026-11-21"
+    assert srs.graded(data, "2026-11-18-a#1", 9, D) == 1
     assert srs.graded(data, "2026-11-18-a#1", 9, D) == 2
     assert srs.graded(data, "2026-11-18-a#1", 5, D) == 2  # weak: stays
     assert srs.graded(data, "2026-11-18-a#1", 2, D) == 0  # poor: back to start
@@ -192,7 +195,8 @@ def test_generate_adds_review_cards_and_map(paths: HubPaths, tmp_path: Path) -> 
     cards = render.cards(pack, "2026-11-20")
     assert len(cards) == 1 + 1 + 3 + 2 and "Spaced review" in cards[-1]
     items = srs.load(paths)["items"]
-    assert items[f"{first.pack_dir.name}#1"]["box"] == 1
+    assert items[f"{first.pack_dir.name}#1"]["box"] == 0  # shown, not attempted
+    assert items[f"{first.pack_dir.name}#1"]["seen"] == 1
     assert items[f"{second.pack_dir.name}#3"]["box"] == 0
 
 

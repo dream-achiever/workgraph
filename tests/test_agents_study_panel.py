@@ -35,17 +35,19 @@ def _quiet(_: str) -> None:
 # ------------------------------------------------------------------ panel
 def test_panel_puts_other_families_first_and_limits_its_size() -> None:
     two = models.pick(INSTALLED, {}, size=2)
-    assert two.writer == "gpt-oss:20b" and two.reviewer == "gemma4:12b"
-    assert two.panel == ("gemma4:12b", "qwen3.5:9b")
+    # the largest other-family model judges and therefore does not review
+    assert (two.writer, two.judge) == ("gpt-oss:20b", "gemma4:12b")
+    assert two.panel == ("qwen3.5:9b", "granite3.3:8b")
     every = models.pick(INSTALLED, {}, size=0)
     # the writer's own family comes last; base and embed models never review
-    assert every.panel == ("gemma4:12b", "qwen3.5:9b", "granite3.3:8b", "gpt-oss:7b")
+    assert every.panel == ("qwen3.5:9b", "granite3.3:8b", "gpt-oss:7b")
     assert every.reviewers == every.panel
+    assert every.reviewers.judge == "gemma4:12b" and every.reviewers.first == 2
 
 
 def test_configured_reviewer_leads_the_panel() -> None:
     roles = models.pick(INSTALLED, {"reviewer": "granite3.3:8b"}, size=2)
-    assert roles.panel == ("granite3.3:8b", "gemma4:12b")
+    assert roles.panel == ("granite3.3:8b", "qwen3.5:9b")
 
 
 def test_unreliable_reviewer_is_benched_until_nothing_else_is_left() -> None:

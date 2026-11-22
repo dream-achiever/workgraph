@@ -264,6 +264,7 @@ def hub_items(paths: HubPaths) -> list[Item]:
         for r in list_proposals(paths)
     ]
     items += _learn_items(paths)
+    items += _study_items(paths)
     review = review_path(paths)
     if review.is_file():
         m = re.search(r"(\d+) item\(s\)", review.read_text(encoding="utf-8"))
@@ -276,6 +277,19 @@ def hub_items(paths: HubPaths) -> list[Item]:
                 )
             )
     return items
+
+
+def _study_items(paths: HubPaths) -> list[Item]:
+    """This week's study practice; empty when study is not in use."""
+    import datetime as dt
+
+    from workgraph.agents.study import learn
+
+    try:
+        line = learn.brief_line(paths, dt.date.today())
+    except (OSError, ValueError):
+        return []
+    return [Item("study", line, "workgraph agents study today")] if line else []
 
 
 def _learn_items(paths: HubPaths) -> list[Item]:

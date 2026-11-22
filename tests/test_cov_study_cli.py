@@ -751,7 +751,7 @@ def test_status_json(
     assert _cli(paths, "status", "--json") == 0
     data = json.loads(capsys.readouterr().out)
     assert data["models"] == {"writer": "w", "reviewer": "r", "reviewers": ["r"],
-                              "benched": [], "embedder": "e",
+                              "judge": "", "benched": [], "embedder": "e",
                               "skipped": ["b"]}  # fmt: skip
     assert data["latest_pack"] == str(pack) and data["days_studied"] == 1
     assert data["showing"] is True and data["paused"] is False
@@ -871,7 +871,7 @@ def test_config_show_only_and_unknown_role(
 ) -> None:
     assert _cli(paths, "config") == 0
     out = capsys.readouterr().out
-    assert not out.startswith("saved") and json.loads(out)["questions"] == 8
+    assert not out.startswith("saved") and json.loads(out)["questions"] == 5
     assert not cfgmod.config_path(paths).exists()
     assert _cli(paths, "config", "--roles", "astronaut") == 1
     assert "unknown role(s) ['astronaut']" in capsys.readouterr().err
