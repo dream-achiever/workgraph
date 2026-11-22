@@ -872,7 +872,7 @@ def test_build_pack_saves_after_each_answer_and_resumes(
     calls: list[str] = []
     monkeypatch.setattr(gen, "outline", lambda *a: calls.append("outline") or outline)
 
-    def fake_answer(chat, w, r, pick, q, log, extra, context=""):  # type: ignore[no-untyped-def]
+    def fake_answer(chat, w, r, pick, q, log, extra, context="", passages=None):  # type: ignore[no-untyped-def]
         if q["q"] == "Q3" and "die" in calls:
             raise KeyboardInterrupt  # the run is killed during answer 3
         calls.append(q["q"])

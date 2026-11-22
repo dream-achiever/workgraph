@@ -28,7 +28,9 @@ from workgraph.agents.study.render import (
     _e,
     _gaps_html,
     _level,
+    feedback_links,
     open_box,
+    trust_box,
 )
 
 HERE = Path(__file__).parent
@@ -60,7 +62,8 @@ def _question(q: dict[str, Any]) -> str:
     foot = f'<p class="foot">{_e(label[:1].upper() + label[1:])}.</p>' if label else ""
     return (
         f'{_level(str(q.get("level", "")))}<p class="q">{_e(q.get("q", ""))}</p>'
-        f"{tldr}{to_html(q.get('answer_md', ''))}{_fig(q.get('diagram'))}{foot}"
+        f"{tldr}{to_html(q.get('answer_md', ''))}{_fig(q.get('diagram'))}"
+        f"{trust_box(q)}{foot}"
     )
 
 
@@ -102,7 +105,7 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
     name = "" if pack.get("sample") else str(pack.get("_name") or "")
     for i, q in enumerate(qs, 1):
         n = len(cards) + 1
-        rate = rate_links(f"{name}#{i}") if name and gen.reviewable(q) else ""
+        rate = feedback_links(name, i, q)
         cards.append(
             _card(f"{title} · Q{i}/{len(qs)} · {n}/{total}", _question(q) + rate)
         )

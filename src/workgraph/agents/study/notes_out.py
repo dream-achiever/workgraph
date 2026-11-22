@@ -144,6 +144,20 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
         block = mermaid.markdown(q.get("diagram"))
         if block:
             lines += [block, ""]
+        missing = gen.missing_points(q)
+        if missing:
+            lines += ["**Also cover (missing from this answer):**", ""]
+            lines += [f"- {m}" for m in missing] + [""]
+        doubts = gen.unconfirmed(q)
+        if doubts:
+            lines += ["**Unconfirmed (verify):** " + "; ".join(doubts), ""]
+        srcs = gen.sources(q)
+        if srcs:
+            lines += [
+                "**Checked against:** "
+                + "; ".join(f"[{s.get('title', '')}]({s['url']})" for s in srcs),
+                "",
+            ]
         lines += ["</details>", ""]
     return "\n".join(lines).rstrip() + "\n"
 

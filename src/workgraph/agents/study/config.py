@@ -97,6 +97,14 @@ class StudyConfig:
     # measure every installed model on planted errors (``study eval``) a few
     # calls per scheduled tick, on mains power outside quiet hours
     auto_eval: bool = True
+    # fetch reference texts (specs, official docs, Wikipedia, arXiv) for each
+    # concept so answers are checked against sources; only the concept name
+    # leaves the Mac. Off: answers are model-checked only
+    refs_online: bool = True
+    # revisions per answer while a pack is written (errors, missing points,
+    # unconfirmed statements); background improvement allows one more and a
+    # rewrite from scratch
+    revise_rounds: int = 2
     rotate_minutes: int = 10
     models: dict[str, str] = field(
         default_factory=lambda: {"writer": "", "reviewer": "", "embedder": ""}
@@ -165,6 +173,8 @@ class StudyConfig:
             raise ValueError(f"priority roles {bad_p} are not in roles")
         if not 0 <= self.budget_minutes <= 240:
             raise ValueError("budget_minutes: 0 to 240")
+        if not 0 <= self.revise_rounds <= 5:
+            raise ValueError("revise_rounds: 0 to 5")
         if not 0 <= self.review_cards <= 6:
             raise ValueError("review_cards: 0 to 6")
         if "/" in self.notes_dir or self.notes_dir.startswith("."):
@@ -211,6 +221,8 @@ class StudyConfig:
             "questions": self.questions,
             "budget_minutes": self.budget_minutes,
             "auto_eval": self.auto_eval,
+            "refs_online": self.refs_online,
+            "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
             "notify": self.notify,
@@ -254,6 +266,8 @@ def load(paths: HubPaths) -> StudyConfig:
         questions=int(raw.get("questions", 5)),
         budget_minutes=int(raw.get("budget_minutes", 25)),
         auto_eval=bool(raw.get("auto_eval", True)),
+        refs_online=bool(raw.get("refs_online", True)),
+        revise_rounds=int(raw.get("revise_rounds", 2)),
         rotate_minutes=int(raw.get("rotate_minutes", 10)),
         models={
             "writer": "",

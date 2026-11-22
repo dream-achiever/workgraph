@@ -24,6 +24,11 @@ only rows an independent judge ruled on) benches a reviewer whose claims were
 rejected too often (``BENCH_SHARE`` over at least ``BENCH_MIN_ANSWERS``
 answers). A benched model is kept only when nothing else is left.
 
+Judge gate (ADR-0077 §21): a judge is ``proven`` once ``study eval`` shows it
+rejects false claims (``PROVEN_FALSE_REJECTION``) and its "contradicted"
+verdicts are right (``PROVEN_CLAIM_PRECISION``). Only a proven judge can call
+an answer source-backed; otherwise labels say "judge not proven".
+
 Base (completion-only) models cannot follow instructions and cloud tags run
 remotely, so both are skipped. A name set in config always wins.
 """
@@ -50,17 +55,36 @@ class Roles:
     benched: tuple[str, ...] = ()
     judge: str = ""
     first: int = FIRST_ROUND
+    judge_proven: bool = False  # the judge passed the eval gate (``proven``)
+    rounds: int = 2
 
     @property
     def reviewers(self) -> Panel:
         names = self.panel or ((self.reviewer,) if self.reviewer else ())
-        return Panel(names, self.judge, self.first)
+        return Panel(
+            names, self.judge, self.first, rounds=self.rounds, proven=self.judge_proven
+        )
 
 
 BENCH_MIN_ANSWERS = 10
 BENCH_SHARE = 0.6
 MIN_EVAL_CASES = 8  # eval results count once a model has this many cases
 BENCH_EVAL_SCORE = 0.35
+# a judge is "proven" (answers may be called source-backed) only when it
+# rejects false claims and its "contradicted" verdicts are right this often
+PROVEN_FALSE_REJECTION = 0.8
+PROVEN_CLAIM_PRECISION = 0.85
+
+
+def proven(evals: dict[str, dict[str, float]] | None, name: str) -> bool:
+    """``name`` passed the judge gate on at least ``MIN_EVAL_CASES`` cases."""
+    e = (evals or {}).get(name) or {}
+    return (
+        int(e.get("cases", 0)) >= MIN_EVAL_CASES
+        and int(e.get("claim_cases", 0)) >= MIN_EVAL_CASES
+        and float(e.get("false_rejection", 0.0)) >= PROVEN_FALSE_REJECTION
+        and float(e.get("claim_precision", 0.0)) >= PROVEN_CLAIM_PRECISION
+    )
 
 
 def rejected_share(s: dict[str, int]) -> float:
@@ -151,8 +175,8 @@ def pick(
     if not judge and len(others) >= 2:
         scored = [(_measured(evals, n, "judge"), n) for n in others]
         known = [(s, n) for s, n in scored if s is not None]
-        if known:
-            judge = max(known, key=lambda x: x[0])[1]
+        if known:  # a proven judge first, then the best measured one
+            judge = max(known, key=lambda x: (proven(evals, x[1]), x[0]))[1]
         else:  # another family than the writer, then larger
             judge = sorted(others, key=lambda n: family(n) == family(writer))[0]
     usable = [n for n in usable if n != judge] or [n for n in others if n != judge]
@@ -175,4 +199,14 @@ def pick(
             "no local chat model installed; pull one first, e.g. "
             "`workgraph agents models pull qwen3.5:9b`"
         )
-    return Roles(writer, panel[0], embedder, skipped, panel, benched, judge or writer)
+    judge = judge or writer
+    return Roles(
+        writer,
+        panel[0],
+        embedder,
+        skipped,
+        panel,
+        benched,
+        judge,
+        judge_proven=judge != writer and proven(evals, judge),
+    )

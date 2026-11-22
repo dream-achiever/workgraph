@@ -46,6 +46,17 @@ def add_parsers(s: Any) -> None:
         "(default 25, 0 = no budget)",
     )
     c.add_argument("--rotate-minutes", type=int)
+    c.add_argument(
+        "--refs",
+        choices=["on", "off"],
+        help="check answers against reference texts fetched for each concept "
+        "(specs, official docs, Wikipedia, arXiv; only the concept name is sent)",
+    )
+    c.add_argument(
+        "--revise-rounds",
+        type=int,
+        help="revisions per answer while writing a pack (default 2, 0-5)",
+    )
     c.add_argument("--writer")
     c.add_argument("--reviewer")
     c.add_argument(
@@ -365,12 +376,15 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         ("questions", args.questions),
         ("rotate_minutes", args.rotate_minutes),
         ("budget_minutes", args.budget_minutes),
+        ("revise_rounds", args.revise_rounds),
     ):
         if val is not None:
             setattr(cfg, attr, val)
             changed = True
     if args.auto_eval:
         cfg.auto_eval, changed = args.auto_eval == "on", True
+    if args.refs:
+        cfg.refs_online, changed = args.refs == "on", True
     for role in ("writer", "reviewer", "judge", "embedder"):
         val = getattr(args, role)
         if val is not None:

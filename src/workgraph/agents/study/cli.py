@@ -150,17 +150,20 @@ def _log(msg: str) -> None:
 
 
 def _models(paths: HubPaths, cfg: cfgmod.StudyConfig) -> tuple[Any, models.Roles]:
+    import dataclasses
+
     from workgraph.agents.localmodels.backend import make_runtime
     from workgraph.agents.study import evals, improve
 
     rt = make_runtime(paths)
-    return rt, models.pick(
+    roles = models.pick(
         rt.installed(),
         cfg.models,
         improve.stats(paths, independent=True),
         cfg.reviewers,
         evals.summary(paths),
     )
+    return rt, dataclasses.replace(roles, rounds=cfg.revise_rounds)
 
 
 def on_mains() -> bool:
@@ -498,6 +501,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             "reviewer": roles.reviewer,
             "reviewers": list(roles.reviewers),
             "judge": roles.judge,
+            "judge_proven": roles.judge_proven,
             "benched": list(roles.benched),
             "embedder": roles.embedder,
             "skipped": list(roles.skipped),
@@ -519,6 +523,18 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         )
     )
     print(f"models: {data['models']}")
+    m = data["models"]
+    if m.get("judge"):
+        print(
+            f"checks: claim by claim, checklist, code checks, {cfg.revise_rounds} "
+            f"revision round(s); references {'on' if cfg.refs_online else 'off'}; "
+            f"judge {m['judge']} "
+            + (
+                "proven"
+                if m.get("judge_proven")
+                else "not proven yet (`workgraph agents study eval run`)"
+            )
+        )
     print(
         f"latest pack: {data['latest_pack'] or '-'}; "
         f"days studied: {data['days_studied']}"

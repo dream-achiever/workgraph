@@ -10,6 +10,7 @@ grows past what one reader can hold. ``cli.py`` registers these parsers with
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import json
 import shutil
@@ -26,12 +27,12 @@ from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import learn, srs
 
 GROUPS = (
-    "daily: today, review, quiz, report, mock · "
+    "daily: today, review, quiz, report, mock, flag · "
     "setup: init, doctor, config (settings), notes, sources, eval · "
     "more: status, open, export, basics, coverage, fixes, roles, progress, "
     "generate, render, improve, tick, lockscreen, pause, resume, schedule"
 )
-EVAL_CALLS_PER_TICK = 4
+EVAL_CALLS_PER_TICK = 12  # ~5-10 min of model time; the eval set is large
 
 
 def add_parsers(s: Any) -> None:
@@ -75,6 +76,12 @@ def add_parsers(s: Any) -> None:
     x.add_argument("format", choices=["anki", "markdown"])
     x.add_argument("--out", help="file to write (default in ~/.agents/study)")
     s.add_parser("doctor", help="Check this Mac: models, browser, schedule, time")
+    fl = s.add_parser(
+        "flag", help="Report a wrong answer: it is re-checked first, and becomes a test"
+    )
+    fl.add_argument("key", help="<pack>#<n>, e.g. 2026-11-20-design-an-atm#3")
+    fl.add_argument("note", nargs="?", default="", help="what is wrong (optional)")
+    fl.add_argument("--clear", action="store_true", help="remove the flag")
     ru = s.add_parser("rate-url", help=argparse.SUPPRESS)  # the app's link handler
     ru.add_argument("url")
     i = s.add_parser("init", help="First run: check, configure, schedule, sample")
@@ -428,15 +435,22 @@ def doctor_rows(paths: HubPaths, cfg: cfgmod.StudyConfig) -> list[Any]:
     from workgraph.agents.localmodels.backend import make_runtime
     from workgraph.agents.localmodels.policy import power_state
     from workgraph.agents.schedule.model import load_jobs
-    from workgraph.agents.study import doctor, evals, models, notifier, progress
+    from workgraph.agents.study import doctor, evals, models, notifier, progress, refs
     from workgraph.agents.study.screenshot import find_browser
 
     rt = make_runtime(paths)
+    judge, proven = "", False
     try:
-        names = models.chat_models(rt.installed())
+        installed = rt.installed()
+        names = models.chat_models(installed)
         left = len(evals.pending(evals.load(paths), evals.load_cases(paths), names))
+        roles = models.pick(
+            installed, cfg.models, None, cfg.reviewers, evals.summary(paths)
+        )
+        judge, proven = roles.judge, roles.judge_proven
     except (RuntimeError, OSError, ValueError):
         left = 0
+    cached = len(list(refs.refs_dir(paths).glob("*.json")))
     return doctor.checks(
         rt,
         ram=doctor.ram_gb(),
@@ -448,6 +462,10 @@ def doctor_rows(paths: HubPaths, cfg: cfgmod.StudyConfig) -> list[Any]:
         per_answer_s=progress.snapshot(paths).per_answer_s,
         questions=cfg.questions,
         budget_minutes=cfg.budget_minutes,
+        refs_online=cfg.refs_online,
+        refs_cached=cached,
+        judge=judge,
+        judge_proven=proven,
     )
 
 
@@ -556,16 +574,44 @@ def _init(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
 def _rate_url(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
 ) -> int:
-    """A rating link clicked in the PDF or page: record it. The app shows the
-    printed line as a notification (posting through the app from here would
-    wait on the app that is running this command)."""
+    """A rating or flag link clicked in the PDF or page: record it. The app
+    shows the printed line as a notification (posting through the app from
+    here would wait on the app that is running this command)."""
+    from workgraph.agents.study import flags
+
+    if args.url.strip().startswith(f"{flags.SCHEME}://flag/"):
+        key = flags.parse_flag_url(args.url)
+        return _flag_key(paths, key, "", False)
     key, rating = learn.parse_rate_url(args.url)
     row = learn.rate(paths, key, rating, dt.date.today())
     print(f"{rating}: next review in {srs.INTERVALS[row['box']]} day(s)")
     return 0
 
 
+def _flag_key(paths: HubPaths, key: str, note: str, clear: bool) -> int:
+    from workgraph.agents.study import flags
+    from workgraph.agents.study.runner import packs_dir, render_pack
+
+    flags.flag(paths, packs_dir(paths), key, note, clear)
+    # show the flag on the page and PDF now (seconds; best effort)
+    with contextlib.suppress(OSError, RuntimeError, ValueError):
+        render_pack(packs_dir(paths) / key.rpartition("#")[0], paths, _base()._log)
+    if clear:
+        print(f"flag removed from {key}")
+    else:
+        print(
+            f"flagged {key}: re-checked first by the next background run "
+            "(or `workgraph agents study improve`)"
+        )
+    return 0
+
+
+def _flag(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    return _flag_key(paths, args.key, args.note, args.clear)
+
+
 HANDLERS = {
+    "flag": _flag,
     "rate-url": _rate_url,
     "quiz": _quiz,
     "today": _today,

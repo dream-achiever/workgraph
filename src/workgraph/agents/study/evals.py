@@ -10,7 +10,17 @@ case has known mistakes (``golden.toml``, plus ``~/.agents/study/golden.toml``):
   ``hits``: planted errors its issues point at (keyword match, no model).
   Score = mean of case accuracy and recall.
 - *as judge* the model rules on the true claims plus one false claim with the
-  same prompt used for packs. Score = share of correct verdicts.
+  same prompt used for packs. Score = share of correct verdicts;
+  ``false_rejection`` = share of cases where it rejected the false claim.
+- *claims* (ADR-0077 §21): the model rules on every sentence of the answer
+  (``claims.py``). ``claim_precision`` = its "contradicted" verdicts that
+  point at a planted error; ``claim_recall`` = planted errors it caught.
+- *coverage*: on cases with a checklist (``points``, of which ``missing``
+  are left out of the answer) the model scores coverage (``rubric.py``).
+  Score = share of points it rated right.
+
+A judge is *proven* (``models.proven``) once its false-claim rejection and
+claim precision pass the gate on enough cases.
 
 Results are cached per (model, case) in ``~/.agents/study/eval.json`` with a
 hash of the case, so editing a case re-runs only that case and installing a
@@ -35,7 +45,7 @@ from workgraph.agents.study import generate as gen
 from workgraph.agents.study.config import study_dir
 
 Log = Callable[[str], None]
-PARTS = ("reviewer", "judge")
+PARTS = ("reviewer", "judge", "claims", "coverage")
 
 
 @dataclass(frozen=True)
@@ -45,11 +55,25 @@ class Case:
     answer: str
     errors: tuple[tuple[str, tuple[str, ...]], ...]  # (claim, keywords)
     false_claim: str
+    points: tuple[str, ...] = ()  # what a complete answer must cover
+    missing: tuple[str, ...] = ()  # the points this answer leaves out
+    wrong: tuple[str, ...] = ()  # text of the answer's wrong sentences
 
     @property
     def digest(self) -> str:
-        raw = json.dumps([self.q, self.answer, self.errors, self.false_claim])
-        return hashlib.sha256(raw.encode()).hexdigest()[:12]
+        raw: list[Any] = [self.q, self.answer, self.errors, self.false_claim]
+        if self.points or self.wrong:  # older cases keep their cached results
+            raw += [self.points, self.missing, self.wrong]
+        return hashlib.sha256(json.dumps(raw).encode()).hexdigest()[:12]
+
+    def parts(self) -> tuple[str, ...]:
+        """The measurements this case supports."""
+        out = ["reviewer", "claims"]
+        if self.errors or self.false_claim:
+            out.insert(1, "judge")
+        if self.points:
+            out.append("coverage")
+        return tuple(out)
 
 
 def _parse(raw: dict[str, Any], where: str) -> Case:
@@ -66,12 +90,23 @@ def _parse(raw: dict[str, Any], where: str) -> Case:
     )
     if any(not c or not k for c, k in errors):
         raise ValueError(f"{where} {cid}: every error needs a claim and keywords")
+    points = tuple(str(p).strip() for p in raw.get("points") or [] if str(p).strip())
+    missing = tuple(str(p).strip() for p in raw.get("missing") or [] if str(p).strip())
+    if any(m not in points for m in missing):
+        raise ValueError(f"{where} {cid}: every missing point must be in points")
+    answer = str(raw["answer"]).strip()
+    wrong = tuple(str(w) for w in raw.get("wrong") or [] if str(w).strip())
+    if any(w not in answer for w in wrong):
+        raise ValueError(f"{where} {cid}: every wrong text must occur in the answer")
     return Case(
         cid,
         str(raw["q"]).strip(),
-        str(raw["answer"]).strip(),
+        answer,
         errors,
         str(raw.get("false_claim") or "").strip(),
+        points,
+        missing,
+        wrong,
     )
 
 
@@ -139,8 +174,11 @@ def review_case(chat: gen.Chat, model: str, case: Case, log: Log) -> dict[str, A
 
 def claims_for(case: Case) -> tuple[list[str], list[bool]]:
     """True claims and the false one, in an order that varies by case."""
-    claims = [c for c, _ in case.errors] + [case.false_claim]
-    truth = [True] * len(case.errors) + [False]
+    claims = [c for c, _ in case.errors]
+    truth = [True] * len(case.errors)
+    if not case.false_claim:
+        return claims, truth
+    claims, truth = [*claims, case.false_claim], [*truth, False]
     if int(case.digest, 16) % 2:  # the false claim first in about half the cases
         claims, truth = claims[-1:] + claims[:-1], truth[-1:] + truth[:-1]
     return claims, truth
@@ -153,7 +191,53 @@ def judge_case(chat: gen.Chat, model: str, case: Case, log: Log) -> dict[str, An
         return {"answered": False, "right": 0, "total": len(claims)}
     ok = set(judged[0])
     right = sum(1 for c, t in zip(claims, truth, strict=True) if (c in ok) == t)
-    return {"answered": True, "right": right, "total": len(claims)}
+    out: dict[str, Any] = {"answered": True, "right": right, "total": len(claims)}
+    if case.false_claim:
+        out["false_rejected"] = case.false_claim not in ok
+    return out
+
+
+def _is_wrong(case: Case, sentence: str) -> int:
+    """Index of the planted error ``sentence`` states, or -1."""
+    low = sentence.lower()
+    if case.wrong:
+        for n, w in enumerate(case.wrong):
+            if w.lower() in low:
+                return min(n, len(case.errors) - 1) if case.errors else -1
+        return -1
+    for n, (_, kws) in enumerate(case.errors):
+        if any(k in low for k in kws):
+            return n
+    return -1
+
+
+def claims_case(chat: gen.Chat, model: str, case: Case, log: Log) -> dict[str, Any]:
+    from workgraph.agents.study import claims as claimsmod
+
+    rows = claimsmod.judge(chat, model, case.q, claimsmod.split(case.answer), "", log)
+    if rows is None:
+        return {"answered": False, "contradicted": 0, "right": 0, "found": 0,
+                "errors": len(case.errors)}  # fmt: skip
+    flagged = [r for r in rows if r["verdict"] == "contradicted"]
+    hit = [_is_wrong(case, r["claim"]) for r in flagged]
+    return {
+        "answered": True,
+        "contradicted": len(flagged),
+        "right": sum(1 for h in hit if h >= 0),
+        "found": len({h for h in hit if h >= 0}),
+        "errors": len(case.errors),
+    }
+
+
+def coverage_case(chat: gen.Chat, model: str, case: Case, log: Log) -> dict[str, Any]:
+    from workgraph.agents.study import rubric
+
+    res = rubric.score(chat, model, case.q, case.answer, list(case.points), log, True)
+    if res is None:
+        return {"answered": False, "right": 0, "total": len(case.points)}
+    lacking = set(res["missing"]) | set(res["partly"])
+    right = sum(1 for p in case.points if (p in lacking) == (p in case.missing))
+    return {"answered": True, "right": right, "total": len(case.points)}
 
 
 def pending(
@@ -165,7 +249,7 @@ def pending(
         mine = data["models"].get(name) or {}
         for case in cases:
             row = mine.get(case.id) or {}
-            for part in PARTS:
+            for part in case.parts():
                 if row.get("digest") != case.digest or part not in row:
                     out.append((name, case, part))
     return out
@@ -178,7 +262,12 @@ def run_one(
     if row.get("digest") != case.digest:
         row.clear()
         row["digest"] = case.digest
-    fn = review_case if part == "reviewer" else judge_case
+    fn = {
+        "reviewer": review_case,
+        "judge": judge_case,
+        "claims": claims_case,
+        "coverage": coverage_case,
+    }[part]
     row[part] = fn(chat, name, case, log)
 
 
@@ -211,8 +300,10 @@ def step(
 def summary(
     paths: HubPaths, cases: list[Case] | None = None
 ) -> dict[str, dict[str, float]]:
-    """Per model: ``cases`` (measured in both parts), ``reviewer`` and ``judge``
-    scores (0-1), ``recall`` and ``false_alarms`` (clean answers flagged)."""
+    """Per model: ``cases`` (measured as reviewer and judge), ``reviewer`` and
+    ``judge`` scores (0-1), ``recall``, ``false_alarms`` (clean answers
+    flagged), ``false_rejection``, ``claim_cases``/``claim_precision``/
+    ``claim_recall`` and ``coverage_cases``/``coverage``."""
     try:
         cases = cases if cases is not None else load_cases(paths)
     except (OSError, ValueError):
@@ -220,17 +311,21 @@ def summary(
     by_id = {c.id: c for c in cases}
     out: dict[str, dict[str, float]] = {}
     for name, rows in load(paths)["models"].items():
-        rev = [
-            r["reviewer"]
-            for cid, r in rows.items()
-            if cid in by_id and r.get("digest") == by_id[cid].digest and "reviewer" in r
-        ]
-        jud = [
-            r["judge"]
-            for cid, r in rows.items()
-            if cid in by_id and r.get("digest") == by_id[cid].digest and "judge" in r
-        ]
-        if not rev and not jud:
+
+        def part(key: str, rows: dict[str, Any] = rows) -> list[dict[str, Any]]:
+            return [
+                r[key]
+                for cid, r in rows.items()
+                if cid in by_id and r.get("digest") == by_id[cid].digest and key in r
+            ]
+
+        rev, jud, cla, cov = (
+            part("reviewer"),
+            part("judge"),
+            part("claims"),
+            part("coverage"),
+        )
+        if not rev and not jud and not cla and not cov:
             continue
         errors = sum(int(r.get("errors", 0)) for r in rev)
         recall = sum(int(r.get("hits", 0)) for r in rev) / errors if errors else 0.0
@@ -247,8 +342,35 @@ def summary(
             "judge": round(
                 sum(int(r.get("right", 0)) for r in jud) / total if total else 0.0, 3
             ),
+            **_more(jud, cla, cov),
         }
     return out
+
+
+def _more(
+    jud: list[dict[str, Any]], cla: list[dict[str, Any]], cov: list[dict[str, Any]]
+) -> dict[str, float]:
+    falses = [r["false_rejected"] for r in jud if "false_rejected" in r]
+    said = sum(int(r.get("contradicted", 0)) for r in cla)
+    planted = sum(int(r.get("errors", 0)) for r in cla)
+    total = sum(int(r.get("total", 0)) for r in cov)
+    return {
+        "false_rejection": round(sum(falses) / len(falses), 3) if falses else 0.0,
+        "claim_cases": float(len(cla)),
+        "claim_precision": round(
+            sum(int(r.get("right", 0)) for r in cla) / said if said else 0.0, 3
+        ),
+        "claim_recall": round(
+            sum(int(r.get("found", 0)) for r in cla) / planted if planted else 0.0, 3
+        ),
+        "claim_false_alarms": float(
+            sum(1 for r in cla if not r.get("errors") and r.get("contradicted"))
+        ),
+        "coverage_cases": float(len(cov)),
+        "coverage": round(
+            sum(int(r.get("right", 0)) for r in cov) / total if total else 0.0, 3
+        ),
+    }
 
 
 def report(paths: HubPaths, names: list[str]) -> list[str]:
@@ -259,9 +381,11 @@ def report(paths: HubPaths, names: list[str]) -> list[str]:
         f"{len(cases)} cases ({sum(1 for c in cases if not c.errors)} clean); "
         f"{left} measurement(s) still to run"
     ]
+    from workgraph.agents.study.models import proven
+
     lines.append(
         f"{'model':<26}{'cases':>6}{'reviewer':>10}{'recall':>8}"
-        f"{'false+':>8}{'judge':>8}"
+        f"{'false+':>8}{'judge':>8}{'rejects':>9}{'claims':>8}{'cover':>7}  proven"
     )
     for name in names:
         r = s.get(name)
@@ -271,5 +395,11 @@ def report(paths: HubPaths, names: list[str]) -> list[str]:
         lines.append(
             f"{name:<26}{int(r['cases']):>6}{r['reviewer']:>10.2f}{r['recall']:>8.2f}"
             f"{int(r['false_alarms']):>8}{r['judge']:>8.2f}"
+            f"{r.get('false_rejection', 0):>9.2f}{r.get('claim_precision', 0):>8.2f}"
+            f"{r.get('coverage', 0):>7.2f}  {'yes' if proven(s, name) else 'no'}"
         )
+    lines.append(
+        "rejects = false claims rejected; claims = precision of 'contradicted'; "
+        "cover = checklist accuracy; proven = may call answers source-backed"
+    )
     return lines

@@ -296,13 +296,37 @@ def test_eval_scores_reviewers_and_judges_and_caches(paths: HubPaths) -> None:
     assert sorted(truth) == [False, True] and case.false_claim in claims
 
     class Perfect:
-        """Flags exactly the planted errors; judges every claim correctly."""
+        """Flags exactly the planted errors; judges every claim and point right."""
 
         def __call__(self, model: str, system: str, user: str, max_tokens: int) -> str:
-            c = next(x for x in cases if x.answer in user)
+            c = next(
+                x for x in cases if x.answer in user or f"Question: {x.q}\n" in user
+            )
             if "check an interview answer" in user:
                 issues = [e for e, _ in c.errors]
                 return json.dumps({"ok": not issues, "issues": issues, "tldr": "t"})
+            if "Check each numbered statement" in user:
+                from workgraph.agents.study import claims
+
+                rows = [
+                    {
+                        "n": n,
+                        "verdict": "contradicted"
+                        if evals._is_wrong(c, s) >= 0
+                        else "supported",
+                        "evidence": "knowledge",
+                        "why": ".",
+                    }
+                    for n, s in enumerate(claims.split(c.answer), 1)
+                ]
+                return json.dumps({"claims": rows})
+            if "Points a complete interview answer" in user:
+                pts = [
+                    {"n": n, "needed": True, "covered": "yes"}
+                    | ({"covered": "no"} if p in c.missing else {})
+                    for n, p in enumerate(c.points, 1)
+                ]
+                return json.dumps({"points": pts})
             _, truth = evals.claims_for(c)
             return json.dumps(
                 {
@@ -313,16 +337,23 @@ def test_eval_scores_reviewers_and_judges_and_caches(paths: HubPaths) -> None:
             )
 
     n = evals.step(paths, Perfect(), ["m"], 10**6, _quiet)
-    assert n == 2 * len(cases)
+    assert n == sum(len(c.parts()) for c in cases)
     s = evals.summary(paths)["m"]
     assert s["reviewer"] == 1.0 and s["judge"] == 1.0 and s["false_alarms"] == 0
+    assert s["false_rejection"] == 1.0 and s["claim_precision"] == 1.0
+    assert s["claim_recall"] >= 0.9 and s["coverage"] == 1.0
+    assert s["claim_false_alarms"] == 0
+    from workgraph.agents.study import models
+
+    assert models.proven({"m": s}, "m")
     assert evals.step(paths, Perfect(), ["m"], 10, _quiet) == 0  # cached
     mine = evals.results_path(paths).parent / "golden.toml"
     mine.write_text(
         '[[case]]\nid = "cap"\nq = "Q?"\nanswer = "A changed answer."\n'
         'errors = []\nfalse_claim = "F."\n'
     )
-    assert len(evals.pending(evals.load(paths), evals.load_cases(paths), ["m"])) == 2
+    # reviewer, judge (it has a false claim) and claims; no checklist
+    assert len(evals.pending(evals.load(paths), evals.load_cases(paths), ["m"])) == 3
 
 
 def test_eval_marks_a_noisy_reviewer(paths: HubPaths) -> None:
@@ -622,7 +653,9 @@ def test_pages_carry_rating_links_except_disputed_and_sample(paths: HubPaths) ->
     pdf = reader.html(pack, "2026-11-22")
     link = "workgraph-study://rate/2026-11-22-b%231/got"
     assert link in page and link in pdf
-    assert "2026-11-22-b%232" not in page + pdf  # disputed: nothing to rate yet
+    assert "rate/2026-11-22-b%232" not in page + pdf  # disputed: nothing to rate yet
+    flag = "workgraph-study://flag/2026-11-22-b%232"
+    assert flag in page and flag in pdf  # but it can always be flagged
     pack["sample"] = True
     assert "workgraph-study://" not in render.page(pack, "2026-11-22")
 

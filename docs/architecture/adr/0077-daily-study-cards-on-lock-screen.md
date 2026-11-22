@@ -352,13 +352,88 @@
    - `study export anki|markdown`: Anki "Import File" text (front, back, tags; scenario questions only, no
      disputed answers) or one Markdown file.
 
+19. **Correct and complete, claim by claim** (2026-11-22). After §16 half the answers were still `disputed`,
+   "verified" only meant two local models agreed, and nothing checked whether an answer left out the point an
+   interviewer waits for. The goal is that every statement shown is either backed by a source or visibly
+   marked; local models judging each other cannot prove an answer right, so the guarantee is honesty plus a
+   measured error rate, not certainty.
+   - *Claims* (`claims.py`, C1): the answer is split in code into atomic claims (sentences and bullets, no
+     headings, code or tables, at most 24). The judge rules on each: `supported` (citing a passage id or
+     `knowledge`), `contradicted` (a confirmed error) or `unsupported` (shown as "unconfirmed"). One wrong
+     sentence can no longer hide in a long answer.
+   - *Checklist* (`rubric.py`, C2): every reviewer lists `must_cover` points in its review (no extra call),
+     whether or not the answer makes them; reviewer `issues` are now factual errors only. The judge keeps the
+     points a strong answer needs (at most 8) and scores each covered, partly or missing; revisions are scored
+     against the same agreed points. Missing points go to the revision as their own list, and an answer that
+     still misses one is `incomplete`, never `verified`.
+   - *Revision rounds* (C5): up to `revise_rounds` (default 2, `study config --revise-rounds`) revisions per
+     answer with the errors, the missing points and the unconfirmed statements; a revision is kept only when
+     it is strictly better on (errors, missing, unconfirmed), so a weak reviewer can never make an answer worse.
+     Behind the time budget the rest of a pack gets one round (`Panel.lean`). Background improvement uses
+     `Panel.thorough`: three rounds, and an answer that is still wrong is written again from scratch with the
+     sources and checklist; the better version is kept.
+   - *Statuses*: `disputed` (an error left), `incomplete` (a needed point missing), `fixed`, `verified`; each
+     answer stores `check.version` 2, `claims`, `coverage`, `rules`, `evidence`, `judge_proven`, `grounded`,
+     `rounds` and `tries`. Answers checked by the older pipeline are re-checked once in the background.
+
+20. **Sources and checks in code** (2026-11-22).
+   - *Reference passages* (`refs.py`, `references.toml`, C3): for each concept, once a month, the pages of
+     `references.toml` whose `match` words occur in the concept (RFCs, official docs; extend in
+     `~/.agents/study/references.toml`), the best two Wikipedia articles (public API, plain text) and, for
+     AI/ML roles or concepts, three arXiv abstracts are fetched (`feeds.fetch`: public hosts only, size and time
+     limits) and cached in `~/.agents/study/refs/<slug>.json`. Per question the texts are cut into passages
+     (`kb.chunks`) and ranked by keyword match (`kb.terms`/`kb.lexical`) plus a bonus for a text whose title
+     names the query, times trust (official 1.0, expert 0.9, papers 0.85, reference 0.8); the top 5 are
+     `[R1]..[R5]`. The writer cites them inline, reviewers and the judge see them, and the pack keeps their
+     id, title, URL and tier (`check.evidence`), shown under the answer as "Checked against". Only the concept
+     name leaves the Mac; a failed fetch is cached for a day; `study config --refs off` turns it off, and then
+     no answer can be source-backed. Tests never fetch (`conftest.py` replaces `refs.fetch`).
+   - *Checks in code* (`sanity.py`, `facts.toml`, C4), before any model: an equation of plain numbers
+     (`10M / 100 = 1M`, `≈` within 15%, `=` within 2% or the shown rounding; ranges and unit-bearing numbers
+     are skipped) is recomputed; a `python` block must parse (`ast`), a `json` block must load, a `javascript`
+     block must pass `node --check` when Node is installed, and nothing is ever run; `facts.toml` (extend in
+     `~/.agents/study/facts.toml`) lists statements known to be wrong, matched per sentence, skipped when the
+     sentence calls them a myth or mistake or matches the fact's `unless`. These are confirmed errors without a
+     judge. A diagram node the text never mentions becomes a claim for the judge. On the 60 golden cases the
+     code checks catch 5 planted errors and raise no alarm on the 26 clean answers.
+
+21. **Feedback, a proven judge and honest labels** (2026-11-22).
+   - *Flags* (`flags.py`, C6): every answer on the page and in the PDF has "Wrong? Flag it"
+     (`workgraph-study://flag/<pack>%23<n>`, handled by `study rate-url` through the Workgraph Study app, the
+     same exact-shape validation as rating links), and `study flag <pack>#<n> ["what is wrong"] [--clear]`.
+     A flagged answer shows "You flagged this answer" above it, leaves review and quizzes, and is re-checked
+     first, with the note judged as a claim. A confirmed flag adds the wrong answer as a case to
+     `~/.agents/study/golden.toml` (keywords taken from the confirmed errors), so `study eval` measures every
+     model on the mistakes that reached the developer. `flags.jsonl` logs every flag.
+   - *Re-check order* (`improve.priority`): flagged, disputed, never checked, older pipeline, incomplete, a
+     reviewer that has not seen it, unconfirmed statements. The same panel re-checks a disputed or incomplete
+     answer at most twice (`MAX_TRIES`); a newly installed model resets that.
+   - *Eval and judge gate* (C7): `golden.toml` has 60 cases (20 omission cases with `points`/`missing`, 12
+     number cases, 26 clean). Besides reviewer and judge, each model is measured on `claims` (precision and
+     recall of its "contradicted" verdicts against the planted wrong sentences, `wrong` or the error keywords)
+     and `coverage` (checklist accuracy). A judge is *proven* (`models.proven`) with at least 8 cases, false
+     claims rejected ≥ 0.8 and claim precision ≥ 0.85; a proven judge is preferred over a higher raw score.
+     Only a proven judge with reference passages can make an answer `grounded`. The scheduled tick runs 12
+     eval calls (was 4) until every model is measured.
+   - *Labels* (C8), strongest first: "source-backed: N of M claims cite a source", "checked by <models>"
+     (", judge not proven" until the gate passes), "covers N of M key points", "open points", "you flagged
+     this answer". "Verified" is no longer said for model agreement alone; older checks keep their words.
+     Page, PDF, cards and notes show the missing points ("Also cover"), unconfirmed statements and sources.
+   - *Report*: `study report` adds the source-backed share (target 0.70+), mean key-point coverage (0.95+),
+     wrong and unconfirmed claim rates, the judge and whether it is proven, and the flags; the disputed target
+     is now 0.10. `study status` prints a `checks:` line; `study doctor` rows for references and the judge.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.
 - The first card needs the Automation permission for System Events (macOS asks once).
-- Answers come from local models. Cross-family checking removes many errors but not all; answers whose
-  problems could not be fixed are marked "open points" so the developer knows what to verify. A stronger model
-  is picked up automatically, and the background loop re-checks older answers with it.
+- Answers come from local models. Cross-family checking, claim-by-claim judging against reference passages
+  and checks in code remove many errors but cannot prove an answer right: every statement is either
+  source-backed or visibly marked (open points, missing points, unconfirmed), and `study report` measures the
+  rest. A stronger model is picked up automatically, and the background loop re-checks older answers with it.
+- A pack takes longer: two more judge calls per evaluated version (claims, checklist) and up to two revision
+  rounds; `budget_minutes` still caps it (one round when behind).
+- Reference fetching sends the concept name to Wikipedia, arXiv and the listed documentation hosts.
 - No browser means no cards; the HTML page is still written and `status` says why.
 - Linux and Windows are out of scope (workgraph is macOS-first); the generator and page are portable, the
   wallpaper module is not.

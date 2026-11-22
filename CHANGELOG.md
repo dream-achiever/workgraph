@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-11-22
+
+- feat(agents): study checks answers claim by claim against sources, scores completeness, and learns from your flags
+
 ## [0.36.0] - 2026-11-22
 
 - feat(agents): study rates answers in one click, revisits concepts you got wrong, and splits its CLI and checker into small modules

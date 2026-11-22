@@ -289,7 +289,7 @@ def test_improve_step_rerenders_and_rewrites_the_note(
     focus: list[str] = []
     results = iter([(d, 0, True), (plain, 0, True), None])
 
-    def fake_one(paths, packs, chat, writer, reviewer, focus_of, log):  # type: ignore[no-untyped-def]
+    def fake_one(paths, packs, chat, writer, reviewer, focus_of, log, online=False):  # type: ignore[no-untyped-def]
         focus.append(focus_of("backend-senior"))
         focus.append(focus_of("no-such-role"))
         return next(results)

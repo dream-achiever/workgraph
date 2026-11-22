@@ -147,3 +147,358 @@ q = "How do hash and range sharding deal with hot spots?"
 answer = """Hash sharding spreads keys evenly across shards, so it also removes the hot spot caused by a single very popular key. Range sharding keeps adjacent keys together, which helps range scans but can concentrate writes on the newest range when keys are time-ordered."""
 errors = [{ claim = "Hash sharding cannot split one hot key: all its traffic still goes to one shard", keywords = ["single", "hot key", "one key", "same shard", "popular"] }]
 false_claim = "Range sharding makes range scans slower."
+
+# ---------------------------------------------------------------------------
+# Completeness cases (ADR-0077 §21): correct answers that leave out a point.
+#   points  = what a complete answer must make
+#   missing = the points this answer leaves out (a good judge rates them "no")
+# They have no factual errors, so a good reviewer passes them.
+# ---------------------------------------------------------------------------
+
+[[case]]
+id = "omit-token-bucket"
+q = "How does a token bucket rate limiter work?"
+answer = """A token bucket holds up to a fixed number of tokens, its capacity. Tokens are added at a constant refill rate, for example 10 per second, and tokens beyond the capacity are discarded. Each request removes one token; when the bucket is empty the request is rejected with HTTP 429 or queued until a token arrives."""
+errors = []
+points = ["Tokens are added at a fixed refill rate", "Each request takes a token and is rejected or delayed when none are left", "The capacity caps how many tokens can build up", "It allows bursts up to the bucket capacity while enforcing the average rate"]
+missing = ["It allows bursts up to the bucket capacity while enforcing the average rate"]
+false_claim = "A token bucket rejects requests when it is full, not when it is empty."
+
+[[case]]
+id = "omit-replica-reads"
+q = "What problems does asynchronous replication cause for reads from replicas?"
+answer = """With asynchronous replication the leader confirms a write before the replicas have applied it, so every replica lags behind by milliseconds to seconds. A read sent to a lagging replica returns stale data. In particular, a user who just updated their profile and reloads the page may not see their own change; sending that user's reads to the leader for a short time fixes it."""
+errors = []
+points = ["Replicas apply changes after the leader, so they lag behind", "A read from a replica can return stale data", "A user may not see their own write (read-your-writes)", "Successive reads that hit different replicas can go backwards in time (monotonic reads)"]
+missing = ["Successive reads that hit different replicas can go backwards in time (monotonic reads)"]
+false_claim = "With asynchronous replication the leader waits for every replica before it confirms a write."
+
+[[case]]
+id = "omit-cache-aside"
+q = "How does the cache-aside pattern work?"
+answer = """In cache-aside the application owns the cache. On a read it looks in the cache; on a miss it reads the database and stores the result in the cache. On a write it updates the database and then deletes the cache entry, so the next read loads the new value. Every entry also gets a TTL, so anything that was missed expires on its own."""
+errors = []
+points = ["On a read, check the cache and on a miss load from the database and fill the cache", "On a write, update the database and then invalidate the cache entry", "A TTL makes stale entries expire eventually", "A read racing with a write can put a stale value back into the cache"]
+missing = ["A read racing with a write can put a stale value back into the cache"]
+false_claim = "In cache-aside the cache itself loads the data from the database on a miss."
+
+[[case]]
+id = "omit-circuit-breaker"
+q = "How does a circuit breaker protect a service from a failing dependency?"
+answer = """A circuit breaker wraps calls to a dependency. While closed it passes calls through and counts failures. When failures cross a threshold, for example half of the last 20 calls, it opens: calls fail immediately without reaching the dependency, which protects both sides and frees threads that would otherwise wait on timeouts."""
+errors = []
+points = ["Closed: calls pass through and failures are counted", "Open: after a failure threshold, calls fail fast without calling the dependency", "Half-open: after a timeout a few trial calls test whether the dependency recovered", "A successful trial closes the breaker; a failed one opens it again"]
+missing = ["Half-open: after a timeout a few trial calls test whether the dependency recovered", "A successful trial closes the breaker; a failed one opens it again"]
+false_claim = "An open circuit breaker retries every failed call immediately."
+
+[[case]]
+id = "omit-idempotency-key"
+q = "How does an idempotency key make a payment API safe to retry?"
+answer = """The client creates a unique key, such as a UUID, for each payment it means to make and sends it in a header with every retry of that payment. The server stores the key together with the response in the same transaction as the charge. When a request arrives with a key it has already stored, the server returns the stored response instead of charging again. Stored keys expire after a retention window, for example 24 hours."""
+errors = []
+points = ["The client sends the same unique key with every retry of one operation", "The server stores the key with the result atomically with the side effect", "A repeated key returns the stored result instead of acting again", "A second request with the same key while the first is still running must wait or be rejected (lock or unique constraint)"]
+missing = ["A second request with the same key while the first is still running must wait or be rejected (lock or unique constraint)"]
+false_claim = "The server must generate the idempotency key and return it to the client."
+
+[[case]]
+id = "omit-consistent-hashing-vnodes"
+q = "How does consistent hashing assign keys to servers?"
+answer = """Servers and keys are hashed onto the same ring, and each key belongs to the first server clockwise from its position. When a server joins, it takes over only the keys between it and its predecessor, about 1/N of all keys, and the other servers keep theirs. When a server leaves, its keys move to the next server on the ring."""
+errors = []
+points = ["Servers and keys are hashed onto the same ring", "A key belongs to the next server clockwise", "Adding or removing a server moves only about 1/N of the keys", "Virtual nodes (many ring positions per server) even out the load"]
+missing = ["Virtual nodes (many ring positions per server) even out the load"]
+false_claim = "Adding a server to a consistent-hashing ring forces every key to be rehashed."
+
+[[case]]
+id = "omit-2pc-blocking"
+q = "How does two-phase commit work, and what is its weakness?"
+answer = """In two-phase commit a coordinator first sends prepare to every participant; each one makes the change durable, keeps its locks and votes yes or no. If all vote yes, the coordinator records its decision and sends commit; otherwise it sends abort, and every participant applies the decision and releases its locks."""
+errors = []
+points = ["Phase 1: the coordinator asks every participant to prepare and vote", "A participant that votes yes must be able to commit later (durable, locks held)", "Phase 2: commit only if all voted yes, otherwise abort", "If the coordinator fails after prepare, participants are blocked holding locks until it recovers"]
+missing = ["If the coordinator fails after prepare, participants are blocked holding locks until it recovers"]
+false_claim = "In 2PC a participant that voted yes may abort on its own if the commit message is late."
+
+[[case]]
+id = "omit-l4-l7"
+q = "What is the difference between a layer-4 and a layer-7 load balancer?"
+answer = """A layer-4 load balancer forwards TCP or UDP connections using only addresses and ports, so it never reads the request and adds very little latency. A layer-7 load balancer parses HTTP, so it can route by path, host or header, for example /api to one pool and /static to another."""
+errors = []
+points = ["L4 forwards connections using IPs and ports without reading the payload", "L4 adds little latency and cost", "L7 parses HTTP and routes by path, host or headers", "L7 balances each request rather than each connection and can terminate TLS"]
+missing = ["L7 balances each request rather than each connection and can terminate TLS"]
+false_claim = "Layer-4 load balancers route requests by URL path."
+
+[[case]]
+id = "omit-bloom-delete"
+q = "What can and cannot a Bloom filter do?"
+answer = """A Bloom filter is an array of m bits and k hash functions. Adding an element sets the k bits its hashes point to; a lookup checks those bits and answers "maybe present" only if all are set. It never gives false negatives, but its false-positive rate rises as more bits are set, so m and k are chosen from the expected number of elements."""
+errors = []
+points = ["A bit array and k hash functions; add sets k bits, lookup checks them", "No false negatives; false positives are possible", "The false-positive rate grows as the filter fills, so size it from the expected count", "A standard Bloom filter cannot delete elements (a counting Bloom filter can)"]
+missing = ["A standard Bloom filter cannot delete elements (a counting Bloom filter can)"]
+false_claim = "A Bloom filter stores the elements themselves so it can return them."
+
+[[case]]
+id = "omit-jwt-revocation"
+q = "What are the trade-offs of using JWTs for sessions?"
+answer = """A JWT carries the user's claims and a signature, so any service with the key can verify it without a session lookup, which scales well across services. The payload is only base64url-encoded, not encrypted, so it must not hold secrets. Tokens should be short-lived, for example 15 minutes, with a refresh token to get new ones."""
+errors = []
+points = ["Verification needs only the key, no session store lookup", "The payload is encoded, not encrypted", "A JWT cannot be revoked before it expires without server-side state such as a denylist", "Keep access tokens short-lived and use refresh tokens"]
+missing = ["A JWT cannot be revoked before it expires without server-side state such as a denylist"]
+false_claim = "JWT payloads are encrypted by default, so they can hold secrets."
+
+[[case]]
+id = "omit-kafka-groups"
+q = "How do Kafka consumer groups share the work of a topic?"
+answer = """Consumers that share a group id split the topic's partitions between them, and each partition is read by exactly one consumer of the group, which keeps per-partition order. When a consumer joins or leaves, the group rebalances and partitions are reassigned. Each consumer commits the offset it reached per partition, so a replacement continues where the last one stopped."""
+errors = []
+points = ["Each partition is read by exactly one consumer in the group", "Joining or leaving triggers a rebalance", "Offsets are committed per partition", "Consumers beyond the number of partitions sit idle, so partitions cap a group's parallelism"]
+missing = ["Consumers beyond the number of partitions sit idle, so partitions cap a group's parallelism"]
+false_claim = "Two consumers in the same group read the same partition in parallel to share its load."
+
+[[case]]
+id = "omit-index-cost"
+q = "What does adding a database index cost?"
+answer = """An index lets a query find rows by the indexed columns in O(log n) instead of scanning the table. The cost is on writes: every insert, every update of an indexed column and every delete must also change the index. Indexes also take disk space and memory, which competes with data pages in the buffer cache."""
+errors = []
+points = ["Faster reads that filter or sort on the indexed columns", "Slower writes, because each write also maintains the index", "Extra disk space and memory", "An index on a column with few distinct values (low selectivity) is often not used by the planner"]
+missing = ["An index on a column with few distinct values (low selectivity) is often not used by the planner"]
+false_claim = "Indexes make inserts faster because rows are placed in order."
+
+[[case]]
+id = "omit-tcp-handshake"
+q = "Why does TCP use a three-way handshake?"
+answer = """The client sends SYN with its initial sequence number, the server replies SYN-ACK with its own initial sequence number and acknowledges the client's, and the client acknowledges the server's with ACK. After these three messages both sides know the other's starting sequence number and that the path works in both directions."""
+errors = []
+points = ["SYN, SYN-ACK, ACK", "Both sides exchange and acknowledge initial sequence numbers", "It confirms both directions work", "It keeps old duplicate SYNs from a previous connection from opening a new one"]
+missing = ["It keeps old duplicate SYNs from a previous connection from opening a new one"]
+false_claim = "The handshake uses four messages because each side must send its own FIN."
+
+[[case]]
+id = "omit-rag-chunking"
+q = "How do you choose the chunk size for retrieval-augmented generation?"
+answer = """Chunk size trades precision for context. Small chunks, such as 200 tokens, match a query precisely but may cut an explanation in half. Large chunks, such as 1,500 tokens, keep context but blur the embedding over several topics and use more of the prompt budget. An overlap of 10-20% between neighbouring chunks keeps a fact that sits on a boundary inside at least one chunk."""
+errors = []
+points = ["Small chunks match precisely but lose context", "Large chunks keep context but dilute the embedding and cost prompt tokens", "Overlap between chunks keeps boundary facts intact", "Pick the size by measuring retrieval quality on real queries (e.g. recall@k)"]
+missing = ["Pick the size by measuring retrieval quality on real queries (e.g. recall@k)"]
+false_claim = "Larger chunks always improve retrieval precision."
+
+[[case]]
+id = "omit-kv-cache-memory"
+q = "What is the KV cache in LLM inference and why does it matter?"
+answer = """During decoding each new token attends to every earlier token. The KV cache keeps the attention keys and values already computed for earlier tokens in every layer, so each step computes them only for the new token instead of reprocessing the whole prefix. That makes each decoding step much cheaper than recomputing attention over the full sequence."""
+errors = []
+points = ["It stores the keys and values of earlier tokens per layer", "It avoids recomputing the prefix at every decoding step", "Its memory grows linearly with context length and batch size", "That memory limits how many requests fit on a GPU (hence paging, quantisation, eviction)"]
+missing = ["Its memory grows linearly with context length and batch size", "That memory limits how many requests fit on a GPU (hence paging, quantisation, eviction)"]
+false_claim = "The KV cache stores the model weights so they need not be reloaded."
+
+[[case]]
+id = "omit-saga-isolation"
+q = "How does the saga pattern handle a transaction that spans several services?"
+answer = """A saga splits a business transaction that spans services into a sequence of local transactions, one per service. If a step fails, the saga runs compensating actions for the steps already done, in reverse order, for example refunding a payment after the shipment fails. A central orchestrator can drive the steps, or each service can react to the previous one's events (choreography)."""
+errors = []
+points = ["A sequence of local transactions, one per service", "Compensating actions undo completed steps on failure", "Orchestration or choreography", "There is no isolation: other requests can see intermediate states"]
+missing = ["There is no isolation: other requests can see intermediate states"]
+false_claim = "A saga holds locks in every service until the whole sequence commits."
+
+[[case]]
+id = "omit-http-cache-vary"
+q = "How do HTTP caches decide whether a stored response can be reused?"
+answer = """A response with Cache-Control: max-age=600 is fresh for 600 seconds, and a cache serves it without asking the origin. After that it is stale and the cache revalidates: it sends If-None-Match with the stored ETag, and the origin answers 304 Not Modified if nothing changed, so the body is not sent again. no-cache means a response may be stored but must be revalidated before every use, while no-store means it must not be stored at all."""
+errors = []
+points = ["max-age sets how long a response is fresh", "Stale responses are revalidated with ETag / If-None-Match and a 304", "no-cache (revalidate every time) differs from no-store (never store)", "The Vary header makes the cache keep separate copies per request header (e.g. Accept-Encoding)"]
+missing = ["The Vary header makes the cache keep separate copies per request header (e.g. Accept-Encoding)"]
+false_claim = "no-cache means the response must never be stored."
+
+[[case]]
+id = "omit-queue-idempotent"
+q = "Why put a message queue between two services?"
+answer = """A queue lets the producer hand off work without waiting for the consumer, so either side can be slow or down for a while without failing the other. It absorbs bursts: a spike of 10,000 orders waits in the queue while workers process them at their own rate. Messages are stored durably and redelivered if a worker crashes before acknowledging them."""
+errors = []
+points = ["Decouples the producer from the consumer's availability", "Absorbs bursts", "Durable storage and redelivery after a crash", "Redelivery means at-least-once delivery, so consumers must be idempotent"]
+missing = ["Redelivery means at-least-once delivery, so consumers must be idempotent"]
+false_claim = "Message queues guarantee exactly-once processing by default."
+
+[[case]]
+id = "omit-connection-pool"
+q = "What does a database connection pool do, and how big should it be?"
+answer = """Opening a database connection costs a TCP and TLS handshake plus authentication, often several milliseconds. A pool keeps a set of open connections and lends one to each request, which returns it when done. The pool's maximum caps how many connections the application opens, which protects the database, and a request that finds no free connection waits up to a timeout."""
+errors = []
+points = ["Reuses open connections instead of paying the handshake per request", "Caps the connections the application opens", "Requests wait (with a timeout) when the pool is exhausted", "Size it from what the database can serve in parallel (often small), not from the number of application threads"]
+missing = ["Size it from what the database can serve in parallel (often small), not from the number of application threads"]
+false_claim = "A connection pool opens a new connection for every query."
+
+[[case]]
+id = "omit-cdn-freshness"
+q = "How does a CDN make a website faster?"
+answer = """A CDN serves copies of content from edge servers close to users, so a user in Sydney gets images from Sydney instead of from an origin in Virginia, cutting the round trip from about 200 ms to about 10 ms. Requests the edge can answer never reach the origin, which reduces its load and bandwidth. Edges also terminate TLS near the user and keep warm connections to the origin."""
+errors = []
+points = ["Edge servers near users cut round-trip time", "Cache hits offload the origin", "TLS termination and warm connections at the edge", "TTLs and purges decide how fresh the cached copies are"]
+missing = ["TTLs and purges decide how fresh the cached copies are"]
+false_claim = "A CDN makes every dynamic API response cacheable automatically."
+
+# ---------------------------------------------------------------------------
+# Number cases: back-of-the-envelope answers with one wrong figure.
+#   wrong = the exact text of the wrong statement (for the claim-by-claim eval)
+# ---------------------------------------------------------------------------
+
+[[case]]
+id = "num-qps"
+q = "Roughly how many requests per second is 100 million requests a day?"
+answer = """A service with 100 million requests a day averages 100,000,000 / 86,400 ≈ 115 requests per second. With a peak of 3x the average it must handle about 350 requests per second."""
+errors = [{ claim = "100M a day is about 1,157 requests per second on average (about 3,500 at a 3x peak), not 115", keywords = ["1157", "1,157", "1,160", "1.2k", "1.16k", "115", "3,500", "3500"] }]
+wrong = ["≈ 115 requests per second"]
+false_claim = "A day has 36,000 seconds, so the divisor is wrong."
+
+[[case]]
+id = "num-replicas"
+q = "How much storage do user profiles need?"
+answer = """Each of 500 million users stores a 2 KB profile, so the profiles take 1 TB. With three replicas the cluster needs 1.5 TB of disk for profiles."""
+errors = [{ claim = "Three replicas of 1 TB need 3 TB, not 1.5 TB", keywords = ["3 tb", "3tb", "1.5", "three replicas", "replica"] }]
+wrong = ["1.5 TB"]
+false_claim = "500 million profiles of 2 KB take 10 TB."
+
+[[case]]
+id = "num-nines"
+q = "How much downtime does 99.99% availability allow?"
+answer = """99.9% availability allows about 8.8 hours of downtime a year. 99.99% allows about 5.3 minutes of downtime a year."""
+errors = [{ claim = "99.99% allows about 52.6 minutes a year (about 4.4 minutes a month), not 5.3 minutes a year", keywords = ["52", "53 minutes", "5.3", "a month", "per month", "4.4"] }]
+wrong = ["5.3 minutes of downtime a year"]
+false_claim = "99.9% availability allows about 8.8 minutes of downtime a year."
+
+[[case]]
+id = "num-littles-law"
+q = "How many requests are in flight at 200 requests per second and 50 ms latency?"
+answer = """Little's law says the average number in the system equals the arrival rate times the time each one spends there. With 200 requests per second and 50 ms average latency that is 200 × 0.05 = 100 requests in flight on average."""
+errors = [{ claim = "200 x 0.05 = 10 requests in flight, not 100", keywords = ["= 10", "10 requests", "ten", "100 requests", "0.05"] }]
+wrong = ["= 100 requests"]
+false_claim = "Little's law says the number in the system equals the arrival rate divided by the latency."
+
+[[case]]
+id = "num-raft-failures"
+q = "How many node failures does a five-node Raft cluster tolerate?"
+answer = """A five-node Raft cluster needs a majority of three votes to elect a leader and to commit entries, so it tolerates the failure of three nodes."""
+errors = [{ claim = "With five nodes a majority of three must stay up, so it tolerates two failures, not three", keywords = ["two", "2 failures", "2 node", "three nodes", "tolerat"] }]
+wrong = ["tolerates the failure of three nodes"]
+false_claim = "A five-node Raft cluster needs all five nodes to commit an entry."
+
+[[case]]
+id = "num-ip-bits"
+q = "How large are IPv4 and IPv6 addresses?"
+answer = """IPv4 addresses are 32 bits, which gives about 4.3 billion addresses. IPv6 addresses are 64 bits long, which is why IPv6 has room for far more devices."""
+errors = [{ claim = "IPv6 addresses are 128 bits, not 64", keywords = ["128", "64 bits", "64-bit"] }]
+wrong = ["IPv6 addresses are 64 bits long"]
+false_claim = "IPv4 addresses are 48 bits."
+
+[[case]]
+id = "num-sha256"
+q = "How long is a SHA-256 digest?"
+answer = """SHA-256 produces a 256-bit digest. Written in hexadecimal it is 64 characters, and stored as raw bytes it takes 16 bytes."""
+errors = [{ claim = "256 bits is 32 bytes, not 16", keywords = ["32 bytes", "16 bytes", "32-byte", "bytes"] }]
+wrong = ["it takes 16 bytes"]
+false_claim = "A SHA-256 digest is 128 hexadecimal characters long."
+
+[[case]]
+id = "num-egress"
+q = "How much egress bandwidth do 10,000 concurrent 5 Mbps video streams need?"
+answer = """Each stream needs 5 Mbps, so 10,000 concurrent streams need 10,000 × 5 Mbps = 5 Gbps of egress, before any headroom for peaks."""
+errors = [{ claim = "10,000 x 5 Mbps = 50 Gbps, not 5 Gbps", keywords = ["50 gbps", "50gbps", "5 gbps", "50,000 mbps"] }]
+wrong = ["= 5 Gbps"]
+false_claim = "Video streams are measured in megabytes per second, so the unit is wrong."
+
+[[case]]
+id = "num-birthday"
+q = "When do hash collisions become likely?"
+answer = """By the birthday bound, collisions among random b-bit hashes become likely after about 2^(b/2) values. With a 32-bit hash that is roughly 2^16, about 65,000 items. With a 64-bit hash collisions become likely only after about 2^48 items."""
+errors = [{ claim = "For a 64-bit hash the birthday bound is about 2^32 (about 4 billion) items, not 2^48", keywords = ["2^32", "4 billion", "4.3 billion", "2^48"] }]
+wrong = ["2^48 items"]
+false_claim = "The birthday bound for a b-bit hash is 2^b values."
+
+[[case]]
+id = "num-token-cost"
+q = "What does one prompt cost at $3 per million input tokens?"
+answer = """At $3 per million input tokens, a 10,000-token prompt costs 10,000 / 1,000,000 × $3, which is $0.30 per request."""
+errors = [{ claim = "10,000 tokens at $3 per million cost $0.03, not $0.30", keywords = ["0.03", "3 cents", "0.30", "ten times"] }]
+wrong = ["$0.30 per request"]
+false_claim = "Input tokens are free; only output tokens are billed."
+
+[[case]]
+id = "num-dc-rtt"
+q = "Which latency numbers should an engineer know?"
+answer = """Reading 1 MB sequentially from memory takes about 250 microseconds. A round trip within the same data center takes about 50 milliseconds, and a round trip from California to the Netherlands about 150 milliseconds."""
+errors = [{ claim = "A round trip inside one data center takes about 0.5 ms (500 microseconds), not 50 ms", keywords = ["0.5 ms", "500 micro", "500 us", "half a millisecond", "50 milli", "same data center"] }]
+wrong = ["takes about 50 milliseconds"]
+false_claim = "A round trip from California to the Netherlands takes about 1.5 milliseconds."
+
+[[case]]
+id = "num-kafka-retention"
+q = "How much disk does a Kafka topic with 50 MB/s, 7 days retention and replication factor 3 need?"
+answer = """Seven days is 604,800 seconds, so one copy of the data is about 50 MB per second over 604,800 seconds, roughly 30 TB. With replication factor 3 the cluster stores three copies, about 90 TB, before compression and headroom."""
+errors = []
+false_claim = "Replication factor 3 means the data is stored once plus three replicas, so it needs 120 TB."
+
+# ---------------------------------------------------------------------------
+# More concept cases with one planted error.
+# ---------------------------------------------------------------------------
+
+[[case]]
+id = "read-committed"
+q = "What does the read committed isolation level guarantee?"
+answer = """Read committed prevents dirty reads: a transaction never sees data another transaction has not committed. It also prevents non-repeatable reads, because a transaction always sees the data as it was when the transaction started."""
+errors = [{ claim = "Read committed allows non-repeatable reads: each statement sees data committed before that statement, so re-reading a row can return a newer value", keywords = ["non-repeatable", "repeatable read", "statement", "snapshot", "each query"] }]
+wrong = ["It also prevents non-repeatable reads"]
+false_claim = "Read committed allows dirty reads."
+
+[[case]]
+id = "tls-sni"
+q = "What does TLS hide from someone watching the network?"
+answer = """TLS encrypts the HTTP method, path, headers and body. The server's hostname is also always hidden from the network, because it is sent only inside the encrypted request."""
+errors = [{ claim = "The hostname is visible in the TLS ClientHello's SNI field (unless Encrypted Client Hello is used), and DNS lookups and IPs reveal it too", keywords = ["sni", "server name", "clienthello", "client hello", "ech", "plaintext", "dns"] }]
+wrong = ["The server's hostname is also always hidden"]
+false_claim = "TLS does not encrypt the URL path."
+
+[[case]]
+id = "optimistic-locking"
+q = "When should you use optimistic locking?"
+answer = """Optimistic locking stores a version number with each row, and an update succeeds only if the version is still the one that was read. It works best when conflicts are frequent, because it never blocks."""
+errors = [{ claim = "Optimistic locking suits rare conflicts; under frequent conflicts most updates fail and retry, so pessimistic locking is better", keywords = ["rare", "frequent", "contention", "retr", "pessimistic"] }]
+wrong = ["It works best when conflicts are frequent"]
+false_claim = "Optimistic locking takes a row lock when the row is read."
+
+[[case]]
+id = "lru-singly"
+q = "How do you build an LRU cache with O(1) get and put?"
+answer = """Combine a hash map from key to list node with a doubly linked list ordered by recent use, so get and put are O(1). A singly linked list works just as well, because removing a node only needs a pointer to that node."""
+errors = [{ claim = "Removing a node from a singly linked list needs its predecessor, which is O(n) to find; that is why the list must be doubly linked", keywords = ["singly", "previous", "predecessor", "prev", "o(n)"] }]
+wrong = ["A singly linked list works just as well"]
+false_claim = "An LRU cache evicts the most recently used item."
+
+[[case]]
+id = "cosine-dot"
+q = "How do cosine similarity and dot product differ for embedding search?"
+answer = """Cosine similarity compares the angle between two vectors, so it ignores their lengths, while the dot product grows with length. For vectors normalised to length 1, cosine similarity and dot product rank results differently."""
+errors = [{ claim = "For unit-length vectors the dot product equals cosine similarity, so they rank results identically", keywords = ["same", "identical", "equal", "normalis", "normaliz", "unit"] }]
+wrong = ["rank results differently"]
+false_claim = "Cosine similarity depends on the vectors' lengths."
+
+[[case]]
+id = "k8s-probes"
+q = "What do liveness and readiness probes do in Kubernetes?"
+answer = """Kubernetes runs probes against each container. A failing readiness probe makes Kubernetes restart the container, and a failing liveness probe only removes the pod from Service endpoints until it passes again."""
+errors = [{ claim = "They are swapped: a failing liveness probe restarts the container; a failing readiness probe removes the pod from Service endpoints", keywords = ["swapped", "reversed", "the other way", "liveness", "readiness"] }]
+wrong = ["A failing readiness probe makes Kubernetes restart the container"]
+false_claim = "Kubernetes has no readiness probes, only liveness probes."
+
+[[case]]
+id = "quorum-rw"
+q = "When do quorum reads see the latest write?"
+answer = """With N replicas, a write waits for W acknowledgements and a read asks R replicas. With N=3, writing to W=2 and reading from R=1 guarantees that every read sees the latest write, because W is a majority."""
+errors = [{ claim = "Reads see the latest write only when R + W > N; with N=3, W=2, R=1 a read can hit the one replica that missed the write", keywords = ["r + w", "r+w", "w + r", "overlap", "greater than n", "> n"] }]
+wrong = ["reading from R=1 guarantees"]
+false_claim = "With N=3, a write needs all three acknowledgements before it counts."
+
+[[case]]
+id = "attention-position"
+q = "Why do transformers need positional encodings?"
+answer = """Self-attention lets every token attend to every other token, so its cost grows quadratically with the sequence length. Positional encodings are not needed, because attention already knows the order of the tokens."""
+errors = [{ claim = "Attention by itself is permutation-invariant and does not know token order; positional encodings (or RoPE, ALiBi) add it", keywords = ["position", "order", "permutation", "rope"] }]
+wrong = ["Positional encodings are not needed"]
+false_claim = "Self-attention cost grows linearly with the sequence length."

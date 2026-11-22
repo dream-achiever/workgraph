@@ -75,6 +75,10 @@ def checks(
     per_answer_s: float | None,
     questions: int,
     budget_minutes: int,
+    refs_online: bool = True,
+    refs_cached: int = 0,
+    judge: str = "",
+    judge_proven: bool = False,
 ) -> list[Check]:
     from workgraph.agents.study import models
 
@@ -180,6 +184,28 @@ def checks(
             "workgraph agents study eval run",
         )
     )
+    out.append(
+        Check(
+            "references",
+            "ok" if refs_online else "warn",
+            f"on; {refs_cached} concept(s) cached"
+            if refs_online
+            else "off: answers are model-checked only, never source-backed",
+            "" if refs_online else "workgraph agents study config --refs on",
+        )
+    )
+    if judge:
+        out.append(
+            Check(
+                "judge",
+                "ok" if judge_proven else "warn",
+                f"{judge} proven by the eval"
+                if judge_proven
+                else f"{judge} not proven yet: labels say so and no answer is "
+                "called source-backed",
+                "" if judge_proven else "workgraph agents study eval run",
+            )
+        )
     if per_answer_s:
         minutes = per_answer_s * (questions + 1) / 60
         state = "ok" if not budget_minutes or minutes <= budget_minutes else "warn"

@@ -125,29 +125,64 @@ def _seen(c: dict[str, Any]) -> set[str]:
     ) - {""}
 
 
-def needs_check(q: dict[str, Any], reviewer: gen.Reviewers) -> bool:
+MAX_TRIES = 2  # re-checks of one answer by the same panel before it waits
+
+
+def priority(q: dict[str, Any], reviewer: gen.Reviewers) -> int | None:
+    """Lower runs first; None = nothing to do for this answer.
+
+    0 flagged by the learner, 1 disputed, 2 never checked, 3 checked by an
+    older pipeline, 4 incomplete, 5 a reviewer has not seen it, 6 unconfirmed
+    statements. A disputed or incomplete answer is re-checked by the same
+    panel at most ``MAX_TRIES`` times; a new model resets that.
+    """
+    from workgraph.agents.study import check
+
     panel = gen._panel(reviewer)
-    c = q.get("check")
     if not panel:
-        return False
+        return None
+    if check.flagged(q):
+        return 0
+    c = q.get("check")
     if not isinstance(c, dict):
-        return True
-    return any(r not in _seen(c) for r in panel)  # a reviewer that has not seen it
+        return 2
+    new_eyes = any(r not in _seen(c) for r in panel)
+    if int(c.get("version") or 1) < check.CHECK_VERSION:
+        return 3
+    retry = new_eyes or int(c.get("tries") or 0) < MAX_TRIES
+    status = c.get("status")
+    if status == "disputed" and retry:
+        return 1
+    if status == "unchecked" and retry:
+        return 2
+    if status == "incomplete" and retry:
+        return 4
+    if new_eyes:
+        return 5
+    if (c.get("claims") or {}).get("unsupported") and not c.get("tries"):
+        return 6
+    return None
+
+
+def needs_check(q: dict[str, Any], reviewer: gen.Reviewers) -> bool:
+    return priority(q, reviewer) is not None
 
 
 def candidates(packs: Path, reviewer: gen.Reviewers) -> list[tuple[Path, int]]:
-    """(pack dir, question index), newest pack first."""
+    """(pack dir, question index): most urgent first, then newest pack first."""
     dirs = sorted((p.parent for p in packs.glob("*/pack.json")), reverse=True)
-    out = []
-    for d in dirs[:LOOKBACK_PACKS]:
+    found: list[tuple[int, int, Path, int]] = []
+    for rank, d in enumerate(dirs[:LOOKBACK_PACKS]):
         try:
             pack = load_pack(d)
         except (OSError, ValueError):
             continue
         for i, q in enumerate(pack.get("questions") or []):
-            if q.get("answer_md") and needs_check(q, reviewer):
-                out.append((d, i))
-    return out
+            p = priority(q, reviewer) if q.get("answer_md") else None
+            if p is not None:
+                found.append((p, rank, d, i))
+    found.sort(key=lambda x: (x[0], x[1], x[3]))
+    return [(d, i) for _, _, d, i in found]
 
 
 def raw_answer(q: dict[str, Any]) -> str:
@@ -166,24 +201,44 @@ def recheck(
     reviewer: gen.Reviewers,
     focus: str,
     log: Log,
+    docs: list[Any] | None = None,
 ) -> bool:
-    """Re-check question ``i`` in place; True when the answer text changed."""
+    """Re-check question ``i`` in place; True when the answer text changed.
+
+    ``docs``: the concept's reference texts (``refs``), for the evidence. A
+    flagged answer gets the learner's note as a claim, and its flag is settled
+    by the caller (:func:`flags.resolve`).
+    """
+    from workgraph.agents.study import check, refs
+
     q = pack["questions"][i]
     system = gen.SYSTEM.format(title=pack.get("role_title") or "", focus=focus)
     old = q.get("check") if isinstance(q.get("check"), dict) else {}
     panel = gen._panel(reviewer)
+    seen_all = all(r in _seen(old) for r in panel)
     new_eyes: gen.Reviewers = [r for r in panel if r not in _seen(old)] or panel
     if isinstance(reviewer, gen.Panel):  # keep the judge and the rules
-        new_eyes = reviewer.only(new_eyes)
+        new_eyes = reviewer.only(new_eyes).thorough()
+    else:
+        new_eyes = gen.Panel(new_eyes).thorough()
     from workgraph.agents.study.fresh import sources_block
 
     ctx = sources_block(list(pack.get("sources") or []))
+    ps = refs.passages(docs or [], f"{pack.get('concept', '')} {q['q']}")
+    note = ""
+    if check.flagged(q):
+        note = str(q["flag"].get("note") or "").strip() or "no details given"
     res = gen.check_answer(
-        chat, writer, new_eyes, system, q["q"], raw_answer(q), log, ctx
-    )
+        chat, writer, new_eyes, system, q["q"], raw_answer(q), log, ctx,
+        evidence=refs.block(ps), evidence_meta=refs.meta(ps), flag_note=note,
+    )  # fmt: skip
     changed = not res.pop("_keep_draft", True)
     tried = sorted(_seen(old) | set(gen._panel(reviewer)))
     res["check"]["tried"] = tried
+    same_version = int(old.get("version") or 1) == check.CHECK_VERSION
+    res["check"]["tries"] = (
+        int(old.get("tries") or 0) if same_version and seen_all else 0
+    ) + 1
     if not res["tldr"]:
         res["tldr"] = gen._tldr({"tldr": q.get("tldr", "")})
     if not changed and q.get("revised"):
@@ -217,8 +272,14 @@ def improve_one(
     reviewer: gen.Reviewers,
     focus_of: Callable[[str], str],
     log: Log,
+    online: bool = False,
 ) -> tuple[Path, int, bool] | None:
-    """Re-check the next answer that needs it; None when nothing is due."""
+    """Re-check the next answer that needs it; None when nothing is due.
+
+    ``online``: fetch the concept's reference texts when none are cached.
+    """
+    from workgraph.agents.study import flags, refs
+
     with _lock(study_dir(paths)) as got:
         if not got:
             log("improve: another run is busy")
@@ -231,9 +292,21 @@ def improve_one(
         q = pack["questions"][i]
         who = ", ".join(gen._panel(reviewer))
         log(f"improve: re-checking {d.name} Q{i + 1} with {who}")
-        changed = recheck(
-            pack, i, chat, writer, reviewer, focus_of(pack.get("role", "")), log
+        focus = focus_of(pack.get("role", ""))
+        concept = str(pack.get("concept") or pack.get("title") or "")
+        docs = refs.cached(paths, concept)
+        if not docs and online:
+            try:
+                docs = refs.corpus(paths, concept, focus, online=True, log=log)
+            except (OSError, ValueError) as exc:
+                log(f"  references skipped: {exc}")
+        before = raw_answer(q)
+        changed = recheck(pack, i, chat, writer, reviewer, focus, log, docs)
+        settled = flags.resolve(
+            paths, f"{d.name}#{i + 1}", q, before, q["check"].get("confirmed") or []
         )
+        if settled:
+            log(f"improve: your flag on {d.name} Q{i + 1} is {settled}")
         tmp = d / "pack.json.tmp"
         tmp.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
         tmp.replace(d / "pack.json")

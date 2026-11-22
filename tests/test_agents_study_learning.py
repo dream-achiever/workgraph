@@ -463,9 +463,17 @@ def test_improve_rechecks_old_and_disputed_once_per_reviewer(
 
     packs = tmp_path / "packs"
     _improve_pack(packs, "2026-11-18-a", None)  # before cross-checking
-    _improve_pack(packs, "2026-11-19-b", {"status": "verified", "reviewer": "rev"})
+    current = {"status": "verified", "reviewer": "rev", "version": 2}
+    _improve_pack(packs, "2026-11-19-b", current)
     got = improve.candidates(packs, "rev")
     assert [d.name for d, _ in got] == ["2026-11-18-a"]
+    _improve_pack(packs, "2026-11-17-c", {"status": "verified", "reviewer": "rev"})
+    # an answer checked by the older pipeline is re-checked once with the new one
+    assert [d.name for d, _ in improve.candidates(packs, "rev")] == [
+        "2026-11-18-a",
+        "2026-11-17-c",
+    ]
+    (packs / "2026-11-17-c" / "pack.json").unlink()
     assert len(improve.candidates(packs, "newer-model")) == 2  # a better reviewer
 
     res = improve.improve_one(

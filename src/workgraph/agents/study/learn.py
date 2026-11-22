@@ -28,8 +28,8 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study import flags, srs
 from workgraph.agents.study import generate as gen
-from workgraph.agents.study import srs
 from workgraph.agents.study.config import study_dir
 from workgraph.agents.study.packs import load_pack
 
@@ -312,12 +312,7 @@ def report(paths: HubPaths, today: dt.date, days: int = 7) -> dict[str, Any]:
         if str(h.get("day", "")) >= since.isoformat()
     ]
     status: Counter[str] = Counter()
-    for f in packs.glob("*/pack.json"):
-        try:
-            for q in load_pack(f).get("questions") or []:
-                status[str((q.get("check") or {}).get("status") or "unchecked")] += 1
-        except (OSError, ValueError):
-            continue
+    quality = _quality(packs, status)
     answers = sum(status.values())
     return {
         "since": since.isoformat(),
@@ -337,6 +332,64 @@ def report(paths: HubPaths, today: dt.date, days: int = 7) -> dict[str, Any]:
         "answers": answers,
         "disputed_share": round(status["disputed"] / answers, 2) if answers else None,
         "answer_status": dict(status),
+        **quality,
+        "flags": flags.stats(paths, since.isoformat()),
+        "judge": _judge(paths, packs),
+    }
+
+
+def _quality(packs: Path, status: Counter[str]) -> dict[str, Any]:
+    """Correctness and completeness over every pack (ADR-0077 §21)."""
+    from workgraph.agents.study import check, rubric
+
+    new = backed = claims = wrong = doubts = 0
+    cover: list[float] = []
+    for f in packs.glob("*/pack.json"):
+        try:
+            qs = load_pack(f).get("questions") or []
+        except (OSError, ValueError):
+            continue
+        for q in qs:
+            c = q.get("check") or {}
+            status[str(c.get("status") or "unchecked")] += 1
+            if int(c.get("version") or 1) < check.CHECK_VERSION:
+                continue
+            new += 1
+            backed += bool(c.get("grounded"))
+            s = c.get("claims") or {}
+            claims += int(s.get("total") or 0)
+            wrong += len(s.get("contradicted") or [])
+            doubts += len(s.get("unsupported") or [])
+            share = rubric.share(c.get("coverage"))
+            if share is not None:
+                cover.append(share)
+    return {
+        "checked_v2": new,
+        "source_backed_share": round(backed / new, 2) if new else None,
+        "coverage_mean": round(statistics.mean(cover), 2) if cover else None,
+        "contradicted_rate": round(wrong / claims, 3) if claims else None,
+        "unconfirmed_rate": round(doubts / claims, 3) if claims else None,
+    }
+
+
+def _judge(paths: HubPaths, packs: Path) -> dict[str, Any]:
+    """The newest pack's judge and its measured quality (``study eval``)."""
+    from workgraph.agents.study import evals, models
+
+    latest = sorted(packs.glob("*/pack.json"), reverse=True)
+    name = ""
+    if latest:
+        try:
+            name = str((load_pack(latest[0]).get("models") or {}).get("judge") or "")
+        except (OSError, ValueError):
+            name = ""
+    s = evals.summary(paths).get(name) or {}
+    return {
+        "name": name,
+        "proven": bool(name) and models.proven(evals.summary(paths), name),
+        "cases": int(s.get("cases", 0)),
+        "false_rejection": s.get("false_rejection"),
+        "claim_precision": s.get("claim_precision"),
     }
 
 
@@ -355,8 +408,30 @@ def report_lines(r: dict[str, Any]) -> list[str]:
         f"  reviews overdue    {r['overdue']}",
         f"  basics gaps        {r['gaps_closed']} closed, {r['gaps_open']} open",
         f"  answers disputed   {num(r['disputed_share'])} of {r['answers']} "
-        "(target 0.25 or less)",
+        "(target 0.10 or less)",
+        f"  source-backed      {num(r['source_backed_share'])} of "
+        f"{r['checked_v2']} checked claim by claim (target 0.70+)",
+        f"  key points covered {num(r['coverage_mean'])} (target 0.95+)",
+        f"  claims wrong       {num(r['contradicted_rate'])}, unconfirmed "
+        f"{num(r['unconfirmed_rate'])} (target 0 wrong left unmarked)",
     ]
+    j = r["judge"]
+    if j["name"]:
+        lines.append(
+            f"  judge              {j['name']}: "
+            + (
+                "proven"
+                if j["proven"]
+                else f"not proven yet ({j['cases']} eval case(s); "
+                "`workgraph agents study eval run`)"
+            )
+        )
+    fl = r["flags"]
+    if fl["raised"]:
+        lines.append(
+            f"  your flags         {fl['raised']} raised, {fl['confirmed']} confirmed, "
+            f"{fl['not confirmed']} not confirmed, {fl['open']} open"
+        )
     if r["by_role"]:
         lines.append(
             "  by role            "

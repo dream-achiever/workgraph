@@ -148,7 +148,8 @@ def test_check_answer_short_revision_is_not_kept() -> None:
     )
     assert out["_keep_draft"] is True and out["revised"] is False
     assert out["check"]["status"] == "disputed" and out["check"]["open"] == ["wrong"]
-    assert "  revising after 1 confirmed issue(s)" in logs
+    assert "  revising (round 1): 1 error(s), 0 missing point(s), 0 unconfirmed" in logs
+    assert "  revision too short; kept the first answer" in logs
 
 
 def test_check_answer_revision_reviewed_without_reply_is_discarded() -> None:
@@ -170,8 +171,11 @@ def test_revision_with_fewer_errors_is_kept_as_disputed() -> None:
     review2 = json.dumps({"ok": False, "issues": ["b"], "tldr": "The answer is ok"})
     agree1 = json.dumps({"verdicts": [{"n": 1, "valid": True}]})
     draft = 'draft\n```diagram\n{"kind": "flow"}\n```'
-    out = gen.check_answer(
-        Script(review, agree2, LONG, review2, agree1),
+    claims_ok = json.dumps(
+        {"claims": [{"n": 1, "verdict": "supported", "evidence": "knowledge"}]}
+    )
+    out = gen.check_answer(  # round 2 gets a too-short revision: round 1 stands
+        Script(review, agree2, LONG, review2, agree1, claims_ok, "short"),
         "w", "r", "sys", "q", draft, lambda m: None,
     )  # fmt: skip
     assert out["revised"] and out["_keep_draft"] is False

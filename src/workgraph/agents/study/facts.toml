@@ -1,0 +1,84 @@
+# Known facts for the study fact-checker (ADR-0077 §20, C4).
+#
+# Each fact names statements that are known to be WRONG (`wrong`: regular
+# expressions, case-insensitive) and the correction shown when an answer
+# makes one (`fix`). `context` (optional) must also match the answer, so a
+# pattern fires only on the topic it is about. These run in code, before any
+# model: a match is a confirmed error, no judge needed.
+#
+# Keep patterns narrow (a correct answer must never match). Add your own in
+# ~/.agents/study/facts.toml with the same shape (a new `id`).
+
+[[fact]]
+id = "http-post-idempotent"
+wrong = ['\bPOST\b(?: requests?)? (?:is|are) (?:always |also )?idempotent']
+unless = 'only (?:if|when)|idempotency key|made idempotent|can be (?:made )?idempotent'
+fix = "POST is not idempotent in HTTP (RFC 9110); GET, HEAD, PUT and DELETE are. Retry-safe POSTs need an idempotency key."
+
+[[fact]]
+id = "http-put-not-idempotent"
+wrong = ['\bPUT\b(?: requests?)? (?:is|are) not idempotent']
+fix = "PUT is idempotent in HTTP (RFC 9110): repeating it leaves the resource in the same state."
+
+[[fact]]
+id = "bloom-false-negatives"
+wrong = ['bloom filters? (?:can|may|will) (?:return|give|produce|have) false negatives']
+context = 'bloom'
+unless = 'delet|clear|remov|counting|expir'
+fix = "A standard Bloom filter never returns false negatives; it can return false positives."
+
+[[fact]]
+id = "btree-linear"
+wrong = ['b-?tree (?:index )?(?:lookups?|search(?:es)?|reads?) (?:is|are|takes?|runs? in|costs?) O\(n\)']
+fix = "A B-tree lookup is O(log n)."
+
+[[fact]]
+id = "binary-search-linear"
+wrong = ['binary search (?:is|runs in|takes|costs) O\(n\)']
+fix = "Binary search on a sorted array is O(log n)."
+
+[[fact]]
+id = "kafka-global-order"
+wrong = ['kafka (?:guarantees|provides|preserves|keeps) (?:a )?(?:global|total) order(?:ing)?(?: of messages)? across (?:all )?(?:the )?partitions']
+fix = "Kafka orders messages only within a partition, not across the partitions of a topic."
+
+[[fact]]
+id = "udp-reliable"
+wrong = ['\bUDP (?:guarantees|ensures|provides) (?:reliable|ordered|in-order|guaranteed) (?:delivery|order)', '\bUDP (?:guarantees|ensures) (?:delivery|ordering)']
+fix = "UDP guarantees neither delivery nor order; TCP does."
+
+[[fact]]
+id = "consensus-2f"
+wrong = ['(?:tolerates?|survives?|handles?) f (?:node |server |replica )?failures with (?:only )?2f (?:nodes|servers|replicas)\b']
+fix = "Crash-fault-tolerant consensus (Raft, Paxos) needs 2f+1 nodes to tolerate f failures."
+
+[[fact]]
+id = "raft-all-nodes"
+wrong = ['raft[^.]{0,60}(?:commits?|needs|requires)[^.]{0,30}(?:all|every) (?:nodes|servers|replicas|followers) to (?:acknowledge|ack|agree)']
+fix = "Raft commits an entry once a majority (quorum) of servers has stored it, not all of them."
+
+[[fact]]
+id = "2pc-non-blocking"
+wrong = ['(?:2PC|two-phase commit) is non-?blocking']
+fix = "Two-phase commit is a blocking protocol: participants wait if the coordinator fails after prepare."
+
+[[fact]]
+id = "dns-udp-only"
+wrong = ['\bDNS (?:uses|runs over|works over) only UDP', '\bDNS never uses TCP']
+fix = "DNS uses UDP and TCP (large responses, zone transfers, DNS over TCP/TLS)."
+
+[[fact]]
+id = "consistent-hashing-half"
+wrong = ['(?:about |roughly |approximately )?half (?:of )?(?:all )?(?:the )?keys (?:must|need to|will|have to) (?:move|be moved|be remapped|be rehashed)']
+context = 'consistent hash'
+fix = "Adding a node to a consistent-hashing ring moves only about 1/N of the keys."
+
+[[fact]]
+id = "cap-no-partition"
+wrong = ['(?:even )?(?:when|if) there is no (?:network )?partition,? (?:the )?CAP (?:theorem )?(?:says|forces|requires)']
+fix = "CAP forces a choice only during a partition; without one, PACELC describes the latency/consistency trade-off."
+
+[[fact]]
+id = "temperature-zero-deterministic"
+wrong = ['temperature (?:of |set to )?0 (?:makes|guarantees|ensures) (?:the )?(?:model\S* )?(?:outputs?|responses?|generations?) (?:fully |completely |perfectly )?deterministic']
+fix = "Temperature 0 is greedy decoding but does not guarantee identical outputs (batching and floating-point order vary)."

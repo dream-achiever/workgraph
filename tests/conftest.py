@@ -61,3 +61,16 @@ def _never_spawn_a_study_writer(monkeypatch: pytest.MonkeyPatch) -> None:
         raise OSError("tests never start a real study writer")
 
     monkeypatch.setattr(background, "_popen", refuse)
+
+
+@pytest.fixture(autouse=True)
+def _never_fetch_study_references(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Writing a study pack fetches reference texts (Wikipedia, arXiv, docs).
+    Tests must never reach the network: the fetcher fails as if offline.
+    Tests of ``refs`` pass their own ``get``."""
+    from workgraph.agents.study import refs
+
+    def offline(url: str) -> bytes:
+        raise OSError(f"tests are offline: {url[:40]}")
+
+    monkeypatch.setattr(refs, "fetch", offline)

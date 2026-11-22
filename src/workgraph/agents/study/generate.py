@@ -79,7 +79,13 @@ from workgraph.agents.study.check import (
     disagree as disagree,
 )
 from workgraph.agents.study.check import (
+    flagged as flagged,
+)
+from workgraph.agents.study.check import (
     judge_tokens as judge_tokens,
+)
+from workgraph.agents.study.check import (
+    missing_points as missing_points,
 )
 from workgraph.agents.study.check import (
     open_points as open_points,
@@ -89,6 +95,12 @@ from workgraph.agents.study.check import (
 )
 from workgraph.agents.study.check import (
     reviewable as reviewable,
+)
+from workgraph.agents.study.check import (
+    sources as sources,
+)
+from workgraph.agents.study.check import (
+    unconfirmed as unconfirmed,
 )
 from workgraph.agents.study.curriculum import Pick, Role
 from workgraph.agents.study.llm import (
@@ -293,17 +305,34 @@ def answer(
     log: Log,
     extra: str = "",
     context: str = "",
+    passages: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
+    """Write one answer and check it; ``passages`` are its reference passages
+    (``refs.passages``): the writer cites them and the judge checks with them."""
+    from workgraph.agents.study import refs
+
     system = SYSTEM.format(title=pick.role.title, focus=pick.role.focus)
+    evidence = refs.block(passages or [])
+    cite = refs.CITE if evidence else ""
     text = chat(
         writer,
         system,
-        ANSWER.format(concept=pick.concept, level=q["level"], q=q["q"], extra=extra),
+        ANSWER.format(
+            concept=pick.concept,
+            level=q["level"],
+            q=q["q"],
+            extra=extra + evidence + cite,
+        ),
         1400,
     )
     body, spec = split_answer(text)
     out: dict[str, Any] = {"q": q["q"], "level": q["level"]}
-    out.update(check_answer(chat, writer, reviewer, system, q["q"], text, log, context))
+    out.update(
+        check_answer(
+            chat, writer, reviewer, system, q["q"], text, log, context,
+            evidence=evidence, evidence_meta=refs.meta(passages or []),
+        )
+    )  # fmt: skip
     if out.pop("_keep_draft", True):
         out["answer_md"], out["diagram"] = body, spec
     return out
@@ -418,20 +447,34 @@ def primer(
     log: Log,
     extra: str = "",
     context: str = "",
+    passages: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """The "basics first" section, checked by the same panel as every answer.
 
     Shaped like an answer (``q``/``answer_md``/``check``) so the renderers and
     ``check_answer`` reuse their code; ``prerequisites`` feeds ``basics.json``.
     """
+    from workgraph.agents.study import refs
     from workgraph.agents.study.basics import parse_prereqs
 
     system = SYSTEM.format(title=pick.role.title, focus=pick.role.focus)
     q = PRIMER_Q.format(concept=pick.concept)
-    text = chat(writer, system, PRIMER.format(concept=pick.concept, extra=extra), 1600)
+    evidence = refs.block(passages or [])
+    cite = refs.CITE if evidence else ""
+    text = chat(
+        writer,
+        system,
+        PRIMER.format(concept=pick.concept, extra=extra + evidence + cite),
+        1600,
+    )
     body, spec = split_answer(text)
     out: dict[str, Any] = {"q": q, "level": "basic"}
-    out.update(check_answer(chat, writer, reviewer, system, q, text, log, context))
+    out.update(
+        check_answer(
+            chat, writer, reviewer, system, q, text, log, context,
+            evidence=evidence, evidence_meta=refs.meta(passages or []),
+        )
+    )  # fmt: skip
     if out.pop("_keep_draft", True):
         out["answer_md"], out["diagram"] = body, spec
     out["prerequisites"] = parse_prereqs(out.get("answer_md", ""))
@@ -451,8 +494,12 @@ def build_pack(
     with_primer: bool = True,
     budget_s: float = 0,
     clock: Callable[[], float] = time.monotonic,
+    evidence: Callable[[str], list[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     """Write the pack; ``saved``/``save`` let a killed run resume.
+
+    ``evidence(question)`` gives the reference passages for one question
+    (``refs.passages`` over the concept's cached texts); None = no sources.
 
     ``save`` gets the outline and the answers so far after every model step;
     passing that dict back as ``saved`` skips the work already done.
@@ -493,7 +540,10 @@ def build_pack(
     basics = basics if isinstance(basics, dict) else None
     if with_primer and basics is None:
         log(f"primer: the basics behind {pick.concept}")
-        basics = primer(chat, writer, reviewer, pick, log, hint, srcs)
+        basics = primer(
+            chat, writer, reviewer, pick, log, hint, srcs,
+            evidence(pick.concept) if evidence else None,
+        )  # fmt: skip
         progress["primer"] = basics
         if save:
             save(progress)
@@ -520,7 +570,10 @@ def build_pack(
                 "no escalation for the rest"
             )
         log(f"answer {i}/{total}: {q['q'][:80]}")
-        answers.append(answer(chat, writer, reviewer, pick, q, log, answer_extra, srcs))
+        ps = evidence(f"{pick.concept} {q['q']}") if evidence else None
+        answers.append(
+            answer(chat, writer, reviewer, pick, q, log, answer_extra, srcs, ps)
+        )
         progress["answers"] = answers
         if save:
             save(progress)

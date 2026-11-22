@@ -385,6 +385,7 @@ def _generate_locked(
         _check()
 
     _check()
+    evidence = reference_passages(paths, cfg, pick, log)
 
     pack = gen.build_pack(
         chat,
@@ -398,6 +399,7 @@ def _generate_locked(
         save=_save,
         with_primer=cfg.primer,
         budget_s=cfg.budget_minutes * 60,
+        evidence=evidence,
     )
     pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
@@ -450,6 +452,25 @@ def _generate_locked(
 
         learn.revisit_done(paths, pick.concept, day)
     return Generated(pack_dir, True, pick.concept)
+
+
+def reference_passages(
+    paths: HubPaths, cfg: StudyConfig, pick: curriculum.Pick, log: Log
+) -> Callable[[str], list[dict[str, str]]] | None:
+    """Per-question reference passages for ``pick`` (None without sources)."""
+    from workgraph.agents.study import refs
+
+    try:
+        docs = refs.corpus(
+            paths, pick.concept, pick.role.focus, online=cfg.refs_online, log=log
+        )
+    except (OSError, ValueError) as exc:
+        log(f"references skipped: {exc}")
+        return None
+    if not docs:
+        log("references: none; answers are model-checked only")
+        return None
+    return lambda query: refs.passages(docs, query)
 
 
 # -------------------------------------------------------------------- basics
@@ -753,7 +774,14 @@ def improve_step(
         return r.focus if r else ""
 
     res = improve.improve_one(
-        paths, packs_dir(paths), chat, roles.writer, roles.reviewers, focus_of, log
+        paths,
+        packs_dir(paths),
+        chat,
+        roles.writer,
+        roles.reviewers,
+        focus_of,
+        log,
+        online=cfg.refs_online,
     )
     if res is None:
         return False

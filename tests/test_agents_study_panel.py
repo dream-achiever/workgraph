@@ -108,7 +108,7 @@ def test_panel_merges_claims_and_scores_each_reviewer() -> None:
     # one judge call per round, with the merged claims
     judge_calls = [u for m, u in chat.calls if "Another reviewer says" in u]
     assert len(judge_calls) == 1
-    assert "fact-checked by A, B and W" in gen.check_label(
+    assert "checked by A, B and W, judge not proven" in gen.check_label(
         {"check": {**c, "status": "verified"}}
     )
 
@@ -169,7 +169,8 @@ def test_ledger_has_one_row_per_reviewer(tmp_path: Path) -> None:
 
 
 def test_recheck_uses_only_reviewers_new_to_the_answer() -> None:
-    q = {"q": "Q", "answer_md": "A", "check": {"reviewer": "A", "tried": ["A"]}}
+    check = {"reviewer": "A", "tried": ["A"], "version": 2, "status": "verified"}
+    q = {"q": "Q", "answer_md": "A", "check": check}
     assert improve.needs_check(q, ["A", "B"]) and not improve.needs_check(q, ["A"])
     used: list[str] = []
 

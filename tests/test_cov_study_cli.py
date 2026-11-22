@@ -751,7 +751,8 @@ def test_status_json(
     assert _cli(paths, "status", "--json") == 0
     data = json.loads(capsys.readouterr().out)
     assert data["models"] == {"writer": "w", "reviewer": "r", "reviewers": ["r"],
-                              "judge": "", "benched": [], "embedder": "e",
+                              "judge": "", "judge_proven": False,
+                              "benched": [], "embedder": "e",
                               "skipped": ["b"]}  # fmt: skip
     assert data["latest_pack"] == str(pack) and data["days_studied"] == 1
     assert data["showing"] is True and data["paused"] is False

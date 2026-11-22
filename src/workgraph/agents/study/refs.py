@@ -1,0 +1,346 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Reference passages: back answers with sources, not opinions (ADR-0077 §20, C3).
+
+Local models checking each other can only agree; they cannot show that an
+answer is right. For each concept a few authoritative texts are fetched once
+and cached under ``~/.agents/study/refs/<slug>.json``:
+
+- pages from ``references.toml`` (specs and official docs) whose ``match``
+  words occur in the concept, plus ``~/.agents/study/references.toml``;
+- the best Wikipedia articles for the concept (public API, plain text);
+- arXiv abstracts when the role is about AI/ML.
+
+Per question the texts are cut into passages and ranked by keyword match
+(``kb.terms``/``kb.lexical``) times the source's trust. The top passages go to
+the writer (who cites them as ``[R1]``) and to the judge (who rules on each
+claim with them). Only the concept name leaves the Mac. Offline, or with
+``study config --refs off``, no passages are used and answers can never be
+labelled "source-backed".
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import json
+import re
+import tomllib
+import urllib.parse
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from importlib.resources import files
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import kb
+from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.feeds import Fetch, fetch, parse_feed
+
+Log = Callable[[str], None]
+FRESH_DAYS = 30  # re-fetch a concept's references after this long
+RETRY_DAYS = 1  # after a failed fetch (offline), try again the next day
+MAX_DOC_CHARS = 400_000
+PASSAGES = 5
+PASSAGE_CHARS = 900
+MIN_SCORE = 0.25
+PER_DOC = 2  # passages from one text at most, so the main article is not crowded out
+TITLE_WEIGHT = 0.3  # bonus for a text whose title names the query's words
+TRUST = {"official": 1.0, "expert": 0.9, "papers": 0.85, "reference": 0.8}
+WIKI = "https://en.wikipedia.org/w/api.php"
+ARXIV = "https://export.arxiv.org/api/query"
+_AI = re.compile(
+    r"\b(ai|llm|llms|ml|machine learning|model|models|agent|agents|rag)\b", re.I
+)
+
+
+@dataclass
+class Doc:
+    title: str
+    url: str
+    tier: str
+    text: str
+
+
+def refs_dir(paths: HubPaths) -> Path:
+    return study_dir(paths) / "refs"
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:80] or "concept"
+
+
+def cache_path(paths: HubPaths, concept: str) -> Path:
+    return refs_dir(paths) / f"{_slug(concept)}.json"
+
+
+# ------------------------------------------------------------------ sources
+def curated(concept: str, user_file: Path | None = None) -> list[dict[str, str]]:
+    """Curated pages whose ``match`` words occur in ``concept``."""
+    text = (
+        files("workgraph.agents.study").joinpath("references.toml").read_text("utf-8")
+    )
+    rows = list(tomllib.loads(text).get("ref") or [])
+    if user_file is not None and user_file.is_file():
+        with contextlib.suppress(tomllib.TOMLDecodeError):
+            mine = tomllib.loads(user_file.read_text(encoding="utf-8"))
+            rows += mine.get("ref") or []
+    low = concept.lower()
+    out, seen = [], set()
+    for r in rows:
+        url = str(r.get("url") or "")
+        words = [str(w).lower() for w in r.get("match") or []]
+        if (
+            url
+            and url not in seen
+            and any(re.search(rf"\b{re.escape(w)}", low) for w in words)
+        ):
+            seen.add(url)
+            out.append(
+                {
+                    "url": url,
+                    "title": str(r.get("title") or url),
+                    "tier": str(r.get("tier") or "official"),
+                }
+            )
+    return out[:3]
+
+
+def _wiki_text(raw: str) -> str:
+    """Wikipedia plain-text extract with its ``== Section ==`` as Markdown headings."""
+    return re.sub(
+        r"(?m)^(={2,5})\s*(.+?)\s*=+\s*$",
+        lambda m: "#" * min(4, len(m.group(1)) - 1) + " " + m.group(2),
+        raw,
+    )
+
+
+def wikipedia(concept: str, get: Fetch = fetch, n: int = 2) -> list[Doc]:
+    q = urllib.parse.urlencode(
+        {
+            "action": "query",
+            "list": "search",
+            "srsearch": concept,
+            "srlimit": n,
+            "srprop": "",
+            "format": "json",
+        }
+    )
+    hits = json.loads(get(f"{WIKI}?{q}")).get("query", {}).get("search") or []
+    out = []
+    for h in hits[:n]:
+        title = str(h.get("title") or "")
+        if not title:
+            continue
+        q = urllib.parse.urlencode(
+            {
+                "action": "query",
+                "prop": "extracts",
+                "explaintext": 1,
+                "redirects": 1,
+                "titles": title,
+                "format": "json",
+            }
+        )
+        pages = json.loads(get(f"{WIKI}?{q}")).get("query", {}).get("pages") or {}
+        for p in pages.values():
+            text = _wiki_text(str(p.get("extract") or ""))
+            if len(text) > 200:
+                url = "https://en.wikipedia.org/wiki/" + urllib.parse.quote(
+                    title.replace(" ", "_")
+                )
+                out.append(
+                    Doc(f"Wikipedia: {title}", url, "reference", text[:MAX_DOC_CHARS])
+                )
+    return out
+
+
+def arxiv(concept: str, get: Fetch = fetch, n: int = 3) -> list[Doc]:
+    words = kb.terms(concept)[:4]
+    if not words:
+        return []
+    query = " AND ".join(f"all:{w}" for w in words)
+    url = f"{ARXIV}?{urllib.parse.urlencode({'search_query': query, 'max_results': n})}"
+    items = parse_feed(get(url), "arxiv", "papers")
+    return [
+        Doc(f"arXiv: {i.title}", i.url, "papers", i.summary)
+        for i in items[:n]
+        if i.summary
+    ]
+
+
+def page(ref: dict[str, str], get: Fetch = fetch) -> Doc | None:
+    raw = get(ref["url"]).decode("utf-8", errors="replace")
+    text = (
+        kb.html_to_text(raw)
+        if "<html" in raw[:2000].lower() or "<!doctype" in raw[:200].lower()
+        else raw
+    )
+    if len(text) < 200:
+        return None
+    return Doc(ref["title"], ref["url"], ref["tier"], text[:MAX_DOC_CHARS])
+
+
+def corpus(
+    paths: HubPaths,
+    concept: str,
+    focus: str = "",
+    online: bool = True,
+    get: Fetch | None = None,
+    log: Log | None = None,
+    today: dt.date | None = None,
+) -> list[Doc]:
+    """The concept's reference texts, from the cache or fetched now."""
+    get = get or fetch  # looked up at call time (tests replace ``fetch``)
+    today = today or dt.date.today()
+    path = cache_path(paths, concept)
+    cached = _load(path)
+    if cached is not None:
+        age = (today - dt.date.fromisoformat(cached["fetched"])).days
+        fresh = FRESH_DAYS if cached["docs"] else RETRY_DAYS
+        if age < fresh or not online:
+            return [Doc(**d) for d in cached["docs"]]
+    if not online:
+        return []
+    docs: list[Doc] = []
+    errors: list[str] = []
+    user = study_dir(paths) / "references.toml"
+
+    def one_page(ref: dict[str, str]) -> Callable[[], list[Doc]]:
+        return lambda: [d for d in [page(ref, get)] if d]
+
+    steps: list[tuple[str, Callable[[], list[Doc]]]] = [
+        (r["url"], one_page(r)) for r in curated(concept, user)
+    ]
+    steps.append(("wikipedia", lambda: wikipedia(concept, get)))
+    if _AI.search(focus) or _AI.search(concept):
+        steps.append(("arxiv", lambda: arxiv(concept, get)))
+    for name, step in steps:
+        try:
+            docs += step()
+        except (OSError, ValueError, KeyError) as exc:
+            errors.append(f"{name}: {exc}")
+    if log is not None:
+        log(
+            f"references: {len(docs)} text(s) for {concept!r}"
+            + (f"; {len(errors)} source(s) failed ({errors[0][:80]})" if errors else "")
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps(
+            {
+                "concept": concept,
+                "fetched": today.isoformat(),
+                "docs": [asdict(d) for d in docs],
+                "errors": errors,
+            }
+        ),
+        encoding="utf-8",
+    )
+    tmp.replace(path)
+    return docs
+
+
+def _load(path: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        dt.date.fromisoformat(str(data["fetched"]))
+        if isinstance(data.get("docs"), list):
+            return dict(data)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def cached(paths: HubPaths, concept: str) -> list[Doc]:
+    """Reference texts already on disk (no network): for re-checks."""
+    data = _load(cache_path(paths, concept))
+    return [Doc(**d) for d in data["docs"]] if data else []
+
+
+# ----------------------------------------------------------------- passages
+def passages(
+    docs: list[Doc], query: str, k: int = PASSAGES, chars: int = PASSAGE_CHARS
+) -> list[dict[str, str]]:
+    """The ``k`` best passages for ``query``, ids ``R1..Rk`` (deterministic)."""
+    words = kb.terms(query)
+    if not words or not docs:
+        return []
+    scored: list[tuple[float, int, dict[str, str]]] = []
+    order = 0
+    for d in docs:
+        trust = TRUST.get(d.tier, 0.7)
+        on_topic = TITLE_WEIGHT * kb.lexical(
+            words, d.title, ""
+        )  # the main article first
+        for heading, text in kb.chunks(d.text):
+            lex = kb.lexical(words, heading, text)
+            if lex < MIN_SCORE:
+                continue
+            order += 1
+            scored.append(
+                (
+                    (lex + on_topic) * trust,
+                    -order,
+                    {
+                        "title": d.title + (f" > {heading}" if heading else ""),
+                        "url": d.url,
+                        "tier": d.tier,
+                        "text": _around(text, words, chars),
+                    },
+                )
+            )
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    out: list[dict[str, str]] = []
+    seen_text: set[str] = set()
+    per_doc: dict[str, int] = {}
+    for _, _, p in scored:
+        key = p["text"][:120]
+        if key in seen_text or per_doc.get(p["url"], 0) >= PER_DOC:
+            continue
+        seen_text.add(key)
+        per_doc[p["url"]] = per_doc.get(p["url"], 0) + 1
+        out.append({"id": f"R{len(out) + 1}", **p})
+        if len(out) >= k:
+            break
+    return out
+
+
+def _around(text: str, words: list[str], chars: int) -> str:
+    """At most ``chars`` of ``text``, starting near the first query word."""
+    text = " ".join(text.split())
+    if len(text) <= chars:
+        return text
+    low = text.lower()
+    hits = [i for w in words if (i := low.find(w)) >= 0]
+    start = max(0, min(hits) - chars // 4) if hits else 0
+    piece = text[start : start + chars]
+    return ("… " if start else "") + piece + " …"
+
+
+BLOCK = """
+Reference passages (authoritative sources; cite them by id where you use them):
+{passages}
+"""
+
+CITE = (
+    "\nWhere a statement rests on a reference passage, cite it inline like [R1]. "
+    "Never cite a passage that does not say it; never invent a source.\n"
+)
+
+
+def block(ps: list[dict[str, str]]) -> str:
+    if not ps:
+        return ""
+    return BLOCK.format(
+        passages="\n\n".join(
+            f"[{p['id']}] {p['title']} ({p['tier']}, {p['url']})\n{p['text']}"
+            for p in ps
+        )
+    )
+
+
+def meta(ps: list[dict[str, str]]) -> list[dict[str, str]]:
+    """What the pack keeps about the passages (no text: it is in the cache)."""
+    return [{k: p[k] for k in ("id", "title", "url", "tier")} for p in ps]
