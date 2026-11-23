@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.37.1] - 2026-11-23
+
+- fix(agents): study finishes unfinished packs across days and writes on battery above a charge floor
+
 ## [0.37.0] - 2026-11-22
 
 - feat(agents): study checks answers claim by claim against sources, scores completeness, and learns from your flags

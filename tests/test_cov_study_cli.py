@@ -162,7 +162,7 @@ def test_generate_logs_models_and_passes_force_for_a_concept(
         paths, cfg, roles, chat, embed, now, log, force, concept, may_run
     ):  # type: ignore[no-untyped-def]
         seen.update(force=force, concept=concept, roles=roles)
-        assert may_run is study_cli.on_mains  # stops on battery
+        assert callable(may_run)  # stops when power is too low
         assert chat("w:9b", "s", "u", 5) == "text by w:9b"
         assert embed(["x"]) == [[1.0, 1.0]]
         return runner.Generated(runner.packs_dir(paths) / "d-x", True, "X")

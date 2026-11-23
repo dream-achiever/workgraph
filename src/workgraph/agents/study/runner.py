@@ -221,6 +221,33 @@ def save_partial(paths: HubPaths, day: dt.date, data: dict[str, Any]) -> None:
     tmp.replace(d / f"{day.isoformat()}.json")  # atomic: a kill never half-writes
 
 
+def adopt_stale_partial(paths: HubPaths, day: dt.date) -> dict[str, Any] | None:
+    """An unfinished pack from an earlier day (at most a week old), moved to ``day``.
+
+    Without this every new day picked a new concept and threw away the answers
+    already written, so a slow laptop never finished any pack."""
+    older = sorted(
+        (
+            f
+            for f in _partial_dir(paths).glob("*.json")
+            if f.stem < day.isoformat()
+            and (day - dt.date.fromisoformat(f.stem)).days <= 7
+        ),
+        reverse=True,
+    )
+    for f in older:
+        try:
+            old_day = dt.date.fromisoformat(f.stem)
+        except ValueError:
+            continue
+        data = load_partial(paths, old_day)
+        if data is not None:
+            save_partial(paths, day, data)
+            f.unlink(missing_ok=True)
+            return data
+    return None
+
+
 def clear_partials(paths: HubPaths) -> None:
     for f in _partial_dir(paths).glob("*.json"):
         f.unlink(missing_ok=True)
@@ -322,7 +349,7 @@ def _generate_locked(
     state = load_state(paths)
     history = [h for h in state.get("history", []) if h.get("day") != day.isoformat()]
     all_roles = curriculum.load_roles(paths)
-    partial = load_partial(paths, day)
+    partial = load_partial(paths, day) or adopt_stale_partial(paths, day)
     resumed = partial is not None and (
         not concept or concept.strip().lower() == partial["concept"].strip().lower()
     )

@@ -142,6 +142,10 @@ class StudyConfig:
     # weak quiz answer) becomes the day's concept at most every N days (0 = off)
     primer: bool = True
     basics_every: int = 2
+    # write the day's pack on battery when charge is at least this percent (and
+    # Low Power Mode is off), so a laptop that is rarely plugged in still gets
+    # a new concept every day; 0 = only on mains power
+    battery_floor: int = 50
     # extra folders that get the large-print ``Workgraph Study.pdf`` (a synced
     # Google Drive, Dropbox or OneDrive folder); iCloud Drive is used on its own
     reader_dirs: list[str] = field(default_factory=list)
@@ -168,6 +172,8 @@ class StudyConfig:
             raise ValueError("fresh_days: 0 (off) to 60")
         if not 0 <= self.basics_every <= 30:
             raise ValueError("basics_every: 0 (off) to 30")
+        if not 0 <= self.battery_floor <= 100:
+            raise ValueError("battery_floor: 0 (mains only) to 100")
         bad_p = [r for r in self.priority_roles if r not in self.roles]
         if bad_p:
             raise ValueError(f"priority roles {bad_p} are not in roles")
@@ -236,6 +242,7 @@ class StudyConfig:
             "fresh_days": self.fresh_days,
             "primer": self.primer,
             "basics_every": self.basics_every,
+            "battery_floor": self.battery_floor,
             "reader": {"dirs": self.reader_dirs},
             "notes": {
                 "paths": self.notes_paths,
@@ -286,6 +293,7 @@ def load(paths: HubPaths) -> StudyConfig:
         fresh_days=int(raw.get("fresh_days", 0)),
         primer=bool(raw.get("primer", True)),
         basics_every=int(raw.get("basics_every", 2)),
+        battery_floor=int(raw.get("battery_floor", 50)),
         reader_dirs=[str(x) for x in (raw.get("reader") or {}).get("dirs") or []],
         notes_paths=[str(x) for x in notes.get("paths") or []],
         notes_dir=str(notes.get("write_dir") or "daily-study"),

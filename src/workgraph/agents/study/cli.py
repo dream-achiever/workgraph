@@ -173,6 +173,18 @@ def on_mains() -> bool:
     return not power_state().constrained
 
 
+def can_write(cfg: cfgmod.StudyConfig) -> bool:
+    """Writing a pack: mains power, or battery at/above ``cfg.battery_floor``."""
+    from workgraph.agents.localmodels.policy import power_state
+
+    power = power_state()
+    if not power.constrained:
+        return True
+    if power.low_power or cfg.battery_floor <= 0:
+        return False
+    return power.battery.isdigit() and int(power.battery) >= cfg.battery_floor
+
+
 def _generate_now(
     paths: HubPaths,
     cfg: cfgmod.StudyConfig,
@@ -201,7 +213,7 @@ def _generate_now(
         _log,
         force=force or bool(concept),
         concept=concept,
-        may_run=None if on_battery else on_mains,
+        may_run=None if on_battery else (lambda: can_write(cfg)),
     )
 
 
@@ -210,7 +222,7 @@ def _generate(
 ) -> int:
 
     on_battery = bool(getattr(args, "on_battery", False))
-    if not on_battery and not on_mains():
+    if not on_battery and not can_write(cfg):
         print(
             "on battery or in Low Power Mode: the pack is written when you plug in "
             "(the next tick starts it); add --on-battery to write now anyway"
@@ -265,7 +277,7 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     ):
         try:
             generated = True
-            if not runner.generation_running(paths) and not on_mains():
+            if not runner.generation_running(paths) and not can_write(cfg):
                 _log("on battery: today's pack is written when you plug in")
             elif runner.generation_running(paths):
                 _log("a pack is being written in the background; showing the last pack")
