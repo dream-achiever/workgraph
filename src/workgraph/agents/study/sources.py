@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import sys
 import tomllib
 import urllib.parse
 from collections import Counter
@@ -33,7 +34,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import feeds
-from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.config import read_obj, read_rows, study_dir
 
 BUILTIN = Path(__file__).with_name("sources.toml")
 TIERS = ("official", "papers", "expert", "aggregator", "community")
@@ -54,12 +55,10 @@ def state_path(paths: HubPaths) -> Path:
 
 
 def load_state(paths: HubPaths) -> dict[str, Any]:
-    try:
-        data: dict[str, Any] = json.loads(state_path(paths).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = {}
-    data.setdefault("health", {})
-    data.setdefault("discovered", {})
+    data = read_obj(state_path(paths))
+    for key in ("health", "discovered"):
+        if not isinstance(data.get(key), dict):
+            data[key] = {}
     return data
 
 
@@ -72,9 +71,18 @@ def save_state(paths: HubPaths, state: dict[str, Any]) -> None:
 
 
 def _read(path: Path) -> dict[str, dict[str, Any]]:
+    """``[sources.<name>]`` tables of ``path``; a file with a typo is reported
+    and skipped, so one bad edit never stops every feed."""
     if not path.is_file():
         return {}
-    return dict(tomllib.loads(path.read_text(encoding="utf-8")).get("sources") or {})
+    try:
+        raw = tomllib.loads(path.read_text(encoding="utf-8")).get("sources")
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        print(f"study: {path} skipped: {exc}", file=sys.stderr)
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): v for k, v in raw.items() if isinstance(v, dict)}
 
 
 def registry(
@@ -111,11 +119,7 @@ def quality(paths: HubPaths) -> dict[str, float]:
     if not path.is_file():
         return {}
     seen: set[tuple[str, str, str]] = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
+    for row in read_rows(path):
         key = (str(row.get("at")), str(row.get("pack")), str(row.get("q")))
         if key in seen:  # one row per reviewer: count each answer once
             continue

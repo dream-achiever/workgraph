@@ -143,7 +143,11 @@ def rank(
         }
         age = max(0, (today - item.date).days)
         recency = 1.0 - 0.5 * min(1.0, age / max(1, days))
-        votes = math.log1p(int(item.extra.get("upvotes", 0))) / 25
+        try:
+            upvotes = max(0, int(item.extra.get("upvotes", 0)))
+        except (TypeError, ValueError):
+            upvotes = 0
+        votes = math.log1p(upvotes) / 25
         score = (
             TRUST.get(item.tier, 0.5) * quality.get(item.source, 1.0) * recency
             + 0.25 * len(others)
@@ -214,10 +218,11 @@ def choose(
             return "", []
         concept = " ".join(str(data.get("concept") or "").split()).strip('"')
         ids: list[int] = []
-        for x in data.get("items") or data.get("papers") or []:
+        picked = data.get("items") or data.get("papers") or []
+        for x in picked if isinstance(picked, list) else [picked]:
             try:
                 ids.append(int(str(x)))
-            except ValueError:
+            except (TypeError, ValueError):
                 continue
         used = [top[i - 1][0] for i in dict.fromkeys(ids) if 1 <= i <= len(top)][:KEEP]
         if not concept or not used:

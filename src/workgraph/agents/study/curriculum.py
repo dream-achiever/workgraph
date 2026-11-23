@@ -65,7 +65,14 @@ def schedule(order: list[str], priority: list[str]) -> list[str]:
 def _read(path: Path) -> dict[str, dict[str, object]]:
     if not path.is_file():
         return {}
-    return dict(tomllib.loads(path.read_text(encoding="utf-8")).get("roles") or {})
+    try:
+        roles = tomllib.loads(path.read_text(encoding="utf-8")).get("roles") or {}
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise ValueError(f"{path}: {exc}") from None
+    if not isinstance(roles, dict):
+        raise ValueError(f"{path}: [roles] must be a table")
+    # a hand edit like `mine = "x"` (not a table) is skipped, not a crash
+    return {str(k): v for k, v in roles.items() if isinstance(v, dict)}
 
 
 def load_roles(paths: HubPaths) -> dict[str, Role]:

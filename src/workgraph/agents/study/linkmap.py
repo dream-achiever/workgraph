@@ -10,6 +10,7 @@ one side, the notes files they use on the other.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -57,7 +58,12 @@ def see_also(
 
 
 def _id(prefix: str, text: str) -> str:
-    return prefix + re.sub(r"[^A-Za-z0-9]", "_", text)[:60]
+    """A Mermaid node id; a long path keeps a hash of the whole text, so two
+    notes deep in the same folder never share an id (and look related)."""
+    out = re.sub(r"[^A-Za-z0-9]", "_", text)
+    if len(out) > 60:
+        out = out[:50] + "_" + hashlib.sha1(text.encode()).hexdigest()[:9]
+    return prefix + out
 
 
 def _label(text: str) -> str:

@@ -89,11 +89,10 @@ def _pid(paths: HubPaths) -> int | None:
 
 
 def _latest_partial(paths: HubPaths) -> tuple[str, dict[str, Any]] | None:
-    files = sorted((study_dir(paths) / "partial").glob("*.json"))
-    for f in reversed(files):
-        data = runner.load_partial(paths, dt.date.fromisoformat(f.stem))
+    for day in reversed(runner.partial_days(paths)):
+        data = runner.load_partial(paths, day)
         if data:
-            return f.stem, data
+            return day.isoformat(), data
     return None
 
 

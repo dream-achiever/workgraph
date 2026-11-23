@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from workgraph.agents.study.llm import Chat, Log, _json_call
+from workgraph.agents.study.llm import MODEL_ERRORS, Chat, Log, _json_call
 
 MAX_CLAIMS = 24
 MIN_WORDS = 5
@@ -137,7 +137,7 @@ def judge(
             judge_tokens(len(claims)),
             CLAIMS_SCHEMA,
         )
-    except ValueError as exc:
+    except MODEL_ERRORS as exc:
         log(f"  claim-by-claim check skipped: {exc}")
         return None
     rows = data.get("claims")

@@ -27,7 +27,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import generate as gen
-from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.config import read_rows, study_dir
 from workgraph.agents.study.packs import load_pack
 
 Log = Callable[[str], None]
@@ -95,14 +95,7 @@ def stats(paths: HubPaths, independent: bool = False) -> dict[str, dict[str, int
     is, so they must not bench a reviewer.
     """
     out: dict[str, dict[str, int]] = {}
-    path = ledger_path(paths)
-    if not path.is_file():
-        return out
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
+    for row in read_rows(ledger_path(paths)):
         if independent and (
             not row.get("judge") or row.get("judge") == row.get("writer")
         ):
@@ -234,11 +227,15 @@ def recheck(
     )  # fmt: skip
     changed = not res.pop("_keep_draft", True)
     tried = sorted(_seen(old) | set(gen._panel(reviewer)))
-    res["check"]["tried"] = tried
     same_version = int(old.get("version") or 1) == check.CHECK_VERSION
-    res["check"]["tries"] = (
-        int(old.get("tries") or 0) if same_version and seen_all else 0
-    ) + 1
+    tries = (int(old.get("tries") or 0) if same_version and seen_all else 0) + 1
+    if res["check"]["status"] == "unchecked" and old.get("status"):
+        # no reviewer answered: keep the earlier verdict (a disputed answer
+        # must stay out of quizzes), only count the attempt
+        q["check"] = {**old, "tried": tried, "tries": tries, "judged": False}
+        return False
+    res["check"]["tried"] = tried
+    res["check"]["tries"] = tries
     if not res["tldr"]:
         res["tldr"] = gen._tldr({"tldr": q.get("tldr", "")})
     if not changed and q.get("revised"):

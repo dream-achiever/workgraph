@@ -179,6 +179,10 @@ def pick(
             judge = max(known, key=lambda x: (proven(evals, x[1]), x[0]))[1]
         else:  # another family than the writer, then larger
             judge = sorted(others, key=lambda n: family(n) == family(writer))[0]
+    mine = configured.get("reviewer") or ""
+    if mine and judge == mine and not configured.get("judge"):
+        # the configured first reviewer must not also judge its own claims
+        judge = next((n for n in others if n not in (mine, writer)), "")
     usable = [n for n in usable if n != judge] or [n for n in others if n != judge]
     # measured skill first; else other families first, then larger first
     ranked = sorted(

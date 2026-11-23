@@ -55,16 +55,46 @@ def screen() -> Screen:
             ).stdout
         except (OSError, subprocess.SubprocessError):
             out = ""
-        pixels = re.search(r"Resolution:\s*(\d+)\s*x\s*(\d+)", out)
-        looks = re.search(r"UI Looks like:\s*(\d+)\s*x\s*(\d+)", out)
-        if pixels and looks:
-            w, h = int(looks.group(1)), int(looks.group(2))
-            return Screen(w, h, max(1, round(int(pixels.group(1)) / w)))
-        if pixels:
-            pw, ph = int(pixels.group(1)), int(pixels.group(2))
-            scale = 2 if "Retina" in out else 1
-            return Screen(pw // scale, ph // scale, scale)
+        found = parse_screen(out)
+        if found is not None:
+            return found
     return Screen(1512, 982, 2)
+
+
+def parse_screen(out: str) -> Screen | None:
+    """The main display from ``system_profiler SPDisplaysDataType`` output.
+
+    Each display is its own block starting at a ``Resolution:`` line; values
+    are read from one block only (the "Main Display: Yes" one, else the first),
+    so a second monitor's numbers are never mixed in."""
+    starts = [m.start() for m in re.finditer(r"^\s*Resolution:", out, re.M)]
+    if not starts:
+        return None
+    # a display's name line comes just before its Resolution line
+    blocks = [out[a:b] for a, b in zip(starts, [*starts[1:], len(out)], strict=True)]
+    block = next((b for b in blocks if re.search(r"Main Display:\s*Yes", b)), blocks[0])
+    pixels = re.search(r"Resolution:\s*(\d+)\s*x\s*(\d+)", block)
+    looks = re.search(r"UI Looks like:\s*(\d+)\s*x\s*(\d+)", block)
+    if pixels is None:
+        return None
+    if looks:
+        w, h = int(looks.group(1)), int(looks.group(2))
+        return Screen(w, h, max(1, round(int(pixels.group(1)) / w)))
+    pw, ph = int(pixels.group(1)), int(pixels.group(2))
+    scale = 2 if "Retina" in block else 1
+    return Screen(pw // scale, ph // scale, scale)
+
+
+def _browser(argv: list[str], timeout: int, what: str) -> str:
+    """Run headless Chrome; a hang is a RuntimeError, not ``TimeoutExpired``."""
+    try:
+        done = subprocess.run(
+            argv, capture_output=True, text=True, timeout=timeout, check=False
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"browser hung writing the {what} ({timeout} s)") from None
+    tail = (done.stderr or done.stdout or "").strip().splitlines()[-1:]
+    return " ".join(tail)[:200]
 
 
 def shoot(
@@ -86,10 +116,9 @@ def shoot(
         f"--screenshot={png}",
         html_file.resolve().as_uri(),
     ]
-    done = subprocess.run(argv, capture_output=True, text=True, timeout=90, check=False)
+    tail = _browser(argv, 90, "screenshot")
     if not png.is_file():
-        tail = (done.stderr or done.stdout or "").strip().splitlines()[-1:]
-        raise RuntimeError(f"browser wrote no screenshot ({' '.join(tail)[:200]})")
+        raise RuntimeError(f"browser wrote no screenshot ({tail})")
 
 
 def print_pdf(browser: Path, html_file: Path, pdf: Path, profile: Path) -> None:
@@ -108,9 +137,6 @@ def print_pdf(browser: Path, html_file: Path, pdf: Path, profile: Path) -> None:
         f"--print-to-pdf={pdf}",
         html_file.resolve().as_uri(),
     ]
-    done = subprocess.run(
-        argv, capture_output=True, text=True, timeout=120, check=False
-    )
+    tail = _browser(argv, 120, "PDF")
     if not pdf.is_file():
-        tail = (done.stderr or done.stdout or "").strip().splitlines()[-1:]
-        raise RuntimeError(f"browser wrote no PDF ({' '.join(tail)[:200]})")
+        raise RuntimeError(f"browser wrote no PDF ({tail})")

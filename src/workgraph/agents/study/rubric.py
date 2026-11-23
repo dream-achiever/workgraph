@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from workgraph.agents.study.llm import Chat, Log, _json_call
+from workgraph.agents.study.llm import MODEL_ERRORS, Chat, Log, _json_call
 
 MAX_POINTS = 8
 COVER = ("yes", "partly", "no")
@@ -104,7 +104,7 @@ def score(
             max(600, 120 + 60 * len(points)),
             COVERAGE_SCHEMA,
         )
-    except ValueError as exc:
+    except MODEL_ERRORS as exc:
         log(f"  coverage check skipped: {exc}")
         return None
     rows = data.get("points")

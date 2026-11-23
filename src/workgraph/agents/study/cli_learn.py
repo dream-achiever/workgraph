@@ -175,24 +175,10 @@ def _quiz(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     if not items:
         raise ValueError("nothing to quiz yet; run `workgraph agents study generate`")
     rt, roles = _base()._models(paths, cfg)
-    print(f"grader: {roles.writer} (local). Ctrl-C to stop.")
-
-    def ask(prompt: str) -> str:
-        print(prompt)
-        lines: list[str] = []
-        try:
-            while True:
-                line = input()
-                if not line.strip() and lines:
-                    break
-                lines.append(line)
-        except EOFError:
-            pass
-        return "\n".join(lines)
-
+    print(f"grader: {roles.writer} (local). Type 'skip' to skip; Ctrl-C to stop.")
     try:
         res = quiz.run(
-            paths, _base()._chat(rt), roles.writer, items, ask, print, now.date()
+            paths, _base()._chat(rt), roles.writer, items, _ask, print, now.date()
         )
     except KeyboardInterrupt:
         print("\nstopped")
@@ -295,7 +281,10 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             )
             print(asked)
             mine = _ask("Your answer (empty line ends; 'skip' skips):")
-            if mine.strip().lower() == "skip" or not mine.strip():
+            if not mine.strip():  # input ended (Ctrl-D, no terminal)
+                print("\nno answer: stopped")
+                break
+            if mine.strip().lower() == "skip":
                 continue
             original = q["q"] if asked != q["q"] else ""
             ref = q.get("answer_md", "")
@@ -443,13 +432,18 @@ def doctor_rows(paths: HubPaths, cfg: cfgmod.StudyConfig) -> list[Any]:
     try:
         installed = rt.installed()
         names = models.chat_models(installed)
-        left = len(evals.pending(evals.load(paths), evals.load_cases(paths), names))
+        # -1: unknown (no chat model), never "every model measured"
+        left = (
+            len(evals.pending(evals.load(paths), evals.load_cases(paths), names))
+            if names
+            else -1
+        )
         roles = models.pick(
             installed, cfg.models, None, cfg.reviewers, evals.summary(paths)
         )
         judge, proven = roles.judge, roles.judge_proven
     except (RuntimeError, OSError, ValueError):
-        left = 0
+        left = -1
     cached = len(list(refs.refs_dir(paths).glob("*.json")))
     return doctor.checks(
         rt,

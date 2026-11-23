@@ -141,6 +141,8 @@ def sync_dirs(home: Path, extra: list[str]) -> list[Path]:
     if icloud.is_dir():
         out.append(icloud / "Workgraph Study")
     for raw in extra:
+        if not str(raw).strip():  # "" would be Path("."): the current folder
+            continue
         path = Path(raw).expanduser()
         if path not in out:
             out.append(path)

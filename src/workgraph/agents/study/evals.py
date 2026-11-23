@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 import tomllib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -42,7 +43,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import generate as gen
-from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.config import read_obj, study_dir
 
 Log = Callable[[str], None]
 PARTS = ("reviewer", "judge", "claims", "coverage")
@@ -118,9 +119,19 @@ def load_cases(paths: HubPaths) -> list[Case]:
     }
     mine = study_dir(paths) / "golden.toml"
     if mine.is_file():
-        for r in tomllib.loads(mine.read_text(encoding="utf-8")).get("case") or []:
-            c = _parse(r, str(mine))
-            out[c.id] = c
+        try:
+            rows = tomllib.loads(mine.read_text(encoding="utf-8")).get("case") or []
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+            print(f"study: {mine} skipped: {exc}", file=sys.stderr)
+            rows = []
+        for r in rows if isinstance(rows, list) else []:
+            try:
+                c = _parse(r, str(mine)) if isinstance(r, dict) else None
+            except ValueError as exc:
+                print(f"study: case skipped: {exc}", file=sys.stderr)
+                continue
+            if c is not None:
+                out[c.id] = c
     return list(out.values())
 
 
@@ -129,13 +140,8 @@ def results_path(paths: HubPaths) -> Path:
 
 
 def load(paths: HubPaths) -> dict[str, Any]:
-    try:
-        data = json.loads(results_path(paths).read_text(encoding="utf-8"))
-        if isinstance(data.get("models"), dict):
-            return dict(data)
-    except (OSError, ValueError):
-        pass
-    return {"models": {}}
+    data = read_obj(results_path(paths))
+    return data if isinstance(data.get("models"), dict) else {"models": {}}
 
 
 def save(paths: HubPaths, data: dict[str, Any]) -> None:

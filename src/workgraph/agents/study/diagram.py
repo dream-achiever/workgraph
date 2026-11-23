@@ -337,6 +337,13 @@ def as_steps(spec: object) -> str:
     kind = str(spec.get("kind") or "flow").lower()
     if kind not in ("flow", "sequence"):
         return render(spec)
+    try:
+        return _steps(spec, kind)
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return ""  # a malformed model spec (e.g. "edges": 5): no diagram
+
+
+def _steps(spec: dict[str, Any], kind: str) -> str:
     if kind == "flow":
         names = {
             str(n.get("id")): str(n.get("label") or n.get("id"))

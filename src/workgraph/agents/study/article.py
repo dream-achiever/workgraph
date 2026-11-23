@@ -10,6 +10,8 @@ footers. Capped at ``MAX_CHARS``.
 
 from __future__ import annotations
 
+import http.client
+import zlib
 from html.parser import HTMLParser
 
 from workgraph.agents.study.feeds import Fetch, Item, fetch
@@ -37,19 +39,25 @@ class _Text(HTMLParser):
         elif tag in _ROOT:
             self.in_root += 1
         elif tag in _KEEP:
+            self.flush()  # "<p>a<p>b": the end tag is optional in HTML
             self.keep += 1
 
     def handle_endtag(self, tag: str) -> None:
         if tag in _SKIP and self.skip:
             self.skip -= 1
         elif tag in _ROOT and self.in_root:
+            self.flush()
             self.in_root -= 1
-        elif tag in _KEEP and self.keep:
-            self.keep -= 1
-            text = " ".join("".join(self._buf).split())
-            self._buf = []
-            if len(text) > 30:
-                (self.root_blocks if self.in_root else self.blocks).append(text)
+        elif tag in _KEEP:
+            self.flush()
+            if self.keep:
+                self.keep -= 1
+
+    def flush(self) -> None:
+        text = " ".join("".join(self._buf).split())
+        self._buf = []
+        if len(text) > 30:
+            (self.root_blocks if self.in_root else self.blocks).append(text)
 
     def handle_data(self, data: str) -> None:
         if self.keep and not self.skip:
@@ -59,6 +67,8 @@ class _Text(HTMLParser):
 def main_text(page: str) -> str:
     parser = _Text()
     parser.feed(page)
+    parser.close()
+    parser.flush()
     blocks = parser.root_blocks or parser.blocks
     return "\n".join(blocks)[:MAX_CHARS]
 
@@ -69,7 +79,8 @@ def full_text(item: Item, get: Fetch = fetch) -> str:
         return item.content[:MAX_CHARS]
     try:
         page = get(item.url).decode("utf-8", "replace")
-    except (OSError, ValueError):
+    except (OSError, ValueError, EOFError, zlib.error, http.client.HTTPException):
+        # a truncated or corrupt gzip body, an IncompleteRead: use the teaser
         return (item.content or item.summary)[:MAX_CHARS]
     text = main_text(page)
     return text if len(text) > len(item.content) else item.content[:MAX_CHARS]

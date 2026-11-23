@@ -107,6 +107,10 @@ from workgraph.agents.study.llm import (
     _FENCE as _FENCE,
 )
 from workgraph.agents.study.llm import (
+    MODEL_ERRORS,
+    strs,
+)
+from workgraph.agents.study.llm import (
     Chat as Chat,
 )
 from workgraph.agents.study.llm import (
@@ -284,7 +288,7 @@ def outline(
     questions = [
         q
         for q in data.get("questions") or []
-        if isinstance(q, dict) and str(q.get("q", "")).strip()
+        if isinstance(q, dict) and isinstance(q.get("q"), str) and q["q"].strip()
     ]
     if len(questions) < 3:
         raise ValueError(f"outline for {pick.concept!r} has {len(questions)} questions")
@@ -294,6 +298,17 @@ def outline(
     data["questions"] = questions[:n]
     data["title"] = str(data.get("title") or pick.concept)
     return data
+
+
+def _write(chat: Chat, writer: str, system: str, user: str, tokens: int) -> str:
+    """The writer's reply; asked once more when it comes back empty or cut off
+    inside its reasoning (nothing left after the thinking), and an error when
+    it is still not an answer, so no empty answer is ever stored."""
+    for _ in range(2):
+        text = chat(writer, system, user, tokens)
+        if split_answer(text)[0].strip():
+            return text
+    raise ValueError(f"{writer} gave no usable answer (empty or cut off)")
 
 
 def answer(
@@ -314,7 +329,8 @@ def answer(
     system = SYSTEM.format(title=pick.role.title, focus=pick.role.focus)
     evidence = refs.block(passages or [])
     cite = refs.CITE if evidence else ""
-    text = chat(
+    text = _write(
+        chat,
         writer,
         system,
         ANSWER.format(
@@ -418,14 +434,14 @@ def review_notes(
         data = _json_call(
             chat, writer, "You are a careful technical editor.", user, 1500
         )
-    except ValueError:
+    except MODEL_ERRORS:
         return []
     out = []
     for g in data.get("gaps") or []:
         if not isinstance(g, dict):
             continue
         ref = str(g.get("id", "")).strip().strip("[]").upper().lstrip("N")
-        if not ref.isdigit() or not 1 <= int(ref) <= len(notes):
+        if not (ref.isascii() and ref.isdigit()) or not 1 <= int(ref) <= len(notes):
             continue
         note = notes[int(ref) - 1]
         out.append(
@@ -461,7 +477,8 @@ def primer(
     q = PRIMER_Q.format(concept=pick.concept)
     evidence = refs.block(passages or [])
     cite = refs.CITE if evidence else ""
-    text = chat(
+    text = _write(
+        chat,
         writer,
         system,
         PRIMER.format(concept=pick.concept, extra=extra + evidence + cite),
@@ -588,8 +605,8 @@ def build_pack(
         "title": data["title"],
         "one_liner": str(data.get("one_liner") or ""),
         "why_it_matters": str(data.get("why_it_matters") or ""),
-        "key_points": [str(p) for p in data.get("key_points") or []][:8],
-        "pitfalls": [str(p) for p in data.get("pitfalls") or []][:5],
+        "key_points": strs(data.get("key_points"))[:8],
+        "pitfalls": strs(data.get("pitfalls"))[:5],
         "diagram": data.get("diagram"),
         "comparison": data.get("comparison"),
         **({"primer": basics} if basics else {}),

@@ -18,10 +18,36 @@ Log = Callable[[str], None]
 
 _FENCE = re.compile(r"```diagram\s*(\{.*?\})\s*```", re.S)
 
+# what a failed model call raises: a bad reply (ValueError), the runtime
+# (ModelRuntimeError is a RuntimeError: timeout, model missing) or the socket
+MODEL_ERRORS: tuple[type[Exception], ...] = (ValueError, RuntimeError, OSError)
+
+
+def strs(value: Any) -> list[str]:
+    """A model field that should be a list of strings: a lone string is one
+    item (never split into characters), anything else non-list is empty."""
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    if isinstance(value, list):
+        return [str(v) for v in value if v is not None and str(v).strip()]
+    return []
+
+
+def strip_think(text: str) -> str:
+    """``text`` without reasoning: closed ``<think>`` blocks, a block cut off
+    before ``</think>`` (everything after it is thinking), and a leading
+    block whose opening tag the model left out."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    if "<think>" in text:
+        text = text[: text.index("<think>")]
+    if "</think>" in text:
+        text = text[text.rindex("</think>") + len("</think>") :]
+    return text
+
 
 def parse_json(text: str) -> dict[str, Any]:
     """The first JSON object in ``text`` (models sometimes add fences or prose)."""
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    text = strip_think(text)
     start = text.find("{")
     if start < 0:
         raise ValueError("no JSON object in the model reply")
@@ -33,7 +59,7 @@ def parse_json(text: str) -> dict[str, Any]:
 
 def split_answer(text: str) -> tuple[str, dict[str, Any] | None]:
     """Markdown answer without its diagram block, and the diagram spec if valid."""
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+    text = strip_think(text).strip()
     spec = None
     match = _FENCE.search(text)
     if match:

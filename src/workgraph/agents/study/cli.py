@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import re
 import subprocess
 import sys
 from typing import Any
@@ -412,6 +413,14 @@ def _embedder(rt: Any, model: str) -> Any:
     return embed
 
 
+# a runtime or model that cannot do structured output says so with an HTTP
+# 4xx/501 naming the format; anything else (timeout, refused connection) is
+# a real failure and must not switch schemas off for the rest of the run
+_SCHEMA_REFUSED = re.compile(
+    r"HTTP (400|422|501)|structured output|\bformat\b|schema|grammar", re.I
+)
+
+
 class _RuntimeChat:
     """``generate.Chat`` over a model runtime; ``.json`` asks for structured
     output with a schema and falls back to a plain call when the runtime or
@@ -446,6 +455,8 @@ class _RuntimeChat:
                 )["text"]
             )
         except (RuntimeError, TypeError) as exc:  # TypeError: runtime without fmt
+            if not isinstance(exc, TypeError) and not _SCHEMA_REFUSED.search(str(exc)):
+                raise  # a timeout or a dead runtime: not a missing feature
             self.no_schema.add(model)
             _log(f"  {model}: no structured output ({str(exc)[:80]}); plain JSON")
             return self(model, system, user, max_tokens)

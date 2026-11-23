@@ -23,7 +23,10 @@ SCHEMA_VERSION = 2
 
 def migrate(pack: dict[str, Any]) -> dict[str, Any]:
     """``pack`` upgraded in place to :data:`SCHEMA_VERSION`; returns it."""
-    version = int(pack.get("schema_version") or 1)
+    try:
+        version = int(pack.get("schema_version") or 1)
+    except (TypeError, ValueError):
+        version = 1  # a hand-edited value: migrate as the oldest schema
     if version < 2:
         for key in ("notes", "reviews", "fixes_staged", "see_also", "sources"):
             if not isinstance(pack.get(key), list):

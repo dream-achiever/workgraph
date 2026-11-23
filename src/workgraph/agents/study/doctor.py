@@ -87,7 +87,7 @@ def checks(
         version = rt.version()
         installed = rt.installed()
         out.append(Check("model runtime", "ok", f"{rt.label} {version}"))
-    except (RuntimeError, OSError) as exc:
+    except Exception as exc:  # something else on the port: report it, never crash
         out.append(
             Check(
                 "model runtime",
@@ -98,6 +98,7 @@ def checks(
             )
         )
         installed = []
+    installed = [m for m in installed if isinstance(m, dict)]
     names = {str(m.get("name") or m.get("model") or "") for m in installed}
     chat = models.chat_models(installed)
     families = {models.family(n) for n in chat}
@@ -176,9 +177,11 @@ def checks(
     out.append(
         Check(
             "model eval",
-            "ok" if not eval_left else "warn",
+            "ok" if eval_left == 0 else "warn",
             "every model measured"
-            if not eval_left
+            if eval_left == 0
+            else "unknown: no local chat model answered"
+            if eval_left < 0
             else f"{eval_left} measurement(s) left; the judge falls back to "
             "family and size until done",
             "workgraph agents study eval run",

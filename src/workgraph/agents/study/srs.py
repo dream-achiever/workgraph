@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.config import read_obj, study_dir
 
 INTERVALS = (1, 3, 7, 14, 30, 60, 120)
 GOOD, POOR = 7.0, 4.0  # quiz score thresholds (0-10)
@@ -30,15 +30,8 @@ def srs_path(paths: HubPaths) -> Path:
 
 
 def load(paths: HubPaths) -> dict[str, Any]:
-    path = srs_path(paths)
-    if path.is_file():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(data.get("items"), dict):
-                return dict(data)
-        except (ValueError, OSError):
-            pass
-    return {"items": {}}
+    data = read_obj(srs_path(paths))
+    return data if isinstance(data.get("items"), dict) else {"items": {}}
 
 
 def save(paths: HubPaths, data: dict[str, Any]) -> None:
@@ -134,7 +127,10 @@ def question(packs: Path, key: str) -> dict[str, Any] | None:
     f = packs / pack / "pack.json"
     if not n.isdigit() or not f.is_file():
         return None
-    data = load_pack(f)
+    try:
+        data = load_pack(f)
+    except (OSError, ValueError):  # a corrupt older pack drops its reviews only
+        return None
     qs = data.get("questions") or []
     i = int(n) - 1
     if not 0 <= i < len(qs):

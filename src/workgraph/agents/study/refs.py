@@ -126,7 +126,7 @@ def wikipedia(concept: str, get: Fetch = fetch, n: int = 2) -> list[Doc]:
             "format": "json",
         }
     )
-    hits = json.loads(get(f"{WIKI}?{q}")).get("query", {}).get("search") or []
+    hits = _json_obj(get(f"{WIKI}?{q}")).get("query", {}).get("search") or []
     out = []
     for h in hits[:n]:
         title = str(h.get("title") or "")
@@ -142,7 +142,7 @@ def wikipedia(concept: str, get: Fetch = fetch, n: int = 2) -> list[Doc]:
                 "format": "json",
             }
         )
-        pages = json.loads(get(f"{WIKI}?{q}")).get("query", {}).get("pages") or {}
+        pages = _json_obj(get(f"{WIKI}?{q}")).get("query", {}).get("pages") or {}
         for p in pages.values():
             text = _wiki_text(str(p.get("extract") or ""))
             if len(text) > 200:
@@ -153,6 +153,13 @@ def wikipedia(concept: str, get: Fetch = fetch, n: int = 2) -> list[Doc]:
                     Doc(f"Wikipedia: {title}", url, "reference", text[:MAX_DOC_CHARS])
                 )
     return out
+
+
+def _json_obj(raw: bytes) -> dict[str, Any]:
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("unexpected reply (not a JSON object)")
+    return data
 
 
 def arxiv(concept: str, get: Fetch = fetch, n: int = 3) -> list[Doc]:
@@ -199,7 +206,7 @@ def corpus(
         age = (today - dt.date.fromisoformat(cached["fetched"])).days
         fresh = FRESH_DAYS if cached["docs"] else RETRY_DAYS
         if age < fresh or not online:
-            return [Doc(**d) for d in cached["docs"]]
+            return _docs(cached["docs"])
     if not online:
         return []
     docs: list[Doc] = []
@@ -218,8 +225,8 @@ def corpus(
     for name, step in steps:
         try:
             docs += step()
-        except (OSError, ValueError, KeyError) as exc:
-            errors.append(f"{name}: {exc}")
+        except Exception as exc:
+            errors.append(f"{name}: {type(exc).__name__}: {exc}")
     if log is not None:
         log(
             f"references: {len(docs)} text(s) for {concept!r}"
@@ -256,7 +263,18 @@ def _load(path: Path) -> dict[str, Any] | None:
 def cached(paths: HubPaths, concept: str) -> list[Doc]:
     """Reference texts already on disk (no network): for re-checks."""
     data = _load(cache_path(paths, concept))
-    return [Doc(**d) for d in data["docs"]] if data else []
+    return _docs(data["docs"]) if data else []
+
+
+def _docs(rows: list[Any]) -> list[Doc]:
+    """Cached docs; an entry with missing or extra keys (older cache) skipped."""
+    out = []
+    for d in rows:
+        try:
+            out.append(Doc(**d))
+        except TypeError:
+            continue
+    return out
 
 
 # ----------------------------------------------------------------- passages

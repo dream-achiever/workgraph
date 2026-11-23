@@ -164,10 +164,16 @@ def add_parsers(s: Any) -> None:
     )
     nadd.add_argument("path")
     nadd.add_argument(
-        "--no-commit", action="store_true", help="write notes, do not git commit"
+        "--commit",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="git commit the notes written (default: keep the current setting)",
     )
     nadd.add_argument(
-        "--push", action="store_true", help="also git push after each commit"
+        "--push",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="also git push after each commit (default: keep the current setting)",
     )
     nrm = nsub.add_parser("remove", help="Stop using a notes folder")
     nrm.add_argument("path")
@@ -449,8 +455,10 @@ def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
                 raise ValueError(f"{target} is not a folder")
             if target not in cfg.notes_paths:
                 cfg.notes_paths.append(target)
-            cfg.notes_commit = not args.no_commit
-            cfg.notes_push = bool(args.push)
+            if args.commit is not None:  # unchanged unless asked: a second
+                cfg.notes_commit = args.commit  # folder must not flip them
+            if args.push is not None:
+                cfg.notes_push = args.push
         else:
             cfg.notes_paths = [p for p in cfg.notes_paths if p != target]
         cfgmod.save(paths, cfg)

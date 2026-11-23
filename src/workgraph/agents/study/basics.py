@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.config import read_obj, study_dir
 
 STATUSES = ("new", "gap", "studied", "known")
 MAX_PREREQS = 6
@@ -38,15 +38,8 @@ def basics_path(paths: HubPaths) -> Path:
 
 
 def load(paths: HubPaths) -> dict[str, Any]:
-    path = basics_path(paths)
-    if path.is_file():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(data.get("items"), dict):
-                return dict(data)
-        except (ValueError, OSError):
-            pass
-    return {"items": {}}
+    data = read_obj(basics_path(paths))
+    return data if isinstance(data.get("items"), dict) else {"items": {}}
 
 
 def save(paths: HubPaths, data: dict[str, Any]) -> None:
@@ -92,7 +85,7 @@ def record(data: dict[str, Any], names: list[str], pack: str, day: dt.date) -> i
     for name in names:
         k = key(name)
         item = data["items"].get(k)
-        if item is None:
+        if not isinstance(item, dict):
             item = data["items"][k] = {
                 "name": name,
                 "status": "new",
@@ -100,6 +93,8 @@ def record(data: dict[str, Any], names: list[str], pack: str, day: dt.date) -> i
                 "packs": [],
             }
             added += 1
+        if not isinstance(item.get("packs"), list):
+            item["packs"] = []
         if pack not in item["packs"]:
             item["packs"].append(pack)
     return added

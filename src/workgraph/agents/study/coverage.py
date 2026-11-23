@@ -23,7 +23,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
-from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.config import read_obj, study_dir
 from workgraph.agents.study.curriculum import Role
 
 DIMS = 96
@@ -117,10 +117,7 @@ def compute(
 
 
 def _load(paths: HubPaths) -> dict[str, Any]:
-    try:
-        return dict(json.loads(cache_path(paths).read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        return {}
+    return read_obj(cache_path(paths))
 
 
 def _store(paths: HubPaths, key: str, rows: list[Cover]) -> None:

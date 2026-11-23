@@ -35,7 +35,13 @@ from workgraph.agents.study import (
     wallpaper,
 )
 from workgraph.agents.study import generate as gen
-from workgraph.agents.study.config import StudyConfig, notes_roots, study_dir
+from workgraph.agents.study.config import (
+    StudyConfig,
+    notes_roots,
+    read_obj,
+    study_dir,
+    write_json,
+)
 from workgraph.agents.study.models import Roles
 from workgraph.agents.study.packs import load_pack
 
@@ -56,12 +62,15 @@ def backup_file(paths: HubPaths) -> Path:
 
 def load_state(paths: HubPaths) -> dict[str, Any]:
     path = state_path(paths)
-    if path.is_file():
-        try:
-            return dict(json.loads(path.read_text(encoding="utf-8")))
-        except (ValueError, OSError):
-            pass
-    return {"history": [], "rotation": {}, "showing": False, "paused": False}
+    state = read_obj(path)
+    if not isinstance(state.get("history"), list):
+        state["history"] = []
+    state["history"] = [h for h in state["history"] if isinstance(h, dict)]
+    if not isinstance(state.get("rotation"), dict):
+        state["rotation"] = {}
+    state.setdefault("showing", False)
+    state.setdefault("paused", False)
+    return state
 
 
 def save_state(paths: HubPaths, state: dict[str, Any]) -> None:
@@ -76,18 +85,43 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:48] or "concept"
 
 
+def _generated_at(pack_dir: Path) -> str:
+    return str(read_obj(pack_dir / "pack.json").get("generated_at") or "")
+
+
 def pack_for(paths: HubPaths, day: dt.date) -> Path | None:
-    hits = sorted(packs_dir(paths).glob(f"{day.isoformat()}-*/pack.json"))
-    return hits[-1].parent if hits else None
+    """The day's pack; with several (``generate --force --concept``) the one
+    written last, not the alphabetically last folder."""
+    hits = [p.parent for p in packs_dir(paths).glob(f"{day.isoformat()}-*/pack.json")]
+    if len(hits) > 1:
+        return max(hits, key=lambda d: (_generated_at(d), d.name))
+    return hits[0] if hits else None
 
 
 def latest_pack(paths: HubPaths, upto: dt.date) -> Path | None:
-    days = [
-        p.parent
-        for p in sorted(packs_dir(paths).glob("*/pack.json"))
-        if p.parent.name[:10] <= upto.isoformat()
+    days = sorted(
+        {
+            p.parent.name[:10]
+            for p in packs_dir(paths).glob("*/pack.json")
+            if p.parent.name[:10] <= upto.isoformat()
+        }
+    )
+    for day in reversed(days):
+        try:
+            return pack_for(paths, dt.date.fromisoformat(day))
+        except ValueError:  # a folder not named <day>-<slug>
+            continue
+    return None
+
+
+def _remember(paths: HubPaths, entry: dict[str, Any]) -> None:
+    """Put ``entry`` in history (replacing that day's entry)."""
+    state = load_state(paths)  # re-read: a tick may have run meanwhile
+    state["history"] = [h for h in state["history"] if h.get("day") != entry["day"]] + [
+        entry
     ]
-    return days[-1] if days else None
+    state["history"].sort(key=lambda h: str(h.get("day", "")))
+    save_state(paths, state)
 
 
 # --------------------------------------------------------------------- render
@@ -207,7 +241,12 @@ def load_partial(paths: HubPaths, day: dt.date) -> dict[str, Any] | None:
         data = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict) or not data.get("concept") or not data.get("role"):
+    if (
+        not isinstance(data, dict)
+        or not isinstance(data.get("concept"), str)
+        or not isinstance(data.get("role"), str)
+        or not data["concept"].strip()
+    ):
         return None
     data.setdefault("source", "curriculum")
     return data
@@ -226,26 +265,28 @@ def adopt_stale_partial(paths: HubPaths, day: dt.date) -> dict[str, Any] | None:
 
     Without this every new day picked a new concept and threw away the answers
     already written, so a slow laptop never finished any pack."""
-    older = sorted(
-        (
-            f
-            for f in _partial_dir(paths).glob("*.json")
-            if f.stem < day.isoformat()
-            and (day - dt.date.fromisoformat(f.stem)).days <= 7
-        ),
-        reverse=True,
-    )
-    for f in older:
-        try:
-            old_day = dt.date.fromisoformat(f.stem)
-        except ValueError:
-            continue
+    older = [d for d in partial_days(paths) if d < day and (day - d).days <= 7]
+    for old_day in reversed(older):
         data = load_partial(paths, old_day)
         if data is not None:
             save_partial(paths, day, data)
-            f.unlink(missing_ok=True)
+            (_partial_dir(paths) / f"{old_day.isoformat()}.json").unlink(
+                missing_ok=True
+            )
             return data
     return None
+
+
+def partial_days(paths: HubPaths) -> list[dt.date]:
+    """Days with a saved partial, oldest first; other files (a Finder copy
+    "2026-11-20 copy.json") are ignored rather than crashing the writer."""
+    out = []
+    for f in _partial_dir(paths).glob("*.json"):
+        try:
+            out.append(dt.date.fromisoformat(f.stem))
+        except ValueError:
+            continue
+    return sorted(out)
 
 
 def clear_partials(paths: HubPaths) -> None:
@@ -340,14 +381,28 @@ def _generate_locked(
     day = cfg.study_day(now)
     existing = pack_for(paths, day)
     if existing is not None and not force:
-        concept = json.loads((existing / "pack.json").read_text(encoding="utf-8")).get(
-            "concept", ""
-        )
+        meta = read_obj(existing / "pack.json")
+        concept = str(meta.get("concept") or "")
+        if not any(
+            h.get("pack") == existing.name for h in load_state(paths)["history"]
+        ):
+            # an earlier run stopped after saving the pack: finish its bookkeeping
+            _remember(
+                paths,
+                {
+                    "day": day.isoformat(),
+                    "concept": concept,
+                    "role": str(meta.get("role") or ""),
+                    "pack": existing.name,
+                    "source": str(meta.get("source") or "curriculum"),
+                },
+            )
+            clear_partials(paths)
         if not card_pngs(existing):
             render_pack(existing, paths, log)
         return Generated(existing, False, concept)
     state = load_state(paths)
-    history = [h for h in state.get("history", []) if h.get("day") != day.isoformat()]
+    history = [h for h in state["history"] if h.get("day") != day.isoformat()]
     all_roles = curriculum.load_roles(paths)
     partial = load_partial(paths, day) or adopt_stale_partial(paths, day)
     resumed = partial is not None and (
@@ -363,7 +418,13 @@ def _generate_locked(
         )
         log(f"resuming the unfinished pack for {day}: {pick.concept}")
     elif concept:
-        role = all_roles[cfg.roles[len(history) % len(cfg.roles)]]
+        role_id = cfg.roles[len(history) % len(cfg.roles)]
+        if role_id not in all_roles:
+            raise ValueError(
+                f"role {role_id!r} is in config.json but not in the curriculum; "
+                "see `workgraph agents study roles`"
+            )
+        role = all_roles[role_id]
         pick = curriculum.Pick(role, concept, "manual")
     elif (rv := revisit_pick(paths, all_roles, history, day)) is not None:
         pick = rv
@@ -447,37 +508,38 @@ def _generate_locked(
             f"{len(staged)} fix(es) for your notes staged; review with "
             "`workgraph agents study fixes list`"
         )
-    pack_dir.mkdir(parents=True, exist_ok=True)
-    (pack_dir / "pack.json").write_text(
-        json.dumps(pack, indent=2) + "\n", encoding="utf-8"
-    )
-    packs = linkmap.load_packs(packs_dir(paths))
-    pack["see_also"] = linkmap.see_also(packs, pack_dir.name)
-    extra = side_files(paths, cfg, all_roles, embed, packs, day, log)
-    pack["notes_write"] = write_back(
-        cfg, pack, day.isoformat(), slug(pick.concept), log, extra
-    )
-    (pack_dir / "pack.json").write_text(
-        json.dumps(pack, indent=2) + "\n", encoding="utf-8"
-    )
-    render_pack(pack_dir, paths, log)
-    history.append(
+    write_json(pack_dir / "pack.json", pack)
+    # the pack exists: record the day now, so a failure below (no browser,
+    # git push refused, a kill) never makes tomorrow write the same concept
+    _remember(
+        paths,
         {
             "day": day.isoformat(),
             "concept": pick.concept,
             "role": pick.role.id,
             "pack": pack_dir.name,
             "source": pick.source,
-        }
+        },
     )
-    state = load_state(paths)  # re-read: a tick may have run meanwhile
-    state["history"] = history
-    save_state(paths, state)
     clear_partials(paths)
     if pick.source == "revisit":
         from workgraph.agents.study import learn
 
         learn.revisit_done(paths, pick.concept, day)
+    try:
+        packs = linkmap.load_packs(packs_dir(paths))
+        pack["see_also"] = linkmap.see_also(packs, pack_dir.name)
+        extra = side_files(paths, cfg, all_roles, embed, packs, day, log)
+        pack["notes_write"] = write_back(
+            cfg, pack, day.isoformat(), slug(pick.concept), log, extra
+        )
+        write_json(pack_dir / "pack.json", pack)
+    except Exception as exc:  # the notes write is retried later
+        log(f"notes write-back failed ({exc}); retried on the next tick")
+    try:
+        render_pack(pack_dir, paths, log)
+    except Exception as exc:  # cards are re-rendered next tick
+        log(f"cards not rendered ({exc}); retried on the next tick")
     return Generated(pack_dir, True, pick.concept)
 
 
@@ -710,7 +772,9 @@ def ensure_written(cfg: StudyConfig, pack_dir: Path, log: Log) -> bool:
     if not cfg.notes_paths:
         return False
     file = pack_dir / "pack.json"
-    pack = json.loads(file.read_text(encoding="utf-8"))
+    pack = read_obj(file)
+    if not pack:  # unreadable or half-written: nothing safe to write
+        return False
     done = pack.get("notes_write") or {}
     if done.get("file") and not done.get("error"):
         return False
@@ -718,7 +782,7 @@ def ensure_written(cfg: StudyConfig, pack_dir: Path, log: Log) -> bool:
     if not result.get("file"):
         return False
     pack["notes_write"] = result
-    file.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
+    write_json(file, pack)
     return True
 
 
@@ -865,7 +929,12 @@ def tick(
         )
     rot = state.get("rotation") or {}
     new_pack = rot.get("pack") != pack_dir.name
-    last = dt.datetime.fromisoformat(rot["at"]) if rot.get("at") else None
+    try:
+        last = dt.datetime.fromisoformat(str(rot["at"])) if rot.get("at") else None
+        if last is not None and last.tzinfo is not None:
+            last = last.astimezone().replace(tzinfo=None)
+    except ValueError:
+        last = None  # a hand-edited time: rotate now and write a good one
     due = (
         new_pack
         or force_next

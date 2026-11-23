@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.37.2] - 2026-11-23
+
+- fix(agents): study survives broken state files, Ctrl-D, model timeouts and render failures
+
 ## [0.37.1] - 2026-11-23
 
 - fix(agents): study finishes unfinished packs across days and writes on battery above a charge floor

@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import datetime as dt
 import email.utils
-import gzip
 import html
+import http.client
 import ipaddress
 import json
 import re
@@ -20,6 +20,7 @@ import socket
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -84,14 +85,26 @@ def fetch(url: str) -> bytes:
             "Accept-Encoding": "gzip",
         },
     )
-    with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
-        data: bytes = resp.read(MAX_BYTES + 1)
-        encoding = resp.headers.get("Content-Encoding", "")
+    try:
+        with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
+            data: bytes = resp.read(MAX_BYTES + 1)
+            encoding = resp.headers.get("Content-Encoding", "")
+    except http.client.HTTPException as exc:  # IncompleteRead, bad status line
+        raise OSError(f"{url}: {type(exc).__name__}") from exc
     if len(data) > MAX_BYTES:
         raise ValueError("response too large")
     if encoding == "gzip" or data[:2] == b"\x1f\x8b":
-        data = gzip.decompress(data)[: MAX_BYTES * 4]
+        data = gunzip(data, MAX_BYTES * 4)
     return data
+
+
+def gunzip(data: bytes, limit: int) -> bytes:
+    """At most ``limit`` bytes of a gzip body (no decompression bomb); a
+    truncated body gives what arrived, a corrupt one a ValueError."""
+    try:
+        return zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(data, limit)
+    except zlib.error as exc:
+        raise ValueError(f"bad gzip body: {exc}") from exc
 
 
 _TAG = re.compile(r"<[^>]+>")
@@ -119,7 +132,10 @@ def safe_xml(data: bytes) -> ET.Element:
     low = data.lower()
     if _PROLOG_DTD.match(low[:8192]) or b"<!entity" in low:
         raise ValueError("XML with a DTD or entities is refused")
-    return ET.fromstring(data)
+    try:
+        return ET.fromstring(data)
+    except ET.ParseError as exc:  # a SyntaxError, not a ValueError
+        raise ValueError(f"not XML: {exc}") from exc
 
 
 def parse_date(text: str) -> dt.date | None:

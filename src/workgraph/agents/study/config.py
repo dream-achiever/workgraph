@@ -187,10 +187,17 @@ class StudyConfig:
             raise ValueError("notes write_dir: a plain folder name, e.g. daily-study")
 
     def quiet_off(self, now: dt.datetime) -> bool:
-        """True while a ``quiet_off_until`` override covers ``now``'s date."""
+        """True while a ``quiet_off_until`` override covers ``now``'s date.
+
+        For a window across midnight the date is the evening the window began,
+        so an override "until D" covers the whole night that starts on D."""
         if not self.quiet_off_until:
             return False
-        return now.date() <= dt.date.fromisoformat(self.quiet_off_until)
+        day = now.date()
+        start, end = parse_hhmm(self.quiet_from), parse_hhmm(self.quiet_to)
+        if start > end and now.time() < end:
+            day -= dt.timedelta(days=1)
+        return day <= dt.date.fromisoformat(self.quiet_off_until)
 
     def in_quiet(self, now: dt.datetime) -> bool:
         if self.quiet_off(now):
@@ -253,52 +260,145 @@ class StudyConfig:
         }
 
 
+def read_obj(path: Path) -> dict[str, Any]:
+    """A hub JSON file as an object; ``{}`` when missing, unreadable, half
+    written or not an object (a hand edit), so callers never crash on it."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def read_rows(path: Path) -> list[dict[str, Any]]:
+    """The object rows of a ``.jsonl`` log; bad or non-object lines skipped."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    rows = []
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def write_json(path: Path, data: Any) -> None:
+    """Write JSON atomically: a kill mid-write leaves the old file, never half."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def _dict(raw: dict[str, Any], key: str) -> dict[str, Any]:
+    value = raw.get(key) or {}
+    if not isinstance(value, dict):
+        raise ValueError(f"{key}: expected an object, got {type(value).__name__}")
+    return value
+
+
+def _list(value: Any, key: str) -> list[Any]:
+    if value is None or value == "":
+        return []
+    if not isinstance(value, list):
+        raise ValueError(f"{key}: expected a list, got {type(value).__name__}")
+    return value
+
+
+def _int(raw: dict[str, Any], key: str, default: int) -> int:
+    value = raw.get(key, default)
+    if isinstance(value, bool):
+        raise ValueError(f"{key}: expected a whole number, got {value!r}")
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{key}: expected a whole number, got {value!r}") from None
+        if not number.is_integer():
+            raise ValueError(f"{key}: expected a whole number, got {value!r}") from None
+        return int(number)
+
+
+def _bool(raw: dict[str, Any], key: str, default: bool) -> bool:
+    """``"false"``/``"no"``/``"0"`` are false (``bool("false")`` is True)."""
+    value = raw.get(key, default)
+    if isinstance(value, str):
+        word = value.strip().lower()
+        if word in ("true", "yes", "on", "1"):
+            return True
+        if word in ("false", "no", "off", "0", ""):
+            return False
+        raise ValueError(f"{key}: expected true or false, got {value!r}")
+    return bool(value)
+
+
 def load(paths: HubPaths) -> StudyConfig:
     path = config_path(paths)
     if not path.is_file():
         return StudyConfig()
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    quiet = raw.get("quiet") or {}
-    notes = raw.get("notes") or {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise ValueError("expected a JSON object")
+        return _from_raw(raw)
+    except (ValueError, OSError) as exc:
+        raise ValueError(f"{path}: {exc} (fix or delete the file)") from None
+
+
+def _from_raw(raw: dict[str, Any]) -> StudyConfig:
+    quiet = _dict(raw, "quiet")
+    notes = _dict(raw, "notes")
+    models = _dict(raw, "models")
+    reader = _dict(raw, "reader")
+    days = quiet.get("days")
     cfg = StudyConfig(
-        roles=[str(r) for r in raw.get("roles") or DEFAULT_ROLES],
+        roles=[str(r) for r in _list(raw.get("roles"), "roles")] or list(DEFAULT_ROLES),
         quiet_from=str(quiet.get("from", "11:00")),
         quiet_to=str(quiet.get("to", "18:00")),
         quiet_days=(
-            [str(d).lower()[:3] for d in quiet["days"]]
-            if isinstance(quiet.get("days"), list)
+            [str(d).lower()[:3] for d in days]
+            if isinstance(days, list)
             else list(DEFAULT_QUIET_DAYS)
         ),
         quiet_off_until=str(quiet.get("off_until") or ""),
-        questions=int(raw.get("questions", 5)),
-        budget_minutes=int(raw.get("budget_minutes", 25)),
-        auto_eval=bool(raw.get("auto_eval", True)),
-        refs_online=bool(raw.get("refs_online", True)),
-        revise_rounds=int(raw.get("revise_rounds", 2)),
-        rotate_minutes=int(raw.get("rotate_minutes", 10)),
+        questions=_int(raw, "questions", 5),
+        budget_minutes=_int(raw, "budget_minutes", 25),
+        auto_eval=_bool(raw, "auto_eval", True),
+        refs_online=_bool(raw, "refs_online", True),
+        revise_rounds=_int(raw, "revise_rounds", 2),
+        rotate_minutes=_int(raw, "rotate_minutes", 10),
         models={
             "writer": "",
             "reviewer": "",
             "embedder": "",
-            **{k: str(v) for k, v in (raw.get("models") or {}).items()},
+            **{k: str(v or "") for k, v in models.items()},
         },
-        notify=bool(raw.get("notify", True)),
+        notify=_bool(raw, "notify", True),
         lock_notify=str(raw.get("lock_notify") or "auto"),
-        review_cards=int(raw.get("review_cards", 2)),
-        prefer_weak=bool(raw.get("prefer_weak", True)),
-        auto_improve=bool(raw.get("auto_improve", True)),
-        reviewers=int(raw.get("reviewers", 2)),
-        fixes_auto=bool(raw.get("fixes_auto", False)),
-        priority_roles=[str(r) for r in raw.get("priority_roles") or []],
-        fresh_days=int(raw.get("fresh_days", 0)),
-        primer=bool(raw.get("primer", True)),
-        basics_every=int(raw.get("basics_every", 2)),
-        battery_floor=int(raw.get("battery_floor", 50)),
-        reader_dirs=[str(x) for x in (raw.get("reader") or {}).get("dirs") or []],
-        notes_paths=[str(x) for x in notes.get("paths") or []],
+        review_cards=_int(raw, "review_cards", 2),
+        prefer_weak=_bool(raw, "prefer_weak", True),
+        auto_improve=_bool(raw, "auto_improve", True),
+        reviewers=_int(raw, "reviewers", 2),
+        fixes_auto=_bool(raw, "fixes_auto", False),
+        priority_roles=[
+            str(r) for r in _list(raw.get("priority_roles"), "priority_roles")
+        ],
+        fresh_days=_int(raw, "fresh_days", 0),
+        primer=_bool(raw, "primer", True),
+        basics_every=_int(raw, "basics_every", 2),
+        battery_floor=_int(raw, "battery_floor", 50),
+        reader_dirs=[str(x) for x in _list(reader.get("dirs"), "reader.dirs")],
+        notes_paths=[str(x) for x in _list(notes.get("paths"), "notes.paths")],
         notes_dir=str(notes.get("write_dir") or "daily-study"),
-        notes_commit=bool(notes.get("commit", True)),
-        notes_push=bool(notes.get("push", False)),
+        notes_commit=_bool(notes, "commit", True),
+        notes_push=_bool(notes, "push", False),
     )
     cfg.validate()
     return cfg
@@ -307,8 +407,7 @@ def load(paths: HubPaths) -> StudyConfig:
 def save(paths: HubPaths, cfg: StudyConfig) -> Path:
     cfg.validate()
     path = config_path(paths)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cfg.to_json(), indent=2) + "\n", encoding="utf-8")
+    write_json(path, cfg.to_json())
     return path
 
 

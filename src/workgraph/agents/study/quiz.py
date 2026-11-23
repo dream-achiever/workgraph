@@ -19,6 +19,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import srs
 from workgraph.agents.study.config import study_dir
 from workgraph.agents.study.generate import Chat, _json_call
+from workgraph.agents.study.llm import MODEL_ERRORS, strs
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
@@ -100,22 +101,25 @@ def grade(
             "feedback": "",
         }
     about = f"a related question ({original}):" if original else "this question:"
-    data = _json_call(
-        chat,
-        model,
-        "You are a fair, strict technical interviewer.",
-        GRADE.format(q=q, about=about, ref=ref[:5000], mine=mine[:5000]),
-        700,
-        GRADE_SCHEMA,
-    )
+    try:
+        data = _json_call(
+            chat,
+            model,
+            "You are a fair, strict technical interviewer.",
+            GRADE.format(q=q, about=about, ref=ref[:5000], mine=mine[:5000]),
+            700,
+            GRADE_SCHEMA,
+        )
+    except MODEL_ERRORS as exc:
+        raise RuntimeError(f"the grader {model} gave no usable reply ({exc})") from exc
     try:
         score = max(0.0, min(10.0, float(data.get("score", 0))))
     except (TypeError, ValueError):
         score = 0.0
     return {
         "score": score,
-        "good": [str(x) for x in data.get("good") or []][:5],
-        "missed": [str(x) for x in data.get("missed") or []][:6],
+        "good": strs(data.get("good"))[:5],
+        "missed": strs(data.get("missed"))[:6],
         "misconception": str(data.get("misconception") or "").strip(),
         "feedback": str(data.get("feedback") or "").strip(),
     }
@@ -145,7 +149,7 @@ def pick(paths: HubPaths, current: str, day: dt.date, n: int) -> list[dict[str, 
     if current:
         pack_items = sorted(
             (k for k in data["items"] if k.startswith(current + "#")),
-            key=lambda k: int(k.rpartition("#")[2]),
+            key=lambda k: int(n) if (n := k.rpartition("#")[2]).isdigit() else 0,
         )
         keys += [k for k in pack_items if k not in keys]
     out = []
@@ -186,6 +190,11 @@ def run(
         )
         if mine.strip().lower() == "skip":
             continue
+        if not mine.strip():
+            # blank lines are ignored while reading, so an empty answer means
+            # the input ended (Ctrl-D, no terminal): stop, record nothing
+            say("\nno answer: stopped, nothing recorded")
+            break
         verdict = grade(
             chat,
             model,

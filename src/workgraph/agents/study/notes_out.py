@@ -199,6 +199,9 @@ def commit(
     """Commit only ``files``; returns a short status line."""
     if run(["git", "rev-parse", "--is-inside-work-tree"], folder).returncode != 0:
         return "not a git repo; files written only"
+    if run(["git", "symbolic-ref", "-q", "HEAD"], folder).returncode != 0:
+        # a commit on a detached HEAD belongs to no branch and is easily lost
+        return "commit skipped: detached HEAD (check out a branch); files written only"
     rels = [str(f.relative_to(folder)) for f in files]
     run(["git", "add", "--", *rels], folder)
     done = run(["git", "commit", "-m", message, "--only", "--", *rels], folder)

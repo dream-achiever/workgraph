@@ -14,13 +14,34 @@ from typing import Any
 _ID = re.compile(r"[^A-Za-z0-9_]")
 
 
-def _id(raw: object) -> str:
+def _safe(raw: object) -> str:
     out = _ID.sub("_", str(raw)) or "n"
     return out if out[0].isalpha() else f"n_{out}"
 
 
+class _Ids:
+    """Mermaid ids for one diagram: ids that sanitise alike ("缓存" and "数据",
+    "api-gw" and "api_gw") get a counter, so distinct nodes never merge."""
+
+    def __init__(self) -> None:
+        self._map: dict[str, str] = {}
+        self._used: set[str] = set()
+
+    def __call__(self, raw: object) -> str:
+        key = str(raw)
+        if key not in self._map:
+            base = out = _safe(key)
+            n = 2
+            while out in self._used:
+                out, n = f"{base}_{n}", n + 1
+            self._map[key] = out
+            self._used.add(out)
+        return self._map[key]
+
+
 def _label(raw: object) -> str:
-    return re.sub(r'["`<>{}|\[\]]', "", str(raw)).strip()[:60]
+    # '#' starts an entity code and ';' ends a statement in Mermaid
+    return re.sub(r'["`<>{}|\[\];#]', "", str(raw)).strip()[:60]
 
 
 def flow(spec: dict[str, Any]) -> str:
@@ -28,6 +49,7 @@ def flow(spec: dict[str, Any]) -> str:
     if len(nodes) < 2:
         return ""
     ids = {str(n["id"]) for n in nodes}
+    _id = _Ids()
     lines = ["flowchart LR"]
     lines += [f'  {_id(n["id"])}["{_label(n.get("label") or n["id"])}"]' for n in nodes]
     for e in spec.get("edges") or []:
@@ -51,6 +73,7 @@ def sequence(spec: dict[str, Any]) -> str:
     ]
     if len(actors) < 2 or not msgs:
         return ""
+    _id = _Ids()
     lines = ["sequenceDiagram"]
     lines += [f"  participant {_id(a)} as {_label(a)}" for a in actors]
     lines += [
@@ -66,6 +89,7 @@ def classes(spec: dict[str, Any]) -> str:
     ]
     if not items:
         return ""
+    _id = _Ids()
     lines = ["classDiagram"]
     for c in items:
         name = _id(c["name"])
@@ -114,7 +138,10 @@ def markdown(spec: object) -> str:
     if not isinstance(spec, dict):
         return ""
     kind = str(spec.get("kind") or "flow").lower()
-    if kind == "table":
-        return table(spec)
-    body = {"sequence": sequence, "class": classes}.get(kind, flow)(spec)
+    try:
+        if kind == "table":
+            return table(spec)
+        body = {"sequence": sequence, "class": classes}.get(kind, flow)(spec)
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return ""  # a malformed model spec: no diagram rather than no note
     return f"```mermaid\n{body}\n```" if body else ""

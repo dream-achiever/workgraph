@@ -512,8 +512,8 @@ def test_quiz_reads_multiline_answers_and_prints_average(
     monkeypatch.setattr(quiz, "run", fake_run)
     assert _cli(paths, "quiz", "-n", "0") == 0
     assert picked == [(pack.name, 1)]
-    # a leading empty line is kept; an empty line after text ends the answer
-    assert got == ["\nline one\nline two", "only"]
+    # leading empty lines are skipped; an empty line after text ends the answer
+    assert got == ["line one\nline two", "only"]
     out = capsys.readouterr().out
     assert "grader: writer:9b (local)" in out and "Q1?" in out and "graded" in out
     assert "2 answered, average 7.5/10" in out
@@ -893,7 +893,8 @@ def test_notes_add_remove_list(
     shown = json.loads(capsys.readouterr().out.split("\n}\n")[-2] + "\n}")
     cfg = cfgmod.load(paths)
     assert cfg.notes_paths == [str(folder.resolve())]
-    assert cfg.notes_commit is True and cfg.notes_push is False
+    # a plain re-add keeps the settings given before (it never flips them)
+    assert cfg.notes_commit is False and cfg.notes_push is True
     assert shown["paths"] == [str(folder.resolve())]
     assert _cli(paths, "notes", "list") == 0
     out = capsys.readouterr().out

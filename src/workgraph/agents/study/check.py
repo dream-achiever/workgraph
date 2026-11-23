@@ -31,7 +31,14 @@ from typing import Any
 
 from workgraph.agents.study import claims as claimsmod
 from workgraph.agents.study import rubric, sanity
-from workgraph.agents.study.llm import Chat, Log, _json_call, split_answer
+from workgraph.agents.study.llm import (
+    MODEL_ERRORS,
+    Chat,
+    Log,
+    _json_call,
+    split_answer,
+    strs,
+)
 
 DEFAULT_ROUNDS = 2  # revisions per answer while a pack is written
 IMPROVE_ROUNDS = 3  # revisions per answer in background improvement
@@ -133,7 +140,7 @@ def _review(
             REVIEW_TOKENS,
             REVIEW_SCHEMA,
         )
-    except ValueError as exc:
+    except MODEL_ERRORS as exc:
         log(f"  review skipped: {exc}")
         return None
 
@@ -152,7 +159,7 @@ def _tldr(verdict: dict[str, Any] | None) -> str:
 def _issues(verdict: dict[str, Any] | None) -> list[str]:
     if not verdict or verdict.get("ok") is not False:
         return []
-    return [str(i).strip() for i in verdict.get("issues") or [] if str(i).strip()]
+    return [i.strip() for i in strs(verdict.get("issues"))]
 
 
 def confirm(
@@ -184,7 +191,7 @@ def confirm(
             judge_tokens(len(issues)),
             VERIFY_SCHEMA,
         )
-    except ValueError as exc:
+    except MODEL_ERRORS as exc:
         log(f"  claim check skipped: {exc}")
         return None
     valid: set[int] = set()
@@ -456,6 +463,7 @@ def check_answer(
         "judge": judge,
         "judge_proven": proven,
         "status": "unchecked",
+        "judged": False,  # a judge ruled on the claims in this check
         "confirmed": [],
         "rejected": [],
         "open": [],
@@ -513,6 +521,7 @@ def check_answer(
         return out
     initial = best
     check.update(
+        judged=True,
         confirmed=initial.errors,
         rejected=initial.rejected,
         by_reviewer=_tally(initial.by, initial.confirmed),
@@ -546,34 +555,42 @@ def check_answer(
             f"  revising (round {used}): {e} error(s), {m} missing point(s), "
             f"{u} unconfirmed"
         )
-        again = chat(
-            writer,
-            system,
-            REVISE.format(
-                q=q, answer=raw_answer(best_body, best_spec), issues=best.todo()
+        try:
+            again = chat(
+                writer,
+                system,
+                REVISE.format(
+                    q=q, answer=raw_answer(best_body, best_spec), issues=best.todo()
+                )
+                + evidence,
+                1400,
             )
-            + evidence,
-            1400,
-        )
+        except MODEL_ERRORS as exc:
+            log(f"  revision failed ({exc}); kept the earlier answer")
+            break
         if not consider(again, "revision"):
             break
     rewrote = False
     if rewrite and best.errors:
         rewrote = True
         log("  still wrong: writing the answer again from scratch")
-        fresh = chat(
-            writer,
-            system,
-            REWRITE.format(
-                q=q,
-                errors="\n".join(f"- {x}" for x in best.errors),
-                points="\n".join(f"- {p}" for p in points or [])
-                or "- (the core points)",
-                evidence=evidence,
-            ),
-            1400,
-        )
-        consider(fresh, "rewrite")
+        try:
+            fresh = chat(
+                writer,
+                system,
+                REWRITE.format(
+                    q=q,
+                    errors="\n".join(f"- {x}" for x in best.errors),
+                    points="\n".join(f"- {p}" for p in points or [])
+                    or "- (the core points)",
+                    evidence=evidence,
+                ),
+                1400,
+            )
+        except MODEL_ERRORS as exc:
+            log(f"  rewrite failed ({exc}); kept the earlier answer")
+        else:
+            consider(fresh, "rewrite")
     if revised:
         out.update(answer_md=best_body, diagram=best_spec, revised=True)
         out["_keep_draft"] = False

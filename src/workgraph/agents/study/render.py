@@ -124,7 +124,11 @@ def trust_box(q: dict[str, Any]) -> str:
     if srcs:
         links = "; ".join(
             f"[{_e(s.get('id', ''))}] "
-            f'<a href="{_e(s["url"])}">{_e(s.get("title", ""))}</a>'
+            + (
+                f'<a href="{_e(s["url"])}">{_e(s.get("title", ""))}</a>'
+                if str(s.get("url") or "").startswith(("https://", "http://"))
+                else _e(s.get("title", ""))
+            )
             for s in srcs
         )
         out += f'<p class="note src">Checked against: {links}</p>'
@@ -230,9 +234,8 @@ FIT_JS = """
 // large-print PDF keeps it); mark the card when it still overflows
 for (const el of document.querySelectorAll('.text')) {
   const fig = el.parentElement.querySelector('.fig');
-  const over = () => el.classList.contains('full')
-      ? el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2
-      : el.scrollHeight > el.clientHeight + 2;
+  const over = () =>
+      el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2;
   const shrink = (from, to) => {
     for (let s = from; over() && s >= to; s -= 0.5) el.style.fontSize = s + 'px';
   };
@@ -281,7 +284,7 @@ def notes_section(pack: dict[str, Any]) -> str:
     notes = pack.get("notes") or []
     if notes:
         items = "".join(
-            f'<li><a href="{_e(Path(n["file"]).as_uri())}">'
+            f'<li><a href="{_e(Path(n["file"]).expanduser().resolve().as_uri())}">'
             f"{_e(Path(n['file']).name)}</a>"
             f" &rsaquo; {_e(n['heading'])}</li>"
             for n in notes
@@ -302,9 +305,10 @@ def card_texts(pack: dict[str, Any]) -> list[tuple[str, str]]:
     qs = pack.get("questions") or []
     title = str(pack.get("title") or pack.get("concept") or "")
     out = [(f"Concept of the day: {title}", str(pack.get("one_liner") or ""))]
-    primer = pack.get("primer") or {}
+    primer = pack.get("primer")
+    primer = primer if isinstance(primer, dict) else {}
     if primer.get("answer_md"):
-        need = ", ".join(primer.get("prerequisites") or [])
+        need = ", ".join(str(p) for p in primer.get("prerequisites") or [])
         out.append(
             (
                 f"{title} \u00b7 {PRIMER_TITLE.lower()}",
@@ -312,6 +316,7 @@ def card_texts(pack: dict[str, Any]) -> list[tuple[str, str]]:
                 + (primer.get("tldr") or "Plain words, glossary, mental model"),
             )
         )
+    qs = [q for q in qs if isinstance(q, dict)]
     for i, q in enumerate(qs, 1):
         body = str(q.get("q") or "")
         if q.get("tldr"):
@@ -322,7 +327,9 @@ def card_texts(pack: dict[str, Any]) -> list[tuple[str, str]]:
             (f"{title} \u00b7 your notes", "Gaps and errors found in your notes")
         )
     for r in pack.get("reviews") or []:
-        q = r.get("q") or {}
+        q = r.get("q") if isinstance(r, dict) else None
+        if not isinstance(q, dict):
+            continue
         out.append(
             (
                 f"Spaced review: {r.get('from_title', '')}",
@@ -407,9 +414,10 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
             )
         )
     if gaps:
+        n = len(out) + 1
         out.append(
             _card(
-                head + f'<div class="s">{_e(day)} · your notes · {total}/{total}</div>',
+                head + f'<div class="s">{_e(day)} · your notes · {n}/{total}</div>',
                 "Fix these in your notes",
                 '<p class="q">Gaps and errors found in your own notes</p>'
                 + _gaps_html(gaps),

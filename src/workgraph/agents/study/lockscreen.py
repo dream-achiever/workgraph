@@ -70,7 +70,7 @@ def _pack_texts(pack_dir: Path) -> list[tuple[str, str]]:
         data = json.loads((pack_dir / "pack.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return render.card_texts(data)
+    return render.card_texts(data) if isinstance(data, dict) else []
 
 
 def step(

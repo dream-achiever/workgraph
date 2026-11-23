@@ -13,13 +13,12 @@ from __future__ import annotations
 
 import difflib
 import hashlib
-import json
 import re
 from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.config import read_obj, study_dir, write_json
 
 PATCHABLE = {".md", ".markdown", ".txt"}
 _HEAD = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
@@ -65,6 +64,18 @@ def block(day: str, concept: str, problem: str, fix: str) -> list[str]:
     ]
 
 
+def _read_note(f: Path) -> tuple[list[str], str, bool]:
+    """(lines, line ending, ends with a newline) of a note; ValueError when it
+    is not UTF-8 (a fix is never written into a file it cannot read back)."""
+    try:
+        with f.open(encoding="utf-8", newline="") as fh:
+            text = fh.read()
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{f.name} is not UTF-8 text; fix it by hand") from exc
+    eol = "\r\n" if "\r\n" in text else "\n"
+    return text.splitlines(), eol, text.endswith(("\n", "\r"))
+
+
 def stage(
     paths: HubPaths, gaps: list[dict[str, str]], day: str, concept: str
 ) -> list[dict[str, Any]]:
@@ -74,7 +85,10 @@ def stage(
         f = Path(g.get("file", ""))
         if f.suffix.lower() not in PATCHABLE or not f.is_file() or not g.get("fix"):
             continue
-        lines = f.read_text(encoding="utf-8").splitlines()
+        try:
+            lines = _read_note(f)[0]
+        except (OSError, ValueError):
+            continue  # it stays listed in the daily note
         where = section(lines, g.get("heading", ""))
         if where is None:
             continue
@@ -99,18 +113,15 @@ def stage(
         target = d / f"{pid}.json"
         if target.is_file():  # same fix staged before: keep its status
             continue
-        target.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        write_json(target, record)
         out.append(record)
     return out
 
 
 def list_fixes(paths: HubPaths, status: str | None = "pending") -> list[dict[str, Any]]:
     d = fixes_dir(paths)
-    rows = (
-        [json.loads(p.read_text(encoding="utf-8")) for p in sorted(d.glob("*.json"))]
-        if d.is_dir()
-        else []
-    )
+    rows = [read_obj(p) for p in sorted(d.glob("*.json"))] if d.is_dir() else []
+    rows = [r for r in rows if r.get("id")]
     rows = [r for r in rows if status is None or r.get("status") == status]
     return sorted(rows, key=lambda r: (r.get("day", ""), r.get("file", "")))
 
@@ -119,21 +130,22 @@ def get(paths: HubPaths, pid: str) -> dict[str, Any]:
     f = fixes_dir(paths) / f"{pid}.json"
     if not re.fullmatch(r"[0-9a-f]{8}", pid) or not f.is_file():
         raise ValueError(f"no staged fix {pid}")
-    return dict(json.loads(f.read_text(encoding="utf-8")))
+    data = read_obj(f)
+    if not data.get("id"):
+        raise ValueError(f"staged fix {pid} is unreadable: {f}")
+    return data
 
 
 def _set_status(paths: HubPaths, record: dict[str, Any], status: str) -> None:
     record["status"] = status
-    (fixes_dir(paths) / f"{record['id']}.json").write_text(
-        json.dumps(record, indent=2) + "\n", encoding="utf-8"
-    )
+    write_json(fixes_dir(paths) / f"{record['id']}.json", record)
 
 
 def _patched(record: dict[str, Any]) -> tuple[list[str], list[str]]:
     f = Path(record["file"])
     if not f.is_file():
         raise ValueError(f"{f} no longer exists")
-    lines = f.read_text(encoding="utf-8").splitlines()
+    lines = _read_note(f)[0]
     where = section(lines, record["heading"])
     if where is None:
         raise ValueError(f"heading {record['heading']!r} is gone from {f.name}")
@@ -160,7 +172,11 @@ def apply(paths: HubPaths, pid: str) -> Path:
         raise ValueError(f"fix {pid} is {record.get('status')}")
     _, after = _patched(record)
     f = Path(record["file"])
-    f.write_text("\n".join(after) + "\n", encoding="utf-8")
+    _, eol, trailing = _read_note(f)  # keep the file's own line endings
+    tmp = f.with_name(f".{f.name}.study-tmp")
+    with tmp.open("w", encoding="utf-8", newline="") as fh:
+        fh.write(eol.join(after) + (eol if trailing or not after else ""))
+    tmp.replace(f)
     _set_status(paths, record, "applied")
     return f
 

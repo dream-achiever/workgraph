@@ -177,7 +177,18 @@ def _read_pair(
         vecs.frombytes(vec_f.read_bytes())
     except (OSError, ValueError):
         return None
-    if len(vecs) != len(meta.get("chunks", [])) * DIMS:
+    if (
+        not isinstance(meta, dict)
+        or not isinstance(meta.get("chunks"), list)
+        or not isinstance(meta.get("files", {}), dict)
+        or not all(
+            isinstance(c, dict) and {"file", "heading", "text"} <= c.keys()
+            for c in meta["chunks"]
+        )
+    ):
+        return None
+    meta.setdefault("files", {})
+    if len(vecs) != len(meta["chunks"]) * DIMS:
         return None
     return meta, vecs
 
@@ -242,9 +253,11 @@ def changed_files(paths: HubPaths, roots: list[Path], exclude: set[Path]) -> lis
     known: dict[str, str] = {}
     if meta_f.is_file():
         try:
-            known = json.loads(meta_f.read_text(encoding="utf-8")).get("files", {})
-        except ValueError:
-            known = {}
+            raw: Any = json.loads(meta_f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raw = {}
+        files = raw.get("files") if isinstance(raw, dict) else None
+        known = files if isinstance(files, dict) else {}
     found = discover(roots, exclude)
     gone = set(known) - {str(p) for p in found}
     out = [p for p in found if known.get(str(p)) != _stamp(p)]
@@ -298,6 +311,16 @@ def _build(
         if key in old["files"] and key in by_file:
             files[key] = old["files"][key]
 
+    # a notes folder that is not there right now (an unplugged drive, a sync
+    # folder not mounted): its files are outside every root and missing on
+    # disk; keep their chunks instead of embedding them all again later
+    resolved = [r.expanduser() for r in roots] + [
+        r.expanduser().resolve() for r in roots
+    ]
+    for key in list(by_file):
+        p = Path(key)
+        if not p.exists() and not any(p.is_relative_to(r) for r in resolved):
+            keep_old(key)
     todo: list[tuple[str, str, list[dict[str, str]]]] = []
     reused = 0
     for p in discover(roots, exclude):
@@ -419,7 +442,10 @@ def search(
     meta, vecs = load_index(paths)
     if not meta["chunks"]:
         return []
-    q = _norm(embed([query])[0])
+    got = embed([query])
+    if not got or not got[0]:
+        return []
+    q = _norm(got[0])
     words = terms(query)
     dense = []
     for i in range(len(meta["chunks"])):

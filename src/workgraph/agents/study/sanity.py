@@ -33,11 +33,16 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-NUM = r"\d[\d,]*(?:\.\d+)?(?:\s?(?:k|K|M|B|G|million|billion|thousand)\b|%)?"
+# thousands groups ("12,345") or plain digits: a bare "[\d,]*" backtracks over
+# long comma lists ("1,2,3,...") and made the check quadratic
+NUM = (
+    r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+    r"(?:\s?(?:k|K|M|B|G|million|billion|thousand)\b|%)?"
+)
 TIMES, MINUS = "\u00d7", "\u2212"  # the signs models write for x and -
 OP = rf"[{TIMES}x*/+{MINUS}-]"
 _EQ = re.compile(
-    rf"(?<![\w.^/])(?P<lhs>{NUM}(?:\s*{OP}\s*{NUM})+)\s*(?P<rel>=|≈|~=|~)\s*~?\s*"
+    rf"(?<![\w.^/])(?P<lhs>{NUM}(?:\s*{OP}\s*{NUM}){{1,12}})\s*(?P<rel>=|≈|~=|~)\s*~?\s*"
     rf"(?P<rhs>{NUM})(?![\w.^]|\s*{OP}\s*\d)"
 )
 _SCALE = {

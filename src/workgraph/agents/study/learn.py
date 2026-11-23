@@ -30,7 +30,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import flags, srs
 from workgraph.agents.study import generate as gen
-from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.config import read_obj, read_rows, study_dir
 from workgraph.agents.study.packs import load_pack
 
 RATING_WORDS = {
@@ -95,18 +95,11 @@ def append_log(paths: HubPaths, row: dict[str, Any]) -> None:
 
 
 def attempts(paths: HubPaths) -> list[dict[str, Any]]:
-    path = log_path(paths)
-    if not path.is_file():
-        return []
-    rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and row.get("key"):
-            rows.append(row)
-    return rows
+    return [
+        r
+        for r in read_rows(log_path(paths))
+        if isinstance(r.get("key"), str) and "#" in r["key"]
+    ]
 
 
 def rate(paths: HubPaths, key: str, word: str, day: dt.date) -> dict[str, Any]:
@@ -151,7 +144,7 @@ def today_items(
     if current:
         keys = sorted(
             (k for k in data["items"] if k.startswith(current + "#")),
-            key=lambda k: int(k.rpartition("#")[2]),
+            key=lambda k: int(n) if (n := k.rpartition("#")[2]).isdigit() else 0,
         )
         for k in keys:
             if len(out) >= n:
@@ -174,13 +167,8 @@ def revisit_path(paths: HubPaths) -> Path:
 
 
 def _load_revisit(paths: HubPaths) -> dict[str, Any]:
-    try:
-        data = json.loads(revisit_path(paths).read_text(encoding="utf-8"))
-        if isinstance(data.get("items"), dict):
-            return dict(data)
-    except (OSError, ValueError):
-        pass
-    return {"items": {}}
+    data = read_obj(revisit_path(paths))
+    return data if isinstance(data.get("items"), dict) else {"items": {}}
 
 
 def _save_revisit(paths: HubPaths, data: dict[str, Any]) -> None:

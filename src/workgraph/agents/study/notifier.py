@@ -194,6 +194,7 @@ def post(
     if sys.platform != "darwin" or not items:
         return 0
     app = ensure_app(paths, run)
+    queue_file(paths).parent.mkdir(parents=True, exist_ok=True)  # may be deleted
     if open_target:
         target_file(paths).write_text(
             "\n".join(str(p) for p in open_target) + "\n", encoding="utf-8"

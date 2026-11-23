@@ -13,6 +13,7 @@ again, so their latest choice is the one restored.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -27,7 +28,14 @@ Run = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
 
 
 def _run(argv: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(argv, capture_output=True, text=True, timeout=30, check=False)
+    """A hung osascript (e.g. waiting on the Automation prompt) is a failed
+    run with exit 124, never an uncaught ``TimeoutExpired``."""
+    try:
+        return subprocess.run(
+            argv, capture_output=True, text=True, timeout=30, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, 124, "", "timed out after 30 s")
 
 
 def _osa_string(text: str) -> str:
@@ -38,12 +46,19 @@ def current(run: Run = _run) -> list[str]:
     done = run(
         [
             "/usr/bin/osascript",
+            "-ss",
             "-e",
             'tell application "System Events" to get picture of every desktop',
         ]
     )
     if done.returncode != 0:
         return []
+    if '"' in done.stdout:  # -ss: {"/a, b.jpg", missing value}; commas in paths
+        return [
+            re.sub(r"\\(.)", r"\1", m)
+            for m in re.findall(r'"((?:[^"\\]|\\.)*)"', done.stdout)
+            if m.strip()
+        ]
     return [
         p.strip()
         for p in done.stdout.split(",")
@@ -117,9 +132,9 @@ def managed_picture(managed: Path = MANAGED, user: str | None = None) -> str:
 
 
 def is_ours(cards_root: Path, run: Run = _run, store: Path = STORE) -> bool:
-    root = str(cards_root.resolve())
+    root = cards_root.resolve()
     pics = current(run) or store_pictures(store)
-    return bool(pics) and all(str(Path(p).resolve()).startswith(root) for p in pics)
+    return bool(pics) and all(Path(p).resolve().is_relative_to(root) for p in pics)
 
 
 def backup(backup_file: Path, store: Path = STORE) -> bool:

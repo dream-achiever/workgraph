@@ -28,7 +28,7 @@ from urllib.parse import quote, unquote, urlsplit
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
 from workgraph.agents.study.check import LEARNER
-from workgraph.agents.study.config import study_dir
+from workgraph.agents.study.config import read_rows, study_dir
 from workgraph.agents.study.packs import load_pack
 
 SCHEME = "workgraph-study"
@@ -120,6 +120,9 @@ def resolve(
     f = q.get("flag")
     if not isinstance(f, dict) or f.get("status") != "open":
         return ""
+    c = q.get("check")
+    if isinstance(c, dict) and c.get("judged") is False:
+        return ""  # nothing was ruled on: the flag stays open for the next check
     status = "confirmed" if errors else "not confirmed"
     f.update(status=status, settled=dt.datetime.now().isoformat(timespec="seconds"))
     if errors:
@@ -149,7 +152,9 @@ def keywords(error: str, n: int = 3) -> list[str]:
 
 
 def _toml(s: str) -> str:
-    return json.dumps(s, ensure_ascii=False)  # a JSON string is a TOML basic string
+    # a JSON string is a TOML basic string, except that TOML also forbids a
+    # raw DEL (U+007F), which JSON leaves unescaped
+    return json.dumps(s, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 def add_case(paths: HubPaths, key: str, q: str, answer: str, errors: list[str]) -> str:
@@ -183,11 +188,7 @@ def stats(paths: HubPaths, since: str = "") -> dict[str, int]:
     path = log_path(paths)
     if not path.is_file():
         return {**out, "open": 0}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
+    for row in read_rows(path):
         if str(row.get("at", "")) < since:
             continue
         ev = row.get("event")
