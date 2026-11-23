@@ -1,0 +1,187 @@
+# Plan tracker (ADR-0073). Status lives here only; `workgraph agents plan check --write`
+# regenerates the status block in README.md. Evidence paths are relative to the repo root.
+plan: 'Product plan v5: stay skilled and get hired in the AI era'
+version: v5
+state: open
+readme: README.md
+max_age_days: 30
+items:
+- id: G1
+  title: 'Mock rounds: coding, design, behavioural, AI'
+  closes:
+  - F78
+  - F80
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/mock.py
+- id: G2
+  title: 'Unaided drills that measure AI atrophy'
+  closes:
+  - F79
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/drill.py
+- id: G3
+  title: 'AI-era fluency track and planted-bug review'
+  closes:
+  - F86
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/plant.py
+- id: G4
+  title: 'Skill map from evidence, not self-rating'
+  closes:
+  - F77
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/skills.py
+- id: G5
+  title: 'Debrief bank from real interview rounds'
+  closes:
+  - F89
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/debrief.py
+- id: G6
+  title: 'Brag log: daily work evidence, confirmed'
+  closes:
+  - F81
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/brag.py
+- id: G7
+  title: 'Résumé tailored per job, every bullet traced'
+  closes:
+  - F82
+  - F77
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/resume.py
+- id: G8
+  title: 'Application pipeline with follow-ups'
+  closes:
+  - F83
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/pipeline.py
+- id: G9
+  title: 'Company loop pack and countdown plan'
+  closes:
+  - F84
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/prep.py
+- id: G10
+  title: 'Offers: compare and rehearse negotiation'
+  closes:
+  - F85
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/offer.py
+- id: G11
+  title: 'Readiness per target role, calibrated'
+  closes:
+  - F77
+  - F89
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/readiness.py
+- id: G12
+  title: 'Public proof of work, employer-filtered'
+  closes:
+  - F87
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/portfolio.py
+- id: G13
+  title: 'Region profiles: CV, visas, currency'
+  closes:
+  - F88
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/career/regions.toml
+- id: H1
+  title: 'Feature graph found from the code (manifests optional)'
+  closes:
+  - F90
+  - F92
+  status: done
+  owner: agent
+  adr: ADR-0080
+  evidence:
+  - path: docs/architecture/adr/0080-feature-graph-for-self-improvement.md
+  - path: src/workgraph/agents/improve/graph.py
+  - path: src/workgraph/agents/improve/facts.py
+  - grep:
+      path: src/workgraph/agents/evolve/signals.py
+      pattern: from_features
+  - path: tests/test_agents_improve_graph.py
+- id: H2
+  title: 'Per-feature metrics with trend on a golden set'
+  closes:
+  - F91
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/improve/metrics.py
+- id: H3
+  title: 'Improvement levels L1-L4 with keep-if-better and undo'
+  closes:
+  - F94
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/improve/levels.py
+- id: H4
+  title: 'Change propagation to dependent features'
+  closes:
+  - F92
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/improve/propagate.py
+- id: H5
+  title: 'Cross-feature guard and counter-metrics'
+  closes:
+  - F95
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/improve/guard.py
+- id: H6
+  title: 'Shared facts bus across features'
+  closes:
+  - F93
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/improve/bus.py
+- id: H7
+  title: 'One improvement job, budget and report'
+  closes:
+  - F90
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/improve/runner.py
+- id: H8
+  title: 'Improve the improver: per-improver ledger'
+  closes:
+  - F94
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/improve/ledger.py

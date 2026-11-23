@@ -151,7 +151,7 @@ PRODUCT = Track(
     PROPOSE,
     "an improvement idea for a developer tool",
     "how much it helps developers",
-    ("probe", "job", "lesson", "gap", "todo", "commit", "study-quality"),
+    ("probe", "job", "lesson", "gap", "todo", "commit", "study-quality", "feature"),
 )
 CAREER = Track(
     "career",

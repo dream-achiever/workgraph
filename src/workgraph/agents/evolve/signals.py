@@ -12,6 +12,9 @@ Nothing here comes from a model. Kinds and ids:
 * ``S<n>`` a skill fact from ``agents study``: a target-role concept the notes
   cover weakly, a low quiz score, review cards due, days studied this week
 * ``Q<n>`` a study-quality fact: reviewed answers still disputed this week
+* ``F<n>`` a feature fact from the repo's feature graph (ADR-0080): an untested
+  feature, a cross feature on shared data with no joint test, a hidden link,
+  or a feature changed this week and the features that depend on it
 """
 
 from __future__ import annotations
@@ -27,7 +30,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve.probes import ProbeResult, reason_line
 
-LIMITS = {"P": 12, "J": 8, "L": 10, "G": 10, "T": 8, "C": 15, "S": 12, "Q": 4}
+LIMITS = {"P": 12, "J": 8, "L": 10, "G": 10, "T": 8, "C": 15, "S": 12, "Q": 4, "F": 12}
 SKILL_KINDS = ("skill",)  # what career ideas may cite
 MAX_TEXT = 300
 
@@ -256,6 +259,18 @@ def from_study_quality(paths: HubPaths, now: dt.datetime) -> list[Signal]:
     return _numbered("Q", "study-quality", [text])
 
 
+def from_features(repos: list[Path], now: dt.datetime) -> list[Signal]:
+    from workgraph.agents.improve.facts import repo_facts
+
+    texts: list[str] = []
+    for repo in repos:
+        try:
+            texts += repo_facts(repo, now)
+        except (OSError, ValueError, RecursionError):
+            continue  # a repo the graph cannot read gives no facts, not a failed run
+    return _numbered("F", "feature", texts)
+
+
 def collect(
     paths: HubPaths,
     repos: list[Path],
@@ -272,4 +287,5 @@ def collect(
         *from_commits(repos, now),
         *from_study(paths, now),
         *from_study_quality(paths, now),
+        *from_features(repos, now),
     ]

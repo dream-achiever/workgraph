@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-11-23
+
+- feat(agents): improve graph finds every feature, its dependents and cross features from the code and feeds them to evolve
+
 ## [0.37.2] - 2026-11-23
 
 - fix(agents): study survives broken state files, Ctrl-D, model timeouts and render failures

@@ -265,6 +265,9 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents.adopt import add_adopt_parser
 
     add_adopt_parser(asub)
+    from workgraph.agents.improve.cli import add_improve_parser
+
+    add_improve_parser(asub)
     lrev = lsub.add_parser(
         "review", help="Walk pending lessons: promote, reject or skip"
     )
@@ -615,6 +618,10 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents.handoff import cli as handoff_cli
 
             return handoff_cli.cmd_handoff(args, paths)
+        if command == "improve":
+            from workgraph.agents.improve import cli as improve_cli
+
+            return improve_cli.cmd_improve(args)
         if command == "verify-text":
             from workgraph.agents import verify_text
 
