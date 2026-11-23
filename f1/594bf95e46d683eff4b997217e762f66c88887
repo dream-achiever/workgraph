@@ -1,0 +1,27 @@
+docs/architecture/product-plan-v5/items-improve.md
+  s_2693bd6f90d173::t_657e18fbcfb1b6 20,30,42,52,59,73,81
+docs/architecture/product-plan-v5/priorities.md
+  s_2693bd6f90d173::t_a86cbb436092bb 1-64
+docs/architecture/product-plan-v5/items-hiring.md
+  s_2693bd6f90d173::t_a86cbb436092bb 6,15,24,32,40,47,53,59,61-62
+docs/architecture/product-plan-v5/README.md
+  s_2693bd6f90d173::t_a86cbb436092bb 46,51-59
+docs/architecture/product-plan-v5/items-practice.md
+  s_2693bd6f90d173::t_a86cbb436092bb 7,12-14,26,34,44,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f1594bf95e46d683eff4b997217e762f66c88887",
+  "prompts": {},
+  "sessions": {
+    "s_2693bd6f90d173": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "855ac6b9-fa80-4e3c-a90e-46d5bb882b1d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
