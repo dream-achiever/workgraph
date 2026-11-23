@@ -43,16 +43,20 @@ Principles 1–17 still apply. New:
 | [findings.md](./findings.md) | What daily use showed (F77–F95) |
 | [items-practice.md](./items-practice.md) | Stay skilled: G1–G5 |
 | [items-hiring.md](./items-hiring.md) | Get hired: G6–G13 |
+| [priorities.md](./priorities.md) | Review and ranked order (P0–P3) |
 | [items-improve.md](./items-improve.md) | Every feature improves itself, with its dependents: H1–H8 |
 
 ## Order
 
-- **Phase 0 (foundation, before the career items):** H1 manifest and graph, H2 metrics, H3 levels L1–L2, H7
-  report. Each G item then ships with its `feature.toml`, so it improves itself from its first day.
-- **Phase 1 (core loop):** G1 mocks, G2 unaided drills, G5 debrief bank, G6 brag log. Each is useful alone and
-  feeds the others.
-- **Phase 2:** H4 propagation, H5 cross-feature guard, H6 facts bus, H3 level L3; G3 AI-era track, G4 skill map, G7 résumé, G8 pipeline, G9 company prep.
-- **Phase 3:** H8 improve the improver; G10 offers, G11 readiness, G12 portfolio, G13 regions.
+Ranked in [priorities.md](./priorities.md) (review of 2026-11-23): impact on getting hired, effort, what each
+item unblocks, and its main risk.
+
+- **P0, start now:** G6 brag log, G5 debrief bank, H2 metrics, G1a text mocks (design, behavioural).
+  The brag log and debrief bank go first because the data builds up daily and four later items need it.
+- **P1:** G1b verified-task engine and coding mocks, G2 drills on it, G8 pipeline core, G7 résumé, H3 L1–L2.
+- **P2:** G3 AI-era track, G9 company prep, G4 skill map (evidence side first), G10 offer compare, H4–H6.
+- **P3:** G11 readiness, G12 portfolio, G8 job-board feeds, G13 region links, voice mocks, H3 L3, H7, H8.
+- **Done:** H1 feature graph (ADR-0080).
 
 ## Status
 

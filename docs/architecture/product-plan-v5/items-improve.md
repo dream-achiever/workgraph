@@ -17,7 +17,7 @@ hours, on mains power, through `agents schedule`.
 4. A `feature.toml` is only needed later, to add metrics or improvers the code cannot show (H2, H3). It adds to
    the found graph and never replaces it.
 
-## H2. Metrics with a trend, on a fixed sample set (F91). Phase 1
+## H2. Metrics with a trend, on a fixed sample set (F91). P0
 
 1. A metric is a command or Python entry point that prints `{name: value}` (higher is better unless the
    manifest says otherwise), plus a **golden set**: fixed sample inputs stored with the feature (study already
@@ -27,7 +27,7 @@ hours, on mains power, through `agents schedule`.
    versions). `agents improve status` shows the trend per feature; a drop beyond noise (a band set from the
    last 7 runs) is a **quality regression**. It opens a work item the same way evolve does for a failing probe.
 
-## H3. Improvement levels, ordered by risk (F94). Phase 1–2
+## H3. Improvement levels, ordered by risk (F94). L1–L2 P1, L3 P3
 
 | Level | What changes | Who applies | Kept only if |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ hours, on mains power, through `agents schedule`.
 Each applied L1 or L2 change keeps its previous value. `agents improve undo <id>` restores it, and the engine
 restores it by itself if the next run shows a quality regression.
 
-## H4. Change propagation: re-check what depends on a change (F92). Phase 2
+## H4. Change propagation: re-check what depends on a change (F92). P2
 
 1. The engine stores the version of every input a metric run used (model digest, index build id, sources
    state, skill file hash, a feature output version).
@@ -49,14 +49,14 @@ restores it by itself if the next run shows a quality regression.
    L1 or L2 change made by the engine is rolled back; an outside change (a new model) becomes a work item with
    both metric runs attached.
 
-## H5. Cross-feature guard: no feature wins by hurting another (F95). Phase 2
+## H5. Cross-feature guard: no feature wins by hurting another (F95). P2
 
 1. Before an L1–L3 change is kept, the engine runs the golden sets of the changed feature **and of its direct
    dependents**. The change is kept only if none of them gets worse beyond noise.
 2. Each manifest can also declare a **counter-metric** that cannot be traded away (e.g. study: coverage of the
    checklist stays above X while checks pass more often).
 
-## H6. Shared facts bus (F93). Phase 2
+## H6. Shared facts bus (F93). P2
 
 Started: graph facts already reach evolve as `F` facts (`improve/facts.py`, ADR-0080). The bus below is the
 feature-to-feature part (`improve/bus.py`).
@@ -70,7 +70,7 @@ feature-to-feature part (`improve/bus.py`).
    for delegate, evolve and mocks; debrief questions go into study, mocks and company prep; mock rubric
    weaknesses go into study and the skill map.
 
-## H7. One improvement report and budget (F90). Phase 1
+## H7. One improvement report and budget (F90). P3
 
 1. `agents improve run` is one scheduled job that replaces study's own improve tick and runs before evolve, so
    evolve reads its results. Daily budget in model minutes, split by how far each feature trails its own best.
@@ -78,7 +78,7 @@ feature-to-feature part (`improve/bus.py`).
    why), rolled back, staged for a person, and what propagated where. One notification; the session start
    shows regressions and staged changes.
 
-## H8. Improve the improver (F94). Phase 3
+## H8. Improve the improver (F94). P3
 
 1. Per improver and level, a ledger of tries, kept changes, rollbacks and the size of the gains. An improver
    whose changes are rolled back more often than kept is paused for that feature and reported.
