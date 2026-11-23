@@ -28,6 +28,11 @@ differs by role, company or country.
 2. Optional lead sources as data: public job-board APIs (generic Greenhouse, Lever, Ashby style JSON, and RSS)
    with the developer's filters; leads are scored against the skill map. No scraping behind logins.
 3. Due follow-ups show in the brief and as one notification; a weekly funnel line shows conversion per stage.
+4. **Fill it from the developer's own job mailbox** (P1, after the core): the developer names the account they
+   apply with in `career config` (never hard-coded). Application confirmations, interview invites, rejections
+   and recruiter replies are matched to pipeline entries, or proposed as new ones, and moved to the right stage
+   after one confirmation. Read-only, through the developer's own signed-in mail access; message bodies stay
+   on the Mac. Interview invites also start a G9 countdown and a G5 debrief reminder.
 
 ## G9. Company loop pack and countdown plan (F84). P2
 
