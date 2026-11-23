@@ -1,0 +1,29 @@
+src/workgraph/agents/study/config.py
+  s_5c400e591eb491::t_29f06dcf30a9e1 145-148,175-176,245,296
+tests/test_agents_study_daily.py
+  s_5c400e591eb491::t_004359a72405bb 62
+  s_5c400e591eb491::t_0baf9d95b68c9e 1,3-61,63-67
+  s_5c400e591eb491::t_b0206c1c318131 2
+src/workgraph/agents/study/cli.py
+  s_5c400e591eb491::t_29f06dcf30a9e1 176-187,216,225,280
+tests/test_cov_study_cli.py
+  s_5c400e591eb491::t_0baf9d95b68c9e 165
+src/workgraph/agents/study/runner.py
+  s_5c400e591eb491::t_29f06dcf30a9e1 224-250,352
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2550b428a8965821e307212537017e2baefbe48",
+  "prompts": {},
+  "sessions": {
+    "s_5c400e591eb491": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c7e6c11-eebd-41e5-bf84-398c0233669c",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
