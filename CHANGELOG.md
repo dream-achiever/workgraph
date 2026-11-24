@@ -12,6 +12,19 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.45.2] - 2026-11-24
+
+### Added
+
+- `agents study sites catalog`: 83 more checked sites (202 in all) for distributed systems, global scale,
+  LLM serving, streaming, networking and low-level design (new `lld` topic).
+
+### Fixed
+
+- `agents study`: a new concept comes every day again. A pack started on an earlier day finishes with
+  the answers it has (at least 3); the site sync stops when offline and after 5 minutes, and an
+  unreachable site stays due; a model server that is still starting is retried instead of ending the run.
+
 ## [0.45.1] - 2026-11-24
 
 - fix(agents): study sends sign-in cookies over https to the exact host only and scans links in linear time

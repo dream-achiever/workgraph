@@ -843,3 +843,586 @@ paths = ["/blog"]
 tier = "expert"
 topics = ["distributed-systems", "networking"]
 why = "Fly.io: running apps close to users; SQLite replication"
+
+# ---- added 2026-11-24 (second pass): distributed systems, global scale, LLM serving, LLD, streaming
+
+[[site]]
+url = "https://blog.colinbreck.com/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "streaming"]
+why = "Colin Breck: actors, streaming and failure in real IoT-scale systems"
+
+[[site]]
+url = "https://blog.nelhage.com/"
+paths = []
+tier = "expert"
+topics = ["performance", "engineering"]
+why = "Nelson Elhage (Stripe, Anthropic): systems, performance and debugging"
+
+[[site]]
+url = "https://zerodha.tech/"
+paths = ["/blog"]
+tier = "official"
+topics = ["scale", "engineering"]
+why = "Zerodha: lean engineering behind India's largest stock broker"
+
+[[site]]
+url = "https://timilearning.com/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "courses"]
+why = "Timi Adeniran: lecture-by-lecture notes on MIT 6.824 Distributed Systems"
+
+[[site]]
+url = "https://distributed-computing-musings.com/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "databases"]
+why = "Distributed computing musings: consensus, replication and storage explained step by step"
+
+[[site]]
+url = "https://arpitbhayani.me/"
+paths = ["/blogs"]
+tier = "expert"
+topics = ["distributed-systems", "databases", "interview"]
+why = "Arpit Bhayani: database and distributed-systems internals for engineers preparing for senior roles"
+
+[[site]]
+url = "https://www.mydistributed.systems/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "databases"]
+why = "Mohammad Roohitavaf: consistency models and distributed transactions, carefully explained"
+
+[[site]]
+url = "https://sirupsen.com/"
+paths = []
+tier = "expert"
+topics = ["scale", "performance", "system-design"]
+why = "Simon Eskildsen: napkin math for estimating systems at scale"
+
+[[site]]
+url = "https://www.evanjones.ca/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "performance"]
+why = "Evan Jones: low-level notes on systems, networking and latency"
+
+[[site]]
+url = "https://blog.algomaster.io/"
+paths = []
+tier = "expert"
+topics = ["lld", "system-design", "interview"]
+why = "AlgoMaster: low-level design problems (ATM, parking lot), patterns and system design"
+
+[[site]]
+url = "https://dbmsmusings.blogspot.com/"
+paths = []
+tier = "expert"
+topics = ["databases", "distributed-systems"]
+why = "Daniel Abadi: PACELC, consistency and deterministic databases from the source"
+
+[[site]]
+url = "https://systemdesign.one/"
+paths = []
+tier = "expert"
+topics = ["system-design", "scale", "interview"]
+why = "System Design One: deep case studies of how large products are built"
+
+[[site]]
+url = "https://emptysqua.re/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["distributed-systems", "databases"]
+why = "A. Jesse Jiryu Davis (MongoDB): consensus, testing and distributed-database research"
+
+[[site]]
+url = "https://sookocheff.com/"
+paths = ["/post"]
+tier = "expert"
+topics = ["distributed-systems", "system-design"]
+why = "Kevin Sookocheff: Raft, Paxos, queues and distributed-systems ideas explained clearly"
+
+[[site]]
+url = "https://postgres.ai/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["databases", "performance"]
+why = "Postgres.ai: Postgres tuning, locks and operations from production cases"
+
+[[site]]
+url = "https://charap.co/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems"]
+why = "Aleksey Charapko: distributed-systems reading group, paper summaries"
+
+[[site]]
+url = "https://www.warpstream.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["streaming", "scale"]
+why = "WarpStream: Kafka on object storage, cost and design of streaming at scale"
+
+[[site]]
+url = "https://lldcoding.com/"
+paths = []
+tier = "expert"
+topics = ["lld", "interview"]
+why = "LLD Coding: object-oriented low-level design problems worked end to end"
+
+[[site]]
+url = "https://www.confluent.io/"
+paths = ["/blog"]
+tier = "official"
+topics = ["streaming", "distributed-systems"]
+why = "Confluent: Kafka internals, stream processing and event-driven design"
+
+[[site]]
+url = "https://www.databass.dev/"
+paths = []
+tier = "expert"
+topics = ["databases"]
+why = "Alex Petrov (Database Internals): storage engines and distributed databases"
+
+[[site]]
+url = "https://redpanda.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["streaming", "performance"]
+why = "Redpanda: streaming engine design, thread-per-core and Kafka protocol details"
+
+[[site]]
+url = "https://www.depesz.com/"
+paths = []
+tier = "expert"
+topics = ["databases"]
+why = "Hubert Lubaczewski: Postgres features and EXPLAIN plans, release by release"
+
+[[site]]
+url = "https://pkolaczk.github.io/"
+paths = []
+tier = "expert"
+topics = ["performance", "databases"]
+why = "Piotr Kołaczkowski: performance of Rust, JVM and Cassandra under load"
+
+[[site]]
+url = "https://blog.benjojo.co.uk/"
+paths = []
+tier = "expert"
+topics = ["networking", "scale"]
+why = "Ben Cox: how the internet really works (BGP, DNS, IPv6) at global scale"
+
+[[site]]
+url = "https://book.systemsapproach.org/"
+paths = []
+tier = "expert"
+topics = ["networking", "courses"]
+why = "Peterson & Davie: Computer Networks: A Systems Approach, the free book"
+
+[[site]]
+url = "https://www.sqlite.org/"
+paths = []
+tier = "official"
+topics = ["databases"]
+why = "SQLite docs: atomic commit, WAL, query planner, written by the authors"
+
+[[site]]
+url = "https://csdiy.wiki/"
+paths = ["/en"]
+tier = "expert"
+topics = ["courses", "cs-foundations"]
+why = "CS self-learning guide: the best free university courses, by subject"
+
+[[site]]
+url = "https://increment.com/"
+paths = []
+tier = "expert"
+topics = ["sre", "engineering", "scale"]
+why = "Increment (Stripe): long-form essays on reliability, on-call and architecture"
+
+[[site]]
+url = "https://www.marcobehler.com/"
+paths = ["/guides"]
+tier = "expert"
+topics = ["java"]
+why = "Marco Behler: in-depth Java and Spring guides from first principles"
+
+[[site]]
+url = "https://blog.apnic.net/"
+paths = []
+tier = "official"
+topics = ["networking", "scale"]
+why = "APNIC: internet routing, DNS and measurement research across the globe"
+
+[[site]]
+url = "https://stripe.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["scale", "engineering"]
+why = "Stripe engineering: APIs, idempotency, payments infrastructure at scale"
+
+[[site]]
+url = "https://foojay.io/"
+paths = ["/today"]
+tier = "expert"
+topics = ["java", "performance"]
+why = "foojay: OpenJDK community articles on the JVM, GC and modern Java"
+
+[[site]]
+url = "https://psy-lob-saw.blogspot.com/"
+paths = []
+tier = "expert"
+topics = ["java", "performance"]
+why = "Nitsan Wakart: lock-free queues, JMH and JVM performance in depth"
+
+[[site]]
+url = "https://parlance-labs.com/"
+paths = ["/education"]
+tier = "expert"
+topics = ["llm"]
+why = "Parlance Labs (Hamel Husain): LLM evals, fine-tuning and RAG course material"
+
+[[site]]
+url = "https://www.anthropic.com/"
+paths = ["/engineering", "/research"]
+tier = "official"
+topics = ["llm", "agents"]
+why = "Anthropic engineering and research: building agents, evals, context engineering"
+
+[[site]]
+url = "https://hpbn.co/"
+paths = []
+tier = "expert"
+topics = ["networking", "performance"]
+why = "Ilya Grigorik: High Performance Browser Networking, the free book (TCP, TLS, HTTP/2)"
+
+[[site]]
+url = "https://jxnl.co/"
+paths = ["/writing"]
+tier = "expert"
+topics = ["llm", "agents"]
+why = "Jason Liu: RAG, structured outputs and LLM systems in production"
+
+[[site]]
+url = "https://www.baseten.co/"
+paths = ["/blog"]
+tier = "official"
+topics = ["llm", "performance"]
+why = "Baseten: LLM inference optimisation, KV cache, batching and GPUs"
+
+[[site]]
+url = "https://kipp.ly/"
+paths = []
+tier = "expert"
+topics = ["llm", "performance"]
+why = "kipply: transformer inference arithmetic, the numbers behind LLM serving"
+
+[[site]]
+url = "https://thinkingmachines.ai/"
+paths = ["/blog"]
+tier = "official"
+topics = ["llm", "ml"]
+why = "Thinking Machines Lab: research notes on LLM training and inference determinism"
+
+[[site]]
+url = "https://modal.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["llm", "scale"]
+why = "Modal: GPU infrastructure, serverless inference and LLM serving engineering"
+
+[[site]]
+url = "https://www.llamaindex.ai/"
+paths = ["/blog"]
+tier = "official"
+topics = ["llm", "agents"]
+why = "LlamaIndex: retrieval, agents and document pipelines for LLM apps"
+
+[[site]]
+url = "https://www.javaspecialists.eu/"
+paths = ["/archive"]
+tier = "expert"
+topics = ["java", "performance"]
+why = "Heinz Kabutz: The Java Specialists' Newsletter, concurrency and JVM tricks"
+
+[[site]]
+url = "https://blog.vllm.ai/"
+paths = []
+tier = "official"
+topics = ["llm", "performance"]
+why = "vLLM: PagedAttention, KV-cache management and high-throughput LLM serving"
+
+[[site]]
+url = "https://www.kitchensoap.com/"
+paths = []
+tier = "expert"
+topics = ["sre"]
+why = "John Allspaw: resilience engineering, incidents and how teams learn from them"
+
+[[site]]
+url = "https://huggingface.co/"
+paths = ["/blog"]
+tier = "official"
+topics = ["llm", "ml"]
+why = "Hugging Face blog: transformers, fine-tuning and open models explained"
+
+[[site]]
+url = "https://abseil.io/"
+paths = ["/fast", "/resources"]
+tier = "official"
+topics = ["performance", "engineering"]
+why = "Abseil (Google): performance tips and 'Software Engineering at Google'"
+
+[[site]]
+url = "https://www.swyx.io/"
+paths = []
+tier = "expert"
+topics = ["llm", "agents", "engineering"]
+why = "swyx: AI engineering, agents and developer tooling essays"
+
+[[site]]
+url = "https://avi.im/"
+paths = ["/blag"]
+tier = "expert"
+topics = ["databases"]
+why = "Avinash Sajjanshetty: SQLite and database internals, hands-on"
+
+[[site]]
+url = "https://le.qun.ch/"
+paths = []
+tier = "expert"
+topics = ["llm", "performance"]
+why = "Lequn Chen: multi-tenant LoRA serving and LLM inference systems"
+
+[[site]]
+url = "https://boz.com/"
+paths = ["/articles"]
+tier = "expert"
+topics = ["leadership"]
+why = "Andrew Bosworth (Meta): leadership and management essays"
+
+[[site]]
+url = "https://ayende.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["databases", "performance"]
+why = "Oren Eini (RavenDB): building a database, storage and performance"
+
+[[site]]
+url = "https://words.filippo.io/"
+paths = []
+tier = "expert"
+topics = ["security"]
+why = "Filippo Valsorda: cryptography engineering, Go crypto and TLS"
+
+[[site]]
+url = "https://jacobian.org/"
+paths = []
+tier = "expert"
+topics = ["leadership", "engineering"]
+why = "Jacob Kaplan-Moss: engineering management and security leadership"
+
+[[site]]
+url = "https://kentcdodds.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["frontend"]
+why = "Kent C. Dodds: React, testing and web application patterns"
+
+[[site]]
+url = "https://larahogan.me/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["leadership"]
+why = "Lara Hogan: managing engineers, feedback and team growth"
+
+[[site]]
+url = "https://www.bailis.org/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["databases", "distributed-systems"]
+why = "Peter Bailis: highly available transactions and coordination avoidance"
+
+[[site]]
+url = "https://www.patterns.dev/"
+paths = []
+tier = "expert"
+topics = ["frontend", "architecture"]
+why = "Patterns.dev: design, rendering and performance patterns for web apps"
+
+[[site]]
+url = "https://blog.langchain.dev/"
+paths = []
+tier = "official"
+topics = ["llm", "agents"]
+why = "LangChain: agent architectures, LangGraph and evaluation of LLM apps"
+
+[[site]]
+url = "https://isovalent.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["kubernetes", "networking"]
+why = "Isovalent: eBPF and Cilium networking for Kubernetes"
+
+[[site]]
+url = "https://blog.pragmaticengineer.com/"
+paths = []
+tier = "expert"
+topics = ["engineering", "scale"]
+why = "Gergely Orosz: how big-tech engineering teams build and run systems"
+
+[[site]]
+url = "https://www.redblobgames.com/"
+paths = []
+tier = "expert"
+topics = ["algorithms"]
+why = "Amit Patel: interactive explanations of graph search, A* and grids"
+
+[[site]]
+url = "https://en.algorithmica.org/"
+paths = ["/hpc"]
+tier = "expert"
+topics = ["algorithms", "performance"]
+why = "Algorithms for Modern Hardware: SIMD, caches and fast data structures"
+
+[[site]]
+url = "https://blog.allegro.tech/"
+paths = []
+tier = "official"
+topics = ["scale", "java"]
+why = "Allegro: JVM services, Kafka and search at a large e-commerce platform"
+
+[[site]]
+url = "https://algo.monster/"
+paths = ["/problems"]
+tier = "expert"
+topics = ["algorithms", "interview"]
+why = "AlgoMonster: coding-interview patterns grouped by technique"
+
+[[site]]
+url = "https://engineering.zalando.com/"
+paths = []
+tier = "official"
+topics = ["scale", "architecture"]
+why = "Zalando: microservices, Kubernetes and event-driven systems in production"
+
+[[site]]
+url = "https://ebpf.io/"
+paths = ["/blog"]
+tier = "official"
+topics = ["kubernetes", "performance"]
+why = "eBPF.io: what eBPF is and how it powers observability and networking"
+
+[[site]]
+url = "https://brandur.org/"
+paths = []
+tier = "expert"
+topics = ["databases", "engineering"]
+why = "Brandur Leach: Postgres, idempotency keys and API design from Stripe and Crunchy"
+
+[[site]]
+url = "https://mitchellh.com/"
+paths = ["/writing"]
+tier = "expert"
+topics = ["engineering"]
+why = "Mitchell Hashimoto: building tools, terminal and systems programming"
+
+[[site]]
+url = "https://engineering.atspotify.com/"
+paths = []
+tier = "official"
+topics = ["scale", "engineering"]
+why = "Spotify engineering: platform, data and developer experience at scale"
+
+[[site]]
+url = "https://lwn.net/"
+paths = ["/Articles"]
+tier = "expert"
+topics = ["performance", "cs-foundations"]
+why = "LWN: deep, accurate articles on Linux kernel internals"
+
+[[site]]
+url = "https://www.singlestore.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["databases"]
+why = "SingleStore: distributed SQL, columnstore and HTAP engine design"
+
+[[site]]
+url = "https://blog.jcoglan.com/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "engineering"]
+why = "James Coglan: CRDTs, Git internals and careful protocol design"
+
+[[site]]
+url = "https://www.cs.cmu.edu/"
+paths = ["/~pavlo/blog"]
+tier = "expert"
+topics = ["databases", "courses"]
+why = "Andy Pavlo (CMU): yearly database review and database course material"
+
+[[site]]
+url = "https://www.risingwave.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["streaming", "databases"]
+why = "RisingWave: streaming SQL, materialized views and state management"
+
+[[site]]
+url = "https://turso.tech/"
+paths = ["/blog"]
+tier = "official"
+topics = ["databases"]
+why = "Turso: SQLite at the edge, libSQL and embedded replicas"
+
+[[site]]
+url = "https://www.yugabyte.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["databases", "distributed-systems"]
+why = "YugabyteDB: distributed SQL, Raft replication and geo-distribution"
+
+[[site]]
+url = "https://ravendb.net/"
+paths = ["/articles"]
+tier = "official"
+topics = ["databases"]
+why = "RavenDB: document database design, indexing and clustering"
+
+[[site]]
+url = "https://clickhouse.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["databases", "performance"]
+why = "ClickHouse: columnar analytics engine internals and benchmarks"
+
+[[site]]
+url = "https://duckdb.org/"
+paths = ["/2024", "/2025", "/2026", "/docs"]
+tier = "official"
+topics = ["databases", "performance"]
+why = "DuckDB: vectorized execution and embedded analytics, from the authors"
+
+[[site]]
+url = "https://motherduck.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["databases"]
+why = "MotherDuck: DuckDB in the cloud, hybrid query execution"
+
+[[site]]
+url = "https://www.thoughtworks.com/"
+paths = ["/insights/blog"]
+tier = "official"
+topics = ["architecture", "engineering"]
+why = "Thoughtworks: architecture, delivery practices and the Technology Radar"
+
+[[site]]
+url = "https://www.latent.space/"
+paths = ["/p"]
+tier = "expert"
+topics = ["llm", "agents"]
+why = "Latent Space: AI engineering interviews and deep dives"

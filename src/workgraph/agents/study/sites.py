@@ -20,6 +20,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+import socket
 import time
 import urllib.parse
 import urllib.robotparser
@@ -239,10 +240,12 @@ def sync_site(
     counts = {"listed": 0, "fetched": 0, "kept": 0, "unchanged": 0, "skipped": 0}
     rp, maps = _robots(site["url"], get)
     urls: dict[str, str] = {}
+    unreadable = 0
     for m in maps:
         try:
             urls.update(sitemap_urls(get(m), get))
         except Exception as exc:
+            unreadable += 1
             log(f"sites: {host_of(site['url'])}: sitemap {m} unreadable ({exc})")
     todo = [u for u in sorted(urls) if wanted(u, site)]
     if len(todo) < THIN_SITEMAP:  # none or a stub: the feed and index links too
@@ -276,7 +279,8 @@ def sync_site(
             continue
         _save(paths, site, today, url, title, urls[url], text)
         counts["kept"] += 1
-    _stamp(paths, site["url"], today)
+    if counts["listed"] or not unreadable:
+        _stamp(paths, site["url"], today)  # unreachable (offline): due again next run
     return counts
 
 
@@ -377,6 +381,17 @@ def due(paths: HubPaths, today: dt.date | None = None) -> list[dict[str, Any]]:
     return [s for _, s in out]
 
 
+def _resolves(host: str) -> bool:
+    try:
+        socket.getaddrinfo(host, 443)
+    except OSError:
+        return False
+    return True
+
+
+OFFLINE_AFTER = 2  # hosts in a row that do not resolve: the Mac is offline
+
+
 def sync(
     paths: HubPaths,
     get: Fetch = fetch,
@@ -384,11 +399,31 @@ def sync(
     only_due: bool = False,
     max_pages: int = MAX_PAGES,
     max_sites: int = 0,
+    max_seconds: float = 0,
+    resolves: Callable[[str], bool] = _resolves,
+    clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, dict[str, int]]:
-    """Sync every site (or the due ones); ``max_sites`` > 0 caps one run."""
-    out = {}
+    """Sync every site (or the due ones); ``max_sites`` > 0 caps one run.
+
+    ``max_seconds`` > 0: no new site starts after that long. Offline (a few
+    hosts in a row do not resolve) the run stops at once; the sites stay due.
+    Without these a daily run spent an hour on DNS errors before its pack."""
+    out: dict[str, dict[str, int]] = {}
     todo = due(paths) if only_due else load(paths)
+    started = clock()
+    unresolved = 0
     for site in todo[:max_sites] if max_sites > 0 else todo:
+        if max_seconds and clock() - started > max_seconds:
+            log(f"sites: {max_seconds / 60:.0f}-min limit reached; the rest wait")
+            break
+        if not resolves(host_of(site["url"])):
+            unresolved += 1
+            log(f"sites: {host_of(site['url'])}: cannot resolve")
+            if unresolved >= OFFLINE_AFTER:
+                log("sites: offline; the rest wait for the next run")
+                break
+            continue
+        unresolved = 0
         try:
             counts = sync_site(paths, site, get, log, max_pages)
         except (OSError, ValueError) as exc:  # one site down: the others still run

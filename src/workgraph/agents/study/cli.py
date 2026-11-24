@@ -15,6 +15,8 @@ import json
 import re
 import subprocess
 import sys
+import time
+from collections.abc import Callable
 from typing import Any
 
 from workgraph.agents.context import HubPaths
@@ -424,21 +426,52 @@ _SCHEMA_REFUSED = re.compile(
 )
 
 
+# the server is loading or restarting a model, or briefly down: worth a retry.
+# Not a read timeout (the model ran for 15 min) and not a refused schema.
+_TRANSIENT = re.compile(
+    r"HTTP (500|502|503|504)\b|llama-server|connection refused|"
+    r"connection reset|remote end closed",
+    re.I,
+)
+RETRY_WAITS = (15, 60)  # seconds before the 2nd and 3rd try
+
+
 class _RuntimeChat:
     """``generate.Chat`` over a model runtime; ``.json`` asks for structured
     output with a schema and falls back to a plain call when the runtime or
     model refuses one (an older server or model without grammar support)."""
 
-    def __init__(self, rt: Any) -> None:
+    def __init__(self, rt: Any, sleep: Callable[[float], None] = time.sleep) -> None:
         self.rt = rt
+        self.sleep = sleep
         self.no_schema: set[str] = set()
 
     def __call__(self, model: str, system: str, user: str, max_tokens: int) -> str:
         return str(
-            self.rt.chat(
-                model, system, user, max_tokens=max_tokens, num_ctx=8192, timeout=900
+            self._retrying(
+                lambda: self.rt.chat(
+                    model,
+                    system,
+                    user,
+                    max_tokens=max_tokens,
+                    num_ctx=8192,
+                    timeout=900,
+                )
             )["text"]
         )
+
+    def _retrying(self, call: Callable[[], Any]) -> Any:
+        """``call`` again after a short wait when the server was only starting
+        or restarting a model (one such error used to end the whole run)."""
+        for wait in (*RETRY_WAITS, None):
+            try:
+                return call()
+            except RuntimeError as exc:
+                if wait is None or not _TRANSIENT.search(str(exc)):
+                    raise
+                _log(f"  model server busy ({str(exc)[:80]}); retrying in {wait}s")
+                self.sleep(wait)
+        raise AssertionError("unreachable")
 
     def json(
         self, model: str, system: str, user: str, max_tokens: int, schema: Any
@@ -447,14 +480,16 @@ class _RuntimeChat:
             return self(model, system, user, max_tokens)
         try:
             return str(
-                self.rt.chat(
-                    model,
-                    system,
-                    user,
-                    max_tokens=max_tokens,
-                    num_ctx=8192,
-                    timeout=900,
-                    fmt=schema,
+                self._retrying(
+                    lambda: self.rt.chat(
+                        model,
+                        system,
+                        user,
+                        max_tokens=max_tokens,
+                        num_ctx=8192,
+                        timeout=900,
+                        fmt=schema,
+                    )
                 )["text"]
             )
         except (RuntimeError, TypeError) as exc:  # TypeError: runtime without fmt

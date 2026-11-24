@@ -174,3 +174,19 @@ def test_link_scan_is_linear_on_a_hostile_page() -> None:
     start = time.monotonic()
     assert sites_discover.links({"url": "https://bad.ex/", "paths": []}, web) == {}
     assert time.monotonic() - start < 2
+
+
+def test_catalog_has_no_duplicate_hosts_and_covers_lld_and_global_scale() -> None:
+    rows = sites_catalog.load()
+    hosts = [sites.host_of(r["url"]) for r in rows]
+    assert len(hosts) == len(set(hosts))
+    topics = sites_catalog.topics(rows)
+    for t in (
+        "lld",
+        "distributed-systems",
+        "scale",
+        "streaming",
+        "networking",
+        "agents",
+    ):
+        assert topics.get(t, 0) >= 2, t

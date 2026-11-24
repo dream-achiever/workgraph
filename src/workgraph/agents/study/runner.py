@@ -270,12 +270,42 @@ def adopt_stale_partial(paths: HubPaths, day: dt.date) -> dict[str, Any] | None:
     for old_day in reversed(older):
         data = load_partial(paths, old_day)
         if data is not None:
+            data.setdefault("started", old_day.isoformat())
             save_partial(paths, day, data)
             (_partial_dir(paths) / f"{old_day.isoformat()}.json").unlink(
                 missing_ok=True
             )
             return data
     return None
+
+
+CARRY_MIN_ANSWERS = 3  # a pack carried over from an earlier day ships with this many
+
+
+def carried_over(partial: dict[str, Any], day: dt.date, log: Log) -> None:
+    """Shorten an unfinished pack started on an earlier day to the answers it
+    has (at least ``CARRY_MIN_ANSWERS``), in place.
+
+    A full pack needs about 30-50 minutes of model time on mains power; on a
+    laptop that is mostly unplugged every run stopped part-way, the same pack
+    was resumed for days and no new concept ever reached the lock screen."""
+    try:
+        started = dt.date.fromisoformat(str(partial.get("started") or ""))
+    except ValueError:
+        return
+    outline = partial.get("outline")
+    if started >= day or not isinstance(outline, dict):
+        return
+    questions = outline.get("questions")
+    if not isinstance(questions, list):
+        return
+    keep = max(len(partial.get("answers") or []), CARRY_MIN_ANSWERS)
+    if len(questions) > keep:
+        outline["questions"] = questions[:keep]
+        log(
+            f"started {started}: finishing with {keep} of {len(questions)} "
+            "questions so a new concept comes next"
+        )
 
 
 def partial_days(paths: HubPaths) -> list[dt.date]:
@@ -418,6 +448,7 @@ def _generate_locked(
             tuple(partial.get("notes") or ()),
         )
         log(f"resuming the unfinished pack for {day}: {pick.concept}")
+        carried_over(partial, day, log)
     elif concept:
         role_id = cfg.roles[len(history) % len(cfg.roles)]
         if role_id not in all_roles:
@@ -452,6 +483,12 @@ def _generate_locked(
         "role": pick.role.id,
         "source": pick.source,
         "sources": list(pick.sources),
+        "started": str(
+            (partial or {}).get("started")
+            if partial is not None and partial.get("concept") == pick.concept
+            else ""
+        )
+        or day.isoformat(),
         **({"notes": list(pick.notes)} if pick.notes else {}),
     }
     if pick.source == "fresh":
@@ -549,6 +586,7 @@ def _generate_locked(
 
 SITES_PER_DAY = 40  # pages a daily run may fetch from each learning site
 SITES_PER_RUN = 8  # sites one daily run syncs (the longest-unsynced first)
+SITES_MAX_SECONDS = 300  # the pack, not the library, is what the day needs
 
 
 def reference_passages(
@@ -561,7 +599,7 @@ def reference_passages(
         try:  # learning sites not read for a week: their new or changed pages
             sites.sync(
                 paths, log=log, only_due=True, max_pages=SITES_PER_DAY,
-                max_sites=SITES_PER_RUN,
+                max_sites=SITES_PER_RUN, max_seconds=SITES_MAX_SECONDS,
             )  # fmt: skip
         except (OSError, ValueError) as exc:
             log(f"sites skipped: {exc}")

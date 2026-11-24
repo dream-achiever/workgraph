@@ -460,6 +460,19 @@
     across a redirect; nothing is stored. When a session expires you sign in again in the browser and the
     next sync uses it; with no cookies the site is read as a public one and the log says to sign in.
     Tokens in local storage (an SPA's API) keep the §23 path: Keychain first, then the browser.
+    A second pass the same day added 83 more (202 in all), checked the same way: distributed systems and
+    global scale (MIT 6.824 notes, napkin math, PACELC, Raft), LLM serving (vLLM, kipply, Baseten), streaming
+    (Confluent, Redpanda, WarpStream), networking (APNIC, HPBN, Systems Approach) and a new `lld` topic.
+25. **A new concept every day even when runs keep stopping** (2026-11-24, `runner.carried_over`,
+    `sites.sync`, `cli._RuntimeChat`). From 20 to 24 November no new pack was written: a full pack needs
+    30-50 minutes of model time, and every run stopped part-way (battery, a model server that timed out
+    while starting, a site sync that spent an hour on DNS errors while the Mac was offline), so the same
+    pack was resumed for days. Now (a) an unfinished pack carries the day it was started; resumed on a
+    later day it is finished with the answers it has, at least 3, and the next day picks a new concept;
+    (b) the daily site sync stops when two hosts in a row do not resolve (offline) and starts no new site
+    after 5 minutes, and a site that could not be reached is not marked synced, so it stays due; (c) a
+    model call that fails because the server is starting or restarting a model (HTTP 500/502/503/504,
+    connection refused) is tried again after 15 s and 60 s; a call that ran into its 15-minute timeout is not.
 
 ## Consequences
 
