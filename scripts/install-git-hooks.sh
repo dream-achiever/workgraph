@@ -43,7 +43,7 @@ add_block() {
 }
 
 if [ "${1:-}" = "--uninstall" ]; then
-    for h in reference-transaction post-merge post-rewrite pre-push post-commit; do
+    for h in reference-transaction post-merge post-rewrite pre-push post-commit commit-msg; do
         strip_block "$HOOKS_DIR/$h"
         echo "removed workgraph block from $HOOKS_DIR/$h"
     done
@@ -81,6 +81,13 @@ add_block post-commit "if [ \"\${WORKGRAPH_BUMPING:-0}\" != 1 ]; then
     case \" \$_wg_branches \" in
     *\" \$(git branch --show-current) \"*) $SCRIPT post-commit </dev/null || true ;;
     esac
+fi" top
+# Refuse a commit that changes package code unless its subject is Conventional
+# Commits (a subject like "Suggested commit message: feat: x" or "changes"
+# would silently make no release). Skip once with WORKGRAPH_NO_BUMP=1.
+add_block commit-msg "_wg_bump=\"\$(git rev-parse --show-toplevel)/scripts/git-hooks/bump-version.py\"
+if [ -f \"\$_wg_bump\" ] && command -v python3 >/dev/null 2>&1; then
+    python3 \"\$_wg_bump\" --check-message \"\$1\" || exit 1
 fi" top
 # Publish the vX.Y.Z tags with every push.
 git -C "$ROOT" config push.followTags true

@@ -70,3 +70,23 @@
 - `tests/test_self_install_git_hooks.py`: commit on `main` installs once,
   configurable release branches, the block runs before another tool's
   early-exiting block.
+
+## Amendment 2026-11-24: a missed release can no longer stay missed
+
+A commit with the subject `Suggested commit message: feat(...)` (text copied from an agent's reply) did not match
+the Conventional Commits pattern, so no version was bumped, no tag was made, and a hand bump later had no tag.
+The hook now closes each gap:
+
+1. **Tolerant parsing.** `bump_kind` strips a `Suggested commit message:` / `Commit message:` wrapper and quotes.
+2. **Owed bumps.** On every commit the hook looks at the package-code commits since the last `vX.Y.Z` tag
+   (only when that tag is the current version) and bumps once for the strongest of them, even if the commit being
+   made is `docs` or `test`. The changelog notes list each owed subject.
+3. **Missing tags.** A tag for the current version that does not exist is made on the commit that set it
+   (`git log -S`), so a hand bump is released as well.
+4. **`commit-msg` guard.** `bump-version.py --check-message FILE` refuses a commit that changes `src/` or
+   `pyproject.toml` on a release branch unless its subject is `type(scope): summary` (merge, revert, fixup and
+   squash subjects are exempt). `WORKGRAPH_NO_BUMP=1` skips it for one commit.
+
+Tests: the parametrised `bump_kind` cases, `test_wrapped_subject_still_releases`,
+`test_owed_feature_released_by_a_later_docs_commit`, `test_untagged_hand_bump_is_tagged_by_a_later_commit` and the
+two `commit_msg` tests in `tests/test_bump_version.py`.
