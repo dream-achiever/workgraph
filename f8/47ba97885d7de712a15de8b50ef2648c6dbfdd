@@ -1,0 +1,19 @@
+tests/test_agents_study_robustness_render.py
+  s_f34ddc8e713803::t_7caeee2004698b 171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f847ba97885d7de712a15de8b50ef2648c6dbfdd",
+  "prompts": {},
+  "sessions": {
+    "s_f34ddc8e713803": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "800e618a-afb8-46f7-8f68-d8997fdb0a94",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
