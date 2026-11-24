@@ -1,0 +1,58 @@
+src/workgraph/agents/career/pipeline.py
+  s_4026753a635911::t_5f6f2f3dbf6dd0 193-194
+  s_4026753a635911::t_5e797fd57f2072 154-192,195-209,212
+  s_4026753a635911::t_c96434534c84de 210-211
+src/workgraph/agents/career/leads/serve.py
+  s_4026753a635911::t_6c329daac1bd9f 1-87,91-96,100-117,119-135,137-179,181-191,193-316
+  s_4026753a635911::t_5f6f2f3dbf6dd0 88-90,97,118,136,180,192
+  s_4026753a635911::t_3215e29cbc5bf6 98-99
+src/workgraph/agents/career/cli_leads.py
+  s_4026753a635911::t_7f01dc244c0f88 512
+  s_4026753a635911::t_5f6f2f3dbf6dd0 309-332
+  s_4026753a635911::t_3604493c3ba4f1 16-25,64-92,142-146,192-195,216-217,221-223,243,257,264,292-306,308,333-391,532-536
+src/workgraph/agents/career/leads/digest.py
+  s_4026753a635911::t_24fa8d0b507d0d 2,4-5
+tests/test_agents_career_board.py
+  s_4026753a635911::t_18342feaa23efa 1-80,84-280,283-336
+  s_4026753a635911::t_2a86a2bde438b4 81-83,281-282
+src/workgraph/agents/career/leads/resumes.py
+  s_4026753a635911::t_2a86a2bde438b4 118-124
+  s_4026753a635911::t_7db76465ae1954 1-9,12-19,21-30,32-49,52-99,101-117,125-136,139-158,160,163-175,177-196,199
+  s_4026753a635911::t_c72a4c5ec15cb8 20,137-138,159,161-162,197-198
+  s_4026753a635911::t_6118eb3666ab3f 10-11,31,176
+  s_4026753a635911::t_a164a12f140345 50-51
+  s_4026753a635911::t_5f6f2f3dbf6dd0 100
+src/workgraph/agents/career/leads/board.py
+  s_4026753a635911::t_244c6d4176bcec 1-92,94-256,260-298,300-314
+  s_4026753a635911::t_63b3ad4b8499c0 299
+  s_4026753a635911::t_5f6f2f3dbf6dd0 257-259
+  s_4026753a635911::t_26b7988eced2f4 93
+docs/architecture/adr/0084-career-leads-board-and-resume-choice.md
+  s_4026753a635911::t_c47eeed7e3deb8 1-43
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_4026753a635911::t_7f01dc244c0f88 32-33
+src/workgraph/agents/career/leads/config.py
+  s_4026753a635911::t_a164a12f140345 27,78-80,111-115,162-164,182,191,201-204
+docs/architecture/adr/README.md
+  s_4026753a635911::t_c47eeed7e3deb8 103
+src/workgraph/agents/career/leads/runner.py
+  s_4026753a635911::t_24fa8d0b507d0d 5-6
+tests/test_agents_career_leads.py
+  s_4026753a635911::t_24fa8d0b507d0d 23,800-806
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0bcdbbd904e654dce82c2af4b8e5f4d17dc153dd",
+  "prompts": {},
+  "sessions": {
+    "s_4026753a635911": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6c61eca5-862e-437a-93b8-b341cd51228d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
