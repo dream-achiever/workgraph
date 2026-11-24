@@ -7,6 +7,9 @@
                (``--run`` runs them)
 * ``gaps``     untested features, cross features with no joint test, hidden
                links (``--strict`` exits 1 when there is any)
+* ``metrics``  run every feature's quality metrics (H2, ADR-0082)
+* ``status``   metric trends; a drop beyond noise is a quality regression
+* ``schedule`` the daily metrics job
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve.probes import _python_prefix
 from workgraph.agents.improve import graph as graphmod
 
@@ -25,8 +29,8 @@ from workgraph.agents.improve import graph as graphmod
 def add_improve_parser(asub: Any) -> None:
     p = asub.add_parser(
         "improve",
-        help="Feature graph: every feature, its dependents and cross features"
-        " (ADR-0080)",
+        help="Feature graph, dependents, cross features and quality metrics"
+        " (ADR-0080, ADR-0082)",
     )
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
@@ -34,7 +38,9 @@ def add_improve_parser(asub: Any) -> None:
     )
     common.add_argument("--json", action="store_true", help="Print JSON")
     s = p.add_subparsers(
-        dest="improve_cmd", required=True, metavar="{graph,show,affected,gaps}"
+        dest="improve_cmd",
+        required=True,
+        metavar="{graph,show,affected,gaps,metrics,status,schedule}",
     )
     g = s.add_parser("graph", parents=[common], help="Every unit with its links")
     g.add_argument("--mermaid", action="store_true", help="Print a Mermaid flowchart")
@@ -60,6 +66,9 @@ def add_improve_parser(asub: Any) -> None:
         "gaps", parents=[common], help="Untested, cross-untested and hidden links"
     )
     gp.add_argument("--strict", action="store_true", help="Exit 1 when any gap exists")
+    from workgraph.agents.improve import cli_metrics
+
+    cli_metrics.add_parsers(s)
 
 
 def changed_files(repo: Path, since: str) -> list[str]:
@@ -191,7 +200,11 @@ def _gaps(g: graphmod.FeatureGraph, args: argparse.Namespace) -> int:
     return 1 if args.strict and any(gaps.values()) else 0
 
 
-def cmd_improve(args: argparse.Namespace) -> int:
+def cmd_improve(args: argparse.Namespace, paths: HubPaths | None = None) -> int:
+    if args.improve_cmd in ("metrics", "status", "schedule"):
+        from workgraph.agents.improve import cli_metrics
+
+        return cli_metrics.cmd(args, paths or HubPaths.default())
     repo = Path(args.repo).expanduser().resolve()
     g = graphmod.build(repo, history=args.improve_cmd in ("gaps", "show", "graph"))
     if g is None:

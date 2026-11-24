@@ -116,6 +116,17 @@ NEVER = frozenset(
         ".agents/employer.json",
     }
 )
+# Folders never copied, whatever the config says: career data (brag log,
+# debriefs, mocks) is private and may hold employer material (ADR-0081).
+NEVER_DIRS = (".agents/career/",)
+
+
+def never(rel: str) -> bool:
+    return rel in NEVER or any(
+        rel.startswith(d) or rel == d.rstrip("/") for d in NEVER_DIRS
+    )
+
+
 SKIP_PARTS = frozenset(
     {"__pycache__", ".DS_Store", ".git", "node_modules", ".pytest_cache", ".venv"}
 )
@@ -741,7 +752,7 @@ class Export:
 
     def file(self, rel: str, kind: str = "file") -> None:
         src = self.home / rel
-        if rel in NEVER or self._excluded_by_config(rel):
+        if never(rel) or self._excluded_by_config(rel):
             return
         if src.is_symlink():
             self.linked.append(rel)
@@ -1424,7 +1435,7 @@ def plan_restore(paths: HubPaths, source: Path) -> list[RestoreStep]:
         if not path.is_file() or path.is_symlink():
             continue
         rel = path.relative_to(home_src)
-        if str(rel) in NEVER or ".." in rel.parts:
+        if never(str(rel)) or ".." in rel.parts:
             continue
         dest = paths.home / rel
         try:

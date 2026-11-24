@@ -1,0 +1,121 @@
+# Built-in rubrics for `workgraph agents career mock` (plan v5 G1a, ADR-0081).
+#
+# Extend or override in ~/.agents/career/rubrics.toml with the same shape:
+# a [kinds.<kind>.lines.<id>] with the same id replaces the built-in line,
+# new ids are added; questions and pushbacks there are added to these.
+#
+# Levels: sde2, senior, staff, principal. Each line says what that level is
+# expected to show; judges score each line 0-10 against the chosen level.
+
+[kinds.design]
+title = "System design"
+pushbacks = [
+  "Traffic just grew 10x overnight. What breaks first in your design, and what do you change?",
+  "One whole region (or data centre) goes down. What happens to reads, writes and data in flight?",
+  "Finance caps the monthly bill at half of what your design costs. What do you cut and what does it cost the users?",
+  "A downstream dependency you call gets slow (p99 x20) but does not fail. What does your system do?",
+]
+questions = [
+  "Design a URL shortener that serves 10 billion redirects a month.",
+  "Design a notification system that sends email, SMS and push to 50 million users.",
+  "Design a rate limiter shared by many API servers.",
+  "Design a distributed job scheduler that runs millions of delayed jobs a day.",
+  "Design a news feed for a social app with 100 million daily users.",
+  "Design a chat service with one-to-one and group messages.",
+  "Design a metrics ingestion and query system for 1 million time series.",
+  "Design a file storage and sync service like a shared drive.",
+]
+
+[kinds.design.lines.requirements]
+name = "Requirements and scope"
+sde2 = "asks the main functional questions before drawing"
+senior = "pins functional and non-functional requirements (latency, availability, scale) and states what is out of scope"
+staff = "turns vague asks into measurable targets and ties them to the business goal"
+principal = "frames the problem so the important trade-offs are visible to the whole organisation"
+
+[kinds.design.lines.api]
+name = "API and interfaces"
+sde2 = "names the main endpoints and their inputs and outputs"
+senior = "designs APIs with idempotency, pagination and errors in mind"
+staff = "designs contracts that let teams evolve independently (versioning, compatibility)"
+principal = "sets interface principles that hold across many systems"
+
+[kinds.design.lines.data_model]
+name = "Data model and storage"
+sde2 = "picks a store and a simple schema"
+senior = "chooses storage from access patterns, keys and partitioning, and explains why"
+staff = "plans data growth, migration and consistency across stores"
+principal = "weighs build vs buy and long-term data ownership"
+
+[kinds.design.lines.estimates]
+name = "Estimates"
+sde2 = "makes rough numbers for traffic or storage when asked"
+senior = "estimates QPS, storage and bandwidth unprompted and lets them drive choices"
+staff = "uses estimates to find the real bottleneck and cost"
+principal = "connects capacity and cost to budget and roadmap"
+
+[kinds.design.lines.tradeoffs]
+name = "Trade-offs"
+sde2 = "names one alternative"
+senior = "compares alternatives with concrete pros and cons and picks one with reasons"
+staff = "makes trade-offs explicit under pushback and changes the design when facts change"
+principal = "chooses trade-offs that keep future options open across systems"
+
+[kinds.design.lines.failure_modes]
+name = "Failure modes and operations"
+sde2 = "mentions retries or replicas"
+senior = "covers failures (node, region, dependency), timeouts, backpressure and monitoring"
+staff = "designs for graceful degradation and safe rollout and rollback"
+principal = "sets reliability goals (SLOs) and the operating model around them"
+
+[kinds.behavioural]
+title = "Behavioural"
+pushbacks = [
+  "What exactly did YOU do, as opposed to the team?",
+  "How did you measure the result? What number moved?",
+  "Looking back, what would you do differently, and why?",
+]
+questions = [
+  "Tell me about a time you disagreed with a technical decision. What did you do?",
+  "Tell me about the hardest production incident you handled.",
+  "Tell me about a time you delivered something important under a tight deadline.",
+  "Tell me about a time you helped another engineer grow.",
+  "Tell me about a project that failed or went badly. What did you learn?",
+  "Tell me about a time you changed how your team works.",
+  "Tell me about a time you had to influence people who did not report to you.",
+]
+
+[kinds.behavioural.lines.situation]
+name = "Situation and task"
+sde2 = "sets the context briefly"
+senior = "gives just enough context and the stakes, then moves on"
+staff = "frames the context so the scope and ambiguity are clear"
+principal = "frames the context at organisation level"
+
+[kinds.behavioural.lines.ownership]
+name = "Own actions"
+sde2 = "says what they did, not only the team"
+senior = "describes their own decisions and why, clearly separated from the team's"
+staff = "shows influence beyond their team and how they aligned others"
+principal = "shows direction-setting across groups"
+
+[kinds.behavioural.lines.result]
+name = "Result and evidence"
+sde2 = "states the outcome"
+senior = "states a measured outcome (a number, a date, a before/after)"
+staff = "shows lasting impact beyond the project"
+principal = "shows impact on the business or the organisation"
+
+[kinds.behavioural.lines.reflection]
+name = "Reflection"
+sde2 = "says what they learned"
+senior = "names what they would change and why, honestly"
+staff = "turned the lesson into a change others now use"
+principal = "turned the lesson into how the organisation works"
+
+[kinds.behavioural.lines.clarity]
+name = "Clarity and fit"
+sde2 = "answers the question asked"
+senior = "answers in a clear STAR order within two to three minutes"
+staff = "picks a story that fits the level and the question"
+principal = "tells it so a senior leader would remember it"

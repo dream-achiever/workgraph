@@ -1,0 +1,6 @@
+# Quality metrics of daily study (plan v5 H2, ADR-0082).
+feature = "agents.study"
+
+[[metrics]]
+entry = "workgraph.agents.study.metrics:answer_quality"
+lower = ["disputed_share", "open_points"]

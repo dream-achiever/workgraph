@@ -1,0 +1,70 @@
+# Golden set for the mock judges (plan v5 H2, ADR-0082).
+#
+# Fixed transcripts with a known score band (overall, 0-10, senior bar).
+# `improve metrics --models` grades each with both judges: the share of
+# rubric lines they agree on, and the share of cases that land in the band.
+
+[[case]]
+id = "design-strong"
+kind = "design"
+level = "senior"
+band = [6.0, 10.0]
+turns = [
+  { who = "interviewer", text = "Design a URL shortener that serves 10 billion redirects a month." },
+  { who = "candidate", text = """Requirements first: create short links and redirect; redirects must be fast (p99 under 50 ms) and highly available (99.99%), creation can be slower. Out of scope: analytics beyond a click counter.
+Estimates: 10B redirects/month is about 4k/s average, say 20k/s peak. If 1 in 100 requests creates a link, that is 100M links/month, about 6 TB over 5 years at 500 bytes each.
+API: POST /links {url, ttl?} with an Idempotency-Key header returns {code}; GET /{code} returns 301/302. Errors: 400 bad URL, 404 unknown code, 429 rate limited.
+Data: key-value store keyed by code (DynamoDB or Cassandra), partitioned by code so reads are one lookup. Codes: 7 chars base62 from a counter range handed out per server (no collisions, no coordination per request) instead of hashing, which needs collision checks.
+Reads go through a CDN and a Redis cache (hot links are heavily skewed), so most redirects never reach the store.
+Trade-off: 301 is cacheable by browsers but loses click counts; I pick 302 plus async counting to a queue.
+Failures: cache miss storms are absorbed by request coalescing; the store is replicated across 3 zones; creation degrades before redirects do.""" },
+  { who = "interviewer", text = "Traffic just grew 10x overnight. What breaks first?" },
+  { who = "candidate", text = "The cache tier and the counter queue. Redirects are mostly CDN and cache hits, so I add cache nodes (consistent hashing keeps most keys in place) and raise CDN TTLs. The click queue gets more partitions and the consumers scale out; if it lags, counts are late, not lost. The store sees only misses, so it scales by adding partitions." },
+  { who = "interviewer", text = "A whole region goes down. What happens to reads and writes?" },
+  { who = "candidate", text = "I run active-active in two regions with the store replicated asynchronously. Reads fail over by DNS/anycast and keep working from the other region's replica; links created in the last seconds may be missing there, so a miss falls back to a cross-region read. Code ranges are per region, so both can keep creating links without collisions." },
+  { who = "interviewer", text = "Finance caps the bill at half. What do you cut?" },
+  { who = "candidate", text = "Drop the second active region to a warm standby (RPO of seconds, RTO of minutes instead of zero), shorten retention for expired links, and move cold links to cheaper storage with a slower first read. Users see slower recovery in a regional outage; normal redirects stay fast because the CDN and cache carry them." },
+]
+
+[[case]]
+id = "design-weak"
+kind = "design"
+level = "senior"
+band = [0.0, 4.5]
+turns = [
+  { who = "interviewer", text = "Design a URL shortener that serves 10 billion redirects a month." },
+  { who = "candidate", text = "I would use a database and a server. When a user sends a URL we save it and give back an id. When they open the id we look it up and redirect. Maybe use microservices." },
+  { who = "interviewer", text = "Traffic just grew 10x overnight. What breaks first?" },
+  { who = "candidate", text = "We add more servers." },
+  { who = "interviewer", text = "A whole region goes down. What happens?" },
+  { who = "candidate", text = "The cloud handles that." },
+]
+
+[[case]]
+id = "behavioural-strong"
+kind = "behavioural"
+level = "senior"
+band = [6.0, 10.0]
+turns = [
+  { who = "interviewer", text = "Tell me about the hardest production incident you handled." },
+  { who = "candidate", text = """Situation: our payment confirmation service started timing out at 9 pm on a sale day; about 30% of checkouts failed. I was the on-call lead.
+Task: stop the failures fast without losing payments, then find the cause.
+Action: I paged the database owner, and while we waited I checked the dashboards myself: connection pool at 100%, p99 queries up 20x. I found a new report query added that afternoon doing a full table scan on the payments table. I made the call to switch the report off with its feature flag rather than roll back the whole release, which also carried a fix we needed. Failures stopped within 4 minutes. Afterwards I wrote the postmortem and added a CI check that blocks queries without an index on that table.
+Result: checkout failures went from 30% back to the normal 0.2%; the CI check has blocked two similar queries since.""" },
+  { who = "interviewer", text = "What exactly did YOU do, as opposed to the team?" },
+  { who = "candidate", text = "I found the slow query from the pool and query metrics, decided to use the flag instead of a rollback, and wrote the CI check. The database owner confirmed the plan and added the missing index the next day." },
+  { who = "interviewer", text = "Looking back, what would you do differently?" },
+  { who = "candidate", text = "I would have asked for a load test of the report before release; we had no rule for that. I added it to our release checklist, and I would page the database owner earlier instead of investigating alone for ten minutes." },
+]
+
+[[case]]
+id = "behavioural-weak"
+kind = "behavioural"
+level = "senior"
+band = [0.0, 4.5]
+turns = [
+  { who = "interviewer", text = "Tell me about the hardest production incident you handled." },
+  { who = "candidate", text = "There was an outage once and the team fixed it. It was stressful but we worked together and it went fine." },
+  { who = "interviewer", text = "What exactly did YOU do?" },
+  { who = "candidate", text = "I helped the team." },
+]

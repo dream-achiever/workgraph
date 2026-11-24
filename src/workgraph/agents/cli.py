@@ -233,6 +233,9 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents.study.cli import add_study_parser
 
     add_study_parser(asub)
+    from workgraph.agents.career.cli import add_career_parser
+
+    add_career_parser(asub)
     from workgraph.agents.evolve.cli import add_evolve_parser
 
     add_evolve_parser(asub)
@@ -578,6 +581,10 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents.study import cli as study_cli
 
             return study_cli.cmd_study(args, paths)
+        if command == "career":
+            from workgraph.agents.career import cli as career_cli
+
+            return career_cli.cmd_career(args, paths)
         if command == "evolve":
             from workgraph.agents.evolve import cli as evolve_cli
 
@@ -621,7 +628,7 @@ def cmd_agents(args: argparse.Namespace) -> int:
         if command == "improve":
             from workgraph.agents.improve import cli as improve_cli
 
-            return improve_cli.cmd_improve(args)
+            return improve_cli.cmd_improve(args, paths)
         if command == "verify-text":
             from workgraph.agents import verify_text
 

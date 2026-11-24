@@ -1,0 +1,20 @@
+# Quality metrics of the career features (plan v5 H2, ADR-0082).
+# `workgraph agents improve metrics` runs these; `improve status` shows the trend.
+feature = "agents.career"
+
+[[metrics]]
+entry = "workgraph.agents.career.metrics:brag_metrics"
+lower = ["unsourced_share"]
+
+[[metrics]]
+entry = "workgraph.agents.career.metrics:debrief_metrics"
+lower = ["bank_leaks"]
+
+[[metrics]]
+entry = "workgraph.agents.career.metrics:mock_metrics"
+lower = ["disputed_share"]
+
+[[metrics]]
+entry = "workgraph.agents.career.metrics:mock_golden"
+models = true
+golden = "golden.toml"
