@@ -31,6 +31,7 @@ from workgraph.agents.context import HubPaths
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 _WINDOW_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
 TYPES = ("contract", "part-time", "full-time")
+SEARCH_PROVIDERS = ("google", "brave")
 
 
 def config_path(paths: HubPaths) -> Path:
@@ -51,6 +52,44 @@ def local_tz_name() -> str:
                 ZoneInfo(name)
                 return name
     return "UTC"
+
+
+@dataclass
+class SearchConfig:
+    provider: str = ""  # "" = off
+    key: str = ""  # keychain:service/account or env:NAME
+    cx: str = ""  # Google Programmable Search engine id
+    per_day: int = 40
+
+    @classmethod
+    def from_json(cls, raw: Any) -> SearchConfig:
+        if not isinstance(raw, dict):
+            return cls()
+        try:
+            per_day = int(raw.get("per_day", 40))
+        except (TypeError, ValueError):
+            per_day = 40
+        return cls(
+            str(raw.get("provider", "")).strip().lower(),
+            str(raw.get("key", "")).strip(),
+            str(raw.get("cx", "")).strip(),
+            per_day,
+        )
+
+    def to_json(self) -> dict[str, Any]:
+        return {"provider": self.provider, "key": self.key, "cx": self.cx,
+                "per_day": self.per_day}  # fmt: skip
+
+    def validate(self) -> None:
+        if self.provider and self.provider not in SEARCH_PROVIDERS:
+            raise ValueError(
+                f"search provider: one of {', '.join(SEARCH_PROVIDERS)} or ''"
+            )
+        ref = r"^(keychain:[^/\s]+/[^\s]+|env:[A-Z_][A-Z0-9_]*)$"
+        if self.key and not re.match(ref, self.key):
+            raise ValueError("search key: keychain:SERVICE/ACCOUNT or env:NAME")
+        if not 1 <= self.per_day <= 1000:
+            raise ValueError("search per_day: 1 to 1000")
 
 
 @dataclass
@@ -78,6 +117,7 @@ class LeadsConfig:
     port: int = 47615  # the board at http://127.0.0.1:<port>/ (ADR-0084)
     chrome_profile: str = ""  # Chrome profile (signed-in email or folder) for `open`
     resumes: list[Resume] = field(default_factory=list)  # first = default
+    search: SearchConfig = field(default_factory=SearchConfig)  # ADR-0086
 
     # ------------------------------------------------------------------ checks
 
@@ -110,6 +150,7 @@ class LeadsConfig:
                 raise ValueError(f"company {c!r}: use greenhouse|lever|ashby:<board>")
         if not 1024 <= self.port <= 65535:
             raise ValueError("port: 1024 to 65535")
+        self.search.validate()
         names = [r.name.lower() for r in self.resumes]
         if len(names) != len(set(names)):
             raise ValueError("resumes: each needs its own name")
@@ -162,6 +203,7 @@ class LeadsConfig:
             "port": self.port,
             "chrome_profile": self.chrome_profile,
             "resumes": [r.to_json() for r in self.resumes],
+            "search": self.search.to_json(),
         }
 
 
@@ -198,6 +240,7 @@ def load(paths: HubPaths) -> LeadsConfig:
         cfg.sources = {str(k): bool(v) for k, v in raw["sources"].items()}
     if isinstance(raw.get("models"), dict):
         cfg.models.update({str(k): str(v) for k, v in raw["models"].items() if v})
+    cfg.search = SearchConfig.from_json(raw.get("search"))
     if isinstance(raw.get("resumes"), list):
         cfg.resumes = [
             r for r in (Resume.from_json(x) for x in raw["resumes"]) if r is not None

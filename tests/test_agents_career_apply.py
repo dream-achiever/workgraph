@@ -458,3 +458,100 @@ def test_fill_and_draft_api(
     assert again["Why this role?"]["answer"] == "I run Kafka at 10K TPS."  # saved
     with pytest.raises(ValueError, match="no question"):
         serve.act(paths, "draft", {"id": "A", "label": "  "})
+
+
+# ------------------------------------------------------------- web search
+
+
+def r(title: str, url: str) -> dict[str, str]:
+    return {"title": title, "url": url, "snippet": ""}
+
+
+def test_search_picks_a_form_or_the_company_site() -> None:
+    from workgraph.agents.career.leads import websearch
+
+    x = lead(title="AI Trainer", company="Micro1")
+    job = "11111111-2222-3333-4444-555555555555"
+    results = [
+        r(
+            "AI Trainer - Micro1 | Himalayas",
+            "https://himalayas.app/companies/micro1/x",
+        ),
+        r("AI Trainer at Micro1 - Glassdoor", "https://www.glassdoor.com/job/1"),
+        r("AI Trainer", f"https://jobs.ashbyhq.com/micro1/{job}"),
+    ]
+    hit = websearch.pick(x, results)
+    assert hit is not None and hit.kind == "ashby" and hit.url.endswith("/application")
+    site = [
+        r("AI Trainer - Careers", "https://www.micro1.ai/jobs/ai-trainer?utm_source=g")
+    ]
+    hit = websearch.pick(x, site)
+    assert hit is not None and hit.kind == "employer"
+    assert hit.url == "https://www.micro1.ai/jobs/ai-trainer"
+    assert (
+        websearch.pick(x, [r("Sales Lead", "https://www.micro1.ai/jobs/sales")]) is None
+    )
+    assert websearch.pick(x, [r("AI Trainer", "https://other.com/ai-trainer")]) is None
+
+
+def test_search_budget_and_retry_of_board_only(paths: HubPaths) -> None:
+    from workgraph.agents.career.leads import websearch
+
+    asked: list[str] = []
+
+    def search(q: str) -> list[dict[str, str]]:
+        asked.append(q)
+        if "Alpha" in q:
+            return [r("Data Engineer", "https://alpha.io/careers/data-engineer")]
+        return []
+
+    a = lead(id="A", company="Alpha", title="Data Engineer")
+    b = lead(id="B", company="Beta", title="Data Engineer")
+    # first pass without search: both board only
+    first = applylink.resolve_many(paths, [a, b], FakeWeb({}), resolve=lambda _u: "")
+    assert not first["A"].direct
+    found = applylink.resolve_many(
+        paths,
+        [a, b],
+        FakeWeb({}),
+        resolve=lambda _u: "",
+        searcher=lambda leads: websearch.find(paths, leads, search, 3),
+    )
+    assert found["A"].kind == "employer" and "web search" in found["A"].how
+    assert found["B"].how == applylink.NOT_FOUND
+    assert len(asked) == 3  # 1 for A (hit), then budget of 3 stops B's second
+
+    # searched leads are not searched again
+    def again(leads: list[Lead]) -> dict[str, ApplyLink]:
+        raise AssertionError(f"searched again: {[x.id for x in leads]}")
+
+    applylink.resolve_many(paths, [a, b], FakeWeb({}), searcher=again)
+
+
+def test_make_search_providers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from workgraph.agents.career.leads import websearch
+    from workgraph.agents.career.leads.config import SearchConfig
+
+    monkeypatch.setenv("WG_TEST_KEY", "sekret")
+    seen: list[tuple[str, dict[str, str]]] = []
+
+    def get(url: str, headers: dict[str, str]) -> Any:
+        seen.append((url, headers))
+        if "googleapis" in url:
+            return {"items": [{"title": "T", "link": "https://a.io/j", "snippet": "s"}]}
+        return {"web": {"results": [{"title": "T", "url": "https://b.io/j"}]}}
+
+    g = websearch.make_search(SearchConfig("google", "env:WG_TEST_KEY", "cx1"), get)
+    assert g("q") == [{"title": "T", "url": "https://a.io/j", "snippet": "s"}]
+    assert "key=sekret" in seen[0][0] and "cx=cx1" in seen[0][0]
+    b = websearch.make_search(SearchConfig("brave", "env:WG_TEST_KEY"), get)
+    assert b("q")[0]["url"] == "https://b.io/j"
+    assert seen[1][1]["X-Subscription-Token"] == "sekret"
+    with pytest.raises(ValueError, match="engine id"):
+        websearch.make_search(SearchConfig("google", "env:WG_TEST_KEY"), get)
+    with pytest.raises(ValueError, match="no search key"):
+        websearch.make_search(SearchConfig("brave", "env:WG_NOPE"), get)
+    with pytest.raises(ValueError, match="off"):
+        websearch.make_search(SearchConfig(), get)
+    with pytest.raises(ValueError, match="keychain:SERVICE"):
+        SearchConfig("brave", "plain-key-in-config").validate()

@@ -39,6 +39,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import feeds
 
 BOARD_DAYS = 7
+NOT_FOUND = "no direct form found, not even by web search; the board's page"
 MAX_SLUGS = 5  # board-name guesses per company (each is one request per ATS)
 
 # (kind, URL pattern, label). Group "slug" and "job" when the form can be read.
@@ -429,14 +430,26 @@ def resolve_many(
     fetch: Fetch,
     resolve: Callable[[str], str] = final_url,
     refresh: bool = False,
+    searcher: Callable[[list[Lead]], dict[str, ApplyLink]] | None = None,
 ) -> dict[str, ApplyLink]:
-    """Resolve and save links for ``leads`` (known ones are kept unless refresh).
+    """Resolve and save links for ``leads`` (known ones are kept unless refresh;
+    with a ``searcher``, board-only ones not searched yet are tried again).
 
     Free steps first; then one board lookup per company still open (in turn,
     so a board API sees a few calls); then the redirects in parallel."""
     saved = load(paths)
     known = read_obj(boards_path(paths))
-    todo = [x for x in leads if refresh or x.id not in saved]
+    todo = [
+        x
+        for x in leads
+        if refresh
+        or x.id not in saved
+        or (
+            searcher
+            and saved[x.id].kind == "board"
+            and NOT_FOUND not in saved[x.id].how
+        )
+    ]
     found: dict[str, ApplyLink] = {}
     for x in todo:
         hit = _free(x)
@@ -452,7 +465,17 @@ def resolve_many(
     with ThreadPoolExecutor(max_workers=6) as pool:
         ends = list(pool.map(lambda x: from_redirect(x, resolve), rest))
     for x, hit in zip(rest, ends, strict=True):
-        found[x.id] = hit or _board(x)
+        if hit:
+            found[x.id] = hit
+    rest = [x for x in rest if x.id not in found]
+    if searcher and rest:
+        found.update(searcher(rest))
+    for x in rest:
+        if x.id not in found:
+            link = _board(x)
+            if searcher:
+                link.how = NOT_FOUND
+            found[x.id] = link
     stamp = now_iso()
     for lead_id, link in found.items():
         link.checked = stamp

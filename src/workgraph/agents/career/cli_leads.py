@@ -154,6 +154,17 @@ def add_parsers(sub: Any) -> None:
         help="Chrome profile for `leads open`: signed-in email or folder ('' = none)",
     )
     c.add_argument("--port", type=int, help="board port on 127.0.0.1")
+    c.add_argument(
+        "--search-provider",
+        choices=["google", "brave", "off"],
+        help="web search API for leads with no direct form (ADR-0086)",
+    )
+    c.add_argument(
+        "--search-key",
+        help="keychain:SERVICE/ACCOUNT or env:NAME holding the API key",
+    )
+    c.add_argument("--search-cx", help="Google Programmable Search engine id")
+    c.add_argument("--search-per-day", type=int, help="query cap per day")
     c.add_argument("--at", help="HH:MM daily run time")
     c.add_argument("--max-per-day", type=int)
     c.add_argument("--max-age-days", type=int)
@@ -270,7 +281,7 @@ def _run(
     md, leads = write_outputs(paths, cfg, day)
     if leads and not args.no_links:
         get = fetch.cached(lcfg.leads_dir(paths) / "cache", 7 * 86400)
-        found = applylink.resolve_many(paths, leads, get)
+        found = applylink.resolve_many(paths, leads, get, searcher=searcher(paths, cfg))
         direct = sum(1 for x in found.values() if x.direct)
         _log(f"direct application forms: {direct} of {len(leads)}")
     errors = [k for k, v in res.status.items() if v.startswith("error")]
@@ -342,6 +353,20 @@ def _open(
     return 0
 
 
+def searcher(paths: HubPaths, cfg: lcfg.LeadsConfig) -> Any:
+    """The web-search step for leads with no direct form, or None when off."""
+    if not cfg.search.provider:
+        return None
+    from workgraph.agents.career.leads import websearch
+
+    try:
+        search = websearch.make_search(cfg.search)
+    except ValueError as exc:
+        _log(f"web search skipped: {exc}")
+        return None
+    return lambda leads: websearch.find(paths, leads, search, cfg.search.per_day, _log)
+
+
 def board_leads(paths: HubPaths) -> list[Lead]:
     """The open leads the board lists (new in the last runs)."""
     cfg = lcfg.load(paths)
@@ -354,7 +379,9 @@ def _resolve(
 ) -> int:
     leads = [runner.find_lead(paths, args.id)] if args.id else board_leads(paths)
     get = fetch.cached(lcfg.leads_dir(paths) / "cache", 7 * 86400)
-    found = applylink.resolve_many(paths, leads, get, refresh=args.refresh)
+    found = applylink.resolve_many(
+        paths, leads, get, refresh=args.refresh, searcher=searcher(paths, cfg)
+    )
     direct = 0
     for x in leads:
         link = found.get(x.id)
@@ -634,6 +661,19 @@ def _config(
     setv("min_hourly_usd", args.min_hourly_usd)
     setv("at", args.at)
     setv("port", args.port)
+    if args.search_provider is not None:
+        cfg.search.provider = (
+            "" if args.search_provider == "off" else args.search_provider
+        )
+        changed = True
+    for flag, key in (
+        ("search_key", "key"),
+        ("search_cx", "cx"),
+        ("search_per_day", "per_day"),
+    ):
+        if getattr(args, flag) is not None:
+            setattr(cfg.search, key, getattr(args, flag))
+            changed = True
     if args.chrome_profile is not None:
         if args.chrome_profile:
             serve.chrome_profile_dir(paths.home, args.chrome_profile)  # must exist
