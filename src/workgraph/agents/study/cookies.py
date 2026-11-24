@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Sign-in cookies for a learning site, read fresh from your browser.
+
+Most sites keep your sign-in in a cookie. Rather than store a copy that
+expires, every sync reads the site's current cookies from the cookie store of
+your Chromium browsers (Chrome, Brave, Edge, Arc, Chromium; every profile, or
+the one you name) and uses the profile that touched them last. When a session
+expires, sign in to the site again in your browser: the next sync sends the
+new cookies. Nothing is saved; the cookies go to that one site only.
+
+On macOS the cookie values are encrypted with a key kept in the login Keychain
+("Chrome Safe Storage" and so on). The first read shows a Keychain prompt;
+choose "Always Allow" so the daily run can read it unattended. Decryption is
+AES-128-CBC (PBKDF2-SHA1 key, salt ``saltysalt``, 1003 rounds), done with the
+system ``openssl``; cookie stores from version 24 on prefix each value with
+the SHA-256 of its domain, which is dropped.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import sqlite3
+import subprocess
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from workgraph.agents.study import signin
+
+Log = Callable[[str], None]
+SAFE_STORAGE = {
+    "Chrome": "Chrome Safe Storage",
+    "Brave": "Brave Safe Storage",
+    "Edge": "Microsoft Edge Safe Storage",
+    "Arc": "Arc Safe Storage",
+    "Chromium": "Chromium Safe Storage",
+}
+EPOCH_DELTA_US = 11_644_473_600 * 1_000_000  # 1601-01-01 to 1970-01-01
+
+
+def stores(home: Path, profile: str = "") -> list[tuple[str, Path]]:
+    """``(browser, Cookies file)`` of every profile, or only ``profile``
+    (a folder name such as ``Default``, or the signed-in email)."""
+    out = []
+    for browser, rel in signin.BROWSERS.items():
+        root = home / rel
+        if not root.is_dir():
+            continue
+        for folder, who in signin._profiles(root).items():
+            if (
+                profile
+                and profile not in (folder, who)
+                and profile.lower() != who.lower()
+            ):
+                continue
+            for f in (root / folder / "Cookies", root / folder / "Network" / "Cookies"):
+                if f.is_file():
+                    out.append((browser, f))
+                    break
+    return out
+
+
+def applies(host_key: str, host: str) -> bool:
+    """Cookie domain matching: ``.ex.com`` covers ``ex.com`` and ``a.ex.com``."""
+    domain = host_key.lstrip(".").lower()
+    return host == domain or host.endswith("." + domain)
+
+
+def rows(
+    db: Path, host: str, now_us: int
+) -> tuple[int, list[tuple[str, bytes, str, int]]]:
+    """``(store version, [(name, encrypted, plain, last_access)])`` for ``host``,
+    unexpired. Opened read-only and immutable, so a running browser is fine."""
+    out: list[tuple[str, bytes, str, int]] = []
+    version = 0
+    con = sqlite3.connect(f"file:{db}?immutable=1", uri=True)
+    try:
+        with contextlib.suppress(sqlite3.Error, ValueError, TypeError):
+            got = con.execute("SELECT value FROM meta WHERE key='version'").fetchone()
+            version = int(got[0]) if got else 0
+        bare = host.removeprefix("www.")
+        for host_key, name, enc, plain, expires, access in con.execute(
+            "SELECT host_key, name, encrypted_value, value, expires_utc, "
+            "last_access_utc FROM cookies WHERE host_key LIKE ?",
+            (f"%{bare}",),
+        ):
+            if not (applies(host_key, host) or applies(host_key, bare)):
+                continue
+            if expires and expires < now_us:
+                continue
+            out.append(
+                (str(name), bytes(enc or b""), str(plain or ""), int(access or 0))
+            )
+    finally:
+        con.close()
+    return version, out
+
+
+def aes_key(password: str) -> bytes:
+    return hashlib.pbkdf2_hmac("sha1", password.encode(), b"saltysalt", 1003, 16)
+
+
+def decrypt(enc: bytes, key: bytes, version: int) -> str:
+    """One ``v10``/``v11`` value; "" when it cannot be read."""
+    if enc[:3] not in (b"v10", b"v11"):
+        return ""
+    try:
+        out = subprocess.run(
+            ["/usr/bin/openssl", "enc", "-d", "-aes-128-cbc", "-K", key.hex(),
+             "-iv", (b" " * 16).hex()],
+            input=enc[3:], capture_output=True, timeout=10, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if out.returncode != 0:
+        return ""
+    raw = out.stdout[32:] if version >= 24 else out.stdout
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return ""
+
+
+def for_host(
+    home: Path,
+    host: str,
+    profile: str = "",
+    log: Log = lambda m: None,
+    password: Callable[[str], str] | None = None,
+) -> dict[str, str]:
+    """The site's cookies from the profile that used them last; {} when you
+    are not signed in to it in any browser (or the Keychain said no)."""
+    now_us = int(time.time() * 1_000_000) + EPOCH_DELTA_US
+    best: tuple[int, str, int, list[tuple[str, bytes, str, int]]] | None = None
+    for browser, db in stores(home, profile):
+        try:
+            version, found = rows(db, host, now_us)
+        except sqlite3.Error as exc:
+            log(f"sign-in: {browser} cookies unreadable ({exc})")
+            continue
+        if found:
+            newest = max(r[3] for r in found)
+            if best is None or newest > best[0]:
+                best = (newest, browser, version, found)
+    if best is None:
+        return {}
+    _, browser, version, found = best
+    secret = (password or _safe_storage)(browser)
+    if not secret and any(enc for _, enc, _, _ in found):
+        log(f"sign-in: the Keychain did not give {SAFE_STORAGE[browser]!r}; "
+            "allow it once (Always Allow) and sync again")  # fmt: skip
+        return {}
+    key = aes_key(secret) if secret else b""
+    out = {}
+    for name, enc, plain, _ in found:
+        value = plain or (decrypt(enc, key, version) if enc else "")
+        if value and "\n" not in value and "\r" not in value:
+            out[name] = value
+    return out
+
+
+def _safe_storage(browser: str) -> str:
+    try:
+        out = subprocess.run(
+            ["/usr/bin/security", "find-generic-password", "-s",
+             SAFE_STORAGE[browser], "-w"],
+            capture_output=True, text=True, timeout=60, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
+def header(cookies: dict[str, str]) -> str:
+    return "; ".join(f"{k}={v}" for k, v in sorted(cookies.items()))

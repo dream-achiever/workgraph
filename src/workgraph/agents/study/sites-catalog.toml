@@ -1,0 +1,845 @@
+# Learning sites, by field (ADR-0077 §24).
+#
+# Small or lesser-known sites written by practitioners, read through their
+# sitemap, feed or index links. Each one was checked on 2026-11-24: at least one
+# article over 1,500 characters came back as readable text.
+#
+#   workgraph agents study sites catalog                   # fields and counts
+#   workgraph agents study sites catalog --topic databases # the sites in one
+#   workgraph agents study sites catalog --add databases llm   # use them
+#
+# tier: official (the project's or company's own) or expert (a practitioner).
+# Add your own sites with `study sites add URL`; this list is only a start.
+
+[[site]]
+url = "https://brooker.co.za/"
+paths = ["/blog/"]
+tier = "expert"
+topics = ["distributed-systems", "scale"]
+why = "Marc Brooker (AWS): queues, retries, backoff, consistency, from running huge systems"
+
+[[site]]
+url = "https://muratbuffalo.blogspot.com/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "databases"]
+why = "Murat Demirbas: careful summaries of distributed-systems and database papers"
+
+[[site]]
+url = "https://jepsen.io/"
+paths = ["/analyses"]
+tier = "expert"
+topics = ["distributed-systems", "databases"]
+why = "Kyle Kingsbury's tests of what databases really guarantee under partitions"
+
+[[site]]
+url = "https://aphyr.com/"
+paths = ["/posts"]
+tier = "expert"
+topics = ["distributed-systems"]
+why = "Kyle Kingsbury's essays, incl. the Jepsen series and 'Call me maybe'"
+
+[[site]]
+url = "https://jack-vanlightly.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["distributed-systems", "streaming"]
+why = "Kafka, Pulsar, Raft and table formats, verified with formal models"
+
+[[site]]
+url = "https://decentralizedthoughts.github.io/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems"]
+why = "Consensus and Byzantine fault tolerance, explained by researchers"
+
+[[site]]
+url = "https://www.the-paper-trail.org/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems"]
+why = "Henry Robinson: Paxos, FLP and consensus papers explained"
+
+[[site]]
+url = "https://martin.kleppmann.com/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "databases"]
+why = "Author of DDIA: CRDTs, local-first, distributed data"
+
+[[site]]
+url = "https://transactional.blog/"
+paths = []
+tier = "expert"
+topics = ["databases", "distributed-systems"]
+why = "Alex Miller: transactions, isolation and durability in depth"
+
+[[site]]
+url = "https://www.micahlerner.com/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "scale"]
+why = "Readable summaries of systems papers from industry"
+
+[[site]]
+url = "https://ferd.ca/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "sre"]
+why = "Fred Hebert: resilience, Erlang, incidents and complex systems"
+
+[[site]]
+url = "https://blog.acolyer.org/"
+paths = []
+tier = "expert"
+topics = ["distributed-systems", "databases", "ml"]
+why = "The Morning Paper: one CS paper explained per day (archive)"
+
+[[site]]
+url = "https://notes.eatonphil.com/"
+paths = []
+tier = "expert"
+topics = ["databases", "distributed-systems"]
+why = "Phil Eaton: build-your-own databases, consensus and storage"
+
+[[site]]
+url = "https://tigerbeetle.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["databases", "distributed-systems"]
+why = "Deterministic simulation testing and safety-first database design"
+
+[[site]]
+url = "https://use-the-index-luke.com/"
+paths = ["/sql"]
+tier = "expert"
+topics = ["databases", "performance"]
+why = "Markus Winand: SQL indexing and tuning for developers"
+
+[[site]]
+url = "https://www.interdb.jp/"
+paths = ["/pg"]
+tier = "expert"
+topics = ["databases"]
+why = "The Internals of PostgreSQL, chapter by chapter"
+
+[[site]]
+url = "https://smalldatum.blogspot.com/"
+paths = []
+tier = "expert"
+topics = ["databases", "performance"]
+why = "Mark Callaghan: storage engines, LSM vs B-tree, benchmarks"
+
+[[site]]
+url = "https://www.justinjaffray.com/"
+paths = []
+tier = "expert"
+topics = ["databases"]
+why = "Query planning, joins and database theory made clear"
+
+[[site]]
+url = "https://cstack.github.io/"
+paths = ["/db_tutorial"]
+tier = "expert"
+topics = ["databases", "cs-foundations"]
+why = "Build a SQLite clone from scratch in C"
+
+[[site]]
+url = "https://www.crunchydata.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["databases"]
+why = "Practical PostgreSQL in production"
+
+[[site]]
+url = "https://www.pgmustard.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["databases", "performance"]
+why = "Reading PostgreSQL EXPLAIN plans"
+
+[[site]]
+url = "https://planetscale.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["databases", "scale"]
+why = "MySQL/Vitess sharding, indexes and database performance"
+
+[[site]]
+url = "https://www.cockroachlabs.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["databases", "distributed-systems"]
+why = "Distributed SQL internals: Raft, MVCC, transactions"
+
+[[site]]
+url = "https://questdb.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["databases", "performance"]
+why = "Time-series storage and low-level Java/SIMD performance"
+
+[[site]]
+url = "https://rmarcus.info/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["databases", "ml"]
+why = "Ryan Marcus: query optimisation and learned database systems"
+
+[[site]]
+url = "https://danluu.com/"
+paths = []
+tier = "expert"
+topics = ["performance", "engineering"]
+why = "Dan Luu: data-driven essays on performance, latency and engineering practice"
+
+[[site]]
+url = "https://www.brendangregg.com/"
+paths = []
+tier = "expert"
+topics = ["performance", "sre"]
+why = "Brendan Gregg: Linux performance, flame graphs, eBPF"
+
+[[site]]
+url = "https://easyperf.net/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["performance"]
+why = "Denis Bakhvalov: CPU performance analysis and tuning"
+
+[[site]]
+url = "https://travisdowns.github.io/"
+paths = []
+tier = "expert"
+topics = ["performance"]
+why = "Travis Downs: deep CPU microarchitecture investigations"
+
+[[site]]
+url = "https://lemire.me/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["performance", "algorithms"]
+why = "Daniel Lemire: fast algorithms, SIMD, parsing"
+
+[[site]]
+url = "https://mechanical-sympathy.blogspot.com/"
+paths = []
+tier = "expert"
+topics = ["performance", "java"]
+why = "Martin Thompson: false sharing, queues, the hardware under the JVM"
+
+[[site]]
+url = "https://matklad.github.io/"
+paths = []
+tier = "expert"
+topics = ["engineering", "performance"]
+why = "Alex Kladov: software design, testing and systems programming"
+
+[[site]]
+url = "https://www.scattered-thoughts.net/"
+paths = ["/writing"]
+tier = "expert"
+topics = ["databases", "engineering"]
+why = "Jamie Brandon: databases, incremental computation, language design"
+
+[[site]]
+url = "https://eli.thegreenplace.net/"
+paths = []
+tier = "expert"
+topics = ["cs-foundations", "engineering"]
+why = "Eli Bendersky: concurrency, compilers, Go and networking, from scratch"
+
+[[site]]
+url = "https://fasterthanli.me/"
+paths = ["/articles"]
+tier = "expert"
+topics = ["cs-foundations", "engineering"]
+why = "Amos: long deep dives into how things really work"
+
+[[site]]
+url = "https://blog.cloudflare.com/"
+paths = []
+tier = "official"
+topics = ["networking", "scale", "security"]
+why = "Cloudflare: networking, DNS, TLS and edge systems at global scale"
+
+[[site]]
+url = "https://www.allthingsdistributed.com/"
+paths = []
+tier = "official"
+topics = ["scale", "distributed-systems"]
+why = "Werner Vogels (Amazon CTO): designing for global scale"
+
+[[site]]
+url = "https://dropbox.tech/"
+paths = []
+tier = "official"
+topics = ["scale"]
+why = "Dropbox: storage, sync and infrastructure at scale"
+
+[[site]]
+url = "https://slack.engineering/"
+paths = []
+tier = "official"
+topics = ["scale"]
+why = "Slack: real-time messaging infrastructure"
+
+[[site]]
+url = "https://discord.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["scale"]
+why = "Discord: Elixir, Rust and storing trillions of messages"
+
+[[site]]
+url = "https://engineering.fb.com/"
+paths = []
+tier = "official"
+topics = ["scale", "distributed-systems"]
+why = "Meta: infrastructure, data centers, ML systems"
+
+[[site]]
+url = "https://shopify.engineering/"
+paths = []
+tier = "official"
+topics = ["scale"]
+why = "Shopify: scaling a large Rails monolith and flash sales"
+
+[[site]]
+url = "https://github.blog/"
+paths = ["/engineering"]
+tier = "official"
+topics = ["scale"]
+why = "GitHub engineering: MySQL, Git storage, availability"
+
+[[site]]
+url = "https://engineering.grab.com/"
+paths = []
+tier = "official"
+topics = ["scale"]
+why = "Grab: ride-hailing and payments at scale in Southeast Asia"
+
+[[site]]
+url = "https://www.datadoghq.com/"
+paths = ["/blog/engineering"]
+tier = "official"
+topics = ["scale", "sre"]
+why = "Datadog: observability systems and high-volume ingestion"
+
+[[site]]
+url = "https://canva.dev/"
+paths = ["/blog/engineering"]
+tier = "official"
+topics = ["scale"]
+why = "Canva: scaling a product for 100M+ users"
+
+[[site]]
+url = "https://highscalability.com/"
+paths = []
+tier = "expert"
+topics = ["scale", "system-design"]
+why = "Architectures of real large-scale systems, case by case"
+
+[[site]]
+url = "https://sre.google/"
+paths = ["/sre-book", "/workbook"]
+tier = "official"
+topics = ["sre"]
+why = "The Google SRE book and workbook, free online"
+
+[[site]]
+url = "https://charity.wtf/"
+paths = []
+tier = "expert"
+topics = ["sre", "leadership"]
+why = "Charity Majors: observability, on-call and engineering management"
+
+[[site]]
+url = "https://surfingcomplexity.blog/"
+paths = []
+tier = "expert"
+topics = ["sre"]
+why = "Lorin Hochstein: incidents, resilience engineering, safety science"
+
+[[site]]
+url = "https://how.complexsystems.fail/"
+paths = []
+tier = "expert"
+topics = ["sre"]
+why = "Richard Cook: How Complex Systems Fail, the classic one-pager"
+
+[[site]]
+url = "https://www.honeycomb.io/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["sre"]
+why = "Observability, SLOs and debugging production"
+
+[[site]]
+url = "https://lilianweng.github.io/"
+paths = ["/posts"]
+tier = "expert"
+topics = ["ml", "llm"]
+why = "Lilian Weng: thorough surveys of ML and LLM topics"
+
+[[site]]
+url = "https://eugeneyan.com/"
+paths = ["/writing"]
+tier = "expert"
+topics = ["ml", "llm"]
+why = "Eugene Yan: recommender systems, LLM patterns, evals"
+
+[[site]]
+url = "https://hamel.dev/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["llm"]
+why = "Hamel Husain: LLM evals and fine-tuning in practice"
+
+[[site]]
+url = "https://huyenchip.com/"
+paths = []
+tier = "expert"
+topics = ["ml", "llm"]
+why = "Chip Huyen: ML systems design and AI engineering"
+
+[[site]]
+url = "https://magazine.sebastianraschka.com/"
+paths = ["/p/"]
+tier = "expert"
+topics = ["llm", "ml"]
+why = "Sebastian Raschka: LLM research and architectures explained"
+
+[[site]]
+url = "https://newsletter.maartengrootendorst.com/"
+paths = ["/p/"]
+tier = "expert"
+topics = ["llm"]
+why = "Maarten Grootendorst: visual guides to LLM internals"
+
+[[site]]
+url = "https://www.interconnects.ai/"
+paths = ["/p/"]
+tier = "expert"
+topics = ["llm"]
+why = "Nathan Lambert: post-training, RLHF and open models"
+
+[[site]]
+url = "https://applied-llms.org/"
+paths = []
+tier = "expert"
+topics = ["llm"]
+why = "What we learned from a year of building with LLMs"
+
+[[site]]
+url = "https://karpathy.github.io/"
+paths = []
+tier = "expert"
+topics = ["ml", "llm"]
+why = "Andrej Karpathy: neural networks from first principles"
+
+[[site]]
+url = "https://vickiboykis.com/"
+paths = []
+tier = "expert"
+topics = ["ml", "engineering"]
+why = "Vicki Boykis: embeddings and ML engineering"
+
+[[site]]
+url = "https://jalammar.github.io/"
+paths = []
+tier = "expert"
+topics = ["ml", "llm"]
+why = "Jay Alammar: The Illustrated Transformer and friends"
+
+[[site]]
+url = "https://distill.pub/"
+paths = []
+tier = "expert"
+topics = ["ml"]
+why = "Interactive, peer-reviewed ML explanations"
+
+[[site]]
+url = "https://colah.github.io/"
+paths = ["/posts"]
+tier = "expert"
+topics = ["ml"]
+why = "Chris Olah: LSTMs, convolutions and interpretability"
+
+[[site]]
+url = "https://thegradient.pub/"
+paths = []
+tier = "expert"
+topics = ["ml"]
+why = "Long-form essays on AI research"
+
+[[site]]
+url = "https://transformer-circuits.pub/"
+paths = []
+tier = "expert"
+topics = ["llm"]
+why = "Mechanistic interpretability of transformers"
+
+[[site]]
+url = "https://jaykmody.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["llm"]
+why = "GPT in 60 lines of NumPy and attention intuition"
+
+[[site]]
+url = "https://www.philschmid.de/"
+paths = []
+tier = "expert"
+topics = ["llm"]
+why = "Philipp Schmid: fine-tuning and deploying open LLMs"
+
+[[site]]
+url = "https://simonwillison.net/"
+paths = ["/2025/", "/2026/"]
+tier = "expert"
+topics = ["llm"]
+why = "Simon Willison: hands-on notes on LLM tools and prompt injection"
+
+[[site]]
+url = "https://lmsys.org/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["llm"]
+why = "LMSYS: LLM serving (SGLang, vLLM) and evaluation"
+
+[[site]]
+url = "https://horace.io/"
+paths = []
+tier = "expert"
+topics = ["ml", "performance"]
+why = "Horace He: making deep learning go brrr"
+
+[[site]]
+url = "https://www.pinecone.io/"
+paths = ["/learn"]
+tier = "expert"
+topics = ["llm", "algorithms"]
+why = "Vector search, ANN indexes and retrieval"
+
+[[site]]
+url = "https://www.anyscale.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["ml", "distributed-systems"]
+why = "Ray: distributed training and LLM serving"
+
+[[site]]
+url = "https://www.evidentlyai.com/"
+paths = ["/blog", "/llm-guide"]
+tier = "expert"
+topics = ["llm", "ml"]
+why = "Evaluating and monitoring ML and LLM systems"
+
+[[site]]
+url = "https://cp-algorithms.com/"
+paths = []
+tier = "expert"
+topics = ["algorithms", "interview"]
+why = "Competitive-programming algorithms with proofs and code"
+
+[[site]]
+url = "https://usaco.guide/"
+paths = []
+tier = "expert"
+topics = ["algorithms", "interview"]
+why = "A structured path through algorithms, bronze to platinum"
+
+[[site]]
+url = "https://www.techinterviewhandbook.org/"
+paths = []
+tier = "expert"
+topics = ["interview"]
+why = "Coding-interview preparation, by an ex-Meta engineer"
+
+[[site]]
+url = "https://www.hellointerview.com/"
+paths = ["/learn"]
+tier = "expert"
+topics = ["interview", "system-design"]
+why = "System-design and behavioural interviews by ex-FAANG interviewers"
+
+[[site]]
+url = "https://interviewing.io/"
+paths = ["/blog", "/guides"]
+tier = "expert"
+topics = ["interview"]
+why = "Interview data and guides from thousands of mock interviews"
+
+[[site]]
+url = "https://www.systemdesignhandbook.com/"
+paths = []
+tier = "expert"
+topics = ["system-design", "interview"]
+why = "System-design interview concepts and questions"
+
+[[site]]
+url = "https://blog.bytebytego.com/"
+paths = ["/p/"]
+tier = "expert"
+topics = ["system-design", "scale"]
+why = "Alex Xu: how real systems are designed"
+
+[[site]]
+url = "https://architecturenotes.co/"
+paths = []
+tier = "expert"
+topics = ["system-design"]
+why = "Visual explanations of system-design building blocks"
+
+[[site]]
+url = "https://martinfowler.com/"
+paths = ["/articles", "/bliki"]
+tier = "expert"
+topics = ["architecture"]
+why = "Martin Fowler: architecture, refactoring and delivery"
+
+[[site]]
+url = "https://microservices.io/"
+paths = ["/patterns", "/post"]
+tier = "expert"
+topics = ["architecture", "system-design"]
+why = "Chris Richardson: the microservice pattern language"
+
+[[site]]
+url = "https://www.enterpriseintegrationpatterns.com/"
+paths = ["/patterns"]
+tier = "expert"
+topics = ["architecture", "streaming"]
+why = "Hohpe and Woolf: messaging and integration patterns"
+
+[[site]]
+url = "https://samwho.dev/"
+paths = []
+tier = "expert"
+topics = ["cs-foundations", "system-design"]
+why = "Interactive visual explainers: hashing, load balancing, memory"
+
+[[site]]
+url = "https://encore.dev/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["architecture"]
+why = "Backend and distributed-systems design for developers"
+
+[[site]]
+url = "https://refactoring.guru/"
+paths = ["/design-patterns", "/refactoring"]
+tier = "expert"
+topics = ["architecture", "java"]
+why = "Design patterns and refactorings with examples"
+
+[[site]]
+url = "https://java-design-patterns.com/"
+paths = ["/patterns"]
+tier = "expert"
+topics = ["architecture", "java"]
+why = "Hundreds of design patterns implemented in Java"
+
+[[site]]
+url = "https://newsletter.pragmaticengineer.com/"
+paths = ["/p/"]
+tier = "expert"
+topics = ["leadership", "scale"]
+why = "Gergely Orosz: how big tech builds software, and careers"
+
+[[site]]
+url = "https://lethain.com/"
+paths = []
+tier = "expert"
+topics = ["leadership"]
+why = "Will Larson: staff engineering and engineering strategy"
+
+[[site]]
+url = "https://staffeng.com/"
+paths = ["/guides", "/stories"]
+tier = "expert"
+topics = ["leadership"]
+why = "The staff-engineer path, with guides and stories"
+
+[[site]]
+url = "https://randsinrepose.com/"
+paths = ["/archives"]
+tier = "expert"
+topics = ["leadership"]
+why = "Rands: engineering management, essay by essay"
+
+[[site]]
+url = "https://www.kalzumeus.com/"
+paths = []
+tier = "expert"
+topics = ["leadership"]
+why = "Patrick McKenzie: salary negotiation and the software business"
+
+[[site]]
+url = "https://shipilev.net/"
+paths = []
+tier = "expert"
+topics = ["java", "performance"]
+why = "Aleksey Shipilev: JVM internals, GC and benchmarking (JMH)"
+
+[[site]]
+url = "https://inside.java/"
+paths = []
+tier = "official"
+topics = ["java"]
+why = "News and deep dives from the OpenJDK team at Oracle"
+
+[[site]]
+url = "https://vladmihalcea.com/"
+paths = []
+tier = "expert"
+topics = ["java", "databases"]
+why = "Vlad Mihalcea: JPA, Hibernate and SQL performance"
+
+[[site]]
+url = "https://www.morling.dev/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["java", "streaming"]
+why = "Gunnar Morling: CDC, Debezium, Kafka and Java"
+
+[[site]]
+url = "https://reflectoring.io/"
+paths = []
+tier = "expert"
+topics = ["java"]
+why = "Practical Spring Boot and Java architecture"
+
+[[site]]
+url = "https://thorben-janssen.com/"
+paths = []
+tier = "expert"
+topics = ["java", "databases"]
+why = "Hibernate and JPA explained"
+
+[[site]]
+url = "https://materializedview.io/"
+paths = ["/p/"]
+tier = "expert"
+topics = ["streaming", "databases"]
+why = "Chris Riccomini: data infrastructure and streaming"
+
+[[site]]
+url = "https://portswigger.net/"
+paths = ["/web-security"]
+tier = "official"
+topics = ["security"]
+why = "Web Security Academy: every web vulnerability class, with labs"
+
+[[site]]
+url = "https://cheatsheetseries.owasp.org/"
+paths = ["/cheatsheets"]
+tier = "official"
+topics = ["security"]
+why = "OWASP cheat sheets: secure coding, topic by topic"
+
+[[site]]
+url = "https://blog.trailofbits.com/"
+paths = []
+tier = "expert"
+topics = ["security"]
+why = "Trail of Bits: security research and auditing"
+
+[[site]]
+url = "https://learnk8s.io/"
+paths = []
+tier = "expert"
+topics = ["kubernetes", "devops"]
+why = "In-depth Kubernetes articles and visual guides"
+
+[[site]]
+url = "https://iximiuz.com/"
+paths = ["/en/posts"]
+tier = "expert"
+topics = ["kubernetes", "networking", "devops"]
+why = "Ivan Velichko: containers, Linux networking and Kubernetes from scratch"
+
+[[site]]
+url = "https://kubernetes.io/"
+paths = ["/blog"]
+tier = "official"
+topics = ["kubernetes"]
+why = "The Kubernetes project blog"
+
+[[site]]
+url = "https://jpetazzo.github.io/"
+paths = []
+tier = "expert"
+topics = ["kubernetes", "devops"]
+why = "Jérôme Petazzoni: containers and Docker internals"
+
+[[site]]
+url = "https://jvns.ca/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["cs-foundations", "networking"]
+why = "Julia Evans: Linux, networking and debugging, made friendly"
+
+[[site]]
+url = "https://missing.csail.mit.edu/"
+paths = []
+tier = "expert"
+topics = ["cs-foundations", "devops"]
+why = "MIT's Missing Semester: shell, git, tooling"
+
+[[site]]
+url = "https://pdos.csail.mit.edu/"
+paths = ["/6.824"]
+tier = "expert"
+topics = ["distributed-systems", "courses"]
+why = "MIT 6.824 Distributed Systems course pages"
+
+[[site]]
+url = "https://craftinginterpreters.com/"
+paths = []
+tier = "expert"
+topics = ["cs-foundations", "courses"]
+why = "Build two interpreters from scratch (full book online)"
+
+[[site]]
+url = "https://beej.us/"
+paths = ["/guide"]
+tier = "expert"
+topics = ["networking", "cs-foundations"]
+why = "Beej's guides to network programming and C"
+
+[[site]]
+url = "https://teachyourselfcs.com/"
+paths = []
+tier = "expert"
+topics = ["cs-foundations", "courses"]
+why = "Which books and courses to study for each CS subject"
+
+[[site]]
+url = "https://explained-from-first-principles.com/"
+paths = []
+tier = "expert"
+topics = ["networking", "security"]
+why = "The internet, email and number theory, from first principles"
+
+[[site]]
+url = "https://overreacted.io/"
+paths = []
+tier = "expert"
+topics = ["frontend"]
+why = "Dan Abramov: React and UI programming in depth"
+
+[[site]]
+url = "https://www.joshwcomeau.com/"
+paths = []
+tier = "expert"
+topics = ["frontend"]
+why = "Josh Comeau: CSS and React, interactive"
+
+[[site]]
+url = "https://fly.io/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["distributed-systems", "networking"]
+why = "Fly.io: running apps close to users; SQLite replication"

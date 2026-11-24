@@ -547,7 +547,8 @@ def _generate_locked(
     return Generated(pack_dir, True, pick.concept)
 
 
-SITES_PER_DAY = 40  # pages a daily run may fetch from your learning sites
+SITES_PER_DAY = 40  # pages a daily run may fetch from each learning site
+SITES_PER_RUN = 8  # sites one daily run syncs (the longest-unsynced first)
 
 
 def reference_passages(
@@ -558,7 +559,10 @@ def reference_passages(
 
     if cfg.refs_online:
         try:  # learning sites not read for a week: their new or changed pages
-            sites.sync(paths, log=log, only_due=True, max_pages=SITES_PER_DAY)
+            sites.sync(
+                paths, log=log, only_due=True, max_pages=SITES_PER_DAY,
+                max_sites=SITES_PER_RUN,
+            )  # fmt: skip
         except (OSError, ValueError) as exc:
             log(f"sites skipped: {exc}")
     try:

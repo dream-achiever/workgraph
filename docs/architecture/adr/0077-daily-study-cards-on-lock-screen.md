@@ -444,6 +444,22 @@
     Hello World, Packages, and Modules"), source `course`, with the chapter text as its dated source; courses
     take turns; a chapter is never studied twice; an AI course goes to a role with the `ai` topic, else
     `backend`. Without the site or the token nothing changes (a missing token is logged with the command).
+24. **A catalog of good, lesser-known sites by field; sites without a sitemap; sign-in from the browser**
+    (2026-11-24, `sites-catalog.toml`, `sites_catalog.py`, `sites_discover.py`, `cookies.py`). The catalog
+    lists 119 practitioner sites (blogs, course pages, engineering blogs at global scale), each tagged with
+    fields (distributed-systems, databases, scale, llm, ml, performance, java, sre, system-design, interview,
+    security, kubernetes, ...) and checked to return readable articles; `study sites catalog [--topic T]`
+    shows them and `--add T ...|all` configures them, leaving sites you already set up as they are. Many of
+    the best small sites publish no sitemap: when the sitemap lists fewer than 5 pages, the site's
+    RSS/Atom feed (dated) and the same-site links on the home page and the chosen paths are read instead
+    (tags, pagination and files dropped; a one-page site is its own article). Pages without a date are
+    fetched again only after 30 days. A daily run syncs at most 8 due sites, longest-unsynced first.
+    `study sites add URL --signin cookies [--profile EMAIL]` sends the site's sign-in cookies, read from
+    your Chromium browser's cookie store on every sync (the profile that used them last; values decrypted
+    with the "<Browser> Safe Storage" Keychain key and the system `openssl`), to that host only and never
+    across a redirect; nothing is stored. When a session expires you sign in again in the browser and the
+    next sync uses it; with no cookies the site is read as a public one and the log says to sign in.
+    Tokens in local storage (an SPA's API) keep the §23 path: Keychain first, then the browser.
 
 ## Consequences
 

@@ -12,6 +12,15 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-11-24
+
+### Added
+
+- `agents study sites catalog`: 119 good, lesser-known learning sites by field (distributed systems,
+  databases, global-scale engineering, LLMs, Java, SRE, interviews, ...); `--add FIELD|all` uses them.
+- Study sites without a sitemap are read through their feed and index-page links; `--signin cookies`
+  reads a site's sign-in fresh from your browser on every sync, so signing in again there is enough.
+
 ## [0.44.0] - 2026-11-24
 
 - feat(agents): study grounds answers on the learning sites you add (`study sites add|sync|match|list`)

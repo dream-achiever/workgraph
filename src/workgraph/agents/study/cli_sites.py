@@ -40,11 +40,33 @@ def add_parsers(s: Any) -> None:
         help="sitemap: public pages; praxistao: your courses in progress "
         "(sign-in token in the Keychain)",
     )
+    a.add_argument(
+        "--signin",
+        choices=sites.SIGNIN,
+        default="none",
+        help="cookies: send your browser's sign-in for this site, read fresh "
+        "on every sync (sign in again there when it expires)",
+    )
+    a.add_argument(
+        "--profile",
+        default="",
+        help="browser profile to read the sign-in from (folder or email)",
+    )
     r = sub.add_parser("remove", help="Stop using a site")
     r.add_argument("url")
     sub.add_parser("list", help="Sites, saved pages and last sync")
     sy = sub.add_parser("sync", help="Fetch new or changed pages now")
     sy.add_argument("--max", type=int, default=sites.MAX_PAGES, help="pages per site")
+    c = sub.add_parser(
+        "catalog", help="Built-in list of good, lesser-known learning sites by field"
+    )
+    c.add_argument("--topic", nargs="*", default=[], help="show only these fields")
+    c.add_argument(
+        "--add",
+        nargs="+",
+        metavar="TOPIC",
+        help="use the sites of these fields (or: all); yours stay as they are",
+    )
     m = sub.add_parser("match", help="Saved pages a concept would be grounded on")
     m.add_argument("concept")
 
@@ -54,7 +76,10 @@ def _sites(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
 
     cmd = args.sites_command
     if cmd == "add":
-        site = sites.add(paths, args.url, args.paths, args.tier, args.kind)
+        site = sites.add(
+            paths, args.url, args.paths, args.tier, args.kind, args.signin,
+            args.profile,
+        )  # fmt: skip
         print(json.dumps(site))
         print("fetch its pages now: workgraph agents study sites sync")
         return 0
@@ -67,6 +92,8 @@ def _sites(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         if not cfg.refs_online:
             print("note: --refs is off, so daily runs do not sync on their own")
         return 0
+    if cmd == "catalog":
+        return _catalog(args, paths)
     if cmd == "match":
         hits = sites.matching(paths, args.concept)
         for sc, p in hits:
@@ -86,6 +113,33 @@ def _sites(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         )
     if not sites.load(paths):
         print("no sites; add one: workgraph agents study sites add URL --paths /a/")
+    return 0
+
+
+def _catalog(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.study import sites_catalog as cat
+
+    rows = cat.load()
+    try:
+        if args.add:
+            added, kept = cat.add(paths, cat.pick(rows, args.add))
+            print(f"added {added} site(s); {kept} already configured")
+            print("fetch their pages now: workgraph agents study sites sync")
+            return 0
+        chosen = cat.pick(rows, args.topic) if args.topic else []
+    except ValueError as exc:
+        print(f"error: {exc}")
+        return 2
+    if not args.topic:
+        for topic, n in cat.topics(rows).items():
+            print(f"{topic:22} {n:3} site(s)")
+        print("show a field: --topic databases; use it: --add databases")
+        return 0
+    have = {sites.host_of(s["url"]) for s in sites.load(paths)}
+    for r in chosen:
+        mark = "*" if sites.host_of(r["url"]) in have else " "
+        print(f"{mark} {sites.host_of(r['url']):34} {r['why']}")
+    print("* = already in your sites")
     return 0
 
 

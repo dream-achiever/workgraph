@@ -74,7 +74,9 @@ class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_CheckedRedirect)
 
 
-def fetch(url: str) -> bytes:
+def fetch(url: str, private: dict[str, str] | None = None) -> bytes:
+    """GET a public URL. ``private`` headers (a sign-in cookie) are sent to
+    this URL only: a redirect never carries them to the next hop."""
     public_url(url)
     req = urllib.request.Request(
         url,
@@ -85,6 +87,8 @@ def fetch(url: str) -> bytes:
             "Accept-Encoding": "gzip",
         },
     )
+    for name, value in (private or {}).items():
+        req.add_unredirected_header(name, value)
     try:
         with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
             data: bytes = resp.read(MAX_BYTES + 1)

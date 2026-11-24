@@ -35,11 +35,14 @@ from workgraph.agents.study.feeds import UA, Fetch, _local, _text, fetch, safe_x
 Log = Callable[[str], None]
 TIERS = ("official", "expert", "reference")
 KINDS = ("sitemap", "praxistao")  # how a site is read
+SIGNIN = ("none", "cookies")  # cookies: your browser's session, read each sync
 MAX_PAGES = 80  # new or changed pages fetched per site per sync (be gentle)
 MIN_CHARS = 600  # shorter: a sign-in wall, an index or an empty shell
 MAX_CHARS = 120_000
 PAUSE_S = 0.5  # between page fetches on one site
 AUTO_DAYS = 7  # generate syncs the library when it is older than this
+THIN_SITEMAP = 5  # fewer pages listed: also read the feed and index-page links
+REFETCH_DAYS = 30  # a page with no date (no lastmod) is fetched again after this
 MATCH_MIN = 0.5  # concept words in the title (full) or only the text (half)
 MATCH_K = 3
 
@@ -74,6 +77,7 @@ def load(paths: HubPaths) -> list[dict[str, Any]]:
                    if row.get("browser_profile") else {}),
                 **({"courses": [str(c) for c in row["courses"]]}
                    if isinstance(row.get("courses"), list) else {}),
+                **({"signin": "cookies"} if row.get("signin") == "cookies" else {}),
             }
         )  # fmt: skip
     return out
@@ -86,7 +90,13 @@ def save(paths: HubPaths, sites: list[dict[str, Any]]) -> None:
 
 
 def add(
-    paths: HubPaths, url: str, under: list[str], tier: str, kind: str = "sitemap"
+    paths: HubPaths,
+    url: str,
+    under: list[str],
+    tier: str,
+    kind: str = "sitemap",
+    signin: str = "none",
+    profile: str = "",
 ) -> dict[str, Any]:
     parts = urllib.parse.urlsplit(url if "://" in url else f"https://{url}")
     if parts.scheme not in ("http", "https") or not parts.netloc:
@@ -95,11 +105,15 @@ def add(
         raise ValueError(f"tier must be one of {', '.join(TIERS)}")
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
+    if signin not in SIGNIN:
+        raise ValueError(f"signin must be one of {', '.join(SIGNIN)}")
     site: dict[str, Any] = {
         "url": f"{parts.scheme}://{parts.netloc}/",
         "paths": [p if p.startswith("/") else f"/{p}" for p in under],
         "tier": tier,
         "kind": kind,
+        **({"signin": signin} if signin != "none" else {}),
+        **({"browser_profile": profile} if profile else {}),
     }
     rest = [s for s in load(paths) if host_of(s["url"]) != host_of(site["url"])]
     save(paths, [*rest, site])
@@ -218,6 +232,8 @@ def sync_site(
         )
         _stamp(paths, site["url"], today)
         return counts
+    if site.get("signin") == "cookies" and get is fetch:
+        get = signed_fetch(site, log)
     counts = {"listed": 0, "fetched": 0, "kept": 0, "unchanged": 0, "skipped": 0}
     rp, maps = _robots(site["url"], get)
     urls: dict[str, str] = {}
@@ -227,11 +243,16 @@ def sync_site(
         except Exception as exc:
             log(f"sites: {host_of(site['url'])}: sitemap {m} unreadable ({exc})")
     todo = [u for u in sorted(urls) if wanted(u, site)]
+    if len(todo) < THIN_SITEMAP:  # none or a stub: the feed and index links too
+        from workgraph.agents.study import sites_discover
+
+        urls = {**sites_discover.discover(site, get), **urls}
+        todo = [u for u in sorted(urls) if wanted(u, site)]
     counts["listed"] = len(todo)
     for url in todo:
         f = _file(paths, url)
         old = read_obj(f)
-        if old and old.get("lastmod") == urls[url] and urls[url]:
+        if old and _fresh(old, urls[url], today):
             counts["unchanged"] += 1
             continue
         if not rp.can_fetch(UA, url):
@@ -255,6 +276,45 @@ def sync_site(
         counts["kept"] += 1
     _stamp(paths, site["url"], today)
     return counts
+
+
+def signed_fetch(
+    site: dict[str, Any],
+    log: Log,
+    read: Callable[..., dict[str, str]] | None = None,
+    base: Callable[..., bytes] = fetch,
+) -> Fetch:
+    """``fetch`` that sends your browser's current cookies for this site to
+    this site only (read once per sync, so a fresh sign-in is picked up)."""
+    from workgraph.agents.study import cookies
+
+    host = urllib.parse.urlsplit(site["url"]).netloc.lower()
+    jar = (read or cookies.for_host)(
+        Path.home(), host, site.get("browser_profile", ""), log
+    )
+    if not jar:
+        log(f"sites: {host_of(site['url'])}: not signed in in your browser "
+            "(sign in there again); reading public pages only")  # fmt: skip
+        return base
+    cookie = cookies.header(jar)
+
+    def get(url: str) -> bytes:
+        if host_of(url) == host_of(site["url"]):
+            return base(url, {"Cookie": cookie})
+        return base(url)
+
+    return get
+
+
+def _fresh(old: dict[str, Any], lastmod: str, today: dt.date) -> bool:
+    """A saved page needs no fetch: same lastmod, or (no lastmod) recent."""
+    if lastmod:
+        return old.get("lastmod") == lastmod
+    try:
+        age = (today - dt.date.fromisoformat(str(old.get("fetched")))).days
+    except ValueError:
+        return False
+    return age < REFETCH_DAYS
 
 
 def _save(
@@ -293,7 +353,8 @@ def _stamp(paths: HubPaths, url: str, today: dt.date) -> None:
 
 
 def due(paths: HubPaths, today: dt.date | None = None) -> list[dict[str, Any]]:
-    """Sites not synced in the last ``AUTO_DAYS`` days."""
+    """Sites not synced in the last ``AUTO_DAYS`` days, never-synced first,
+    then the longest ago."""
     today = today or dt.date.today()
     state = read_obj(_state_path(paths))
     out = []
@@ -302,10 +363,11 @@ def due(paths: HubPaths, today: dt.date | None = None) -> list[dict[str, Any]]:
         try:
             fresh = (today - dt.date.fromisoformat(last)).days < AUTO_DAYS
         except ValueError:
-            fresh = False
+            fresh, last = False, ""
         if not fresh:
-            out.append(s)
-    return out
+            out.append((last, s))
+    out.sort(key=lambda x: x[0])  # stable: config order among equals
+    return [s for _, s in out]
 
 
 def sync(
@@ -314,9 +376,12 @@ def sync(
     log: Log = lambda m: None,
     only_due: bool = False,
     max_pages: int = MAX_PAGES,
+    max_sites: int = 0,
 ) -> dict[str, dict[str, int]]:
+    """Sync every site (or the due ones); ``max_sites`` > 0 caps one run."""
     out = {}
-    for site in due(paths) if only_due else load(paths):
+    todo = due(paths) if only_due else load(paths)
+    for site in todo[:max_sites] if max_sites > 0 else todo:
         try:
             counts = sync_site(paths, site, get, log, max_pages)
         except (OSError, ValueError) as exc:  # one site down: the others still run
