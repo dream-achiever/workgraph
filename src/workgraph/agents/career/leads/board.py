@@ -20,8 +20,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from workgraph.agents.career import pipeline
+from workgraph.agents.career.leads import applylink, rank, resumes, runner
 from workgraph.agents.career.leads import config as cfgmod
-from workgraph.agents.career.leads import rank, resumes, runner
 from workgraph.agents.career.leads.digest import is_ai, line
 from workgraph.agents.career.leads.normalize import Lead
 from workgraph.agents.career.store import career_dir, read_obj, read_rows
@@ -37,6 +37,7 @@ class Card:
     day: str  # the run that first listed it
     suggestion: resumes.Suggestion | None = None
     job: dict[str, Any] | None = None
+    link: applylink.ApplyLink | None = None  # the employer's form, when found
 
 
 @dataclass
@@ -47,6 +48,7 @@ class Board:
     new: list[Card] = field(default_factory=list)
     earlier: list[Card] = field(default_factory=list)
     applied: list[Card] = field(default_factory=list)
+    board_only: list[Card] = field(default_factory=list)  # no direct form found
     resumes: list[resumes.Resume] = field(default_factory=list)
 
     def stamp(self) -> str:
@@ -86,6 +88,7 @@ def build(
         if int(v.get("vote") or 0) < 0
     }
     jobs = pipeline.by_lead(paths)
+    links = applylink.load(paths)
     words = vocab(cfg)
     terms = resume_terms(paths, cfg, words)
     shown: set[str] = set()
@@ -100,8 +103,16 @@ def build(
             job = jobs.get(lead.id)
             if job and job.get("stage") != "lead":
                 continue  # listed under Applied, from the pipeline
-            card = Card(lead, f.stem, resumes.suggest(lead, cfg.resumes, terms, words))
-            (board.new if f == files[0] else board.earlier).append(card)
+            card = Card(
+                lead,
+                f.stem,
+                resumes.suggest(lead, cfg.resumes, terms, words),
+                link=links.get(lead.id),
+            )
+            if card.link is not None and not card.link.direct:
+                board.board_only.append(card)
+            else:  # direct, or not looked up yet (`career leads resolve`)
+                (board.new if f == files[0] else board.earlier).append(card)
     for job in sorted(
         (j for j in jobs.values() if j.get("stage") != "lead"),
         key=lambda j: str(j.get("updated", "")),
@@ -145,6 +156,13 @@ border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer
 button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
 button:disabled{opacity:.5;cursor:default}
 .done{color:var(--ok);font-weight:600}.empty{color:var(--mut)}
+a.apply{color:var(--acc);font-weight:600}
+details.fill{margin-top:8px;font-size:13px}details.fill summary,details.later summary
+{cursor:pointer;color:var(--acc)}details.later{margin-top:28px}
+table.ff{border-collapse:collapse;width:100%;margin-top:6px}
+table.ff td{border-top:1px solid var(--line);padding:6px 4px;vertical-align:top}
+table.ff td.l{width:32%;color:var(--mut)}table.ff .a{white-space:pre-wrap}
+table.ff .n{color:var(--mut);font-size:12px}table.ff button{padding:2px 8px}
 .hint{color:var(--mut);font-size:13px;border-left:3px solid var(--line);
 padding-left:10px;margin:12px 0}
 """
@@ -168,13 +186,46 @@ document.addEventListener('click',async e=>{
   const res=await post('/api/'+b.dataset.act,{id,resume:sel?sel.value:''});
   if(res&&b.dataset.act!=='reveal')location.reload();else b.disabled=false;
 });
+function el(tag,cls,text){const n=document.createElement(tag);
+  if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
+function answerCell(card,f){
+  const td=el('td');const a=el('div','a',f.answer||'');td.append(a);
+  if(f.answer){const b=el('button',null,'Copy');
+    b.onclick=()=>{navigator.clipboard.writeText(a.textContent);b.textContent='Copied'};
+    td.append(' ',b)}
+  if(f.kind==='draft'){const b=el('button',null,f.answer?'Redraft':'Draft with local model');
+    b.onclick=async()=>{b.disabled=true;b.textContent='Drafting… (up to a minute)';
+      const r=await post('/api/draft',{id:card.dataset.id,label:f.label,
+        resume:(card.querySelector('select')||{}).value||''});
+      if(r){f.answer=r.answer;f.note=r.note;td.replaceWith(answerCell(card,f))}
+      else{b.disabled=false;b.textContent='Draft with local model'}};
+    td.append(' ',b)}
+  if(f.options&&f.options.length&&!f.answer)td.append(el('div','n','options: '+f.options.join(' · ')));
+  if(f.note)td.append(el('div','n',f.note));
+  return td}
+async function loadFill(card){
+  const box=card.querySelector('.fillbody');
+  const r=await fetch('/api/fill?id='+encodeURIComponent(card.dataset.id),{cache:'no-store'});
+  const d=await r.json();box.textContent='';
+  if(!r.ok){box.textContent=d.error||'failed';return}
+  const head=el('div','n',d.source+(d.resume?' · upload '+d.resume.name:''));box.append(head);
+  if(d.profile_missing.length)box.append(el('div','n',
+    'Not in your profile yet: '+d.profile_missing.join(', ')+
+    ' (workgraph agents career profile set KEY VALUE)'));
+  const t=el('table','ff');
+  for(const f of d.fields){const tr=el('tr');
+    tr.append(el('td','l',f.label+(f.required?' *':'')));tr.append(answerCell(card,f));t.append(tr)}
+  box.append(t)}
+document.addEventListener('toggle',e=>{const d=e.target;
+  if(d.classList&&d.classList.contains('fill')&&d.open&&!d.dataset.done){
+    d.dataset.done='1';loadFill(d.closest('[data-id]'))}},true);
 async function check(){
   try{const r=await fetch('/api/state',{cache:'no-store'});const s=await r.json();
     if(s.stamp!==STAMP)location.reload();}catch(e){}
 }
 setInterval(check,10*60*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
-"""
+"""  # noqa: E501 (inline JavaScript)
 
 
 def _resume_block(card: Card, rs: list[resumes.Resume]) -> str:
@@ -225,8 +276,10 @@ def _card(card: Card, rs: list[resumes.Resume]) -> str:
     x = card.lead
     ai = '<span class="ai">AI</span>' if is_ai(x) else ""
     fit = ' class="fit"' if x.night in ("async", "fit") else ""
+    link = card.link
+    target = link.url if link and link.direct else x.url
     head = (
-        f'<a class="t" href="{e(x.url, quote=True)}" rel="noopener noreferrer" '
+        f'<a class="t" href="{e(target, quote=True)}" rel="noopener noreferrer" '
         f'target="_blank">{e(x.title)}</a> <span class="co">— {e(x.company)}</span>{ai}'
     )
     if card.job is not None:
@@ -247,10 +300,34 @@ def _card(card: Card, rs: list[resumes.Resume]) -> str:
         f'<div class="meta"><span{fit}>{e(line(x))}</span> · via {e(x.label)}'
         f" · listed {e(card.day)}</div>"
         f'<div class="meta">{e("; ".join(x.reasons))}</div>'
+        f"{_apply_block(card)}"
         f"{_resume_block(card, rs)}"
+        '<details class="fill"><summary>What to fill in</summary>'
+        '<div class="fillbody">Loading…</div></details>'
         f'<div class="row">{_select(card, rs)}'
         '<button class="go" data-act="applied">I applied</button>'
         '<button data-act="skip">Not for me</button></div></div>'
+    )
+
+
+def _apply_block(card: Card) -> str:
+    e = html.escape
+    link, x = card.link, card.lead
+    if link is None:
+        return (
+            '<div class="cv miss">Direct form not looked up yet '
+            "(<code>career leads resolve</code>)</div>"
+        )
+    if not link.direct:
+        return (
+            f'<div class="cv miss">No direct form found: <a href="'
+            f'{e(x.url, quote=True)}" target="_blank" rel="noopener noreferrer">'
+            f"{e(x.label)} page</a></div>"
+        )
+    return (
+        f'<div class="cv"><a class="apply" href="{e(link.url, quote=True)}" '
+        f'target="_blank" rel="noopener noreferrer">Apply on {e(link.label())} ↗</a>'
+        f' <span class="meta">{e(link.how)}</span></div>'
     )
 
 
@@ -279,8 +356,9 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
             f'<p class="sub">Window {e(cfg.window)} ({e(cfg.zone_name())}) · '
             f"latest run {e(board.day)}{stale} · {len(board.new)} new · "
             f"{sum(1 for c in board.new if is_ai(c.lead))} AI</p>"
-            '<p class="hint">Open a lead, apply with the suggested résumé, then '
-            "click <b>I applied</b>. It moves to Applied and into "
+            '<p class="hint"><b>Apply on …</b> opens the employer\'s own form. '
+            "<b>What to fill in</b> lists its fields with your answers to copy. "
+            "Then click <b>I applied</b>: it moves to Applied and into "
             "<code>career jobs</code> with a follow-up in 7 days.</p>"
             + _section("New today", board.new, rs, "Nothing new in this run.")
             + _section(
@@ -290,6 +368,14 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
                 f"Nothing left from the last {EARLIER_DAYS} runs.",
             )
             + _section("Applied", board.applied, rs, "Nothing marked applied yet.")
+            + (
+                f'<details class="later"><summary>Board page only '
+                f"({len(board.board_only)}): no direct form found</summary>"
+                + "".join(_card(c, rs) for c in board.board_only)
+                + "</details>"
+                if board.board_only
+                else ""
+            )
         )
     return (
         "<!doctype html><html><head><meta charset=utf-8>"

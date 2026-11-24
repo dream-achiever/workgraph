@@ -19,6 +19,7 @@ import secrets
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,9 +27,11 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.career import pipeline
+from workgraph.agents.career.leads import applylink, formfill, resumes, runner
 from workgraph.agents.career.leads import board as boardmod
 from workgraph.agents.career.leads import config as cfgmod
-from workgraph.agents.career.leads import runner
+from workgraph.agents.career.leads import fetch as fetchmod
+from workgraph.agents.career.leads.normalize import Lead
 from workgraph.agents.context import HubPaths
 
 LABEL = "com.workgraph.career-board"
@@ -42,11 +45,76 @@ def url(cfg: cfgmod.LeadsConfig) -> str:
 # ------------------------------------------------------------------ actions
 
 
+def _lead(paths: HubPaths, lead_id: str) -> Lead:
+    lead = runner.find_lead(paths, lead_id)
+    if lead.id != lead_id:
+        raise ValueError(f"no lead {lead_id!r}")
+    return lead
+
+
+def _resume_for(
+    paths: HubPaths, cfg: cfgmod.LeadsConfig, lead: Lead, name: str = ""
+) -> tuple[resumes.Suggestion | None, list[str]]:
+    """The suggested résumé (or the one named) and the skill names on it."""
+    words = boardmod.vocab(cfg)
+    terms = boardmod.resume_terms(paths, cfg, words)
+    sug = resumes.suggest(lead, cfg.resumes, terms, words)
+    if sug and name and name != sug.name:
+        hit = next((r for r in cfg.resumes if r.name == name), None)
+        if hit is None:
+            raise ValueError(f"no résumé named {name!r}")
+        sug = resumes.Suggestion(hit.name, hit.path, [], [], [], 0, [])
+    skills = [resumes.label(t) for t in terms.get(sug.name, [])] if sug else []
+    return sug, skills
+
+
+def fill_data(paths: HubPaths, lead_id: str) -> dict[str, Any]:
+    """A lead's form fields with suggested answers (``GET /api/fill``)."""
+    cfg = cfgmod.load(paths)
+    lead = _lead(paths, lead_id)
+    link = applylink.load(paths).get(lead.id) or applylink.ApplyLink(
+        lead.url, "board", "not looked up yet (`career leads resolve`)"
+    )
+    sug, skills = _resume_for(paths, cfg, lead)
+    get = fetchmod.cached(cfgmod.leads_dir(paths) / "cache", cfg.refetch_hours * 3600)
+    return formfill.build(paths, cfg, lead, link, sug, get, skills)
+
+
+def draft_answer(
+    paths: HubPaths, lead_id: str, label: str, resume: str = ""
+) -> dict[str, Any]:
+    """Ask the local model for one free-text answer (``POST /api/draft``)."""
+    from workgraph.agents.career import cli as career_cli
+    from workgraph.agents.career import config as career_config
+
+    label = " ".join(label.split())[:500]
+    if not label:
+        raise ValueError("no question")
+    cfg = cfgmod.load(paths)
+    lead = _lead(paths, lead_id)
+    sug, _ = _resume_for(paths, cfg, lead, resume)
+    if sug is None:
+        raise ValueError("add a résumé first: career leads resume add NAME FILE")
+    text = resumes.read_text(Path(sug.path).expanduser())
+    model = career_cli.try_models(paths, career_config.load(paths))
+    if model is None:
+        raise ValueError("no local model answers (is Ollama running?)")
+    answer, note = formfill.draft(model[0], model[1], label, lead, text)
+    if not answer:
+        raise ValueError("the model returned nothing; try again")
+    formfill.save_draft(paths, lead.id, label, answer, note)
+    return {"ok": True, "answer": answer, "note": note}
+
+
 def act(paths: HubPaths, action: str, body: dict[str, Any]) -> dict[str, Any]:
     """One button press. Raises ValueError for a bad request."""
     lead_id = str(body.get("id") or "").strip()
     if not lead_id:
         raise ValueError("no lead id")
+    if action == "draft":
+        return draft_answer(
+            paths, lead_id, str(body.get("label") or ""), str(body.get("resume") or "")
+        )
     cfg = cfgmod.load(paths)
     if action == "reveal":
         name = str(body.get("resume") or "")
@@ -125,12 +193,18 @@ def make_handler(
                 if path == "/":
                     page = boardmod.render(boardmod.build(paths, cfg), cfg, token)
                     self._send(200, "text/html; charset=utf-8", page)
+                elif path == "/api/fill":
+                    query = urllib.parse.parse_qs(self.path.partition("?")[2])
+                    data = fill_data(paths, (query.get("id") or [""])[0])
+                    self._send(200, "application/json", json.dumps(data))
                 elif path == "/api/state":
                     board = boardmod.build(paths, cfg)
                     self._send(200, "application/json", boardmod.state(board))
                 else:
                     self._json(404, {"error": "not found"})
-            except (OSError, ValueError) as exc:
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+            except OSError as exc:
                 self._json(500, {"error": str(exc)})
 
         def do_POST(self) -> None:

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-11-24
+
+- feat(agents): career leads link the employer's form and suggest an answer per field
+
 ## [0.41.0] - 2026-11-24
 
 - feat(agents): career leads board with an I applied button and a résumé per lead

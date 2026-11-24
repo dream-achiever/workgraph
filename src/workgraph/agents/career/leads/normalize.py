@@ -8,6 +8,7 @@ and only ever given to a local model as data.
 from __future__ import annotations
 
 import datetime as dt
+import html
 import re
 import urllib.parse
 from dataclasses import asdict, dataclass, field
@@ -82,8 +83,27 @@ def key(lead: Lead) -> str:
     return short_id(_norm(lead.company), _norm(lead.title))
 
 
+_ANCHOR = re.compile(
+    r"<a\b[^>]*?href\s*=\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a\s*>", re.I | re.S
+)
+
+
+def _keep_href(m: re.Match[str]) -> str:
+    href, inner = m.group(1).strip(), m.group(2)
+    if not href.lower().startswith(("http://", "https://")) or href in inner:
+        return inner
+    return f"{inner} <{href}>"
+
+
 def plain(html_or_text: str, cap: int = 6000) -> str:
-    return feeds.text_of(html_or_text or "")[:cap]
+    """Plain text; a link's target stays visible ("Apply here <https://...>") so
+    the direct application form can be found later (ADR-0085)."""
+    raw = html_or_text or ""
+    if "&lt;a" in raw.lower():
+        raw = html.unescape(raw)
+    if "<a" in raw.lower():
+        raw = _ANCHOR.sub(lambda m: html.escape(_keep_href(m), quote=False), raw)
+    return feeds.text_of(raw)[:cap]
 
 
 def date_of(value: Any) -> str:

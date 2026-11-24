@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.career import pipeline
+from workgraph.agents.career import profile as profmod
 from workgraph.agents.career.leads import (
+    applylink,
     board,
     digest,
     fetch,
@@ -71,6 +73,14 @@ def add_parsers(sub: Any) -> None:
         "board", help="Keep the board server running at login (LaunchAgent)"
     )
     bd.add_argument("action", choices=["install", "remove", "status"])
+    rv = ls.add_parser(
+        "resolve", help="Find each lead's direct application form (ATS, employer)"
+    )
+    rv.add_argument("id", nargs="?", help="one lead (default: the board's leads)")
+    rv.add_argument("--refresh", action="store_true", help="look again")
+    fl = ls.add_parser("fill", help="A lead's form fields and what to type in each")
+    fl.add_argument("id")
+    fl.add_argument("--json", action="store_true")
     ap = ls.add_parser("applied", help="Mark a lead applied (the board's button)")
     ap.add_argument("id")
     ap.add_argument("--resume", default="", help="name of the résumé you sent")
@@ -154,6 +164,19 @@ def add_parsers(sub: Any) -> None:
     s = ls.add_parser("schedule", help="Add or remove the daily `career-leads` job")
     s.add_argument("action", choices=["install", "remove", "print"])
 
+    pf = sub.add_parser(
+        "profile", help="Your facts for application forms (name, links, rate, ...)"
+    )
+    pfs = pf.add_subparsers(dest="profile_command")
+    pfs.add_parser("show")
+    pset = pfs.add_parser("set", help="Set one field ('' clears it)")
+    pset.add_argument("key", choices=list(profmod.FIELDS))
+    pset.add_argument("value")
+    pfr = pfs.add_parser(
+        "from-resume", help="Fill empty fields from a résumé (name, email, links)"
+    )
+    pfr.add_argument("file")
+
     j = sub.add_parser(
         "jobs",
         help="Application pipeline: lead, applied, screen, loop, offer, closed (G8)",
@@ -192,6 +215,8 @@ def _leads(args: argparse.Namespace, paths: HubPaths, career_cfg: Any) -> int:
         "serve": _serve,
         "board": _board,
         "applied": _applied,
+        "resolve": _resolve,
+        "fill": _fill,
         "resume": _resume,
         "show": _show,
         "promote": _promote,
@@ -232,6 +257,8 @@ def _run(
     if cfg.use_model and not args.no_model:
         m = career_cli.try_models(paths, career_cfg)
         model = (m[0], m[1]) if m else None
+    # boards found while looking up direct forms join today's sources
+    cfg.companies = list(dict.fromkeys([*cfg.companies, *applylink.discovered(paths)]))
     res = runner.run(
         paths,
         cfg,
@@ -241,6 +268,11 @@ def _run(
     )
     day = dt.date.fromisoformat(res.day)
     md, leads = write_outputs(paths, cfg, day)
+    if leads and not args.no_links:
+        get = fetch.cached(lcfg.leads_dir(paths) / "cache", 7 * 86400)
+        found = applylink.resolve_many(paths, leads, get)
+        direct = sum(1 for x in found.values() if x.direct)
+        _log(f"direct application forms: {direct} of {len(leads)}")
     errors = [k for k, v in res.status.items() if v.startswith("error")]
     ai = sum(1 for x in leads if digest.is_ai(x))
     summary = (
@@ -307,6 +339,78 @@ def _open(
     if sys.platform == "darwin":
         subprocess.run(cmd, check=False)
     print("Pin it once: right-click the tab > Pin. It reloads itself after each run.")
+    return 0
+
+
+def board_leads(paths: HubPaths) -> list[Lead]:
+    """The open leads the board lists (new in the last runs)."""
+    cfg = lcfg.load(paths)
+    b = board.build(paths, cfg)
+    return [c.lead for c in (*b.new, *b.earlier, *b.board_only)]
+
+
+def _resolve(
+    args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
+) -> int:
+    leads = [runner.find_lead(paths, args.id)] if args.id else board_leads(paths)
+    get = fetch.cached(lcfg.leads_dir(paths) / "cache", 7 * 86400)
+    found = applylink.resolve_many(paths, leads, get, refresh=args.refresh)
+    direct = 0
+    for x in leads:
+        link = found.get(x.id)
+        if link is None:
+            continue
+        direct += link.direct
+        mark = link.label() if link.direct else "board only"
+        print(f"{x.id}  {mark:16} {x.title[:50]} — {x.company[:24]}")
+        print(f"          {link.url}  ({link.how})")
+    print(f"direct forms: {direct} of {len(leads)}")
+    return 0
+
+
+def _fill(
+    args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
+) -> int:
+    x = runner.find_lead(paths, args.id)
+    data = serve.fill_data(paths, x.id)
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return 0
+    a = data["apply"]
+    print(f"{x.title} — {x.company}")
+    print(f"apply: {a['url']}  ({a['label']}; {a['how']})")
+    resume = data.get("resume") or {}
+    print(f"résumé: {resume.get('name', '-')}  {resume.get('path', '')}")
+    print(f"fields: {data['source']}")
+    for f in data["fields"]:
+        star = " *" if f["required"] else ""
+        answer = f["answer"] or ("[draft on the board]" if f["kind"] == "draft" else "")
+        print(f"  {f['label'][:70]}{star}")
+        print(f"      → {answer}" + (f"   ({f['note']})" if f["note"] else ""))
+    if data["profile_missing"]:
+        print(
+            "profile missing: "
+            + ", ".join(data["profile_missing"])
+            + "  (workgraph agents career profile set KEY VALUE)"
+        )
+    return 0
+
+
+def _profile(args: argparse.Namespace, paths: HubPaths, career_cfg: Any) -> int:
+    cmd = getattr(args, "profile_command", None) or "show"
+    if cmd == "set":
+        profmod.set_value(paths, args.key, args.value)
+    elif cmd == "from-resume":
+        f = Path(args.file).expanduser()
+        pdf = f.read_bytes() if f.suffix.lower() == ".pdf" else b""
+        added = profmod.merge_seed(
+            paths, profmod.from_resume(resumes.read_text(f), pdf)
+        )
+        print(f"added from the résumé: {', '.join(added) or 'nothing new'}")
+    prof = profmod.load(paths)
+    for key, what in profmod.FIELDS.items():
+        print(f"{key:16} {prof.get(key, '-'):40}  {what}")
+    print(f"file: {profmod.profile_path(paths)}")
     return 0
 
 
@@ -681,4 +785,4 @@ def _jobs(args: argparse.Namespace, paths: HubPaths, career_cfg: Any) -> int:
     return 0
 
 
-HANDLERS = {"leads": _leads, "jobs": _jobs}
+HANDLERS = {"leads": _leads, "jobs": _jobs, "profile": _profile}
