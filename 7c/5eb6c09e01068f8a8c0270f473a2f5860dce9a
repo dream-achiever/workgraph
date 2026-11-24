@@ -1,0 +1,80 @@
+src/workgraph/agents/study/diagram_shapes.py
+  s_be6f7e8adc8358::t_0a63b94cbefec9 4-5
+  s_be6f7e8adc8358::t_9749ed323f28f3 1-3,6-223
+src/workgraph/agents/study/sites_lookup.py
+  s_be6f7e8adc8358::t_c2566647a37e01 1,3-62,102-106,113-115,126-127,131-159,161-174,176-191,196-223,226-251,253-268,270-272,276-304,306-309,314-323,331-355,359,362-395,397-423,426-446
+  s_be6f7e8adc8358::t_8c6b81a8c5848e 67-71,73-76,80-84,116-125,329-330,360-361
+  s_be6f7e8adc8358::t_27f4424fed1686 252,273-275,310-313,396,424-425
+  s_be6f7e8adc8358::t_0a63b94cbefec9 107
+  s_be6f7e8adc8358::t_1be41d14843140 128-130,160,175,269,447
+  s_be6f7e8adc8358::t_44cbf197a91b46 2
+  s_be6f7e8adc8358::t_274cbd241e6f0c 63-66,72,77-79,85-86,109,305,324-328
+  s_be6f7e8adc8358::t_4682c787e307f8 192-195,224-225
+  s_be6f7e8adc8358::t_3a80a865c112db 87-101,356-358
+  s_be6f7e8adc8358::t_ece026b17d7e42 108,110-112
+src/workgraph/agents/study/mermaid.py
+  s_be6f7e8adc8358::t_e19e741cdcaee1 136-151,154-164,168-179,183-193,196-197,199,203,206-208,215-220
+  s_be6f7e8adc8358::t_1be41d14843140 152-153,165-167,180-182
+  s_be6f7e8adc8358::t_ece026b17d7e42 194-195,198,200-202,204-205
+src/workgraph/agents/study/diagram.py
+  s_be6f7e8adc8358::t_914efb040db5de 10-11,318-319,322-326,346-347,350-358
+src/workgraph/agents/study/runner.py
+  s_be6f7e8adc8358::t_6ae19a137f899b 606-612
+src/workgraph/agents/study/sites_catalog.py
+  s_be6f7e8adc8358::t_85b0f2b214d131 46-69
+src/workgraph/agents/study/notes_out.py
+  s_be6f7e8adc8358::t_88792fe022c929 85-89,92
+src/workgraph/agents/study/cli_sites.py
+  s_be6f7e8adc8358::t_4e795855313216 72-80,106-115,135-144
+src/workgraph/agents/study/cli_manage.py
+  s_be6f7e8adc8358::t_6ae19a137f899b 56-60,400-401
+  s_be6f7e8adc8358::t_294109a4af1b10 55
+src/workgraph/agents/study/render.py
+  s_be6f7e8adc8358::t_1be41d14843140 190
+  s_be6f7e8adc8358::t_88792fe022c929 189,191-194,221
+tests/conftest.py
+  s_be6f7e8adc8358::t_27f4424fed1686 77-80
+tests/test_agents_study_sites_lookup.py
+  s_be6f7e8adc8358::t_d9c0fc79dd4f46 43-45,251
+  s_be6f7e8adc8358::t_274cbd241e6f0c 243-245,247-250,252-253,256
+  s_be6f7e8adc8358::t_639fecb64c673b 63-65
+  s_be6f7e8adc8358::t_8c6b81a8c5848e 254-255,257-261
+  s_be6f7e8adc8358::t_ece026b17d7e42 131-132
+  s_be6f7e8adc8358::t_3024342f6efb16 1-42,46-50,54-62,66-114,116-130,133-201
+  s_be6f7e8adc8358::t_3a80a865c112db 262-268
+  s_be6f7e8adc8358::t_cb39b1d24d6f53 51-53,115,212-214,232-235
+  s_be6f7e8adc8358::t_456eda259fa042 202-211,215-231,236-242
+  s_be6f7e8adc8358::t_8ac3cdc47e8216 246
+src/workgraph/agents/study/generate.py
+  s_be6f7e8adc8358::t_1be41d14843140 166-167,196-199,201-202,219-222,335-337,347
+  s_be6f7e8adc8358::t_d6cb033cdf1ea1 339,343-346,349
+  s_be6f7e8adc8358::t_add01a7da84ae9 141,163-165,180,190-195,214,308-315,317-322,324-327,329,334,338,614-617,677
+  s_be6f7e8adc8358::t_e15097fedfd284 142-162
+  s_be6f7e8adc8358::t_c5724a81698cf1 348
+src/workgraph/agents/study/sites-catalog.toml
+  s_be6f7e8adc8358::t_a687010b49a564 1429-1529
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_be6f7e8adc8358::t_44cbf197a91b46 477-497
+src/workgraph/agents/study/config.py
+  s_be6f7e8adc8358::t_6ae19a137f899b 104-106,241,379
+src/workgraph/agents/study/sites.py
+  s_be6f7e8adc8358::t_1be41d14843140 305-307,494-498
+  s_be6f7e8adc8358::t_ace426d456ed56 246-247,262-263,273,280-304,308-331,384,386-387,398,486-493,499-500,502-504
+  s_be6f7e8adc8358::t_85b0f2b214d131 131-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c5eb6c09e01068f8a8c0270f473a2f5860dce9a",
+  "prompts": {},
+  "sessions": {
+    "s_be6f7e8adc8358": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a5e280f4-518a-4117-bbca-3be294eb8ed9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
