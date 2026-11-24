@@ -146,10 +146,16 @@ def test_cookies_go_to_the_site_only(tmp_path: Path) -> None:
     get = sites.signed_fetch(site, lambda m: None, lambda *a: {"sid": "abc"}, base)
     get("https://learn.ex.com/a")
     get("https://cdn.other.com/b")
+    get("http://learn.ex.com/c")  # cleartext: never
+    get("https://www.learn.ex.com/d")  # another host, even if www.
     assert sent == [
         ("https://learn.ex.com/a", {"Cookie": "sid=abc"}),
         ("https://cdn.other.com/b", None),
+        ("http://learn.ex.com/c", None),
+        ("https://www.learn.ex.com/d", None),
     ]
+    with pytest.raises(ValueError, match="https"):
+        sites.add(paths, "http://plain.ex.com/", [], "expert", signin="cookies")
     logs: list[str] = []
     assert sites.signed_fetch(site, logs.append, lambda *a: {}, base) is base
     assert "sign in there again" in logs[0]

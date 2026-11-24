@@ -16,7 +16,7 @@ from workgraph.agents.study import sites, sites_catalog, sites_discover
 TODAY = dt.date(2026, 11, 24)
 BODY = "Consistent hashing maps keys and nodes onto one ring of hash values. " * 20
 HOME = b"""<html><body><nav><a href="/tags/db/">db</a></nav>
-<a href="/posts/hashing.html">Hashing</a> <a href="posts/raft.html#intro">Raft</a>
+<a href=/posts/hashing.html>Hashing</a> <a href="posts/raft.html#intro">Raft</a>
 <a href="/page/2/">older</a> <a href="/cover.png">img</a>
 <a href="https://elsewhere.com/x">x</a> <a href="/">home</a></body></html>"""
 FEED = b"""<?xml version="1.0"?><rss version="2.0"><channel>
@@ -164,3 +164,13 @@ def test_unreadable_catalog_is_empty(tmp_path: Path) -> None:
     bad = tmp_path / "c.toml"
     bad.write_text("[[site]\nurl=", encoding="utf-8")
     assert sites_catalog.load(bad) == []
+
+
+def test_link_scan_is_linear_on_a_hostile_page() -> None:
+    import time
+
+    hostile = ("<a " + "x" * 50 + " ") * 40_000  # many unclosed <a, no href
+    web = Web({"https://bad.ex/": hostile.encode()})
+    start = time.monotonic()
+    assert sites_discover.links({"url": "https://bad.ex/", "paths": []}, web) == {}
+    assert time.monotonic() - start < 2

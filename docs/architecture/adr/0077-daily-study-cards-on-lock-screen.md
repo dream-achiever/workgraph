@@ -456,7 +456,7 @@
     fetched again only after 30 days. A daily run syncs at most 8 due sites, longest-unsynced first.
     `study sites add URL --signin cookies [--profile EMAIL]` sends the site's sign-in cookies, read from
     your Chromium browser's cookie store on every sync (the profile that used them last; values decrypted
-    with the "<Browser> Safe Storage" Keychain key and the system `openssl`), to that host only and never
+    with the "<Browser> Safe Storage" Keychain key and the system `openssl`), over https to that exact host only and never
     across a redirect; nothing is stored. When a session expires you sign in again in the browser and the
     next sync uses it; with no cookies the site is read as a public one and the log says to sign in.
     Tokens in local storage (an SPA's API) keep the §23 path: Keychain first, then the browser.

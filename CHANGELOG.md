@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.45.1] - 2026-11-24
+
+- fix(agents): study sends sign-in cookies over https to the exact host only and scans links in linear time
+
 ## [0.45.0] - 2026-11-24
 
 ### Added

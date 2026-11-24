@@ -107,6 +107,8 @@ def add(
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
     if signin not in SIGNIN:
         raise ValueError(f"signin must be one of {', '.join(SIGNIN)}")
+    if signin == "cookies" and parts.scheme != "https":
+        raise ValueError("--signin cookies needs an https:// site")
     site: dict[str, Any] = {
         "url": f"{parts.scheme}://{parts.netloc}/",
         "paths": [p if p.startswith("/") else f"/{p}" for p in under],
@@ -288,7 +290,11 @@ def signed_fetch(
     this site only (read once per sync, so a fresh sign-in is picked up)."""
     from workgraph.agents.study import cookies
 
-    host = urllib.parse.urlsplit(site["url"]).netloc.lower()
+    origin = urllib.parse.urlsplit(site["url"])
+    host = origin.netloc.lower()
+    if origin.scheme != "https":
+        log(f"sites: {host}: sign-in cookies are only sent over https; skipped")
+        return base
     jar = (read or cookies.for_host)(
         Path.home(), host, site.get("browser_profile", ""), log
     )
@@ -299,7 +305,8 @@ def signed_fetch(
     cookie = cookies.header(jar)
 
     def get(url: str) -> bytes:
-        if host_of(url) == host_of(site["url"]):
+        to = urllib.parse.urlsplit(url)
+        if to.scheme == "https" and to.netloc.lower() == host:  # exact origin
             return base(url, {"Cookie": cookie})
         return base(url)
 

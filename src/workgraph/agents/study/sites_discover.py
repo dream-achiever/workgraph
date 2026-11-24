@@ -21,7 +21,9 @@ from workgraph.agents.study.feeds import Fetch, discover_feed, parse_feed
 
 FEED_GUESSES = ("feed", "feed.xml", "rss.xml", "atom.xml", "index.xml", "rss")
 MAX_LINKS = 400  # per site: enough for a whole blog archive
-_A = re.compile(r"<a\b[^>]*?href=[\"']([^\"'#]+)[\"#']", re.I)
+# one tag at a time ([^<>] cannot run past a tag): linear on hostile pages
+_A = re.compile(r"<a\s[^<>]*?href\s*=\s*[\"']?([^\"'#<>\s]+)", re.I)
+MAX_SCAN = 2_000_000  # characters of an index page scanned for links
 _SKIP_PATH = re.compile(
     r"/(tags?|categor(y|ies)|page/\d+|authors?|search|login|signin|signup|"
     r"subscribe|archive/\d{4}/?$|feed|rss|wp-(admin|json|content))(/|$)",
@@ -88,7 +90,7 @@ def links(
             continue
         if read is not None:
             read.append(page)
-        for href in _A.findall(raw):
+        for href in _A.findall(raw[:MAX_SCAN]):
             url = _clean(urllib.parse.urljoin(page, html.unescape(href.strip())), site)
             if article_link(url, site, indexes):
                 out.setdefault(url, "")
