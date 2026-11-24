@@ -948,22 +948,25 @@ def test_background_start_is_detached_and_logs(
     assert log.stat().st_size < 100
 
 
-def test_a_concept_that_keeps_failing_is_replaced(paths: HubPaths) -> None:
-    """heal.py: its unfinished pack is dropped and another concept is picked."""
+def test_a_concept_that_keeps_failing_is_written_again_not_skipped(
+    paths: HubPaths,
+) -> None:
+    """heal.py: same concept and role, its saved progress dropped."""
     cfg = cfgmod.StudyConfig(roles=["backend-senior"], questions=3)
     roles = models.Roles("big", "small", "")
     day = cfg.study_day(EVENING)
     first = "Consistent hashing and virtual nodes"
     runner.save_partial(
         paths, day, {"concept": first, "role": "backend-senior", "source": "curriculum",
-                     "sources": [], "started": day.isoformat()},
+                     "sources": [], "started": day.isoformat(),
+                     "outline": {"title": "broken", "questions": "not a list"}},
     )  # fmt: skip
     logs: list[str] = []
     got = runner.generate(
         paths, cfg, roles, FakeChat(), None, EVENING, logs.append,
-        skip=frozenset({first.lower()}),
+        restart=frozenset({first.lower()}),
     )  # fmt: skip
-    assert got.created and got.concept != first
-    assert any("dropping the unfinished pack" in line for line in logs)
+    assert got.created and got.concept == first
+    assert any("again from scratch" in line for line in logs)
     hist = runner.load_state(paths)["history"]
-    assert [h["concept"] for h in hist] == [got.concept]  # the skip is not history
+    assert [h["concept"] for h in hist] == [first]

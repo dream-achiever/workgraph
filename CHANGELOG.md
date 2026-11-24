@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.46.2] - 2026-11-24
+
+- fix(agents): study repairs its daily run by itself: starts the model runtime, stops a stuck writer, writes a lean pack, retries a failing concept from scratch and keeps its schedule job running
+
 ## [0.46.1] - 2026-11-24
 
 - fix(agents): study repairs its daily run by itself: starts the model runtime, stops a stuck writer, writes a lean pack and skips a failing concept

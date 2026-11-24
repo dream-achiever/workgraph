@@ -505,8 +505,13 @@
     `logs/writer.pid`) that holds the writer lock but wrote nothing to its log for 40 minutes is stopped
     and resumes from its saved progress; a run started in a terminal is never stopped. The second failed
     run of a study day makes the next one lean (3 questions, no primer, one revision) so the day still
-    gets a pack; the third failure on one concept drops its unfinished pack and picks another concept for
-    that day (it does not count as studied). When repairs have run out (3 failures in a day) one
+    gets a pack; the third failure on one concept writes the same concept again from scratch, once
+    (its saved outline and answers dropped, its role kept); a concept is never skipped, later failures
+    keep being retried. The `study-lock` job (every 5 minutes) is also a watchdog: when the study job is
+    missing from the schedule or disabled it is put back, and when it has not started for 30 minutes
+    (outside quiet hours, not paused) its tick runs from the lock job; a job removed with
+    `study schedule remove` stays removed, and nothing is added where study scheduling was never set up.
+    The dispatcher's log lines now carry the time, so a day with no runs can be dated. When repairs have run out (3 failures in a day) one
     notification a day says what is wrong and the scheduler's remedy text for it. Every repair is a line
     in `~/.agents/study/heal.jsonl`; `study heal` shows them and today's plan. Nothing edits code or the
     developer's config.

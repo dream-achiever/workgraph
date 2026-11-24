@@ -162,9 +162,9 @@ def test_generate_logs_models_and_passes_force_for_a_concept(
     seen: dict[str, Any] = {}
 
     def fake_generate(
-        paths, cfg, roles, chat, embed, now, log, force, concept, may_run, skip
+        paths, cfg, roles, chat, embed, now, log, force, concept, may_run, restart
     ):  # type: ignore[no-untyped-def]
-        assert skip == frozenset()  # nothing failed today
+        assert restart == frozenset()  # nothing failed today
         seen.update(force=force, concept=concept, roles=roles)
         assert callable(may_run)  # stops when power is too low
         assert chat("w:9b", "s", "u", 5) == "text by w:9b"
@@ -188,7 +188,7 @@ def test_generate_existing_pack_without_embedder(
     seen: dict[str, Any] = {}
 
     def fake_generate(
-        paths, cfg, roles, chat, embed, now, log, force, concept, may_run, skip
+        paths, cfg, roles, chat, embed, now, log, force, concept, may_run, restart
     ):  # type: ignore[no-untyped-def]
         seen.update(force=force, embed=embed)
         return runner.Generated(Path("/p/d-y"), False, "Y")

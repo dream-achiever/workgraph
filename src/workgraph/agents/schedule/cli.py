@@ -271,9 +271,13 @@ def _cmd_dispatch(args: argparse.Namespace, paths: HubPaths) -> int:
         print(json.dumps(result, indent=2))
     else:
         ran = result["runs"]
-        print(f"events: {', '.join(result['events']) or 'none'}; {len(ran)} job(s) ran")
+        import datetime as _dt
+
+        at = _dt.datetime.now().isoformat(timespec="seconds")  # a gap shows when
+        events = ", ".join(result["events"]) or "none"
+        print(f"{at} events: {events}; {len(ran)} job(s) ran")
         for r in ran:
-            print(f"- {r['job']}: {r['status']} ({r.get('reason', '')})")
+            print(f"{at} - {r['job']}: {r['status']} ({r.get('reason', '')})")
     return 0
 
 

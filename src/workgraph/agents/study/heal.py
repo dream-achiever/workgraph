@@ -14,8 +14,12 @@ What is handled, cheapest first:
   model step, so the next tick resumes it;
 - **repeated failures today** (``LEAN_AFTER``): the pack is written lean (3
   questions, no primer, one revision) so the day still gets one;
-- **one concept keeps failing** (``SKIP_AFTER``): its unfinished pack is
-  dropped and another concept is picked;
+- **one concept keeps failing** (``RESTART_AFTER``): the same concept is
+  written again from scratch, once (its saved progress may be what breaks);
+  the concept is never skipped - later failures keep being retried;
+- **the study job did not run** (missing or disabled in the schedule, or no
+  run for ``OVERDUE``): the ``study-lock`` job, which runs every 5 minutes,
+  puts it back and runs the tick itself (:func:`watchdog`);
 - **anything else**: one notification a day says what to do (the scheduler's
   remedy text when one matches).
 
@@ -40,7 +44,10 @@ from workgraph.agents.study.config import StudyConfig, read_obj, study_dir, writ
 Log = Callable[[str], None]
 STUCK_MINUTES = 40  # one model call times out after 15 min, plus two retries
 LEAN_AFTER = 2  # failed writer runs on one study day
-SKIP_AFTER = 3  # failed writer runs on one concept
+RESTART_AFTER = 3  # failed writer runs on one concept: write it from scratch
+NOTIFY_AFTER = 3  # failed runs in a day before the developer is told
+LOCK_JOB = "study-lock"  # the job that runs the watchdog
+OVERDUE = dt.timedelta(minutes=30)  # the study job runs every 10 minutes
 RUNTIME_RETRY = dt.timedelta(minutes=5)
 DEFAULT_RETRY = dt.timedelta(minutes=30)
 LEAN_QUESTIONS = 3
@@ -108,7 +115,8 @@ def _load(paths: HubPaths, day: dt.date) -> dict[str, Any]:
     if data.get("day") != day.isoformat():  # a new study day starts clean
         data = {"day": day.isoformat(), "failures": 0, "concepts": {}}
     data.setdefault("concepts", {})
-    data.setdefault("skip", [])
+    data.setdefault("restart", [])
+    data.setdefault("restarted", [])
     return data
 
 
@@ -124,18 +132,20 @@ def failed(
     if key:
         n = int(data["concepts"].get(key) or 0) + 1
         data["concepts"][key] = n
-        if n >= SKIP_AFTER and key not in data["skip"]:
-            data["skip"].append(key)
-            action = "skip-concept"
+        if n >= RESTART_AFTER and key not in data["restarted"]:
+            data["restart"].append(key)
+            data["restarted"].append(key)  # once a day: then plain retries
+            action = "restart-concept"
     if action == "retry" and data["failures"] >= LEAN_AFTER and not data.get("lean"):
         data["lean"] = True
         action = "lean"
     write_json(_file(paths), data)
-    if action == "skip-concept":
+    if action == "restart-concept":
         msg = (
-            f"{concept!r} failed {SKIP_AFTER} times; the next run picks another concept"
+            f"{concept!r} failed {RESTART_AFTER} times; the next run writes it "
+            "again from scratch"
         )
-        note(paths, "skip-concept", msg)
+        note(paths, "restart-concept", msg)
         log(f"self-repair: {msg}")
     elif action == "lean":
         msg = f"{data['failures']} failed runs today; the next run writes a lean pack"
@@ -163,7 +173,7 @@ class Plan:
     """How the next writer run should differ from a normal one."""
 
     lean: bool = False
-    skip: set[str] = field(default_factory=set)
+    restart: set[str] = field(default_factory=set)
 
     def apply(self, cfg: StudyConfig) -> StudyConfig:
         if not self.lean:
@@ -178,7 +188,17 @@ class Plan:
 
 def plan(paths: HubPaths, day: dt.date) -> Plan:
     data = _load(paths, day)
-    return Plan(bool(data.get("lean")), {str(s) for s in data.get("skip") or []})
+    return Plan(bool(data.get("lean")), {str(c) for c in data.get("restart") or []})
+
+
+def take_restart(paths: HubPaths, day: dt.date) -> set[str]:
+    """Concepts to write again from scratch on this run (then forgotten)."""
+    data = _load(paths, day)
+    out = {str(c) for c in data.get("restart") or []}
+    if out:
+        data["restart"] = []
+        write_json(_file(paths), data)
+    return out
 
 
 # --------------------------------------------------------------- before write
@@ -291,7 +311,7 @@ def needs_you(
 ) -> bool:
     """Tell the developer once a day what the run cannot fix itself."""
     data = _load(paths, day)
-    if data.get("told") or data.get("failures", 0) < SKIP_AFTER:
+    if data.get("told") or data.get("failures", 0) < NOTIFY_AFTER:
         return False
     from workgraph.agents.schedule import remedies
 
@@ -302,3 +322,54 @@ def needs_you(
     write_json(_file(paths), data)
     note(paths, "told-you", error)
     return True
+
+
+# ---------------------------------------------------------------- watchdog
+def watchdog(
+    paths: HubPaths,
+    now: dt.datetime,
+    cfg: StudyConfig,
+    study_job: Callable[[], Any],
+    run_tick: Callable[[], object],
+    log: Log = print,
+) -> str:
+    """Called by the ``study-lock`` job (every 5 minutes): the study job is
+    in the schedule and enabled, and it started in the last ``OVERDUE``;
+    when not, it is put back and its tick runs here. "" when all was well.
+    A job you removed (``study schedule remove``) or a paused study is left."""
+    from workgraph.agents.schedule.model import load_jobs, load_state, save_jobs
+    from workgraph.agents.study import runner
+
+    state = runner.load_state(paths)
+    if state.get("unscheduled") or state.get("paused") or cfg.in_quiet(now):
+        return ""
+    want = study_job()
+    jobs = load_jobs(paths)
+    if LOCK_JOB not in jobs:  # study scheduling was never set up here
+        return ""
+    job = jobs.get(want.name)
+    done = ""
+    if job is None or not job.enabled:
+        jobs[want.name] = want
+        save_jobs(paths, jobs)
+        done = (
+            "the study job was missing from the schedule; put it back"
+            if job is None
+            else "the study job was disabled; enabled it again"
+        )
+    row = load_state(paths)["jobs"].get(want.name) or {}
+    try:
+        last: dt.datetime | None = dt.datetime.fromisoformat(str(row.get("last_start")))
+    except ValueError:
+        last = None
+    if not done and last is not None and now - last < OVERDUE:
+        return ""
+    msg = done or (
+        "the study job has not started since "
+        + (last.isoformat(timespec="minutes") if last else "it was added")
+        + "; ran its tick from the lock job"
+    )
+    note(paths, "study-job", msg, now)
+    log(f"self-repair: {msg}")
+    run_tick()
+    return msg

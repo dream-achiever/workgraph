@@ -23,15 +23,19 @@ def _p(tmp_path: Path) -> HubPaths:
     return HubPaths(tmp_path)
 
 
-def test_failures_go_retry_then_lean_then_another_concept(tmp_path: Path) -> None:
+def test_failures_go_retry_then_lean_then_restart_never_skip(tmp_path: Path) -> None:
     paths, logs = _p(tmp_path), []
     assert heal.failed(paths, DAY, "Raft", "boom", logs.append) == "retry"
     assert heal.failed(paths, DAY, "Raft", "boom", logs.append) == "lean"
     assert heal.plan(paths, DAY).lean
-    assert heal.failed(paths, DAY, "Raft", "boom", logs.append) == "skip-concept"
-    assert heal.plan(paths, DAY).skip == {"raft"}
+    assert heal.failed(paths, DAY, "Raft", "boom", logs.append) == "restart-concept"
+    assert heal.plan(paths, DAY).restart == {"raft"}
+    assert heal.take_restart(paths, DAY) == {"raft"}
+    assert heal.take_restart(paths, DAY) == set()  # once, then plain retries
+    assert heal.failed(paths, DAY, "Raft", "boom", logs.append) == "retry"
+    assert heal.plan(paths, DAY).restart == set()
     kinds = [r["kind"] for r in heal.journal(paths)]
-    assert kinds == ["lean", "skip-concept"]
+    assert kinds == ["lean", "restart-concept"]
     assert all(line.startswith("self-repair:") for line in logs)
     # a new study day starts clean
     assert heal.plan(paths, DAY + dt.timedelta(days=1)) == heal.Plan()
@@ -159,3 +163,73 @@ def test_background_start_records_its_writer_pid(tmp_path: Path) -> None:
     started = background.start(paths, popen=lambda *a, **k: SimpleNamespace(pid=31337))
     assert background.pid_file(paths).read_text().strip() == "31337"
     assert heal._started_pid(started.log) == 31337
+
+
+# ---------------------------------------------------------------- watchdog
+def _job() -> object:
+    from workgraph.agents.study import cli
+
+    return cli.study_job()
+
+
+def _sched_state(paths: HubPaths, last: dt.datetime | None) -> None:
+    from workgraph.agents.schedule.model import load_state, state_file
+
+    data = load_state(paths)
+    data["jobs"]["study"] = {"last_start": last.isoformat()} if last else {}
+    state_file(paths).parent.mkdir(parents=True, exist_ok=True)
+    state_file(paths).write_text(__import__("json").dumps(data), encoding="utf-8")
+
+
+def test_watchdog_puts_back_a_missing_or_disabled_job_and_runs_the_tick(
+    tmp_path: Path,
+) -> None:
+    from workgraph.agents.schedule.model import load_jobs, save_jobs
+
+    paths, ticks = _p(tmp_path), []
+    cfg = StudyConfig()
+    now = next(
+        dt.datetime(2026, 11, 24, h, 0) for h in range(24)
+        if not cfg.in_quiet(dt.datetime(2026, 11, 24, h, 0))
+    )  # fmt: skip
+    assert heal.watchdog(paths, now, cfg, _job, lambda: pytest.fail("ran")) == ""
+    from workgraph.agents.study import cli
+
+    save_jobs(paths, {"study-lock": cli.lock_job()})  # scheduling is set up
+    msg = heal.watchdog(paths, now, cfg, _job, lambda: ticks.append(1), lambda m: None)
+    assert "missing from the schedule" in msg and ticks == [1]
+    jobs = load_jobs(paths)
+    assert jobs["study"].enabled
+    jobs["study"].enabled = False
+    save_jobs(paths, jobs)
+    msg = heal.watchdog(paths, now, cfg, _job, lambda: ticks.append(1), lambda m: None)
+    assert "disabled" in msg and load_jobs(paths)["study"].enabled
+    # ran recently: nothing to do
+    _sched_state(paths, now - dt.timedelta(minutes=10))
+    assert heal.watchdog(paths, now, cfg, _job, lambda: ticks.append(1)) == ""
+    # silent for 31 minutes: the lock job runs the tick
+    _sched_state(paths, now - dt.timedelta(minutes=31))
+    msg = heal.watchdog(paths, now, cfg, _job, lambda: ticks.append(1), lambda m: None)
+    assert "has not started since" in msg and len(ticks) == 3
+
+
+def test_watchdog_respects_remove_pause_and_quiet(tmp_path: Path) -> None:
+    paths = _p(tmp_path)
+    cfg = StudyConfig()
+    now = next(
+        dt.datetime(2026, 11, 24, h, 0) for h in range(24)
+        if not cfg.in_quiet(dt.datetime(2026, 11, 24, h, 0))
+    )  # fmt: skip
+    for key in ("unscheduled", "paused"):
+        state = runner.load_state(paths)
+        state.update({"unscheduled": False, "paused": False, key: True})
+        runner.save_state(paths, state)
+        assert heal.watchdog(paths, now, cfg, _job, lambda: pytest.fail("ran")) == ""
+    state = runner.load_state(paths)
+    state.update(unscheduled=False, paused=False)
+    runner.save_state(paths, state)
+    quiet = next(
+        dt.datetime(2026, 11, 24, h, 0) for h in range(24)
+        if cfg.in_quiet(dt.datetime(2026, 11, 24, h, 0))
+    )  # fmt: skip
+    assert heal.watchdog(paths, quiet, cfg, _job, lambda: pytest.fail("ran")) == ""

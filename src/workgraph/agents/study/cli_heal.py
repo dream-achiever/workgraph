@@ -26,7 +26,7 @@ def _heal(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     data: dict[str, Any] = {
         "day": day.isoformat(),
         "lean_today": fix.lean,
-        "skipped_concepts": sorted(fix.skip),
+        "restart_concepts": sorted(fix.restart),
         "retry_after_min": int(heal.retry_after(paths, day).total_seconds() // 60),
         "repairs": repairs,
     }
@@ -36,7 +36,11 @@ def _heal(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     print(
         f"today {data['day']}: "
         + ("lean pack" if fix.lean else "normal pack")
-        + (f"; skipping {', '.join(data['skipped_concepts'])}" if fix.skip else "")
+        + (
+            f"; writing again from scratch: {', '.join(data['restart_concepts'])}"
+            if fix.restart
+            else ""
+        )
         + f"; a failed run is retried after {data['retry_after_min']} min"
     )
     for row in repairs:

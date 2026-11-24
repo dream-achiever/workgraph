@@ -379,10 +379,10 @@ def generate(
     force: bool = False,
     concept: str | None = None,
     may_run: Callable[[], bool] | None = None,
-    skip: frozenset[str] = frozenset(),
+    restart: frozenset[str] = frozenset(),
 ) -> Generated:
-    """``skip``: concepts (lower case) that kept failing (``heal.py``): an
-    unfinished pack of one is dropped and none of them is picked again today.
+    """``restart``: concepts (lower case) that kept failing (``heal.py``):
+    their unfinished pack is written again from scratch, same concept.
 
     ``may_run`` is asked before the model starts and after every saved step;
     when it says no, ``PausedOnBattery`` is raised with the progress saved."""
@@ -398,7 +398,7 @@ def generate(
             force=force,
             concept=concept,
             may_run=may_run,
-            skip=skip,
+            restart=restart,
         )
 
 
@@ -413,7 +413,7 @@ def _generate_locked(
     force: bool = False,
     concept: str | None = None,
     may_run: Callable[[], bool] | None = None,
-    skip: frozenset[str] = frozenset(),
+    restart: frozenset[str] = frozenset(),
 ) -> Generated:
     day = cfg.study_day(now)
     existing = pack_for(paths, day)
@@ -442,16 +442,13 @@ def _generate_locked(
     history = [h for h in state["history"] if h.get("day") != day.isoformat()]
     all_roles = curriculum.load_roles(paths)
     partial = load_partial(paths, day) or adopt_stale_partial(paths, day)
-    if (
-        partial is not None
-        and not concept
-        and (str(partial.get("concept") or "").strip().lower() in skip)
-    ):
-        log(f"self-repair: dropping the unfinished pack for {partial['concept']!r}")
-        clear_partials(paths)
-        partial = None
-    # concepts that kept failing count as done for today's pick only
-    picked_from = history + [{"concept": c} for c in sorted(skip)]
+    if partial is not None and (
+        str(partial.get("concept") or "").strip().lower() in restart
+    ):  # it kept failing: same concept and role, its saved progress dropped
+        log(f"self-repair: writing {partial['concept']!r} again from scratch")
+        keep = ("concept", "role", "source", "sources", "notes", "started")
+        partial = {k: partial[k] for k in keep if k in partial}
+        save_partial(paths, day, partial)
     resumed = partial is not None and (
         not concept or concept.strip().lower() == partial["concept"].strip().lower()
     )
@@ -485,7 +482,7 @@ def _generate_locked(
         pick = curriculum.next_concept(
             all_roles,
             cfg.roles,
-            picked_from,
+            history,
             propose=gen.propose(chat, roles.writer),
             embed=embed,
             rank=(lambda c: scores.get(c.strip().lower(), 1.0)) if scores else None,

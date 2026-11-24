@@ -229,7 +229,7 @@ def _generate_now(
         force=force or bool(concept),
         concept=concept,
         may_run=None if on_battery else (lambda: can_write(cfg)),
-        skip=frozenset(fix.skip),
+        restart=frozenset(heal.take_restart(paths, cfg.study_day(dt.datetime.now()))),
     )
 
 
@@ -409,7 +409,21 @@ def _show(
 def _lockscreen(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
 ) -> int:
-    """Post the day's cards if the screen is locked (the `study-lock` job)."""
+    """Post the day's cards if the screen is locked (the `study-lock` job);
+    also the watchdog that keeps the study job itself running (heal.py)."""
+    from workgraph.agents.study import heal
+
+    if not args.now:
+        try:
+            heal.watchdog(
+                paths, dt.datetime.now(), cfg, study_job,
+                lambda: _tick(
+                    argparse.Namespace(scheduled=True, next=False), paths, cfg
+                ),
+                _log,
+            )  # fmt: skip
+        except (OSError, ValueError, RuntimeError) as exc:
+            _log(f"self-repair skipped: {exc}")
     msg = lockscreen.step(paths, cfg, dt.datetime.now(), force=args.now)
     if msg:
         _log(msg)
@@ -832,6 +846,8 @@ def _schedule(
         jobs.pop(LOCK_JOB, None)
         save_jobs(paths, jobs)
         state = runner.load_state(paths)
+        state["unscheduled"] = True  # the watchdog leaves a removed job removed
+        runner.save_state(paths, state)
         if state.get("showing") and wallpaper.restore(runner.backup_file(paths)):
             state["showing"] = False
             runner.save_state(paths, state)
@@ -842,6 +858,9 @@ def _schedule(
     jobs[JOB] = job
     jobs[LOCK_JOB] = ljob
     save_jobs(paths, jobs)
+    state = runner.load_state(paths)
+    if state.pop("unscheduled", None):
+        runner.save_state(paths, state)
     print(f"added job {JOB}: every {job.every_minutes} min, on wake and login")
     print(
         f"added job {LOCK_JOB}: every {ljob.every_minutes} min, all cards to a "
