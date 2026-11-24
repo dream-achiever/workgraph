@@ -1,0 +1,36 @@
+scripts/install-git-hooks.sh
+  s_f34ddc8e713803::t_337b28dcd73310 88-91
+  s_f34ddc8e713803::t_665b8564a54430 46,85-87
+AGENTS.md
+  s_f34ddc8e713803::t_e9205122d7f4df 10-12
+tests/test_bump_version.py
+  s_f34ddc8e713803::t_568abcc7f39090 128,204-205
+  s_f34ddc8e713803::t_f2a146e337dbc0 275
+  s_f34ddc8e713803::t_665b8564a54430 45-47,180-193,197-203,206-214,228-234,236-247,249-274,276
+  s_f34ddc8e713803::t_8ea340484f44e7 194-196,215-227
+  s_f34ddc8e713803::t_058cb3902b2245 151,235,248
+  s_f34ddc8e713803::t_c384b80418ac27 277-293
+docs/architecture/adr/0055-local-version-bump-and-self-install.md
+  s_f34ddc8e713803::t_e9205122d7f4df 73-92
+scripts/git-hooks/bump-version.py
+  s_f34ddc8e713803::t_55d0ee14a093e5 147
+  s_f34ddc8e713803::t_f750fb80f19af3 16-22,52-58,80-85,89,176-216,232-250,255-257,267,273-274,281,287,304,312-314,318-323
+  s_f34ddc8e713803::t_f2a146e337dbc0 251-254
+  s_f34ddc8e713803::t_c384b80418ac27 217-231,268-269,272,275-277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d51eef5280b262fbe8f9e585f7b846326e71c796",
+  "prompts": {},
+  "sessions": {
+    "s_f34ddc8e713803": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "800e618a-afb8-46f7-8f68-d8997fdb0a94",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
