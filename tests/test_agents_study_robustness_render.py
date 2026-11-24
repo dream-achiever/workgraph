@@ -168,7 +168,7 @@ def test_mermaid_ids_never_collide() -> None:
 
 
 def test_linkmap_ids_of_deep_notes_differ() -> None:
-    base = "/Users/someone/Documents/my-notes-repository/system-design/distributed/"
+    base = "/srv/someone/Documents/my-notes-repository/system-design/distributed/"
     a, b = linkmap._id("f_", base + "caching.md"), linkmap._id("f_", base + "queues.md")
     assert a != b
     assert linkmap._id("f_", "/n/x.md") == "f__n_x_md"  # short ids unchanged
