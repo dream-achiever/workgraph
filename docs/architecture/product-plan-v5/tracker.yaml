@@ -11,10 +11,17 @@ items:
   closes:
   - F78
   - F80
-  status: planned
+  status: in-progress
   owner: agent
+  adr: ADR-0081
   evidence:
   - path: src/workgraph/agents/career/mock.py
+  - path: src/workgraph/agents/career/rubrics.toml
+  - grep:
+      path: tests/test_agents_career.py
+      pattern: def test_full_mock_interview
+  # G1a (design, behavioural) is done; G1b coding mocks on the verified-task engine (P1) are open.
+  - path: src/workgraph/agents/career/tasks.py
 - id: G2
   title: 'Unaided drills that measure AI atrophy'
   closes:
@@ -43,18 +50,32 @@ items:
   title: 'Debrief bank from real interview rounds'
   closes:
   - F89
-  status: planned
+  status: done
   owner: agent
+  adr: ADR-0081
   evidence:
+  - path: docs/architecture/adr/0081-career-evidence-debriefs-and-text-mocks.md
   - path: src/workgraph/agents/career/debrief.py
+  - path: src/workgraph/agents/career/review.py
+  - grep:
+      path: tests/test_agents_career.py
+      pattern: def test_record_generalises_by_rule
 - id: G6
   title: 'Brag log: daily work evidence, confirmed'
   closes:
   - F81
-  status: planned
+  status: done
   owner: agent
+  adr: ADR-0081
   evidence:
+  - path: docs/architecture/adr/0081-career-evidence-debriefs-and-text-mocks.md
   - path: src/workgraph/agents/career/brag.py
+  - grep:
+      path: src/workgraph/agents/backup.py
+      pattern: .agents/career/
+  - grep:
+      path: tests/test_agents_career.py
+      pattern: def test_model_draft_keeps_only_cited
 - id: G7
   title: 'Résumé tailored per job, every bullet traced'
   closes:
@@ -133,10 +154,16 @@ items:
   title: 'Per-feature metrics with trend on a golden set'
   closes:
   - F91
-  status: planned
+  status: done
   owner: agent
+  adr: ADR-0082
   evidence:
+  - path: docs/architecture/adr/0082-per-feature-quality-metrics-with-trend.md
   - path: src/workgraph/agents/improve/metrics.py
+  - path: src/workgraph/agents/improve/cli_metrics.py
+  - path: src/workgraph/agents/career/feature.toml
+  - path: src/workgraph/agents/study/feature.toml
+  - path: tests/test_agents_improve_metrics.py
 - id: H3
   title: 'Improvement levels L1-L4 with keep-if-better and undo'
   closes:
