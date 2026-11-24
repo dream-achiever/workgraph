@@ -1,0 +1,21 @@
+pyproject.toml
+  h_fd70de9af030d9 3
+CHANGELOG.md
+  h_fd70de9af030d9 15,17
+  h_fd70de9af030d9 16,18
+src/workgraph/__init__.py
+  h_fd70de9af030d9 21
+uv.lock
+  h_fd70de9af030d9 1542
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7cb9e5657002b0de2397e094415dc45bc385bcfd",
+  "prompts": {},
+  "humans": {
+    "h_fd70de9af030d9": {
+      "author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
