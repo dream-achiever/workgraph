@@ -101,6 +101,9 @@ class StudyConfig:
     # concept so answers are checked against sources; only the concept name
     # leaves the Mac. Off: answers are model-checked only
     refs_online: bool = True
+    # with refs on: for each concept, read the matching pages of the built-in
+    # learning-site catalog (sites-catalog.toml) and of the sites they link to
+    sites_catalog: bool = True
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -235,6 +238,7 @@ class StudyConfig:
             "budget_minutes": self.budget_minutes,
             "auto_eval": self.auto_eval,
             "refs_online": self.refs_online,
+            "sites_catalog": self.sites_catalog,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -372,6 +376,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         budget_minutes=_int(raw, "budget_minutes", 25),
         auto_eval=_bool(raw, "auto_eval", True),
         refs_online=_bool(raw, "refs_online", True),
+        sites_catalog=_bool(raw, "sites_catalog", True),
         revise_rounds=_int(raw, "revise_rounds", 2),
         rotate_minutes=_int(raw, "rotate_minutes", 10),
         models={

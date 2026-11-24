@@ -603,6 +603,13 @@ def reference_passages(
             )  # fmt: skip
         except (OSError, ValueError) as exc:
             log(f"sites skipped: {exc}")
+        if cfg.sites_catalog:
+            from workgraph.agents.study import sites_lookup
+
+            try:  # the catalog's pages about this concept, and sites they cite
+                sites_lookup.lookup(paths, pick.concept, pick.role.focus, log=log)
+            except (OSError, ValueError) as exc:
+                log(f"sites lookup skipped: {exc}")
     try:
         docs = refs.corpus(
             paths, pick.concept, pick.role.focus, online=cfg.refs_online, log=log

@@ -82,8 +82,14 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
         block = mermaid.markdown(primer.get("diagram"))
         if block:
             lines += [block, ""]
+    visuals = [
+        (str(v.get("title") or "Another view"), v)
+        for v in pack.get("visuals") or []
+        if isinstance(v, dict)
+    ]
     for title, spec in (
         ("How it works", pack.get("diagram")),
+        *visuals,
         ("Compared with alternatives", pack.get("comparison")),
     ):
         block = mermaid.markdown(spec)

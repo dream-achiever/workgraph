@@ -128,6 +128,11 @@ def remove(paths: HubPaths, url: str) -> bool:
     sites = load(paths)
     kept = [s for s in sites if host_of(s["url"]) != host]
     save(paths, kept)
+    looked = lookup_hosts(paths)
+    if host in looked:  # read on demand: stop that too
+        del looked[host]
+        write_json(lookup_path(paths), {"hosts": looked})
+        return True
     return len(kept) != len(sites)
 
 
@@ -238,21 +243,8 @@ def sync_site(
     if site.get("signin") == "cookies" and get is fetch:
         get = signed_fetch(site, log)
     counts = {"listed": 0, "fetched": 0, "kept": 0, "unchanged": 0, "skipped": 0}
-    rp, maps = _robots(site["url"], get)
-    urls: dict[str, str] = {}
-    unreadable = 0
-    for m in maps:
-        try:
-            urls.update(sitemap_urls(get(m), get))
-        except Exception as exc:
-            unreadable += 1
-            log(f"sites: {host_of(site['url'])}: sitemap {m} unreadable ({exc})")
-    todo = [u for u in sorted(urls) if wanted(u, site)]
-    if len(todo) < THIN_SITEMAP:  # none or a stub: the feed and index links too
-        from workgraph.agents.study import sites_discover
-
-        urls = {**sites_discover.discover(site, get), **urls}
-        todo = [u for u in sorted(urls) if wanted(u, site)]
+    rp, urls, unreadable = listing(site, get, log)
+    todo = sorted(urls)
     counts["listed"] = len(todo)
     for url in todo:
         f = _file(paths, url)
@@ -267,7 +259,8 @@ def sync_site(
             break  # the rest come on the next sync
         counts["fetched"] += 1
         try:
-            title, text = page_text(get(url).decode("utf-8", errors="replace"))
+            raw = get(url).decode("utf-8", errors="replace")
+            title, text = page_text(raw)
         except Exception as exc:
             log(f"sites: {url}: {type(exc).__name__}: {str(exc)[:100]}")
             continue
@@ -277,11 +270,63 @@ def sync_site(
         if len(text) < MIN_CHARS:
             counts["skipped"] += 1
             continue
-        _save(paths, site, today, url, title, urls[url], text)
+        _save(paths, site, today, url, title, urls[url], text, out_links(raw, url))
         counts["kept"] += 1
     if counts["listed"] or not unreadable:
         _stamp(paths, site["url"], today)  # unreachable (offline): due again next run
     return counts
+
+
+def listing(
+    site: dict[str, Any], get: Fetch, log: Log = lambda m: None
+) -> tuple[Robots, dict[str, str], int]:
+    """robots.txt, the site's wanted pages (``url -> lastmod``) from its
+    sitemaps (or its feed and index links when the sitemap is thin), and how
+    many sitemaps could not be read."""
+    rp, maps = _robots(site["url"], get)
+    urls: dict[str, str] = {}
+    unreadable = 0
+    for m in maps:
+        try:
+            urls.update(sitemap_urls(get(m), get))
+        except Exception as exc:
+            unreadable += 1
+            log(f"sites: {host_of(site['url'])}: sitemap {m} unreadable ({exc})")
+    urls = {u: d for u, d in urls.items() if wanted(u, site)}
+    if len(urls) < THIN_SITEMAP:  # none or a stub: the feed and index links too
+        from workgraph.agents.study import sites_discover
+
+        found = sites_discover.discover(site, get)
+        urls = {**{u: d for u, d in found.items() if wanted(u, site)}, **urls}
+    return rp, urls, unreadable
+
+
+# one tag at a time ([^<>] cannot run past a tag): linear on hostile pages
+_LINK = re.compile(
+    r"<a\s[^<>]*?href\s*=\s*[\"']?([^\"'#<>\s]+)[^<>]*>([^<]{0,160})", re.I
+)
+MAX_LINKS = 60  # outbound links kept per page (where its author points to)
+
+
+def out_links(raw: str, base: str) -> list[dict[str, str]]:
+    """Links from a page to other sites, with their anchor text: what an
+    expert cites is where to look for more good sites (sites_lookup.py)."""
+    import html as _html
+
+    here = host_of(base)
+    out: dict[str, str] = {}
+    for href, anchor in _LINK.findall(raw[:2_000_000]):
+        url = urllib.parse.urljoin(base, _html.unescape(href.strip()))
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            continue
+        if host_of(url) == here or parts.path.strip("/") == "":
+            continue
+        url = urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+        out.setdefault(url, " ".join(_html.unescape(anchor).split())[:120])
+        if len(out) >= MAX_LINKS:
+            break
+    return [{"url": u, "text": t} for u, t in out.items()]
 
 
 def signed_fetch(
@@ -336,8 +381,10 @@ def _save(
     title: str,
     lastmod: str,
     text: str,
+    links: list[dict[str, str]] | None = None,
 ) -> Path:
-    """Store one page; ``lastmod`` is whatever tells a changed page apart."""
+    """Store one page; ``lastmod`` is whatever tells a changed page apart;
+    ``links`` are its links to other sites (``out_links``)."""
     f = _file(paths, url)
     write_json(
         f,
@@ -348,6 +395,7 @@ def _save(
             "fetched": today.isoformat(),
             "tier": site["tier"],
             "text": text[:MAX_CHARS],
+            **({"links": links} if links else {}),
         },
     )
     return f
@@ -435,9 +483,25 @@ def sync(
 
 
 # ------------------------------------------------------------------ library
+def lookup_path(paths: HubPaths) -> Path:
+    """Hosts read on demand for a concept (``sites_lookup.py``): catalog
+    sites you did not add and sites they link to."""
+    return library_dir(paths) / "lookup.json"
+
+
+def lookup_hosts(paths: HubPaths) -> dict[str, dict[str, Any]]:
+    hosts = read_obj(lookup_path(paths)).get("hosts")
+    return (
+        {str(h): v for h, v in hosts.items() if isinstance(v, dict)}
+        if (isinstance(hosts, dict))
+        else {}
+    )
+
+
 def pages(paths: HubPaths) -> list[dict[str, Any]]:
-    """Saved pages of the configured sites (a removed site's pages are left out)."""
-    hosts = {host_of(s["url"]) for s in load(paths)}
+    """Saved pages of the configured sites and of the hosts read on demand
+    (a removed site's pages are left out)."""
+    hosts = {host_of(s["url"]) for s in load(paths)} | set(lookup_hosts(paths))
     out = []
     for host in sorted(hosts):
         for f in sorted((library_dir(paths) / host).glob("*.json")):

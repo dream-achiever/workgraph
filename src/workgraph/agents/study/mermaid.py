@@ -133,15 +133,91 @@ def table(spec: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+def state(spec: dict[str, Any]) -> str:
+    from workgraph.agents.study.diagram_shapes import to_flow
+
+    as_flow = to_flow(spec) or {}
+    nodes = [str(n["id"]) for n in as_flow.get("nodes") or []]
+    if len(nodes) < 2:
+        return ""
+    _id = _Ids()
+    lines = ["stateDiagram-v2"]
+    lines += [f'  state "{_label(n)}" as {_id(n)}' for n in nodes]
+    if spec.get("start"):
+        lines.append(f"  [*] --> {_id(str(spec['start']))}")
+    for e in as_flow.get("edges") or []:
+        if e["from"] in nodes and e["to"] in nodes:
+            text = _label(e.get("label") or "")
+            lines.append(
+                f"  {_id(e['from'])} --> {_id(e['to'])}"
+                + (f" : {text}" if text else "")
+            )
+    return "\n".join(lines)
+
+
+def tree(spec: dict[str, Any]) -> str:
+    from workgraph.agents.study.diagram_shapes import to_flow
+
+    return flow(to_flow(spec) or {}).replace("flowchart LR", "flowchart TD", 1)
+
+
+def layers(spec: dict[str, Any]) -> str:
+    rows = [
+        r for r in spec.get("layers") or [] if isinstance(r, dict) and r.get("label")
+    ]
+    if len(rows) < 2:
+        return ""
+    lines = ["flowchart TB"]
+    for i, r in enumerate(rows):
+        note = _label(r.get("note") or "")
+        text = _label(r["label"]) + (f"<br/>{note}" if note else "")
+        lines.append(f'  L{i}["{text}"]')
+    lines += [f"  L{i} --- L{i + 1}" for i in range(len(rows) - 1)]
+    return "\n".join(lines)
+
+
+def timeline(spec: dict[str, Any]) -> str:
+    events = [
+        e for e in spec.get("events") or [] if isinstance(e, dict) and e.get("label")
+    ]
+    if len(events) < 2:
+        return ""
+    lines = ["timeline"]
+    for e in events:  # ':' separates a period from its events in Mermaid
+        at = _label(e.get("at") or "").replace(":", " ") or "-"
+        lines.append(f"  {at} : {_label(e['label']).replace(':', ' ')}")
+    return "\n".join(lines)
+
+
+def chart(spec: dict[str, Any]) -> str:
+    """A bar chart as a Markdown table (renders everywhere, unlike xychart)."""
+    from workgraph.agents.study.diagram_shapes import _fmt, _number
+
+    unit = _label(spec.get("unit") or "")
+    rows = [
+        [_label(b.get("label")), f"{_fmt(v)} {unit}".strip()]
+        for b in spec.get("bars") or []
+        if isinstance(b, dict)
+        and b.get("label")
+        and (v := _number(b.get("value"))) is not None
+    ]
+    if len(rows) < 2:
+        return ""
+    return table({"columns": ["What", "Value"], "rows": rows})
+
+
 def markdown(spec: object) -> str:
     """A fenced Mermaid block (or a Markdown table); ``""`` for a bad spec."""
     if not isinstance(spec, dict):
         return ""
     kind = str(spec.get("kind") or "flow").lower()
     try:
-        if kind == "table":
-            return table(spec)
-        body = {"sequence": sequence, "class": classes}.get(kind, flow)(spec)
+        if kind in ("table", "chart"):
+            return (table if kind == "table" else chart)(spec)
+        body = {
+            "sequence": sequence, "class": classes, "state": state, "tree": tree,
+            "layers": layers, "timeline": timeline,
+        }.get(kind, flow)(spec)  # fmt: skip
     except (TypeError, ValueError, KeyError, AttributeError):
         return ""  # a malformed model spec: no diagram rather than no note
     return f"```mermaid\n{body}\n```" if body else ""

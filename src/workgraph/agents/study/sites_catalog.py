@@ -43,6 +43,30 @@ def load(path: Path = BUILTIN) -> list[dict[str, Any]]:
     return out
 
 
+def fields(path: Path = BUILTIN) -> dict[str, set[str]]:
+    """Field -> the words that put a concept in it (``[[field]]`` rows)."""
+    try:
+        raw = tomllib.loads(path.read_text(encoding="utf-8")).get("field") or []
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
+        return {}
+    out: dict[str, set[str]] = {}
+    for row in raw:
+        if isinstance(row, dict) and row.get("name"):
+            words = {str(w).lower() for w in row.get("words") or []}
+            out.setdefault(str(row["name"]).lower(), set()).update(words)
+    return out
+
+
+def fields_of(text: str, table: dict[str, set[str]]) -> dict[str, int]:
+    """Fields whose words occur in ``text`` (whole words), with hit counts."""
+    import re
+
+    have = set(re.findall(r"[a-z0-9][a-z0-9+#-]*", text.lower()))
+    have |= {w.rstrip("s") for w in have}  # "indexes" ~ "index"
+    out = {f: len(words & have) for f, words in table.items()}
+    return {f: n for f, n in out.items() if n}
+
+
 def topics(rows: list[dict[str, Any]]) -> dict[str, int]:
     """Topic -> number of sites, biggest first."""
     count: dict[str, int] = {}

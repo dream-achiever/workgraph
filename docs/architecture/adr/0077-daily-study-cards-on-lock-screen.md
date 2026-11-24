@@ -474,6 +474,27 @@
     model call that fails because the server is starting or restarting a model (HTTP 500/502/503/504,
     connection refused) is tried again after 15 s and 60 s; a call that ran into its 15-minute timeout is not.
 
+26. **Every concept reads the catalog on demand, follows what experts cite, and draws more kinds of
+    pictures** (2026-11-24, `sites_lookup.py`, `diagram_shapes.py`, `generate.outline`). The 202 catalog
+    sites were used only after `--add`, and syncing all of them in full would take hours for pages no
+    concept needs. Now, with `--refs on` and `study config --sites-catalog on` (the default), each concept
+    is put into fields by the `[[field]]` words in `sites-catalog.toml` (concept words count twice the
+    role focus); up to 12 catalog sites of those fields are considered, their page lists (sitemap, else
+    feed and index links) are kept for 14 days (`sites/listings/`, at most 8 new lists per concept), and
+    lists kept from earlier days are searched whatever their field. Pages whose address holds at least half
+    of the concept's words are fetched, best first, at most 2 per site and 8 per concept, robots.txt
+    respected, and saved in the library like a synced site's, with their links to other sites. When fewer
+    than 3 saved pages fit, those links are followed: a page on a new site whose address or link text names
+    the concept is read (at most 4, one per site, social/video/shop hosts and Wikipedia skipped), saved with
+    trust `reference`, and the site is recorded (`via: linked`, the citing page) so `study sites list`
+    shows it as a candidate to add for good. A concept is looked up again only after 14 days; an offline
+    or time-limited (150 s) lookup is not marked done. The concept's passages now also reach the outline,
+    so key points, the main diagram, the comparison and up to 2 extra `visuals` are grounded on the same
+    sources as the answers. Pictures gained five shapes besides flow, sequence, table and class: `state`
+    and `tree` (drawn by the flow layout), `layers`, `timeline` and `chart` (horizontal bars, a log scale
+    said under the bars when values span more than 100x), each also as Mermaid (`stateDiagram-v2`,
+    `flowchart TD`, `timeline`) or a Markdown table in the notes, and as text steps on narrow screens.
+    `study sites lookup CONCEPT [--force]` runs a lookup by hand.
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-11-24
+
+- feat(agents): study reads the learning-site catalog per concept, finds more sites through their links and draws state, tree, layers, timeline and chart pictures
+
 ## [0.45.2] - 2026-11-24
 
 ### Added

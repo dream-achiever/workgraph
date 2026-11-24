@@ -138,7 +138,33 @@ SYSTEM = (
     "training data rather than presenting it as settled."
 )
 
-OUTLINE = """Concept of the day: {concept}
+SHAPES = """Picture shapes (choose the one that shows the idea best):
+- flow: how parts connect or data moves
+  {"kind":"flow","nodes":[{"id","label"}],"edges":[{"from","to","label"}]}
+- sequence: who calls whom, in order
+  {"kind":"sequence","actors":[...],"messages":[{"from","to","label"}]}
+- state: a lifecycle or protocol
+  {"kind":"state","start":"...","states":[...],
+   "transitions":[{"from","to","label"}]}
+- tree: a hierarchy or decision tree
+  {"kind":"tree","root":"...","children":[{"label":"...","children":[...]}]}
+- layers: a stack, top layer first
+  {"kind":"layers","layers":[{"label","note"}]}
+- timeline: phases or history in order
+  {"kind":"timeline","events":[{"at","label"}]}
+- chart: real numbers side by side (latency, size, cost); values are numbers,
+  only well-known or sourced figures
+  {"kind":"chart","unit":"ms","bars":[{"label","value"}]}
+- table: a comparison
+  {"kind":"table","columns":[...],"rows":[[...]]}
+- class: low-level design
+  {"kind":"class","classes":[{"name","stereotype","fields":[...],"methods":[...]}],
+   "relations":[{"from","to","kind":"inherits|implements|has|uses","label"}]}
+"""
+_SHAPES = SHAPES.replace("{", "{{").replace("}", "}}")
+
+OUTLINE = (
+    """Concept of the day: {concept}
 
 Write the study outline as one JSON object and nothing else:
 {{
@@ -151,6 +177,7 @@ Write the study outline as one JSON object and nothing else:
  "comparison": {{"kind": "table",
                 "columns": ["Option", "Strength", "Weakness", "Use when"],
                 "rows": [["...", "...", "...", "..."]]}},
+ "visuals": [{{"title": "what this picture shows", "kind": "state", "...": "..."}}],
  "pitfalls": ["3 mistakes candidates make"],
  "questions": [{{"q": "interview question",
                 "level": "basic|intermediate|senior|staff"}}]
@@ -160,11 +187,19 @@ debugging and trade-off questions the way real {title} loops ask them. Test
 understanding, not recall: at most one "what is X" question; the others give a
 concrete scenario (numbers, a failure, a constraint) and ask to predict, decide,
 debug or justify, so a memorised definition cannot answer them. The
-diagram has 4 to 9 nodes and shows how the concept works. The comparison table
-has 3 to 5 rows comparing the concept with its alternatives (or its variants).
-{extra}"""
+diagram has 4 to 9 nodes and shows how the concept works (it may use any shape
+below that fits better than flow). The comparison table has 3 to 5 rows
+comparing the concept with its alternatives (or its variants). "visuals" holds
+0 to 2 more pictures, each a shape the main diagram does not use, only when it
+teaches something the text cannot: real numbers as a chart, a lifecycle as a
+state machine, an order of phases as a timeline, a stack as layers.
+"""
+    + _SHAPES
+    + """{extra}"""
+)
 
-ANSWER = """Concept: {concept}
+ANSWER = (
+    """Concept: {concept}
 Interview question ({level}): {q}
 
 Write the model answer a strong candidate gives, in Markdown, 300-500 words:
@@ -176,18 +211,15 @@ Write the model answer a strong candidate gives, in Markdown, 300-500 words:
   code/pseudo-code block);
 - then "### Follow-ups" (2 follow-up questions an interviewer asks, each with a
   one-line answer).
-If a picture helps, end with ONE diagram block (flow, sequence or table):
+If a picture helps, end with ONE diagram block in the shape that fits best:
 ```diagram
 {{"kind": "sequence", "actors": ["Client", "Server"],
  "messages": [{{"from": "Client", "to": "Server", "label": "request"}}]}}
 ```
-Use the flow shape
-{{"kind":"flow","nodes":[{{"id","label"}}],"edges":[{{"from","to","label"}}]}}
-or the table shape {{"kind":"table","columns":[...],"rows":[[...]]}} or the class shape
-{{"kind":"class","classes":[{{"name","stereotype","fields":[...],"methods":[...]}}],
- "relations":[{{"from","to","kind":"inherits|implements|has|uses","label"}}]}}
-when those fit better.
-{extra}"""
+"""
+    + _SHAPES
+    + """{extra}"""
+)
 
 OUTLINE_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -273,18 +305,48 @@ def propose(chat: Chat, model: str) -> Callable[[Role, list[str]], str]:
     return _propose
 
 
+GROUNDED = (
+    "\nBase the key points, the diagram, the visuals and the comparison on the "
+    "reference passages where they cover them (their steps, names and numbers); "
+    "a chart uses only numbers a passage gives or that are well known.\n"
+)
+MAX_VISUALS = 2
+
+
 def outline(
-    chat: Chat, writer: str, pick: Pick, n: int, extra: str = ""
+    chat: Chat,
+    writer: str,
+    pick: Pick,
+    n: int,
+    extra: str = "",
+    passages: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
+    """The pack's outline; ``passages`` (the concept's reference passages)
+    ground its key points and pictures, not only the answers."""
+    from workgraph.agents.study import refs
+
     system = SYSTEM.format(title=pick.role.title, focus=pick.role.focus)
+    evidence = refs.block(passages or [])
     data = _json_call(
         chat,
         writer,
         system,
-        OUTLINE.format(concept=pick.concept, n=n, title=pick.role.title, extra=extra),
+        OUTLINE.format(
+            concept=pick.concept,
+            n=n,
+            title=pick.role.title,
+            extra=extra + evidence + (GROUNDED if evidence else ""),
+        ),
         3000,
         OUTLINE_SCHEMA,
     )
+    raw = data.get("visuals")
+    shown = (
+        [v for v in raw if isinstance(v, dict) and v.get("kind")]
+        if (isinstance(raw, list))
+        else []
+    )
+    data["visuals"] = shown[:MAX_VISUALS]
     questions = [
         q
         for q in data.get("questions") or []
@@ -549,7 +611,10 @@ def build_pack(
             f"outline: {pick.concept} ({pick.role.id}) with {writer}; "
             f"{len(notes)} note(s)"
         )
-        data = outline(chat, writer, pick, n, outline_extra)
+        data = outline(
+            chat, writer, pick, n, outline_extra,
+            evidence(pick.concept) if evidence else None,
+        )  # fmt: skip
         progress = {"outline": data, "answers": []}
         if save:
             save(progress)
@@ -609,6 +674,7 @@ def build_pack(
         "pitfalls": strs(data.get("pitfalls"))[:5],
         "diagram": data.get("diagram"),
         "comparison": data.get("comparison"),
+        **({"visuals": data["visuals"]} if data.get("visuals") else {}),
         **({"primer": basics} if basics else {}),
         "questions": answers,
         "models": {

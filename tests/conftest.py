@@ -74,3 +74,7 @@ def _never_fetch_study_references(monkeypatch: pytest.MonkeyPatch) -> None:
         raise OSError(f"tests are offline: {url[:40]}")
 
     monkeypatch.setattr(refs, "fetch", offline)
+    from workgraph.agents.study import sites_lookup
+
+    monkeypatch.setattr(sites_lookup, "fetch", offline)
+    monkeypatch.setattr(sites_lookup.sites, "_resolves", lambda host: False)

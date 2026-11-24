@@ -186,6 +186,12 @@ def page(pack: dict[str, Any], day: str) -> str:
         if main_fig
         else ""
     )
+    visuals_section = "".join(
+        f"<section><h2>{_e(str(v.get('title') or 'Another view'))}</h2>"
+        f'<div class="box fig">{fig}</div></section>'
+        for v in pack.get("visuals") or []
+        if isinstance(v, dict) and (fig := diagram.render(v))
+    )
     compared_section = (
         f'<section><h2>Compared with alternatives</h2><div class="fig">{table}</div>'
         "</section>"
@@ -212,6 +218,7 @@ def page(pack: dict[str, Any], day: str) -> str:
 <section><h2>Key points</h2>{_bullets(pack.get("key_points") or [])}</section>
 {primer_section(pack)}
 {how_section}
+{visuals_section}
 {compared_section}
 {pitfalls_section}
 {sources_section}

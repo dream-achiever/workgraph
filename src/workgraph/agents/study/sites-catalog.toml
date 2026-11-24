@@ -1426,3 +1426,104 @@ paths = ["/p"]
 tier = "expert"
 topics = ["llm", "agents"]
 why = "Latent Space: AI engineering interviews and deep dives"
+
+# Fields: words that put a concept into a field, so `study` reads that field's
+# sites for the day's concept (sites_lookup.py). A concept can be in several.
+# A word matches the concept or the role's focus as a whole word ("index"
+# matches "B-tree index", not "indexing" - list both forms when both are used).
+
+[[field]]
+name = "databases"
+words = ["database", "databases", "db", "sql", "nosql", "index", "indexes", "indexing", "b-tree", "btree", "lsm", "transaction", "transactions", "isolation", "mvcc", "wal", "query", "queries", "postgres", "postgresql", "mysql", "mongodb", "redis", "cassandra", "dynamodb", "sqlite", "duckdb", "storage", "olap", "oltp", "join", "joins", "schema", "normalization", "sharding", "partitioning", "vacuum", "compaction"]
+
+[[field]]
+name = "distributed-systems"
+words = ["distributed", "consensus", "raft", "paxos", "replication", "quorum", "leader", "election", "consistency", "linearizability", "linearizable", "cap", "partition", "partitions", "clock", "clocks", "vector", "lamport", "crdt", "gossip", "two-phase", "2pc", "saga", "idempotency", "idempotent", "exactly-once", "failover", "split-brain", "byzantine", "hashing"]
+
+[[field]]
+name = "performance"
+words = ["performance", "latency", "throughput", "profiling", "profiler", "cpu", "cache", "caching", "memory", "allocation", "gc", "garbage", "simd", "benchmark", "benchmarks", "tail", "p99", "flamegraph", "io", "syscall", "contention", "lock", "locks", "lock-free"]
+
+[[field]]
+name = "llm"
+words = ["llm", "llms", "language", "transformer", "transformers", "attention", "token", "tokens", "tokenizer", "prompt", "prompting", "rag", "retrieval", "embedding", "embeddings", "fine-tuning", "finetuning", "lora", "rlhf", "inference", "kv", "quantization", "context", "hallucination", "eval", "evals", "gpt", "claude", "decoding", "sampling", "speculative"]
+
+[[field]]
+name = "agents"
+words = ["agent", "agents", "agentic", "tool", "tools", "mcp", "planning", "orchestration", "multi-agent", "react", "function-calling"]
+
+[[field]]
+name = "ml"
+words = ["ml", "machine", "learning", "model", "models", "training", "gradient", "neural", "network", "networks", "classification", "regression", "overfitting", "features", "feature", "recommendation", "recommender", "ranking", "embedding", "vector", "deep", "backpropagation", "optimizer"]
+
+[[field]]
+name = "scale"
+words = ["scale", "scaling", "scalability", "scalable", "load", "balancer", "balancing", "cdn", "sharding", "rate", "limiter", "limiting", "queue", "queues", "throughput", "traffic", "capacity", "autoscaling", "fanout", "fan-out", "backpressure", "hot", "spot"]
+
+[[field]]
+name = "system-design"
+words = ["design", "system", "architecture", "url", "shortener", "feed", "chat", "notification", "notifications", "booking", "payment", "payments", "ride", "search", "autocomplete", "typeahead", "leaderboard", "crawler", "storage", "blob", "rate", "limiter"]
+
+[[field]]
+name = "interview"
+words = ["interview", "interviews", "design", "system", "coding", "leetcode", "behavioral", "behavioural"]
+
+[[field]]
+name = "streaming"
+words = ["stream", "streams", "streaming", "kafka", "pulsar", "flink", "spark", "event", "events", "log", "cdc", "debezium", "watermark", "windowing", "exactly-once", "consumer", "producer", "topic", "offset", "pub", "sub", "pubsub", "queue"]
+
+[[field]]
+name = "java"
+words = ["java", "jvm", "gc", "garbage", "spring", "hotspot", "jit", "threads", "thread", "virtual", "loom", "concurrency", "kotlin", "heap", "jdk", "jmm"]
+
+[[field]]
+name = "networking"
+words = ["network", "networking", "tcp", "udp", "http", "http2", "http3", "quic", "tls", "dns", "ip", "socket", "sockets", "load", "balancer", "proxy", "cdn", "bgp", "congestion", "websocket", "websockets", "grpc"]
+
+[[field]]
+name = "sre"
+words = ["sre", "reliability", "incident", "incidents", "postmortem", "slo", "slos", "sli", "error", "budget", "monitoring", "observability", "alerting", "on-call", "oncall", "outage", "chaos", "resilience", "retry", "retries", "backoff", "timeout", "timeouts", "circuit", "breaker"]
+
+[[field]]
+name = "architecture"
+words = ["architecture", "microservices", "microservice", "monolith", "modular", "ddd", "domain-driven", "event-driven", "hexagonal", "cqrs", "event", "sourcing", "api", "apis", "gateway", "coupling", "boundaries"]
+
+[[field]]
+name = "lld"
+words = ["lld", "low-level", "class", "classes", "object", "oop", "object-oriented", "solid", "pattern", "patterns", "singleton", "factory", "observer", "strategy", "builder", "uml", "interface"]
+
+[[field]]
+name = "algorithms"
+words = ["algorithm", "algorithms", "data", "structure", "structures", "sorting", "graph", "graphs", "tree", "trees", "heap", "hash", "hashing", "dynamic", "programming", "complexity", "big-o", "binary", "search", "bfs", "dfs", "trie", "bloom", "filter", "skip", "list"]
+
+[[field]]
+name = "cs-foundations"
+words = ["operating", "os", "kernel", "process", "processes", "thread", "threads", "scheduling", "scheduler", "virtual", "memory", "paging", "filesystem", "file", "compiler", "compilers", "assembly", "cpu", "concurrency", "mutex", "semaphore"]
+
+[[field]]
+name = "security"
+words = ["security", "auth", "authentication", "authorization", "oauth", "oidc", "jwt", "tls", "encryption", "crypto", "cryptography", "xss", "csrf", "injection", "vulnerability", "secrets", "zero-trust", "sso"]
+
+[[field]]
+name = "kubernetes"
+words = ["kubernetes", "k8s", "container", "containers", "docker", "pod", "pods", "helm", "scheduler", "orchestration", "service", "mesh", "istio", "operator"]
+
+[[field]]
+name = "devops"
+words = ["devops", "ci", "cd", "deploy", "deployment", "deployments", "pipeline", "terraform", "infrastructure", "iac", "canary", "blue-green", "rollback", "release"]
+
+[[field]]
+name = "frontend"
+words = ["frontend", "front-end", "browser", "react", "javascript", "css", "html", "dom", "rendering", "web", "spa", "ssr", "hydration", "accessibility"]
+
+[[field]]
+name = "leadership"
+words = ["leadership", "manager", "management", "team", "teams", "staff", "principal", "mentoring", "career", "influence", "strategy", "hiring", "behavioral", "behavioural", "stakeholder", "stakeholders"]
+
+[[field]]
+name = "engineering"
+words = ["engineering", "code", "review", "testing", "tests", "refactoring", "technical", "debt", "practices", "productivity", "documentation"]
+
+[[field]]
+name = "courses"
+words = ["course", "lecture", "lectures", "chapter"]

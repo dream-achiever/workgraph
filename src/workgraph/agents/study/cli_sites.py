@@ -69,6 +69,15 @@ def add_parsers(s: Any) -> None:
     )
     m = sub.add_parser("match", help="Saved pages a concept would be grounded on")
     m.add_argument("concept")
+    lk = sub.add_parser(
+        "lookup",
+        help="Read the catalog sites (and sites they link to) for one concept now",
+    )
+    lk.add_argument("concept")
+    lk.add_argument("--focus", default="", help="the role's focus, e.g. 'backend'")
+    lk.add_argument(
+        "--force", action="store_true", help="even if looked up in the last days"
+    )
 
 
 def _sites(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -94,6 +103,16 @@ def _sites(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         return 0
     if cmd == "catalog":
         return _catalog(args, paths)
+    if cmd == "lookup":
+        from workgraph.agents.study import sites_lookup
+
+        out = sites_lookup.lookup(
+            paths, args.concept, args.focus, log=cli._log, force=args.force
+        )
+        print(json.dumps(out, indent=1))
+        for sc, p in sites.matching(paths, args.concept):
+            print(f"{sc:.2f}  {p['title']}  {p['url']}")
+        return 0
     if cmd == "match":
         hits = sites.matching(paths, args.concept)
         for sc, p in hits:
@@ -113,6 +132,16 @@ def _sites(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         )
     if not sites.load(paths):
         print("no sites; add one: workgraph agents study sites add URL --paths /a/")
+    from workgraph.agents.study import sites_lookup
+
+    found = sites_lookup.found_sites(paths)
+    if found:
+        print(f"\nread on demand for your concepts ({len(found)} site(s); "
+              "add one for good with `study sites add URL`):")  # fmt: skip
+        for host, row in found:
+            via = row.get("via", "?")
+            src = f"  (linked from {row['from']})" if row.get("from") else ""
+            print(f"  {host:28} {int(row.get('pages') or 0):4} page(s)  {via:7}{src}")
     return 0
 
 

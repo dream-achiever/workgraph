@@ -7,6 +7,8 @@ Specs (JSON written by the writer model):
   layered left to right by longest path; back edges curve underneath.
 - ``{"kind": "sequence", "actors": [str], "messages": [{"from", "to", "label"}]}``
 - ``{"kind": "table", "columns": [str], "rows": [[str]]}`` for comparisons.
+- ``class`` here; ``state``, ``tree``, ``layers``, ``timeline`` and ``chart``
+  in ``diagram_shapes.py``.
 
 Anything malformed yields ``""`` so a bad diagram never breaks a card.
 Colours come from CSS classes the page defines (``d-node``, ``d-edge`` ...).
@@ -313,8 +315,15 @@ def _svg(width: float, height: float, parts: list[str]) -> str:
 def render(spec: object) -> str:
     if not isinstance(spec, dict):
         return ""
+    from workgraph.agents.study import diagram_shapes as more
+
     kind = str(spec.get("kind") or "flow").lower()
     try:
+        if kind in more.DRAW:
+            return more.DRAW[kind](spec)
+        as_flow = more.to_flow(spec)
+        if as_flow is not None:
+            return flow(as_flow)
         if kind == "sequence":
             return sequence(spec)
         if kind == "table":
@@ -334,10 +343,19 @@ def as_steps(spec: object) -> str:
     """
     if not isinstance(spec, dict):
         return ""
+    from workgraph.agents.study import diagram_shapes as more
+
     kind = str(spec.get("kind") or "flow").lower()
-    if kind not in ("flow", "sequence"):
-        return render(spec)
     try:
+        as_flow = more.to_flow(spec)
+        if as_flow is not None:
+            spec, kind = as_flow, "flow"
+        lines = more.steps(spec)
+        if lines is not None:
+            items = "".join(f"<li>{x}</li>" for x in lines)
+            return f'<ol class="steps">{items}</ol>' if items else ""
+        if kind not in ("flow", "sequence"):
+            return render(spec)
         return _steps(spec, kind)
     except (TypeError, ValueError, KeyError, AttributeError):
         return ""  # a malformed model spec (e.g. "edges": 5): no diagram
