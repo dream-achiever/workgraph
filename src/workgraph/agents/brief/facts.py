@@ -44,6 +44,8 @@ TYPES: dict[str, str] = {
     "proposal": "Staged proposals to apply or reject",
     "hub-review": "Hub review",
     "learn": "Tooling commits waiting for a product decision",
+    "study": "Study practice this week",
+    "career": "Job leads and application follow-ups",
 }
 STALE_DAYS = 3
 LIST_CAP = 12  # lines per type and repo; the count is always exact
@@ -265,6 +267,7 @@ def hub_items(paths: HubPaths) -> list[Item]:
     ]
     items += _learn_items(paths)
     items += _study_items(paths)
+    items += _career_items(paths)
     review = review_path(paths)
     if review.is_file():
         m = re.search(r"(\d+) item\(s\)", review.read_text(encoding="utf-8"))
@@ -290,6 +293,40 @@ def _study_items(paths: HubPaths) -> list[Item]:
     except (OSError, ValueError):
         return []
     return [Item("study", line, "workgraph agents study today")] if line else []
+
+
+def _career_items(paths: HubPaths) -> list[Item]:
+    """Today's new job leads and due pipeline follow-ups; empty when unused."""
+    import datetime as dt
+
+    from workgraph.agents.career import pipeline
+    from workgraph.agents.career.leads import runner
+
+    today = dt.date.today()
+    out: list[Item] = []
+    try:
+        data = runner.load_day(paths, today)
+        new = len(data.get("new_ids") or []) if data else 0
+        if new:
+            out.append(
+                Item(
+                    "career",
+                    f"{new} new job lead(s) today",
+                    "workgraph agents career leads list",
+                )
+            )
+        for j in pipeline.due(paths, today):
+            out.append(
+                Item(
+                    "career",
+                    f"follow up {j.get('title')} at {j.get('company')}: "
+                    f"{j.get('next_action') or 'next step'}",
+                    "workgraph agents career jobs list",
+                )
+            )
+    except (OSError, ValueError):
+        return []
+    return out
 
 
 def _learn_items(paths: HubPaths) -> list[Item]:

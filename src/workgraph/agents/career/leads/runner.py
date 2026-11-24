@@ -1,0 +1,228 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The daily run: fetch -> one shape -> dedupe -> rules -> model -> rank -> files.
+
+Writes ``~/.agents/career/leads/<date>.json`` (every kept lead, scored, with
+the drop counts and each source's status), ``<date>.md`` and ``<date>.html``.
+``seen.json`` remembers when each job was first shown, so the digest lists
+new jobs once; ``votes.jsonl`` holds the developer's up/down votes.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.career.leads import classify, nightfit, rank, sources
+from workgraph.agents.career.leads import config as cfgmod
+from workgraph.agents.career.leads import fetch as fetchmod
+from workgraph.agents.career.leads.normalize import Lead, dedupe
+from workgraph.agents.career.store import (
+    append_row,
+    now_iso,
+    read_obj,
+    read_rows,
+    write_obj,
+)
+from workgraph.agents.context import HubPaths
+
+Log = Callable[[str], None]
+
+
+def seen_path(paths: HubPaths) -> Path:
+    return cfgmod.leads_dir(paths) / "seen.json"
+
+
+def votes_path(paths: HubPaths) -> Path:
+    return cfgmod.leads_dir(paths) / "votes.jsonl"
+
+
+def day_path(paths: HubPaths, day: dt.date, ext: str = "json") -> Path:
+    return cfgmod.leads_dir(paths) / f"{day.isoformat()}.{ext}"
+
+
+@dataclass
+class RunResult:
+    day: str
+    fetched: int = 0
+    unique: int = 0
+    kept: list[Lead] = field(default_factory=list)
+    new: list[Lead] = field(default_factory=list)
+    dropped: dict[str, int] = field(default_factory=dict)
+    status: dict[str, str] = field(default_factory=dict)
+    dead: int = 0
+    model: str = ""
+    model_read: int = 0
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "day": self.day,
+            "generated": now_iso(),
+            "fetched": self.fetched,
+            "unique": self.unique,
+            "dropped": self.dropped,
+            "status": self.status,
+            "dead": self.dead,
+            "model": self.model,
+            "model_read": self.model_read,
+            "new_ids": [x.id for x in self.new],
+            "leads": [x.to_json() for x in self.kept],
+        }
+
+
+_BUCKETS = (
+    ("not remote", "not remote"),
+    ("limited", "location limit"),
+    ("hours", "outside your hours"),
+    ("type", "wrong type"),
+    ("excluded", "excluded word"),
+    ("muted", "muted company"),
+    ("older", "too old"),
+    ("pay", "pay too low"),
+)
+
+
+def _drop_bucket(reason: str) -> str:
+    for prefix, bucket in _BUCKETS:
+        if reason.startswith(prefix):
+            return bucket
+    return reason.split(":", 1)[0][:30]
+
+
+def run(
+    paths: HubPaths,
+    cfg: cfgmod.LeadsConfig,
+    *,
+    fetch: fetchmod.Fetch | None = None,
+    now: dt.datetime | None = None,
+    model: tuple[Any, str] | None = None,
+    alive: Callable[[str], bool | None] | None = fetchmod.alive,
+    log: Log = lambda _m: None,
+) -> RunResult:
+    day = cfgmod.today(cfg, now)
+    folder = cfgmod.leads_dir(paths)
+    cache = folder / "cache"
+    get = fetch or fetchmod.cached(cache, cfg.refetch_hours * 3600)
+    srcs = sources.enabled(cfg)
+    ai_boards = {s.name for s in srcs if s.ai}
+    raw, status = sources.collect(srcs, get, log)
+    res = RunResult(day=day.isoformat(), fetched=len(raw), status=status)
+    leads = dedupe(raw)
+    res.unique = len(leads)
+    fb = rank.Feedback.from_votes(read_rows(votes_path(paths)))
+    dropped: Counter[str] = Counter()
+    kept: list[Lead] = []
+    for lead in leads:
+        lead.engagement = rank.engagement(lead)
+        nightfit.apply(lead, cfg, day)
+        why = rank.drop_reason(lead, cfg, fb, day)
+        if why:
+            dropped[_drop_bucket(why)] += 1
+            continue
+        kept.append(rank.score(lead, cfg, fb, day, lead.source in ai_boards))
+    kept.sort(key=rank.order)
+    if model and cfg.use_model:
+        chat, name = model
+        res.model = name
+        res.model_read = classify.classify(
+            chat, name, kept[: cfg.max_per_day * 2], cfg, day, log=log
+        )
+        survivors = []
+        for lead in kept:
+            if lead.night == "no":
+                dropped["outside your hours"] += 1
+                continue
+            survivors.append(
+                rank.score(lead, cfg, fb, day, lead.source in ai_boards)
+                if lead.model
+                else lead
+            )
+        kept = sorted(survivors, key=rank.order)
+    seen = read_obj(seen_path(paths))
+    fresh = [x for x in kept if seen.get(x.id, {}).get("first", res.day) >= res.day]
+    if alive is not None and fresh:
+        res.dead = _drop_dead(fresh[: cfg.max_per_day + 10], alive)
+        if res.dead:
+            gone = {x.id for x in fresh if x.night == "gone"}
+            kept = [x for x in kept if x.id not in gone]
+            fresh = [x for x in fresh if x.id not in gone]
+            dropped["dead link"] += res.dead
+    res.kept, res.new, res.dropped = kept, fresh[: cfg.max_per_day], dict(dropped)
+    for x in res.new:
+        seen.setdefault(x.id, {"first": res.day, "url": x.url})
+    for x in kept:
+        if x.id in seen:
+            seen[x.id]["last"] = res.day
+    cutoff = (day - dt.timedelta(days=120)).isoformat()
+    seen = {
+        k: v for k, v in seen.items() if str(v.get("last") or v.get("first")) >= cutoff
+    }
+    write_obj(seen_path(paths), seen)
+    write_obj(day_path(paths, day), res.to_json())
+    fetchmod.prune(cache)
+    return res
+
+
+def _drop_dead(leads: list[Lead], alive: Callable[[str], bool | None]) -> int:
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        answers = list(pool.map(alive, [x.url for x in leads]))
+    dead = 0
+    for lead, ok in zip(leads, answers, strict=True):
+        if ok is False:
+            lead.night = "gone"
+            dead += 1
+    return dead
+
+
+# ----------------------------------------------------------------- reading
+
+
+def latest_day(paths: HubPaths) -> dt.date | None:
+    folder = cfgmod.leads_dir(paths)
+    days = (
+        sorted(p.stem for p in folder.glob("????-??-??.json"))
+        if folder.is_dir()
+        else []
+    )
+    return dt.date.fromisoformat(days[-1]) if days else None
+
+
+def load_day(paths: HubPaths, day: dt.date | None = None) -> dict[str, Any]:
+    day = day or latest_day(paths)
+    return read_obj(day_path(paths, day)) if day else {}
+
+
+def find_lead(paths: HubPaths, lead_id: str, days: int = 30) -> Lead:
+    """The newest saved copy of a lead (by id prefix) from the last ``days`` runs."""
+    folder = cfgmod.leads_dir(paths)
+    files = (
+        sorted(folder.glob("????-??-??.json"), reverse=True)[:days]
+        if folder.is_dir()
+        else []
+    )
+    for f in files:
+        for raw in read_obj(f).get("leads") or []:
+            if str(raw.get("id", "")).startswith(lead_id):
+                return Lead.from_json(raw)
+    raise ValueError(
+        f"no lead {lead_id!r} in the last {days} runs (`career leads list`)"
+    )
+
+
+def vote(paths: HubPaths, lead_id: str, up: bool) -> Lead:
+    lead = find_lead(paths, lead_id)
+    append_row(
+        votes_path(paths),
+        {
+            "id": lead.id,
+            "vote": 1 if up else -1,
+            "company": lead.company,
+            "title": lead.title,
+            "at": now_iso(),
+        },
+    )
+    return lead

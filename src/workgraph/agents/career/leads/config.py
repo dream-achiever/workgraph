@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``~/.agents/career/leads.json``: the developer's own hours and filters.
+
+Example::
+
+    {"window": "20:00-02:00", "tz": "Asia/Kolkata", "min_overlap_hours": 3,
+     "types": ["contract", "part-time"], "keep_unknown_type": true,
+     "country": "India", "regions": ["Asia", "APAC"],
+     "skills": ["python", "kafka", "rag"], "at": "19:30", "max_per_day": 25}
+
+Every value is the developer's: an empty ``tz`` means this Mac's zone, an
+empty ``country`` means only worldwide roles pass the location rule. No
+company, host or person is named in the code.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from workgraph.agents.career.store import career_dir, read_obj, write_obj
+from workgraph.agents.context import HubPaths
+
+_TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+_WINDOW_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
+TYPES = ("contract", "part-time", "full-time")
+
+
+def config_path(paths: HubPaths) -> Path:
+    return career_dir(paths) / "leads.json"
+
+
+def leads_dir(paths: HubPaths) -> Path:
+    return career_dir(paths) / "leads"
+
+
+def local_tz_name() -> str:
+    """This Mac's IANA zone (``/etc/localtime`` link), else ``UTC``."""
+    with contextlib.suppress(OSError):
+        target = str(Path("/etc/localtime").resolve())
+        if "zoneinfo/" in target:
+            name = target.split("zoneinfo/", 1)[1]
+            with contextlib.suppress(ZoneInfoNotFoundError, ValueError):
+                ZoneInfo(name)
+                return name
+    return "UTC"
+
+
+@dataclass
+class LeadsConfig:
+    window: str = "20:00-02:00"  # when the developer can work, in ``tz``
+    tz: str = ""  # IANA zone; empty = this Mac's zone
+    min_overlap_hours: float = 3.0
+    types: list[str] = field(default_factory=lambda: ["contract", "part-time"])
+    keep_unknown_type: bool = True  # a post that names no type is kept, ranked lower
+    country: str = ""  # where the developer may be hired from
+    regions: list[str] = field(default_factory=list)  # e.g. "Asia", "APAC", "EMEA"
+    skills: list[str] = field(default_factory=list)
+    include: list[str] = field(default_factory=list)  # extra words that boost
+    exclude: list[str] = field(default_factory=list)  # words that drop a lead
+    min_hourly_usd: float = 0.0  # drop only when a posted rate is known and lower
+    sources: dict[str, bool] = field(default_factory=dict)  # name -> on/off override
+    companies: list[str] = field(default_factory=list)  # "greenhouse:board" etc.
+    at: str = "19:30"
+    max_per_day: int = 25
+    max_age_days: int = 14
+    refetch_hours: float = 6.0  # never ask a source twice inside this gap
+    notify: bool = True
+    use_model: bool = True
+    models: dict[str, str] = field(default_factory=lambda: {"writer": ""})
+
+    # ------------------------------------------------------------------ checks
+
+    def validate(self) -> None:
+        if not _WINDOW_RE.match(self.window):
+            raise ValueError(f"window {self.window!r}: use HH:MM-HH:MM (24 h)")
+        if not _TIME_RE.match(self.at):
+            raise ValueError(f"at {self.at!r}: use HH:MM (24 h)")
+        if self.tz:
+            try:
+                ZoneInfo(self.tz)
+            except (ZoneInfoNotFoundError, ValueError):
+                raise ValueError(
+                    f"tz {self.tz!r}: an IANA zone such as Europe/Berlin"
+                ) from None
+        bad = [t for t in self.types if t not in TYPES]
+        if bad:
+            raise ValueError(f"types {bad}: use {', '.join(TYPES)}")
+        if not 0 < self.min_overlap_hours <= 12:
+            raise ValueError("min_overlap_hours: more than 0, at most 12")
+        if not 1 <= self.max_per_day <= 200:
+            raise ValueError("max_per_day: 1 to 200")
+        if not 1 <= self.max_age_days <= 90:
+            raise ValueError("max_age_days: 1 to 90")
+        for c in self.companies:
+            kind, _, board = c.partition(":")
+            if kind not in ("greenhouse", "lever", "ashby") or not re.fullmatch(
+                r"[A-Za-z0-9._-]+", board
+            ):
+                raise ValueError(f"company {c!r}: use greenhouse|lever|ashby:<board>")
+
+    # ------------------------------------------------------------------- views
+
+    def zone(self) -> ZoneInfo:
+        return ZoneInfo(self.tz or local_tz_name())
+
+    def zone_name(self) -> str:
+        return self.tz or local_tz_name()
+
+    def window_minutes(self) -> tuple[int, int]:
+        """(start, end) minutes after midnight; end may be below start (overnight)."""
+        m = _WINDOW_RE.match(self.window)
+        assert m
+        a, b, c, d = (int(x) for x in m.groups())
+        return a * 60 + b, c * 60 + d
+
+    def window_hours(self) -> float:
+        start, end = self.window_minutes()
+        return ((end - start) % 1440 or 1440) / 60
+
+    def eligible_words(self) -> list[str]:
+        words = [self.country, *self.regions]
+        return [w.strip().lower() for w in words if w and w.strip()]
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "window": self.window,
+            "tz": self.tz,
+            "min_overlap_hours": self.min_overlap_hours,
+            "types": self.types,
+            "keep_unknown_type": self.keep_unknown_type,
+            "country": self.country,
+            "regions": self.regions,
+            "skills": self.skills,
+            "include": self.include,
+            "exclude": self.exclude,
+            "min_hourly_usd": self.min_hourly_usd,
+            "sources": self.sources,
+            "companies": self.companies,
+            "at": self.at,
+            "max_per_day": self.max_per_day,
+            "max_age_days": self.max_age_days,
+            "refetch_hours": self.refetch_hours,
+            "notify": self.notify,
+            "use_model": self.use_model,
+            "models": self.models,
+        }
+
+
+def _strs(raw: dict[str, Any], key: str) -> list[str]:
+    value = raw.get(key)
+    return (
+        [str(v).strip() for v in value if str(v).strip()]
+        if isinstance(value, list)
+        else []
+    )
+
+
+def load(paths: HubPaths) -> LeadsConfig:
+    raw = read_obj(config_path(paths))
+    cfg = LeadsConfig()
+    if not raw:
+        return cfg
+    for key in ("window", "tz", "country", "at"):
+        if isinstance(raw.get(key), str):
+            setattr(cfg, key, raw[key].strip())
+    for key in ("types", "regions", "skills", "include", "exclude", "companies"):
+        if key in raw:
+            setattr(cfg, key, _strs(raw, key))
+    for key in ("min_overlap_hours", "min_hourly_usd", "refetch_hours"):
+        with contextlib.suppress(TypeError, ValueError):
+            setattr(cfg, key, float(raw.get(key, getattr(cfg, key))))
+    for key in ("max_per_day", "max_age_days"):
+        with contextlib.suppress(TypeError, ValueError):
+            setattr(cfg, key, int(raw.get(key, getattr(cfg, key))))
+    for key in ("keep_unknown_type", "notify", "use_model"):
+        if key in raw:
+            setattr(cfg, key, bool(raw[key]))
+    if isinstance(raw.get("sources"), dict):
+        cfg.sources = {str(k): bool(v) for k, v in raw["sources"].items()}
+    if isinstance(raw.get("models"), dict):
+        cfg.models.update({str(k): str(v) for k, v in raw["models"].items() if v})
+    try:
+        cfg.validate()
+    except ValueError as exc:
+        raise ValueError(f"{config_path(paths)}: {exc}") from None
+    return cfg
+
+
+def save(paths: HubPaths, cfg: LeadsConfig) -> None:
+    cfg.validate()
+    write_obj(config_path(paths), cfg.to_json())
+
+
+def dumps(cfg: LeadsConfig) -> str:
+    data = cfg.to_json()
+    data["tz_in_use"] = cfg.zone_name()
+    return json.dumps(data, indent=2)
+
+
+def today(cfg: LeadsConfig, now: dt.datetime | None = None) -> dt.date:
+    """The developer's date (laptop clock, in their zone)."""
+    return (now or dt.datetime.now(cfg.zone())).astimezone(cfg.zone()).date()

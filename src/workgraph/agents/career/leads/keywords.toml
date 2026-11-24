@@ -1,0 +1,42 @@
+# Words for `career leads` ranking (ADR-0083). Data, not code: extend in
+# ~/.agents/career/leads.json (`include`, `exclude`, `skills`).
+# Each `ai` entry is a regex (case-insensitive) with a weight; a hit in the title
+# counts 3x a hit in the description. The AI score is capped at 1.0.
+
+# Skill names matched in a résumé and in posts (lower case; regex allowed).
+skills = [
+  "python", "java", "golang|\\bgo\\b", "typescript", "javascript", "rust", "scala", "kotlin", "c\\+\\+",
+  "fastapi", "django", "flask", "spring ?boot", "node\\.?js", "react",
+  "kafka", "redis", "postgres(ql)?", "mysql", "mariadb", "mongodb", "elasticsearch|opensearch",
+  "aws", "gcp|google cloud", "azure", "docker", "kubernetes|\\bk8s\\b", "terraform",
+  "ci/cd|gitlab ci|github actions", "prometheus", "grafana", "opentelemetry", "sentry",
+  "microservices", "event[- ]driven", "rest(ful)? apis?", "graphql", "grpc",
+  "llms?", "rag", "langchain", "hugging ?face", "transformers", "agentic", "nlp", "pytorch",
+  "payments?", "fintech", "webhooks",
+]
+
+[ai]
+'\bllms?\b' = 0.5
+'large language models?' = 0.5
+'generative ai|gen ?ai\b' = 0.5
+'\bagentic\b|ai agents?\b|agent(ic)? (framework|workflow|system)s?' = 0.5
+'\brag\b|retrieval[- ]augmented' = 0.4
+'langchain|llamaindex|langgraph|crewai|autogen\b' = 0.4
+'prompt engineer' = 0.4
+'\bai engineer|applied ai|ai/ml|\bml engineer|machine learning' = 0.4
+'\bmlops\b|llmops' = 0.3
+'\bnlp\b|natural language processing' = 0.3
+'transformers?\b.*(model|hugging)|hugging ?face' = 0.3
+'fine[- ]tun' = 0.3
+'\bevals?\b|model evaluation|red[- ]team' = 0.3
+'rlhf|ai trainer|ai tutor|training data|data annotation|model training' = 0.3
+'vector (database|db|search)|embeddings?' = 0.3
+'\bai\b|artificial intelligence' = 0.15
+'deep learning|pytorch|tensorflow' = 0.2
+'openai|anthropic|claude|gpt-?\d' = 0.15
+
+# Words that mark contract or part-time work in a post that has no type field.
+[engagement]
+contract = '\b(contract(or)?|freelance(r)?|1099|c2c|corp[- ]to[- ]corp|fixed[- ]term|project[- ]based|consultant|gig)\b'
+part-time = '\b(part[- ]?time|fractional|(\d{1,2})\s*(-|to)\s*(\d{1,2})\s*(h|hrs|hours)\s*(/|per|a)\s*week|hourly|per hour|/\s*hr\b|/\s*hour\b|flexible hours)\b'
+full-time = '\b(full[- ]?time|permanent position|\bfte\b)\b'

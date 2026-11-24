@@ -89,10 +89,18 @@ items:
   title: 'Application pipeline with follow-ups'
   closes:
   - F83
-  status: planned
+  status: in-progress
   owner: agent
+  adr: ADR-0083
   evidence:
   - path: src/workgraph/agents/career/pipeline.py
+  - path: src/workgraph/agents/career/leads/sources.toml
+  - grep:
+      path: tests/test_agents_career_leads.py
+      pattern: def test_run_end_to_end
+  # G8.1 pipeline and G8.2 public job-board leads (ADR-0083, filtered by the developer's hours) are done;
+  # G8.3 brief follow-ups are done; G8.4 filling the pipeline from the job mailbox is open.
+  - path: src/workgraph/agents/career/mailbox.py
 - id: G9
   title: 'Company loop pack and countdown plan'
   closes:

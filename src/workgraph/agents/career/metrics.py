@@ -112,3 +112,39 @@ def mock_golden(ctx: Any) -> dict[str, float | None]:
         "golden_agreement": agreed / judged if judged else None,
         "golden_in_band": in_band / len(cases) if cases else None,
     }
+
+
+def leads_metrics(ctx: Any) -> dict[str, float | None]:
+    """Job leads (ADR-0083), from the latest run and the last 30 days of votes:
+    hours_reasoned_share: new leads whose hours verdict is async/fit/partial
+    (a quoted reason, not "unknown"); down_vote_share: votes that were down;
+    dead_link_share: new leads dropped as dead; source_error_share."""
+    from workgraph.agents.career.leads import runner
+    from workgraph.agents.career.store import read_rows
+
+    data = runner.load_day(ctx.paths)
+    out: dict[str, float | None] = {
+        "hours_reasoned_share": None,
+        "down_vote_share": None,
+        "dead_link_share": None,
+        "source_error_share": None,
+    }
+    if data:
+        new = set(data.get("new_ids") or [])
+        rows = [r for r in data.get("leads") or [] if r.get("id") in new]
+        if rows:
+            ok = sum(1 for r in rows if r.get("night") in ("async", "fit", "partial"))
+            out["hours_reasoned_share"] = ok / len(rows)
+            out["dead_link_share"] = float(data.get("dead") or 0) / (
+                len(rows) + float(data.get("dead") or 0)
+            )
+        status = data.get("status") or {}
+        if status:
+            bad = sum(1 for v in status.values() if str(v).startswith("error"))
+            out["source_error_share"] = bad / len(status)
+    votes = read_rows(runner.votes_path(ctx.paths))[-200:]
+    if votes:
+        out["down_vote_share"] = sum(
+            1 for v in votes if int(v.get("vote") or 0) < 0
+        ) / len(votes)
+    return out

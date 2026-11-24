@@ -15,6 +15,10 @@ entry = "workgraph.agents.career.metrics:mock_metrics"
 lower = ["disputed_share"]
 
 [[metrics]]
+entry = "workgraph.agents.career.metrics:leads_metrics"
+lower = ["down_vote_share", "dead_link_share", "source_error_share"]
+
+[[metrics]]
 entry = "workgraph.agents.career.metrics:mock_golden"
 models = true
 golden = "golden.toml"

@@ -25,7 +25,7 @@ JOB = "career"
 def add_career_parser(asub: Any) -> None:
     p = asub.add_parser(
         "career",
-        help="Brag log, interview debriefs and mock rounds, private and local",
+        help="Brag log, debriefs, mocks, job leads and pipeline, private and local",
     )
     sub = p.add_subparsers(dest="career_command")
 
@@ -54,6 +54,10 @@ def add_career_parser(asub: Any) -> None:
 
     cli_practice.add_parsers(sub)
 
+    from workgraph.agents.career import cli_leads
+
+    cli_leads.add_parsers(sub)
+
     sub.add_parser("collect", help="The daily job: brag drafts, debrief reminders")
     sub.add_parser("status", help="What is in the career data, what waits for you")
     cf = sub.add_parser("config", help="Show or change settings")
@@ -75,7 +79,7 @@ def _log(msg: str) -> None:
 
 
 def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
-    from workgraph.agents.career import cli_practice
+    from workgraph.agents.career import cli_leads, cli_practice
 
     command = getattr(args, "career_command", None) or "status"
     handlers = {
@@ -85,6 +89,7 @@ def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
         "config": _config,
         "schedule": _schedule,
         **cli_practice.HANDLERS,
+        **cli_leads.HANDLERS,
     }
     try:
         cfg = cfgmod.load(paths)
@@ -334,6 +339,13 @@ def reminders(paths: HubPaths, today: dt.date) -> list[str]:
     drafts = len(brag.entries(brag.load(paths), "draft"))
     if drafts:
         out.append(f"{drafts} brag draft(s) wait (workgraph agents career brag review)")
+    from workgraph.agents.career import pipeline
+
+    for j in pipeline.due(paths, today):
+        out.append(
+            f"follow up: {j.get('next_action') or 'next step'} for {j.get('title')} "
+            f"at {j.get('company')} (workgraph agents career jobs list)"
+        )
     due = len(review.due(review.load(paths), today, 100))
     if due:
         out.append(f"{due} career review item(s) due (workgraph agents career review)")
@@ -359,6 +371,19 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig)
             print(f"{kind} mocks: {len(hist)} scored; last {len(last)}: {trend}")
         else:
             print(f"{kind} mocks: none scored yet")
+    from workgraph.agents.career import pipeline
+    from workgraph.agents.career.leads import runner as leads_runner
+
+    leads_day = leads_runner.load_day(paths)
+    if leads_day:
+        print(
+            f"job leads: last run {leads_day.get('day')}, "
+            f"{len(leads_day.get('new_ids') or [])} new, "
+            f"{len(leads_day.get('leads') or [])} kept"
+        )
+    funnel = pipeline.funnel(paths)
+    if any(funnel.values()):
+        print("pipeline: " + " → ".join(f"{k} {v}" for k, v in funnel.items()))
     for line in reminders(paths, dt.date.today()):
         print(f"waiting: {line}")
     return 0

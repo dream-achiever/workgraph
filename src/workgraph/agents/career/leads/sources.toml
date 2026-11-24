@@ -1,0 +1,166 @@
+# Lead sources for `workgraph agents career leads` (ADR-0083).
+# Public, documented endpoints only: no logins, no cookies, no scraping of pages.
+# Each board asks to be credited: the digest always shows "via <label>" and links the
+# board's own URL. Calls are cached for `refetch_hours` (default 6 h) per URL.
+# Turn one off with `career leads sources --off NAME`; add your own boards with
+# `career leads config --add-company greenhouse:<board>` (or lever:, ashby:).
+# `ai = true` marks a company board that hires for AI work: its leads get the AI boost
+# only when the post itself is about AI, never from the company name alone.
+
+[[source]]
+name = "remotive"
+label = "Remotive"
+kind = "remotive"
+url = "https://remotive.com/api/remote-jobs"
+terms = "link back to the Remotive URL and name Remotive; at most 4 calls a day"
+
+[[source]]
+name = "remoteok"
+label = "Remote OK"
+kind = "remoteok"
+url = "https://remoteok.com/api"
+terms = "link back to the Remote OK URL and name Remote OK"
+
+[[source]]
+name = "himalayas"
+label = "Himalayas"
+kind = "himalayas"
+url = "https://himalayas.app/jobs/api?limit=20"
+pages = 10
+
+# Searches for AI work that is contract or part-time (Himalayas has ~100k jobs; the
+# plain feed above only reaches the newest few hundred).
+[[source]]
+name = "himalayas-ai"
+label = "Himalayas"
+kind = "himalayas"
+urls = [
+  "https://himalayas.app/jobs/api/search?q=machine%20learning&employment_type=Contractor",
+  "https://himalayas.app/jobs/api/search?q=machine%20learning&employment_type=Part%20Time",
+  "https://himalayas.app/jobs/api/search?q=llm&employment_type=Contractor",
+  "https://himalayas.app/jobs/api/search?q=llm&employment_type=Part%20Time",
+  "https://himalayas.app/jobs/api/search?q=ai%20engineer&employment_type=Contractor",
+  "https://himalayas.app/jobs/api/search?q=generative%20ai&employment_type=Contractor",
+  "https://himalayas.app/jobs/api/search?q=ai%20trainer&employment_type=Contractor",
+  "https://himalayas.app/jobs/api/search?q=ai%20trainer&employment_type=Part%20Time",
+  "https://himalayas.app/jobs/api/search?q=python&employment_type=Contractor",
+  "https://himalayas.app/jobs/api/search?q=python&employment_type=Part%20Time",
+]
+
+[[source]]
+name = "jobicy-ai"
+label = "Jobicy"
+kind = "jobicy"
+urls = [
+  "https://jobicy.com/api/v2/remote-jobs?count=50&tag=ai",
+  "https://jobicy.com/api/v2/remote-jobs?count=50&tag=machine-learning",
+  "https://jobicy.com/api/v2/remote-jobs?count=50&tag=python",
+]
+terms = "credit Jobicy with a direct link; apply on the original URL"
+
+[[source]]
+name = "jobicy"
+label = "Jobicy"
+kind = "jobicy"
+url = "https://jobicy.com/api/v2/remote-jobs?count=100"
+terms = "credit Jobicy with a direct link; apply on the original URL"
+
+[[source]]
+name = "weworkremotely"
+label = "We Work Remotely"
+kind = "rss"
+url = "https://weworkremotely.com/remote-jobs.rss"
+
+[[source]]
+name = "workingnomads"
+label = "Working Nomads"
+kind = "workingnomads"
+url = "https://www.workingnomads.com/api/exposed_jobs/"
+
+[[source]]
+name = "hn"
+label = "Hacker News"
+kind = "hn"
+url = "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=10"
+
+# AI company boards (public ATS posting APIs). Most roles are full-time or location
+# bound and the rules drop them; contract, part-time and worldwide AI roles stay.
+[[company]]
+board = "greenhouse:anthropic"
+label = "Anthropic"
+ai = true
+
+[[company]]
+board = "greenhouse:scaleai"
+label = "Scale AI"
+ai = true
+
+[[company]]
+board = "greenhouse:togetherai"
+label = "Together AI"
+ai = true
+
+[[company]]
+board = "greenhouse:labelbox"
+label = "Labelbox"
+ai = true
+
+[[company]]
+board = "ashby:openai"
+label = "OpenAI"
+ai = true
+
+[[company]]
+board = "ashby:cohere"
+label = "Cohere"
+ai = true
+
+[[company]]
+board = "ashby:perplexity"
+label = "Perplexity"
+ai = true
+
+[[company]]
+board = "ashby:elevenlabs"
+label = "ElevenLabs"
+ai = true
+
+[[company]]
+board = "ashby:langchain"
+label = "LangChain"
+ai = true
+
+[[company]]
+board = "ashby:mercor"
+label = "Mercor"
+ai = true
+
+[[company]]
+board = "ashby:replit"
+label = "Replit"
+ai = true
+
+[[company]]
+board = "ashby:modal"
+label = "Modal"
+ai = true
+
+[[company]]
+board = "ashby:deepgram"
+label = "Deepgram"
+ai = true
+
+[[company]]
+board = "ashby:pinecone"
+label = "Pinecone"
+ai = true
+
+[[company]]
+board = "ashby:llamaindex"
+label = "LlamaIndex"
+ai = true
+
+[[company]]
+board = "lever:toptal"
+label = "Toptal"
+ai = false

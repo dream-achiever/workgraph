@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-11-24
+
+- feat(agents): career leads finds remote contract jobs in your own hours, AI first
+
 ## [0.39.0] - 2026-11-24
 
 - feat(agents): build career feature
