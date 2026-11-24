@@ -83,8 +83,11 @@ class FakeRuntime:
 def _fake_models(
     monkeypatch: pytest.MonkeyPatch, roles: models.Roles = ROLES
 ) -> FakeRuntime:
+    from workgraph.agents.study import heal
+
     rt = FakeRuntime()
     monkeypatch.setattr(study_cli, "_models", lambda paths, cfg: (rt, roles))
+    monkeypatch.setattr(heal, "runtime_up", lambda paths: True)
     return rt
 
 
@@ -159,8 +162,9 @@ def test_generate_logs_models_and_passes_force_for_a_concept(
     seen: dict[str, Any] = {}
 
     def fake_generate(
-        paths, cfg, roles, chat, embed, now, log, force, concept, may_run
+        paths, cfg, roles, chat, embed, now, log, force, concept, may_run, skip
     ):  # type: ignore[no-untyped-def]
+        assert skip == frozenset()  # nothing failed today
         seen.update(force=force, concept=concept, roles=roles)
         assert callable(may_run)  # stops when power is too low
         assert chat("w:9b", "s", "u", 5) == "text by w:9b"
@@ -184,7 +188,7 @@ def test_generate_existing_pack_without_embedder(
     seen: dict[str, Any] = {}
 
     def fake_generate(
-        paths, cfg, roles, chat, embed, now, log, force, concept, may_run
+        paths, cfg, roles, chat, embed, now, log, force, concept, may_run, skip
     ):  # type: ignore[no-untyped-def]
         seen.update(force=force, embed=embed)
         return runner.Generated(Path("/p/d-y"), False, "Y")
@@ -402,7 +406,7 @@ def test_scheduled_tick_respects_generation_window(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _save_cfg(paths, quiet_days=[], auto_improve=False)
-    monkeypatch.setattr(runner, "may_generate", lambda cfg, now, state: False)
+    monkeypatch.setattr(runner, "may_generate", lambda cfg, now, state, retry: False)
     monkeypatch.setattr(runner, "generate", lambda *a, **k: pytest.fail("generated"))
     monkeypatch.setattr(runner, "tick", Ticks(runner.TickResult("no-pack")))
     assert _cli(paths, "tick", "--scheduled") == 0
@@ -1127,3 +1131,35 @@ def test_new_pack_announcement_click_opens_the_large_print_pdf(
     assert items[0][0].startswith("Concept of the day: ")
     assert "large print" in items[0][1]
     assert target == [d / "study.pdf"]
+
+
+def test_tick_starts_the_runtime_or_says_it_could_not(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Self-repair (heal.py): a down runtime is started before the writer;
+    when that fails the run is recorded and retried in 5 minutes."""
+    from workgraph.agents.study import background, heal
+
+    _save_cfg(paths, notify=False)
+    monkeypatch.setattr(runner, "tick", Ticks(runner.TickResult("no-pack", "", True)))
+    started: list[int] = []
+    monkeypatch.setattr(
+        background, "start",
+        lambda p: started.append(1) or SimpleNamespace(pid=7, log=Path("/l")),
+    )  # fmt: skip
+    ups = iter([False, True])
+    monkeypatch.setattr(heal, "runtime_up", lambda p: next(ups))
+    monkeypatch.setattr(heal, "WAIT_TRIES", 1)
+    monkeypatch.setattr(heal, "WAIT_S", 0)
+    assert _cli(paths, "tick") == 0
+    out = capsys.readouterr().out
+    assert "self-repair: the local model runtime was down" in out
+    assert "writing today's pack in the background (pid 7" in out and started
+    # still down after the repair: recorded, retried soon, no writer
+    monkeypatch.setattr(heal, "runtime_up", lambda p: False)
+    assert _cli(paths, "tick") == 0
+    assert "could not be started" in capsys.readouterr().out
+    assert len(started) == 1
+    day = cfgmod.load(paths).study_day(dt.datetime.now())
+    assert heal.retry_after(paths, day) == heal.RUNTIME_RETRY
+    assert runner.load_state(paths)["last_error"].startswith("the local model runtime")

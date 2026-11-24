@@ -11,6 +11,7 @@ loses at most one answer. ``runner._generation_lock`` keeps it to one writer.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import os
 import subprocess
@@ -84,4 +85,11 @@ def start(
                 "WORKGRAPH_HUB_HOME": str(paths.home),
             },
         )
+    # heal.stuck stops only a writer started here, never a manual run
+    with contextlib.suppress(OSError):
+        pid_file(paths).write_text(f"{proc.pid}\n", encoding="utf-8")
     return Started(proc.pid, log)
+
+
+def pid_file(paths: HubPaths) -> Path:
+    return log_path(paths).with_name("writer.pid")

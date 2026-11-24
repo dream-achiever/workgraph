@@ -78,3 +78,15 @@ def _never_fetch_study_references(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(sites_lookup, "fetch", offline)
     monkeypatch.setattr(sites_lookup.sites, "_resolves", lambda host: False)
+
+
+@pytest.fixture(autouse=True)
+def _never_start_a_model_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Study self-repair starts the local model runtime (``open -a Ollama``).
+    Tests must never launch it on the developer's Mac, nor wait for it."""
+    from workgraph.agents.study import heal
+
+    monkeypatch.setattr(
+        heal, "start_runtime", lambda paths, err: (False, "tests never start it")
+    )
+    monkeypatch.setattr(heal, "WAIT_TRIES", 0)

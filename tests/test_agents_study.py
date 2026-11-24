@@ -946,3 +946,24 @@ def test_background_start_is_detached_and_logs(
     assert seen["argv"][1:3] == ["-m", "workgraph"]
     assert log.with_suffix(".log.1").stat().st_size > background.LOG_MAX_BYTES
     assert log.stat().st_size < 100
+
+
+def test_a_concept_that_keeps_failing_is_replaced(paths: HubPaths) -> None:
+    """heal.py: its unfinished pack is dropped and another concept is picked."""
+    cfg = cfgmod.StudyConfig(roles=["backend-senior"], questions=3)
+    roles = models.Roles("big", "small", "")
+    day = cfg.study_day(EVENING)
+    first = "Consistent hashing and virtual nodes"
+    runner.save_partial(
+        paths, day, {"concept": first, "role": "backend-senior", "source": "curriculum",
+                     "sources": [], "started": day.isoformat()},
+    )  # fmt: skip
+    logs: list[str] = []
+    got = runner.generate(
+        paths, cfg, roles, FakeChat(), None, EVENING, logs.append,
+        skip=frozenset({first.lower()}),
+    )  # fmt: skip
+    assert got.created and got.concept != first
+    assert any("dropping the unfinished pack" in line for line in logs)
+    hist = runner.load_state(paths)["history"]
+    assert [h["concept"] for h in hist] == [got.concept]  # the skip is not history

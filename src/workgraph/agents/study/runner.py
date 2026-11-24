@@ -379,8 +379,12 @@ def generate(
     force: bool = False,
     concept: str | None = None,
     may_run: Callable[[], bool] | None = None,
+    skip: frozenset[str] = frozenset(),
 ) -> Generated:
-    """``may_run`` is asked before the model starts and after every saved step;
+    """``skip``: concepts (lower case) that kept failing (``heal.py``): an
+    unfinished pack of one is dropped and none of them is picked again today.
+
+    ``may_run`` is asked before the model starts and after every saved step;
     when it says no, ``PausedOnBattery`` is raised with the progress saved."""
     with _generation_lock(paths):
         return _generate_locked(
@@ -394,6 +398,7 @@ def generate(
             force=force,
             concept=concept,
             may_run=may_run,
+            skip=skip,
         )
 
 
@@ -408,6 +413,7 @@ def _generate_locked(
     force: bool = False,
     concept: str | None = None,
     may_run: Callable[[], bool] | None = None,
+    skip: frozenset[str] = frozenset(),
 ) -> Generated:
     day = cfg.study_day(now)
     existing = pack_for(paths, day)
@@ -436,6 +442,16 @@ def _generate_locked(
     history = [h for h in state["history"] if h.get("day") != day.isoformat()]
     all_roles = curriculum.load_roles(paths)
     partial = load_partial(paths, day) or adopt_stale_partial(paths, day)
+    if (
+        partial is not None
+        and not concept
+        and (str(partial.get("concept") or "").strip().lower() in skip)
+    ):
+        log(f"self-repair: dropping the unfinished pack for {partial['concept']!r}")
+        clear_partials(paths)
+        partial = None
+    # concepts that kept failing count as done for today's pick only
+    picked_from = history + [{"concept": c} for c in sorted(skip)]
     resumed = partial is not None and (
         not concept or concept.strip().lower() == partial["concept"].strip().lower()
     )
@@ -469,7 +485,7 @@ def _generate_locked(
         pick = curriculum.next_concept(
             all_roles,
             cfg.roles,
-            history,
+            picked_from,
             propose=gen.propose(chat, roles.writer),
             embed=embed,
             rank=(lambda c: scores.get(c.strip().lower(), 1.0)) if scores else None,
@@ -1098,10 +1114,20 @@ GENERATE_LEAD_MINUTES = 45  # start writing this long before quiet hours end
 RETRY_AFTER_FAILURE = dt.timedelta(minutes=30)
 
 
-def may_generate(cfg: StudyConfig, now: dt.datetime, state: dict[str, Any]) -> bool:
-    """Write packs just before cards start and while they show, never mid-quiet."""
+def may_generate(
+    cfg: StudyConfig,
+    now: dt.datetime,
+    state: dict[str, Any],
+    retry: dt.timedelta = RETRY_AFTER_FAILURE,
+) -> bool:
+    """Write packs just before cards start and while they show, never mid-quiet.
+    ``retry``: the wait after a failed run (shorter once the cause was fixed)."""
     failed = state.get("last_error_at")
-    if failed and now - dt.datetime.fromisoformat(failed) < RETRY_AFTER_FAILURE:
+    try:
+        recent = bool(failed) and now - dt.datetime.fromisoformat(str(failed)) < retry
+    except (TypeError, ValueError):
+        recent = False  # a hand-edited time: do not block writing forever
+    if recent:
         return False
     if not cfg.in_quiet(now):
         return True

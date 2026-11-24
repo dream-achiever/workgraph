@@ -22,6 +22,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
     background,
+    cli_heal,
     cli_learn,
     cli_manage,
     cli_sites,
@@ -113,6 +114,7 @@ def add_study_parser(asub: Any) -> None:
     s.add_parser("resume", help="Show cards again outside quiet hours")
     cli_manage.add_parsers(s)
     cli_sites.add_parsers(s)
+    cli_heal.add_parsers(s)
     imp = s.add_parser(
         "improve",
         help="Fact-check older answers again with the current models "
@@ -143,6 +145,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "schedule": _schedule,
             **cli_manage.HANDLERS,
             **cli_sites.HANDLERS,
+            **cli_heal.HANDLERS,
             **cli_learn.HANDLERS,
         }[command]
         return handler(args, paths, cfg)
@@ -198,6 +201,12 @@ def _generate_now(
     concept: str | None,
     on_battery: bool = False,
 ) -> runner.Generated:
+    from workgraph.agents.study import heal
+
+    fix = heal.plan(paths, cfg.study_day(dt.datetime.now()))
+    if fix.lean:
+        _log(f"self-repair: lean pack ({heal.LEAN_QUESTIONS} questions, no primer)")
+    cfg = fix.apply(cfg)
     rt, roles = _models(paths, cfg)
     _log(
         f"models: writer {roles.writer}, reviewers {', '.join(roles.reviewers)}, "
@@ -220,6 +229,7 @@ def _generate_now(
         force=force or bool(concept),
         concept=concept,
         may_run=None if on_battery else (lambda: can_write(cfg)),
+        skip=frozenset(fix.skip),
     )
 
 
@@ -262,8 +272,12 @@ def _generate(
         return 1
     except (ValueError, RuntimeError, OSError) as exc:
         _record_error(paths, exc)  # ticks back off instead of retrying every run
+        _count_failure(paths, cfg, args.concept, exc)
         raise
     _record_error(paths, None)
+    from workgraph.agents.study import heal
+
+    heal.succeeded(paths)
     word = "wrote" if res.created else "already have"
     print(f"{word} {res.concept}: {res.pack_dir / 'index.html'}")
     if args.show:
@@ -272,21 +286,34 @@ def _generate(
 
 
 def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import heal
+
     now = dt.datetime.now()
     state = runner.load_state(paths)
     day = cfg.study_day(now)
     generated = False
+    retry = heal.retry_after(paths, day)
     if (
         runner.pack_for(paths, day) is None
         and not state.get("paused")
-        and (not args.scheduled or runner.may_generate(cfg, now, state))
+        and (not args.scheduled or runner.may_generate(cfg, now, state, retry))
     ):
         try:
             generated = True
-            if not runner.generation_running(paths) and not can_write(cfg):
+            running = runner.generation_running(paths)
+            if running and heal.stuck(
+                paths, now, running, background.log_path(paths), log=_log
+            ):
+                running = False  # stopped: started again on the next tick
+            elif not running and not can_write(cfg):
                 _log("on battery: today's pack is written when you plug in")
-            elif runner.generation_running(paths):
+            elif running:
                 _log("a pack is being written in the background; showing the last pack")
+            elif not heal.before_write(paths, now, _log):
+                raise RuntimeError(
+                    "the local model runtime is not running and could not be "
+                    "started (127.0.0.1:11434)"
+                )
             else:
                 started = background.start(paths)
                 _log(
@@ -296,6 +323,7 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             state = runner.load_state(paths)
         except (ValueError, RuntimeError, OSError) as exc:
             _log(f"generation failed, showing the last pack: {exc}")
+            heal.failed(paths, day, "", str(exc), _log)
             state = runner.load_state(paths)
             state["last_error"], state["last_error_at"] = (
                 str(exc)[:300],
@@ -314,6 +342,32 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             _improve_in_background(paths, cfg)
     _show(paths, cfg, now, force_next=args.next)
     return 0
+
+
+def _count_failure(
+    paths: HubPaths, cfg: cfgmod.StudyConfig, concept: str | None, exc: BaseException
+) -> None:
+    """Self-repair bookkeeping for a failed writer run (``heal.py``): a lean
+    pack or another concept next time, the runtime started, or a message."""
+    from workgraph.agents.study import heal
+
+    day = cfg.study_day(dt.datetime.now())
+    try:
+        partial = runner.load_partial(paths, day) or {}
+        name = concept or str(partial.get("concept") or "")
+        heal.failed(paths, day, name, str(exc), _log)
+        if heal.kind_of(str(exc)) == "runtime":
+            heal.before_write(paths, dt.datetime.now(), _log)
+        if cfg.notify:
+
+            def post(title: str, body: str) -> None:
+                from workgraph.agents.brief.macos import notify
+
+                notify(title, body)
+
+            heal.needs_you(paths, day, str(exc), post)
+    except (OSError, ValueError) as err:  # bookkeeping must not hide the error
+        _log(f"self-repair skipped: {err}")
 
 
 def _record_error(paths: HubPaths, exc: BaseException | None) -> None:

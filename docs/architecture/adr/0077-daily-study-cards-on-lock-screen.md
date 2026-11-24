@@ -495,6 +495,21 @@
     said under the bars when values span more than 100x), each also as Mermaid (`stateDiagram-v2`,
     `flowchart TD`, `timeline`) or a Markdown table in the notes, and as text steps on narrow screens.
     `study sites lookup CONCEPT [--force]` runs a lookup by hand.
+27. **The daily run repairs itself** (2026-11-24, `heal.py`, `cli_heal.py`). From 20 to 23 November the
+    Mac was awake, yet no pack was written: the scheduler only repairs failures it sees in a job's own
+    output, and the pack writer runs detached, so its errors (a model server that timed out while
+    starting) only set `last_error` and the next tick waited 30 minutes, every time. Now each scheduled
+    tick, before it starts the writer, checks the local model runtime and starts it with the scheduler's
+    allow-listed `start-ollama` repair (waiting up to 30 s for it to listen); a failed run caused by the
+    runtime is retried after 5 minutes, any other after 30. A writer the tick started (pid recorded in
+    `logs/writer.pid`) that holds the writer lock but wrote nothing to its log for 40 minutes is stopped
+    and resumes from its saved progress; a run started in a terminal is never stopped. The second failed
+    run of a study day makes the next one lean (3 questions, no primer, one revision) so the day still
+    gets a pack; the third failure on one concept drops its unfinished pack and picks another concept for
+    that day (it does not count as studied). When repairs have run out (3 failures in a day) one
+    notification a day says what is wrong and the scheduler's remedy text for it. Every repair is a line
+    in `~/.agents/study/heal.jsonl`; `study heal` shows them and today's plan. Nothing edits code or the
+    developer's config.
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.
