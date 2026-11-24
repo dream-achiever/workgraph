@@ -156,8 +156,10 @@ def test_inplace_checkout_triggers_resync(tmp_path: Path) -> None:
     thread.start()
     try:
         _wait_until(
-            lambda: (repo / "graphify-out" / "graph.json").is_file()
-            and (repo / ".codegraph" / "codegraph.db").is_file()
+            lambda: (
+                (repo / "graphify-out" / "graph.json").is_file()
+                and (repo / ".codegraph" / "codegraph.db").is_file()
+            )
         )
         before = len(_succeeded_syncs(app))
         # Leave stamp at main so mid-window probe is STALE after checkout.

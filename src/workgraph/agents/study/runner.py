@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import os
 import re
+from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -429,6 +430,9 @@ def _generate_locked(
     elif (rv := revisit_pick(paths, all_roles, history, day)) is not None:
         pick = rv
         log(f"revisit: {pick.concept} ({len(pick.notes)} wrong mental model(s))")
+    elif (cp := course_pick(paths, cfg, all_roles, history, day)) is not None:
+        pick = cp
+        log(f"course: {pick.concept} (the chapter you are on)")
     else:
         scores = coverage.cached_scores(paths) if cfg.prefer_weak else {}
         pick = curriculum.next_concept(
@@ -543,12 +547,20 @@ def _generate_locked(
     return Generated(pack_dir, True, pick.concept)
 
 
+SITES_PER_DAY = 40  # pages a daily run may fetch from your learning sites
+
+
 def reference_passages(
     paths: HubPaths, cfg: StudyConfig, pick: curriculum.Pick, log: Log
 ) -> Callable[[str], list[dict[str, str]]] | None:
     """Per-question reference passages for ``pick`` (None without sources)."""
-    from workgraph.agents.study import refs
+    from workgraph.agents.study import refs, sites
 
+    if cfg.refs_online:
+        try:  # learning sites not read for a week: their new or changed pages
+            sites.sync(paths, log=log, only_due=True, max_pages=SITES_PER_DAY)
+        except (OSError, ValueError) as exc:
+            log(f"sites skipped: {exc}")
     try:
         docs = refs.corpus(
             paths, pick.concept, pick.role.focus, online=cfg.refs_online, log=log
@@ -560,6 +572,68 @@ def reference_passages(
         log("references: none; answers are model-checked only")
         return None
     return lambda query: refs.passages(docs, query)
+
+
+# -------------------------------------------------------------------- course
+COURSE_EVERY = 2  # a course day at most every N study days
+_AI_COURSE = re.compile(
+    r"machine-learning|deep-learning|\bai\b|-ai-|llm|generative", re.I
+)
+
+
+def course_pick(
+    paths: HubPaths,
+    cfg: StudyConfig,
+    all_roles: dict[str, curriculum.Role],
+    history: list[dict[str, Any]],
+    day: dt.date,
+) -> curriculum.Pick | None:
+    """The chapter you are on in a course you are taking (praxistao.py), as the
+    day's concept with the chapter's text as its source."""
+    from workgraph.agents.study import praxistao, sites
+
+    if not any(s.get("kind") == "praxistao" for s in sites.load(paths)):
+        return None
+    recent = history[-(COURSE_EVERY - 1) :] if COURSE_EVERY > 1 else []
+    if any(h.get("source") == "course" for h in recent):
+        return None
+    done = {str(h.get("concept") or "").lower() for h in history}
+    used = Counter(  # course days so far, per course name: the least used first
+        str(h.get("concept") or "").split(":")[0].lower()
+        for h in history
+        if h.get("source") == "course"
+    )
+
+    def course_name(row: dict[str, str]) -> str:
+        return row["course"].replace("-", " ").capitalize()
+
+    rows = sorted(
+        praxistao.in_progress(paths), key=lambda r: used[course_name(r).lower()]
+    )
+    pages = {p["url"]: p for p in sites.pages(paths)}
+    for row in rows:
+        topic = re.sub(r"^chapter\s+\w+:\s*", "", row["title"], flags=re.I)
+        concept = f"{course_name(row)}: {topic}"
+        page = pages.get(row["url"])
+        if concept.lower() in done or page is None:
+            continue
+        want = "ai" if _AI_COURSE.search(row["course"]) else "backend"
+        ids = [r for r in cfg.roles if r in all_roles]
+        role_id = next(
+            (r for r in ids if want in all_roles[r].topics), ids[0] if ids else ""
+        )
+        if not role_id:
+            return None
+        src = {
+            "title": row["title"],
+            "date": day.isoformat(),
+            "url": row["url"],
+            "source": sites.host_of(row["url"]),
+            "tier": str(page.get("tier") or "expert"),
+            "abstract": str(page["text"]),
+        }
+        return curriculum.Pick(all_roles[role_id], concept, "course", (src,))
+    return None
 
 
 # -------------------------------------------------------------------- basics

@@ -345,7 +345,11 @@ def test_eclipse_launch_files_are_opt_in(workspace: Path) -> None:
 def test_eclipse_flag_must_be_bool(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="eclipse"):
         rc.parse_manifest(
-            {"eclipse": "yes", "service": [{"name": "a", "repo": ".", "kind": "command",
-                                            "command": ["x"]}]},
+            {
+                "eclipse": "yes",
+                "service": [
+                    {"name": "a", "repo": ".", "kind": "command", "command": ["x"]}
+                ],
+            },
             tmp_path / "runconfigs.toml",
         )

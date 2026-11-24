@@ -178,7 +178,8 @@ paths:
     summary = correlate_group(groups, edges, "g", codegraph_client=client)
     assert summary["contract_match"] == 1
     assert summary["errors"] == [] or all(
-        "skipped" not in str(e) for e in summary["errors"]  # type: ignore[operator]
+        "skipped" not in str(e)
+        for e in summary["errors"]  # type: ignore[operator]
     )
     rows = [
         e
@@ -841,8 +842,7 @@ def test_discover_provider_routes_unaffected_by_wildcard_fallback(
             key = tuple(argv[1:])
             if "files" in key:
                 raise AssertionError(
-                    f"discover_provider_routes must not call codegraph "
-                    f"files: {argv}"
+                    f"discover_provider_routes must not call codegraph files: {argv}"
                 )
             if "query" in key and "-k" in key and "route" in key:
                 return subprocess.CompletedProcess(

@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-11-24
+
+- feat(agents): study grounds answers on the learning sites you add (`study sites add|sync|match|list`)
+- feat(agents): study follows the praxistao course chapter you are on (`--kind praxistao`, token in the Keychain)
+
 ## [0.43.1] - 2026-11-24
 
 - fix(agents): career leads retry web search after a failed call and show why it stopped

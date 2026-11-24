@@ -206,9 +206,9 @@ def corpus(
         age = (today - dt.date.fromisoformat(cached["fetched"])).days
         fresh = FRESH_DAYS if cached["docs"] else RETRY_DAYS
         if age < fresh or not online:
-            return _docs(cached["docs"])
+            return with_sites(paths, concept, _docs(cached["docs"]))
     if not online:
-        return []
+        return with_sites(paths, concept, [])
     docs: list[Doc] = []
     errors: list[str] = []
     user = study_dir(paths) / "references.toml"
@@ -246,7 +246,26 @@ def corpus(
         encoding="utf-8",
     )
     tmp.replace(path)
-    return docs
+    return with_sites(paths, concept, docs)
+
+
+def with_sites(paths: HubPaths, concept: str, docs: list[Doc]) -> list[Doc]:
+    """``docs`` plus the saved pages of your learning sites that fit ``concept``
+    (sites.py; local, so they are added fresh and never cached here)."""
+    from workgraph.agents.study import sites
+
+    have = {d.url for d in docs}
+    try:
+        found = sites.matching(paths, concept)
+    except (OSError, ValueError):
+        return docs
+    extra = [
+        Doc(str(p["title"]), str(p["url"]), str(p.get("tier") or "expert"),
+            str(p["text"])[:MAX_DOC_CHARS])
+        for _, p in found
+        if p["url"] not in have
+    ]  # fmt: skip
+    return docs + extra
 
 
 def _load(path: Path) -> dict[str, Any] | None:
@@ -263,7 +282,8 @@ def _load(path: Path) -> dict[str, Any] | None:
 def cached(paths: HubPaths, concept: str) -> list[Doc]:
     """Reference texts already on disk (no network): for re-checks."""
     data = _load(cache_path(paths, concept))
-    return _docs(data["docs"]) if data else []
+    # nothing cached: [] so a re-check still fetches the concept's references
+    return with_sites(paths, concept, _docs(data["docs"])) if data else []
 
 
 def _docs(rows: list[Any]) -> list[Doc]:

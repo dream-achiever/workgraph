@@ -23,9 +23,7 @@ HOOK_PATH = REPO_ROOT / ".cursor" / "hooks" / "graphify-update-on-stop.py"
 
 
 def _load_hook() -> ModuleType:
-    spec = importlib.util.spec_from_file_location(
-        "graphify_update_on_stop", HOOK_PATH
-    )
+    spec = importlib.util.spec_from_file_location("graphify_update_on_stop", HOOK_PATH)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -189,9 +187,7 @@ class TestMainInvokesVerifiedArgv:
         fake = bin_dir / "graphify"
         # Record argv exactly as received (space-joined for easy assert).
         fake.write_text(
-            "#!/bin/sh\n"
-            f'printf "%s\\n" "$*" > "{argv_log}"\n'
-            "exit 0\n",
+            f'#!/bin/sh\nprintf "%s\\n" "$*" > "{argv_log}"\nexit 0\n',
             encoding="utf-8",
         )
         fake.chmod(0o755)

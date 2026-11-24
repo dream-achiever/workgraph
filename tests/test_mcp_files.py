@@ -164,9 +164,7 @@ def test_gitignore_respected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     (a / ".gitignore").write_text("secret.txt\n", encoding="utf-8")
     (a / "secret.txt").write_text("hidden\n", encoding="utf-8")
     (a / "visible.txt").write_text("shown\n", encoding="utf-8")
-    subprocess.run(
-        ["git", "add", ".gitignore"], cwd=a, check=True, capture_output=True
-    )
+    subprocess.run(["git", "add", ".gitignore"], cwd=a, check=True, capture_output=True)
     out = build_files(
         FilesRequest(
             file_glob="*.txt",

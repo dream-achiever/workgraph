@@ -22,6 +22,7 @@ from workgraph.agents.study import (
     background,
     cli_learn,
     cli_manage,
+    cli_sites,
     lockscreen,
     models,
     runner,
@@ -109,6 +110,7 @@ def add_study_parser(asub: Any) -> None:
     s.add_parser("pause", help="Stop cards and restore your picture until `resume`")
     s.add_parser("resume", help="Show cards again outside quiet hours")
     cli_manage.add_parsers(s)
+    cli_sites.add_parsers(s)
     imp = s.add_parser(
         "improve",
         help="Fact-check older answers again with the current models "
@@ -138,6 +140,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "improve": _improve,
             "schedule": _schedule,
             **cli_manage.HANDLERS,
+            **cli_sites.HANDLERS,
             **cli_learn.HANDLERS,
         }[command]
         return handler(args, paths, cfg)

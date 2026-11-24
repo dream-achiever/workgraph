@@ -533,9 +533,9 @@ def test_workflow_investigation_043_fixture_no_false_positives(
         ("jobs.composite-step.steps[1].with.repository", "campaign-dps"),
     }
     assert not any(h.key == "name" for h in hits), "name: description false positive"
-    assert not any(
-        h.key == "- run" or h.key == "run" for h in hits
-    ), "run: shell script false positive"
+    assert not any(h.key == "- run" or h.key == "run" for h in hits), (
+        "run: shell script false positive"
+    )
     assert len(hits) == 3
 
 

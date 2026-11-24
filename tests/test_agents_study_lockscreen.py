@@ -305,9 +305,7 @@ def test_default_post_uses_app_then_falls_back(
     assert banners == ["a", "c"]
 
 
-@pytest.mark.parametrize(
-    "name", ["page.css", "card.css", "diagram.css", "reader.css"]
-)
+@pytest.mark.parametrize("name", ["page.css", "card.css", "diagram.css", "reader.css"])
 def test_stylesheets_are_balanced(name: str) -> None:
     """An unclosed @media block silently dropped every page style in light mode."""
     from workgraph.agents.study import render as r

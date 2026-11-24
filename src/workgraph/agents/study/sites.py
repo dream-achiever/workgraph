@@ -1,0 +1,361 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Learning sites you study on, kept as a local library of reference texts.
+
+``~/.agents/study/sites.json`` lists sites (guides, blogs, course pages) the
+developer learns from. ``sync`` reads each site's sitemap, keeps the pages
+under the chosen ``paths`` that robots.txt allows, and saves their main text
+under ``~/.agents/study/sites/<host>/`` (a page is fetched again only when its
+``lastmod`` changes). ``matching`` then hands the pages that fit a concept to
+``refs.corpus``, so the day's answers are written and checked against them
+and cite them like any other reference ([R1] ...). Reading the library needs
+no network and no model.
+
+Only public pages are read: a page behind a sign-in gives the sign-in page,
+which is too short or off topic and is dropped.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import re
+import time
+import urllib.parse
+import urllib.robotparser
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import kb
+from workgraph.agents.study.config import read_obj, study_dir, write_json
+from workgraph.agents.study.feeds import UA, Fetch, _local, _text, fetch, safe_xml
+
+Log = Callable[[str], None]
+TIERS = ("official", "expert", "reference")
+KINDS = ("sitemap", "praxistao")  # how a site is read
+MAX_PAGES = 80  # new or changed pages fetched per site per sync (be gentle)
+MIN_CHARS = 600  # shorter: a sign-in wall, an index or an empty shell
+MAX_CHARS = 120_000
+PAUSE_S = 0.5  # between page fetches on one site
+AUTO_DAYS = 7  # generate syncs the library when it is older than this
+MATCH_MIN = 0.5  # concept words in the title (full) or only the text (half)
+MATCH_K = 3
+
+
+def config_path(paths: HubPaths) -> Path:
+    return study_dir(paths) / "sites.json"
+
+
+def library_dir(paths: HubPaths) -> Path:
+    return study_dir(paths) / "sites"
+
+
+def host_of(url: str) -> str:
+    return urllib.parse.urlsplit(url).netloc.lower().removeprefix("www.")
+
+
+def load(paths: HubPaths) -> list[dict[str, Any]]:
+    """The configured sites: ``{url, paths, tier}``; bad rows skipped."""
+    out = []
+    for row in read_obj(config_path(paths)).get("sites") or []:
+        if not isinstance(row, dict) or not host_of(str(row.get("url") or "")):
+            continue
+        tier = str(row.get("tier") or "expert")
+        out.append(
+            {
+                "url": str(row["url"]),
+                "paths": [str(p) for p in row.get("paths") or [] if str(p)],
+                "tier": tier if tier in TIERS else "expert",
+                "kind": str(row.get("kind") or "sitemap"),
+                **({"keychain": str(row["keychain"])} if row.get("keychain") else {}),
+                **({"browser_profile": str(row["browser_profile"])}
+                   if row.get("browser_profile") else {}),
+                **({"courses": [str(c) for c in row["courses"]]}
+                   if isinstance(row.get("courses"), list) else {}),
+            }
+        )  # fmt: skip
+    return out
+
+
+def save(paths: HubPaths, sites: list[dict[str, Any]]) -> None:
+    data = read_obj(config_path(paths))
+    data["sites"] = sites
+    write_json(config_path(paths), data)
+
+
+def add(
+    paths: HubPaths, url: str, under: list[str], tier: str, kind: str = "sitemap"
+) -> dict[str, Any]:
+    parts = urllib.parse.urlsplit(url if "://" in url else f"https://{url}")
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise ValueError(f"{url!r} is not a web address")
+    if tier not in TIERS:
+        raise ValueError(f"tier must be one of {', '.join(TIERS)}")
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {', '.join(KINDS)}")
+    site: dict[str, Any] = {
+        "url": f"{parts.scheme}://{parts.netloc}/",
+        "paths": [p if p.startswith("/") else f"/{p}" for p in under],
+        "tier": tier,
+        "kind": kind,
+    }
+    rest = [s for s in load(paths) if host_of(s["url"]) != host_of(site["url"])]
+    save(paths, [*rest, site])
+    return site
+
+
+def remove(paths: HubPaths, url: str) -> bool:
+    host = host_of(url if "://" in url else f"https://{url}")
+    sites = load(paths)
+    kept = [s for s in sites if host_of(s["url"]) != host]
+    save(paths, kept)
+    return len(kept) != len(sites)
+
+
+# ------------------------------------------------------------------ sitemap
+Robots = urllib.robotparser.RobotFileParser
+
+
+def _robots(site: str, get: Fetch) -> tuple[Robots, list[str]]:
+    rp = urllib.robotparser.RobotFileParser()
+    maps: list[str] = []
+    try:
+        lines = (
+            get(urllib.parse.urljoin(site, "/robots.txt"))
+            .decode("utf-8", errors="replace")
+            .splitlines()
+        )
+    except Exception:
+        lines = []
+    rp.parse(lines)
+    for line in lines:
+        key, _, value = line.partition(":")
+        if key.strip().lower() == "sitemap" and value.strip():
+            maps.append(value.strip())
+    return rp, maps or [urllib.parse.urljoin(site, "/sitemap.xml")]
+
+
+def sitemap_urls(data: bytes, get: Fetch, depth: int = 0) -> dict[str, str]:
+    """``url -> lastmod`` from a sitemap or a sitemap index (one level deep)."""
+    root = safe_xml(data)
+    out: dict[str, str] = {}
+    for el in root:
+        kind = _local(el.tag)
+        loc = lastmod = ""
+        for c in el:
+            name = _local(c.tag)
+            if name == "loc":
+                loc = _text(c)
+            elif name == "lastmod":
+                lastmod = _text(c)
+        if not loc:
+            continue
+        if kind == "sitemap" and depth == 0:
+            try:
+                out.update(sitemap_urls(get(loc), get, 1))
+            except Exception:
+                continue
+        elif kind == "url":
+            out[loc] = lastmod
+    return out
+
+
+def wanted(url: str, site: dict[str, Any]) -> bool:
+    if host_of(url) != host_of(site["url"]):
+        return False
+    path = urllib.parse.urlsplit(url).path or "/"
+    under = site["paths"]
+    # "/guides/" also takes the "/guides" index page itself
+    return not under or any(path.startswith(p) or path == p.rstrip("/") for p in under)
+
+
+# --------------------------------------------------------------------- pages
+_TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.S | re.I)
+_MAIN = re.compile(r"<(main|article)\b.*?</\1>", re.S | re.I)
+_CHROME = re.compile(r"<(nav|header|footer|aside|form)\b.*?</\1>", re.S | re.I)
+
+
+def page_text(raw: str) -> tuple[str, str]:
+    """(title, main text) of an HTML page: ``<main>``/``<article>`` when there
+    is one, without navigation, header, footer and forms."""
+    m = _TITLE.search(raw)
+    title = " ".join(kb.html_to_text(m.group(1)).split()) if m else ""
+    body = _MAIN.search(raw)
+    html = _CHROME.sub(" ", body.group(0) if body else raw)
+    text = re.sub(r"[ \t]+", " ", kb.html_to_text(html))
+    text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
+    return title, text[:MAX_CHARS]
+
+
+def _file(paths: HubPaths, url: str) -> Path:
+    slug = re.sub(r"[^a-z0-9]+", "-", urllib.parse.urlsplit(url).path.lower())
+    slug = slug.strip("-")[:70] or "index"
+    digest = hashlib.sha1(url.encode()).hexdigest()[:8]
+    return library_dir(paths) / host_of(url) / f"{slug}-{digest}.json"
+
+
+def sync_site(
+    paths: HubPaths,
+    site: dict[str, Any],
+    get: Fetch = fetch,
+    log: Log = lambda m: None,
+    max_pages: int = MAX_PAGES,
+    pause: float = PAUSE_S,
+    today: dt.date | None = None,
+) -> dict[str, int]:
+    """Fetch the site's new or changed pages; counts of what happened."""
+    today = today or dt.date.today()
+    if site.get("kind") == "praxistao":
+        from workgraph.agents.study import praxistao
+
+        def keep(url: str, title: str, key: str, text: str) -> Path:
+            return _save(paths, site, today, url, title, key, text)
+
+        counts = praxistao.sync(
+            paths, site, keep, lambda u: read_obj(_file(paths, u)), log, max_pages, get
+        )
+        _stamp(paths, site["url"], today)
+        return counts
+    counts = {"listed": 0, "fetched": 0, "kept": 0, "unchanged": 0, "skipped": 0}
+    rp, maps = _robots(site["url"], get)
+    urls: dict[str, str] = {}
+    for m in maps:
+        try:
+            urls.update(sitemap_urls(get(m), get))
+        except Exception as exc:
+            log(f"sites: {host_of(site['url'])}: sitemap {m} unreadable ({exc})")
+    todo = [u for u in sorted(urls) if wanted(u, site)]
+    counts["listed"] = len(todo)
+    for url in todo:
+        f = _file(paths, url)
+        old = read_obj(f)
+        if old and old.get("lastmod") == urls[url] and urls[url]:
+            counts["unchanged"] += 1
+            continue
+        if not rp.can_fetch(UA, url):
+            counts["skipped"] += 1
+            continue
+        if counts["fetched"] >= max_pages:
+            break  # the rest come on the next sync
+        counts["fetched"] += 1
+        try:
+            title, text = page_text(get(url).decode("utf-8", errors="replace"))
+        except Exception as exc:
+            log(f"sites: {url}: {type(exc).__name__}: {str(exc)[:100]}")
+            continue
+        finally:
+            if pause:
+                time.sleep(pause)
+        if len(text) < MIN_CHARS:
+            counts["skipped"] += 1
+            continue
+        _save(paths, site, today, url, title, urls[url], text)
+        counts["kept"] += 1
+    _stamp(paths, site["url"], today)
+    return counts
+
+
+def _save(
+    paths: HubPaths,
+    site: dict[str, Any],
+    today: dt.date,
+    url: str,
+    title: str,
+    lastmod: str,
+    text: str,
+) -> Path:
+    """Store one page; ``lastmod`` is whatever tells a changed page apart."""
+    f = _file(paths, url)
+    write_json(
+        f,
+        {
+            "url": url,
+            "title": title or url,
+            "lastmod": lastmod,
+            "fetched": today.isoformat(),
+            "tier": site["tier"],
+            "text": text[:MAX_CHARS],
+        },
+    )
+    return f
+
+
+def _state_path(paths: HubPaths) -> Path:
+    return library_dir(paths) / "state.json"
+
+
+def _stamp(paths: HubPaths, url: str, today: dt.date) -> None:
+    state = read_obj(_state_path(paths))
+    state[host_of(url)] = today.isoformat()
+    write_json(_state_path(paths), state)
+
+
+def due(paths: HubPaths, today: dt.date | None = None) -> list[dict[str, Any]]:
+    """Sites not synced in the last ``AUTO_DAYS`` days."""
+    today = today or dt.date.today()
+    state = read_obj(_state_path(paths))
+    out = []
+    for s in load(paths):
+        last = str(state.get(host_of(s["url"])) or "")
+        try:
+            fresh = (today - dt.date.fromisoformat(last)).days < AUTO_DAYS
+        except ValueError:
+            fresh = False
+        if not fresh:
+            out.append(s)
+    return out
+
+
+def sync(
+    paths: HubPaths,
+    get: Fetch = fetch,
+    log: Log = lambda m: None,
+    only_due: bool = False,
+    max_pages: int = MAX_PAGES,
+) -> dict[str, dict[str, int]]:
+    out = {}
+    for site in due(paths) if only_due else load(paths):
+        try:
+            counts = sync_site(paths, site, get, log, max_pages)
+        except (OSError, ValueError) as exc:  # one site down: the others still run
+            log(f"sites: {host_of(site['url'])}: {exc}")
+            continue
+        log(f"sites: {host_of(site['url'])}: " + json.dumps(counts))
+        out[host_of(site["url"])] = counts
+    return out
+
+
+# ------------------------------------------------------------------ library
+def pages(paths: HubPaths) -> list[dict[str, Any]]:
+    """Saved pages of the configured sites (a removed site's pages are left out)."""
+    hosts = {host_of(s["url"]) for s in load(paths)}
+    out = []
+    for host in sorted(hosts):
+        for f in sorted((library_dir(paths) / host).glob("*.json")):
+            row = read_obj(f)
+            if row.get("url") and row.get("text"):
+                out.append(row)
+    return out
+
+
+def score(words: list[str], page: dict[str, Any]) -> float:
+    """0..1.5: concept words in the page title, plus half for its opening."""
+    title = str(page.get("title") or "")
+    return kb.lexical(words, title, "") + 0.5 * kb.lexical(
+        words, "", str(page.get("text") or "")[:4000]
+    )
+
+
+def matching(
+    paths: HubPaths, concept: str, k: int = MATCH_K
+) -> list[tuple[float, dict[str, Any]]]:
+    """The ``k`` saved pages that fit ``concept`` best, best first."""
+    words = kb.terms(concept)
+    if not words:
+        return []
+    scored = [(score(words, p), p) for p in pages(paths)]
+    good = [x for x in scored if x[0] >= MATCH_MIN]
+    good.sort(key=lambda x: (-x[0], str(x[1]["url"])))
+    return good[:k]

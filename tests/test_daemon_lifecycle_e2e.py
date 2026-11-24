@@ -251,9 +251,9 @@ def test_start_stop_start_idempotent_cycles(isolated_agent: dict[str, Any]) -> N
             home=home,
             want_running=False,
         )
-        assert (
-            stopped.state == DaemonState.NOT_RUNNING
-        ), f"cycle {cycle}: {stopped.detail}"
+        assert stopped.state == DaemonState.NOT_RUNNING, (
+            f"cycle {cycle}: {stopped.detail}"
+        )
         assert stopped.installed is True
         assert stopped.loaded is False
         assert stopped.pid is None

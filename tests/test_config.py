@@ -314,9 +314,7 @@ def test_load_layered_merges_per_key_not_whole_file(tmp_path: Path) -> None:
     per-key merge, not "whichever file loaded last wins entirely"."""
     user_config = tmp_path / "user_config.toml"
     user_config.write_text(
-        "schema_version = 1\n"
-        '[logging]\nlevel = "DEBUG"\n'
-        "[workers]\nmax_workers = 5\n",
+        'schema_version = 1\n[logging]\nlevel = "DEBUG"\n[workers]\nmax_workers = 5\n',
         encoding="utf-8",
     )
     project_config = tmp_path / "project.toml"

@@ -121,9 +121,9 @@ def test_scan_roots_manual_opt_in_discovers_nested_repo_via_extra_root(
     nested = make_git_repo(tmp_path / "outer" / "vendor" / "some-nested-clone")
 
     single_root = scan_roots([outer.path], max_depth=6)
-    assert {r.path for r in single_root} == {
-        outer.path
-    }, "confirms the gap this test's second assertion works around"
+    assert {r.path for r in single_root} == {outer.path}, (
+        "confirms the gap this test's second assertion works around"
+    )
 
     with_manual_root = scan_roots([outer.path, nested.path], max_depth=6)
     assert {r.path for r in with_manual_root} == {outer.path, nested.path}

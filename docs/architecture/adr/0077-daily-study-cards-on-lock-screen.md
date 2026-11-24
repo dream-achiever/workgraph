@@ -422,6 +422,28 @@
    - *Report*: `study report` adds the source-backed share (target 0.70+), mean key-point coverage (0.95+),
      wrong and unconfirmed claim rates, the judge and whether it is proven, and the flags; the disputed target
      is now 0.10. `study status` prints a `checks:` line; `study doctor` rows for references and the judge.
+22. **Your learning sites back the answers** (2026-11-24, `sites.py`, `cli_sites.py`). Developers learn from
+    guide, blog and course sites whose pages are better references for many concepts (rollouts, incident
+    response, observability) than Wikipedia. `study sites add URL --paths /guides/ --tier expert` lists one in
+    `~/.agents/study/sites.json`; `study sites sync` reads its sitemap (robots.txt `Sitemap:` lines, one level
+    of sitemap index), keeps pages under `paths` that robots.txt allows, and saves their main text
+    (`<main>`/`<article>` without nav, header, footer, forms) under `~/.agents/study/sites/<host>/`. A page is
+    fetched again only when its `lastmod` changes; at most 80 per site per sync, 0.5 s apart. A daily run with
+    `refs_online` syncs sites not read for 7 days (40 pages at most). `refs.corpus` adds the saved pages whose
+    title (full) or opening (half) holds the concept's words (score ≥ 0.5, best 3) as reference texts of the
+    site's tier, outside the per-concept cache, offline too; `study sites match CONCEPT` shows them. Only
+    public pages are read: a sign-in wall is too short and is dropped; a signed-in site needs its own adapter.
+23. **The course you are taking sets some days** (2026-11-24, `praxistao.py`, `runner.course_pick`). A site
+    of kind `praxistao` (`study sites add praxistao.com --kind praxistao`) reads your progress
+    (`/progress/courses`: chapters done, last visited) with the sign-in token you save in the Keychain
+    (service `workgraph-study-praxistao`, account `token`; sent only to the site's API, never written to disk),
+    and saves every chapter of the courses you take into the site library. Chapter texts are public script
+    modules named in the app's main bundle (`var e=`...`;export`), so a new file name means a changed chapter.
+    `progress.json` records the chapter you are on per course (the last visited one, or the next one not done).
+    At most every 2nd study day (after a revisit day) the pack's concept is that chapter ("Go programming:
+    Hello World, Packages, and Modules"), source `course`, with the chapter text as its dated source; courses
+    take turns; a chapter is never studied twice; an AI course goes to a role with the `ai` topic, else
+    `backend`. Without the site or the token nothing changes (a missing token is logged with the command).
 
 ## Consequences
 
