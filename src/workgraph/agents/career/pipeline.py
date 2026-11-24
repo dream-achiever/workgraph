@@ -151,3 +151,62 @@ def funnel(paths: HubPaths) -> dict[str, int]:
             if stage in counts:
                 counts[stage] += 1
     return counts
+
+
+def by_lead(paths: HubPaths) -> dict[str, dict[str, Any]]:
+    """Pipeline jobs keyed by the lead id they came from."""
+    return {str(j["lead"]): j for j in load(paths)["jobs"] if j.get("lead")}
+
+
+def mark_applied(
+    paths: HubPaths,
+    *,
+    lead_id: str,
+    title: str,
+    company: str,
+    url: str,
+    source: str,
+    resume: str = "",
+) -> dict[str, Any]:
+    """The board's "I applied" button: add the lead at ``applied`` (or move it
+    there from ``lead``) and remember which résumé went out. A job already
+    past ``applied`` keeps its stage."""
+    job, created = add(
+        paths,
+        title=title,
+        company=company,
+        url=url,
+        source=source,
+        lead_id=lead_id,
+        stage="applied",
+        next_action="follow up",
+        due=(dt.date.today() + dt.timedelta(days=7)).isoformat(),
+    )
+    data = load(paths)
+    job = find(data, str(job["id"]))
+    now = now_iso()
+    if not created and job.get("stage") == "lead":
+        job["stage"] = "applied"
+        job.setdefault("history", []).append({"stage": "applied", "at": now})
+    if resume:
+        job["resume"] = resume
+        note_text = f"applied with {resume}"
+        job.setdefault("notes", []).append({"at": now, "text": note_text})
+    job["updated"] = now
+    save(paths, data)
+    return job
+
+
+def unmark_applied(paths: HubPaths, lead_id: str) -> dict[str, Any] | None:
+    """Undo a click: an ``applied`` job from this lead goes back to ``lead``."""
+    data = load(paths)
+    for job in data["jobs"]:
+        if job.get("lead") == lead_id and job.get("stage") == "applied":
+            now = now_iso()
+            job["stage"], job["updated"] = "lead", now
+            job.setdefault("history", []).append({"stage": "lead", "at": now})
+            job.pop("resume", None)
+            save(paths, data)
+            undone: dict[str, Any] = job
+            return undone
+    return None

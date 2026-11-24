@@ -20,6 +20,7 @@ import pytest
 from workgraph.agents import HubPaths
 from workgraph.agents.career import pipeline
 from workgraph.agents.career.leads import (
+    board,
     classify,
     digest,
     nightfit,
@@ -796,7 +797,13 @@ def test_digest_escapes_and_credits(cfg: lcfg.LeadsConfig) -> None:
         score=80,
         id="abc",
     )
-    page = digest.page("2026-11-24", cfg, [x], {"fetched": 3})
+    page = board.render(
+        board.Board(
+            day="2026-11-24", today="2026-11-24", new=[board.Card(x, "2026-11-24")]
+        ),
+        cfg,
+        "tok",
+    )
     assert (
         "<script>x" not in page and "&lt;script&gt;" in page and "via Remotive" in page
     )

@@ -1,0 +1,314 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The one leads page a pinned browser tab keeps open (ADR-0084).
+
+Built fresh on every request from the saved runs, the pipeline and the votes:
+
+* **New today**: the latest run's new leads you have not acted on;
+* **Still open**: new leads from the last ``EARLIER_DAYS`` runs, same rule;
+* **Applied**: leads you marked applied, with the résumé you sent.
+
+Each open lead names the résumé to send (``resumes.suggest``). Post text is
+a stranger's and is escaped; the page's buttons carry a per-server token.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import html
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+from workgraph.agents.career import pipeline
+from workgraph.agents.career.leads import config as cfgmod
+from workgraph.agents.career.leads import rank, resumes, runner
+from workgraph.agents.career.leads.digest import is_ai, line
+from workgraph.agents.career.leads.normalize import Lead
+from workgraph.agents.career.store import career_dir, read_obj, read_rows
+from workgraph.agents.context import HubPaths
+
+EARLIER_DAYS = 7
+APPLIED_SHOWN = 30
+
+
+@dataclass
+class Card:
+    lead: Lead
+    day: str  # the run that first listed it
+    suggestion: resumes.Suggestion | None = None
+    job: dict[str, Any] | None = None
+
+
+@dataclass
+class Board:
+    day: str = ""
+    generated: str = ""
+    today: str = ""
+    new: list[Card] = field(default_factory=list)
+    earlier: list[Card] = field(default_factory=list)
+    applied: list[Card] = field(default_factory=list)
+    resumes: list[resumes.Resume] = field(default_factory=list)
+
+    def stamp(self) -> str:
+        """Changes when the page would: a new run, or a new day."""
+        return f"{self.day}|{self.generated}|{self.today}"
+
+
+def vocab(cfg: cfgmod.LeadsConfig) -> list[str]:
+    base = [str(s) for s in rank.words()["skills"]]
+    return list(dict.fromkeys([*base, *(s.lower() for s in cfg.skills)]))
+
+
+def resume_terms(
+    paths: HubPaths, cfg: cfgmod.LeadsConfig, words: list[str]
+) -> dict[str, list[str]]:
+    cache = career_dir(paths) / "resume-terms.json"
+    return {r.name: resumes.terms_for(r, words, cache) for r in cfg.resumes}
+
+
+def build(
+    paths: HubPaths, cfg: cfgmod.LeadsConfig, now: dt.datetime | None = None
+) -> Board:
+    board = Board(today=cfgmod.today(cfg, now).isoformat(), resumes=cfg.resumes)
+    folder = cfgmod.leads_dir(paths)
+    files = (
+        sorted(folder.glob("????-??-??.json"), reverse=True)[:EARLIER_DAYS]
+        if folder.is_dir()
+        else []
+    )
+    if not files:
+        return board
+    latest = read_obj(files[0])
+    board.day, board.generated = files[0].stem, str(latest.get("generated", ""))
+    hidden = {
+        str(v.get("id"))
+        for v in read_rows(runner.votes_path(paths))
+        if int(v.get("vote") or 0) < 0
+    }
+    jobs = pipeline.by_lead(paths)
+    words = vocab(cfg)
+    terms = resume_terms(paths, cfg, words)
+    shown: set[str] = set()
+    for f in files:
+        data = latest if f == files[0] else read_obj(f)
+        new_ids = set(data.get("new_ids") or [])
+        for raw in data.get("leads") or []:
+            lead = Lead.from_json(raw)
+            if lead.id not in new_ids or lead.id in shown or lead.id in hidden:
+                continue
+            shown.add(lead.id)
+            job = jobs.get(lead.id)
+            if job and job.get("stage") != "lead":
+                continue  # listed under Applied, from the pipeline
+            card = Card(lead, f.stem, resumes.suggest(lead, cfg.resumes, terms, words))
+            (board.new if f == files[0] else board.earlier).append(card)
+    for job in sorted(
+        (j for j in jobs.values() if j.get("stage") != "lead"),
+        key=lambda j: str(j.get("updated", "")),
+        reverse=True,
+    )[:APPLIED_SHOWN]:
+        stub = Lead(
+            source=str(job.get("source", "")),
+            label=str(job.get("source", "")),
+            url=str(job.get("url", "")),
+            title=str(job.get("title", "")),
+            company=str(job.get("company", "")),
+            id=str(job.get("lead", "")),
+        )
+        board.applied.append(Card(stub, str(job.get("created", ""))[:10], job=job))
+    return board
+
+
+# ------------------------------------------------------------------ render
+
+_CSS = """
+:root{--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--line:#e5e5ea;--card:#f5f5f7;
+--ai:#5e5ce6;--ok:#248a3d;--acc:#0071e3;--warn:#b25000}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f2f2f7;--mut:#a1a1a6;
+--line:#38383a;--card:#2c2c2e;--ai:#7d7aff;--ok:#30d158;--acc:#0a84ff;--warn:#ff9f0a}}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,system-ui,
+sans-serif;margin:0 auto;max-width:900px;padding:24px 16px 64px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}
+.sub{color:var(--mut);margin:0 0 8px}
+.card{background:var(--card);border-radius:10px;padding:12px 14px;margin:10px 0}
+.card a.t{color:inherit;font-weight:600;text-decoration:none}
+.card a.t:hover{text-decoration:underline}.co{color:var(--mut)}
+.ai{background:var(--ai);color:#fff;border-radius:4px;font-size:11px;
+padding:1px 6px;margin-left:6px;vertical-align:1px}
+.meta{color:var(--mut);font-size:13px}.fit{color:var(--ok)}
+.cv{margin-top:8px;font-size:13px}.cv b{color:var(--acc)}
+.cv .miss{color:var(--warn)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+button,select{font:inherit;font-size:13px;border-radius:7px;padding:5px 11px;
+border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+.done{color:var(--ok);font-weight:600}.empty{color:var(--mut)}
+.hint{color:var(--mut);font-size:13px;border-left:3px solid var(--line);
+padding-left:10px;margin:12px 0}
+"""
+
+_JS = """
+const TOKEN=document.querySelector('meta[name=board-token]').content;
+const STAMP=document.querySelector('meta[name=board-stamp]').content;
+async function post(path,body){
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',
+    'X-Board-Token':TOKEN},body:JSON.stringify(body)});
+  if(r.status===403){location.reload();return null}
+  const j=await r.json().catch(()=>({error:r.statusText}));
+  if(!r.ok){alert(j.error||r.statusText);return null}
+  return j;
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-act]');if(!b)return;
+  const card=b.closest('[data-id]');const id=card.dataset.id;
+  const sel=card.querySelector('select');
+  b.disabled=true;
+  const res=await post('/api/'+b.dataset.act,{id,resume:sel?sel.value:''});
+  if(res&&b.dataset.act!=='reveal')location.reload();else b.disabled=false;
+});
+async function check(){
+  try{const r=await fetch('/api/state',{cache:'no-store'});const s=await r.json();
+    if(s.stamp!==STAMP)location.reload();}catch(e){}
+}
+setInterval(check,10*60*1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+"""
+
+
+def _resume_block(card: Card, rs: list[resumes.Resume]) -> str:
+    e = html.escape
+    s = card.suggestion
+    if not rs:
+        return (
+            '<div class="cv">No résumés yet: <code>workgraph agents career leads '
+            "resume add NAME FILE</code></div>"
+        )
+    if s is None:
+        return ""
+    bits = [f"Apply with <b>{e(s.name)}</b>"]
+    if s.fits:
+        bits.append(f"role: {e(', '.join(s.fits))}")
+    if s.matched:
+        bits.append(f"matches {e(', '.join(s.matched[:8]))}")
+    if not s.matched and not s.fits:
+        bits.append("no skill overlap; your default")
+    out = " · ".join(bits)
+    if s.missing:
+        out += (
+            f' · <span class="miss">post asks, résumé lacks: '
+            f"{e(', '.join(s.missing))}</span>"
+        )
+    return f'<div class="cv">{out}</div>'
+
+
+def _select(card: Card, rs: list[resumes.Resume]) -> str:
+    if not rs:
+        return ""
+    e = html.escape
+    pick = card.suggestion.name if card.suggestion else rs[0].name
+    opts = "".join(
+        f'<option value="{e(r.name, quote=True)}"'
+        f"{' selected' if r.name == pick else ''}>{e(r.name)}</option>"
+        for r in rs
+    )
+    return (
+        f'<select aria-label="résumé sent">{opts}</select>'
+        '<button data-act="reveal" title="Show the file in Finder to attach it">'
+        "Show file</button>"
+    )
+
+
+def _card(card: Card, rs: list[resumes.Resume]) -> str:
+    e = html.escape
+    x = card.lead
+    ai = '<span class="ai">AI</span>' if is_ai(x) else ""
+    fit = ' class="fit"' if x.night in ("async", "fit") else ""
+    head = (
+        f'<a class="t" href="{e(x.url, quote=True)}" rel="noopener noreferrer" '
+        f'target="_blank">{e(x.title)}</a> <span class="co">— {e(x.company)}</span>{ai}'
+    )
+    if card.job is not None:
+        j = card.job
+        used = f" with {e(str(j['resume']))}" if j.get("resume") else ""
+        undo = (
+            '<button data-act="undo">Undo</button>'
+            if j.get("stage") == "applied"
+            else ""
+        )
+        return (
+            f'<div class="card" data-id="{e(x.id, quote=True)}">{head}'
+            f'<div class="row"><span class="done">{e(str(j.get("stage", "")))}'
+            f"</span><span class=meta>{e(card.day)}{used}</span>{undo}</div></div>"
+        )
+    return (
+        f'<div class="card" data-id="{e(x.id, quote=True)}">{head}'
+        f'<div class="meta"><span{fit}>{e(line(x))}</span> · via {e(x.label)}'
+        f" · listed {e(card.day)}</div>"
+        f'<div class="meta">{e("; ".join(x.reasons))}</div>'
+        f"{_resume_block(card, rs)}"
+        f'<div class="row">{_select(card, rs)}'
+        '<button class="go" data-act="applied">I applied</button>'
+        '<button data-act="skip">Not for me</button></div></div>'
+    )
+
+
+def _section(
+    title: str, cards: list[Card], rs: list[resumes.Resume], empty: str
+) -> str:
+    body = "".join(_card(c, rs) for c in cards) or f'<p class="empty">{empty}</p>'
+    return f"<h2>{html.escape(title)} ({len(cards)})</h2>{body}"
+
+
+def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
+    e = html.escape
+    rs = board.resumes
+    if not board.day:
+        main = (
+            '<p class="empty">No runs yet: <code>workgraph agents career leads run'
+            "</code></p>"
+        )
+    else:
+        stale = (
+            f' · <span class="miss">last run {e(board.day)}, not today</span>'
+            if board.day != board.today
+            else ""
+        )
+        main = (
+            f'<p class="sub">Window {e(cfg.window)} ({e(cfg.zone_name())}) · '
+            f"latest run {e(board.day)}{stale} · {len(board.new)} new · "
+            f"{sum(1 for c in board.new if is_ai(c.lead))} AI</p>"
+            '<p class="hint">Open a lead, apply with the suggested résumé, then '
+            "click <b>I applied</b>. It moves to Applied and into "
+            "<code>career jobs</code> with a follow-up in 7 days.</p>"
+            + _section("New today", board.new, rs, "Nothing new in this run.")
+            + _section(
+                "Still open",
+                board.earlier,
+                rs,
+                f"Nothing left from the last {EARLIER_DAYS} runs.",
+            )
+            + _section("Applied", board.applied, rs, "Nothing marked applied yet.")
+        )
+    return (
+        "<!doctype html><html><head><meta charset=utf-8>"
+        '<meta name=viewport content="width=device-width,initial-scale=1">'
+        f'<meta name="board-token" content="{e(token, quote=True)}">'
+        f'<meta name="board-stamp" content="{e(board.stamp(), quote=True)}">'
+        '<link rel=icon href="data:,">'
+        f"<title>Job leads</title><style>{_CSS}</style></head><body>"
+        f"<h1>Job leads</h1>{main}<script>{_JS}</script></body></html>\n"
+    )
+
+
+def state(board: Board) -> str:
+    return json.dumps(
+        {
+            "stamp": board.stamp(),
+            "day": board.day,
+            "new": len(board.new),
+            "earlier": len(board.earlier),
+            "applied": len(board.applied),
+        }
+    )

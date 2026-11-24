@@ -6,8 +6,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-import re
-import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -15,8 +13,17 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.career import pipeline
+from workgraph.agents.career.leads import (
+    board,
+    digest,
+    fetch,
+    rank,
+    resumes,
+    runner,
+    serve,
+    sources,
+)
 from workgraph.agents.career.leads import config as lcfg
-from workgraph.agents.career.leads import digest, fetch, rank, runner, sources
 from workgraph.agents.career.leads.normalize import Lead
 from workgraph.agents.career.store import read_obj, read_rows
 from workgraph.agents.context import HubPaths
@@ -54,8 +61,35 @@ def add_parsers(sub: Any) -> None:
     )
     li.add_argument("--ai", action="store_true", help="AI leads only")
     li.add_argument("--json", action="store_true")
-    o = ls.add_parser("open", help="Open the day's page in the browser")
-    o.add_argument("--day")
+    ls.add_parser(
+        "open",
+        help="Open the board (one fixed URL to pin) in your Chrome profile",
+    )
+    sv = ls.add_parser("serve", help="Run the board server in the foreground")
+    sv.add_argument("--port", type=int, help="default: config port")
+    bd = ls.add_parser(
+        "board", help="Keep the board server running at login (LaunchAgent)"
+    )
+    bd.add_argument("action", choices=["install", "remove", "status"])
+    ap = ls.add_parser("applied", help="Mark a lead applied (the board's button)")
+    ap.add_argument("id")
+    ap.add_argument("--resume", default="", help="name of the résumé you sent")
+    rs = ls.add_parser("resume", help="Your résumés; the board suggests one per lead")
+    rss = rs.add_subparsers(dest="resume_command")
+    ra = rss.add_parser("add", help="Add or replace a résumé")
+    ra.add_argument("name")
+    ra.add_argument("file", help=".pdf, .docx, .md or .txt")
+    ra.add_argument(
+        "--fits",
+        default="",
+        help="comma list of role words it is written for (e.g. evaluation,interview)",
+    )
+    ra.add_argument("--default", action="store_true", help="list it first")
+    rss.add_parser("list", help="Résumés and the skills found in each")
+    rr = rss.add_parser("remove")
+    rr.add_argument("name")
+    rg = rss.add_parser("suggest", help="Which résumé to send for one lead, and why")
+    rg.add_argument("id")
     sh = ls.add_parser("show", help="One lead in full")
     sh.add_argument("id")
     pr = ls.add_parser("promote", help="Add a lead to your pipeline at stage 'lead'")
@@ -105,6 +139,11 @@ def add_parsers(sub: Any) -> None:
         help="greenhouse|lever|ashby:<board>",
     )
     c.add_argument("--remove-company", action="append", default=[], metavar="ATS:BOARD")
+    c.add_argument(
+        "--chrome-profile",
+        help="Chrome profile for `leads open`: signed-in email or folder ('' = none)",
+    )
+    c.add_argument("--port", type=int, help="board port on 127.0.0.1")
     c.add_argument("--at", help="HH:MM daily run time")
     c.add_argument("--max-per-day", type=int)
     c.add_argument("--max-age-days", type=int)
@@ -150,6 +189,10 @@ def _leads(args: argparse.Namespace, paths: HubPaths, career_cfg: Any) -> int:
         "run": _run,
         "list": _list,
         "open": _open,
+        "serve": _serve,
+        "board": _board,
+        "applied": _applied,
+        "resume": _resume,
         "show": _show,
         "promote": _promote,
         "vote": _vote,
@@ -170,18 +213,14 @@ def _new_leads(data: dict[str, Any], show_all: bool = False) -> list[Lead]:
 
 def write_outputs(
     paths: HubPaths, cfg: lcfg.LeadsConfig, day: dt.date
-) -> tuple[Path, Path, list[Lead]]:
+) -> tuple[Path, list[Lead]]:
+    """The day's Markdown digest; the browser view is the board (ADR-0084)."""
     data = runner.load_day(paths, day)
     leads = _new_leads(data)
     md = runner.day_path(paths, day, "md")
-    html = runner.day_path(paths, day, "html")
-    for path, text in (
-        (md, digest.markdown(day.isoformat(), cfg, leads, data)),
-        (html, digest.page(day.isoformat(), cfg, leads, data)),
-    ):
-        path.write_text(text, encoding="utf-8")
-        path.chmod(0o600)
-    return md, html, leads
+    md.write_text(digest.markdown(day.isoformat(), cfg, leads, data), encoding="utf-8")
+    md.chmod(0o600)
+    return md, leads
 
 
 def _run(
@@ -201,7 +240,7 @@ def _run(
         log=_log,
     )
     day = dt.date.fromisoformat(res.day)
-    md, html, leads = write_outputs(paths, cfg, day)
+    md, leads = write_outputs(paths, cfg, day)
     errors = [k for k, v in res.status.items() if v.startswith("error")]
     ai = sum(1 for x in leads if digest.is_ai(x))
     summary = (
@@ -215,14 +254,14 @@ def _run(
     else:
         print(md.read_text(encoding="utf-8"))
         print(summary)
-        print(f"page: {html}")
+        print(f"board: {serve.url(cfg)} (`career leads open`)")
     if args.notify and cfg.notify:
         note = digest.notification(leads)
         if note:
             from workgraph.agents.study import notifier
 
             try:
-                notifier.post(paths, [note], open_target=[html])
+                notifier.post(paths, [note])
             except (RuntimeError, OSError) as exc:
                 _log(f"notification failed: {exc}")
     ok = len(errors) < max(1, len(res.status))
@@ -250,15 +289,106 @@ def _list(
 def _open(
     args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
 ) -> int:
-    day = dt.date.fromisoformat(args.day) if args.day else runner.latest_day(paths)
-    if day is None:
-        raise ValueError("no leads yet; run `workgraph agents career leads run`")
-    page = runner.day_path(paths, day, "html")
-    if not page.is_file():
-        page = write_outputs(paths, cfg, day)[1]
-    print(page)
+    link = serve.url(cfg)
+    if not serve.running(cfg):
+        started = serve.start_detached(cfg)
+        if not started:
+            raise ValueError(
+                f"the board did not start on {link}; try "
+                "`workgraph agents career leads serve` to see why"
+            )
+        if not serve.agent_installed(paths):
+            print(
+                "started the board for this login; keep it running with "
+                "`workgraph agents career leads board install`"
+            )
+    cmd = serve.open_command(paths.home, cfg)
+    print(link)
     if sys.platform == "darwin":
-        subprocess.run(["/usr/bin/open", str(page)], check=False)
+        subprocess.run(cmd, check=False)
+    print("Pin it once: right-click the tab > Pin. It reloads itself after each run.")
+    return 0
+
+
+def _serve(
+    args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
+) -> int:
+    serve.serve(paths, args.port or cfg.port, log=_log)
+    return 0
+
+
+def _board(
+    args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
+) -> int:
+    if args.action == "install":
+        plist = serve.install_agent(paths)
+        print(f"installed {plist}; board on {serve.url(cfg)}")
+    elif args.action == "remove":
+        gone = serve.remove_agent(paths)
+        print("removed the board LaunchAgent" if gone else "no board LaunchAgent")
+    else:
+        agent = "installed" if serve.agent_installed(paths) else "not installed"
+        live = "answers" if serve.running(cfg) else "does not answer"
+        print(f"LaunchAgent: {agent}; {serve.url(cfg)} {live}")
+    return 0
+
+
+def _applied(
+    args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
+) -> int:
+    x = runner.find_lead(paths, args.id)
+    res = serve.act(paths, "applied", {"id": x.id, "resume": args.resume})
+    print(f"applied: {res['job']} {x.title} — {x.company}")
+    return 0
+
+
+def _resume(
+    args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
+) -> int:
+    cmd = getattr(args, "resume_command", None) or "list"
+    if cmd == "add":
+        f = Path(args.file).expanduser().resolve()
+        resumes.read_text(f)  # fails early on a missing file or reader
+        fits = [w.strip().lower() for w in args.fits.split(",") if w.strip()]
+        new = resumes.Resume(args.name.strip(), str(f), fits)
+        rest = [r for r in cfg.resumes if r.name.lower() != new.name.lower()]
+        cfg.resumes = [new, *rest] if args.default or not rest else [*rest, new]
+        lcfg.save(paths, cfg)
+        print(f"saved résumé {new.name}: {f}")
+        cmd = "list"
+    if cmd == "remove":
+        before = len(cfg.resumes)
+        cfg.resumes = [r for r in cfg.resumes if r.name != args.name]
+        if len(cfg.resumes) == before:
+            raise ValueError(f"no résumé named {args.name!r}")
+        lcfg.save(paths, cfg)
+        print(f"removed résumé {args.name}")
+        return 0
+    words = board.vocab(cfg)
+    terms = board.resume_terms(paths, cfg, words)
+    if cmd == "suggest":
+        x = runner.find_lead(paths, args.id)
+        s = resumes.suggest(x, cfg.resumes, terms, words)
+        if s is None:
+            print("no résumés yet: `career leads resume add NAME FILE`")
+            return 0
+        print(f"{x.title} — {x.company}")
+        print(f"  apply with: {s.name}  (score {s.score})  {s.path}")
+        print(f"  role words: {', '.join(s.fits) or '-'}")
+        print(f"  matches:    {', '.join(s.matched) or '-'}")
+        print(f"  post asks, résumé lacks: {', '.join(s.missing) or '-'}")
+        for name, score in s.others:
+            print(f"  other: {name} (score {score})")
+        return 0
+    if not cfg.resumes:
+        print("no résumés yet: `career leads resume add NAME FILE [--fits a,b]`")
+    for i, r in enumerate(cfg.resumes):
+        found = [resumes.label(t) for t in terms.get(r.name, [])]
+        flag = " (default)" if i == 0 else ""
+        ok = "" if r.file().is_file() else "  MISSING FILE"
+        print(f"{r.name}{flag}: {r.path}{ok}")
+        print(f"  fits: {', '.join(r.fits) or '-'}")
+        print(f"  skills found ({len(found)}): {', '.join(found) or '-'}")
     return 0
 
 
@@ -379,30 +509,7 @@ def _stats(
 
 def resume_skills(path: Path) -> list[str]:
     """Skill names from ``keywords.toml`` found in a résumé (its text is not kept)."""
-    if not path.is_file():
-        raise ValueError(f"no file {path}")
-    if path.suffix.lower() == ".pdf":
-        tool = shutil.which("pdftotext")
-        if not tool:
-            raise ValueError(
-                "reading a PDF needs pdftotext (brew install poppler); "
-                "or pass a .txt export"
-            )
-        text = subprocess.run(
-            [tool, "-q", str(path), "-"],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        ).stdout
-    else:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    out = []
-    for s in rank.words()["skills"]:
-        rx = s if any(c in s for c in "\\|()[]?+*") else rf"\b{re.escape(s)}\b"
-        if re.search(rx, text, re.I):
-            out.append(s)
-    return out
+    return resumes.find_terms(resumes.read_text(path), list(rank.words()["skills"]))
 
 
 def _config(
@@ -422,6 +529,11 @@ def _config(
     setv("country", args.country)
     setv("min_hourly_usd", args.min_hourly_usd)
     setv("at", args.at)
+    setv("port", args.port)
+    if args.chrome_profile is not None:
+        if args.chrome_profile:
+            serve.chrome_profile_dir(paths.home, args.chrome_profile)  # must exist
+        setv("chrome_profile", args.chrome_profile)
     setv("max_per_day", args.max_per_day)
     setv("max_age_days", args.max_age_days)
     if args.types is not None:

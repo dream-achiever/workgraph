@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from workgraph.agents.career.leads.resumes import Resume
 from workgraph.agents.career.store import career_dir, read_obj, write_obj
 from workgraph.agents.context import HubPaths
 
@@ -74,6 +75,9 @@ class LeadsConfig:
     notify: bool = True
     use_model: bool = True
     models: dict[str, str] = field(default_factory=lambda: {"writer": ""})
+    port: int = 47615  # the board at http://127.0.0.1:<port>/ (ADR-0084)
+    chrome_profile: str = ""  # Chrome profile (signed-in email or folder) for `open`
+    resumes: list[Resume] = field(default_factory=list)  # first = default
 
     # ------------------------------------------------------------------ checks
 
@@ -104,6 +108,11 @@ class LeadsConfig:
                 r"[A-Za-z0-9._-]+", board
             ):
                 raise ValueError(f"company {c!r}: use greenhouse|lever|ashby:<board>")
+        if not 1024 <= self.port <= 65535:
+            raise ValueError("port: 1024 to 65535")
+        names = [r.name.lower() for r in self.resumes]
+        if len(names) != len(set(names)):
+            raise ValueError("resumes: each needs its own name")
 
     # ------------------------------------------------------------------- views
 
@@ -150,6 +159,9 @@ class LeadsConfig:
             "notify": self.notify,
             "use_model": self.use_model,
             "models": self.models,
+            "port": self.port,
+            "chrome_profile": self.chrome_profile,
+            "resumes": [r.to_json() for r in self.resumes],
         }
 
 
@@ -167,7 +179,7 @@ def load(paths: HubPaths) -> LeadsConfig:
     cfg = LeadsConfig()
     if not raw:
         return cfg
-    for key in ("window", "tz", "country", "at"):
+    for key in ("window", "tz", "country", "at", "chrome_profile"):
         if isinstance(raw.get(key), str):
             setattr(cfg, key, raw[key].strip())
     for key in ("types", "regions", "skills", "include", "exclude", "companies"):
@@ -176,7 +188,7 @@ def load(paths: HubPaths) -> LeadsConfig:
     for key in ("min_overlap_hours", "min_hourly_usd", "refetch_hours"):
         with contextlib.suppress(TypeError, ValueError):
             setattr(cfg, key, float(raw.get(key, getattr(cfg, key))))
-    for key in ("max_per_day", "max_age_days"):
+    for key in ("max_per_day", "max_age_days", "port"):
         with contextlib.suppress(TypeError, ValueError):
             setattr(cfg, key, int(raw.get(key, getattr(cfg, key))))
     for key in ("keep_unknown_type", "notify", "use_model"):
@@ -186,6 +198,10 @@ def load(paths: HubPaths) -> LeadsConfig:
         cfg.sources = {str(k): bool(v) for k, v in raw["sources"].items()}
     if isinstance(raw.get("models"), dict):
         cfg.models.update({str(k): str(v) for k, v in raw["models"].items() if v})
+    if isinstance(raw.get("resumes"), list):
+        cfg.resumes = [
+            r for r in (Resume.from_json(x) for x in raw["resumes"]) if r is not None
+        ]
     try:
         cfg.validate()
     except ValueError as exc:

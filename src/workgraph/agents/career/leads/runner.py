@@ -2,7 +2,8 @@
 """The daily run: fetch -> one shape -> dedupe -> rules -> model -> rank -> files.
 
 Writes ``~/.agents/career/leads/<date>.json`` (every kept lead, scored, with
-the drop counts and each source's status), ``<date>.md`` and ``<date>.html``.
+the drop counts and each source's status) and ``<date>.md``; the browser view
+is the served board (ADR-0084).
 ``seen.json`` remembers when each job was first shown, so the digest lists
 new jobs once; ``votes.jsonl`` holds the developer's up/down votes.
 """

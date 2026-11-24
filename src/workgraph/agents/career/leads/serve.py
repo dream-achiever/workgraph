@@ -1,0 +1,316 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Serve the leads board on 127.0.0.1 for one pinned browser tab (ADR-0084).
+
+``GET /`` renders the board from disk on every request, so the tab shows a
+new run as soon as it lands (the page also polls ``/api/state``). The
+buttons ``POST /api/applied|undo|skip|reveal`` with a token made at server
+start; requests with another ``Host`` (DNS rebinding) or ``Origin``
+(another site) are refused. ``reveal`` only shows a résumé listed in the
+config. A LaunchAgent keeps the server running; ``open_in_browser`` opens
+the URL in the Chrome profile the developer named by email or folder.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+import urllib.request
+from collections.abc import Callable
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.career import pipeline
+from workgraph.agents.career.leads import board as boardmod
+from workgraph.agents.career.leads import config as cfgmod
+from workgraph.agents.career.leads import runner
+from workgraph.agents.context import HubPaths
+
+LABEL = "com.workgraph.career-board"
+MAX_BODY = 16 * 1024
+
+
+def url(cfg: cfgmod.LeadsConfig) -> str:
+    return f"http://127.0.0.1:{cfg.port}/"
+
+
+# ------------------------------------------------------------------ actions
+
+
+def act(paths: HubPaths, action: str, body: dict[str, Any]) -> dict[str, Any]:
+    """One button press. Raises ValueError for a bad request."""
+    lead_id = str(body.get("id") or "").strip()
+    if not lead_id:
+        raise ValueError("no lead id")
+    cfg = cfgmod.load(paths)
+    if action == "reveal":
+        name = str(body.get("resume") or "")
+        hit = next((r for r in cfg.resumes if r.name == name), None)
+        if hit is None or not hit.file().is_file():
+            raise ValueError(f"no résumé file for {name!r}")
+        if sys.platform == "darwin":
+            subprocess.run(["/usr/bin/open", "-R", str(hit.file())], check=False)
+        return {"ok": True, "path": str(hit.file())}
+    lead = runner.find_lead(paths, lead_id)
+    if lead.id != lead_id:
+        raise ValueError(f"no lead {lead_id!r}")
+    if action == "applied":
+        resume = str(body.get("resume") or "")
+        if resume and resume not in {r.name for r in cfg.resumes}:
+            raise ValueError(f"no résumé named {resume!r}")
+        job = pipeline.mark_applied(
+            paths,
+            lead_id=lead.id,
+            title=lead.title,
+            company=lead.company,
+            url=lead.url,
+            source=lead.source,
+            resume=resume,
+        )
+        return {"ok": True, "job": job["id"], "stage": job["stage"]}
+    if action == "undo":
+        undone = pipeline.unmark_applied(paths, lead.id)
+        return {"ok": True, "job": undone["id"] if undone else ""}
+    if action == "skip":
+        runner.vote(paths, lead.id, up=False)
+        return {"ok": True}
+    raise ValueError(f"unknown action {action!r}")
+
+
+# ------------------------------------------------------------------- server
+
+
+def make_handler(
+    paths: HubPaths, port: int, token: str
+) -> type[BaseHTTPRequestHandler]:
+    hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    origins = {f"http://{h}" for h in hosts}
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "workgraph-leads"
+
+        def log_message(self, format: str, *args: Any) -> None:
+            if os.environ.get("WORKGRAPH_LEADS_LOG"):  # quiet by default
+                super().log_message(format, *args)
+
+        def _send(self, code: int, ctype: str, text: str) -> None:
+            data = text.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _json(self, code: int, obj: dict[str, Any]) -> None:
+            self._send(code, "application/json", json.dumps(obj))
+
+        def _host_ok(self) -> bool:
+            return self.headers.get("Host", "") in hosts
+
+        def do_GET(self) -> None:
+            if not self._host_ok():
+                self._json(403, {"error": "bad host"})
+                return
+            path = self.path.split("?", 1)[0]
+            try:
+                cfg = cfgmod.load(paths)
+                if path == "/":
+                    page = boardmod.render(boardmod.build(paths, cfg), cfg, token)
+                    self._send(200, "text/html; charset=utf-8", page)
+                elif path == "/api/state":
+                    board = boardmod.build(paths, cfg)
+                    self._send(200, "application/json", boardmod.state(board))
+                else:
+                    self._json(404, {"error": "not found"})
+            except (OSError, ValueError) as exc:
+                self._json(500, {"error": str(exc)})
+
+        def do_POST(self) -> None:
+            origin = self.headers.get("Origin")
+            if (
+                not self._host_ok()
+                or (origin is not None and origin not in origins)
+                or not secrets.compare_digest(
+                    self.headers.get("X-Board-Token", ""), token
+                )
+            ):
+                self._json(403, {"error": "refused"})
+                return
+            action = self.path.removeprefix("/api/")
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                if not 0 < size <= MAX_BODY:
+                    raise ValueError("body size")
+                body = json.loads(self.rfile.read(size))
+                if not isinstance(body, dict):
+                    raise ValueError("body must be an object")
+                self._json(200, act(paths, action, body))
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+
+    return Handler
+
+
+def make_server(paths: HubPaths, port: int) -> ThreadingHTTPServer:
+    token = secrets.token_urlsafe(24)
+    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(paths, port, token))
+
+
+def serve(paths: HubPaths, port: int, log: Callable[[str], None] = print) -> None:
+    server = make_server(paths, port)
+    log(f"job leads board on http://127.0.0.1:{port}/ (ctrl-c stops)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+def running(cfg: cfgmod.LeadsConfig, timeout: float = 1.0) -> bool:
+    try:
+        with urllib.request.urlopen(f"{url(cfg)}api/state", timeout=timeout) as resp:
+            return bool(resp.status == 200)
+    except (OSError, ValueError):
+        return False
+
+
+def start_detached(cfg: cfgmod.LeadsConfig, wait: float = 5.0) -> bool:
+    """Start ``leads serve`` in the background when nothing answers the port."""
+    if running(cfg):
+        return True
+    from workgraph.daemon import resolve_workgraph_executable
+
+    subprocess.Popen(
+        [*resolve_workgraph_executable(), "agents", "career", "leads", "serve"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if running(cfg, 0.5):
+            return True
+        time.sleep(0.2)
+    return False
+
+
+# --------------------------------------------------------------- LaunchAgent
+
+
+def install_agent(paths: HubPaths, *, load: bool = True) -> Path:
+    from workgraph.daemon import (
+        _launchctl_bootout,
+        _launchctl_bootstrap,
+        plist_path,
+        render_plist,
+        resolve_workgraph_executable,
+    )
+    from workgraph.platform import get_platform
+
+    plat = get_platform()
+    if plat.name != "darwin":
+        raise RuntimeError(f"the board LaunchAgent is macOS-only (this is {plat.name})")
+    log_dir = plat.default_paths().log_dir
+    log_dir.mkdir(parents=True, exist_ok=True)
+    dest = plist_path(paths.home, label=LABEL)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(
+        render_plist(
+            program_argv=[
+                *resolve_workgraph_executable(),
+                "agents",
+                "career",
+                "leads",
+                "serve",
+            ],
+            stdout_path=log_dir / "career-board.out.log",
+            stderr_path=log_dir / "career-board.err.log",
+            workdir=paths.home,
+            label=LABEL,
+            keep_alive=True,
+            run_at_load=True,
+            environment={"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"},
+        ),
+        encoding="utf-8",
+    )
+    if load:
+        _launchctl_bootout(label=LABEL)
+        _launchctl_bootstrap(dest, label=LABEL)
+    return dest
+
+
+def remove_agent(paths: HubPaths) -> bool:
+    from workgraph.daemon import _launchctl_bootout, plist_path
+
+    _launchctl_bootout(label=LABEL)
+    dest = plist_path(paths.home, label=LABEL)
+    if dest.is_file():
+        dest.unlink()
+        return True
+    return False
+
+
+def agent_installed(paths: HubPaths) -> bool:
+    from workgraph.daemon import plist_path
+
+    return plist_path(paths.home, label=LABEL).is_file()
+
+
+# ------------------------------------------------------------------ browser
+
+CHROME_STATE = Path("Library/Application Support/Google/Chrome/Local State")
+
+
+def chrome_profiles(home: Path) -> dict[str, str]:
+    """Chrome profile folder -> signed-in email (or the profile's name)."""
+    with contextlib.suppress(OSError, ValueError):
+        data = json.loads((home / CHROME_STATE).read_text(encoding="utf-8"))
+        cache = (data.get("profile") or {}).get("info_cache") or {}
+        return {
+            str(k): str(v.get("user_name") or v.get("name") or "")
+            for k, v in cache.items()
+            if isinstance(v, dict)
+        }
+    return {}
+
+
+def chrome_profile_dir(home: Path, spec: str) -> str:
+    """The profile folder for ``spec``: an email, a folder or a profile name."""
+    if not spec:
+        return ""
+    profiles = chrome_profiles(home)
+    if spec in profiles:
+        return spec
+    for folder, who in profiles.items():
+        if who.lower() == spec.lower():
+            return folder
+    raise ValueError(
+        f"no Chrome profile signed in as or named {spec!r}; known: "
+        + ", ".join(f"{k} ({v})" for k, v in sorted(profiles.items()))
+    )
+
+
+def open_command(home: Path, cfg: cfgmod.LeadsConfig) -> list[str]:
+    link = url(cfg)
+    folder = chrome_profile_dir(home, cfg.chrome_profile)
+    if folder:
+        # -n hands the URL to the running Chrome, in that profile's window
+        return [
+            "/usr/bin/open",
+            "-na",
+            "Google Chrome",
+            "--args",
+            f"--profile-directory={folder}",
+            link,
+        ]
+    return ["/usr/bin/open", link]
