@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from workgraph.agents.career import pipeline
-from workgraph.agents.career.leads import applylink, rank, resumes, runner
+from workgraph.agents.career.leads import applylink, rank, resumes, runner, websearch
 from workgraph.agents.career.leads import config as cfgmod
 from workgraph.agents.career.leads.digest import is_ai, line
 from workgraph.agents.career.leads.normalize import Lead
@@ -50,6 +50,7 @@ class Board:
     applied: list[Card] = field(default_factory=list)
     board_only: list[Card] = field(default_factory=list)  # no direct form found
     resumes: list[resumes.Resume] = field(default_factory=list)
+    search_problem: str = ""  # why web search stopped early in the last run
 
     def stamp(self) -> str:
         """Changes when the page would: a new run, or a new day."""
@@ -72,6 +73,8 @@ def build(
     paths: HubPaths, cfg: cfgmod.LeadsConfig, now: dt.datetime | None = None
 ) -> Board:
     board = Board(today=cfgmod.today(cfg, now).isoformat(), resumes=cfg.resumes)
+    if cfg.search.provider:
+        board.search_problem = websearch.problem(paths)
     folder = cfgmod.leads_dir(paths)
     files = (
         sorted(folder.glob("????-??-??.json"), reverse=True)[:EARLIER_DAYS]
@@ -368,6 +371,12 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
                 f"Nothing left from the last {EARLIER_DAYS} runs.",
             )
             + _section("Applied", board.applied, rs, "Nothing marked applied yet.")
+            + (
+                f'<p class="miss">Web search for direct forms stopped: '
+                f"{e(board.search_problem)}</p>"
+                if board.search_problem
+                else ""
+            )
             + (
                 f'<details class="later"><summary>Board page only '
                 f"({len(board.board_only)}): no direct form found</summary>"

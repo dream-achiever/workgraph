@@ -364,7 +364,9 @@ def searcher(paths: HubPaths, cfg: lcfg.LeadsConfig) -> Any:
     except ValueError as exc:
         _log(f"web search skipped: {exc}")
         return None
-    return lambda leads: websearch.find(paths, leads, search, cfg.search.per_day, _log)
+    return lambda leads: websearch.find(
+        paths, leads, search, cfg.search.per_day, _log, key_ref=cfg.search.key
+    )
 
 
 def board_leads(paths: HubPaths) -> list[Lead]:

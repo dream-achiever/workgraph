@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.43.1] - 2026-11-24
+
+- fix(agents): career leads retry web search after a failed call and show why it stopped
+
 ## [0.43.0] - 2026-11-24
 
 - feat(agents): career leads search the web for the application page when no direct form is found

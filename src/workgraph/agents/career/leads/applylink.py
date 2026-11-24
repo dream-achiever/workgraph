@@ -471,11 +471,8 @@ def resolve_many(
     if searcher and rest:
         found.update(searcher(rest))
     for x in rest:
-        if x.id not in found:
-            link = _board(x)
-            if searcher:
-                link.how = NOT_FOUND
-            found[x.id] = link
+        if x.id not in found:  # not searched to the end: tried again next run
+            found[x.id] = _board(x)
     stamp = now_iso()
     for lead_id, link in found.items():
         link.checked = stamp

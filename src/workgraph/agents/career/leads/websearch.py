@@ -169,35 +169,66 @@ def usage_path(paths: HubPaths) -> Path:
     return cfgmod.leads_dir(paths) / "search-usage.json"
 
 
+def problem(paths: HubPaths) -> str:
+    """Why the last search run stopped early ("" when it worked)."""
+    return str(read_obj(usage_path(paths)).get("problem", "") or "")
+
+
+def explain(exc: BaseException, key_ref: str = "") -> str:
+    """A failed call in words the developer can act on. Never the message
+    text itself: a Google request URL carries the key."""
+    code = getattr(exc, "code", None)
+    if code in (401, 403, 422):
+        fix = f"workgraph agents secret set {key_ref}" if key_ref else "a new key"
+        return (
+            f"the search provider rejected the key (HTTP {code}); "
+            f"store a new one: {fix}"
+        )
+    if code == 429:
+        return "the search provider's rate limit or free quota is used (HTTP 429)"
+    return f"web search failed: {type(exc).__name__} {code or ''}".rstrip()
+
+
 def find(
     paths: HubPaths, leads: list[Lead], search: Search, per_day: int,
-    log: Callable[[str], None] = lambda _m: None,
+    log: Callable[[str], None] = lambda _m: None, key_ref: str = "",
 ) -> dict[str, applylink.ApplyLink]:  # fmt: skip
-    """Search for each lead (in order) until today's query budget is used."""
+    """Search for each lead (in order) until today's query budget is used.
+
+    Returns a form for each lead found, and the board page marked
+    ``NOT_FOUND`` for each lead whose every query ran without a hit. A lead
+    cut off by the budget or by a failed call is left out, so the next run
+    searches it again."""
     today = dt.date.today().isoformat()
     usage = read_obj(usage_path(paths))
     used = int(usage.get(today, 0) or 0)
     out: dict[str, applylink.ApplyLink] = {}
+    stop = ""
     for lead in leads:
+        hit = None
         for q in queries(lead):
             if used >= per_day:
                 log(f"web search: today's {per_day} queries are used")
-                write_obj(usage_path(paths), {today: used})
-                return out
+                stop = "budget"
+                break
             used += 1
             try:
                 hit = pick(lead, search(q))
             except (OSError, ValueError) as exc:
-                # the message only: a Google request URL carries the key
-                log(
-                    f"web search failed: {type(exc).__name__} "
-                    f"{getattr(exc, 'code', '')}"
-                )
-                write_obj(usage_path(paths), {today: used})
-                return out
+                stop = explain(exc, key_ref)
+                log(stop)
+                break
             if hit:
                 hit.how = f"found by web search ({q})"
-                out[lead.id] = hit
                 break
-    write_obj(usage_path(paths), {today: used})
+        if hit:
+            out[lead.id] = hit
+        elif not stop:
+            out[lead.id] = applylink.ApplyLink(lead.url, "board", applylink.NOT_FOUND)
+        if stop:
+            break
+    saved: dict[str, Any] = {today: used}
+    if stop and stop != "budget":
+        saved["problem"] = stop
+    write_obj(usage_path(paths), saved)
     return out

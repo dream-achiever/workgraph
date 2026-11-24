@@ -528,6 +528,68 @@ def test_search_budget_and_retry_of_board_only(paths: HubPaths) -> None:
     applylink.resolve_many(paths, [a, b], FakeWeb({}), searcher=again)
 
 
+class _HttpErr(OSError):
+    """Like urllib's HTTPError (an OSError with ``code``), without its file."""
+
+    def __init__(self, code: int, msg: str = "") -> None:
+        super().__init__(msg)
+        self.code = code
+
+
+def test_rejected_key_leaves_leads_open_and_says_so(paths: HubPaths) -> None:
+    from workgraph.agents.career.leads import board as boardmod
+    from workgraph.agents.career.leads import config as lcfg
+    from workgraph.agents.career.leads import websearch
+    from workgraph.agents.career.leads.config import SearchConfig
+
+    calls: list[str] = []
+
+    def rejected(q: str) -> list[dict[str, str]]:
+        calls.append(q)
+        raise _HttpErr(422)
+
+    a = lead(id="A", company="Alpha", title="Data Engineer")
+    b = lead(id="B", company="Beta", title="Data Engineer")
+    ref = "keychain:workgraph-search/brave"
+    found = applylink.resolve_many(
+        paths, [a, b], FakeWeb({}), resolve=lambda _u: "",
+        searcher=lambda leads: websearch.find(paths, leads, rejected, 40, key_ref=ref),
+    )  # fmt: skip
+    assert len(calls) == 1  # stops at the first rejection, no wasted calls
+    assert not found["A"].direct and not found["B"].direct
+    assert applylink.NOT_FOUND not in found["A"].how  # not "searched": retried
+    msg = websearch.problem(paths)
+    assert "rejected the key (HTTP 422)" in msg and f"secret set {ref}" in msg
+
+    # the board says why; the next run with a good key searches both again
+    cfg = lcfg.LeadsConfig(search=SearchConfig("brave", ref))
+    assert boardmod.build(paths, cfg).search_problem == msg
+    again: list[str] = []
+
+    def works(q: str) -> list[dict[str, str]]:
+        again.append(q)
+        return []
+
+    applylink.resolve_many(
+        paths, [a, b], FakeWeb({}), resolve=lambda _u: "",
+        searcher=lambda leads: websearch.find(paths, leads, works, 40, key_ref=ref),
+    )  # fmt: skip
+    assert len(again) == 4 and websearch.problem(paths) == ""
+    assert applylink.load(paths)["B"].how == applylink.NOT_FOUND
+
+
+def test_search_problem_messages() -> None:
+    from workgraph.agents.career.leads import websearch
+
+    def err(code: int) -> OSError:
+        return _HttpErr(code, "https://x?key=SEKRET")
+
+    assert "HTTP 401" in websearch.explain(err(401), "env:K")
+    assert "quota" in websearch.explain(err(429))
+    assert "SEKRET" not in websearch.explain(err(500))
+    assert websearch.explain(TimeoutError()) == "web search failed: TimeoutError"
+
+
 def test_make_search_providers(monkeypatch: pytest.MonkeyPatch) -> None:
     from workgraph.agents.career.leads import websearch
     from workgraph.agents.career.leads.config import SearchConfig
