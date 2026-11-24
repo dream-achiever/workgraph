@@ -1,0 +1,41 @@
+tests/test_agents_career_apply.py
+  s_4026753a635911::t_d3c813aa80022a 461-522,524,529-557
+  s_4026753a635911::t_497bb2a00a6cbf 523,525-528
+src/workgraph/agents/career/cli_leads.py
+  s_4026753a635911::t_23fdd7b59a6974 157-167,284,356-369,382-384,664-676
+src/workgraph/agents/career/leads/applylink.py
+  s_4026753a635911::t_69085b11986076 42,433,435-436,442-446,452,468-478
+  s_4026753a635911::t_49964fab9a4593 447-451
+docs/architecture/adr/0086-career-web-search-for-application-links.md
+  s_4026753a635911::t_dc25a6dfa397c2 1-34
+src/workgraph/agents/career/leads/config.py
+  s_4026753a635911::t_3a0a0c05f78c55 88-89
+  s_4026753a635911::t_69085b11986076 120,153,206,243
+  s_4026753a635911::t_49964fab9a4593 34,57-87,90-92
+  s_4026753a635911::t_565d4e9143059b 93-94
+docs/architecture/adr/README.md
+  s_4026753a635911::t_dc25a6dfa397c2 105
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_4026753a635911::t_dc25a6dfa397c2 34
+src/workgraph/agents/career/leads/websearch.py
+  s_4026753a635911::t_49964fab9a4593 31,137-139,159,192,195
+  s_4026753a635911::t_69085b11986076 191
+  s_4026753a635911::t_c90c579591e23f 1-30,32-136,140-158,160-190,196-203
+  s_4026753a635911::t_3a0a0c05f78c55 193-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc13df351081b6b18e6c7fd1a8e8e4a29f594d68",
+  "prompts": {},
+  "sessions": {
+    "s_4026753a635911": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6c61eca5-862e-437a-93b8-b341cd51228d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
