@@ -1,0 +1,59 @@
+docs/architecture/adr/README.md
+  s_c36b6f5a3f0584::t_24c7a7eebe2d49 107
+CHANGELOG.md
+  s_c36b6f5a3f0584::t_24c7a7eebe2d49 15-23
+src/workgraph/agents/career/coding/store.py
+  s_c36b6f5a3f0584::t_7dffd8b86053b3 101-103,105-110
+  s_c36b6f5a3f0584::t_a0cb408785c633 104
+  s_c36b6f5a3f0584::t_7416188f29355c 16,27-30,38,45-49,55-56,70-71
+  s_c36b6f5a3f0584::t_8ee92f2e11f56f 72
+tests/test_agents_career_coding.py
+  s_c36b6f5a3f0584::t_062e9ce4509bc9 61,82-91,568-569
+docs/architecture/adr/0088-career-coding-practice-analysis.md
+  s_c36b6f5a3f0584::t_24c7a7eebe2d49 25-28,44-63,71
+src/workgraph/agents/career/coding/explain.py
+  s_c36b6f5a3f0584::t_38ad1f6cf223c2 168,188-191,193,195,198
+  s_c36b6f5a3f0584::t_a0cb408785c633 145-146
+  s_c36b6f5a3f0584::t_e0048aff21dca4 1-144,147-167,169-187,192,194,196-197,199-277
+src/workgraph/agents/career/coding/sync.py
+  s_c36b6f5a3f0584::t_7416188f29355c 12,14,86-90,125-127,168,191-229,233-241
+  s_c36b6f5a3f0584::t_a0cb408785c633 230-232
+  s_c36b6f5a3f0584::t_976c017bac4180 242-243
+src/workgraph/agents/career/coding/mastery.py
+  s_c36b6f5a3f0584::t_7416188f29355c 296-298
+src/workgraph/agents/career/coding/atcoder.py
+  s_c36b6f5a3f0584::t_313a44be3b33a1 1-113
+tests/test_agents_career_coding_notes.py
+  s_c36b6f5a3f0584::t_d303ed06353ab3 1-14,16-102,104-111,114-170,179-281,283-326,328-340,342-391
+  s_c36b6f5a3f0584::t_ae8f5b25dca461 112-113
+  s_c36b6f5a3f0584::t_006f0539d62a42 15,103,171-178,282,327,341
+src/workgraph/agents/career/coding/net.py
+  s_c36b6f5a3f0584::t_ed8c9e354e6230 10,30-34
+src/workgraph/agents/career/cli_coding.py
+  s_c36b6f5a3f0584::t_a0cb408785c633 173
+  s_c36b6f5a3f0584::t_9e82df5a41d39d 22-23,33-44,52-55,79-80,87-88,121-172,174-176,238-239,270-274,281-282
+src/workgraph/agents/career/coding/leetcode.py
+  s_c36b6f5a3f0584::t_ed8c9e354e6230 11-12,28-29,40-41,139-148,211-217
+src/workgraph/agents/study/srs.py
+  s_c36b6f5a3f0584::t_d22381e76f1c71 127-132,136,139,146,149-158
+src/workgraph/agents/career/coding/report.py
+  s_c36b6f5a3f0584::t_7416188f29355c 59
+  s_c36b6f5a3f0584::t_9e82df5a41d39d 11,55,161-170
+  s_c36b6f5a3f0584::t_fda646f4facb52 171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86b96fc2e92a6d2608609543d618d527ff3d383a",
+  "prompts": {},
+  "sessions": {
+    "s_c36b6f5a3f0584": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a6c6e51-fa0b-483d-b856-210d7c23232d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
