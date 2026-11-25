@@ -1,0 +1,24 @@
+src/workgraph/agents/study/fresh.py
+  s_f1deb0037c5b02::t_ed128aa8b65aa8 83-84
+src/workgraph/agents/study/news.py
+  s_f1deb0037c5b02::t_449739cea11914 217-220,222,257
+  s_f1deb0037c5b02::t_ed128aa8b65aa8 49-50
+tests/test_agents_study_news.py
+  s_f1deb0037c5b02::t_38c4fac3d5b706 120-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b8dc730f4d573914af2ef97563061408b7782ae",
+  "prompts": {},
+  "sessions": {
+    "s_f1deb0037c5b02": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ef832f2-f4f2-4029-bbb9-e2e4fac9a7d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
