@@ -27,6 +27,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import generate as gen
+from workgraph.agents.study import news
 from workgraph.agents.study.config import read_rows, study_dir
 from workgraph.agents.study.packs import load_pack
 
@@ -124,7 +125,8 @@ MAX_TRIES = 2  # re-checks of one answer by the same panel before it waits
 def priority(q: dict[str, Any], reviewer: gen.Reviewers) -> int | None:
     """Lower runs first; None = nothing to do for this answer.
 
-    0 flagged by the learner, 1 disputed, 2 never checked, 3 checked by an
+    0 flagged by the learner, 1 a newer source may change it (news.py) or
+    disputed, 2 never checked, 3 checked by an
     older pipeline, 4 incomplete, 5 a reviewer has not seen it, 6 unconfirmed
     statements. A disputed or incomplete answer is re-checked by the same
     panel at most ``MAX_TRIES`` times; a new model resets that.
@@ -136,6 +138,8 @@ def priority(q: dict[str, Any], reviewer: gen.Reviewers) -> int | None:
         return None
     if check.flagged(q):
         return 0
+    if news.is_open(q):
+        return 1
     c = q.get("check")
     if not isinstance(c, dict):
         return 2
@@ -216,7 +220,10 @@ def recheck(
         new_eyes = gen.Panel(new_eyes).thorough()
     from workgraph.agents.study.fresh import sources_block
 
-    ctx = sources_block(list(pack.get("sources") or []))
+    # hidden evidence (news.py) is for the models only, never listed to you
+    ctx = sources_block(
+        list(pack.get("sources") or []) + list(pack.get("evidence") or [])
+    )
     ps = refs.passages(docs or [], f"{pack.get('concept', '')} {q['q']}")
     note = ""
     if check.flagged(q):
@@ -224,6 +231,7 @@ def recheck(
     res = gen.check_answer(
         chat, writer, new_eyes, system, q["q"], raw_answer(q), log, ctx,
         evidence=refs.block(ps), evidence_meta=refs.meta(ps), flag_note=note,
+        news_note=news.claim(q),
     )  # fmt: skip
     changed = not res.pop("_keep_draft", True)
     tried = sorted(_seen(old) | set(gen._panel(reviewer)))
@@ -304,6 +312,8 @@ def improve_one(
         )
         if settled:
             log(f"improve: your flag on {d.name} Q{i + 1} is {settled}")
+        if fresh_news := news.settle(q):
+            log(f"improve: news on {d.name} Q{i + 1} is {fresh_news}")
         tmp = d / "pack.json.tmp"
         tmp.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
         tmp.replace(d / "pack.json")

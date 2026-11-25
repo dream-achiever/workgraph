@@ -116,8 +116,14 @@ def add_parsers(s: Any) -> None:
     c.add_argument(
         "--fresh-days",
         type=int,
-        help="on a priority role's day, take the concept from the most up-voted AI "
-        "papers of the last N days (public Hugging Face list); 0 = off",
+        help="use the last N days of public AI/engineering items as silent "
+        "evidence to correct and extend the AI answers you studied; 0 = off",
+    )
+    c.add_argument(
+        "--news-topics",
+        choices=["on", "off"],
+        help="once an AI role's curriculum is done, take its new concepts from "
+        "those recent items (off: the writer model proposes them)",
     )
     c.add_argument(
         "--primer",
@@ -460,6 +466,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         changed = True
     if args.fresh_days is not None:
         cfg.fresh_days, changed = args.fresh_days, True
+    if args.news_topics:
+        cfg.news_topics, changed = args.news_topics == "on", True
     if args.reader_dirs is not None:
         cfg.reader_dirs = (
             [d.strip() for d in args.reader_dirs.split(",") if d.strip()]

@@ -934,8 +934,9 @@ def fresh_picker(
     now: dt.datetime,
     log: Log,
 ) -> Callable[[curriculum.Role, list[str]], tuple[str, list[dict[str, Any]]]] | None:
-    """Newest-papers concept for priority days (None when ``fresh_days`` is 0)."""
-    if cfg.fresh_days <= 0:
+    """Newest-items concept once a priority role's curriculum is done (None
+    unless ``news_topics`` is on and ``fresh_days`` is above 0)."""
+    if cfg.fresh_days <= 0 or not cfg.news_topics:
         return None
     from workgraph.agents.study import fresh, sources
 
@@ -1003,6 +1004,14 @@ def improve_step(
         r = all_roles.get(role)
         return r.focus if r else ""
 
+    try:  # new AI developments mark the studied packs they change (news.py)
+        from workgraph.agents.study import news
+
+        news.refresh(
+            paths, cfg, packs_dir(paths), chat, roles.writer, dt.datetime.now(), log
+        )
+    except Exception as exc:  # news must never stop improvement
+        log(f"news: skipped ({exc})")
     res = improve.improve_one(
         paths,
         packs_dir(paths),

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-11-25
+
+- feat(agents): study alternates AI days until the AI curriculum is covered; news only silently improves studied AI packs
+
 ## [0.49.0] - 2026-11-25
 
 - feat(agents): study learning-site catalog grows from 202 to 305 checked sites; every field has at least 8 (lld, devops, kubernetes, security, frontend, agents filled in)

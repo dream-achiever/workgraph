@@ -119,6 +119,15 @@ def too_similar(
     return any(cosine(vectors[0], v) >= SIMILAR for v in vectors[1:])
 
 
+def uncovered(roles: dict[str, Role], priority: list[str], done: set[str]) -> list[str]:
+    """Priority roles that still have a curriculum concept not studied."""
+    return [
+        r
+        for r in priority
+        if r in roles and any(c.strip().lower() not in done for c in roles[r].concepts)
+    ]
+
+
 def next_concept(
     roles: dict[str, Role],
     order: list[str],
@@ -130,8 +139,13 @@ def next_concept(
     fresh: Callable[[Role, list[str]], tuple[str, list[dict[str, Any]]]] | None = None,
     basics: Callable[[set[str]], str | None] | None = None,
 ) -> Pick:
-    """``priority`` roles get every other day; on their days ``fresh`` (newest
-    papers, fresh.py) is asked first and the curriculum is the fallback.
+    """``priority`` roles (the AI roles) get every other day while any of
+    them still has a curriculum concept left; on those days the curriculum
+    comes first, so the AI curriculum gets covered. Once every priority
+    concept is studied the plain ``order`` rotation is used again; a role
+    with nothing left asks ``fresh`` (newest papers, fresh.py) for a new
+    concept, then ``propose``. News about concepts already studied improves
+    their packs instead (news.py).
 
     ``basics`` (basics.py) returns a prerequisite you lack, or None; when it
     names one, the day teaches that as a beginner pack first."""
@@ -139,22 +153,26 @@ def next_concept(
     if unknown:
         raise ValueError(f"unknown role(s) {unknown}; known: {sorted(roles)}")
     done = {h.get("concept", "").strip().lower() for h in history}
-    days = schedule(order, priority or [])
-    role = roles[days[len(history) % len(days)]]
+    days = schedule(order, uncovered(roles, priority or [], done))
+    at = len(history) % len(days)
+    last = history[-1].get("role") if history else None
+    if days[at] == last and len(set(days)) > 1:
+        at = (at + 1) % len(days)  # the schedule changed (AI covered): no repeat
+    role = roles[days[at]]
     past = [h["concept"] for h in history if h.get("concept")]
     gap = basics(done) if basics is not None else None
     if gap and gap.strip().lower() not in done:
         return Pick(role, gap.strip(), "basics")
-    if fresh is not None and role.id in (priority or []):
-        concept, sources = fresh(role, past)
-        new = concept and concept.strip().lower() not in done
-        if new and not (embed is not None and too_similar(concept, past[-200:], embed)):
-            return Pick(role, concept, "fresh", tuple(sources))
     left = [c for c in role.concepts if c.strip().lower() not in done]
     if left:
         if rank is not None:  # stable: ties keep curriculum order
             return Pick(role, min(left, key=rank), "weak-notes")
         return Pick(role, left[0], "curriculum")
+    if fresh is not None and role.id in (priority or []):
+        concept, sources = fresh(role, past)
+        new = concept and concept.strip().lower() not in done
+        if new and not (embed is not None and too_similar(concept, past[-200:], embed)):
+            return Pick(role, concept, "fresh", tuple(sources))
     if propose is None:
         raise ValueError(
             f"role {role.id}: every concept studied; add more in curriculum.toml"

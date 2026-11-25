@@ -201,8 +201,22 @@
 
 12. **Newest AI engineering concepts first, dated by the laptop clock** (`study/fresh.py`).
    - *Priority days*: `study config --priority-roles ai-engineer,agentic-engineering` gives those roles
-     every other study day (`curriculum.schedule`: `[a, b, c]` with priority `a` -> `a b a c`).
-   - *Fresh concepts*: with `--fresh-days N` (default 0 = off) a priority day first reads the public
+     every other study day (`curriculum.schedule`: `[a, b, c]` with priority `a` -> `a b a c`) *until
+     every curriculum concept of those roles is studied* (`curriculum.uncovered`); on those days the
+     curriculum comes first, so news never delays covering the AI basics. Then the plain rotation resumes
+     (never the same role two days running when the schedule changes).
+   - *New AI developments silently improve what you studied* (`study/news.py`, 2026-11-25). The developer
+     wants no news, so nothing here becomes a topic, card, headline or listed source. Once a study day,
+     during background improvement, the recent items on the priority roles' topics (window `fresh_days`)
+     are ranked as below and the writer says which ones materially change or add to an AI concept already
+     studied (same corroboration gate). Each match (at most 2 a day) goes into that pack's hidden
+     `evidence` (models only; the page and notes list `sources`), and its answers get an open `news` mark
+     that `improve.priority` re-checks right after the learner's flags; the news is judged as one more
+     claim and the answer is revised only when that leaves fewer errors or missing points. A mark no judge
+     ruled on is given up after two tries. Newer local models re-checking old packs (§10) is the other
+     way existing packs improve; new curriculum concepts reopen the AI alternation by themselves.
+   - *Fresh concepts* (opt-in, `--news-topics on`, default off since 2026-11-25): with `--fresh-days N`
+     a priority role whose curriculum is done first reads the public
      Hugging Face daily-papers list (`/api/daily_papers?date=`) for the last N days by the laptop's date
      (no account or key; nothing about the developer is sent), keeps the 25 most up-voted papers, and asks
      the writer for ONE AI *engineering* concept (building, serving, evaluating, securing or operating LLM

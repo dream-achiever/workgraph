@@ -431,6 +431,7 @@ def check_answer(
     evidence: str = "",
     evidence_meta: list[dict[str, str]] | None = None,
     flag_note: str = "",
+    news_note: str = "",
 ) -> dict[str, Any]:
     """Fact-check ``text`` (writer's raw answer) until correct and complete.
 
@@ -439,7 +440,8 @@ def check_answer(
     judge, so a fact newer than their training data is not rejected and each
     claim can be ruled on against a source. ``evidence_meta`` is what the pack
     keeps about those passages. ``flag_note``: the learner said the answer is
-    wrong; it is judged as one more claim.
+    wrong; it is judged as one more claim. ``news_note``: a newer source was
+    added to ``context`` (news.py); judged as one more claim too.
 
     ``reviewer`` is one model or a :class:`Panel` (judge, rounds, rewrite,
     proven). Returns the pack fields: ``tldr``, ``check``, ``revised``,
@@ -479,6 +481,8 @@ def check_answer(
     if not panel:
         return out
     learner = [f"{LEARNER} {flag_note}"] if flag_note else []
+    if news_note:
+        learner.append(news_note)
 
     def evaluate(
         b: str,

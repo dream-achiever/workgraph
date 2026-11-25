@@ -31,40 +31,48 @@ def test_priority_roles_take_every_other_day() -> None:
     assert curriculum.schedule(["a"], ["a"]) == ["a"]
 
 
-def test_priority_day_tries_fresh_first_then_curriculum(tmp_path: Path) -> None:
-    roles = _roles(tmp_path)
-    order = ["backend-senior", "ai-engineer"]
-    src = [{"title": "P", "date": "2026-11-20", "url": "https://x", "abstract": ""}]
-    asked: list[str] = []
+def _small() -> dict[str, curriculum.Role]:
+    return {
+        "be": curriculum.Role("be", "Backend", "", ("B1", "B2", "B3"), ("backend",)),
+        "ai": curriculum.Role("ai", "AI", "", ("A1", "A2"), ("ai",)),
+    }
+
+
+def test_ai_alternates_with_the_rest_until_its_curriculum_is_covered() -> None:
+    roles, asked = _small(), []
 
     def fresh_ok(role: curriculum.Role, past: list[str]) -> tuple[str, list[Any]]:
         asked.append(role.id)
-        return "Speculative decoding with draft heads", src
+        return "Speculative decoding with draft heads", []
 
-    pick = curriculum.next_concept(
-        roles, order, [], priority=["ai-engineer"], fresh=fresh_ok
-    )
-    assert asked == ["ai-engineer"]  # day 0 belongs to the priority role
-    assert pick.source == "fresh" and pick.sources == tuple(src)
-    # a non-priority day never asks for fresh concepts
-    pick2 = curriculum.next_concept(
-        roles, order, [{"concept": "x"}], priority=["ai-engineer"], fresh=fresh_ok
-    )
-    assert pick2.role.id == "backend-senior" and asked == ["ai-engineer"]
-    # nothing new: the curriculum is the fallback
-    pick3 = curriculum.next_concept(
-        roles, order, [], priority=["ai-engineer"], fresh=lambda r, p: ("", [])
-    )
-    assert pick3.role.id == "ai-engineer" and pick3.source == "curriculum"
-    # an already studied concept is not repeated
-    pick4 = curriculum.next_concept(
-        roles,
-        order,
-        [{"concept": "Speculative decoding with draft heads"}, {"concept": "y"}],
-        priority=["ai-engineer"],
-        fresh=fresh_ok,
-    )
-    assert pick4.source == "curriculum"
+    hist: list[dict[str, str]] = []
+    for _ in range(4):
+        p = curriculum.next_concept(roles, ["be", "ai"], hist, priority=["ai"],
+                                    fresh=fresh_ok)  # fmt: skip
+        hist.append({"concept": p.concept, "role": p.role.id})
+    # AI, other, AI, other: the AI curriculum first, news never jumps it
+    assert [h["concept"] for h in hist] == ["A1", "B1", "A2", "B2"]
+    assert asked == []
+
+
+def test_after_the_ai_curriculum_the_plain_rotation_and_fresh_concepts() -> None:
+    roles = _small()
+    src = [{"title": "P", "date": "2026-11-20", "url": "https://x", "abstract": ""}]
+    hist = [{"concept": c} for c in ("A1", "B1", "A2")]
+    assert curriculum.uncovered(roles, ["ai"], {"a1", "a2"}) == []
+    # covered: order ["be", "ai"] again, day 3 -> "ai", which has nothing left
+    pick = curriculum.next_concept(roles, ["be", "ai"], hist, priority=["ai"],
+                                   fresh=lambda r, p: ("Draft heads", src))  # fmt: skip
+    assert pick.role.id == "ai" and pick.source == "fresh"
+    assert pick.sources == tuple(src)
+    # nothing new and no proposer: the role says it is done
+    with pytest.raises(ValueError, match="every concept studied"):
+        curriculum.next_concept(roles, ["be", "ai"], hist, priority=["ai"],
+                                fresh=lambda r, p: ("", []))  # fmt: skip
+    # a non-priority role with concepts left never asks for fresh ones
+    pick2 = curriculum.next_concept(roles, ["be", "ai"], hist[:2], priority=["ai"],
+                                    fresh=lambda r, p: ("X", []))  # fmt: skip
+    assert pick2.concept == "A2"
 
 
 # ------------------------------------------------------------------ grounding
@@ -116,6 +124,17 @@ def test_config_priority_and_fresh_days(tmp_path: Path) -> None:
     cfgmod.save(paths, cfg)
     back = cfgmod.load(paths)
     assert back.priority_roles == ["ai-engineer"] and back.fresh_days == 14
+    # news is evidence only unless asked for: no news-picked study days
+    from workgraph.agents.study import runner
+
+    assert back.news_topics is False
+    assert (
+        runner.fresh_picker(paths, back, print, "w", dt.datetime.now(), print) is None
+    )
+    back.news_topics = True
+    cfgmod.save(paths, back)
+    assert cfgmod.load(paths).news_topics is True
+    assert runner.fresh_picker(paths, back, print, "w", dt.datetime.now(), print)
     with pytest.raises(ValueError, match="not in roles"):
         cfgmod.StudyConfig(roles=["lld"], priority_roles=["ai-engineer"]).validate()
     with pytest.raises(ValueError, match="fresh_days"):

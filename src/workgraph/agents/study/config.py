@@ -144,11 +144,16 @@ class StudyConfig:
     # apply note fixes every model agreed on to the notes repo and commit them,
     # without ``study fixes apply`` (off: they wait for the developer)
     fixes_auto: bool = False
-    # roles that get every other study day (e.g. the AI roles)
+    # roles that get every other study day (e.g. the AI roles) until every
+    # concept of theirs in the curriculum is studied; then the plain rotation
     priority_roles: list[str] = field(default_factory=list)
-    # on a priority role's day, pick the concept from the most up-voted AI
-    # papers of the last N days (public Hugging Face list); 0 = off
+    # window in days of recent items on the priority roles' topics (0 = off);
+    # used silently as evidence to correct and extend the answers you already
+    # studied (news.py); never shown to you as news
     fresh_days: int = 0
+    # also take NEW concepts from those items once a priority role's
+    # curriculum is done (fresh.py); off: the writer model proposes them
+    news_topics: bool = False
     # basics first: every pack opens with a primer (plain words, prerequisites,
     # glossary, mental model); a prerequisite you lack (``study basics``, or a
     # weak quiz answer) becomes the day's concept at most every N days (0 = off)
@@ -329,6 +334,7 @@ class StudyConfig:
             "fixes_auto": self.fixes_auto,
             "priority_roles": self.priority_roles,
             "fresh_days": self.fresh_days,
+            "news_topics": self.news_topics,
             "primer": self.primer,
             "basics_every": self.basics_every,
             "battery_floor": self.battery_floor,
@@ -511,6 +517,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
             str(r) for r in _list(raw.get("priority_roles"), "priority_roles")
         ],
         fresh_days=_int(raw, "fresh_days", 0),
+        news_topics=_bool(raw, "news_topics", False),
         primer=_bool(raw, "primer", True),
         basics_every=_int(raw, "basics_every", 2),
         battery_floor=_int(raw, "battery_floor", 50),
