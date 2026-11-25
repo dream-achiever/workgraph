@@ -113,6 +113,9 @@ class StudyConfig:
     # with refs on: for each concept, read the matching pages of the built-in
     # learning-site catalog (sites-catalog.toml) and of the sites they link to
     sites_catalog: bool = True
+    # with refs on: find learning sites in your browser bookmarks every week,
+    # repair or retire broken and unused ones on their own (sites_auto.py)
+    sites_auto: bool = True
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -322,6 +325,7 @@ class StudyConfig:
             "auto_eval": self.auto_eval,
             "refs_online": self.refs_online,
             "sites_catalog": self.sites_catalog,
+            "sites_auto": self.sites_auto,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -498,6 +502,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         auto_eval=_bool(raw, "auto_eval", True),
         refs_online=_bool(raw, "refs_online", True),
         sites_catalog=_bool(raw, "sites_catalog", True),
+        sites_auto=_bool(raw, "sites_auto", True),
         revise_rounds=_int(raw, "revise_rounds", 2),
         rotate_minutes=_int(raw, "rotate_minutes", 10),
         models={

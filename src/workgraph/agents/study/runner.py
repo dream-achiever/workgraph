@@ -612,13 +612,18 @@ def reference_passages(
     from workgraph.agents.study import refs, sites
 
     if cfg.refs_online:
+        synced: dict[str, dict[str, int]] = {}
         try:  # learning sites not read for a week: their new or changed pages
-            sites.sync(
+            synced = sites.sync(
                 paths, log=log, only_due=True, max_pages=SITES_PER_DAY,
                 max_sites=SITES_PER_RUN, max_seconds=SITES_MAX_SECONDS,
             )  # fmt: skip
         except (OSError, ValueError) as exc:
             log(f"sites skipped: {exc}")
+        if cfg.sites_auto:  # repair, retire unused, find new ones in bookmarks
+            from workgraph.agents.study import sites_auto
+
+            sites_auto.run(paths, synced, log=log)
         if cfg.sites_catalog:
             from workgraph.agents.study import sites_lookup
 

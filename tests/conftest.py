@@ -27,6 +27,18 @@ def _hub_never_uses_real_home(
 
 
 @pytest.fixture(autouse=True)
+def _never_read_real_browser_bookmarks(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The daily study run reads the browsers' bookmarks (``sites_auto``);
+    a test that reaches it must see an empty home, not the developer's."""
+    from workgraph.agents.study import sites_auto
+
+    sandbox = tmp_path_factory.mktemp("browser-home")
+    monkeypatch.setattr(sites_auto, "HOME", lambda: Path(sandbox))
+
+
+@pytest.fixture(autouse=True)
 def _never_touch_real_launch_agents_or_install(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

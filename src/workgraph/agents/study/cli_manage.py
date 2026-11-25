@@ -68,6 +68,12 @@ def add_parsers(s: Any) -> None:
         "for each concept; only public pages, a few per concept",
     )
     c.add_argument(
+        "--sites-auto",
+        choices=["on", "off"],
+        help="find learning sites in your browser bookmarks each week and "
+        "repair or retire broken and unused ones on their own",
+    )
+    c.add_argument(
         "--revise-rounds",
         type=int,
         help="revisions per answer while writing a pack (default 2, 0-5)",
@@ -428,6 +434,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.refs_online, changed = args.refs == "on", True
     if getattr(args, "sites_catalog", None):
         cfg.sites_catalog, changed = args.sites_catalog == "on", True
+    if getattr(args, "sites_auto", None):
+        cfg.sites_auto, changed = args.sites_auto == "on", True
     for role in ("writer", "reviewer", "judge", "embedder"):
         val = getattr(args, role)
         if val is not None:

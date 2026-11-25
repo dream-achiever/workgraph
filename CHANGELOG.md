@@ -12,6 +12,19 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-11-25
+
+### Added
+
+- Learning sites now look after themselves (`study config --sites-auto on|off`, on by default). The
+  daily study run reads your browser bookmarks again every 7 days, checks up to 6 new candidates for
+  a readable article and adds the ones that pass. A site limited to some paths that gives nothing twice
+  is widened to the whole site; a site added this way that gives nothing 4 syncs in a row, or backs no
+  answer in 90 days, is removed and checked again after 60 days. Sites you added are never removed
+  (one note instead). Candidates in the fields that backed your answers are checked first; rejected
+  hosts are remembered. Offline runs change nothing. `study sites health` shows the ledger and every
+  repair (`--now` runs it at once); each repair is also in `study heal`.
+
 ## [0.53.0] - 2026-11-25
 
 ### Added

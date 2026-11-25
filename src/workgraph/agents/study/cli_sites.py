@@ -84,6 +84,11 @@ def add_parsers(s: Any) -> None:
         "--add", action="store_true", help="add the readable ones (implies --check)"
     )
     b.add_argument("--json", action="store_true", help="machine-readable output")
+    h = sub.add_parser(
+        "health",
+        help="What the automatic upkeep found, repaired, retired (--sites-auto)",
+    )
+    h.add_argument("--now", action="store_true", help="repair and find now")
     m = sub.add_parser("match", help="Saved pages a concept would be grounded on")
     m.add_argument("concept")
     lk = sub.add_parser(
@@ -122,6 +127,8 @@ def _sites(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         return _catalog(args, paths)
     if cmd == "bookmarks":
         return _bookmarks(args, paths)
+    if cmd == "health":
+        return _health(args, paths)
     if cmd == "lookup":
         from workgraph.agents.study import sites_lookup
 
@@ -232,6 +239,37 @@ def _bookmarks(args: argparse.Namespace, paths: HubPaths) -> int:
         print(f"added {added} site(s); fetch them: workgraph agents study sites sync")
     elif out and not args.check:
         print("check they give readable articles: --check; use them: --add")
+    return 0
+
+
+def _health(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.study import cli, heal, sites_auto
+
+    if args.now:
+        data = sites_auto.load(paths)
+        data.pop("found", None)  # find now, not in a week
+        sites_auto._save(paths, data)
+        out = sites.sync(paths, log=cli._log, only_due=True)
+        sites_auto.run(paths, out, log=cli._log)
+    data = sites_auto.load(paths)
+    print(f"bookmarks last read: {data.get('found') or 'never'} "
+          f"(every {sites_auto.FIND_DAYS} days)")  # fmt: skip
+    for host, row in sorted(data["hosts"].items()):
+        verdict = row.get("verdict") or "configured"
+        extra = f" retry {row['retry']}" if verdict == "rejected" else ""
+        print(f"  {host:34} {row.get('source', 'you'):9} {verdict:10} "
+              f"used {int(row.get('used') or 0):3}  fails {int(row.get('fails') or 0)}"
+              f"{extra}  {row.get('reason', '')[:60]}")  # fmt: skip
+    kinds = (
+        "site-widened",
+        "site-removed",
+        "site-retired",
+        "site-empty",
+        "sites-found",
+    )
+    for row in heal.journal(paths, limit=200):
+        if row.get("kind") in kinds:
+            print(f"{row['at']}  {row['kind']:13} {row['detail']}")
     return 0
 
 

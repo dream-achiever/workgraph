@@ -265,6 +265,13 @@ def with_sites(paths: HubPaths, concept: str, docs: list[Doc]) -> list[Doc]:
         for _, p in found
         if p["url"] not in have
     ]  # fmt: skip
+    if extra:  # which sites back answers: sites_auto keeps the useful ones
+        import contextlib
+
+        from workgraph.agents.study import sites_auto
+
+        with contextlib.suppress(OSError, ValueError):
+            sites_auto.record_use(paths, {sites.host_of(d.url) for d in extra})
     return docs + extra
 
 
