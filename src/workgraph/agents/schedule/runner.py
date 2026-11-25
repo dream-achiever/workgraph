@@ -68,10 +68,14 @@ def _resolve(argv: list[str]) -> list[str]:
 
 
 def _env(home: Path) -> dict[str, str]:
+    from workgraph.agents.localmodels.hours import BACKGROUND_ENV
     from workgraph.daemon import tool_path_dirs
 
     env = dict(os.environ)
     env["PATH"] = ":".join(tool_path_dirs(home))
+    # model work in a job obeys the model hours; `schedule run NAME` (typed by
+    # the developer) sets it to "0" first and is never held back
+    env[BACKGROUND_ENV] = os.environ.get(BACKGROUND_ENV) or "1"
     return env
 
 
@@ -414,6 +418,12 @@ def _quiet(paths: HubPaths, now: dt.datetime) -> bool:
     return quiet_now(paths, now)
 
 
+def _models_open(paths: HubPaths, now: dt.datetime) -> bool:
+    from workgraph.agents.localmodels import hours
+
+    return hours.load_safe(paths).open_at(now)
+
+
 def dispatch(
     paths: HubPaths, *, env: Env | None = None, only: str | None = None
 ) -> dict[str, Any]:
@@ -429,12 +439,22 @@ def dispatch(
             if any(j.quiet_hours for j in jobs.values())
             else False
         )
+        models_open = (
+            _models_open(paths, env.now())
+            if any(j.models for j in jobs.values())
+            else True
+        )
         runs = []
         for name, job in sorted(jobs.items()):
             if only and name != only:
                 continue
             why = due_reason(
-                job, load_state(paths)["jobs"].get(name, {}), env.now(), events, quiet
+                job,
+                load_state(paths)["jobs"].get(name, {}),
+                env.now(),
+                events,
+                quiet,
+                models_open,
             )
             if not why:
                 continue

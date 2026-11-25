@@ -96,6 +96,9 @@ class StudyConfig:
     prepare_from: str = ""
     prepare_to: str = ""
     prepare_days: list[str] = field(default_factory=lambda: list(DEFAULT_QUIET_DAYS))
+    # "hours" when the window above came from the hub's model hours
+    # (ADR-0087) because study sets none of its own; not saved
+    prepare_source: str = ""
     # questions per pack: 5 is a dose a developer finishes (was 8)
     questions: int = 5
     # minutes a pack may take; behind it, the rest get one reviewer (0 = none)
@@ -306,7 +309,7 @@ class StudyConfig:
                         "days": self.prepare_days,
                     }
                 }
-                if self.preparing()
+                if self.preparing() and self.prepare_source != "hours"
                 else {}
             ),
             "questions": self.questions,
@@ -432,14 +435,31 @@ def quiet_now(paths: HubPaths, now: dt.datetime | None = None) -> bool:
 def load(paths: HubPaths) -> StudyConfig:
     path = config_path(paths)
     if not path.is_file():
-        return StudyConfig()
+        return _with_model_hours(paths, StudyConfig())
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
             raise ValueError("expected a JSON object")
-        return _from_raw(raw)
+        cfg = _from_raw(raw)
     except (ValueError, OSError) as exc:
         raise ValueError(f"{path}: {exc} (fix or delete the file)") from None
+    return _with_model_hours(paths, cfg)
+
+
+def _with_model_hours(paths: HubPaths, cfg: StudyConfig) -> StudyConfig:
+    """No study ``prepare`` window: packs are written in the hub's model hours
+    (``workgraph agents models hours``), like every other model job."""
+    if cfg.preparing():
+        return cfg
+    from workgraph.agents.localmodels import hours as model_hours
+
+    h = model_hours.load_safe(paths)
+    if h.any_time:
+        return cfg
+    cfg.prepare_from, cfg.prepare_to = h.start, h.end
+    cfg.prepare_days = list(h.days)
+    cfg.prepare_source = "hours"
+    return cfg
 
 
 def _from_raw(raw: dict[str, Any]) -> StudyConfig:

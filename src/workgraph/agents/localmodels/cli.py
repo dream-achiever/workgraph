@@ -47,6 +47,18 @@ def add_models_parsers(asub: Any) -> None:
         "endpoint answers, every named model installed",
     )
     cl.add_argument("--json", action="store_true")
+    hr = msub.add_parser(
+        "hours",
+        help="When background jobs may use local models (e.g. office hours); "
+        "your own commands are never held back",
+    )
+    hr.add_argument("--from", dest="start", help="HH:MM, e.g. 09:00")
+    hr.add_argument("--to", dest="end", help="HH:MM, e.g. 17:30")
+    hr.add_argument("--days", help="mon,tue,... (default mon-fri)")
+    hr.add_argument(
+        "--any-time", action="store_true", help="Clear the hours: run any time"
+    )
+    hr.add_argument("--json", action="store_true")
     cc = msub.add_parser(
         "client-config",
         help="Write a front end's model config from the router's picks "
@@ -138,6 +150,8 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
     sub = args.models_command
     if sub == "clients":
         return _cmd_clients(args, paths)
+    if sub == "hours":
+        return _cmd_hours(args, paths)
     try:
         rt = make_runtime(paths)
     except ValueError as exc:  # unknown runtime, bad models.json
@@ -219,6 +233,82 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
     for u in results:
         print(f"{u.model:32} {u.status}{'  ' + u.detail if u.detail else ''}")
     return 1 if any(u.status == "failed" for u in results) else 0
+
+
+def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
+    import datetime as dt
+
+    from workgraph.agents.localmodels import hours
+
+    try:
+        current = hours.load(paths)
+        if args.any_time:
+            new: hours.Hours | None = hours.Hours()
+        elif args.start or args.end or args.days:
+            days = (
+                tuple(d.strip().lower()[:3] for d in args.days.split(",") if d.strip())
+                if args.days
+                else current.days
+            )
+            new = hours.Hours(
+                start=args.start or current.start,
+                end=args.end or current.end,
+                days=days,
+            )
+        else:
+            new = None
+        if new is not None:
+            hours.save(paths, new)
+            current = new
+            _refresh_study_job(paths)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    now = dt.datetime.now()
+    nxt = current.next_open(now)
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    **current.to_json(),
+                    "label": current.label(),
+                    "open_now": current.open_at(now),
+                    "next_open": nxt.isoformat(timespec="minutes") if nxt else None,
+                }
+            )
+        )
+        return 0
+    state = (
+        "open now"
+        if current.open_at(now)
+        else (f"closed; opens {nxt:%a %H:%M}" if nxt else "closed")
+    )
+    print(f"model hours: {current.label()} ({state})")
+    if not current.any_time:
+        print(
+            "background jobs (schedule, study, evolve, career, brief) use local "
+            "models only in these hours; a missed run catches up when they open"
+        )
+    return 0
+
+
+def _refresh_study_job(paths: HubPaths) -> None:
+    """Study writes packs in the model hours when it has no window of its own:
+    keep its scheduled times in step with them."""
+    from workgraph.agents.schedule.model import load_jobs, save_jobs
+    from workgraph.agents.study import config as study_config
+    from workgraph.agents.study.cli import JOB, study_job
+
+    try:
+        jobs = load_jobs(paths)
+        if JOB not in jobs:
+            return
+        cfg = study_config.load(paths)
+        jobs[JOB].at = study_job(cfg).at
+        save_jobs(paths, jobs)
+        print(f"study job times: {', '.join(jobs[JOB].at)}")
+    except (OSError, ValueError) as exc:
+        print(f"study job not updated: {exc}", file=sys.stderr)
 
 
 def _cmd_clients(args: argparse.Namespace, paths: HubPaths) -> int:

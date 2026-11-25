@@ -124,6 +124,10 @@ def _models(paths: HubPaths, cfg: cfgmod.EvolveConfig) -> Any:
 
 
 def _run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) -> int:
+    if args.scheduled:
+        from workgraph.agents.localmodels.hours import mark_background
+
+        mark_background()  # model work obeys the model hours (ADR-0087)
     if not cfg.repos:
         _log(
             "no repos configured; only hub probes run (`evolve config --add-repo PATH`)"
@@ -330,6 +334,7 @@ def evolve_job(cfg: cfgmod.EvolveConfig) -> Any:
         once_per_day_after_success=True,
         notify="failure",
         writes=["~/.agents/evolve/reports"],
+        models=True,  # waits for the model hours (ADR-0087)
     )
 
 

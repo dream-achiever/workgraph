@@ -51,6 +51,17 @@ def _never_call_the_real_model_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _model_hours_start_clean(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``--scheduled`` commands mark the process as background work (ADR-0087)
+    by setting an environment variable; never let one test's mark, or the
+    developer's shell, hold back another test's model calls."""
+    from workgraph.agents.localmodels import hours
+
+    monkeypatch.delenv(hours.BACKGROUND_ENV, raising=False)
+    monkeypatch.setattr(hours, "_began_open", [])
+
+
+@pytest.fixture(autouse=True)
 def _never_spawn_a_study_writer(monkeypatch: pytest.MonkeyPatch) -> None:
     """``agents study tick``/``generate`` start a detached pack writer. A test
     must never start a real one: it would outlive the test and run real models

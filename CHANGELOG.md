@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-11-25
+
+- feat(agents): model hours: background local-model work (schedule jobs, study, evolve, career, brief) runs only inside the developer's hours (`agents models hours`), missed runs catch up when they open
+
 ## [0.47.0] - 2026-11-25
 
 - feat(agents): study writes packs in an office window (weekend ahead on Friday), one notification a day, no polling jobs

@@ -342,6 +342,11 @@ def _generate(
 def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import heal
 
+    if args.scheduled:
+        from workgraph.agents.localmodels.hours import mark_background
+
+        mark_background()  # model work obeys the model hours (ADR-0087)
+
     now = dt.datetime.now()
     state = runner.load_state(paths)
     day = cfg.study_day(now)

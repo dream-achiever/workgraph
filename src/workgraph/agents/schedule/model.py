@@ -71,6 +71,9 @@ class Job:
     # in the developer's quiet hours (study config ``quiet``) only its ``at``
     # times (and their retries) start it: no wake/login/network or interval run
     quiet_hours: bool = False
+    # runs local models: starts only inside the model hours (ADR-0087); a
+    # time missed outside them runs when the hours next open
+    models: bool = False
     expects: list[str] = field(default_factory=list)  # paths/globs that must exist
     writes: list[str] = field(default_factory=list)  # declared outputs
     notify: str = "failure"
@@ -236,12 +239,42 @@ def _slot(job: Job, now: dt.datetime, last_attempt: dt.datetime | None) -> str:
     return ""
 
 
+def _missed_slot(
+    job: Job,
+    now: dt.datetime,
+    last_attempt: dt.datetime | None,
+    last_success: dt.datetime | None,
+) -> str:
+    """A slot on an earlier day (up to a week back) that fell outside the
+    model hours and has not run since: it runs now, once."""
+    if last_attempt is None or not job.at:
+        return ""
+    for back in range(1, 8):
+        day = now - dt.timedelta(days=back)
+        if job.days and DAYS[day.weekday()] not in job.days:
+            continue
+        for t in sorted(job.at, reverse=True):
+            hh, mm = (int(x) for x in t.split(":"))
+            slot = day.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            if last_attempt >= slot:
+                return ""
+            if (
+                job.once_per_day_after_success
+                and last_success
+                and (last_success >= slot)
+            ):
+                return ""
+            return f"slot {t} {DAYS[day.weekday()]} (caught up in model hours)"
+    return ""
+
+
 def due_reason(
     job: Job,
     jstate: dict[str, Any],
     now: dt.datetime,
     events: set[str],
     quiet: bool = False,
+    models_open: bool = True,
 ) -> str:
     """Why ``job`` should run now (``""`` when it should not).
 
@@ -251,6 +284,8 @@ def due_reason(
     """
     if not job.enabled:
         return ""
+    if job.models and not models_open:
+        return ""  # waits for the model hours; a missed slot catches up below
     if job.days and DAYS[now.weekday()] not in job.days:
         return ""
     last_success = _parse(jstate.get("last_success"))
@@ -272,6 +307,8 @@ def due_reason(
     if hit:
         return "event " + ",".join(hit)
     slot = _slot(job, now, last_attempt)
+    if not slot and job.models:
+        slot = _missed_slot(job, now, last_attempt, last_success)
     if slot:
         return slot
     if job.every_minutes:

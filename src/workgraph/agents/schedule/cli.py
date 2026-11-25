@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shlex
 from collections.abc import Callable
 from typing import Any
@@ -77,6 +78,12 @@ def add_schedule_parser(asub: Any) -> None:
         "--advise",
         action="store_true",
         help="ask a local model for a note on unknown failures",
+    )
+    add.add_argument(
+        "--models",
+        action="store_true",
+        help="runs local models: start only inside the model hours "
+        "(workgraph agents models hours)",
     )
     add.add_argument("--disabled", action="store_true")
     add.add_argument("--json", action="store_true")
@@ -170,6 +177,7 @@ def _job_from_args(args: argparse.Namespace) -> Job:
     job.writes = args.writes or job.writes
     job.notify = args.notify or job.notify
     job.advise = args.advise or job.advise
+    job.models = args.models or job.models
     job.enabled = not args.disabled
     job.validate()
     return job
@@ -224,6 +232,8 @@ def _when(job: Job) -> str:
         parts.append("requires " + " ".join(job.requires))
     if job.once_per_day_after_success:
         parts.append("once a day after success")
+    if job.models:
+        parts.append("local models: in model hours")
     if not job.enabled:
         parts.append("DISABLED")
     return "; ".join(parts)
@@ -241,6 +251,10 @@ def _cmd_list(args: argparse.Namespace, paths: HubPaths) -> int:
             " ".join(s.argv) + (f"  (in {s.cwd})" if s.cwd else "") for s in job.steps
         )
         print(f"{name}: {_when(job)}\n    {steps}")
+    if any(j.models for j in jobs.values()):
+        from workgraph.agents.localmodels import hours
+
+        print(f"model hours: {hours.load_safe(paths).label()}")
     return 0
 
 
@@ -252,7 +266,10 @@ def _get(paths: HubPaths, name: str) -> Job:
 
 
 def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.localmodels.hours import BACKGROUND_ENV
+
     job = _get(paths, args.name)
+    os.environ[BACKGROUND_ENV] = "0"  # typed by the developer: any time
     with runner.machine_lock(paths) as got:
         if not got:
             print("another job is running; try again shortly")

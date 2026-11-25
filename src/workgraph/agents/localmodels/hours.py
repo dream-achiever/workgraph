@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Model hours: when background work may use local models (ADR-0087).
+
+A developer's laptop is often charging, idle-ish and on a fast network only in
+office hours; outside them it is on battery, in a bag or in use for other
+things. Every automated feature that runs a local model (scheduled study
+packs, evolve, career, brief summaries, job advice) waits for these hours.
+Commands the developer types are never blocked.
+
+Set in ``~/.agents/models.json`` (absent = any time)::
+
+    {"hours": {"from": "09:00", "to": "17:30", "days": ["mon", ..., "fri"]}}
+
+Background work is marked by ``WORKGRAPH_BACKGROUND=1`` (the job dispatcher
+sets it for every step; ``--scheduled`` commands set it for themselves).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+BACKGROUND_ENV = "WORKGRAPH_BACKGROUND"
+_TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+
+
+def _hhmm(value: str) -> dt.time:
+    m = _TIME_RE.fullmatch(value.strip())
+    if not m:
+        raise ValueError(f"model hours: {value!r} is not HH:MM (24 h)")
+    return dt.time(int(m.group(1)), int(m.group(2)))
+
+
+@dataclass(frozen=True)
+class Hours:
+    start: str = ""  # "" = any time
+    end: str = ""
+    days: tuple[str, ...] = field(default=WEEKDAYS[:5])
+
+    @property
+    def any_time(self) -> bool:
+        return not (self.start and self.end)
+
+    def validate(self) -> None:
+        if self.any_time:
+            if self.start or self.end:
+                raise ValueError("model hours: give both from and to")
+            return
+        _hhmm(self.start)
+        _hhmm(self.end)
+        if self.start == self.end:
+            raise ValueError("model hours: from and to must differ")
+        bad = [d for d in self.days if d not in WEEKDAYS]
+        if bad or not self.days:
+            raise ValueError(f"model hours days {list(bad)}: use mon..sun")
+
+    def open_at(self, now: dt.datetime) -> bool:
+        if self.any_time:
+            return True
+        start, end, t = _hhmm(self.start), _hhmm(self.end), now.time()
+        if start < end:
+            inside, began = start <= t < end, now.date()
+        else:  # across midnight: it began the day before
+            inside = t >= start or t < end
+            began = now.date() - dt.timedelta(days=1) if t < end else now.date()
+        return inside and WEEKDAYS[began.weekday()] in self.days
+
+    def next_open(self, now: dt.datetime) -> dt.datetime | None:
+        """``now`` when open, else the next opening (None = any time)."""
+        if self.any_time or self.open_at(now):
+            return now
+        start = _hhmm(self.start)
+        for ahead in range(8):
+            day = now.date() + dt.timedelta(days=ahead)
+            at = dt.datetime.combine(day, start, tzinfo=now.tzinfo)
+            if at > now and WEEKDAYS[day.weekday()] in self.days:
+                return at
+        return None
+
+    def label(self) -> str:
+        if self.any_time:
+            return "any time"
+        days = list(self.days)
+        span = "mon-fri" if days == list(WEEKDAYS[:5]) else ",".join(days)
+        return f"{self.start}-{self.end} {span}"
+
+    def to_json(self) -> dict[str, Any]:
+        if self.any_time:
+            return {}
+        return {"from": self.start, "to": self.end, "days": list(self.days)}
+
+
+def from_raw(raw: Any) -> Hours:
+    if not isinstance(raw, dict) or not raw:
+        return Hours()
+    days = raw.get("days")
+    hours = Hours(
+        start=str(raw.get("from") or "").strip(),
+        end=str(raw.get("to") or "").strip(),
+        days=(
+            tuple(str(d).strip().lower()[:3] for d in days)
+            if isinstance(days, list)
+            else WEEKDAYS[:5]
+        ),
+    )
+    hours.validate()
+    return hours
+
+
+def _settings_file(paths: HubPaths) -> Any:
+    return paths.agents_dir / "models.json"
+
+
+def _read(paths: HubPaths) -> dict[str, Any]:
+    path = _settings_file(paths)
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} must be a JSON object")
+    return data
+
+
+def load(paths: HubPaths) -> Hours:
+    """The configured hours. A broken setting raises (the CLI shows it);
+    background callers use :func:`load_safe`."""
+    return from_raw(_read(paths).get("hours"))
+
+
+def load_safe(paths: HubPaths) -> Hours:
+    try:
+        return load(paths)
+    except (OSError, ValueError):
+        return Hours()
+
+
+def save(paths: HubPaths, hours: Hours) -> None:
+    hours.validate()
+    data = _read(paths)
+    if hours.any_time:
+        data.pop("hours", None)
+    else:
+        data["hours"] = hours.to_json()
+    path = _settings_file(paths)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+# ---- background marking ---------------------------------------------------------
+def mark_background() -> None:
+    """Call from a ``--scheduled`` command: its model work obeys the hours."""
+    os.environ[BACKGROUND_ENV] = "1"
+
+
+def is_background() -> bool:
+    return os.environ.get(BACKGROUND_ENV, "") == "1"
+
+
+# A run that began inside the hours may finish its current piece of work: a
+# pack or a report is not cut in half at the closing minute.
+GRACE = dt.timedelta(minutes=30)
+_began_open: list[dt.datetime] = []  # this process's first allowed call
+
+
+def allowed(paths: HubPaths, now: dt.datetime | None = None) -> bool:
+    """May model work run now? Always for the developer's own commands."""
+    if not is_background():
+        return True
+    now = now or dt.datetime.now()
+    hours = load_safe(paths)
+    if hours.open_at(now):
+        if not _began_open:
+            _began_open.append(now)
+        return True
+    return bool(_began_open) and hours.open_at(now - GRACE)
+
+
+def closed_reason(paths: HubPaths, now: dt.datetime | None = None) -> str:
+    """``""`` when background model work may run now, else why not."""
+    if allowed(paths, now):
+        return ""
+    hours = load_safe(paths)
+    nxt = hours.next_open(now or dt.datetime.now())
+    when = f"; next {nxt:%a %H:%M}" if nxt else ""
+    return f"outside model hours ({hours.label()}{when})"

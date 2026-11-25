@@ -5,17 +5,26 @@ Order: ``WORKGRAPH_MODELS_RUNTIME`` (env), then ``"runtime"`` in
 ``~/.agents/models.json``, then ``ollama``. The URL comes from
 ``WORKGRAPH_MODELS_URL``, then ``"url"`` in models.json, then the runtime's
 default port on 127.0.0.1. Every adapter refuses a non-loopback URL.
+
+Background work (``WORKGRAPH_BACKGROUND=1``) gets the adapter behind
+:class:`HoursGate`: outside the model hours (ADR-0087) chat, embed and pull
+raise :class:`OutsideModelHours`, which callers already treat as "runtime
+unavailable". Cheap reads (version, installed, loaded) always pass.
 """
 
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.localmodels import policy
+from workgraph.agents.localmodels import hours, policy
 from workgraph.agents.localmodels.openai_compat import PRODUCTS, OpenAICompat
 from workgraph.agents.localmodels.runtime import (
+    ModelRuntimeError,
     Ollama,
+    RegistryInfo,
     Runtime,
     loopback_url,
     runtime_url,
@@ -40,6 +49,79 @@ def make_runtime(paths: HubPaths) -> Runtime:
     settings = policy.load_settings(paths, ram_bytes=0)  # no sysctl just to pick
     name = runtime_name(settings)
     url = os.environ.get("WORKGRAPH_MODELS_URL") or settings.url
+    rt: Runtime
     if name == "ollama":
-        return Ollama(url=loopback_url(url) if url else runtime_url())
-    return OpenAICompat(product=name, url=url, licences=settings.licences)
+        rt = Ollama(url=loopback_url(url) if url else runtime_url())
+    else:
+        rt = OpenAICompat(product=name, url=url, licences=settings.licences)
+    return HoursGate(rt, paths) if hours.is_background() else rt
+
+
+class OutsideModelHours(ModelRuntimeError):
+    """Background model work asked for outside the model hours."""
+
+
+class HoursGate:
+    """A runtime whose model work waits for the model hours (ADR-0087)."""
+
+    def __init__(self, inner: Runtime, paths: HubPaths) -> None:
+        self.inner = inner
+        self.paths = paths
+        self.url = inner.url
+        self.label = inner.label
+        self.can_install = inner.can_install
+
+    def _check(self) -> None:
+        why = hours.closed_reason(self.paths)
+        if why:
+            raise OutsideModelHours(why)
+
+    def version(self) -> str:
+        return self.inner.version()
+
+    def installed(self) -> list[dict[str, Any]]:
+        return self.inner.installed()
+
+    def loaded(self) -> list[dict[str, Any]]:
+        return self.inner.loaded()
+
+    def show(self, name: str) -> dict[str, Any]:
+        return self.inner.show(name)
+
+    def delete(self, name: str) -> None:
+        self.inner.delete(name)
+
+    def registry_info(self, name: str) -> RegistryInfo:
+        return self.inner.registry_info(name)
+
+    def pull(self, name: str) -> Iterator[dict[str, Any]]:
+        self._check()
+        return self.inner.pull(name)
+
+    def chat(
+        self,
+        model: str,
+        system: str,
+        user: str,
+        *,
+        max_tokens: int,
+        num_ctx: int,
+        timeout: float,
+        think: bool = False,
+        fmt: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        self._check()
+        return self.inner.chat(
+            model,
+            system,
+            user,
+            max_tokens=max_tokens,
+            num_ctx=num_ctx,
+            timeout=timeout,
+            think=think,
+            fmt=fmt,
+        )
+
+    def embed(self, model: str, texts: list[str], timeout: float) -> list[list[float]]:
+        self._check()
+        return self.inner.embed(model, texts, timeout)

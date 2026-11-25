@@ -758,6 +758,7 @@ def leads_job(cfg: lcfg.LeadsConfig) -> Any:
         quiet_hours=True,  # never a catch-up run in work hours
         notify="failure",
         writes=["~/.agents/career"],
+        models=True,  # ranks with local models: waits for the model hours
     )
 
 

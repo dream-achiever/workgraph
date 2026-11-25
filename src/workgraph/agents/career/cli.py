@@ -436,6 +436,7 @@ def career_job(cfg: cfgmod.CareerConfig) -> Any:
         once_per_day_after_success=True,
         notify="failure",
         writes=["~/.agents/career"],
+        models=True,  # waits for the model hours (ADR-0087)
     )
 
 
