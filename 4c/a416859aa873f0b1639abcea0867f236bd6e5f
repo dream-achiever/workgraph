@@ -1,0 +1,77 @@
+src/workgraph/agents/career/coding/sync.py
+  s_7dd594bf68187f::t_4a18d2c1b8c8e6 1-16,23-91,102-107,111-124,132-165,169,172-180,184-191,195-203
+  s_7dd594bf68187f::t_ebcb151f6e7fe3 131,170-171
+  s_7dd594bf68187f::t_43de49654ffd87 17-22,92-101,108-110,125-130,166-168,181-183,192-194
+docs/architecture/adr/README.md
+  s_7dd594bf68187f::t_8bf66425206b57 107
+src/workgraph/agents/career/cli_coding.py
+  s_7dd594bf68187f::t_43de49654ffd87 26-30,41-45,60-67,89-92,129-149,188-192,218-222
+  s_7dd594bf68187f::t_ebcb151f6e7fe3 2,95-96
+  s_7dd594bf68187f::t_e94b772b4fa1be 1,3-25,31-40,46-59,68-88,93-94,97-128,150-187,193-217,223
+src/workgraph/agents/career/coding/net.py
+  s_7dd594bf68187f::t_da58cab5f8612b 1-28,30-47,51-67,69-73,75-81
+  s_7dd594bf68187f::t_673822574ebe59 68
+  s_7dd594bf68187f::t_ebcb151f6e7fe3 29,74
+  s_7dd594bf68187f::t_43de49654ffd87 48-50
+src/workgraph/agents/career/cli.py
+  s_7dd594bf68187f::t_e94b772b4fa1be 61-64,86,97
+docs/architecture/adr/0088-career-coding-practice-analysis.md
+  s_7dd594bf68187f::t_8bf66425206b57 1-48
+src/workgraph/agents/career/coding/report.py
+  s_7dd594bf68187f::t_43de49654ffd87 16-18,27-29,43-45,65-67,72-75,78-87,89-92,95,97-105,107-114,118-120,125-128,130-145,148-154,156-159,161-165,170-173,176-183
+  s_7dd594bf68187f::t_dcc6b41c4369b4 58-60,96
+  s_7dd594bf68187f::t_d9d8fea63e3a88 1-15,19-26,30-42,46-57,61-64,68-71,76-77,88,93-94,106,115-117,121-124,129,146-147,155,160,166-169,174-175,184-197
+src/workgraph/agents/career/coding/__init__.py
+  s_7dd594bf68187f::t_da58cab5f8612b 1-8
+src/workgraph/agents/career/coding/cadence.py
+  s_7dd594bf68187f::t_aa1e6f7d3a780a 1-32,38-39,43-51,59-61
+  s_7dd594bf68187f::t_43de49654ffd87 33-37,40-42,52-58
+tests/test_agents_career_coding.py
+  s_7dd594bf68187f::t_be9f555d97944f 195
+  s_7dd594bf68187f::t_dcc6b41c4369b4 283-288
+  s_7dd594bf68187f::t_af7fe123ecb119 35-43,50-55,68-76,82-90,93-95,97-105,125-142,180-182,217-248,321-324,332-341,343,345-363,406-435,437,458-463,480-488,492-500,513-515,518-520,526-533
+  s_7dd594bf68187f::t_195811f506369d 66
+  s_7dd594bf68187f::t_967d4e056bec90 1-6,8-34,44-49,56-65,67,77-81,91-92,96,106-112,123-124,143-159,161-171,173-179,183-194,196-216,249-253,257-282,289-320,325-331,342,344,364-373,375-405,436,438-457,464-479,489-491,501-512,516-517,521-525,534-574
+  s_7dd594bf68187f::t_9dc1af410404f4 7,160,172,374
+  s_7dd594bf68187f::t_e3dc0f878b3d28 113-122,254-256
+src/workgraph/agents/career/coding/store.py
+  s_7dd594bf68187f::t_da58cab5f8612b 1-86
+src/workgraph/agents/career/coding/codeforces.py
+  s_7dd594bf68187f::t_bf956afbedc886 1-82,98,100,115-118,122-126
+  s_7dd594bf68187f::t_e3dc0f878b3d28 83-97
+  s_7dd594bf68187f::t_673822574ebe59 99
+  s_7dd594bf68187f::t_43de49654ffd87 101-114,119-121
+src/workgraph/agents/career/coding/mastery.py
+  s_7dd594bf68187f::t_aa1e6f7d3a780a 12,293-295
+  s_7dd594bf68187f::t_d394cd921ff567 1-11,13-20,60-67,71-89,93-129,133,135-152,160-163,187-189,191-205,227-235,242-246,250-257,263-265,268,270,275-277,285-292,296
+  s_7dd594bf68187f::t_673822574ebe59 206-226,278-284
+  s_7dd594bf68187f::t_43de49654ffd87 21-58,68-70,90-92,130-132,153-159,164-185,236-240,247-249,258-262,266-267,271-274
+  s_7dd594bf68187f::t_ebcb151f6e7fe3 59,134,186,241,269
+  s_7dd594bf68187f::t_dcc6b41c4369b4 190
+src/workgraph/agents/career/coding/mistakes.py
+  s_7dd594bf68187f::t_106dec1a503d9e 177,180
+  s_7dd594bf68187f::t_4cf2f5cb77c0fb 1-72,78-145,149-176,178,181-185,198-214,217-233
+  s_7dd594bf68187f::t_dcc6b41c4369b4 179,186-197
+  s_7dd594bf68187f::t_d9d8fea63e3a88 73-77,215-216
+  s_7dd594bf68187f::t_43de49654ffd87 146-148
+src/workgraph/agents/career/coding/leetcode.py
+  s_7dd594bf68187f::t_43de49654ffd87 61-63,70-72,77-79,94-96,171-176
+  s_7dd594bf68187f::t_ebcb151f6e7fe3 98
+  s_7dd594bf68187f::t_bf956afbedc886 1-60,64-69,73-76,80-93,97,99-170,177-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ca416859aa873f0b1639abcea0867f236bd6e5f",
+  "prompts": {},
+  "sessions": {
+    "s_7dd594bf68187f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4906eef2-525f-4736-9e8a-e4ecb5fe9fa2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
