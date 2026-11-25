@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.50.1] - 2026-11-25
+
+- fix(agents): study shows local models only the laptop's date, never the study day
+
 ## [0.50.0] - 2026-11-25
 
 - feat(agents): study alternates AI days until the AI curriculum is covered; news only silently improves studied AI packs

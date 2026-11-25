@@ -117,3 +117,29 @@ def test_open_news_is_rechecked_right_after_flags_and_settles() -> None:
     assert improve.priority(q, ["r"]) is None and news.claim(q) == ""
     q2 = {"check": {"judged": True}, "news": {"status": "open"}}
     assert news.settle(q2) == "applied"
+
+
+def test_the_model_only_ever_sees_the_laptop_date(paths: HubPaths) -> None:
+    """Before the study day starts (``quiet_from``) the study day is still
+    yesterday, but the prompt and the date window use the clock's date."""
+    packs = paths.agents_dir / "packs"
+    _pack(packs, "2026-11-20-rag", "ai-engineer", "RAG")
+    early = dt.datetime(2026, 11, 25, 7, 0)
+    assert _cfg().study_day(early) == dt.date(2026, 11, 24)
+    seen: list[str] = []
+    windows: list[dt.date] = []
+
+    def chat(model: str, system: str, user: str, n: int) -> str:
+        seen.append(user)
+        return json.dumps({"updates": []})
+
+    def collect(*a: Any) -> list[Item]:
+        windows.append(a[2])
+        return [_item("Something")]
+
+    news.refresh(paths, _cfg(), packs, chat, "w", early, _quiet,
+                 collect=collect, get=_get)  # fmt: skip
+    assert "Today is 2026-11-25 (this computer's clock)" in seen[0]
+    assert "Today is 2026-11-24" not in seen[0] and windows == [dt.date(2026, 11, 25)]
+    # the once-a-day gate still follows the study day
+    assert json.loads(news.state_path(paths).read_text())["day"] == "2026-11-24"

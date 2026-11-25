@@ -80,7 +80,8 @@ _STOP = set(
 Chat = Callable[[str, str, str, int], str]
 Log = Callable[[str], None]
 
-PICK = """Today is {today}. Below are the most relevant engineering and AI items
+PICK = """Today is {today} (this computer's clock). Below are the most relevant
+engineering and AI items
 published in the last {days} days (most of this is newer than your training
 data). Each line: id, [tier source, date, how many other sources cover it].
 {items}

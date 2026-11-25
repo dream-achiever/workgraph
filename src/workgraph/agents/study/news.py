@@ -46,7 +46,8 @@ MAX_NEWS = 4  # evidence items kept per pack (the oldest goes first)
 SEEN = 500  # item URLs remembered as already considered
 MAX_TRIES = 2  # re-checks of one news mark before it is given up
 
-MATCH = """Today is {today}. Below are engineering and AI items published in the
+MATCH = """Today is {today} (this computer's clock). Below are engineering and AI
+items published in the
 last {days} days (newer than your training data). Each line: id, [tier source,
 date, how many other sources cover it].
 {items}
@@ -213,9 +214,12 @@ def refresh(
 
     if cfg.fresh_days <= 0 or not cfg.priority_roles:
         return []
-    today = cfg.study_day(now)
+    # the laptop clock is the only "today" a model or a date window sees; the
+    # study day (it starts at ``quiet_from``) only gates once-a-day
+    day = cfg.study_day(now).isoformat()
+    today = now.date()
     state = read_obj(state_path(paths))
-    if state.get("day") == today.isoformat():
+    if state.get("day") == day:
         return []
     roles = curriculum.load_roles(paths)
     ai = {r for r in cfg.priority_roles if r in roles}
@@ -250,7 +254,7 @@ def refresh(
             updated.append(d.name)
             log(f"news: '{src['title']}' updates {concept} ({n} answer(s) to re-check)")
     seen = (seen + [r[0].url for r in top])[-SEEN:]
-    state = {"day": today.isoformat(), "seen": seen, "updated": updated}
+    state = {"day": day, "seen": seen, "updated": updated}
     write_json(state_path(paths), state)
     if not updated:
         log(f"news: nothing in {len(top)} item(s) changes a studied concept")
