@@ -2252,3 +2252,188 @@ words = ["engineering", "code", "review", "testing", "tests", "refactoring", "te
 [[field]]
 name = "courses"
 words = ["course", "lecture", "lectures", "chapter"]
+
+# Added 2026-11-25: interview prep, engineering blogs and AI sites, each checked
+# for one readable article of 1,500+ characters.
+
+[[site]]
+url = "https://thita.ai/"
+paths = []
+tier = "expert"
+topics = ["algorithms", "interview"]
+why = "Thita.ai: 99 DSA patterns over 405 problems, pattern-first interview prep with learning paths"
+
+[[site]]
+url = "https://codezym.com/"
+paths = []
+tier = "expert"
+topics = ["lld", "interview"]
+why = "CodeZym: machine-coding / low-level design questions with multi-threaded Java solutions"
+
+[[site]]
+url = "https://www.hiredintech.com/"
+paths = []
+tier = "expert"
+topics = ["interview", "algorithms", "system-design"]
+why = "HiredInTech: training camp for coding and system design interviews"
+
+[[site]]
+url = "https://www.designgurus.io/"
+paths = ["/blog/"]
+tier = "expert"
+topics = ["system-design", "interview"]
+why = "Design Gurus (Grokking authors): system design and coding-pattern articles"
+
+[[site]]
+url = "https://gagan93.me/"
+paths = ["/blog/"]
+tier = "expert"
+topics = ["lld", "interview", "engineering"]
+why = "Gagandeep Singh: low-level design interviews and backend engineering notes"
+
+[[site]]
+url = "https://www.quietclairvoyance.com/"
+paths = []
+tier = "expert"
+topics = ["agents", "llm", "leadership"]
+why = "Alok Jani: AI for engineering leaders, enterprise intelligence platform playbooks"
+
+[[site]]
+url = "https://netflixtechblog.com/"
+paths = []
+tier = "official"
+topics = ["system-design", "scale", "streaming"]
+why = "Netflix TechBlog: how Netflix builds and runs its streaming platform"
+
+[[site]]
+url = "https://www.uber.com/blog/engineering/"
+paths = []
+tier = "official"
+topics = ["system-design", "scale", "distributed-systems"]
+why = "Uber Engineering: dispatch, payments, storage and observability at global scale"
+
+[[site]]
+url = "https://go.dev/"
+paths = ["/blog/"]
+tier = "official"
+topics = ["engineering", "performance"]
+why = "The Go blog: language design, runtime, GC and concurrency from the Go team"
+
+[[site]]
+url = "https://rachitiitr.blogspot.com/"
+paths = []
+tier = "expert"
+topics = ["algorithms", "interview"]
+why = "Rachit Jain: learning algorithms, competitive programming technique"
+
+[[site]]
+url = "https://blog.logrocket.com/"
+paths = []
+tier = "expert"
+topics = ["frontend", "engineering"]
+why = "LogRocket blog: practical frontend and full-stack engineering tutorials"
+
+[[site]]
+url = "https://blog.samaltman.com/"
+paths = []
+tier = "expert"
+topics = ["leadership", "llm"]
+why = "Sam Altman: essays on startups, AI and building things"
+
+[[site]]
+url = "https://www.scarletink.com/"
+paths = []
+tier = "expert"
+topics = ["leadership", "interview"]
+why = "Dave Anderson (ex-Amazon GM): leadership principles, behavioural interviews, career growth"
+
+[[site]]
+url = "https://aosabook.org/"
+paths = ["/en/"]
+tier = "expert"
+topics = ["architecture", "system-design"]
+why = "The Architecture of Open Source Applications: real systems explained by their builders"
+
+[[site]]
+url = "https://howtodoinjava.com/"
+paths = []
+tier = "expert"
+topics = ["java", "engineering"]
+why = "HowToDoInJava: Java and Spring Boot features explained with runnable examples"
+
+[[site]]
+url = "https://www.callicoder.com/"
+paths = []
+tier = "expert"
+topics = ["java", "engineering"]
+why = "CalliCoder: Java, Spring Boot and Go tutorials, clearly explained"
+
+[[site]]
+url = "https://particular.net/"
+paths = ["/blog/"]
+tier = "official"
+topics = ["distributed-systems", "architecture"]
+why = "Particular (NServiceBus): messaging, sagas, idempotency, distributed-systems fallacies"
+
+[[site]]
+url = "https://www.toptal.com/"
+paths = ["/developers/blog/"]
+tier = "expert"
+topics = ["engineering", "architecture"]
+why = "Toptal engineering blog: in-depth articles by senior freelance engineers"
+
+[[site]]
+url = "https://towardsdatascience.com/"
+paths = []
+tier = "expert"
+topics = ["ml", "llm"]
+why = "Towards Data Science: ML and LLM tutorials by practitioners"
+
+[[site]]
+url = "https://walkccc.me/"
+paths = ["/CLRS/"]
+tier = "expert"
+topics = ["algorithms", "cs-foundations"]
+why = "CLRS solutions: worked answers to Introduction to Algorithms exercises"
+
+[[site]]
+url = "https://florimond.dev/"
+paths = ["/en/posts/"]
+tier = "expert"
+topics = ["engineering", "architecture"]
+why = "Florimond Manca: Python, async and software design essays"
+
+[[site]]
+url = "https://roadmap.sh/"
+paths = ["/guides/"]
+tier = "expert"
+topics = ["engineering", "interview"]
+why = "roadmap.sh guides: backend, system design and DevOps concepts explained"
+
+[[site]]
+url = "https://ai.meta.com/"
+paths = ["/blog/"]
+tier = "official"
+topics = ["llm", "ml"]
+why = "Meta AI blog: Llama and research releases from the team that built them"
+
+[[site]]
+url = "https://www.interviewquery.com/"
+paths = ["/p/"]
+tier = "expert"
+topics = ["ml", "interview"]
+why = "Interview Query: data science and ML interview questions and guides"
+
+[[site]]
+url = "https://www.freecodecamp.org/"
+paths = ["/news/"]
+tier = "expert"
+topics = ["engineering", "algorithms"]
+why = "freeCodeCamp News: long, free tutorials on algorithms, backend and system design"
+
+[[site]]
+url = "https://neetcode.io/"
+paths = ["/courses/", "/roadmap"]
+tier = "expert"
+topics = ["algorithms", "interview"]
+why = "NeetCode: the NeetCode 150 roadmap with pattern-wise explanations"

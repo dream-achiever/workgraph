@@ -12,6 +12,19 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-11-25
+
+### Added
+
+- `study sites bookmarks`: finds learning sites in your Chrome, Brave, Edge, Arc or Chromium
+  bookmarks (every profile, or `--profile`), scores each site against the catalog's fields from the
+  bookmark titles, folders and URL words, and leaves out sites you use, catalog sites, big platforms
+  and company-internal hosts. `--check` fetches each suggestion (several sites at once, one page at a
+  time per site) and keeps those with a readable article; `--add` adds them. Nothing about your
+  bookmarks is stored or sent.
+- Study site catalog: 26 more sites (331 in all): thita.ai, CodeZym, HiredInTech, Design Gurus,
+  NeetCode, roadmap.sh guides, Netflix and Uber engineering, the Go blog, AOSA, Meta AI and others.
+
 ## [0.52.0] - 2026-11-25
 
 ### Added

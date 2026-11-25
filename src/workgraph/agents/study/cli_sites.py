@@ -67,6 +67,23 @@ def add_parsers(s: Any) -> None:
         metavar="TOPIC",
         help="use the sites of these fields (or: all); yours stay as they are",
     )
+    b = sub.add_parser(
+        "bookmarks",
+        help="Learning sites in your browser bookmarks (Chrome, Brave, Edge, Arc)",
+    )
+    b.add_argument("--profile", default="", help="one profile (folder or email)")
+    b.add_argument("--limit", type=int, default=30, help="suggestions shown")
+    b.add_argument(
+        "--min", type=int, default=2, help="field words a site's bookmarks must hold"
+    )
+    b.add_argument(
+        "--check", action="store_true",
+        help="fetch each suggestion and keep those with a readable article",
+    )  # fmt: skip
+    b.add_argument(
+        "--add", action="store_true", help="add the readable ones (implies --check)"
+    )
+    b.add_argument("--json", action="store_true", help="machine-readable output")
     m = sub.add_parser("match", help="Saved pages a concept would be grounded on")
     m.add_argument("concept")
     lk = sub.add_parser(
@@ -103,6 +120,8 @@ def _sites(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         return 0
     if cmd == "catalog":
         return _catalog(args, paths)
+    if cmd == "bookmarks":
+        return _bookmarks(args, paths)
     if cmd == "lookup":
         from workgraph.agents.study import sites_lookup
 
@@ -169,6 +188,50 @@ def _catalog(args: argparse.Namespace, paths: HubPaths) -> int:
         mark = "*" if sites.host_of(r["url"]) in have else " "
         print(f"{mark} {sites.host_of(r['url']):34} {r['why']}")
     print("* = already in your sites")
+    return 0
+
+
+def _bookmarks(args: argparse.Namespace, paths: HubPaths) -> int:
+    from pathlib import Path
+
+    from workgraph.agents.study import sites_bookmarks as bm
+    from workgraph.agents.study import sites_catalog as cat
+    from workgraph.agents.study.feeds import fetch
+
+    found = bm.files(Path.home(), args.profile)
+    if not found:
+        print("no bookmarks found in Chrome, Brave, Edge, Arc or Chromium")
+        return 1
+    marks = [b for _, f in found for b in bm.read(f)]
+    skip = {sites.host_of(s["url"]) for s in sites.load(paths)}
+    skip |= {sites.host_of(r["url"]) for r in cat.load()}
+    out = bm.suggest(marks, cat.fields(), skip, max(1, args.min))[: max(1, args.limit)]
+    if args.check or args.add:
+        from workgraph.agents.study import cli
+
+        out = bm.check_all(out, fetch, log=cli._log)
+    added = 0
+    if args.add:
+        for s in out:
+            sites.add(paths, s.url, s.paths, "expert")
+            added += 1
+    if args.json:
+        print(json.dumps([s.row() for s in out], indent=1))
+        return 0
+    print(
+        f"{len(marks)} bookmark(s) in {len(found)} profile(s); {len(out)} "
+        "learning site(s) not yet in your sites or the catalog"
+    )
+    for s in out:
+        topics = ",".join(s.row()["topics"][:3])
+        under = " ".join(s.paths)
+        print(f"  {s.host:34} {s.bookmarks:3} bookmark(s)  {topics:34} {under}")
+        if s.readable:
+            print(f"  {'':34} readable: {s.readable}")
+    if args.add:
+        print(f"added {added} site(s); fetch them: workgraph agents study sites sync")
+    elif out and not args.check:
+        print("check they give readable articles: --check; use them: --add")
     return 0
 
 
