@@ -1,0 +1,25 @@
+tests/test_agents_study_sites_discover.py
+  s_a655758c88e6d6::t_7fcd9dd962f71d 193-202
+src/workgraph/agents/study/sites-catalog.toml
+  s_a655758c88e6d6::t_a495fa34786f2a 1430-2154
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_a655758c88e6d6::t_20e159ccf79654 466-471
+CHANGELOG.md
+  s_a655758c88e6d6::t_20e159ccf79654 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15482403b014c23f1df679d7c1fc45ac369d0bb3",
+  "prompts": {},
+  "sessions": {
+    "s_a655758c88e6d6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "709ae5ba-40c7-40e8-b114-7976b4bfaf7c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
