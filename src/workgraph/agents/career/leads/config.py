@@ -34,6 +34,9 @@ TYPES = ("contract", "part-time", "full-time")
 SEARCH_PROVIDERS = ("google", "brave")
 
 
+_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
 def config_path(paths: HubPaths) -> Path:
     return career_dir(paths) / "leads.json"
 
@@ -108,6 +111,7 @@ class LeadsConfig:
     sources: dict[str, bool] = field(default_factory=dict)  # name -> on/off override
     companies: list[str] = field(default_factory=list)  # "greenhouse:board" etc.
     at: str = "19:30"
+    days: list[str] = field(default_factory=list)  # run days; empty = every day
     max_per_day: int = 25
     max_age_days: int = 14
     refetch_hours: float = 6.0  # never ask a source twice inside this gap
@@ -126,6 +130,9 @@ class LeadsConfig:
             raise ValueError(f"window {self.window!r}: use HH:MM-HH:MM (24 h)")
         if not _TIME_RE.match(self.at):
             raise ValueError(f"at {self.at!r}: use HH:MM (24 h)")
+        bad = [d for d in self.days if d not in _DAYS]
+        if bad:
+            raise ValueError(f"days {bad}: use mon..sun")
         if self.tz:
             try:
                 ZoneInfo(self.tz)
@@ -194,6 +201,7 @@ class LeadsConfig:
             "sources": self.sources,
             "companies": self.companies,
             "at": self.at,
+            "days": self.days,
             "max_per_day": self.max_per_day,
             "max_age_days": self.max_age_days,
             "refetch_hours": self.refetch_hours,
@@ -224,7 +232,15 @@ def load(paths: HubPaths) -> LeadsConfig:
     for key in ("window", "tz", "country", "at", "chrome_profile"):
         if isinstance(raw.get(key), str):
             setattr(cfg, key, raw[key].strip())
-    for key in ("types", "regions", "skills", "include", "exclude", "companies"):
+    for key in (
+        "types",
+        "regions",
+        "skills",
+        "include",
+        "exclude",
+        "companies",
+        "days",
+    ):
         if key in raw:
             setattr(cfg, key, _strs(raw, key))
     for key in ("min_overlap_hours", "min_hourly_usd", "refetch_hours"):

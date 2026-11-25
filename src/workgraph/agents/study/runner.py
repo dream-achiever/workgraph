@@ -380,6 +380,7 @@ def generate(
     concept: str | None = None,
     may_run: Callable[[], bool] | None = None,
     restart: frozenset[str] = frozenset(),
+    day: dt.date | None = None,
 ) -> Generated:
     """``restart``: concepts (lower case) that kept failing (``heal.py``):
     their unfinished pack is written again from scratch, same concept.
@@ -399,6 +400,7 @@ def generate(
             concept=concept,
             may_run=may_run,
             restart=restart,
+            day=day,
         )
 
 
@@ -414,8 +416,9 @@ def _generate_locked(
     concept: str | None = None,
     may_run: Callable[[], bool] | None = None,
     restart: frozenset[str] = frozenset(),
+    day: dt.date | None = None,
 ) -> Generated:
-    day = cfg.study_day(now)
+    day = day or cfg.study_day(now)  # a later day when written ahead (prepare)
     existing = pack_for(paths, day)
     if existing is not None and not force:
         meta = read_obj(existing / "pack.json")
@@ -1111,6 +1114,13 @@ GENERATE_LEAD_MINUTES = 45  # start writing this long before quiet hours end
 RETRY_AFTER_FAILURE = dt.timedelta(minutes=30)
 
 
+def days_to_write(paths: HubPaths, cfg: StudyConfig, now: dt.datetime) -> list[dt.date]:
+    """Study days without a pack that a run now should write, in order: the
+    window's days (``prepare_for``), else the current study day."""
+    days = cfg.prepare_for(now) if cfg.preparing() else [cfg.study_day(now)]
+    return [d for d in days if pack_for(paths, d) is None]
+
+
 def may_generate(
     cfg: StudyConfig,
     now: dt.datetime,
@@ -1119,6 +1129,15 @@ def may_generate(
 ) -> bool:
     """Write packs just before cards start and while they show, never mid-quiet.
     ``retry``: the wait after a failed run (shorter once the cause was fixed)."""
+    if cfg.preparing():  # only in the window (e.g. office, laptop charging)
+        failed = state.get("last_error_at")
+        try:
+            recent = (
+                bool(failed) and now - dt.datetime.fromisoformat(str(failed)) < retry
+            )
+        except (TypeError, ValueError):
+            recent = False
+        return cfg.in_prepare(now) and not recent
     failed = state.get("last_error_at")
     try:
         recent = bool(failed) and now - dt.datetime.fromisoformat(str(failed)) < retry

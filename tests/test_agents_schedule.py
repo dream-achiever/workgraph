@@ -538,3 +538,56 @@ def test_review_and_session_show_failed_jobs(paths: HubPaths) -> None:
     assert runner.failed_count(paths) == 1
     assert "1 scheduled job(s) failed" in review.session_block(paths, project="x")
     assert review.job_lines(paths)
+
+
+def test_quiet_hours_job_runs_only_at_its_times() -> None:
+    from workgraph.agents.schedule.model import Job, Step, due_reason
+
+    job = Job(
+        "leads",
+        [Step(["true"])],
+        at=["11:00", "19:30"],
+        on=["login"],
+        every_minutes=10,
+        quiet_hours=True,
+    )
+    work = dt.datetime(2026, 11, 24, 16, 45)
+    last = {"last_attempt": "2026-11-24T11:00:00"}
+    # the 16:45 login catch-up and the interval do not run in quiet hours
+    assert due_reason(job, last, work, {"login"}, quiet=True) == ""
+    deferred = {**last, "last_deferred": "2026-11-24T12:00:00"}
+    # a slot deferred (e.g. no network) still retries: the day's run happens
+    assert due_reason(job, deferred, work, set(), quiet=True) == "retry after deferral"
+    # an `at` time still runs (e.g. the 11:00 "cards off")
+    assert due_reason(job, {}, work, set(), quiet=True) == "slot 11:00"
+    # outside quiet hours, and for a job without quiet_hours, nothing changed
+    assert due_reason(job, last, work, {"login"}, quiet=False) == "event login"
+    job.quiet_hours = False
+    assert due_reason(job, last, work, {"login"}, quiet=True) == "event login"
+
+
+def test_dispatch_reads_quiet_hours_from_study_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.schedule.model import Job, Step, save_jobs
+
+    paths = HubPaths(tmp_path)
+    save_jobs(
+        paths,
+        {"leads": Job("leads", [Step(["true"])], on=["login"], quiet_hours=True)},
+    )
+    monkeypatch.setattr(runner, "detect_events", lambda p, e: {"login"})
+    ran: list[str] = []
+    monkeypatch.setattr(
+        runner, "run_job", lambda p, job, env, reason: ran.append(reason) or _Rep()
+    )
+    env = runner.Env(now=lambda: dt.datetime(2026, 11, 25, 14, 0))  # Wed, work
+    assert runner.dispatch(paths, env=env)["runs"] == [] and ran == []
+    env = runner.Env(now=lambda: dt.datetime(2026, 11, 25, 20, 0))
+    runner.dispatch(paths, env=env)
+    assert ran == ["event login"]
+
+
+class _Rep:
+    def to_json(self) -> dict[str, str]:
+        return {"status": "ok"}

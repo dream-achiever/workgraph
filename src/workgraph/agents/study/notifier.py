@@ -78,14 +78,8 @@ def held_file(paths: HubPaths) -> Path:
 
 
 def in_quiet(paths: HubPaths, now: dt.datetime | None = None) -> bool:
-    """Inside the developer's quiet hours? A broken config uses the default
-    hours, so a typo never turns notifications back on during work."""
-    now = now or dt.datetime.now()
-    try:
-        cfg = cfgmod.load(paths)
-    except (ValueError, OSError):
-        cfg = cfgmod.StudyConfig()
-    return cfg.in_quiet(now)
+    """Inside the developer's quiet hours (``config.quiet_now``)?"""
+    return cfgmod.quiet_now(paths, now)
 
 
 def _osa(text: str) -> str:

@@ -68,6 +68,9 @@ class Job:
     ensure_wait_minutes: int = 0
     retry_minutes: int = DEFAULT_RETRY_MINUTES  # after a deferred run
     once_per_day_after_success: bool = False
+    # in the developer's quiet hours (study config ``quiet``) only its ``at``
+    # times (and their retries) start it: no wake/login/network or interval run
+    quiet_hours: bool = False
     expects: list[str] = field(default_factory=list)  # paths/globs that must exist
     writes: list[str] = field(default_factory=list)  # declared outputs
     notify: str = "failure"
@@ -224,8 +227,21 @@ def _parse(stamp: str | None) -> dt.datetime | None:
         return None
 
 
+def _slot(job: Job, now: dt.datetime, last_attempt: dt.datetime | None) -> str:
+    for t in sorted(job.at, reverse=True):
+        hh, mm = (int(x) for x in t.split(":"))
+        slot = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if slot <= now and (last_attempt is None or last_attempt < slot):
+            return f"slot {t}"
+    return ""
+
+
 def due_reason(
-    job: Job, jstate: dict[str, Any], now: dt.datetime, events: set[str]
+    job: Job,
+    jstate: dict[str, Any],
+    now: dt.datetime,
+    events: set[str],
+    quiet: bool = False,
 ) -> str:
     """Why ``job`` should run now (``""`` when it should not).
 
@@ -250,14 +266,14 @@ def due_reason(
         if now - last_deferred < dt.timedelta(minutes=max(job.retry_minutes, 1)):
             return ""
         return "retry after deferral"
+    if quiet and job.quiet_hours:  # a deferred slot above still retries
+        return _slot(job, now, last_attempt)
     hit = sorted(set(job.on) & events)
     if hit:
         return "event " + ",".join(hit)
-    for t in sorted(job.at, reverse=True):
-        hh, mm = (int(x) for x in t.split(":"))
-        slot = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
-        if slot <= now and (last_attempt is None or last_attempt < slot):
-            return f"slot {t}"
+    slot = _slot(job, now, last_attempt)
+    if slot:
+        return slot
     if job.every_minutes:
         if last_attempt is None:
             return "first run"

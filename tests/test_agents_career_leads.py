@@ -1007,3 +1007,15 @@ def test_career_folder_stays_out_of_backup() -> None:
 
     assert ".agents/career/" in backup.NEVER_DIRS
     assert os.sep  # leads, pipeline and votes live under ~/.agents/career
+
+
+def test_leads_job_runs_on_its_days_and_respects_quiet_hours(tmp_path: Path) -> None:
+    from workgraph.agents.career import cli_leads
+
+    cfg = lcfg.LeadsConfig(at="11:30", days=["mon", "tue", "wed", "thu", "fri"])
+    cfg.validate()
+    job = cli_leads.leads_job(cfg)
+    assert job.at == ["11:30"] and job.days == cfg.days and job.on == []
+    assert job.quiet_hours
+    with pytest.raises(ValueError, match="days"):
+        lcfg.LeadsConfig(days=["funday"]).validate()

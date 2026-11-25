@@ -90,6 +90,12 @@ class StudyConfig:
     # YYYY-MM-DD: quiet hours are off up to and including this day (testing, a
     # day off); afterwards they apply again on their own
     quiet_off_until: str = ""
+    # write packs only inside this window (e.g. office hours, laptop charging),
+    # and then every pack up to the next window day (Friday writes Saturday's
+    # and Sunday's too); empty = write just before and while cards show
+    prepare_from: str = ""
+    prepare_to: str = ""
+    prepare_days: list[str] = field(default_factory=lambda: list(DEFAULT_QUIET_DAYS))
     # questions per pack: 5 is a dose a developer finishes (was 8)
     questions: int = 5
     # minutes a pack may take; behind it, the rest get one reviewer (0 = none)
@@ -159,6 +165,14 @@ class StudyConfig:
         bad = [d for d in self.quiet_days if d not in WEEKDAYS]
         if bad:
             raise ValueError(f"quiet days {bad}: use mon..sun")
+        if self.prepare_from or self.prepare_to:
+            parse_hhmm(self.prepare_from)
+            parse_hhmm(self.prepare_to)
+            if not self.prepare_days:
+                raise ValueError("prepare days: give at least one day")
+        bad = [d for d in self.prepare_days if d not in WEEKDAYS]
+        if bad:
+            raise ValueError(f"prepare days {bad}: use mon..sun")
         if self.quiet_off_until:
             dt.date.fromisoformat(self.quiet_off_until)
         if not 3 <= self.questions <= 15:
@@ -219,6 +233,56 @@ class StudyConfig:
             began = now.date() - dt.timedelta(days=1) if t < end else now.date()
         return inside and WEEKDAYS[began.weekday()] in self.quiet_days
 
+    def job_times(self) -> list[str]:
+        """When the study job runs (no 5/10-minute polling): cards off at
+        ``quiet_from``; at ``quiet_to`` the pack is written and cards start; an
+        hour later the new pack shows; two more card changes, evening and
+        morning. Missed times run on wake (schedule slot catch-up)."""
+        start = parse_hhmm(self.quiet_from)
+        end = parse_hhmm(self.quiet_to)
+        a, b = start.hour * 60 + start.minute, end.hour * 60 + end.minute
+        mins = {a, b, b + 60, b + 180, a - 120}
+        if self.preparing():  # write (and retry) every 2 hours in the window
+            p = parse_hhmm(self.prepare_from)
+            q = parse_hhmm(self.prepare_to)
+            first, last = p.hour * 60 + p.minute, q.hour * 60 + q.minute
+            if last <= first:
+                last += 1440
+            mins.update(range(first, last - 30, 120))
+        return sorted({f"{(m % 1440) // 60:02d}:{m % 60:02d}" for m in mins})
+
+    def preparing(self) -> bool:
+        return bool(self.prepare_from and self.prepare_to)
+
+    def in_prepare(self, now: dt.datetime) -> bool:
+        """Inside the window where packs are written (``prepare``)?"""
+        if not self.preparing():
+            return False
+        start, end, t = (
+            parse_hhmm(self.prepare_from),
+            parse_hhmm(self.prepare_to),
+            now.time(),
+        )
+        if start < end:
+            inside, began = start <= t < end, now.date()
+        else:  # across midnight: it began the day before
+            inside = t >= start or t < end
+            began = now.date() - dt.timedelta(days=1) if t < end else now.date()
+        return inside and WEEKDAYS[began.weekday()] in self.prepare_days
+
+    def prepare_for(self, now: dt.datetime) -> list[dt.date]:
+        """The study days a run inside the window writes: today and each day
+        until the next window day (Friday: Friday, Saturday, Sunday)."""
+        if not self.in_prepare(now):
+            return []
+        day = now.date()
+        out = [day]
+        nxt = day + dt.timedelta(days=1)
+        while WEEKDAYS[nxt.weekday()] not in self.prepare_days and len(out) < 7:
+            out.append(nxt)
+            nxt += dt.timedelta(days=1)
+        return out
+
     def study_day(self, now: dt.datetime) -> dt.date:
         """The day whose pack is current: a new day starts at ``quiet_from``."""
         if now.time() >= parse_hhmm(self.quiet_from):
@@ -234,6 +298,17 @@ class StudyConfig:
                 "days": self.quiet_days,
                 **({"off_until": self.quiet_off_until} if self.quiet_off_until else {}),
             },
+            **(
+                {
+                    "prepare": {
+                        "from": self.prepare_from,
+                        "to": self.prepare_to,
+                        "days": self.prepare_days,
+                    }
+                }
+                if self.preparing()
+                else {}
+            ),
             "questions": self.questions,
             "budget_minutes": self.budget_minutes,
             "auto_eval": self.auto_eval,
@@ -343,6 +418,17 @@ def _bool(raw: dict[str, Any], key: str, default: bool) -> bool:
     return bool(value)
 
 
+def quiet_now(paths: HubPaths, now: dt.datetime | None = None) -> bool:
+    """The developer's quiet hours (work hours), shared by study, career and
+    the scheduler. A broken config uses the default hours, so a typo never
+    turns notifications or jobs back on during work."""
+    try:
+        cfg = load(paths)
+    except (ValueError, OSError):
+        cfg = StudyConfig()
+    return cfg.in_quiet(now or dt.datetime.now())
+
+
 def load(paths: HubPaths) -> StudyConfig:
     path = config_path(paths)
     if not path.is_file():
@@ -358,6 +444,8 @@ def load(paths: HubPaths) -> StudyConfig:
 
 def _from_raw(raw: dict[str, Any]) -> StudyConfig:
     quiet = _dict(raw, "quiet")
+    prepare = _dict(raw, "prepare")
+    pdays = prepare.get("days")
     notes = _dict(raw, "notes")
     models = _dict(raw, "models")
     reader = _dict(raw, "reader")
@@ -372,6 +460,13 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
             else list(DEFAULT_QUIET_DAYS)
         ),
         quiet_off_until=str(quiet.get("off_until") or ""),
+        prepare_from=str(prepare.get("from") or ""),
+        prepare_to=str(prepare.get("to") or ""),
+        prepare_days=(
+            [str(d).lower()[:3] for d in pdays]
+            if isinstance(pdays, list)
+            else list(DEFAULT_QUIET_DAYS)
+        ),
         questions=_int(raw, "questions", 5),
         budget_minutes=_int(raw, "budget_minutes", 25),
         auto_eval=_bool(raw, "auto_eval", True),

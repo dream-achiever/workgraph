@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-11-25
+
+- feat(agents): study writes packs in an office window (weekend ahead on Friday), one notification a day, no polling jobs
+
 ## [0.46.3] - 2026-11-25
 
 - fix(agents): hold study and career notifications during quiet hours and post them after

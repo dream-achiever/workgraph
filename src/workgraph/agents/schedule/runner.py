@@ -408,6 +408,12 @@ def detect_events(paths: HubPaths, env: Env) -> set[str]:
     return events
 
 
+def _quiet(paths: HubPaths, now: dt.datetime) -> bool:
+    from workgraph.agents.study.config import quiet_now
+
+    return quiet_now(paths, now)
+
+
 def dispatch(
     paths: HubPaths, *, env: Env | None = None, only: str | None = None
 ) -> dict[str, Any]:
@@ -418,12 +424,17 @@ def dispatch(
             return {"status": "busy", "events": [], "runs": []}
         events = detect_events(paths, env)
         jobs = load_jobs(paths)
+        quiet = (
+            _quiet(paths, env.now())
+            if any(j.quiet_hours for j in jobs.values())
+            else False
+        )
         runs = []
         for name, job in sorted(jobs.items()):
             if only and name != only:
                 continue
             why = due_reason(
-                job, load_state(paths)["jobs"].get(name, {}), env.now(), events
+                job, load_state(paths)["jobs"].get(name, {}), env.now(), events, quiet
             )
             if not why:
                 continue

@@ -166,6 +166,7 @@ def add_parsers(sub: Any) -> None:
     c.add_argument("--search-cx", help="Google Programmable Search engine id")
     c.add_argument("--search-per-day", type=int, help="query cap per day")
     c.add_argument("--at", help="HH:MM daily run time")
+    c.add_argument("--days", help="run days: mon-fri, all (default) or mon,wed,...")
     c.add_argument("--max-per-day", type=int)
     c.add_argument("--max-age-days", type=int)
     c.add_argument("--notify", choices=["on", "off"])
@@ -663,6 +664,11 @@ def _config(
     setv("country", args.country)
     setv("min_hourly_usd", args.min_hourly_usd)
     setv("at", args.at)
+    if getattr(args, "days", None) is not None:
+        from workgraph.agents.study.config import parse_days
+
+        days = parse_days(args.days)
+        setv("days", [] if len(days) == 7 else days)
     setv("port", args.port)
     if args.search_provider is not None:
         cfg.search.provider = (
@@ -745,10 +751,11 @@ def leads_job(cfg: lcfg.LeadsConfig) -> Any:
                 2400,
             )
         ],
-        at=[cfg.at],
-        on=["wake", "login"],
+        at=[cfg.at],  # once a day; a missed time runs on wake the same day
+        days=list(cfg.days),
         requires=["network"],
         once_per_day_after_success=True,
+        quiet_hours=True,  # never a catch-up run in work hours
         notify="failure",
         writes=["~/.agents/career"],
     )
@@ -772,7 +779,8 @@ def _schedule(
     job.validate()
     jobs[JOB] = job
     save_jobs(paths, jobs)
-    print(f"added job {JOB}: daily at {cfg.at} (or the next wake/login)")
+    when = ",".join(cfg.days) if cfg.days else "daily"
+    print(f"added job {JOB}: {when} at {cfg.at} (missed: on wake the same day)")
     return 0
 
 

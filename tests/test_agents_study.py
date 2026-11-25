@@ -478,7 +478,9 @@ def test_schedule_install_adds_one_job(
     args = argparse.Namespace(study_command="schedule", action="install")
     assert study_cli.cmd_study(args, paths) == 0
     job = load_jobs(paths)["study"]
-    assert job.every_minutes == 10 and job.steps[0].argv[-2:] == ["tick", "--scheduled"]
+    assert job.every_minutes == 0 and job.on == [] and job.quiet_hours
+    assert job.at == ["09:00", "11:00", "18:00", "19:00", "21:00"]
+    assert job.steps[0].argv[-2:] == ["tick", "--scheduled"]
     assert "added job study" in capsys.readouterr().out
 
 

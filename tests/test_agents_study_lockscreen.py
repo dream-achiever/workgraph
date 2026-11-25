@@ -224,25 +224,29 @@ def test_cli_lockscreen_and_schedule(
     from workgraph.agents.schedule.model import load_jobs
 
     assert _cli(paths, "schedule", "install") == 0
-    jobs = load_jobs(paths)
-    assert jobs["study-lock"].every_minutes == 5
-    assert jobs["study-lock"].steps[0].argv[-1] == "lockscreen"
+    from workgraph.agents.schedule.model import save_jobs
+
+    save_jobs(paths, {**load_jobs(paths), "study-lock": study_cli.lock_job()})
+    assert _cli(paths, "schedule", "install") == 0  # the old 5-minute job goes
+    assert "study-lock" not in load_jobs(paths)
+    assert "removed job study-lock" in capsys.readouterr().out
     assert _cli(paths, "schedule", "print") == 0
-    assert "study-lock" in capsys.readouterr().out
+    assert "study-lock" not in capsys.readouterr().out
 
 
-def test_tick_logs_lock_posting(
+def test_tick_never_posts_every_card(
     paths: HubPaths,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    """One notification a day: a scheduled tick posts no per-card notes."""
     monkeypatch.setattr(
         runner, "tick", lambda *a, **k: runner.TickResult("kept", "card 1/5")
     )
-    monkeypatch.setattr(lockscreen, "step", lambda *a, **k: "lock screen: posted 5/5")
+    posted: list[int] = []
+    monkeypatch.setattr(lockscreen, "step", lambda *a, **k: posted.append(1) or "x")
     study_cli._show(paths, ON, NOW, force_next=False)
-    out = capsys.readouterr().out
-    assert "kept: card 1/5" in out and "lock screen: posted 5/5" in out
+    assert "kept: card 1/5" in capsys.readouterr().out and posted == []
 
 
 def test_status_explains_managed_lock_screen(

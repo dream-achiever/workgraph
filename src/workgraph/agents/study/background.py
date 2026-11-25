@@ -43,10 +43,12 @@ def log_path(paths: HubPaths) -> Path:
 
 
 def worker_argv(
-    force: bool, concept: str | None, on_battery: bool = False
+    force: bool, concept: str | None, on_battery: bool = False, prepare: bool = False
 ) -> list[str]:
     argv = [sys.executable, "-m", "workgraph", "agents", "study", "generate"]
     argv += ["--wait", "--show"]
+    if prepare:
+        argv.append("--prepare")
     if on_battery:
         argv.append("--on-battery")
     if force:
@@ -62,6 +64,7 @@ def start(
     concept: str | None = None,
     popen: Callable[..., Any] | None = None,
     on_battery: bool = False,
+    prepare: bool = False,
 ) -> Started:
     """Start the pack writer detached; its output goes to ``generate.log``."""
     log = log_path(paths)
@@ -72,7 +75,7 @@ def start(
         out.write(f"\n=== {dt.datetime.now().isoformat(timespec='seconds')}\n".encode())
         out.flush()
         proc = (popen or _popen)(
-            worker_argv(force, concept, on_battery),
+            worker_argv(force, concept, on_battery, prepare),
             stdin=subprocess.DEVNULL,
             stdout=out,
             stderr=subprocess.STDOUT,

@@ -76,6 +76,12 @@ def add_study_parser(asub: Any) -> None:
         "survives closing the terminal and resumes after a kill)",
     )
     g.add_argument("--show", action="store_true", help=argparse.SUPPRESS)
+    g.add_argument(
+        "--prepare",
+        action="store_true",
+        help="write every pack the prepare window covers (today, and the weekend "
+        "on its last day); see `study config --prepare`",
+    )
     s.add_parser("render", help="Re-render the latest pack's page and cards")
     o = s.add_parser(
         "open",
@@ -200,10 +206,12 @@ def _generate_now(
     force: bool,
     concept: str | None,
     on_battery: bool = False,
+    day: dt.date | None = None,
 ) -> runner.Generated:
     from workgraph.agents.study import heal
 
-    fix = heal.plan(paths, cfg.study_day(dt.datetime.now()))
+    day = day or cfg.study_day(dt.datetime.now())
+    fix = heal.plan(paths, day)
     if fix.lean:
         _log(f"self-repair: lean pack ({heal.LEAN_QUESTIONS} questions, no primer)")
     cfg = fix.apply(cfg)
@@ -229,8 +237,48 @@ def _generate_now(
         force=force or bool(concept),
         concept=concept,
         may_run=None if on_battery else (lambda: can_write(cfg)),
-        restart=frozenset(heal.take_restart(paths, cfg.study_day(dt.datetime.now()))),
+        restart=frozenset(heal.take_restart(paths, day)),
+        day=day,
     )
+
+
+def _prepare(
+    args: argparse.Namespace,
+    paths: HubPaths,
+    cfg: cfgmod.StudyConfig,
+    on_battery: bool,
+) -> int:
+    """Write each pack the window covers, one after another, while still in
+    the window and on mains power (Friday: Friday, Saturday and Sunday)."""
+    from workgraph.agents.study import heal
+
+    days = runner.days_to_write(paths, cfg, dt.datetime.now())
+    if not days:
+        print("nothing to prepare (outside the prepare window, or packs written)")
+    for day in days:
+        now = dt.datetime.now()
+        if not cfg.in_prepare(now) or (not on_battery and not can_write(cfg)):
+            _log(f"prepare window over or on battery; {day} is written next time")
+            break
+        try:
+            res = _generate_now(paths, cfg, False, None, on_battery, day=day)
+        except runner.PausedOnBattery as exc:
+            _log(str(exc))
+            return 0
+        except runner.GenerationBusy as exc:
+            print(f"study: {exc}", file=sys.stderr)
+            return 1
+        except (ValueError, RuntimeError, OSError) as exc:
+            _record_error(paths, exc)
+            _count_failure(paths, cfg, None, exc, day)
+            raise
+        _record_error(paths, None)
+        heal.succeeded(paths)
+        word = "wrote" if res.created else "already have"
+        print(f"{day}: {word} {res.concept}: {res.pack_dir / 'index.html'}")
+    if args.show:
+        _show(paths, cfg, dt.datetime.now(), force_next=False)
+    return 0
 
 
 def _generate(
@@ -252,7 +300,11 @@ def _generate(
             )
             return 0
         started = background.start(
-            paths, args.force, args.concept, on_battery=on_battery
+            paths,
+            args.force,
+            args.concept,
+            on_battery=on_battery,
+            prepare=bool(getattr(args, "prepare", False)),
         )
         print(
             f"writing the pack in the background (pid {started.pid}); it keeps "
@@ -262,6 +314,8 @@ def _generate(
             "when it ends the first card goes on the lock screen (outside quiet hours)"
         )
         return 0
+    if getattr(args, "prepare", False):
+        return _prepare(args, paths, cfg, on_battery)
     try:
         res = _generate_now(paths, cfg, args.force, args.concept, on_battery)
     except runner.PausedOnBattery as exc:
@@ -294,7 +348,7 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     generated = False
     retry = heal.retry_after(paths, day)
     if (
-        runner.pack_for(paths, day) is None
+        runner.days_to_write(paths, cfg, now)
         and not state.get("paused")
         and (not args.scheduled or runner.may_generate(cfg, now, state, retry))
     ):
@@ -315,7 +369,7 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                     "started (127.0.0.1:11434)"
                 )
             else:
-                started = background.start(paths)
+                started = background.start(paths, prepare=cfg.preparing())
                 _log(
                     f"writing today's pack in the background (pid {started.pid}, "
                     f"log {started.log}); showing the last pack until it is ready"
@@ -345,13 +399,17 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
 
 
 def _count_failure(
-    paths: HubPaths, cfg: cfgmod.StudyConfig, concept: str | None, exc: BaseException
+    paths: HubPaths,
+    cfg: cfgmod.StudyConfig,
+    concept: str | None,
+    exc: BaseException,
+    day: dt.date | None = None,
 ) -> None:
     """Self-repair bookkeeping for a failed writer run (``heal.py``): a lean
     pack or another concept next time, the runtime started, or a message."""
     from workgraph.agents.study import heal
 
-    day = cfg.study_day(dt.datetime.now())
+    day = day or cfg.study_day(dt.datetime.now())
     try:
         partial = runner.load_partial(paths, day) or {}
         name = concept or str(partial.get("concept") or "")
@@ -383,12 +441,10 @@ def _record_error(paths: HubPaths, exc: BaseException | None) -> None:
 def _show(
     paths: HubPaths, cfg: cfgmod.StudyConfig, now: dt.datetime, force_next: bool
 ) -> None:
-    """Rotate/restore the picture; cards to a locked screen; announce a new pack."""
+    """Rotate/restore the picture; announce a new pack (one notification a
+    day). Every card as a notification only on `study lockscreen --now`."""
     result = runner.tick(paths, cfg, dt.datetime.now(), force_next=force_next)
     _log(f"{result.action}{': ' + result.detail if result.detail else ''}")
-    posted = lockscreen.step(paths, cfg, dt.datetime.now())
-    if posted:
-        _log(posted)
     _flush_held(paths)
     if result.new_pack and cfg.notify:
         pack = runner.latest_pack(paths, cfg.study_day(now))
@@ -429,7 +485,7 @@ def _lockscreen(
     if not args.now:
         try:
             heal.watchdog(
-                paths, dt.datetime.now(), cfg, study_job,
+                paths, dt.datetime.now(), cfg, lambda: study_job(cfg),
                 lambda: _tick(
                     argparse.Namespace(scheduled=True, next=False), paths, cfg
                 ),
@@ -813,14 +869,16 @@ def _days(days: list[str]) -> str:
     return ",".join(days) or "no day"
 
 
-def study_job() -> Any:
+def study_job(cfg: cfgmod.StudyConfig | None = None) -> Any:
+    """A few fixed times a day from the quiet hours (``job_times``), never
+    every few minutes: the pack is written ahead and shown at those times."""
     from workgraph.agents.schedule.model import Job, Step
 
     return Job(
         name=JOB,
         steps=[Step(["workgraph", "agents", "study", "tick", "--scheduled"], 2700)],
-        every_minutes=10,
-        on=["wake", "login"],
+        at=(cfg or cfgmod.StudyConfig()).job_times(),
+        quiet_hours=True,
         notify="failure",
         writes=["~/.agents/study/packs"],
     )
@@ -849,10 +907,9 @@ def _schedule(
 ) -> int:
     from workgraph.agents.schedule.model import load_jobs, save_jobs
 
-    job = study_job()
-    ljob = lock_job()
+    job = study_job(cfg)
     if args.action == "print":
-        print(json.dumps([job.to_json(), ljob.to_json()], indent=2))
+        print(json.dumps([job.to_json()], indent=2))
         return 0
     jobs = load_jobs(paths)
     if args.action == "remove":
@@ -868,22 +925,17 @@ def _schedule(
         print(f"removed jobs {JOB}, {LOCK_JOB}; your desktop picture is restored")
         return 0
     job.validate()
-    ljob.validate()
     jobs[JOB] = job
-    jobs[LOCK_JOB] = ljob
+    if jobs.pop(LOCK_JOB, None) is not None:  # the old every-5-minutes job
+        print(f"removed job {LOCK_JOB} (no polling; cards post at {JOB}'s times)")
     save_jobs(paths, jobs)
     state = runner.load_state(paths)
     if state.pop("unscheduled", None):
         runner.save_state(paths, state)
-    print(f"added job {JOB}: every {job.every_minutes} min, on wake and login")
-    print(
-        f"added job {LOCK_JOB}: every {ljob.every_minutes} min, all cards to a "
-        "locked screen as notifications (lock_notify)"
-    )
+    print(f"added job {JOB}: at {', '.join(job.at)} (missed times run on wake)")
     print(
         "cards show outside quiet hours "
         f"({cfg.quiet_from}-{cfg.quiet_to} on {_days(cfg.quiet_days)}); "
-        "the day's pack is written from "
-        f"{runner.GENERATE_LEAD_MINUTES} min before cards start"
+        f"the day's pack is written at {cfg.quiet_to}, nothing runs in between"
     )
     return 0

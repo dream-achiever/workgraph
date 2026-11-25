@@ -29,6 +29,15 @@ def add_parsers(s: Any) -> None:
     c.add_argument("--quiet-from", help="HH:MM: cards off from (default 11:00)")
     c.add_argument("--quiet-to", help="HH:MM: cards on again at (default 18:00)")
     c.add_argument(
+        "--prepare",
+        help="HH:MM-HH:MM: write packs only in this window (e.g. office hours on "
+        "mains power), ahead for days without one (Friday writes the weekend); "
+        "off = just before cards show (default)",
+    )
+    c.add_argument(
+        "--prepare-days", help="days the --prepare window applies: mon-fri (default)"
+    )
+    c.add_argument(
         "--quiet-days",
         help="days quiet hours apply: mon-fri (default), all, none or mon,wed,...",
     )
@@ -380,6 +389,20 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         if val:
             setattr(cfg, attr, val)
             changed = True
+    if getattr(args, "prepare", None) is not None:
+        text = args.prepare.strip().lower()
+        if text in ("off", "none", ""):
+            cfg.prepare_from = cfg.prepare_to = ""
+        else:
+            a, sep, b = text.partition("-")
+            if not sep:
+                print("--prepare: HH:MM-HH:MM or off", file=sys.stderr)
+                return 2
+            cfg.prepare_from, cfg.prepare_to = a.strip(), b.strip()
+        cfg.validate()
+        changed = True
+    if getattr(args, "prepare_days", None) is not None:
+        cfg.prepare_days, changed = cfgmod.parse_days(args.prepare_days), True
     if args.quiet_days is not None:
         cfg.quiet_days, changed = cfgmod.parse_days(args.quiet_days), True
     if args.quiet_off is not None:
@@ -446,8 +469,23 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         changed = True
     if changed:
         print(f"saved {cfgmod.save(paths, cfg)}")
+        _resync_job_times(paths, cfg)
     print(json.dumps(cfg.to_json(), indent=2))
     return 0
+
+
+def _resync_job_times(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
+    """The study job's times follow the quiet hours (``job_times``)."""
+    from workgraph.agents.schedule.model import load_jobs, save_jobs
+
+    jobs = load_jobs(paths)
+    job = jobs.get("study")
+    if job is None or job.at == cfg.job_times():
+        return
+    job.at, job.every_minutes, job.on = cfg.job_times(), 0, []
+    job.quiet_hours = True
+    save_jobs(paths, jobs)
+    print(f"study job now runs at {', '.join(job.at)}")
 
 
 def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:

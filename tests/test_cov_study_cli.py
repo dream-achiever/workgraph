@@ -162,7 +162,18 @@ def test_generate_logs_models_and_passes_force_for_a_concept(
     seen: dict[str, Any] = {}
 
     def fake_generate(
-        paths, cfg, roles, chat, embed, now, log, force, concept, may_run, restart
+        paths,
+        cfg,
+        roles,
+        chat,
+        embed,
+        now,
+        log,
+        force,
+        concept,
+        may_run,
+        restart,
+        day=None,
     ):  # type: ignore[no-untyped-def]
         assert restart == frozenset()  # nothing failed today
         seen.update(force=force, concept=concept, roles=roles)
@@ -188,7 +199,18 @@ def test_generate_existing_pack_without_embedder(
     seen: dict[str, Any] = {}
 
     def fake_generate(
-        paths, cfg, roles, chat, embed, now, log, force, concept, may_run, restart
+        paths,
+        cfg,
+        roles,
+        chat,
+        embed,
+        now,
+        log,
+        force,
+        concept,
+        may_run,
+        restart,
+        day=None,
     ):  # type: ignore[no-untyped-def]
         seen.update(force=force, embed=embed)
         return runner.Generated(Path("/p/d-y"), False, "Y")
@@ -309,7 +331,7 @@ def test_generate_default_runs_detached(
     monkeypatch.setattr(
         background,
         "start",
-        lambda p, force, concept, on_battery=False: (
+        lambda p, force, concept, on_battery=False, prepare=False: (
             seen.append((force, concept)) or background.Started(7, Path("/l/g.log"))
         ),
     )
@@ -975,12 +997,12 @@ def test_schedule_print_and_remove_restores_picture(
 
     assert _cli(paths, "schedule", "print") == 0
     jobs = json.loads(capsys.readouterr().out)
-    assert [j["name"] for j in jobs] == ["study", "study-lock"]
+    assert [j["name"] for j in jobs] == ["study"]
     assert "study" not in load_jobs(paths)
     assert _cli(paths, "schedule", "install") == 0
     out = capsys.readouterr().out
     assert "cards show outside quiet hours (11:00-18:00 on mon-fri)" in out
-    assert f"{runner.GENERATE_LEAD_MINUTES} min before cards start" in out
+    assert "pack is written at 18:00, nothing runs in between" in out
 
     restored: list[Path] = []
 
@@ -1006,7 +1028,10 @@ def test_schedule_print_and_remove_restores_picture(
 
 def test_study_job_shape() -> None:
     job = study_cli.study_job()
-    assert job.every_minutes == 10 and job.on == ["wake", "login"]
+    assert job.every_minutes == 0 and job.on == [] and job.quiet_hours
+    assert job.at == ["09:00", "11:00", "18:00", "19:00", "21:00"]
+    late = cfgmod.StudyConfig(quiet_from="23:00", quiet_to="01:00")
+    assert study_cli.study_job(late).at == ["01:00", "02:00", "04:00", "21:00", "23:00"]
     assert job.steps[0].argv == ["workgraph", "agents", "study", "tick", "--scheduled"]
 
 
@@ -1039,7 +1064,7 @@ def test_generate_waits_for_mains_power_unless_asked(
     assert started == []
     monkeypatch.setattr(runner, "generation_running", lambda p: False)
     assert _cli(paths, "generate", "--on-battery") == 0
-    assert started == [{"on_battery": True}]
+    assert started == [{"on_battery": True, "prepare": False}]
 
 
 def test_worker_argv_carries_on_battery() -> None:
@@ -1145,7 +1170,7 @@ def test_tick_starts_the_runtime_or_says_it_could_not(
     started: list[int] = []
     monkeypatch.setattr(
         background, "start",
-        lambda p: started.append(1) or SimpleNamespace(pid=7, log=Path("/l")),
+        lambda p, **k: started.append(1) or SimpleNamespace(pid=7, log=Path("/l")),
     )  # fmt: skip
     ups = iter([False, True])
     monkeypatch.setattr(heal, "runtime_up", lambda p: next(ups))
@@ -1163,3 +1188,92 @@ def test_tick_starts_the_runtime_or_says_it_could_not(
     day = cfgmod.load(paths).study_day(dt.datetime.now())
     assert heal.retry_after(paths, day) == heal.RUNTIME_RETRY
     assert runner.load_state(paths)["last_error"].startswith("the local model runtime")
+
+
+def test_config_quiet_change_moves_the_study_job_times(
+    paths: HubPaths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from workgraph.agents.schedule.model import load_jobs
+
+    assert _cli(paths, "schedule", "install") == 0
+    assert _cli(paths, "config", "--quiet-from", "10:00", "--quiet-to", "19:00") == 0
+    job = load_jobs(paths)["study"]
+    assert job.at == ["08:00", "10:00", "19:00", "20:00", "22:00"]
+    assert "study job now runs at 08:00" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------- prepare window
+OFFICE = cfgmod.StudyConfig(prepare_from="11:00", prepare_to="18:00")
+FRI_NOON = dt.datetime(2026, 11, 27, 12, 0)  # a Friday
+
+
+def test_friday_prepares_the_weekend_and_weekdays_only_today() -> None:
+    d = dt.date
+    assert OFFICE.prepare_for(FRI_NOON) == [
+        d(2026, 11, 27),
+        d(2026, 11, 28),
+        d(2026, 11, 29),
+    ]
+    assert OFFICE.prepare_for(dt.datetime(2026, 11, 23, 15, 0)) == [d(2026, 11, 23)]
+    assert OFFICE.prepare_for(dt.datetime(2026, 11, 23, 18, 0)) == []  # after work
+    assert OFFICE.prepare_for(dt.datetime(2026, 11, 28, 12, 0)) == []  # Saturday
+    assert cfgmod.StudyConfig().prepare_for(FRI_NOON) == []  # off by default
+
+
+def test_prepare_writes_only_in_the_window_and_adds_job_times(paths: HubPaths) -> None:
+    assert runner.may_generate(OFFICE, FRI_NOON, {})
+    assert not runner.may_generate(OFFICE, dt.datetime(2026, 11, 27, 19, 0), {})
+    assert not runner.may_generate(OFFICE, dt.datetime(2026, 11, 28, 12, 0), {})
+    failed = {"last_error_at": "2026-11-27T11:50:00"}
+    assert not runner.may_generate(OFFICE, FRI_NOON, failed)  # backs off
+    assert OFFICE.job_times() == [
+        "09:00",
+        "11:00",
+        "13:00",
+        "15:00",
+        "17:00",
+        "18:00",
+        "19:00",
+        "21:00",
+    ]
+    days = runner.days_to_write(paths, OFFICE, FRI_NOON)
+    assert [x.isoformat() for x in days] == ["2026-11-27", "2026-11-28", "2026-11-29"]
+
+
+def test_prepare_writes_each_missing_day_in_turn(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfgmod.save(paths, OFFICE)
+    monkeypatch.setattr(study_cli, "can_write", lambda cfg: True)
+    monkeypatch.setattr(
+        study_cli.dt,
+        "datetime",
+        type("D", (dt.datetime,), {"now": classmethod(lambda c: FRI_NOON)}),
+    )
+    wrote: list[dt.date] = []
+
+    def fake_now(paths, cfg, force, concept, on_battery=False, day=None):  # type: ignore[no-untyped-def]
+        wrote.append(day)
+        return runner.Generated(paths.home / f"{day}-x", True, f"C{len(wrote)}")
+
+    monkeypatch.setattr(study_cli, "_generate_now", fake_now)
+    assert _cli(paths, "generate", "--wait", "--prepare") == 0
+    assert [x.isoformat() for x in wrote] == ["2026-11-27", "2026-11-28", "2026-11-29"]
+    assert "2026-11-29: wrote C3" in capsys.readouterr().out
+
+
+def test_config_prepare_flags_and_job_times(
+    paths: HubPaths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from workgraph.agents.schedule.model import load_jobs
+
+    assert _cli(paths, "schedule", "install") == 0
+    assert _cli(paths, "config", "--prepare", "11:00-18:00") == 0
+    cfg = cfgmod.load(paths)
+    assert cfg.preparing() and cfg.prepare_days == ["mon", "tue", "wed", "thu", "fri"]
+    assert "13:00" in load_jobs(paths)["study"].at
+    assert cfgmod.load(paths).to_json()["prepare"]["from"] == "11:00"
+    assert _cli(paths, "config", "--prepare", "noon") == 2
+    assert _cli(paths, "config", "--prepare", "off") == 0
+    assert not cfgmod.load(paths).preparing()
+    assert "13:00" not in load_jobs(paths)["study"].at
