@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``workgraph agents career coding``: practice submissions, analysed (ADR-0088)."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import sys
+import time
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+
+JOB = "career-coding"
+HUMAN_EXIT = 3  # the dispatcher's "a person must act" exit code
+
+
+def add_parsers(sub: Any) -> None:
+    c = sub.add_parser(
+        "coding",
+        help="Your LeetCode/Codeforces submissions: mistakes, weak topics, what next",
+    )
+    cs = c.add_subparsers(dest="coding_command")
+    s = cs.add_parser("sync", help="Fetch new submissions and rewrite the report")
+    s.add_argument(
+        "--scheduled",
+        action="store_true",
+        help="the daily job: sync only when due (monthly / weekly)",
+    )
+    s.add_argument("--force", action="store_true", help="sync even when not due")
+    cs.add_parser("report", help="Print the report (rebuilt from stored data)")
+    cs.add_parser("next", help="Only the 'do next' problems")
+    cs.add_parser("status", help="Mode, last and next sync, data held")
+    cf = cs.add_parser("config", help="Show or change settings")
+    cf.add_argument("--profile", help="browser profile: folder name or its email")
+    cf.add_argument("--leetcode", choices=["on", "off"])
+    cf.add_argument("--codeforces", metavar="HANDLE", help="'' to turn off")
+    cf.add_argument("--weekly-days", type=int)
+    cf.add_argument("--monthly-days", type=int)
+    cf.add_argument(
+        "--active-days",
+        type=int,
+        help="newest submission this recent = practising (weekly)",
+    )
+    cf.add_argument("--at", help="HH:MM daily check time (default 10:00)")
+    sc = cs.add_parser("schedule", help=f"Add or remove the `{JOB}` job")
+    sc.add_argument("action", choices=["install", "remove", "print"])
+
+
+def _log(msg: str) -> None:
+    print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", flush=True)
+
+
+def cmd_coding(args: argparse.Namespace, paths: HubPaths, _cfg: Any = None) -> int:
+    from workgraph.agents.career.coding import store as cstore
+
+    cfg = cstore.load_config(paths)
+    command = getattr(args, "coding_command", None) or "status"
+    handler = {
+        "sync": _sync,
+        "report": _report,
+        "next": _next,
+        "status": _status,
+        "config": _config,
+        "schedule": _schedule,
+    }[command]
+    return handler(args, paths, cfg)
+
+
+def _sync(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
+    from workgraph.agents.career.coding import sync
+    from workgraph.agents.career.coding.net import SiteError
+
+    if not cfg.enabled_sites():
+        print("coding: no site enabled (see `career coding config`)", file=sys.stderr)
+        return 1
+    try:
+        res = sync.run(paths, cfg, scheduled=args.scheduled, force=args.force, log=_log)
+    except sync.NeedsYou as exc:
+        print(f"coding: {exc}", file=sys.stderr)
+        return HUMAN_EXIT
+    except SiteError as exc:
+        print(f"coding: {exc}", file=sys.stderr)
+        return 1
+    if not res.synced:
+        _log(f"coding: {res.reason}; nothing to do")
+        return 0
+    _log(
+        f"coding: synced ({res.reason}); new: "
+        + (", ".join(f"{k} {v}" for k, v in res.new.items()) or "none")
+    )
+    for err in res.errors:
+        _log(f"coding: {err}")
+    where = paths.display(res.report) if res.report else "-"
+    _log(f"coding: mode {res.mode}; report {where}")
+    return 0
+
+
+def _report(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
+    from workgraph.agents.career.coding import report
+    from workgraph.agents.career.coding import store as cstore
+
+    if not cstore.load_state(paths).get("last_sync_ts"):
+        print("coding: nothing synced yet; run `workgraph agents career coding sync`")
+        return 1
+    path = report.write(paths, cfg, int(time.time()))
+    print(path.read_text(encoding="utf-8"))
+    return 0
+
+
+def _next(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
+    from workgraph.agents.career.coding import mastery, report
+
+    a = report.analyse(paths, int(time.time()))
+    for kind, picks in a["next"].items():
+        for p in picks:
+            print(f"{kind:7} {p.difficulty:6} {mastery.url(p.key)}  ({p.why})")
+    return 0
+
+
+def _status(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
+    from workgraph.agents.career.coding import cadence
+    from workgraph.agents.career.coding import store as cstore
+
+    state = cstore.load_state(paths)
+    now = int(time.time())
+    d = cadence.decide(state, cfg, now)
+    held = {
+        s: len(cstore.load(paths, s, "submissions").get("items") or {})
+        for s in cstore.SITES
+    }
+    print(
+        json.dumps(
+            {
+                "sites": cfg.enabled_sites(),
+                "profile": cfg.profile or "(most recent)",
+                "mode": state.get("mode", d.mode),
+                "last_sync": state.get("last_sync", "never"),
+                "next_sync": dt.datetime.fromtimestamp(d.next_ts).isoformat(
+                    timespec="minutes"
+                ),
+                "submissions_held": held,
+                "last_error": state.get("last_error", ""),
+                "report": str(cstore.report_path(paths)),
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _config(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
+    from dataclasses import asdict
+
+    from workgraph.agents.career.coding import store as cstore
+
+    changes = {
+        "profile": args.profile,
+        "codeforces_handle": args.codeforces,
+        "weekly_days": args.weekly_days,
+        "monthly_days": args.monthly_days,
+        "active_days": args.active_days,
+        "at": args.at,
+    }
+    if args.leetcode:
+        changes["leetcode"] = args.leetcode == "on"
+    changed = False
+    for key, value in changes.items():
+        if value is not None:
+            setattr(cfg, key, value.strip() if isinstance(value, str) else value)
+            changed = True
+    if changed:
+        cstore.save_config(paths, cfg)
+        cfg = cstore.load_config(paths)
+        print(f"saved {paths.display(cstore.config_path(paths))}")
+    data = asdict(cfg)
+    data.pop("sites", None)
+    print(json.dumps(data, indent=2))
+    return 0
+
+
+def coding_job(cfg: Any) -> Any:
+    from workgraph.agents.schedule.model import Job, Step
+
+    return Job(
+        name=JOB,
+        steps=[
+            Step(
+                ["workgraph", "agents", "career", "coding", "sync", "--scheduled"], 3600
+            )
+        ],
+        at=[cfg.at],
+        on=["wake", "login"],
+        requires=["network"],
+        once_per_day_after_success=True,
+        notify="failure",
+        writes=["~/.agents/career/coding"],
+    )
+
+
+def _schedule(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
+    from workgraph.agents.schedule.model import load_jobs, save_jobs
+
+    job = coding_job(cfg)
+    if args.action == "print":
+        print(json.dumps(job.to_json(), indent=2))
+        return 0
+    jobs = load_jobs(paths)
+    if args.action == "remove":
+        jobs.pop(JOB, None)
+        save_jobs(paths, jobs)
+        print(f"removed job {JOB}")
+        return 0
+    job.validate()
+    jobs[JOB] = job
+    save_jobs(paths, jobs)
+    print(
+        f"added job {JOB}: checks daily at {cfg.at} (or the next wake/login); syncs "
+        f"every {cfg.monthly_days} days, every {cfg.weekly_days} days while you "
+        "practise"
+    )
+    return 0

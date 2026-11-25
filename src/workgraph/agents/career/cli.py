@@ -58,6 +58,10 @@ def add_career_parser(asub: Any) -> None:
 
     cli_leads.add_parsers(sub)
 
+    from workgraph.agents.career import cli_coding
+
+    cli_coding.add_parsers(sub)
+
     sub.add_parser("collect", help="The daily job: brag drafts, debrief reminders")
     sub.add_parser("status", help="What is in the career data, what waits for you")
     cf = sub.add_parser("config", help="Show or change settings")
@@ -79,7 +83,7 @@ def _log(msg: str) -> None:
 
 
 def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
-    from workgraph.agents.career import cli_leads, cli_practice
+    from workgraph.agents.career import cli_coding, cli_leads, cli_practice
 
     command = getattr(args, "career_command", None) or "status"
     handlers = {
@@ -90,6 +94,7 @@ def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
         "schedule": _schedule,
         **cli_practice.HANDLERS,
         **cli_leads.HANDLERS,
+        "coding": cli_coding.cmd_coding,
     }
     try:
         cfg = cfgmod.load(paths)
