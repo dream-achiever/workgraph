@@ -361,9 +361,8 @@ def _count_failure(
         if cfg.notify:
 
             def post(title: str, body: str) -> None:
-                from workgraph.agents.brief.macos import notify
-
-                notify(title, body)
+                # held in quiet hours like every study notification
+                lockscreen.default_post(paths)([(title, body)], [])
 
             heal.needs_you(paths, day, str(exc), post)
     except (OSError, ValueError) as err:  # bookkeeping must not hide the error
@@ -390,6 +389,7 @@ def _show(
     posted = lockscreen.step(paths, cfg, dt.datetime.now())
     if posted:
         _log(posted)
+    _flush_held(paths)
     if result.new_pack and cfg.notify:
         pack = runner.latest_pack(paths, cfg.study_day(now))
         if pack is not None:
@@ -404,6 +404,19 @@ def _show(
                 ],
                 runner.open_target(pack),
             )
+
+
+def _flush_held(paths: HubPaths) -> None:
+    """Post what quiet hours held (job leads, study alerts) once they end."""
+    from workgraph.agents.study import notifier
+
+    try:
+        sent = notifier.flush_held(paths)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        _log(f"held notifications not posted yet: {exc}")
+        return
+    if sent:
+        _log(f"posted {sent} notification(s) held during quiet hours")
 
 
 def _lockscreen(
@@ -425,6 +438,7 @@ def _lockscreen(
         except (OSError, ValueError, RuntimeError) as exc:
             _log(f"self-repair skipped: {exc}")
     msg = lockscreen.step(paths, cfg, dt.datetime.now(), force=args.now)
+    _flush_held(paths)
     if msg:
         _log(msg)
     elif args.now:

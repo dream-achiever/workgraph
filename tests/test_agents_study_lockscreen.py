@@ -288,13 +288,13 @@ def test_default_post_uses_app_then_falls_back(
 
     got: list[object] = []
     monkeypatch.setattr(
-        notifier, "post", lambda p, items, page: got.append(page) or len(items)
+        notifier, "post", lambda p, items, page, **kw: got.append(page) or len(items)
     )
     post = lockscreen.default_post(paths)
     assert post([("a", "b")], [Path("/x/card-01.png")]) == 1
     assert got == [[Path("/x/card-01.png")]]
 
-    def broken(*a: object) -> int:
+    def broken(*a: object, **kw: object) -> int:
         raise RuntimeError("osacompile failed")
 
     monkeypatch.setattr(notifier, "post", broken)

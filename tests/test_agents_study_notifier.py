@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import json
 import plistlib
 import subprocess
 from pathlib import Path
@@ -11,6 +13,9 @@ import pytest
 
 from workgraph.agents import HubPaths
 from workgraph.agents.study import notifier
+
+EVENING = dt.datetime(2026, 11, 25, 20, 0)  # a Wednesday, after quiet hours
+WORK = dt.datetime(2026, 11, 25, 14, 30)  # a Wednesday, inside 11:00-18:00
 
 
 class FakeMac:
@@ -80,7 +85,7 @@ def test_post_queues_in_order_and_sets_click_target(paths: HubPaths) -> None:
     mac = FakeMac(paths)
     cards = [paths.home / "pack" / "cards" / f"card-0{i}.png" for i in (1, 2)]
     items = [("2/2 Q\tone", "line\nbreak"), ("1/2 Concept", "summary")]
-    assert notifier.post(paths, items, cards, run=mac) == 2
+    assert notifier.post(paths, items, cards, run=mac, now=EVENING) == 2
     assert mac.posted == ["2/2 Q one\tline break", "1/2 Concept\tsummary"]
     assert notifier.target_file(paths).read_text(encoding="utf-8").split() == [
         str(c) for c in cards
@@ -106,6 +111,76 @@ def test_post_errors_and_no_ops(
         return subprocess.CompletedProcess(argv, rc, "", "denied")
 
     with pytest.raises(RuntimeError, match="could not start"):
-        notifier.post(paths, [("a", "b")], None, run=open_fails)
+        notifier.post(paths, [("a", "b")], None, run=open_fails, now=EVENING)
     monkeypatch.setattr(notifier.sys, "platform", "linux")
     assert notifier.post(paths, [("a", "b")], None, run=mac) == 0
+
+
+def _quiet_cfg(paths: HubPaths, days: list[str] | None = None) -> None:
+    from workgraph.agents.study import config as cfgmod
+
+    cfg = cfgmod.StudyConfig()
+    if days is not None:
+        cfg.quiet_days = days
+    cfgmod.save(paths, cfg)
+
+
+def test_quiet_hours_hold_then_post_after(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(notifier.sys, "platform", "darwin")
+    _quiet_cfg(paths)
+    mac = FakeMac(paths)
+    leads = ("Job leads: 3 new (1 AI)", "Top: Engineer")
+    assert notifier.post(paths, [leads], run=mac, now=WORK) == 0
+    assert (
+        notifier.post(paths, [("Job leads: 4 new (2 AI)", "Top: B")], run=mac, now=WORK)
+        == 0
+    )
+    assert notifier.post(paths, [("Career", "debrief")], run=mac, now=WORK) == 0
+    assert mac.posted == [] and not any(c[0] == "/usr/bin/open" for c in mac.calls)
+    held = json.loads(notifier.held_file(paths).read_text(encoding="utf-8"))
+    # the newer leads note replaced the older one
+    assert [x[0] for x in held["items"]] == ["Job leads: 4 new (2 AI)", "Career"]
+    assert notifier.flush_held(paths, now=WORK, run=mac) == 0  # still quiet
+    assert notifier.flush_held(paths, now=EVENING, run=mac) == 2
+    assert mac.posted == ["Job leads: 4 new (2 AI)\tTop: B", "Career\tdebrief"]
+    assert not notifier.held_file(paths).exists()
+    assert notifier.flush_held(paths, now=EVENING, run=mac) == 0
+
+
+def test_held_items_go_out_first_with_the_next_post(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(notifier.sys, "platform", "darwin")
+    _quiet_cfg(paths)
+    mac = FakeMac(paths)
+    notifier.post(paths, [("Study needs you", "x")], run=mac, now=WORK)
+    assert notifier.held_count(paths) == 1
+    n = notifier.post(paths, [("Concept of the day: CAP", "5 q")], run=mac, now=EVENING)
+    assert n == 2
+    assert mac.posted == ["Study needs you\tx", "Concept of the day: CAP\t5 q"]
+    assert notifier.held_count(paths) == 0
+
+
+def test_quiet_days_weekend_and_override(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(notifier.sys, "platform", "darwin")
+    _quiet_cfg(paths)
+    mac = FakeMac(paths)
+    saturday = dt.datetime(2026, 11, 28, 14, 30)
+    assert notifier.post(paths, [("a", "b")], run=mac, now=saturday) == 1
+    assert (
+        notifier.post(paths, [("c", "d")], run=mac, now=WORK, respect_quiet=False) == 1
+    )
+    _quiet_cfg(paths, ["mon", "tue", "wed", "thu", "fri", "sat", "sun"])
+    assert notifier.post(paths, [("e", "f")], run=mac, now=saturday) == 0
+
+
+def test_broken_config_still_keeps_quiet(paths: HubPaths) -> None:
+    from workgraph.agents.study import config as cfgmod
+
+    cfgmod.config_path(paths).parent.mkdir(parents=True, exist_ok=True)
+    cfgmod.config_path(paths).write_text("{not json", encoding="utf-8")
+    assert notifier.in_quiet(paths, WORK) and not notifier.in_quiet(paths, EVENING)

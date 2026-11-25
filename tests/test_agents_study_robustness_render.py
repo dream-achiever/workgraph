@@ -290,7 +290,13 @@ def test_notifier_recreates_a_deleted_notify_folder(
         ran.append(argv)
         return subprocess.CompletedProcess(argv, 0, "", "")
 
-    n = notifier.post(paths, [("t", "b")], open_target=[tmp_path / "x"], run=run)
+    n = notifier.post(
+        paths,
+        [("t", "b")],
+        open_target=[tmp_path / "x"],
+        run=run,
+        now=dt.datetime(2026, 11, 25, 20, 0),
+    )
     assert n == 1 and notifier.queue_file(paths).is_file()
 
 

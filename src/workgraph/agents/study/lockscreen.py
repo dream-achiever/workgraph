@@ -103,21 +103,24 @@ def step(
         return ""
     n = len(texts)
     items = [(f"{n - i}/{n} {t}", b) for i, (t, b) in enumerate(reversed(texts))]
-    sent = (post or default_post(paths))(items, runner.open_target(pack_dir))
+    send = post or default_post(paths, respect_quiet=not force)
+    sent = send(items, runner.open_target(pack_dir))
     state = runner.load_state(paths)
     state["lock_posted"] = key
     runner.save_state(paths, state)
     return f"lock screen: posted {sent}/{len(texts)} cards of {pack_dir.name}"
 
 
-def default_post(paths: HubPaths) -> Post:
-    """Through the notifier app (a click opens the cards); plain banners if not."""
+def default_post(paths: HubPaths, respect_quiet: bool = True) -> Post:
+    """Through the notifier app (a click opens the cards); plain banners if not.
+    Quiet hours hold the notifications (``notifier.post``) unless the developer
+    asked for them (``respect_quiet`` False)."""
 
     def post(items: list[tuple[str, str]], cards: list[Path]) -> int:
         from workgraph.agents.study import notifier
 
         try:
-            return notifier.post(paths, items, cards)
+            return notifier.post(paths, items, cards, respect_quiet=respect_quiet)
         except (RuntimeError, OSError, subprocess.SubprocessError):
             from workgraph.agents.brief.macos import notify
 

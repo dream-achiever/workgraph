@@ -323,7 +323,10 @@ def _collect(
         from workgraph.agents.study import notifier
 
         try:
-            notifier.post(paths, [("Career", " · ".join(lines))])
+            if not notifier.post(
+                paths, [("Career", " · ".join(lines))]
+            ) and notifier.in_quiet(paths):
+                _log("quiet hours: the reminder is posted when they end")
         except (RuntimeError, OSError) as exc:
             _log(f"notification failed: {exc}")
     return rc

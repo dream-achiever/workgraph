@@ -304,7 +304,8 @@ def _run(
             from workgraph.agents.study import notifier
 
             try:
-                notifier.post(paths, [note])
+                if not notifier.post(paths, [note]) and notifier.in_quiet(paths):
+                    _log("quiet hours: the notification is posted when they end")
             except (RuntimeError, OSError) as exc:
                 _log(f"notification failed: {exc}")
     ok = len(errors) < max(1, len(res.status))
