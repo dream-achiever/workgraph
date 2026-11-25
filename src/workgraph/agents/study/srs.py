@@ -124,20 +124,35 @@ def question(packs: Path, key: str) -> dict[str, Any] | None:
     from workgraph.agents.study.packs import load_pack
 
     pack, _, n = key.rpartition("#")
-    f = packs / pack / "pack.json"
+    deck = pack.startswith(DECK_PREFIX)
+    f = (
+        deck_file(packs, pack[len(DECK_PREFIX) :])
+        if deck
+        else packs / pack / "pack.json"
+    )
     if not n.isdigit() or not f.is_file():
         return None
     try:
-        data = load_pack(f)
+        data = read_obj(f) if deck else load_pack(f)
     except (OSError, ValueError):  # a corrupt older pack drops its reviews only
         return None
-    qs = data.get("questions") or []
+    qs = [q for q in data.get("questions") or [] if isinstance(q, dict)]
     i = int(n) - 1
     if not 0 <= i < len(qs):
         return None
     return {
         "key": key,
         "from_title": data.get("title", ""),
-        "from_day": pack[:10],
+        "from_day": str(qs[i].get("day") or "") if deck else pack[:10],
         "q": qs[i],
     }
+
+
+# Decks: review cards other features write (``deck:<name>#<n>``), e.g. the
+# "why it failed" notes of career coding (ADR-0088). A deck file is
+# ``{"title": ..., "questions": [<pack question>, ...]}``; card n stays card n.
+DECK_PREFIX = "deck:"
+
+
+def deck_file(packs: Path, name: str) -> Path:
+    return packs.parent / "decks" / f"{name}.json"

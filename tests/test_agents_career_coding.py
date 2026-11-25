@@ -58,6 +58,7 @@ class FakeLeetCode:
         self.signed_in = signed_in
         self.calls: list[str] = []
         self.headers: list[dict[str, str]] = []
+        self.code: dict[str, str] = {}
 
     def __call__(self, url: str, body: bytes | None, headers: dict[str, str]) -> Any:
         self.headers.append(headers)
@@ -78,6 +79,16 @@ class FakeLeetCode:
             page = self.subs[v["offset"] : v["offset"] + v["limit"]]
             more = v["offset"] + v["limit"] < len(self.subs)
             return {"data": {"submissionList": {"hasNext": more, "submissions": page}}}
+        if "submissionDetails" in query and "code" in query:
+            return {
+                "data": {
+                    "submissionDetails": {
+                        "code": self.code.get(str(v["id"]), f"code {v['id']}"),
+                        "lang": {"name": "python3"},
+                        "question": {"titleSlug": "x", "content": "<p>Sum &lt; k</p>"},
+                    }
+                }
+            }
         if "submissionDetails" in query:
             return {
                 "data": {
@@ -554,7 +565,8 @@ def test_schedule_install_adds_a_valid_daily_job(paths: HubPaths, capsys: Any) -
     assert cli_coding.cmd_coding(args, paths) == 0
     job = load_jobs(paths)[cli_coding.JOB]
     assert job.steps[0].argv[-2:] == ["sync", "--scheduled"]
-    assert job.once_per_day_after_success and not job.models
+    assert job.steps[1].argv[-2:] == ["explain", "--scheduled"]
+    assert job.once_per_day_after_success and job.models
     assert "every 30 days" in capsys.readouterr().out
 
 

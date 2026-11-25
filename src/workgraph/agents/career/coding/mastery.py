@@ -293,4 +293,7 @@ def url(key: str) -> str:
         m = re.fullmatch(r"(\d+)(.+)", slug)
         if m:
             return f"https://codeforces.com/problemset/problem/{m[1]}/{m[2]}"
+    if site == "atcoder":
+        contest = slug.rpartition("_")[0] or slug
+        return f"https://atcoder.jp/contests/{contest}/tasks/{slug}"
     return f"https://leetcode.com/problems/{slug}/"

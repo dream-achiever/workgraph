@@ -8,6 +8,8 @@ one request a second. When LeetCode changes a query, the error names it.
 
 from __future__ import annotations
 
+import html
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -23,6 +25,8 @@ STATUS = {
     "Compile Error": "CE",
     "Output Limit Exceeded": "OLE",
 }
+CODE_LIMIT = 6000  # characters of code kept per submission
+STATEMENT_LIMIT = 1500
 PAGE = 20  # the most submissionList returns per page
 CATALOG_PAGE = 100
 
@@ -33,6 +37,8 @@ Q_SUBMISSIONS = """query($offset:Int!,$limit:Int!){ submissionList(offset:$offse
 Q_DETAILS = """query($id:Int!){ submissionDetails(submissionId:$id){
  runtimePercentile memoryPercentile lastTestcase codeOutput expectedOutput
  runtimeError compileError totalCorrect totalTestcases } }"""
+Q_CODE = """query($id:Int!){ submissionDetails(submissionId:$id){
+ code lang { name } question { titleSlug content } } }"""
 Q_CATALOG = """query($skip:Int,$limit:Int){ questionList(categorySlug:"",
  limit:$limit, skip:$skip, filters:{}){ totalNum data { questionFrontendId
  title titleSlug difficulty acRate isPaidOnly status topicTags{ slug } } } }"""
@@ -130,6 +136,16 @@ class LeetCode:
             "testcase_len": len(str(d.get("lastTestcase") or "")),
         }
 
+    def code(self, sid: str) -> dict[str, str]:
+        """Your code of one submission and the problem statement (plain text)."""
+        d = self.gql(Q_CODE, {"id": int(sid)}).get("submissionDetails") or {}
+        q = d.get("question") or {}
+        return {
+            "code": _clip(d.get("code"), CODE_LIMIT),
+            "lang": str((d.get("lang") or {}).get("name") or ""),
+            "statement": plain_text(str(q.get("content") or ""))[:STATEMENT_LIMIT],
+        }
+
     def catalog(self, log: Callable[[str], None] = lambda m: None) -> dict[str, Any]:
         """Every problem: difficulty, tags, acceptance and your status on it."""
         out: dict[str, Any] = {}
@@ -192,3 +208,10 @@ def normalise(row: dict[str, Any]) -> dict[str, Any]:
 def _clip(value: Any, limit: int = 600) -> str:
     text = "" if value is None else str(value)
     return text if len(text) <= limit else text[:limit] + f"... ({len(text)} chars)"
+
+
+def plain_text(markup: str) -> str:
+    """A problem statement's HTML as plain text (tags dropped, entities read)."""
+    text = re.sub(r"<(br|/p|/li|/pre)[^>]*>", "\n", markup, flags=re.I)
+    text = html.unescape(re.sub(r"<[^>]+>", "", text))
+    return re.sub(r"\n\s*\n+", "\n", text).strip()

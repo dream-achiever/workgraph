@@ -12,6 +12,17 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-11-25
+
+### Added
+
+- `career coding explain`: a local model reads your failed and later accepted LeetCode code (as a
+  diff, with the statement, verdict and failing test) and writes why it failed, the fix and one rule
+  to remember; `career coding notes` lists them, the report shows the newest. Each note is a study
+  spaced-review card (`deck:coding-mistakes`). The daily job writes `notes_per_day` (3) inside the
+  model hours (ADR-0088).
+- `career coding config --atcoder USER`: AtCoder submissions through AtCoder Problems' public API.
+
 ## [0.51.0] - 2026-11-25
 
 - feat(agents): career coding analyses your LeetCode/Codeforces submissions, syncs monthly or weekly while you practise

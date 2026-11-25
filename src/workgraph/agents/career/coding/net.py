@@ -7,6 +7,7 @@ Sites are read at a human pace (one request a second by default) and a
 
 from __future__ import annotations
 
+import gzip
 import json
 import time
 import urllib.error
@@ -26,8 +27,11 @@ class SiteError(RuntimeError):
 
 def urllib_transport(url: str, body: bytes | None, headers: dict[str, str]) -> Any:
     req = urllib.request.Request(url, data=body, headers=headers)
-    with urllib.request.urlopen(req, timeout=40) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        raw = resp.read()
+        if resp.headers.get("Content-Encoding", "").lower() == "gzip":
+            raw = gzip.decompress(raw)
+        return json.loads(raw.decode("utf-8"))
 
 
 class Client:

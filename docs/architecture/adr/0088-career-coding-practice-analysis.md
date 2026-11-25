@@ -22,6 +22,10 @@ browser.
     by `study.cookies` from the profile the developer names (folder or email). Your own data only,
     one request a second, retries on 429/5xx. A missing sign-in exits 3 (a person must act).
   - **Codeforces**: the official public API by handle (no sign-in); tags mapped to LeetCode names.
+  - **AtCoder**: AtCoder Problems' public API (kenkoooo.com; AtCoder has none), gzip, a second
+    between requests; difficulty from its estimate. No topic tags, so AtCoder counts in the
+    snapshot, habits and mistakes, not in the topic table.
+  - **CodeChef**: not supported; it has no public submissions API (only page scraping).
 - **Incremental**: submissions stop at the first known id; failing test cases are fetched for the
   newest failure of each problem first, at most 150 per sync.
 - **Analysis by rules, no model** (the same data always gives the same report, every line traceable):
@@ -37,6 +41,26 @@ browser.
   returns to monthly.
 - Data in `~/.agents/career/coding/` (owner-only, never in the hub backup, like all career data).
 
+## Why it failed: local-model notes (added 2026-11-25)
+
+- The rules name the *kind* of mistake; your two versions of the code show the *actual* one. For each
+  LeetCode problem failed and later solved, the pair is the last failure before the first accepted
+  submission after it. A sync fetches both submissions' code and the statement (`code_per_sync`, 40
+  requests; `leetcode/code.json`).
+- `career coding explain` gives the writer model (the career writer, as `career mock`) the
+  statement, verdict, rule label, failing test and a unified diff (failed to accepted), and asks
+  for JSON: `why_failed`, `fix`, `lesson`, `question`, `answer`. Fields are capped; an empty or
+  invalid reply counts a try and a problem is dropped after 2. Notes: `notes.json`, one per problem.
+- **Study cards**: every note is card *n* of the deck `~/.agents/study/decks/coding-mistakes.json`
+  (pack-question shape), and `deck:coding-mistakes#n` enters spaced review (`srs.question` reads
+  `deck:` keys from `study/decks/`), so mistakes come back as review cards and quiz items. Written
+  only when study is set up.
+- **Hours**: the `career-coding` job runs `sync --scheduled` then `explain --scheduled` and is a
+  `models` job: it starts only inside the model hours (ADR-0087); `explain --scheduled` writes at
+  most `notes_per_day` (3, 0 = off) a day and stops when the hours close. Typed by hand, it runs at
+  once.
+- Codeforces and AtCoder do not return your code: their problems keep the rule-based label only.
+
 ## Consequences
 
 - Free: no paid API, no cloud model. Premium-only data (company tags, frequency) is not used.
@@ -44,5 +68,4 @@ browser.
   keeps the last good data.
 - The first unattended run needs the Keychain item for the browser's cookie key allowed once
   ("Always Allow"), as for study sign-ins.
-- Later: local-model "why it failed" notes from failed vs accepted code, study cards from them, a timed
-  OA simulator, more sites (AtCoder, CodeChef) as adapters.
+- A timed online-assessment simulator was considered and dropped (not wanted).

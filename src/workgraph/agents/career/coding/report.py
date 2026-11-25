@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.career import store
-from workgraph.agents.career.coding import cadence, mastery, mistakes
+from workgraph.agents.career.coding import cadence, explain, mastery, mistakes
 from workgraph.agents.career.coding import store as cstore
 from workgraph.agents.context import HubPaths
 
@@ -52,10 +52,11 @@ def analyse(paths: HubPaths, now: int) -> dict[str, Any]:
         "topics": table,
         "rounds": mastery.readiness(probs, catalog, table, contest),
         "next": mastery.recommend(probs, catalog, table, now),
+        "notes": cstore.load_notes(paths),
     }
 
 
-_SITE = {"leetcode": "LeetCode", "codeforces": "Codeforces"}
+_SITE = {"leetcode": "LeetCode", "codeforces": "Codeforces", "atcoder": "AtCoder"}
 
 
 def _when(ts: int) -> str:
@@ -156,6 +157,17 @@ def render(
         out += [
             "",
             "Strongest: " + ", ".join(f"{t.name()} ({t.score})" for t in strong),
+        ]
+    notes = a.get("notes") or {}
+    if notes:
+        out += [
+            "",
+            "## Why it failed (your code, read by a local model)",
+            "",
+            f"{len(notes)} notes from failed vs accepted code; the newest 5 "
+            "(all: `career coding notes`, also study review cards).",
+            "",
+            *explain.markdown(notes, 5),
         ]
     out += ["", "## Do next", ""]
     names = {

@@ -9,8 +9,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.career.coding import cadence, report
+from workgraph.agents.career.coding import cadence, explain, report
 from workgraph.agents.career.coding import store as cstore
+from workgraph.agents.career.coding.atcoder import AtCoder
 from workgraph.agents.career.coding.codeforces import Codeforces
 from workgraph.agents.career.coding.leetcode import HOST, LeetCode
 from workgraph.agents.career.coding.mistakes import FAIL
@@ -82,6 +83,11 @@ def run(
             res.new["codeforces"] = _codeforces(paths, cfg, client, state)
         except SiteError as exc:
             res.errors.append(str(exc))
+    if cfg.atcoder_user:
+        try:
+            res.new["atcoder"] = _atcoder(paths, cfg, client)
+        except SiteError as exc:
+            res.errors.append(str(exc))
     if len(res.errors) == len(cfg.enabled_sites()) and res.errors:
         state["last_error"] = res.errors[0]
         cstore.save_state(paths, state)
@@ -116,6 +122,9 @@ def _probe(
             best = max(best, LeetCode(client).latest_public(user))
         if cfg.codeforces_handle:
             best = max(best, Codeforces(client, cfg.codeforces_handle).latest_public())
+        if cfg.atcoder_user:
+            ac = AtCoder(client, cfg.atcoder_user)
+            best = max(best, ac.latest_public(int(state.get("latest_ts") or 0)))
     except SiteError as exc:
         log(f"coding: activity check failed ({exc}); trying again tomorrow")
     return best
@@ -156,6 +165,7 @@ def _leetcode(
             log(f"leetcode: details of {sid} skipped ({exc})")
             break
     cstore.save(paths, "leetcode", "details", {"items": got})
+    _code_pairs(paths, cfg, lc, items, log)
     prof = {"username": user, "premium": premium, **lc.contest(user)}
     cstore.save(paths, "leetcode", "profile", prof)
     return len(new)
@@ -176,6 +186,59 @@ def _failures_to_explain(items: dict[str, Any], have: dict[str, Any]) -> list[st
         (rest if s["slug"] in seen else first).append(s["id"])
         seen.add(s["slug"])
     return first + rest
+
+
+def _code_pairs(
+    paths: HubPaths,
+    cfg: cstore.CodingConfig,
+    lc: LeetCode,
+    items: dict[str, Any],
+    log: Log,
+) -> None:
+    """Your failed and accepted code for the problems a note can explain."""
+    doc = cstore.load(paths, "leetcode", "code")
+    code: dict[str, Any] = doc.get("items") or {}
+    statements: dict[str, str] = doc.get("statements") or {}
+    budget = cfg.code_per_sync
+    for pair in explain.pairs(list(items.values()), set(cstore.load_notes(paths))):
+        if budget <= 0:
+            break
+        for s in (pair.failed, pair.accepted):
+            if s["id"] in code or budget <= 0:
+                continue
+            try:
+                got = lc.code(s["id"])
+            except SiteError as exc:
+                log(f"leetcode: code of {s['id']} skipped ({exc})")
+                budget = 0
+                break
+            budget -= 1
+            statements.setdefault(s["slug"], got.pop("statement", ""))
+            code[s["id"]] = got
+    cstore.save(paths, "leetcode", "code", {"items": code, "statements": statements})
+
+
+def _atcoder(paths: HubPaths, cfg: cstore.CodingConfig, client: Client) -> int:
+    ac = AtCoder(client, cfg.atcoder_user)
+    doc = cstore.load(paths, "atcoder", "submissions")
+    items: dict[str, Any] = doc.get("items") or {}
+    since = max((int(s.get("ts") or 0) for s in items.values()), default=0)
+    new = ac.submissions(set(items), since)
+    for s in new:
+        items[s["id"]] = {**s, "site": "atcoder"}
+    cstore.save(paths, "atcoder", "submissions", {"items": items})
+    catalog: dict[str, Any] = (
+        cstore.load(paths, "atcoder", "catalog").get("items") or {}
+    )
+    missing = {s["slug"] for s in items.values()} - set(catalog)
+    if missing:
+        catalog.update(ac.catalog(missing))
+        for s in items.values():
+            s["title"] = (catalog.get(s["slug"]) or {}).get("title") or s["title"]
+        cstore.save(paths, "atcoder", "submissions", {"items": items})
+        cstore.save(paths, "atcoder", "catalog", {"items": catalog})
+    cstore.save(paths, "atcoder", "profile", {"user": cfg.atcoder_user})
+    return len(new)
 
 
 def _codeforces(

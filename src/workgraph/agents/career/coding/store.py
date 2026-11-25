@@ -13,7 +13,7 @@ from typing import Any
 from workgraph.agents.career import store
 from workgraph.agents.context import HubPaths
 
-SITES = ("leetcode", "codeforces")
+SITES = ("leetcode", "codeforces", "atcoder")
 
 
 def coding_dir(paths: HubPaths) -> Path:
@@ -24,6 +24,10 @@ def report_path(paths: HubPaths) -> Path:
     return coding_dir(paths) / "report.md"
 
 
+def notes_path(paths: HubPaths) -> Path:
+    return coding_dir(paths) / "notes.json"
+
+
 @dataclass
 class CodingConfig:
     # browser profile with your sign-in: its folder ("Default") or its email;
@@ -31,18 +35,25 @@ class CodingConfig:
     profile: str = ""
     leetcode: bool = True
     codeforces_handle: str = ""
+    atcoder_user: str = ""
     weekly_days: int = 7
     monthly_days: int = 30
     # a submission this recent means "practising": sync weekly
     active_days: int = 14
     # failing test cases fetched per sync (one request each)
     details_per_sync: int = 150
+    # your code of a failed and the accepted submission, fetched per sync for
+    # the "why it failed" notes (two requests a problem)
+    code_per_sync: int = 40
+    # "why it failed" notes a local model writes per day (0 = off)
+    notes_per_day: int = 3
     at: str = "10:00"
     sites: list[str] = field(default_factory=list)  # computed, not stored
 
     def enabled_sites(self) -> list[str]:
         out = ["leetcode"] if self.leetcode else []
-        return out + (["codeforces"] if self.codeforces_handle else [])
+        out += ["codeforces"] if self.codeforces_handle else []
+        return out + (["atcoder"] if self.atcoder_user else [])
 
 
 def config_path(paths: HubPaths) -> Path:
@@ -55,6 +66,9 @@ def load_config(paths: HubPaths) -> CodingConfig:
     cfg = CodingConfig(**{k: v for k, v in raw.items() if k in known})
     for name in ("weekly_days", "monthly_days", "active_days", "details_per_sync"):
         if int(getattr(cfg, name)) < 1:
+            setattr(cfg, name, getattr(CodingConfig(), name))
+    for name in ("code_per_sync", "notes_per_day"):
+        if int(getattr(cfg, name)) < 0:
             setattr(cfg, name, getattr(CodingConfig(), name))
     return cfg
 
@@ -84,3 +98,13 @@ def load_state(paths: HubPaths) -> dict[str, Any]:
 
 def save_state(paths: HubPaths, state: dict[str, Any]) -> None:
     store.write_obj(coding_dir(paths) / "state.json", state)
+
+
+def load_notes(paths: HubPaths) -> dict[str, Any]:
+    """ "Why it failed" notes by problem key (``leetcode:<slug>``)."""
+    items = store.read_obj(notes_path(paths)).get("items")
+    return items if isinstance(items, dict) else {}
+
+
+def save_notes(paths: HubPaths, items: dict[str, Any]) -> None:
+    store.write_obj(notes_path(paths), {"items": items})

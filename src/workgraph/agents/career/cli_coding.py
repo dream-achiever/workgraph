@@ -19,7 +19,8 @@ HUMAN_EXIT = 3  # the dispatcher's "a person must act" exit code
 def add_parsers(sub: Any) -> None:
     c = sub.add_parser(
         "coding",
-        help="Your LeetCode/Codeforces submissions: mistakes, weak topics, what next",
+        help="Your LeetCode/Codeforces/AtCoder submissions: mistakes, weak topics, "
+        "what next",
     )
     cs = c.add_subparsers(dest="coding_command")
     s = cs.add_parser("sync", help="Fetch new submissions and rewrite the report")
@@ -29,6 +30,18 @@ def add_parsers(sub: Any) -> None:
         help="the daily job: sync only when due (monthly / weekly)",
     )
     s.add_argument("--force", action="store_true", help="sync even when not due")
+    ex = cs.add_parser(
+        "explain",
+        help="Local model: why each failed submission failed (from your code), "
+        "as study cards",
+    )
+    ex.add_argument(
+        "--scheduled",
+        action="store_true",
+        help="the daily job: notes_per_day at most, inside the model hours",
+    )
+    ex.add_argument("-n", type=int, help="notes to write now (default notes_per_day)")
+    cs.add_parser("notes", help="Print the 'why it failed' notes, newest first")
     cs.add_parser("report", help="Print the report (rebuilt from stored data)")
     cs.add_parser("next", help="Only the 'do next' problems")
     cs.add_parser("status", help="Mode, last and next sync, data held")
@@ -36,6 +49,10 @@ def add_parsers(sub: Any) -> None:
     cf.add_argument("--profile", help="browser profile: folder name or its email")
     cf.add_argument("--leetcode", choices=["on", "off"])
     cf.add_argument("--codeforces", metavar="HANDLE", help="'' to turn off")
+    cf.add_argument("--atcoder", metavar="USER", help="'' to turn off")
+    cf.add_argument(
+        "--notes-per-day", type=int, help="'why it failed' notes a day (0 = off)"
+    )
     cf.add_argument("--weekly-days", type=int)
     cf.add_argument("--monthly-days", type=int)
     cf.add_argument(
@@ -59,12 +76,16 @@ def cmd_coding(args: argparse.Namespace, paths: HubPaths, _cfg: Any = None) -> i
     command = getattr(args, "coding_command", None) or "status"
     handler = {
         "sync": _sync,
+        "explain": _explain,
+        "notes": _notes,
         "report": _report,
         "next": _next,
         "status": _status,
         "config": _config,
         "schedule": _schedule,
     }[command]
+    if command == "explain":
+        return _explain(args, paths, cfg, _cfg)
     return handler(args, paths, cfg)
 
 
@@ -94,6 +115,62 @@ def _sync(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
         _log(f"coding: {err}")
     where = paths.display(res.report) if res.report else "-"
     _log(f"coding: mode {res.mode}; report {where}")
+    return 0
+
+
+def _explain(
+    args: argparse.Namespace, paths: HubPaths, cfg: Any, career_cfg: Any = None
+) -> int:
+    from workgraph.agents.career import config as career_config
+    from workgraph.agents.career.cli import try_models
+    from workgraph.agents.career.coding import explain
+    from workgraph.agents.career.coding import store as cstore
+    from workgraph.agents.localmodels import hours
+
+    limit = cfg.notes_per_day if args.n is None else max(0, args.n)
+    today = dt.date.today().isoformat()
+    state = cstore.load_state(paths)
+    if args.scheduled:
+        hours.mark_background()  # model work obeys the model hours (ADR-0087)
+        why = hours.closed_reason(paths)
+        if why:
+            _log(f"coding: notes wait ({why})")
+            return 0
+        done = state.get("notes_today") or {}
+        if done.get("day") == today:
+            limit -= int(done.get("n") or 0)
+    if limit <= 0:
+        _log("coding: no notes due today")
+        return 0
+    todo = explain.ready(paths)
+    if not todo:
+        _log(
+            "coding: nothing to explain (needs a failed then accepted LeetCode "
+            "submission whose code a sync fetched)"
+        )
+        return 0
+    got = try_models(paths, career_cfg or career_config.load(paths))
+    if got is None:
+        return 0 if args.scheduled else 1
+    chat, writer, _installed = got
+    made = explain.run(paths, chat, writer, limit, log=_log)
+    state = cstore.load_state(paths)  # run() saved its tries
+    prev = state.get("notes_today") or {}
+    n = int(prev.get("n") or 0) if prev.get("day") == today else 0
+    state["notes_today"] = {"day": today, "n": n + len(made)}
+    cstore.save_state(paths, state)
+    _log(f"coding: {len(made)} note(s) by {writer}; {len(todo) - len(made)} waiting")
+    if made and explain.deck_path(paths).is_file():
+        _log(f"coding: study review cards in {paths.display(explain.deck_path(paths))}")
+    return 0
+
+
+def _notes(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
+    from workgraph.agents.career.coding import explain
+    from workgraph.agents.career.coding import store as cstore
+
+    lines = explain.markdown(cstore.load_notes(paths))
+    print("\n".join(lines) or "coding: no notes yet; run `career coding explain`")
     return 0
 
 
@@ -158,6 +235,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
     changes = {
         "profile": args.profile,
         "codeforces_handle": args.codeforces,
+        "atcoder_user": args.atcoder,
+        "notes_per_day": args.notes_per_day,
         "weekly_days": args.weekly_days,
         "monthly_days": args.monthly_days,
         "active_days": args.active_days,
@@ -188,14 +267,19 @@ def coding_job(cfg: Any) -> Any:
         steps=[
             Step(
                 ["workgraph", "agents", "career", "coding", "sync", "--scheduled"], 3600
-            )
+            ),
+            Step(
+                ["workgraph", "agents", "career", "coding", "explain", "--scheduled"],
+                3600,
+            ),
         ],
         at=[cfg.at],
         on=["wake", "login"],
         requires=["network"],
         once_per_day_after_success=True,
         notify="failure",
-        writes=["~/.agents/career/coding"],
+        writes=["~/.agents/career/coding", "~/.agents/study"],
+        models=True,  # the notes use local models: waits for the model hours
     )
 
 
