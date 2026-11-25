@@ -463,6 +463,12 @@
     A second pass the same day added 83 more (202 in all), checked the same way: distributed systems and
     global scale (MIT 6.824 notes, napkin math, PACELC, Raft), LLM serving (vLLM, kipply, Baseten), streaming
     (Confluent, Redpanda, WarpStream), networking (APNIC, HPBN, Systems Approach) and a new `lld` topic.
+    A third pass on 2026-11-25 added 103 (305 in all), aimed at the thin fields: every `[[field]]` now has
+    at least 8 sites (lld 9, devops 12, kubernetes 13, agents 14, frontend 16, security 18), so one quiet
+    blog no longer leaves a concept with nothing to read. A site was kept only when real articles came back
+    as readable text, not merely long text: sites whose listing held archives, translated copies or a
+    single index page, or whose article markup gave under 1,500 characters, were left out. New rows sit
+    after the older ones, so among sites that fit a concept equally the proven ones are still read first.
 25. **A new concept every day even when runs keep stopping** (2026-11-24, `runner.carried_over`,
     `sites.sync`, `cli._RuntimeChat`). From 20 to 24 November no new pack was written: a full pack needs
     30-50 minutes of model time, and every run stopped part-way (battery, a model server that timed out

@@ -190,3 +190,13 @@ def test_catalog_has_no_duplicate_hosts_and_covers_lld_and_global_scale() -> Non
         "agents",
     ):
         assert topics.get(t, 0) >= 2, t
+
+
+def test_every_catalog_field_has_sites_to_read() -> None:
+    """Each ``[[field]]`` a concept can fall into has enough catalog sites
+    that one quiet or unreachable blog does not leave the concept with none."""
+    rows = sites_catalog.load()
+    assert len(rows) >= 300
+    topics = sites_catalog.topics(rows)
+    for field in sites_catalog.fields():
+        assert topics.get(field, 0) >= 8, field

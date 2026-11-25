@@ -1427,6 +1427,731 @@ tier = "expert"
 topics = ["llm", "agents"]
 why = "Latent Space: AI engineering interviews and deep dives"
 
+# Third pass (2026-11-25): 103 more, checked the same way (live, through the
+# same sitemap/feed reader), filling the thin fields: lld, devops, kubernetes,
+# security, frontend, agents, algorithms, courses, streaming, networking, sre.
+
+[[site]]
+url = "https://sourcemaking.com/"
+paths = ["/design_patterns", "/refactoring", "/antipatterns"]
+tier = "expert"
+topics = ["lld", "engineering"]
+why = "Design patterns, refactorings and anti-patterns, one page each with intent and structure"
+
+[[site]]
+url = "https://blog.cleancoder.com/"
+paths = []
+tier = "expert"
+topics = ["lld", "engineering"]
+why = "Robert C. Martin: SOLID, clean architecture and craftsmanship"
+
+[[site]]
+url = "https://python-patterns.guide/"
+paths = []
+tier = "expert"
+topics = ["lld"]
+why = "Brandon Rhodes: Gang of Four and Python-specific patterns, when they help and when not"
+
+[[site]]
+url = "https://khalilstemmler.com/"
+paths = ["/articles"]
+tier = "expert"
+topics = ["lld", "architecture"]
+why = "Khalil Stemmler: SOLID, DDD and clean architecture with worked TypeScript code"
+
+[[site]]
+url = "https://enterprisecraftsmanship.com/"
+paths = ["/posts"]
+tier = "expert"
+topics = ["lld", "architecture"]
+why = "Vladimir Khorikov: DDD, value objects and unit-testing design"
+
+[[site]]
+url = "https://blog.ploeh.dk/"
+paths = []
+tier = "expert"
+topics = ["lld", "architecture"]
+why = "Mark Seemann: dependency injection, functional design and testable code"
+
+[[site]]
+url = "https://www.yegor256.com/"
+paths = []
+tier = "expert"
+topics = ["lld"]
+why = "Yegor Bugayenko: strict object-oriented design, opinionated and concrete"
+
+[[site]]
+url = "https://www.baeldung.com/"
+paths = []
+tier = "expert"
+topics = ["java"]
+why = "Java and Spring, one focused tutorial per topic with runnable code"
+
+[[site]]
+url = "https://continuousdelivery.com/"
+paths = []
+tier = "expert"
+topics = ["devops"]
+why = "Jez Humble: the principles and practice of continuous delivery"
+
+[[site]]
+url = "https://dora.dev/"
+paths = []
+tier = "official"
+topics = ["devops", "engineering"]
+why = "DORA research: the four key metrics and capabilities that predict delivery performance"
+
+[[site]]
+url = "https://trunkbaseddevelopment.com/"
+paths = []
+tier = "expert"
+topics = ["devops"]
+why = "Trunk-based development: branching, feature flags and release models"
+
+[[site]]
+url = "https://12factor.net/"
+paths = ["/codebase", "/dependencies", "/config", "/backing-services", "/build-release-run", "/processes", "/port-binding", "/concurrency", "/disposability", "/dev-prod-parity", "/logs", "/admin-processes"]
+tier = "expert"
+topics = ["devops", "architecture"]
+why = "The twelve-factor app: config, processes, disposability for services"
+
+[[site]]
+url = "https://blog.alexellis.io/"
+paths = []
+tier = "expert"
+topics = ["devops", "kubernetes"]
+why = "Alex Ellis: containers, Kubernetes and self-hosted CI from the OpenFaaS author"
+
+[[site]]
+url = "https://martinheinz.dev/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["devops", "kubernetes"]
+why = "Martin Heinz: Kubernetes, CI and Python tooling, step by step"
+
+[[site]]
+url = "https://www.gruntwork.io/"
+paths = ["/blog"]
+tier = "official"
+topics = ["devops"]
+why = "Gruntwork: Terraform and infrastructure-as-code in production"
+
+[[site]]
+url = "https://www.cncf.io/"
+paths = ["/blog"]
+tier = "official"
+topics = ["kubernetes", "devops"]
+why = "CNCF: cloud-native projects and how teams run them"
+
+[[site]]
+url = "https://www.tigera.io/"
+paths = ["/blog"]
+tier = "official"
+topics = ["kubernetes", "networking"]
+why = "Calico team: Kubernetes networking and network policy"
+
+[[site]]
+url = "https://istio.io/"
+paths = ["/latest/blog"]
+tier = "official"
+topics = ["kubernetes", "networking"]
+why = "Istio: service mesh traffic management and security"
+
+[[site]]
+url = "https://danielmangum.com/"
+paths = ["/posts"]
+tier = "expert"
+topics = ["kubernetes", "cs-foundations"]
+why = "Daniel Mangum: Kubernetes controllers, Crossplane and RISC-V deep dives"
+
+[[site]]
+url = "https://www.mgasch.com/"
+paths = []
+tier = "expert"
+topics = ["kubernetes", "distributed-systems"]
+why = "Michael Gasch: Kubernetes controllers and events as a distributed system"
+
+[[site]]
+url = "https://soatok.blog/"
+paths = []
+tier = "expert"
+topics = ["security"]
+why = "Soatok: cryptography for developers, mistakes and fixes"
+
+[[site]]
+url = "https://blog.cryptographyengineering.com/"
+paths = []
+tier = "expert"
+topics = ["security"]
+why = "Matthew Green: applied cryptography and protocol design"
+
+[[site]]
+url = "https://securitylab.github.com/"
+paths = ["/research"]
+tier = "official"
+topics = ["security"]
+why = "GitHub Security Lab: vulnerability research write-ups"
+
+[[site]]
+url = "https://googleprojectzero.blogspot.com/"
+paths = []
+tier = "official"
+topics = ["security"]
+why = "Project Zero: deep exploit and vulnerability analyses"
+
+[[site]]
+url = "https://auth0.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["security"]
+why = "Auth0: OAuth, OIDC, JWT and session security"
+
+[[site]]
+url = "https://aaronparecki.com/"
+paths = []
+tier = "expert"
+topics = ["security"]
+why = "Aaron Parecki (OAuth spec editor): OAuth 2.0 and 2.1 explained"
+
+[[site]]
+url = "https://fusionauth.io/"
+paths = ["/articles"]
+tier = "official"
+topics = ["security"]
+why = "FusionAuth: authentication and authorization concepts, protocol by protocol"
+
+[[site]]
+url = "https://scotthelme.co.uk/"
+paths = []
+tier = "expert"
+topics = ["security", "frontend"]
+why = "Scott Helme: TLS, CSP and security headers for the web"
+
+[[site]]
+url = "https://smallstep.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["security", "networking"]
+why = "Smallstep: PKI, certificates and mTLS from the ground up"
+
+[[site]]
+url = "https://www.netmeister.org/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["networking", "security"]
+why = "Jan Schaumann: TLS, DNS and internet infrastructure explained"
+
+[[site]]
+url = "https://blog.doyensec.com/"
+paths = []
+tier = "expert"
+topics = ["security"]
+why = "Doyensec: application security research"
+
+[[site]]
+url = "https://web.dev/"
+paths = ["/articles"]
+tier = "official"
+topics = ["frontend", "performance"]
+why = "web.dev: Core Web Vitals, rendering and browser performance"
+
+[[site]]
+url = "https://jakearchibald.com/"
+paths = []
+tier = "expert"
+topics = ["frontend"]
+why = "Jake Archibald: browsers, service workers, the event loop"
+
+[[site]]
+url = "https://www.debugbear.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["frontend", "performance"]
+why = "DebugBear: measuring and fixing page speed"
+
+[[site]]
+url = "https://addyosmani.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["frontend", "performance"]
+why = "Addy Osmani: JavaScript performance and loading patterns"
+
+[[site]]
+url = "https://tkdodo.eu/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["frontend"]
+why = "Dominik Dorfmeister: React Query, state and data fetching"
+
+[[site]]
+url = "https://hacks.mozilla.org/"
+paths = []
+tier = "official"
+topics = ["frontend"]
+why = "Mozilla Hacks: how browser features and engines work"
+
+[[site]]
+url = "https://v8.dev/"
+paths = ["/blog"]
+tier = "official"
+topics = ["frontend", "performance"]
+why = "V8 team: JavaScript engine internals, JIT and GC"
+
+[[site]]
+url = "https://infrequently.org/"
+paths = []
+tier = "expert"
+topics = ["frontend", "performance"]
+why = "Alex Russell: the cost of JavaScript and mobile web performance"
+
+[[site]]
+url = "https://react.dev/"
+paths = ["/learn", "/reference"]
+tier = "official"
+topics = ["frontend"]
+why = "React docs: rendering, state, effects and hooks"
+
+[[site]]
+url = "https://www.smashingmagazine.com/"
+paths = ["/20"]
+tier = "expert"
+topics = ["frontend"]
+why = "Smashing Magazine: in-depth front-end articles"
+
+[[site]]
+url = "https://alistapart.com/"
+paths = ["/article"]
+tier = "expert"
+topics = ["frontend"]
+why = "A List Apart: web standards, design and accessibility"
+
+[[site]]
+url = "https://modelcontextprotocol.io/"
+paths = []
+tier = "official"
+topics = ["agents"]
+why = "MCP spec and docs: how agents reach tools and data"
+
+[[site]]
+url = "https://www.promptingguide.ai/"
+paths = []
+tier = "expert"
+topics = ["llm", "agents"]
+why = "Prompt engineering guide: techniques, agents and RAG with examples"
+
+[[site]]
+url = "https://www.letta.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["agents", "llm"]
+why = "Letta (MemGPT): agent memory and stateful agents"
+
+[[site]]
+url = "https://www.dbreunig.com/"
+paths = []
+tier = "expert"
+topics = ["agents", "llm"]
+why = "Drew Breunig: context engineering and how agents fail"
+
+[[site]]
+url = "https://cognition.ai/"
+paths = ["/blog"]
+tier = "official"
+topics = ["agents"]
+why = "Cognition: building and evaluating coding agents"
+
+[[site]]
+url = "https://minimaxir.com/"
+paths = []
+tier = "expert"
+topics = ["llm"]
+why = "Max Woolf: hands-on LLM experiments and their costs"
+
+[[site]]
+url = "https://www.oneusefulthing.org/"
+paths = ["/p"]
+tier = "expert"
+topics = ["llm", "agents"]
+why = "Ethan Mollick: using AI and agents at work, tested"
+
+[[site]]
+url = "https://blog.sshh.io/"
+paths = ["/p"]
+tier = "expert"
+topics = ["agents"]
+why = "Shrivu Shankar: building agents and using coding agents in practice"
+
+[[site]]
+url = "https://www.braintrust.dev/"
+paths = ["/blog"]
+tier = "official"
+topics = ["llm", "agents"]
+why = "Braintrust: evals for LLM apps and agents"
+
+[[site]]
+url = "https://www.answer.ai/"
+paths = ["/posts"]
+tier = "expert"
+topics = ["llm", "ml"]
+why = "Answer.AI: practical LLM research and fine-tuning"
+
+[[site]]
+url = "https://www.fast.ai/"
+paths = ["/posts"]
+tier = "expert"
+topics = ["ml", "courses"]
+why = "fast.ai: practical deep learning, from the course authors"
+
+[[site]]
+url = "https://sebastianraschka.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["llm", "ml"]
+why = "Sebastian Raschka: LLM architectures and training, from scratch"
+
+[[site]]
+url = "https://blog.eleuther.ai/"
+paths = []
+tier = "expert"
+topics = ["llm"]
+why = "EleutherAI: open LLM research, evaluation and training notes"
+
+[[site]]
+url = "https://www.together.ai/"
+paths = ["/blog"]
+tier = "official"
+topics = ["llm"]
+why = "Together AI: inference kernels, FlashAttention and serving"
+
+[[site]]
+url = "https://www.interviewcake.com/"
+paths = ["/concept", "/article"]
+tier = "expert"
+topics = ["algorithms", "interview"]
+why = "Interview Cake: data-structure concepts explained for interviews"
+
+[[site]]
+url = "https://www.algorithm-archive.org/"
+paths = ["/contents"]
+tier = "expert"
+topics = ["algorithms"]
+why = "The Arcane Algorithm Archive: algorithms explained with code in many languages"
+
+[[site]]
+url = "https://jeremykun.com/"
+paths = []
+tier = "expert"
+topics = ["algorithms", "ml"]
+why = "Jeremy Kun: math behind algorithms, from hashing to ML"
+
+[[site]]
+url = "https://probablydance.com/"
+paths = []
+tier = "expert"
+topics = ["algorithms", "performance"]
+why = "Malte Skarupke: fast hash tables, sorting and data structures"
+
+[[site]]
+url = "https://nullprogram.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["algorithms", "performance"]
+why = "Chris Wellons: C, hashing, allocators and low-level tricks"
+
+[[site]]
+url = "https://cs231n.github.io/"
+paths = []
+tier = "expert"
+topics = ["ml", "courses"]
+why = "Stanford CS231n notes: neural networks and backprop explained"
+
+[[site]]
+url = "https://d2l.ai/"
+paths = ["/chapter_"]
+tier = "expert"
+topics = ["ml", "courses"]
+why = "Dive into Deep Learning: interactive textbook with code"
+
+[[site]]
+url = "https://15445.courses.cs.cmu.edu/"
+paths = []
+tier = "official"
+topics = ["databases", "courses"]
+why = "CMU 15-445: database systems course notes and lectures"
+
+[[site]]
+url = "https://www.nand2tetris.org/"
+paths = []
+tier = "expert"
+topics = ["cs-foundations", "courses"]
+why = "Nand2Tetris: build a computer from logic gates to an OS"
+
+[[site]]
+url = "https://developer.confluent.io/"
+paths = ["/courses", "/patterns"]
+tier = "official"
+topics = ["streaming", "courses"]
+why = "Confluent Developer: Kafka courses and event-streaming patterns"
+
+[[site]]
+url = "https://www.decodable.co/"
+paths = ["/blog"]
+tier = "official"
+topics = ["streaming"]
+why = "Decodable: Flink, CDC and stream processing in practice"
+
+[[site]]
+url = "https://debezium.io/"
+paths = ["/blog"]
+tier = "official"
+topics = ["streaming", "databases"]
+why = "Debezium: change data capture and the outbox pattern"
+
+[[site]]
+url = "https://materialize.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["streaming", "databases"]
+why = "Materialize: incremental view maintenance and streaming SQL"
+
+[[site]]
+url = "https://www.startdataengineering.com/"
+paths = ["/post"]
+tier = "expert"
+topics = ["streaming", "databases"]
+why = "Start Data Engineering: pipelines, modelling and batch vs stream"
+
+[[site]]
+url = "https://www.ssp.sh/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["streaming", "databases"]
+why = "Simon Späti: data engineering concepts and architectures"
+
+[[site]]
+url = "https://blog.ipspace.net/"
+paths = []
+tier = "expert"
+topics = ["networking"]
+why = "Ivan Pepelnjak: networking protocols and data-centre design"
+
+[[site]]
+url = "https://tailscale.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["networking", "security"]
+why = "Tailscale: NAT traversal, WireGuard and zero-trust networking"
+
+[[site]]
+url = "https://daniel.haxx.se/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["networking"]
+why = "Daniel Stenberg (curl): HTTP/2, HTTP/3 and QUIC in practice"
+
+[[site]]
+url = "https://labs.ripe.net/"
+paths = ["/author"]
+tier = "official"
+topics = ["networking"]
+why = "RIPE Labs: internet measurement, BGP and DNS research"
+
+[[site]]
+url = "https://www.haproxy.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["networking", "scale"]
+why = "HAProxy: load balancing, rate limiting and proxies"
+
+[[site]]
+url = "https://incident.io/"
+paths = ["/blog"]
+tier = "official"
+topics = ["sre"]
+why = "incident.io: incident response, on-call and post-mortems"
+
+[[site]]
+url = "https://grafana.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["sre"]
+why = "Grafana Labs: observability, metrics, logs and traces"
+
+[[site]]
+url = "https://www.gremlin.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["sre"]
+why = "Gremlin: chaos engineering and resilience testing"
+
+[[site]]
+url = "https://www.hillelwayne.com/"
+paths = ["/post"]
+tier = "expert"
+topics = ["engineering", "distributed-systems"]
+why = "Hillel Wayne: formal methods, TLA+ and software history"
+
+[[site]]
+url = "https://nipafx.dev/"
+paths = []
+tier = "expert"
+topics = ["java"]
+why = "Nicolai Parlog: modern Java features in depth"
+
+[[site]]
+url = "https://richardstartin.github.io/"
+paths = ["/posts"]
+tier = "expert"
+topics = ["java", "performance"]
+why = "Richard Startin: JVM and data-structure performance"
+
+[[site]]
+url = "https://tschatzl.github.io/"
+paths = []
+tier = "official"
+topics = ["java", "performance"]
+why = "Thomas Schatzl (Oracle): G1 garbage collector changes, release by release"
+
+[[site]]
+url = "https://kstefanj.github.io/"
+paths = []
+tier = "official"
+topics = ["java", "performance"]
+why = "Stefan Johansson (Oracle): G1 and JVM GC internals"
+
+[[site]]
+url = "https://malloc.se/"
+paths = ["/blog"]
+tier = "official"
+topics = ["java", "performance"]
+why = "Per Liden: ZGC design and internals"
+
+[[site]]
+url = "https://blog.jooq.org/"
+paths = []
+tier = "expert"
+topics = ["java", "databases"]
+why = "Lukas Eder: SQL, JDBC and jOOQ"
+
+[[site]]
+url = "https://cpu.land/"
+paths = []
+tier = "expert"
+topics = ["cs-foundations"]
+why = "Putting the 'You' in CPU: how programs really run"
+
+[[site]]
+url = "https://blog.regehr.org/"
+paths = ["/archives"]
+tier = "expert"
+topics = ["cs-foundations"]
+why = "John Regehr: compilers, undefined behaviour and testing"
+
+[[site]]
+url = "https://ciechanow.ski/"
+paths = []
+tier = "expert"
+topics = ["cs-foundations"]
+why = "Bartosz Ciechanowski: interactive explainers of how things work"
+
+[[site]]
+url = "https://mazzo.li/"
+paths = ["/posts"]
+tier = "expert"
+topics = ["cs-foundations", "performance"]
+why = "Francesco Mazzoli: low-level performance and Linux"
+
+[[site]]
+url = "https://manybutfinite.com/"
+paths = ["/post"]
+tier = "expert"
+topics = ["cs-foundations"]
+why = "Gustavo Duarte: memory, the kernel and boot, drawn clearly"
+
+[[site]]
+url = "https://preshing.com/"
+paths = []
+tier = "expert"
+topics = ["cs-foundations", "performance"]
+why = "Jeff Preshing: lock-free programming and memory ordering"
+
+[[site]]
+url = "https://pganalyze.com/"
+paths = ["/blog"]
+tier = "official"
+topics = ["databases", "performance"]
+why = "pganalyze: Postgres query plans, indexing and vacuum"
+
+[[site]]
+url = "https://www.theengineeringmanager.com/"
+paths = []
+tier = "expert"
+topics = ["leadership"]
+why = "James Stanier: the engineering manager's craft"
+
+[[site]]
+url = "https://review.firstround.com/"
+paths = []
+tier = "expert"
+topics = ["leadership"]
+why = "First Round Review: management and leadership practice"
+
+[[site]]
+url = "https://www.elidedbranches.com/"
+paths = []
+tier = "expert"
+topics = ["leadership"]
+why = "Camille Fournier: engineering management and platform teams"
+
+[[site]]
+url = "https://staysaasy.com/"
+paths = []
+tier = "expert"
+topics = ["leadership"]
+why = "Stay SaaSy: management and career, short and sharp"
+
+[[site]]
+url = "https://testing.googleblog.com/"
+paths = []
+tier = "official"
+topics = ["engineering"]
+why = "Google Testing Blog: test design and testing at scale"
+
+[[site]]
+url = "https://www.joelonsoftware.com/"
+paths = []
+tier = "expert"
+topics = ["engineering"]
+why = "Joel Spolsky: classic essays on building software"
+
+[[site]]
+url = "https://www.jamesshore.com/"
+paths = ["/v2/blog"]
+tier = "expert"
+topics = ["engineering"]
+why = "James Shore: agile engineering, TDD and evolutionary design"
+
+[[site]]
+url = "https://ntietz.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["engineering"]
+why = "Nicole Tietz-Sokolskaya: software engineering practice, clearly written"
+
+[[site]]
+url = "https://www.tryexponent.com/"
+paths = ["/blog"]
+tier = "expert"
+topics = ["interview", "system-design"]
+why = "Exponent: system design and behavioural interview guides"
+
+[[site]]
+url = "https://igotanoffer.com/"
+paths = ["/blogs/tech"]
+tier = "expert"
+topics = ["interview", "system-design"]
+why = "IGotAnOffer: system design and coding interview guides"
+
 # Fields: words that put a concept into a field, so `study` reads that field's
 # sites for the day's concept (sites_lookup.py). A concept can be in several.
 # A word matches the concept or the role's focus as a whole word ("index"
