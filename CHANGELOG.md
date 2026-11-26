@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-11-26
+
+- feat(agents): study links today's note and REVISE.md from the top of the notes repo's README
+- feat(agents): study writes REVISE.md to rebuild every concept from memory, and the daily note asks for an answer before it shows one
+
 ## [0.56.6] - 2026-11-26
 
 - fix(agents): study asks reasoning questions at the concept's own level and the PDF asks you to answer before it shows the answer

@@ -135,6 +135,9 @@ class StudyConfig:
     notes_dir: str = "daily-study"
     notes_commit: bool = True
     notes_push: bool = False
+    # a short "Daily study" link block at the top of the notes repo's own
+    # README (the page its host shows first), between marker comments
+    notes_front_page: bool = True
     # spaced repetition: earlier questions shown again as extra cards each day
     review_cards: int = 2
     # pick the concepts your notes cover least first (needs the notes index)
@@ -348,6 +351,7 @@ class StudyConfig:
                 "write_dir": self.notes_dir,
                 "commit": self.notes_commit,
                 "push": self.notes_push,
+                "front_page": self.notes_front_page,
             },
         }
 
@@ -531,6 +535,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         notes_dir=str(notes.get("write_dir") or "daily-study"),
         notes_commit=_bool(notes, "commit", True),
         notes_push=_bool(notes, "push", False),
+        notes_front_page=_bool(notes, "front_page", True),
     )
     cfg.validate()
     return cfg

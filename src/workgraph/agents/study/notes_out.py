@@ -23,10 +23,15 @@ from workgraph.agents.study import mermaid, understand
 from workgraph.agents.study.check import DRAFT_LABEL, FAILED_NOTE, failed, open_points
 
 Run = Callable[..., "subprocess.CompletedProcess[str]"]
+THINK_FIRST = (
+    "Answer it out loud first (what happens, why, what would break), then open "
+    "the answer."
+)
 INDEX_HEAD = (
     "# Daily study notes\n\n"
     "Written by `workgraph agents study` with local models. Newest first.\n\n"
-    "Also: [concept map](MAP.md) · [notes coverage](COVERAGE.md)\n\n"
+    "Before interviews: [rebuild it from memory](REVISE.md) · "
+    "[concept map](MAP.md) · [notes coverage](COVERAGE.md)\n\n"
 )
 
 
@@ -148,14 +153,15 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
                 "> **Open points (verify yourself):** " + "; ".join(q["review_issues"]),
                 "",
             ]
-        if q.get("tldr") and not bad:
-            lines += [f"> **TL;DR:** {q['tldr']}", ""]
+        if not bad:
+            lines += [f"*{THINK_FIRST}*", ""]
         lines += [
             f"<details><summary>{DRAFT_LABEL if bad else 'Answer'}</summary>",
             "",
-            str(q.get("answer_md", "")).strip(),
-            "",
         ]
+        if q.get("tldr") and not bad:  # inside the fold: it is the answer
+            lines += [f"> **TL;DR:** {q['tldr']}", ""]
+        lines += [str(q.get("answer_md", "")).strip(), ""]
         block = mermaid.markdown(q.get("diagram"))
         if block:
             lines += [block, ""]
@@ -175,6 +181,47 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
             ]
         lines += ["</details>", ""]
     return "\n".join(lines).rstrip() + "\n"
+
+
+FRONT_START = (
+    "<!-- workgraph-study:start (kept up to date by workgraph agents study; "
+    "edit outside these lines) -->"
+)
+FRONT_END = "<!-- workgraph-study:end -->"
+
+
+def front_block(notes_dir: str, note: str, title: str) -> str:
+    """The links block: today's note, REVISE.md and the notes index."""
+    base = notes_dir.replace(" ", "%20")
+    today = note.replace(" ", "%20")
+    return (
+        f"{FRONT_START}\n"
+        f"> **Daily study** · [Today: {title}]({base}/{today}) · "
+        f"[Rebuild it from memory]({base}/REVISE.md) · "
+        f"[All notes]({base}/README.md)\n"
+        f"{FRONT_END}\n"
+    )
+
+
+def front_page(folder: Path, block: str) -> Path | None:
+    """Put ``block`` at the top of ``folder/README.md`` or replace the old one.
+
+    Only the text between the markers is ever changed. A README whose markers
+    are broken (a start without an end) is left alone; None = not written.
+    """
+    readme = folder / "README.md"
+    text = readme.read_text(encoding="utf-8") if readme.is_file() else ""
+    start, end = text.find(FRONT_START[:24]), text.find(FRONT_END)
+    if start >= 0 and end > start:
+        before, rest = text[:start], text[end + len(FRONT_END) :].lstrip("\n")
+    elif start >= 0 or end >= 0:
+        return None
+    else:
+        before, rest = "", text
+    new = before + block + ("\n" + rest if rest else "")
+    if new != text:
+        readme.write_text(new, encoding="utf-8")
+    return readme
 
 
 def write_extra(folder: Path, notes_dir: str, files: dict[str, str]) -> list[Path]:

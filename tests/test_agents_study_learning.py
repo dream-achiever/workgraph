@@ -362,6 +362,7 @@ def test_write_back_commits_side_files(paths: HubPaths, tmp_path: Path) -> None:
         ["git", "-C", str(repo), "ls-files"], capture_output=True, text=True
     ).stdout.split()
     assert sorted(tracked) == [
+        "README.md",  # the repo's front page links today's note (ADR-0077 §32)
         "daily-study/2026-11-20-c.md",
         "daily-study/COVERAGE.md",
         "daily-study/MAP.md",
@@ -370,6 +371,9 @@ def test_write_back_commits_side_files(paths: HubPaths, tmp_path: Path) -> None:
     note = (repo / "daily-study" / "2026-11-20-c.md").read_text()
     assert "[B](2026-11-19-b.md)" in note
     assert notes_out.INDEX_HEAD in (repo / "daily-study" / "README.md").read_text()
+    front = (repo / "README.md").read_text()
+    assert front.startswith(notes_out.FRONT_START)
+    assert "[Today: C](daily-study/2026-11-20-c.md)" in front
 
 
 def test_pack_never_written_is_written_once(tmp_path: Path) -> None:

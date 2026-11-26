@@ -707,18 +707,18 @@ def test_coverage_write_puts_side_files_in_notes_and_commits(
     monkeypatch.setattr(notes_out, "commit", fake_commit)
     assert _cli(paths, "coverage", "--write") == 0
     out = capsys.readouterr().out
-    assert "MAP.md, COVERAGE.md: committed" in out
+    assert "MAP.md, REVISE.md, COVERAGE.md: committed" in out
     assert (notes / "daily-study" / "MAP.md").is_file()
     assert "Raft" in (notes / "daily-study" / "COVERAGE.md").read_text()
     assert commits == [
-        (notes, ["COVERAGE.md", "MAP.md"],
+        (notes, ["COVERAGE.md", "MAP.md", "REVISE.md"],
          "docs(study): notes coverage and concept map", False)
     ]  # fmt: skip
 
     _save_cfg(paths, notes_paths=[str(notes)], notes_commit=False)
     commits.clear()
     assert _cli(paths, "coverage", "--write") == 0
-    assert "MAP.md, COVERAGE.md: written" in capsys.readouterr().out
+    assert "MAP.md, REVISE.md, COVERAGE.md: written" in capsys.readouterr().out
     assert commits == []
 
 

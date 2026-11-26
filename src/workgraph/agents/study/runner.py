@@ -834,6 +834,12 @@ def write_back(
     try:
         note = notes_out.write(pack, day, name, roots[0], cfg.notes_dir)
         side = notes_out.write_extra(roots[0], cfg.notes_dir, extra or {})
+        if cfg.notes_front_page:
+            front = notes_out.front_page(
+                roots[0],
+                notes_out.front_block(cfg.notes_dir, note.name, str(pack["title"])),
+            )
+            side += [front] if front else []
     except OSError as exc:
         log(f"could not write the note: {exc}")
         return {"error": str(exc)}
@@ -881,12 +887,18 @@ def side_files(
     day: dt.date,
     log: Log,
 ) -> dict[str, str]:
-    """MAP.md always; COVERAGE.md when the notes index and an embedder exist."""
+    """MAP.md and REVISE.md always; COVERAGE.md when the notes index and an
+    embedder exist."""
     roots = [r for r in notes_roots(cfg) if r.is_dir()]
     if not roots:
         return {}
     out_dir = roots[0] / cfg.notes_dir
-    files = {"MAP.md": linkmap.map_markdown(packs, out_dir)}
+    from workgraph.agents.study import revise
+
+    files = {
+        "MAP.md": linkmap.map_markdown(packs, out_dir),
+        "REVISE.md": revise.markdown(revise.load(packs_dir(paths))),
+    }
     if embed is not None:
         try:
             rows = coverage.compute(paths, all_roles, cfg.roles, embed)

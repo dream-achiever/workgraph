@@ -228,7 +228,7 @@ def test_side_files_map_and_coverage(
     )
     cfg = cfgmod.StudyConfig(notes_paths=[str(tmp_path)])
     only_map = runner.side_files(paths, cfg, {}, None, [], day, print)
-    assert list(only_map) == ["MAP.md"]
+    assert list(only_map) == ["MAP.md", "REVISE.md"]
 
     rows = [
         coverage.Cover("be", "Raft", 0.99, "/n/a.md", "Raft"),
@@ -237,7 +237,7 @@ def test_side_files_map_and_coverage(
     monkeypatch.setattr(coverage, "compute", lambda *a: rows)
     logs, log = _logs()
     files = runner.side_files(paths, cfg, {}, lambda t: [], [], day, log)
-    assert set(files) == {"MAP.md", "COVERAGE.md"}
+    assert set(files) == {"MAP.md", "REVISE.md", "COVERAGE.md"}
     assert "Paxos" in files["COVERAGE.md"]
     assert logs == ["coverage: 1/2 concepts thin or missing in your notes"]
 
@@ -247,7 +247,7 @@ def test_side_files_map_and_coverage(
     monkeypatch.setattr(coverage, "compute", broken)
     logs.clear()
     files = runner.side_files(paths, cfg, {}, lambda t: [], [], day, log)
-    assert list(files) == ["MAP.md"] and logs == ["coverage skipped: index is empty"]
+    assert list(files) == ["MAP.md", "REVISE.md"] and logs == ["coverage skipped: index is empty"]
 
 
 def test_refresh_notes_without_folders(paths: HubPaths) -> None:

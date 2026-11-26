@@ -615,6 +615,25 @@
       with the question repeated. Trying before reading (and correcting a wrong guess) is what makes the
       idea stay; card numbers are unchanged.
 
+31. **Rebuild it from memory, on the laptop and on github.com** (2026-11-26, `revise.py`, `notes_out.THINK_FIRST`).
+    The learner reads on the laptop and on github.com on the phone, and wants concepts to stay until the
+    next interview round without preparing again. Reading a concept again only feels like knowing it.
+    - *`REVISE.md`* in the notes folder, written with `MAP.md` on every run and by `study coverage --write`
+      (no model): every concept with a "Understand it first" core, newest first. Each shows its "explain it
+      back" question (else "Why does X exist, and what breaks without it?"), then a folded *Hint* (the
+      problem the concept solves) and a folded *Check your answer* (big idea, the four-step story, the
+      three things to keep, a link to the day's note). Linked from the notes `README.md`.
+    - *The daily note asks first*: each checked question says "Answer it out loud first", and the TL;DR
+      moved inside the folded answer, because a TL;DR above the fold gave the answer away.
+
+32. **The notes repo's front page links the day's study** (2026-11-26, `notes_out.front_page`,
+    `notes.front_page`). On github.com the repo's front page is its root `README.md`, often the learner's own
+    document with no link to `daily-study/`, so today's note and `REVISE.md` were buried among other files on
+    a phone. Each write-back keeps a one-line block at the top of the notes folder's `README.md`, between
+    `<!-- workgraph-study:start ... -->` and `<!-- workgraph-study:end -->`: today's note, Rebuild it from
+    memory, all notes. Only the text between the markers changes; a start marker without an end leaves the
+    file alone. Committed with the day's note. On by default; `"notes": {"front_page": false}` turns it off.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.
