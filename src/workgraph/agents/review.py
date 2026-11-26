@@ -334,6 +334,14 @@ def session_block(
     except (OSError, ValueError):
         pass
     try:
+        from workgraph.agents import feedback
+
+        line = feedback.session_line(paths)
+        if line:
+            lines.append(line)
+    except (OSError, ValueError):
+        pass
+    try:
         from workgraph.agents import components
 
         comps = components.load(paths)

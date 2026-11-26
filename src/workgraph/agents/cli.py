@@ -211,6 +211,9 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents import components as _components
 
     _components.add_parser(asub)
+    from workgraph.agents import feedback as _feedback
+
+    _feedback.add_parser(asub)
     _backup.add_backup_parser(asub)
     _review.add_review_parsers(asub)
     from workgraph.agents import mcp_wrap as _mcp_wrap
@@ -543,6 +546,10 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents import components
 
             return components.cmd(args, paths)
+        if command == "feedback":
+            from workgraph.agents import feedback
+
+            return feedback.cmd(args, paths)
         if command == "backup":
             from workgraph.agents import backup
 

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-11-26
+
+- feat(agents): feedback loop turns lessons, refusals and failures into checked, watched and reversible fixes
+
 ## [0.55.0] - 2026-11-26
 
 - feat(feedback): changes

@@ -242,6 +242,42 @@ def retag_lesson(paths: HubPaths, lid: str, component: str) -> str:
         return new
 
 
+def unapply_lesson(ctx: SyncContext, lid: str) -> Path:
+    """Roll back a promoted lesson: back to pending, its target re-rendered.
+
+    Used by the feedback loop when an automatically applied lesson did not
+    stop the mistake. The target keeps the other applied lessons; with none
+    left the managed block is removed.
+    """
+    with open(
+        ledger_path(ctx.paths).with_suffix(".lock"), "w", encoding="utf-8"
+    ) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = _load(ctx.paths)
+        entry = data["lessons"].get(lid)
+        if entry is None:
+            raise ValueError(f"no lesson {lid}")
+        if entry.get("status") != "applied":
+            raise ValueError(f"lesson {lid} is {entry.get('status')}, not applied")
+        entry["status"] = "pending"
+        entry["rolled_back"] = int(entry.get("rolled_back", 0)) + 1
+        _save(ctx.paths, data)
+    target = _target(ctx.paths, entry["component"])
+    rest = [
+        i
+        for i in list_lessons(ctx.paths, "applied")
+        if _target(ctx.paths, i[1]["component"]) == target
+    ]
+    if rest:
+        _apply_block(ctx, target, rest)
+    elif target.is_file():
+        old = target.read_text(encoding="utf-8")
+        new = _BLOCK_RE.sub("", old).rstrip("\n") + "\n"
+        if new != old:
+            ctx.write_text(target, new)
+    return target
+
+
 def reject_lesson(paths: HubPaths, lid: str) -> None:
     with open(ledger_path(paths).with_suffix(".lock"), "w", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
