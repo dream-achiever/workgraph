@@ -18,8 +18,9 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.study import diagram
+from workgraph.agents.study import diagram, understand
 from workgraph.agents.study import generate as gen
+from workgraph.agents.study.check import FAILED_NOTE, failed
 from workgraph.agents.study.learn import rate_links
 from workgraph.agents.study.markdown import inline, to_html
 from workgraph.agents.study.render import (
@@ -56,14 +57,16 @@ def _card(tag: str, body: str) -> str:
 
 
 def _question(q: dict[str, Any]) -> str:
+    label = gen.check_label(q)
+    foot = f'<p class="foot">{_e(label[:1].upper() + label[1:])}.</p>' if label else ""
+    head = f'{_level(str(q.get("level", "")))}<p class="q">{_e(q.get("q", ""))}</p>'
+    if failed(q):  # a draft that failed checking is never shown as an answer
+        return f'{head}{open_box(q)}<p class="foot">{_e(FAILED_NOTE)}</p>{foot}'
     tldr = open_box(q) + (
         f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
     )
-    label = gen.check_label(q)
-    foot = f'<p class="foot">{_e(label[:1].upper() + label[1:])}.</p>' if label else ""
     return (
-        f'{_level(str(q.get("level", "")))}<p class="q">{_e(q.get("q", ""))}</p>'
-        f"{tldr}{to_html(q.get('answer_md', ''))}{_fig(q.get('diagram'))}"
+        f"{head}{tldr}{to_html(q.get('answer_md', ''))}{_fig(q.get('diagram'))}"
         f"{trust_box(q)}{foot}"
     )
 
@@ -98,7 +101,7 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
             _card(
                 f"{title} · Basics first · 2/{total}",
                 '<p class="foot">New to this? Read this before the questions.</p>'
-                + _question(primer),
+                + _question({**primer, "answer_md": understand.primer_text(pack)}),
             )
         )
     name = "" if pack.get("sample") else str(pack.get("_name") or "")

@@ -62,7 +62,12 @@ class Roles:
     def reviewers(self) -> Panel:
         names = self.panel or ((self.reviewer,) if self.reviewer else ())
         return Panel(
-            names, self.judge, self.first, rounds=self.rounds, proven=self.judge_proven
+            names,
+            self.judge,
+            self.first,
+            rounds=self.rounds,
+            rewrite=True,  # a still-wrong answer is written again once
+            proven=self.judge_proven,
         )
 
 

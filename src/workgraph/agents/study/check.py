@@ -270,7 +270,9 @@ class Panel(tuple[str, ...]):
 
     def lean(self) -> Panel:
         """Behind the time budget: one reviewer, no escalation, one revision."""
-        return self._with(first=1, escalate=False, rounds=min(1, self.rounds))
+        return self._with(
+            first=1, escalate=False, rounds=min(1, self.rounds), rewrite=False
+        )
 
     def only(self, items: Sequence[str]) -> Panel:
         """Other reviewers, same judge and rules."""
@@ -726,6 +728,20 @@ def open_points(q: dict[str, Any]) -> list[str]:
     if isinstance(c, dict) and c.get("status") == "disputed":
         out += [str(x) for x in c.get("open") or [] if str(x).strip()]
     return out[:5]
+
+
+FAILED_NOTE = (
+    "This answer failed checking: the points above are what the check found "
+    "wrong. The draft is hidden until a re-check passes (`workgraph agents study "
+    "improve` keeps trying in the background)."
+)
+DRAFT_LABEL = "Draft that failed checking (do not learn from it)"
+
+
+def failed(q: dict[str, Any]) -> bool:
+    """Errors are still open (or the learner's flag is): the draft must never
+    be read as a model answer, and its unchecked TL;DR is not shown."""
+    return bool(open_points(q))
 
 
 def reviewable(q: dict[str, Any]) -> bool:

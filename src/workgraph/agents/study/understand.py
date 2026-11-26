@@ -419,3 +419,19 @@ def markdown(core: dict[str, Any]) -> str:
             "",
         ]
     return "\n".join(lines).rstrip() + "\n"
+
+
+COVERED = ("The problem", "The idea")  # the core's story already tells these
+
+
+def primer_text(pack: dict[str, Any]) -> str:
+    """The primer as shown: without the parts the core already tells (no
+    repeats inside a pack); the whole primer when the pack has no core."""
+    md = str((pack.get("primer") or {}).get("answer_md") or "")
+    if not usable(pack.get("understand")):
+        return md
+    for name in COVERED:
+        md = re.sub(
+            rf"^#{{2,4}}\s+{name}\s*$.*?(?=^#{{2,4}}\s|\Z)", "", md, flags=re.M | re.S
+        )
+    return md.strip() + "\n" if md.strip() else ""

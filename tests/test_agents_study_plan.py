@@ -275,7 +275,9 @@ def test_disputed_answers_stay_out_of_review_and_show_open_points_first(
     q = json.loads((pdir / "2026-11-20-a" / "pack.json").read_text())["questions"][0]
     assert gen.open_points(q) == ["unsure fact"] and not gen.reviewable(q)
     card = render.cards({"title": "T", "questions": [q]}, "2026-11-20")[1]
-    assert card.index("Verify first") < card.index("one line 1")
+    # a draft that failed checking: what was found wrong, never the unchecked TL;DR
+    assert "Verify first" in card and "failed checking" in card
+    assert "one line 1" not in card
 
 
 def test_shown_card_never_moves_an_item_up() -> None:

@@ -560,6 +560,24 @@
     - Older packs get their core without a full rewrite. `study understand [--day D] [-n N]` does it
       on demand. The background improve tick fills one pack per tick before it re-checks answers, and
       each pack is tried once; `--day` redoes one.
+
+29. **No repeats, and no wrong drafts read as answers** (2026-11-26, `explained.py`, `check.failed`).
+    - *Across days*: `explained.ledger` reads the packs on disk (oldest first; the first explanation
+      wins). It holds each pack's concept, the primer's prerequisites and its glossary terms. Names of
+      one building block share a key ("KV cache", "KV caches", "KV caching"). The writer is told what
+      is already explained (outline, primer, answers). `explained.dedupe` then cuts any repeated
+      prerequisite or glossary entry to one line, "explained on <day> (<pack>)", without relying on the
+      model. Today's own concept is always explained in full. Whole concepts already avoid repeats
+      through the curriculum and the similarity check (`curriculum.too_similar`).
+    - *Inside a pack*: when the core is shown, the primer's "The problem" and "The idea" are left out
+      (`understand.primer_text`). After that the primer opens with the building blocks, before the
+      mental model and the questions. Answers are told that the pack's basics were already read.
+    - *Answers that failed checking*: the daily run now rewrites a still-wrong answer from scratch once
+      (`Panel.rewrite`; `lean()` turns it off). Before, only background improvement did. An answer whose
+      errors are still open is never shown as the answer. The notes, page, cards and large-print PDF
+      first list what the check found wrong, and hide the unchecked TL;DR. The draft is collapsed in the
+      note and page as "Draft that failed checking" and is not shown on cards or in the PDF.
+      Background improvement keeps working on these answers first until a re-check passes.
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

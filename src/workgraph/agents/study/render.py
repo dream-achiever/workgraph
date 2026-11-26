@@ -15,6 +15,7 @@ from typing import Any
 
 from workgraph.agents.study import diagram, understand
 from workgraph.agents.study import generate as gen
+from workgraph.agents.study.check import DRAFT_LABEL, FAILED_NOTE, failed
 from workgraph.agents.study.markdown import inline, to_html
 
 HERE = Path(__file__).parent
@@ -99,7 +100,7 @@ def primer_section(pack: dict[str, Any]) -> str:
     return (
         f"<section><h2>{PRIMER_TITLE}</h2>"
         '<p class="note">New to this? Read this before the interview questions.</p>'
-        f"{to_html(p['answer_md'])}"
+        f"{to_html(understand.primer_text(pack))}"
         f"{f'<div class=fig>{fig}</div>' if fig else ''}{note}</section>"
     )
 
@@ -182,13 +183,23 @@ def page(pack: dict[str, Any], day: str) -> str:
                 + _e("; ".join(q["review_issues"]))
                 + "</p>"
             )
-        tldr = open_box(q) + (
-            f'<p class="tldr">TL;DR: {inline(q["tldr"])}</p>' if q.get("tldr") else ""
-        )
+        body = to_html(q.get("answer_md", ""))
+        if failed(q):  # never read a wrong draft as the answer
+            tldr = open_box(q) + f'<p class="note">{_e(FAILED_NOTE)}</p>'
+            body = (
+                f'<details class="draft"><summary>{_e(DRAFT_LABEL)}</summary>'
+                f"{body}</details>"
+            )
+        else:
+            tldr = open_box(q) + (
+                f'<p class="tldr">TL;DR: {inline(q["tldr"])}</p>'
+                if q.get("tldr")
+                else ""
+            )
         blocks.append(
             f'<details id="q{i}"><summary>{_level(q["level"])}Q{i}. '
             f"{_e(q['q'])}</summary><div>"
-            f"{tldr}{to_html(q.get('answer_md', ''))}"
+            f"{tldr}{body}"
             f"{f'<div class=fig>{fig}</div>' if fig else ''}{trust_box(q)}"
             f"{notes}{fig_rate}</div></details>"
         )
@@ -416,7 +427,7 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
                 head + f'<div class="s">{_e(day)} · basics · 2/{total}</div>',
                 PRIMER_TITLE + (f" · {label}" if label else ""),
                 '<p class="q">New to this? The basics first</p>'
-                + to_html(primer["answer_md"]),
+                + to_html(understand.primer_text(pack)),
                 diagram.render(primer.get("diagram")),
             )
         )
@@ -425,6 +436,8 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
             f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
         )
         answer = to_html(q.get("answer_md", ""))
+        if failed(q):  # the lock screen never shows a draft that failed
+            tldr, answer = open_box(q) + f'<p class="note">{_e(FAILED_NOTE)}</p>', ""
         missing = gen.missing_points(q)
         if missing:
             answer += (

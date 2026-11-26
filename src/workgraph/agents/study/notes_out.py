@@ -20,6 +20,7 @@ from typing import Any
 
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study import mermaid, understand
+from workgraph.agents.study.check import DRAFT_LABEL, FAILED_NOTE, failed, open_points
 
 Run = Callable[..., "subprocess.CompletedProcess[str]"]
 INDEX_HEAD = (
@@ -77,7 +78,7 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
         lines += ["## Key points", "", *[f"- {p}" for p in pack["key_points"]], ""]
     primer = pack.get("primer") or {}
     if primer.get("answer_md"):
-        lines += ["## Basics first", "", primer["answer_md"].strip(), ""]
+        lines += ["## Basics first", "", understand.primer_text(pack).strip(), ""]
         block = mermaid.markdown(primer.get("diagram"))
         if block:
             lines += [block, ""]
@@ -133,15 +134,24 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
             + (f" · {gen.check_label(q)}" if gen.check_label(q) else ""),
             "",
         ]
-        if q.get("review_issues"):
+        bad = failed(q)
+        if bad:  # the draft is wrong: what the check found comes first
+            lines += [
+                "> **What the check found wrong:**",
+                *[f"> - {p}" for p in open_points(q)],
+                ">",
+                f"> {FAILED_NOTE}",
+                "",
+            ]
+        elif q.get("review_issues"):
             lines += [
                 "> **Open points (verify yourself):** " + "; ".join(q["review_issues"]),
                 "",
             ]
-        if q.get("tldr"):
+        if q.get("tldr") and not bad:
             lines += [f"> **TL;DR:** {q['tldr']}", ""]
         lines += [
-            "<details><summary>Answer</summary>",
+            f"<details><summary>{DRAFT_LABEL if bad else 'Answer'}</summary>",
             "",
             str(q.get("answer_md", "")).strip(),
             "",

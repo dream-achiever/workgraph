@@ -531,7 +531,11 @@ def _generate_locked(
 
     _check()
     evidence = reference_passages(paths, cfg, pick, log)
+    from workgraph.agents.study import explained
 
+    seen = explained.known_for(
+        explained.ledger(packs_dir(paths), day.isoformat()), pick.concept
+    )
     pack = gen.build_pack(
         chat,
         roles.writer,
@@ -545,7 +549,14 @@ def _generate_locked(
         with_primer=cfg.primer,
         budget_s=cfg.budget_minutes * 60,
         evidence=evidence,
+        known=explained.prompt_block(seen),
     )
+    primer = pack.get("primer")
+    if isinstance(primer, dict) and primer.get("answer_md"):
+        primer["answer_md"], cut = explained.dedupe(primer["answer_md"], seen)
+        if cut:  # explained on an earlier day: one line pointing there
+            primer["reused"] = cut
+            log(f"{len(cut)} building block(s) explained before: {', '.join(cut)}")
     pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
     for q in pack["questions"]:

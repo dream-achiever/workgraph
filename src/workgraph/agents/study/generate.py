@@ -597,8 +597,12 @@ def build_pack(
     budget_s: float = 0,
     clock: Callable[[], float] = time.monotonic,
     evidence: Callable[[str], list[dict[str, str]]] | None = None,
+    known: str = "",
 ) -> dict[str, Any]:
     """Write the pack; ``saved``/``save`` let a killed run resume.
+
+    ``known``: what earlier packs already explained (``explained.prompt_block``);
+    the outline, primer and answers build on it instead of explaining it again.
 
     ``evidence(question)`` gives the reference passages for one question
     (``refs.passages`` over the concept's cached texts); None = no sources.
@@ -617,7 +621,7 @@ def build_pack(
     from workgraph.agents.study.fresh import sources_block
 
     srcs = sources_block(list(pick.sources))  # "" unless a fresh concept
-    hint = hint + srcs + (BEGINNER if pick.source == "basics" else "")
+    hint = hint + srcs + (BEGINNER if pick.source == "basics" else "") + known
     if pick.notes:  # a revisit: aim the pack at the learner's own mistakes
         hint += REVISIT.format(mistakes="\n".join(f"- {m}" for m in pick.notes[:5]))
     outline_extra = hint + (
@@ -675,6 +679,12 @@ def build_pack(
         progress["understand"] = core
         if save:
             save(progress)
+    from workgraph.agents.study import explained
+
+    # this pack's own basics are read first: the answers build on them
+    answer_extra += explained.pack_names(
+        {"primer": basics or {}, "understand": core or {}}
+    )
     answers: list[dict[str, Any]] = list(progress.get("answers") or [])
     total = len(data["questions"])
     if answers:
