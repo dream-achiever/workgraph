@@ -144,12 +144,13 @@ def priority(q: dict[str, Any], reviewer: gen.Reviewers) -> int | None:
     if not isinstance(c, dict):
         return 2
     new_eyes = any(r not in _seen(c) for r in panel)
-    if int(c.get("version") or 1) < check.CHECK_VERSION:
-        return 3
-    retry = new_eyes or int(c.get("tries") or 0) < MAX_TRIES
+    old = int(c.get("version") or 1) < check.CHECK_VERSION
+    retry = old or new_eyes or int(c.get("tries") or 0) < MAX_TRIES
     status = c.get("status")
-    if status == "disputed" and retry:
+    if status == "disputed" and retry:  # a wrong answer first, whatever its age
         return 1
+    if old:
+        return 3
     if status == "unchecked" and retry:
         return 2
     if status == "incomplete" and retry:
@@ -165,8 +166,34 @@ def needs_check(q: dict[str, Any], reviewer: gen.Reviewers) -> bool:
     return priority(q, reviewer) is not None
 
 
-def candidates(packs: Path, reviewer: gen.Reviewers) -> list[tuple[Path, int]]:
-    """(pack dir, question index): most urgent first, then newest pack first."""
+def failed_check(q: dict[str, Any]) -> bool:
+    """The answer failed checking: errors still open, or the learner flagged it."""
+    from workgraph.agents.study import check
+
+    c = q.get("check")
+    return check.flagged(q) or (isinstance(c, dict) and c.get("status") == "disputed")
+
+
+def any_failed(packs: Path) -> bool:
+    """Some recent answer failed checking (reads files only, no models)."""
+    dirs = sorted((p.parent for p in packs.glob("*/pack.json")), reverse=True)
+    for d in dirs[:LOOKBACK_PACKS]:
+        try:
+            pack = load_pack(d)
+        except (OSError, ValueError):
+            continue
+        if any(failed_check(q) for q in pack.get("questions") or []):
+            return True
+    return False
+
+
+def candidates(
+    packs: Path, reviewer: gen.Reviewers, only_failed: bool = False
+) -> list[tuple[Path, int]]:
+    """(pack dir, question index): most urgent first, then newest pack first.
+
+    ``only_failed``: just the answers that failed checking (:func:`failed_check`).
+    """
     dirs = sorted((p.parent for p in packs.glob("*/pack.json")), reverse=True)
     found: list[tuple[int, int, Path, int]] = []
     for rank, d in enumerate(dirs[:LOOKBACK_PACKS]):
@@ -175,6 +202,8 @@ def candidates(packs: Path, reviewer: gen.Reviewers) -> list[tuple[Path, int]]:
         except (OSError, ValueError):
             continue
         for i, q in enumerate(pack.get("questions") or []):
+            if only_failed and not failed_check(q):
+                continue
             p = priority(q, reviewer) if q.get("answer_md") else None
             if p is not None:
                 found.append((p, rank, d, i))
@@ -278,10 +307,12 @@ def improve_one(
     focus_of: Callable[[str], str],
     log: Log,
     online: bool = False,
+    only_failed: bool = False,
 ) -> tuple[Path, int, bool] | None:
     """Re-check the next answer that needs it; None when nothing is due.
 
     ``online``: fetch the concept's reference texts when none are cached.
+    ``only_failed``: repair answers that failed checking, nothing else.
     """
     from workgraph.agents.study import flags, refs
 
@@ -289,7 +320,7 @@ def improve_one(
         if not got:
             log("improve: another run is busy")
             return None
-        todo = candidates(packs, reviewer)
+        todo = candidates(packs, reviewer, only_failed)
         if not todo:
             return None
         d, i = todo[0]

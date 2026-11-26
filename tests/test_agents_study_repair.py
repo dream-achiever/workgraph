@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Answers that failed checking are repaired, and hard concepts come first once."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.localmodels import policy
+from workgraph.agents.study import cli as study_cli
+from workgraph.agents.study import config as cfgmod
+from workgraph.agents.study import generate as gen
+from workgraph.agents.study import improve, models, runner
+
+ROLES = models.Roles("w", "r", "")
+DISPUTED = {"status": "disputed", "confirmed": ["wrong"]}
+VERIFIED = {"version": 2, "status": "verified", "reviewers": ["r"]}
+
+
+@pytest.fixture
+def paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> HubPaths:
+    monkeypatch.setenv("WORKGRAPH_BROWSER", str(tmp_path / "no-browser"))
+    monkeypatch.setattr(policy, "power_state", lambda: policy.Power(True, False, "?"))
+    hub = HubPaths(tmp_path / "home")
+    hub.agents_dir.mkdir(parents=True)
+    return hub
+
+
+def _pack(paths: HubPaths, name: str, *checks: dict[str, Any]) -> Path:
+    d = runner.packs_dir(paths) / name
+    d.mkdir(parents=True)
+    qs = [{"q": f"q{i}", "answer_md": "a", "check": c} for i, c in enumerate(checks)]
+    (d / "pack.json").write_text(json.dumps({"concept": "c", "questions": qs}))
+    return d
+
+
+# ------------------------------------------------------------------ ranking
+def test_an_old_disputed_answer_is_repaired_before_anything_else() -> None:
+    # checked by an older pipeline (no version) used to rank 3, behind
+    # never-checked answers, so it waited for days
+    assert improve.priority({"check": dict(DISPUTED)}, ["r"]) == 1
+    old_verified = {"status": "verified", "reviewers": ["r"]}
+    assert improve.priority({"check": old_verified}, ["r"]) == 3
+
+
+def test_only_failed_answers_are_repair_candidates(paths: HubPaths) -> None:
+    packs = runner.packs_dir(paths)
+    assert not improve.any_failed(packs)
+    d = _pack(paths, "2026-11-24-c", VERIFIED, DISPUTED, {})
+    assert improve.any_failed(packs)
+    assert improve.candidates(packs, ["r"], only_failed=True) == [(d, 1)]
+    assert (d, 2) in improve.candidates(packs, ["r"])  # never checked: not failed
+    flagged = {"q": "x", "flag": {"status": "open"}, "check": VERIFIED}
+    assert improve.failed_check(flagged) is improve.failed_check({"check": DISPUTED})
+
+
+# ------------------------------------------------------------------ background
+def test_repair_runs_on_battery_above_the_floor_and_stops_when_done(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _pack(paths, "2026-11-24-c", DISPUTED, DISPUTED)
+    monkeypatch.setattr(study_cli, "_models", lambda p, c: (object(), ROLES))
+    monkeypatch.setattr(policy, "power_state", lambda: policy.Power(False, False, "80"))
+    left = [True, True, False]
+    calls: list[bool] = []
+
+    def step(*a: Any) -> bool:
+        calls.append(a[-1])
+        return left.pop(0)
+
+    monkeypatch.setattr(runner, "improve_step", step)
+    assert study_cli._repair_in_background(paths, cfgmod.StudyConfig()) == 2
+    assert calls == [True, True, True]  # only failed answers, until none is left
+
+
+def test_repair_waits_below_the_battery_floor(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _pack(paths, "2026-11-24-c", DISPUTED)
+    monkeypatch.setattr(policy, "power_state", lambda: policy.Power(False, False, "30"))
+    monkeypatch.setattr(runner, "improve_step", lambda *a: pytest.fail("ran"))
+    assert study_cli._repair_in_background(paths, cfgmod.StudyConfig()) == 0
+    assert "repair: skipped on battery below 50%" in capsys.readouterr().out
+
+
+def test_nothing_failed_never_loads_the_models(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _pack(paths, "2026-11-24-c", VERIFIED)
+    monkeypatch.setattr(study_cli, "_models", lambda p, c: pytest.fail("loaded"))
+    assert study_cli._repair_in_background(paths, cfgmod.StudyConfig()) == 0
+
+
+def test_repair_comes_before_measuring_models(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import cli_learn
+
+    _pack(paths, "2026-11-24-c", DISPUTED)
+    monkeypatch.setattr(study_cli, "_models", lambda p, c: (object(), ROLES))
+    monkeypatch.setattr(
+        cli_learn, "eval_in_background", lambda p, c: pytest.fail("eval first")
+    )
+    left = [True, False]
+    monkeypatch.setattr(runner, "improve_step", lambda *a: left.pop(0))
+    study_cli._improve_in_background(paths, cfgmod.StudyConfig())
+    assert left == []
+
+
+def test_quiet_hours_repair_silently(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import argparse
+
+    cfg = cfgmod.StudyConfig()
+    cfgmod.save(paths, cfg)
+    monkeypatch.setattr(cfgmod.StudyConfig, "in_quiet", lambda self, now: True)
+    monkeypatch.setattr(runner, "days_to_write", lambda *a: [])
+    ran: list[str] = []
+    monkeypatch.setattr(
+        study_cli, "_repair_in_background", lambda p, c: ran.append("repair") or 0
+    )
+    monkeypatch.setattr(
+        study_cli, "_improve_in_background", lambda p, c: ran.append("improve")
+    )
+    monkeypatch.setattr(study_cli, "_show", lambda *a, **k: None)
+    parser = argparse.ArgumentParser()
+    study_cli.add_study_parser(parser.add_subparsers(dest="command"))
+    args = parser.parse_args(["study", "tick", "--scheduled"])
+    assert study_cli.cmd_study(args, paths) == 0
+    assert ran == ["repair"]  # never the rest of the background work
+
+
+def test_improve_failed_repairs_every_failed_answer(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import argparse
+
+    _pack(paths, "2026-11-24-c", DISPUTED, DISPUTED, VERIFIED)
+    monkeypatch.setattr(study_cli, "_models", lambda p, c: (object(), ROLES))
+    flags: list[bool] = []
+    monkeypatch.setattr(runner, "improve_step", lambda *a: flags.append(a[-1]) or True)
+    parser = argparse.ArgumentParser()
+    study_cli.add_study_parser(parser.add_subparsers(dest="command"))
+    args = parser.parse_args(["study", "improve", "--failed"])
+    assert study_cli.cmd_study(args, paths) == 0
+    assert flags == [True, True]
+    assert "re-checked 2 answer(s)" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ basics first
+def test_primer_is_told_every_question_it_must_prepare_for() -> None:
+    data = {
+        "questions": [{"q": "Why shard the KV cache?"}, {"q": "What is prefill?"}],
+        "key_points": ["prefix reuse"],
+    }
+    text = gen.covers(data)
+    assert "Why shard the KV cache?" in text and "What is prefill?" in text
+    assert "prefix reuse" in text and "every main or difficult concept" in text
+    assert gen.covers({"questions": []}) == ""
+
+
+def test_build_pack_sends_the_questions_to_the_primer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: dict[str, str] = {}
+
+    def fake_primer(*a: Any) -> dict[str, Any]:
+        seen["extra"] = a[5]
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(gen, "primer", fake_primer)
+    outline = {"questions": [{"q": "Why shard it?", "level": "basic"}]}
+    pick: Any = type(
+        "P",
+        (),
+        {
+            "concept": "c",
+            "notes": [],
+            "sources": [],
+            "source": "",
+            "role": type("R", (), {"id": "r", "focus": "", "title": ""})(),
+        },
+    )()
+    with pytest.raises(RuntimeError):
+        gen.build_pack(
+            lambda *a, **k: "", "w", ["r"], pick, 1, lambda _: None,
+            saved={"outline": outline},
+        )  # fmt: skip
+    assert "Why shard it?" in seen["extra"]

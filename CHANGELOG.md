@@ -12,6 +12,16 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.56.3] - 2026-11-26
+
+### Fixed
+
+- Study: answers that failed checking are now repaired, not only hidden. Repair runs first in every
+  scheduled tick, including quiet hours (silently), on mains or battery at or above `battery_floor`, for up
+  to 25 minutes per tick. `workgraph agents study improve --failed` repairs all of them at once.
+- Study: the primer sees the day's questions, so it explains every main or hard concept before the answers
+  use it, and never one an earlier day already explained.
+
 ## [0.56.2] - 2026-11-26
 
 - fix(agents): study never explains a building block twice (ledger of earlier packs), the primer no longer repeats the core, and answers that failed checking are rewritten and never shown as the answer

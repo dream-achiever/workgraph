@@ -1011,23 +1011,32 @@ def apply_fixes(
 
 # --------------------------------------------------------------------- improve
 def improve_step(
-    paths: HubPaths, cfg: StudyConfig, roles: Roles, chat: gen.Chat, log: Log
+    paths: HubPaths,
+    cfg: StudyConfig,
+    roles: Roles,
+    chat: gen.Chat,
+    log: Log,
+    only_failed: bool = False,
 ) -> bool:
-    """Re-check one older answer; re-render and re-write its note. False: idle."""
+    """Re-check one older answer; re-render and re-write its note. False: idle.
+
+    ``only_failed``: repair an answer that failed checking, nothing else.
+    """
     all_roles = curriculum.load_roles(paths)
 
     def focus_of(role: str) -> str:
         r = all_roles.get(role)
         return r.focus if r else ""
 
-    try:  # new AI developments mark the studied packs they change (news.py)
-        from workgraph.agents.study import news
+    if not only_failed:
+        try:  # new AI developments mark the studied packs they change (news.py)
+            from workgraph.agents.study import news
 
-        news.refresh(
-            paths, cfg, packs_dir(paths), chat, roles.writer, dt.datetime.now(), log
-        )
-    except Exception as exc:  # news must never stop improvement
-        log(f"news: skipped ({exc})")
+            news.refresh(
+                paths, cfg, packs_dir(paths), chat, roles.writer, dt.datetime.now(), log
+            )
+        except Exception as exc:  # news must never stop improvement
+            log(f"news: skipped ({exc})")
     res = improve.improve_one(
         paths,
         packs_dir(paths),
@@ -1037,6 +1046,7 @@ def improve_step(
         focus_of,
         log,
         online=cfg.refs_online,
+        only_failed=only_failed,
     )
     if res is None:
         return False

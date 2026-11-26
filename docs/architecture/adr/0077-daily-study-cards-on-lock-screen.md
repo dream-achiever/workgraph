@@ -578,6 +578,19 @@
       first list what the check found wrong, and hide the unchecked TL;DR. The draft is collapsed in the
       note and page as "Draft that failed checking" and is not shown on cards or in the PDF.
       Background improvement keeps working on these answers first until a re-check passes.
+    - *Repairing them, not only hiding them*: background repair never reached a failed answer. Model work
+      runs only in the model hours (ADR-0087), the scheduled tick skipped everything in quiet hours, writing
+      the daily pack filled the short gap before quiet hours began, and evening ticks ran on battery or went to model eval first. Now
+      a failed answer (still disputed, or flagged by the learner) is repaired first: before model eval, the
+      two-minute core and news, for up to `REPAIR_MINUTES` (25) per tick, and also inside quiet hours
+      without showing anything (ADR-0087: quiet hours hold notifications, not models). It takes the same
+      power rule as writing a pack (`can_write`: mains, or battery at or above `battery_floor`). A disputed
+      answer from an older check pipeline now ranks as disputed (1), not as old (3). `study improve
+      --failed` repairs every failed answer by hand.
+    - *Hard concepts first, once*: the primer is written after the outline, so it now gets the day's
+      questions and key points (`generate.covers`). Its Prerequisites and Glossary must explain every main
+      or difficult concept they need, so no answer introduces one unexplained; the answers build on them,
+      and the ledger above cuts anything an earlier day already explained.
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

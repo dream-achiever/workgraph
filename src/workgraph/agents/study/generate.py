@@ -288,6 +288,31 @@ If a picture helps, end with ONE diagram block in the flow shape
 
 PRIMER_Q = "The basics behind {concept}, for someone new to it"
 
+COVERS = """
+Today's questions, answered right after these basics:
+{questions}
+Key points the answers will use:
+{points}
+Your Prerequisites and Glossary must explain every main or difficult concept
+these need, so no answer has to introduce one. The answers will not explain
+them again.
+"""
+MAX_COVER_QUESTIONS = 10
+
+
+def covers(data: dict[str, Any]) -> str:
+    """The outline's questions and key points, for the primer: the basics
+    explain every hard concept up front, once (no answer re-explains it)."""
+    qs = [str(q.get("q") or "") for q in data.get("questions") or []]
+    qs = [q for q in qs if q][:MAX_COVER_QUESTIONS]
+    if not qs:
+        return ""
+    points = strs(data.get("key_points"))[:8]
+    return COVERS.format(
+        questions="\n".join(f"- {q}" for q in qs),
+        points="\n".join(f"- {k}" for k in points) or "- (none)",
+    )
+
 BEGINNER = (
     "\nThe learner is new to this topic: it is a prerequisite of harder concepts "
     "they study. Teach it from first principles: define every term on first use, "
@@ -650,7 +675,7 @@ def build_pack(
     if with_primer and basics is None:
         log(f"primer: the basics behind {pick.concept}")
         basics = primer(
-            chat, writer, reviewer, pick, log, hint, srcs,
+            chat, writer, reviewer, pick, log, hint + covers(data), srcs,
             evidence(pick.concept) if evidence else None,
         )  # fmt: skip
         progress["primer"] = basics

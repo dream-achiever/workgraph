@@ -35,6 +35,7 @@ from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import progress as progressmod
 
 JOB = "study"
+REPAIR_MINUTES = 25  # one tick repairs failed answers for at most this long
 
 
 def add_study_parser(asub: Any) -> None:
@@ -124,9 +125,14 @@ def add_study_parser(asub: Any) -> None:
     imp = s.add_parser(
         "improve",
         help="Fact-check older answers again with the current models "
-        "(the scheduled tick does one per run outside quiet hours)",
+        "(the scheduled tick repairs answers that failed checking first)",
     )
     imp.add_argument("-n", type=int, default=1, help="answers to re-check (default 1)")
+    imp.add_argument(
+        "--failed",
+        action="store_true",
+        help="repair every answer that failed checking (ignores -n)",
+    )
     und = s.add_parser(
         "understand",
         help="Give a pack its two-minute 'Understand it first' core "
@@ -407,6 +413,10 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 _log(f"note write-back skipped: {exc}")
         if not generated:
             _improve_in_background(paths, cfg)
+    elif args.scheduled and not state.get("paused") and not generated:
+        # quiet hours hold the cards, not the models (ADR-0087): a wrong
+        # answer is repaired silently so it is right when the cards return
+        _repair_in_background(paths, cfg)
     _show(paths, cfg, now, force_next=args.next)
     return 0
 
@@ -519,6 +529,8 @@ def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
     """One answer re-checked per tick, only on mains power (models are heavy)."""
     if not cfg.auto_improve or runner.generation_running(paths):
         return
+    if _repair_in_background(paths, cfg):
+        return  # a wrong answer on show matters more than the rest
     if not on_mains():
         _log("improve: skipped on battery")
         return
@@ -537,12 +549,53 @@ def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
         _log(f"improve skipped: {exc}")
 
 
+def _repair_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    """Repair answers that failed checking for up to ``REPAIR_MINUTES``.
+
+    Same power rule as writing a pack (:func:`can_write`): a wrong answer is
+    worth the battery a new pack is. Returns the answers worked on.
+    """
+    from workgraph.agents.localmodels import hours
+    from workgraph.agents.study import improve
+
+    if not cfg.auto_improve or runner.generation_running(paths):
+        return 0
+    if not improve.any_failed(runner.packs_dir(paths)) or not hours.allowed(paths):
+        return 0
+    if not can_write(cfg):
+        _log(f"repair: skipped on battery below {cfg.battery_floor}%")
+        return 0
+    try:
+        rt, roles = _models(paths, cfg)
+    except (ValueError, RuntimeError, OSError) as exc:
+        _log(f"repair skipped: {exc}")
+        return 0
+    deadline = time.monotonic() + REPAIR_MINUTES * 60
+    done = 0
+    try:
+        while time.monotonic() < deadline and can_write(cfg):
+            if not runner.improve_step(paths, cfg, roles, _chat(rt), _log, True):
+                break
+            done += 1
+    except (ValueError, RuntimeError, OSError) as exc:
+        _log(f"repair stopped: {exc}")
+    return done
+
+
 def _improve(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import improve
+
     rt, roles = _models(paths, cfg)
     _log(f"models: writer {roles.writer}, reviewers {', '.join(roles.reviewers)}")
+    failed = bool(getattr(args, "failed", False))
+    todo = (
+        len(improve.candidates(runner.packs_dir(paths), roles.reviewers, True))
+        if failed
+        else max(1, args.n)
+    )
     done = 0
-    for _ in range(max(1, args.n)):
-        if not runner.improve_step(paths, cfg, roles, _chat(rt), _log):
+    for _ in range(todo):
+        if not runner.improve_step(paths, cfg, roles, _chat(rt), _log, failed):
             break
         done += 1
     print(f"re-checked {done} answer(s)" if done else "nothing to re-check")
