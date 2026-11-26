@@ -571,6 +571,12 @@ def _repair_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     if not can_write(cfg):
         _log(f"repair: skipped on battery below {cfg.battery_floor}%")
         return 0
+    from workgraph.agents.study import heal
+
+    # after a restart the local runtime may not be running yet: start it
+    if not heal.before_write(paths, dt.datetime.now(), _log):
+        _log("repair: the local model runtime is not running; next run tries again")
+        return 0
     try:
         rt, roles = _models(paths, cfg)
     except (ValueError, RuntimeError, OSError) as exc:
@@ -1031,7 +1037,8 @@ def repair_job() -> Any:
             )
         ],
         every_minutes=REPAIR_EVERY,
-        models=True,  # starts only inside the model hours
+        on=["wake", "login"],  # after sleep or a restart, without waiting 30 min
+        models=True,  # starts only inside the model hours (a wake outside waits)
         notify="failure",
         writes=["~/.agents/study/packs"],
     )

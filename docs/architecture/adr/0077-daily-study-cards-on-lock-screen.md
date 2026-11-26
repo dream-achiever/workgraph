@@ -585,7 +585,10 @@
       two-minute core and news, for up to `REPAIR_MINUTES` (25) per run. Its own job, `study-repair`
       (`study repair --scheduled`, installed by `study schedule install`), runs every 30 minutes with
       `models=True`, so only inside the model hours (Mon-Fri 09:00-17:30 by default), quiet hours included,
-      and never shows anything (ADR-0087: quiet hours hold notifications, not models). It takes the same
+      and never shows anything (ADR-0087: quiet hours hold notifications, not models). It also starts on
+      `wake` and `login`, so it resumes right after sleep or a restart; a wake outside the hours waits
+      for them. It uses only models installed in the local runtime (no cloud tags), and starts that runtime
+      first when a restart left it stopped (`heal.before_write`). It takes the same
       power rule as writing a pack (`can_write`: mains, or battery at or above `battery_floor`). A disputed
       answer from an older check pipeline now ranks as disputed (1), not as old (3). `study improve
       --failed` repairs every failed answer by hand.

@@ -60,6 +60,30 @@ def test_only_failed_answers_are_repair_candidates(paths: HubPaths) -> None:
 
 
 # ------------------------------------------------------------------ background
+@pytest.fixture(autouse=True)
+def _runtime_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    from workgraph.agents.study import heal
+
+    monkeypatch.setattr(heal, "runtime_up", lambda paths: True)
+
+
+def test_repair_starts_the_runtime_after_a_restart(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from workgraph.agents.study import heal
+
+    _pack(paths, "2026-11-24-c", DISPUTED)
+    monkeypatch.setattr(heal, "runtime_up", lambda paths: False)
+    started: list[str] = []
+    monkeypatch.setattr(
+        heal, "start_runtime", lambda p, e: started.append(e) or (True, "started")
+    )
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.setattr(study_cli, "_models", lambda p, c: pytest.fail("no runtime"))
+    assert study_cli._repair_in_background(paths, cfgmod.StudyConfig()) == 0
+    assert started and "next run tries again" in capsys.readouterr().out
+
+
 def test_repair_runs_on_battery_above_the_floor_and_stops_when_done(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -128,6 +152,11 @@ def test_repair_job_runs_every_30_min_only_in_the_model_hours(
     assert _run(paths, "schedule", "install") == 0
     job = load_jobs(paths)[study_cli.REPAIR_JOB]
     assert job.models and job.every_minutes == 30 and not job.quiet_hours
+    assert set(job.on) == {"wake", "login"}  # sleep and restart start it again
+    woke = {"last_attempt": "2026-11-23T09:55:00"}  # 5 min ago, then a sleep
+    at = dt.datetime(2026, 11, 23, 10, 0)
+    assert due_reason(job, woke, at, {"wake"}, models_open=True) == "event wake"
+    assert not due_reason(job, woke, at, {"wake"}, models_open=False)
     assert job.steps[0].argv[-2:] == ["repair", "--scheduled"]
     monday = dt.datetime(2026, 11, 23, 10, 0)
     assert due_reason(job, {}, monday, set(), quiet=True, models_open=True)

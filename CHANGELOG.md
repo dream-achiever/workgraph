@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.56.5] - 2026-11-26
+
+- fix(agents): study repairs failed answers every 30 minutes in the model hours, after sleep and restart, with local models only
+
 ## [0.56.4] - 2026-11-26
 
 - fix(agents): study repairs failed answers every 30 minutes in the model hours on mains or battery above the floor
