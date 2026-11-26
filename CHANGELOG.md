@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-11-26
+
+- feat(feedback): changes
+
 ## [0.54.0] - 2026-11-25
 
 ### Added

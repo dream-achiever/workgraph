@@ -690,6 +690,16 @@ def set_status(
                 f"{iid} still has {len(_pending(item))} open next step(s). Tick "
                 "them off with next-done, or move them to a new item."
             )
+        if status == "done":
+            from workgraph.agents import components
+
+            gaps = components.harvest_gaps(paths, item)
+            if gaps:
+                raise ValueError(
+                    f"{iid} touched files owned by component skills; record what "
+                    "you learned first (`workgraph agents work harvest "
+                    f"{iid}` shows the plan). Missing: " + "; ".join(gaps)
+                )
         item["status"] = status
         item["blocked_reason"] = reason if status == "blocked" else ""
         if status in ("done", "open", "blocked"):
@@ -704,6 +714,64 @@ def set_status(
         )
         _save(path, item, moment)
     return item
+
+
+def harvest_item(
+    paths: HubPaths,
+    iid: str,
+    *,
+    extend: Iterable[str] = (),
+    create: Iterable[str] = (),
+    skip: Iterable[tuple[str, str]] = (),
+    skip_unmapped: str = "",
+    skip_all: str = "",
+    agent: str | None = None,
+    now: dt.datetime | None = None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Record harvest decisions (component skill extended, created or skipped).
+
+    Returns the item and the gaps still open. ``extend``/``create`` must name a
+    hub skill whose SKILL.md changed after the item started; a skip needs a
+    reason. ``skip_all`` (reason) covers every component at once.
+    """
+    from workgraph.agents import components
+
+    me = agent or agent_name()
+    moment = _now(now)
+    at = _stamp(moment)
+    wanted: list[tuple[str, str, str]] = (
+        [(n, "extend", "") for n in extend]
+        + [(n, "create", "") for n in create]
+        + [(n, "skip", r) for n, r in skip]
+        + ([("unmapped", "skip", skip_unmapped)] if skip_unmapped else [])
+        + ([("*", "skip", skip_all)] if skip_all else [])
+    )
+    with _locked(paths):
+        path = _find(paths, iid)
+        item = _load(path)
+        since = _parse(str(item.get("created") or ""))
+        errors = [
+            err
+            for name, decision, reason in wanted
+            if (err := components.check_decision(paths, name, decision, reason, since))
+        ]
+        if errors:
+            raise ValueError("; ".join(errors))
+        if wanted:
+            item.setdefault("harvest", [])
+            for name, decision, reason in wanted:
+                item["harvest"].append(
+                    {
+                        "component": name,
+                        "decision": decision,
+                        "reason": _clean("reason", reason, MAX_TEXT, required=False),
+                        "by": me,
+                        "at": at,
+                    }
+                )
+            item["history"].append({"at": at, "by": me, "event": "harvest"})
+            _save(path, item, moment)
+    return item, components.harvest_gaps(paths, item)
 
 
 # ---------------------------------------------------------------- reading
@@ -851,6 +919,20 @@ def add_work_parser(asub: Any) -> argparse.ArgumentParser:
     status.add_argument("id")
     status.add_argument("status", choices=STATUSES)
     status.add_argument("--reason", default="")
+    hv = sub("harvest", "Record what you learned into component skills")
+    hv.add_argument("id")
+    hv.add_argument("--extend", action="append", default=[], metavar="SKILL")
+    hv.add_argument("--create", action="append", default=[], metavar="SKILL")
+    hv.add_argument(
+        "--skip",
+        action="append",
+        default=[],
+        nargs=2,
+        metavar=("SKILL", "REASON"),
+        help="Nothing reusable learned for SKILL",
+    )
+    hv.add_argument("--skip-unmapped", default="", metavar="REASON")
+    hv.add_argument("--skip-all", default="", metavar="REASON")
     sub("resume", "Open items in this project, in full")
     lst = sub("list", "Open items, one line each")
     lst.add_argument("--all", action="store_true", help="Include done items")
@@ -970,6 +1052,8 @@ def _dispatch(
         else:
             print(f"{args.id} -> {args.status}")
         return 0
+    if sub == "harvest":
+        return _harvest_cmd(args, paths, now, as_json)
     if sub == "show":
         item = get_item(paths, args.id)
         if as_json:
@@ -1023,6 +1107,59 @@ def _dispatch(
     return 0
 
 
+def _harvest_cmd(
+    args: argparse.Namespace,
+    paths: HubPaths,
+    now: dt.datetime | None,
+    as_json: bool,
+) -> int:
+    from workgraph.agents import components
+
+    item, gaps = harvest_item(
+        paths,
+        args.id,
+        extend=args.extend,
+        create=args.create,
+        skip=[(n, r) for n, r in args.skip],
+        skip_unmapped=args.skip_unmapped,
+        skip_all=args.skip_all,
+        now=now,
+    )
+    res = components.resolve(
+        paths, [str(f) for f in item.get("files", [])], str(item.get("repo_path") or "")
+    )
+    if as_json:
+        _emit(
+            {
+                "id": item["id"],
+                "owned": res.owned,
+                "unmapped": res.unmapped,
+                "harvest": item.get("harvest", []),
+                "gaps": gaps,
+            }
+        )
+        return 0
+    for name, files in sorted(res.owned.items()):
+        print(f"{name}: {', '.join(files[:4])}")
+    if res.unmapped:
+        print(f"(no component skill): {', '.join(res.unmapped[:6])}")
+    for h in item.get("harvest", []):
+        print(
+            f"decided: {h['decision']} {h['component']} {h.get('reason', '')}".rstrip()
+        )
+    if gaps:
+        print("still needed before done:")
+        for gap in gaps:
+            print(f"- {gap}")
+        print(
+            "Write what you verified into the skill (skill component-skill-author), "
+            "then: --extend SKILL | --create SKILL | --skip SKILL REASON"
+        )
+    else:
+        print("harvest complete; the item can be closed")
+    return 0
+
+
 def _summary(
     item: Mapping[str, Any], now: dt.datetime | None, *, full: bool = False
 ) -> dict[str, Any]:
@@ -1040,6 +1177,7 @@ def _summary(
         "next": [_text(n) for n in _pending(item)],
         "gaps": [_text(g) for g in item.get("gaps", [])],
         "files": [str(f) for f in item.get("files", [])],
+        "harvest": list(item.get("harvest", [])),
         "updated": item.get("updated") or item.get("created"),
     }
     if full:

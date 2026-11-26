@@ -334,6 +334,19 @@ def session_block(
     except (OSError, ValueError):
         pass
     try:
+        from workgraph.agents import components
+
+        comps = components.load(paths)
+        here = components.context_lines(paths, Path.cwd(), comps) if comps else []
+        if here:
+            lines.append(
+                "Component skills for this repo (load before you change their files; "
+                "harvest after: `workgraph agents work harvest <id>`):"
+            )
+            lines.extend(here)
+    except (OSError, ValueError):
+        pass
+    try:
         name = worklog.project_name(explicit=project)
         work = worklog.session_block(paths, name)
     except (OSError, ValueError):

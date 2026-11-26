@@ -203,6 +203,45 @@ def promote_lesson(ctx: SyncContext, lid: str) -> Path:
     return target
 
 
+def retag_lesson(paths: HubPaths, lid: str, component: str) -> str:
+    """Move a *pending* lesson to another component; return its new id.
+
+    Routing only: the lesson stays pending and still needs a human to promote
+    it. Applied or rejected lessons are refused. A lesson that already exists
+    under the new component absorbs the count and sessions.
+    """
+    if not COMPONENT_RE.match(component):
+        raise ValueError(
+            "component must be 'rules' or skill:/mcp:/hook:/chain:/agent:<name>"
+        )
+    with open(ledger_path(paths).with_suffix(".lock"), "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = _load(paths)
+        entry = data["lessons"].get(lid)
+        if entry is None:
+            raise ValueError(f"no lesson {lid}")
+        if entry.get("status") != "pending":
+            raise ValueError(
+                f"lesson {lid} is {entry.get('status')}; only pending lessons move"
+            )
+        if entry["component"] == component:
+            return lid
+        new = lesson_id(component, entry["mistake"])
+        moved = dict(entry, component=component)
+        moved.setdefault("retagged_from", []).append(entry["component"])
+        if new in data["lessons"]:
+            old = data["lessons"][new]
+            old["count"] = int(old.get("count", 0)) + int(entry.get("count", 0))
+            old["sessions"] = list(
+                dict.fromkeys(old.get("sessions", []) + entry.get("sessions", []))
+            )
+        else:
+            data["lessons"][new] = moved
+        del data["lessons"][lid]
+        _save(paths, data)
+        return new
+
+
 def reject_lesson(paths: HubPaths, lid: str) -> None:
     with open(ledger_path(paths).with_suffix(".lock"), "w", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

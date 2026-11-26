@@ -145,6 +145,15 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     lrej = lsub.add_parser("reject", help="Discard a lesson")
     lrej.add_argument("id", nargs="?")
     lrej.add_argument("--group", default=None, help="Every lesson of one group")
+    lret = lsub.add_parser(
+        "retag", help="Route a pending lesson to another component (stays pending)"
+    )
+    lret.add_argument("id")
+    lret.add_argument("component", help="skill:NAME | rules | mcp:NAME ...")
+    lsug = lsub.add_parser(
+        "suggest", help="Pending 'rules' lessons that name a component skill's files"
+    )
+    lsug.add_argument("--json", action="store_true", help="Print JSON")
     lgrp = lsub.add_parser(
         "groups", help="Pending lessons grouped by component and shared words"
     )
@@ -199,6 +208,9 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents import worklog as _worklog
 
     _worklog.add_work_parser(asub)
+    from workgraph.agents import components as _components
+
+    _components.add_parser(asub)
     _backup.add_backup_parser(asub)
     _review.add_review_parsers(asub)
     from workgraph.agents import mcp_wrap as _mcp_wrap
@@ -527,6 +539,10 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents import worklog
 
             return worklog.cmd_work(args, paths)
+        if command == "components":
+            from workgraph.agents import components
+
+            return components.cmd(args, paths)
         if command == "backup":
             from workgraph.agents import backup
 
@@ -908,6 +924,38 @@ def _cmd_lessons(args: argparse.Namespace, paths: HubPaths) -> int:
             return 0
         ready = " (recurring: ready to promote)" if count >= les.READY_COUNT else ""
         print(f"lesson {lid}: seen {count}x{ready}")
+        if args.component == "rules":
+            from workgraph.agents import components
+
+            hits = components.suggest(paths, f"{args.mistake} {args.fix}")
+            if hits:
+                print(
+                    "hint: this lesson names files of "
+                    + ", ".join(f"skill:{h}" for h in hits)
+                    + f"; route it there with `workgraph agents lessons retag {lid} "
+                    f"skill:{hits[0]}`"
+                )
+    elif sub == "retag":
+        new = les.retag_lesson(paths, args.id, args.component)
+        print(f"lesson {args.id} -> {new} [{args.component}] (still pending)")
+    elif sub == "suggest":
+        from workgraph.agents import components
+
+        comps = components.load(paths)
+        rows = []
+        for lid, e in les.list_lessons(paths, "pending"):
+            if e["component"] != "rules":
+                continue
+            hits = components.suggest(paths, f"{e['mistake']} {e['fix']}", comps)
+            if hits:
+                rows.append({"id": lid, "to": [f"skill:{h}" for h in hits],
+                             "mistake": e["mistake"][:120]})  # fmt: skip
+        if getattr(args, "json", False):
+            print(json.dumps(rows, indent=2))
+        for r in [] if getattr(args, "json", False) else rows:
+            print(f"{r['id']} -> {', '.join(r['to'])}\n    {r['mistake']}")
+        if not getattr(args, "json", False):
+            print(f"{len(rows)} pending 'rules' lesson(s) name a component skill")
     elif sub == "list":
         items = les.list_lessons(paths, None if args.all else "pending")
         items = [i for i in items if args.component in (None, i[1]["component"])]
