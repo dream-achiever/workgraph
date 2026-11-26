@@ -1,0 +1,29 @@
+src/workgraph/agents/study/cli.py
+  s_5aa7ceacd30f82::t_d3aaefec8f1057 39-40,145-150,152-153,175,591-608,1019-1039,1046,1048,1053,1062-1065,1068,1070,1083-1087
+CHANGELOG.md
+  s_5aa7ceacd30f82::t_2fbfea07598672 19-22
+tests/test_cov_study_cli.py
+  s_5aa7ceacd30f82::t_874e9fcbc89222 1020-1022
+  s_5aa7ceacd30f82::t_97e85e8a53875d 1002
+tests/test_agents_study_repair.py
+  s_5aa7ceacd30f82::t_1410765de4034e 6,115,120-125,127-132,135-150
+  s_5aa7ceacd30f82::t_874e9fcbc89222 126,133-134
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_5aa7ceacd30f82::t_2fbfea07598672 585-588
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "362733fdff940dd493c5712d88b5919192c890d0",
+  "prompts": {},
+  "sessions": {
+    "s_5aa7ceacd30f82": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1472a7f0-8216-441d-b510-f6c73f87e3c6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
