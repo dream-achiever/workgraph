@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.56.1] - 2026-11-26
+
+- fix(agents): study packs open with a checked two-minute "Understand it first" core (big idea, problem story, picture, 3 things to keep, explain it back); the outline schema no longer drops the summary, key points and diagrams
+
 ## [0.56.0] - 2026-11-26
 
 - feat(agents): feedback loop turns lessons, refusals and failures into checked, watched and reversible fixes

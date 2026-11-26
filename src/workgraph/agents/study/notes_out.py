@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.study import generate as gen
-from workgraph.agents.study import mermaid
+from workgraph.agents.study import mermaid, understand
 
 Run = Callable[..., "subprocess.CompletedProcess[str]"]
 INDEX_HEAD = (
@@ -65,17 +65,16 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
         f"({pack.get('models', {}).get('writer', '?')}, reviewed by "
         f"{pack.get('models', {}).get('reviewer', '?')}); check facts that matter.*",
         "",
-        f"> {pack.get('one_liner', '')}",
-        "",
-        "## Why it matters",
-        "",
-        str(pack.get("why_it_matters", "")),
-        "",
-        "## Key points",
-        "",
-        *[f"- {p}" for p in pack.get("key_points") or []],
-        "",
     ]
+    core = understand.markdown(pack.get("understand") or {})
+    if core:  # the two-minute core first: read it, then go deeper
+        lines += [f"## {understand.TITLE}", "", core.rstrip(), ""]
+    elif pack.get("one_liner"):
+        lines += [f"> {pack['one_liner']}", ""]
+    if pack.get("why_it_matters"):
+        lines += ["## Why it matters", "", str(pack["why_it_matters"]), ""]
+    if pack.get("key_points"):
+        lines += ["## Key points", "", *[f"- {p}" for p in pack["key_points"]], ""]
     primer = pack.get("primer") or {}
     if primer.get("answer_md"):
         lines += ["## Basics first", "", primer["answer_md"].strip(), ""]

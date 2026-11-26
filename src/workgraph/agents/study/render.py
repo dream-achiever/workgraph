@@ -13,7 +13,7 @@ import html
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.study import diagram
+from workgraph.agents.study import diagram, understand
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.markdown import inline, to_html
 
@@ -59,6 +59,20 @@ def _e(text: object) -> str:
 def _level(level: str) -> str:
     color = LEVEL_COLORS.get(level, "#8b949e")
     return f'<span class="lvl" style="--c:{color}">{_e(level)}</span>'
+
+
+def overview_html(pack: dict[str, Any], heading: str = "h3") -> str:
+    """The concept's opening: the two-minute core when the pack has one, then
+    only the overview parts that are not empty (never an empty heading)."""
+    core = understand.markdown(pack.get("understand") or {})
+    out = to_html(core) if core else ""
+    if not core and pack.get("one_liner"):
+        out += f'<p class="q">{inline(pack["one_liner"])}</p>'
+    if pack.get("why_it_matters") and not core:
+        out += f"<p>{inline(pack['why_it_matters'])}</p>"
+    if pack.get("key_points") and not core:
+        out += f"<{heading}>Key points</{heading}>{_bullets(pack['key_points'])}"
+    return out
 
 
 def _bullets(items: list[str]) -> str:
@@ -205,6 +219,25 @@ def page(pack: dict[str, Any], day: str) -> str:
         else ""
     )
     sources_section = sources_html(pack)
+    core = understand.markdown(pack.get("understand") or {})
+    opening = (
+        f'<section class="core"><h2>{understand.TITLE}</h2>{to_html(core)}</section>'
+        if core
+        else (
+            f'<p class="lead">{inline(pack["one_liner"])}</p>'
+            if pack.get("one_liner")
+            else ""
+        )
+    )
+    if pack.get("why_it_matters"):
+        opening += (
+            f"<section><h2>Why it matters</h2>"
+            f"<p>{inline(pack['why_it_matters'])}</p></section>"
+        )
+    if pack.get("key_points"):
+        opening += (
+            f"<section><h2>Key points</h2>{_bullets(pack['key_points'])}</section>"
+        )
     writer = _e(models.get("writer", "?"))
     reviewer = _e(models.get("reviewer", "?"))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -212,10 +245,7 @@ def page(pack: dict[str, Any], day: str) -> str:
 <title>{_e(pack["title"])}</title><style>{PAGE_CSS}{DIAGRAM_CSS}</style></head><body><main>
 <p class="meta">{_e(day)} · {_e(pack.get("role_title", ""))}</p>
 <h1>{_e(pack["title"])}</h1>
-<p class="lead">{inline(pack.get("one_liner", ""))}</p>
-<section><h2>Why it matters</h2>
-<p>{inline(pack.get("why_it_matters", ""))}</p></section>
-<section><h2>Key points</h2>{_bullets(pack.get("key_points") or [])}</section>
+{opening}
 {primer_section(pack)}
 {how_section}
 {visuals_section}
@@ -358,15 +388,10 @@ def cards(pack: dict[str, Any], day: str) -> list[str]:
         f'<div class="k">{_e(pack.get("role_title", ""))}</div>'
         f'<div class="t">{_e(pack["title"])}</div>'
     )
-    overview_text = (
-        f'<p class="q">{inline(pack.get("one_liner", ""))}</p>'
-        f"<p>{inline(pack.get('why_it_matters', ''))}</p>"
-        f"<h3>Key points</h3>{_bullets(pack.get('key_points') or [])}"
-        + (
-            f"<h3>Pitfalls</h3>{_bullets(pack.get('pitfalls') or [])}"
-            if pack.get("pitfalls")
-            else ""
-        )
+    overview_text = overview_html(pack) + (
+        f"<h3>Pitfalls</h3>{_bullets(pack.get('pitfalls') or [])}"
+        if pack.get("pitfalls")
+        else ""
     )
     figs = "".join(
         x

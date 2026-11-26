@@ -1037,6 +1037,61 @@ def improve_step(
     return True
 
 
+def understand_step(
+    paths: HubPaths,
+    cfg: StudyConfig,
+    roles: Roles,
+    chat: gen.Chat,
+    log: Log,
+    pack_dir: Path | None = None,
+) -> Path | None:
+    """Give one pack its two-minute core (``understand.py``), newest first.
+
+    Packs written before the core existed, or whose core failed, get one now;
+    the page, cards and note are written again. None: nothing to do.
+    """
+    from workgraph.agents.study import understand
+
+    if pack_dir is None:
+        dirs = sorted(
+            (p.parent for p in packs_dir(paths).glob("*/pack.json")), reverse=True
+        )
+        pack_dir = next(
+            # tried once already (even when it failed): only --day redoes it
+            (d for d in dirs if "understand" not in read_obj(d / "pack.json")),
+            None,
+        )
+    if pack_dir is None:
+        return None
+    pack = load_pack(pack_dir)
+    role = curriculum.load_roles(paths).get(str(pack.get("role") or ""))
+    system = gen.SYSTEM.format(
+        title=role.title if role else pack.get("role_title", ""),
+        focus=role.focus if role else "",
+    )
+    log(f"understand: {pack_dir.name}")
+    core = understand.write(chat, roles.writer, system, pack, log)
+    if not core:
+        log("understand: the pack has no text to build on")
+        return None
+    pack["understand"] = core
+    if not pack.get("one_liner"):
+        pack["one_liner"] = core.get("big_idea", "")
+    tmp = pack_dir / "pack.json.tmp"
+    tmp.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(pack_dir / "pack.json")
+    render_pack(pack_dir, paths, log)
+    if pack.get("notes_write", {}).get("file"):
+        write_back(cfg, pack, pack_dir.name[:10], pack_dir.name[11:], log)
+    left = core.get("problems") or []
+    log(
+        f"understand: {pack_dir.name} done ({core.get('from')}"
+        + (f"; still {len(left)} rule(s) broken" if left else "")
+        + ")"
+    )
+    return pack_dir
+
+
 # --------------------------------------------------------------------- tick
 @dataclass
 class TickResult:

@@ -535,6 +535,31 @@
     notification a day says what is wrong and the scheduler's remedy text for it. Every repair is a line
     in `~/.agents/study/heal.jsonl`; `study heal` shows them and today's plan. Nothing edits code or the
     developer's config.
+
+28. **Understand it first: a two-minute core that is checked, not hoped for** (2026-11-26,
+    `understand.py`). The 2026-11-24 note (distributed KV caching) could not be followed and nothing
+    stuck the next day. The causes: the outline's structured-output schema listed only `title` and
+    `questions`, and Ollama lets a model write only the fields a schema lists. Because of that, every
+    pack from 2026-11-22 on had an empty summary, empty key points, no diagram and no comparison.
+    What was left was a 500-word primer full of numbers. Now:
+    - `OUTLINE_SCHEMA` lists and requires every field the pack reads (a test stops a field from being
+      left out again). Renderers never print an empty heading.
+    - Every pack opens with "Understand it first" (notes, page, first card, large-print PDF). It has
+      the big idea in one plain sentence; the story (problem, obvious fix, why it breaks, the idea),
+      so the learner can rebuild the concept instead of recalling it; one picture and where that
+      picture stops being true; exactly 3 things to keep, each a cause and its effect; and one "explain
+      it back" question that asks why.
+    - A deterministic gate (`understand.problems`) checks it. It looks for missing fields, sentences over
+      25 words, keep items that are not full cause-and-effect sentences, abbreviations not spelled out,
+      more than 2 numbers, and numbers the checked primer does not give. The core is cut from the primer,
+      which the panel has already checked, and it adds no facts. The writer gets one retry that lists
+      the broken rules. Abbreviations the source explains are spelled out by code (`spell_out`). Gaps
+      are filled from the primer (`fallback`), and what still fails is stored in `understand.problems`.
+    - The primer itself is shorter (300-450 words) and uses short sentences, terms explained where
+      they first appear, and few numbers.
+    - Older packs get their core without a full rewrite. `study understand [--day D] [-n N]` does it
+      on demand. The background improve tick fills one pack per tick before it re-checks answers, and
+      each pack is tried once; `--day` redoes one.
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

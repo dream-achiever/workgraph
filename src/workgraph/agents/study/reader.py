@@ -30,6 +30,7 @@ from workgraph.agents.study.render import (
     _level,
     feedback_links,
     open_box,
+    overview_html,
     trust_box,
 )
 
@@ -83,9 +84,7 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
     title = str(pack.get("title") or pack.get("concept") or "")
     overview = (
         f'<p class="title">{_e(title)}</p>'
-        f'<p class="tldr">{inline(pack.get("one_liner", ""))}</p>'
-        f"<p>{inline(pack.get('why_it_matters', ''))}</p>"
-        f"<h3>Key points</h3>{_bullets(pack.get('key_points') or [])}"
+        f"{overview_html(pack)}"
         f"{_fig(pack.get('diagram'))}{_fig(pack.get('comparison'))}"
         + (
             f"<h3>Pitfalls</h3>{_bullets(pack.get('pitfalls') or [])}"

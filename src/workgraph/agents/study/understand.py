@@ -1,0 +1,421 @@
+# SPDX-License-Identifier: Apache-2.0
+""" "Understand it first": the two-minute core every concept opens with.
+
+Long, dense explanations are hard to follow and are forgotten by the next day.
+Each pack therefore starts with a short core built for understanding:
+
+- the big idea in one plain sentence;
+- the story that makes the concept necessary: the problem, the obvious fix a
+  smart beginner tries, why that fix breaks, and the idea that removes the break
+  (a learner who keeps this story can re-invent the concept instead of
+  recalling it);
+- one everyday picture, with where the picture stops being true;
+- exactly three things to keep, each a cause and its effect, not a fact;
+- one "explain it back" question to answer aloud without looking.
+
+Local models drift from any prompt, so a deterministic gate (:func:`problems`)
+checks the core: every field present, short sentences, abbreviations spelled
+out, few numbers and only numbers the checked explanation already gives. The
+writer gets one retry with the gate's complaints; when it still fails, the
+missing parts come from the checked primer (:func:`fallback`), so a pack never
+opens with an empty or unreadable summary.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from workgraph.agents.study.llm import MODEL_ERRORS, Chat, Log, _json_call, strs
+
+TITLE = "Understand it first"
+STORY = ("problem", "naive", "breaks", "fix")
+TEXT_FIELDS = ("big_idea", *STORY, "analogy", "analogy_limit", "explain_back")
+LIMITS = {  # words per field
+    "big_idea": 30,
+    "problem": 40,
+    "naive": 30,
+    "breaks": 40,
+    "fix": 40,
+    "analogy": 40,
+    "analogy_limit": 30,
+    "explain_back": 35,
+}
+KEEP = 3
+KEEP_WORDS = 18
+KEEP_MIN_WORDS = 7  # a cause and its effect is a sentence, not a noun phrase
+SENTENCE_WORDS = 25
+MAX_NUMBERS = 2
+SOURCE_CHARS = 5000
+# Abbreviations a programmer reads without a definition.
+KNOWN = frozenset(
+    {
+        *("AI", "API", "CPU", "GPU", "RAM", "ID", "HTTP", "HTTPS", "URL", "JSON"),
+        *("SQL", "UI", "OS", "IO", "PDF", "CSV", "XML", "HTML", "CSS", "TCP"),
+        *("UDP", "IP", "DNS", "SSD", "HDD", "OK"),
+    }
+)
+_ACRONYM = re.compile(r"\b[A-Z][A-Z0-9]{1,6}s?\b")
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_CAUSE = re.compile(r"\b(so|because|therefore|which means|that is why)\b", re.I)
+_WHY = re.compile(
+    r"\b(why|what (happens|breaks|would|goes wrong)|how would|when would)\b", re.I
+)
+
+CORE = """Concept: {concept}
+
+A learner read the explanation below and could not follow it, and by the next
+day remembered nothing. Rewrite its heart so they UNDERSTAND it in two minutes
+and could re-invent it tomorrow from the problem alone, without notes.
+
+Write for a programmer who has never met this topic:
+- plain words; sentences under 20 words; one idea per sentence;
+- spell out every abbreviation on first use, like "KV (key-value)";
+- when a technical word is unavoidable, say what it means in plain words the
+  first time, like "prefill (reading the whole history again)";
+- at most 2 different numbers in total, only numbers the explanation gives;
+- no new facts beyond the explanation; fix anything in it that is wrong.
+
+Reply with one JSON object and nothing else:
+{{
+ "big_idea": "one sentence: what it does and which problem it removes",
+ "problem": "a concrete situation where the pain shows (who waits for what)",
+ "naive": "the obvious fix a smart beginner would try first",
+ "breaks": "exactly why that obvious fix fails",
+ "fix": "how {concept} removes that failure",
+ "analogy": "one everyday picture of the idea",
+ "analogy_limit": "where that picture stops being true",
+ "keep": ["exactly 3 full sentences, 7-15 words each, each a cause and its
+          effect joined by 'so' or 'because', like 'An index is sorted, so a
+          lookup skips most rows.'"],
+ "explain_back": "one question to answer aloud without looking that asks WHY, not what"
+}}
+
+The explanation:
+{source}
+"""
+
+FIX = """
+Your last reply broke these rules; keep what was right and fix only these:
+{problems}
+"""
+
+SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        **{f: {"type": "string"} for f in TEXT_FIELDS},
+        "keep": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [*TEXT_FIELDS, "keep"],
+}
+
+
+def _words(text: str) -> int:
+    return len(text.split())
+
+
+def _numbers(text: str) -> set[str]:
+    # "64 000" and "64,000" are the same number as "64000"
+    text = re.sub("(?<=\\d)[ ,\u00a0\u202f\u2009](?=\\d{3}\\b)", "", text)
+    return {n.replace(",", "") for n in _NUMBER.findall(text)}
+
+
+def _text(core: dict[str, Any]) -> str:
+    return " ".join(
+        [*(str(core.get(f) or "") for f in TEXT_FIELDS), *strs(core.get("keep"))]
+    )
+
+
+def _unspelled(text: str, concept: str = "") -> list[str]:
+    spelled = text + " " + concept
+    return [
+        acr
+        for acr in sorted({a.rstrip("s") for a in _ACRONYM.findall(text)})
+        if acr not in KNOWN and not re.search(rf"\b{acr}s? \(|\({acr}s?\)", spelled)
+    ]
+
+
+def _initials(words: list[str], acr: str) -> bool:
+    return len(words) == len(acr) and all(
+        w[0].lower() == c.lower() for w, c in zip(words, acr, strict=True)
+    )
+
+
+def expansions(source: str) -> dict[str, str]:
+    """Abbreviations the source spells out: "key-value (KV)" or "KV (key-value)"
+    (the words' initials must match the letters)."""
+    out: dict[str, str] = {}
+    split = re.compile(r"[\s\-\u2011]+")
+    pairs = [
+        (m.group(2), [w for w in split.split(m.group(1)) if w][-len(m.group(2)) :])
+        for m in re.finditer(
+            r"((?:[A-Za-z]+[\s\-\u2011]+){1,6})\(([A-Z][A-Z0-9]{1,6})s?\)", source
+        )
+    ] + [
+        (m.group(1), [w for w in split.split(m.group(2)) if w])
+        for m in re.finditer(
+            r"\b([A-Z][A-Z0-9]{1,6})s? \(([A-Za-z][^()]{2,40})\)", source
+        )
+    ]
+    for acr, words in pairs:
+        if _initials(words, acr):
+            out.setdefault(acr, " ".join(words))
+    return out
+
+
+def spell_out(core: dict[str, Any], source: str, concept: str = "") -> dict[str, Any]:
+    """Spell out, on first use, each abbreviation the source explains (the
+    writer often ignores this rule; the source already has the words)."""
+    known = expansions(source)
+    out = dict(core)
+    for acr in _unspelled(_text(core), concept):
+        if acr not in known:
+            continue
+        for f in TEXT_FIELDS:  # the order a reader meets them
+            value = str(out.get(f) or "")
+            if re.search(rf"\b{acr}\b", value):
+                out[f] = re.sub(
+                    rf"\b{acr}(s?)\b", rf"{acr}\1 ({known[acr]})", value, count=1
+                )
+                break
+    return out
+
+
+def problems(core: dict[str, Any], source: str = "", concept: str = "") -> list[str]:
+    """Why ``core`` is not yet easy to understand; empty when it passes."""
+    out = []
+    for f in TEXT_FIELDS:
+        value = str(core.get(f) or "").strip()
+        if not value:
+            out.append(f'"{f}" is missing')
+        elif _words(value) > LIMITS[f]:
+            out.append(f'"{f}" has {_words(value)} words; at most {LIMITS[f]}')
+        for sentence in _SENTENCE.split(value):
+            if _words(sentence) > SENTENCE_WORDS:
+                out.append(
+                    f'"{f}" has a {_words(sentence)}-word sentence; split it '
+                    f"(at most {SENTENCE_WORDS} words)"
+                )
+                break
+    keep = strs(core.get("keep"))
+    if len(keep) != KEEP:
+        out.append(f'"keep" has {len(keep)} items; exactly {KEEP}')
+    for i, k in enumerate(keep, 1):
+        if _words(k) > KEEP_WORDS:
+            out.append(f"keep item {i} has {_words(k)} words; at most {KEEP_WORDS}")
+        elif _words(k) < KEEP_MIN_WORDS or not _CAUSE.search(k):
+            out.append(
+                f"keep item {i} must be a full sentence ({KEEP_MIN_WORDS}+ words): "
+                "a cause and its effect joined by 'so' or 'because'"
+            )
+    back = str(core.get("explain_back") or "")
+    if back and not (back.rstrip().endswith("?") and _WHY.search(back)):
+        out.append('"explain_back" must be a question that asks why (ends with "?")')
+    text = _text(core)
+    out += [
+        f'spell out "{acr}" on first use, like "{acr} (...)"'
+        for acr in _unspelled(text, concept)
+    ]
+    nums = _numbers(text)
+    if len(nums) > MAX_NUMBERS:
+        out.append(f"{len(nums)} different numbers; at most {MAX_NUMBERS}")
+    if source:
+        unknown = sorted(nums - _numbers(source + " " + concept) - {"1", "2", "3"})
+        if unknown:
+            out.append("numbers the explanation does not give: " + ", ".join(unknown))
+    return out
+
+
+def _block(md: str, name: str) -> str:
+    """The raw text under the heading ``name`` (lines kept)."""
+    m = re.search(
+        rf"^#{{2,4}}\s+{name}\s*$(.*?)(?=^#{{2,4}}\s|\Z)", md, re.M | re.S | re.I
+    )
+    return m.group(1) if m else ""
+
+
+def _section(md: str, name: str) -> str:
+    return " ".join(_block(md, name).split())
+
+
+def _first(text: str, n: int = 1) -> str:
+    text = re.sub(r"[*_`]", "", text)
+    parts = [p for p in _SENTENCE.split(text.strip()) if p]
+    return " ".join(parts[:n])
+
+
+def fallback(pack: dict[str, Any]) -> dict[str, Any]:
+    """A core cut from the checked primer and outline (no model).
+
+    Used to fill what the writer could not produce, so the core is never empty
+    when the pack has any explanation at all.
+    """
+    md = str((pack.get("primer") or {}).get("answer_md") or "")
+    problem = _section(md, "The problem")
+    idea = _section(md, "The idea")
+    analogy = re.search(r"\*\*Analogy:?\*\*:?\s*([^*]+?)(?:\*|$)", idea)
+    limit = re.search(r"(?:\*Stops being true\*|stops being true)[^.]*\.", idea, re.I)
+    steps = re.findall(r"^\s*\d+[.)]\s+(.+)$", _block(md, "Mental model"), re.M)
+    keep = (
+        strs(pack.get("key_points"))[:KEEP]
+        or [_first(x) for x in strs(pack.get("pitfalls"))[:KEEP]]
+        or [_first(re.sub(r"[*_`]", "", x)) for x in steps[:KEEP]]
+    )
+    sentences = [s for s in _SENTENCE.split(re.sub(r"[*_`]", "", problem).strip()) if s]
+
+    def pick(pattern: str) -> str:
+        return next((s for s in sentences if re.search(pattern, s, re.I)), "")
+
+    core = {
+        "big_idea": str(pack.get("one_liner") or "") or _first(idea),
+        "problem": " ".join(sentences[:2]),
+        "naive": pick(r"naive|obvious|simple (fix|solution)|first try"),
+        "breaks": pick(r"break|fail|drop|miss|not shared|cannot|can't|only if"),
+        "fix": _first(re.sub(r"\*\*Analogy.*", "", idea, flags=re.S), 2),
+        "analogy": _first(analogy.group(1)) if analogy else "",
+        "analogy_limit": limit.group(0).strip(" *") if limit else "",
+        "keep": keep,
+        "explain_back": f"Why does {pack.get('title') or pack.get('concept')} "
+        "need to exist? What would break without it?",
+    }
+    return core
+
+
+def _merge(best: dict[str, Any], spare: dict[str, Any]) -> dict[str, Any]:
+    out = dict(best)
+    for f in TEXT_FIELDS:
+        if not str(out.get(f) or "").strip() and spare.get(f):
+            out[f] = spare[f]
+    if len(strs(out.get("keep"))) < KEEP:
+        have = strs(out.get("keep"))
+        out["keep"] = (have + [k for k in strs(spare.get("keep")) if k not in have])[
+            :KEEP
+        ]
+    return out
+
+
+def _clean(data: dict[str, Any]) -> dict[str, Any]:
+    core: dict[str, Any] = {
+        f: " ".join(str(data.get(f) or "").split()) for f in TEXT_FIELDS
+    }
+    core["keep"] = strs(data.get("keep"))[: KEEP + 2]
+    return core
+
+
+def source_of(pack: dict[str, Any]) -> str:
+    """The checked text the core is cut from: the primer, else the outline."""
+    md = str((pack.get("primer") or {}).get("answer_md") or "")
+    if not md:
+        md = "\n".join(
+            [
+                str(pack.get("one_liner") or ""),
+                str(pack.get("why_it_matters") or ""),
+                *(f"- {p}" for p in strs(pack.get("key_points"))),
+                *(
+                    f"Q: {q.get('q', '')}\nA: {q.get('tldr', '')}"
+                    for q in pack.get("questions") or []
+                    if isinstance(q, dict)
+                ),
+            ]
+        )
+    return md.strip()[:SOURCE_CHARS]
+
+
+def write(
+    chat: Chat, writer: str, system: str, pack: dict[str, Any], log: Log
+) -> dict[str, Any]:
+    """The pack's core: written, gated, retried once, gaps filled from the primer.
+
+    The result carries ``problems`` (what still fails the gate, usually empty)
+    and ``from`` ("model", "model+primer" or "primer").
+    """
+    concept = str(pack.get("concept") or pack.get("title") or "")
+    source = source_of(pack)
+    spare = fallback(pack)
+    if not source:
+        return {}
+    user = CORE.format(concept=concept, source=source)
+    best: dict[str, Any] | None = None
+    best_issues: list[str] = []
+    for attempt in range(2):
+        try:
+            data = _json_call(chat, writer, system, user, 1200, SCHEMA)
+        except MODEL_ERRORS as exc:
+            log(f"  understand: {writer} failed ({str(exc)[:80]})")
+            break
+        core = spell_out(_clean(data), source, concept)
+        issues = problems(core, source, concept)
+        if best is None or len(issues) < len(best_issues):
+            best, best_issues = core, issues
+        if not issues:
+            break
+        log(
+            f"  understand: {len(issues)} rule(s) broken; asking once more"
+            if not attempt
+            else f"  understand: still {len(issues)} rule(s) broken"
+        )
+        user = CORE.format(concept=concept, source=source) + FIX.format(
+            problems="\n".join(f"- {p}" for p in issues)
+        )
+    if best is None:
+        core, origin = spare, "primer"
+    else:
+        merged = _merge(best, spare)
+        origin = "model" if merged == best else "model+primer"
+        core = merged
+    core["keep"] = strs(core.get("keep"))[:KEEP]
+    core["problems"] = problems(core, source, concept)
+    core["from"] = origin
+    return core
+
+
+def usable(core: object) -> bool:
+    """Enough of the core to show it instead of the old overview."""
+    return isinstance(core, dict) and bool(
+        str(core.get("big_idea") or "").strip() and strs(core.get("keep"))
+    )
+
+
+def markdown(core: dict[str, Any]) -> str:
+    """The core as Markdown (no heading): notes, page, cards and reader use it."""
+    if not usable(core):
+        return ""
+    c = {f: str(core.get(f) or "").strip() for f in TEXT_FIELDS}
+    lines = [f"**The big idea:** {c['big_idea']}", ""]
+    story = [
+        (label, c[f])
+        for label, f in (
+            ("The problem", "problem"),
+            ("The obvious fix", "naive"),
+            ("Why it breaks", "breaks"),
+            ("The idea", "fix"),
+        )
+        if c[f]
+    ]
+    if story:
+        lines += ["**The story** (keep this, and you can rebuild the rest):", ""]
+        lines += [
+            f"{i}. **{label}:** {text}" for i, (label, text) in enumerate(story, 1)
+        ]
+        lines.append("")
+    if c["analogy"]:
+        lines.append(
+            f"**Picture it:** {c['analogy']}"
+            + (
+                f" *Where the picture stops working:* {c['analogy_limit']}"
+                if c["analogy_limit"]
+                else ""
+            )
+        )
+        lines.append("")
+    lines += ["**Keep these 3:**", ""]
+    lines += [f"{i}. {k}" for i, k in enumerate(strs(core.get("keep"))[:KEEP], 1)]
+    lines.append("")
+    if c["explain_back"]:
+        lines += [
+            f"**Explain it back** (aloud, without looking, before you read on): "
+            f"{c['explain_back']}",
+            "",
+        ]
+    return "\n".join(lines).rstrip() + "\n"

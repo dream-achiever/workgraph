@@ -127,6 +127,13 @@ def add_study_parser(asub: Any) -> None:
         "(the scheduled tick does one per run outside quiet hours)",
     )
     imp.add_argument("-n", type=int, default=1, help="answers to re-check (default 1)")
+    und = s.add_parser(
+        "understand",
+        help="Give a pack its two-minute 'Understand it first' core "
+        "(newest pack without one, or --day)",
+    )
+    und.add_argument("--day", help="YYYY-MM-DD: that day's pack (even if it has one)")
+    und.add_argument("-n", type=int, default=1, help="packs to fill (default 1)")
     sch = s.add_parser(
         "schedule", help="Add or remove the `study` job in agents schedule"
     )
@@ -148,6 +155,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "pause": _pause,
             "resume": _resume,
             "improve": _improve,
+            "understand": _understand,
             "schedule": _schedule,
             **cli_manage.HANDLERS,
             **cli_sites.HANDLERS,
@@ -521,6 +529,9 @@ def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
         _log(f"eval skipped: {exc}")
     try:
         rt, roles = _models(paths, cfg)
+        # a pack without its two-minute core is the bigger gap: fill it first
+        if runner.understand_step(paths, cfg, roles, _chat(rt), _log):
+            return
         runner.improve_step(paths, cfg, roles, _chat(rt), _log)
     except (ValueError, RuntimeError, OSError) as exc:
         _log(f"improve skipped: {exc}")
@@ -535,6 +546,27 @@ def _improve(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
             break
         done += 1
     print(f"re-checked {done} answer(s)" if done else "nothing to re-check")
+    return 0
+
+
+def _understand(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    rt, roles = _models(paths, cfg)
+    if args.day:
+        pack = runner.pack_for(paths, dt.date.fromisoformat(args.day))
+        if pack is None:
+            raise ValueError(f"no pack for {args.day}")
+        done = [runner.understand_step(paths, cfg, roles, _chat(rt), _log, pack)]
+    else:
+        done = []
+        for _ in range(max(1, args.n)):
+            d = runner.understand_step(paths, cfg, roles, _chat(rt), _log)
+            if d is None:
+                break
+            done.append(d)
+    names = [d.name for d in done if d]
+    print("\n".join(names) if names else "every pack has its core")
     return 0
 
 

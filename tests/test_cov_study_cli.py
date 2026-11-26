@@ -392,6 +392,8 @@ def test_scheduled_tick_refreshes_notes_and_improves_when_nothing_generated(
         return True
 
     monkeypatch.setattr(runner, "improve_step", fake_improve)
+    # every pack has its core already (understand.py fills missing ones first)
+    monkeypatch.setattr(runner, "understand_step", lambda *a, **k: None)
     monkeypatch.setattr(runner, "tick", Ticks(runner.TickResult("kept", "card 2/3")))
     monkeypatch.setattr(notes_out, "commit", lambda *a: "committed")
     assert _cli(paths, "tick", "--scheduled") == 0

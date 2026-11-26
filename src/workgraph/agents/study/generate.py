@@ -2,6 +2,7 @@
 """Write one day's study pack with local models.
 
 1. writer  -> outline JSON: summary, key points, diagram, comparison, questions
+   (then the "basics first" primer and the two-minute core, ``understand.py``)
 2. writer  -> a full Markdown answer per question (+ an optional diagram block)
 3. panel   -> JSON verdict per answer: factual issues and a one-line TL;DR.
    The first ``Panel.first`` reviewers check; the rest are asked only when
@@ -169,9 +170,9 @@ OUTLINE = (
 Write the study outline as one JSON object and nothing else:
 {{
  "title": "short concept title",
- "one_liner": "one sentence a senior engineer would say",
- "why_it_matters": "2-3 sentences: where this shows up in real systems and interviews",
- "key_points": ["6 crisp facts or rules of thumb, each under 20 words"],
+ "one_liner": "one plain sentence: what it does and which problem it removes",
+ "why_it_matters": "2-3 short sentences: where it shows up in systems and interviews",
+ "key_points": ["5 rules of thumb, each a cause and its effect, under 20 words"],
  "diagram": {{"kind": "flow", "nodes": [{{"id": "a", "label": "under 4 words"}}],
               "edges": [{{"from": "a", "to": "b", "label": "under 4 words"}}]}},
  "comparison": {{"kind": "table",
@@ -221,10 +222,20 @@ If a picture helps, end with ONE diagram block in the shape that fits best:
     + """{extra}"""
 )
 
+# Structured output allows ONLY the listed properties: every field the pack
+# uses must be here, or the model is never allowed to write it (packs from
+# 2026-11-22 on had no summary, key points, diagram or comparison).
 OUTLINE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "title": {"type": "string"},
+        "one_liner": {"type": "string"},
+        "why_it_matters": {"type": "string"},
+        "key_points": {"type": "array", "items": {"type": "string"}},
+        "diagram": {"type": "object"},
+        "comparison": {"type": "object"},
+        "visuals": {"type": "array", "items": {"type": "object"}},
+        "pitfalls": {"type": "array", "items": {"type": "string"}},
         "questions": {
             "type": "array",
             "items": {
@@ -234,15 +245,27 @@ OUTLINE_SCHEMA: dict[str, Any] = {
             },
         },
     },
-    "required": ["title", "questions"],
+    "required": [
+        "title",
+        "one_liner",
+        "why_it_matters",
+        "key_points",
+        "diagram",
+        "comparison",
+        "pitfalls",
+        "questions",
+    ],
 }
 
 PRIMER = """Concept: {concept}
 
 The learner can program but may not know the basics this concept builds on.
 The goal is understanding, not memorising: the learner should be able to
-re-invent this concept from the problem. Teach it in Markdown, 400-600 words,
-with exactly these sections:
+re-invent this concept from the problem. Write so it is easy to follow: plain
+words, sentences under 20 words, one idea per sentence, every term and
+abbreviation explained where it first appears, and only a few round numbers
+that agree with each other. Teach it in Markdown, 300-450 words, with exactly
+these sections:
 - "### The problem": a concrete situation with real numbers, the naive solution
   a smart beginner would try first, and exactly where and why it breaks.
 - "### The idea": how {concept} removes that specific break, in plain words,
@@ -629,6 +652,29 @@ def build_pack(
         progress["primer"] = basics
         if save:
             save(progress)
+    core = progress.get("understand")
+    if not isinstance(core, dict):
+        from workgraph.agents.study import understand
+
+        log(f"understand: the two-minute core of {pick.concept}")
+        core = understand.write(
+            chat,
+            writer,
+            SYSTEM.format(title=pick.role.title, focus=pick.role.focus),
+            {
+                "concept": pick.concept,
+                "title": data.get("title"),
+                "one_liner": data.get("one_liner"),
+                "why_it_matters": data.get("why_it_matters"),
+                "key_points": strs(data.get("key_points")),
+                "pitfalls": strs(data.get("pitfalls")),
+                **({"primer": basics} if basics else {}),
+            },
+            log,
+        )
+        progress["understand"] = core
+        if save:
+            save(progress)
     answers: list[dict[str, Any]] = list(progress.get("answers") or [])
     total = len(data["questions"])
     if answers:
@@ -668,7 +714,7 @@ def build_pack(
         "role_title": pick.role.title,
         "source": pick.source,
         "title": data["title"],
-        "one_liner": str(data.get("one_liner") or ""),
+        "one_liner": str(data.get("one_liner") or (core or {}).get("big_idea") or ""),
         "why_it_matters": str(data.get("why_it_matters") or ""),
         "key_points": strs(data.get("key_points"))[:8],
         "pitfalls": strs(data.get("pitfalls"))[:5],
@@ -676,6 +722,7 @@ def build_pack(
         "comparison": data.get("comparison"),
         **({"visuals": data["visuals"]} if data.get("visuals") else {}),
         **({"primer": basics} if basics else {}),
+        **({"understand": core} if core else {}),
         "questions": answers,
         "models": {
             "writer": writer,

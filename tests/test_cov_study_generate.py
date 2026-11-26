@@ -256,7 +256,20 @@ def test_build_pack_with_notes_and_class_hint() -> None:
     ok = json.dumps({"ok": True, "issues": [], "tldr": "Fine."})
     gaps = json.dumps({"gaps": [{"id": "N1", "problem": "old", "fix": "new"}]})
     agree = json.dumps({"verdicts": [{"n": 1, "valid": True}]})
-    replies = [json.dumps(outline)]
+    core = {
+        "big_idea": "A parking lot object tracks free spots so cars park fast.",
+        "problem": "Drivers circle the lot looking for a spot.",
+        "naive": "Scan every spot each time a car arrives.",
+        "breaks": "A full scan gets slow when the lot is large.",
+        "fix": "Keep free spots in a list per size and take one.",
+        "analogy": "A host at a restaurant with a list of free tables.",
+        "analogy_limit": "Tables do not come in sizes like spots do.",
+        "keep": ["Free list per size, so lookup is fast.",
+                 "Release a spot on exit, so it is reused.",
+                 "Size checks first, so a truck never takes a small spot."],
+        "explain_back": "Why does a free list beat scanning every spot?",
+    }  # fmt: skip
+    replies = [json.dumps(outline), json.dumps(core)]
     for _ in range(3):
         replies += ["an answer", ok]
     replies += [gaps, agree]
@@ -265,8 +278,11 @@ def test_build_pack_with_notes_and_class_hint() -> None:
     pack = gen.build_pack(chat, "w", "r", pick, 3, log, NOTES, with_primer=False)
     assert "low-level design topic" in chat.calls[0][1]
     assert "The developer's own notes" in chat.calls[0][1]
-    assert "low-level design topic" in chat.calls[1][1]
+    assert "The explanation:" in chat.calls[1][1]  # the two-minute core
+    assert "low-level design topic" in chat.calls[2][1]
     assert len(pack["key_points"]) == 8 and len(pack["pitfalls"]) == 5
+    assert pack["understand"]["from"] == "model"
+    assert pack["understand"]["problems"] == []
     assert pack["notes"] == [
         {"file": "/n/a.md", "heading": "Raft", "score": 0},
         {"file": "/n/b.md", "heading": "Logs", "score": 0},
