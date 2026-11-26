@@ -56,7 +56,17 @@ def _card(tag: str, body: str) -> str:
     )
 
 
-def _question(q: dict[str, Any]) -> str:
+THINK_FIRST = (
+    "Think first. Say your answer out loud before you turn the page: what "
+    "happens, why, and what would break otherwise. A wrong guess you then "
+    "correct is remembered far longer than an answer you only read."
+)
+ANSWER_TAG = "Now check your answer"
+
+
+def _question(q: dict[str, Any], think_first: bool = False) -> str:
+    """A question card. ``think_first`` puts the answer on the next page, so
+    the learner has to try before seeing it (a PDF cannot hide text)."""
     label = gen.check_label(q)
     foot = f'<p class="foot">{_e(label[:1].upper() + label[1:])}.</p>' if label else ""
     head = f'{_level(str(q.get("level", "")))}<p class="q">{_e(q.get("q", ""))}</p>'
@@ -65,9 +75,16 @@ def _question(q: dict[str, Any]) -> str:
     tldr = open_box(q) + (
         f'<p class="tldr">{inline(q["tldr"])}</p>' if q.get("tldr") else ""
     )
-    return (
-        f"{head}{tldr}{to_html(q.get('answer_md', ''))}{_fig(q.get('diagram'))}"
+    body = (
+        f"{tldr}{to_html(q.get('answer_md', ''))}{_fig(q.get('diagram'))}"
         f"{trust_box(q)}{foot}"
+    )
+    if not think_first:
+        return head + body
+    return (
+        f'{head}<p class="think">{_e(THINK_FIRST)}</p>'
+        f'<div class="turn"><p class="tag">{_e(ANSWER_TAG)}</p>'
+        f'<p class="q again">{_e(q.get("q", ""))}</p>{body}</div>'
     )
 
 
@@ -109,7 +126,10 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
         n = len(cards) + 1
         rate = feedback_links(name, i, q)
         cards.append(
-            _card(f"{title} · Q{i}/{len(qs)} · {n}/{total}", _question(q) + rate)
+            _card(
+                f"{title} · Q{i}/{len(qs)} · {n}/{total}",
+                _question(q, think_first=True) + rate,
+            )
         )
     if gaps:
         cards.append(
@@ -122,9 +142,7 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
         cards.append(
             _card(
                 f"Spaced review · {r.get('from_title', '')} · {len(cards) + 1}/{total}",
-                '<p class="foot">Reason it out first: why does it work, what breaks '
-                "otherwise? Then read.</p>"
-                + _question(r.get("q") or {})
+                _question(r.get("q") or {}, think_first=True)
                 + (rate_links(str(r["key"])) if r.get("key") else ""),
             )
         )

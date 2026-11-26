@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.56.6] - 2026-11-26
+
+- fix(agents): study asks reasoning questions at the concept's own level and the PDF asks you to answer before it shows the answer
+
 ## [0.56.5] - 2026-11-26
 
 - fix(agents): study repairs failed answers every 30 minutes in the model hours, after sleep and restart, with local models only

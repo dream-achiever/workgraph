@@ -596,6 +596,25 @@
       questions and key points (`generate.covers`). Its Prerequisites and Glossary must explain every main
       or difficult concept they need, so no answer introduces one unexplained; the answers build on them,
       and the ledger above cuts anything an earlier day already explained.
+30. **Questions make you think, at the concept's own level** (2026-11-26, `questions.py`,
+    `generate._gate_questions`, `reader.THINK_FIRST`). Real packs still asked recall questions ("What are the
+    three mandatory elements of a Go executable file?", "What are the main components of an ATM system?"),
+    and a Go "hello world" chapter jumped to staff-level questions about binary size in microservices. No
+    attempt had ever been logged, so nothing was practised and every answer was only read.
+    - *Depth*: the outline names the concept's depth (fundamentals, core, advanced). A basics day is always
+      fundamentals; a missing or unknown answer falls back to the concept name ("hello world", "basics",
+      "introduction", ...), else advanced. Fundamentals asks only basic and intermediate questions, core up
+      to senior, advanced up to staff, ordered simplest first.
+    - *A deterministic gate* (`questions.problems`): a question above the depth, or a second recall question
+      (a definition, a list, "describe the components" with no scenario in it), fails. The failing
+      questions alone go back to the writer once with the reasons; what still fails is fixed without a
+      model (`questions.settle`): recall questions are dropped first while three questions remain, then
+      over-level ones, else the level is lowered.
+    - *Think first in the PDF*: a PDF cannot hide text, so each question (and each spaced review) ends its
+      page with "say your answer out loud before you turn the page", and the answer starts on the next page
+      with the question repeated. Trying before reading (and correcting a wrong guess) is what makes the
+      idea stay; card numbers are unchanged.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

@@ -23,6 +23,8 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from workgraph.agents.study import questions as qgate
+
 # The check pipeline and the model-call basics live in their own modules;
 # they are re-exported here so ``generate.X`` keeps working for every caller.
 from workgraph.agents.study.check import (
@@ -170,6 +172,7 @@ OUTLINE = (
 Write the study outline as one JSON object and nothing else:
 {{
  "title": "short concept title",
+ "depth": "fundamentals|core|advanced",
  "one_liner": "one plain sentence: what it does and which problem it removes",
  "why_it_matters": "2-3 short sentences: where it shows up in systems and interviews",
  "key_points": ["5 rules of thumb, each a cause and its effect, under 20 words"],
@@ -183,9 +186,13 @@ Write the study outline as one JSON object and nothing else:
  "questions": [{{"q": "interview question",
                 "level": "basic|intermediate|senior|staff"}}]
 }}
-Rules: exactly {n} questions ordered from basic to staff, mixing theory, design,
-debugging and trade-off questions the way real {title} loops ask them. Test
-understanding, not recall: at most one "what is X" question; the others give a
+Rules: "depth" is fundamentals for a first chapter or a building block a
+beginner meets first, advanced for a design or a hard trade-off, else core.
+Exactly {n} questions ordered simplest first, at the concept's own level:
+fundamentals asks only basic and intermediate questions, core up to senior,
+advanced up to staff. Mix theory, design, debugging and trade-off questions the
+way real {title} loops ask them. Test understanding, not recall: at most one
+"what is X" question and no "list"/"name"/"define" questions; the others give a
 concrete scenario (numbers, a failure, a constraint) and ask to predict, decide,
 debug or justify, so a memorised definition cannot answer them. The
 diagram has 4 to 9 nodes and shows how the concept works (it may use any shape
@@ -229,6 +236,7 @@ OUTLINE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "title": {"type": "string"},
+        "depth": {"type": "string"},
         "one_liner": {"type": "string"},
         "why_it_matters": {"type": "string"},
         "key_points": {"type": "array", "items": {"type": "string"}},
@@ -313,6 +321,7 @@ def covers(data: dict[str, Any]) -> str:
         points="\n".join(f"- {k}" for k in points) or "- (none)",
     )
 
+
 BEGINNER = (
     "\nThe learner is new to this topic: it is a prerequisite of harder concepts "
     "they study. Teach it from first principles: define every term on first use, "
@@ -320,7 +329,8 @@ BEGINNER = (
     "intermediate questions, simplest first; end with how it is used in the "
     "senior-level concepts that build on it.\n"
 )
-BEGINNER_LEVELS = ("basic", "intermediate")
+
+BEGINNER_LEVELS = qgate.allowed("fundamentals")  # a basics day
 
 REVISIT = """
 A REVISIT: the learner studied this concept before and showed these wrong
@@ -402,12 +412,42 @@ def outline(
     ]
     if len(questions) < 3:
         raise ValueError(f"outline for {pick.concept!r} has {len(questions)} questions")
-    allowed = BEGINNER_LEVELS if pick.source == "basics" else LEVELS
     for q in questions:
-        q["level"] = q.get("level") if q.get("level") in allowed else "intermediate"
-    data["questions"] = questions[:n]
+        q["level"] = q.get("level") if q.get("level") in LEVELS else "intermediate"
+    depth = qgate.depth_of(data.get("depth"), pick.concept, pick.source)
+    data["depth"] = depth
+    data["questions"] = _gate_questions(
+        chat, writer, system, pick.concept, questions[:n], depth
+    )
     data["title"] = str(data.get("title") or pick.concept)
     return data
+
+
+def _gate_questions(
+    chat: Chat,
+    writer: str,
+    system: str,
+    concept: str,
+    questions: list[dict[str, Any]],
+    depth: str,
+) -> list[dict[str, Any]]:
+    """Recall and over-level questions get one rewrite, then a fix without a
+    model (``questions.settle``), so a day never asks to recite a list."""
+    bad = qgate.problems(questions, depth)
+    if bad:
+        try:
+            reply = _json_call(
+                chat,
+                writer,
+                system,
+                qgate.rewrite_prompt(concept, questions, bad, depth),
+                800,
+                qgate.REWRITE_SCHEMA,
+            )
+            questions = qgate.apply_rewrite(questions, bad, reply)
+        except MODEL_ERRORS:
+            pass
+    return qgate.settle(questions, depth)
 
 
 def _write(chat: Chat, writer: str, system: str, user: str, tokens: int) -> str:
@@ -749,6 +789,7 @@ def build_pack(
         "role_title": pick.role.title,
         "source": pick.source,
         "title": data["title"],
+        **({"depth": data["depth"]} if data.get("depth") else {}),
         "one_liner": str(data.get("one_liner") or (core or {}).get("big_idea") or ""),
         "why_it_matters": str(data.get("why_it_matters") or ""),
         "key_points": strs(data.get("key_points"))[:8],

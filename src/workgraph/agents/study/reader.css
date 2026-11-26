@@ -27,6 +27,10 @@ body{
   -webkit-box-decoration-break:clone;
 }
 .card:first-child{break-before:auto}
+/* think first: the question alone on its page, the answer on the next */
+.think{margin:40px 0 0;padding:24px 28px;border-left:8px solid var(--accent);font-size:30px;line-height:1.5}
+.turn{break-before:page;padding-top:8px}
+.q.again{font-size:28px;opacity:.8}
 .col{max-width:1180px;margin:0 auto}
 .tag{color:var(--accent);font-size:24px;font-weight:700;letter-spacing:.04em;margin:0 0 14px}
 .title{font-size:42px;font-weight:800;line-height:1.25;margin:0 0 18px}
