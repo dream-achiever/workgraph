@@ -1,0 +1,31 @@
+src/workgraph/agents/components.py
+  s_29bfc7b12d73b0::t_b548a3719b0d04 1-520
+  s_29bfc7b12d73b0::t_db7907189f4195 521-585
+tests/test_agents_components.py
+  s_29bfc7b12d73b0::t_20910000e0cd08 1-186
+  s_29bfc7b12d73b0::t_5a190694d27ee2 187-219
+src/workgraph/agents/cli.py
+  s_29bfc7b12d73b0::t_44c5c904d3a09b 148-156,211-213,542-545,927-958
+src/workgraph/agents/lessons.py
+  s_29bfc7b12d73b0::t_c2ad0f4147f15d 206-244
+src/workgraph/agents/review.py
+  s_29bfc7b12d73b0::t_acb1fc6f3e7969 336-348
+src/workgraph/agents/worklog.py
+  s_29bfc7b12d73b0::t_bb1ef39ffb2d00 693-702,719-776,922-935,1055-1056,1110-1162,1180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47da7d8df2e5e95dd7b3ea27841035baa90666fc",
+  "prompts": {},
+  "sessions": {
+    "s_29bfc7b12d73b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aa2b9869-c540-429c-b59f-ff40789c8a5f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
