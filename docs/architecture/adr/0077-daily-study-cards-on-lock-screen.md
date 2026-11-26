@@ -582,8 +582,10 @@
       runs only in the model hours (ADR-0087), the scheduled tick skipped everything in quiet hours, writing
       the daily pack filled the short gap before quiet hours began, and evening ticks ran on battery or went to model eval first. Now
       a failed answer (still disputed, or flagged by the learner) is repaired first: before model eval, the
-      two-minute core and news, for up to `REPAIR_MINUTES` (25) per tick, and also inside quiet hours
-      without showing anything (ADR-0087: quiet hours hold notifications, not models). It takes the same
+      two-minute core and news, for up to `REPAIR_MINUTES` (25) per run. Its own job, `study-repair`
+      (`study repair --scheduled`, installed by `study schedule install`), runs every 30 minutes with
+      `models=True`, so only inside the model hours (Mon-Fri 09:00-17:30 by default), quiet hours included,
+      and never shows anything (ADR-0087: quiet hours hold notifications, not models). It takes the same
       power rule as writing a pack (`can_write`: mains, or battery at or above `battery_floor`). A disputed
       answer from an older check pipeline now ranks as disputed (1), not as old (3). `study improve
       --failed` repairs every failed answer by hand.

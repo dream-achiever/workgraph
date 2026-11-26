@@ -36,6 +36,8 @@ from workgraph.agents.study import progress as progressmod
 
 JOB = "study"
 REPAIR_MINUTES = 25  # one tick repairs failed answers for at most this long
+REPAIR_JOB = "study-repair"
+REPAIR_EVERY = 30  # minutes between repair runs, inside the model hours only
 
 
 def add_study_parser(asub: Any) -> None:
@@ -140,8 +142,15 @@ def add_study_parser(asub: Any) -> None:
     )
     und.add_argument("--day", help="YYYY-MM-DD: that day's pack (even if it has one)")
     und.add_argument("-n", type=int, default=1, help="packs to fill (default 1)")
+    rep = s.add_parser(
+        "repair",
+        help="Repair answers that failed checking, silently (the study-repair "
+        "job runs it every 30 min in the model hours)",
+    )
+    rep.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
     sch = s.add_parser(
-        "schedule", help="Add or remove the `study` job in agents schedule"
+        "schedule",
+        help="Add or remove the `study` and `study-repair` jobs in agents schedule",
     )
     sch.add_argument("action", choices=["install", "remove", "print"])
 
@@ -163,6 +172,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "improve": _improve,
             "understand": _understand,
             "schedule": _schedule,
+            "repair": _repair,
             **cli_manage.HANDLERS,
             **cli_sites.HANDLERS,
             **cli_heal.HANDLERS,
@@ -413,10 +423,6 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 _log(f"note write-back skipped: {exc}")
         if not generated:
             _improve_in_background(paths, cfg)
-    elif args.scheduled and not state.get("paused") and not generated:
-        # quiet hours hold the cards, not the models (ADR-0087): a wrong
-        # answer is repaired silently so it is right when the cards return
-        _repair_in_background(paths, cfg)
     _show(paths, cfg, now, force_next=args.next)
     return 0
 
@@ -580,6 +586,24 @@ def _repair_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     except (ValueError, RuntimeError, OSError) as exc:
         _log(f"repair stopped: {exc}")
     return done
+
+
+def _repair(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    """The ``study-repair`` job: failed answers only, nothing shown.
+
+    Quiet hours hold cards, not models (ADR-0087), so it runs in them too; the
+    schedule starts it only inside the model hours (``Job.models``).
+    """
+    if args.scheduled:
+        from workgraph.agents.localmodels.hours import mark_background
+
+        mark_background()
+    if runner.load_state(paths).get("paused"):
+        print("study is paused: nothing repaired")
+        return 0
+    done = _repair_in_background(paths, cfg)
+    print(f"repaired {done} answer(s)" if done else "nothing to repair now")
+    return 0
 
 
 def _improve(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -992,18 +1016,41 @@ def lock_job() -> Any:
     )
 
 
+def repair_job() -> Any:
+    """Every ``REPAIR_EVERY`` minutes inside the model hours (ADR-0087; Mon-Fri
+    09:00-17:30 by default): repairs answers that failed checking. The power
+    rule is the one for writing a pack (``can_write``), checked by the run."""
+    from workgraph.agents.schedule.model import Job, Step
+
+    return Job(
+        name=REPAIR_JOB,
+        steps=[
+            Step(
+                ["workgraph", "agents", "study", "repair", "--scheduled"],
+                (REPAIR_MINUTES + 25) * 60,  # the last answer may run past the budget
+            )
+        ],
+        every_minutes=REPAIR_EVERY,
+        models=True,  # starts only inside the model hours
+        notify="failure",
+        writes=["~/.agents/study/packs"],
+    )
+
+
 def _schedule(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
 ) -> int:
     from workgraph.agents.schedule.model import load_jobs, save_jobs
 
     job = study_job(cfg)
+    repair = repair_job()
     if args.action == "print":
-        print(json.dumps([job.to_json()], indent=2))
+        print(json.dumps([job.to_json(), repair.to_json()], indent=2))
         return 0
     jobs = load_jobs(paths)
     if args.action == "remove":
         jobs.pop(JOB, None)
+        jobs.pop(REPAIR_JOB, None)
         jobs.pop(LOCK_JOB, None)
         save_jobs(paths, jobs)
         state = runner.load_state(paths)
@@ -1012,10 +1059,15 @@ def _schedule(
         if state.get("showing") and wallpaper.restore(runner.backup_file(paths)):
             state["showing"] = False
             runner.save_state(paths, state)
-        print(f"removed jobs {JOB}, {LOCK_JOB}; your desktop picture is restored")
+        print(
+            f"removed jobs {JOB}, {REPAIR_JOB}, {LOCK_JOB}; "
+            "your desktop picture is restored"
+        )
         return 0
     job.validate()
+    repair.validate()
     jobs[JOB] = job
+    jobs[REPAIR_JOB] = repair
     if jobs.pop(LOCK_JOB, None) is not None:  # the old every-5-minutes job
         print(f"removed job {LOCK_JOB} (no polling; cards post at {JOB}'s times)")
     save_jobs(paths, jobs)
@@ -1027,5 +1079,10 @@ def _schedule(
         "cards show outside quiet hours "
         f"({cfg.quiet_from}-{cfg.quiet_to} on {_days(cfg.quiet_days)}); "
         f"the day's pack is written at {cfg.quiet_to}, nothing runs in between"
+    )
+    print(
+        f"added job {REPAIR_JOB}: every {REPAIR_EVERY} min in the model hours, on "
+        f"mains or battery at/above {cfg.battery_floor}%, repairs answers that "
+        "failed checking (nothing is shown)"
     )
     return 0

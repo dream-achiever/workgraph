@@ -999,7 +999,7 @@ def test_schedule_print_and_remove_restores_picture(
 
     assert _cli(paths, "schedule", "print") == 0
     jobs = json.loads(capsys.readouterr().out)
-    assert [j["name"] for j in jobs] == ["study"]
+    assert [j["name"] for j in jobs] == ["study", "study-repair"]
     assert "study" not in load_jobs(paths)
     assert _cli(paths, "schedule", "install") == 0
     out = capsys.readouterr().out
@@ -1017,8 +1017,9 @@ def test_schedule_print_and_remove_restores_picture(
     st["showing"] = True
     runner.save_state(paths, st)
     assert _cli(paths, "schedule", "remove") == 0
-    assert "removed jobs study, study-lock; your desktop picture is restored" in (
-        capsys.readouterr().out
+    assert (
+        "removed jobs study, study-repair, study-lock; your desktop picture is restored"
+        in (capsys.readouterr().out)
     )
     assert "study" not in load_jobs(paths)
     assert restored == [runner.backup_file(paths)]

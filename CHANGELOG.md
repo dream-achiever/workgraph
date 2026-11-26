@@ -12,13 +12,18 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.56.4] - 2026-11-26
+
+- fix(agents): study repairs failed answers every 30 minutes in the model hours on mains or battery above the floor
+
 ## [0.56.3] - 2026-11-26
 
 ### Fixed
 
-- Study: answers that failed checking are now repaired, not only hidden. Repair runs first in every
-  scheduled tick, including quiet hours (silently), on mains or battery at or above `battery_floor`, for up
-  to 25 minutes per tick. `workgraph agents study improve --failed` repairs all of them at once.
+- Study: answers that failed checking are now repaired, not only hidden. A new `study-repair` job runs
+  every 30 minutes in the model hours (weekdays 09:00-17:30 by default), quiet hours included, without
+  showing anything, on mains or battery at or above `battery_floor`, for up to 25 minutes per run; repair
+  also comes first in the card tick. `workgraph agents study improve --failed` repairs all of them at once.
 - Study: the primer sees the day's questions, so it explains every main or hard concept before the answers
   use it, and never one an earlier day already explained.
 

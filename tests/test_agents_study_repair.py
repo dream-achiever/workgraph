@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 from pathlib import Path
 from typing import Any
@@ -111,28 +112,42 @@ def test_repair_comes_before_measuring_models(
     assert left == []
 
 
-def test_quiet_hours_repair_silently(
-    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _run(paths: HubPaths, *argv: str) -> int:
     import argparse
 
-    cfg = cfgmod.StudyConfig()
-    cfgmod.save(paths, cfg)
-    monkeypatch.setattr(cfgmod.StudyConfig, "in_quiet", lambda self, now: True)
-    monkeypatch.setattr(runner, "days_to_write", lambda *a: [])
-    ran: list[str] = []
-    monkeypatch.setattr(
-        study_cli, "_repair_in_background", lambda p, c: ran.append("repair") or 0
-    )
-    monkeypatch.setattr(
-        study_cli, "_improve_in_background", lambda p, c: ran.append("improve")
-    )
-    monkeypatch.setattr(study_cli, "_show", lambda *a, **k: None)
     parser = argparse.ArgumentParser()
     study_cli.add_study_parser(parser.add_subparsers(dest="command"))
-    args = parser.parse_args(["study", "tick", "--scheduled"])
-    assert study_cli.cmd_study(args, paths) == 0
-    assert ran == ["repair"]  # never the rest of the background work
+    return study_cli.cmd_study(parser.parse_args(["study", *argv]), paths)
+
+
+def test_repair_job_runs_every_30_min_only_in_the_model_hours(
+    paths: HubPaths,
+) -> None:
+    from workgraph.agents.schedule.model import due_reason, load_jobs
+
+    assert _run(paths, "schedule", "install") == 0
+    job = load_jobs(paths)[study_cli.REPAIR_JOB]
+    assert job.models and job.every_minutes == 30 and not job.quiet_hours
+    assert job.steps[0].argv[-2:] == ["repair", "--scheduled"]
+    monday = dt.datetime(2026, 11, 23, 10, 0)
+    assert due_reason(job, {}, monday, set(), quiet=True, models_open=True)
+    assert not due_reason(job, {}, monday, set(), models_open=False)
+    assert _run(paths, "schedule", "remove") == 0
+    assert study_cli.REPAIR_JOB not in load_jobs(paths)
+
+
+def test_repair_command_is_silent_and_respects_pause(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(study_cli, "_repair_in_background", lambda p, c: 2)
+    monkeypatch.setattr(study_cli, "_show", lambda *a, **k: pytest.fail("shown"))
+    assert _run(paths, "repair", "--scheduled") == 0
+    assert "repaired 2 answer(s)" in capsys.readouterr().out
+    st = runner.load_state(paths)
+    st["paused"] = True
+    runner.save_state(paths, st)
+    assert _run(paths, "repair") == 0
+    assert "paused" in capsys.readouterr().out
 
 
 def test_improve_failed_repairs_every_failed_answer(
