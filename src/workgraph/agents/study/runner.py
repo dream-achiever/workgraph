@@ -482,14 +482,15 @@ def _generate_locked(
         log(f"course: {pick.concept} (the chapter you are on)")
     else:
         scores = coverage.cached_scores(paths) if cfg.prefer_weak else {}
+        order, priority = target_roles(paths, cfg, set(all_roles), day, log)
         pick = curriculum.next_concept(
             all_roles,
-            cfg.roles,
+            order,
             history,
             propose=gen.propose(chat, roles.writer),
             embed=embed,
             rank=(lambda c: scores.get(c.strip().lower(), 1.0)) if scores else None,
-            priority=cfg.priority_roles,
+            priority=priority,
             fresh=fresh_picker(paths, cfg, chat, roles.writer, now, log),
             basics=basics_picker(paths, cfg, history),
         )
@@ -609,6 +610,26 @@ def _generate_locked(
     except Exception as exc:  # cards are re-rendered next tick
         log(f"cards not rendered ({exc}); retried on the next tick")
     return Generated(pack_dir, True, pick.concept)
+
+
+def target_roles(
+    paths: HubPaths, cfg: StudyConfig, known: set[str], day: dt.date, log: Log
+) -> tuple[list[str], list[str]]:
+    """Role rotation and priority roles, with the active interview target's
+    rounds first (``targets.py``); the configured ones when there is none."""
+    from workgraph.agents.study import targets
+
+    try:
+        order, priority = targets.order_and_priority(
+            paths, cfg.roles, cfg.priority_roles, known, day
+        )
+    except (OSError, ValueError) as exc:
+        log(f"targets skipped: {exc}")
+        return list(cfg.roles), list(cfg.priority_roles)
+    if order != cfg.roles or priority != cfg.priority_roles:
+        t = targets.active(paths, day)
+        log(f"target: {t.company if t else '?'}; roles first: {', '.join(priority)}")
+    return order, priority
 
 
 SITES_PER_DAY = 40  # pages a daily run may fetch from each learning site

@@ -1,0 +1,406 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What you read, watched, searched and applied to, from browser history (ADR-0077 §33).
+
+``study history on --profile <email or folder>`` turns this on; it is off by
+default. Each daily run (and ``study history sync``) copies the ``History``
+database of the chosen Chromium profiles (Chrome, Brave, Edge, Arc,
+Chromium), reads only the visits since the last run, and keeps the few kinds
+of visit study can use:
+
+- ``read``: an article on a learning site (your sites, the catalog, sites
+  read on demand). Home and section pages are dropped.
+- ``leetcode``: a problem page; problems opened but never solved are
+  finished first by ``career coding`` (mastery ``recommend``).
+- ``video``: a video whose title is about an interview or study topic.
+- ``job``: a job posting (applicant-tracking sites, LinkedIn jobs); its
+  company becomes a study target (``targets.py``).
+- searches with at least two study-topic words (``SEARCH_MIN``).
+
+Everything else (mail, banking, sign-in pages, your employer's tools, plain
+searches) is never written down. A visit counts only when you opened it
+(a link, typed, a bookmark, the address bar), not a reload, a sub-frame or a
+restored tab, and a page is kept once with the days you opened it, so a tab
+reopened every morning is one page. Browsers keep about 90 days of history;
+this keeps what it chose for good, in ``~/.agents/study/history/`` (owner
+read-only). Nothing is sent anywhere; recall cards are written by local
+models (``history_recall.py``).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import json
+import re
+import shutil
+import sqlite3
+import tempfile
+import urllib.parse
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study.config import read_obj, study_dir
+
+Log = Callable[[str], None]
+EPOCH = dt.datetime(1601, 1, 1, tzinfo=dt.UTC)  # Chromium time zero
+# transition & 0xFF: link, typed, bookmark, generated (address bar), keyword
+OPENED = (0, 1, 2, 5, 9)
+SEARCH_MIN = 1  # study-topic words a search needs to be kept, besides a question
+# a search kept is a question about a concept ("kafka vs rabbitmq", "why does
+# raft need a leader"), the sign of a gap; plain look-ups are never written down
+QUESTION = re.compile(
+    r"\b(vs|versus|difference between|why (do|does|is|are)|how (does|do|is)|"
+    r"what is|what are|when to use|explained?|tradeoffs?|trade-offs?)\b"
+)
+# a job page that is an apply or thank-you step: you applied (or started to)
+APPLIED = re.compile(r"/(apply|application|thanks|success)\b|[?&]success")
+VIDEO_MIN = 1
+PREP_WORDS = {
+    "interview",
+    "leetcode",
+    "dsa",
+    "lld",
+    "hld",
+    "algorithm",
+    "algorithms",
+    "system design",
+    "low level design",
+    "high level design",
+    "design pattern",
+    "data structure",
+    "data structures",
+    "coding",
+    "neetcode",
+    "grind",
+}
+VIDEO_HOSTS = {"youtube.com", "m.youtube.com", "youtu.be"}
+
+
+def folder(paths: HubPaths) -> Path:
+    return study_dir(paths) / "history"
+
+
+def config(paths: HubPaths) -> dict[str, Any]:
+    data = read_obj(folder(paths) / "config.json")
+    data.setdefault("enabled", False)
+    data.setdefault("profiles", [])
+    data.setdefault("deny", [])
+    data.setdefault("cursors", {})
+    return data
+
+
+def _write(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.chmod(0o700)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", "utf-8")
+    tmp.chmod(0o600)
+    tmp.replace(path)
+
+
+def save_config(paths: HubPaths, data: dict[str, Any]) -> None:
+    _write(folder(paths) / "config.json", data)
+
+
+def load(paths: HubPaths) -> dict[str, Any]:
+    """``{"pages": {url: row}, "searches": {term: row}}``."""
+    data = read_obj(folder(paths) / "pages.json")
+    if not isinstance(data.get("pages"), dict):
+        data["pages"] = {}
+    if not isinstance(data.get("searches"), dict):
+        data["searches"] = {}
+    return data
+
+
+def save(paths: HubPaths, data: dict[str, Any]) -> None:
+    _write(folder(paths) / "pages.json", data)
+
+
+# ------------------------------------------------------------------ profiles
+def files(home: Path, profiles: list[str]) -> list[tuple[str, str, Path]]:
+    """``(browser, profile folder, History file)`` for the named profiles
+    (folder like ``Default`` or the signed-in email); every profile when
+    ``profiles`` is empty."""
+    from workgraph.agents.study import signin
+
+    want = {p.lower() for p in profiles}
+    out = []
+    for browser, rel in signin.BROWSERS.items():
+        root = home / rel
+        if not root.is_dir():
+            continue
+        for name, who in signin._profiles(root).items():
+            if want and not want & {name.lower(), who.lower()}:
+                continue
+            f = root / name / "History"
+            if f.is_file():
+                out.append((browser, name, f))
+    return out
+
+
+def profiles(home: Path) -> list[tuple[str, str, str]]:
+    """``(browser, folder, signed-in email or name)`` of every profile with history."""
+    from workgraph.agents.study import signin
+
+    out = []
+    for browser, rel in signin.BROWSERS.items():
+        root = home / rel
+        if root.is_dir():
+            for name, who in signin._profiles(root).items():
+                if (root / name / "History").is_file():
+                    out.append((browser, name, who))
+    return out
+
+
+@dataclass(frozen=True)
+class Visit:
+    url: str
+    title: str
+    at: dt.datetime
+    raw: int  # Chromium microseconds, the cursor
+
+
+def visits(path: Path, since: int = 0) -> tuple[list[Visit], list[tuple[str, int]]]:
+    """Opened visits after ``since`` and ``(search term, last time)``, read from
+    a copy (the browser keeps the file locked)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "History"
+        shutil.copy2(path, copy)
+        for extra in ("-wal", "-journal"):
+            side = path.with_name(path.name + extra)
+            if side.is_file():
+                shutil.copy2(side, Path(tmp) / f"History{extra}")
+        con = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
+        try:
+            rows = con.execute(
+                "SELECT u.url, u.title, v.visit_time, v.transition FROM visits v "
+                "JOIN urls u ON u.id = v.url WHERE v.visit_time > ? "
+                "ORDER BY v.visit_time",
+                (since,),
+            ).fetchall()
+            terms: list[tuple[str, int]] = []
+            with contextlib.suppress(sqlite3.DatabaseError):
+                terms = con.execute(
+                    "SELECT k.term, u.last_visit_time FROM keyword_search_terms k "
+                    "JOIN urls u ON u.id = k.url_id WHERE u.last_visit_time > ?",
+                    (since,),
+                ).fetchall()
+        finally:
+            con.close()
+    out = [
+        Visit(str(u), str(t or ""), EPOCH + dt.timedelta(microseconds=int(vt)), int(vt))
+        for u, t, vt, tr in rows
+        if int(tr) & 0xFF in OPENED and str(u).startswith(("http://", "https://"))
+    ]
+    return out, [(str(t), int(ts)) for t, ts in terms if t]
+
+
+# ------------------------------------------------------------------ classify
+_LC = re.compile(r"^/problems/([a-z0-9-]+)/?")
+
+
+def _host(url: str) -> str:
+    return urllib.parse.urlsplit(url).netloc.lower().removeprefix("www.")
+
+
+def prep_words(text: str, table: dict[str, set[str]]) -> int:
+    from workgraph.agents.study import sites_catalog
+
+    low = text.lower()
+    hits = sum(1 for w in PREP_WORDS if re.search(rf"\b{re.escape(w)}\b", low))
+    return hits + sum(sites_catalog.fields_of(text, table).values())
+
+
+def classify(
+    url: str, title: str, learning: set[str], table: dict[str, set[str]]
+) -> dict[str, Any] | None:
+    """The row kept for one visited page, or None (never written down)."""
+    from workgraph.agents.study import history_jobs
+    from workgraph.agents.study.sites_bookmarks import article_like
+
+    host = _host(url)
+    parts = urllib.parse.urlsplit(url)
+    if host == "leetcode.com" and (m := _LC.match(parts.path)):
+        canon = f"https://leetcode.com/problems/{m[1]}/"
+        return {"kind": "leetcode", "key": m[1], "canon": canon}
+    if host in VIDEO_HOSTS:
+        if parts.path == "/watch" and prep_words(title, table) >= VIDEO_MIN:
+            return {"kind": "video"}
+        return None
+    job = history_jobs.parse(url, title)
+    if job is not None:
+        return {
+            "kind": "job",
+            "key": job.key,
+            "company": job.company,
+            "role": job.role,
+            "canon": f"job:{job.key}",
+            "applied": bool(APPLIED.search(url)),
+        }
+    learn = host in learning or any(host.endswith("." + h) for h in learning)
+    if learn and article_like(url, []):
+        return {"kind": "read"}
+    return None
+
+
+def learning_hosts(paths: HubPaths) -> set[str]:
+    from workgraph.agents.study import sites, sites_catalog
+
+    hosts = {sites.host_of(s["url"]) for s in sites.load(paths)}
+    hosts |= {sites.host_of(r["url"]) for r in sites_catalog.load()}
+    hosts |= set(sites.lookup_hosts(paths))
+    return {h.removeprefix("www.") for h in hosts if h}
+
+
+def _clean_url(url: str) -> str:
+    """Drop fragments and tracking parameters so one page is one row."""
+    p = urllib.parse.urlsplit(url)
+    q = [
+        (k, v)
+        for k, v in urllib.parse.parse_qsl(p.query)
+        if not k.startswith(("utm_", "ref", "fbclid", "gclid"))
+    ]
+    if _host(url) in VIDEO_HOSTS:
+        q = [(k, v) for k, v in q if k == "v"]
+    return urllib.parse.urlunsplit(
+        (p.scheme, p.netloc, p.path, urllib.parse.urlencode(q), "")
+    )
+
+
+def merge(
+    data: dict[str, Any],
+    found: Iterator[tuple[Visit, dict[str, Any]]],
+    deny: set[str],
+) -> int:
+    """Add visits to ``data``; returns the number of new pages."""
+    pages = data["pages"]
+    new = 0
+    for v, row in found:
+        host = _host(v.url)
+        if host in deny or any(host.endswith("." + d) for d in deny):
+            continue
+        row = dict(row)
+        url = _clean_url(v.url)
+        key = str(row.pop("canon", "") or url)  # one problem / one job = one row
+        day = v.at.date().isoformat()
+        old = pages.get(key)
+        if old is None:
+            new += 1
+            pages[key] = {
+                **row,
+                "url": url if key.startswith("job:") else key,
+                "host": host,
+                "title": v.title[:200],
+                "first": day,
+                "last": day,
+                "days": [day],
+            }
+            continue
+        old["last"] = max(old.get("last", day), day)
+        if day not in old.setdefault("days", []):
+            old["days"] = sorted({*old["days"], day})[-60:]
+        if v.title and not old.get("title"):
+            old["title"] = v.title[:200]
+        for field in ("role", "company"):  # an apply page may lack them
+            if row.get(field) and not old.get(field):
+                old[field] = str(row[field])[:200]
+        if row.get("applied"):
+            old["applied"] = True
+    return new
+
+
+def merge_searches(
+    data: dict[str, Any], terms: list[tuple[str, int]], table: dict[str, set[str]]
+) -> int:
+    kept = 0
+    for term, ts in terms:
+        t = re.sub(r"\s+", " ", term.strip().lower())[:160]
+        if not t or "site:" in t or not QUESTION.search(t):
+            continue
+        if prep_words(t, table) < SEARCH_MIN:
+            continue
+        day = (EPOCH + dt.timedelta(microseconds=ts)).date().isoformat()
+        row = data["searches"].setdefault(t, {"first": day, "last": day, "n": 0})
+        row["last"] = max(row["last"], day)
+        row["n"] = int(row.get("n", 0)) + 1
+        kept += 1
+    return kept
+
+
+def sync(
+    paths: HubPaths, home: Path | None = None, log: Log = lambda m: None
+) -> dict[str, int]:
+    """Read new visits of the chosen profiles; counts by kind (new pages)."""
+    from workgraph.agents.study import sites_catalog
+
+    cfg = config(paths)
+    if not cfg["enabled"]:
+        return {}
+    home = home or Path.home()
+    table = sites_catalog.fields()
+    learning = learning_hosts(paths)
+    deny = {str(d).lower().removeprefix("www.") for d in cfg["deny"]}
+    data = load(paths)
+    before = {u: r["kind"] for u, r in data["pages"].items()}
+    found = files(home, cfg["profiles"])
+    if not found:
+        log(
+            "history: no browser profile matches " + (", ".join(cfg["profiles"]) or "-")
+        )
+        return {}
+    for browser, name, path in found:
+        key = f"{browser}/{name}"
+        since = int(cfg["cursors"].get(key) or 0)
+        try:
+            vs, terms = visits(path, since)
+        except (OSError, sqlite3.DatabaseError) as exc:
+            log(f"history: {key}: unreadable ({exc}); next run tries again")
+            continue
+
+        def kept(vs: list[Visit] = vs) -> Iterator[tuple[Visit, dict[str, Any]]]:
+            for v in vs:
+                row = classify(v.url, v.title, learning, table)
+                if row is not None:
+                    yield v, row
+
+        merge(data, kept(), deny)
+        merge_searches(data, terms, table)
+        if vs:
+            cfg["cursors"][key] = max(v.raw for v in vs)
+    out: dict[str, int] = {}
+    for u, r in data["pages"].items():
+        if u not in before:
+            out[r["kind"]] = out.get(r["kind"], 0) + 1
+    data["synced"] = dt.datetime.now().isoformat(timespec="seconds")
+    save(paths, data)
+    cfg["last_sync"] = data["synced"]
+    save_config(paths, cfg)
+    log(f"history: {json.dumps(out) if out else 'nothing new'}")
+    return out
+
+
+def due(paths: HubPaths, today: dt.date | None = None) -> bool:
+    """Once a day is enough."""
+    today = today or dt.date.today()
+    cfg = config(paths)
+    return (
+        bool(cfg["enabled"]) and str(cfg.get("last_sync", ""))[:10] < today.isoformat()
+    )
+
+
+def of_kind(data: dict[str, Any], kind: str) -> list[tuple[str, dict[str, Any]]]:
+    rows = [(u, r) for u, r in data["pages"].items() if r.get("kind") == kind]
+    rows.sort(key=lambda x: (x[1].get("last", ""), x[0]), reverse=True)
+    return rows
+
+
+def opened_problems(paths: HubPaths) -> dict[str, str]:
+    """LeetCode slug -> the last day you opened it (for career coding)."""
+    return {
+        str(r["key"]): str(r.get("last", ""))
+        for _, r in of_kind(load(paths), "leetcode")
+        if r.get("key")
+    }

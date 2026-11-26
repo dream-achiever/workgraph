@@ -219,3 +219,60 @@ concepts = [
   "Red flags interviewers look for in senior candidates",
   "Telling the story of your hardest technical decision",
 ]
+
+[roles.dsa]
+title = "Data Structures and Algorithms (coding rounds)"
+topics = ["backend"]
+focus = "recognising the pattern behind a coding problem, proving why it works, its time and space complexity, the edge cases interviewers test and how to talk through a solution; practice itself happens on LeetCode (career coding), this role teaches the reasoning"
+concepts = [
+  "Two pointers: when a sorted or symmetric input lets you drop the nested loop",
+  "Sliding window: fixed and variable windows and the invariant they keep",
+  "Prefix sums and difference arrays for range queries and updates",
+  "Hashing patterns: counting, complements and grouping by a canonical key",
+  "Binary search on the answer: monotonic predicates beyond sorted arrays",
+  "Monotonic stack: next greater element, histograms and spans",
+  "Monotonic deque: sliding window maximum and bounded queues",
+  "Heaps: top-k, k-way merge and two heaps for a running median",
+  "Linked list techniques: fast and slow pointers, reversal and dummy heads",
+  "Tree traversals: recursion, iteration and what each order gives you",
+  "Binary search trees: invariants, successor and balanced trees in practice",
+  "Graph traversal: BFS for shortest unweighted paths, DFS for structure",
+  "Topological sort: Kahn's algorithm, DFS order and cycle detection",
+  "Union-find with path compression and union by rank",
+  "Shortest paths: Dijkstra, Bellman-Ford and 0-1 BFS",
+  "Minimum spanning trees: Kruskal and Prim",
+  "Backtracking: subsets, permutations and pruning",
+  "Dynamic programming: states, transitions and top-down vs bottom-up",
+  "DP patterns: knapsack, longest common subsequence and interval DP",
+  "DP on trees and on bitmasks",
+  "Greedy algorithms: exchange arguments and when greedy fails",
+  "Intervals: merging, sweeping and meeting rooms",
+  "Tries for prefix search and word games",
+  "Bit manipulation tricks interviewers ask for",
+  "Designing data structures: LRU and LFU caches",
+  "Big-O analysis: amortised cost, recursion trees and the master theorem",
+  "How to talk through a coding interview: clarify, brute force, optimise, test",
+]
+
+[roles.scenario]
+title = "Scenario-based and Production Judgement Questions"
+topics = ["backend", "ai"]
+focus = "what would you do if: production incidents, degraded dependencies, data loss, risky migrations, conflicting priorities and ambiguous requirements; answered with first actions, how you find the cause, trade-offs, communication and what you change afterwards"
+concepts = [
+  "Your service's p99 latency doubled after a deploy: the first 30 minutes",
+  "A database is close to running out of disk in production",
+  "A downstream API starts returning errors for 10 percent of calls",
+  "A message queue's consumer lag keeps growing",
+  "You find duplicate charges or duplicate orders in production",
+  "A cache outage sends all traffic to the database",
+  "A migration of a large table without downtime",
+  "Rolling back a release that already changed the data",
+  "A memory leak that appears only after days of uptime",
+  "A security incident: leaked credentials in a public repository",
+  "An LLM feature starts giving wrong answers to customers",
+  "Costs of a cloud service tripled this month",
+  "Two teams need conflicting changes to a shared service",
+  "A deadline you cannot meet with the current scope",
+  "A customer escalation about data they say is missing",
+  "Inheriting a legacy system with no tests and no owner",
+]

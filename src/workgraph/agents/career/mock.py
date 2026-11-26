@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Text mock rounds for design and behavioural interviews (plan v5 G1a, ADR-0081).
+"""Text mock rounds: system design, behavioural, LLD, AI engineering, forward
+deployed and production scenarios (plan v5 G1a, ADR-0081; ADR-0077 §34).
 
-``career mock design|behavioural``: the writer model plays the interviewer.
+``career mock design|behavioural|lld|ai|fde|scenario``: the writer model plays
+the interviewer.
 It asks one question (a due debrief-bank question first, then the role's
 design concepts, then the built-in list in ``rubrics.toml``) and pushes back
 at least three times on a design (10x traffic, a region down, a cost cap)
@@ -33,11 +35,25 @@ from typing import Any
 from workgraph.agents.career import brag, debrief, review, store
 from workgraph.agents.context import HubPaths
 
-KINDS = ("design", "behavioural")
+KINDS = ("design", "behavioural", "lld", "ai", "fde", "scenario")
 LEVELS = ("sde2", "senior", "staff", "principal")
 AGREE = 2.0  # judges agree when their line scores differ by at most this
 WEAK = 5.0
-MIN_PUSHBACKS = {"design": 3, "behavioural": 2}
+MIN_PUSHBACKS = {
+    "design": 3,
+    "behavioural": 2,
+    "lld": 2,
+    "ai": 3,
+    "fde": 3,
+    "scenario": 2,
+}
+# kinds whose questions also come from a study role's curriculum (study/curriculum.toml)
+KIND_ROLE = {
+    "lld": "lld",
+    "ai": "ai-engineer",
+    "fde": "forward-deployed",
+    "scenario": "scenario",
+}
 BUILTIN = Path(__file__).with_name("rubrics.toml")
 
 Chat = Callable[[str, str, str, int], str]
@@ -155,16 +171,19 @@ def pick_question(
         q = rng.choice(fresh)
         return Question(q["q"], f"bank:{q['id']}", f"bank:{q['id']}")
     pool: list[tuple[str, str]] = []
-    if kind == "design":
+    if kind == "design" or kind in KIND_ROLE:
         from workgraph.agents.study.curriculum import load_roles
 
+        rid = KIND_ROLE.get(kind, role)
         try:
-            r = load_roles(paths).get(role)
+            r = load_roles(paths).get(rid)
         except (OSError, ValueError):
             r = None
-        if r is not None:
+        if r is not None and kind == "scenario":  # every scenario is a question
+            pool = [(f"{c}. What do you do?", f"curriculum:{rid}") for c in r.concepts]
+        elif r is not None:
             pool = [
-                (re.sub(r"^Designing", "Design", c), f"curriculum:{role}")
+                (re.sub(r"^Designing", "Design", c), f"curriculum:{rid}")
                 for c in r.concepts
                 if c.lower().startswith(("designing", "design "))
             ]
@@ -420,9 +439,10 @@ def interview(
         return s
     s.turns.append({"who": "candidate", "text": answer})
     challenges = list(rubric.pushbacks)
-    if s.kind == "design" and len(challenges) > MIN_PUSHBACKS["design"]:
-        # the first three are the plan's: scale, region, cost; then one extra
-        challenges = challenges[:3] + rng.sample(challenges[3:], 1)
+    first = MIN_PUSHBACKS.get(s.kind, 2)
+    if s.kind != "behavioural" and len(challenges) > first:
+        # the first ones are the rubric's core challenges; then one extra
+        challenges = challenges[:first] + rng.sample(challenges[first:], 1)
     for challenge in challenges:
         left = deadline - clock()
         if left <= 0:

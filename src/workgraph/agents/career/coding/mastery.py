@@ -238,9 +238,12 @@ def recommend(
     table: list[Topic],
     now: int,
     per_list: int = 5,
+    opened: dict[str, str] | None = None,
 ) -> dict[str, list[Pick]]:
-    """``finish`` (tried, never solved), ``redo`` (solved the hard way, long
-    ago) and ``new`` (unsolved problems in your weakest topics)."""
+    """``finish`` (tried, never solved; then problems you only opened in the
+    browser, ``opened`` = ``{"leetcode:<slug>": last day}``), ``redo`` (solved
+    the hard way, long ago) and ``new`` (unsolved problems in your weakest
+    topics)."""
     rank = {t.tag: t.score for t in table}
 
     def weight(key: str) -> int:
@@ -261,6 +264,18 @@ def recommend(
         key=lambda k: -weight(k),
     )
     finish = [pick(k, "tried, not solved yet") for k in finish_keys[:per_list]]
+    solved = {p.key for p in probs.values() if p.solved}
+    only_opened = sorted(
+        (k for k in opened or {} if k not in solved and k not in finish_keys
+         and k not in probs and (catalog.get(k) or {}).get("status") != "ac"),
+        key=lambda k: ((opened or {})[k], weight(k)),
+        reverse=True,
+    )  # fmt: skip
+    for k in only_opened[: max(0, per_list - len(finish))]:
+        day = (opened or {})[k]
+        why = f"opened in your browser {day}; no accepted submission on record"
+        finish.append(pick(k, why))
+    finish_keys = [*finish_keys, *only_opened]
 
     redo_pool = [
         p

@@ -23,6 +23,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
     background,
     cli_heal,
+    cli_history,
     cli_learn,
     cli_manage,
     cli_sites,
@@ -124,6 +125,7 @@ def add_study_parser(asub: Any) -> None:
     cli_manage.add_parsers(s)
     cli_sites.add_parsers(s)
     cli_heal.add_parsers(s)
+    cli_history.add_parsers(s)
     imp = s.add_parser(
         "improve",
         help="Fact-check older answers again with the current models "
@@ -176,6 +178,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             **cli_manage.HANDLERS,
             **cli_sites.HANDLERS,
             **cli_heal.HANDLERS,
+            **cli_history.HANDLERS,
             **cli_learn.HANDLERS,
         }[command]
         return handler(args, paths, cfg)
@@ -413,6 +416,8 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 now.isoformat(timespec="seconds"),
             )
         runner.save_state(paths, state)
+    if args.scheduled and not state.get("paused"):
+        _history_sync(paths)
     if args.scheduled and not state.get("paused") and not cfg.in_quiet(now):
         _refresh_notes(paths, cfg)
         current = runner.latest_pack(paths, day)
@@ -550,9 +555,38 @@ def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
         # a pack without its two-minute core is the bigger gap: fill it first
         if runner.understand_step(paths, cfg, roles, _chat(rt), _log):
             return
+        if _recall_step(paths, cfg, _chat(rt), roles.writer):
+            return  # yesterday's reading is best recalled today
         runner.improve_step(paths, cfg, roles, _chat(rt), _log)
     except (ValueError, RuntimeError, OSError) as exc:
         _log(f"improve skipped: {exc}")
+
+
+def _history_sync(paths: HubPaths) -> None:
+    """Browser history, once a day, when turned on (``study history on``)."""
+    from workgraph.agents.study import history
+
+    try:
+        if history.due(paths):
+            history.sync(paths, log=_log)
+    except (OSError, ValueError) as exc:
+        _log(f"history skipped: {exc}")
+
+
+def _recall_step(
+    paths: HubPaths, cfg: cfgmod.StudyConfig, chat: Any, model: str
+) -> int:
+    """Recall cards for articles read lately (``history_recall.py``); pages
+    are fetched only with ``--refs`` on, else saved site copies only."""
+    from workgraph.agents.study import history, history_recall
+    from workgraph.agents.study.feeds import fetch
+
+    if not history.config(paths)["enabled"]:
+        return 0
+    if not history_recall.todo(history.load(paths), dt.date.today()):
+        return 0
+    get = fetch if cfg.refs_online else None
+    return history_recall.run(paths, chat, model, log=_log, get=get)
 
 
 def _repair_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:

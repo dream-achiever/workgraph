@@ -51,9 +51,19 @@ def analyse(paths: HubPaths, now: int) -> dict[str, Any]:
         "mistakes": mistakes.summary(probs, details),
         "topics": table,
         "rounds": mastery.readiness(probs, catalog, table, contest),
-        "next": mastery.recommend(probs, catalog, table, now),
+        "next": mastery.recommend(probs, catalog, table, now, opened=_opened(paths)),
         "notes": cstore.load_notes(paths),
     }
+
+
+def _opened(paths: HubPaths) -> dict[str, str]:
+    """LeetCode problems opened in the browser (study history, when on)."""
+    from workgraph.agents.study import history
+
+    try:
+        return {f"leetcode:{k}": d for k, d in history.opened_problems(paths).items()}
+    except (OSError, ValueError):
+        return {}
 
 
 _SITE = {"leetcode": "LeetCode", "codeforces": "Codeforces", "atcoder": "AtCoder"}

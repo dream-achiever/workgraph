@@ -1,0 +1,240 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``study history``, ``study target`` and ``study readiness`` (ADR-0077 §33-34)."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import config as cfgmod
+from workgraph.agents.study import history, targets
+
+KINDS = ("read", "leetcode", "video", "job")
+
+
+def add_parsers(s: Any) -> None:
+    h = s.add_parser(
+        "history",
+        help="Learn from your browser history: recall what you read (opt-in, local)",
+    )
+    sub = h.add_subparsers(dest="history_command", required=True)
+    on = sub.add_parser("on", help="Turn it on for one or more browser profiles")
+    on.add_argument(
+        "--profile",
+        action="append",
+        default=[],
+        metavar="EMAIL_OR_FOLDER",
+        help="profile to read (repeat for more; default: every profile)",
+    )
+    on.add_argument(
+        "--deny",
+        action="append",
+        default=[],
+        metavar="HOST",
+        help="never keep pages of this host (e.g. your employer's domain)",
+    )
+    sub.add_parser("off", help="Stop reading history (kept data stays until forget)")
+    sub.add_parser("profiles", help="Browser profiles found on this Mac")
+    sub.add_parser("sync", help="Read new visits now")
+    sh = sub.add_parser("show", help="What was kept, newest first")
+    sh.add_argument("--kind", choices=[*KINDS, "search"])
+    sh.add_argument("-n", type=int, default=15)
+    rc = sub.add_parser("recall", help="Write recall cards for recent reading now")
+    rc.add_argument("-n", type=int, default=3, help="pages (default 3)")
+    sub.add_parser("forget", help="Delete everything kept from history")
+
+    t = s.add_parser("target", help="Companies you interview with: rounds, date, plan")
+    ts = t.add_subparsers(dest="target_command", required=True)
+    a = ts.add_parser("add", help="Add or replace a target company")
+    a.add_argument("company")
+    a.add_argument("--role", default="", help="job title (guesses the rounds)")
+    a.add_argument("--date", default="", help="interview day, YYYY-MM-DD")
+    a.add_argument(
+        "--rounds",
+        default="",
+        help=f"comma list from {','.join(targets.ROUNDS)} (default: from the role)",
+    )
+    ts.add_parser("list", help="Targets: yours, career jobs, applied in history")
+    rm = ts.add_parser("remove", help="Remove a target you added")
+    rm.add_argument("company")
+    pl = ts.add_parser("plan", help="Day-by-day plan up to the interview")
+    pl.add_argument("company", nargs="?", help="default: the active target")
+    pl.add_argument("--days", type=int, default=14)
+
+    r = s.add_parser("readiness", help="Per interview round: ready, close or gap")
+    r.add_argument("company", nargs="?", help="that target's rounds (default: active)")
+    r.add_argument("--rounds", default="", help="comma list instead of a target's")
+    r.add_argument("--json", action="store_true")
+
+
+def _history(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import cli
+
+    cmd = args.history_command
+    hc = history.config(paths)
+    if cmd == "profiles":
+        for browser, name, who in history.profiles(Path.home()):
+            print(f"{browser:9} {name:12} {who or '-'}")
+        return 0
+    if cmd == "on":
+        if args.profile and not history.files(Path.home(), args.profile):
+            raise ValueError(
+                f"no browser profile {args.profile}; see `study history profiles`"
+            )
+        hc.update(enabled=True, profiles=args.profile or hc["profiles"])
+        hc["deny"] = sorted({*hc["deny"], *(d.lower() for d in args.deny)})
+        history.save_config(paths, hc)
+        print(
+            f"history on: profiles {', '.join(hc['profiles']) or 'all'}; "
+            f"deny {', '.join(hc['deny']) or '-'}"
+        )
+        out = history.sync(paths, log=cli._log)
+        print(json.dumps(out))
+        return 0
+    if cmd == "off":
+        hc["enabled"] = False
+        history.save_config(paths, hc)
+        print("history off (kept pages stay; `study history forget` deletes them)")
+        return 0
+    if cmd == "forget":
+        shutil.rmtree(history.folder(paths), ignore_errors=True)
+        print(f"deleted {history.folder(paths)}; history is off")
+        return 0
+    if not hc["enabled"]:
+        raise ValueError("history is off; turn it on: study history on --profile EMAIL")
+    if cmd == "sync":
+        print(json.dumps(history.sync(paths, log=cli._log)))
+        return 0
+    if cmd == "recall":
+        from workgraph.agents.study import history_recall
+        from workgraph.agents.study.feeds import fetch
+
+        rt, roles = cli._models(paths, cfg)
+        n = history_recall.run(
+            paths,
+            cli._chat(rt),
+            roles.writer,
+            log=cli._log,
+            get=fetch if cfg.refs_online else None,
+            limit=max(1, args.n),
+        )
+        print(f"{n} recall card(s) added to deck:{history_recall.DECK}")
+        return 0
+    data = history.load(paths)
+    if args.kind == "search":
+        rows = sorted(
+            data["searches"].items(), key=lambda kv: kv[1]["last"], reverse=True
+        )
+        for term, r in rows[: args.n]:
+            print(f"{r['last']}  x{r['n']:<3} {term}")
+        return 0
+    counts: dict[str, int] = {}
+    for r in data["pages"].values():
+        counts[r["kind"]] = counts.get(r["kind"], 0) + 1
+    print(
+        f"kept: {json.dumps(counts)}; searches {len(data['searches'])}; "
+        f"synced {data.get('synced', 'never')}"
+    )
+    for kind in [args.kind] if args.kind else KINDS:
+        rows = history.of_kind(data, kind)[: args.n]
+        if rows:
+            print(f"\n{kind}:")
+        for url, r in rows:
+            extra = f" [{r.get('company')}]" if kind == "job" else ""
+            cards = f" cards {r['cards']}" if r.get("cards") else ""
+            link = str(r.get("url") or url)
+            title = str(r.get("title", ""))[:70]
+            print(f"  {r['last']}  {title}{extra}{cards}\n    {link[:110]}")
+    return 0
+
+
+def _rounds(text: str) -> list[str]:
+    return targets.check_rounds([r.strip() for r in text.split(",") if r.strip()])
+
+
+def _find(paths: HubPaths, company: str | None, today: dt.date) -> targets.Target:
+    if company:
+        for t in targets.all_targets(paths):
+            if t.company.lower() == company.lower():
+                return t
+        raise ValueError(f"no target {company!r}; see `study target list`")
+    act = targets.active(paths, today)
+    if act is None:
+        raise ValueError(
+            "no active target; add one: study target add COMPANY --date ..."
+        )
+    return act
+
+
+def _target(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    cmd = args.target_command
+    today = dt.date.today()
+    if cmd == "add":
+        t = targets.add(paths, args.company, args.role, args.date, _rounds(args.rounds))
+        print(json.dumps(t.__dict__))
+        return 0
+    if cmd == "remove":
+        print(
+            "removed"
+            if targets.remove(paths, args.company)
+            else "not a target you added"
+        )
+        return 0
+    if cmd == "list":
+        act = targets.active(paths, today)
+        rows = targets.all_targets(paths)
+        for t in rows:
+            mark = "*" if act and t.company == act.company else " "
+            left = t.days_left(today)
+            when = f"{t.date} ({left}d)" if t.date else "no date"
+            print(
+                f"{mark} {t.company:24} {t.source:8} {when:18} "
+                f"{','.join(t.rounds):32} {t.role[:50]}"
+            )
+        if not rows:
+            print("no targets; add one: study target add COMPANY --role ... --date ...")
+        return 0
+    t = _find(paths, args.company, today)
+    print(
+        f"Plan for {t.company} ({t.role or 'role not set'}), rounds "
+        f"{', '.join(t.rounds)}" + (f", interview {t.date}" if t.date else "")
+    )
+    for row in targets.plan(t, today, max(1, args.days)):
+        print(f"{row['day']}  focus: {row['focus']:18} " + "; ".join(row["practice"]))
+    return 0
+
+
+def _readiness(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    from workgraph.agents.study import readiness
+
+    today = dt.date.today()
+    if args.rounds:
+        rounds, label = _rounds(args.rounds), "your rounds"
+    else:
+        try:
+            t = _find(paths, args.company, today)
+            rounds, label = t.rounds, t.company
+        except ValueError:
+            if args.company:
+                raise
+            rounds, label = list(targets.ROUNDS[:7]), "every round (no target)"
+    rows = readiness.rows(paths, rounds, today)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    print(f"Readiness for {label}:")
+    for r in rows:
+        print(
+            f"  {r['round']:12} {r['level']:12} {r['why']}\n  {'':12} next: {r['next']}"
+        )
+    return 0
+
+
+HANDLERS = {"history": _history, "target": _target, "readiness": _readiness}

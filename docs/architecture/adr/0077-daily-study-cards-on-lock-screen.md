@@ -634,6 +634,44 @@
     memory, all notes. Only the text between the markers changes; a start marker without an end leaves the
     file alone. Committed with the day's note. On by default; `"notes": {"front_page": false}` turns it off.
 
+33. **Browser history becomes recall, not more reading** (2026-11-26, `history.py`, `history_jobs.py`,
+    `history_recall.py`, `study history on|off|profiles|sync|show|recall|forget`). Developers read a lot of
+    prep material and answer almost none of it from memory; the browser already records what was read. Off by
+    default; `study history on --profile <email or folder>` picks the Chromium profiles (Chrome, Brave, Edge,
+    Arc, Chromium), `--deny HOST` excludes hosts. Once a day (scheduled tick, no model) a copy of the profile's
+    `History` database is read from the last cursor; only visits the developer opened count (link, typed,
+    bookmark, address bar, keyword; not reloads, sub-frames or restored tabs). Only five kinds are kept, in
+    `~/.agents/study/history/` (folder 0700, files 0600), for good, because browsers keep about 90 days:
+    *read* (an article page on a learning host: configured sites, the catalog, sites read on demand),
+    *leetcode* (one row per problem), *video* (a prep-topic title), *job* (an applicant-tracking or LinkedIn job
+    page: company, role, applied when an apply or thank-you step was opened; one row per job) and searches
+    that ask about a concept ("X vs Y", "why does", "what is") with a study-topic word. Everything else, mail,
+    banking, sign-in pages, employer tools and plain searches, is never written. A tab reopened every day is one
+    row with its days. *Recall*: in the background loop (after repair and the two-minute core, model hours), a
+    local model writes two "explain it back" questions for each article read in the last 14 days, from the
+    page text only (the saved site copy, else the public page, fetched only with `refs_online`); a word-overlap
+    gate (60% of the answer's content words in the page) drops answers the page does not support. They go to
+    the `deck:history-reads` spaced-review deck, due the next day. *DSA*: problems opened but with no accepted
+    submission join `career coding next` as "finish" items. `study history forget` deletes the folder.
+
+34. **Interview targets and readiness per round** (2026-11-26, `targets.py`, `readiness.py`, `study target
+    add|list|remove|plan`, `study readiness`; mock kinds `lld`, `ai`, `fde`, `scenario`; roles `dsa`,
+    `scenario`). Preparation should follow the loop the developer actually faces. A target is a company, a
+    role, its rounds (`dsa, lld, hld, ai, fde, scenario, behavioural, agentic`, guessed from the role words when
+    not given) and an interview date; targets come from `study target add`, from `career jobs` at screen or
+    loop (due date = interview) and, as undated suggestions, from jobs applied to in browser history. The
+    active target (the soonest dated within 45 days, else the newest undated manual or pipeline one) puts its
+    rounds' study roles in the rotation and makes them priority roles (every other day) until its date.
+    `study target plan` lists each day up to the date: a focus role, two timed DSA problems when DSA is a
+    round, a mock every other day rotating over the rounds that have one, spaced review; the last two days are
+    review and a mock of the weakest round only. `study readiness` gives one line per round from answers only,
+    never from reading: recall (share of its questions at Leitner box 2 or more, decks count for every round),
+    graded answers and `career mock` scores of the last 30 days, and for DSA the `career coding` level;
+    `ready` needs recall >= 0.6 and a mock >= 7, `close` recall >= 0.3 or a score >= 5.5, a round with no
+    attempts says `no evidence` and the command to start with. `career mock` gains rubrics for low-level
+    design, AI engineering design, forward-deployed customer scenarios and production-judgement scenarios,
+    with questions from the matching study role's curriculum.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.
@@ -648,3 +686,6 @@
 - No browser means no cards; the HTML page is still written and `status` says why.
 - Linux and Windows are out of scope (workgraph is macOS-first); the generator and page are portable, the
   wallpaper module is not.
+- Browser history is read only when turned on and only on this Mac; recall needs the page once over the
+  network (the developer's own earlier visit), off with `refs_online` false. A site that blocks the fetch or
+  shows a sign-in wall gives no card (two tries, then skipped).

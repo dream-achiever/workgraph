@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-11-26
+
+- feat(agents): study turns browser history into recall cards, interview targets and per-round readiness
+
 ## [0.57.0] - 2026-11-26
 
 - feat(agents): study links today's note and REVISE.md from the top of the notes repo's README

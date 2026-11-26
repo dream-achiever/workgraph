@@ -264,7 +264,7 @@ def _mocks(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
         print(json.dumps(rows, indent=2, ensure_ascii=False))
         return 0
     if not rows:
-        print("no mocks yet (`career mock design` or `career mock behavioural`)")
+        print("no mocks yet (`career mock design|behavioural|lld|ai|fde|scenario`)")
     for r in rows:
         overall = f"{r['overall']:.1f}" if r.get("overall") is not None else "  - "
         agree = f"{r['agreement']:.0%}" if r.get("agreement") is not None else "-"

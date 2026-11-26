@@ -119,3 +119,188 @@ sde2 = "answers the question asked"
 senior = "answers in a clear STAR order within two to three minutes"
 staff = "picks a story that fits the level and the question"
 principal = "tells it so a senior leader would remember it"
+
+[kinds.lld]
+title = "Low-level design (machine coding)"
+pushbacks = [
+  "A new requirement arrives: a second type of the main entity with different rules. What changes in your classes?",
+  "Two threads call the same operation at once. Where is your design unsafe and how do you fix it?",
+  "How would you unit-test the core logic without the storage or the clock?",
+]
+questions = [
+  "Design a parking lot with several floors, vehicle sizes and payment.",
+  "Design an elevator system for a building with several lifts.",
+  "Design a library management system with holds and fines.",
+  "Design an in-memory rate limiter class used by many threads.",
+  "Design a splitwise-style expense sharing service.",
+  "Design a vending machine with states and refunds.",
+  "Design a movie ticket booking system that never double-books a seat.",
+]
+
+[kinds.lld.lines.entities]
+name = "Entities and responsibilities"
+sde2 = "finds the main classes and their fields"
+senior = "assigns one clear responsibility per class and keeps behaviour with its data"
+staff = "names the seams where the model will change and isolates them"
+principal = "keeps the model simple enough that others extend it safely"
+
+[kinds.lld.lines.patterns]
+name = "Patterns and extensibility"
+sde2 = "uses interfaces where obvious"
+senior = "applies a fitting pattern (strategy, state, factory, observer) and says why"
+staff = "adds a new variant without editing existing classes (open/closed) and shows it"
+principal = "avoids patterns that add cost without a real change to absorb"
+
+[kinds.lld.lines.concurrency]
+name = "Concurrency and correctness"
+sde2 = "notices shared state"
+senior = "protects shared state (locks, atomic operations) and avoids races in the core flow"
+staff = "chooses the narrowest safe locking and explains deadlock and contention risks"
+principal = "designs so most code needs no locking at all"
+
+[kinds.lld.lines.code]
+name = "Code and tests"
+sde2 = "writes working code for the main path"
+senior = "writes clean, compilable code with edge cases and a test plan"
+staff = "keeps code testable (injected clock, storage) and tests the risky parts"
+principal = "sets conventions a team can follow"
+
+[kinds.ai]
+title = "AI engineering system design"
+pushbacks = [
+  "Your evaluation shows 12 percent wrong answers on real user questions. How do you find out why, and what do you change first?",
+  "The bill is three times the budget and p95 latency is 9 seconds. What do you cut?",
+  "A user puts instructions in a document that your system retrieves. What can go wrong and how do you stop it?",
+  "A new model version comes out. How do you decide to switch without breaking users?",
+]
+questions = [
+  "Design a question-answering assistant over a company's internal documents.",
+  "Design a customer-support agent that can look up orders and issue refunds.",
+  "Design an evaluation pipeline for an LLM feature used by a million users.",
+  "Design a code-review assistant that comments on pull requests.",
+  "Design semantic search for an e-commerce catalogue of 50 million products.",
+  "Design a system that extracts fields from scanned invoices with an LLM.",
+]
+
+[kinds.ai.lines.problem]
+name = "Problem and success metric"
+sde2 = "restates the task"
+senior = "defines what a good answer is and how it is measured before choosing a model"
+staff = "ties the metric to the business outcome and the cost of a wrong answer"
+principal = "decides whether an LLM is the right tool at all"
+
+[kinds.ai.lines.architecture]
+name = "Retrieval, models and tools"
+sde2 = "draws a prompt plus model"
+senior = "designs retrieval (chunking, embeddings, ranking), model choice and tool calls with reasons"
+staff = "routes between models, caches and fallbacks by cost, latency and quality"
+principal = "keeps the design portable across model vendors"
+
+[kinds.ai.lines.evaluation]
+name = "Evaluation"
+sde2 = "mentions testing some examples"
+senior = "builds an offline eval set, a judge or rubric, and checks regressions before release"
+staff = "connects offline evals to online signals and catches drift"
+principal = "makes evaluation a shared practice across teams"
+
+[kinds.ai.lines.safety]
+name = "Safety, guardrails and failure modes"
+sde2 = "mentions hallucination"
+senior = "handles prompt injection, data leaks, refusals and wrong answers with concrete guardrails"
+staff = "designs human review, audit trails and safe degradation"
+principal = "sets policy for risk the company accepts"
+
+[kinds.ai.lines.operations]
+name = "Cost, latency and operations"
+sde2 = "notes that models cost money"
+senior = "estimates tokens, cost and latency and monitors them"
+staff = "plans capacity, rate limits and vendor outages"
+principal = "owns the economics over the product's life"
+
+[kinds.fde]
+title = "Forward deployed engineering (customer scenario)"
+pushbacks = [
+  "The customer's security team will not let any data leave their network. What changes?",
+  "Two of the customer's stakeholders want opposite things from your first release. What do you do?",
+  "It works in your demo but fails on the customer's real data. How do you find out why this week?",
+  "The customer asks for a feature that only they will ever use. How do you answer?",
+]
+questions = [
+  "A bank wants an AI assistant for its support agents within six weeks. Walk me through your first two weeks.",
+  "A logistics customer wants to integrate your platform with their 20-year-old ERP system. How do you approach it?",
+  "A hospital wants to summarise patient notes with an LLM. How do you scope, build and roll it out?",
+  "Your deployment at a customer is live but adoption is low. What do you do?",
+  "A customer's production integration with your product fails every night at 2 am. How do you handle it?",
+]
+
+[kinds.fde.lines.discovery]
+name = "Discovery and scoping"
+sde2 = "asks what the customer wants"
+senior = "finds the real problem, the users, the data and the success measure, and scopes a first deliverable"
+staff = "aligns several stakeholders on outcomes and says no to scope that does not serve them"
+principal = "shapes the engagement so it becomes a repeatable product"
+
+[kinds.fde.lines.technical]
+name = "Technical solution in their environment"
+sde2 = "proposes a working solution"
+senior = "designs around the customer's systems, security, data access and deployment limits"
+staff = "plans integration, rollout and hand-off so the customer can run it"
+principal = "turns field patterns into platform features"
+
+[kinds.fde.lines.delivery]
+name = "Delivery under uncertainty"
+sde2 = "lists the steps"
+senior = "ships in small steps with checkpoints, a demo plan and a fallback"
+staff = "manages risk, timelines and other engineers on the account"
+principal = "owns the commercial outcome with the account team"
+
+[kinds.fde.lines.communication]
+name = "Communication and trust"
+sde2 = "explains the solution clearly"
+senior = "adapts the message to engineers and executives and handles bad news early"
+staff = "builds trust that survives incidents and missed dates"
+principal = "becomes the customer's trusted technical advisor"
+
+[kinds.scenario]
+title = "Scenario (production judgement)"
+pushbacks = [
+  "Your first fix did not help and the error rate is still rising. What next?",
+  "Your manager asks for an update in five minutes. What do you say?",
+  "It is fixed. What do you change so this never happens again?",
+]
+questions = [
+  "Your service's p99 latency doubled right after a deploy. What do you do in the first 30 minutes?",
+  "You find that some customers were charged twice yesterday. What do you do?",
+  "The database will run out of disk in about two hours. What do you do?",
+  "A downstream API now fails 10 percent of your calls. What do you do?",
+  "Consumer lag on your main Kafka topic keeps growing. What do you do?",
+  "An LLM feature started giving wrong answers to customers this morning. What do you do?",
+]
+
+[kinds.scenario.lines.triage]
+name = "First actions and stopping the damage"
+sde2 = "starts investigating"
+senior = "limits user impact first (rollback, feature flag, traffic shift) before finding the cause"
+staff = "coordinates the response and decides with incomplete information"
+principal = "sets the incident process others follow"
+
+[kinds.scenario.lines.diagnosis]
+name = "Finding the cause"
+sde2 = "looks at logs"
+senior = "forms hypotheses and checks them with metrics, logs, traces and recent changes"
+staff = "narrows the cause quickly and avoids changing many things at once"
+principal = "knows which signals the systems must expose to make this fast"
+
+[kinds.scenario.lines.tradeoffs]
+name = "Trade-offs and risk"
+sde2 = "picks a fix"
+senior = "weighs speed against risk and data correctness, and says what could go wrong"
+staff = "makes the risk explicit to the business and chooses deliberately"
+principal = "balances risk across products"
+
+[kinds.scenario.lines.followup]
+name = "Communication and prevention"
+sde2 = "mentions a postmortem"
+senior = "keeps stakeholders updated and lists concrete preventive changes"
+staff = "turns the incident into lasting fixes others adopt"
+principal = "changes how the organisation builds and operates systems"
