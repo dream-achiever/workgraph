@@ -1,0 +1,23 @@
+src/workgraph/agents/study/cli.py
+  s_5aa7ceacd30f82::t_6ca3d80f434f7d 574-579,1040-1041
+tests/test_agents_study_repair.py
+  s_5aa7ceacd30f82::t_6ca3d80f434f7d 63-86,155-159
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_5aa7ceacd30f82::t_877e32c2c0bc8f 588-591
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0be3057b3207b1da6230e1c21c72ae42aaacfef4",
+  "prompts": {},
+  "sessions": {
+    "s_5aa7ceacd30f82": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1472a7f0-8216-441d-b510-f6c73f87e3c6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
