@@ -1,0 +1,30 @@
+tests/test_agents_study_robustness_render.py
+  s_b0a05c9751d050::t_2deb62019d72e8 34-35,62-63
+src/workgraph/agents/study/notifier.py
+  s_b0a05c9751d050::t_d1af77e7525f9a 165,255
+  s_b0a05c9751d050::t_59c95d78d30778 167,264,278-280,282
+src/workgraph/agents/study/wallpaper.py
+  s_b0a05c9751d050::t_59c95d78d30778 46,136,151,171
+  s_b0a05c9751d050::t_d1af77e7525f9a 45,135,150,170
+tests/test_tests_never_post_real_notifications.py
+  s_b0a05c9751d050::t_6de8df91e24e7c 1-12,14-47
+  s_b0a05c9751d050::t_b9615f6487bb87 13
+tests/conftest.py
+  s_b0a05c9751d050::t_6de8df91e24e7c 116-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac7511ceb50d820b2e367277149db389fa6d1aea",
+  "prompts": {},
+  "sessions": {
+    "s_b0a05c9751d050": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "938ab09c-71e9-4c37-aab2-838ebcc8be2d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
