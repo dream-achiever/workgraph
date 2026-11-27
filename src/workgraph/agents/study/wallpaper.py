@@ -42,7 +42,8 @@ def _osa_string(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def current(run: Run = _run) -> list[str]:
+def current(run: Run | None = None) -> list[str]:
+    run = run or _run  # looked up per call, so tests can replace the real one
     done = run(
         [
             "/usr/bin/osascript",
@@ -131,7 +132,8 @@ def managed_picture(managed: Path = MANAGED, user: str | None = None) -> str:
     return ""
 
 
-def is_ours(cards_root: Path, run: Run = _run, store: Path = STORE) -> bool:
+def is_ours(cards_root: Path, run: Run | None = None, store: Path = STORE) -> bool:
+    run = run or _run
     root = cards_root.resolve()
     pics = current(run) or store_pictures(store)
     return bool(pics) and all(Path(p).resolve().is_relative_to(root) for p in pics)
@@ -145,7 +147,8 @@ def backup(backup_file: Path, store: Path = STORE) -> bool:
     return True
 
 
-def show(png: Path, run: Run = _run) -> None:
+def show(png: Path, run: Run | None = None) -> None:
+    run = run or _run
     if sys.platform != "darwin":
         raise RuntimeError("cards as wallpaper need macOS")
     script = (
@@ -164,7 +167,8 @@ def show(png: Path, run: Run = _run) -> None:
         raise RuntimeError(f"could not set the desktop picture: {err[:200]}{hint}")
 
 
-def restore(backup_file: Path, store: Path = STORE, run: Run = _run) -> bool:
+def restore(backup_file: Path, store: Path = STORE, run: Run | None = None) -> bool:
+    run = run or _run
     if not backup_file.is_file():
         return False
     shutil.copy2(backup_file, store)

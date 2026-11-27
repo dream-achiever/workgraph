@@ -162,8 +162,9 @@ def _stamp(paths: HubPaths) -> str:
     return f"{APP_VERSION}|{study_dir(paths)}|{workgraph_bin()}"
 
 
-def ensure_app(paths: HubPaths, run: Run = _run) -> Path:
+def ensure_app(paths: HubPaths, run: Run | None = None) -> Path:
     """Build (or rebuild) the notifier app; returns its path."""
+    run = run or _run
     app = app_path(paths)
     info = app / "Contents" / "Info.plist"
     try:
@@ -251,7 +252,7 @@ def post(
     paths: HubPaths,
     items: list[tuple[str, str]],
     open_target: list[Path] | None = None,
-    run: Run = _run,
+    run: Run | None = None,
     now: dt.datetime | None = None,
     respect_quiet: bool = True,
 ) -> int:
@@ -260,6 +261,7 @@ def post(
     In quiet hours nothing is posted: the items are held (0 is returned) and
     go out with the first post after quiet hours. ``respect_quiet`` False is
     for a command the developer typed (``study lockscreen --now``)."""
+    run = run or _run  # looked up per call, so tests can replace the real one
     if sys.platform != "darwin" or not items:
         return 0
     if respect_quiet and in_quiet(paths, now):
@@ -273,8 +275,11 @@ def post(
     return sent
 
 
-def flush_held(paths: HubPaths, now: dt.datetime | None = None, run: Run = _run) -> int:
+def flush_held(
+    paths: HubPaths, now: dt.datetime | None = None, run: Run | None = None
+) -> int:
     """Post what quiet hours held, once they are over; returns how many."""
+    run = run or _run
     if sys.platform != "darwin" or in_quiet(paths, now):
         return 0
     items, target = _load_held(paths)

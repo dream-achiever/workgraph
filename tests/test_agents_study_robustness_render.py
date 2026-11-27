@@ -31,6 +31,8 @@ from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study.feeds import Item
 from workgraph.agents.study.markdown import inline, to_html
 
+REAL_WALLPAPER_RUN = wallpaper._run  # captured before conftest fakes it
+
 
 def _pack(**extra: Any) -> dict[str, Any]:
     qs = [{"q": f"Q{i}?", "level": "basic", "answer_md": "A"} for i in range(3)]
@@ -57,7 +59,8 @@ def test_browser_hang_is_a_runtime_error(
 
 
 def test_osascript_hang_is_a_failed_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(subprocess, "run", _hang)
+    monkeypatch.setattr(subprocess, "run", _hang)  # safe: nothing really runs
+    monkeypatch.setattr(wallpaper, "_run", REAL_WALLPAPER_RUN)  # conftest fakes it
     done = wallpaper._run(["/usr/bin/osascript", "-e", "x"])
     assert done.returncode == 124
     assert wallpaper.current() == []

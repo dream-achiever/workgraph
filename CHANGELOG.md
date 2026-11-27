@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.60.1] - 2026-11-27
+
+- fix(agents): tests never post real study banners or register temp notifier apps
+
 ## [0.60.0] - 2026-11-27
 
 - feat(agents): study session runs the daily 25 minutes; career stories interview writes your part as STAR; deep and spoken mocks, coding plan drill, target gate, company research and offer-call rehearsal
