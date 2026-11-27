@@ -14,7 +14,9 @@ order, each skippable:
    your answer (``career mock KIND --minutes 8``);
 4. **story** (4 min): drill a confirmed incident story, or, while none is
    confirmed, write your part of a drafted one (``career stories
-   interview``).
+   interview``);
+5. **bookmarks** (5 min, when there is any): today's two pages and one
+   problem from your bookmarks (``study bookmarks today``, ADR-0077 §38).
 
 ``plan`` only decides (pure, testable); ``run`` asks before each step.
 Each finished session is a line in ``sessions.jsonl``.
@@ -33,7 +35,7 @@ from workgraph.agents.study.config import study_dir
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
-MINUTES = {"recall": 3, "dsa": 10, "mock": 8, "story": 4}
+MINUTES = {"recall": 3, "dsa": 10, "mock": 8, "story": 4, "bookmarks": 5}
 
 
 def sessions_path(paths: HubPaths) -> Any:
@@ -45,6 +47,7 @@ def plan(
     stories: dict[str, Any],
     has_dsa: bool,
     has_recall: bool,
+    bookmarks_line: str = "",
 ) -> list[dict[str, str]]:
     """The session's steps: ``{step, what, command}``.
 
@@ -74,6 +77,9 @@ def plan(
         out.append({"step": "story", "what": "write your part of a drafted story",
                     "command": f"career stories interview {sid}",
                     "id": sid})  # fmt: skip
+    if bookmarks_line:
+        out.append({"step": "bookmarks", "what": bookmarks_line,
+                    "command": "study bookmarks today"})  # fmt: skip
     return out
 
 
@@ -94,7 +100,15 @@ def build(paths: HubPaths, today: dt.date) -> list[dict[str, str]]:
     dsa = "dsa" in rounds and any(
         r["round"] == "dsa" and r["level"] != "no evidence" for r in rows
     )
-    return plan(rows, readiness.story_evidence(paths, today), dsa, recall)
+    line = ""
+    if load_cfg(paths).bookmarks:
+        from workgraph.agents.study import bookmarks_assets
+
+        try:
+            line = bookmarks_assets.today_line(bookmarks_assets.today(paths, today))
+        except (OSError, ValueError):
+            line = ""
+    return plan(rows, readiness.story_evidence(paths, today), dsa, recall, line)
 
 
 def _run_step(step: dict[str, str], paths: HubPaths) -> int:
@@ -104,6 +118,10 @@ def _run_step(step: dict[str, str], paths: HubPaths) -> int:
     from workgraph.agents.study import config as study_cfg
 
     name = step["step"]
+    if name == "bookmarks":
+        from workgraph.agents.study import cli_bookmarks
+
+        return cli_bookmarks._today(argparse.Namespace(), paths, study_cfg.load(paths))
     if name == "recall":
         ns = argparse.Namespace(n=1, rate=False)
         return int(cli_learn._today(ns, paths, study_cfg.load(paths)))

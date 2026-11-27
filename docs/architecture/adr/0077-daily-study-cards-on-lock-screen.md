@@ -716,6 +716,48 @@ with one dig (8 min), and an incident story (4 min: drill a confirmed one, else 
   `study history import TAKEOUT` merges a Google Takeout Chrome export (years of history) without moving the
   live sync cursors.
 
+### 38. Bookmarks: every bookmark read and practised
+
+Years of bookmarks were used only to *find sites* (`sites_auto`, six hosts a week, article blogs only): the
+problem sites people bookmark most (LeetCode, workat.tech, GeeksforGeeks) were rejected as "no readable article",
+and the bookmarked pages, folder names and titles were never read. Now:
+
+- **Stock-take** (`bookmarks.py`, `study bookmarks scan`). Every bookmark of the chosen profiles (the history
+  profiles, else all Chromium profiles) is one row per cleaned URL (import duplicates collapse, AMP unwrapped)
+  with its folders, date and filing position. Each gets a **type** (problem, editorial, problem list, company
+  questions, interview experience, discussion, course, tutorial, article, video, repo, doc, job, download,
+  profile, home, search, other), a **route** (study, career, skip; download sites are never fetched), a
+  **round** and a ladder **tier** from the page's own words (a folder's "Hard" is not the page's level), a
+  **priority** from its folders ("Very Important", "Must" = 2; "Interview Preparation" = 1) and a **company**
+  only from strong signals (a company page, a company tag, an interview story; a "<x>-interview-questions" slug
+  counts only when a strong signal or job ad names the same company). Rescans mark new and removed bookmarks; a
+  scan that finds no browser file changes nothing. `study bookmarks explain URL` shows why.
+- **Read every study page** (`bookmarks_read.py`, `bookmarks_readers.py`). Most important first, each page
+  is read with its site's reader: LeetCode problems (statement, difficulty, tags, similar problems) and posts
+  through its public GraphQL API; GeeksforGeeks practice through the page data (difficulty, topic and company
+  tags); GitHub through the README or file; Stack Exchange through its public API; workat.tech problems through
+  their editorials, and pages it moved (`MOVES`) at their new address; Medium through the author's feed; Google
+  Docs/Sheets/Slides through export (your Google sign-in sent to docs.google.com only); videos through `yt-dlp`
+  subtitles when installed; any other page as main text. A read page is saved in the site library with
+  `bookmarked: true`, type, round, ladder tier, folders and site facts; `sites.matching` ranks it 1.25x. A
+  failure keeps a reason (gone, signin, blocked, scripts, short, network, video, premium) and is retried after
+  a per-reason delay; a gone page is looked for on its site (same slug words) and the moved page is read.
+- **Whole sites** (`bookmarks_sites.py`). A site with at least 5 study bookmarks is read whole or by section:
+  every first path segment holding 2+ bookmarks is a section (account, contest, hiring, year and locale
+  segments never are); mostly root-level slugs mean the whole site. It becomes a learning site
+  (`source: bookmarks-sections`) with `seeds` (the bookmarked pages, listed even without a sitemap) and a
+  `budget` of pages per sync (40 + 10 per bookmark, at most 400). A site you added only gains sections. A site
+  whose pages backed no answer for 60 days gets half its budget (never below 20).
+- **Practice** (`bookmarks_assets.py`). Problems (with the judge's similar problems), a company bank (shown by
+  `study target`), a reading path (priority, then foundation -> intermediate -> expert, then filing order),
+  two pages and one problem a day (`study bookmarks today`, a step in `study session`), recall cards checked
+  against the page text (deck `bookmarks`, level from the tier), and recent job ads routed to the history's job
+  rows.
+- **Daily** (`bookmarks_daily.py`, `--bookmarks on` by default). The scan, job routing and sections run once a
+  day; every scheduled run reads a slice (10 pages, at most 300 a day, 90 s) and syncs one due site, so a
+  backlog of thousands clears in about a week. `study bookmarks coverage` shows per site: bookmarked, read,
+  why not, offered, saved, answers backed, cards, problems.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.
@@ -730,6 +772,9 @@ with one dig (8 min), and an incident story (4 min: drill a confirmed one, else 
 - No browser means no cards; the HTML page is still written and `status` says why.
 - Linux and Windows are out of scope (workgraph is macOS-first); the generator and page are portable, the
   wallpaper module is not.
+- Bookmarks are read on this Mac; only the pages' own sites (and api.stackexchange.com, raw.githubusercontent.com,
+  LeetCode's GraphQL API, Medium feeds) are fetched. Medium refuses most reads (only an author's latest posts
+  come through its feed); videos need `yt-dlp`; private Google Docs need a browser sign-in Google accepts.
 - Browser history is read only when turned on and only on this Mac; recall needs the page once over the
   network (the developer's own earlier visit), off with `refs_online` false. A site that blocks the fetch or
   shows a sign-in wall gives no card (two tries, then skipped).

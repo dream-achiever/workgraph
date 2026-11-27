@@ -32,10 +32,11 @@ def _never_read_real_browser_bookmarks(
 ) -> None:
     """The daily study run reads the browsers' bookmarks (``sites_auto``);
     a test that reaches it must see an empty home, not the developer's."""
-    from workgraph.agents.study import sites_auto
+    from workgraph.agents.study import bookmarks, sites_auto
 
     sandbox = tmp_path_factory.mktemp("browser-home")
     monkeypatch.setattr(sites_auto, "HOME", lambda: Path(sandbox))
+    monkeypatch.setattr(bookmarks, "HOME", lambda: Path(sandbox))
 
 
 @pytest.fixture(autouse=True)

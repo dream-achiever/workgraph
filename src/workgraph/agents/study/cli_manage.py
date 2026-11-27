@@ -74,6 +74,12 @@ def add_parsers(s: Any) -> None:
         "repair or retire broken and unused ones on their own",
     )
     c.add_argument(
+        "--bookmarks",
+        choices=["on", "off"],
+        help="read the study pages you bookmarked (and their sites' sections) "
+        "every day and make problems, cards and a reading path from them",
+    )
+    c.add_argument(
         "--revise-rounds",
         type=int,
         help="revisions per answer while writing a pack (default 2, 0-5)",
@@ -442,6 +448,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.sites_catalog, changed = args.sites_catalog == "on", True
     if getattr(args, "sites_auto", None):
         cfg.sites_auto, changed = args.sites_auto == "on", True
+    if getattr(args, "bookmarks", None):
+        cfg.bookmarks, changed = args.bookmarks == "on", True
     for role in ("writer", "reviewer", "judge", "embedder"):
         val = getattr(args, role)
         if val is not None:

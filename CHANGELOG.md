@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-11-27
+
+- feat(agents): study reads every bookmark and its sites into practice: site readers, whole-site sections, problems, company bank, reading path, daily picks and cards
+
 ## [0.61.0] - 2026-11-27
 
 - feat(agents): study ladder teaches foundation, then intermediate, then expert; story drills climb tiers; history reads older pages, prep sites, coding judges, AI chat titles and Google Takeout

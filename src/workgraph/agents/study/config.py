@@ -116,6 +116,10 @@ class StudyConfig:
     # with refs on: find learning sites in your browser bookmarks every week,
     # repair or retire broken and unused ones on their own (sites_auto.py)
     sites_auto: bool = True
+    # take stock of every bookmark daily, read the study ones (and their
+    # sites' sections) into the library, and make problems, a company bank,
+    # a reading path and recall cards from them (bookmarks*.py, ADR-0077 §38)
+    bookmarks: bool = True
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -332,6 +336,7 @@ class StudyConfig:
             "refs_online": self.refs_online,
             "sites_catalog": self.sites_catalog,
             "sites_auto": self.sites_auto,
+            "bookmarks": self.bookmarks,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -511,6 +516,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         refs_online=_bool(raw, "refs_online", True),
         sites_catalog=_bool(raw, "sites_catalog", True),
         sites_auto=_bool(raw, "sites_auto", True),
+        bookmarks=_bool(raw, "bookmarks", True),
         revise_rounds=_int(raw, "revise_rounds", 2),
         rotate_minutes=_int(raw, "rotate_minutes", 10),
         models={

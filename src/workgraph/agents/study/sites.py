@@ -46,6 +46,7 @@ THIN_SITEMAP = 5  # fewer pages listed: also read the feed and index-page links
 REFETCH_DAYS = 30  # a page with no date (no lastmod) is fetched again after this
 MATCH_MIN = 0.5  # concept words in the title (full) or only the text (half)
 MATCH_K = 3
+BOOKMARK_BOOST = 1.25  # a page you bookmarked beats an equal page you did not
 
 
 def config_path(paths: HubPaths) -> Path:
@@ -79,6 +80,12 @@ def load(paths: HubPaths) -> list[dict[str, Any]]:
                 **({"courses": [str(c) for c in row["courses"]]}
                    if isinstance(row.get("courses"), list) else {}),
                 **({"signin": "cookies"} if row.get("signin") == "cookies" else {}),
+                # added from your bookmarks' sections (bookmarks_sites.py)
+                **({"source": str(row["source"])} if row.get("source") else {}),
+                **({"budget": int(row["budget"])}
+                   if str(row.get("budget") or "").isdigit() else {}),
+                **({"seeds": [str(u) for u in row["seeds"]][:200]}
+                   if isinstance(row.get("seeds"), list) else {}),
             }
         )  # fmt: skip
     return out
@@ -298,6 +305,9 @@ def listing(
 
         found = sites_discover.discover(site, get)
         urls = {**{u: d for u, d in found.items() if wanted(u, site)}, **urls}
+    for seed in site.get("seeds") or []:  # pages you bookmarked there
+        if wanted(seed, site):
+            urls.setdefault(seed, "")
     return rp, urls, unreadable
 
 
@@ -450,14 +460,20 @@ def sync(
     max_seconds: float = 0,
     resolves: Callable[[str], bool] = _resolves,
     clock: Callable[[], float] = time.monotonic,
+    hosts: set[str] | None = None,
+    budgets: bool = False,
 ) -> dict[str, dict[str, int]]:
     """Sync every site (or the due ones); ``max_sites`` > 0 caps one run.
 
     ``max_seconds`` > 0: no new site starts after that long. Offline (a few
     hosts in a row do not resolve) the run stops at once; the sites stay due.
-    Without these a daily run spent an hour on DNS errors before its pack."""
+    Without these a daily run spent an hour on DNS errors before its pack.
+    ``hosts``: only these sites; ``budgets``: a site's own ``budget`` (pages
+    per sync, from your bookmarks there) replaces ``max_pages``."""
     out: dict[str, dict[str, int]] = {}
     todo = due(paths) if only_due else load(paths)
+    if hosts is not None:
+        todo = [s for s in todo if host_of(s["url"]) in hosts]
     started = clock()
     unresolved = 0
     for site in todo[:max_sites] if max_sites > 0 else todo:
@@ -473,7 +489,8 @@ def sync(
             continue
         unresolved = 0
         try:
-            counts = sync_site(paths, site, get, log, max_pages)
+            pages_now = int(site.get("budget") or max_pages) if budgets else max_pages
+            counts = sync_site(paths, site, get, log, pages_now)
         except (OSError, ValueError) as exc:  # one site down: the others still run
             log(f"sites: {host_of(site['url'])}: {exc}")
             continue
@@ -499,9 +516,12 @@ def lookup_hosts(paths: HubPaths) -> dict[str, dict[str, Any]]:
 
 
 def pages(paths: HubPaths) -> list[dict[str, Any]]:
-    """Saved pages of the configured sites and of the hosts read on demand
-    (a removed site's pages are left out)."""
+    """Saved pages of the configured sites, of the hosts read on demand and
+    of the pages you bookmarked (a removed site's pages are left out)."""
+    from workgraph.agents.study import bookmarks_read
+
     hosts = {host_of(s["url"]) for s in load(paths)} | set(lookup_hosts(paths))
+    hosts |= bookmarks_read.bookmarked_hosts(paths)
     out = []
     for host in sorted(hosts):
         for f in sorted((library_dir(paths) / host).glob("*.json")):
@@ -512,11 +532,13 @@ def pages(paths: HubPaths) -> list[dict[str, Any]]:
 
 
 def score(words: list[str], page: dict[str, Any]) -> float:
-    """0..1.5: concept words in the page title, plus half for its opening."""
+    """0..1.5: concept words in the page title, plus half for its opening;
+    a page you bookmarked counts ``BOOKMARK_BOOST`` times."""
     title = str(page.get("title") or "")
-    return kb.lexical(words, title, "") + 0.5 * kb.lexical(
+    base = kb.lexical(words, title, "") + 0.5 * kb.lexical(
         words, "", str(page.get("text") or "")[:4000]
     )
+    return base * BOOKMARK_BOOST if page.get("bookmarked") else base
 
 
 def matching(

@@ -22,6 +22,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
     background,
+    cli_bookmarks,
     cli_heal,
     cli_history,
     cli_learn,
@@ -124,6 +125,7 @@ def add_study_parser(asub: Any) -> None:
     s.add_parser("resume", help="Show cards again outside quiet hours")
     cli_manage.add_parsers(s)
     cli_sites.add_parsers(s)
+    cli_bookmarks.add_parsers(s)
     cli_heal.add_parsers(s)
     cli_history.add_parsers(s)
     imp = s.add_parser(
@@ -177,6 +179,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             "repair": _repair,
             **cli_manage.HANDLERS,
             **cli_sites.HANDLERS,
+            **cli_bookmarks.HANDLERS,
             **cli_heal.HANDLERS,
             **cli_history.HANDLERS,
             **cli_learn.HANDLERS,
@@ -418,6 +421,7 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         runner.save_state(paths, state)
     if args.scheduled and not state.get("paused"):
         _history_sync(paths)
+        _bookmarks_step(paths, cfg)
     if args.scheduled and not state.get("paused") and not cfg.in_quiet(now):
         _refresh_notes(paths, cfg)
         current = runner.latest_pack(paths, day)
@@ -570,6 +574,8 @@ def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
             return
         if _recall_step(paths, cfg, _chat(rt), roles.writer):
             return  # yesterday's reading is best recalled today
+        if _bookmark_cards_step(paths, cfg, _chat(rt), roles.writer):
+            return  # then what you chose to keep
         runner.improve_step(paths, cfg, roles, _chat(rt), _log)
     except (ValueError, RuntimeError, OSError) as exc:
         _log(f"improve skipped: {exc}")
@@ -584,6 +590,33 @@ def _history_sync(paths: HubPaths) -> None:
             history.sync(paths, log=_log)
     except (OSError, ValueError) as exc:
         _log(f"history skipped: {exc}")
+
+
+def _bookmarks_step(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
+    """Bookmarks on every scheduled run (``--bookmarks``): the daily scan
+    and a small slice of reading (``bookmarks_daily.py``); the network parts
+    only with ``--refs`` on."""
+    if not cfg.bookmarks:
+        return
+    from workgraph.agents.study import bookmarks_daily
+
+    try:  # the scan is daily inside; reading is a slice per run
+        bookmarks_daily.daily(paths, cfg.refs_online, log=_log)
+    except (OSError, ValueError) as exc:
+        _log(f"bookmarks skipped: {exc}")
+
+
+def _bookmark_cards_step(
+    paths: HubPaths, cfg: cfgmod.StudyConfig, chat: Any, model: str
+) -> int:
+    """Recall cards from bookmarked pages already read (``bookmarks_assets``)."""
+    if not cfg.bookmarks:
+        return 0
+    from workgraph.agents.study import bookmarks_assets
+
+    if not bookmarks_assets.card_todo(paths):
+        return 0
+    return bookmarks_assets.cards(paths, chat, model, log=_log)
 
 
 def _recall_step(

@@ -299,6 +299,12 @@ def _target(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     )
     for row in targets.plan(t, today, max(1, args.days), levels):
         print(f"{row['day']}  focus: {row['focus']:18} " + "; ".join(row["practice"]))
+    from workgraph.agents.study import bookmarks_assets
+
+    bank = bookmarks_assets.company_bank(paths, t.company)
+    if bank:  # what you saved for this company over the years
+        print(f"Bookmarked for {t.company}: {len(bank)} question list(s), stories "
+              f"and problems (study bookmarks companies {t.company!r})")  # fmt: skip
     return 0
 
 
@@ -419,7 +425,7 @@ def _session(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
         total = sum(session.MINUTES.get(s["step"], 0) for s in steps)
         print(f"Today's session, about {total} minutes:")
         for n, s in enumerate(steps, 1):
-            print(f"  {n}. {s['step']:7} {s['what']}  `{s['command']}`")
+            print(f"  {n}. {s['step']:9} {s['what']}  `{s['command']}`")
         return 0
 
     def ask(prompt: str) -> str:
