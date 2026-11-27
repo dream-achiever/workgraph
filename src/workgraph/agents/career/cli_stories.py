@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``career stories scan|draft|list|show|edit|confirm|drop|coverage|drill|export``."""
+"""``career stories scan|draft|list|show|edit|interview|confirm|drop|coverage|drill|
+export``."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.career import config as cfgmod
-from workgraph.agents.career import stories, stories_draft, stories_drill
+from workgraph.agents.career import stories, stories_draft, stories_drill, stories_star
 from workgraph.agents.context import HubPaths
 
 
@@ -33,6 +34,12 @@ def add_parsers(sub: Any) -> None:
     ed = ss.add_parser("edit", help="Change fields: --set field=text")
     ed.add_argument("id")
     ed.add_argument("--set", action="append", default=[], metavar="FIELD=TEXT")
+    iv = ss.add_parser(
+        "interview", help="Six questions that write YOUR part; confirms the story"
+    )
+    iv.add_argument("id")
+    iv.add_argument("--kind", choices=list(stories_star.ROLE_KINDS))
+    iv.add_argument("--no-confirm", action="store_true", help="save, do not confirm")
     cf = ss.add_parser("confirm", help="Confirm a story with YOUR part in it")
     cf.add_argument("id")
     cf.add_argument("--role", default="", help="what you did, in first person")
@@ -44,6 +51,9 @@ def add_parsers(sub: Any) -> None:
     dl.add_argument("--theme", choices=list(stories.THEMES))
     dl.add_argument("--followups", type=int, default=3)
     dl.add_argument("--no-judge", action="store_true")
+    dl.add_argument(
+        "--voice", action="store_true", help="hear the questions; answer aloud"
+    )
     ex = ss.add_parser("export", help="Confirmed stories as a Markdown cheat sheet")
     ex.add_argument("--out")
 
@@ -101,13 +111,13 @@ def _draft(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
             flags.append(f"{len(s['ungrounded'])} sentence(s) not in the report")
         print(f"  {s['id']}  {s['title'][:70]}  [{s['drafted_by']}]")
         print(f"  themes {', '.join(s['themes'])}; {'; '.join(flags) or 'clean'}")
-    print("Next: `career stories show ID`, then `career stories confirm ID --role ...`")
+    print("Next: `career stories show ID`, then `career stories interview ID`")
     return 0
 
 
 def _list(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -> int:
     rows = stories.load(paths)["stories"]
-    if args.json:
+    if getattr(args, "json", False):
         print(json.dumps(rows, indent=2, ensure_ascii=False))
         return 0
     if not rows:
@@ -130,6 +140,13 @@ def render(s: dict[str, Any]) -> str:
     for k in (*stories.FIELDS[1:], "my_role"):
         if s.get(k):
             out += [f"**{labels.get(k, k.capitalize())}.** {s[k]}", ""]
+    if s.get("my_role"):
+        st = stories_star.star(s)
+        out += (
+            ["### STAR", ""]
+            + [f"- **{k.capitalize()}:** {v}" for k, v in st.items() if v]
+            + [""]
+        )
     for k, name in (("short", "Two-minute telling"), ("long", "Five-minute telling")):
         if s.get(k):
             out += [f"### {name}", "", s[k], ""]
@@ -144,6 +161,13 @@ def render(s: dict[str, Any]) -> str:
     if s.get("ungrounded"):
         out += ["> not in the report (verify, edit or cut before you say it):"]
         out += [f"> - {x}" for x in s["ungrounded"]] + [""]
+    claims = stories_star.model_claims(s)
+    if claims:
+        out += [
+            "> the drafted telling speaks as 'I' (the model never knew your part; "
+            "keep only what matches My part):"
+        ]
+        out += [f"> - {x}" for x in claims] + [""]
     return "\n".join(out)
 
 
@@ -154,7 +178,9 @@ def _show(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
 
 def _source(s: dict[str, Any], cfg: cfgmod.CareerConfig) -> str:
     try:
-        raw = Path(s["source"]).read_text(encoding="utf-8", errors="replace")
+        raw = Path(str(s.get("source") or "")).read_text(
+            encoding="utf-8", errors="replace"
+        )
     except OSError:
         return stories.story_text(s)  # report gone: judge numbers by the story
     return stories.sanitise(raw, cfg.private_terms)
@@ -195,6 +221,43 @@ def _confirm(
     s["status"] = "confirmed"
     stories.save(paths, data)
     print(f"{s['id']}: confirmed; `career stories drill {s['id']}` to practise it")
+    return 0
+
+
+def _interview(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig
+) -> int:
+    from workgraph.agents.career.cli import ask_line, ask_lines
+
+    data = stories.load(paths)
+    s = stories.get(data, args.id)
+    print(render(s))
+    print("\nYour part, in six questions. Interviewers probe exactly this.")
+    kinds = list(stories_star.ROLE_KINDS)
+    kind = args.kind
+    if not kind:
+        for n, (k, frame) in enumerate(stories_star.ROLE_KINDS.items(), 1):
+            print(f"  {n}. {k:13} {frame}")
+        got = ask_line("Your role (number or name)", "1").strip().lower()
+        kind = (
+            kinds[int(got) - 1] if got.isdigit() and 0 < int(got) <= len(kinds) else got
+        )
+    answers = {}
+    for key, q in stories_star.QUESTIONS:
+        answers[key] = ask_lines(f"\n{q}\n(empty line ends)")
+    stories_star.apply_answers(
+        s, kind, answers, lambda t: stories.sanitise(t, cfg.private_terms)
+    )
+    stories.check(s, _source(s, cfg), cfg.private_terms)
+    why = stories.can_confirm(s)
+    if not why and not args.no_confirm:
+        s["status"] = "confirmed"
+    stories.save(paths, data)
+    print("\n" + "\n".join(f"{k.upper():9} {v}" for k, v in s["star"].items() if v))
+    if why:
+        print(f"\nsaved, not confirmed: {why}")
+        return 1
+    print(f"\n{s['id']}: {s['status']}; practise it: `career stories drill {s['id']}`")
     return 0
 
 
@@ -239,13 +302,21 @@ def _drill(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
     else:
         s = stories_drill.pick(data, day, review.load(paths), rng)
     if s is None:
-        print("no confirmed story yet: `career stories confirm ID --role ...`")
+        print("no confirmed story yet: `career stories interview ID`")
         return 0
+    from workgraph.agents.career import voice
+
+    vs = voice.status() if getattr(args, "voice", False) else {}
+    if vs and voice.setup_hint(vs):
+        print(voice.setup_hint(vs))
+    ask = voice.Timed(ask_lines, record=bool(vs.get("record") and vs.get("transcribe")))
     theme = args.theme or rng.choice(list(s.get("themes") or ["hardest"]))
     q = stories.THEMES.get(theme, stories.THEMES["hardest"])
     print(f"\nQ: {q}\n(aim: two minutes; this drill uses your story '{s['title']}')")
+    if vs.get("speak"):
+        voice.speak(q)
     start = time.monotonic()
-    answer = ask_lines("Your answer (empty line ends):")
+    answer = ask("Your answer (empty line ends):")
     took = time.monotonic() - start
     if not answer.strip():
         print("no answer; nothing saved")
@@ -254,13 +325,16 @@ def _drill(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
     ladder = list(s.get("followups") or stories_draft.FOLLOWUPS)
     for fq in rng.sample(ladder, min(len(ladder), max(0, args.followups))):
         print(f"\nInterviewer: {fq}")
-        reply = ask_lines("Your answer:")
+        if vs.get("speak"):
+            voice.speak(fq)
+        reply = ask("Your answer:")
         if not reply.strip():
             break
         turns.append({"who": "interviewer", "text": fq})
         turns.append({"who": "candidate", "text": reply})
     cov = stories_drill.covered(answer, s)
     d = stories_drill.delivery(answer, took)
+    print("\n" + "\n".join(stories_star.star_lines(stories_star.star_score(answer))))
     print("\nChecklist (first answer):")
     for key, label in stories_drill.CHECKLIST:
         print(f"  {'x' if cov[key] else ' '} {label}")
@@ -306,7 +380,8 @@ def _export(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig)
 
 SUB = {
     "scan": _scan, "draft": _draft, "list": _list, "show": _show, "edit": _edit,
-    "confirm": _confirm, "drop": _drop, "coverage": _coverage, "drill": _drill,
+    "interview": _interview, "confirm": _confirm, "drop": _drop,
+    "coverage": _coverage, "drill": _drill,
     "export": _export,
 }  # fmt: skip
 

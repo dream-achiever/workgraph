@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-11-27
+
+- feat(agents): study session runs the daily 25 minutes; career stories interview writes your part as STAR; deep and spoken mocks, coding plan drill, target gate, company research and offer-call rehearsal
+
 ## [0.59.0] - 2026-11-27
 
 - feat(agents): career stories turns RCA reports into sanitised incident stories with drills; study practice, target jd, honest history; career kata, estimate, talktrack, offer, calibration and spaced DSA re-solves

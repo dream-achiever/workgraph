@@ -105,16 +105,18 @@ def story_evidence(paths: HubPaths, today: dt.date) -> dict[str, Any]:
     from workgraph.agents.career import stories
 
     try:
-        ok = stories.of_status(stories.load(paths), "confirmed")
+        data = stories.load(paths)
     except (OSError, ValueError):
-        ok = []
+        data = {"stories": []}
+    ok = stories.of_status(data, "confirmed")
+    drafts = [str(s["id"]) for s in stories.of_status(data, "draft") if s.get("id")]
     since = (today - dt.timedelta(days=WINDOW_DAYS)).isoformat()
     scores = [
         float(s["last_score"])
         for s in ok
         if s.get("last_score") is not None and str(s.get("last_drill", "")) >= since
     ]
-    return {"confirmed": len(ok), "scores": scores}
+    return {"confirmed": len(ok), "scores": scores, "drafts": drafts}
 
 
 def practice_days(paths: HubPaths, today: dt.date, days: int = 14) -> set[str]:
@@ -199,12 +201,18 @@ def rows(paths: HubPaths, rounds: list[str], today: dt.date) -> list[dict[str, s
         if rnd in STORY_ROUNDS:
             why += f"; stories {st['confirmed']}/{STORIES_WANTED} confirmed"
         if rnd in STORY_ROUNDS and st["confirmed"] < STORIES_WANTED:
-            nxt = (
-                "`career stories draft`, then `career stories confirm ID --role` "
-                f"({st['confirmed']}/{STORIES_WANTED} incident stories)"
-                if st["confirmed"] < 2
-                else "`career stories drill` (two minutes, then the follow-ups)"
-            )
+            if st["confirmed"] >= 2:
+                nxt = "`career stories drill` (two minutes, then the follow-ups)"
+            elif st.get("drafts"):
+                nxt = (
+                    f"`career stories interview {st['drafts'][0]}` (six questions "
+                    f"write your part; {st['confirmed']}/{STORIES_WANTED} confirmed)"
+                )
+            else:
+                nxt = (
+                    "`career stories draft`, then `career stories interview ID` "
+                    f"({st['confirmed']}/{STORIES_WANTED} incident stories)"
+                )
         elif mocks is None and kind:
             nxt = f"`career mock {kind}` (no mock in {WINDOW_DAYS} days)"
         elif recall is None or recall < 0.3:
@@ -217,3 +225,58 @@ def rows(paths: HubPaths, rounds: list[str], today: dt.date) -> list[dict[str, s
             )
         out.append({"round": rnd, "level": lvl, "why": why, "next": nxt})
     return out
+
+
+GATE_DAYS = 7  # the go / no-go check opens this many days before the date
+# practice days a round needs to move up one level (a mock and spaced recall)
+DAYS_TO_CLOSE = {"no evidence": 5, "gap": 3, "close": 4}
+
+
+def gate(rows: list[dict[str, str]], days_left: int | None) -> dict[str, Any]:
+    """Go / no-go for an interview ``days_left`` away from readiness ``rows``.
+
+    ``go``: every round at least close and half of them ready; ``no-go``: a
+    round with no evidence, or two gaps, that the days left cannot close;
+    else ``risky``. Per round: the days it needs to reach ``close`` (or
+    ``ready``) and whether they fit, so the plan spends the days where they
+    change the outcome. A no-go says to ask for a later date: recruiters move
+    dates routinely, a failed loop locks you out for months."""
+    per = []
+    budget = max(0, days_left or 0)
+    for r in sorted(rows, key=lambda r: ORDER.get(r["level"], 0)):
+        need = DAYS_TO_CLOSE.get(r["level"], 0)
+        fits = None if days_left is None else need <= budget
+        per.append({**r, "days_needed": need, "fits": fits})
+        budget -= min(need, budget)
+    levels = [r["level"] for r in rows]
+    ready = sum(lv == "ready" for lv in levels)
+    blocked = [
+        p for p in per if p["level"] in ("no evidence", "gap") and p["fits"] is False
+    ]
+    if days_left is None:
+        verdict = "no date"
+    elif all(ORDER.get(lv, 0) >= ORDER["close"] for lv in levels) and ready * 2 >= len(
+        levels
+    ):
+        verdict = "go"
+    elif blocked and (
+        any(p["level"] == "no evidence" for p in blocked)
+        or sum(p["level"] == "gap" for p in per) >= 2
+    ):
+        verdict = "no-go"
+    else:
+        verdict = "risky"
+    advice = {
+        "go": "keep the plan: review and one full mock of the weakest round",
+        "risky": "spend every day on the rounds below; no new reading",
+        "no-go": "ask the recruiter for a later date now (one to two weeks is "
+        "routine); a failed loop locks you out for months",
+        "no date": "set the date: study target add COMPANY --date YYYY-MM-DD",
+    }[verdict]
+    return {
+        "verdict": verdict,
+        "days_left": days_left,
+        "open": days_left is not None and days_left <= GATE_DAYS,
+        "rounds": per,
+        "advice": advice,
+    }

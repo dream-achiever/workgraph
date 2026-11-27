@@ -247,3 +247,73 @@ def check(
             }
         )
     return out
+
+
+_DAU = re.compile(
+    _COUNT + r"(?:dau\b|daily (?:active )?users|users (?:a|per) day|active users)",
+    re.I,
+)
+_PER_USER = re.compile(
+    _N + r"\s*(reads?|views?|requests?|lookups?|redirects?|fetch(?:es)?|writes?|"
+    r"posts?|uploads?|messages?|orders?)\s*(?:per|a|/)\s*(?:user|dau)",
+    re.I,
+)
+_WRITE_WORDS = ("write", "post", "upload", "message", "order")
+_PAYLOAD = re.compile(_N + r"\s*(kb|mb|bytes?)\s*(?:per|each|an?|/)\s*"
+                      r"(?:item|record|request|object|message|row|entry|post)",
+                      re.I)  # fmt: skip
+
+
+def from_text(text: str) -> Inputs | None:
+    """The estimate inputs a candidate stated (daily users and per-user
+    reads or writes; payload when given), or None. Lets a design mock check
+    the candidate's own arithmetic against what they assumed."""
+    m = _DAU.search(text)
+    if not m:
+        return None
+    dau = _num(m.group(1)) * _MULT[(m.group(2) or "").lower()]
+    reads = writes = 0.0
+    for p in _PER_USER.finditer(text):
+        n = _num(p.group(1))
+        if p.group(2).lower().startswith(_WRITE_WORDS):
+            writes += n
+        else:
+            reads += n
+    if dau <= 0 or reads + writes <= 0:
+        return None
+    payload_kb = 1.0
+    if pm := _PAYLOAD.search(text):
+        unit = pm.group(2).lower()
+        payload_kb = (
+            _num(pm.group(1))
+            * (1000 if unit == "mb" else 1)
+            / (1000 if unit.startswith("byte") else 1)
+        )
+    return Inputs(dau, reads, writes, max(payload_kb, 0.001))
+
+
+def self_check(text: str) -> list[str]:
+    """Lines for a mock: the candidate's QPS/storage figures checked against
+    their own stated users and rates; empty when nothing to check."""
+    inputs = from_text(text)
+    if inputs is None:
+        return []
+    figures = compute(inputs)
+    sized = bool(_PAYLOAD.search(text))
+    out = []
+    for c in check(text, figures):
+        if c["ok"] is None or (c["kind"] in ("storage", "bandwidth") and not sized):
+            continue
+        mark = "ok " if c["ok"] else "OFF"
+        out.append(
+            f"  {mark} {c['text']:18} expected about {c['expected']} "
+            f"({c['ratio']}x away)"
+        )
+    if out:
+        out.insert(
+            0,
+            f"Your estimates against your own assumptions ({human(inputs.dau)} daily "
+            f"users, {inputs.reads_per_user:g} reads and {inputs.writes_per_user:g} "
+            "writes each):",
+        )
+    return out

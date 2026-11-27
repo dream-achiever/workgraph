@@ -44,6 +44,10 @@ def add_parsers(sub: Any) -> None:
     cs.add_parser("notes", help="Print the 'why it failed' notes, newest first")
     cs.add_parser("report", help="Print the report (rebuilt from stored data)")
     cs.add_parser("next", help="Only the 'do next' problems")
+    dr = cs.add_parser(
+        "drill", help="Plan the next problem out loud (invariant, complexity, edges)"
+    )
+    dr.add_argument("--no-timer", action="store_true", help="plan only, no timer")
     cs.add_parser("status", help="Mode, last and next sync, data held")
     cf = cs.add_parser("config", help="Show or change settings")
     cf.add_argument("--profile", help="browser profile: folder name or its email")
@@ -80,6 +84,7 @@ def cmd_coding(args: argparse.Namespace, paths: HubPaths, _cfg: Any = None) -> i
         "notes": _notes,
         "report": _report,
         "next": _next,
+        "drill": _drill,
         "status": _status,
         "config": _config,
         "schedule": _schedule,
@@ -193,6 +198,52 @@ def _next(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
     for kind, picks in a["next"].items():
         for p in picks:
             print(f"{kind:7} {p.difficulty:6} {mastery.url(p.key)}  ({p.why})")
+    return 0
+
+
+def _drill(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
+    from workgraph.agents.career.cli import ask_line, ask_lines
+    from workgraph.agents.career.coding import drill, mastery, report
+
+    a = report.analyse(paths, int(time.time()))
+    today = dt.date.today()
+    done = {str(r.get("key")) for r in drill.recent(paths, 1, today)}
+    got = drill.pick(a["next"], done)
+    if got is None:
+        print("nothing to drill: `career coding sync` first")
+        return 0
+    kind, p = got
+    weak = drill.weak_labels(a["mistakes"])
+    print(f"{kind}: {p.title} ({p.difficulty or '?'}) - {p.why}")
+    print("Plan it BEFORE you open it; interviewers grade this part most.")
+    plan = {}
+    for key, q in drill.prompts(weak):
+        plan[key] = ask_lines(f"\n{q}\n(empty line ends)")
+    if not any(v.strip() for v in plan.values()):
+        print("no plan given; nothing saved")
+        return 0
+    checks = drill.check_plan(plan, weak)
+    print("\nYour plan said:")
+    for name, ok in checks.items():
+        print(f"  {'x' if ok else ' '} {name}")
+    row: dict[str, Any] = {
+        "at": dt.datetime.now().isoformat(timespec="seconds"),
+        "key": p.key, "list": kind, "checks": checks,
+        "plan_score": round(10 * sum(checks.values()) / max(1, len(checks)), 1),
+    }  # fmt: skip
+    print(f"\nNow solve it: {mastery.url(p.key)}")
+    if not args.no_timer:
+        start = time.monotonic()
+        said = ask_line("Enter when accepted, or type 'gave up'", "").lower()
+        row["minutes"] = round((time.monotonic() - start) / 60, 1)
+        row["outcome"] = "gave up" if "gave" in said or "give" in said else "solved"
+        print(
+            f"{row['outcome']} in {row['minutes']} min; `career coding sync` confirms"
+        )
+    drill.record(paths, row)
+    line = drill.oa_line(a["profiles"])
+    if line:
+        print(line)
     return 0
 
 

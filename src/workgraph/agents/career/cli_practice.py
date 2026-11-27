@@ -56,6 +56,14 @@ def add_parsers(sub: Any) -> None:
     m.add_argument("--minutes", type=int, default=30)
     m.add_argument("--question", help="ask this question instead of picking one")
     m.add_argument("--no-judge", action="store_true", help="practise only, no grading")
+    m.add_argument(
+        "--voice", action="store_true", help="interviewer speaks; answer out loud"
+    )
+    m.add_argument(
+        "--shallow",
+        action="store_true",
+        help="no dig into each reply (deep is default)",
+    )
     ms = sub.add_parser("mocks", help="Past mocks and their scores")
     ms.add_argument("--kind", choices=mock.KINDS)
     ms.add_argument("--json", action="store_true")
@@ -210,12 +218,36 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
     hints = mock.brag_hints(paths, q.text) if args.kind == "behavioural" else []
     if args.kind in ("behavioural", "scenario"):
         hints = [*mock.story_hints(paths, q.text), *hints][:4]
+    from workgraph.agents.career import voice
+
     s = mock.Session(args.kind, level, role, q, args.minutes)
     print(f"Interviewer: {m[1] if m else 'built-in prompts (no local model)'}")
-    mock.interview(rubric, s, ask_lines, print, interviewer, hints)
+    vs = voice.status() if getattr(args, "voice", False) else {}
+    if vs and voice.setup_hint(vs):
+        print(voice.setup_hint(vs))
+    ask = voice.Timed(ask_lines, record=bool(vs.get("record") and vs.get("transcribe")))
+    say = voice.say_aloud(print) if vs.get("speak") else print
+    deep = args.kind != "behavioural" and not getattr(args, "shallow", False)
+    mock.interview(rubric, s, ask, say, interviewer, hints, deep=deep)
     if not any(t["who"] == "candidate" for t in s.turns):
         print("no answer given; nothing saved")
         return 0
+    said = [t["text"] for t in s.turns if t["who"] == "candidate"]
+    if args.kind in ("behavioural", "scenario"):
+        from workgraph.agents.career import stories_star
+
+        print(
+            "\n" + "\n".join(stories_star.star_lines(stories_star.star_score(said[0])))
+        )
+    if args.kind in ("design", "ai"):
+        from workgraph.agents.career import estimate
+
+        check = estimate.self_check("\n".join(said))
+        print("\n" + "\n".join(check) if check else
+              "\nNo estimate stated (users, rates, QPS, storage): say the numbers "
+              "out loud; they drive the design.")  # fmt: skip
+    if vs:
+        print("\n" + "\n".join(voice.delivery_report(ask.answers)))
     lines: list[dict[str, Any]] = []
     verdicts: list[dict[str, Any]] = []
     if m and not args.no_judge:

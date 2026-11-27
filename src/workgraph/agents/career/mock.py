@@ -11,6 +11,12 @@ or asks the behavioural follow-ups (your part, the number, what you would
 change). A behavioural question shows matching confirmed brag entries as
 material for the answer.
 
+Deep mode (the default for every kind but behavioural): after each reply the
+interviewer also digs into it once (``DIG``): the weakest or vaguest claim
+in what you just said, "why that over the obvious alternative, and what
+would make you switch?". Real interviewers go three levels down a thread;
+canned challenges alone never do.
+
 Grading is the cross-family judge of ADR-0077 §10: two judges of different
 model families score every rubric line (0-10) against the chosen level. A
 line counts only when both agree within ``AGREE`` points; otherwise it is
@@ -249,6 +255,17 @@ Ask it as one short question (under 60 words). Do not answer it yourself and
 do not praise them."""
 
 
+DIG = (
+    "Pick the weakest, vaguest or most hand-waved claim in the candidate's LAST "
+    "answer and dig into it: why that choice over the obvious alternative, and "
+    "what fact would make them switch?"
+)
+DIG_FALLBACK = (
+    "Take the main choice you just made: why that over the most obvious "
+    "alternative, and what would make you switch?"
+)
+
+
 def pushback(
     model: Model | None,
     level: str,
@@ -442,8 +459,10 @@ def interview(
     hints: list[dict[str, Any]] | None = None,
     clock: Callable[[], float] = time.monotonic,
     rng: random.Random | None = None,
+    deep: bool = False,
 ) -> Session:
-    """Ask the question and the pushbacks; stops on an empty answer or time."""
+    """Ask the question and the pushbacks (in ``deep`` mode each reply is dug
+    into once, ``DIG``); stops on an empty answer or time."""
     rng = rng or random.Random()
     deadline = clock() + max(1, s.minutes) * 60
     say(f"\n{rubric.title} mock, {s.level} bar, {s.minutes} minutes.")
@@ -463,13 +482,20 @@ def interview(
     if s.kind != "behavioural" and len(challenges) > first:
         # the first ones are the rubric's core challenges; then one extra
         challenges = challenges[:first] + rng.sample(challenges[first:], 1)
+    plan: list[str] = []
     for challenge in challenges:
+        plan += [DIG, challenge] if deep else [challenge]
+    if deep:
+        plan.append(DIG)
+    for challenge in plan:
         left = deadline - clock()
         if left <= 0:
             s.stopped = "time"
             say("\ntime is up")
             break
         text = pushback(interviewer, s.level, s.question.text, s.turns, challenge)
+        if text == DIG:  # no model: a generic dig still goes one level down
+            text = DIG_FALLBACK
         say(f"\n[{left / 60:.0f} min left] Interviewer: {text}")
         s.turns.append({"who": "interviewer", "text": text})
         reply = ask("Your answer:")

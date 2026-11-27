@@ -49,6 +49,10 @@ def add_parsers(s: Any) -> None:
     sh.add_argument("-n", type=int, default=15)
     rc = sub.add_parser("recall", help="Write recall cards for recent reading now")
     rc.add_argument("-n", type=int, default=3, help="pages (default 3)")
+    tx = sub.add_parser(
+        "texts", help="Keep private copies of pages you read: they back the answers"
+    )
+    tx.add_argument("-n", type=int, default=20, help="pages at most (default 20)")
     sub.add_parser("forget", help="Delete everything kept from history")
 
     t = s.add_parser("target", help="Companies you interview with: rounds, date, plan")
@@ -72,12 +76,18 @@ def add_parsers(s: Any) -> None:
     pl = ts.add_parser("plan", help="Day-by-day plan up to the interview")
     pl.add_argument("company", nargs="?", help="default: the active target")
     pl.add_argument("--days", type=int, default=14)
+    gt = ts.add_parser("gate", help="Go / no-go a week before the interview")
+    gt.add_argument("company", nargs="?", help="default: the active target")
 
     r = s.add_parser("readiness", help="Per interview round: ready, close or gap")
     r.add_argument("company", nargs="?", help="that target's rounds (default: active)")
     r.add_argument("--rounds", default="", help="comma list instead of a target's")
     r.add_argument("--json", action="store_true")
     s.add_parser("practice", help="The one graded answer to give today (weakest round)")
+    se = s.add_parser(
+        "session", help="Daily 25 minutes: recall, DSA plan, mock, story (one command)"
+    )
+    se.add_argument("--plan", action="store_true", help="show the steps, run nothing")
 
 
 def _history(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -135,6 +145,16 @@ def _history(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
             limit=max(1, args.n),
         )
         print(f"{n} recall card(s) added to deck:{history_recall.DECK}")
+        return 0
+    if cmd == "texts":
+        from workgraph.agents.study import history_recall
+        from workgraph.agents.study.feeds import fetch
+
+        if not cfg.refs_online:
+            raise ValueError("references are off: study config --refs on")
+        n = history_recall.keep_texts(paths, fetch, max(1, args.n), log=cli._log)
+        have = len(history_recall.read_texts(paths))
+        print(f"kept {n} new page copies; {have} pages you read now back answers")
         return 0
     data = history.load(paths)
     if args.kind == "search":
@@ -213,11 +233,33 @@ def _target(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if cmd == "jd":
         return _jd(args, paths, today)
     t = _find(paths, args.company, today)
+    from workgraph.agents.study import readiness
+
+    rrows = readiness.rows(paths, t.rounds, today)
+    if cmd == "gate":
+        g = readiness.gate(rrows, t.days_left(today))
+        when = (
+            f"{g['days_left']} day(s) left" if g["days_left"] is not None else "no date"
+        )
+        print(f"{t.company}: {g['verdict'].upper()} ({when})")
+        if g["days_left"] is not None and not g["open"]:
+            print(
+                f"  (the real check is {readiness.GATE_DAYS} days before; "
+                "this is early)"
+            )
+        for r in g["rounds"]:
+            fit = {True: ", fits", False: ", does NOT fit", None: ""}[r["fits"]]
+            days = r["days_needed"]
+            need = f"needs ~{days}d{fit}" if days else "hold"
+            print(f"  {r['round']:12} {r['level']:12} {need:24} next: {r['next']}")
+        print(f"Advice: {g['advice']}")
+        return 0
+    levels = {r["round"]: r["level"] for r in rrows}
     print(
         f"Plan for {t.company} ({t.role or 'role not set'}), rounds "
         f"{', '.join(t.rounds)}" + (f", interview {t.date}" if t.date else "")
     )
-    for row in targets.plan(t, today, max(1, args.days)):
+    for row in targets.plan(t, today, max(1, args.days), levels):
         print(f"{row['day']}  focus: {row['focus']:18} " + "; ".join(row["practice"]))
     return 0
 
@@ -274,7 +316,7 @@ def _jd(args: argparse.Namespace, paths: HubPaths, today: dt.date) -> int:
         paths,
         args.company,
         {"url": url, "fetched": today.isoformat(), "skills": found,
-         "rounds": rounds, "head": text[:600]},
+         "rounds": rounds, "head": text[:600], "text": text[:8000]},
     )  # fmt: skip
     print(f"{args.company}: the posting names")
     for s, n in found.items():
@@ -308,7 +350,10 @@ def practice_line(paths: HubPaths, today: dt.date) -> str:
     from workgraph.agents.study import readiness
 
     task = readiness.next_task(readiness.rows(paths, today_rounds(paths, today), today))
-    return f"{task['round']} ({task['level']}): {task['next']}" if task else ""
+    if not task:
+        return ""
+    line = f"{task['round']} ({task['level']}): {task['next']}"
+    return f"{line}; or all of it: `study session`"
 
 
 def _practice(
@@ -324,7 +369,33 @@ def _practice(
     return 0
 
 
+def _session(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import session
+
+    today = dt.date.today()
+    steps = session.build(paths, today)
+    if not steps:
+        print("nothing to practise: no rounds, recall, problems or stories yet")
+        return 0
+    if args.plan:
+        total = sum(session.MINUTES.get(s["step"], 0) for s in steps)
+        print(f"Today's session, about {total} minutes:")
+        for n, s in enumerate(steps, 1):
+            print(f"  {n}. {s['step']:7} {s['what']}  `{s['command']}`")
+        return 0
+
+    def ask(prompt: str) -> str:
+        try:
+            return input(prompt)
+        except EOFError:
+            return "q"
+
+    session.run(paths, steps, ask, print)
+    return 0
+
+
 HANDLERS = {
+    "session": _session,
     "history": _history,
     "target": _target,
     "readiness": _readiness,

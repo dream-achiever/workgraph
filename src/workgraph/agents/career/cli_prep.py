@@ -63,6 +63,15 @@ def add_parsers(sub: Any) -> None:
     ol = os_.add_parser("list", help="Stored offers")
     ol.add_argument("--json", action="store_true")
     os_.add_parser("compare", help="Year-1 cash, annualised total, what to say")
+    rh = os_.add_parser("rehearse", help="Practise the recruiter call, line by line")
+    rh.add_argument("company", nargs="?", help="the offer to rehearse (default: best)")
+
+    r = sub.add_parser(
+        "research", help="One page per company: why them, likely questions, stories"
+    )
+    r.add_argument("company")
+    r.add_argument("--url", default="", help="their engineering blog or product page")
+    r.add_argument("--no-model", action="store_true", help="no talking points")
 
 
 # -------------------------------------------------------------------- kata
@@ -294,7 +303,78 @@ def _offer(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
         else:
             print("\n".join(offer.table(offers)))
         return 0
+    if cmd == "rehearse":
+        return _rehearse(args, offers)
     print("\n".join(offer.compare(offers)))
+    return 0
+
+
+def _rehearse(args: argparse.Namespace, offers: list[offer.Offer]) -> int:
+    from workgraph.agents.career import negotiate
+    from workgraph.agents.career.cli import ask_lines
+
+    pick = [
+        o for o in offers if args.company and o.company.lower() == args.company.lower()
+    ]
+    target = pick[0] if pick else (offer.ranked(offers)[0] if offers else None)
+    who = target.company if target else "the company"
+    print(f"Recruiter call with {who}. Answer as you would say it; empty line ends.")
+    results = []
+    for line in negotiate.LINES:
+        print(f"\nRecruiter: {line.says}")
+        ans = ask_lines("You:")
+        if not ans.strip():
+            print("stopped")
+            break
+        r = negotiate.check(line, ans)
+        results.append(r)
+        print("  ok" if r["ok"] else "  costs you:")
+        for x in [*r["issues"], *(f"missing: {m}" for m in r["missing"])]:
+            print(f"    - {x}")
+    if not results:
+        return 0
+    print(f"\nScore {negotiate.score(results)}/10 over {len(results)} line(s).")
+    if target:
+        print("\n".join(offer.script(target, offers)))
+    return 0
+
+
+def _research(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig
+) -> int:
+    from workgraph.agents.career import research, stories
+    from workgraph.agents.career.cli import try_models
+    from workgraph.agents.study import jd, sites, targets
+
+    row = jd.load(paths, args.company)
+    role = next(
+        (t.role for t in targets.all_targets(paths)
+         if t.company.lower() == args.company.lower()), "",
+    )  # fmt: skip
+    page = ""
+    if args.url:
+        from workgraph.agents.study.feeds import fetch
+
+        _, page = sites.page_text(fetch(args.url).decode("utf-8", errors="replace"))
+    kept: list[str] = []
+    dropped: list[str] = []
+    posting = str(row.get("text") or row.get("head") or "")
+    source = f"{posting}\n{page}"
+    m = None if args.no_model else try_models(paths, cfg)
+    if m and source.strip():
+        from workgraph.agents.study.llm import MODEL_ERRORS
+
+        try:
+            pts = research.why_points(m[0], m[1], args.company, role, posting, page)
+            kept, dropped = research.gate(pts, source)
+        except MODEL_ERRORS as exc:
+            print(f"model failed ({str(exc)[:100]}); writing without talking points")
+    confirmed = stories.of_status(stories.load(paths), "confirmed")
+    fit = research.story_fit(row.get("skills") or {}, confirmed)
+    text = research.render(args.company, role, row, args.url, kept, dropped, fit)
+    f = research.write(paths, args.company, text)
+    print(text)
+    print(f"wrote {f}")
     return 0
 
 
@@ -303,4 +383,5 @@ HANDLERS = {
     "estimate": _estimate,
     "talktrack": _talktrack,
     "offer": _offer,
+    "research": _research,
 }

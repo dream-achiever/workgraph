@@ -17,7 +17,10 @@ of visit study can use:
 - searches with at least two study-topic words (``SEARCH_MIN``).
 
 Everything else (mail, banking, sign-in pages, your employer's tools, plain
-searches) is never written down. A visit counts only when you opened it
+searches) is never written down; sign-in, redirect, tracking and account
+pages (``noise``) never count as reading even on a learning site's host, and
+a ``/job/<id>`` page on a job board the ATS parser does not know is kept as a
+job (``board_job``). A visit counts only when you opened it
 (a link, typed, a bookmark, the address bar), not a reload, a sub-frame or a
 restored tab, and a page is kept once with the days you opened it, so a tab
 reopened every morning is one page. Tabs opened together from a bookmark
@@ -82,6 +85,92 @@ PREP_WORDS = {
 }
 VIDEO_HOSTS = {"youtube.com", "m.youtube.com", "youtu.be"}
 BULK_SKIP = ("read", "video")  # opened in a bulk burst: not reading or watching
+# sign-in, redirect and tracking steps and account screens are never reading,
+# even on a learning site's host (a job board's login callback is not an article)
+NOISE_PATH = re.compile(
+    r"(?i)/(auth|oauth2?|login|log-in|logout|signin|sign-in|signup|sign-up|sso|"
+    r"callback|redirect|track|tracking|router|session|sessions|not-authorized|"
+    r"unauthori[sz]ed|account|accounts|settings|dashboard|checkout|cart|"
+    r"talent_portal_router|users/auth)(/|$|\?)"
+)
+NOISE_QUERY = {"state", "code", "token", "redirect", "redirect_uri", "return_to",
+               "returnurl", "continue", "iss", "session_state"}  # fmt: skip
+# a posting on a job board or talent marketplace that is not an ATS
+_JOB_PATH = re.compile(
+    r"(?i)/(jobs?|careers?|positions?|openings?|vacanc(?:y|ies))/"
+    r"(?:[\w-]+/)?(?!(?:apply|application|thanks|success)/?$)"
+    r"([0-9A-Za-z][\w-]{4,})/?(?:apply|application|thanks|success)?/?$"
+)
+_JOB_ID_KEYS = ("gh_jid", "jobid", "job_id", "jid", "jobreqid")
+# ATS hosts where the first label is the employer (acme.zohorecruit.in)
+_ATS_SUBDOMAIN = {"zohorecruit", "recruitee", "breezy", "freshteam", "bamboohr",
+                  "teamtailor", "jobvite", "applytojob", "keka", "darwinbox",
+                  "hire", "kekahire"}  # fmt: skip
+# a sub-host that is an app or portal, never an article (talent.<site>, app.<site>)
+APP_LABELS = {"talent", "app", "portal", "platform", "dashboard", "my", "account",
+              "accounts", "login", "auth", "admin", "console", "booking"}  # fmt: skip
+
+
+def noise(url: str) -> bool:
+    """A sign-in, redirect, tracking or account page: never reading."""
+    parts = urllib.parse.urlsplit(url)
+    if NOISE_PATH.search(parts.path + ("?" if parts.query else "")):
+        return True
+    keys = {k.lower() for k, _ in urllib.parse.parse_qsl(parts.query)}
+    return bool(keys & NOISE_QUERY)
+
+
+def _job_id(segment: str, query: str) -> str:
+    q = {k.lower(): v for k, v in urllib.parse.parse_qsl(query)}
+    for k in _JOB_ID_KEYS:
+        if q.get(k):
+            return q[k][:40]
+    m = re.match(r"(\d{5,})", segment)
+    return m[1] if m else segment.lower()[-40:]
+
+
+def _job_company(host: str, path: str, title: str) -> str:
+    """The employer: from the title, a ``/companies/<slug>/`` path, an ATS
+    subdomain, else the site's own name."""
+    for rx in (
+        r"\|\s*Careers at ([^|]+?)\s*$",
+        r"^(.+?) hiring ",
+        r"\bJoin ([^|]+?)\s*$",
+    ):
+        if m := re.search(rx, title or ""):
+            return m[1].strip()[:80]
+    if m := re.search(r"/compan(?:y|ies)/([\w-]+)/", path):
+        return " ".join(w.capitalize() for w in m[1].split("-"))
+    labels = host.split(".")
+    if len(labels) >= 3 and labels[1] in _ATS_SUBDOMAIN:
+        return labels[0].capitalize()
+    return (labels[-2] if len(labels) >= 2 else host).capitalize()
+
+
+def board_job(url: str, title: str) -> dict[str, Any] | None:
+    """A job page on a board the ATS parser does not know (``/job/<id>``):
+    kept as a job. The last segment must look like a posting (a number, or
+    a slug of two or more words), never a listing or sign-up page."""
+    if noise(url):
+        return None
+    parts = urllib.parse.urlsplit(url)
+    m = _JOB_PATH.search(parts.path)
+    if not m:
+        return None
+    seg = m[2]
+    if not (re.search(r"\d", seg) or seg.count("-") >= 1):
+        return None
+    host = parts.netloc.lower().removeprefix("www.")
+    role = re.split(r"\s[|.\-\u2013\u2014\u2022]\s|\. ", title or "")[0].strip()[:120]
+    key = f"board:{host}:{_job_id(seg, parts.query)}"
+    return {
+        "kind": "job",
+        "key": key,
+        "company": _job_company(host, parts.path, title),
+        "role": role,
+        "canon": f"job:{key}",
+        "applied": bool(APPLIED.search(url)),
+    }
 
 
 def folder(paths: HubPaths) -> Path:
@@ -303,7 +392,14 @@ def classify(
             "canon": f"job:{job.key}",
             "applied": bool(APPLIED.search(url)),
         }
-    learn = host in learning or any(host.endswith("." + h) for h in learning)
+    if (board := board_job(url, title)) is not None:
+        return board
+    if noise(url):
+        return None
+    learn = host in learning or (
+        host.split(".")[0] not in APP_LABELS
+        and any(host.endswith("." + h) for h in learning)
+    )
     if learn and article_like(url, []):
         return {"kind": "read"}
     return None
@@ -489,6 +585,7 @@ def rebuild(
         log("history: no readable profile; nothing rebuilt")
         return {}
     cut = min(oldest).isoformat()
+    learning = learning_hosts(paths)
     data = load(paths)
     dropped = [
         u
@@ -498,13 +595,36 @@ def rebuild(
         and u in seen
         and u not in opened
     ]
-    for u in dropped:
-        del data["pages"][u]
+    noisy = [
+        u
+        for u, r in data["pages"].items()
+        if r.get("kind") in BULK_SKIP and _not_reading(str(r.get("url") or u), learning)
+    ]
+    # board jobs are derived again from the visits with today's rules
+    boards = [
+        u
+        for u, r in data["pages"].items()
+        if u.startswith("job:board:") and str(r.get("first", "")) >= cut
+    ]
+    for u in [*dropped, *noisy, *boards]:
+        data["pages"].pop(u, None)
     save(paths, data)
     cfg["cursors"] = {}
     save_config(paths, cfg)
-    log(f"history: re-reading since {cut}; dropped {len(dropped)} bulk-only page(s)")
+    log(
+        f"history: re-reading since {cut}; dropped {len(dropped)} bulk-only and "
+        f"{len(noisy)} sign-in, portal or job page(s) kept as reading"
+    )
     return sync(paths, home, log)
+
+
+def _not_reading(url: str, learning: set[str]) -> bool:
+    """A reading row today's rules would not keep as reading: a sign-in or
+    tracking page, a job posting, or a page of an app sub-host."""
+    if noise(url) or board_job(url, "") is not None:
+        return True
+    host = _host(url)
+    return host not in learning and host.split(".")[0] in APP_LABELS
 
 
 def due(paths: HubPaths, today: dt.date | None = None) -> bool:

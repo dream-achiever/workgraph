@@ -119,17 +119,88 @@ def grounded(answer: str, text: str) -> float:
     return sum(1 for w in words if w in have or w.rstrip("s") in have) / len(words)
 
 
+def texts_dir(paths: HubPaths) -> Path:
+    """Private copies of pages you read (owner only): they back the daily
+    answers as reference texts (``refs.with_sites``)."""
+    return history.folder(paths) / "texts"
+
+
+def _text_file(paths: HubPaths, url: str) -> Path:
+    import hashlib
+
+    return texts_dir(paths) / f"{hashlib.sha256(url.encode()).hexdigest()[:24]}.json"
+
+
+def keep_text(paths: HubPaths, url: str, title: str, text: str) -> None:
+    if len(text) < MIN_TEXT:
+        return
+    f = _text_file(paths, url)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.parent.chmod(0o700)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps({"url": url, "title": title, "text": text[:400_000]}), "utf-8"
+    )
+    tmp.chmod(0o600)
+    tmp.replace(f)
+
+
+def read_texts(paths: HubPaths) -> list[dict[str, Any]]:
+    """Kept copies of pages you read: ``{url, title, text}``."""
+    d = texts_dir(paths)
+    if not d.is_dir():
+        return []
+    out = []
+    for f in sorted(d.glob("*.json")):
+        row = read_obj(f)
+        if row.get("url") and row.get("text"):
+            out.append(row)
+    return out
+
+
 def page_text(paths: HubPaths, url: str, get: Fetch | None) -> tuple[str, str]:
-    """(title, text): the saved site copy, else the public page."""
+    """(title, text): the saved site copy, else a kept copy, else the public
+    page (kept for the reference texts)."""
     from workgraph.agents.study import sites
 
     saved = read_obj(sites._file(paths, url))
     if saved.get("text"):
         return str(saved.get("title") or ""), str(saved["text"])
+    mine = read_obj(_text_file(paths, url))
+    if mine.get("text"):
+        return str(mine.get("title") or ""), str(mine["text"])
     if get is None:
         return "", ""
     raw = get(url).decode("utf-8", errors="replace")
-    return sites.page_text(raw)
+    title, text = sites.page_text(raw)
+    keep_text(paths, url, title, text)
+    return title, text
+
+
+def keep_texts(
+    paths: HubPaths, get: Fetch, limit: int = 20, log: Log = lambda m: None
+) -> int:
+    """Keep copies of read pages that have none yet (newest first); returns
+    how many were kept. A page that fails or is a stub is skipped."""
+    from workgraph.agents.study import sites
+
+    kept = 0
+    for url, row in history.of_kind(history.load(paths), "read"):
+        if kept >= limit:
+            break
+        if read_obj(_text_file(paths, url)).get("text"):
+            continue
+        if read_obj(sites._file(paths, url)).get("text"):
+            continue  # a saved site copy already backs it
+        try:
+            title, text = sites.page_text(get(url).decode("utf-8", errors="replace"))
+        except (OSError, ValueError) as exc:
+            log(f"history texts: {url[:80]}: {str(exc)[:80]}")
+            continue
+        if len(text) >= MIN_TEXT:
+            keep_text(paths, url, title or str(row.get("title") or ""), text)
+            kept += 1
+    return kept
 
 
 def todo(data: dict[str, Any], today: dt.date) -> list[tuple[str, dict[str, Any]]]:

@@ -22,7 +22,8 @@ Safety, in this order:
 2. The draft is checked again: a private term or pattern left in it is a
    ``leak`` and the story cannot be confirmed until you edit it out.
 3. A number in the story that is not in the report is ``unsourced``.
-4. Your part is never written for you: ``career stories confirm ID --role``
+4. Your part is never written for you: ``career stories interview ID`` (or
+   ``confirm ID --role``)
    records what YOU did versus the team, which interviewers always probe.
 
 Stories never leave the Mac (``~/.agents/career/stories.json``, owner only).

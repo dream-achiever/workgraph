@@ -225,19 +225,51 @@ def order_and_priority(
     return order, want + [r for r in cfg_priority if r not in want]
 
 
-def plan(target: Target, today: dt.date, days: int = 14) -> list[dict[str, Any]]:
+def mock_order(mocks: list[str], levels: dict[str, str] | None) -> list[str]:
+    """Mock kinds for the rotation: with readiness ``levels`` (round -> level),
+    the weakest kind comes every other slot and the rest take turns; without,
+    the target's order."""
+    from workgraph.agents.study.readiness import ORDER
+
+    if not levels or len(mocks) < 2:
+        return mocks
+    by_kind: dict[str, int] = {}
+    for rnd, lvl in levels.items():
+        kind = MOCK_OF.get(rnd)
+        if kind in mocks:
+            by_kind[kind] = min(by_kind.get(kind, 9), ORDER.get(lvl, 0))
+    ranked = sorted(
+        dict.fromkeys(mocks), key=lambda k: (by_kind.get(k, 9), mocks.index(k))
+    )
+    weakest, rest = ranked[0], ranked[1:]
+    if not rest:
+        return [weakest]
+    out: list[str] = []
+    for r in rest:
+        out += [weakest, r]
+    return out
+
+
+def plan(
+    target: Target,
+    today: dt.date,
+    days: int = 14,
+    levels: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
     """One row per day up to the interview (or ``days``): what to practise.
 
     ``focus`` is the study role to read and quiz on that day (the daily pack
     alternates the target's roles with your configured ones).
 
     Every day: ``DSA_PER_DAY`` problems when DSA is a round, and the spaced
-    review due. Mocks rotate through the rounds that have one; the last two
-    days before the date are review and one full mock of the weakest round
-    only, no new concepts."""
+    review due. Mocks rotate through the rounds that have one, the weakest
+    round (``levels``, from readiness) every other time; the last two days
+    before the date are review and one full mock of the weakest round only,
+    no new concepts."""
     left = target.days_left(today)
     total = max(1, min(days, left if left is not None and left >= 0 else days))
-    mocks = [MOCK_OF[r] for r in target.rounds if r in MOCK_OF]
+    mocks = mock_order([MOCK_OF[r] for r in target.rounds if r in MOCK_OF], levels)
+    weakest = mocks[0] if levels and mocks else "your weakest round"
     study = [ROLE_OF[r] for r in target.rounds if r in ROLE_OF]
     rows = []
     for i in range(total):
@@ -245,11 +277,15 @@ def plan(target: Target, today: dt.date, days: int = 14) -> list[dict[str, Any]]
         taper = left is not None and left - i <= 2
         practice = []
         if "dsa" in target.rounds:
-            practice.append(f"{DSA_PER_DAY} DSA problems (`career coding next`), timed")
-        if mocks and (taper or i % 2 == 0):  # a mock every other day
-            kind = "your weakest round" if taper else mocks[(i // 2) % len(mocks)]
             practice.append(
-                f"mock: {kind} (`career mock {kind}`)" if not taper else f"mock: {kind}"
+                f"{DSA_PER_DAY} DSA problems (`career coding drill`), timed"
+            )
+        if mocks and (taper or i % 2 == 0):  # a mock every other day
+            kind = weakest if taper else mocks[(i // 2) % len(mocks)]
+            practice.append(
+                f"mock: {kind}"
+                if kind == "your weakest round"
+                else f"mock: {kind} (`career mock {kind}`)"
             )
         practice.append("spaced review (`study review`)")
         rows.append(

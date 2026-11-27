@@ -250,8 +250,9 @@ def corpus(
 
 
 def with_sites(paths: HubPaths, concept: str, docs: list[Doc]) -> list[Doc]:
-    """``docs`` plus the saved pages of your learning sites that fit ``concept``
-    (sites.py; local, so they are added fresh and never cached here)."""
+    """``docs`` plus the saved pages of your learning sites and the pages you
+    read (``read_pages``) that fit ``concept`` (local, so they are added fresh
+    and never cached here)."""
     from workgraph.agents.study import sites
 
     have = {d.url for d in docs}
@@ -272,7 +273,45 @@ def with_sites(paths: HubPaths, concept: str, docs: list[Doc]) -> list[Doc]:
 
         with contextlib.suppress(OSError, ValueError):
             sites_auto.record_use(paths, {sites.host_of(d.url) for d in extra})
-    return docs + extra
+    have |= {d.url for d in extra}
+    mine = [d for d in read_pages(paths, concept) if d.url not in have]
+    return docs + extra + mine
+
+
+READ_K = 2  # pages you read that may back one concept
+READ_MIN = 0.5  # every concept word in the page's text, or most in its title
+READ_CHARS = 20_000  # how much of a read page is searched for the concept
+
+
+def read_pages(paths: HubPaths, concept: str, k: int = READ_K) -> list[Doc]:
+    """Pages you read (kept by history recall) that fit ``concept``, as
+    ``expert`` texts: what you studied backs the answers you rehearse."""
+    from workgraph.agents.study import history_recall
+
+    words = kb.terms(concept)
+    if not words:
+        return []
+    try:
+        rows = history_recall.read_texts(paths)
+    except (OSError, ValueError):
+        return []
+    scored = [
+        (
+            kb.lexical(words, str(p.get("title") or ""), "")
+            + kb.lexical(words, "", str(p["text"])[:READ_CHARS]),
+            p,
+        )
+        for p in rows
+    ]
+    good = sorted(
+        (x for x in scored if x[0] >= READ_MIN),
+        key=lambda x: (-x[0], str(x[1]["url"])),
+    )[:k]
+    return [
+        Doc(str(p.get("title") or p["url"]), str(p["url"]), "expert",
+            str(p["text"])[:MAX_DOC_CHARS])
+        for _, p in good
+    ]  # fmt: skip
 
 
 def _load(path: Path) -> dict[str, Any] | None:
