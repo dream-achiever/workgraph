@@ -1,0 +1,177 @@
+src/workgraph/agents/career/katas/parking-lot/PROBLEM.md
+  s_a6984387acd1f6::t_1b338edd95f16e 1-21
+src/workgraph/agents/career/config.py
+  s_a6984387acd1f6::t_a5f396bb20e361 8-13,46,69,130
+docs/architecture/adr/0081-career-evidence-debriefs-and-text-mocks.md
+  s_a6984387acd1f6::t_c05b2c464c8235 42-54
+src/workgraph/agents/career/katas/rate-limiter/PROBLEM.md
+  s_a6984387acd1f6::t_a86ab4607d9ed6 1-18
+tests/test_agents_study_history.py
+  s_a6984387acd1f6::t_0bba050451d134 273
+  s_a6984387acd1f6::t_9faeaf1f537fad 402,406,418,421-450
+  s_a6984387acd1f6::t_3dfad738665912 361-401,403-405,407-417,419-420
+src/workgraph/agents/career/katas/parking-lot/test_solution.py.tmpl
+  s_a6984387acd1f6::t_1b338edd95f16e 1-91
+src/workgraph/agents/career/stories_drill.py
+  s_a6984387acd1f6::t_c4a50ddfe4c6df 32-33,57,68-69,71-73,77-78,83,85-86,88
+  s_a6984387acd1f6::t_27c05521efc110 61
+  s_a6984387acd1f6::t_6617f86ec4daf7 45-49,52-56,58-60,62-67,80-82
+  s_a6984387acd1f6::t_a0649a0b63d761 1-31,41-44,50-51,70,74-76,79,84,87,89-139
+  s_a6984387acd1f6::t_f8196326706192 34-40
+src/workgraph/agents/study/cli.py
+  s_a6984387acd1f6::t_4618f120449d16 501
+  s_a6984387acd1f6::t_5d7fa1497c779d 487,493,500,502-509
+  s_a6984387acd1f6::t_917a7f27bad425 510-511
+tests/test_agents_study_practice.py
+  s_a6984387acd1f6::t_aee4f8999709b2 1-62
+src/workgraph/agents/career/cli_prep.py
+  s_a6984387acd1f6::t_4f2d7da7b195b8 157
+  s_a6984387acd1f6::t_26364d2ce65615 1-156,158-306
+src/workgraph/agents/career/katas/parking-lot/kata.toml
+  s_a6984387acd1f6::t_1b338edd95f16e 1-3
+src/workgraph/agents/career/mock.py
+  s_a6984387acd1f6::t_9ee8af35ed70e0 218-237
+src/workgraph/agents/career/coding/report.py
+  s_a6984387acd1f6::t_1d04b4d8dc9e50 185-186
+src/workgraph/agents/career/katas/rate-limiter/solution.py.tmpl
+  s_a6984387acd1f6::t_a86ab4607d9ed6 1-34
+src/workgraph/agents/study/history.py
+  s_a6984387acd1f6::t_cf6a88a61a22fb 23-27,451-464,470-473,489-490,492,503-505,507
+  s_a6984387acd1f6::t_9faeaf1f537fad 465-469,474-488,491,493-502,506
+  s_a6984387acd1f6::t_520290dc6db512 184,427,429
+  s_a6984387acd1f6::t_edfda0b459b827 84,169-183,185-198,201-207,230-235,238,240-247,250-261,421,426,428,431-433
+  s_a6984387acd1f6::t_007afd6bf4b143 508-509
+src/workgraph/agents/career/katas/lru-cache/solution.py.tmpl
+  s_a6984387acd1f6::t_9de0e7b6962f88 1-19
+src/workgraph/agents/study/cli_history.py
+  s_a6984387acd1f6::t_4618f120449d16 80
+  s_a6984387acd1f6::t_dd1c4cca295519 68-71,213-214,255-284,289-296
+  s_a6984387acd1f6::t_cf6a88a61a22fb 44-46,118-120
+  s_a6984387acd1f6::t_5d7fa1497c779d 250-254,297-323,327-332
+  s_a6984387acd1f6::t_31477de1ca17c8 285-288
+src/workgraph/agents/career/katas/rate-limiter/kata.toml
+  s_a6984387acd1f6::t_a86ab4607d9ed6 1-3
+src/workgraph/agents/career/talktrack.py
+  s_a6984387acd1f6::t_af56e91d1548dc 1-53,56-104,107-114,116-119,121-184,189-215,219-277,280-281
+  s_a6984387acd1f6::t_2d2bda85709d89 54-55,115
+  s_a6984387acd1f6::t_071e4acc1372a3 120,185-188,216-218,278-279
+  s_a6984387acd1f6::t_cbd07fd54703da 105-106
+src/workgraph/agents/career/cli_practice.py
+  s_a6984387acd1f6::t_9ee8af35ed70e0 211-212,283-303
+src/workgraph/agents/study/jd.py
+  s_a6984387acd1f6::t_4abf2dd3a62385 1-10,12-101,103-171
+  s_a6984387acd1f6::t_31477de1ca17c8 102
+  s_a6984387acd1f6::t_e5322eb20ca265 11
+src/workgraph/agents/career/calibration.py
+  s_a6984387acd1f6::t_8c739dc07b5601 1-127
+tests/test_agents_career_calibration.py
+  s_a6984387acd1f6::t_3abcd9f25eec83 76-81,83
+  s_a6984387acd1f6::t_7be815c73b966a 10
+  s_a6984387acd1f6::t_da91f91c790486 1-8,11-27,29-75,84-113
+  s_a6984387acd1f6::t_0810f4ba8838de 9,28
+  s_a6984387acd1f6::t_1168e8eb9bde1c 82
+tests/test_agents_career_prep_estimate.py
+  s_a6984387acd1f6::t_458e871d33778c 1-57,67-101,105-114,118-124,140-141,145-149,153-154
+  s_a6984387acd1f6::t_ae0aba991dfaeb 58-66,102-104,115-117,125-139,142-144,150-152
+src/workgraph/agents/career/coding/mastery.py
+  s_a6984387acd1f6::t_1d04b4d8dc9e50 61-64,235-254,257-260,263-270,288-289,336-358,370
+  s_a6984387acd1f6::t_886a8052f45d56 65-67,255-256,261-262
+  s_a6984387acd1f6::t_e144ec75156e8a 234
+src/workgraph/agents/study/readiness.py
+  s_a6984387acd1f6::t_4618f120449d16 30,129-130
+  s_a6984387acd1f6::t_5d7fa1497c779d 16-22,40-42,103-128,131-140,176,187-188,199-208
+src/workgraph/agents/career/katas/parking-lot/solution.py.tmpl
+  s_a6984387acd1f6::t_1b338edd95f16e 1-60
+src/workgraph/agents/career/cli_stories.py
+  s_a6984387acd1f6::t_be5e61b4fb1d89 1-99,102-119,122-143,147-235,237-259,262-317
+  s_a6984387acd1f6::t_6977b0bac2ca73 120-121,236,260-261
+  s_a6984387acd1f6::t_e06ccc7a352b5b 100-101,144-146
+tests/test_agents_career_prep_offer.py
+  s_a6984387acd1f6::t_30def96606f0e2 1-87,91-98,121-128
+  s_a6984387acd1f6::t_ae0aba991dfaeb 88-90,99-120
+tests/test_agents_career_prep_talktrack.py
+  s_a6984387acd1f6::t_0c943c12bbf644 37-38
+  s_a6984387acd1f6::t_ae0aba991dfaeb 92-94,147-153
+  s_a6984387acd1f6::t_6666bd4fb5ab8b 1-36,39-91,95-146,154-161
+src/workgraph/agents/career/katas/lru-cache/test_solution.py.tmpl
+  s_a6984387acd1f6::t_9de0e7b6962f88 1-72
+src/workgraph/agents/career/kata.py
+  s_a6984387acd1f6::t_e6a7ceccf65daa 1-173,177-218
+  s_a6984387acd1f6::t_1a493bee549987 174-176,219-221
+src/workgraph/agents/career/katas/rate-limiter/test_solution.py.tmpl
+  s_a6984387acd1f6::t_a86ab4607d9ed6 1-110
+src/workgraph/agents/career/stories.py
+  s_a6984387acd1f6::t_6977b0bac2ca73 284-285
+  s_a6984387acd1f6::t_dc631482edd400 98-102,105,130,132,157,184,186,188,190-191,193-197,216-224,226,228-235
+  s_a6984387acd1f6::t_c22b4cd4f7fdfe 137-139,141
+  s_a6984387acd1f6::t_4369b050063415 71
+  s_a6984387acd1f6::t_650a112e52822d 1-70,74-97,106-129,148-156,159-162,164-183,185,187,189,192,198-206,215,236-283,286-303,323,325-328,330-338
+  s_a6984387acd1f6::t_0a5a88f3e1555e 207-208,211-214,225,227
+  s_a6984387acd1f6::t_97ed4390ba3463 72-73,209-210
+  s_a6984387acd1f6::t_e06ccc7a352b5b 103-104,131,133-136,140,142-147,158,163,304-322,324,329
+src/workgraph/agents/career/katas/lru-cache/kata.toml
+  s_a6984387acd1f6::t_9de0e7b6962f88 1-3
+tests/test_agents_career_prep_kata.py
+  s_a6984387acd1f6::t_ae0aba991dfaeb 188-193,199-201
+  s_a6984387acd1f6::t_974b1382f8d991 1-187,194-198,202-226
+tests/test_agents_study_jd.py
+  s_a6984387acd1f6::t_31477de1ca17c8 1-34,37-72,76-88
+  s_a6984387acd1f6::t_e5322eb20ca265 35-36
+  s_a6984387acd1f6::t_9042aec34b0c98 73
+  s_a6984387acd1f6::t_e631fdf451776a 74-75
+CHANGELOG.md
+  s_a6984387acd1f6::t_c05b2c464c8235 15-16
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_a6984387acd1f6::t_c05b2c464c8235 675-686
+tests/test_agents_career_stories.py
+  s_a6984387acd1f6::t_ba319b578759c2 1-17,27-81,86,88-111,113-135,137-147,149-189,191-248
+  s_a6984387acd1f6::t_31477de1ca17c8 18-26
+  s_a6984387acd1f6::t_dc631482edd400 82-85
+  s_a6984387acd1f6::t_0a5a88f3e1555e 87,112,136,148,190
+  s_a6984387acd1f6::t_e06ccc7a352b5b 249-277
+src/workgraph/agents/career/cli.py
+  s_a6984387acd1f6::t_e5322eb20ca265 65-70,99-106,117,119-120
+  s_a6984387acd1f6::t_a5f396bb20e361 78-84,441-443
+  s_a6984387acd1f6::t_df1afe846b046b 444
+tests/test_agents_career_coding_resolve.py
+  s_a6984387acd1f6::t_a9ff101abc3bcf 1-109
+  s_a6984387acd1f6::t_44963a988b0654 116
+  s_a6984387acd1f6::t_886a8052f45d56 110-115,117-118
+src/workgraph/agents/career/offer.py
+  s_a6984387acd1f6::t_071e4acc1372a3 55-58
+  s_a6984387acd1f6::t_8b4bab2e1aa75a 1-54,59-204
+docs/architecture/product-plan-v5/README.md
+  s_a6984387acd1f6::t_34d9274e46d74d 64,77
+src/workgraph/agents/career/katas/lru-cache/PROBLEM.md
+  s_a6984387acd1f6::t_9de0e7b6962f88 1-15
+src/workgraph/agents/career/estimate.py
+  s_a6984387acd1f6::t_1a493bee549987 128-155,158-171,224-226
+  s_a6984387acd1f6::t_40d73ab2f9ce27 1-22,43-75,90-124,188-198,200-201,206,208-210,212-213,218-219,221-223,227-239,249
+  s_a6984387acd1f6::t_d8ab7bfe9095b1 23-42,125-127,156-157,172-187,199,202-205,207,211,214-217,220,240-248
+  s_a6984387acd1f6::t_4f2d7da7b195b8 77-80,82-83,85
+  s_a6984387acd1f6::t_c07e59be384a70 76,81,84,86-89
+src/workgraph/agents/career/stories_draft.py
+  s_a6984387acd1f6::t_b1f7fa5c10fa65 128-129
+  s_a6984387acd1f6::t_742d0bd5c47eb5 1-91,94-127,145-160,164-170,174-226
+  s_a6984387acd1f6::t_e06ccc7a352b5b 130-144,162,171-173
+  s_a6984387acd1f6::t_6977b0bac2ca73 92-93,161,163
+docs/architecture/product-plan-v5/tracker.yaml
+  s_a6984387acd1f6::t_34d9274e46d74d 123
+  s_a6984387acd1f6::t_c05b2c464c8235 116,118,121-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "33dd5fea55e68abeabcce89f9e78065c8a99c01f",
+  "prompts": {},
+  "sessions": {
+    "s_a6984387acd1f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bae58da-8035-4c1e-b495-2ab6562f8d39",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
