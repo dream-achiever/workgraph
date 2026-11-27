@@ -165,6 +165,9 @@ class StudyConfig:
     # weak quiz answer) becomes the day's concept at most every N days (0 = off)
     primer: bool = True
     basics_every: int = 2
+    # foundation -> intermediate -> expert per role (ladder.py): a role's new
+    # pack is written no deeper than the tier your graded answers reached
+    ladder: bool = True
     # write the day's pack on battery when charge is at least this percent (and
     # Low Power Mode is off), so a laptop that is rarely plugged in still gets
     # a new concept every day; 0 = only on mains power
@@ -344,6 +347,7 @@ class StudyConfig:
             "news_topics": self.news_topics,
             "primer": self.primer,
             "basics_every": self.basics_every,
+            "ladder": self.ladder,
             "battery_floor": self.battery_floor,
             "reader": {"dirs": self.reader_dirs},
             "notes": {
@@ -529,6 +533,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         news_topics=_bool(raw, "news_topics", False),
         primer=_bool(raw, "primer", True),
         basics_every=_int(raw, "basics_every", 2),
+        ladder=_bool(raw, "ladder", True),
         battery_floor=_int(raw, "battery_floor", 50),
         reader_dirs=[str(x) for x in _list(reader.get("dirs"), "reader.dirs")],
         notes_paths=[str(x) for x in _list(notes.get("paths"), "notes.paths")],

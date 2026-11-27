@@ -84,6 +84,53 @@ PREP_WORDS = {
     "grind",
 }
 VIDEO_HOSTS = {"youtube.com", "m.youtube.com", "youtu.be"}
+# Interview-prep and learning sites read for history only (never crawled like
+# the sites catalog): every article on them counts as reading.
+PREP_HOSTS = {
+    "geeksforgeeks.org", "workat.tech", "takeuforward.org", "neetcode.io",
+    "algo.monster", "interviewing.io", "educative.io", "bytebytego.com",
+    "blog.bytebytego.com", "hellointerview.com", "designgurus.io",
+    "systemdesign.one", "refactoring.guru", "baeldung.com", "martinfowler.com",
+    "highscalability.com", "cp-algorithms.com", "usaco.guide", "programiz.com",
+    "javatpoint.com", "tutorialspoint.com", "interviewbit.com", "scaler.com",
+    "naukri.com", "glassdoor.com", "glassdoor.co.in", "ambitionbox.com",
+    "leetcode.com",  # Discuss: interview experiences and study guides
+}  # fmt: skip
+# General sites: an article counts only when its title is about interview prep
+# or a study field (a Stack Overflow answer on uninstalling a tool does not).
+GENERAL_HOSTS = {
+    "medium.com", "stackoverflow.com", "dev.to", "hashnode.dev", "substack.com",
+    "reddit.com", "news.ycombinator.com", "quora.com", "freecodecamp.org",
+    "towardsdatascience.com", "infoq.com", "dzone.com", "github.com",
+}  # fmt: skip
+# Problem pages of coding judges other than LeetCode: host -> path pattern
+JUDGES: dict[str, re.Pattern[str]] = {
+    "codeforces.com": re.compile(
+        r"^/(?:problemset/problem/(\d+)/([A-Z]\d?)|contest/(\d+)/problem/([A-Z]\d?))"
+    ),
+    "geeksforgeeks.org": re.compile(r"^/problems/([a-z0-9-]+)"),
+    "workat.tech": re.compile(
+        r"^/problem-solving/(?:practice|approach/[\w-]+)/([a-z0-9-]+)"
+    ),
+    "hackerearth.com": re.compile(
+        r"/(?:practice-problems|problem)/(?:[\w-]+/)?([a-z0-9-]+)/?$"
+    ),
+    "hackerrank.com": re.compile(r"^/challenges/([a-z0-9-]+)"),
+    "codechef.com": re.compile(r"^/problems/([A-Z0-9_]+)"),
+    "interviewbit.com": re.compile(r"^/problems/([a-z0-9-]+)"),
+    "naukri.com": re.compile(r"^/code360/problems/([a-z0-9-]+)"),
+}
+# AI chat conversations: the title names what you asked about (kept as a question)
+CHAT = re.compile(
+    r"^https://(?:chatgpt\.com|chat\.openai\.com)/(?:g/[^/]+/)?c/|"
+    r"^https://claude\.ai/chat/|^https://gemini\.google\.com/app/|"
+    r"^https://(?:www\.)?perplexity\.ai/search/"
+)
+_CHAT_DEFAULT = {"new chat", "chatgpt", "claude", "gemini", "perplexity", ""}
+# a real chat title is a few words; a longer one is the first message pasted
+# as the title (an e-mail, a job post, a terminal log): private, never a topic
+CHAT_TITLE_WORDS = 12
+CHAT_TITLE_CHARS = 90
 BULK_SKIP = ("read", "video")  # opened in a bulk burst: not reading or watching
 # sign-in, redirect and tracking steps and account screens are never reading,
 # even on a learning site's host (a job board's login callback is not an article)
@@ -290,10 +337,11 @@ def bulk_opened(rows: list[tuple[int, int]]) -> set[int]:
 def read_db(
     path: Path, since: int = 0
 ) -> tuple[list[Visit], list[tuple[str, int]], list[Visit]]:
-    """``visits`` plus problem pages the profile knows with no visit of its
-    own: synced from your other devices (Chrome Sync keeps the page, not the
-    visit) or older than the browser's 90 days of visits. Problem pages are
-    kept once per problem, so they are read in full every time."""
+    """``visits`` plus pages the profile knows with no visit of its own:
+    synced from your other devices (Chrome Sync keeps the page, not the
+    visit) or older than the browser's 90 days of visits. They carry their
+    last visit time, so the ``since`` cursor applies to them too (problem
+    pages are read every time: a device can sync an old one later)."""
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "History"
         shutil.copy2(path, copy)
@@ -318,16 +366,17 @@ def read_db(
                 ).fetchall()
             synced = con.execute(
                 "SELECT u.url, u.title, u.last_visit_time FROM urls u "
-                "WHERE u.url LIKE ? AND u.last_visit_time > 0 AND NOT EXISTS "
+                "WHERE u.last_visit_time > 0 AND (u.last_visit_time > ? OR "
+                "u.url LIKE ?) AND NOT EXISTS "
                 "(SELECT 1 FROM visits v WHERE v.url = u.id)",
-                (_PROBLEM_URLS,),
+                (since, _PROBLEM_URLS),
             ).fetchall()
         finally:
             con.close()
     bulk = bulk_opened([(int(vt), int(tr)) for _, _, vt, tr in rows])
     out = [
         Visit(
-            str(u),
+            unwrap(str(u)),
             str(t or ""),
             EPOCH + dt.timedelta(microseconds=int(vt)),
             int(vt),
@@ -337,8 +386,11 @@ def read_db(
         if int(tr) & 0xFF in OPENED and str(u).startswith(("http://", "https://"))
     ]
     problems = [
-        Visit(str(u), str(t or ""), EPOCH + dt.timedelta(microseconds=int(vt)), 0)
+        Visit(
+            unwrap(str(u)), str(t or ""), EPOCH + dt.timedelta(microseconds=int(vt)), 0
+        )
         for u, t, vt in synced
+        if str(u).startswith(("http://", "https://"))
     ]
     return out, [(str(t), int(ts)) for t, ts in terms if t], problems
 
@@ -351,7 +403,19 @@ def visits(path: Path, since: int = 0) -> tuple[list[Visit], list[tuple[str, int
 
 
 # ------------------------------------------------------------------ classify
-_LC = re.compile(r"^/problems/([a-z0-9-]+)/?")
+_AMP = re.compile(r"^https?://(?:www\.)?google\.[a-z.]+/amp/s/(.+)$")
+
+
+def unwrap(url: str) -> str:
+    """A Google AMP link (``google.co.in/amp/s/site/page/amp/``) -> the page."""
+    m = _AMP.match(url)
+    if not m:
+        return url
+    inner = re.sub(r"/amp/?$", "/", m[1])
+    return "https://" + inner
+
+
+_LC = re.compile(r"^/(?:contest/[\w-]+/)?problems/([a-z0-9-]+)/?")
 
 
 def _host(url: str) -> str:
@@ -370,6 +434,34 @@ def classify(
     url: str, title: str, learning: set[str], table: dict[str, set[str]]
 ) -> dict[str, Any] | None:
     """The row kept for one visited page, or None (never written down)."""
+    return classify_why(url, title, learning, table)[0]
+
+
+def _on(host: str, hosts: set[str]) -> bool:
+    return host in hosts or (
+        host.split(".")[0] not in APP_LABELS
+        and any(host.endswith("." + h) for h in hosts)
+    )
+
+
+def judge_problem(url: str) -> dict[str, Any] | None:
+    """A problem page of a coding judge other than LeetCode: one row per problem."""
+    host = _host(url)
+    pat = next((p for h, p in JUDGES.items() if host == h or host.endswith("." + h)),
+               None)  # fmt: skip
+    if pat is None or not (m := pat.search(urllib.parse.urlsplit(url).path)):
+        return None
+    slug = "/".join(g for g in m.groups() if g)
+    judge = host.split(".")[-2]
+    return {"kind": "problem", "judge": judge, "key": f"{judge}:{slug}",
+            "canon": f"problem:{judge}:{slug}"}  # fmt: skip
+
+
+def classify_why(
+    url: str, title: str, learning: set[str], table: dict[str, set[str]]
+) -> tuple[dict[str, Any] | None, str]:
+    """``(row or None, reason)``: why a page was kept or dropped, so
+    ``study history explain`` can show what your rules throw away."""
     from workgraph.agents.study import history_jobs
     from workgraph.agents.study.sites_bookmarks import article_like
 
@@ -377,11 +469,28 @@ def classify(
     parts = urllib.parse.urlsplit(url)
     if host == "leetcode.com" and (m := _LC.match(parts.path)):
         canon = f"https://leetcode.com/problems/{m[1]}/"
-        return {"kind": "leetcode", "key": m[1], "canon": canon}
+        return {"kind": "leetcode", "key": m[1], "canon": canon}, "leetcode problem"
+    if (prob := judge_problem(url)) is not None:
+        return prob, f"{prob['judge']} problem"
+    if CHAT.match(url):
+        t = title.strip().lower()
+        if t in _CHAT_DEFAULT:
+            return None, "ai chat without a title"
+        if len(t) > CHAT_TITLE_CHARS or len(t.split()) > CHAT_TITLE_WORDS:
+            return None, "ai chat titled with a pasted message"
+        # a short title needs a prep word ("dsa", "interview", "system design")
+        # or two study-field words: one field word alone ("process") is noise
+        vocab = sum(1 for w in PREP_WORDS if re.search(rf"\b{re.escape(w)}\b", t))
+        if vocab or prep_words(title, table) >= 2 or QUESTION.search(t):
+            return {
+                "kind": "ask",
+                "canon": f"ask:{t[:160]}",
+            }, "ai chat on a study topic"
+        return None, "ai chat, not a study topic"
     if host in VIDEO_HOSTS:
         if parts.path == "/watch" and prep_words(title, table) >= VIDEO_MIN:
-            return {"kind": "video"}
-        return None
+            return {"kind": "video"}, "study video"
+        return None, "video, not a study topic"
     job = history_jobs.parse(url, title)
     if job is not None:
         return {
@@ -391,18 +500,22 @@ def classify(
             "role": job.role,
             "canon": f"job:{job.key}",
             "applied": bool(APPLIED.search(url)),
-        }
+        }, "job posting"
     if (board := board_job(url, title)) is not None:
-        return board
+        return board, "job board posting"
     if noise(url):
-        return None
-    learn = host in learning or (
-        host.split(".")[0] not in APP_LABELS
-        and any(host.endswith("." + h) for h in learning)
-    )
-    if learn and article_like(url, []):
-        return {"kind": "read"}
-    return None
+        return None, "sign-in, redirect or account page"
+    if _on(host, learning) or _on(host, PREP_HOSTS):
+        if article_like(url, []):
+            return {"kind": "read"}, "article on a learning site"
+        return None, "learning site, not an article (home, index, search)"
+    if _on(host, GENERAL_HOSTS):
+        if not article_like(url, []) and host != "stackoverflow.com":
+            return None, "general site, not an article"
+        if prep_words(title, table) >= 1:
+            return {"kind": "read"}, "study article on a general site"
+        return None, "general site, title not a study topic"
+    return None, "not a learning site"
 
 
 def learning_hosts(paths: HubPaths) -> set[str]:
@@ -471,6 +584,41 @@ def merge(
     return new
 
 
+def add_visits(
+    data: dict[str, Any],
+    vs: list[Visit],
+    learning: set[str],
+    table: dict[str, set[str]],
+    deny: set[str],
+) -> int:
+    """Classify ``vs`` and merge what is kept; an AI chat title becomes a
+    question in ``searches`` (source ``chat``), not a page. Returns new pages."""
+    asks: list[Visit] = []
+
+    def kept() -> Iterator[tuple[Visit, dict[str, Any]]]:
+        for v in vs:
+            row = classify(v.url, v.title, learning, table)
+            if row is None or (v.bulk and row["kind"] in BULK_SKIP):
+                continue
+            if row["kind"] == "ask":
+                asks.append(v)
+                continue
+            yield v, row
+
+    new = merge(data, kept(), deny)
+    for v in asks:
+        t = re.sub(r"\s+", " ", v.title.strip().lower())[:160]
+        day = v.at.date().isoformat()
+        row = data["searches"].setdefault(
+            t, {"first": day, "last": day, "n": 0, "source": "chat"}
+        )
+        row["last"] = max(row["last"], day)
+        row["first"] = min(row.get("first", day), day)
+        row["days"] = sorted({*row.get("days", []), day})[-60:]
+        row["n"] = len(row["days"])  # days asked: a re-read never double counts
+    return new
+
+
 def merge_searches(
     data: dict[str, Any], terms: list[tuple[str, int]], table: dict[str, set[str]]
 ) -> int:
@@ -519,16 +667,7 @@ def sync(
             log(f"history: {key}: unreadable ({exc}); next run tries again")
             continue
 
-        def kept(
-            vs: list[Visit] = vs, synced: list[Visit] = synced
-        ) -> Iterator[tuple[Visit, dict[str, Any]]]:
-            for v in [*vs, *synced]:
-                row = classify(v.url, v.title, learning, table)
-                if row is None or (v.bulk and row["kind"] in BULK_SKIP):
-                    continue
-                yield v, row
-
-        merge(data, kept(), deny)
+        add_visits(data, [*vs, *synced], learning, table, deny)
         merge_searches(data, terms, table)
         if vs:
             cfg["cursors"][key] = max(v.raw for v in vs)
@@ -563,6 +702,8 @@ def rebuild(
     visits for is dropped only when every one of its visits was a bulk open;
     a row whose page lost its title in the browser stays as it was, and so
     does everything older than the browser's visits."""
+    from workgraph.agents.study import sites_catalog
+
     cfg = config(paths)
     if not cfg["enabled"]:
         return {}
@@ -608,12 +749,22 @@ def rebuild(
     ]
     for u in [*dropped, *noisy, *boards]:
         data["pages"].pop(u, None)
+    table = sites_catalog.fields()
+    pasted = [  # kept by an older rule: a pasted message (private) or not a topic
+        t
+        for t, r in data["searches"].items()
+        if r.get("source") == "chat"
+        and classify_why("https://chatgpt.com/c/x", t, set(), table)[0] is None
+    ]
+    for t in pasted:
+        data["searches"].pop(t, None)
     save(paths, data)
     cfg["cursors"] = {}
     save_config(paths, cfg)
     log(
         f"history: re-reading since {cut}; dropped {len(dropped)} bulk-only and "
         f"{len(noisy)} sign-in, portal or job page(s) kept as reading"
+        + (f"; {len(pasted)} chat title(s) today's rules drop" if pasted else "")
     )
     return sync(paths, home, log)
 
@@ -649,3 +800,124 @@ def opened_problems(paths: HubPaths) -> dict[str, str]:
         for _, r in of_kind(load(paths), "leetcode")
         if r.get("key")
     }
+
+
+# ------------------------------------------------------------------- explain
+def explain(paths: HubPaths, home: Path | None = None, top: int = 25) -> dict[str, Any]:
+    """Every visit the browser still has, classified with today's rules:
+    per host, how many pages were kept (by kind) and dropped (by reason).
+    Read-only: nothing is written."""
+    from collections import Counter
+
+    from workgraph.agents.study import sites_catalog
+
+    cfg = config(paths)
+    table = sites_catalog.fields()
+    learning = learning_hosts(paths)
+    pages: dict[str, tuple[str, str]] = {}  # url -> (host, outcome)
+    for _, _, f in files(home or Path.home(), cfg["profiles"]):
+        try:
+            vs, _, synced = read_db(f, 0)
+        except (OSError, sqlite3.DatabaseError):
+            continue
+        for v in [*vs, *synced]:
+            url = _clean_url(v.url)
+            if url in pages:
+                continue
+            row, why = classify_why(v.url, v.title, learning, table)
+            if row is not None and v.bulk and row["kind"] in BULK_SKIP:
+                row, why = None, "opened in a bulk 'Open all' burst"
+            pages[url] = (_host(url), f"kept:{row['kind']}" if row else f"drop:{why}")
+    per: dict[str, Counter[str]] = {}
+    for host, outcome in pages.values():
+        per.setdefault(host, Counter())[outcome] += 1
+    totals: Counter[str] = Counter(o for _, o in pages.values())
+    hosts = sorted(per.items(), key=lambda kv: -sum(kv[1].values()))[:top]
+    return {
+        "pages": len(pages),
+        "kept": sum(n for o, n in totals.items() if o.startswith("kept:")),
+        "totals": dict(totals.most_common()),
+        "hosts": [{"host": h, **dict(c.most_common())} for h, c in hosts],
+    }
+
+
+# -------------------------------------------------------------------- takeout
+# Google Takeout "Chrome" export: page_transition names -> Chromium core codes
+_TAKEOUT_TRANSITION = {"LINK": 0, "TYPED": 1, "AUTO_BOOKMARK": 2,
+                       "GENERATED": 5, "KEYWORD": 9}  # fmt: skip
+
+
+def takeout_visits(raw: bytes | str) -> list[Visit]:
+    """Opened visits from a Takeout ``History.json`` (``Browser History``).
+
+    Chrome keeps only about 90 days of visits on the Mac; Takeout has every
+    visit Chrome Sync kept for the account, years back."""
+    doc = json.loads(raw)
+    rows = doc.get("Browser History") if isinstance(doc, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("not a Takeout Chrome history file (no 'Browser History')")
+    found = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        url, us = str(r.get("url") or ""), r.get("time_usec")
+        code = _TAKEOUT_TRANSITION.get(str(r.get("page_transition") or "LINK").upper())
+        if code is None or not url.startswith(("http://", "https://")):
+            continue
+        if not isinstance(us, (int, float)) or us <= 0:
+            continue
+        at = dt.datetime.fromtimestamp(us / 1e6, tz=dt.UTC)
+        raw_t = int((at - EPOCH).total_seconds() * 1e6)
+        found.append((raw_t, code, url, str(r.get("title") or "")))
+    found.sort()
+    bulk = bulk_opened([(t, c) for t, c, _, _ in found])
+    return [
+        Visit(u, title, EPOCH + dt.timedelta(microseconds=t), t, i in bulk)
+        for i, (t, _, u, title) in enumerate(found)
+    ]
+
+
+def read_takeout(path: Path) -> list[Visit]:
+    """Visits from a Takeout ``.zip`` (any ``Chrome/History.json`` inside) or
+    the extracted JSON file."""
+    import zipfile
+
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            want = ("Chrome/History.json", "BrowserHistory.json")
+            names = [n for n in z.namelist() if n.endswith(want)]
+            if not names:
+                raise ValueError(f"{path.name}: no Chrome/History.json in the archive")
+            out: list[Visit] = []
+            for n in names:
+                out += takeout_visits(z.read(n))
+            return out
+    return takeout_visits(path.read_bytes())
+
+
+def import_takeout(
+    paths: HubPaths, path: Path, log: Log = lambda m: None
+) -> dict[str, int]:
+    """Merge a Takeout export with today's rules; counts of new pages by kind.
+    Never moves the browser cursors (the live sync stays as it was)."""
+    from workgraph.agents.study import sites_catalog
+
+    cfg = config(paths)
+    if not cfg["enabled"]:
+        raise ValueError("history is off; turn it on: study history on --profile EMAIL")
+    vs = read_takeout(path)
+    deny = {str(d).lower().removeprefix("www.") for d in cfg["deny"]}
+    data = load(paths)
+    before = set(data["pages"])
+    asks_before = len(data["searches"])
+    add_visits(data, vs, learning_hosts(paths), sites_catalog.fields(), deny)
+    out: dict[str, int] = {}
+    for u, r in data["pages"].items():
+        if u not in before:
+            out[r["kind"]] = out.get(r["kind"], 0) + 1
+    if len(data["searches"]) > asks_before:
+        out["questions"] = len(data["searches"]) - asks_before
+    save(paths, data)
+    first = min((v.at.date() for v in vs), default=None)
+    log(f"takeout: {len(vs)} visits from {first or '-'}; new {json.dumps(out)}")
+    return out

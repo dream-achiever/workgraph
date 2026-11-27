@@ -494,6 +494,16 @@ def _generate_locked(
             fresh=fresh_picker(paths, cfg, chat, roles.writer, now, log),
             basics=basics_picker(paths, cfg, history),
         )
+    if cfg.ladder and not pick.tier:
+        import dataclasses
+
+        from workgraph.agents.study import ladder
+
+        tier = str((partial or {}).get("tier") or "") or ladder.role_tier(
+            paths, pick.role.id
+        )
+        pick = dataclasses.replace(pick, tier=tier)
+        log(f"ladder: {pick.role.id} is at {tier}; the pack goes no deeper")
     notes = related_notes(paths, cfg, roles, embed, pick.concept, log)
     base = {
         "concept": pick.concept,
@@ -507,6 +517,7 @@ def _generate_locked(
         )
         or day.isoformat(),
         **({"notes": list(pick.notes)} if pick.notes else {}),
+        **({"tier": pick.tier} if pick.tier else {}),
     }
     if pick.source == "fresh":
         log(

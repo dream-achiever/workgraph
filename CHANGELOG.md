@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-11-27
+
+- feat(agents): study ladder teaches foundation, then intermediate, then expert; story drills climb tiers; history reads older pages, prep sites, coding judges, AI chat titles and Google Takeout
+
 ## [0.60.1] - 2026-11-27
 
 - fix(agents): tests never post real study banners or register temp notifier apps

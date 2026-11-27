@@ -684,6 +684,38 @@
 - **Postings.** `study target jd COMPANY [--apply]` reads the job posting (Lever, Ashby, Greenhouse JSON APIs, else
   the public page), lists the skills it names and adds the rounds they point to. No model.
 
+### 36. One daily session (2026-11-27)
+
+`study session` runs the four steps that move readiness, in order, each skippable: one due recall question
+(3 min), a DSA problem planned out loud then solved on a timer (10 min), one mock question of the weakest round
+with one dig (8 min), and an incident story (4 min: drill a confirmed one, else write your part of a draft).
+`--plan` only prints the steps; each finished session is a line in `sessions.jsonl`.
+
+### 37. Foundation, intermediate, expert; history from everything the browser knows (2026-11-27)
+
+- **Ladder** (`ladder.py`). Each study role climbs three tiers: question level basic -> foundation,
+  intermediate -> intermediate, senior/staff -> expert. A tier is mastered with graded answers >= 7 on two
+  different days, and the latest answer there not below 4 (a recent miss reopens it). Reading and deck answers
+  never count. A role's tier is its lowest tier not mastered, derived from `quiz-log.jsonl` on every call (no
+  state, no migration). The day's pack for a role is written no deeper than its tier (foundation ->
+  `fundamentals` concept, questions up to intermediate; intermediate -> `core`; expert -> no cap); `study today`
+  serves a pack's new questions in tier order. `study ladder` and `study readiness` show the tier. A new learner
+  starts every role at foundation; `study config --ladder off` restores the old uncapped packs.
+- **Stories climb too** (ADR-0081 §7). A story drill's follow-ups come from its tier's bank: foundation (the
+  system, normal vs broken, your part vs others'), intermediate (the mechanism, ruled-out ideas, how the part
+  someone else fixed works, proof of the fix), expert (10x load, trade-offs, prevention cost, the first 15
+  minutes next time). A checklist score >= 7 moves the story up a tier, < 4 down.
+- **History.** Pages the profile knows without a visit row (older than the browser's 90 days of visits, or
+  synced from another device) are read for every site, not only problem pages; Google AMP links are unwrapped
+  to the real page. Interview-prep sites (`PREP_HOSTS`) count every article; general sites (`GENERAL_HOSTS`:
+  Medium, Stack Overflow, GitHub, ...) count an article only when its title names a study topic. Problem pages
+  of other judges (Codeforces, GeeksforGeeks, workat.tech, HackerRank, ...) are kind `problem`. AI chat titles
+  (ChatGPT, Claude, Gemini, Perplexity) become questions in `searches` (source `chat`) when they name a prep
+  word or two study-field words; a title longer than 12 words or 90 characters is a pasted message (private)
+  and is never kept. `study history explain` shows per site what is kept and dropped and why (read-only);
+  `study history import TAKEOUT` merges a Google Takeout Chrome export (years of history) without moving the
+  live sync cursors.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

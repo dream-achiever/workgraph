@@ -43,6 +43,8 @@ class Pick:
     sources: tuple[dict[str, Any], ...] = field(default=())
     # a "revisit" day: the wrong mental models the learner showed (learn.py)
     notes: tuple[str, ...] = ()
+    # the role's ladder tier (ladder.py): caps the pack's depth; "" = no cap
+    tier: str = ""
 
 
 def schedule(order: list[str], priority: list[str]) -> list[str]:

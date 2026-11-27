@@ -275,3 +275,23 @@ def test_model_spill_claimed_part_and_made_up_sentences(setup: Any) -> None:
     assert len(s["themes"]) == stories.MAX_THEMES
     assert any("chaos engineering" in u for u in s["ungrounded"])
     assert not any("connection pool" in u for u in s["ungrounded"])
+
+
+def test_followups_climb_with_the_story_tier() -> None:
+    rng = random.Random(4)
+    s: dict[str, Any] = {"followups": ["Why no alert on the lag?"]}
+    assert stories_drill.tier_of(s) == "foundation"
+    got = stories_drill.followups_for(s, 2, rng)
+    assert len(got) == 2 and all(q in stories_drill.TIERED["foundation"] for q in got)
+    assert stories_drill.followups_for(s, 0, rng) == []
+    s["tier"] = "intermediate"
+    pool = set(stories_drill.TIERED["intermediate"]) | {"Why no alert on the lag?"}
+    got = stories_drill.followups_for(s, 9, rng)
+    assert got[0] in stories_drill.TIERED["intermediate"] and set(got) <= pool
+    assert any("someone else fixed" in q for q in stories_drill.TIERED["intermediate"])
+    assert stories_drill.next_tier("foundation", 8.6) == "intermediate"
+    assert stories_drill.next_tier("expert", 9.0) == "expert"
+    assert stories_drill.next_tier("intermediate", 2.9) == "foundation"
+    assert stories_drill.next_tier("intermediate", 5.0) == "intermediate"
+    s["tier"] = "bogus"
+    assert stories_drill.tier_of(s) == "foundation"

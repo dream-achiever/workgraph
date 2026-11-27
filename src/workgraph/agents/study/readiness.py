@@ -173,6 +173,9 @@ def level(recall: float | None, answers: float | None, mocks: float | None) -> s
 
 
 def rows(paths: HubPaths, rounds: list[str], today: dt.date) -> list[dict[str, str]]:
+    from workgraph.agents.study import ladder
+
+    lad = ladder.load(paths)
     ev = study_evidence(paths, today)
     mk = mock_evidence(paths, today)
     st = story_evidence(paths, today)
@@ -224,6 +227,10 @@ def rows(paths: HubPaths, rounds: list[str], today: dt.date) -> list[dict[str, s
                 else "`study quiz`"
             )
         out.append({"round": rnd, "level": lvl, "why": why, "next": nxt})
+    for r in out:  # where the round's role stands on the ladder
+        role = targets.ROLE_OF.get(r["round"], "")
+        r["tier"] = str((lad.get(role) or {}).get("tier") or ladder.TIERS[0])
+        r["why"] += f"; ladder at {r['tier']}"
     return out
 
 

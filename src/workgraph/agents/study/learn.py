@@ -133,8 +133,13 @@ def rate(paths: HubPaths, key: str, word: str, day: dt.date) -> dict[str, Any]:
 def today_items(
     paths: HubPaths, current: str, day: dt.date, n: int = 3
 ) -> list[dict[str, Any]]:
-    """Up to ``n - 1`` due reviews, then one question of the current pack the
-    developer has not attempted yet (fills up when fewer reviews are due)."""
+    """Up to ``n - 1`` due reviews, then questions of the current pack the
+    developer has not attempted yet (fills up when fewer reviews are due).
+
+    New questions come in ladder order (``ladder.order``): the pack role's
+    tier first (foundation before intermediate before expert), at most one
+    tier above it."""
+    from workgraph.agents.study import ladder
     from workgraph.agents.study.runner import packs_dir
 
     packs = packs_dir(paths)
@@ -146,14 +151,16 @@ def today_items(
             (k for k in data["items"] if k.startswith(current + "#")),
             key=lambda k: int(n) if (n := k.rpartition("#")[2]).isdigit() else 0,
         )
+        fresh = []
         for k in keys:
-            if len(out) >= n:
-                break
             if k in tried or any(o["key"] == k for o in out):
                 continue
             q = srs.question(packs, k)
             if q and gen.reviewable(q["q"]):
-                out.append(q)
+                fresh.append(q)
+        role = _role_of(packs, current, {})
+        tier = ladder.role_tier(paths, role) if role not in ("", "-") else ""
+        out += ladder.order(fresh, tier) if tier else fresh
     return out[:n]
 
 

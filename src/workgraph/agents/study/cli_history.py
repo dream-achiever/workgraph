@@ -14,7 +14,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import history, targets
 
-KINDS = ("read", "leetcode", "video", "job")
+KINDS = ("read", "leetcode", "problem", "video", "job")
 
 
 def add_parsers(s: Any) -> None:
@@ -44,6 +44,16 @@ def add_parsers(s: Any) -> None:
     sub.add_parser(
         "rebuild", help="Read the browser's whole history again with today's rules"
     )
+    ex = sub.add_parser(
+        "explain", help="Per site: what your history rules keep and drop, and why"
+    )
+    ex.add_argument("-n", type=int, default=25, help="sites (default 25)")
+    ex.add_argument("--json", action="store_true")
+    im = sub.add_parser(
+        "import",
+        help="Add older history from a Google Takeout export (Chrome keeps ~90 days)",
+    )
+    im.add_argument("file", help="takeout-*.zip or its Chrome/History.json")
     sh = sub.add_parser("show", help="What was kept, newest first")
     sh.add_argument("--kind", choices=[*KINDS, "search"])
     sh.add_argument("-n", type=int, default=15)
@@ -84,6 +94,10 @@ def add_parsers(s: Any) -> None:
     r.add_argument("--rounds", default="", help="comma list instead of a target's")
     r.add_argument("--json", action="store_true")
     s.add_parser("practice", help="The one graded answer to give today (weakest round)")
+    ld = s.add_parser(
+        "ladder", help="Foundation -> intermediate -> expert: where each role stands"
+    )
+    ld.add_argument("--json", action="store_true")
     se = s.add_parser(
         "session", help="Daily 25 minutes: recall, DSA plan, mock, story (one command)"
     )
@@ -131,6 +145,28 @@ def _history(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
     if cmd == "sync":
         print(json.dumps(history.sync(paths, log=cli._log)))
         return 0
+    if cmd == "explain":
+        rep = history.explain(paths, top=max(1, args.n))
+        if args.json:
+            print(json.dumps(rep, indent=2))
+            return 0
+        print(f"{rep['pages']} pages the browser knows; kept {rep['kept']}")
+        for outcome, n in rep["totals"].items():
+            print(f"  {n:6}  {outcome}")
+        print("\nBy site (kept / dropped, why):")
+        for h in rep["hosts"]:
+            parts = [f"{k} {v}" for k, v in h.items() if k != "host"]
+            print(f"  {h['host'][:34]:34} {'; '.join(parts)}")
+        print(
+            "\nA learning site dropped as 'not a learning site'? "
+            "`study sites add URL`; a site you never want: "
+            "`study history on --deny HOST`"
+        )
+        return 0
+    if cmd == "import":
+        out = history.import_takeout(paths, Path(args.file).expanduser(), cli._log)
+        print(json.dumps(out))
+        return 0
     if cmd == "recall":
         from workgraph.agents.study import history_recall
         from workgraph.agents.study.feeds import fetch
@@ -162,7 +198,8 @@ def _history(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
             data["searches"].items(), key=lambda kv: kv[1]["last"], reverse=True
         )
         for term, r in rows[: args.n]:
-            print(f"{r['last']}  x{r['n']:<3} {term}")
+            src = " (ai chat)" if r.get("source") == "chat" else ""
+            print(f"{r['last']}  x{r['n']:<3} {term}{src}")
         return 0
     counts: dict[str, int] = {}
     for r in data["pages"].values():
@@ -177,6 +214,7 @@ def _history(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
             print(f"\n{kind}:")
         for url, r in rows:
             extra = f" [{r.get('company')}]" if kind == "job" else ""
+            extra = f" [{r.get('judge')}]" if kind == "problem" else extra
             cards = f" cards {r['cards']}" if r.get("cards") else ""
             link = str(r.get("url") or url)
             title = str(r.get("title", ""))[:70]
@@ -394,7 +432,30 @@ def _session(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
     return 0
 
 
+def _ladder(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import ladder
+
+    rows = ladder.report(paths, list(cfg.roles))
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    print(
+        f"Ladder (a tier is mastered with answers >= {ladder.PASS:g}/10 on "
+        f"{ladder.PASS_DAYS} different days; reading never counts)"
+        + (
+            ""
+            if cfg.ladder
+            else "; OFF: packs are not capped (study config --ladder on)"
+        )
+    )
+    for r in rows:
+        print(f"  {r['role']:20} at {r['tier']:12} {r['line']}")
+        print(f"  {'':20} next: {r['next']}")
+    return 0
+
+
 HANDLERS = {
+    "ladder": _ladder,
     "session": _session,
     "history": _history,
     "target": _target,

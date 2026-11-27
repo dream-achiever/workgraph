@@ -40,6 +40,66 @@ _STOP = {
 }
 FILLERS = ("um", "uh", "like", "basically", "actually", "you know", "kind of")
 
+# Follow-ups climb with the story: foundation (can you explain the system and
+# your part), intermediate (the mechanism, the proof, the parts others fixed:
+# you must explain the WHOLE incident even where you did not do the work),
+# expert (trade-offs, scale, prevention design). A drill scoring >= TIER_UP
+# moves the story up a tier; one below TIER_DOWN moves it down.
+TIERS = ("foundation", "intermediate", "expert")
+TIER_UP = 7.0
+TIER_DOWN = 4.0
+TIERED: dict[str, tuple[str, ...]] = {
+    "foundation": (
+        "In one minute: what does the system do, who uses it, and where did it break?",
+        "What did normal look like, and which number told you it was not normal?",
+        "What exactly was your part, and what did others do?",
+        "Who did you have to involve, and why them?",
+    ),
+    "intermediate": (
+        "Walk me through the failure step by step, from the trigger to the impact.",
+        "Which hypotheses did you rule out, and with what evidence?",
+        "Explain the part someone else fixed: how does it work, and why did it "
+        "fix the problem?",
+        "How did you prove the fix worked, and what did you watch afterwards?",
+        "Why did monitoring not catch this earlier?",
+    ),
+    "expert": (
+        "What would break first at 10x the load, and how would you design it now?",
+        "What did the fix trade off, and when would you choose differently?",
+        "What would have caught this before production, and what would that cost?",
+        "It happens again tonight: what do you do in the first 15 minutes?",
+        "If you owned the whole system, what would you change in its design?",
+    ),
+}
+
+
+def tier_of(s: dict[str, Any]) -> str:
+    t = str(s.get("tier") or "")
+    return t if t in TIERS else TIERS[0]
+
+
+def followups_for(s: dict[str, Any], n: int, rng: random.Random) -> list[str]:
+    """``n`` follow-ups at the story's tier: the first from the tier's bank,
+    the rest from the bank plus the story's own ladder (above foundation)."""
+    if n <= 0:
+        return []
+    tier = tier_of(s)
+    bank = list(TIERED[tier])
+    first = rng.choice(bank)
+    pool = [q for q in bank if q != first]
+    if tier != "foundation":
+        pool += [str(q) for q in s.get("followups") or [] if str(q) not in bank]
+    return [first, *rng.sample(pool, min(len(pool), n - 1))]
+
+
+def next_tier(tier: str, got: float) -> str:
+    i = TIERS.index(tier) if tier in TIERS else 0
+    if got >= TIER_UP:
+        i = min(i + 1, len(TIERS) - 1)
+    elif got < TIER_DOWN:
+        i = max(i - 1, 0)
+    return TIERS[i]
+
 
 def words(text: str) -> set[str]:
     """Content words; identifiers split (``dismissalUniverseTable`` ->
@@ -129,6 +189,7 @@ def record(
 ) -> float:
     """Count the drill, schedule the story, return its checklist score."""
     got = score(cov)
+    s["tier"] = next_tier(tier_of(s), got)
     s["drills"] = int(s.get("drills", 0)) + 1
     s["last_drill"] = day.isoformat()
     s["last_score"] = got

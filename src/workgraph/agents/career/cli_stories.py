@@ -322,8 +322,9 @@ def _drill(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
         print("no answer; nothing saved")
         return 0
     turns = [{"who": "interviewer", "text": q}, {"who": "candidate", "text": answer}]
-    ladder = list(s.get("followups") or stories_draft.FOLLOWUPS)
-    for fq in rng.sample(ladder, min(len(ladder), max(0, args.followups))):
+    tier = stories_drill.tier_of(s)
+    print(f"(follow-ups at the {tier} tier; a strong telling moves the story up)")
+    for fq in stories_drill.followups_for(s, max(0, args.followups), rng):
         print(f"\nInterviewer: {fq}")
         if vs.get("speak"):
             voice.speak(fq)
@@ -345,7 +346,10 @@ def _drill(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
         + ("; too long: cut to the two-minute version" if d["too_long"] else "")
     )
     got = stories_drill.record(paths, data, s, cov, day)
-    print(f"Checklist score {got}/10; the story comes back in `career review`.")
+    print(
+        f"Checklist score {got}/10; the story is now at the {s['tier']} tier and "
+        "comes back in `career review`."
+    )
     m = None if args.no_judge else try_models(paths, cfg)
     if m:
         rubric = mock.load_rubric(paths, "behavioural")

@@ -138,6 +138,12 @@ def add_parsers(s: Any) -> None:
         "glossary, mental model",
     )
     c.add_argument(
+        "--ladder",
+        choices=["on", "off"],
+        help="foundation, then intermediate, then expert per role: new packs go "
+        "no deeper than the tier your graded answers reached (default on)",
+    )
+    c.add_argument(
         "--basics-every",
         type=int,
         help="a prerequisite you lack becomes the day's concept (a beginner pack) "
@@ -464,6 +470,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.primer, changed = args.primer == "on", True
     if args.basics_every is not None:
         cfg.basics_every, changed = args.basics_every, True
+    if getattr(args, "ladder", None):
+        cfg.ladder, changed = args.ladder == "on", True
     if args.priority_roles is not None:
         text = args.priority_roles.strip()
         cfg.priority_roles = (

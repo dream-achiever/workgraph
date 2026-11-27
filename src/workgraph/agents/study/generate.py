@@ -415,6 +415,11 @@ def outline(
     for q in questions:
         q["level"] = q.get("level") if q.get("level") in LEVELS else "intermediate"
     depth = qgate.depth_of(data.get("depth"), pick.concept, pick.source)
+    if pick.tier:  # foundation first: no deeper than the role's ladder tier
+        from workgraph.agents.study import ladder
+
+        depth = ladder.capped(depth, pick.tier)
+        data["tier"] = pick.tier
     data["depth"] = depth
     data["questions"] = _gate_questions(
         chat, writer, system, pick.concept, questions[:n], depth
@@ -790,6 +795,7 @@ def build_pack(
         "source": pick.source,
         "title": data["title"],
         **({"depth": data["depth"]} if data.get("depth") else {}),
+        **({"tier": data["tier"]} if data.get("tier") else {}),
         "one_liner": str(data.get("one_liner") or (core or {}).get("big_idea") or ""),
         "why_it_matters": str(data.get("why_it_matters") or ""),
         "key_points": strs(data.get("key_points"))[:8],
