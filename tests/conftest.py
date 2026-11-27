@@ -40,6 +40,23 @@ def _never_read_real_browser_bookmarks(
 
 
 @pytest.fixture(autouse=True)
+def _site_index_never_reaches_the_web_or_real_cookies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The scheduled study run indexes bookmarked websites (``siteindex_run``):
+    in tests it reads no real browser cookie names and fetches nothing unless
+    the test passes its own fetch."""
+    from workgraph.agents.study import siteindex_crawl, siteindex_run, siteindex_signin
+
+    def _no_web(url: str, *a: object, **k: object) -> bytes:
+        raise OSError(f"network disabled in tests: {url}")
+
+    monkeypatch.setattr(siteindex_signin, "cookie_names", lambda *a, **k: [])
+    monkeypatch.setattr(siteindex_crawl, "fetch", _no_web)
+    monkeypatch.setattr(siteindex_run, "fetch", _no_web)
+
+
+@pytest.fixture(autouse=True)
 def _never_touch_real_launch_agents_or_install(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

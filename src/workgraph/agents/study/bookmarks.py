@@ -426,19 +426,25 @@ def items(
 # ------------------------------------------------------------------ reading
 def files(home: Path, profiles: list[str]) -> list[tuple[str, Path]]:
     """``(browser, Bookmarks file)`` for the named profiles (all when none)."""
+    from workgraph.agents.study import bookmarks_browsers
     from workgraph.agents.study import sites_bookmarks as bm
 
+    others = bookmarks_browsers.files(home)  # Safari, Firefox (no profile names)
     if not profiles:
-        return bm.files(home)
+        return bm.files(home) + others
     out: list[tuple[str, Path]] = []
     for p in profiles:
         out += [f for f in bm.files(home, p) if f not in out]
-    return out
+    return out + others
 
 
 def read_rows(path: Path) -> list[dict[str, Any]]:
     """``{title, url, folder, added, position}`` of every bookmark in one file
     (``position`` is its order inside its folder: a course's chapter order)."""
+    from workgraph.agents.study import bookmarks_browsers
+
+    if bookmarks_browsers.is_other(path):  # Safari or Firefox
+        return bookmarks_browsers.read_rows(path)
     try:
         roots = json.loads(path.read_text(encoding="utf-8")).get("roots") or {}
     except (OSError, ValueError, UnicodeDecodeError, AttributeError):

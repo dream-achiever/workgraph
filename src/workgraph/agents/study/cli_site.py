@@ -1,0 +1,360 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``study site``: every bookmarked website indexed like a repo (ADR-0077 §39)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import config as cfgmod
+
+
+def add_parsers(s: Any) -> None:
+    p = s.add_parser(
+        "site",
+        help="Your bookmarked websites indexed like a repo: offerings, "
+        "courses, questions, cheatsheets, search, sign-in",
+    )
+    sub = p.add_subparsers(dest="site_command")
+    ca = sub.add_parser("candidates", help="Websites to index, most valuable first")
+    ca.add_argument("--limit", type=int, default=30)
+    ca.add_argument("--json", action="store_true")
+    ix = sub.add_parser("index", help="Read the next pages of the next sites now")
+    ix.add_argument("host", nargs="?", default="", help="only hosts containing this")
+    ix.add_argument("--sites", type=int, default=3)
+    ix.add_argument("--pages", type=int, default=40, help="pages per site")
+    ix.add_argument("--minutes", type=float, default=10.0)
+    ix.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="start the matching sites' indexes again from scratch",
+    )
+    ix.add_argument(
+        "--no-signin",
+        action="store_true",
+        help="public pages only, even where you are signed in",
+    )
+    sub.add_parser("status", help="Every index: pages, queue, sign-in, graph size")
+    of = sub.add_parser("offers", help="What one site offers (its map)")
+    of.add_argument("host")
+    of.add_argument("--json", action="store_true")
+    ex = sub.add_parser("explore", help="Search your websites; passages with links")
+    ex.add_argument("query")
+    ex.add_argument("--host", default="")
+    ex.add_argument("-k", type=int, default=8)
+    ex.add_argument("--json", action="store_true")
+    pa = sub.add_parser("path", help="Learning path from one page/topic to another")
+    pa.add_argument("host")
+    pa.add_argument("start")
+    pa.add_argument("end")
+    xp = sub.add_parser("explain", help="One topic across all your websites")
+    xp.add_argument("topic")
+    si = sub.add_parser("signin", help="Sites where signing in unlocks more")
+    si.add_argument(
+        "--open", type=int, default=0, help="open the top N in your browser to sign in"
+    )
+    si.add_argument("--limit", type=int, default=20)
+    ac = sub.add_parser("account", help="The account you use on learning sites")
+    ac.add_argument("email", nargs="?", default="")
+    ac.add_argument("--clear", action="store_true")
+    sub.add_parser("today", help="Next lessons and a problem from your websites")
+    sub.add_parser("week", help="This week's courses, lists and cheatsheets")
+    pr = sub.add_parser("problems", help="Problems from your websites' lists")
+    pr.add_argument("--limit", type=int, default=25)
+    cd = sub.add_parser("cards", help="Cards from cheatsheets and questions now")
+    cd.add_argument("--max", type=int, default=40)
+    dn = sub.add_parser("done", help="Mark a lesson or problem done")
+    dn.add_argument("url")
+
+
+def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    cmd = args.site_command or "status"
+    return {
+        "candidates": _candidates,
+        "index": _index,
+        "status": _status,
+        "offers": _offers,
+        "explore": _explore,
+        "path": _path,
+        "explain": _explain,
+        "signin": _signin,
+        "account": _account,
+        "today": _today,
+        "week": _week,
+        "problems": _problems,
+        "cards": _cards,
+        "done": _done,
+    }[cmd](args, paths, cfg)
+
+
+def _candidates(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    from workgraph.agents.study import siteindex_crawl as crawl
+
+    rows = crawl.candidates(paths)
+    if args.json:
+        print(json.dumps(rows[: args.limit], indent=1))
+        return 0
+    if not rows:
+        print("no bookmarked websites yet: workgraph agents study bookmarks scan")
+        return 0
+    print(
+        f"{len(rows)} websites from your bookmarks "
+        f"({sum(1 for r in rows if r['home'])} bookmarked as a whole site)"
+    )
+    print(f"{'site':32} {'bkm':>4} {'whole':>5} {'budget':>6}  home")
+    for r in rows[: args.limit]:
+        print(
+            f"{r['host'][:32]:32} {r['bookmarks']:>4} "
+            f"{'yes' if r['whole'] else 'no':>5} "
+            f"{r['budget']:>6}  {'yes' if r['home'] else ''}"
+        )
+    return 0
+
+
+def _index(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_run
+
+    if args.rebuild:
+        if not args.host:
+            raise ValueError("--rebuild needs a host (it starts that index again)")
+        for h in siteindex_run.rebuild(paths, args.host):
+            print(f"rebuilding {h}")
+    out = siteindex_run.run(
+        paths,
+        account="" if args.no_signin else cfg.site_account,
+        only=args.host,
+        max_sites=args.sites,
+        pages=args.pages,
+        minutes=args.minutes,
+        log=print,
+        is_signed=(lambda h, host: False) if args.no_signin else None,
+    )
+    if not out["sites"]:
+        print("no website matched" + (f" {args.host!r}" if args.host else ""))
+        return 1
+    print('next: workgraph agents study site offers <host>  |  site explore "<topic>"')
+    return 0
+
+
+def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_query as q
+
+    rows = q.status(paths)
+    if not rows:
+        print("no website indexed yet: workgraph agents study site index")
+        return 0
+    print(
+        f"{'site':30} {'pages':>5} {'queue':>5} {'wall':>4} {'gone':>4} "
+        f"{'nodes':>6} {'edges':>6} {'signed':>6}  last"
+    )
+    for r in rows:
+        print(
+            f"{r['host'][:30]:30} {r['ok']:>5} {r['queued']:>5} {r['signin']:>4} "
+            f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
+            f"{r['signed']:>6}  {r['last']}"
+        )
+    return 0
+
+
+def _offers(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_query as q
+
+    o = q.offers(paths, args.host)
+    if args.json:
+        print(json.dumps(o, indent=1, default=str))
+        return 0
+    off = o.get("offerings") or {}
+    sign = o.get("signin") or {}
+    print(
+        f"{o['host']}: {o['pages'].get('ok', 0)} pages indexed, {o['queued']} queued, "
+        f"{'signed in' if sign.get('signed') else 'public pages only'}"
+        + (f", account {o['account']}" if o.get("account") else "")
+    )
+    print(
+        "offers: "
+        + (", ".join(f"{k} {v}" for k, v in (off.get("kinds") or {}).items()) or "-")
+    )
+    items = off.get("items") or {}
+    if items:
+        print("holds:  " + ", ".join(f"{k} {v}" for k, v in items.items()))
+    for kind, rows in (off.get("entry") or {}).items():
+        if rows:
+            print(
+                f"  {kind}: "
+                + "; ".join(f"{r['title'][:50]} <{r['url']}>" for r in rows[:2])
+            )
+    if o.get("core"):
+        print("core topics: " + ", ".join(t for t, _ in o["core"][:15]))
+    for c in (o.get("clusters") or [])[:5]:
+        print(f"  cluster {c['label']}: {', '.join(c['topics'][:8])}")
+    for c in (o.get("courses") or [])[:8]:
+        print(f"  {c['kind']}: {c['title'][:60]} ({c['lessons']} items) <{c['url']}>")
+    return 0
+
+
+def _explore(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_query as q
+
+    rows = q.explore(paths, args.query, args.host, args.k)
+    if args.json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    if not rows:
+        print("nothing found in your indexed websites")
+        return 1
+    for r in rows:
+        flags = " (archived copy)" if r.get("archived") else ""
+        print(
+            f"## {r['title'] or r['url']}  [{r['kind']}, {r['tier']}]"
+            f"{flags}\n{r['url']}"
+        )
+        if r.get("in"):
+            print(f"   in: {r['in']['title'][:70]}")
+        if r.get("next"):
+            print(f"   next: {r['next']['title'][:70]} <{r['next']['url']}>")
+        print(f"   {r['snip']}\n")
+    return 0
+
+
+def _path(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_query as q
+
+    rows = q.path(paths, args.host, args.start, args.end)
+    if not rows:
+        print("no path found between those in that site's index")
+        return 1
+    for i, r in enumerate(rows, 1):
+        print(f"{i:>2}. [{r['kind']}] {r['title'][:70]} {r['url']}")
+    return 0
+
+
+def _explain(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_query as q
+
+    o = q.explain(paths, args.topic)
+    if not o["pages"] and not o["questions"] and not o["cheats"]:
+        print(f"{args.topic!r} is not in your indexed websites yet")
+        return 1
+    print(
+        f"{o['topic']}: on "
+        + (", ".join(f"{h} ({n})" for h, n in o["sites"].items()) or "-")
+    )
+    for p in o["pages"]:
+        print(f"  [{p['tier']}] {p['title'][:70]} ({p['kind']}) {p['url']}")
+    for x in o["questions"]:
+        print(f"  Q: {x['text'][:100]}  <{x['url']}>")
+    for x in o["cheats"]:
+        print(f"  cheat: {x['text'][:40]} = {x['back'][:80]}")
+    return 0
+
+
+def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_signin as si
+
+    rows = si.todo(paths, crawl.candidates(paths), Path.home(), args.limit)
+    if not rows:
+        print("you are signed in to every site where it matters")
+        return 0
+    print(
+        "Sign in to these in your browser (your own account; workgraph never sees "
+        "a password). The next index run uses that session for that site only."
+    )
+    for r in rows:
+        print(f"  {r['host']:32} {r['why']}  <{r['url']}>")
+    for r in rows[: max(0, args.open)]:
+        ok = si.open_site(r["url"], cfg.site_browser)
+        print(f"opened {r['url']}" if ok else f"could not open {r['url']}")
+    if not cfg.site_account:
+        print("tip: `study site account <email>` checks each site shows your account")
+    return 0
+
+
+def _account(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    if args.clear:
+        cfg.site_account = ""
+    elif args.email:
+        if "@" not in args.email:
+            raise ValueError("give an email address")
+        cfg.site_account = args.email.strip()
+    else:
+        print(f"site account: {cfg.site_account or '(not set)'}")
+        return 0
+    cfgmod.save(paths, cfg)
+    print(
+        "site account "
+        + (
+            "cleared"
+            if args.clear
+            else "saved in your study config (compared on this Mac only, never sent)"
+        )
+    )
+    return 0
+
+
+def _today(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_practice as pr
+
+    t = pr.today(paths)
+    if not any(t.values()):
+        print("nothing yet: index some websites first (study site index)")
+        return 0
+    for r in t["lessons"]:
+        print(
+            f"lesson {r['n']}/{r['of']} of {r['course'][:50]} ({r['host']}): "
+            f"{r['lesson'][:60]} <{r['url']}>"
+        )
+    for r in t["problems"]:
+        print(f"problem: {r['title'][:70]} <{r['url']}>")
+    print("mark done: workgraph agents study site done <url>")
+    return 0
+
+
+def _week(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_practice as pr
+
+    rows = pr.week(paths)
+    if not rows:
+        print("no course, list or cheatsheet indexed yet")
+        return 0
+    for r in rows:
+        print(
+            f"{r['host']}: {r['what']} {r['title'][:60]} "
+            f"({r['left']} left) <{r['url']}>"
+        )
+    return 0
+
+
+def _problems(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    from workgraph.agents.study import siteindex_practice as pr
+
+    for r in pr.problems(paths, args.limit):
+        d = f" [{r['difficulty']}]" if r.get("difficulty") else ""
+        print(f"{r['host']}: {r['title'][:70]}{d} <{r['url']}>")
+    return 0
+
+
+def _cards(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_practice as pr
+
+    n = pr.cards(paths, args.max)
+    print(f"{n} new recall cards in deck '{pr.DECK}' (reviewed by `study review`)")
+    return 0
+
+
+def _done(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_practice as pr
+
+    pr.mark_done(paths, args.url)
+    print("marked done")
+    return 0
+
+
+HANDLERS = {"site": _site}

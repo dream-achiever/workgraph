@@ -1,0 +1,385 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Read a bookmarked website into its index, a slice at a time (ADR-0077 §39).
+
+Which sites: every host you bookmarked a study page of, **or the home page
+of** (a whole-site bookmark), except social, job, download, video and doc
+hosts. A site in ``bookmarks_sites.NOT_WHOLE`` (GitHub, LeetCode, Medium...)
+is huge or not a learning site as a whole: only your bookmarked pages and
+the pages under them are read, through the site's own reader.
+
+How (per site, continuing from the saved queue each run):
+
+1. seeds, first run only: your bookmarked pages (highest), the home page,
+   well-known sections (``/courses``, ``/blog``, ``/cheatsheet``,
+   ``/interview-questions``, ``/roadmap``...), then the sitemap;
+2. ``robots.txt`` is obeyed; one page at a time with a pause; a page read
+   within ``REFRESH_DAYS`` whose sitemap date did not change is not fetched
+   again;
+3. your browser's sign-in for the site is sent to that site only when you
+   are signed in (``siteindex_signin``); a page that only shows a sign-in
+   wall is marked ``signin``, never kept as content;
+4. a bookmarked page that is gone (404/410) or whose host no longer exists
+   is read from its Internet Archive copy instead (``archived``);
+5. 429 (too many requests) stops the site for this run; GET only, never a
+   form, a click or a "mark complete".
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+import time
+import urllib.error
+import urllib.parse
+from collections.abc import Callable
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import bookmarks, sites
+from workgraph.agents.study import siteindex_graph as graph
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study.feeds import UA, Fetch, fetch
+from workgraph.agents.study.siteindex_extract import Extract, extract, norm_url
+
+Log = Callable[[str], None]
+PAUSE_S = 1.0
+REFRESH_DAYS = 30
+MAX_DEPTH = 5
+SITEMAP_MAX = 5000
+BUDGET_BASE = 300  # pages a whole site may hold
+BUDGET_PER_BOOKMARK = 40
+BUDGET_MAX = 3000
+WAYBACK = "https://web.archive.org/web/2id_/"
+WELL_KNOWN = (
+    "/courses",
+    "/course",
+    "/learn",
+    "/tutorials",
+    "/tutorial",
+    "/guides",
+    "/blog",
+    "/articles",
+    "/cheatsheet",
+    "/cheatsheets",
+    "/cheat-sheet",
+    "/interview-questions",
+    "/interview",
+    "/roadmap",
+    "/roadmaps",
+    "/problems",
+    "/practice",
+    "/docs",
+    "/notes",
+    "/handbook",
+    "/topics",
+)
+_OFFER_WORDS = re.compile(
+    r"course|learn|lesson|tutorial|guide|cheat|interview|question|roadmap|"
+    r"problem|practice|blog|article|notes|handbook|chapter|module|system-design|"
+    r"dsa|algorithm|pattern",
+    re.I,
+)
+_SKIP_HOSTS_EXTRA = {"google.com", "bing.com", "duckduckgo.com", "linktr.ee"}
+
+
+def _skip_host(host: str) -> bool:
+    from workgraph.agents.study.sites_bookmarks import INTERNAL
+
+    if not host or "." not in host or host.split(".")[0] in INTERNAL:
+        return True
+    skip = (
+        bookmarks.SOCIAL_HOSTS
+        | bookmarks.JOB_HOSTS
+        | bookmarks.DOWNLOAD_HOSTS
+        | bookmarks.VIDEO_HOSTS
+        | bookmarks.DOC_HOSTS
+        | _SKIP_HOSTS_EXTRA
+    )
+    return bookmarks._is(host, skip) or host.startswith(("careers.", "jobs.", "mail."))
+
+
+def page_by_page(host: str) -> bool:
+    from workgraph.agents.study.bookmarks_sites import NOT_WHOLE
+
+    return bookmarks._is(host, NOT_WHOLE)
+
+
+def budget_for(n: int) -> int:
+    return min(BUDGET_MAX, BUDGET_BASE + BUDGET_PER_BOOKMARK * max(0, n))
+
+
+def candidates(paths: HubPaths) -> list[dict[str, Any]]:
+    """Every bookmarked website worth indexing, most valuable first."""
+    by: dict[str, dict[str, Any]] = {}
+    for url, row in bookmarks.items(paths):
+        kind = row.get("type")
+        if row.get("route") != "study" and kind != "home":
+            continue
+        host = str(row.get("host") or bookmarks.host_of(url))
+        if _skip_host(host):
+            continue
+        p = urllib.parse.urlsplit(url)
+        s = by.setdefault(
+            host,
+            {
+                "host": host,
+                "url": f"{p.scheme}://{p.netloc}/",
+                "bookmarks": 0,
+                "home": False,
+                "priority": 0,
+                "seeds": [],
+                "whole": not page_by_page(host),
+            },
+        )
+        s["bookmarks"] += 1
+        s["priority"] = max(s["priority"], int(row.get("priority") or 0))
+        if kind == "home":
+            s["home"] = True
+        else:
+            s["seeds"].append(url)
+    out = list(by.values())
+    for s in out:
+        s["budget"] = (
+            budget_for(s["bookmarks"]) if s["whole"] else len(s["seeds"]) * 6 + 20
+        )
+        s["score"] = s["bookmarks"] + 3 * s["home"] + 2 * s["priority"]
+    out.sort(key=lambda s: (-s["score"], s["host"]))
+    return out
+
+
+def _prio(url: str, text: str = "") -> float:
+    path = urllib.parse.urlsplit(url).path
+    return (
+        1.0
+        + (0.6 if _OFFER_WORDS.search(path + " " + text) else 0.0)
+        - 0.05 * path.count("/")
+    )
+
+
+def _in_scope(url: str, site: dict[str, Any]) -> bool:
+    host = site["host"]
+    h = bookmarks.host_of(url)
+    if h != host and not h.endswith("." + host):
+        return False
+    if site.get("whole", True):
+        return True
+    path = urllib.parse.urlsplit(url).path
+    return any(
+        path.startswith(urllib.parse.urlsplit(s).path.rstrip("/") + "/")
+        or norm_url(s) == url
+        for s in site.get("seeds") or []
+    )
+
+
+def seed(con: Any, site: dict[str, Any], get: Fetch, robots: Any, log: Log) -> int:
+    n = 0
+    for u in site.get("seeds") or []:
+        store.enqueue(con, norm_url(u), 0, 3.0, "bookmark")
+        n += 1
+    if not site.get("whole", True):
+        return n
+    base = site["url"]
+    store.enqueue(con, norm_url(base), 0, 2.5, "home")
+    for p in WELL_KNOWN:
+        store.enqueue(
+            con, norm_url(urllib.parse.urljoin(base, p)), 1, 1.8, "well-known"
+        )
+    n += 1 + len(WELL_KNOWN)
+    maps = robots[1] if robots else []
+    found: dict[str, str] = {}
+    for m in maps[:3]:
+        try:
+            found.update(sites.sitemap_urls(get(m), get))
+        except Exception as exc:
+            log(f"site {site['host']}: no sitemap at {m} ({type(exc).__name__})")
+        if len(found) >= SITEMAP_MAX:
+            break
+    for u in list(found)[:SITEMAP_MAX]:
+        u = norm_url(u)
+        if _in_scope(u, site):
+            store.enqueue(con, u, 1, _prio(u) * 0.8, "sitemap")
+            n += 1
+    store.set_meta(con, "sitemap", {u: found[u] for u in list(found)[:SITEMAP_MAX]})
+    return n
+
+
+def _fresh(con: Any, url: str, today: dt.date) -> bool:
+    old = store.page(con, url)
+    if old is None or old["status"] != "ok" or not old["fetched"]:
+        return False
+    lastmod = (store.get_meta(con, "sitemap", {}) or {}).get(url, "")
+    if lastmod and old["lastmod"] and lastmod[:10] > old["lastmod"][:10]:
+        return False
+    try:
+        age = (today - dt.date.fromisoformat(old["fetched"][:10])).days
+    except ValueError:
+        return False
+    return age < REFRESH_DAYS
+
+
+def _read(url: str, site: dict[str, Any], get: Fetch) -> tuple[Extract, bool]:
+    """(extract, archived) of one page; raises on failure."""
+    if not site.get("whole", True):
+        from workgraph.agents.study import bookmarks_readers as readers
+
+        got = readers.read(url, get)
+        ex = extract(url, got.raw) if got.raw else Extract(url=url)
+        ex.title, ex.text = got.title or ex.title, got.text
+        meta = got.meta or {}
+        if meta.get("difficulty"):
+            ex.difficulty = str(meta["difficulty"]).lower()
+            ex.kind = "problem"
+        for t in meta.get("tags") or []:
+            ex.topics.append(str(t).lower())
+        if ex.kind == "page" and readers.reader_for(url) == "github":
+            ex.kind = "tutorial" if len(ex.text) > 4000 else "docs"
+        return ex, False
+    raw = get(url).decode("utf-8", errors="replace")
+    return extract(url, raw), False
+
+
+def _wayback(url: str, get: Fetch) -> Extract:
+    raw = get(WAYBACK + url).decode("utf-8", errors="replace")
+    ex = extract(url, raw)
+    if len(ex.text) < 400:
+        raise ValueError("archive copy is empty")
+    return ex
+
+
+def _status(exc: BaseException) -> str:
+    from workgraph.agents.study.bookmarks_readers import reason_of
+
+    if (
+        isinstance(exc, urllib.error.URLError)
+        and not isinstance(exc, urllib.error.HTTPError)
+        and "nodename nor servname" in str(exc.reason)
+    ):
+        return "gone"  # the host itself no longer exists
+    if isinstance(exc, ValueError) and "cannot resolve" in str(exc):
+        return "gone"
+    return reason_of(exc)
+
+
+def crawl(
+    paths: HubPaths,
+    site: dict[str, Any],
+    max_pages: int = 40,
+    minutes: float = 5.0,
+    get: Fetch | None = None,
+    signed: bool = False,
+    log: Log = lambda m: None,
+    pause: float = PAUSE_S,
+    today: dt.date | None = None,
+) -> dict[str, Any]:
+    """Read up to ``max_pages`` more pages of one site; the run's counts."""
+    today = today or dt.date.today()
+    get = get or fetch
+    host = site["host"]
+    deadline = time.monotonic() + minutes * 60
+    got: dict[str, Any] = {
+        "read": 0,
+        "skipped": 0,
+        "failed": 0,
+        "archived": 0,
+        "walls": 0,
+        "queued": 0,
+        "stopped": "",
+    }
+    bookmarked = {norm_url(u) for u in site.get("seeds") or []}
+    with store.connect(paths, host) as con:
+        robots = sites._robots(site["url"], get) if site.get("whole", True) else None
+        if not store.get_meta(con, "seeded"):
+            got["queued"] = seed(con, site, get, robots, log)
+            store.set_meta(con, "seeded", today.isoformat())
+            store.set_meta(
+                con, "site", {k: site[k] for k in ("url", "bookmarks", "whole")}
+            )
+        total = con.execute("SELECT COUNT(*) FROM pages WHERE status='ok'").fetchone()[
+            0
+        ]
+        budget = int(site.get("budget") or budget_for(site.get("bookmarks", 1)))
+        while got["read"] < max_pages and time.monotonic() < deadline:
+            if total >= budget:
+                got["stopped"] = f"budget {budget} reached"
+                break
+            batch = store.pop(con, 1)
+            if not batch:
+                got["stopped"] = "queue empty"
+                break
+            q = batch[0]
+            url = q["url"]
+            store.done(con, url)
+            if robots and not robots[0].can_fetch(UA, url):
+                store.mark(con, url, "robots", today.isoformat())
+                got["skipped"] += 1
+                continue
+            if _fresh(con, url, today):
+                got["skipped"] += 1
+                continue
+            archived = False
+            try:
+                ex, archived = _read(url, site, get)
+            except Exception as exc:
+                why = _status(exc)
+                if why == "blocked" and "429" in str(exc):
+                    store.enqueue(con, url, q["depth"], q["prio"], q["via"])
+                    got["stopped"] = "the site asked to slow down (429)"
+                    break
+                if why == "gone" and url in bookmarked:
+                    try:
+                        ex, archived = _wayback(url, get), True
+                    except Exception:
+                        store.mark(con, url, "gone", today.isoformat())
+                        got["failed"] += 1
+                        continue
+                else:
+                    store.mark(con, url, why, today.isoformat())
+                    got["failed"] += 1
+                    continue
+            if ex.wall:
+                store.mark(con, url, "signin", today.isoformat())
+                got["walls"] += 1
+                continue
+            if len(ex.text) < 200 and not ex.outline and not ex.links:
+                store.mark(con, url, "short", today.isoformat())
+                got["failed"] += 1
+                continue
+            lastmod = (store.get_meta(con, "sitemap", {}) or {}).get(url, "")
+            graph.ingest(
+                con,
+                ex,
+                {
+                    "fetched": today.isoformat(),
+                    "lastmod": lastmod or today.isoformat(),
+                    "signed": signed,
+                    "depth": q["depth"],
+                    "via": q["via"],
+                    "archived": archived,
+                    "bookmarked": url in bookmarked,
+                },
+            )
+            got["read"] += 1
+            got["archived"] += int(archived)
+            total += 1
+            if q["depth"] < MAX_DEPTH and not archived:
+                kids = {u for u, _ in ex.outline}
+                for u, t in ex.links:
+                    if _in_scope(u, site) and store.page(con, u) is None:
+                        p = (
+                            _prio(u, t)
+                            + (0.7 if u in kids else 0)
+                            + (0.5 if u == ex.next_url else 0)
+                            - 0.1 * q["depth"]
+                        )
+                        store.enqueue(con, u, q["depth"] + 1, p, "link")
+            con.commit()
+            if pause:
+                time.sleep(pause)
+        graph.finalize(paths, con, host)
+        store.set_meta(con, "last_run", {"day": today.isoformat(), **got})
+    log(
+        f"site {host}: read {got['read']}, skipped {got['skipped']}, failed "
+        f"{got['failed']}, sign-in walls {got['walls']}, archived {got['archived']}"
+        + (f" ({got['stopped']})" if got["stopped"] else "")
+    )
+    return got

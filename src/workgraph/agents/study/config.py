@@ -120,6 +120,15 @@ class StudyConfig:
     # sites' sections) into the library, and make problems, a company bank,
     # a reading path and recall cards from them (bookmarks*.py, ADR-0077 §38)
     bookmarks: bool = True
+    # index every bookmarked website like a repository (pages, courses,
+    # questions, cheatsheets, topics), signed in where you are signed in in
+    # your browser (siteindex*.py, ADR-0077 §39)
+    site_index: bool = True
+    # the account you use on learning sites: only compared, on this Mac, with
+    # what a signed-in page shows (never sent anywhere); empty: not checked
+    site_account: str = ""
+    # the browser `study site signin` opens for you to sign in
+    site_browser: str = "Google Chrome"
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -337,6 +346,9 @@ class StudyConfig:
             "sites_catalog": self.sites_catalog,
             "sites_auto": self.sites_auto,
             "bookmarks": self.bookmarks,
+            "site_index": self.site_index,
+            "site_account": self.site_account,
+            "site_browser": self.site_browser,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -517,6 +529,9 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         sites_catalog=_bool(raw, "sites_catalog", True),
         sites_auto=_bool(raw, "sites_auto", True),
         bookmarks=_bool(raw, "bookmarks", True),
+        site_index=_bool(raw, "site_index", True),
+        site_account=str(raw.get("site_account") or "").strip(),
+        site_browser=str(raw.get("site_browser") or "Google Chrome").strip(),
         revise_rounds=_int(raw, "revise_rounds", 2),
         rotate_minutes=_int(raw, "rotate_minutes", 10),
         models={

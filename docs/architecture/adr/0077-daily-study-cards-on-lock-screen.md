@@ -758,6 +758,45 @@ and the bookmarked pages, folder names and titles were never read. Now:
   backlog of thousands clears in about a week. `study bookmarks coverage` shows per site: bookmarked, read,
   why not, offered, saved, answers backed, cards, problems.
 
+### 39. Every bookmarked website indexed like a repository (2026-11-27)
+
+§38 reads bookmarked *pages*. A bookmark of a site's home page ("this whole site is useful") was skipped, and a
+site was read only in the sections you happened to bookmark. CodeGraph and Graphify show the better shape: parse
+everything once into a graph, keep it fresh incrementally, and answer questions from it.
+
+- **Store** (`siteindex_store.py`): one SQLite file per host, `~/.agents/study/siteindex/<host>/graph.db`
+  (folder 0700): `pages`, `nodes`, `edges` (`contains`, `next`, `prereq`, `links`, `covers`, `asked_by`),
+  `queue`, `meta`, and an FTS5 index. `topics.json` joins topics across sites.
+- **Candidates** (`siteindex_crawl.candidates`): every host with a study bookmark *or a home-page bookmark*,
+  except social, job, download, video, doc and local hosts. `bookmarks_sites.NOT_WHOLE` hosts (GitHub,
+  LeetCode, Medium, Stack Overflow...) are page by page: the bookmarked pages and the pages under them,
+  through §38's site readers.
+- **Crawl**: seeds (bookmarks, home, well-known sections, sitemap), `robots.txt`, one GET at a time with a
+  pause, a budget per site, `REFRESH_DAYS` and sitemap dates for re-reads. 429 stops the site for the run. A
+  sign-in wall is stored as `signin`, never as content. A bookmarked page that is gone (404/410, or the host no
+  longer exists) is read from the Internet Archive (`archived`).
+- **Extract** (`siteindex_extract.py`): kind (course, lesson, tutorial, blog, post, interview, problem-list,
+  problem, cheatsheet, roadmap, video, docs, page) from the address and the page's *own* title (never the site
+  name), lesson order, next page, questions, cheatsheet rows (not header rows), difficulty (labelled only),
+  topics (not from listing pages), company. Generic rules, no company names.
+- **Map** (`siteindex_graph.finalize`): offerings per kind and section with entry pages, core topics (god
+  nodes), clusters (union-find over co-occurring topics), courses with item counts.
+- **Sign-in** (`siteindex_signin.py`): no password is ever handled. You sign in in your browser; the index sends
+  that browser session to that site only (`sites.signed_fetch`). "Signed in" is judged from cookie *names* only.
+  `study site signin` ranks sites where signing in unlocks more and can open them (`site_browser`).
+  `site_account` (user config) is compared on this Mac with what a signed-in page shows (match / other /
+  unknown); it is never sent or stored in an index.
+- **Use**: `study site explore | path | explain | offers | status`, MCP tool `workgraph_site_explore`;
+  cheatsheet rows and interview questions become cards in deck `sites` without a model; courses give the next
+  lesson in order (`today`, `week`, `done`); problem lists give problems.
+- **Schedule**: `_bookmarks_step` runs `siteindex_run.tick` (2 sites, 12 pages, 90 s, one slice per site per
+  day, `PAGES_PER_DAY` 600) when `site_index` and `refs_online` are on. No model runs, so model hours do not apply.
+- **Browsers**: Safari (`Bookmarks.plist`, needs Full Disk Access) and Firefox (`places.sqlite`, read-only)
+  bookmarks are read beside the Chromium ones (`bookmarks_browsers.py`).
+
+Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
+unchanged (home bookmarks stay `skip` there and are used here).
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

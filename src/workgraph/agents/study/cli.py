@@ -13,6 +13,7 @@ import argparse
 import datetime as dt
 import json
 import re
+import sqlite3
 import subprocess
 import sys
 import time
@@ -27,6 +28,7 @@ from workgraph.agents.study import (
     cli_history,
     cli_learn,
     cli_manage,
+    cli_site,
     cli_sites,
     lockscreen,
     models,
@@ -126,6 +128,7 @@ def add_study_parser(asub: Any) -> None:
     cli_manage.add_parsers(s)
     cli_sites.add_parsers(s)
     cli_bookmarks.add_parsers(s)
+    cli_site.add_parsers(s)
     cli_heal.add_parsers(s)
     cli_history.add_parsers(s)
     imp = s.add_parser(
@@ -180,6 +183,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             **cli_manage.HANDLERS,
             **cli_sites.HANDLERS,
             **cli_bookmarks.HANDLERS,
+            **cli_site.HANDLERS,
             **cli_heal.HANDLERS,
             **cli_history.HANDLERS,
             **cli_learn.HANDLERS,
@@ -604,6 +608,14 @@ def _bookmarks_step(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
         bookmarks_daily.daily(paths, cfg.refs_online, log=_log)
     except (OSError, ValueError) as exc:
         _log(f"bookmarks skipped: {exc}")
+    if not cfg.site_index:
+        return
+    from workgraph.agents.study import siteindex_run
+
+    try:  # a slice of the website indexes (ADR-0077 §39)
+        siteindex_run.tick(paths, cfg.refs_online, cfg.site_account, log=_log)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        _log(f"site index skipped: {exc}")
 
 
 def _bookmark_cards_step(

@@ -627,7 +627,56 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         )
         return result
 
+    @mcp.tool()
+    def workgraph_site_explore(query: str, host: str = "", k: int = 8) -> str:
+        """Search the websites you bookmarked, indexed on this Mac like repos.
+
+        Returns the best passages (page title, URL, kind such as course,
+        lesson, cheatsheet, interview or problem, level, the course it
+        belongs to and the next lesson). Use it to ground study answers in
+        your own sites; ``host`` limits it to one site. Read-only.
+        Provenance: ``source=site-index``.
+        """
+        started_at = time.monotonic()
+        result = build_site_explore(query, host=host, k=k)
+        _log_call(
+            tool="workgraph_site_explore",
+            started_at=started_at,
+            group_name=None,
+            ok=not result.startswith("error:"),
+            result=result,
+            cross_repo_aware=False,
+        )
+        return result
+
     return mcp
+
+
+def build_site_explore(
+    query: str, *, host: str = "", k: int = 8, paths: HubPaths | None = None
+) -> str:
+    """Render ``workgraph_site_explore``: one block per passage."""
+    import sqlite3
+
+    from workgraph.agents.study import siteindex_query
+
+    try:
+        rows = siteindex_query.explore(
+            paths or HubPaths.default(), query, host, max(1, min(k, 25))
+        )
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        return f"error: {exc}"
+    if not rows:
+        return "workgraph_site_explore source=site-index\nno match in your websites"
+    out = [f"workgraph_site_explore source=site-index matches={len(rows)}"]
+    for r in rows:
+        out.append(f"## {r['title'] or r['url']} [{r['kind']}, {r['tier']}] {r['url']}")
+        if r.get("in"):
+            out.append(f"in: {r['in']['title']} {r['in']['url']}")
+        if r.get("next"):
+            out.append(f"next: {r['next']['title']} {r['next']['url']}")
+        out.append(str(r["snip"]))
+    return "\n".join(out) + "\n"
 
 
 def build_delegate(

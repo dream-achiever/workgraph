@@ -1,0 +1,260 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Practise what the indexed websites offer, each in its own way
+(ADR-0077 §39).
+
+- **cheatsheets** -> recall cards straight from each entry (front: the term,
+  back: its meaning), no model needed;
+- **interview questions** -> recall cards that ask the question and point to
+  the page that answers it;
+- **courses, tutorials, roadmaps** -> the next lesson, in the site's own
+  order, with progress kept per course (``progress.json``);
+- **problem lists** -> problems in list order with their difficulty;
+- **the week** -> a few sites, each with one course, list or cheatsheet to
+  work through, chosen by what you bookmarked and what you have not used.
+
+Cards go to the deck ``sites`` (``study/decks/sites.json``), reviewed by the
+normal spaced review (``study review``).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study.config import study_dir
+
+DECK = "sites"
+DECK_KEY = f"deck:{DECK}"
+CARDS_PER_RUN = 40
+LEVEL_OF_TIER = {
+    "foundation": "basic",
+    "intermediate": "intermediate",
+    "expert": "senior",
+}
+
+
+def _read(p: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write(p: Path, data: dict[str, Any]) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", "utf-8")
+    tmp.replace(p)
+
+
+def deck_path(paths: HubPaths) -> Path:
+    return study_dir(paths) / "decks" / f"{DECK}.json"
+
+
+def progress_path(paths: HubPaths) -> Path:
+    return store.root(paths) / "progress.json"
+
+
+def progress(paths: HubPaths) -> dict[str, Any]:
+    data = _read(progress_path(paths))
+    data.setdefault("carded", {})  # node id -> card number
+    data.setdefault("done", {})  # page url -> day
+    return data
+
+
+def cards(
+    paths: HubPaths, limit: int = CARDS_PER_RUN, day: dt.date | None = None
+) -> int:
+    """Cards from cheatsheet entries and interview questions not carded yet."""
+    from workgraph.agents.study import srs
+
+    day = day or dt.date.today()
+    prog = progress(paths)
+    deck = _read(deck_path(paths))
+    if not isinstance(deck.get("questions"), list):
+        deck = {"title": "From your websites", "questions": []}
+    added = 0
+    for h in store.hosts(paths):
+        if added >= limit:
+            break
+        with store.connect(paths, h, create=False) as con:
+            rows = con.execute(
+                "SELECT n.id, n.kind, n.title, n.url, n.data, p.title ptitle, p.tier "
+                "FROM nodes n JOIN pages p ON p.url=n.url WHERE n.kind IN "
+                "('cheat','question') AND p.status='ok' AND ((n.kind='cheat' AND "
+                "p.kind='cheatsheet') OR (n.kind='question' AND p.kind IN "
+                "('interview','question'))) ORDER BY n.url, n.ord"
+            ).fetchall()
+        for r in rows:
+            if added >= limit:
+                break
+            key = f"{h}|{r['id']}"
+            if key in prog["carded"]:
+                continue
+            src = f"[{r['ptitle'] or r['url']}]({r['url']})"
+            if r["kind"] == "cheat":
+                back = json.loads(r["data"] or "{}").get("back", "")
+                if not back:
+                    continue
+                q = {
+                    "q": f"{r['title']}: what is it / what does it do?",
+                    "tldr": back[:200],
+                    "answer_md": f"{back}\n\nFrom {src}.",
+                }
+            else:
+                q = {
+                    "q": r["title"],
+                    "tldr": "Answer it aloud, then check the page.",
+                    "answer_md": f"Answer in your own words, then compare with {src}.",
+                }
+            deck["questions"].append(
+                q
+                | {
+                    "level": LEVEL_OF_TIER.get(r["tier"] or "", "intermediate"),
+                    "round": "",
+                    "source": r["url"],
+                    "day": day.isoformat(),
+                }
+            )
+            prog["carded"][key] = len(deck["questions"])
+            added += 1
+    if added:
+        _write(deck_path(paths), deck)
+        state = srs.load(paths)
+        srs.add_pack(state, DECK_KEY, len(deck["questions"]), day)
+        srs.save(paths, state)
+    _write(progress_path(paths), prog)
+    return added
+
+
+def _courses(paths: HubPaths) -> list[dict[str, Any]]:
+    out = []
+    for h in store.hosts(paths):
+        with store.connect(paths, h, create=False) as con:
+            for c in store.get_meta(con, "courses") or []:
+                kids = con.execute(
+                    "SELECT n.title, n.url, n.kind, n.ord, p.status FROM edges e "
+                    "JOIN nodes n ON n.id=e.dst LEFT JOIN pages p ON p.url=n.url "
+                    "WHERE e.src=? AND e.rel='contains' AND n.kind NOT IN "
+                    "('question','cheat','video','topic','company') ORDER BY n.ord",
+                    (c["id"],),
+                ).fetchall()
+                out.append(c | {"host": h, "items": [dict(k) for k in kids]})
+    return out
+
+
+def next_lessons(paths: HubPaths, limit: int = 3) -> list[dict[str, Any]]:
+    """The next unfinished lesson of each course, courses you started first."""
+    done = progress(paths)["done"]
+    rows = []
+    for c in _courses(paths):
+        if c["kind"] not in ("course", "tutorial", "roadmap"):
+            continue
+        items = c["items"]
+        finished = sum(1 for i in items if i["url"] in done)
+        nxt = next((i for i in items if i["url"] not in done), None)
+        if nxt is None:
+            continue
+        rows.append(
+            {
+                "course": c["title"],
+                "course_url": c["url"],
+                "host": c["host"],
+                "lesson": nxt["title"],
+                "url": nxt["url"],
+                "n": nxt["ord"],
+                "of": len(items),
+                "finished": finished,
+                "indexed": nxt.get("status") == "ok",
+            }
+        )
+    rows.sort(key=lambda r: (-(r["finished"] > 0), -r["of"], r["host"]))
+    return rows[:limit]
+
+
+def problems(paths: HubPaths, limit: int = 25) -> list[dict[str, Any]]:
+    done = progress(paths)["done"]
+    out = []
+    for c in _courses(paths):
+        if c["kind"] != "problem-list":
+            continue
+        for i in c["items"]:
+            if i["url"] not in done:
+                out.append(
+                    {
+                        "list": c["title"],
+                        "host": c["host"],
+                        "title": i["title"],
+                        "url": i["url"],
+                        "n": i["ord"],
+                    }
+                )
+    for h in store.hosts(paths):
+        with store.connect(paths, h, create=False) as con:
+            for r in con.execute(
+                "SELECT title, url, data FROM nodes WHERE kind='problem' AND url<>'' "
+                "AND data LIKE '%difficulty%' LIMIT 200"
+            ):
+                if r["url"] not in done and all(o["url"] != r["url"] for o in out):
+                    d = json.loads(r["data"] or "{}").get("difficulty", "")
+                    out.append(
+                        {
+                            "list": "",
+                            "host": h,
+                            "title": r["title"],
+                            "url": r["url"],
+                            "difficulty": d,
+                        }
+                    )
+    return out[:limit]
+
+
+def mark_done(paths: HubPaths, url: str, day: dt.date | None = None) -> None:
+    from workgraph.agents.study.siteindex_extract import norm_url
+
+    prog = progress(paths)
+    prog["done"][norm_url(url)] = (day or dt.date.today()).isoformat()
+    _write(progress_path(paths), prog)
+
+
+def week(paths: HubPaths, sites_n: int = 3) -> list[dict[str, Any]]:
+    """This week's focus: per site, the course, list or cheatsheet with the
+    most left to do, best sites first (most bookmarked, least used)."""
+    done = progress(paths)["done"]
+    plan = []
+    for c in _courses(paths):
+        left = sum(1 for i in c["items"] if i["url"] not in done)
+        if left:
+            plan.append(c | {"left": left})
+    plan.sort(key=lambda c: -c["left"])
+    seen: set[str] = set()
+    out = []
+    for c in plan:
+        if c["host"] in seen:
+            continue
+        seen.add(c["host"])
+        out.append(
+            {
+                "host": c["host"],
+                "what": c["kind"],
+                "title": c["title"],
+                "url": c["url"],
+                "left": c["left"],
+            }
+        )
+        if len(out) >= sites_n:
+            break
+    return out
+
+
+def today(paths: HubPaths) -> dict[str, Any]:
+    return {
+        "lessons": next_lessons(paths, 2),
+        "problems": problems(paths, 1),
+        "week": week(paths),
+    }
