@@ -270,7 +270,7 @@ def test_deny_and_unknown_profile(tmp_path: Path) -> None:
         paths, {"enabled": True, "profiles": [], "deny": ["leetcode.com"]}
     )
     assert history.sync(paths, home=tmp_path) == {}
-    assert history.due(paths, TODAY + dt.timedelta(days=1))
+    assert history.due(paths, dt.date.today() + dt.timedelta(days=1))
 
 
 # ------------------------------------------------------------------ recall
@@ -358,3 +358,93 @@ def test_short_or_unreachable_pages_give_up_after_two_tries(tmp_path: Path) -> N
         history_recall.run(paths, fake_chat([]), "m", today=TODAY, get=get)
     assert history.load(paths)["pages"][url]["card_tries"] == 2
     assert history_recall.todo(history.load(paths), TODAY) == []
+
+
+# ------------------------------------------------- bulk opens, synced problems
+def _raw_history(
+    path: Path,
+    visits: list[tuple[str, int, int]],
+    url_only: list[tuple[str, str]] = (),  # type: ignore[assignment]
+) -> None:
+    """``visits``: (url, visit_time us, transition); ``url_only``: (url, day)
+    pages the profile knows without a visit (synced from another device)."""
+    make_history(path, [])
+    con = sqlite3.connect(path)
+    for i, (url, t, tr) in enumerate(visits, 1):
+        con.execute("INSERT INTO urls VALUES (?,?,?,?)", (i, url, url, t))
+        con.execute("INSERT INTO visits VALUES (?,?,?,?)", (i, i, t, tr))
+    for j, (url, day) in enumerate(url_only, 500):
+        con.execute("INSERT INTO urls VALUES (?,?,?,?)", (j, url, "P", _us(day)))
+    con.commit()
+    con.close()
+
+
+def test_bulk_opened_needs_five_bookmark_opens_seconds_apart() -> None:
+    t0 = _us("2026-11-26")
+    burst = [(t0 + i * 400_000, 2) for i in range(5)]
+    assert history.bulk_opened(burst) == {0, 1, 2, 3, 4}
+    assert history.bulk_opened(burst[:4]) == set()  # four tabs: could be reading
+    spread = [(t0 + i * 10_000_000, 2) for i in range(6)]  # 10 s apart
+    assert history.bulk_opened(spread) == set()
+    mixed = [(t0 + i * 400_000, 0 if i == 2 else 2) for i in range(6)]
+    assert history.bulk_opened(mixed) == {0, 1, 3, 4, 5}  # links never bulk
+
+
+def test_open_all_tabs_are_not_reading_but_a_later_click_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(tmp_path)
+    monkeypatch.setattr(history, "learning_hosts", lambda p: LEARN)
+    t0 = _us("2026-11-26", 8)
+    posts = [f"https://eugeneyan.com/writing/post-{i}/" for i in range(6)]
+    _raw_history(
+        chrome(tmp_path),
+        [
+            *[(u, t0 + i * 300_000, 2) for i, u in enumerate(posts)],
+            (posts[0], _us("2026-11-26", 15), 0),  # clicked later: read
+            ("https://leetcode.com/problems/two-sum/", t0 + 2_000_000, 2),
+        ],
+        [("https://leetcode.com/problems/lru-cache/description/", "2026-09-01")],
+    )
+    history.save_config(paths, {"enabled": True, "profiles": []})
+    history.sync(paths, home=tmp_path)
+    pages = history.load(paths)["pages"]
+    reads = [u for u, r in pages.items() if r["kind"] == "read"]
+    assert reads == [posts[0]] and pages[posts[0]]["days"] == ["2026-11-26"]
+    # a problem opened in a burst still counts: you opened it
+    assert history.opened_problems(paths) == {
+        "two-sum": "2026-11-26",
+        "lru-cache": "2026-09-01",  # synced, no visit of its own
+    }
+
+
+def test_rebuild_drops_bulk_only_reads_and_keeps_the_rest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(tmp_path)
+    monkeypatch.setattr(history, "learning_hosts", lambda p: LEARN)
+    t0 = _us("2026-11-21", 8)
+    bulk = [f"https://eugeneyan.com/writing/bulk-post-{i}/" for i in range(5)]
+    _raw_history(
+        chrome(tmp_path),
+        [
+            ("https://eugeneyan.com/writing/kept-post-one/", _us("2026-11-20"), 0),
+            *[(u, t0 + i * 300_000, 2) for i, u in enumerate(bulk)],
+        ],
+        [("https://leetcode.com/problems/two-sum/", "2026-09-01")],
+    )
+    history.save_config(paths, {"enabled": True, "profiles": []})
+    row = {"kind": "read", "first": "2026-11-21", "days": ["2026-11-21"]}
+    data = history.load(paths)
+    data["pages"] = {
+        bulk[0]: dict(row),  # kept earlier, but only ever opened in bulk
+        "https://eugeneyan.com/writing/kept-post-one/": {**row, "title": "Kept"},
+        "https://eugeneyan.com/writing/old-post-one/": {**row, "first": "2026-05-01"},
+    }
+    history.save(paths, data)
+    history.rebuild(paths, home=tmp_path)
+    pages = history.load(paths)["pages"]
+    assert bulk[0] not in pages
+    assert pages["https://eugeneyan.com/writing/kept-post-one/"]["title"] == "Kept"
+    assert "https://eugeneyan.com/writing/old-post-one/" in pages
+    assert "https://leetcode.com/problems/two-sum/" in pages  # added by today's rules

@@ -41,6 +41,9 @@ def add_parsers(s: Any) -> None:
     sub.add_parser("off", help="Stop reading history (kept data stays until forget)")
     sub.add_parser("profiles", help="Browser profiles found on this Mac")
     sub.add_parser("sync", help="Read new visits now")
+    sub.add_parser(
+        "rebuild", help="Read the browser's whole history again with today's rules"
+    )
     sh = sub.add_parser("show", help="What was kept, newest first")
     sh.add_argument("--kind", choices=[*KINDS, "search"])
     sh.add_argument("-n", type=int, default=15)
@@ -62,6 +65,10 @@ def add_parsers(s: Any) -> None:
     ts.add_parser("list", help="Targets: yours, career jobs, applied in history")
     rm = ts.add_parser("remove", help="Remove a target you added")
     rm.add_argument("company")
+    jd = ts.add_parser("jd", help="Read the job posting: skills and rounds it asks")
+    jd.add_argument("company")
+    jd.add_argument("--url", default="", help="posting URL (default: the target's)")
+    jd.add_argument("--apply", action="store_true", help="add its rounds")
     pl = ts.add_parser("plan", help="Day-by-day plan up to the interview")
     pl.add_argument("company", nargs="?", help="default: the active target")
     pl.add_argument("--days", type=int, default=14)
@@ -70,6 +77,7 @@ def add_parsers(s: Any) -> None:
     r.add_argument("company", nargs="?", help="that target's rounds (default: active)")
     r.add_argument("--rounds", default="", help="comma list instead of a target's")
     r.add_argument("--json", action="store_true")
+    s.add_parser("practice", help="The one graded answer to give today (weakest round)")
 
 
 def _history(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -107,6 +115,9 @@ def _history(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
         return 0
     if not hc["enabled"]:
         raise ValueError("history is off; turn it on: study history on --profile EMAIL")
+    if cmd == "rebuild":
+        print(json.dumps(history.rebuild(paths, log=cli._log)))
+        return 0
     if cmd == "sync":
         print(json.dumps(history.sync(paths, log=cli._log)))
         return 0
@@ -199,6 +210,8 @@ def _target(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         if not rows:
             print("no targets; add one: study target add COMPANY --role ... --date ...")
         return 0
+    if cmd == "jd":
+        return _jd(args, paths, today)
     t = _find(paths, args.company, today)
     print(
         f"Plan for {t.company} ({t.role or 'role not set'}), rounds "
@@ -234,7 +247,86 @@ def _readiness(
         print(
             f"  {r['round']:12} {r['level']:12} {r['why']}\n  {'':12} next: {r['next']}"
         )
+    done = readiness.practice_days(paths, today)
+    print(f"Practised (a graded answer) on {len(done)} of the last 14 days.")
+    task = readiness.next_task(rows)
+    if task:
+        print(f"Today, before any reading: {task['round']}: {task['next']}")
     return 0
 
 
-HANDLERS = {"history": _history, "target": _target, "readiness": _readiness}
+def _jd(args: argparse.Namespace, paths: HubPaths, today: dt.date) -> int:
+    from workgraph.agents.study import jd, readiness
+    from workgraph.agents.study.feeds import fetch
+
+    try:
+        t: targets.Target | None = _find(paths, args.company, today)
+    except ValueError:
+        t = None
+    url = args.url or (t.url if t else "")
+    if not url:
+        raise ValueError(f"no posting URL for {args.company}; pass --url")
+    text = jd.posting_text(url, fetch)
+    found = jd.skills(text)
+    base = list(t.rounds) if t else []
+    rounds = jd.rounds_from(found, base)
+    jd.save(
+        paths,
+        args.company,
+        {"url": url, "fetched": today.isoformat(), "skills": found,
+         "rounds": rounds, "head": text[:600]},
+    )  # fmt: skip
+    print(f"{args.company}: the posting names")
+    for s, n in found.items():
+        print(f"  {s:26} x{n:<3} -> {jd.ROUND_OF.get(s, '-')} round")
+    if not found:
+        print("  no skill often enough to change the rounds")
+    added = [r for r in rounds if r not in base]
+    print(
+        f"rounds: {', '.join(rounds)}"
+        + (f" (adds {', '.join(added)})" if added else "")
+    )
+    if args.apply:
+        keep = t or targets.Target(args.company)
+        targets.add(paths, keep.company, keep.role, keep.date, rounds, url)
+        print("saved to the target; readiness for these rounds:")
+        for r in readiness.rows(paths, rounds, today):
+            print(f"  {r['round']:12} {r['level']:12} next: {r['next']}")
+    elif added:
+        print("add them: study target jd " + f"{args.company!r} --apply")
+    return 0
+
+
+def today_rounds(paths: HubPaths, today: dt.date) -> list[str]:
+    """The active target's rounds, else every round."""
+    act = targets.active(paths, today)
+    return list(act.rounds) if act is not None else list(targets.ROUNDS[:7])
+
+
+def practice_line(paths: HubPaths, today: dt.date) -> str:
+    """One line: today's task, for the daily notification and `study practice`."""
+    from workgraph.agents.study import readiness
+
+    task = readiness.next_task(readiness.rows(paths, today_rounds(paths, today), today))
+    return f"{task['round']} ({task['level']}): {task['next']}" if task else ""
+
+
+def _practice(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    from workgraph.agents.study import readiness
+
+    today = dt.date.today()
+    line = practice_line(paths, today)
+    done = readiness.practice_days(paths, today)
+    print(f"Today, before any reading: {line or 'nothing to practise'}")
+    print(f"Practised on {len(done)} of the last 14 days.")
+    return 0
+
+
+HANDLERS = {
+    "history": _history,
+    "target": _target,
+    "readiness": _readiness,
+    "practice": _practice,
+}

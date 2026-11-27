@@ -1,0 +1,110 @@
+"""Interface and behaviour the rate limiter kata requires."""
+
+import threading
+
+import pytest
+
+from solution import RateLimiter, SlidingWindow, TokenBucket
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_both_share_the_interface():
+    clock = FakeClock()
+    assert isinstance(TokenBucket(1, 1, clock), RateLimiter)
+    assert isinstance(SlidingWindow(1, 1, clock), RateLimiter)
+
+
+def test_bucket_allows_a_burst_then_denies():
+    clock = FakeClock()
+    b = TokenBucket(3, 1.0, clock)
+    assert [b.allow("u") for _ in range(4)] == [True, True, True, False]
+
+
+def test_bucket_refills_over_time_up_to_capacity():
+    clock = FakeClock()
+    b = TokenBucket(2, 1.0, clock)
+    assert b.allow("u") and b.allow("u") and not b.allow("u")
+    clock.now += 1.0
+    assert b.allow("u") and not b.allow("u")
+    clock.now += 100.0
+    assert [b.allow("u") for _ in range(3)] == [True, True, False]
+
+
+def test_bucket_partial_refill():
+    clock = FakeClock()
+    b = TokenBucket(1, 2.0, clock)
+    assert b.allow("u")
+    clock.now += 0.25
+    assert not b.allow("u")
+    clock.now += 0.25
+    assert b.allow("u")
+
+
+def test_keys_are_independent():
+    clock = FakeClock()
+    for limiter in (TokenBucket(1, 0.0, clock), SlidingWindow(1, 10, clock)):
+        assert limiter.allow("a")
+        assert not limiter.allow("a")
+        assert limiter.allow("b")
+
+
+def test_window_limits_calls_in_any_window():
+    clock = FakeClock()
+    w = SlidingWindow(2, 10.0, clock)
+    assert w.allow("u")
+    clock.now += 5
+    assert w.allow("u")
+    assert not w.allow("u")
+    clock.now += 5.5  # the first call left the window
+    assert w.allow("u")
+    assert not w.allow("u")
+
+
+def test_window_frees_up_fully_after_quiet():
+    clock = FakeClock()
+    w = SlidingWindow(3, 1.0, clock)
+    assert all(w.allow("u") for _ in range(3))
+    clock.now += 2
+    assert all(w.allow("u") for _ in range(3))
+    assert not w.allow("u")
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda c: TokenBucket(0, 1, c),
+        lambda c: TokenBucket(1, -1, c),
+        lambda c: SlidingWindow(0, 1, c),
+        lambda c: SlidingWindow(1, 0, c),
+    ],
+)
+def test_bad_settings(make):
+    with pytest.raises(ValueError):
+        make(FakeClock())
+
+
+@pytest.mark.parametrize("kind", ["bucket", "window"])
+def test_thread_safe(kind):
+    clock = FakeClock()
+    limiter = TokenBucket(100, 0.0, clock) if kind == "bucket" else SlidingWindow(100, 60, clock)
+    allowed = []
+    lock = threading.Lock()
+
+    def hit():
+        got = sum(1 for _ in range(50) if limiter.allow("k"))
+        with lock:
+            allowed.append(got)
+
+    threads = [threading.Thread(target=hit) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sum(allowed) == 100

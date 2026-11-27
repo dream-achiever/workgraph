@@ -58,6 +58,13 @@ CORE: dict[str, float] = {
     "math": 0.4,
 }
 DESIGN_TAGS = ("design", "data-stream")
+# days after the first accepted submission when a solved problem is solved
+# again from scratch, without looking (spaced re-solve)
+RESOLVE_DAYS: tuple[int, ...] = (3, 7, 21)
+RESOLVE_LABEL = "re-solve (spaced, timed, explain aloud)"
+# only problems first solved this recently get the schedule: a problem solved
+# years ago is not "day 3 overdue"; ``redo`` covers the old hard ones
+RESOLVE_WINDOW_DAYS = 60
 
 
 @dataclass
@@ -225,6 +232,43 @@ def _new_in_topic(t: Topic, catalog: dict[str, Any], taken: set[str]) -> list[st
 
 
 @dataclass
+class Stage:
+    """The spaced re-solve a solved problem waits for."""
+
+    day: int  # one of RESOLVE_DAYS
+    due_ts: int
+    done: int  # stages already done
+
+    def overdue_days(self, now: int) -> float:
+        return max(0.0, (now - self.due_ts) / DAY)
+
+    def label(self) -> str:
+        days = "/".join(str(d) for d in RESOLVE_DAYS)
+        return f"day {self.day} of {days}"
+
+
+def resolve_stage(p: Problem, now: int) -> Stage | None:
+    """The first spaced re-solve of ``p`` not done yet, once it is due.
+
+    Stages fall ``RESOLVE_DAYS`` after the first accepted submission; a stage
+    is done when an accepted submission exists at or after its due time.
+    ``None``: never solved, first solved more than ``RESOLVE_WINDOW_DAYS``
+    ago, every stage done, or the next one not due yet."""
+    acs = [int(s["ts"]) for s in p.subs if s["status"] == "AC"]
+    if not acs:
+        return None
+    first = min(acs)
+    if now - first > RESOLVE_WINDOW_DAYS * DAY:
+        return None
+    for i, d in enumerate(RESOLVE_DAYS):
+        due = first + d * DAY
+        if any(ts >= due for ts in acs):
+            continue
+        return Stage(d, due, i) if due <= now else None
+    return None
+
+
+@dataclass
 class Pick:
     key: str
     title: str
@@ -241,7 +285,8 @@ def recommend(
     opened: dict[str, str] | None = None,
 ) -> dict[str, list[Pick]]:
     """``finish`` (tried, never solved; then problems you only opened in the
-    browser, ``opened`` = ``{"leetcode:<slug>": last day}``), ``redo`` (solved
+    browser, ``opened`` = ``{"leetcode:<slug>": last day}``), ``resolve``
+    (solved problems due for a spaced re-solve at day 3/7/21), ``redo`` (solved
     the hard way, long ago) and ``new`` (unsolved problems in your weakest
     topics)."""
     rank = {t.tag: t.score for t in table}
@@ -288,6 +333,29 @@ def recommend(
         for p in redo_pool[:per_list]
     ]
 
+    redo_keys = {p.key for p in redo_pool[:per_list]}
+    due: list[tuple[float, str, Stage]] = []
+    for p in probs.values():
+        stage = resolve_stage(p, now)
+        if stage is None or p.key in redo_keys:
+            continue
+        # most overdue first; a weak topic counts up to twice as overdue
+        rank_by = (1 + stage.overdue_days(now)) * (1 + min(weight(p.key), 100) / 100)
+        due.append((rank_by, p.key, stage))
+    due.sort(key=lambda r: (-r[0], r[1]))
+    resolve = [
+        pick(
+            key,
+            f"{RESOLVE_LABEL}: {st.label()}, "
+            + (
+                f"{int(st.overdue_days(now))} days overdue"
+                if st.overdue_days(now) >= 1
+                else "due today"
+            ),
+        )
+        for _, key, st in due[:per_list]
+    ]
+
     taken = set(probs) | set(finish_keys)
     new: list[Pick] = []
     topics_used = 0
@@ -299,7 +367,7 @@ def recommend(
         for k in picks:
             taken.add(k)
             new.append(pick(k, f"weak topic: {t.name()} (weakness {t.score})"))
-    return {"finish": finish, "redo": redo, "new": new}
+    return {"finish": finish, "resolve": resolve, "redo": redo, "new": new}
 
 
 def url(key: str) -> str:

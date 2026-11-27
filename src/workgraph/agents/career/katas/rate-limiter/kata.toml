@@ -1,0 +1,3 @@
+title = "Rate limiter"
+minutes = 60
+summary = "Token bucket and sliding window behind one interface, per key, with an injectable clock."

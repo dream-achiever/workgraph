@@ -20,7 +20,11 @@ Everything else (mail, banking, sign-in pages, your employer's tools, plain
 searches) is never written down. A visit counts only when you opened it
 (a link, typed, a bookmark, the address bar), not a reload, a sub-frame or a
 restored tab, and a page is kept once with the days you opened it, so a tab
-reopened every morning is one page. Browsers keep about 90 days of history;
+reopened every morning is one page. Tabs opened together from a bookmark
+folder ("Open all", ``BULK_MIN`` or more in a few seconds) were opened, not
+read: they never count as reading. Problem pages the profile knows without a
+visit of its own (synced from your phone or another Mac, or older than the
+browser's visits) are kept too. Browsers keep about 90 days of history;
 this keeps what it chose for good, in ``~/.agents/study/history/`` (owner
 read-only). Nothing is sent anywhere; recall cards are written by local
 models (``history_recall.py``).
@@ -77,6 +81,7 @@ PREP_WORDS = {
     "grind",
 }
 VIDEO_HOSTS = {"youtube.com", "m.youtube.com", "youtu.be"}
+BULK_SKIP = ("read", "video")  # opened in a bulk burst: not reading or watching
 
 
 def folder(paths: HubPaths) -> Path:
@@ -161,11 +166,45 @@ class Visit:
     title: str
     at: dt.datetime
     raw: int  # Chromium microseconds, the cursor
+    bulk: bool = False  # one of many bookmarks opened at once ("Open all")
 
 
-def visits(path: Path, since: int = 0) -> tuple[list[Visit], list[tuple[str, int]]]:
-    """Opened visits after ``since`` and ``(search term, last time)``, read from
-    a copy (the browser keeps the file locked)."""
+AUTO_BOOKMARK = 2
+# "Open all" on a bookmark folder opens every tab in the same second or two;
+# those tabs were opened, not read, so they never count as reading
+BULK_MIN = 5
+BULK_GAP_US = 3_000_000
+_PROBLEM_URLS = "https://leetcode.com/problems/%"
+
+
+def bulk_opened(rows: list[tuple[int, int]]) -> set[int]:
+    """Indexes of ``(visit_time, transition)`` rows that belong to a burst of
+    at least ``BULK_MIN`` bookmark opens, each within ``BULK_GAP_US`` of the
+    previous one."""
+    marks = [(t, i) for i, (t, tr) in enumerate(rows) if tr & 0xFF == AUTO_BOOKMARK]
+    marks.sort()
+    out: set[int] = set()
+    run: list[int] = []
+    last = None
+    for t, i in marks:
+        if last is not None and t - last > BULK_GAP_US:
+            if len(run) >= BULK_MIN:
+                out.update(run)
+            run = []
+        run.append(i)
+        last = t
+    if len(run) >= BULK_MIN:
+        out.update(run)
+    return out
+
+
+def read_db(
+    path: Path, since: int = 0
+) -> tuple[list[Visit], list[tuple[str, int]], list[Visit]]:
+    """``visits`` plus problem pages the profile knows with no visit of its
+    own: synced from your other devices (Chrome Sync keeps the page, not the
+    visit) or older than the browser's 90 days of visits. Problem pages are
+    kept once per problem, so they are read in full every time."""
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "History"
         shutil.copy2(path, copy)
@@ -188,14 +227,38 @@ def visits(path: Path, since: int = 0) -> tuple[list[Visit], list[tuple[str, int
                     "JOIN urls u ON u.id = k.url_id WHERE u.last_visit_time > ?",
                     (since,),
                 ).fetchall()
+            synced = con.execute(
+                "SELECT u.url, u.title, u.last_visit_time FROM urls u "
+                "WHERE u.url LIKE ? AND u.last_visit_time > 0 AND NOT EXISTS "
+                "(SELECT 1 FROM visits v WHERE v.url = u.id)",
+                (_PROBLEM_URLS,),
+            ).fetchall()
         finally:
             con.close()
+    bulk = bulk_opened([(int(vt), int(tr)) for _, _, vt, tr in rows])
     out = [
-        Visit(str(u), str(t or ""), EPOCH + dt.timedelta(microseconds=int(vt)), int(vt))
-        for u, t, vt, tr in rows
+        Visit(
+            str(u),
+            str(t or ""),
+            EPOCH + dt.timedelta(microseconds=int(vt)),
+            int(vt),
+            i in bulk,
+        )
+        for i, (u, t, vt, tr) in enumerate(rows)
         if int(tr) & 0xFF in OPENED and str(u).startswith(("http://", "https://"))
     ]
-    return out, [(str(t), int(ts)) for t, ts in terms if t]
+    problems = [
+        Visit(str(u), str(t or ""), EPOCH + dt.timedelta(microseconds=int(vt)), 0)
+        for u, t, vt in synced
+    ]
+    return out, [(str(t), int(ts)) for t, ts in terms if t], problems
+
+
+def visits(path: Path, since: int = 0) -> tuple[list[Visit], list[tuple[str, int]]]:
+    """Opened visits after ``since`` and ``(search term, last time)``, read from
+    a copy (the browser keeps the file locked)."""
+    out, terms, _ = read_db(path, since)
+    return out, terms
 
 
 # ------------------------------------------------------------------ classify
@@ -355,16 +418,19 @@ def sync(
         key = f"{browser}/{name}"
         since = int(cfg["cursors"].get(key) or 0)
         try:
-            vs, terms = visits(path, since)
+            vs, terms, synced = read_db(path, since)
         except (OSError, sqlite3.DatabaseError) as exc:
             log(f"history: {key}: unreadable ({exc}); next run tries again")
             continue
 
-        def kept(vs: list[Visit] = vs) -> Iterator[tuple[Visit, dict[str, Any]]]:
-            for v in vs:
+        def kept(
+            vs: list[Visit] = vs, synced: list[Visit] = synced
+        ) -> Iterator[tuple[Visit, dict[str, Any]]]:
+            for v in [*vs, *synced]:
                 row = classify(v.url, v.title, learning, table)
-                if row is not None:
-                    yield v, row
+                if row is None or (v.bulk and row["kind"] in BULK_SKIP):
+                    continue
+                yield v, row
 
         merge(data, kept(), deny)
         merge_searches(data, terms, table)
@@ -380,6 +446,65 @@ def sync(
     save_config(paths, cfg)
     log(f"history: {json.dumps(out) if out else 'nothing new'}")
     return out
+
+
+def oldest_visit(path: Path) -> dt.date | None:
+    """The first day the profile still has visits for (about 90 days back)."""
+    try:
+        vs, _, _ = read_db(path, 0)
+    except (OSError, sqlite3.DatabaseError):
+        return None
+    return min((v.at.date() for v in vs), default=None)
+
+
+def rebuild(
+    paths: HubPaths, home: Path | None = None, log: Log = lambda m: None
+) -> dict[str, int]:
+    """Read the browser's whole history again with today's rules.
+
+    Every visit is read again from the start, so rows today's rules add
+    (synced problems) appear. A reading or video row the browser still has
+    visits for is dropped only when every one of its visits was a bulk open;
+    a row whose page lost its title in the browser stays as it was, and so
+    does everything older than the browser's visits."""
+    cfg = config(paths)
+    if not cfg["enabled"]:
+        return {}
+    found = files(home or Path.home(), cfg["profiles"])
+    opened: set[str] = set()
+    seen: set[str] = set()
+    oldest: list[dt.date] = []
+    for _, _, f in found:
+        try:
+            vs, _, _ = read_db(f, 0)
+        except (OSError, sqlite3.DatabaseError):
+            continue
+        oldest += [min(v.at.date() for v in vs)] if vs else []
+        for v in vs:
+            url = _clean_url(v.url)
+            seen.add(url)
+            if not v.bulk:
+                opened.add(url)
+    if not oldest:
+        log("history: no readable profile; nothing rebuilt")
+        return {}
+    cut = min(oldest).isoformat()
+    data = load(paths)
+    dropped = [
+        u
+        for u, r in data["pages"].items()
+        if r.get("kind") in BULK_SKIP
+        and str(r.get("first", "")) >= cut
+        and u in seen
+        and u not in opened
+    ]
+    for u in dropped:
+        del data["pages"][u]
+    save(paths, data)
+    cfg["cursors"] = {}
+    save_config(paths, cfg)
+    log(f"history: re-reading since {cut}; dropped {len(dropped)} bulk-only page(s)")
+    return sync(paths, home, log)
 
 
 def due(paths: HubPaths, today: dt.date | None = None) -> bool:

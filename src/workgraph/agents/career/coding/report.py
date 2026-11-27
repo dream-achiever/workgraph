@@ -182,6 +182,8 @@ def render(
     out += ["", "## Do next", ""]
     names = {
         "finish": "Finish (tried, never solved)",
+        "resolve": "Re-solve (spaced, timed, explain aloud): day 3, 7 and 21 "
+        "after you first solved it, from scratch without looking",
         "redo": "Re-solve from scratch (solved the hard way, long ago)",
         "new": "New, in your weakest topics",
     }

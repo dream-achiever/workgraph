@@ -672,6 +672,18 @@
     design, AI engineering design, forward-deployed customer scenarios and production-judgement scenarios,
     with questions from the matching study role's curriculum.
 
+### 35. Practice before reading, honest history, postings (2026-11-27)
+
+- **History.** Tabs opened together from a bookmark folder (5+ bookmark opens within 3 s each) were opened, not
+  read: they never count as reading or watching (`bulk_opened`). Problem pages the profile knows without a visit
+  (synced from another device, or past the browser's 90 days) are kept. `study history rebuild` re-reads what the
+  browser still has with today's rules; older rows stay.
+- **One task a day.** `readiness.next_task` picks the weakest round of the active target; `study practice` prints
+  it and the daily notification says it before the concept. `practice_days` shows days with a graded answer.
+  Behavioural and scenario readiness count confirmed incident stories and drill scores (ADR-0081 §7).
+- **Postings.** `study target jd COMPANY [--apply]` reads the job posting (Lever, Ashby, Greenhouse JSON APIs, else
+  the public page), lists the skills it names and adds the rounds they point to. No model.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

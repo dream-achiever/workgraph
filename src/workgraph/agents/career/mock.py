@@ -215,6 +215,26 @@ def brag_hints(paths: HubPaths, question: str, n: int = 3) -> list[dict[str, Any
     return [e for s, _, e in scored[:n] if s > 0] or [e for _, _, e in scored[:1]]
 
 
+def story_hints(paths: HubPaths, question: str, n: int = 2) -> list[dict[str, Any]]:
+    """Confirmed incident stories (``stories.py``) whose words best match the
+    question, shaped like brag entries (title, result) for the hint list."""
+    from workgraph.agents.career import stories
+
+    words = set(re.findall(r"[a-z]{4,}", question.lower()))
+    incident = bool(words & {"incident", "outage", "production", "failure", "broke"})
+    scored = []
+    for s in stories.of_status(stories.load(paths), "confirmed"):
+        text = stories.story_text(s).lower()
+        score = len(words & set(re.findall(r"[a-z]{4,}", text))) + 5 * incident
+        scored.append((score, int(s.get("drills", 0)), s))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [
+        {"title": f"story {s['id']}: {s['title']}", "result": s.get("lesson") or ""}
+        for sc, _, s in scored[:n]
+        if sc > 0
+    ]
+
+
 # ------------------------------------------------------------- interviewer
 
 PUSH = """You are interviewing a candidate for a {level} engineer role.

@@ -39,6 +39,19 @@
    both reasons. With one judge the mock is `unchecked` and does not count toward the trend.
 5. **Spaced review.** Weak agreed lines (< 5) and bank questions become items in `career review`, on study's
    Leitner boxes but in their own `review.json`, so study's keys stay pack questions.
+7. **Incident story bank (2026-11-27).** `career stories scan|draft|confirm|drill|coverage|export` turns the
+   developer's RCA reports (`rca_dirs`) into interview stories: context, detection, impact, ruled-out ideas, root
+   cause, mitigation, fix, prevention, lesson, themes, a follow-up ladder and a two- and five-minute telling.
+   Reports are sanitised **before** the model sees them (links, hosts, e-mails, IPs, ticket keys, ids and the
+   developer's `private_terms`), the draft is sanitised again, and a story that still names one (`leaks`) cannot
+   be confirmed. The developer's own part (`--role`) is never written by a model and is required to confirm. A
+   drill checks the answer against the story (detection, impact number, root cause, own part, mitigation,
+   prevention, lesson), times it, schedules `story:<id>` in `career review`, and with two judges is saved as a
+   behavioural mock. Behavioural and scenario mocks show matching confirmed stories.
+8. **Prep tools (2026-11-27).** `career kata start|check` (timed LLD machine coding with tests, graded on the
+   `lld` rubric), `career estimate` (back-of-envelope numbers and a 3x check of an answer's figures), `career
+   talktrack REPO` (portfolio talk track, sentence-level grounding gate), `career offer add|compare` (annualised
+   comparison and a negotiation script, G10) and `career calibration` (felt readiness vs outcome, Brier score).
 6. **Measured from day one.** `career/feature.toml` registers data metrics (unsourced share, bank leaks,
    disputed share) and a golden judge check (`golden.toml`) with the metrics runner of ADR-0082.
 

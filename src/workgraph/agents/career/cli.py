@@ -62,6 +62,12 @@ def add_career_parser(asub: Any) -> None:
 
     cli_coding.add_parsers(sub)
 
+    from workgraph.agents.career import calibration, cli_prep, cli_stories
+
+    cli_stories.add_parsers(sub)
+    cli_prep.add_parsers(sub)
+    calibration.add_parser(sub)
+
     sub.add_parser("collect", help="The daily job: brag drafts, debrief reminders")
     sub.add_parser("status", help="What is in the career data, what waits for you")
     cf = sub.add_parser("config", help="Show or change settings")
@@ -69,6 +75,13 @@ def add_career_parser(asub: Any) -> None:
     cf.add_argument("--remove-repo", action="append", default=[])
     cf.add_argument("--add-author", action="append", default=[], metavar="EMAIL")
     cf.add_argument("--add-rca-dir", action="append", default=[], metavar="DIR")
+    cf.add_argument(
+        "--add-private-term",
+        action="append",
+        default=[],
+        metavar="TERM[=WORDS]",
+        help="a name stories must never show (employer, system, person)",
+    )
     cf.add_argument("--at", help="HH:MM daily job time (default 19:00)")
     cf.add_argument("--drafts-per-day", type=int)
     cf.add_argument("--role", help="mock role (a study curriculum role)")
@@ -83,7 +96,14 @@ def _log(msg: str) -> None:
 
 
 def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
-    from workgraph.agents.career import cli_coding, cli_leads, cli_practice
+    from workgraph.agents.career import (
+        calibration,
+        cli_coding,
+        cli_leads,
+        cli_practice,
+        cli_prep,
+        cli_stories,
+    )
 
     command = getattr(args, "career_command", None) or "status"
     handlers = {
@@ -94,7 +114,10 @@ def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
         "schedule": _schedule,
         **cli_practice.HANDLERS,
         **cli_leads.HANDLERS,
+        **cli_prep.HANDLERS,
         "coding": cli_coding.cmd_coding,
+        "stories": cli_stories.cmd_stories,
+        "calibration": calibration.cmd,
     }
     try:
         cfg = cfgmod.load(paths)
@@ -414,6 +437,10 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig)
     for d in args.add_rca_dir:
         if d not in cfg.rca_dirs:
             cfg.rca_dirs.append(d)
+            changed = True
+    for t in args.add_private_term:
+        if t not in cfg.private_terms:
+            cfg.private_terms.append(t)
             changed = True
     for key in ("at", "role", "level", "drafts_per_day"):
         value = getattr(args, key, None)

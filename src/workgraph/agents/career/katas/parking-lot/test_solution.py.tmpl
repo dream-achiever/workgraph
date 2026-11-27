@@ -1,0 +1,91 @@
+"""Interface and behaviour the parking lot kata requires."""
+
+import pytest
+
+from solution import BestFit, FirstFit, LotFull, ParkingLot, Size, Spot, Vehicle
+
+S, M, L = Size.SMALL, Size.MEDIUM, Size.LARGE
+
+
+def lot(strategy=None):
+    spots = [Spot("L1", L), Spot("M1", M), Spot("S1", S), Spot("S2", S)]
+    return ParkingLot(spots, strategy)
+
+
+def test_first_fit_is_default():
+    p = lot()
+    assert p.park(Vehicle("car", S)).id == "L1"
+
+
+def test_best_fit_picks_smallest_fitting():
+    p = lot(BestFit())
+    assert p.park(Vehicle("bike", S)).id == "S1"
+    assert p.park(Vehicle("car", M)).id == "M1"
+    assert p.park(Vehicle("van", L)).id == "L1"
+
+
+def test_vehicle_never_in_smaller_spot():
+    p = ParkingLot([Spot("S1", S), Spot("M1", M)], BestFit())
+    with pytest.raises(LotFull):
+        p.park(Vehicle("truck", L))
+
+
+def test_availability_by_size_and_total():
+    p = lot(BestFit())
+    assert p.available() == 4 and p.available(S) == 2
+    p.park(Vehicle("bike", S))
+    assert p.available() == 3 and p.available(S) == 1 and p.available(L) == 1
+
+
+def test_leave_frees_the_spot():
+    p = lot(BestFit())
+    spot = p.park(Vehicle("bike", S))
+    assert p.where("bike") == spot
+    assert p.leave("bike") == spot
+    assert p.where("bike") is None
+    assert p.available(S) == 2
+
+
+def test_full_lot():
+    p = ParkingLot([Spot("S1", S)])
+    p.park(Vehicle("a", S))
+    with pytest.raises(LotFull):
+        p.park(Vehicle("b", S))
+
+
+def test_same_plate_twice_is_refused():
+    p = lot()
+    p.park(Vehicle("car", S))
+    with pytest.raises(ValueError):
+        p.park(Vehicle("car", S))
+
+
+def test_unknown_plate_leave():
+    with pytest.raises(KeyError):
+        lot().leave("nope")
+
+
+def test_duplicate_spot_ids_refused():
+    with pytest.raises(ValueError):
+        ParkingLot([Spot("A", S), Spot("A", M)])
+
+
+def test_strategy_sees_only_free_spots():
+    seen = []
+
+    class LastFit:
+        def choose(self, free, vehicle):
+            seen.append([s.id for s in free])
+            fits = [s for s in free if s.size >= vehicle.size]
+            return fits[-1] if fits else None
+
+    p = lot(LastFit())
+    assert p.park(Vehicle("a", S)).id == "S2"
+    assert p.park(Vehicle("b", S)).id == "S1"
+    assert "S2" not in seen[-1]
+
+
+def test_first_fit_alone():
+    free = [Spot("S1", S), Spot("L1", L)]
+    assert FirstFit().choose(free, Vehicle("x", M)).id == "L1"
+    assert FirstFit().choose([], Vehicle("x", S)) is None

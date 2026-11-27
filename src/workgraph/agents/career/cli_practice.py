@@ -208,6 +208,8 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
     m = try_models(paths, cfg)
     interviewer = (m[0], m[1]) if m else None
     hints = mock.brag_hints(paths, q.text) if args.kind == "behavioural" else []
+    if args.kind in ("behavioural", "scenario"):
+        hints = [*mock.story_hints(paths, q.text), *hints][:4]
     s = mock.Session(args.kind, level, role, q, args.minutes)
     print(f"Interviewer: {m[1] if m else 'built-in prompts (no local model)'}")
     mock.interview(rubric, s, ask_lines, print, interviewer, hints)
@@ -278,6 +280,27 @@ def _mocks(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
 def _describe(paths: HubPaths, key: str) -> tuple[str, str] | None:
     """(prompt, hint) for a review key; None when its source is gone."""
     kind, _, rest = key.partition(":")
+    if kind == "story":
+        from workgraph.agents.career import stories
+
+        st = next(
+            (x for x in stories.of_status(stories.load(paths), "confirmed")
+             if x.get("id") == rest),
+            None,
+        )  # fmt: skip
+        if not st:
+            return None
+        theme = (st.get("themes") or ["hardest"])[0]
+        prompt = f"{stories.THEMES.get(theme, stories.THEMES['hardest'])}\n  " + (
+            f"Tell '{st['title']}' in two minutes (`career stories drill {rest}` "
+            "times you)"
+        )
+        hint = (
+            f"detection: {st.get('detection')}; impact: {st.get('impact')}; "
+            f"root cause: {st.get('root_cause')}; your part: {st.get('my_role')}; "
+            f"prevention: {st.get('prevention')}"
+        )
+        return prompt, hint
     if kind == "bank":
         q = next(
             (x for x in debrief.load_bank(paths)["questions"] if x.get("id") == rest),

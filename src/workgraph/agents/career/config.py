@@ -5,7 +5,12 @@ Example::
 
     {"repos": ["~/dev/app"], "authors": ["me@example.com"],
      "rca_dirs": ["~/notes/rca"], "at": "19:00", "drafts_per_day": 3,
-     "role": "backend-senior", "level": "senior", "notify": true}
+     "role": "backend-senior", "level": "senior", "notify": true,
+     "private_terms": ["Acme=a retailer", "Orion=the order service"]}
+
+``private_terms`` are names that must never reach an interview story
+(``stories.py``): employer, products, internal systems, people. ``term`` is
+replaced by ``[redacted]``, ``term=words`` by the words.
 
 Empty ``repos`` falls back to the repos ``agents evolve`` checks; empty
 ``authors`` falls back to ``git config --global user.email``. Nothing here
@@ -38,6 +43,7 @@ class CareerConfig:
     repos: list[str] = field(default_factory=list)
     authors: list[str] = field(default_factory=list)
     rca_dirs: list[str] = field(default_factory=list)
+    private_terms: list[str] = field(default_factory=list)
     at: str = "19:00"  # after work hours: draft brag entries, remind debriefs
     drafts_per_day: int = 3
     role: str = ""  # mock role; empty = the first study role
@@ -60,6 +66,7 @@ class CareerConfig:
             "repos": self.repos,
             "authors": self.authors,
             "rca_dirs": self.rca_dirs,
+            "private_terms": self.private_terms,
             "at": self.at,
             "drafts_per_day": self.drafts_per_day,
             "role": self.role,
@@ -120,6 +127,7 @@ def load(paths: HubPaths) -> CareerConfig:
     cfg.repos = _strs(raw, "repos")
     cfg.authors = _strs(raw, "authors")
     cfg.rca_dirs = _strs(raw, "rca_dirs")
+    cfg.private_terms = _strs(raw, "private_terms")
     cfg.at = str(raw.get("at") or cfg.at)
     with contextlib.suppress(TypeError, ValueError):
         cfg.drafts_per_day = int(raw.get("drafts_per_day", cfg.drafts_per_day))

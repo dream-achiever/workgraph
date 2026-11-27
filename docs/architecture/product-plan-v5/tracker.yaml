@@ -113,10 +113,14 @@ items:
   title: 'Offers: compare and rehearse negotiation'
   closes:
   - F85
-  status: planned
+  status: done
   owner: agent
+  adr: ADR-0081
   evidence:
   - path: src/workgraph/agents/career/offer.py
+  - grep:
+      path: tests/test_agents_career_prep_offer.py
+      pattern: def test_money_math
 - id: G11
   title: 'Readiness per target role, calibrated'
   closes:

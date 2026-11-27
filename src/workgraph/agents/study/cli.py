@@ -484,16 +484,29 @@ def _show(
         pack = runner.latest_pack(paths, cfg.study_day(now))
         if pack is not None:
             data = json.loads((pack / "pack.json").read_text(encoding="utf-8"))
+            first = _practice_first(paths, now.date())
             lockscreen.default_post(paths)(
                 [
                     (
                         f"Concept of the day: {data.get('title', '')}",
                         f"{len(data.get('questions') or [])} interview questions; "
-                        "click to read every card in large print",
+                        "click to read every card in large print" + first,
                     )
                 ],
                 runner.open_target(pack),
             )
+
+
+def _practice_first(paths: HubPaths, today: dt.date) -> str:
+    """ "; first, practise: ..." (the weakest round), or "" when unknown."""
+    from workgraph.agents.study import cli_history
+
+    try:
+        line = cli_history.practice_line(paths, today)
+    except (OSError, ValueError, KeyError) as exc:
+        _log(f"practice task unknown: {str(exc)[:120]}")
+        return ""
+    return f". First, practise {line}" if line else ""
 
 
 def _flush_held(paths: HubPaths) -> None:

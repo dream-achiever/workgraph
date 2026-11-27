@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-11-27
+
+- feat(agents): career stories turns RCA reports into sanitised incident stories with drills; study practice, target jd, honest history; career kata, estimate, talktrack, offer, calibration and spaced DSA re-solves
+
 ## [0.58.0] - 2026-11-26
 
 - feat(agents): study turns browser history into recall cards, interview targets and per-round readiness
