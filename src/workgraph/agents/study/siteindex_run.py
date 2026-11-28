@@ -241,6 +241,7 @@ def job(
     **kw: Any,
 ) -> dict[str, Any]:
     """One run of the `study-sites` job: the next sites (signed in first),
+    a local model reviews more sites,
     then the daily sign-in reminder."""
     today = today or dt.date.today()
     if not online:
@@ -260,13 +261,35 @@ def job(
         )
     else:
         out = {"stopped": "daily limit"}
+    out["review"] = review_step(paths, log)
     out["remind"] = remind(paths, today, post, log)
     return out
 
 
+JUDGE_PER_RUN = 45  # sites a local model judges per job run (3 batches)
+
+
+def review_step(paths: HubPaths, log: Log = lambda m: None) -> dict[str, Any]:
+    """A local model judges the next sites the review rules cannot decide;
+    with new verdicts the list and review-not-helpful.txt are rewritten (and
+    flagged sites removed when ``site_review_remove`` is on). Background runs
+    wait for the model hours: the model says no, nothing breaks."""
+    from workgraph.agents.study import siteindex_list
+    from workgraph.agents.study import siteindex_review as review
+
+    done, why = review.judge(paths, limit=JUDGE_PER_RUN)
+    if done:
+        log(f"site review: a local model judged {done} websites")
+        siteindex_list.refresh(paths)
+    elif why:
+        log(f"site review: {why}")
+    return {"judged": done, "stopped": why}
+
+
 def schedule_job() -> Any:
     """The `study-sites` job: every ``JOB_EVERY`` minutes with network, on
-    wake and login. No model runs, so the model hours do not apply."""
+    wake and login. Only the site review uses a local model, and it waits
+    for the model hours on its own (``HoursGate``)."""
     from workgraph.agents.schedule.model import Job, Step
 
     return Job(

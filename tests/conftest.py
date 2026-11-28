@@ -60,6 +60,21 @@ def _site_index_never_reaches_the_web_or_real_cookies(
     monkeypatch.setattr(siteindex_autosignin, "PORT", 1)
     monkeypatch.setattr(siteindex_autosignin.Cdp, "alive", lambda self: False)
     monkeypatch.setattr(siteindex_autosignin, "live_cookies", lambda *a, **k: {})
+    # the site review's local model (siteindex_review_model) never runs for real:
+    # tests that need it pass their own runtime to judge(rt=...)
+    from workgraph.agents.study import siteindex_run as _run
+
+    monkeypatch.setattr(_run, "JUDGE_PER_RUN", 0)
+    from workgraph.agents.study import siteindex_review_model as _rm
+
+    _real_judge = _rm.judge
+
+    def _judge(paths: object, todo: object, *, rt: object = None, **k: object):  # type: ignore[no-untyped-def]
+        if rt is None:
+            return 0, "local model disabled in tests"
+        return _real_judge(paths, todo, rt=rt, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(_rm, "judge", _judge)
 
 
 @pytest.fixture(autouse=True)

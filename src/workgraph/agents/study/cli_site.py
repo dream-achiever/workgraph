@@ -25,6 +25,9 @@ def add_parsers(s: Any) -> None:
     from workgraph.agents.study import cli_site_alive
 
     cli_site_alive.add_parser(sub)
+    from workgraph.agents.study import cli_site_review
+
+    cli_site_review.add_parser(sub)
     ix = sub.add_parser("index", help="Read the next pages of the next sites now")
     ix.add_argument("host", nargs="?", default="", help="only hosts containing this")
     ix.add_argument("--sites", type=int, default=3)
@@ -167,7 +170,14 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         "cards": _cards,
         "done": _done,
         "alive": _alive,
+        "review": _review,
     }[cmd](args, paths, cfg)
+
+
+def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import cli_site_review
+
+    return cli_site_review.run(args, paths, cfg)
 
 
 def _alive(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -369,7 +379,12 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         except OSError as exc:
             print(f"cannot read {args.skip_from}: {exc}")
             return 1
+        from workgraph.agents.study import siteindex_review
+
         si.choose_many(paths, hosts, "skip")
+        siteindex_review.remember_kept(
+            paths, siteindex_review.kept_in(Path(args.skip_from).expanduser())
+        )
         siteindex_list.refresh(paths)
         print(f"{len(hosts)} websites will never be indexed (undo one: --undo HOST)")
         return 0
@@ -383,6 +398,10 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             from workgraph.agents.study import siteindex_list
 
             si.choose(paths, host.lower().removeprefix("www."), choice)
+            if host is args.undo:  # brought back: never removed automatically again
+                from workgraph.agents.study import siteindex_review
+
+                siteindex_review.remember_kept(paths, [host])
             print(f"{host}: " + (choice or "choice removed"))
             siteindex_list.refresh(paths)
             return 0

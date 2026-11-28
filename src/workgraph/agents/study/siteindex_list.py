@@ -48,6 +48,7 @@ def render(
     left_out: int,
     now: dt.datetime | None = None,
     careers: int = 0,
+    review_note: str = "",
 ) -> str:
     stamp = (now or dt.datetime.now()).strftime("%Y-%m-%d %H:%M")
     rows = [s for s in sites if choices.get(s["host"]) != "skip"]
@@ -62,6 +63,7 @@ def render(
         ' blog; change one in company-blogs.json (host -> blog URL, or "" to'
         " keep the site).",
         "# Remove one:  workgraph agents study site signin --skip HOST",
+        *([review_note] if review_note else []),
         "# rank  bkm  scope  pages  choice  host",
     ]
     for i, s in enumerate(rows, 1):
@@ -90,13 +92,41 @@ def write(paths: HubPaths, now: dt.datetime | None = None) -> Path:
     states = alive.load(paths).values()
     left_out = sum(1 for v in states if v.get("state") in alive.GONE)
     choices = signin.choices(paths)
-    text = render(paths, sites, choices, left_out, now, careers=len(careers))
+    note = _review(paths, sites, choices, now)
+    text = render(
+        paths, sites, choices, left_out, now, careers=len(careers), review_note=note
+    )
     p = path_of(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
     tmp.write_text(text, encoding="utf-8")
     tmp.replace(p)
     return p
+
+
+def _review(
+    paths: HubPaths,
+    sites: list[dict[str, Any]],
+    choices: dict[str, str],
+    now: dt.datetime | None,
+) -> str:
+    """Rewrite review-not-helpful.txt (removing flagged sites first when
+    ``site_review_remove`` is on, which updates ``choices``); the header line."""
+    from workgraph.agents.study import config as cfgmod
+    from workgraph.agents.study import siteindex_review as review
+
+    auto = cfgmod.load(paths).site_review_remove
+    p, gone = review.write(paths, sites, choices, now, auto=auto)
+    if auto:
+        return f"# Not helpful: removed automatically, listed in {p.name}" + (
+            f" ({len(gone)} this time)" if gone else ""
+        )
+    flagged = sum(
+        1
+        for line in p.read_text(encoding="utf-8").splitlines()
+        if line and not line.startswith("#")
+    )
+    return f"# Not helpful: {flagged} flagged in {p.name} (review, then --skip-from it)"
 
 
 def refresh(paths: HubPaths) -> Path | None:

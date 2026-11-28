@@ -138,6 +138,10 @@ class StudyConfig:
     site_noauto: list[str] = field(default_factory=list)
     # host -> the sign-in page to use (e.g. a site's learner, not recruiter, login)
     site_login: dict[str, str] = field(default_factory=dict)
+    # remove websites that do not help with software/AI engineering, interview
+    # prep, CS or engineering blogs from the index list on every refresh
+    # (siteindex_review; logged in review-not-helpful.txt, undo with --undo)
+    site_review_remove: bool = False
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -361,6 +365,7 @@ class StudyConfig:
             "site_profile": self.site_profile,
             "site_noauto": self.site_noauto,
             "site_login": self.site_login,
+            "site_review_remove": self.site_review_remove,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -542,6 +547,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         sites_auto=_bool(raw, "sites_auto", True),
         bookmarks=_bool(raw, "bookmarks", True),
         site_index=_bool(raw, "site_index", True),
+        site_review_remove=_bool(raw, "site_review_remove", False),
         site_account=str(raw.get("site_account") or "").strip(),
         site_browser=str(raw.get("site_browser") or "Google Chrome").strip(),
         site_profile=str(raw.get("site_profile") or "").strip(),

@@ -839,8 +839,20 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
     only a recruiter or business login (HackerEarth links `app.hackerearth.com/recruiters/login/`; learners sign in
     at `www.hackerearth.com/login/`). Links matching recruit/employer/business/enterprise are never used.
 
+- **Only helpful websites (§39.2, 2026-11-28)**: years of bookmarks include shopping, hosting, package registries,
+  closed services and pages in other languages. Every list refresh also writes `review-not-helpful.txt`: sites
+  that do not help with software or AI engineering, interview prep (SDE, FDE), computer science or engineering
+  blogs. Rules flag only on evidence (known hosts, host patterns, off-topic title words with no software word,
+  non-Latin titles); "no software word in the titles" is not evidence (it flagged Project Euler and cppreference).
+  For the rest, two local models of different families vote, a few batches per `study-sites` run inside the model
+  hours; a site counts only when both say remove (one model alone removed a well-known web blog). Link-list
+  newsletters are borderline and kept. `site_review_remove` (default off; `study site review --auto on`) removes
+  flagged sites on every refresh and logs them; `--undo HOST` and `# KEEP` lines are remembered and never
+  proposed again.
+
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
-unchanged (home bookmarks stay `skip` there and are used here).
+unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is
+removed for anyone who did not turn it on.
 
 ## Consequences
 
