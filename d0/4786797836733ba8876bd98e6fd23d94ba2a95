@@ -1,0 +1,34 @@
+src/workgraph/agents/study/siteindex_signin.py
+  s_8e608519ae035d::t_e8487bce49a47b 23,179-268,270-288,290-314
+  s_8e608519ae035d::t_3543d47692560b 269,289
+src/workgraph/agents/study/siteindex_run.py
+  s_8e608519ae035d::t_c18668186e0d48 58-60,90,98,117-119,121-131
+  s_8e608519ae035d::t_7a05ecad579c07 34-40,175-273
+src/workgraph/agents/study/cli_site.py
+  s_8e608519ae035d::t_b5378f2b9b99ef 30-35,66-83,151-155,165,288,291-311,313-314,319,335-338
+  s_8e608519ae035d::t_bf8eb418493cda 321-331
+tests/test_agents_study_siteindex_use.py
+  s_8e608519ae035d::t_f6b31b17adffff 33
+  s_8e608519ae035d::t_fdfacef3fe7242 153,378-505
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_8e608519ae035d::t_bb08542e7b26ca 792-799
+src/workgraph/agents/study/cli.py
+  s_8e608519ae035d::t_b5378f2b9b99ef 1143,1147,1157,1166,1174-1176,1194-1198
+  s_8e608519ae035d::t_1dbb9d93aea33c 1149-1150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d04786797836733ba8876bd98e6fd23d94ba2a95",
+  "prompts": {},
+  "sessions": {
+    "s_8e608519ae035d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a3826e84-d542-47a4-b8ba-3eb59b12057f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
