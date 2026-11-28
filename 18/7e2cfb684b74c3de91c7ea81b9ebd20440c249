@@ -1,0 +1,19 @@
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_62adaac0685fcc::t_b5c4edd41d7bb8 829-836
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "187e2cfb684b74c3de91c7ea81b9ebd20440c249",
+  "prompts": {},
+  "sessions": {
+    "s_62adaac0685fcc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fe2e5d1-d58b-413b-b34a-a32f35d32e17",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
