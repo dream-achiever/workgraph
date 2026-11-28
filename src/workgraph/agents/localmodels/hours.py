@@ -5,11 +5,13 @@ A developer's laptop is often charging, idle-ish and on a fast network only in
 office hours; outside them it is on battery, in a bag or in use for other
 things. Every automated feature that runs a local model (scheduled study
 packs, evolve, career, brief summaries, job advice) waits for these hours.
-Commands the developer types are never blocked.
+Commands the developer types are not blocked unless ``applies_to`` is
+``"all"`` (ADR-0089); on a work-from-home day (:mod:`.wfh`) nothing runs.
 
 Set in ``~/.agents/models.json`` (absent = any time)::
 
-    {"hours": {"from": "09:00", "to": "17:30", "days": ["mon", ..., "fri"]}}
+    {"hours": {"from": "09:00", "to": "17:30", "days": ["mon", ..., "fri"],
+               "applies_to": "background"}}
 
 Background work is marked by ``WORKGRAPH_BACKGROUND=1`` (the job dispatcher
 sets it for every step; ``--scheduled`` commands set it for themselves).
@@ -25,9 +27,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.localmodels import wfh
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 BACKGROUND_ENV = "WORKGRAPH_BACKGROUND"
+SCOPES = ("background", "all")  # which model work the hours hold back
 _TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
 
 
@@ -43,12 +47,18 @@ class Hours:
     start: str = ""  # "" = any time
     end: str = ""
     days: tuple[str, ...] = field(default=WEEKDAYS[:5])
+    applies_to: str = "background"  # "all" = typed commands wait too
 
     @property
     def any_time(self) -> bool:
         return not (self.start and self.end)
 
     def validate(self) -> None:
+        if self.applies_to not in SCOPES:
+            raise ValueError(
+                f"model hours applies_to {self.applies_to!r}: use "
+                + " or ".join(SCOPES)
+            )
         if self.any_time:
             if self.start or self.end:
                 raise ValueError("model hours: give both from and to")
@@ -94,7 +104,14 @@ class Hours:
     def to_json(self) -> dict[str, Any]:
         if self.any_time:
             return {}
-        return {"from": self.start, "to": self.end, "days": list(self.days)}
+        out: dict[str, Any] = {
+            "from": self.start,
+            "to": self.end,
+            "days": list(self.days),
+        }
+        if self.applies_to != "background":
+            out["applies_to"] = self.applies_to
+        return out
 
 
 def from_raw(raw: Any) -> Hours:
@@ -109,6 +126,7 @@ def from_raw(raw: Any) -> Hours:
             if isinstance(days, list)
             else WEEKDAYS[:5]
         ),
+        applies_to=str(raw.get("applies_to") or "background").strip().lower(),
     )
     hours.validate()
     return hours
@@ -171,12 +189,24 @@ GRACE = dt.timedelta(minutes=30)
 _began_open: list[dt.datetime] = []  # this process's first allowed call
 
 
+def gated(paths: HubPaths) -> bool:
+    """Does model work in this process need :func:`allowed` checks?"""
+    return (
+        is_background()
+        or load_safe(paths).applies_to == "all"
+        or wfh.load_safe(paths).configured
+    )
+
+
 def allowed(paths: HubPaths, now: dt.datetime | None = None) -> bool:
-    """May model work run now? Always for the developer's own commands."""
-    if not is_background():
-        return True
+    """May model work run now? Never on a WFH day; outside the hours only the
+    developer's own commands (unless the hours apply to all work)."""
     now = now or dt.datetime.now()
+    if wfh.load_safe(paths).on(now.date()):
+        return False
     hours = load_safe(paths)
+    if not is_background() and hours.applies_to != "all":
+        return True
     if hours.open_at(now):
         if not _began_open:
             _began_open.append(now)
@@ -185,10 +215,14 @@ def allowed(paths: HubPaths, now: dt.datetime | None = None) -> bool:
 
 
 def closed_reason(paths: HubPaths, now: dt.datetime | None = None) -> str:
-    """``""`` when background model work may run now, else why not."""
+    """``""`` when model work may run now, else why not."""
+    now = now or dt.datetime.now()
     if allowed(paths, now):
         return ""
+    why = wfh.reason(paths, now.date())
+    if why:
+        return why
     hours = load_safe(paths)
-    nxt = hours.next_open(now or dt.datetime.now())
+    nxt = hours.next_open(now)
     when = f"; next {nxt:%a %H:%M}" if nxt else ""
     return f"outside model hours ({hours.label()}{when})"

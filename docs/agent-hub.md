@@ -317,8 +317,12 @@ Let Claude, Cursor or Codex keep the hard problems and hand simple work to a fre
   `models uninstall NAME` asks first.
 - `workgraph agents models hours --from 09:00 --to 17:30 --days mon,tue,wed,thu,fri` sets when background
   work may use local models (ADR-0087): scheduled jobs, study packs, evolve, career and the brief wait for
-  these hours, and a run missed outside them catches up when they open. Commands you type are never held
-  back. `--any-time` clears it.
+  these hours, and a run missed outside them catches up when they open. Commands you type are not held
+  back unless you add `--applies-to all` (ADR-0089), which holds every model use (typed commands, MCP tools,
+  delegate) to the hours too. `--any-time` clears it.
+- `workgraph agents models wfh on|off [--date YYYY-MM-DD]` marks a day as work-from-home (default today);
+  `--days mon,fri` repeats weekly, `--days none` clears. On a WFH day no local-model work runs at all
+  (ADR-0089), and `localai` follows it too.
 - `workgraph agents delegate summarise|classify|commit-msg|extract|rewrite|explain|draft --input FILE`, or the
   MCP tool `workgraph_delegate`, returns a `local-draft`: invented ids, paths, versions and numbers are marked
   by `verify-text`. On battery, large kinds use the smallest model. If no model fits, the agent is told to do the

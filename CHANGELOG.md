@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-11-28
+
+- feat(agents): study reviews indexed websites with rules and a two-model local vote and can remove unhelpful ones automatically
+
 ## [0.70.0] - 2026-11-28
 
 - feat(agents): study reviews indexed websites with rules and a two-model local vote and can remove unhelpful ones automatically

@@ -49,8 +49,8 @@ def add_models_parsers(asub: Any) -> None:
     cl.add_argument("--json", action="store_true")
     hr = msub.add_parser(
         "hours",
-        help="When background jobs may use local models (e.g. office hours); "
-        "your own commands are never held back",
+        help="When local models may run (e.g. office hours): background jobs, "
+        "or all model work with --applies-to all",
     )
     hr.add_argument("--from", dest="start", help="HH:MM, e.g. 09:00")
     hr.add_argument("--to", dest="end", help="HH:MM, e.g. 17:30")
@@ -58,7 +58,23 @@ def add_models_parsers(asub: Any) -> None:
     hr.add_argument(
         "--any-time", action="store_true", help="Clear the hours: run any time"
     )
+    hr.add_argument(
+        "--applies-to",
+        choices=("background", "all"),
+        help="background (default): only jobs wait; all: your own commands, "
+        "MCP tools and delegate wait too",
+    )
     hr.add_argument("--json", action="store_true")
+    wf = msub.add_parser(
+        "wfh",
+        help="Work-from-home days: no local-model work at all on them",
+    )
+    wf.add_argument(
+        "action", nargs="?", choices=("on", "off"), help="Mark the day WFH or office"
+    )
+    wf.add_argument("--date", help="YYYY-MM-DD (default: today, laptop clock)")
+    wf.add_argument("--days", help="Repeating WFH weekdays, e.g. mon,fri; none clears")
+    wf.add_argument("--json", action="store_true")
     cc = msub.add_parser(
         "client-config",
         help="Write a front end's model config from the router's picks "
@@ -152,6 +168,8 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
         return _cmd_clients(args, paths)
     if sub == "hours":
         return _cmd_hours(args, paths)
+    if sub == "wfh":
+        return _cmd_wfh(args, paths)
     try:
         rt = make_runtime(paths)
     except ValueError as exc:  # unknown runtime, bad models.json
@@ -244,7 +262,7 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
         current = hours.load(paths)
         if args.any_time:
             new: hours.Hours | None = hours.Hours()
-        elif args.start or args.end or args.days:
+        elif args.start or args.end or args.days or getattr(args, "applies_to", None):
             days = (
                 tuple(d.strip().lower()[:3] for d in args.days.split(",") if d.strip())
                 if args.days
@@ -254,6 +272,7 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
                 start=args.start or current.start,
                 end=args.end or current.end,
                 days=days,
+                applies_to=getattr(args, "applies_to", None) or current.applies_to,
             )
         else:
             new = None
@@ -264,15 +283,21 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
+    from workgraph.agents.localmodels import wfh
+
     now = dt.datetime.now()
     nxt = current.next_open(now)
+    wfh_today = wfh.load_safe(paths).on(now.date())
     if args.json:
         print(
             json.dumps(
                 {
                     **current.to_json(),
                     "label": current.label(),
-                    "open_now": current.open_at(now),
+                    "applies_to": current.applies_to,
+                    # scripts outside workgraph read this: false on a WFH day too
+                    "open_now": current.open_at(now) and not wfh_today,
+                    "wfh_today": wfh_today,
                     "next_open": nxt.isoformat(timespec="minutes") if nxt else None,
                 }
             )
@@ -284,11 +309,47 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
         else (f"closed; opens {nxt:%a %H:%M}" if nxt else "closed")
     )
     print(f"model hours: {current.label()} ({state})")
-    if not current.any_time:
+    if wfh_today:
+        print("today is a work-from-home day: no local-model work at all")
+    if not current.any_time and current.applies_to == "all":
+        print(
+            "all local-model work (jobs, your commands, MCP tools, delegate) "
+            "runs only in these hours"
+        )
+    elif not current.any_time:
         print(
             "background jobs (schedule, study, evolve, career, brief) use local "
             "models only in these hours; a missed run catches up when they open"
         )
+    return 0
+
+
+def _cmd_wfh(args: argparse.Namespace, paths: HubPaths) -> int:
+    import datetime as dt
+
+    from workgraph.agents.localmodels import wfh
+
+    today = dt.date.today()
+    try:
+        current = wfh.load(paths)
+        day = dt.date.fromisoformat(wfh.parse_date(args.date)) if args.date else today
+        new = current
+        if args.days is not None:
+            new = wfh.Wfh(wfh.parse_days(args.days), new.dates, new.office)
+        if args.action:
+            new = new.mark(day, args.action == "on")
+        if new != current:
+            current = wfh.save(paths, new, today)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps({**current.to_json(), "wfh_today": current.on(today)}))
+        return 0
+    print(f"work-from-home days: {current.label()}")
+    shown = day if args.date else today
+    state = "WFH: local models are off" if current.on(shown) else "office"
+    print(f"{shown:%a %Y-%m-%d}: {state}")
     return 0
 
 

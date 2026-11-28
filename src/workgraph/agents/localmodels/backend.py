@@ -10,6 +10,8 @@ Background work (``WORKGRAPH_BACKGROUND=1``) gets the adapter behind
 :class:`HoursGate`: outside the model hours (ADR-0087) chat, embed and pull
 raise :class:`OutsideModelHours`, which callers already treat as "runtime
 unavailable". Cheap reads (version, installed, loaded) always pass.
+So does every process when the hours apply to all work or work-from-home
+days are set (ADR-0089): on a WFH day no model work runs at all.
 """
 
 from __future__ import annotations
@@ -54,7 +56,7 @@ def make_runtime(paths: HubPaths) -> Runtime:
         rt = Ollama(url=loopback_url(url) if url else runtime_url())
     else:
         rt = OpenAICompat(product=name, url=url, licences=settings.licences)
-    return HoursGate(rt, paths) if hours.is_background() else rt
+    return HoursGate(rt, paths) if hours.gated(paths) else rt
 
 
 class OutsideModelHours(ModelRuntimeError):
