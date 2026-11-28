@@ -1,0 +1,26 @@
+docs/architecture/local-model-guardrails/tracker.yaml
+  s_fe94147455f1a6::t_174db617edb35e 1-109
+docs/architecture/local-model-guardrails/items.md
+  s_fe94147455f1a6::t_e11c2eba40ef87 1-79
+docs/architecture/local-model-guardrails/findings.md
+  s_fe94147455f1a6::t_3f05fd14291e4b 1-32
+docs/architecture/local-model-guardrails/README.md
+  s_fe94147455f1a6::t_3e9cef47b90f02 1-61,77
+  s_fe94147455f1a6::t_e28f8c2e7f1df2 62-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "412760479b03cfbba7d8c3a85f9c3b0a5e8f7b8c",
+  "prompts": {},
+  "sessions": {
+    "s_fe94147455f1a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "327183cc-1fcc-463b-b5d2-2c9befca4eb3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
