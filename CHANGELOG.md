@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-11-28
+
+- feat(agents): study site index reads every bookmarked website like a repo, signed in first, on a 20-minute schedule: offerings, courses, questions, cheatsheets, archive fallback, search, cards, MCP tool, Safari and Firefox bookmarks
+
 ## [0.63.0] - 2026-11-27
 
 - feat(agents): study site index reads every bookmarked website like a repo: offerings, courses, questions, cheatsheets, signed-in crawl, archive fallback, search, cards, MCP tool, Safari and Firefox bookmarks

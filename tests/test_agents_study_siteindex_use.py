@@ -30,6 +30,7 @@ def _index(paths: HubPaths, **kw: Any) -> dict[str, Any]:
         pause=0,
         today=DAY,
         is_signed=lambda h, host: False,
+        signin_first=False,
         **kw,
     )
 
@@ -149,6 +150,7 @@ def test_tick_needs_network_rotates_and_respects_the_day_limit(
     paths = HubPaths(tmp_path)
     _site(paths)
     assert run.tick(paths, online=False) == {}
+    signin.choose(paths, "learn.example.org", "public")
     monkeypatch.setattr(run, "fetch", FakeWeb(SITE))
     first = run.tick(paths, True, today=DAY, pause=0, is_signed=lambda h, host: False)
     assert (
@@ -373,3 +375,131 @@ def test_repo_app_pages_and_file_rows_are_not_lessons() -> None:
     )
     got = ex.extract("https://code.example.org/a/r", raw)
     assert [t for _, t in got.outline] == ["01_Day_Introduction"]
+
+
+# -------------------------------------------------------- signed in first
+def test_login_detection() -> None:
+    assert signin.offers_login("<a href='/users/sign_in'>Sign in</a>")
+    assert not signin.offers_login("<p>just an article</p>")
+    assert signin.logged_in("<a href='/logout'>Log out</a>") is True
+    assert signin.logged_in("<a href='/login'>Log in</a>") is False
+    assert signin.logged_in("<p>hi learner@example.com</p>", ACCOUNT) is True
+    assert signin.logged_in("<p>article</p>") is None
+
+
+def test_gate_waits_for_sign_in_then_indexes_signed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import cookies
+
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    web = FakeWeb(SITE)
+    out = run.run(paths, get=web, pause=0, today=DAY, is_signed=lambda h, host: False)
+    assert out["waiting"] == ["learn.example.org"] and out["sites"] == {}
+    assert signin.waiting(paths) == ["learn.example.org"]
+    assert [u for u, _ in web.calls] == [f"{B}/"]  # only the home page was looked at
+    # signed in now, and the page shows it: indexed with your session
+    pages = dict(SITE)
+    pages[f"{B}/"] = (
+        SITE[f"{B}/"].replace(b"Log in", b"Log out").replace(b"/login", b"/logout")
+    )
+    signed_web = FakeWeb(pages)
+    monkeypatch.setattr(run, "fetch", signed_web)
+    monkeypatch.setattr(cookies, "for_host", lambda *a, **k: {"sessionid": "x"})
+    out = run.run(paths, pause=0, today=DAY, is_signed=lambda h, host: True)
+    assert out["sites"]["learn.example.org"]["read"] >= 9 and out["waiting"] == []
+    assert signin.waiting(paths) == []
+
+
+def test_expired_session_waits_and_public_or_skip_choices(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    # a cookie, but the page still offers sign-in: the session expired
+    out = run.run(
+        paths, get=FakeWeb(SITE), pause=0, today=DAY, is_signed=lambda h, host: True
+    )
+    assert out["waiting"] == ["learn.example.org"]
+    signin.choose(paths, "learn.example.org", "public")
+    out = run.run(
+        paths, get=FakeWeb(SITE), pause=0, today=DAY, is_signed=lambda h, host: False
+    )
+    assert out["sites"]["learn.example.org"]["read"] >= 9
+    signin.choose(paths, "learn.example.org", "skip")
+    out = run.run(
+        paths, get=FakeWeb(SITE), pause=0, today=DAY, is_signed=lambda h, host: False
+    )
+    assert out["skipped"] == ["learn.example.org"]
+    signin.choose(paths, "learn.example.org", "")
+    assert signin.choices(paths) == {}
+    with pytest.raises(ValueError):
+        signin.choose(paths, "x.org", "maybe")
+
+
+def test_job_reminds_once_a_day_and_schedule_job_shape(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    posted: list[Any] = []
+    out = run.job(
+        paths,
+        True,
+        get=FakeWeb(SITE),
+        pause=0,
+        today=DAY,
+        is_signed=lambda h, host: False,
+        post=posted.append,
+    )
+    assert out["waiting"] == ["learn.example.org"] and out["remind"] == 1
+    assert "1 bookmarked sites wait for your sign-in" in posted[0][0][0]
+    assert "study site signin --open" in posted[0][0][1]
+    run.job(
+        paths,
+        True,
+        get=FakeWeb(SITE),
+        pause=0,
+        today=DAY,
+        is_signed=lambda h, host: False,
+        post=posted.append,
+    )
+    assert len(posted) == 1  # once a day
+    assert run.job(paths, False) == {}
+    j = run.schedule_job()
+    j.validate()
+    assert j.name == "study-sites" and j.requires == ["network"]
+    assert j.steps[0].argv[-1] == "--scheduled" and not j.models
+
+
+def test_study_schedule_installs_and_removes_the_sites_job(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from workgraph.agents.schedule.model import load_jobs
+    from workgraph.agents.study import cli
+
+    paths = HubPaths(tmp_path)
+    cfg = cfgmod.load(paths)
+    args = cli.argparse.Namespace(action="install")
+    assert cli._schedule(args, paths, cfg) == 0
+    assert "study-sites" in load_jobs(paths)
+    assert "signed in first" in capsys.readouterr().out
+    assert cli._schedule(cli.argparse.Namespace(action="remove"), paths, cfg) == 0
+    assert "study-sites" not in load_jobs(paths)
+    cfg.site_index = False
+    cli._schedule(args, paths, cfg)
+    assert "study-sites" not in load_jobs(paths)
+
+
+def test_cli_signin_choices_and_scheduled_index(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    assert "public" in _cli(
+        ["site", "signin", "--public", "learn.example.org"], paths, capsys
+    )
+    assert signin.choices(paths) == {"learn.example.org": "public"}
+    assert "removed" in _cli(
+        ["site", "signin", "--undo", "learn.example.org"], paths, capsys
+    )
+    _cli(
+        ["site", "index", "--scheduled"], paths, capsys
+    )  # network off in tests: no crash

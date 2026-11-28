@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 import subprocess
 import time
@@ -175,3 +176,139 @@ def open_site(url: str, browser: str, run: Runner = _run) -> bool:
         return False
     argv = ["/usr/bin/open", "-a", browser, url] if browser else ["/usr/bin/open", url]
     return run(argv) == 0
+
+
+# ------------------------------------------------- signed in first (gate)
+_LOGIN_LINK = re.compile(
+    r"<a\b[^>]*href=[\"'][^\"']*(?:/login|/log-in|/signin|/sign-in|/sign_in|"
+    r"/auth(?:/|\?|[\"'])|/accounts/login|/users/sign_in)[^\"']*[\"'][^>]*>|"
+    r">\s*(?:log ?in|sign ?in)\s*<",
+    re.I,
+)
+_LOGGED_IN = re.compile(
+    r"(?:/logout|/log-out|/signout|/sign-out|/sign_out)|"
+    r">\s*(?:log ?out|sign ?out|my (?:account|profile|courses|dashboard))\s*<",
+    re.I,
+)
+STATES = ("signed", "needs", "public", "skip")
+CHOICES = ("public", "skip")
+
+
+def offers_login(raw: str) -> bool:
+    """The page links to a sign-in (a site you can have an account on)."""
+    return bool(_LOGIN_LINK.search(raw[:2_000_000]))
+
+
+def logged_in(raw: str, account: str = "") -> bool | None:
+    """Does this page, fetched with your session, show you signed in?
+    True / False (it offers sign-in and shows no sign-out) / None (cannot tell)."""
+    if account_check(raw, account) == "match":
+        return True
+    if _LOGGED_IN.search(raw[:2_000_000]):
+        return True
+    if offers_login(raw):
+        return False
+    return None
+
+
+def choices_path(paths: HubPaths) -> Path:
+    return store.root(paths) / "choices.json"
+
+
+def choices(paths: HubPaths) -> dict[str, str]:
+    import json
+
+    try:
+        data = json.loads(choices_path(paths).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def choose(paths: HubPaths, host: str, choice: str) -> None:
+    """``public``: index without signing in; ``skip``: never index; ``""``: undo."""
+    import json
+
+    if choice and choice not in CHOICES:
+        raise ValueError(f"choice is one of {', '.join(CHOICES)}")
+    data = choices(paths)
+    if choice:
+        data[host] = choice
+    else:
+        data.pop(host, None)
+    p = choices_path(paths)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+
+
+def gate(
+    paths: HubPaths,
+    site: dict[str, Any],
+    signed_cookie: bool,
+    public_get: Fetch,
+    signed_get: Fetch,
+    account: str = "",
+    today: str = "",
+    recheck_days: int = 30,
+) -> str:
+    """The site's sign-in state before indexing: ``signed`` (index with your
+    session), ``public`` (no sign-in on the site, or you chose public),
+    ``needs`` (it has sign-in and you are not signed in: wait), ``skip``."""
+    import datetime as dt
+
+    host = site["host"]
+    picked = choices(paths).get(host, "")
+    if picked == "skip":
+        return "skip"
+    with store.connect(paths, host) as con:
+        old = store.get_meta(con, "signin") or {}
+    if signed_cookie:
+        try:
+            raw = signed_get(site["url"]).decode("utf-8", errors="replace")
+            ok = logged_in(raw, account)
+        except Exception:
+            ok = None
+        state = "needs" if ok is False and picked != "public" else "signed"
+        if ok is False and picked == "public":
+            state = "public"
+    elif picked == "public":
+        state = "public"
+    else:
+        fresh = False
+        if old.get("checked") and today and "login" in old:
+            with contextlib.suppress(ValueError):
+                age = dt.date.fromisoformat(today) - dt.date.fromisoformat(
+                    old["checked"]
+                )
+                fresh = age.days < recheck_days
+        has_login = bool(old.get("login")) if fresh else None
+        if has_login is None:
+            try:
+                raw = public_get(site["url"]).decode("utf-8", errors="replace")
+                has_login = offers_login(raw)
+            except Exception:
+                has_login = False
+        state = "needs" if has_login else "public"
+        old = old | {"login": has_login, "checked": today}
+    with store.connect(paths, host) as con:
+        store.set_meta(
+            con,
+            "signin",
+            old
+            | {
+                "state": state,
+                "signed": state == "signed",
+                "day": today,
+            },
+        )
+    return state
+
+
+def waiting(paths: HubPaths) -> list[str]:
+    """Hosts that wait for your sign-in."""
+    out = []
+    for h in store.hosts(paths):
+        with store.connect(paths, h, create=False) as con:
+            if (store.get_meta(con, "signin") or {}).get("state") == "needs":
+                out.append(h)
+    return out

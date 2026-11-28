@@ -31,7 +31,13 @@ Log = Callable[[str], None]
 SITES_PER_TICK = 2
 PAGES_PER_TICK = 12
 TICK_SECONDS = 90.0
-PAGES_PER_DAY = 600
+# the `study-sites` job (every JOB_EVERY minutes, network only)
+JOB = "study-sites"
+JOB_EVERY = 20
+JOB_SITES = 6
+JOB_PAGES = 10
+JOB_MINUTES = 6.0
+PAGES_PER_DAY = 2000  # every bookmarked site gets a first pass in about 10 days
 
 
 def _read_today(paths: HubPaths, day: str) -> int:
@@ -49,6 +55,9 @@ def _ran_today(paths: HubPaths, host: str, day: str) -> bool:
         return False
     with store.connect(paths, host, create=False) as con:
         last = store.get_meta(con, "last_run") or {}
+        gate = store.get_meta(con, "signin") or {}
+    if gate.get("day") == day and gate.get("state") in ("needs", "skip"):
+        return True  # checked today: still waiting for your sign-in
     # one slice per site per day: the next ticks move on to other sites
     return bool(last.get("day") == day)
 
@@ -78,6 +87,7 @@ def run(
     today: dt.date | None = None,
     pause: float = crawl.PAUSE_S,
     skip_done: bool = False,
+    signin_first: bool = True,
 ) -> dict[str, Any]:
     """Index the next sites; per-site counts."""
     today = today or dt.date.today()
@@ -85,7 +95,7 @@ def run(
     is_signed = is_signed or (lambda h, host: signin.signed_in(h, host))
     deadline = time.monotonic() + minutes * 60
     chosen = [s for s in crawl.candidates(paths) if only.lower() in s["host"]]
-    out: dict[str, Any] = {"sites": {}, "cards": 0}
+    out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}
     for s in chosen:
         if len(out["sites"]) >= max_sites or time.monotonic() >= deadline:
             break
@@ -104,10 +114,21 @@ def run(
             if not checked:
                 got = signin.check(paths, s, account, g, log)
                 log(f"site {s['host']}: account check: {got}")
-        with store.connect(paths, s["host"]) as con:
-            store.set_meta(
-                con, "signin", {"signed": bool(signed), "day": today.isoformat()}
+        if signin_first:
+            state = signin.gate(
+                paths, s, bool(signed), base, g, account, today.isoformat()
             )
+            if state in ("needs", "skip"):
+                out["waiting" if state == "needs" else "skipped"].append(s["host"])
+                continue  # signed in first: a site with sign-in waits for you
+            signed = state == "signed"
+            if not signed:
+                g = base
+        else:
+            with store.connect(paths, s["host"]) as con:
+                store.set_meta(
+                    con, "signin", {"signed": bool(signed), "day": today.isoformat()}
+                )
         left = max(0.1, (deadline - time.monotonic()) / 60)
         out["sites"][s["host"]] = crawl.crawl(
             paths,
@@ -150,4 +171,103 @@ def tick(
         today=today,
         skip_done=True,
         **kw,
+    )
+
+
+def reminder_path(paths: HubPaths) -> Path:
+    return store.root(paths) / "reminded.json"
+
+
+def remind(
+    paths: HubPaths,
+    today: dt.date,
+    post: Callable[..., int] | None = None,
+    log: Log = lambda m: None,
+) -> int:
+    """Once a day: a notification naming how many sites wait for your
+    sign-in, and the command that opens them. Returns how many wait."""
+    import json
+
+    hosts = signin.waiting(paths)
+    if not hosts:
+        return 0
+    p = reminder_path(paths)
+    try:
+        last = json.loads(p.read_text(encoding="utf-8")).get("day")
+    except (OSError, ValueError, AttributeError):
+        last = None
+    if last == today.isoformat():
+        return len(hosts)
+    if post is None:
+        from workgraph.agents.study import notifier
+
+        def post(items: list[tuple[str, str]]) -> int:
+            return notifier.post(paths, items)
+
+    shown = ", ".join(hosts[:4]) + (" ..." if len(hosts) > 4 else "")
+    post(
+        [
+            (
+                f"{len(hosts)} bookmarked sites wait for your sign-in",
+                f"{shown}. Run: workgraph agents study site signin --open 10",
+            )
+        ]
+    )
+    log(f"site index: {len(hosts)} sites wait for your sign-in ({shown})")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"day": today.isoformat(), "waiting": len(hosts)}), "utf-8")
+    return len(hosts)
+
+
+def job(
+    paths: HubPaths,
+    online: bool,
+    account: str = "",
+    log: Log = lambda m: None,
+    today: dt.date | None = None,
+    post: Callable[..., int] | None = None,
+    **kw: Any,
+) -> dict[str, Any]:
+    """One run of the `study-sites` job: the next sites (signed in first),
+    then the daily sign-in reminder."""
+    today = today or dt.date.today()
+    if not online:
+        return {}
+    out: dict[str, Any] = {}
+    if _read_today(paths, today.isoformat()) < PAGES_PER_DAY:
+        out = run(
+            paths,
+            account=account,
+            max_sites=JOB_SITES,
+            pages=JOB_PAGES,
+            minutes=JOB_MINUTES,
+            log=log,
+            today=today,
+            skip_done=True,
+            **kw,
+        )
+    else:
+        out = {"stopped": "daily limit"}
+    out["remind"] = remind(paths, today, post, log)
+    return out
+
+
+def schedule_job() -> Any:
+    """The `study-sites` job: every ``JOB_EVERY`` minutes with network, on
+    wake and login. No model runs, so the model hours do not apply."""
+    from workgraph.agents.schedule.model import Job, Step
+
+    return Job(
+        name=JOB,
+        steps=[
+            Step(
+                ["workgraph", "agents", "study", "site", "index", "--scheduled"],
+                int(JOB_MINUTES * 60) + 120,
+            )
+        ],
+        every_minutes=JOB_EVERY,
+        on=["wake", "login"],
+        requires=["network"],
+        notify="failure",
+        writes=["~/.agents/study/siteindex"],
     )

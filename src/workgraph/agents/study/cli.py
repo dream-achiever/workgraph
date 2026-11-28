@@ -1140,17 +1140,21 @@ def _schedule(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
 ) -> int:
     from workgraph.agents.schedule.model import load_jobs, save_jobs
+    from workgraph.agents.study import siteindex_run
 
     job = study_job(cfg)
     repair = repair_job()
+    sites_job = siteindex_run.schedule_job()
     if args.action == "print":
-        print(json.dumps([job.to_json(), repair.to_json()], indent=2))
+        both = [job.to_json(), repair.to_json(), sites_job.to_json()]
+        print(json.dumps(both, indent=2))
         return 0
     jobs = load_jobs(paths)
     if args.action == "remove":
         jobs.pop(JOB, None)
         jobs.pop(REPAIR_JOB, None)
         jobs.pop(LOCK_JOB, None)
+        jobs.pop(siteindex_run.JOB, None)
         save_jobs(paths, jobs)
         state = runner.load_state(paths)
         state["unscheduled"] = True  # the watchdog leaves a removed job removed
@@ -1159,7 +1163,7 @@ def _schedule(
             state["showing"] = False
             runner.save_state(paths, state)
         print(
-            f"removed jobs {JOB}, {REPAIR_JOB}, {LOCK_JOB}; "
+            f"removed jobs {JOB}, {REPAIR_JOB}, {LOCK_JOB}, {siteindex_run.JOB}; "
             "your desktop picture is restored"
         )
         return 0
@@ -1167,6 +1171,9 @@ def _schedule(
     repair.validate()
     jobs[JOB] = job
     jobs[REPAIR_JOB] = repair
+    if cfg.site_index:
+        sites_job.validate()
+        jobs[siteindex_run.JOB] = sites_job
     if jobs.pop(LOCK_JOB, None) is not None:  # the old every-5-minutes job
         print(f"removed job {LOCK_JOB} (no polling; cards post at {JOB}'s times)")
     save_jobs(paths, jobs)
@@ -1184,4 +1191,9 @@ def _schedule(
         f"mains or battery at/above {cfg.battery_floor}%, repairs answers that "
         "failed checking (nothing is shown)"
     )
+    if cfg.site_index:
+        print(
+            f"added job {siteindex_run.JOB}: every {siteindex_run.JOB_EVERY} min with "
+            "network: indexes your bookmarked websites, signed in first"
+        )
     return 0

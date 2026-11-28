@@ -27,6 +27,12 @@ def add_parsers(s: Any) -> None:
     ix.add_argument("--sites", type=int, default=3)
     ix.add_argument("--pages", type=int, default=40, help="pages per site")
     ix.add_argument("--minutes", type=float, default=10.0)
+    ix.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
+    ix.add_argument(
+        "--any-signin",
+        action="store_true",
+        help="also index sites that offer sign-in while you are not signed in",
+    )
     ix.add_argument(
         "--rebuild",
         action="store_true",
@@ -57,6 +63,24 @@ def add_parsers(s: Any) -> None:
         "--open", type=int, default=0, help="open the top N in your browser to sign in"
     )
     si.add_argument("--limit", type=int, default=20)
+    si.add_argument(
+        "--check",
+        action="store_true",
+        help="check now which sites you are signed in to",
+    )
+    si.add_argument(
+        "--public",
+        default="",
+        metavar="HOST",
+        help="index HOST without signing in (no account there)",
+    )
+    si.add_argument("--skip", default="", metavar="HOST", help="never index HOST")
+    si.add_argument(
+        "--undo",
+        default="",
+        metavar="HOST",
+        help="forget the public/skip choice for HOST",
+    )
     ac = sub.add_parser("account", help="The account you use on learning sites")
     ac.add_argument("email", nargs="?", default="")
     ac.add_argument("--clear", action="store_true")
@@ -124,6 +148,11 @@ def _index(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
             raise ValueError("--rebuild needs a host (it starts that index again)")
         for h in siteindex_run.rebuild(paths, args.host):
             print(f"rebuilding {h}")
+    if args.scheduled:
+        if not cfg.site_index:
+            return 0
+        siteindex_run.job(paths, cfg.refs_online, cfg.site_account, log=print)
+        return 0
     out = siteindex_run.run(
         paths,
         account="" if args.no_signin else cfg.site_account,
@@ -133,6 +162,7 @@ def _index(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         minutes=args.minutes,
         log=print,
         is_signed=(lambda h, host: False) if args.no_signin else None,
+        signin_first=not args.any_signin,
     )
     if not out["sites"]:
         print("no website matched" + (f" {args.host!r}" if args.host else ""))
@@ -255,21 +285,57 @@ def _explain(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
 
 def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_run
     from workgraph.agents.study import siteindex_signin as si
 
+    for host, choice in ((args.public, "public"), (args.skip, "skip"), (args.undo, "")):
+        if host:
+            si.choose(paths, host.lower().removeprefix("www."), choice)
+            print(f"{host}: " + (choice or "choice removed"))
+            return 0
+    if args.check:
+        out = siteindex_run.run(
+            paths,
+            account=cfg.site_account,
+            max_sites=args.limit,
+            pages=0,
+            minutes=10,
+            log=lambda m: None,
+        )
+        signed = [h for h in out["sites"]]
+        print(
+            f"checked {len(signed) + len(out['waiting']) + len(out['skipped'])} sites: "
+            f"{len(signed)} ready (signed in or no sign-in), "
+            f"{len(out['waiting'])} wait for your sign-in"
+        )
+    waiting = si.waiting(paths)
     rows = si.todo(paths, crawl.candidates(paths), Path.home(), args.limit)
-    if not rows:
+    rows.sort(key=lambda r: (r["host"] not in waiting, -r["value"]))
+    if not rows and not waiting:
         print("you are signed in to every site where it matters")
         return 0
     print(
         "Sign in to these in your browser (your own account; workgraph never sees "
-        "a password). The next index run uses that session for that site only."
+        "a password). A site with sign-in is indexed only after you sign in."
     )
-    for r in rows:
-        print(f"  {r['host']:32} {r['why']}  <{r['url']}>")
+    must = [r for r in rows if r["host"] in waiting]
+    maybe = [r for r in rows if r["host"] not in waiting]
+    if must:
+        print(f"Wait for your sign-in ({len(waiting)}; not indexed until you sign in):")
+        for r in must:
+            print(f"  {r['host']:32} <{r['url']}>")
+    if maybe:
+        print("Indexed from public pages; signing in may unlock more:")
+        for r in maybe:
+            print(f"  {r['host']:32} {r['why']}  <{r['url']}>")
+    rows = must + maybe
     for r in rows[: max(0, args.open)]:
         ok = si.open_site(r["url"], cfg.site_browser)
         print(f"opened {r['url']}" if ok else f"could not open {r['url']}")
+    print(
+        "no account on a site? `study site signin --public <host>`; "
+        "not wanted: `--skip <host>`"
+    )
     if not cfg.site_account:
         print("tip: `study site account <email>` checks each site shows your account")
     return 0
