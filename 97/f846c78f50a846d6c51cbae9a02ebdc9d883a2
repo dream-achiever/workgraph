@@ -1,0 +1,36 @@
+src/workgraph/agents/study/siteindex_crawl.py
+  s_ea4ecf06f4ac32::t_062a73e3ad6c80 113-114,152,154-156
+  s_ea4ecf06f4ac32::t_be7a84b7dc93f5 325-328
+tests/test_agents_study_siteindex.py
+  s_ea4ecf06f4ac32::t_3cbdd57571785f 332-343
+src/workgraph/agents/study/siteindex_list.py
+  s_ea4ecf06f4ac32::t_fa9be269267ed0 72
+  s_ea4ecf06f4ac32::t_0cbe81c06c637d 50,60-63,71,83,87-89,92-93
+tests/test_agents_study_siteindex_list.py
+  s_ea4ecf06f4ac32::t_0cbe81c06c637d 77
+src/workgraph/agents/study/siteindex_companies.py
+  s_ea4ecf06f4ac32::t_30f441c53ee595 121,123-124,128-130,134-135,137-138,142-145,222-225,232-233,240-244,246-251,258-260,263-265,271-272
+  s_ea4ecf06f4ac32::t_fa9be269267ed0 215,235-239,261-262
+  s_ea4ecf06f4ac32::t_1353303387f0bd 125-127,141,148-152,229-231
+  s_ea4ecf06f4ac32::t_a82e8e58816db9 1-36,38,40-44,46-52,54-56,58-60,64-88,90-93,95-119,122,131-133,136,139-140,146-147,153-214,216-221,226-228,234,245,252-257,266-270,273-274
+  s_ea4ecf06f4ac32::t_c65d8eb2c514e0 37,39,45,53,57,61-63,89,94,120
+tests/test_agents_study_siteindex_companies.py
+  s_ea4ecf06f4ac32::t_fa9be269267ed0 15-17,58-60,67-70,93-98,104,110
+  s_ea4ecf06f4ac32::t_4b0b517ecdc09c 1-14,18-57,61-66,71-92,99-103,105-109,111-140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "97f846c78f50a846d6c51cbae9a02ebdc9d883a2",
+  "prompts": {},
+  "sessions": {
+    "s_ea4ecf06f4ac32": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "272d876d-cbe6-4027-b69f-91bd70382525",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
