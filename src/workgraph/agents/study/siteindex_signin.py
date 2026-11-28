@@ -170,11 +170,24 @@ def _run(argv: list[str]) -> int:
         return 1
 
 
-def open_site(url: str, browser: str, run: Runner = _run) -> bool:
-    """Open ``url`` in your browser for you to sign in (macOS ``open``)."""
+def open_site(url: str, browser: str, run: Runner = _run, profile: str = "") -> bool:
+    """Open ``url`` in your browser for you to sign in (macOS ``open``); with
+    ``profile``, a new window of that profile (the one signed in to Google)."""
     if not url.startswith("https://"):
         return False
-    argv = ["/usr/bin/open", "-a", browser, url] if browser else ["/usr/bin/open", url]
+    if browser and profile:
+        argv = [
+            "/usr/bin/open",
+            "-na",
+            browser,
+            "--args",
+            f"--profile-directory={profile}",
+            url,
+        ]
+    elif browser:
+        argv = ["/usr/bin/open", "-a", browser, url]
+    else:
+        argv = ["/usr/bin/open", url]
     return run(argv) == 0
 
 

@@ -1,0 +1,437 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Sign in to your bookmarked learning sites for you, with "Continue with
+Google" (ADR-0077 §39.1). No AppleScript, no password handled.
+
+workgraph keeps its **own Chrome profile** for study
+(``<study>/siteindex/browser``) and drives it over the Chrome DevTools
+Protocol (CDP) on ``127.0.0.1`` only. Chrome refuses remote debugging on your
+everyday profile, so this one is separate:
+
+1. ``setup`` (once, by you): opens Google sign-in in that window; you sign in
+   to Google with ``site_account`` yourself (password and 2-step stay yours).
+   Chrome drops cookies copied from another profile, so this cannot be
+   skipped by copying your everyday profile.
+
+Sites you open by hand (``study site signin --open``) open in a new window of
+your everyday profile signed in as ``site_account`` (``profile_for``), where
+Google is already signed in; the indexer reads that profile's cookies too.
+2. ``run_all``: for each waiting site, opens its sign-in link in that
+   profile, clicks the site's "Continue / Sign in with Google" button, picks
+   your account in Google's chooser, and finishes when the site's session
+   cookie appears. The tab is then closed.
+
+It stops and leaves the tab to you on a password, code or challenge
+(``needs-you``) and, unless ``allow_new``, on Google's "share your name and
+email" screen for a site you have no account on yet (``new-account``).
+The profile's cookies are read like any browser's (``cookies.stores``), so the
+next index run reads those sites signed in.
+"""
+
+from __future__ import annotations
+
+import base64
+import contextlib
+import json
+import os
+import re
+import socket
+import struct
+import time
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, Protocol
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import signin as browsers
+from workgraph.agents.study import siteindex_signin as si
+from workgraph.agents.study import siteindex_store as store
+
+Log = Callable[[str], None]
+PORT = 9339
+RESULTS = ("signed", "no-google", "needs-you", "new-account", "timeout", "no-tab")
+GOOGLE = "accounts.google.com"
+_GOOGLE_SIGNED = re.compile(r"^(?:__Secure-[13]P)?SID$|^SAPISID$")
+
+# Click the site's Google button; else its sign-in link. Returns what it did.
+CLICK_SITE = r"""(() => {
+ const els = [...document.querySelectorAll('button,a,[role=button],div[tabindex]')];
+ const txt = e => ((e.innerText||'')+' '+(e.getAttribute('aria-label')||'')+' '+
+   (e.title||'')+' '+[...e.querySelectorAll('img')].map(i=>i.alt||'').join(' ')).trim();
+ const vis = e => { const r = e.getBoundingClientRect();
+   return r.width > 0 && r.height > 0; };
+ const g = els.find(e => vis(e) && /google/i.test(txt(e)) && txt(e).length < 60);
+ if (g) { g.click(); return 'google'; }
+ const l = els.find(e => vis(e) && /^\s*(log ?in|sign ?in)\s*$/i.test(e.innerText||''));
+ if (l) { l.click(); return 'login'; }
+ return 'none';
+})()"""
+
+# On Google: pick the account, or say why we stop.
+PICK_ACCOUNT = r"""((acc, allowNew) => {
+ const body = (document.body && document.body.innerText || '').toLowerCase();
+ if (document.querySelector('input[type=password]')) return 'password';
+ if (/verify it.s you|2-step|enter the code|captcha|not a robot/.test(body))
+   return 'challenge';
+ const pick = [...document.querySelectorAll('[data-identifier],[data-email]')]
+   .find(e => ((e.getAttribute('data-identifier')||e.getAttribute('data-email')||'')
+     .toLowerCase() === acc));
+ if (pick) { pick.click(); return 'picked'; }
+ const btn = [...document.querySelectorAll('button,[role=button]')]
+   .find(e => /^\s*(continue|allow|confirm)\s*$/i.test(e.innerText||''));
+ if (btn) {
+   const isNew = /wants to access|will share your name|create.*account|sign up/;
+   if (!allowNew && isNew.test(body)) return 'consent';
+   btn.click(); return 'continued';
+ }
+ return 'wait';
+})"""
+
+
+class Driver(Protocol):
+    def open(self, url: str) -> str: ...
+    def pages(self) -> list[tuple[str, str]]: ...
+    def run_js(self, tab: str, js: str) -> str: ...
+    def cookie_names(self, tab: str, url: str) -> list[str]: ...
+    def close(self, tab: str) -> None: ...
+
+
+APP_DIR = {  # browser app name -> key in signin.BROWSERS
+    "Google Chrome": "Chrome",
+    "Brave Browser": "Brave",
+    "Microsoft Edge": "Edge",
+    "Chromium": "Chromium",
+}
+
+
+def root_of(home: Path, browser: str) -> Path | None:
+    rel = browsers.BROWSERS.get(APP_DIR.get(browser, ""), "")
+    return (home / rel) if rel else None
+
+
+def profile_for(home: Path, browser: str, account: str) -> str:
+    """Your everyday profile folder signed in to ``account`` ('' if none)."""
+    root = root_of(home, browser)
+    if not root or not root.is_dir() or not account:
+        return ""
+    for folder, who in browsers._profiles(root).items():
+        if who.lower() == account.lower():
+            return folder
+    return ""
+
+
+def profile_dir(paths: HubPaths) -> Path:
+    """workgraph's own study browser profile (a Chrome ``--user-data-dir``)."""
+    return store.root(paths) / "browser"
+
+
+# ------------------------------------------------------- minimal websocket
+class _WS:
+    """Just enough RFC 6455 for CDP on localhost: text frames, client mask."""
+
+    def __init__(self, url: str, timeout: float = 15.0) -> None:
+        u = urllib.parse.urlparse(url)
+        if u.hostname not in ("127.0.0.1", "localhost"):
+            raise ValueError("CDP only on this Mac")
+        self.sock = socket.create_connection((u.hostname, u.port or 80), timeout)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall(
+            (
+                f"GET {u.path or '/'} HTTP/1.1\r\nHost: {u.hostname}:{u.port}\r\n"
+                "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            ).encode()
+        )
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.sock.recv(1024)
+            if not chunk:
+                raise OSError("websocket closed during handshake")
+            head += chunk
+        if b" 101 " not in head.split(b"\r\n", 1)[0]:
+            raise OSError("websocket handshake refused")
+        self.buf = head.split(b"\r\n\r\n", 1)[1]
+
+    def _take(self, n: int) -> bytes:
+        while len(self.buf) < n:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise OSError("websocket closed")
+            self.buf += chunk
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def send(self, text: str) -> None:
+        data = text.encode()
+        n = len(data)
+        head = bytes([0x81])
+        if n < 126:
+            head += bytes([0x80 | n])
+        elif n < 65536:
+            head += bytes([0x80 | 126]) + struct.pack(">H", n)
+        else:
+            head += bytes([0x80 | 127]) + struct.pack(">Q", n)
+        mask = os.urandom(4)
+        self.sock.sendall(
+            head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+        )
+
+    def recv(self) -> str:
+        parts = b""
+        while True:
+            b1, b2 = self._take(2)
+            n = b2 & 0x7F
+            if n == 126:
+                n = struct.unpack(">H", self._take(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self._take(8))[0]
+            payload = self._take(n)
+            if b1 & 0x0F == 0x8:
+                raise OSError("websocket closed by browser")
+            if b1 & 0x0F in (0x0, 0x1, 0x2):
+                parts += payload
+                if b1 & 0x80:
+                    return parts.decode("utf-8", errors="replace")
+
+    def close(self) -> None:
+        with contextlib.suppress(OSError):
+            self.sock.close()
+
+
+class Cdp:
+    """Driver over Chrome's DevTools endpoint on ``127.0.0.1:port``."""
+
+    def __init__(self, port: int = PORT) -> None:
+        self.base = f"http://127.0.0.1:{port}"
+        self.n = 0
+
+    def _http(self, path: str, method: str = "GET") -> Any:
+        req = urllib.request.Request(self.base + path, method=method)
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.loads(r.read() or b"null")
+
+    def alive(self) -> bool:
+        try:
+            return bool(self._http("/json/version"))
+        except (OSError, ValueError):
+            return False
+
+    def _ws(self, tab: str) -> str:
+        for t in self._http("/json/list"):
+            if t.get("id") == tab:
+                return str(t.get("webSocketDebuggerUrl") or "")
+        return ""
+
+    def call(self, tab: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        url = self._ws(tab)
+        if not url:
+            return {}
+        ws = _WS(url)
+        try:
+            self.n += 1
+            ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
+            while True:
+                msg = json.loads(ws.recv())
+                if msg.get("id") == self.n:
+                    return dict(msg.get("result") or {})
+        finally:
+            ws.close()
+
+    def open(self, url: str) -> str:
+        t = self._http("/json/new?" + urllib.parse.quote(url, safe=":/?&=%"), "PUT")
+        return str(t.get("id") or "")
+
+    def pages(self) -> list[tuple[str, str]]:
+        return [
+            (str(t["id"]), str(t.get("url") or ""))
+            for t in self._http("/json/list")
+            if t.get("type") == "page"
+        ]
+
+    def run_js(self, tab: str, js: str) -> str:
+        # Only workgraph's fixed CLICK_SITE / PICK_ACCOUNT scripts reach here.
+        try:
+            got = self.call(
+                tab, "Runtime.evaluate", {"expression": js, "returnByValue": True}
+            )
+        except (OSError, ValueError):
+            return ""
+        return str((got.get("result") or {}).get("value") or "")
+
+    def cookie_names(self, tab: str, url: str) -> list[str]:
+        try:
+            got = self.call(tab, "Network.getCookies", {"urls": [url]})
+        except (OSError, ValueError):
+            return []
+        return [str(c.get("name")) for c in got.get("cookies") or []]
+
+    def close(self, tab: str) -> None:
+        with contextlib.suppress(OSError, ValueError):
+            self._http(f"/json/close/{tab}")
+
+
+# ------------------------------------------------------------- the flow
+def launch(
+    paths: HubPaths,
+    url: str,
+    browser: str = "Google Chrome",
+    port: int = PORT,
+    run: Callable[[list[str]], int] = si._run,
+) -> bool:
+    """Start (or reuse) the study profile with CDP on localhost, at ``url``."""
+    d = profile_dir(paths)
+    d.mkdir(parents=True, exist_ok=True)
+    argv = [
+        "/usr/bin/open",
+        "-na",
+        browser,
+        "--args",
+        f"--user-data-dir={d}",
+        f"--remote-debugging-port={port}",
+        "--remote-debugging-address=127.0.0.1",
+        "--no-first-run",
+        "--no-default-browser-check",
+        url,
+    ]
+    return run(argv) == 0
+
+
+def google_ready(drv: Driver) -> bool:
+    """Is the study profile signed in to Google?"""
+    tab = drv.open("https://accounts.google.com/")
+    try:
+        return any(
+            _GOOGLE_SIGNED.match(n)
+            for n in drv.cookie_names(tab, "https://accounts.google.com/")
+        )
+    finally:
+        drv.close(tab)
+
+
+def login_url(raw: str, url: str) -> str:
+    """The site's own sign-in link from its home page, else the home page."""
+    m = re.search(
+        r"href=[\"']([^\"']*(?:/login|/log-in|/signin|/sign-in|/sign_in|"
+        r"/accounts/login|/users/sign_in)[^\"']*)[\"']",
+        raw[:2_000_000],
+        re.I,
+    )
+    if not m:
+        return url
+    href = m.group(1).replace("&amp;", "&")
+    if href.startswith("https://"):
+        return href
+    if href.startswith("/") and not href.startswith("//"):
+        return "/".join(url.split("/", 3)[:3]) + href
+    return url
+
+
+def _signed(names: list[str]) -> bool:
+    return any(si._SESSION.search(n) and not si._NOT_SESSION.search(n) for n in names)
+
+
+def sign_in(
+    site: dict[str, Any],
+    account: str,
+    drv: Driver,
+    *,
+    allow_new: bool = False,
+    wait_s: float = 60.0,
+    raw_home: str = "",
+    sleep: Callable[[float], None] = time.sleep,
+) -> str:
+    """Sign in to one site in the study profile; one of ``RESULTS``."""
+    start = login_url(raw_home, site["url"])
+    if not start.startswith("https://"):
+        return "no-tab"
+    tab = drv.open(start)
+    if not tab:
+        return "no-tab"
+    pick = f"({PICK_ACCOUNT})({json.dumps(account.lower())},{json.dumps(allow_new)})"
+    clicks = 0
+    result = "timeout"
+    deadline = time.monotonic() + wait_s
+    while time.monotonic() < deadline:
+        sleep(2.0)
+        if _signed(drv.cookie_names(tab, site["url"])):
+            result = "signed"
+            break
+        google = [
+            t for t, u in drv.pages() if urllib.parse.urlparse(u).hostname == GOOGLE
+        ]
+        if google:
+            got = drv.run_js(google[0], pick)
+            if got in ("password", "challenge"):
+                result = "needs-you"
+                break
+            if got == "consent":
+                result = "new-account"
+                break
+            continue
+        got = drv.run_js(tab, CLICK_SITE)
+        if got == "google" or (got == "login" and clicks < 3):
+            clicks += 1
+        elif got == "none" and clicks == 0 and time.monotonic() > deadline - wait_s / 2:
+            result = "no-google"
+            break
+    if result == "signed":
+        drv.close(tab)
+    return result
+
+
+def run_all(
+    paths: HubPaths,
+    sites: list[dict[str, Any]],
+    account: str,
+    *,
+    browser: str = "Google Chrome",
+    allow_new: bool = False,
+    wait_s: float = 60.0,
+    log: Log = lambda m: None,
+    fetch_home: Callable[[str], str] = lambda u: "",
+    drv: Driver | None = None,
+    start: Callable[[], bool] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Sign in to each site in turn. ``{"blocked": why}`` when it cannot start."""
+    if not account:
+        return {"blocked": "no site account: `study site account <email>`"}
+    cdp = Cdp()
+    driver: Driver = drv or cdp
+    if drv is None and not cdp.alive():
+        (start or (lambda: launch(paths, "about:blank", browser)))()
+        for _ in range(15):
+            if cdp.alive():
+                break
+            sleep(1.0)
+        else:
+            return {"blocked": f"could not start the study window of {browser}"}
+    if not google_ready(driver):
+        return {
+            "blocked": (
+                "automatic sign-in needs Google signed in once in workgraph's study "
+                "window (Chrome allows automation only outside your everyday "
+                "profile): `workgraph agents study site signin --setup`. Or open the "
+                "sites in your own signed-in profile: `study site signin --open 10`"
+            )
+        }
+    out: dict[str, Any] = {"profile": str(profile_dir(paths)), "sites": {}}
+    for s in sites:
+        got = sign_in(
+            s,
+            account,
+            driver,
+            allow_new=allow_new,
+            wait_s=wait_s,
+            raw_home=fetch_home(s["url"]),
+            sleep=sleep,
+        )
+        out["sites"][s["host"]] = got
+        log(f"site {s['host']}: auto sign-in: {got}")
+    return out
+
+
+def setup(paths: HubPaths, browser: str = "Google Chrome") -> bool:
+    """Open Google sign-in in the study profile for you (once)."""
+    return launch(paths, "https://accounts.google.com/ServiceLogin", browser)

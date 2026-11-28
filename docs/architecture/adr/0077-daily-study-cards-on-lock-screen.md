@@ -801,6 +801,20 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
 - **Browsers**: Safari (`Bookmarks.plist`, needs Full Disk Access) and Firefox (`places.sqlite`, read-only)
   bookmarks are read beside the Chromium ones (`bookmarks_browsers.py`).
 
+- **Sign-in in your own Google profile, and auto sign-in (§39.1, 2026-11-28)**:
+  - `study site signin --open N` opens each site in a **new window of your everyday browser profile signed in
+    as `site_account`** (`open -na <browser> --args --profile-directory=…`, profile found by email in
+    `Local State`), where Google is already signed in, so "Continue with Google" is one click. The indexer
+    already reads that profile's cookies.
+  - `study site signin --auto [HOST]` (`siteindex_autosignin.py`) clicks for you: the site's "Continue with
+    Google", then your account in Google's chooser, until the site's session cookie appears. It drives a
+    separate workgraph Chrome profile (`<study>/siteindex/browser`) over the Chrome DevTools Protocol on
+    `127.0.0.1` with a stdlib websocket (`_WS`), because Chrome refuses DevTools on the everyday profile and
+    AppleScript/JXA does not work on managed Macs. That window needs Google signed in once (`--setup`, by the
+    person): copying the everyday profile's cookies was tried and Chrome drops copied cookies on start.
+    `cookies.stores` also reads that profile. Never types or reads a password; stops at a password, code or
+    challenge (`needs-you`) and at Google's "share your name and email" screen unless `--allow-new`.
+
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here).
 

@@ -209,7 +209,7 @@ def remind(
         [
             (
                 f"{len(hosts)} bookmarked sites wait for your sign-in",
-                f"{shown}. Run: workgraph agents study site signin --open 10",
+                f"{shown}. Run: workgraph agents study site signin --auto",
             )
         ]
     )

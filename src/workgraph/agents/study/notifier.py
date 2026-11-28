@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """Study notifications from their own small app; a click opens the study page.
 
-``osascript -e 'display notification …'`` posts as Script Editor, so clicking
-a card on the lock screen opened an empty Script Editor document. This module
-builds a tiny AppleScript app (``osacompile``, part of macOS, nothing to
-install) in ``~/Applications``. workgraph writes the cards to a queue file
-and starts the app in the background; the app posts them under its own name.
-When a notification is clicked, or the app is opened from Spotlight or the
-Dock, macOS starts (or reopens) the app; with an empty queue it opens the
-files listed in ``open-target`` (the day's large-print PDF, else the card
-images, one per line) in Preview to scroll through all cards.
+A banner needs an app of its own, or a click opens whatever app sent it. This
+module builds a tiny native app (Swift, ``UserNotifications``; source in
+``notifier_swift``) with ``swiftc`` in ``~/Applications``. No AppleScript:
+``osascript`` / ``osacompile`` hang or are blocked on company-managed Macs.
+workgraph writes the cards to a queue file and starts the app in the
+background; the app posts them under its own name. When a notification is
+clicked, or the app is opened from Spotlight or the Dock, macOS starts (or
+reopens) the app; with an empty queue it opens the files listed in
+``open-target`` (the day's large-print PDF, else the card images, one per
+line) in Preview to scroll through all cards.
 
 The app also owns the ``workgraph-study://`` link scheme: a "Got it / Shaky /
 Missed" link in the PDF or page runs ``study rate-url <link>``, which accepts
@@ -17,7 +18,9 @@ only a rating of an existing question (``learn.parse_rate_url``), and the app
 shows the result as a notification.
 
 The app is rebuilt when ``APP_VERSION`` changes or the hub moves. macOS asks
-once to allow its notifications.
+once to allow its notifications. Without a Swift compiler (no Xcode Command
+Line Tools) banners go through ``terminal-notifier`` when it is installed,
+else they are appended to ``notify/inbox.log`` so nothing is lost.
 
 Quiet hours (study ``config.json`` ``quiet``, 11:00-18:00 on weekdays by
 default) hold every notification posted here: study and career (job leads,
@@ -32,6 +35,7 @@ import contextlib
 import datetime as dt
 import json
 import plistlib
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -43,18 +47,30 @@ from workgraph.agents.study.config import study_dir
 
 APP_NAME = "Workgraph Study"
 BUNDLE_ID = "dev.workgraph.study-notifier"
-APP_VERSION = "3"
+APP_VERSION = "4"  # 4: native Swift app (was AppleScript)
 URL_SCHEME = "workgraph-study"  # rating links in the PDF and page (learn.rate_url)
 LSREGISTER = (
     "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
     "LaunchServices.framework/Support/lsregister"
 )
+EXE = "WorkgraphStudy"
 Run = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
 HOLD_MAX = 10  # held notifications kept; older ones are dropped
 
 
+class NoNativeApp(RuntimeError):
+    """No Swift compiler on this Mac: the native app cannot be built."""
+
+
 def _run(argv: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
+    """A hung tool is a failed run (exit 124); the first ``swiftc`` build
+    can take a minute."""
+    try:
+        return subprocess.run(
+            argv, capture_output=True, text=True, timeout=300, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, 124, "", "timed out after 300 s")
 
 
 def app_path(paths: HubPaths) -> Path:
@@ -63,6 +79,10 @@ def app_path(paths: HubPaths) -> Path:
 
 def _dir(paths: HubPaths) -> Path:
     return study_dir(paths) / "notify"
+
+
+def inbox_file(paths: HubPaths) -> Path:
+    return _dir(paths) / "inbox.log"
 
 
 def queue_file(paths: HubPaths) -> Path:
@@ -82,80 +102,12 @@ def in_quiet(paths: HubPaths, now: dt.datetime | None = None) -> bool:
     return cfgmod.quiet_now(paths, now)
 
 
-def _osa(text: str) -> str:
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def workgraph_bin() -> str:
     """The workgraph executable the app calls for a rating link."""
-    import shutil
-
     # the PATH entry as found, not resolved: a resolved path points into the
     # tool's versioned install and breaks on a self-update (RISKS.md R28)
     found = shutil.which("workgraph")
     return found or str(Path(sys.argv[0]).absolute())
-
-
-def script(paths: HubPaths) -> str:
-    q, t = _osa(str(queue_file(paths))), _osa(str(target_file(paths)))
-    rate = _osa(
-        f"WORKGRAPH_HUB_HOME={_shq(str(paths.home))} {_shq(workgraph_bin())} "
-        "agents study rate-url "
-    )
-    return f"""-- workgraph study notifier {APP_VERSION}
-on openTarget()
-	try
-		set cmd to "/usr/bin/open -a Preview"
-		set n to 0
-		repeat with p in paragraphs of (read (POSIX file {t}) as «class utf8»)
-			if (p as text) is not "" then
-				set cmd to cmd & " " & quoted form of (p as text)
-				set n to n + 1
-			end if
-		end repeat
-		if n > 0 then do shell script cmd
-	end try
-end openTarget
-
-on run
-	set txt to ""
-	try
-		set txt to read (POSIX file {q}) as «class utf8»
-		do shell script "/bin/rm -f " & quoted form of {q}
-	end try
-	if txt is "" then
-		openTarget()
-		return
-	end if
-	set AppleScript's text item delimiters to tab
-	repeat with ln in paragraphs of txt
-		set parts to text items of (ln as text)
-		if (count of parts) ≥ 2 then
-			display notification (item 2 of parts) with title (item 1 of parts)
-			delay 0.4
-		end if
-	end repeat
-	set AppleScript's text item delimiters to ""
-end run
-
-on reopen
-	openTarget()
-end reopen
-
-on open location theURL
-	try
-		set msg to do shell script {rate} & quoted form of theURL
-		display notification msg with title "Study rating saved"
-	on error errText
-		display notification errText with title "Study rating not saved"
-	end try
-end open location
-"""
-
-
-def _shq(text: str) -> str:
-    """Single-quoted for /bin/sh."""
-    return "'" + text.replace("'", "'\\''") + "'"
 
 
 def _stamp(paths: HubPaths) -> str:
@@ -163,7 +115,11 @@ def _stamp(paths: HubPaths) -> str:
 
 
 def ensure_app(paths: HubPaths, run: Run | None = None) -> Path:
-    """Build (or rebuild) the notifier app; returns its path."""
+    """Build (or rebuild) the notifier app; returns its path.
+
+    Raises ``NoNativeApp`` when this Mac has no Swift compiler."""
+    from workgraph.agents.study import notifier_swift
+
     run = run or _run
     app = app_path(paths)
     info = app / "Contents" / "Info.plist"
@@ -173,32 +129,60 @@ def ensure_app(paths: HubPaths, run: Run | None = None) -> Path:
         current = None
     if current == _stamp(paths):
         return app
-    app.parent.mkdir(parents=True, exist_ok=True)
-    src = _dir(paths) / "notifier.applescript"
+    if run(["/usr/bin/xcode-select", "-p"]).returncode != 0:
+        raise NoNativeApp("no Swift compiler (xcode-select --install adds it)")
+    shutil.rmtree(app, ignore_errors=True)  # our own build; an old AppleScript one too
+    exe_dir = app / "Contents" / "MacOS"
+    exe_dir.mkdir(parents=True, exist_ok=True)
+    src = _dir(paths) / "notifier.swift"
     src.parent.mkdir(parents=True, exist_ok=True)
-    src.write_text(script(paths), encoding="utf-8")
-    done = run(["/usr/bin/osacompile", "-o", str(app), str(src)])
+    src.write_text(notifier_swift.SOURCE, encoding="utf-8")
+    done = run(["/usr/bin/swiftc", "-O", "-o", str(exe_dir / EXE), str(src)])
     if done.returncode != 0:
-        raise RuntimeError(f"osacompile failed: {(done.stderr or '').strip()[:200]}")
-    data = plistlib.loads(info.read_bytes())
-    data.update(
-        {
-            "CFBundleIdentifier": BUNDLE_ID,
-            "CFBundleName": APP_NAME,
-            "LSUIElement": True,  # no Dock icon, no menu bar
-            "CFBundleURLTypes": [
-                {
-                    "CFBundleURLName": "Workgraph Study rating",
-                    "CFBundleURLSchemes": [URL_SCHEME],
-                }
-            ],
-            "WorkgraphStamp": _stamp(paths),
-        }
-    )
+        raise RuntimeError(f"swiftc failed: {(done.stderr or '').strip()[:200]}")
+    data = {
+        "CFBundleExecutable": EXE,
+        "CFBundleIdentifier": BUNDLE_ID,
+        "CFBundleName": APP_NAME,
+        "CFBundlePackageType": "APPL",
+        "CFBundleShortVersionString": APP_VERSION,
+        "CFBundleVersion": APP_VERSION,
+        "LSUIElement": True,  # no Dock icon, no menu bar
+        "NSHighResolutionCapable": True,
+        "CFBundleURLTypes": [
+            {
+                "CFBundleURLName": "Workgraph Study rating",
+                "CFBundleURLSchemes": [URL_SCHEME],
+            }
+        ],
+        "WorkgraphQueue": str(queue_file(paths)),
+        "WorkgraphTarget": str(target_file(paths)),
+        "WorkgraphHome": str(paths.home),
+        "WorkgraphRate": [workgraph_bin(), "agents", "study", "rate-url"],
+        "WorkgraphStamp": _stamp(paths),
+    }
     info.write_bytes(plistlib.dumps(data))
     run(["/usr/bin/codesign", "--force", "--sign", "-", str(app)])  # ad hoc
     run([LSREGISTER, "-f", str(app)])  # so rating links open this app
     return app
+
+
+def _fallback(paths: HubPaths, items: list[tuple[str, str]], run: Run) -> int:
+    """No native app: ``terminal-notifier`` if installed, else the inbox file."""
+    tn = shutil.which("terminal-notifier")
+    if tn:
+        sent = 0
+        for t, b in items:
+            done = run([tn, "-title", _clean(t)[:120], "-message", _clean(b)[:400]])
+            sent += done.returncode == 0
+        return sent
+    inbox = inbox_file(paths)
+    inbox.parent.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now().isoformat(timespec="seconds")
+    with inbox.open("a", encoding="utf-8") as fh:
+        for t, b in items:
+            fh.write(f"{stamp}\t{_clean(t)[:120]}\t{_clean(b)[:400]}\n")
+    return 0
 
 
 def _clean(text: str) -> str:
@@ -297,7 +281,10 @@ def _send(
     open_target: list[Path] | None,
     run: Run,
 ) -> int:
-    app = ensure_app(paths, run)
+    try:
+        app = ensure_app(paths, run)
+    except NoNativeApp:
+        return _fallback(paths, items, run)
     queue_file(paths).parent.mkdir(parents=True, exist_ok=True)  # may be deleted
     if open_target:
         target_file(paths).write_text(

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-11-28
+
+- feat(agents): study opens sign-in windows in your Google-signed-in Chrome profile (`study site signin --open`) and can click Continue with Google for you over DevTools (`--setup` once, then `--auto`), never typing a password and without AppleScript
+
 ## [0.64.0] - 2026-11-28
 
 - feat(agents): study site index reads every bookmarked website like a repo, signed in first, on a 20-minute schedule: offerings, courses, questions, cheatsheets, archive fallback, search, cards, MCP tool, Safari and Firefox bookmarks

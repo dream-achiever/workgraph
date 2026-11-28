@@ -58,6 +58,15 @@ def stores(home: Path, profile: str = "") -> list[tuple[str, Path]]:
                 if f.is_file():
                     out.append((browser, f))
                     break
+    if not profile:  # workgraph's own study profile (auto sign-in, ADR-0077 §39.1)
+        from workgraph.agents.context import HubPaths
+        from workgraph.agents.study import siteindex_store
+
+        study = siteindex_store.root(HubPaths(home)) / "browser" / "Default"
+        for f in (study / "Cookies", study / "Network" / "Cookies"):
+            if f.is_file():
+                out.append(("Chrome", f))
+                break
     return out
 
 

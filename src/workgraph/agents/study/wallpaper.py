@@ -2,18 +2,19 @@
 """Show a card as the desktop picture (also the lock screen); restore the developer's.
 
 macOS has no public API for a lock-screen-only image; since macOS 14 the lock
-screen shows the desktop picture, so the card is set on every desktop through
-System Events. Before the first card the wallpaper store
+screen shows the desktop picture, so the card is set on every screen through
+the AppKit wallpaper API (``wallpaper_native``, its own process). No
+AppleScript: it hangs or is blocked on company-managed Macs, and the API needs
+no Automation permission. Before the first card the wallpaper store
 (``~/Library/Application Support/com.apple.wallpaper/Store/Index.plist``) is
 copied, and ``restore`` copies it back and restarts ``WallpaperAgent``. That
-brings back any picture, including system and dynamic ones that AppleScript
-cannot name. A picture the developer chose while cards were off is backed up
+brings back any picture, including system and dynamic ones the API cannot
+name. A picture the developer chose while cards were off is backed up
 again, so their latest choice is the one restored.
 """
 
 from __future__ import annotations
 
-import re
 import shutil
 import subprocess
 import sys
@@ -28,8 +29,8 @@ Run = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
 
 
 def _run(argv: list[str]) -> subprocess.CompletedProcess[str]:
-    """A hung osascript (e.g. waiting on the Automation prompt) is a failed
-    run with exit 124, never an uncaught ``TimeoutExpired``."""
+    """A hung helper is a failed run with exit 124, never an uncaught
+    ``TimeoutExpired``."""
     try:
         return subprocess.run(
             argv, capture_output=True, text=True, timeout=30, check=False
@@ -38,33 +39,18 @@ def _run(argv: list[str]) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(argv, 124, "", "timed out after 30 s")
 
 
-def _osa_string(text: str) -> str:
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+def helper(*args: str) -> list[str]:
+    """argv of the native wallpaper helper (``wallpaper_native``)."""
+    return [sys.executable, "-m", "workgraph.agents.study.wallpaper_native", *args]
 
 
 def current(run: Run | None = None) -> list[str]:
+    """The picture on each screen (one path per line from the helper)."""
     run = run or _run  # looked up per call, so tests can replace the real one
-    done = run(
-        [
-            "/usr/bin/osascript",
-            "-ss",
-            "-e",
-            'tell application "System Events" to get picture of every desktop',
-        ]
-    )
+    done = run(helper("get"))
     if done.returncode != 0:
         return []
-    if '"' in done.stdout:  # -ss: {"/a, b.jpg", missing value}; commas in paths
-        return [
-            re.sub(r"\\(.)", r"\1", m)
-            for m in re.findall(r'"((?:[^"\\]|\\.)*)"', done.stdout)
-            if m.strip()
-        ]
-    return [
-        p.strip()
-        for p in done.stdout.split(",")
-        if p.strip() and p.strip() != "missing value"
-    ]
+    return [p.strip() for p in done.stdout.splitlines() if p.strip()]
 
 
 def store_pictures(store: Path = STORE) -> list[str]:
@@ -151,20 +137,10 @@ def show(png: Path, run: Run | None = None) -> None:
     run = run or _run
     if sys.platform != "darwin":
         raise RuntimeError("cards as wallpaper need macOS")
-    script = (
-        'tell application "System Events" to tell every desktop to '
-        f"set picture to {_osa_string(str(png.resolve()))}"
-    )
-    done = run(["/usr/bin/osascript", "-e", script])
+    done = run(helper("set", str(png.resolve())))
     if done.returncode != 0:
         err = (done.stderr or "").strip()
-        hint = ""
-        if "-1743" in err or "not allowed" in err.lower():
-            hint = (
-                " (allow it in System Settings > Privacy & Security > Automation: "
-                "let the app running workgraph control System Events)"
-            )
-        raise RuntimeError(f"could not set the desktop picture: {err[:200]}{hint}")
+        raise RuntimeError(f"could not set the desktop picture: {err[:200]}")
 
 
 def restore(backup_file: Path, store: Path = STORE, run: Run | None = None) -> bool:
