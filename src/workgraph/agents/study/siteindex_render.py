@@ -1,0 +1,292 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Read JavaScript-built pages through workgraph's study Chrome (ADR-0077 §39.2).
+
+Course platforms (Udemy, Coursera, Pluralsight, ...) send an empty HTML shell
+and build the lesson in the browser, so a plain download indexes nothing. For
+those pages the index opens the URL in a background tab of the study Chrome
+(the same browser auto sign-in uses, so its sessions apply), waits until the
+page's text stops growing, takes the finished HTML and, when the video player
+has a captions track, appends the transcript. Only the fixed scripts below are
+ever run in a page. Never AppleScript (skill ``no-applescript``).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import html as _html
+import json
+import re
+import time
+import urllib.parse
+from collections.abc import Callable
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_autosignin as auto
+from workgraph.agents.study.bookmarks_readers import ReadError
+from workgraph.agents.study.feeds import Fetch
+
+Log = Callable[[str], None]
+
+# Public course platforms known to build their pages in the browser. A host
+# here (or a subdomain of it) is rendered first; any other site is rendered
+# only when its downloaded page turns out to be an empty JavaScript shell.
+RENDER_HOSTS = frozenset(
+    {
+        "udemy.com",
+        "coursera.org",
+        "pluralsight.com",
+        "datacamp.com",
+        "scrimba.com",
+        "oreilly.com",
+        "livebook.manning.com",
+        "udacity.com",
+        "learning.edx.org",
+        "skillbuilder.aws",
+        "frontendmasters.com",
+    }
+)
+WAIT_S = 20.0  # longest wait for one page to finish building
+POLL_S = 0.5
+MIN_TEXT = 200  # characters of page text that count as "built"
+START_S = 15.0  # longest wait for the study Chrome to start
+SHELL_TEXT = 600  # a downloaded page with less text than this may be a shell
+_NOT_PAGE = re.compile(r"\.(?:xml|txt|json|rss|atom|gz|pdf|png|jpe?g|gif|svg)$", re.I)
+_SHELL = re.compile(
+    r"""id=["'](?:root|app|__next|__nuxt|ember\w*|main-app)["']|ng-version="""
+    r"""|data-reactroot|enable javascript|javascript is (?:required|disabled)"""
+    r"""|you need to enable javascript""",
+    re.I,
+)
+_BOT_CHECK = re.compile(
+    r"just a moment\.\.\.|verify you are human|checking your browser|"
+    r"are you a robot|press (?:&amp;|&) hold",
+    re.I,
+)
+
+# The only scripts run in a page (fixed text, no input from the page).
+READY_JS = (
+    "JSON.stringify([document.readyState, location.href,"
+    " document.body ? document.body.innerText.length : 0])"
+)
+HTML_JS = "document.documentElement.outerHTML"
+TRANSCRIPT_JS = """(async () => {
+  for (const t of document.querySelectorAll(
+      'track[kind=captions], track[kind=subtitles]')) {
+    if (!t.src) continue;
+    const own = new URL(t.src, location.href).origin === location.origin;
+    try {  // cookies go to the page's own origin only (captions CDNs: none)
+      const r = await fetch(t.src, {credentials: own ? 'include' : 'omit'});
+      if (r.ok) return (await r.text()).slice(0, 400000);
+    } catch (e) {}
+  }
+  return '';
+})()"""
+
+
+def host_of(url: str) -> str:
+    return urllib.parse.urlsplit(url).netloc.lower().split(":")[0].removeprefix("www.")
+
+
+def known(host: str, extra: list[str] | tuple[str, ...] = ()) -> bool:
+    """Is ``host`` (or a parent domain) a platform rendered first?"""
+    host = host.lower().removeprefix("www.")
+    names = RENDER_HOSTS | {h.lower().removeprefix("www.") for h in extra}
+    return any(host == h or host.endswith("." + h) for h in names)
+
+
+def needs_render(raw: bytes | str) -> bool:
+    """Is a downloaded page an empty shell that JavaScript fills in?"""
+    from workgraph.agents.study import sites
+
+    text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
+    low = text[:400_000].lower()
+    if "<html" not in low and "<body" not in low:
+        return False  # not a web page (feed, JSON, plain text)
+    body = sites.page_text(text)[1]
+    if len(body) >= SHELL_TEXT:
+        return False
+    return bool(_SHELL.search(low)) or low.count("<script") >= 8
+
+
+def transcript_text(vtt: str) -> str:
+    """Plain text of a WebVTT/SRT captions file: no timings, cue numbers,
+    tags or repeated lines."""
+    out: list[str] = []
+    for line in vtt.splitlines():
+        s = line.strip()
+        if (
+            not s
+            or s.upper().startswith(("WEBVTT", "NOTE", "STYLE", "REGION"))
+            or "-->" in s
+            or s.isdigit()
+        ):
+            continue
+        s = re.sub(r"<[^>]+>", "", s).strip()
+        if s and (not out or out[-1] != s):
+            out.append(s)
+    return " ".join(out)
+
+
+def with_transcript(page: str, text: str) -> str:
+    """``page`` with a Transcript section inside its main content."""
+    if not text:
+        return page
+    block = (
+        '<section class="wg-transcript"><h2>Transcript</h2>'
+        f"<p>{_html.escape(text)}</p></section>"
+    )
+    low = page.lower()
+    for tag in ("</main>", "</article>", "</body>"):
+        i = low.rfind(tag)
+        if i >= 0:
+            return page[:i] + block + page[i:]
+    return page + block
+
+
+def _launch(paths: HubPaths, browser: str, folder: str) -> bool:
+    """Start the study Chrome hidden (tests replace this: no real browser)."""
+    return auto.launch(paths, "about:blank", browser, profile=folder, hidden=True)
+
+
+class Renderer:
+    """Renders pages in the study Chrome; starts it hidden on first need."""
+
+    def __init__(
+        self,
+        paths: HubPaths,
+        browser: str = "Google Chrome",
+        site_profile: str = "",
+        extra: list[str] | tuple[str, ...] = (),
+        log: Log = lambda m: None,
+        drv: auto.Cdp | None = None,
+        start: Callable[[], bool] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.paths = paths
+        self.browser = browser
+        self.site_profile = site_profile
+        self.extra = tuple(extra)
+        self.log = log
+        self.cdp = drv or auto.Cdp(auto.PORT)
+        self.start = start
+        self.sleep = sleep
+        self.clock = clock
+        self._ready: bool | None = None
+        self.rendered = 0
+
+    def ready(self) -> bool:
+        """Is the study Chrome up (started hidden once if not)? Cached."""
+        if self._ready is not None:
+            return self._ready
+        if self.cdp.alive():
+            self._ready = True
+            return True
+        folder = auto.study_profile(self.paths, self.site_profile) or "Default"
+        started = (self.start or (lambda: _launch(self.paths, self.browser, folder)))()
+        ok = False
+        if started:
+            end = self.clock() + START_S
+            while self.clock() < end:
+                if self.cdp.alive():
+                    ok = True
+                    break
+                self.sleep(1.0)
+        if not ok:
+            self.log(
+                "site render: the study browser did not start; JavaScript course "
+                "pages are read as plain downloads"
+            )
+        self._ready = ok
+        return ok
+
+    def _eval(self, tab: str, js: str, wait_promise: bool = False) -> Any:
+        got = self.cdp.call(
+            tab,
+            "Runtime.evaluate",
+            {"expression": js, "returnByValue": True, "awaitPromise": wait_promise},
+        )
+        return (got.get("result") or {}).get("value")
+
+    def render(self, url: str) -> bytes:
+        """The finished HTML of ``url`` (raises ``ReadError``/``OSError``)."""
+        made = self.cdp.browser_call(
+            "Target.createTarget", {"url": url, "background": True}
+        )
+        tab = str(made.get("targetId") or "")
+        if not tab:
+            raise OSError(f"study browser opened no tab for {url}")
+        try:
+            end = self.clock() + WAIT_S
+            last, steady, href = -1, 0, url
+            while self.clock() < end:
+                self.sleep(POLL_S)
+                try:
+                    state, href, size = json.loads(self._eval(tab, READY_JS) or "[]")
+                except (OSError, ValueError, TypeError):
+                    continue  # page busy (script running) or still navigating
+                size = int(size or 0)
+                if state == "complete" and size >= MIN_TEXT and size == last:
+                    steady += 1
+                    if steady >= 2:
+                        break
+                else:
+                    steady = 0
+                last = size
+            try:
+                page = str(self._eval(tab, HTML_JS) or "")
+            except OSError:  # one retry: a heavy page can hold the reply
+                self.sleep(2.0)
+                page = str(self._eval(tab, HTML_JS) or "")
+            if not page:
+                raise OSError(f"study browser gave an empty page for {url}")
+            if _BOT_CHECK.search(page[:20_000]):
+                raise ReadError("blocked", "the site showed a bot check")
+            vtt = ""
+            with contextlib.suppress(OSError, ValueError):
+                vtt = str(self._eval(tab, TRANSCRIPT_JS, wait_promise=True) or "")
+            page = with_transcript(page, transcript_text(vtt))
+            if href and host_of(str(href)) != host_of(url):
+                self.log(f"site render: {url} moved to {host_of(str(href))}")
+            self.rendered += 1
+            return page.encode("utf-8")
+        finally:
+            self.cdp.close(tab)
+
+    def wrap(self, site: dict[str, Any], base: Fetch) -> Fetch:
+        """``base`` for one site, rendering pages that need the browser."""
+        first = known(
+            str(site.get("host") or host_of(str(site.get("url") or ""))), self.extra
+        )
+
+        def get(url: str) -> bytes:
+            if _NOT_PAGE.search(urllib.parse.urlsplit(url).path):
+                return base(url)  # robots.txt, sitemaps, files: never rendered
+            if first and self.ready():
+                try:
+                    return self.render(url)
+                except Exception as exc:  # the plain download may still work
+                    self.log(f"site render: {url}: {exc}; trying a plain download")
+            raw = base(url)
+            if not first and needs_render(raw) and self.ready():
+                try:
+                    return self.render(url)
+                except Exception as exc:
+                    self.log(f"site render: {url}: {exc}; keeping the download")
+            return raw
+
+        return get
+
+
+def for_run(paths: HubPaths, cfg: Any, log: Log) -> Renderer | None:
+    """The run's renderer, or None when ``site_render`` is off."""
+    if not getattr(cfg, "site_render", True):
+        return None
+    return Renderer(
+        paths,
+        browser=cfg.site_browser,
+        site_profile=cfg.site_profile,
+        extra=list(getattr(cfg, "site_render_hosts", []) or []),
+        log=log,
+    )

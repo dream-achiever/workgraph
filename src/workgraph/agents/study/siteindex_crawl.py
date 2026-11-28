@@ -229,6 +229,16 @@ def seed(
     return n
 
 
+# A bookmarked page that failed this way is tried again (at most once a day):
+# you may have signed in since, the site may have stopped blocking, or the
+# study browser can now read it (siteindex_render). "gone" and "robots" stay.
+RETRY = frozenset({"blocked", "network", "short", "signin", "premium"})
+
+
+def _retry(old: Any, today: dt.date) -> bool:
+    return old["status"] in RETRY and str(old["fetched"] or "")[:10] < today.isoformat()
+
+
 def _fresh(con: Any, url: str, today: dt.date) -> bool:
     old = store.page(con, url)
     if old is None or old["status"] != "ok" or not old["fetched"]:
@@ -324,7 +334,8 @@ def crawl(
             )
         else:  # pages added since (a new bookmark, a company's blog path)
             for u in bookmarked:
-                if store.page(con, u) is None:
+                old = store.page(con, u)
+                if old is None or _retry(old, today):
                     store.enqueue(con, u, 0, 3.0, "bookmark")
         total = con.execute("SELECT COUNT(*) FROM pages WHERE status='ok'").fetchone()[
             0

@@ -94,12 +94,16 @@ def run(
     home = home or Path.home()
     is_signed = is_signed or (lambda h, host: signin.signed_in(h, host))
     deadline = time.monotonic() + minutes * 60
+    renderer = None
     if get is None:  # signed-in indexing reads the study Chrome's session
         from workgraph.agents.study import config as cfgmod
         from workgraph.agents.study import siteindex_autosignin as auto
+        from workgraph.agents.study import siteindex_render
 
         cfg = cfgmod.load(paths)
         auto.ensure_running(paths, cfg.site_browser, cfg.site_profile)
+        # JavaScript-built pages (course platforms) are read in that browser
+        renderer = siteindex_render.for_run(paths, cfg, log)
     chosen = [s for s in crawl.candidates(paths) if only.lower() in s["host"]]
     out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}
     for s in chosen:
@@ -136,6 +140,8 @@ def run(
                     con, "signin", {"signed": bool(signed), "day": today.isoformat()}
                 )
         left = max(0.1, (deadline - time.monotonic()) / 60)
+        if renderer is not None:
+            g = renderer.wrap(s, g)
         out["sites"][s["host"]] = crawl.crawl(
             paths,
             s,

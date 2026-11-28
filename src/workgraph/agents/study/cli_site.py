@@ -28,7 +28,10 @@ def add_parsers(s: Any) -> None:
     from workgraph.agents.study import cli_site_review
 
     cli_site_review.add_parser(sub)
-    ix = sub.add_parser("index", help="Read the next pages of the next sites now")
+    from workgraph.agents.study import cli_site_render
+
+    cli_site_render.add_parser(sub)
+    ix =sub.add_parser("index", help="Read the next pages of the next sites now")
     ix.add_argument("host", nargs="?", default="", help="only hosts containing this")
     ix.add_argument("--sites", type=int, default=3)
     ix.add_argument("--pages", type=int, default=40, help="pages per site")
@@ -177,7 +180,14 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         "done": _done,
         "alive": _alive,
         "review": _review,
+        "render": _render,
     }[cmd](args, paths, cfg)
+
+
+def _render(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import cli_site_render
+
+    return cli_site_render.run(args, paths, cfg)
 
 
 def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:

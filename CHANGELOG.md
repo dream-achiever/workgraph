@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-11-29
+
+- feat(agents): study reads JavaScript-built course pages in the study browser and retries failed bookmarked pages daily
+
 ## [0.73.0] - 2026-11-29
 
 - feat(agents): study skip moves a site's indexed pages to the Trash and never removes kept sites

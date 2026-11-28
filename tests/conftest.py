@@ -60,6 +60,10 @@ def _site_index_never_reaches_the_web_or_real_cookies(
     monkeypatch.setattr(siteindex_autosignin, "PORT", 1)
     monkeypatch.setattr(siteindex_autosignin.Cdp, "alive", lambda self: False)
     monkeypatch.setattr(siteindex_autosignin, "live_cookies", lambda *a, **k: {})
+    # never start a real Chrome to render JavaScript pages (siteindex_render)
+    from workgraph.agents.study import siteindex_render
+
+    monkeypatch.setattr(siteindex_render, "_launch", lambda *a, **k: False)
     # the site review's local model (siteindex_review_model) never runs for real:
     # tests that need it pass their own runtime to judge(rt=...)
     from workgraph.agents.study import siteindex_run as _run

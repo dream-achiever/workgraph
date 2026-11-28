@@ -142,6 +142,11 @@ class StudyConfig:
     # prep, CS or engineering blogs from the index list on every refresh
     # (siteindex_review; logged in review-not-helpful.txt, undo with --undo)
     site_review_remove: bool = False
+    # read JavaScript-built pages (course platforms) in workgraph's study
+    # Chrome, started hidden when needed (siteindex_render, ADR-0077 §39.2)
+    site_render: bool = True
+    # more hosts to always read in the study Chrome (besides RENDER_HOSTS)
+    site_render_hosts: list[str] = field(default_factory=list)
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -366,6 +371,8 @@ class StudyConfig:
             "site_noauto": self.site_noauto,
             "site_login": self.site_login,
             "site_review_remove": self.site_review_remove,
+            "site_render": self.site_render,
+            "site_render_hosts": self.site_render_hosts,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -548,6 +555,12 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         bookmarks=_bool(raw, "bookmarks", True),
         site_index=_bool(raw, "site_index", True),
         site_review_remove=_bool(raw, "site_review_remove", False),
+        site_render=_bool(raw, "site_render", True),
+        site_render_hosts=[
+            str(x).strip().lower().removeprefix("www.")
+            for x in _list(raw.get("site_render_hosts"), "site_render_hosts")
+            if str(x).strip()
+        ],
         site_account=str(raw.get("site_account") or "").strip(),
         site_browser=str(raw.get("site_browser") or "Google Chrome").strip(),
         site_profile=str(raw.get("site_profile") or "").strip(),
