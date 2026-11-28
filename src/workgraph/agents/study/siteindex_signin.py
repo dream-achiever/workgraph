@@ -272,8 +272,9 @@ def hosts_in(path: Path) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def choose_many(paths: HubPaths, hosts: list[str], choice: str) -> None:
-    """``choose`` for many hosts with one write."""
+def choose_many(paths: HubPaths, hosts: list[str], choice: str) -> dict[str, int]:
+    """``choose`` for many hosts with one write. ``skip`` also drops the
+    pages already indexed from them; returns host -> pages dropped."""
     import json
 
     if choice and choice not in CHOICES:
@@ -287,11 +288,21 @@ def choose_many(paths: HubPaths, hosts: list[str], choice: str) -> None:
     p = choices_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    return _drop_if_skipped(paths, hosts, choice)
 
 
-def choose(paths: HubPaths, host: str, choice: str) -> None:
-    """``public``: index without signing in; ``skip``: never index;
-    ``signin``: always wait for your sign-in; ``""``: undo (public first)."""
+def _drop_if_skipped(paths: HubPaths, hosts: list[str], choice: str) -> dict[str, int]:
+    if choice != "skip":
+        return {}
+    from workgraph.agents.study import siteindex_discard
+
+    return siteindex_discard.discard(paths, hosts)
+
+
+def choose(paths: HubPaths, host: str, choice: str) -> dict[str, int]:
+    """``public``: index without signing in; ``skip``: never index (and drop
+    the pages already indexed); ``signin``: always wait for your sign-in;
+    ``""``: undo (public first). Returns host -> pages dropped."""
     import json
 
     if choice and choice not in CHOICES:
@@ -304,6 +315,7 @@ def choose(paths: HubPaths, host: str, choice: str) -> None:
     p = choices_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    return _drop_if_skipped(paths, [host], choice)
 
 
 def gate(

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-11-29
+
+- feat(agents): study skip moves a site's indexed pages to the Trash and never removes kept sites
+
 ## [0.72.0] - 2026-11-28
 
 - feat(agents): study guards local-model site removals with evidence, bookmark and daily-cap checks

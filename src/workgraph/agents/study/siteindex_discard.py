@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Skipping a website also drops the pages already indexed from it
+(ADR-0077 §39).
+
+``study site signin --skip HOST`` (and ``--skip-from``, and the automatic
+not-helpful review) once only stopped future indexing: the site's
+``graph.db`` stayed, so search kept answering from a site you had removed.
+``discard`` moves each skipped site's index folder to the macOS Trash
+(``~/.Trash/workgraph-siteindex-<time>/<host>``), so a mistaken skip can be
+brought back from the Trash; without a Trash folder it is deleted.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import shutil
+import sqlite3
+from collections.abc import Callable, Iterable
+from pathlib import Path
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_store as store
+
+# Where removed indexes go; tests point it at a temporary folder.
+TRASH: Callable[[], Path] = lambda: Path.home() / ".Trash"  # noqa: E731
+
+
+def _pages(db: Path) -> int:
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+        try:
+            return int(con.execute("SELECT count(*) FROM pages").fetchone()[0])
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return 0
+
+
+def discard(
+    paths: HubPaths, hosts: Iterable[str], now: dt.datetime | None = None
+) -> dict[str, int]:
+    """Move the index of each host to the Trash; returns host -> pages it held.
+    Hosts without an index are left out of the result."""
+    out: dict[str, int] = {}
+    trash = TRASH()
+    stamp = (now or dt.datetime.now()).strftime("%Y%m%d-%H%M%S")
+    dest = trash / f"workgraph-siteindex-{stamp}"
+    for host in dict.fromkeys(hosts):
+        folder = store.folder(paths, host)
+        if not (folder / "graph.db").is_file():
+            continue
+        out[host] = _pages(folder / "graph.db")
+        if trash.is_dir():
+            dest.mkdir(exist_ok=True)
+            target = dest / folder.name
+            if target.exists():  # same host twice in one second
+                shutil.rmtree(target)
+            shutil.move(str(folder), str(target))
+        else:
+            shutil.rmtree(folder)
+    return out
+
+
+def summary(gone: dict[str, int]) -> str:
+    """One line for the person, or "" when nothing was indexed."""
+    if not gone:
+        return ""
+    where = "moved to the Trash" if TRASH().is_dir() else "deleted"
+    return (
+        f"{sum(gone.values())} indexed pages of {len(gone)} websites {where}: "
+        + ", ".join(sorted(gone))
+    )

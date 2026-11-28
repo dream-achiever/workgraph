@@ -176,3 +176,15 @@ def _never_post_real_notifications_or_change_the_desktop(
     monkeypatch.setattr(notifier, "_run", fake)
     monkeypatch.setattr(wallpaper, "_run", fake)
     monkeypatch.setattr(macos, "notify", lambda *a, **k: True)
+
+
+@pytest.fixture(autouse=True)
+def _site_skip_never_reaches_the_real_trash(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Skipping a website moves its index to the Trash (``siteindex_discard``);
+    in tests that Trash is a temporary folder, never ``~/.Trash``."""
+    from workgraph.agents.study import siteindex_discard
+
+    trash = tmp_path_factory.mktemp("trash")
+    monkeypatch.setattr(siteindex_discard, "TRASH", lambda: Path(trash))

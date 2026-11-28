@@ -80,12 +80,18 @@ def add_parsers(s: Any) -> None:
         metavar="HOST",
         help="index HOST without signing in (no account there)",
     )
-    si.add_argument("--skip", default="", metavar="HOST", help="never index HOST")
+    si.add_argument(
+        "--skip",
+        default="",
+        metavar="HOST",
+        help="never index HOST; its indexed pages go to the Trash",
+    )
     si.add_argument(
         "--skip-from",
         default="",
         metavar="FILE",
-        help="never index the hosts in FILE (first word of each line; # comments)",
+        help="never index the hosts in FILE (first word of each line; # comments; "
+        "kept sites are left alone); their indexed pages go to the Trash",
     )
     si.add_argument(
         "--signin",
@@ -379,14 +385,21 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         except OSError as exc:
             print(f"cannot read {args.skip_from}: {exc}")
             return 1
-        from workgraph.agents.study import siteindex_review
+        from workgraph.agents.study import siteindex_discard, siteindex_review
 
-        si.choose_many(paths, hosts, "skip")
         siteindex_review.remember_kept(
             paths, siteindex_review.kept_in(Path(args.skip_from).expanduser())
         )
+        keep = siteindex_review.kept(paths)  # sites you kept are never removed
+        held = [h for h in hosts if h in keep]
+        hosts = [h for h in hosts if h not in keep]
+        gone = si.choose_many(paths, hosts, "skip")
         siteindex_list.refresh(paths)
         print(f"{len(hosts)} websites will never be indexed (undo one: --undo HOST)")
+        if held:
+            print(f"left alone, you kept them: {', '.join(held)}")
+        if line := siteindex_discard.summary(gone):
+            print(line)
         return 0
     for host, choice in (
         (args.public, "public"),
@@ -397,12 +410,16 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         if host:
             from workgraph.agents.study import siteindex_list
 
-            si.choose(paths, host.lower().removeprefix("www."), choice)
+            gone = si.choose(paths, host.lower().removeprefix("www."), choice)
             if host is args.undo:  # brought back: never removed automatically again
                 from workgraph.agents.study import siteindex_review
 
                 siteindex_review.remember_kept(paths, [host])
             print(f"{host}: " + (choice or "choice removed"))
+            from workgraph.agents.study import siteindex_discard
+
+            if line := siteindex_discard.summary(gone):
+                print(line)
             siteindex_list.refresh(paths)
             return 0
     if args.no_auto or args.allow_auto:
