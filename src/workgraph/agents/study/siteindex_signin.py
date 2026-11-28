@@ -261,6 +261,34 @@ def choices(paths: HubPaths) -> dict[str, str]:
     return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
 
 
+def hosts_in(path: Path) -> list[str]:
+    """Hosts listed in a file: the first word of each line; blank lines,
+    ``#`` comments and ``## headings`` are ignored."""
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        word = line.split("#", 1)[0].strip().split(" ", 1)[0]
+        if word and "." in word:
+            out.append(word.lower().removeprefix("www."))
+    return list(dict.fromkeys(out))
+
+
+def choose_many(paths: HubPaths, hosts: list[str], choice: str) -> None:
+    """``choose`` for many hosts with one write."""
+    import json
+
+    if choice and choice not in CHOICES:
+        raise ValueError(f"choice is one of {', '.join(CHOICES)}")
+    data = choices(paths)
+    for h in hosts:
+        if choice:
+            data[h] = choice
+        else:
+            data.pop(h, None)
+    p = choices_path(paths)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+
+
 def choose(paths: HubPaths, host: str, choice: str) -> None:
     """``public``: index without signing in; ``skip``: never index;
     ``signin``: always wait for your sign-in; ``""``: undo (public first)."""

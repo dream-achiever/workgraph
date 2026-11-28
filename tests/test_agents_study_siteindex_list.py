@@ -90,3 +90,17 @@ def test_refresh_never_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(crawl, "candidates", boom)
     assert sl.refresh(HubPaths(home=tmp_path)) is None
+
+
+def test_skip_from_file_skips_every_listed_host(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    f = tmp_path / "review.txt"
+    f.write_text(
+        "# header\n\n## Jobs (2)\nwww.Jobs.example   3  /careers\n"
+        "# kept.example  1  (kept: commented out)\nnaukri.com 1\nnaukri.com 1\n",
+        encoding="utf-8",
+    )
+    hosts = signin.hosts_in(f)
+    assert hosts == ["jobs.example", "naukri.com"]
+    signin.choose_many(paths, hosts, "skip")
+    assert signin.choices(paths) == {"jobs.example": "skip", "naukri.com": "skip"}

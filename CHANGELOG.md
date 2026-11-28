@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-11-28
+
+- feat(agents): study swaps company and career websites for engineering blogs and removes many sites at once with signin --skip-from
+
 ## [0.68.0] - 2026-11-28
 
 - feat(agents): study indexes tech companies' engineering blogs instead of their company and career websites

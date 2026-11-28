@@ -79,6 +79,12 @@ def add_parsers(s: Any) -> None:
     )
     si.add_argument("--skip", default="", metavar="HOST", help="never index HOST")
     si.add_argument(
+        "--skip-from",
+        default="",
+        metavar="FILE",
+        help="never index the hosts in FILE (first word of each line; # comments)",
+    )
+    si.add_argument(
         "--signin",
         default="",
         metavar="HOST",
@@ -355,6 +361,18 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import siteindex_run
     from workgraph.agents.study import siteindex_signin as si
 
+    if args.skip_from:
+        from workgraph.agents.study import siteindex_list
+
+        try:
+            hosts = si.hosts_in(Path(args.skip_from).expanduser())
+        except OSError as exc:
+            print(f"cannot read {args.skip_from}: {exc}")
+            return 1
+        si.choose_many(paths, hosts, "skip")
+        siteindex_list.refresh(paths)
+        print(f"{len(hosts)} websites will never be indexed (undo one: --undo HOST)")
+        return 0
     for host, choice in (
         (args.public, "public"),
         (args.skip, "skip"),
