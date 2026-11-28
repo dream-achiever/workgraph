@@ -329,3 +329,15 @@ def test_explore_path_explain_offers_status(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         query.offers(paths, "nothing.example")
     assert query.explore(paths, "   ") == []
+
+
+def test_a_page_added_after_the_first_run_is_queued(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    site = _site(paths)
+    crawl.crawl(paths, site, max_pages=50, get=FakeWeb(SITE), pause=0, today=DAY)
+    new = f"{B}/courses/sd/new-lesson"
+    pages = dict(SITE) | {new: b"<html><title>New</title><p>new lesson</p></html>"}
+    web = FakeWeb(pages)
+    later = site | {"seeds": [*site["seeds"], new]}  # e.g. a company's blog path
+    crawl.crawl(paths, later, max_pages=50, get=web, pause=0, today=DAY)
+    assert new in [u for u, _ in web.calls]

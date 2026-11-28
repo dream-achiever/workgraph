@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-11-28
+
+- feat(agents): study indexes tech companies' engineering blogs instead of their company and career websites
+
 ## [0.67.0] - 2026-11-28
 
 - feat(agents): study keeps sites-to-index.txt current after every index run and alive check, and alive --show lists repurposed sites

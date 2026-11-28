@@ -47,6 +47,7 @@ def render(
     choices: dict[str, str],
     left_out: int,
     now: dt.datetime | None = None,
+    careers: int = 0,
 ) -> str:
     stamp = (now or dt.datetime.now()).strftime("%Y-%m-%d %H:%M")
     rows = [s for s in sites if choices.get(s["host"]) != "skip"]
@@ -56,7 +57,10 @@ def render(
         f"# {len(rows)} websites; updated {stamp} by workgraph (do not edit:"
         " it is rewritten after every index run and alive check).",
         f"# Left out: {left_out} gone or parked (`study site alive --show`),"
-        f" {skipped} you skipped.",
+        f" {careers} career sites, {skipped} you skipped.",
+        "# Company and career websites are replaced by the company's engineering"
+        ' blog; change one in company-blogs.json (host -> blog URL, or "" to'
+        " keep the site).",
         "# Remove one:  workgraph agents study site signin --skip HOST",
         "# rank  bkm  scope  pages  choice  host",
     ]
@@ -64,6 +68,8 @@ def render(
         host = s["host"]
         scope = "whole" if s.get("whole") else "pages"
         moved = f"  (was {s['moved_from']})" if s.get("moved_from") else ""
+        if s.get("blog_for"):
+            moved += f"  (engineering blog of {', '.join(s['blog_for'])})"
         lines.append(
             f"{i:5}  {int(s.get('bookmarks', 0)):3}  {scope:5}  "
             f"{_pages(paths, host):5}  {choices.get(host) or '-':6}  {host}{moved}"
@@ -74,13 +80,17 @@ def render(
 def write(paths: HubPaths, now: dt.datetime | None = None) -> Path:
     """Rewrite the list from the live candidates; returns its path."""
     from workgraph.agents.study import siteindex_alive as alive
+    from workgraph.agents.study import siteindex_companies as companies
     from workgraph.agents.study import siteindex_crawl as crawl
     from workgraph.agents.study import siteindex_signin as signin
 
-    sites = crawl.candidates(paths, alive=True)
+    # what crawl.candidates(alive=True) does, keeping the career count
+    raw = alive.apply(paths, crawl.candidates(paths, alive=False))
+    sites, careers = companies.apply(raw, companies.overrides(paths))
     states = alive.load(paths).values()
     left_out = sum(1 for v in states if v.get("state") in alive.GONE)
-    text = render(paths, sites, signin.choices(paths), left_out, now)
+    choices = signin.choices(paths)
+    text = render(paths, sites, choices, left_out, now, careers=len(careers))
     p = path_of(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")

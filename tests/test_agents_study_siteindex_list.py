@@ -74,6 +74,7 @@ def test_write_follows_alive_check_and_skip(
     assert "(was old.dev)" in text
     assert "# 2 websites; updated 2026-11-28 17:00" in text
     assert "Left out: 1 gone or parked" in text and "1 you skipped" in text
+    assert "0 career sites" in text
     mine = next(ln for ln in text.splitlines() if ln.endswith("mine.dev"))
     # rank, bookmarks, scope, pages read, choice
     assert mine.split()[:5] == ["2", "3", "pages", "1", "-"]

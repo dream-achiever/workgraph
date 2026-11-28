@@ -110,7 +110,8 @@ def budget_for(n: int) -> int:
 
 def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
     """Every bookmarked website worth indexing, most valuable first. With
-    ``alive``: without sites the last check found gone, moved ones renamed."""
+    ``alive``: without sites the last check found gone, moved ones renamed,
+    and company/career websites swapped for their engineering blog."""
     by: dict[str, dict[str, Any]] = {}
     for url, row in bookmarks.items(paths):
         kind = row.get("type")
@@ -148,8 +149,11 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
     if not alive:
         return out
     from workgraph.agents.study import siteindex_alive
+    from workgraph.agents.study import siteindex_companies as companies
 
-    return siteindex_alive.apply(paths, out)  # dead sites out, moved ones renamed
+    out = siteindex_alive.apply(paths, out)  # dead sites out, moved ones renamed
+    # company and career websites give way to the engineering blog
+    return companies.apply(out, companies.overrides(paths))[0]
 
 
 def _prio(url: str, text: str = "") -> float:
@@ -318,6 +322,10 @@ def crawl(
             store.set_meta(
                 con, "site", {k: site[k] for k in ("url", "bookmarks", "whole")}
             )
+        else:  # pages added since (a new bookmark, a company's blog path)
+            for u in bookmarked:
+                if store.page(con, u) is None:
+                    store.enqueue(con, u, 0, 3.0, "bookmark")
         total = con.execute("SELECT COUNT(*) FROM pages WHERE status='ok'").fetchone()[
             0
         ]
