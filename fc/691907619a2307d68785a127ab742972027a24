@@ -1,0 +1,93 @@
+tests/test_agents_study.py
+  s_308ab507c47fe8::t_11cd0ab9ff2241 854
+src/workgraph/agents/study/siteindex_autosignin.py
+  s_62adaac0685fcc::t_11146f9c44d6d2 576-583
+  s_62adaac0685fcc::t_402653384430a7 588-590,593-595
+  s_62adaac0685fcc::t_1e66b5c4da5b4c 137,139-145,147,170-179,407,410-411,423,532,543-544,591-592,597-622
+  s_62adaac0685fcc::t_2defd969c2064e 307-319,353-397,408,416
+  s_62adaac0685fcc::t_e3e58d56af62ce 75-80,82-83,85-88,90
+  s_62adaac0685fcc::t_c0fb71ef20cef6 484,502,504-506,509-510
+  s_62adaac0685fcc::t_6263017256b593 71-74,81,84,89,91-93,483,501,503,507-508
+  s_62adaac0685fcc::t_c733d51a38d074 136,146,148-169,180-186
+  s_62adaac0685fcc::t_9114f851936bd1 562-574
+  s_62adaac0685fcc::t_9a58a8464f5c4a 398-399,596
+CHANGELOG.md
+  s_62adaac0685fcc::t_258eecdb1bc72e 15-16
+tests/test_agents_hub.py
+  s_308ab507c47fe8::t_807f78f244f1a6 27,394-395
+src/workgraph/agents/study/siteindex_run.py
+  s_62adaac0685fcc::t_2defd969c2064e 97-102
+src/workgraph/agents/brief/macos.py
+  s_308ab507c47fe8::t_294f5701252f20 63-67,70-72,74-75,77,79
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_62adaac0685fcc::t_258eecdb1bc72e 818-828
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_308ab507c47fe8::t_bbe964ede1256c 26,35
+src/workgraph/agents/study/notifier.py
+  s_308ab507c47fe8::t_294f5701252f20 135
+src/workgraph/agents/study/cli_site.py
+  s_62adaac0685fcc::t_c733d51a38d074 106-110,133,476-481,490-496,501-504,508
+  s_62adaac0685fcc::t_0480d8469e2c5a 374,382-385,498-499
+  s_62adaac0685fcc::t_1e66b5c4da5b4c 324,375,377-380,429,482-489
+  s_62adaac0685fcc::t_8372933113bfd1 381,497,500,505-507
+  s_62adaac0685fcc::t_4b4e428ffe6f9d 509-510
+tests/test_agents_study_notifier.py
+  s_308ab507c47fe8::t_807f78f244f1a6 22,54-55,59-61,63-66,68-71,75-97,101-116,120-124,134,157-165
+  s_308ab507c47fe8::t_c94dbc89f62353 72
+  s_308ab507c47fe8::t_92b198a74c54fb 98-100,117-119
+  s_62adaac0685fcc::t_cff116a9070434 73-74
+tests/test_agents_study_robustness_render.py
+  s_308ab507c47fe8::t_807f78f244f1a6 61-63,66,76-77,81-92
+  s_308ab507c47fe8::t_ef4296dac08a10 97,99
+  s_62adaac0685fcc::t_6cfc6ba6798e14 93-94
+tests/test_tests_never_post_real_notifications.py
+  s_308ab507c47fe8::t_807f78f244f1a6 47-52
+src/workgraph/agents/sync.py
+  s_308ab507c47fe8::t_294f5701252f20 70-81
+  s_308ab507c47fe8::t_b66a21adf47914 82
+tests/test_no_applescript.py
+  s_308ab507c47fe8::t_c94dbc89f62353 63
+  s_308ab507c47fe8::t_01db4798a3e864 1-51,54,56-62,64-88
+  s_308ab507c47fe8::t_bec14d0d276e5c 52-53,55
+src/workgraph/agents/study/config.py
+  s_62adaac0685fcc::t_c733d51a38d074 132-135,356,540
+src/workgraph/agents/study/sites.py
+  s_62adaac0685fcc::t_2defd969c2064e 360-363
+tests/conftest.py
+  s_308ab507c47fe8::t_807f78f244f1a6 150
+  s_62adaac0685fcc::t_c85204a381f8b7 57-62
+src/workgraph/agents/study/siteindex_signin.py
+  s_62adaac0685fcc::t_11146f9c44d6d2 284-285,322-329
+  s_62adaac0685fcc::t_c4328b2cef356d 330-331
+tests/test_agents_study_siteindex_autosignin.py
+  s_62adaac0685fcc::t_9114f851936bd1 286-296,301-311,330-332,334-339,343,347
+  s_62adaac0685fcc::t_402653384430a7 226-285
+  s_62adaac0685fcc::t_2112c8b5049422 46-48,50-51,348-358
+  s_62adaac0685fcc::t_8372933113bfd1 187-225
+  s_62adaac0685fcc::t_11146f9c44d6d2 359-374
+  s_62adaac0685fcc::t_3526214961d118 21,297-300,312-329,333,340-342,344-346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc691907619a2307d68785a127ab742972027a24",
+  "prompts": {},
+  "sessions": {
+    "s_308ab507c47fe8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "acf0adee-c547-4fad-99b3-ec731f3c99d0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_62adaac0685fcc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6fe2e5d1-d58b-413b-b34a-a32f35d32e17",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
