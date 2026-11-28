@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_review_guard as guard
 from workgraph.agents.study import siteindex_review_rules as rules
 from workgraph.agents.study import siteindex_store as store
 
@@ -111,13 +112,19 @@ def classify(
         return NON_ENGLISH[0]
     # No software word in the titles is NOT evidence: most good sites have
     # titles like "Project Euler" or "High Scalability". Flag on evidence only.
-    return MODEL[0] if model and host in model else ""
+    if model and host in model:
+        return guard.verdict(site, titles, MODEL[0])
+    return ""
+
+
+# listed as "# KEEP": never removed automatically, only by the person
+REVIEW_ONLY = frozenset({"borderline", guard.CHECK[0]})
 
 
 def headings() -> list[tuple[str, str]]:
     return (
         [(k, h) for k, h, *_ in rules.CATEGORIES]
-        + [NON_ENGLISH, MODEL]
+        + [NON_ENGLISH, MODEL, guard.CHECK]
         + [rules.BORDERLINE[:2]]
     )
 
@@ -210,11 +217,15 @@ def auto_remove(
     found: dict[str, list[tuple[int, dict[str, Any], list[str]]]],
     now: dt.datetime | None = None,
 ) -> list[str]:
-    """Skip every flagged site (never borderline) and log it; returns hosts."""
+    """Skip every flagged site (never borderline or proposed) and log it;
+    returns hosts."""
     from workgraph.agents.study import siteindex_signin as signin
 
     hosts = {
-        s["host"]: k for k, v in found.items() if k != "borderline" for _r, s, _t in v
+        s["host"]: k
+        for k, v in found.items()
+        if k not in REVIEW_ONLY
+        for _r, s, _t in v
     }
     if not hosts:
         return []
@@ -248,7 +259,7 @@ def render(
     """The review file. With ``gone`` (auto-remove on): what was removed, as
     comments, plus the borderline sites kept; without: what to remove."""
     stamp = (now or dt.datetime.now()).strftime("%Y-%m-%d %H:%M")
-    flagged = sum(len(v) for k, v in found.items() if k != "borderline")
+    flagged = sum(len(v) for k, v in found.items() if k not in REVIEW_ONLY)
     auto = gone is not None
     lines = [
         "# Websites that do not help with software or AI engineering, interview",
@@ -274,7 +285,7 @@ def render(
             "",
         ]
     for key, heading in headings():
-        if auto and key != "borderline":
+        if auto and key not in REVIEW_ONLY:
             rows = [g for g in gone or [] if g[1].get("why") == key]
             if rows:
                 lines.append(f"## Removed: {heading} ({len(rows)})")
@@ -287,7 +298,7 @@ def render(
         found_rows = found.get(key, [])
         if not found_rows:
             continue
-        pre = "# KEEP " if key == "borderline" else ""
+        pre = "# KEEP " if key in REVIEW_ONLY else ""
         lines.append(f"## {heading} ({len(found_rows)})")
         for rank, s, titles in found_rows:
             lines.append(_row(pre, s["host"], s, titles, f"rank {rank:>4}"))
@@ -316,11 +327,21 @@ def write(
     now_removed: list[str] = []
     gone = None
     if auto:
+        day = (now or dt.datetime.now()).strftime("%Y-%m-%d")
+        today = sum(
+            1
+            for e in removed(paths).values()
+            if e.get("date") == day and e.get("why") == MODEL[0]
+        )
+        found = guard.cap(found, MODEL[0], today)
         now_removed = auto_remove(paths, found, now)
         for h in now_removed:
             choices[h] = "skip"
         skip |= set(now_removed)
-        found = review(sites, by_host, skip, keep, model)
+        # model rows the cap held back today are listed as proposed
+        found = guard.cap(
+            review(sites, by_host, skip, keep, model), MODEL[0], guard.DAILY_CAP
+        )
         log = removed(paths)
         by = {s["host"]: s for s in sites}
         gone = [

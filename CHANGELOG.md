@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-11-28
+
+- feat(agents): study guards local-model site removals with evidence, bookmark and daily-cap checks
+
 ## [0.71.0] - 2026-11-28
 
 - feat(agents): study reviews indexed websites with rules and a two-model local vote and can remove unhelpful ones automatically

@@ -51,7 +51,10 @@ SYSTEM = (
     " or agency sales pages, paid course sales pages with nothing to read,"
     " tools with nothing to read (downloads, registries, playgrounds), personal"
     " accounts, or a service that closed.\n"
+    "Programming tutorial and reference sites (for example Java, Python or"
+    ' Spring tutorials) are "keep" even when they look like SEO content.\n'
     '- "unsure": you cannot tell. Prefer "unsure" over guessing "remove".\n'
+    "Never judge quality: you only see a host and titles.\n"
     "Use only the host and titles given."
 )
 
@@ -229,9 +232,12 @@ def judge(
 
 
 def removes(paths: HubPaths) -> dict[str, str]:
-    """``{host: why}`` the model said to remove."""
+    """``{host: why}`` the model said to remove, without subjective reasons
+    (``guard.SUBJECTIVE``: quality cannot be seen from titles)."""
+    from workgraph.agents.study import siteindex_review_guard as guard
+
     return {
         h: v.get("why") or "model"
         for h, v in load(paths).items()
-        if v.get("verdict") == "remove"
+        if v.get("verdict") == "remove" and v.get("why") not in guard.SUBJECTIVE
     }
