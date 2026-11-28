@@ -1,0 +1,53 @@
+src/workgraph/agents/study/siteindex_render.py
+  s_916953e7e47f88::t_baaeb47ab44250 1-75,80-105,107-134,139-146,152-186,188-226,229-236,242-258,262-292
+  s_916953e7e47f88::t_f875a3b94e3977 147-151
+  s_916953e7e47f88::t_c41c8297756fdc 76-79
+  s_916953e7e47f88::t_bce946412e6702 106
+  s_916953e7e47f88::t_979e6f994dc29d 187,259-261
+  s_916953e7e47f88::t_e166ae2c6d7696 135-138
+  s_916953e7e47f88::t_98d7dd3e162f7b 227-228
+  s_916953e7e47f88::t_0e12d199722139 237-241
+src/workgraph/agents/study/cli_site.py
+  s_916953e7e47f88::t_d68dc57020380a 183,187-190
+  s_916953e7e47f88::t_b8f528738ac307 31-34
+  s_916953e7e47f88::t_b2db0289e6b970 191-192
+tests/conftest.py
+  s_916953e7e47f88::t_1afedcbda2cae1 63
+  s_916953e7e47f88::t_16e4d6be69f028 64-66
+src/workgraph/agents/study/cli_site_render.py
+  s_916953e7e47f88::t_979e6f994dc29d 66-68
+  s_916953e7e47f88::t_0aa6c938b873cb 1-65,69-70
+src/workgraph/agents/study/siteindex_run.py
+  s_916953e7e47f88::t_73d6adf417a852 143-144
+  s_916953e7e47f88::t_6b5e4e54c74dfc 97,101,105-106
+src/workgraph/agents/study/config.py
+  s_916953e7e47f88::t_2476514e1d87dd 374-375
+  s_916953e7e47f88::t_fa91d3f5794502 558-563
+  s_916953e7e47f88::t_5e7dff9e2ccf23 145-149
+src/workgraph/agents/study/siteindex_crawl.py
+  s_916953e7e47f88::t_9345554064c4ae 232-241
+  s_916953e7e47f88::t_e11e9d0f2346d9 337-338
+tests/test_agents_study_siteindex_render.py
+  s_916953e7e47f88::t_8b18fc0cfa4f4d 208
+  s_916953e7e47f88::t_979e6f994dc29d 25-26,30-31,67-71,105,168-170,220-222,243-245,248-257
+  s_916953e7e47f88::t_3c89699f7a4635 1-21,23-24,27-29,32-34,39-66,72-104,106-167,171-207,209-219,223-242,246-247,258-262
+  s_916953e7e47f88::t_b0b796f22dfc36 35-38
+  s_916953e7e47f88::t_98b98b7c73dab3 263-275
+  s_916953e7e47f88::t_fe981f98ad362d 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "baab92e6d6470c8e128f5f92be1d655b9eb9f9e5",
+  "prompts": {},
+  "sessions": {
+    "s_916953e7e47f88": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7496b22-fe18-409c-a0ef-5a7dd4405f18",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
