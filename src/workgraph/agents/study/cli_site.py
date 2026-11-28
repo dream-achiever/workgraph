@@ -76,10 +76,16 @@ def add_parsers(s: Any) -> None:
     )
     si.add_argument("--skip", default="", metavar="HOST", help="never index HOST")
     si.add_argument(
+        "--signin",
+        default="",
+        metavar="HOST",
+        help="always wait for your sign-in on HOST (default: public first)",
+    )
+    si.add_argument(
         "--undo",
         default="",
         metavar="HOST",
-        help="forget the public/skip choice for HOST",
+        help="forget the public/skip/signin choice for HOST (back to public first)",
     )
     si.add_argument(
         "--auto",
@@ -243,6 +249,7 @@ def _offers(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     print(
         f"{o['host']}: {o['pages'].get('ok', 0)} pages indexed, {o['queued']} queued, "
         f"{'signed in' if sign.get('signed') else 'public pages only'}"
+        + _public_note(sign)
         + (f", account {o['account']}" if o.get("account") else "")
     )
     print(
@@ -323,12 +330,27 @@ def _explain(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
     return 0
 
 
+def _public_note(sign: dict[str, Any]) -> str:
+    v = sign.get("public") or {}
+    if sign.get("signed") or v.get("enough") is None:
+        return ""
+    if v["enough"]:
+        walls, tried = v.get("walls", 0), v.get("ok", 0) + v.get("walls", 0)
+        return f" (public is enough: {walls} of {tried} pages behind sign-in)"
+    return f" ({v.get('walls', 0)} pages behind sign-in: sign in to read them)"
+
+
 def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_crawl as crawl
     from workgraph.agents.study import siteindex_run
     from workgraph.agents.study import siteindex_signin as si
 
-    for host, choice in ((args.public, "public"), (args.skip, "skip"), (args.undo, "")):
+    for host, choice in (
+        (args.public, "public"),
+        (args.skip, "skip"),
+        (args.signin, "signin"),
+        (args.undo, ""),
+    ):
         if host:
             si.choose(paths, host.lower().removeprefix("www."), choice)
             print(f"{host}: " + (choice or "choice removed"))
@@ -385,7 +407,8 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         return 0
     print(
         "Sign in to these in your browser (your own account; workgraph never sees "
-        "a password). A site with sign-in is indexed only after you sign in."
+        "a password). Public first: a site waits for sign-in only when its public "
+        "pages miss content behind sign-in."
     )
     must = [r for r in rows if r["host"] in waiting]
     maybe = [r for r in rows if r["host"] not in waiting]

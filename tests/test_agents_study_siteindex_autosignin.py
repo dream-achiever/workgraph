@@ -365,6 +365,7 @@ def test_gate_trusts_a_verified_auto_signin_over_a_cached_home_page(
     from workgraph.agents.study import siteindex_store as store
 
     paths = HubPaths(tmp_path)
+    si.choose(paths, SITE["host"], "signin")  # a site you want signed
     cached = b'<a href="/enter">Log in</a>'  # same HTML for everyone
     args = (paths, SITE, True, lambda u: cached, lambda u: cached)
     assert si.gate(*args, today="2026-11-28") == "needs"

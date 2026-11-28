@@ -377,6 +377,58 @@ def test_repo_app_pages_and_file_rows_are_not_lessons() -> None:
     assert [t for _, t in got.outline] == ["01_Day_Introduction"]
 
 
+# -------------------------------------------------------- public first
+def _walls(paths: HubPaths, n: int) -> None:
+    with store.connect(paths, "learn.example.org") as con:
+        for i in range(n):
+            store.enqueue(con, f"{B}/locked/{i}", 1, 1.0, "")
+            store.mark(con, f"{B}/locked/{i}", "signin", DAY.isoformat())
+
+
+def test_public_verdict_judges_from_the_pages_tried(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "learn.example.org") as con:
+        assert signin.public_verdict(con)["enough"] is None  # nothing tried yet
+    _walls(paths, 2)
+    with store.connect(paths, "learn.example.org") as con:
+        assert signin.public_verdict(con)["enough"] is None  # 2 walls: too few
+    _walls(paths, 3)
+    with store.connect(paths, "learn.example.org") as con:
+        assert signin.public_verdict(con) == {"ok": 0, "walls": 3, "enough": False}
+
+
+def test_public_first_indexes_a_site_with_login_and_waits_only_for_walls(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    # the home page offers "Log in", but nothing is behind it: indexed public
+    out = run.run(
+        paths, get=FakeWeb(SITE), pause=0, today=DAY, is_signed=lambda h, host: False
+    )
+    assert out["waiting"] == [] and out["sites"]["learn.example.org"]["read"] >= 9
+    assert signin.waiting(paths) == []
+    with store.connect(paths, "learn.example.org") as con:
+        gate = store.get_meta(con, "signin")
+    assert gate["state"] == "public" and gate["public"]["enough"] is True
+    # an expired session on a site whose public pages are enough: no re-sign-in
+    out = run.run(
+        paths, get=FakeWeb(SITE), pause=0, today=DAY, is_signed=lambda h, host: True
+    )
+    assert out["waiting"] == []
+    # the public crawl met pages behind sign-in: now it is worth signing in
+    _walls(paths, 5)
+    out = run.run(
+        paths, get=FakeWeb(SITE), pause=0, today=DAY, is_signed=lambda h, host: False
+    )
+    assert out["waiting"] == ["learn.example.org"]
+    signin.choose(paths, "learn.example.org", "public")  # you say public is fine
+    out = run.run(
+        paths, get=FakeWeb(SITE), pause=0, today=DAY, is_signed=lambda h, host: False
+    )
+    assert out["waiting"] == []
+
+
 # -------------------------------------------------------- signed in first
 def test_login_detection() -> None:
     assert signin.offers_login("<a href='/users/sign_in'>Sign in</a>")
@@ -394,11 +446,12 @@ def test_gate_waits_for_sign_in_then_indexes_signed(
 
     paths = HubPaths(tmp_path)
     _site(paths)
+    signin.choose(paths, "learn.example.org", "signin")  # you want it signed
     web = FakeWeb(SITE)
     out = run.run(paths, get=web, pause=0, today=DAY, is_signed=lambda h, host: False)
     assert out["waiting"] == ["learn.example.org"] and out["sites"] == {}
     assert signin.waiting(paths) == ["learn.example.org"]
-    assert [u for u, _ in web.calls] == [f"{B}/"]  # only the home page was looked at
+    assert web.calls == []  # you chose sign-in: nothing read before it
     # signed in now, and the page shows it: indexed with your session
     pages = dict(SITE)
     pages[f"{B}/"] = (
@@ -415,6 +468,7 @@ def test_gate_waits_for_sign_in_then_indexes_signed(
 def test_expired_session_waits_and_public_or_skip_choices(tmp_path: Path) -> None:
     paths = HubPaths(tmp_path)
     _site(paths)
+    signin.choose(paths, "learn.example.org", "signin")
     # a cookie, but the page still offers sign-in: the session expired
     out = run.run(
         paths, get=FakeWeb(SITE), pause=0, today=DAY, is_signed=lambda h, host: True
@@ -439,6 +493,7 @@ def test_expired_session_waits_and_public_or_skip_choices(tmp_path: Path) -> Non
 def test_job_reminds_once_a_day_and_schedule_job_shape(tmp_path: Path) -> None:
     paths = HubPaths(tmp_path)
     _site(paths)
+    signin.choose(paths, "learn.example.org", "signin")
     posted: list[Any] = []
     out = run.job(
         paths,

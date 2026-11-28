@@ -147,6 +147,9 @@ def run(
             pause=pause,
             today=today,
         )
+        with store.connect(paths, s["host"]) as con:  # public first: judge now
+            gate = store.get_meta(con, "signin") or {}
+            store.set_meta(con, "signin", gate | {"public": signin.public_verdict(con)})
     out["cards"] = practice.cards(paths, day=today)
     if out["cards"]:
         log(f"site index: {out['cards']} new recall cards (deck {practice.DECK})")

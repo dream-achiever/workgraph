@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.65.3] - 2026-11-28
+
+- fix(agents): study indexes bookmarked sites from public pages first and asks for sign-in or re-sign-in only when the public crawl meets pages behind sign-in (`study site signin --signin HOST` to always sign in)
+
 ## [0.65.2] - 2026-11-28
 
 - feat(agents): study never auto-signs in to sites you exclude (`study site signin --no-auto SITE`) and signs in to learner, not recruiter, logins (HackerEarth developer login, `--login-page`)

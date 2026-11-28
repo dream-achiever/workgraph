@@ -1,6 +1,6 @@
 [project]
 name = "workgraph"
-version = "0.65.2"
+version = "0.65.3"
 description = "Universal CodeGraph & Graphify synchronization daemon"
 readme = "README.md"
 license = { text = "Apache-2.0" }

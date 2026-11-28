@@ -204,7 +204,30 @@ _LOGGED_IN = re.compile(
     re.I,
 )
 STATES = ("signed", "needs", "public", "skip")
-CHOICES = ("public", "skip")
+CHOICES = ("public", "skip", "signin")
+# Public first: a site that only *offers* sign-in is indexed from its public
+# pages; it waits for (re-)sign-in only when that crawl met pages behind it.
+PROBE_PAGES = 10  # public pages tried before judging
+WALL_MIN = 3  # at least this many pages behind sign-in ...
+WALL_SHARE = 0.2  # ... and this share of the pages tried
+
+
+def public_verdict(con: Any) -> dict[str, Any]:
+    """Does indexing without sign-in give the full site? From the pages the
+    public crawl already tried: ``enough`` True (public is as good), False
+    (sign-in unlocks real content) or None (not enough pages tried yet)."""
+    row = con.execute(
+        "SELECT SUM(status='ok'), SUM(status IN ('signin','premium')) FROM pages"
+    ).fetchone()
+    ok, walls = int(row[0] or 0), int(row[1] or 0)
+    tried = ok + walls
+    if walls >= WALL_MIN and walls >= WALL_SHARE * max(tried, 1):
+        enough: bool | None = False
+    elif tried >= PROBE_PAGES:
+        enough = True
+    else:
+        enough = None  # probe: index public pages first, then judge
+    return {"ok": ok, "walls": walls, "enough": enough}
 
 
 def offers_login(raw: str) -> bool:
@@ -239,7 +262,8 @@ def choices(paths: HubPaths) -> dict[str, str]:
 
 
 def choose(paths: HubPaths, host: str, choice: str) -> None:
-    """``public``: index without signing in; ``skip``: never index; ``""``: undo."""
+    """``public``: index without signing in; ``skip``: never index;
+    ``signin``: always wait for your sign-in; ``""``: undo (public first)."""
     import json
 
     if choice and choice not in CHOICES:
@@ -265,8 +289,10 @@ def gate(
     recheck_days: int = 30,
 ) -> str:
     """The site's sign-in state before indexing: ``signed`` (index with your
-    session), ``public`` (no sign-in on the site, or you chose public),
-    ``needs`` (it has sign-in and you are not signed in: wait), ``skip``."""
+    session), ``public`` (no sign-in needed: no sign-in on the site, its public
+    pages give the full site, or you chose public), ``needs`` (sign-in unlocks
+    pages the public crawl could not read, or you chose ``signin``: wait),
+    ``skip``. Public first: a site never waits only because it has a login."""
     import datetime as dt
 
     host = site["host"]
@@ -275,6 +301,16 @@ def gate(
         return "skip"
     with store.connect(paths, host) as con:
         old = store.get_meta(con, "signin") or {}
+        verdict = public_verdict(con)
+    old = old | {"public": verdict}
+
+    def unsigned() -> str:  # no (valid) session: is public enough?
+        if picked == "public":
+            return "public"
+        if picked == "signin":
+            return "needs"
+        return "needs" if verdict["enough"] is False else "public"
+
     if signed_cookie:
         try:
             raw = signed_get(site["url"]).decode("utf-8", errors="replace")
@@ -283,11 +319,10 @@ def gate(
             ok = None
         if ok is False and _recent(old.get("auto", ""), today, recheck_days):
             ok = True  # auto sign-in saw you signed in; this home page is cached
-        state = "needs" if ok is False and picked != "public" else "signed"
-        if ok is False and picked == "public":
-            state = "public"
-    elif picked == "public":
-        state = "public"
+        # session expired: re-sign-in only when public pages are not enough
+        state = unsigned() if ok is False else "signed"
+    elif picked in ("public", "signin"):
+        state = unsigned()
     else:
         fresh = False
         if old.get("checked") and today and "login" in old:
@@ -303,7 +338,7 @@ def gate(
                 has_login = offers_login(raw)
             except Exception:
                 has_login = False
-        state = "needs" if has_login else "public"
+        state = unsigned() if has_login else "public"
         old = old | {"login": has_login, "checked": today}
     with store.connect(paths, host) as con:
         store.set_meta(

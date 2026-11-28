@@ -789,11 +789,16 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
 - **Use**: `study site explore | path | explain | offers | status`, MCP tool `workgraph_site_explore`;
   cheatsheet rows and interview questions become cards in deck `sites` without a model; courses give the next
   lesson in order (`today`, `week`, `done`); problem lists give problems.
-- **Signed in first** (`siteindex_signin.gate`): before a site is indexed, its home page is checked. A site that
-  offers sign-in is indexed only when your browser session shows you signed in (sign-out link, account menu, or
-  your `site_account`); otherwise it waits (`needs`), and a daily notification names the waiting sites and the
-  command that opens them. An expired session waits too. `study site signin --public <host>` indexes a site you
-  have no account on; `--skip <host>` never indexes it. `study site index --any-signin` bypasses the gate.
+- **Public first** (`siteindex_signin.gate`, `public_verdict`; changed 2026-11-28 from "signed in first"): a
+  site that only *offers* sign-in is indexed from its public pages, and so is a site whose session expired. It
+  waits for sign-in or re-sign-in (`needs`, daily notification, `signin --auto`) only when the public crawl met
+  pages behind sign-in: at least `WALL_MIN` (3) wall pages and `WALL_SHARE` (20%) of the pages tried. Under
+  `PROBE_PAGES` (10) tried pages the verdict is unknown and the site is indexed public (that crawl is the probe).
+  The verdict is refreshed after every crawl and shown by `study site offers <host>`. Why: on 2026-11-28, 12 of
+  39 indexed sites were waiting, none with a single wall page; signing in gave nothing their public pages did not.
+  A valid session is still used. `study site signin --signin <host>` makes a site always wait for sign-in (for
+  example for progress that only shows signed in); `--public <host>` never waits; `--skip <host>` never indexes;
+  `--undo <host>` goes back to public first. `study site index --any-signin` bypasses the gate.
 - **Automation**: `study schedule install` adds the job `study-sites` (every 20 min, on wake and login, network
   only, no model): 6 sites x 10 pages per run, one slice per site per day, 2,000 pages a day, so every bookmarked
   site gets a first pass in about ten days. - **Schedule**: `_bookmarks_step` runs `siteindex_run.tick` (2 sites, 12 pages, 90 s, one slice per site per
