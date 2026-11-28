@@ -3,7 +3,7 @@
 
 When an organization locks the wallpaper (``wallpaper.managed_picture``) the
 lock screen never shows a card picture, but it does list notifications. Each
-time the screen is locked, every card of the current pack is posted once,
+time the screen is locked (``lockwatch`` hears it, no polling), every card of the current pack is posted once,
 last card first, so the first card is on top of the stack and the developer
 scrolls down through the rest. Nothing is posted while the screen is
 unlocked, so Notification Center does not fill up during work.
@@ -145,8 +145,10 @@ def status_lines(cfg: StudyConfig, managed: str) -> list[str]:
         lines.append("lock screen: shows the card (desktop picture)")
     if on:
         lines.append(
-            "  all cards are posted as notifications each time the screen locks "
-            "(within 5 min) by the app ~/Applications/Workgraph Study.app; a click "
+            "  all cards are posted as notifications the moment the screen locks "
+            "(outside quiet hours) by `study lockwatch` (start it once: workgraph "
+            "agents study lockwatch --install) through the app "
+            "~/Applications/Workgraph Study.app; a click "
             "opens all cards in Preview to scroll through. To read them there: "
             "System Settings > Notifications > Workgraph Study: allow, "
             "Show previews: Always"

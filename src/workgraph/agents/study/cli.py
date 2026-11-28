@@ -27,6 +27,7 @@ from workgraph.agents.study import (
     cli_heal,
     cli_history,
     cli_learn,
+    cli_lockwatch,
     cli_manage,
     cli_site,
     cli_sites,
@@ -131,6 +132,7 @@ def add_study_parser(asub: Any) -> None:
     cli_site.add_parsers(s)
     cli_heal.add_parsers(s)
     cli_history.add_parsers(s)
+    cli_lockwatch.add_parsers(s)
     imp = s.add_parser(
         "improve",
         help="Fact-check older answers again with the current models "
@@ -186,6 +188,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             **cli_site.HANDLERS,
             **cli_heal.HANDLERS,
             **cli_history.HANDLERS,
+            **cli_lockwatch.HANDLERS,
             **cli_learn.HANDLERS,
         }[command]
         return handler(args, paths, cfg)

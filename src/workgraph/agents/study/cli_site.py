@@ -96,6 +96,21 @@ def add_parsers(s: Any) -> None:
     )
     si.add_argument("--wait", type=float, default=60.0, help="seconds per site")
     si.add_argument(
+        "--no-auto",
+        default="",
+        metavar="SITE",
+        help="never sign in to SITE automatically (host or name part, e.g. amazon)",
+    )
+    si.add_argument(
+        "--allow-auto", default="", metavar="SITE", help="undo --no-auto for SITE"
+    )
+    si.add_argument(
+        "--login-page",
+        nargs=2,
+        metavar=("HOST", "URL"),
+        help="sign in to HOST at URL (e.g. its learner, not recruiter, login)",
+    )
+    si.add_argument(
         "--setup",
         action="store_true",
         help="once: sign in to Google in workgraph's study browser profile",
@@ -318,6 +333,21 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             si.choose(paths, host.lower().removeprefix("www."), choice)
             print(f"{host}: " + (choice or "choice removed"))
             return 0
+    if args.no_auto or args.allow_auto:
+        want = (args.no_auto or args.allow_auto).strip().lower().removeprefix("www.")
+        rest = [p for p in cfg.site_noauto if p != want]
+        cfg.site_noauto = sorted([*rest, want]) if args.no_auto else rest
+        cfgmod.save(paths, cfg)
+        print(f"no auto sign-in: {', '.join(cfg.site_noauto) or '(none)'}")
+        return 0
+    if args.login_page:
+        host, url = args.login_page
+        if not url.startswith("https://"):
+            raise ValueError("the sign-in page must be an https:// URL")
+        cfg.site_login[host.lower().removeprefix("www.")] = url
+        cfgmod.save(paths, cfg)
+        print(f"{host}: sign in at {url}")
+        return 0
     if args.setup:
         from workgraph.agents.study import siteindex_autosignin as auto
 
@@ -407,8 +437,12 @@ def _auto_signin(
         for s in crawl.candidates(paths)
         if (want in s["host"] if want != "*" else s["host"] in waiting)
     ][: args.limit]
+    manual = [s["host"] for s in sites if auto.no_auto(s["host"], cfg.site_noauto)]
+    sites = [s for s in sites if s["host"] not in manual]
+    for h in manual:
+        print(f"  {h:30} no auto sign-in (your choice): sign in yourself")
     if not sites:
-        print("no site waits for your sign-in")
+        print("no site waits for auto sign-in")
         return 0
 
     def home_page(url: str) -> str:
@@ -427,6 +461,8 @@ def _auto_signin(
         allow_new=args.allow_new,
         wait_s=args.wait,
         site_profile=cfg.site_profile,
+        noauto=cfg.site_noauto,
+        login=cfg.site_login,
         log=print,
         fetch_home=home_page,
     )
@@ -434,6 +470,8 @@ def _auto_signin(
         print(f"auto sign-in cannot start: {out['blocked']}")
         return 2
     got = out["sites"]
+    if not got:
+        return 0
     ok = [h for h, r in got.items() if r == "signed"]
     print(f"signed in to {len(ok)} of {len(got)} sites (study browser profile)")
     hints = {

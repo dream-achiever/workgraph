@@ -372,3 +372,62 @@ def test_gate_trusts_a_verified_auto_signin_over_a_cached_home_page(
         store.set_meta(con, "signin", {"auto": "2026-11-28"})
     assert si.gate(*args, today="2026-11-28") == "signed"
     assert si.gate(*args, today="2027-02-01") == "needs"  # too old: check again
+
+
+def test_no_auto_matches_hosts_and_name_parts() -> None:
+    pats = ["linkedin.com", "github.com", "amazon", "aws", "digitalocean.com"]
+    for host in (
+        "www.linkedin.com",
+        "github.com",
+        "gist.github.com",
+        "aws.amazon.com",
+        "developer.amazon.com",
+        "amazon.in",
+        "docs.aws.example.org",
+        "www.digitalocean.com",
+    ):
+        assert auto.no_auto(host, pats), host
+    for host in ("leetcode.com", "notgithub.com", "amazonaws-study.dev", "dev.to"):
+        assert not auto.no_auto(host, pats), host
+
+
+def test_excluded_sites_are_never_opened(tmp_path: Path) -> None:
+    drv = FakeDriver(["picked"])
+    gh = {"host": "github.com", "url": "https://github.com/"}
+    out = auto.run_all(
+        HubPaths(tmp_path), [gh, SITE], ACCOUNT, drv=drv, noauto=["github.com"]
+    )
+    assert out["manual"] == ["github.com"]
+    assert out["sites"] == {"learn.example.org": "signed"}
+    assert not any("github.com/" in u for u in drv.tabs.values())
+
+
+def test_hackerearth_starts_at_the_developer_login() -> None:
+    he = {"host": "www.hackerearth.com", "url": "https://www.hackerearth.com/"}
+    home = '<a href="https://app.hackerearth.com/recruiters/login/">Login</a>'
+    assert auto.start_page(he, home, {}) == "https://www.hackerearth.com/login/"
+    mine = {"hackerearth.com": "https://www.hackerearth.com/login/?next=/practice"}
+    assert auto.start_page(he, home, mine) == mine["hackerearth.com"]
+
+
+def test_login_url_skips_recruiter_and_business_logins() -> None:
+    raw = (
+        '<a href="https://app.example.org/recruiters/login/">Hire</a>'
+        '<a href="/business/login">Teams</a><a href="/login">Log in</a>'
+    )
+    assert auto.login_url(raw, SITE["url"]) == "https://learn.example.org/login"
+    only = '<a href="https://app.example.org/recruiters/login/">Login</a>'
+    assert auto.login_url(only, SITE["url"]) == SITE["url"]
+
+
+def test_noauto_and_login_round_trip_in_config(tmp_path: Path) -> None:
+    from workgraph.agents.study import config as cfgmod
+
+    paths = HubPaths(tmp_path)
+    cfg = cfgmod.load(paths)
+    cfg.site_noauto = ["amazon", "linkedin.com"]
+    cfg.site_login = {"hackerearth.com": "https://www.hackerearth.com/login/"}
+    cfgmod.save(paths, cfg)
+    back = cfgmod.load(paths)
+    assert back.site_noauto == ["amazon", "linkedin.com"]
+    assert back.site_login == cfg.site_login

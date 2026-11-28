@@ -281,7 +281,7 @@ def test_status_explains_managed_lock_screen(
     assert study_cli.cmd_study(parser.parse_args(["study", "status"]), paths) == 0
     out = capsys.readouterr().out
     assert "shows the card (desktop picture)" in out
-    assert "each time the screen locks" in out
+    assert "the moment the screen locks" in out and "lockwatch --install" in out
 
 
 def test_default_post_uses_app_then_falls_back(

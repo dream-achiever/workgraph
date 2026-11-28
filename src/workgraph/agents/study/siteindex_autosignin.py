@@ -441,21 +441,56 @@ def google_ready(drv: Driver) -> bool:
 
 
 def login_url(raw: str, url: str) -> str:
-    """The site's own sign-in link from its home page, else the home page."""
-    m = re.search(
+    """The site's own sign-in link from its home page (not a recruiter or
+    business login), else the home page."""
+    for m in re.finditer(
         r"href=[\"']([^\"']*(?:/login|/log-in|/signin|/sign-in|/sign_in|"
         r"/accounts/login|/users/sign_in)[^\"']*)[\"']",
         raw[:2_000_000],
         re.I,
-    )
-    if not m:
-        return url
-    href = m.group(1).replace("&amp;", "&")
-    if href.startswith("https://"):
-        return href
-    if href.startswith("/") and not href.startswith("//"):
-        return "/".join(url.split("/", 3)[:3]) + href
+    ):
+        href = m.group(1).replace("&amp;", "&")
+        if _NOT_LEARNER.search(href):
+            continue
+        if href.startswith("https://"):
+            return href
+        if href.startswith("/") and not href.startswith("//"):
+            return "/".join(url.split("/", 3)[:3]) + href
     return url
+
+
+# Sign-in pages for learners where a site's home links to another login
+# (HackerEarth's home links only the recruiter login). Config site_login wins.
+LOGIN_PAGES = {"hackerearth.com": "https://www.hackerearth.com/login/"}
+_NOT_LEARNER = re.compile(r"recruit|employer|business|enterprise|/hire|for-teams", re.I)
+
+
+def no_auto(host: str, patterns: list[str]) -> bool:
+    """Is ``host`` excluded from auto sign-in? A pattern with a dot matches the
+    host and its subdomains; one without matches any part of the name."""
+    h = host.lower().removeprefix("www.")
+    parts = h.split(".")
+    for p in patterns:
+        p = p.strip().lower().removeprefix("www.")
+        if not p:
+            continue
+        if "." in p:
+            if h == p or h.endswith("." + p):
+                return True
+        elif p in parts:
+            return True
+    return False
+
+
+def start_page(site: dict[str, Any], raw_home: str, login: dict[str, str]) -> str:
+    """Where sign-in starts: your ``site_login`` page, a known learner page,
+    else the site's own (non-recruiter) sign-in link, else its home page."""
+    host = site["host"].lower().removeprefix("www.")
+    for table in (login, LOGIN_PAGES):
+        url = table.get(host) or table.get("www." + host) or ""
+        if url.startswith("https://"):
+            return url
+    return login_url(raw_home, site["url"])
 
 
 def _signed(names: list[str]) -> bool:
@@ -471,9 +506,10 @@ def sign_in(
     wait_s: float = 60.0,
     raw_home: str = "",
     sleep: Callable[[float], None] = time.sleep,
+    login: dict[str, str] | None = None,
 ) -> str:
     """Sign in to one site in the study profile; one of ``RESULTS``."""
-    start = login_url(raw_home, site["url"])
+    start = start_page(site, raw_home, login or {})
     if not start.startswith("https://"):
         return "no-tab"
     tab = drv.open(start)
@@ -530,6 +566,8 @@ def run_all(
     log: Log = lambda m: None,
     fetch_home: Callable[[str], str] = lambda u: "",
     site_profile: str = "",
+    noauto: list[str] | None = None,
+    login: dict[str, str] | None = None,
     drv: Driver | None = None,
     start: Callable[[], bool] | None = None,
     sleep: Callable[[float], None] = time.sleep,
@@ -558,7 +596,12 @@ def run_all(
             )
         }
     out: dict[str, Any] = {"profile": str(profile_dir(paths)), "sites": {}}
+    skipped = [s["host"] for s in sites if no_auto(s["host"], noauto or [])]
+    out["manual"] = skipped
     for s in sites:
+        if s["host"] in skipped:
+            log(f"site {s['host']}: no auto sign-in (site_noauto): sign in yourself")
+            continue
         try:
             got = sign_in(
                 s,
@@ -568,6 +611,7 @@ def run_all(
                 wait_s=wait_s,
                 raw_home=fetch_home(s["url"]),
                 sleep=sleep,
+                login=login,
             )
         except (OSError, ValueError) as exc:  # a slow tab must not stop the rest
             log(f"site {s['host']}: auto sign-in failed ({type(exc).__name__})")

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.65.2] - 2026-11-28
+
+- feat(agents): study never auto-signs in to sites you exclude (`study site signin --no-auto SITE`) and signs in to learner, not recruiter, logins (HackerEarth developer login, `--login-page`)
+
 ## [0.65.1] - 2026-11-28
 
 - feat(agents): study uses one named browser profile for sign-in, re-sign-in and signed-in indexing (`study site profile`), reads its session from the running study Chrome, and counts a sign-in only when the page shows it

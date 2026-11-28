@@ -133,6 +133,11 @@ class StudyConfig:
     # indexing: its name ("My Automation"), folder ("Profile 12") or email;
     # empty: the profile signed in as site_account
     site_profile: str = ""
+    # sites never signed in to (or again) automatically: a host ("linkedin.com",
+    # its subdomains too) or a name part ("amazon" = aws.amazon.com, amazon.in)
+    site_noauto: list[str] = field(default_factory=list)
+    # host -> the sign-in page to use (e.g. a site's learner, not recruiter, login)
+    site_login: dict[str, str] = field(default_factory=dict)
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -354,6 +359,8 @@ class StudyConfig:
             "site_account": self.site_account,
             "site_browser": self.site_browser,
             "site_profile": self.site_profile,
+            "site_noauto": self.site_noauto,
+            "site_login": self.site_login,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -538,6 +545,18 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_account=str(raw.get("site_account") or "").strip(),
         site_browser=str(raw.get("site_browser") or "Google Chrome").strip(),
         site_profile=str(raw.get("site_profile") or "").strip(),
+        site_noauto=[
+            str(x).strip().lower()
+            for x in _list(raw.get("site_noauto"), "site_noauto")
+            if str(x).strip()
+        ],
+        site_login={
+            str(k).lower(): str(v)
+            for k, v in (raw.get("site_login") or {}).items()
+            if str(v).startswith("https://")
+        }
+        if isinstance(raw.get("site_login"), dict)
+        else {},
         revise_rounds=_int(raw, "revise_rounds", 2),
         rotate_minutes=_int(raw, "rotate_minutes", 10),
         models={
