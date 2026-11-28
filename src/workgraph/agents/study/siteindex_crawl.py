@@ -171,7 +171,17 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
     )
 
 
-def seed(con: Any, site: dict[str, Any], get: Fetch, robots: Any, log: Log) -> int:
+def seed(
+    con: Any,
+    site: dict[str, Any],
+    get: Fetch,
+    robots: Any,
+    log: Log,
+    deadline: float = 0.0,
+) -> int:
+    """Queue the bookmarks, home, well-known pages and sitemap URLs. Sitemaps
+    stop at ``SITEMAP_MAX`` URLs or ``deadline`` (``time.monotonic()``); the
+    pages read later add the links a cut-short sitemap left out."""
     n = 0
     for u in site.get("seeds") or []:
         store.enqueue(con, norm_url(u), 0, 3.0, "bookmark")
@@ -188,8 +198,15 @@ def seed(con: Any, site: dict[str, Any], get: Fetch, robots: Any, log: Log) -> i
     maps = robots[1] if robots else []
     found: dict[str, str] = {}
     for m in maps[:3]:
+        if deadline and time.monotonic() >= deadline:
+            log(f"site {site['host']}: sitemaps cut short (time); pages add links")
+            break
         try:
-            found.update(sites.sitemap_urls(get(m), get))
+            found.update(
+                sites.sitemap_urls(
+                    get(m), get, limit=SITEMAP_MAX - len(found), deadline=deadline
+                )
+            )
         except Exception as exc:
             log(f"site {site['host']}: no sitemap at {m} ({type(exc).__name__})")
         if len(found) >= SITEMAP_MAX:
@@ -289,7 +306,9 @@ def crawl(
     with store.connect(paths, host) as con:
         robots = sites._robots(site["url"], get) if site.get("whole", True) else None
         if not store.get_meta(con, "seeded"):
-            got["queued"] = seed(con, site, get, robots, log)
+            # sitemaps get at most half the time: the rest reads pages
+            half = time.monotonic() + max(0.0, deadline - time.monotonic()) / 2
+            got["queued"] = seed(con, site, get, robots, log, deadline=half)
             store.set_meta(con, "seeded", today.isoformat())
             store.set_meta(
                 con, "site", {k: site[k] for k in ("url", "bookmarks", "whole")}

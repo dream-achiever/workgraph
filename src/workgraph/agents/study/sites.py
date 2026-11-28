@@ -166,11 +166,23 @@ def _robots(site: str, get: Fetch) -> tuple[Robots, list[str]]:
     return rp, maps or [urllib.parse.urljoin(site, "/sitemap.xml")]
 
 
-def sitemap_urls(data: bytes, get: Fetch, depth: int = 0) -> dict[str, str]:
-    """``url -> lastmod`` from a sitemap or a sitemap index (one level deep)."""
+def sitemap_urls(
+    data: bytes,
+    get: Fetch,
+    depth: int = 0,
+    limit: int = 0,
+    deadline: float = 0.0,
+) -> dict[str, str]:
+    """``url -> lastmod`` from a sitemap or a sitemap index (one level deep).
+
+    An index can name hundreds of child sitemaps: with ``limit`` (URLs) or
+    ``deadline`` (``time.monotonic()``) no further child is fetched once
+    either is reached, so one big site cannot use up a whole run."""
     root = safe_xml(data)
     out: dict[str, str] = {}
     for el in root:
+        if limit and len(out) >= limit:
+            break
         kind = _local(el.tag)
         loc = lastmod = ""
         for c in el:
@@ -182,6 +194,8 @@ def sitemap_urls(data: bytes, get: Fetch, depth: int = 0) -> dict[str, str]:
         if not loc:
             continue
         if kind == "sitemap" and depth == 0:
+            if deadline and time.monotonic() >= deadline:
+                break
             try:
                 out.update(sitemap_urls(get(loc), get, 1))
             except Exception:

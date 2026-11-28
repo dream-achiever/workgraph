@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.65.4] - 2026-11-28
+
+- fix(agents): site indexing stops reading big sitemap indexes at a URL cap and half the run's time, so the 20-minute job no longer times out
+
 ## [0.65.3] - 2026-11-28
 
 - fix(agents): study indexes bookmarked sites from public pages first and asks for sign-in or re-sign-in only when the public crawl meets pages behind sign-in (`study site signin --signin HOST` to always sign in)
