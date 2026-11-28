@@ -815,6 +815,17 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
     `cookies.stores` also reads that profile. Never types or reads a password; stops at a password, code or
     challenge (`needs-you`) and at Google's "share your name and email" screen unless `--allow-new`.
 
+  - **Study profile** (`site_profile`, `study site profile <name>`): the browser profile study uses for sign-in,
+    re-sign-in, auto sign-in and signed-in indexing, matched by name, folder or email. When it is a profile of
+    workgraph's study Chrome, every window opens there (`--profile-directory`, no profile picker) and index runs
+    start that Chrome hidden (`open -g -j`) when it is not running. Chrome encrypts that profile's cookies with a
+    key workgraph cannot read (`v11`), so signed-in fetches take the site's cookies from the running study Chrome
+    over DevTools (`live_cookies`, `Storage.getCookies`, localhost only).
+  - **Signed in means the page says so**: a session cookie alone is not proof (dev.to and GitHub set one for
+    signed-out visitors). Auto sign-in finishes only when the rendered page shows a sign-out link, a logged-in
+    marker or your account, twice in a row; it then records the day, and the gate trusts that for 30 days over a
+    cached signed-out home page.
+
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here).
 

@@ -44,4 +44,9 @@ def test_a_test_can_still_pass_its_own_runner(tmp_path: Path) -> None:
         return subprocess.CompletedProcess(argv, 0, "", "")
 
     wallpaper.show(tmp_path / "card.png", run=run)
-    assert seen and seen[0][0] == "/usr/bin/osascript"
+    assert seen and seen[0][:3] == [
+        sys.executable,
+        "-m",
+        "workgraph.agents.study.wallpaper_native",
+    ]
+    assert seen[0][3] == "set"

@@ -129,6 +129,10 @@ class StudyConfig:
     site_account: str = ""
     # the browser `study site signin` opens for you to sign in
     site_browser: str = "Google Chrome"
+    # the browser profile study uses for sign-in, re-sign-in and signed-in
+    # indexing: its name ("My Automation"), folder ("Profile 12") or email;
+    # empty: the profile signed in as site_account
+    site_profile: str = ""
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -349,6 +353,7 @@ class StudyConfig:
             "site_index": self.site_index,
             "site_account": self.site_account,
             "site_browser": self.site_browser,
+            "site_profile": self.site_profile,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -532,6 +537,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_index=_bool(raw, "site_index", True),
         site_account=str(raw.get("site_account") or "").strip(),
         site_browser=str(raw.get("site_browser") or "Google Chrome").strip(),
+        site_profile=str(raw.get("site_profile") or "").strip(),
         revise_rounds=_int(raw, "revise_rounds", 2),
         rotate_minutes=_int(raw, "rotate_minutes", 10),
         models={

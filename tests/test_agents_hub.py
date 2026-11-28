@@ -24,7 +24,7 @@ from workgraph.daemon import render_plist
 
 
 class FakeRunner:
-    """Records claude/osascript calls; runs git for real."""
+    """Records claude/notifier calls; runs git for real."""
 
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
@@ -391,7 +391,8 @@ def test_prune_without_backups_dir(tmp_path: Path) -> None:
 def test_notify_only_when_requested_and_changed(hub: HubPaths) -> None:
     runner = FakeRunner()
     _sync(hub, runner, notify=True)
-    assert any(c[0] == "osascript" for c in runner.calls)
+    assert any(c[0] == "/usr/bin/open" for c in runner.calls)  # the notifier app
+    assert not any("osascript" in c[0] for c in runner.calls)
 
 
 def test_missing_registry_starts_empty(tmp_path: Path) -> None:

@@ -19,7 +19,7 @@ WORK = dt.datetime(2026, 11, 25, 14, 30)  # a Wednesday, inside 11:00-18:00
 
 
 class FakeMac:
-    """osacompile writes a minimal bundle; open drains the queue like the app."""
+    """swiftc "builds" (nothing); open drains the queue like the app."""
 
     def __init__(self, paths: HubPaths) -> None:
         self.paths = paths
@@ -28,12 +28,6 @@ class FakeMac:
 
     def __call__(self, argv: list[str]) -> subprocess.CompletedProcess[str]:
         self.calls.append(argv)
-        if argv[0] == "/usr/bin/osacompile":
-            app = Path(argv[2])
-            (app / "Contents").mkdir(parents=True, exist_ok=True)
-            (app / "Contents" / "Info.plist").write_bytes(
-                plistlib.dumps({"CFBundleName": "x"})
-            )
         if argv[0] == "/usr/bin/open":
             q = notifier.queue_file(self.paths)
             self.posted += q.read_text(encoding="utf-8").splitlines()
@@ -57,18 +51,77 @@ def test_app_built_once_with_bundle_id_and_hidden(paths: HubPaths) -> None:
     assert info["CFBundleIdentifier"] == notifier.BUNDLE_ID
     assert info["LSUIElement"] is True
     assert [c[0] for c in mac.calls] == [
-        "/usr/bin/osacompile",
+        "/usr/bin/xcode-select",
+        "/usr/bin/swiftc",
         "/usr/bin/codesign",
         notifier.LSREGISTER,
     ]
+    assert mac.calls[1][-1] == str(notifier._dir(paths) / "notifier.swift")
+    assert mac.calls[1][-2] == str(app / "Contents" / "MacOS" / notifier.EXE)
+    assert info["CFBundleExecutable"] == notifier.EXE
     assert info["CFBundleURLTypes"][0]["CFBundleURLSchemes"] == ["workgraph-study"]
+    assert info["WorkgraphQueue"] == str(notifier.queue_file(paths))
+    assert info["WorkgraphTarget"] == str(notifier.target_file(paths))
+    assert info["WorkgraphHome"] == str(paths.home)
+    assert info["WorkgraphRate"][1:] == ["agents", "study", "rate-url"]
     notifier.ensure_app(paths, mac)
-    assert len(mac.calls) == 3  # stamp matches: not rebuilt
-    src = (notifier._dir(paths) / "notifier.applescript").read_text(encoding="utf-8")
-    assert str(notifier.queue_file(paths)) in src
-    assert "on reopen" in src and "/usr/bin/open -a Preview" in src
-    assert "on open location" in src and "agents study rate-url" in src
-    assert f"WORKGRAPH_HUB_HOME='{paths.home}'" in src
+    assert len(mac.calls) == 4  # stamp matches: not rebuilt
+    src = (notifier._dir(paths) / "notifier.swift").read_text(encoding="utf-8")
+    assert "UNUserNotificationCenter" in src and "applicationShouldHandleReopen" in src
+    assert '"-a", "Preview"' in src and "WorkgraphRate" in src
+    assert "osascript" not in src and "NSAppleScript" not in src
+
+
+def test_rebuild_removes_the_old_applescript_app(paths: HubPaths) -> None:
+    old = notifier.app_path(paths) / "Contents" / "Resources" / "Scripts"
+    old.mkdir(parents=True)
+    (old / "main.scpt").write_text("x")
+    stale = notifier._dir(paths) / "notifier.applescript"
+    stale.parent.mkdir(parents=True, exist_ok=True)
+    stale.write_text("x")
+    notifier.ensure_app(paths, FakeMac(paths))
+    assert not old.exists() and not stale.exists()
+
+
+def test_no_swift_compiler_falls_back_to_the_inbox(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+
+    def no_tools(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 2, "", "no developer tools")
+
+    monkeypatch.setattr(notifier.shutil, "which", lambda name: None)
+    with pytest.raises(notifier.NoNativeApp):
+        notifier.ensure_app(paths, no_tools)
+    assert (
+        notifier.post(paths, [("T\tx", "body")], None, run=no_tools, now=EVENING) == 0
+    )
+    line = notifier.inbox_file(paths).read_text(encoding="utf-8").strip()
+    assert line.endswith("\tT x\tbody")
+    assert all(c[0] != "/usr/bin/open" for c in calls)
+
+
+def test_no_swift_compiler_uses_terminal_notifier_when_installed(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+
+    def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        rc = 2 if argv[0] == "/usr/bin/xcode-select" else 0
+        return subprocess.CompletedProcess(argv, rc, "", "")
+
+    monkeypatch.setattr(notifier.shutil, "which", lambda name: "/opt/tn")
+    assert (
+        notifier.post(paths, [("A", "b"), ("C", "d")], None, run=run, now=EVENING) == 2
+    )
+    assert calls[1:] == [
+        ["/opt/tn", "-title", "A", "-message", "b"],
+        ["/opt/tn", "-title", "C", "-message", "d"],
+    ]
+    assert not notifier.inbox_file(paths).exists()
 
 
 def test_rebuilt_when_version_changes(
@@ -78,7 +131,7 @@ def test_rebuilt_when_version_changes(
     notifier.ensure_app(paths, mac)
     monkeypatch.setattr(notifier, "APP_VERSION", "99")
     notifier.ensure_app(paths, mac)
-    assert sum(c[0] == "/usr/bin/osacompile" for c in mac.calls) == 2
+    assert sum(c[0] == "/usr/bin/swiftc" for c in mac.calls) == 2
 
 
 def test_post_queues_in_order_and_sets_click_target(paths: HubPaths) -> None:
@@ -101,8 +154,15 @@ def test_post_errors_and_no_ops(
     def failing(argv: list[str]) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(argv, 1, "", "boom")
 
-    with pytest.raises(RuntimeError, match="osacompile failed"):
-        notifier.ensure_app(paths, failing)
+    with pytest.raises(notifier.NoNativeApp):
+        notifier.ensure_app(paths, failing)  # xcode-select fails first
+
+    def swiftc_fails(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        rc = 1 if argv[0] == "/usr/bin/swiftc" else 0
+        return subprocess.CompletedProcess(argv, rc, "", "boom")
+
+    with pytest.raises(RuntimeError, match="swiftc failed: boom"):
+        notifier.ensure_app(paths, swiftc_fails)
     mac = FakeMac(paths)
     notifier.ensure_app(paths, mac)
 

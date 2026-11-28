@@ -103,6 +103,11 @@ def add_parsers(s: Any) -> None:
     ac = sub.add_parser("account", help="The account you use on learning sites")
     ac.add_argument("email", nargs="?", default="")
     ac.add_argument("--clear", action="store_true")
+    pf = sub.add_parser(
+        "profile", help="The browser profile study signs in and indexes with"
+    )
+    pf.add_argument("name", nargs="?", default="", help="profile name, folder or email")
+    pf.add_argument("--clear", action="store_true")
     sub.add_parser("today", help="Next lessons and a problem from your websites")
     sub.add_parser("week", help="This week's courses, lists and cheatsheets")
     pr = sub.add_parser("problems", help="Problems from your websites' lists")
@@ -125,6 +130,7 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         "explain": _explain,
         "signin": _signin,
         "account": _account,
+        "profile": _profile,
         "today": _today,
         "week": _week,
         "problems": _problems,
@@ -315,7 +321,7 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if args.setup:
         from workgraph.agents.study import siteindex_autosignin as auto
 
-        ok = auto.setup(paths, cfg.site_browser)
+        ok = auto.setup(paths, cfg.site_browser, cfg.site_profile)
         print(
             "opened Google sign-in in workgraph's study browser profile; sign in as "
             f"{cfg.site_account or 'your site account'}, then run "
@@ -365,12 +371,19 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import siteindex_autosignin as auto
 
     for r in rows[: max(0, args.open)]:
-        ok = si.open_site(
+        where = auto.open_for_signin(
+            paths,
             r["url"],
-            cfg.site_browser,
-            profile=auto.profile_for(Path.home(), cfg.site_browser, cfg.site_account),
+            home=Path.home(),
+            browser=cfg.site_browser,
+            site_profile=cfg.site_profile,
+            account=cfg.site_account,
         )
-        print(f"opened {r['url']}" if ok else f"could not open {r['url']}")
+        print(
+            f"opened {r['url']} ({where} profile)"
+            if where
+            else f"could not open {r['url']}"
+        )
     print(
         "no account on a site? `study site signin --public <host>`; "
         "not wanted: `--skip <host>`"
@@ -413,6 +426,7 @@ def _auto_signin(
         browser=cfg.site_browser,
         allow_new=args.allow_new,
         wait_s=args.wait,
+        site_profile=cfg.site_profile,
         log=print,
         fetch_home=home_page,
     )
@@ -457,6 +471,41 @@ def _account(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
         )
     )
     return 0
+
+
+def _profile(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_autosignin as auto
+
+    if args.clear or args.name:
+        cfg.site_profile = "" if args.clear else args.name.strip()
+        cfgmod.save(paths, cfg)
+    study = auto.study_profile(paths, cfg.site_profile)
+    if study:
+        print(f"site profile: {cfg.site_profile}")
+        print(
+            f"  uses workgraph's study {cfg.site_browser} ({study}): sign-in, "
+            "re-sign-in, auto sign-in and signed-in indexing"
+        )
+        return 0
+    known = auto.profiles(Path.home(), cfg.site_browser)
+    folder = auto.profile_for(
+        Path.home(), cfg.site_browser, cfg.site_profile, cfg.site_account
+    )
+    print(f"site profile: {cfg.site_profile or '(not set: the site account profile)'}")
+    if folder:
+        name, email = known.get(folder, ("", ""))
+        print(
+            f"  uses {cfg.site_browser} {folder} "
+            f"({name or '?'}, {email or 'no Google'})"
+        )
+        return 0
+    print(f"  {cfg.site_browser} has no such profile yet; known:")
+    for f, (name, email) in sorted(known.items()):
+        print(f"    {f:12} {name:28} {email}")
+    print(
+        "  (a new profile shows up once Chrome saves it: open it once, or quit Chrome)"
+    )
+    return 0 if args.name or args.clear else 1
 
 
 def _today(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:

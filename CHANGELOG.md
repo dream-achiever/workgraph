@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.65.1] - 2026-11-28
+
+- feat(agents): study uses one named browser profile for sign-in, re-sign-in and signed-in indexing (`study site profile`), reads its session from the running study Chrome, and counts a sign-in only when the page shows it
+
 ## [0.65.0] - 2026-11-28
 
 - feat(agents): study opens sign-in windows in your Google-signed-in Chrome profile (`study site signin --open`) and can click Continue with Google for you over DevTools (`--setup` once, then `--auto`), never typing a password and without AppleScript

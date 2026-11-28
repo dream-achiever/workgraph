@@ -7,7 +7,6 @@ version stamp (ADR-0045)."""
 from __future__ import annotations
 
 import fcntl
-import json
 import shutil
 import time
 from collections.abc import Callable
@@ -68,8 +67,19 @@ def _prune_backups(paths: HubPaths, keep_days: int = BACKUP_RETENTION_DAYS) -> N
 
 
 def _notify(ctx: SyncContext, text: str) -> None:
-    script = f'display notification {json.dumps(text[:200])} with title "Agent sync"'
-    ctx.run(["osascript", "-e", script])
+    """A banner from the workgraph notifier app (no AppleScript); a banner
+    that cannot be shown never fails the sync."""
+    from workgraph.agents.study import notifier
+
+    try:
+        notifier.post(
+            ctx.paths,
+            [("Agent sync", text[:200])],
+            run=lambda argv: ctx.run(argv),
+            respect_quiet=False,
+        )
+    except (OSError, RuntimeError):
+        ctx.log("sync: banner not shown")
 
 
 def _projects_due(paths: HubPaths, force: bool | None) -> bool:

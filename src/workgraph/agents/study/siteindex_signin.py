@@ -281,6 +281,8 @@ def gate(
             ok = logged_in(raw, account)
         except Exception:
             ok = None
+        if ok is False and _recent(old.get("auto", ""), today, recheck_days):
+            ok = True  # auto sign-in saw you signed in; this home page is cached
         state = "needs" if ok is False and picked != "public" else "signed"
         if ok is False and picked == "public":
             state = "public"
@@ -315,6 +317,16 @@ def gate(
             },
         )
     return state
+
+
+def _recent(day: str, today: str, days: int) -> bool:
+    import datetime as dt
+
+    try:
+        age = dt.date.fromisoformat(today) - dt.date.fromisoformat(day)
+    except ValueError:
+        return False
+    return 0 <= age.days < days
 
 
 def waiting(paths: HubPaths) -> list[str]:

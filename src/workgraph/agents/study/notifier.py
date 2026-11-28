@@ -132,6 +132,7 @@ def ensure_app(paths: HubPaths, run: Run | None = None) -> Path:
     if run(["/usr/bin/xcode-select", "-p"]).returncode != 0:
         raise NoNativeApp("no Swift compiler (xcode-select --install adds it)")
     shutil.rmtree(app, ignore_errors=True)  # our own build; an old AppleScript one too
+    (_dir(paths) / "notifier.applescript").unlink(missing_ok=True)  # its old source
     exe_dir = app / "Contents" / "MacOS"
     exe_dir.mkdir(parents=True, exist_ok=True)
     src = _dir(paths) / "notifier.swift"

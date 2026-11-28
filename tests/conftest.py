@@ -54,6 +54,12 @@ def _site_index_never_reaches_the_web_or_real_cookies(
     monkeypatch.setattr(siteindex_signin, "cookie_names", lambda *a, **k: [])
     monkeypatch.setattr(siteindex_crawl, "fetch", _no_web)
     monkeypatch.setattr(siteindex_run, "fetch", _no_web)
+    # never reach a real study Chrome on this Mac (auto sign-in, ADR-0077 §39.1)
+    from workgraph.agents.study import siteindex_autosignin
+
+    monkeypatch.setattr(siteindex_autosignin, "PORT", 1)
+    monkeypatch.setattr(siteindex_autosignin.Cdp, "alive", lambda self: False)
+    monkeypatch.setattr(siteindex_autosignin, "live_cookies", lambda *a, **k: {})
 
 
 @pytest.fixture(autouse=True)
@@ -141,7 +147,7 @@ def _never_post_real_notifications_or_change_the_desktop(
     hashing", 3 questions) once went out as a real "Concept of the day"
     banner, because a test stubbed only the fallback banner while the study
     notifier app was started for real. Every real macOS call of the notifier
-    (osacompile, codesign, lsregister, open), the wallpaper (osascript) and
+    (xcode-select, swiftc, codesign, lsregister, open), the wallpaper helper and
     the plain banner answers "done" without running. A test that passes its
     own ``run`` or patches these again still wins."""
     import subprocess

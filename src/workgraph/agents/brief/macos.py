@@ -59,22 +59,21 @@ def wait_for_user(
         waited += poll_s
 
 
-def _quote(text: str) -> str:
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def notify(title: str, message: str) -> bool:
-    """A Notification Center banner (macOS); False when it could not be shown."""
+    """A Notification Center banner (macOS); False when it could not be shown.
+
+    Posted by the workgraph notifier app (``study.notifier``), never by
+    AppleScript, which hangs or is blocked on company-managed Macs. Not held
+    by quiet hours, as before."""
     if sys.platform != "darwin":
         return False
-    script = f"display notification {_quote(message[:240])} with title {_quote(title)}"
+    from workgraph.agents.context import HubPaths
+    from workgraph.agents.study import notifier
+
     try:
-        done = subprocess.run(
-            ["/usr/bin/osascript", "-e", script],
-            capture_output=True,
-            timeout=15,
-            check=False,
+        sent = notifier.post(
+            HubPaths.default(), [(title, message[:240])], respect_quiet=False
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, RuntimeError, subprocess.SubprocessError):
         return False
-    return done.returncode == 0
+    return sent > 0

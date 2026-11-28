@@ -851,7 +851,7 @@ def test_is_ours_reads_store_when_system_events_says_missing(tmp_path: Path) -> 
     store.write_bytes(plistlib.dumps({"AllSpacesAndDisplays": {"Config": inner}}))
 
     def missing(argv: list[str]) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(argv, 0, "missing value\n", "")
+        return subprocess.CompletedProcess(argv, 0, "", "")  # helper: no picture URL
 
     assert wallpaper.store_pictures(store) == [str(png)]
     assert wallpaper.is_ours(cards, missing, store)

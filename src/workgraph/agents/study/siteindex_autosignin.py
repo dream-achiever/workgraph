@@ -68,6 +68,29 @@ CLICK_SITE = r"""(() => {
  return 'none';
 })()"""
 
+# Is this rendered page signed in? 'in' / 'out' / 'unknown'. Cookie names
+# alone lie: many sites set a session cookie for signed-out visitors too.
+VERIFY = r"""((acc) => {
+ const q = s => document.querySelector(s);
+ const b = document.body;
+ const body = (b && b.innerText || '').toLowerCase();
+ const status = ((b && b.dataset.userStatus) || '').toLowerCase();
+ const m = q('meta[name="user-signed-in"],meta[name="user-login"]');
+ const meta = ((m || {}).content || '').toLowerCase();
+ if (status === 'logged-in' || (meta && meta !== 'false')) return 'in';
+ if (acc && body.includes(acc)) return 'in';
+ const outs = ['logout', 'log-out', 'signout', 'sign_out', 'sign-out'];
+ if (outs.some(w => q(`a[href*="${w}"],form[action*="${w}"]`))) return 'in';
+ if (status === 'logged-out' || meta === 'false') return 'out';
+ const vis = e => {
+   const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+ const word = /^\s*(log ?in|sign ?in|sign up|join|continue with google)\s*$/i;
+ const href = /\/(login|signin|sign_in|sign-in|enter)(\b|\?|$)/i;
+ const login = [...document.querySelectorAll('a,button')].some(e => vis(e) &&
+   (word.test(e.innerText || '') || href.test(e.getAttribute('href') || '')));
+ return login ? 'out' : 'unknown';
+})"""
+
 # On Google: pick the account, or say why we stop.
 PICK_ACCOUNT = r"""((acc, allowNew) => {
  const body = (document.body && document.body.innerText || '').toLowerCase();
@@ -110,14 +133,57 @@ def root_of(home: Path, browser: str) -> Path | None:
     return (home / rel) if rel else None
 
 
-def profile_for(home: Path, browser: str, account: str) -> str:
-    """Your everyday profile folder signed in to ``account`` ('' if none)."""
+def profiles(home: Path, browser: str) -> dict[str, tuple[str, str]]:
+    """Profile folder -> (name, email) of your everyday ``browser``."""
     root = root_of(home, browser)
-    if not root or not root.is_dir() or not account:
-        return ""
-    for folder, who in browsers._profiles(root).items():
-        if who.lower() == account.lower():
-            return folder
+    return _read_profiles(root) if root else {}
+
+
+def _read_profiles(root: Path) -> dict[str, tuple[str, str]]:
+    """Profile folder -> (name, email) in a Chrome data folder. A profile
+    created a moment ago may be missing from ``Local State``; its
+    ``Preferences`` count."""
+    out: dict[str, tuple[str, str]] = {}
+    if not root.is_dir():
+        return out
+    with contextlib.suppress(OSError, ValueError):
+        state = json.loads((root / "Local State").read_text("utf-8"))
+        for k, v in ((state.get("profile") or {}).get("info_cache") or {}).items():
+            if isinstance(v, dict):
+                out[str(k)] = (str(v.get("name") or ""), str(v.get("user_name") or ""))
+    for d in (root / "Default", *root.glob("Profile *")):
+        if d.name in out:
+            continue
+        with contextlib.suppress(OSError, ValueError):
+            prefs = json.loads((d / "Preferences").read_text("utf-8"))
+            accts = prefs.get("account_info") or [{}]
+            out[d.name] = (
+                str((prefs.get("profile") or {}).get("name") or ""),
+                str(accts[0].get("email") or "") if accts else "",
+            )
+    return out
+
+
+def profile_for(home: Path, browser: str, spec: str, account: str = "") -> str:
+    """The profile folder for ``spec`` (a profile name, folder or email), else
+    the one signed in as ``account``; '' if none matches."""
+    return _match(profiles(home, browser), spec, account)
+
+
+def study_profile(paths: HubPaths, spec: str) -> str:
+    """The folder of ``spec`` (``site_profile``: name, folder or email) inside
+    workgraph's study Chrome; '' when it is not there."""
+    return _match(_read_profiles(profile_dir(paths)), spec, "")
+
+
+def _match(found: dict[str, tuple[str, str]], spec: str, account: str) -> str:
+    for want in (spec, account):
+        w = want.strip().lower()
+        if not w:
+            continue
+        for folder, (name, email) in found.items():
+            if w in (folder.lower(), name.lower(), email.lower()):
+                return folder
     return ""
 
 
@@ -238,6 +304,19 @@ class Cdp:
         finally:
             ws.close()
 
+    def browser_call(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        """A call on the browser target (not a tab)."""
+        ws = _WS(str(self._http("/json/version").get("webSocketDebuggerUrl") or ""))
+        try:
+            self.n += 1
+            ws.send(json.dumps({"id": self.n, "method": method, "params": params}))
+            while True:
+                msg = json.loads(ws.recv())
+                if msg.get("id") == self.n:
+                    return dict(msg.get("result") or {})
+        finally:
+            ws.close()
+
     def open(self, url: str) -> str:
         t = self._http("/json/new?" + urllib.parse.quote(url, safe=":/?&=%"), "PUT")
         return str(t.get("id") or "")
@@ -271,6 +350,53 @@ class Cdp:
             self._http(f"/json/close/{tab}")
 
 
+def live_cookies(host: str, drv: Cdp | None = None) -> dict[str, str]:
+    """``host``'s cookies from the running study Chrome, as Chrome itself
+    hands them to its own DevTools client on this Mac. Used when its cookie
+    file cannot be decrypted (Chrome protects that profile's key); {} when it
+    is not running."""
+    from workgraph.agents.study import cookies
+
+    cdp = drv or Cdp()
+    if not cdp.alive():
+        return {}
+    try:
+        got = cdp.browser_call("Storage.getCookies", {})
+    except (OSError, ValueError):
+        return {}
+    now = time.time()
+    out: dict[str, str] = {}
+    for c in got.get("cookies") or []:
+        exp = float(c.get("expires") or -1)
+        if not cookies.applies(str(c.get("domain") or ""), host.lower()):
+            continue
+        if exp > 0 and exp < now:
+            continue
+        name, value = str(c.get("name") or ""), str(c.get("value") or "")
+        if name and value and "\n" not in value and "\r" not in value:
+            out[name] = value
+    return out
+
+
+def ensure_running(
+    paths: HubPaths,
+    browser: str = "Google Chrome",
+    site_profile: str = "",
+    run: Callable[[list[str]], int] = si._run,
+    drv: Cdp | None = None,
+) -> bool:
+    """Start the study Chrome hidden in the background (``open -g -j``) when
+    ``site_profile`` is one of its profiles and it is not running, so signed-in
+    indexing can read its session. False when not configured."""
+    folder = study_profile(paths, site_profile) if site_profile else ""
+    if not folder:
+        return False
+    cdp = drv or Cdp()
+    if cdp.alive():
+        return True
+    return launch(paths, "about:blank", browser, run=run, profile=folder, hidden=True)
+
+
 # ------------------------------------------------------------- the flow
 def launch(
     paths: HubPaths,
@@ -278,18 +404,23 @@ def launch(
     browser: str = "Google Chrome",
     port: int = PORT,
     run: Callable[[list[str]], int] = si._run,
+    profile: str = "Default",
+    hidden: bool = False,
 ) -> bool:
-    """Start (or reuse) the study profile with CDP on localhost, at ``url``."""
+    """Start (or reuse) the study Chrome with CDP on localhost, at ``url``,
+    straight into ``profile`` (no "Who's using Chrome?" picker)."""
     d = profile_dir(paths)
     d.mkdir(parents=True, exist_ok=True)
     argv = [
         "/usr/bin/open",
+        *(["-g", "-j"] if hidden else []),  # background, hidden: no focus taken
         "-na",
         browser,
         "--args",
         f"--user-data-dir={d}",
         f"--remote-debugging-port={port}",
         "--remote-debugging-address=127.0.0.1",
+        f"--profile-directory={profile or 'Default'}",
         "--no-first-run",
         "--no-default-browser-check",
         url,
@@ -349,14 +480,12 @@ def sign_in(
     if not tab:
         return "no-tab"
     pick = f"({PICK_ACCOUNT})({json.dumps(account.lower())},{json.dumps(allow_new)})"
-    clicks = 0
+    verify = f"({VERIFY})({json.dumps(account.lower())})"
+    clicks = ins = 0
     result = "timeout"
     deadline = time.monotonic() + wait_s
     while time.monotonic() < deadline:
         sleep(2.0)
-        if _signed(drv.cookie_names(tab, site["url"])):
-            result = "signed"
-            break
         google = [
             t for t, u in drv.pages() if urllib.parse.urlparse(u).hostname == GOOGLE
         ]
@@ -368,6 +497,16 @@ def sign_in(
             if got == "consent":
                 result = "new-account"
                 break
+            continue
+        seen = drv.run_js(tab, verify)
+        ok = seen == "in" or (
+            seen == "unknown" and clicks and _signed(drv.cookie_names(tab, site["url"]))
+        )
+        ins = ins + 1 if ok else 0
+        if ins >= 2:  # twice in a row: a page mid-load can read wrong once
+            result = "signed"
+            break
+        if ok:
             continue
         got = drv.run_js(tab, CLICK_SITE)
         if got == "google" or (got == "login" and clicks < 3):
@@ -390,6 +529,7 @@ def run_all(
     wait_s: float = 60.0,
     log: Log = lambda m: None,
     fetch_home: Callable[[str], str] = lambda u: "",
+    site_profile: str = "",
     drv: Driver | None = None,
     start: Callable[[], bool] | None = None,
     sleep: Callable[[float], None] = time.sleep,
@@ -400,7 +540,8 @@ def run_all(
     cdp = Cdp()
     driver: Driver = drv or cdp
     if drv is None and not cdp.alive():
-        (start or (lambda: launch(paths, "about:blank", browser)))()
+        folder = study_profile(paths, site_profile) or "Default"
+        (start or (lambda: launch(paths, "about:blank", browser, profile=folder)))()
         for _ in range(15):
             if cdp.alive():
                 break
@@ -418,20 +559,64 @@ def run_all(
         }
     out: dict[str, Any] = {"profile": str(profile_dir(paths)), "sites": {}}
     for s in sites:
-        got = sign_in(
-            s,
-            account,
-            driver,
-            allow_new=allow_new,
-            wait_s=wait_s,
-            raw_home=fetch_home(s["url"]),
-            sleep=sleep,
-        )
+        try:
+            got = sign_in(
+                s,
+                account,
+                driver,
+                allow_new=allow_new,
+                wait_s=wait_s,
+                raw_home=fetch_home(s["url"]),
+                sleep=sleep,
+            )
+        except (OSError, ValueError) as exc:  # a slow tab must not stop the rest
+            log(f"site {s['host']}: auto sign-in failed ({type(exc).__name__})")
+            got = "timeout"
         out["sites"][s["host"]] = got
+        if got == "signed":  # verified on the rendered page: the gate trusts it
+            import datetime as dt
+
+            with store.connect(paths, s["host"]) as con:
+                old = store.get_meta(con, "signin") or {}
+                store.set_meta(
+                    con, "signin", old | {"auto": dt.date.today().isoformat()}
+                )
         log(f"site {s['host']}: auto sign-in: {got}")
     return out
 
 
-def setup(paths: HubPaths, browser: str = "Google Chrome") -> bool:
-    """Open Google sign-in in the study profile for you (once)."""
-    return launch(paths, "https://accounts.google.com/ServiceLogin", browser)
+def setup(
+    paths: HubPaths, browser: str = "Google Chrome", site_profile: str = ""
+) -> bool:
+    """Open Google sign-in in the study Chrome for you (once)."""
+    folder = study_profile(paths, site_profile) or "Default"
+    return launch(
+        paths, "https://accounts.google.com/ServiceLogin", browser, profile=folder
+    )
+
+
+def open_for_signin(
+    paths: HubPaths,
+    url: str,
+    *,
+    home: Path,
+    browser: str,
+    site_profile: str,
+    account: str,
+    run: Callable[[list[str]], int] = si._run,
+    drv: Cdp | None = None,
+) -> str:
+    """Open ``url`` for you to sign in (or sign in again): in the study Chrome
+    when ``site_profile`` is its profile (a new tab if it runs), else a new
+    window of your everyday profile named ``site_profile`` or signed in as
+    ``account``. Returns where: ``study``, ``everyday`` or ''."""
+    if not url.startswith("https://"):
+        return ""
+    folder = study_profile(paths, site_profile)
+    if folder:
+        cdp = drv or Cdp()
+        if cdp.alive() and cdp.open(url):
+            return "study"
+        return "study" if launch(paths, url, browser, run=run, profile=folder) else ""
+    mine = profile_for(home, browser, site_profile, account)
+    return "everyday" if si.open_site(url, browser, run, mine) else ""

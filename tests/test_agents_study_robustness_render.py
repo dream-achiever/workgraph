@@ -58,10 +58,12 @@ def test_browser_hang_is_a_runtime_error(
         screenshot.print_pdf(Path("/c"), html, tmp_path / "c.pdf", tmp_path)
 
 
-def test_osascript_hang_is_a_failed_run(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_wallpaper_helper_hang_is_a_failed_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(subprocess, "run", _hang)  # safe: nothing really runs
     monkeypatch.setattr(wallpaper, "_run", REAL_WALLPAPER_RUN)  # conftest fakes it
-    done = wallpaper._run(["/usr/bin/osascript", "-e", "x"])
+    done = wallpaper._run(wallpaper.helper("get"))
     assert done.returncode == 124
     assert wallpaper.current() == []
 
@@ -71,16 +73,30 @@ def _osa(out: str) -> wallpaper.Run:
     return lambda argv: subprocess.CompletedProcess(argv, 0, out, "")
 
 
-def test_current_keeps_paths_with_commas() -> None:
-    out = '{"/Pictures/Lake, Norway.jpg", "/a/\\"q\\".png", missing value}\n'
+def test_current_keeps_paths_with_commas_and_quotes() -> None:
+    out = '/Pictures/Lake, Norway.jpg\n/a/"q".png\n\n'
     assert wallpaper.current(_osa(out)) == ["/Pictures/Lake, Norway.jpg", '/a/"q".png']
+
+
+def test_current_and_show_never_use_applescript(tmp_path: Path) -> None:
+    seen: list[list[str]] = []
+
+    def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        seen.append(argv)
+        return subprocess.CompletedProcess(argv, 1, "", "no readable picture")
+
+    assert wallpaper.current(run) == []
+    with pytest.raises(RuntimeError, match="no readable picture"):
+        wallpaper.show(tmp_path / "card.png", run=run)
+    assert [a[3] for a in seen] == ["get", "set"]
+    assert not any("osascript" in " ".join(a) for a in seen)
 
 
 def test_is_ours_rejects_a_sibling_folder(tmp_path: Path) -> None:
     packs = tmp_path / "packs"
-    sibling = f'{{"{tmp_path / "packs-old" / "x.png"}"}}'
+    sibling = f"{tmp_path / 'packs-old' / 'x.png'}\n"
     assert not wallpaper.is_ours(packs, _osa(sibling), tmp_path / "none")
-    ours = f'{{"{packs / "d" / "cards" / "c.png"}"}}'
+    ours = f"{packs / 'd' / 'cards' / 'c.png'}\n"
     assert wallpaper.is_ours(packs, _osa(ours), tmp_path / "none")
 
 

@@ -18,6 +18,7 @@ from workgraph.agents.study import cookies
 from workgraph.agents.study import siteindex_autosignin as auto
 
 ACCOUNT = "learner@example.com"
+REAL_LIVE_COOKIES = auto.live_cookies  # conftest stubs it per test
 SITE = {"host": "learn.example.org", "url": "https://learn.example.org/"}
 
 
@@ -42,8 +43,12 @@ class FakeDriver:
         self.js.append((tab, js))
         if "accounts.google.com" in self.tabs[tab]:
             reply = self.google.pop(0) if self.google else "wait"
-            self.signed = self.signed or reply in ("picked", "continued")
+            if reply in ("picked", "continued"):
+                self.signed = True
+                del self.tabs[tab]  # Google hands back to the site
             return reply
+        if "userStatus" in js:  # VERIFY on the rendered site page
+            return "in" if self.signed else "out"
         if js == auto.CLICK_SITE:
             self.tabs["g"] = "https://accounts.google.com/o/oauth2/v2/auth"
             return "google"
@@ -179,3 +184,191 @@ def test_open_site_uses_the_signed_in_profile() -> None:
     assert "--profile-directory=Default" in seen[0]
     si.open_site(SITE["url"], "Google Chrome", lambda a: seen.append(a) or 0)
     assert seen[1] == ["/usr/bin/open", "-a", "Google Chrome", SITE["url"]]
+
+
+def test_profile_by_name_folder_email_or_account(tmp_path: Path) -> None:
+    root = _chrome(tmp_path)
+    state = json.loads((root / "Local State").read_text())
+    state["profile"]["info_cache"]["Profile 4"] = {
+        "name": "My Automation",
+        "user_name": "",
+    }
+    (root / "Local State").write_text(json.dumps(state))
+    find = auto.profile_for
+    assert find(tmp_path, "Google Chrome", "my automation") == "Profile 4"
+    assert find(tmp_path, "Google Chrome", "Profile 4") == "Profile 4"
+    assert find(tmp_path, "Google Chrome", "", ACCOUNT) == "Default"
+    assert find(tmp_path, "Google Chrome", "nope", ACCOUNT) == "Default"
+    assert find(tmp_path, "Google Chrome", "nope") == ""
+
+
+def test_new_profile_found_before_chrome_saves_local_state(tmp_path: Path) -> None:
+    root = _chrome(tmp_path)
+    (root / "Profile 12").mkdir()
+    prefs = {"profile": {"name": "My Automation"}, "account_info": [{"email": "a@b.c"}]}
+    (root / "Profile 12" / "Preferences").write_text(json.dumps(prefs))
+    assert auto.profiles(tmp_path, "Google Chrome")["Profile 12"] == (
+        "My Automation",
+        "a@b.c",
+    )
+    assert auto.profile_for(tmp_path, "Google Chrome", "My Automation") == "Profile 12"
+
+
+def test_site_profile_round_trips_in_config(tmp_path: Path) -> None:
+    from workgraph.agents.study import config as cfgmod
+
+    paths = HubPaths(tmp_path)
+    cfg = cfgmod.load(paths)
+    assert cfg.site_profile == ""
+    cfg.site_profile = "My Automation"
+    cfgmod.save(paths, cfg)
+    assert cfgmod.load(paths).site_profile == "My Automation"
+
+
+def _study(paths: HubPaths, name: str = "My Automation") -> None:
+    d = auto.profile_dir(paths)
+    (d / "Default").mkdir(parents=True)
+    state = {
+        "profile": {"info_cache": {"Default": {"name": name, "user_name": ACCOUNT}}}
+    }
+    (d / "Local State").write_text(json.dumps(state))
+
+
+class _DeadCdp(auto.Cdp):
+    def alive(self) -> bool:
+        return False
+
+
+def test_site_profile_inside_study_chrome_is_used_for_signin(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    _study(paths)
+    assert auto.study_profile(paths, "my automation") == "Default"
+    assert auto.study_profile(paths, "Other") == ""
+    seen: list[list[str]] = []
+    got = auto.open_for_signin(
+        paths,
+        SITE["url"],
+        home=tmp_path,
+        browser="Google Chrome",
+        site_profile="My Automation",
+        account=ACCOUNT,
+        run=lambda a: seen.append(a) or 0,
+        drv=_DeadCdp(),
+    )
+    argv = " ".join(seen[0])
+    assert got == "study"
+    assert f"--user-data-dir={auto.profile_dir(paths)}" in argv
+    assert "--profile-directory=Default" in argv and SITE["url"] in argv
+
+
+def test_without_study_profile_opens_everyday_profile(tmp_path: Path) -> None:
+    _chrome(tmp_path)
+    seen: list[list[str]] = []
+    got = auto.open_for_signin(
+        HubPaths(tmp_path),
+        SITE["url"],
+        home=tmp_path,
+        browser="Google Chrome",
+        site_profile="",
+        account=ACCOUNT,
+        run=lambda a: seen.append(a) or 0,
+        drv=_DeadCdp(),
+    )
+    assert got == "everyday"
+    assert "--profile-directory=Default" in seen[0]
+    assert not any(a.startswith("--user-data-dir") for a in seen[0])
+
+
+def test_launch_skips_the_profile_picker(tmp_path: Path) -> None:
+    seen: list[list[str]] = []
+    auto.launch(HubPaths(tmp_path), "about:blank", run=lambda a: seen.append(a) or 0)
+    assert "--profile-directory=Default" in seen[0]
+
+
+def test_one_slow_site_does_not_stop_the_rest(tmp_path: Path) -> None:
+    class Slow(FakeDriver):
+        def open(self, url: str) -> str:
+            if "slow" in url:
+                raise TimeoutError("timed out")
+            return super().open(url)
+
+    slow = {"host": "slow.example.org", "url": "https://slow.example.org/"}
+    out = auto.run_all(HubPaths(tmp_path), [slow, SITE], ACCOUNT, drv=Slow(["picked"]))
+    assert out["sites"] == {
+        "slow.example.org": "timeout",
+        "learn.example.org": "signed",
+    }
+
+
+def test_live_cookies_from_running_study_chrome() -> None:
+    class Live(auto.Cdp):
+        def alive(self) -> bool:
+            return True
+
+        def browser_call(self, method: str, params: dict) -> dict:  # type: ignore[type-arg]
+            assert method == "Storage.getCookies"
+            return {
+                "cookies": [
+                    {
+                        "name": "_s",
+                        "value": "v",
+                        "domain": ".learn.example.org",
+                        "expires": -1,
+                    },
+                    {
+                        "name": "old",
+                        "value": "x",
+                        "domain": "learn.example.org",
+                        "expires": 1,
+                    },
+                    {
+                        "name": "x",
+                        "value": "y",
+                        "domain": ".other.example.com",
+                        "expires": -1,
+                    },
+                ]
+            }
+
+    assert REAL_LIVE_COOKIES("learn.example.org", Live()) == {"_s": "v"}
+
+
+def test_ensure_running_starts_hidden_only_when_configured(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    seen: list[list[str]] = []
+    run = lambda a: seen.append(a) or 0  # noqa: E731
+    assert not auto.ensure_running(
+        paths, site_profile="My Automation", run=run, drv=_DeadCdp()
+    )
+    _study(paths)
+    assert auto.ensure_running(
+        paths, site_profile="My Automation", run=run, drv=_DeadCdp()
+    )
+    assert seen[0][:4] == ["/usr/bin/open", "-g", "-j", "-na"]
+
+
+def test_session_cookie_alone_is_not_signed_in() -> None:
+    """dev.to/GitHub set a session cookie for signed-out visitors too."""
+
+    class Anonymous(FakeDriver):
+        def cookie_names(self, tab: str, url: str) -> list[str]:
+            return ["_Devto_Forem_Session"]  # looks signed, page says logged-out
+
+    assert _one(Anonymous(["consent"])) != "signed"
+    assert _one(Anonymous([])) == "timeout"
+
+
+def test_gate_trusts_a_verified_auto_signin_over_a_cached_home_page(
+    tmp_path: Path,
+) -> None:
+    from workgraph.agents.study import siteindex_signin as si
+    from workgraph.agents.study import siteindex_store as store
+
+    paths = HubPaths(tmp_path)
+    cached = b'<a href="/enter">Log in</a>'  # same HTML for everyone
+    args = (paths, SITE, True, lambda u: cached, lambda u: cached)
+    assert si.gate(*args, today="2026-11-28") == "needs"
+    with store.connect(paths, SITE["host"]) as con:
+        store.set_meta(con, "signin", {"auto": "2026-11-28"})
+    assert si.gate(*args, today="2026-11-28") == "signed"
+    assert si.gate(*args, today="2027-02-01") == "needs"  # too old: check again

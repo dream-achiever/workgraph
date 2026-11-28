@@ -357,6 +357,10 @@ def signed_fetch(
     jar = (read or cookies.for_host)(
         Path.home(), host, site.get("browser_profile", ""), log
     )
+    if not jar and read is None:  # the study Chrome's own session (ADR-0077 §39.1)
+        from workgraph.agents.study import siteindex_autosignin
+
+        jar = siteindex_autosignin.live_cookies(host)
     if not jar:
         log(f"sites: {host_of(site['url'])}: not signed in in your browser "
             "(sign in there again); reading public pages only")  # fmt: skip
