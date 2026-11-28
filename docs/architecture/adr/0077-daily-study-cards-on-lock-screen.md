@@ -826,6 +826,14 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
     marker or your account, twice in a row; it then records the day, and the gate trusts that for 30 days over a
     cached signed-out home page.
 
+  - **Not every site** (`site_noauto`, `study site signin --no-auto SITE | --allow-auto SITE`): sites the person
+    never wants signed in to, or signed in to again, automatically (for example a professional network or a
+    cloud console). A pattern with a dot matches the host and subdomains; one without matches a name part
+    (`amazon` covers `aws.amazon.com`). They are still indexed with whatever session the person has.
+  - **The learner's sign-in page** (`site_login`, `--login-page HOST URL`; built-in `LOGIN_PAGES`): some homes link
+    only a recruiter or business login (HackerEarth links `app.hackerearth.com/recruiters/login/`; learners sign in
+    at `www.hackerearth.com/login/`). Links matching recruit/employer/business/enterprise are never used.
+
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here).
 
