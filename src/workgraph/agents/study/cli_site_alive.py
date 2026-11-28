@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``workgraph agents study site alive``: which bookmarked websites are still
+there, which moved to a new name (ADR-0077 §39)."""
+
+from __future__ import annotations
+
+import argparse
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import config as cfgmod
+
+
+def add_parser(sub: Any) -> None:
+    al = sub.add_parser(
+        "alive",
+        help="Visit every website: leave out dead ones, follow ones that moved",
+    )
+    al.add_argument("host", nargs="?", default="", help="only hosts containing this")
+    al.add_argument("--workers", type=int, default=24, help="sites checked at once")
+    al.add_argument("--limit", type=int, default=0, help="only the first N sites")
+    al.add_argument(
+        "--dry-run", action="store_true", help="show the result, save nothing"
+    )
+    al.add_argument("--keep", default="", metavar="HOST", help="always index HOST")
+    al.add_argument("--unkeep", default="", metavar="HOST", help="undo --keep HOST")
+    al.add_argument(
+        "--show", action="store_true", help="show the last check, visit nothing"
+    )
+    al.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
+
+
+def _print(states: dict[str, dict[str, Any]], bkm: dict[str, int]) -> None:
+    by: dict[str, list[str]] = {}
+    for h, st in states.items():
+        by.setdefault(str(st.get("state")), []).append(h)
+    order = sorted(states, key=lambda h: (-bkm.get(h, 0), h))
+    print(
+        "  ".join(
+            f"{k}: {len(by.get(k, []))}" for k in ("ok", "moved", "dead", "parked")
+        )
+        + (f"  kept: {len(by['kept'])}" if by.get("kept") else "")
+    )
+    moved = [h for h in order if states[h].get("state") == "moved"]
+    if moved:
+        print("\nMoved (indexed under the new name):")
+        for h in moved:
+            print(f"  {h:34} -> {states[h].get('final')}")
+    gone = [h for h in order if states[h].get("state") in ("dead", "parked")]
+    if gone:
+        print("\nLeft out (unreachable twice, or a domain-for-sale page):")
+        for h in gone:
+            st = states[h]
+            print(f"  {h:34} {st.get('state'):6} {str(st.get('detail'))[:70]}")
+    print(
+        "\nwrong? `study site alive --keep HOST` indexes it anyway; "
+        "run `study site alive` again later to re-check"
+    )
+
+
+def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_alive as alive
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_run
+
+    if args.keep or args.unkeep:
+        alive.keep(paths, args.keep or args.unkeep, on=bool(args.keep))
+        print(
+            f"{args.keep or args.unkeep}: " + ("kept" if args.keep else "check decides")
+        )
+        return 0
+    if args.scheduled:
+        if not (cfg.site_index and cfg.refs_online):
+            return 0  # website index off, or offline: nothing to visit
+        age = alive.days_since_check(paths)
+        if age is not None and age < siteindex_run.ALIVE_EVERY_DAYS:
+            every = siteindex_run.ALIVE_EVERY_DAYS
+            print(f"last check {age} days ago; next after {every}")
+            return 0
+    raw = crawl.candidates(paths, alive=False)
+    bkm = {s["host"]: int(s["bookmarks"]) for s in raw}
+    if args.show:
+        _print(alive.load(paths), bkm)
+        return 0
+    sites = [s for s in raw if args.host.lower() in s["host"]]
+    if args.limit:
+        sites = sites[: args.limit]
+    if not sites:
+        print("no websites match")
+        return 0
+    before = {h: str(v.get("state")) for h, v in alive.load(paths).items()}
+    print(f"visiting {len(sites)} websites ({args.workers} at once) ...")
+    got = alive.check(
+        paths, sites, workers=args.workers, log=print, dry_run=args.dry_run
+    )
+    states = {
+        h: {"state": p.state, "final": p.final, "detail": p.detail}
+        for h, p in got.items()
+    }
+    _print(states, bkm)
+    changed = [
+        f"  {h}: {before.get(h, 'new')} -> {p.state}"
+        + (f" {p.final}" if p.final else "")
+        for h, p in got.items()
+        if before.get(h) not in (None, p.state, "kept")
+    ]
+    if changed:
+        print(f"\nChanged since the last check ({len(changed)}):")
+        print("\n".join(changed))
+    if args.dry_run:
+        print("(dry run: nothing saved)")
+    return 0

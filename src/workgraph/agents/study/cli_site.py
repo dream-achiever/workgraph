@@ -22,6 +22,9 @@ def add_parsers(s: Any) -> None:
     ca = sub.add_parser("candidates", help="Websites to index, most valuable first")
     ca.add_argument("--limit", type=int, default=30)
     ca.add_argument("--json", action="store_true")
+    from workgraph.agents.study import cli_site_alive
+
+    cli_site_alive.add_parser(sub)
     ix = sub.add_parser("index", help="Read the next pages of the next sites now")
     ix.add_argument("host", nargs="?", default="", help="only hosts containing this")
     ix.add_argument("--sites", type=int, default=3)
@@ -157,7 +160,14 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         "problems": _problems,
         "cards": _cards,
         "done": _done,
+        "alive": _alive,
     }[cmd](args, paths, cfg)
+
+
+def _alive(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import cli_site_alive
+
+    return cli_site_alive.run(args, paths, cfg)
 
 
 def _candidates(

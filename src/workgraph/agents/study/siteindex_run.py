@@ -280,3 +280,30 @@ def schedule_job() -> Any:
         notify="failure",
         writes=["~/.agents/study/siteindex"],
     )
+
+
+ALIVE_JOB = "study-sites-alive"
+ALIVE_EVERY_DAYS = 7  # the command skips until the last check is this old
+
+
+def alive_job() -> Any:
+    """Weekly: visit every bookmarked website; dead and parked ones leave the
+    index list, renamed ones are followed (``siteindex_alive``). The job
+    starts daily with network; the command runs a check only when the last
+    one is ``ALIVE_EVERY_DAYS`` old, so a week the Mac slept through catches
+    up the next day it is on. No model runs."""
+    from workgraph.agents.schedule.model import Job, Step
+
+    return Job(
+        name=ALIVE_JOB,
+        steps=[
+            Step(
+                ["workgraph", "agents", "study", "site", "alive", "--scheduled"],
+                75 * 60,  # ~2,000 sites took 24 min, plus the archive lookups
+            )
+        ],
+        every_minutes=24 * 60,
+        requires=["network"],
+        notify="failure",
+        writes=["~/.agents/study/siteindex/alive.json"],
+    )

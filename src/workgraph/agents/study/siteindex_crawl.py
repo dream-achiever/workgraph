@@ -108,8 +108,9 @@ def budget_for(n: int) -> int:
     return min(BUDGET_MAX, BUDGET_BASE + BUDGET_PER_BOOKMARK * max(0, n))
 
 
-def candidates(paths: HubPaths) -> list[dict[str, Any]]:
-    """Every bookmarked website worth indexing, most valuable first."""
+def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
+    """Every bookmarked website worth indexing, most valuable first. With
+    ``alive``: without sites the last check found gone, moved ones renamed."""
     by: dict[str, dict[str, Any]] = {}
     for url, row in bookmarks.items(paths):
         kind = row.get("type")
@@ -144,7 +145,11 @@ def candidates(paths: HubPaths) -> list[dict[str, Any]]:
         )
         s["score"] = s["bookmarks"] + 3 * s["home"] + 2 * s["priority"]
     out.sort(key=lambda s: (-s["score"], s["host"]))
-    return out
+    if not alive:
+        return out
+    from workgraph.agents.study import siteindex_alive
+
+    return siteindex_alive.apply(paths, out)  # dead sites out, moved ones renamed
 
 
 def _prio(url: str, text: str = "") -> float:

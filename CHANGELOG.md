@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-11-28
+
+- feat(agents): study site alive leaves out websites that are gone and follows renamed ones, checked weekly
+
 ## [0.65.4] - 2026-11-28
 
 - fix(agents): site indexing stops reading big sitemap indexes at a URL cap and half the run's time, so the 20-minute job no longer times out

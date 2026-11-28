@@ -1,0 +1,496 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Is each bookmarked website still there (ADR-0077 §39)?
+
+Bookmarks age: domains lapse, get parked, or the site moves to a new name.
+``check`` visits every candidate's home page (https, www, then http; failures
+get a second, slower round) and records one state per host in
+``siteindex/alive.json``: ``ok``, ``moved`` (new host saved), ``dead`` or
+``parked``. ``siteindex_crawl.candidates`` then leaves dead and parked sites
+out and indexes moved ones under their new host. A reachable site that
+refuses robots (403/429) or shows a login is alive, never removed.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import http.client
+import json
+import re
+import ssl
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study.feeds import _OPENER, public_url
+
+Log = Callable[[str], None]
+STATES = ("ok", "moved", "dead", "parked", "repurposed", "kept")
+# left out: unreachable, a domain sale or spam page, or a new owner whose site
+# has nothing of what you bookmarked
+GONE = ("dead", "parked", "repurposed")
+UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+)
+READ_BYTES = 200_000
+FIRST_TIMEOUT_S = 15.0
+SECOND_TIMEOUT_S = 30.0
+WORKERS = 24
+ARCHIVE_WORKERS = 4
+# Cloudflare: the site's own server is down or unknown behind it
+ORIGIN_DOWN = {521, 522, 523, 525, 526, 530}
+# a redirect here is a sign-in, consent or bot check, not a new site name
+NOT_A_MOVE = re.compile(
+    r"(^|\.)(accounts\.google\.com|login\.microsoftonline\.com|login\.live\.com|"
+    r"okta\.com|auth0\.com|onelogin\.com|consent\.[a-z.]+|challenges\.cloudflare\.com|"
+    r"captcha[a-z.]*|sso\.[a-z.]+|id\.[a-z.]+|auth\.[a-z.]+|login\.[a-z.]+|"
+    r"signin\.[a-z.]+)$"
+)
+LOGIN_PATH = re.compile(r"/(log-?in|sign-?in|auth|sso|account/login|consent)\b", re.I)
+PARKED = re.compile(
+    r"(this domain (name )?(is|may be) for sale|buy this domain|domain is for sale|"
+    r"the domain [\w.-]+ (is|may be) for sale|parked (free|domain)|"
+    r"hugedomains\.com|sedoparking|parkingcrew|bodis\.com|dan\.com/buy|"
+    r"afternic\.com|domain has expired|this domain has been registered|"
+    r"is parked free, courtesy of|godaddy\.com/domainsearch)",
+    re.I,
+)
+# a lapsed domain bought by a domain dealer: a "move" there is a sale page
+SALE_HOSTS = re.compile(
+    r"(^|\.)(hugedomains|dan|sedo|afternic|undeveloped|domainmarket|brandbucket|"
+    r"buydomains|squadhelp|atom|epik|spaceship|godaddy|namecheap|sav|efty)\.com$"
+)
+# a lapsed domain taken over by gambling or spam (two different words needed)
+SPAM = re.compile(
+    r"\b(slot gacor|situs (?:judi|slot|togel)|togel|judi (?:online|bola)|casino online|"
+    r"sportsbook|bandar|link alternatif|nh[aà] c[aá]i|c[aá] c[uư]ợc|xoilac|"
+    r"maxwin|pragmatic play|bet88|betting tips|online casino)\b",
+    re.I,
+)
+_META_REFRESH = re.compile(
+    r"""<meta[^>]+http-equiv=["']?refresh["']?[^>]*content=["']?\s*\d+\s*;\s*url=([^"'>\s]+)""",
+    re.I,
+)
+_JS_MOVE = re.compile(
+    r"""(?:window\.|document\.)?location(?:\.href)?\s*=\s*["'](https?://[^"']+)["']""",
+    re.I,
+)
+# second-level labels under a country code (bbc.co.uk -> bbc)
+_SLD = {"co", "com", "org", "net", "ac", "edu", "gov", "gen", "ind", "nic", "or", "ne"}
+
+
+@dataclass
+class Probe:
+    state: str  # ok | moved | dead | parked
+    final: str = ""  # the host it ended on (moved: the new host)
+    detail: str = ""
+    code: int = 0
+
+
+def bare(host: str) -> str:
+    return host.lower().split(":", 1)[0].removeprefix("www.")
+
+
+def base(host: str) -> str:
+    """Registrable part: ``a.b.example.co.uk`` -> ``example.co.uk``."""
+    parts = bare(host).split(".")
+    if len(parts) >= 3 and parts[-2] in _SLD and len(parts[-1]) == 2:
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:])
+
+
+def _name(host: str) -> str:
+    return base(host).split(".", 1)[0]
+
+
+def is_move(old: str, new: str, path: str = "/") -> bool:
+    """Did ``old`` move to ``new``? Not for www/case changes, sign-in or
+    consent pages, or a country version of the same brand (.com -> .in)."""
+    o, n = bare(old), bare(new)
+    if not n or o == n or NOT_A_MOVE.search(n) or LOGIN_PATH.search(path or "/"):
+        return False
+    if n.endswith("." + o):  # en.example.org for example.org: same site
+        return False
+    return not (_name(o) == _name(n) and base(o) != base(n))
+
+
+Opener = Callable[[str, float], tuple[int, str, bytes]]
+
+
+def http_open(url: str, timeout: float) -> tuple[int, str, bytes]:
+    """(status, final URL, first bytes). HTTP errors are answers, not
+    failures; network failures raise OSError."""
+    public_url(url)
+    req = urllib.request.Request(
+        url, headers={"User-Agent": UA, "Accept": "text/html,*/*;q=0.8"}
+    )
+    try:
+        with _OPENER.open(req, timeout=timeout) as resp:
+            return int(resp.status), str(resp.url), resp.read(READ_BYTES)
+    except urllib.error.HTTPError as exc:
+        body = b""
+        with contextlib.suppress(OSError, http.client.HTTPException):
+            body = exc.read(READ_BYTES)
+        return int(exc.code), str(getattr(exc, "url", "") or url), body
+    except (TimeoutError, http.client.HTTPException, ssl.SSLError) as exc:
+        raise OSError(f"{type(exc).__name__}: {exc}") from exc
+
+
+def _variants(url: str) -> list[str]:
+    p = urllib.parse.urlsplit(url)
+    host = bare(p.netloc)
+    out = [f"https://{host}/"]
+    if host.count(".") == 1 or p.netloc.lower().startswith("www."):
+        out.append(f"https://www.{host}/")
+    out.append(f"http://{host}/")
+    return list(dict.fromkeys(out))
+
+
+def _soft_move(raw: str, host: str) -> str:
+    """A tiny page whose only job is to send you elsewhere (meta refresh or
+    a JavaScript ``location =``): the host it sends you to."""
+    if len(raw) > 6000:
+        return ""
+    for rx in (_META_REFRESH, _JS_MOVE):
+        m = rx.search(raw)
+        if m:
+            to = urllib.parse.urlsplit(urllib.parse.urljoin(f"https://{host}/", m[1]))
+            if to.hostname and is_move(host, to.hostname, to.path):
+                return bare(to.hostname)
+    return ""
+
+
+def spam(raw: str) -> bool:
+    return len({m.lower() for m in SPAM.findall(raw)}) >= 2
+
+
+def _words(host: str) -> list[str]:
+    """Name words of a host (``tylermcginnis.com`` -> ``tylermcginnis``)."""
+    labels = bare(host).split(".")[:-1]
+    skip = {"www", "blog", "docs", "learn", "app", "www2", "com", "co", "org", "m"}
+    return [
+        w
+        for w in re.split(r"[^a-z0-9]+", ".".join(labels))
+        if len(w) >= 4 and w not in skip
+    ]
+
+
+def _content_moved(
+    host: str, new: str, seeds: list[str], timeout: float, open_: Opener
+) -> bool | None:
+    """Did what you bookmarked move with the site? A bookmarked page that
+    lands on a real page (not the home page, not an error) of ``new`` says
+    yes; all landing on the home page or an error says no; None: no answer."""
+    tried = False
+    for s in seeds[:3]:
+        try:
+            code, final, _ = open_(s, timeout)
+        except (OSError, ValueError):
+            continue
+        tried = True
+        f = urllib.parse.urlsplit(final)
+        if (
+            code < 400
+            and bare(f.hostname or "") != bare(host)
+            and f.path not in ("", "/")
+        ):
+            return True
+        if code < 400 and bare(f.hostname or "") == bare(host):
+            return True  # the old site still serves your pages
+    return False if tried else None
+
+
+def _verdict_move(
+    host: str, new: str, raw: str, seeds: list[str], timeout: float, open_: Opener
+) -> str:
+    """``moved``, ``parked`` (dealer or spam) or ``repurposed`` (new owner)."""
+    if SALE_HOSTS.search(bare(new)) or spam(raw):
+        return "parked"
+    deep = _content_moved(host, new, seeds, timeout, open_)
+    if deep is not None:
+        return "moved" if deep else "repurposed"
+    low = raw.lower()  # a home-page bookmark: the new site names the old one
+    words = _words(host)
+    if not words or any(w in low for w in words) or base(new) == base(host):
+        return "moved"
+    return "repurposed"
+
+
+def probe(
+    host: str,
+    url: str,
+    timeout: float,
+    open_: Opener = http_open,
+    seeds: list[str] | None = None,
+) -> Probe:
+    """One host: the first variant that answers decides; all failing = dead."""
+    errors: list[str] = []
+    for v in _variants(url):
+        try:
+            code, final, body = open_(v, timeout)
+        except ValueError as exc:  # resolves to a private address, bad URL
+            errors.append(str(exc)[:80])
+            continue
+        except OSError as exc:
+            if "CERTIFICATE_VERIFY_FAILED" in str(exc):  # answers, cert expired
+                why = "certificate problem (expired or wrong): the site answers"
+                return Probe("ok", bare(host), why)
+            errors.append(f"{urllib.parse.urlsplit(v).netloc}: {str(exc)[:80]}")
+            continue
+        if code in ORIGIN_DOWN:
+            errors.append(f"{v}: HTTP {code} (site's server down)")
+            continue
+        f = urllib.parse.urlsplit(final)
+        raw = body.decode("utf-8", errors="replace")
+        if f.hostname and is_move(host, f.hostname, f.path):
+            new = bare(f.hostname)
+            st = _verdict_move(host, new, raw, seeds or [], timeout, open_)
+            why = {
+                "moved": f"redirects to {final}",
+                "parked": f"redirects to a domain sale or spam page ({new})",
+                "repurposed": f"now {new}: your bookmarked pages are not there",
+            }[st]
+            return Probe(st, new if st == "moved" else "", why, code)
+        if code < 400 and spam(raw):
+            return Probe("parked", bare(f.hostname or host), "spam page", code)
+        if code < 400 and PARKED.search(raw[:READ_BYTES]):
+            return Probe(
+                "parked", bare(f.hostname or host), "domain-for-sale page", code
+            )
+        soft = _soft_move(raw, f.hostname or host)
+        if soft:
+            if SALE_HOSTS.search(soft):
+                return Probe("parked", "", f"sends you to a domain sale ({soft})", code)
+            return Probe("moved", soft, "page sends you to it", code)
+        return Probe("ok", bare(f.hostname or host), f"HTTP {code}", code)
+    return Probe("dead", "", "; ".join(errors)[:300])
+
+
+ARCHIVE = "https://web.archive.org"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        return None  # the caller reads Location itself
+
+
+_NO_REDIRECT = urllib.request.build_opener(_NoRedirect)
+
+
+def archive_location(url: str, timeout: float) -> str:
+    """Where an archived 3xx capture pointed (its Location), not followed:
+    following it can end on the old, dead host."""
+    public_url(url)
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    try:
+        with _NO_REDIRECT.open(req, timeout=timeout) as resp:
+            return str(resp.headers.get("Location") or resp.url)
+    except urllib.error.HTTPError as exc:
+        return str(exc.headers.get("Location") or "")
+    except (http.client.HTTPException, ssl.SSLError) as exc:
+        raise OSError(str(exc)) from exc
+
+
+_ARCHIVED = re.compile(r"/web/\d+(?:id_)?/(https?://.+)$")
+
+
+def _twice(call: Callable[[], Any], wait: float = 3.0) -> Any:
+    """The archive refuses connections when asked too fast: one more try."""
+    import time
+
+    try:
+        return call()
+    except OSError:
+        time.sleep(wait)
+        return call()
+
+
+def archived_move(
+    host: str,
+    seeds: list[str],
+    open_: Opener = http_open,
+    timeout: float = 30.0,
+    locate: Callable[[str, float], str] = archive_location,
+) -> Probe | None:
+    """A site gone from DNS often renamed itself first: the Internet Archive's
+    last visit to its home page then shows the redirect. The new host counts
+    only when it answers now and has your bookmarked pages (same paths)."""
+    q = urllib.parse.quote(f"{host}/", safe="")
+    try:
+        cdx = (
+            f"{ARCHIVE}/cdx/search/cdx?url={q}&output=json&fl=timestamp,statuscode"
+            "&limit=-8"
+        )
+        code, _, body = _twice(lambda: open_(cdx, timeout))
+        rows = json.loads(body or b"[]")[1:] if code == 200 else []
+    except (OSError, ValueError):
+        return None
+    last = next((r for r in reversed(rows) if r[1] not in ("-", "")), None)
+    if not last or not str(last[1]).startswith("3"):
+        return None  # last seen serving pages (or an error): no new name
+    try:
+        snap = f"{ARCHIVE}/web/{last[0]}id_/https://{host}/"
+        final = _twice(lambda: locate(snap, timeout))
+    except (OSError, ValueError):
+        return None
+    m = _ARCHIVED.search(final)
+    to = urllib.parse.urlsplit(m[1]) if m else None
+    if not to or not to.hostname or not is_move(host, to.hostname, to.path):
+        return None
+    new = bare(to.hostname)
+    try:
+        code, _, raw = open_(f"https://{new}/", timeout)
+    except (OSError, ValueError):
+        return None
+    if code >= 400:
+        return None
+    moved_seeds = [
+        urllib.parse.urlunsplit(("https", new, s.path, s.query, ""))
+        for s in (urllib.parse.urlsplit(u) for u in seeds)
+        if s.path not in ("", "/")
+    ]
+    st = _verdict_move(
+        host, new, raw.decode("utf-8", errors="replace"), moved_seeds, timeout, open_
+    )
+    why = {
+        "moved": f"renamed to {new} (Internet Archive, {last[0][:8]})",
+        "parked": f"last redirected to a domain sale or spam page ({new})",
+        "repurposed": f"last redirected to {new}: your bookmarked pages are not there",
+    }[st]
+    return Probe(st, new if st == "moved" else "", why)
+
+
+def path_of(paths: HubPaths) -> Path:
+    return store.root(paths) / "alive.json"
+
+
+def load(paths: HubPaths) -> dict[str, dict[str, Any]]:
+    try:
+        data = json.loads(path_of(paths).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): v for k, v in data.items() if isinstance(v, dict)}
+
+
+def save(paths: HubPaths, data: dict[str, dict[str, Any]]) -> None:
+    p = path_of(paths)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    tmp.replace(p)
+
+
+def days_since_check(paths: HubPaths, today: dt.date | None = None) -> int | None:
+    """Days since the newest check in ``alive.json`` (None: never checked)."""
+    days = []
+    for v in load(paths).values():
+        with contextlib.suppress(ValueError, TypeError):
+            days.append(dt.date.fromisoformat(str(v.get("checked"))))
+    if not days:
+        return None
+    return ((today or dt.date.today()) - max(days)).days
+
+
+def keep(paths: HubPaths, host: str, on: bool = True) -> None:
+    """``--keep HOST``: index it whatever the check says (or undo that)."""
+    data = load(paths)
+    if on:
+        data[bare(host)] = {"state": "kept", "checked": dt.date.today().isoformat()}
+    else:
+        data.pop(bare(host), None)
+    save(paths, data)
+
+
+def check(
+    paths: HubPaths,
+    sites: list[dict[str, Any]],
+    open_: Opener = http_open,
+    workers: int = WORKERS,
+    today: dt.date | None = None,
+    log: Log = lambda m: None,
+    dry_run: bool = False,
+) -> dict[str, Probe]:
+    """Probe ``sites``; a failure is tried again, slower, after the rest.
+    Saves each state (unless ``dry_run``) and returns them by host."""
+    day = (today or dt.date.today()).isoformat()
+    todo = [(s["host"], s["url"]) for s in sites]
+    seeds = {s["host"]: list(s.get("seeds") or []) for s in sites}
+
+    def one(item: tuple[str, str], timeout: float) -> tuple[str, Probe]:
+        return item[0], probe(item[0], item[1], timeout, open_, seeds[item[0]])
+
+    out: dict[str, Probe] = {}
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        for i, (h, p) in enumerate(pool.map(lambda t: one(t, FIRST_TIMEOUT_S), todo)):
+            out[h] = p
+            if (i + 1) % 100 == 0:
+                log(f"checked {i + 1}/{len(todo)}")
+        again = [t for t in todo if out[t[0]].state == "dead"]
+        if again:
+            log(f"second, slower try for {len(again)} that did not answer")
+            for h, p in pool.map(lambda t: one(t, SECOND_TIMEOUT_S), again):
+                out[h] = p
+    gone = [h for h, p in out.items() if p.state == "dead"]
+    if gone:  # the archive asks for gentle use: a few at a time
+        log(f"asking the Internet Archive where {len(gone)} gone sites went")
+        with ThreadPoolExecutor(max_workers=ARCHIVE_WORKERS) as pool:
+            locate = (
+                archive_location
+                if open_ is http_open
+                else (lambda u, t: open_(u, t)[1])
+            )
+            found = pool.map(
+                lambda h: (h, archived_move(h, seeds[h], open_, locate=locate)), gone
+            )
+            for h, moved in found:
+                if moved is not None:
+                    out[h] = moved
+    if not dry_run:
+        data = load(paths)
+        for h, p in out.items():
+            if (data.get(h) or {}).get("state") == "kept":
+                continue  # your choice wins over the check
+            data[h] = asdict(p) | {"checked": day}
+        save(paths, data)
+    return out
+
+
+def apply(paths: HubPaths, sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Candidates without dead/parked sites, moved ones under their new host
+    (merged with that host when you bookmarked it too). Bookmarked page URLs
+    stay as they are: they follow the redirect themselves."""
+    states = load(paths)
+    if not states:
+        return sites
+    by: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    for s in sites:
+        st = states.get(s["host"]) or {}
+        if st.get("state") in GONE:
+            continue
+        if st.get("state") == "moved" and st.get("final"):
+            new = str(st["final"])
+            s = s | {"host": new, "url": f"https://{new}/", "moved_from": s["host"]}
+        h = s["host"]
+        if h in by:
+            m = by[h]
+            m["bookmarks"] += s["bookmarks"]
+            m["seeds"] = list(dict.fromkeys([*m["seeds"], *s["seeds"]]))
+            m["home"] = m["home"] or s["home"]
+            m["priority"] = max(m["priority"], s["priority"])
+            m["score"] = m.get("score", 0) + s.get("score", 0)
+            m["budget"] = max(m.get("budget", 0), s.get("budget", 0))
+        else:
+            by[h] = dict(s)
+            order.append(h)
+    out = [by[h] for h in order]
+    out.sort(key=lambda s: (-s.get("score", 0), s["host"]))
+    return out

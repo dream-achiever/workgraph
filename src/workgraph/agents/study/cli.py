@@ -1148,8 +1148,14 @@ def _schedule(
     job = study_job(cfg)
     repair = repair_job()
     sites_job = siteindex_run.schedule_job()
+    alive_job = siteindex_run.alive_job()
     if args.action == "print":
-        both = [job.to_json(), repair.to_json(), sites_job.to_json()]
+        both = [
+            job.to_json(),
+            repair.to_json(),
+            sites_job.to_json(),
+            alive_job.to_json(),
+        ]
         print(json.dumps(both, indent=2))
         return 0
     jobs = load_jobs(paths)
@@ -1158,6 +1164,7 @@ def _schedule(
         jobs.pop(REPAIR_JOB, None)
         jobs.pop(LOCK_JOB, None)
         jobs.pop(siteindex_run.JOB, None)
+        jobs.pop(siteindex_run.ALIVE_JOB, None)
         save_jobs(paths, jobs)
         state = runner.load_state(paths)
         state["unscheduled"] = True  # the watchdog leaves a removed job removed
@@ -1166,7 +1173,8 @@ def _schedule(
             state["showing"] = False
             runner.save_state(paths, state)
         print(
-            f"removed jobs {JOB}, {REPAIR_JOB}, {LOCK_JOB}, {siteindex_run.JOB}; "
+            f"removed jobs {JOB}, {REPAIR_JOB}, {LOCK_JOB}, {siteindex_run.JOB}, "
+            f"{siteindex_run.ALIVE_JOB}; "
             "your desktop picture is restored"
         )
         return 0
@@ -1177,6 +1185,8 @@ def _schedule(
     if cfg.site_index:
         sites_job.validate()
         jobs[siteindex_run.JOB] = sites_job
+        alive_job.validate()
+        jobs[siteindex_run.ALIVE_JOB] = alive_job
     if jobs.pop(LOCK_JOB, None) is not None:  # the old every-5-minutes job
         print(f"removed job {LOCK_JOB} (no polling; cards post at {JOB}'s times)")
     save_jobs(paths, jobs)
@@ -1198,5 +1208,10 @@ def _schedule(
         print(
             f"added job {siteindex_run.JOB}: every {siteindex_run.JOB_EVERY} min with "
             "network: indexes your bookmarked websites, signed in first"
+        )
+        print(
+            f"added job {siteindex_run.ALIVE_JOB}: every "
+            f"{siteindex_run.ALIVE_EVERY_DAYS} days with network: leaves out "
+            "websites that are gone, follows renamed ones"
         )
     return 0
