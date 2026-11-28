@@ -153,6 +153,9 @@ def run(
     out["cards"] = practice.cards(paths, day=today)
     if out["cards"]:
         log(f"site index: {out['cards']} new recall cards (deck {practice.DECK})")
+    from workgraph.agents.study import siteindex_list
+
+    siteindex_list.refresh(paths)  # sites-to-index.txt follows every run
     return out
 
 

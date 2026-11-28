@@ -362,8 +362,11 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         (args.undo, ""),
     ):
         if host:
+            from workgraph.agents.study import siteindex_list
+
             si.choose(paths, host.lower().removeprefix("www."), choice)
             print(f"{host}: " + (choice or "choice removed"))
+            siteindex_list.refresh(paths)
             return 0
     if args.no_auto or args.allow_auto:
         want = (args.no_auto or args.allow_auto).strip().lower().removeprefix("www.")

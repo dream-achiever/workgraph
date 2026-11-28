@@ -31,13 +31,16 @@ def add_parser(sub: Any) -> None:
 
 
 def _print(states: dict[str, dict[str, Any]], bkm: dict[str, int]) -> None:
+    from workgraph.agents.study import siteindex_alive as alive
+
     by: dict[str, list[str]] = {}
     for h, st in states.items():
         by.setdefault(str(st.get("state")), []).append(h)
     order = sorted(states, key=lambda h: (-bkm.get(h, 0), h))
     print(
         "  ".join(
-            f"{k}: {len(by.get(k, []))}" for k in ("ok", "moved", "dead", "parked")
+            f"{k}: {len(by.get(k, []))}"
+            for k in ("ok", "moved", "dead", "parked", "repurposed")
         )
         + (f"  kept: {len(by['kept'])}" if by.get("kept") else "")
     )
@@ -46,12 +49,15 @@ def _print(states: dict[str, dict[str, Any]], bkm: dict[str, int]) -> None:
         print("\nMoved (indexed under the new name):")
         for h in moved:
             print(f"  {h:34} -> {states[h].get('final')}")
-    gone = [h for h in order if states[h].get("state") in ("dead", "parked")]
+    gone = [h for h in order if states[h].get("state") in alive.GONE]
     if gone:
-        print("\nLeft out (unreachable twice, or a domain-for-sale page):")
+        print(
+            "\nLeft out (unreachable twice, a domain-for-sale page, "
+            "or now a different website):"
+        )
         for h in gone:
             st = states[h]
-            print(f"  {h:34} {st.get('state'):6} {str(st.get('detail'))[:70]}")
+            print(f"  {h:34} {st.get('state'):10} {str(st.get('detail'))[:66]}")
     print(
         "\nwrong? `study site alive --keep HOST` indexes it anyway; "
         "run `study site alive` again later to re-check"
@@ -68,6 +74,7 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
         print(
             f"{args.keep or args.unkeep}: " + ("kept" if args.keep else "check decides")
         )
+        _relist(paths)
         return 0
     if args.scheduled:
         if not (cfg.site_index and cfg.refs_online):
@@ -109,4 +116,14 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
         print("\n".join(changed))
     if args.dry_run:
         print("(dry run: nothing saved)")
+    else:
+        _relist(paths)
     return 0
+
+
+def _relist(paths: HubPaths) -> None:
+    from workgraph.agents.study import siteindex_list
+
+    p = siteindex_list.refresh(paths)
+    if p is not None:
+        print(f"list updated: {paths.display(p)}")
