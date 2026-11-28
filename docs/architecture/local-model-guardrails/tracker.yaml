@@ -1,0 +1,109 @@
+# Plan tracker (ADR-0073). Status lives here only; `workgraph agents plan check --write`
+# regenerates the status block in README.md. Evidence paths are relative to the repo root.
+plan: 'Local-model guardrails'
+version: lmg-v1
+state: open
+readme: README.md
+max_age_days: 30
+items:
+- id: LG1
+  title: 'One guarded call path for every model call'
+  closes:
+  - LF1
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/localmodels/guard.py
+- id: LG2
+  title: 'One model policy for every picker'
+  closes:
+  - LF7
+  status: planned
+  owner: agent
+  evidence:
+  - grep:
+      path: src/workgraph/agents/study/models.py
+      pattern: _allowed
+- id: LG3
+  title: 'Input budget checked before every call'
+  closes:
+  - LF2
+  status: planned
+  owner: agent
+  evidence:
+  - grep:
+      path: src/workgraph/agents/localmodels/guard.py
+      pattern: PromptTooLong
+- id: LG4
+  title: 'Gate for actions taken on model output'
+  closes:
+  - LF5
+  status: planned
+  owner: agent
+  evidence:
+  - grep:
+      path: src/workgraph/agents/study/notes_out.py
+      pattern: scan_staged
+- id: LG5
+  title: 'Untrusted text fenced in every prompt'
+  closes:
+  - LF3
+  status: planned
+  owner: agent
+  evidence:
+  - grep:
+      path: src/workgraph/agents/localmodels/guard.py
+      pattern: def fence
+- id: LG6
+  title: 'Every call declares its output check'
+  closes:
+  - LF4
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/localmodels/kinds.py
+- id: LG7
+  title: 'Usage row for every call'
+  closes:
+  - LF6
+  status: planned
+  owner: agent
+  evidence:
+  - grep:
+      path: src/workgraph/agents/localmodels/guard.py
+      pattern: usage.jsonl
+- id: LG8
+  title: 'Shared model lock, memory check and job time budget'
+  closes:
+  - LF8
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/localmodels/lock.py
+- id: LG9
+  title: 'Re-check a model when its weights change'
+  closes:
+  - LF9
+  status: planned
+  owner: agent
+  evidence:
+  - path: src/workgraph/agents/localmodels/digests.py
+- id: LG10
+  title: 'Doctor warns when the runtime is open to the network'
+  closes:
+  - LF10
+  status: planned
+  owner: agent
+  evidence:
+  - grep:
+      path: src/workgraph/agents/doctor.py
+      pattern: sTCP:LISTEN
+- id: LG11
+  title: 'Pause switch for all or one feature'
+  closes: []
+  status: planned
+  owner: agent
+  evidence:
+  - grep:
+      path: src/workgraph/agents/localmodels/guard.py
+      pattern: WORKGRAPH_MODELS_OFF
