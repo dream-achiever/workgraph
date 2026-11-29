@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: Apache-2.0
+"""How relevant a link or a page is to the person's goals (ADR-0077 §39).
+
+Two scores, both 0..1, with the reasons kept:
+
+- ``content``: is this page itself useful for the goal?
+- ``hub``: does it lead to useful pages (a course's table of contents, a
+  roadmap, a topic's tag page, a problem list)?
+
+``link`` scores a URL *before* it is fetched, from its link text, its URL
+words, the page it was found on and its place in a series; ``page`` scores
+it again from the real title, headings and text. Fixed rules only (no model,
+no network), so the same page always gets the same score.
+"""
+
+from __future__ import annotations
+
+import re
+import urllib.parse
+from dataclasses import dataclass, field
+from typing import Any
+
+from workgraph.agents.study import siteindex_terms as terms
+from workgraph.agents.study.siteindex_extract import _KIND_URL, LISTING, own_title
+from workgraph.agents.study.siteindex_goal import Goal
+
+RELEVANT = 0.5  # a page at or above this is relevant to the goal
+QUEUE_MIN = 0.3  # a link at or above this (content or hub) is fetched
+BORDER = (0.35, 0.6)  # pages a local model may move (siteindex_score_model)
+
+_NEG = re.compile(
+    r"/(?:log-?in|sign-?in|sign-?up|register|account|profile|settings|cart|"
+    r"checkout|pricing|plans|privacy|terms|legal|cookies?|contact|about(?:-us)?|"
+    r"careers?|jobs|press|search|feedback|subscribe|unsubscribe|donate|"
+    r"advertise|sponsors?|affiliates?|newsletter-signup)(?:/|$)",
+    re.I,
+)
+_TAXONOMY = re.compile(
+    r"/(?:tags?|topics?|categor(?:y|ies)|labels?|series)/[^/]+/?$", re.I
+)
+_DATE_ARCHIVE = re.compile(r"/(?:19|20)\d\d(?:/[01]?\d)?/?$")
+_PAGE_N = re.compile(r"(?:/page/|[?&](?:page|p)=)(\d+)", re.I)
+_VARIANT = re.compile(r"/(?:amp|print|embed|feed|rss|atom)/?$", re.I)
+_LOCALE = re.compile(
+    r"^/(?:fr|de|es|it|pt|ja|ko|zh|ru|nl|pl|tr|ar|hi|id|vi|uk|sv|cs|he|"
+    r"zh-cn|zh-tw|pt-br|es-es|es-419|fr-fr|de-de|ja-jp|ko-kr)(?:/|$)",
+    re.I,
+)
+_HUB_URL = re.compile(
+    r"/(?:courses?|learn|tracks?|paths?|tutorials?|guides?|roadmaps?|"
+    r"problems?|problemset|problem-list|practice|cheat-?sheets?|"
+    r"interview-questions|handbook|docs|book|chapters?|blog|articles|"
+    r"topics?|series|index|toc|contents|curriculum|syllabus)/?$",
+    re.I,
+)
+
+
+@dataclass
+class Score:
+    content: float = 0.0
+    hub: float = 0.0
+    why: list[str] = field(default_factory=list)
+    goal: str = ""
+
+    @property
+    def best(self) -> float:
+        return max(self.content, self.hub)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "goal": self.goal,
+            "content": round(self.content, 3),
+            "hub": round(self.hub, 3),
+            "why": self.why,
+        }
+
+
+def _clip(x: float) -> float:
+    return max(0.0, min(1.0, x))
+
+
+def field_score(goal: Goal, text: str) -> tuple[float, list[str]]:
+    """Weighted share of the goal's topics found in ``text`` (saturates at 1)."""
+    bag = set(terms.words(text))
+    if not bag:
+        return 0.0, []
+    if goal.exclude and bag & set(goal.exclude):
+        return 0.0, ["excluded word"]
+    total, hits = 0.0, []
+    for t in goal.topics:
+        m = terms.match(tuple(t["stems"]), bag)
+        if m:
+            total += m * float(t["w"])
+            hits.append(str(t["label"]))
+    return _clip(total), hits
+
+
+def url_kind(url: str) -> str:
+    path = urllib.parse.urlsplit(url).path
+    return next((k for k, pat in _KIND_URL if pat.search(path)), "")
+
+
+def _page_no(url: str) -> int:
+    m = _PAGE_N.search(url)
+    return int(m.group(1)) if m else 0
+
+
+def _link_one(
+    goal: Goal, url: str, anchor: str, parent: float, child: bool, nxt: bool
+) -> Score:
+    s = Score(goal=goal.name)
+    if url in goal.not_useful:
+        s.why.append("marked not useful")
+        return s
+    if url in goal.useful:
+        s.content, s.why = 1.0, ["marked useful"]
+        return s
+    path = urllib.parse.urlsplit(url).path
+    a, ah = field_score(goal, anchor)
+    u, uh = field_score(goal, terms.slug_words(url))
+    topical = max(a, 0.9 * u)
+    if ah or uh:
+        s.why.append("words: " + ", ".join(dict.fromkeys(ah + uh))[:120])
+    if _NEG.search(path) or _VARIANT.search(path) or _LOCALE.search(path):
+        s.why.append("account, legal, variant or other-language page")
+        return s
+    n = _page_no(url)
+    if n > 1:  # page 2, 3... of a listing: a hub that fades
+        s.hub = _clip(0.4 - 0.06 * n + 0.3 * topical)
+        s.why.append(f"listing page {n}")
+        return s
+    if _DATE_ARCHIVE.search(path):
+        s.hub = 0.25
+        s.why.append("date archive")
+        return s
+    inherit = parent * (1.0 if (child or nxt) else 0.4)
+    s.content = 0.75 * topical + 0.25 * inherit
+    if nxt and parent >= RELEVANT:  # the next lesson of a relevant series
+        s.content = max(s.content, 0.9 * parent)
+        s.why.append("next in a relevant series")
+    elif child and parent >= RELEVANT:
+        s.content = max(s.content, 0.7 * parent)
+        s.why.append("inside a relevant course or list")
+    kind = url_kind(url)
+    if kind and kind in goal.kinds and topical:
+        s.content += 0.1
+        s.why.append(f"{kind} page wanted")
+    if _TAXONOMY.search(path):  # a tag page: worth it only for a goal topic
+        s.hub, s.content = (0.4 + 0.6 * topical) if topical else 0.0, 0.0
+        s.why.append("topic or tag page")
+    elif _HUB_URL.search(path) or path in ("", "/"):
+        s.hub = 0.35 + 0.6 * topical
+        s.why.append("section index")
+    s.content = _clip(s.content)
+    s.hub = _clip(s.hub)
+    return s
+
+
+def link(
+    goals: list[Goal],
+    url: str,
+    anchor: str = "",
+    parent: float = 0.0,
+    child: bool = False,
+    nxt: bool = False,
+) -> Score:
+    """The best goal's score for a link not fetched yet."""
+    best = Score()
+    for g in goals:
+        s = _link_one(g, url, anchor, parent, child, nxt)
+        if s.best > best.best or not best.goal:
+            best = s
+    return best
+
+
+def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
+    url = str(row.get("url") or "")
+    s = Score(goal=goal.name)
+    if url in goal.not_useful:
+        s.why.append("marked not useful")
+        return s
+    if url in goal.useful:
+        s.content, s.why = 1.0, ["marked useful"]
+        return s
+    heads = row.get("headings") or []
+    t, th = field_score(goal, own_title(str(row.get("title") or "")))
+    h, hh = field_score(goal, " ".join(str(x) for x in heads[:40]))
+    b, bh = field_score(goal, str(row.get("text") or "")[:20000])
+    b = _clip(b / 3)  # the body must name several goal topics to count alone
+    s.content = max(
+        0.45 * t + 0.25 * h + 0.30 * b, 0.75 * t, 0.6 * h if len(hh) >= 2 else 0
+    )
+    for lab, xs in (("title", th), ("headings", hh), ("text", bh)):
+        if xs:
+            s.why.append(f"{lab}: " + ", ".join(xs[:4]))
+    kind = str(row.get("kind") or "page")
+    if s.content and kind in goal.kinds:
+        s.content += 0.1
+        s.why.append(f"{kind} wanted")
+    elif kind not in goal.kinds and kind != "page":
+        s.content -= 0.1
+        s.why.append(f"{kind} not wanted")
+    tier = str(row.get("tier") or "")
+    if goal.level and tier:
+        if goal.level == "expert" and tier == "foundation":
+            s.content -= 0.1
+            s.why.append("beginner level")
+        elif goal.level == tier:
+            s.content += 0.05
+    out = row.get("outline") or []
+    links = row.get("links") or []
+    items = out if len(out) >= 3 else links
+    if items:
+        good = sum(
+            1
+            for u, a in items
+            if _link_one(goal, u, a, 0, False, False).best >= QUEUE_MIN
+        )
+        share = good / len(items)
+        listing = kind in LISTING or (
+            len(out) >= 8 and len(str(row.get("text") or "")) < 3000
+        )
+        s.hub = (0.3 + 0.7 * share) if listing else 0.8 * share
+        if good:
+            s.why.append(f"leads to {good} goal pages")
+    s.content, s.hub = _clip(s.content), _clip(s.hub)
+    return s
+
+
+def page(goals: list[Goal], row: dict[str, Any]) -> dict[str, Score]:
+    """Every goal's score for a fetched page (``row``: url, title, headings,
+    text, kind, tier, outline, links)."""
+    return {g.name: _page_one(g, row) for g in goals}
+
+
+def best(scores: dict[str, Score]) -> Score:
+    return max(scores.values(), key=lambda s: (s.content, s.hub), default=Score())

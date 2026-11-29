@@ -149,6 +149,10 @@ class Extract:
     company: str = ""
     feed: str = ""
     wall: bool = False
+    canonical: str = ""  # same-site rel=canonical URL when it is another page
+    # tag/topic pages (left out of ``links``): the goal crawl reads one only
+    # when its tag names a goal topic (siteindex_frontier)
+    tags: list[tuple[str, str]] = field(default_factory=list)
 
     def as_page(self) -> dict[str, Any]:
         return {
@@ -204,6 +208,24 @@ def links(raw: str, base: str, host: str) -> list[tuple[str, str]]:
             continue
         out.setdefault(url, plain(inner)[:120])
         if len(out) >= MAX_LINKS:
+            break
+    return list(out.items())
+
+
+_TAG_PATH = re.compile(r"/(?:tags?|topics?|categor(?:y|ies))/[^/]+/?$", re.I)
+
+
+def tag_links(raw: str, base: str, host: str) -> list[tuple[str, str]]:
+    """Same-site tag and category page links with their text."""
+    out: dict[str, str] = {}
+    for attrs, inner in _A.findall(raw[:3_000_000]):
+        m = _HREF.search(attrs)
+        if not m:
+            continue
+        url = norm_url(urllib.parse.urljoin(base, _html.unescape(m.group(1).strip())))
+        if same_site(url, host) and _TAG_PATH.search(urllib.parse.urlsplit(url).path):
+            out.setdefault(url, plain(inner)[:120])
+        if len(out) >= 100:
             break
     return list(out.items())
 
@@ -347,6 +369,7 @@ def extract(url: str, raw: str) -> Extract:
     segs = [s for s in path.split("/") if s]
     ex.section = f"/{segs[0]}/" if len(segs) > 1 else "/"
     ex.links = links(raw, url, host)
+    ex.tags = tag_links(raw, url, host)
     here = path.rstrip("/") + "/"
     ex.outline = [
         (u, t)
@@ -402,4 +425,7 @@ def extract(url: str, raw: str) -> Extract:
     )
     ex.tier = bookmarks.tier_of(kind_for_tier, f"{ex.title} {url}", ex.difficulty)
     ex.wall = len(ex.text) < SIGNIN_TEXT * 4 and bool(_SIGNIN.search(ex.text[:3000]))
+    from workgraph.agents.study.siteindex_dedup import canonical
+
+    ex.canonical = canonical(raw, url)
     return ex

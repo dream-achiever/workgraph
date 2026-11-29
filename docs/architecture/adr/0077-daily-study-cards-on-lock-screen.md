@@ -850,9 +850,48 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   flagged sites on every refresh and logs them; `--undo HOST` and `# KEEP` lines are remembered and never
   proposed again.
 
+- **Goal crawl (§39.3, 2026-11-29)**: the classic crawl orders pages by one fixed word list and stops at a page
+  count, so two people with different goals got the same pages, and nobody could tell whether *all* relevant pages
+  were found. With goals, the index reads a site for them: list widely (cheap), fetch narrowly (expensive), and
+  measure coverage.
+  - **Goal** (`siteindex_goal.py`): weighted topic phrases, wanted page kinds, level, excluded words. From
+    `study site goal "TEXT" [--preset P] [--kind K] [--level L] [--exclude W]` (`goals.json`; text naming a preset
+    or an alias such as "hld", "leetcode", "llm" brings that preset's topics as synonyms), the active interview
+    target's rounds (curriculum concepts), feedback (`study site mark URL useful|not-useful`), and with
+    `site_goal_crawl = "on"` and no other goal the study roles. `site_goal_crawl`: `auto` (default: only when a
+    manual or target goal exists, so nothing changes for anyone without one), `on`, `off`.
+  - **Scorer** (`siteindex_score.py`, `siteindex_terms.py`): two scores per URL, 0-1, with reasons: `content`
+    (useful itself) and `hub` (leads to useful pages). Before fetching: link text, URL words (a sitemap URL's slug
+    stands in for link text), parent relevance (a relevant page's next lesson and table-of-contents children
+    inherit it), wanted kind, tag/section index pages; account, legal, other-language, AMP/print copies, date
+    archives and late listing pages score low. After fetching: title, headings, body, kind, level, share of goal
+    links. Fixed rules, no model, no network: the same page always gets the same score.
+  - **Inventory** (`siteindex_inventory.py`): every URL seen (sitemap, links, tag pages, the site's feed) with its
+    link text, section and estimate, fetched or not. Only URLs at `QUEUE_MIN` (0.3) or more are queued.
+  - **Frontier** (`siteindex_frontier.py`): priority = estimate x section yield; a section stops after
+    `SATURATE` (15) pages in a row that missed the goal; a site stops after an off-goal budget (a quarter of the
+    classic budget, at least 30) or when every relevant listed URL is read; revisits every 21 days for relevant
+    pages and 90 for others, doubling when unchanged and halving when changed. A goal change scores stored pages
+    and listed URLs again from kept text (no refetch), rebuilds the queue and marks pages relevant to no goal
+    `dormant` (kept, never deleted).
+  - **Dedup** (`siteindex_dedup.py`): same-site `rel=canonical` to another URL, and a 64-bit simhash of the text
+    (3 bits or fewer apart = the same page): the copy is stored as `duplicate` pointing to the original.
+  - **Politeness**: `Crawl-delay` in robots.txt lengthens the pause (at most 30 s, both modes); public pages read
+    before are asked for with `If-None-Match` / `If-Modified-Since` (`siteindex_http.py`; 304 keeps the copy).
+  - **Measure**: `study site coverage` (per goal topic: pages and the best one; per site: relevant read,
+    relevant still unread, recall estimate, saturated sections; gaps with bookmarked sites not indexed yet that
+    name the topic), `study site why URL` (verdict and score breakdown), `study site rescore`,
+    `study site explore --goal NAME|*`, MCP `workgraph_site_explore(goal=...)`.
+  - **Optional model** (`site_goal_model`, default off; `siteindex_score_model.py`): one local model rates
+    borderline pages (content 0.35-0.6) from titles and headings; it can move a score by at most 0.2, never
+    removes a page and never overrides the person's marks; model hours apply (`make_runtime`).
+  - Schema 2 adds `page_goal`, `sections`, `inventory` and goal columns on `pages`/`queue` in place to existing
+    files; nothing is dropped.
+
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is
-removed for anyone who did not turn it on.
+removed for anyone who did not turn it on; the goal crawl runs only when a goal exists (`site_goal_crawl = auto`),
+and without one the crawl is byte-for-byte the classic one apart from honouring `Crawl-delay`.
 
 ## Consequences
 

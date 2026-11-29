@@ -628,17 +628,21 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
         return result
 
     @mcp.tool()
-    def workgraph_site_explore(query: str, host: str = "", k: int = 8) -> str:
+    def workgraph_site_explore(
+        query: str, host: str = "", k: int = 8, goal: str = ""
+    ) -> str:
         """Search the websites you bookmarked, indexed on this Mac like repos.
 
         Returns the best passages (page title, URL, kind such as course,
         lesson, cheatsheet, interview or problem, level, the course it
         belongs to and the next lesson). Use it to ground study answers in
-        your own sites; ``host`` limits it to one site. Read-only.
+        your own sites; ``host`` limits it to one site. ``goal`` keeps only
+        pages relevant to that learning goal (``*`` = any of your goals) and
+        adds how completely your sites cover it. Read-only.
         Provenance: ``source=site-index``.
         """
         started_at = time.monotonic()
-        result = build_site_explore(query, host=host, k=k)
+        result = build_site_explore(query, host=host, k=k, goal=goal)
         _log_call(
             tool="workgraph_site_explore",
             started_at=started_at,
@@ -653,30 +657,75 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
 
 
 def build_site_explore(
-    query: str, *, host: str = "", k: int = 8, paths: HubPaths | None = None
+    query: str,
+    *,
+    host: str = "",
+    k: int = 8,
+    goal: str = "",
+    paths: HubPaths | None = None,
 ) -> str:
     """Render ``workgraph_site_explore``: one block per passage."""
     import sqlite3
 
     from workgraph.agents.study import siteindex_query
 
+    paths = paths or HubPaths.default()
+    k = max(1, min(k, 25))
+    cover = ""
     try:
-        rows = siteindex_query.explore(
-            paths or HubPaths.default(), query, host, max(1, min(k, 25))
-        )
+        rows = siteindex_query.explore(paths, query, host, k * (4 if goal else 1))
+        if goal:
+            from workgraph.agents.study import siteindex_coverage as cov
+
+            rows = cov.rank(paths, rows, goal)[:k]
+            cover = _goal_cover(paths, goal, host)
     except (OSError, ValueError, sqlite3.Error) as exc:
         return f"error: {exc}"
     if not rows:
-        return "workgraph_site_explore source=site-index\nno match in your websites"
+        return (
+            "workgraph_site_explore source=site-index\nno match in your websites\n"
+            + cover
+        )
     out = [f"workgraph_site_explore source=site-index matches={len(rows)}"]
+    if cover:
+        out.append(cover.rstrip("\n"))
     for r in rows:
-        out.append(f"## {r['title'] or r['url']} [{r['kind']}, {r['tier']}] {r['url']}")
+        score = f" goal={r['goal_score']}" if "goal_score" in r else ""
+        out.append(
+            f"## {r['title'] or r['url']} [{r['kind']}, {r['tier']}]{score} {r['url']}"
+        )
         if r.get("in"):
             out.append(f"in: {r['in']['title']} {r['in']['url']}")
         if r.get("next"):
             out.append(f"next: {r['next']['title']} {r['next']['url']}")
         out.append(str(r["snip"]))
     return "\n".join(out) + "\n"
+
+
+def _goal_cover(paths: HubPaths, goal: str, host: str) -> str:
+    """One line per goal: topics covered and per-site recall."""
+    from workgraph.agents.study import config as cfgmod
+    from workgraph.agents.study import siteindex_coverage as cov
+    from workgraph.agents.study import siteindex_frontier as frontier
+
+    goals = [
+        g
+        for g in frontier.for_run(paths, cfgmod.load(paths))
+        if goal == "*" or g.name == goal
+    ]
+    if not goals:
+        return f"goal {goal!r}: no such goal (study site goal)\n"
+    got = cov.coverage(paths, goals, host)
+    lines = [
+        f"goal {g['name']}: {g['covered']}/{g['of']} topics covered"
+        for g in got["goals"]
+    ]
+    for h, s in got["sites"].items():
+        if s["recall"] is not None:
+            lines.append(
+                f"recall {h}: {s['recall']:.0%} ({s['relevant_unread']} unread)"
+            )
+    return "\n".join(lines) + "\n"
 
 
 def build_delegate(

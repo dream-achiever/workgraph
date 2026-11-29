@@ -1,0 +1,412 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What the website index is for: the person's goals (ADR-0077 §39, goal crawl).
+
+A goal is a set of weighted topic phrases plus the page kinds and level it
+wants. Where goals come from, all merged:
+
+- ``manual``: ``study site goal "senior backend system design"`` (or a
+  ``--preset``), kept in ``siteindex/goals.json``; free text that names a
+  preset or one of its aliases ("hld", "leetcode", "llm") brings that
+  preset's topics in as synonyms;
+- ``target``: the active interview target (``targets.py``): the curriculum
+  concepts of its rounds' roles;
+- ``roles``: only with ``site_goal_crawl = "on"`` and no other goal, the
+  configured study roles' concepts;
+- ``feedback``: titles of pages marked useful for the goal
+  (``study site mark``) add their words with a small weight.
+
+``site_goal_crawl``: ``auto`` (default) uses the goal crawl only when a
+manual or target goal exists, so an index without goals reads exactly as
+before; ``on`` always; ``off`` never.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study import siteindex_terms as terms
+
+MODES = ("auto", "on", "off")
+LEVELS = ("", "foundation", "intermediate", "expert")
+LEARN_KINDS = (
+    "course",
+    "lesson",
+    "tutorial",
+    "blog",
+    "post",
+    "interview",
+    "question",
+    "cheatsheet",
+    "roadmap",
+    "problem-list",
+    "problem",
+    "docs",
+)
+PRESETS: dict[str, dict[str, Any]] = {
+    "system-design": {
+        "text": "system design, distributed systems, scalability, caching, "
+        "sharding, partitioning, replication, consistent hashing, load "
+        "balancing, message queues, rate limiting, database indexing, CAP "
+        "theorem, consensus, high availability",
+        "kinds": [
+            "course",
+            "lesson",
+            "tutorial",
+            "blog",
+            "post",
+            "interview",
+            "question",
+            "cheatsheet",
+            "roadmap",
+        ],
+    },
+    "dsa": {
+        "text": "data structures, algorithms, dynamic programming, graph "
+        "algorithms, binary trees, binary search, sliding window, two pointers, "
+        "heaps, recursion, backtracking, sorting, linked lists, leetcode",
+        "kinds": [
+            "problem",
+            "problem-list",
+            "course",
+            "lesson",
+            "tutorial",
+            "cheatsheet",
+            "interview",
+            "question",
+        ],
+    },
+    "lld": {
+        "text": "low level design, object oriented design, design patterns, "
+        "SOLID principles, UML class diagram, machine coding, clean code",
+        "kinds": [
+            "course",
+            "lesson",
+            "tutorial",
+            "blog",
+            "post",
+            "interview",
+            "question",
+            "cheatsheet",
+        ],
+    },
+    "backend": {
+        "text": "backend engineering, API design, REST, gRPC, SQL databases, "
+        "transactions, concurrency, microservices, kafka, redis, caching, "
+        "observability, performance",
+        "kinds": list(LEARN_KINDS),
+    },
+    "ai-engineer": {
+        "text": "large language models, LLM, retrieval augmented generation, "
+        "RAG, embeddings, vector database, prompt engineering, fine tuning, "
+        "LLM evaluation, AI agents, transformers",
+        "kinds": list(LEARN_KINDS),
+    },
+    "frontend": {
+        "text": "javascript, typescript, react, CSS, browser rendering, web "
+        "performance, accessibility",
+        "kinds": list(LEARN_KINDS),
+    },
+    "devops": {
+        "text": "kubernetes, docker, terraform, CI/CD, linux, networking, "
+        "monitoring, cloud infrastructure",
+        "kinds": list(LEARN_KINDS),
+    },
+}
+ALIASES = {
+    "system design": "system-design",
+    "hld": "system-design",
+    "high level design": "system-design",
+    "distributed system": "system-design",
+    "dsa": "dsa",
+    "leetcode": "dsa",
+    "algorithm": "dsa",
+    "data structure": "dsa",
+    "lld": "lld",
+    "low level design": "lld",
+    "machine coding": "lld",
+    "object oriented": "lld",
+    "design pattern": "lld",
+    "backend": "backend",
+    "llm": "ai-engineer",
+    "genai": "ai-engineer",
+    "ai engineer": "ai-engineer",
+    "rag": "ai-engineer",
+    "frontend": "frontend",
+    "react": "frontend",
+    "devops": "devops",
+    "kubernetes": "devops",
+}
+_EXPERT = re.compile(
+    r"\b(senior|staff|principal|advanced|expert|deep[- ]dive|sde-?[34])\b", re.I
+)
+_FOUNDATION = re.compile(r"\b(beginner|basics?|fundamentals?|intro|newbie)\b", re.I)
+W_MANUAL, W_PRESET, W_TARGET, W_FOCUS, W_LEARNED = 1.0, 0.7, 0.8, 0.5, 0.4
+
+
+@dataclass
+class Goal:
+    name: str
+    source: str  # manual | target | roles | default
+    text: str = ""
+    topics: list[dict[str, Any]] = field(default_factory=list)  # label, stems, w
+    kinds: list[str] = field(default_factory=list)
+    level: str = ""
+    exclude: list[str] = field(default_factory=list)  # stems
+    useful: list[str] = field(default_factory=list)  # urls marked useful
+    not_useful: list[str] = field(default_factory=list)
+
+    def add(self, text: str, weight: float) -> None:
+        have = {tuple(t["stems"]) for t in self.topics}
+        for p in terms.phrases(text):
+            if p not in have:
+                self.topics.append(
+                    {"label": " ".join(p), "stems": list(p), "w": weight}
+                )
+                have.add(p)
+
+    @property
+    def version(self) -> str:
+        blob = json.dumps(
+            [
+                self.topics,
+                self.kinds,
+                self.level,
+                self.exclude,
+                self.useful,
+                self.not_useful,
+            ],
+            sort_keys=True,
+        )
+        return hashlib.sha1(blob.encode()).hexdigest()[:12]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "source": self.source,
+            "text": self.text,
+            "kinds": self.kinds,
+            "level": self.level,
+            "version": self.version,
+            "topics": [t["label"] for t in self.topics],
+        }
+
+
+def goals_path(paths: HubPaths) -> Path:
+    return store.root(paths) / "goals.json"
+
+
+def feedback_path(paths: HubPaths) -> Path:
+    return store.root(paths) / "feedback.json"
+
+
+def _read(p: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write(p: Path, data: dict[str, Any]) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True))
+    tmp.replace(p)
+
+
+def level_of(text: str) -> str:
+    if _EXPERT.search(text):
+        return "expert"
+    return "foundation" if _FOUNDATION.search(text) else ""
+
+
+def presets_in(text: str) -> list[str]:
+    low = " " + " ".join(terms.words(text)) + " "
+    raw = " " + text.lower() + " "
+    out = []
+    for alias, name in ALIASES.items():
+        a = " ".join(terms.words(alias))
+        if (f" {a} " in low or f" {alias} " in raw) and name not in out:
+            out.append(name)
+    return out
+
+
+def from_text(
+    name: str,
+    text: str,
+    kinds: list[str] | None = None,
+    level: str = "",
+    exclude: list[str] | None = None,
+    preset: str = "",
+) -> Goal:
+    """A manual goal from free text and/or a preset."""
+    if preset and preset not in PRESETS:
+        raise ValueError(f"unknown preset {preset!r} (one of {', '.join(PRESETS)})")
+    if level not in LEVELS:
+        raise ValueError(f"level must be one of {', '.join(x for x in LEVELS if x)}")
+    bad = [k for k in kinds or [] if k not in store.KINDS]
+    if bad:
+        raise ValueError(
+            f"unknown page kind {bad[0]!r} (one of {', '.join(store.KINDS)})"
+        )
+    g = Goal(name=name, source="manual", text=text.strip())
+    g.add(text, W_MANUAL)
+    for p in ([preset] if preset else []) + presets_in(text):
+        g.add(PRESETS[p]["text"], W_MANUAL if p == preset else W_PRESET)
+        if not kinds and not g.kinds:
+            g.kinds = list(PRESETS[p]["kinds"])
+    if not g.topics:
+        raise ValueError("the goal has no topic words; say what you want to learn")
+    g.kinds = list(kinds or g.kinds or LEARN_KINDS)
+    g.level = level or level_of(text)
+    g.exclude = sorted({w for x in exclude or [] for w in terms.words(x)})
+    return g
+
+
+def _manual(paths: HubPaths) -> list[Goal]:
+    out = []
+    for row in _read(goals_path(paths)).get("goals") or []:
+        try:
+            out.append(
+                from_text(
+                    str(row["name"]),
+                    str(row.get("text") or ""),
+                    list(row.get("kinds") or []),
+                    str(row.get("level") or ""),
+                    list(row.get("exclude") or []),
+                    str(row.get("preset") or ""),
+                )
+            )
+        except (KeyError, ValueError):
+            continue
+    return out
+
+
+def save(
+    paths: HubPaths, goal: Goal, preset: str = "", exclude: list[str] | None = None
+) -> None:
+    data = _read(goals_path(paths))
+    rows = [r for r in data.get("goals") or [] if r.get("name") != goal.name]
+    rows.append(
+        {
+            "name": goal.name,
+            "text": goal.text,
+            "kinds": goal.kinds,
+            "level": goal.level,
+            "exclude": list(exclude or []),
+            "preset": preset,
+        }
+    )
+    _write(goals_path(paths), {"goals": rows})
+
+
+def clear(paths: HubPaths, name: str = "") -> int:
+    data = _read(goals_path(paths))
+    rows = data.get("goals") or []
+    keep = [r for r in rows if name and r.get("name") != name]
+    _write(goals_path(paths), {"goals": keep})
+    return len(rows) - len(keep)
+
+
+def _roles_goal(
+    paths: HubPaths, name: str, source: str, roles: list[str]
+) -> Goal | None:
+    from workgraph.agents.study import curriculum
+
+    try:
+        known = curriculum.load_roles(paths)
+    except (OSError, ValueError):
+        return None
+    g = Goal(name=name, source=source, kinds=list(LEARN_KINDS))
+    for r in roles:
+        role = known.get(r)
+        if role is None:
+            continue
+        for c in role.concepts:
+            g.add(c, W_TARGET)
+        g.add(role.focus, W_FOCUS)
+        g.level = g.level or level_of(role.title)
+        g.text = (g.text + "; " if g.text else "") + role.title
+    return g if g.topics else None
+
+
+def _target(paths: HubPaths, today: dt.date) -> Goal | None:
+    from workgraph.agents.study import targets
+
+    try:
+        t = targets.active(paths, today)
+    except (OSError, ValueError):
+        return None
+    if t is None:
+        return None
+    roles = [targets.ROLE_OF[r] for r in t.rounds if r in targets.ROLE_OF]
+    return (
+        _roles_goal(paths, f"target:{t.company.lower()}", "target", roles)
+        if roles
+        else None
+    )
+
+
+def _feedback(paths: HubPaths, goals: list[Goal]) -> None:
+    fb = _read(feedback_path(paths)).get("marks") or {}
+    for g in goals:
+        for url, row in sorted(fb.items()):
+            if row.get("goal") not in (g.name, "*"):
+                continue
+            if row.get("mark") == "useful":
+                g.useful.append(url)
+                g.add(str(row.get("title") or ""), W_LEARNED)
+            elif row.get("mark") == "not-useful":
+                g.not_useful.append(url)
+
+
+def mark(
+    paths: HubPaths, url: str, verdict: str, goal: str = "*", title: str = ""
+) -> None:
+    if verdict not in ("useful", "not-useful", "clear"):
+        raise ValueError("mark is useful, not-useful or clear")
+    data = _read(feedback_path(paths))
+    marks = data.setdefault("marks", {})
+    if verdict == "clear":
+        marks.pop(url, None)
+    else:
+        marks[url] = {"mark": verdict, "goal": goal, "title": title[:200]}
+    _write(feedback_path(paths), data)
+
+
+def active(
+    paths: HubPaths,
+    mode: str = "auto",
+    roles: list[str] | None = None,
+    today: dt.date | None = None,
+) -> list[Goal]:
+    """The goals the index crawls for now; [] means the classic crawl."""
+    if mode not in MODES:
+        raise ValueError(f"site_goal_crawl must be one of {', '.join(MODES)}")
+    if mode == "off":
+        return []
+    today = today or dt.date.today()
+    goals = _manual(paths)
+    t = _target(paths, today)
+    if t is not None:
+        goals.append(t)
+    if not goals and mode == "on":
+        r = _roles_goal(paths, "study-roles", "roles", list(roles or []))
+        if r is not None:
+            goals.append(r)
+    _feedback(paths, goals)
+    return goals
+
+
+def version(goals: list[Goal]) -> str:
+    return hashlib.sha1(
+        "|".join(g.name + g.version for g in goals).encode()
+    ).hexdigest()[:12]

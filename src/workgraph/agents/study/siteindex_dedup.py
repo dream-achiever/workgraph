@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One copy of each page in a website index (ADR-0077 §39, goal crawl).
+
+- ``canonical``: the page's own ``<link rel="canonical">`` when it points to
+  another URL of the same site: that URL is read instead;
+- ``simhash``: a 64-bit fingerprint of the main text; two pages whose
+  fingerprints differ in at most ``NEAR`` bits are the same text (a mirror,
+  a print copy, the same post under two categories): the later one is kept
+  as ``duplicate`` and points to the first (``pages.canon``).
+
+URL noise (tracking parameters, fragments) is already dropped by
+``siteindex_extract.norm_url``; AMP, print and other-language copies get a
+zero score before they are fetched (``siteindex_score``).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import re
+import sqlite3
+import urllib.parse
+
+from workgraph.agents.study import siteindex_terms as terms
+from workgraph.agents.study.siteindex_extract import host_of, norm_url
+
+NEAR = 3  # bits
+MIN_WORDS = 60  # shorter texts are not compared (a listing, a stub)
+_CANON = re.compile(r"<link\b[^>]*\brel\s*=\s*[\"']?canonical[\"']?[^>]*>", re.I | re.S)
+_HREF = re.compile(r"href\s*=\s*[\"']?([^\"'<>\s]+)", re.I)
+
+
+def canonical(raw: str, url: str) -> str:
+    """The same-site canonical URL of a page, or "" (none, or itself)."""
+    m = _CANON.search(raw[:300_000])
+    h = _HREF.search(m.group(0)) if m else None
+    if not h:
+        return ""
+    c = norm_url(urllib.parse.urljoin(url, html.unescape(h.group(1).strip())))
+    me = norm_url(url)
+    if c == me or not c.startswith(("http://", "https://")):
+        return ""
+    a, b = host_of(c), host_of(me)
+    same = a == b or a.endswith("." + b) or b.endswith("." + a)
+    return c if same else ""
+
+
+def simhash(text: str) -> str:
+    """Hex fingerprint of ``text`` ("" when too short to compare)."""
+    ws = terms.words(text[:60000])
+    if len(ws) < MIN_WORDS:
+        return ""
+    grams = [" ".join(ws[i : i + 3]) for i in range(len(ws) - 2)]
+    acc = [0] * 64
+    for g in grams:
+        h = int.from_bytes(hashlib.blake2b(g.encode(), digest_size=8).digest(), "big")
+        for bit in range(64):
+            acc[bit] += 1 if h >> bit & 1 else -1
+    val = sum(1 << bit for bit in range(64) if acc[bit] > 0)
+    return f"{val:016x}"
+
+
+def distance(a: str, b: str) -> int:
+    return (int(a, 16) ^ int(b, 16)).bit_count()
+
+
+def twin(con: sqlite3.Connection, url: str, h: str) -> str:
+    """Another kept page with (nearly) the same text, or ""."""
+    if not h:
+        return ""
+    for row in con.execute(
+        "SELECT url, hash FROM pages WHERE status='ok' AND hash!='' AND url!=?",
+        (url,),
+    ):
+        if distance(h, row[1]) <= NEAR:
+            return str(row[0])
+    return ""

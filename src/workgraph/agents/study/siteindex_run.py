@@ -97,6 +97,7 @@ def run(
     deadline = time.monotonic() + minutes * 60
     renderer = None
     browser = contextlib.ExitStack()
+    goals, use_model = _goals(paths, today, log)
     if get is None:  # signed-in indexing reads the study Chrome's session
         from workgraph.agents.study import config as cfgmod
         from workgraph.agents.study import siteindex_autosignin as auto
@@ -150,6 +151,7 @@ def run(
             left = max(0.1, (deadline - time.monotonic()) / 60)
             if renderer is not None:
                 g = renderer.wrap(s, g)
+            cond = _conditional(s, g, renderer) if get is None and not signed else None
             out["sites"][s["host"]] = crawl.crawl(
                 paths,
                 s,
@@ -160,7 +162,18 @@ def run(
                 log=log,
                 pause=pause,
                 today=today,
+                goals=goals,
+                cond=cond,
             )
+            border = out["sites"][s["host"]].pop("border", [])
+            if use_model and border:
+                from workgraph.agents.study import siteindex_score_model as sm
+
+                moved, why = sm.rerank(paths, s["host"], goals, border)
+                log(
+                    f"site {s['host']}: model rated {moved} borderline pages"
+                    + (f" ({why})" if why else "")
+                )
             with store.connect(paths, s["host"]) as con:  # public first: judge now
                 gate = store.get_meta(con, "signin") or {}
                 store.set_meta(
@@ -173,6 +186,48 @@ def run(
 
     siteindex_list.refresh(paths)  # sites-to-index.txt follows every run
     return out
+
+
+def _goals(paths: HubPaths, today: dt.date, log: Log) -> tuple[list[Any], bool]:
+    """This run's goals (``site_goal_crawl``) and whether a local model may
+    rate borderline pages; a broken config means the classic crawl."""
+    from workgraph.agents.study import config as cfgmod
+    from workgraph.agents.study import siteindex_frontier as frontier
+
+    try:
+        cfg = cfgmod.load(paths)
+        goals = frontier.for_run(paths, cfg, today)
+    except (OSError, ValueError) as exc:
+        log(f"site goals skipped: {exc}")
+        return [], False
+    if goals:
+        log(
+            "site goals: "
+            + ", ".join(f"{g.name} ({len(g.topics)} topics)" for g in goals)
+        )
+    return goals, bool(goals) and cfg.site_goal_model
+
+
+def _conditional(site: dict[str, Any], g: Fetch, renderer: Any) -> Any:
+    """Conditional GET for a public site; a page that needs the browser is
+    rendered through ``g`` instead (``siteindex_render``)."""
+    from workgraph.agents.study import siteindex_http as http
+    from workgraph.agents.study import siteindex_render as render
+
+    if renderer is not None and render.known(site["host"], renderer.extra):
+        return None  # always rendered: no plain download to compare
+
+    def cond(url: str, etag: str, modified: str) -> http.Got:
+        got = http.get(url, etag, modified)
+        if (
+            got.body is not None
+            and renderer is not None
+            and render.needs_render(got.body)
+        ):
+            got.body = g(url)
+        return got
+
+    return cond
 
 
 def tick(

@@ -147,6 +147,12 @@ class StudyConfig:
     site_render: bool = True
     # more hosts to always read in the study Chrome (besides RENDER_HOSTS)
     site_render_hosts: list[str] = field(default_factory=list)
+    # crawl websites for your goals (siteindex_goal, siteindex_frontier):
+    # "auto" when you set a goal or have an interview target, "on" always
+    # (study roles when no goal), "off" the classic crawl
+    site_goal_crawl: str = "auto"
+    # a local model rates pages the goal rules find borderline (model hours)
+    site_goal_model: bool = False
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -239,6 +245,8 @@ class StudyConfig:
             raise ValueError("basics_every: 0 (off) to 30")
         if not 0 <= self.battery_floor <= 100:
             raise ValueError("battery_floor: 0 (mains only) to 100")
+        if self.site_goal_crawl not in ("auto", "on", "off"):
+            raise ValueError("site_goal_crawl: auto, on or off")
         bad_p = [r for r in self.priority_roles if r not in self.roles]
         if bad_p:
             raise ValueError(f"priority roles {bad_p} are not in roles")
@@ -373,6 +381,8 @@ class StudyConfig:
             "site_review_remove": self.site_review_remove,
             "site_render": self.site_render,
             "site_render_hosts": self.site_render_hosts,
+            "site_goal_crawl": self.site_goal_crawl,
+            "site_goal_model": self.site_goal_model,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -556,6 +566,8 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_index=_bool(raw, "site_index", True),
         site_review_remove=_bool(raw, "site_review_remove", False),
         site_render=_bool(raw, "site_render", True),
+        site_goal_crawl=str(raw.get("site_goal_crawl") or "auto").strip().lower(),
+        site_goal_model=_bool(raw, "site_goal_model", False),
         site_render_hosts=[
             str(x).strip().lower().removeprefix("www.")
             for x in _list(raw.get("site_render_hosts"), "site_render_hosts")

@@ -21,7 +21,15 @@ How (per site, continuing from the saved queue each run):
 4. a bookmarked page that is gone (404/410) or whose host no longer exists
    is read from its Internet Archive copy instead (``archived``);
 5. 429 (too many requests) stops the site for this run; GET only, never a
-   form, a click or a "mark complete".
+   form, a click or a "mark complete"; a ``Crawl-delay`` in robots.txt
+   lengthens the pause (at most ``CRAWL_DELAY_MAX`` seconds).
+
+With goals (``siteindex_goal.active``), a ``siteindex_frontier.Frontier``
+replaces the fixed word list: links are listed and scored for the goal,
+only relevant ones are read, sections stop when they saturate, duplicates
+are kept once (``siteindex_dedup``), unchanged public pages answer a
+conditional request (``siteindex_http``), and the site stops when every
+relevant page it lists is read. Without goals the crawl is unchanged.
 """
 
 from __future__ import annotations
@@ -32,14 +40,21 @@ import time
 import urllib.error
 import urllib.parse
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, sites
+from workgraph.agents.study import siteindex_crawl_goal as goalcrawl
 from workgraph.agents.study import siteindex_graph as graph
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.feeds import UA, Fetch, fetch
 from workgraph.agents.study.siteindex_extract import Extract, extract, norm_url
+from workgraph.agents.study.siteindex_score import RELEVANT
+
+if TYPE_CHECKING:
+    from workgraph.agents.study.siteindex_frontier import Frontier
+    from workgraph.agents.study.siteindex_goal import Goal
+    from workgraph.agents.study.siteindex_http import Conditional
 
 Log = Callable[[str], None]
 PAUSE_S = 1.0
@@ -49,6 +64,7 @@ SITEMAP_MAX = 5000
 BUDGET_BASE = 300  # pages a whole site may hold
 BUDGET_PER_BOOKMARK = 40
 BUDGET_MAX = 3000
+CRAWL_DELAY_MAX = 30.0
 WAYBACK = "https://web.archive.org/web/2id_/"
 WELL_KNOWN = (
     "/courses",
@@ -187,6 +203,7 @@ def seed(
     robots: Any,
     log: Log,
     deadline: float = 0.0,
+    fr: Frontier | None = None,
 ) -> int:
     """Queue the bookmarks, home, well-known pages and sitemap URLs. Sitemaps
     stop at ``SITEMAP_MAX`` URLs or ``deadline`` (``time.monotonic()``); the
@@ -200,9 +217,11 @@ def seed(
     base = site["url"]
     store.enqueue(con, norm_url(base), 0, 2.5, "home")
     for p in WELL_KNOWN:
-        store.enqueue(
-            con, norm_url(urllib.parse.urljoin(base, p)), 1, 1.8, "well-known"
-        )
+        u = norm_url(urllib.parse.urljoin(base, p))
+        if fr is not None:  # listed; read only when the goal wants it
+            fr.offer(con, u, "", "well-known", 1)
+        else:
+            store.enqueue(con, u, 1, 1.8, "well-known")
     n += 1 + len(WELL_KNOWN)
     maps = robots[1] if robots else []
     found: dict[str, str] = {}
@@ -222,7 +241,9 @@ def seed(
             break
     for u in list(found)[:SITEMAP_MAX]:
         u = norm_url(u)
-        if _in_scope(u, site):
+        if fr is not None:
+            n += int(fr.offer(con, u, "", "sitemap", 1))
+        elif _in_scope(u, site):
             store.enqueue(con, u, 1, _prio(u) * 0.8, "sitemap")
             n += 1
     store.set_meta(con, "sitemap", {u: found[u] for u in list(found)[:SITEMAP_MAX]})
@@ -306,8 +327,12 @@ def crawl(
     log: Log = lambda m: None,
     pause: float = PAUSE_S,
     today: dt.date | None = None,
+    goals: list[Goal] | None = None,
+    cond: Conditional | None = None,
 ) -> dict[str, Any]:
-    """Read up to ``max_pages`` more pages of one site; the run's counts."""
+    """Read up to ``max_pages`` more pages of one site; the run's counts.
+    ``goals``: crawl for them (``siteindex_frontier``); ``cond``: conditional
+    GET for public pages read before (goal crawl only)."""
     today = today or dt.date.today()
     get = get or fetch
     host = site["host"]
@@ -322,12 +347,29 @@ def crawl(
         "stopped": "",
     }
     bookmarked = {norm_url(u) for u in site.get("seeds") or []}
+    budget = int(site.get("budget") or budget_for(site.get("bookmarks", 1)))
+    fr: Frontier | None = None
+    if goals:
+        from workgraph.agents.study.siteindex_frontier import Frontier
+
+        fr = Frontier(
+            goals,
+            lambda u: _in_scope(u, site),
+            off_budget=budget // 4,
+            max_depth=MAX_DEPTH,
+        )
     with store.connect(paths, host) as con:
         robots = sites._robots(site["url"], get) if site.get("whole", True) else None
+        if robots and pause:  # the site's own Crawl-delay, within reason
+            delay = robots[0].crawl_delay(UA)
+            if delay:
+                pause = max(pause, min(float(delay), CRAWL_DELAY_MAX))
+        if fr is not None:
+            fr.start(con, log)
         if not store.get_meta(con, "seeded"):
             # sitemaps get at most half the time: the rest reads pages
             half = time.monotonic() + max(0.0, deadline - time.monotonic()) / 2
-            got["queued"] = seed(con, site, get, robots, log, deadline=half)
+            got["queued"] = seed(con, site, get, robots, log, deadline=half, fr=fr)
             store.set_meta(con, "seeded", today.isoformat())
             store.set_meta(
                 con, "site", {k: site[k] for k in ("url", "bookmarks", "whole")}
@@ -340,28 +382,64 @@ def crawl(
         total = con.execute("SELECT COUNT(*) FROM pages WHERE status='ok'").fetchone()[
             0
         ]
-        budget = int(site.get("budget") or budget_for(site.get("bookmarks", 1)))
+        # with goals, the off-goal budget stops a site; the cap only a runaway
+        cap = BUDGET_MAX if fr is not None else budget
         while got["read"] < max_pages and time.monotonic() < deadline:
-            if total >= budget:
-                got["stopped"] = f"budget {budget} reached"
+            if total >= cap:
+                got["stopped"] = f"budget {cap} reached"
+                break
+            if fr is not None and (why := fr.stop(con)):
+                got["stopped"] = why
                 break
             batch = store.pop(con, 1)
             if not batch:
-                got["stopped"] = "queue empty"
+                got["stopped"] = (
+                    "queue empty"
+                    if fr is None
+                    else "every relevant page listed is read"
+                )
                 break
             q = batch[0]
             url = q["url"]
             store.done(con, url)
+            if fr is not None and fr.admit(con, q):
+                got["skipped"] += 1
+                continue
             if robots and not robots[0].can_fetch(UA, url):
                 store.mark(con, url, "robots", today.isoformat())
                 got["skipped"] += 1
                 continue
-            if _fresh(con, url, today):
+            lastmod = (store.get_meta(con, "sitemap", {}) or {}).get(url, "")
+            if (
+                fr.fresh(con, url, today, lastmod)
+                if fr is not None
+                else _fresh(con, url, today)
+            ):
                 got["skipped"] += 1
                 continue
             archived = False
+            etag = modified = ""
             try:
-                ex, archived = _read(url, site, get)
+                if fr is not None and cond is not None and site.get("whole", True):
+                    got_ex, etag, modified = goalcrawl.read_cond(con, url, cond)
+                    if got_ex is None:  # 304: the kept copy is current
+                        con.execute(
+                            "UPDATE pages SET fetched=? WHERE url=?",
+                            (today.isoformat(), url),
+                        )
+                        old = store.page(con, url)
+                        fr.revisit(
+                            con,
+                            url,
+                            False,
+                            bool(old and (old["content"] or 0) >= RELEVANT),
+                        )
+                        fr.got["unchanged"] += 1
+                        got["skipped"] += 1
+                        continue
+                    ex = got_ex
+                else:
+                    ex, archived = _read(url, site, get)
             except Exception as exc:
                 why = _status(exc)
                 if why == "blocked" and "429" in str(exc):
@@ -387,7 +465,14 @@ def crawl(
                 store.mark(con, url, "short", today.isoformat())
                 got["failed"] += 1
                 continue
-            lastmod = (store.get_meta(con, "sitemap", {}) or {}).get(url, "")
+            if (
+                fr is not None
+                and url not in bookmarked
+                and goalcrawl.duplicate(con, fr, q, ex, today)
+            ):
+                got["skipped"] += 1
+                continue
+            prev = store.page(con, url)
             graph.ingest(
                 con,
                 ex,
@@ -404,7 +489,9 @@ def crawl(
             got["read"] += 1
             got["archived"] += int(archived)
             total += 1
-            if q["depth"] < MAX_DEPTH and not archived:
+            if fr is not None:
+                goalcrawl.after_read(con, fr, q, ex, prev, etag, modified, get, log)
+            elif q["depth"] < MAX_DEPTH and not archived:
                 kids = {u for u, _ in ex.outline}
                 for u, t in ex.links:
                     if _in_scope(u, site) and store.page(con, u) is None:
@@ -419,10 +506,27 @@ def crawl(
             if pause:
                 time.sleep(pause)
         graph.finalize(paths, con, host)
-        store.set_meta(con, "last_run", {"day": today.isoformat(), **got})
+        if fr is not None:
+            got["goal"] = fr.summary(con)
+            got["border"] = list(fr.border)
+            store.set_meta(con, "goal_run", {"day": today.isoformat(), **got["goal"]})
+        store.set_meta(
+            con,
+            "last_run",
+            {
+                "day": today.isoformat(),
+                **{k: v for k, v in got.items() if k != "border"},
+            },
+        )
     log(
         f"site {host}: read {got['read']}, skipped {got['skipped']}, failed "
         f"{got['failed']}, sign-in walls {got['walls']}, archived {got['archived']}"
         + (f" ({got['stopped']})" if got["stopped"] else "")
+        + (
+            f"; goal: {got['goal']['relevant_pages']} relevant pages, "
+            f"{got['goal']['relevant_unread']} relevant still unread"
+            if "goal" in got
+            else ""
+        )
     )
     return got

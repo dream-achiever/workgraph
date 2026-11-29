@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-11-29
+
+- feat(agents): website index crawls for your goals and reports how completely it covers them
+
 ## [0.74.1] - 2026-11-29
 
 - fix(agents): study site index closes its hidden Chrome after each run so your own profiles open again

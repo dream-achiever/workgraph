@@ -31,7 +31,10 @@ def add_parsers(s: Any) -> None:
     from workgraph.agents.study import cli_site_render
 
     cli_site_render.add_parser(sub)
-    ix =sub.add_parser("index", help="Read the next pages of the next sites now")
+    from workgraph.agents.study import cli_site_goal
+
+    cli_site_goal.add_parser(sub)
+    ix = sub.add_parser("index", help="Read the next pages of the next sites now")
     ix.add_argument("host", nargs="?", default="", help="only hosts containing this")
     ix.add_argument("--sites", type=int, default=3)
     ix.add_argument("--pages", type=int, default=40, help="pages per site")
@@ -60,6 +63,9 @@ def add_parsers(s: Any) -> None:
     ex.add_argument("query")
     ex.add_argument("--host", default="")
     ex.add_argument("-k", type=int, default=8)
+    ex.add_argument(
+        "--goal", default="", help="only pages relevant to this goal (* = any goal)"
+    )
     ex.add_argument("--json", action="store_true")
     pa = sub.add_parser("path", help="Learning path from one page/topic to another")
     pa.add_argument("host")
@@ -181,7 +187,20 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         "alive": _alive,
         "review": _review,
         "render": _render,
+        **dict.fromkeys(_goal_cmds(), _goal),
     }[cmd](args, paths, cfg)
+
+
+def _goal_cmds() -> tuple[str, ...]:
+    from workgraph.agents.study import cli_site_goal
+
+    return cli_site_goal.COMMANDS
+
+
+def _goal(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import cli_site_goal
+
+    return cli_site_goal.run(args, paths, cfg)
 
 
 def _render(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -319,7 +338,12 @@ def _offers(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
 def _explore(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_query as q
 
-    rows = q.explore(paths, args.query, args.host, args.k)
+    goal = getattr(args, "goal", "")
+    rows = q.explore(paths, args.query, args.host, args.k * (4 if goal else 1))
+    if goal:
+        from workgraph.agents.study import siteindex_coverage as cov
+
+        rows = cov.rank(paths, rows, goal)[: args.k]
     if args.json:
         print(json.dumps(rows, indent=1))
         return 0
@@ -328,6 +352,8 @@ def _explore(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
         return 1
     for r in rows:
         flags = " (archived copy)" if r.get("archived") else ""
+        if "goal_score" in r:
+            flags += f" (goal {r['goal_score']:.2f})"
         print(
             f"## {r['title'] or r['url']}  [{r['kind']}, {r['tier']}]"
             f"{flags}\n{r['url']}"
