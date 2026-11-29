@@ -13,6 +13,7 @@ A scheduled run touches ``SITES_PER_TICK`` sites for at most
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import time
 from collections.abc import Callable
@@ -95,67 +96,76 @@ def run(
     is_signed = is_signed or (lambda h, host: signin.signed_in(h, host))
     deadline = time.monotonic() + minutes * 60
     renderer = None
+    browser = contextlib.ExitStack()
     if get is None:  # signed-in indexing reads the study Chrome's session
         from workgraph.agents.study import config as cfgmod
         from workgraph.agents.study import siteindex_autosignin as auto
         from workgraph.agents.study import siteindex_render
 
         cfg = cfgmod.load(paths)
+        # a background run never leaves the study Chrome open (it hides the
+        # person's own Chrome profiles while it runs)
+        browser.enter_context(auto.closed_after())
         auto.ensure_running(paths, cfg.site_browser, cfg.site_profile)
         # JavaScript-built pages (course platforms) are read in that browser
         renderer = siteindex_render.for_run(paths, cfg, log)
-    chosen = [s for s in crawl.candidates(paths) if only.lower() in s["host"]]
-    out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}
-    for s in chosen:
-        if len(out["sites"]) >= max_sites or time.monotonic() >= deadline:
-            break
-        if skip_done and _ran_today(paths, s["host"], today.isoformat()):
-            continue
-        signed = s["url"].startswith("https://") and is_signed(home, s["host"])
-        base = get or fetch
-        g = (
-            sites.signed_fetch({"url": s["url"]}, log, base=base)
-            if signed and get is None
-            else base
-        )
-        if signed and account:
-            with store.connect(paths, s["host"]) as con:
-                checked = store.get_meta(con, "account")
-            if not checked:
-                got = signin.check(paths, s, account, g, log)
-                log(f"site {s['host']}: account check: {got}")
-        if signin_first:
-            state = signin.gate(
-                paths, s, bool(signed), base, g, account, today.isoformat()
+    with browser:
+        chosen = [s for s in crawl.candidates(paths) if only.lower() in s["host"]]
+        out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}
+        for s in chosen:
+            if len(out["sites"]) >= max_sites or time.monotonic() >= deadline:
+                break
+            if skip_done and _ran_today(paths, s["host"], today.isoformat()):
+                continue
+            signed = s["url"].startswith("https://") and is_signed(home, s["host"])
+            base = get or fetch
+            g = (
+                sites.signed_fetch({"url": s["url"]}, log, base=base)
+                if signed and get is None
+                else base
             )
-            if state in ("needs", "skip"):
-                out["waiting" if state == "needs" else "skipped"].append(s["host"])
-                continue  # signed in first: a site with sign-in waits for you
-            signed = state == "signed"
-            if not signed:
-                g = base
-        else:
-            with store.connect(paths, s["host"]) as con:
-                store.set_meta(
-                    con, "signin", {"signed": bool(signed), "day": today.isoformat()}
+            if signed and account:
+                with store.connect(paths, s["host"]) as con:
+                    checked = store.get_meta(con, "account")
+                if not checked:
+                    got = signin.check(paths, s, account, g, log)
+                    log(f"site {s['host']}: account check: {got}")
+            if signin_first:
+                state = signin.gate(
+                    paths, s, bool(signed), base, g, account, today.isoformat()
                 )
-        left = max(0.1, (deadline - time.monotonic()) / 60)
-        if renderer is not None:
-            g = renderer.wrap(s, g)
-        out["sites"][s["host"]] = crawl.crawl(
-            paths,
-            s,
-            max_pages=pages,
-            minutes=left,
-            get=g,
-            signed=bool(signed),
-            log=log,
-            pause=pause,
-            today=today,
-        )
-        with store.connect(paths, s["host"]) as con:  # public first: judge now
-            gate = store.get_meta(con, "signin") or {}
-            store.set_meta(con, "signin", gate | {"public": signin.public_verdict(con)})
+                if state in ("needs", "skip"):
+                    out["waiting" if state == "needs" else "skipped"].append(s["host"])
+                    continue  # signed in first: a site with sign-in waits for you
+                signed = state == "signed"
+                if not signed:
+                    g = base
+            else:
+                with store.connect(paths, s["host"]) as con:
+                    store.set_meta(
+                        con,
+                        "signin",
+                        {"signed": bool(signed), "day": today.isoformat()},
+                    )
+            left = max(0.1, (deadline - time.monotonic()) / 60)
+            if renderer is not None:
+                g = renderer.wrap(s, g)
+            out["sites"][s["host"]] = crawl.crawl(
+                paths,
+                s,
+                max_pages=pages,
+                minutes=left,
+                get=g,
+                signed=bool(signed),
+                log=log,
+                pause=pause,
+                today=today,
+            )
+            with store.connect(paths, s["host"]) as con:  # public first: judge now
+                gate = store.get_meta(con, "signin") or {}
+                store.set_meta(
+                    con, "signin", gate | {"public": signin.public_verdict(con)}
+                )
     out["cards"] = practice.cards(paths, day=today)
     if out["cards"]:
         log(f"site index: {out['cards']} new recall cards (deck {practice.DECK})")

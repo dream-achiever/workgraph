@@ -39,7 +39,7 @@ import struct
 import time
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -395,6 +395,39 @@ def ensure_running(
     if cdp.alive():
         return True
     return launch(paths, "about:blank", browser, run=run, profile=folder, hidden=True)
+
+
+def quit_if_idle(drv: Cdp | None = None) -> bool:
+    """Close the study Chrome when only blank tabs are left.
+
+    While the study Chrome runs, macOS sends a Dock or Spotlight launch of
+    "Google Chrome" to it, so the person sees only the study profile and none
+    of their own. A background run therefore never leaves it open. A tab on
+    any real page (a sign-in the person is doing) keeps it open. True when
+    it was asked to close."""
+    cdp = drv or Cdp()
+    if not cdp.alive():
+        return False
+    try:
+        if any(u not in ("", "about:blank") for _, u in cdp.pages()):
+            return False
+        cdp.browser_call("Browser.close", {})
+    except (OSError, ValueError):
+        pass  # the browser drops the socket as it closes
+    return True
+
+
+@contextlib.contextmanager
+def closed_after(drv: Cdp | None = None) -> Generator[None]:
+    """Close the study Chrome at the end of the block when the block started
+    it (it was not running before) and it is idle."""
+    cdp = drv or Cdp()
+    was_up = cdp.alive()
+    try:
+        yield
+    finally:
+        if not was_up:
+            quit_if_idle(cdp)
 
 
 # ------------------------------------------------------------- the flow

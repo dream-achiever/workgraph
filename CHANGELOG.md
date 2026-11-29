@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.74.1] - 2026-11-29
+
+- fix(agents): study site index closes its hidden Chrome after each run so your own profiles open again
+
 ## [0.74.0] - 2026-11-29
 
 - feat(agents): study reads JavaScript-built course pages in the study browser and retries failed bookmarked pages daily
