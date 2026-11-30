@@ -145,9 +145,31 @@ def stem(word: str) -> str:
 GENERIC_STEMS = frozenset(stem(g) for g in GENERIC)
 
 
+# Words sites write closed that topics write open. Seen 2026-11-30: the only
+# public pages on "fan-out on write" were /learn/.../fanout and
+# .../hybrid-fanout, never matched, so the gap stayed open.
+COMPOUND = {
+    "fanout": ("fan", "out"),
+    "fanin": ("fan", "in"),
+    "hotkey": ("hot", "key"),
+    "hotkeys": ("hot", "keys"),
+    "loadbalancer": ("load", "balancer"),
+    "loadbalancing": ("load", "balancing"),
+    "ratelimit": ("rate", "limit"),
+    "ratelimiter": ("rate", "limiter"),
+    "ratelimiting": ("rate", "limiting"),
+}
+
+
 def words(text: str) -> list[str]:
-    """Stems of ``text`` in order, stop words dropped."""
-    return [stem(w) for w in _WORD.findall((text or "").lower()) if w not in STOP]
+    """Stems of ``text`` in order, stop words dropped; a closed compound
+    (``COMPOUND``: "fanout") gives the words of its open form."""
+    out = []
+    for w in _WORD.findall((text or "").lower()):
+        for part in COMPOUND.get(w, (w,)):
+            if part not in STOP:
+                out.append(stem(part))
+    return out
 
 
 def slug_words(url: str) -> str:

@@ -46,7 +46,9 @@ def add_parsers(sub: Any) -> None:
     )
     st = ps.add_parser("set", help=f"Change a setting: {', '.join(settings.DEFAULTS)}")
     st.add_argument("key", choices=list(settings.DEFAULTS))
-    st.add_argument("value", help="lists: comma separated; flags: on/off")
+    st.add_argument(
+        "value", help="lists: comma separated (journey: semicolon); flags: on/off"
+    )
     ps.add_parser("show", help="Settings and the imported LinkedIn facts")
     h = ps.add_parser("highlight", help="Show a confirmed brag entry on the README")
     h.add_argument("action", choices=["add", "remove"])

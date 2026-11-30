@@ -17,7 +17,14 @@ from typing import Any
 
 from workgraph.agents.career import brag, store
 from workgraph.agents.career import profile as facts_mod
-from workgraph.agents.career.presence import graphics, linkedin, model, render, settings
+from workgraph.agents.career.presence import (
+    activity,
+    graphics,
+    linkedin,
+    model,
+    render,
+    settings,
+)
 from workgraph.agents.career.presence.github import GitHub, Live, blob_sha
 from workgraph.agents.context import HubPaths
 
@@ -113,6 +120,10 @@ def plan(
         brag.load(paths)["entries"], conf["highlights"], private_terms
     )
     prof = model.build(li, facts_mod.load(paths), conf, highlights)
+    if conf["activity"]:
+        prof.activity = activity.summary(
+            activity.collect(conf["activity"], conf["activity_authors"])
+        )
     repos = model.featured(live.repos, login, conf, settings.MAX_FEATURED)
     art = None
     if conf["graphics"]:

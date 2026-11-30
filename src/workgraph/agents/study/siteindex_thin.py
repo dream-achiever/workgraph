@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import sqlite3
 import urllib.parse
+from collections.abc import Set
 from typing import Any
 
 from workgraph.agents.study import siteindex_presets as presets
@@ -34,13 +35,19 @@ from workgraph.agents.study import siteindex_senses as senses
 from workgraph.agents.study import siteindex_terms as terms
 
 BONUS = 0.3
+EMPTY_FIT = 0.6  # terms.match share enough for a topic with no page yet
 ROLE_SHARE = 0.5  # a role missing in this share of a track's topics is thin
 # goal topics (label, stems, not/with) and thin roles ({"role", "goal"})
 Thin = list[dict[str, Any]]
+# (goal name, topic label) pairs no page covers (siteindex_coverage.uncovered)
+Uncovered = Set[tuple[str, str]]
 
 
-def from_grid(grid: dict[str, Any], goals: list[Any]) -> Thin:
-    """The goal topics the grid has as not complete (each once)."""
+def from_grid(
+    grid: dict[str, Any], goals: list[Any], uncovered: Uncovered = frozenset()
+) -> Thin:
+    """The goal topics the grid has as not complete (each once); ``empty``
+    when no page covers them (grid roles, or ``uncovered``: coverage gaps)."""
     by_goal = {g.name: g for g in goals}
     out: Thin = []
     seen: set[tuple[str, ...]] = set()
@@ -50,6 +57,7 @@ def from_grid(grid: dict[str, Any], goals: list[Any]) -> Thin:
             continue
         rows = row.get("topics") or []
         missing = {t["topic"] for t in rows if not t["complete"]}
+        none = _none(rows) | {lab for gn, lab in uncovered if gn == g.name}
         for role in g.targets:
             lack = sum(1 for t in rows if role in (t.get("missing") or {}))
             if rows and lack >= ROLE_SHARE * len(rows):
@@ -58,13 +66,26 @@ def from_grid(grid: dict[str, Any], goals: list[Any]) -> Thin:
             key = tuple(t["stems"])
             if t["label"] in missing and key not in seen:
                 seen.add(key)
-                out.append(t)
+                out.append({**t, "empty": True} if t["label"] in none else t)
     return out
 
 
-def empty(grid: dict[str, Any], goals: list[Any]) -> Thin:
+def _none(rows: list[dict[str, Any]]) -> set[str]:
+    """Grid topics with no page in any role."""
+    return {
+        t["topic"]
+        for t in rows
+        if not any(int(n or 0) for n in (t.get("roles") or {}).values())
+    }
+
+
+def empty(
+    grid: dict[str, Any], goals: list[Any], uncovered: Uncovered = frozenset()
+) -> Thin:
     """The goal topics no read page covers in any role yet (each once, with
-    its ``goal`` name): the planner pulls sites listing links about them
+    its ``goal`` name), plus ``uncovered`` ones (coverage gaps: a grid hit on
+    2 of 3 words, "LLMs ... write ... out of ..." for *fan-out on write*, is
+    not a page about it): the planner pulls sites listing links about them
     (``siteindex_planner.topic_value``)."""
     by_goal = {g.name: g for g in goals}
     out: Thin = []
@@ -73,16 +94,14 @@ def empty(grid: dict[str, Any], goals: list[Any]) -> Thin:
         g = by_goal.get(row.get("goal"))
         if g is None:
             continue
-        none = {
-            t["topic"]
-            for t in row.get("topics") or []
-            if not any(int(n or 0) for n in (t.get("roles") or {}).values())
+        none = _none(row.get("topics") or []) | {
+            lab for gn, lab in uncovered if gn == g.name
         }
         for t in g.topics:
             key = tuple(t["stems"])
             if t["label"] in none and key not in seen:
                 seen.add(key)
-                out.append({**t, "goal_name": g.name})
+                out.append({**t, "goal_name": g.name, "empty": True})
     return out
 
 
@@ -94,13 +113,16 @@ def _bag(anchor: str, url: str) -> set[str]:
 
 
 def named(topics: Thin, anchor: str, url: str) -> list[dict[str, Any]]:
-    """The topics of ``topics`` a link's text or last URL part names."""
+    """The topics of ``topics`` a link's text or last URL part names: all
+    their words, or for an ``empty`` topic (no page at all yet) most of a
+    3+ word phrase ("fanout" names *fan-out on write*: nothing else does)."""
     bag = _bag(anchor, url)
     return [
         t
         for t in topics
         if "stems" in t
-        and terms.match(tuple(t["stems"]), bag) == 1.0
+        and terms.match(tuple(t["stems"]), bag)
+        >= (EMPTY_FIT if t.get("empty") else 1.0)
         and senses.fits(t, bag)
     ]
 

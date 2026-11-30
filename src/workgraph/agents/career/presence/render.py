@@ -174,6 +174,42 @@ def _work(
     return ["", "## Featured work", "", *lines] if lines else []
 
 
+def _progress(prof: Profile, art: Art | None) -> list[str]:
+    """Weekly (chart), monthly and yearly (totals) commits, then milestones.
+    Proof of steady work that GitHub's own graph cannot show when the work is
+    in private or employer repos."""
+    from workgraph.agents.career.presence.activity import month_name
+
+    act = prof.activity
+    if not (act.get("weeks") or prof.journey):
+        return []
+    out = ["", f"## {_text(prof.journey_title or 'Progress')}", ""]
+    if act.get("weeks"):
+        if art and art.activity:
+            out += [picture(art.activity, "Commits per week"), ""]
+        else:
+            out.append(
+                f"**{act['total']} commits** in {act['active_weeks']} active weeks "
+                f"(best week {act['best_week']}, longest streak {act['streak']} weeks)"
+            )
+            out.append("")
+        months = " · ".join(
+            f"{month_name(m)} **{n}**" for m, n in act["months"].items()
+        )
+        years = " · ".join(f"{y} **{n}**" for y, n in act["years"].items())
+        out += [f"- Monthly commits: {months}", f"- Yearly commits: {years}"]
+        out.append(
+            "- _Counted from my own commits across private and employer repos; "
+            "only the totals are public._"
+        )
+    if prof.journey:
+        out += ["", "**Milestones**", ""]
+        for when, what in prof.journey:
+            lead = f"**{_text(when)}**: " if when else ""
+            out.append(f"- {lead}{_text(what)}")
+    return out
+
+
 def _stack(prof: Profile, repos: list[dict[str, Any]], art: Art | None) -> list[str]:
     """Badges only for real tools; practices (microservices, multithreading)
     are words, not logos borrowed from another product."""
@@ -245,6 +281,7 @@ def block(
             out.append(f"- {line}")
             shown.add(_key(re.sub(r"\s*\([^)]*\)$", "", line)))
     out += _work(projects or [], repos, art)
+    out += _progress(prof, art)
     out += _stack(prof, repos, art)
     out += _experience(prof, shown, art)
     edu = [e for e in prof.education if e.get("school")]

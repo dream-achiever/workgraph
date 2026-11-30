@@ -81,6 +81,19 @@ def _site(con: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+def uncovered(paths: HubPaths, goals: list[Goal]) -> set[tuple[str, str]]:
+    """(goal, topic label) pairs no relevant page's title or headings name:
+    the gaps ``coverage`` reports, without its bookmark suggestions."""
+    have: set[tuple[str, str]] = set()
+    for h in store.hosts(paths):
+        try:
+            with store.connect(paths, h, create=False) as con:
+                have |= set(_about(con, goals))
+        except (OSError, sqlite3.Error):
+            continue
+    return {(g.name, t["label"]) for g in goals for t in g.topics} - have
+
+
 def coverage(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, Any]:
     hosts = [h for h in store.hosts(paths) if host.lower() in h]
     out: dict[str, Any] = {"goals": [], "sites": {}}

@@ -297,3 +297,24 @@ def test_empty_topic_link_matches_page_name_not_folder() -> None:
     t = [{**g.topics[0], "goal_name": "g"}]
     assert thin.named(t, "", "https://x.example/thundering-herd")
     assert not thin.named(t, "", "https://x.example/thundering-herd/join-community")
+
+
+def test_closed_compounds_read_as_their_open_words() -> None:
+    from workgraph.agents.study import siteindex_terms as terms
+
+    assert terms.words("Hybrid fanout") == ["hybrid", "fan", "out"]
+    assert terms.words("ratelimiter, hotkeys") == ["rate", "limiter", "hot", "keys"]
+    assert terms.words("fan-out") == ["fan", "out"]  # open form unchanged
+
+
+def test_empty_topic_takes_a_link_naming_most_of_it() -> None:
+    g = gm.from_text("g", "fan-out on write")
+    strict, loose = [g.topics[0]], [{**g.topics[0], "empty": True}]
+    url = "https://algomaster.io/learn/system-design-interviews/fanout"
+    assert thin.named(loose, "Fanning Out Updates", url)
+    assert not thin.named(strict, "Fanning Out Updates", url)  # has pages: all words
+    assert not thin.named(loose, "", "https://x.example/blog/write-ahead-log")
+    grid = {"goals": [{"goal": "g", "topics": [
+        {"topic": g.topics[0]["label"], "roles": {}, "complete": False}]}]}  # fmt: skip
+    assert thin.from_grid(grid, [g])[0]["empty"] is True
+    assert thin.empty(grid, [g])[0]["empty"] is True

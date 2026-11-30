@@ -57,3 +57,11 @@ reaches with the developer's own sign-in. GitHub has no API for pinned repositor
 - The developer must request the LinkedIn export (LinkedIn emails a link; minutes for the basic export).
 - Pins stay manual; the score names which ones.
 - Publishing is outward-facing, so nothing is written to GitHub until `--apply` or `auto_apply` on.
+
+## Addendum (2026-11-30): Progress section
+
+Work in private or employer repos never shows on GitHub's contribution graph. The `activity` setting lists
+local repo paths and `activity_authors` the developer's git identities; `presence/activity.py` counts their
+own commits per ISO week (keyed by Monday, first to last commit, so no "today" and no churn) and the README
+gets a weekly bar chart (`assets/activity-*.svg`), monthly and yearly totals and dated `journey` milestones
+(`when|what`). Only totals are published: no repo name, path, email or commit message.

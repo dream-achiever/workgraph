@@ -10,7 +10,8 @@ README switches with ``<picture>`` and ``prefers-color-scheme``:
 - ``metrics``: up to four impact numbers as tiles;
 - ``card-<name>``: one card per featured project;
 - ``stack``: brand-coloured logo tiles for the tools you use;
-- ``timeline``: your jobs on one line, the current one pulsing.
+- ``timeline``: your jobs on one line, the current one pulsing;
+- ``activity``: commits per week as bars with month labels and totals.
 
 Pure functions of the profile: no date, no model, no network except the
 cached logos (``icons``), so an unchanged profile writes nothing. Motion is
@@ -35,6 +36,7 @@ METRICS_MAX = 4
 STACK_MAX = 16
 STACK_ROW = 8
 TIMELINE_MAX = 5
+ACTIVITY_WEEKS = 52
 CARD_LINES = 4
 ARROW = "\u203a"  # single right-pointing angle quote
 DASH = "\u2013"  # en dash
@@ -73,6 +75,7 @@ class Art:
     cards: list[tuple[str, str, str]] = field(default_factory=list)  # base, link, alt
     stack: str = ""
     timeline: str = ""
+    activity: str = ""
 
 
 def _e(text: str) -> str:
@@ -98,7 +101,7 @@ def _wrap(text: str, width: float, size: float, lines: int) -> list[str]:
         if len(last) + 1 > per:
             last = last[: per - 1].rsplit(" ", 1)[0]
         out[-1] = last.rstrip(" ,.;:") + ELLIPSIS
-    return out
+    return out or [""]  # callers index [0]: empty text is one empty line
 
 
 def _fit(text: str, width: float, size: float, low: float) -> float:
@@ -408,6 +411,63 @@ def timeline_svg(positions: list[dict[str, str]], t: dict[str, str]) -> str:
     return _svg(h, label, t, "".join(parts), css)
 
 
+# -------------------------------------------------------------- activity
+
+
+def activity_svg(act: dict[str, Any], t: dict[str, str]) -> str:
+    """The last year of weeks as bars; four stat tiles above them."""
+    import datetime as dt
+
+    weeks = list(act["weeks"])[-ACTIVITY_WEEKS:]
+    h, top, base = 300, 118, 262
+    left, right = 24, W - 24
+    slot = (right - left) / max(len(weeks), 1)
+    peak = max((n for _, n in weeks), default=0) or 1
+    stats = [
+        (str(act["total"]), "commits"),
+        (str(act["active_weeks"]), "active weeks"),
+        (str(act["best_week"]), "in the best week"),
+        (f"{act['streak']} wk", "longest streak"),
+    ]
+    tile = (W - 48 - 3 * 16) / 4
+    parts = []
+    for i, (value, label) in enumerate(stats):
+        x = 24 + i * (tile + 16)
+        parts.append(
+            f"<rect x='{x:.1f}' y='12' width='{tile:.1f}' height='78' rx='12' "
+            f"fill='{t['card']}' stroke='{t['line']}'/>"
+            f"<text x='{x + 18:.1f}' y='52' font-size='28' font-weight='800' "
+            f"style='fill:url(#ink)'>{_e(value)}</text>"
+            f"<text class='m' x='{x + 18:.1f}' y='76' font-size='13'>{_e(label)}</text>"
+        )
+    parts.append(
+        f"<line x1='{left}' y1='{base}' x2='{right}' y2='{base}' stroke='{t['line']}'/>"
+    )
+    last_month = ""
+    for i, (day, n) in enumerate(weeks):
+        x = left + i * slot
+        bh = (base - top) * n / peak
+        if n:
+            parts.append(
+                f"<rect x='{x + slot * 0.15:.1f}' y='{base - bh:.1f}' "
+                f"width='{max(slot * 0.7, 1.5):.1f}' height='{bh:.1f}' rx='2' "
+                f"fill='url(#ink)'><title>Week of {day}: {n}</title></rect>"
+            )
+        month = day[:7]
+        if month != last_month:
+            last_month = month
+            name = dt.date.fromisoformat(day).strftime("%b")
+            parts.append(
+                f"<text class='m' x='{x:.1f}' y='{base + 22}' font-size='12'>"
+                f"{name}</text>"
+            )
+    label = (
+        f"Commits per week since {act['since']}: {act['total']} in "
+        f"{act['active_weeks']} active weeks"
+    )
+    return _svg(h, label, t, "".join(parts))
+
+
 def _yr(text: str) -> str:
     return next((w for w in text.split() if w.isdigit() and len(w) == 4), "")
 
@@ -445,6 +505,8 @@ def build(
         art.stack = put("stack", lambda t: stack_svg(tools, t, cache))
     if prof.positions:
         art.timeline = put("timeline", lambda t: timeline_svg(prof.positions, t))
+    if prof.activity.get("weeks"):
+        art.activity = put("activity", lambda t: activity_svg(prof.activity, t))
     return art
 
 

@@ -490,7 +490,7 @@ def warning(
 
 # Bump when the scoring rules change (siteindex_score, _offtrack, _senses):
 # every index is then scored again offline on its next crawl, like a goal change.
-RULES = 2
+RULES = 3  # 3: siteindex_terms.COMPOUND ("fanout" -> "fan out")
 
 
 def version(goals: list[Goal]) -> str:

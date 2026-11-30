@@ -39,6 +39,9 @@ class Profile:
     li_projects: list[dict[str, str]] = field(default_factory=list)
     highlights: list[dict[str, str]] = field(default_factory=list)
     impact: list[str] = field(default_factory=list)
+    journey: list[tuple[str, str]] = field(default_factory=list)  # (when, what)
+    journey_title: str = ""
+    activity: dict[str, Any] = field(default_factory=dict)  # activity.summary
 
 
 def first_sentences(text: str, limit: int = PITCH_MAX) -> str:
@@ -94,7 +97,19 @@ def build(
         li_projects=list(li.get("projects") or []),
         highlights=highlights,
         impact=impact(positions),
+        journey=journey(settings.get("journey") or []),
+        journey_title=str(settings.get("journey_title") or ""),
     )
+
+
+def journey(entries: list[str]) -> list[tuple[str, str]]:
+    """``"Jul 2026|Started X"`` -> ``("Jul 2026", "Started X")``; no "|" = no date."""
+    out = []
+    for e in entries:
+        when, _, what = str(e).partition("|") if "|" in str(e) else ("", "", str(e))
+        if what.strip():
+            out.append((when.strip(), " ".join(what.split())))
+    return out
 
 
 def merge_roles(

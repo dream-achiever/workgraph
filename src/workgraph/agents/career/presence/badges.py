@@ -42,6 +42,20 @@ KNOWN: dict[str, tuple[str, str]] = {
     "github actions": ("githubactions", "2088FF"),
     "postman": ("postman", "FF6C37"),
     "linux": ("linux", "FCC624"),
+    # AI engineering tools (slugs checked against the pinned Simple Icons)
+    "mcp": ("modelcontextprotocol", "000000"),
+    "model context protocol": ("modelcontextprotocol", "000000"),
+    "claude code": ("claude", "D97757"),
+    "claude": ("claude", "D97757"),
+    "anthropic": ("anthropic", "191919"),
+    "ollama": ("ollama", "000000"),
+    "langchain": ("langchain", "1C3C3C"),
+    "hugging face": ("huggingface", "FFD21E"),
+    "github copilot": ("githubcopilot", "000000"),
+    "cursor": ("cursor", "000000"),
+    "pytorch": ("pytorch", "EE4C2C"),
+    "gemini": ("googlegemini", "8E75B2"),
+    "openai": ("", "412991"),  # brand icon withdrawn from Simple Icons
 }
 # Practices and ideas, not products: shown as words, never with a logo
 # borrowed from some other product.
@@ -61,6 +75,16 @@ PRACTICES = {
     "event-driven architecture",
     "agile",
     "problem solving",
+    "agentic ai",
+    "ai agents",
+    "multi-agent systems",
+    "llm evaluation",
+    "evals",
+    "rag",
+    "retrieval-augmented generation",
+    "prompt engineering",
+    "context engineering",
+    "ai-driven sdlc",
 }
 LINKS: dict[str, tuple[str, str]] = {
     "LinkedIn": ("", "0A66C2"),  # brand icon withdrawn from Simple Icons

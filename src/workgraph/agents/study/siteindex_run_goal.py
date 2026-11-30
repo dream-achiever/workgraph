@@ -58,8 +58,11 @@ def prepare(
     grid = gridmod.build(paths, goals)
     ctx.gaps = gridmod.gaps(grid)
     ctx.boost = planner.boosts(ctx.gaps)
-    ctx.thin = thinmod.from_grid(grid, goals)
-    sites = planner.order(paths, sites, ctx.gaps, thinmod.empty(grid, goals))
+    from workgraph.agents.study import siteindex_coverage as covmod
+
+    gaps = covmod.uncovered(paths, goals)  # what `site coverage` lists as gaps
+    ctx.thin = thinmod.from_grid(grid, goals, gaps)
+    sites = planner.order(paths, sites, ctx.gaps, thinmod.empty(grid, goals, gaps))
     top = sorted(ctx.gaps.items(), key=lambda x: -x[1])[:3]
     if top:
         log("site plan: biggest gaps " + ", ".join(f"{g} {v:.2f}" for g, v in top))

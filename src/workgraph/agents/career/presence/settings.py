@@ -29,6 +29,13 @@ Every value is the developer's own; defaults publish nothing extra:
   gives the plain-markdown README).
 - ``metrics``: impact numbers for the graphics as ``value|label``, e.g.
   ``10K+|wallet TPS at Paytm`` (default: found in the pitch and impact).
+- ``journey``: dated milestones for the Progress section as ``when|what``,
+  e.g. ``Jul 2026|Started workgraph``, oldest first (``set`` splits on ";").
+- ``journey_title``: the Progress section heading (default "Progress").
+- ``activity``: local repo paths whose commits make the weekly/monthly/yearly
+  activity chart (paths stay local; only totals are published).
+- ``activity_authors``: your git author emails or names to count there
+  (local only, never published).
 """
 
 from __future__ import annotations
@@ -56,8 +63,16 @@ DEFAULTS: dict[str, Any] = {
     "projects": [],
     "graphics": True,
     "metrics": [],
+    "journey": [],
+    "journey_title": "",
+    "activity": [],
+    "activity_authors": [],
 }
-LISTS = ("featured", "hide", "highlights", "skills", "metrics")
+LISTS = (
+    "featured", "hide", "highlights", "skills", "metrics",
+    "journey", "activity", "activity_authors",
+)  # fmt: skip
+SEMICOLON_LISTS = ("journey",)  # entries are sentences with commas
 ROLE_KEYS = ("company", "title", "start", "end", "location", "description")
 PROJECT_KEYS = ("name", "description", "stack", "link")
 FLAGS = ("show_email", "hireable", "auto_apply", "graphics")
@@ -113,7 +128,8 @@ def set_value(paths: HubPaths, key: str, value: str) -> dict[str, Any]:
         raise ValueError(f"no presence setting {key!r}; one of {', '.join(DEFAULTS)}")
     data = load(paths)
     if key in LISTS:
-        data[key] = [v.strip() for v in value.split(",") if v.strip()]
+        sep = ";" if key in SEMICOLON_LISTS else ","
+        data[key] = [v.strip() for v in value.split(sep) if v.strip()]
     elif key in FLAGS:
         if value.lower() not in ("on", "off", "true", "false", "yes", "no"):
             raise ValueError(f"{key}: on or off")
