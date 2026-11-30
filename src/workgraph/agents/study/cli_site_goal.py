@@ -9,9 +9,10 @@ import json
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study import cli_site_plan as plan
 from workgraph.agents.study import config as cfgmod
 
-COMMANDS = ("goal", "why", "coverage", "rescore", "mark")
+COMMANDS = ("goal", "why", "coverage", "rescore", "mark", *plan.COMMANDS)
 
 
 def add_parser(sub: Any) -> None:
@@ -43,6 +44,7 @@ def add_parser(sub: Any) -> None:
     g.add_argument("--mode", choices=MODES, help="goal crawl: auto, on or off")
     g.add_argument("--presets", action="store_true", help="list the presets")
     g.add_argument("--json", action="store_true")
+    plan.add_goal_args(g)
     w = sub.add_parser("why", help="Why a page was indexed, skipped or is waiting")
     w.add_argument("url")
     w.add_argument("--json", action="store_true")
@@ -56,9 +58,12 @@ def add_parser(sub: Any) -> None:
     m.add_argument("url")
     m.add_argument("verdict", choices=["useful", "not-useful", "clear"])
     m.add_argument("--goal", default="*", help="goal name (default: every goal)")
+    plan.add_parser(sub)
 
 
 def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    if args.site_command in plan.COMMANDS:
+        return plan.run(args, paths, cfg)
     return {
         "goal": _goal,
         "why": _why,
@@ -94,7 +99,9 @@ def _goal(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     if args.clear:
         n = gm.clear(paths, "" if args.clear == "*" else args.clear)
         print(f"removed {n} goal(s)")
-    if args.text or args.preset:
+    if plan.build_tree(args, paths, cfg, args.name or _slug(args.text)):
+        pass
+    elif args.text or args.preset:
         name = args.name or args.preset or _slug(args.text)
         g = gm.from_text(
             name, args.text, args.kind, args.level, args.exclude, args.preset
@@ -127,6 +134,8 @@ def _goal(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             + ", ".join(t["label"] for t in g.topics[:20])
             + (" ..." if len(g.topics) > 20 else "")
         )
+        if g.plan:
+            print(f"   track of {g.plan}, weight {g.weight:.1f}")
         if g.useful or g.not_useful:
             print(f"   marked: {len(g.useful)} useful, {len(g.not_useful)} not useful")
     print("next: workgraph agents study site index  |  site coverage")
@@ -223,7 +232,7 @@ def _rescore(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
         return 1
     for h in [h for h in store.hosts(paths) if args.host.lower() in h]:
         with store.connect(paths, h, create=False) as con:
-            got = frontier.rescore(con, goals)
+            got = frontier.rescore(con, goals, plan._sem(paths, cfg))
         print(
             f"{h}: {got['pages']} pages ({got['relevant']} relevant), "
             f"{got['listed']} listed URLs scored"

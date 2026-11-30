@@ -73,16 +73,56 @@ def after_read(
     log: Log,
 ) -> None:
     """After a page is stored in a goal crawl: fingerprint, revisit interval,
-    scores, links and (once per site) its feed."""
+    scores, citations, links and (first time) its feed."""
     h = dedup.simhash(ex.text)
-    store.update_page(con, ex.url, hash=h, etag=etag, modified=modified)
+    page = ex.as_page()
+    store.update_page(
+        con,
+        ex.url,
+        hash=h,
+        etag=etag,
+        modified=modified,
+        quality=float(page.get("quality", -1)),
+        published=str(page.get("published") or ""),
+    )
     b = fr.read(con, q, ex)
+    con.execute("DELETE FROM cites WHERE src=?", (ex.url,))
+    if b.content >= score.RELEVANT:  # what a relevant page cites: new sources
+        from workgraph.agents.study.siteindex_extract import host_of
+
+        con.executemany(
+            "INSERT OR IGNORE INTO cites(src, url, host, anchor) VALUES (?, ?, ?, ?)",
+            [(ex.url, u, host_of(u), a) for u, a in ex.cites],
+        )
     if prev is not None and prev["status"] == "ok":
         fr.revisit(con, ex.url, (prev["hash"] or "") != h, b.content >= score.RELEVANT)
     if ex.feed and not store.get_meta(con, "feed_read"):
         store.set_meta(con, "feed_read", ex.feed)
-        try:
-            n = fr.feed(con, get(ex.feed), q["depth"] + 1)
-            log(f"site feed {ex.feed}: {n} posts queued for the goal")
-        except Exception as exc:
-            log(f"site feed {ex.feed}: not read ({type(exc).__name__})")
+        poll_feed(con, fr, get, dt.date.today(), log, q["depth"] + 1)
+
+
+FEED_EVERY = 7  # days between two reads of a site's feed
+
+
+def poll_feed(
+    con: Any, fr: Frontier, get: Fetch, today: dt.date, log: Log, depth: int = 1
+) -> int:
+    """Read the site's feed when it was not read in ``FEED_EVERY`` days, so
+    new posts are listed even when no page linking it is read again."""
+    url = store.get_meta(con, "feed_read")
+    last = str(store.get_meta(con, "feed_day") or "")
+    if not url:
+        return 0
+    try:
+        if last and (today - dt.date.fromisoformat(last)).days < FEED_EVERY:
+            return 0
+    except ValueError:
+        pass
+    store.set_meta(con, "feed_day", today.isoformat())
+    try:
+        n = fr.feed(con, get(url), depth)
+    except Exception as exc:
+        log(f"site feed {url}: not read ({type(exc).__name__})")
+        return 0
+    log(f"site feed {url}: {n} posts queued for the goal")
+    return n

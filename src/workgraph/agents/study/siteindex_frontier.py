@@ -68,6 +68,12 @@ def _row(con: sqlite3.Connection, url: str) -> dict[str, Any]:
             (f"p:{url}",),
         )
     }
+    q = p["quality"] if p["quality"] is not None else -1
+    if q < 0:  # kept before quality was measured: judge it from its text
+        from workgraph.agents.study import siteindex_quality as qual
+
+        q = qual.from_text(p["text"] or "", heads, p["kind"] or "page")
+        store.update_page(con, url, quality=q)
     return {
         "url": url,
         "title": p["title"] or "",
@@ -75,6 +81,8 @@ def _row(con: sqlite3.Connection, url: str) -> dict[str, Any]:
         "text": p["text"] or "",
         "kind": p["kind"] or "page",
         "tier": p["tier"] or "",
+        "quality": q,
+        "published": p["published"] or "",
         "outline": [
             (r[0], r[1] or anchor.get(r[0], "")) for r in kids if r[2] == "contains"
         ],
@@ -105,13 +113,30 @@ def save_scores(
     return b
 
 
-def rescore(con: sqlite3.Connection, goals: list[goalmod.Goal]) -> dict[str, int]:
+def _scores(
+    con: sqlite3.Connection, goals: list[goalmod.Goal], row: dict[str, Any], sem: Any
+) -> dict[str, score.Score]:
+    """Word scores, moved by the page's stored meaning vector when semantic
+    scoring is on (``siteindex_semantic``)."""
+    scores = score.page(goals, row)
+    if sem is not None and row.get("url"):
+        from workgraph.agents.study import siteindex_semantic as semantic
+
+        vec = semantic.page_vec(con, row["url"], sem.model)
+        if vec is not None:
+            sem.adjust(goals, scores, vec)
+    return scores
+
+
+def rescore(
+    con: sqlite3.Connection, goals: list[goalmod.Goal], sem: Any = None
+) -> dict[str, int]:
     """Score every kept page and listed URL again for ``goals`` (offline)."""
     ver = goalmod.version(goals)
     urls = [r[0] for r in con.execute("SELECT url FROM pages WHERE status='ok'")]
     relevant = 0
     for u in urls:
-        b = save_scores(con, u, score.page(goals, _row(con, u)), ver)
+        b = save_scores(con, u, _scores(con, goals, _row(con, u), sem), ver)
         relevant += int(b.content >= score.RELEVANT)
     # links a classic crawl queued were never listed: list and score them now
     for r in con.execute(
@@ -152,6 +177,14 @@ def rescore(con: sqlite3.Connection, goals: list[goalmod.Goal]) -> dict[str, int
     return {"pages": len(urls), "relevant": relevant, "listed": listed}
 
 
+def _excluded(s: score.Score) -> bool:
+    """A link the rules turned down for what it is, not for its words."""
+    return any(
+        w.startswith(("account, legal", "marked not useful", "date archive", "listing"))
+        for w in s.why
+    )
+
+
 class Frontier:
     def __init__(
         self,
@@ -159,8 +192,18 @@ class Frontier:
         in_scope: Callable[[str], bool],
         off_budget: int = OFF_BUDGET_MIN,
         max_depth: int = 5,
+        boost: dict[str, float] | None = None,
+        sem: Any = None,
+        take_all: bool = False,
     ) -> None:
         self.goals = goals
+        # every in-scope page is wanted: a section you picked page by page,
+        # or a seed-pack site (the off-goal budget still stops it)
+        self.take_all = take_all
+        # goal -> priority factor from the coverage grid's gaps
+        # (siteindex_planner.boosts); semantic scorer (siteindex_semantic)
+        self.boost = dict(boost or {})
+        self.sem = sem
         self.ver = goalmod.version(goals)
         self.in_scope = in_scope
         self.off_budget = max(OFF_BUDGET_MIN, off_budget)
@@ -178,7 +221,7 @@ class Frontier:
     # -- start and seeds
     def start(self, con: sqlite3.Connection, log: Log) -> None:
         if store.get_meta(con, "goal_ver") != self.ver:
-            got = rescore(con, self.goals)
+            got = rescore(con, self.goals, self.sem)
             log(
                 f"goal changed: scored {got['pages']} pages and {got['listed']} "
                 f"listed URLs again ({got['relevant']} relevant)"
@@ -193,7 +236,8 @@ class Frontier:
     def prio(
         self, con: sqlite3.Connection, s: score.Score, url: str, depth: int
     ) -> float:
-        return s.best * (0.6 + 0.4 * self._yield(con, inv.area_of(url))) - 0.02 * depth
+        base = s.best * (0.6 + 0.4 * self._yield(con, inv.area_of(url)))
+        return base * self.boost.get(s.goal, 1.0) - 0.02 * depth
 
     def offer(
         self,
@@ -212,6 +256,8 @@ class Frontier:
         s = inv.add(con, self.goals, url, anchor, source, depth, parent, child, nxt)
         self.got["listed"] += 1
         series = nxt and parent >= score.RELEVANT
+        if self.take_all and s.best < score.QUEUE_MIN and not _excluded(s):
+            s = score.Score(content=score.QUEUE_MIN, goal=s.goal, why=s.why)
         if (s.best < score.QUEUE_MIN and not series) or depth > self.max_depth:
             return False
         store.enqueue(
@@ -268,8 +314,11 @@ class Frontier:
 
     def read(self, con: sqlite3.Connection, q: sqlite3.Row, ex: Extract) -> score.Score:
         """Score a page just stored, update its section, list its links."""
-        scores = score.page(
-            self.goals, {**ex.as_page(), "outline": ex.outline, "links": ex.links}
+        scores = _scores(
+            con,
+            self.goals,
+            {**ex.as_page(), "outline": ex.outline, "links": ex.links},
+            self.sem,
         )
         b = save_scores(con, ex.url, scores, self.ver)
         hit = b.content >= score.RELEVANT or b.hub >= score.RELEVANT

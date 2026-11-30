@@ -207,6 +207,7 @@ def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
             s.why.append("beginner level")
         elif goal.level == tier:
             s.content += 0.05
+    _quality_and_age(goal, row, s)
     out = row.get("outline") or []
     links = row.get("links") or []
     items = out if len(out) >= 3 else links
@@ -227,9 +228,29 @@ def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
     return s
 
 
+def _quality_and_age(goal: Goal, row: dict[str, Any], s: Score) -> None:
+    """Depth and age (siteindex_quality): neutral at quality 0.5; a thin page
+    loses 0.1 more; an old page of an ageing goal loses up to 0.2."""
+    from workgraph.agents.study import siteindex_quality as qual
+
+    if s.content <= 0:
+        return
+    q = row.get("quality")
+    if q is not None and float(q) >= 0:
+        s.content *= 0.9 + 0.2 * float(q)
+        if float(q) < 0.2:
+            s.content -= 0.1
+            s.why.append("thin page")
+    pub = str(row.get("published") or "")
+    left = qual.freshness(pub, goal.half_life, row.get("today"))
+    if left < 0.95:
+        s.content -= 0.2 * (1 - left)
+        s.why.append(f"published {pub[:7]}: {left:.0%} of its value left")
+
+
 def page(goals: list[Goal], row: dict[str, Any]) -> dict[str, Score]:
     """Every goal's score for a fetched page (``row``: url, title, headings,
-    text, kind, tier, outline, links)."""
+    text, kind, tier, outline, links; optional quality, published, today)."""
     return {g.name: _page_one(g, row) for g in goals}
 
 

@@ -153,9 +153,15 @@ class Extract:
     # tag/topic pages (left out of ``links``): the goal crawl reads one only
     # when its tag names a goal topic (siteindex_frontier)
     tags: list[tuple[str, str]] = field(default_factory=list)
+    # depth, structure and date (siteindex_quality.signals) and links to
+    # other websites (source discovery)
+    signals: dict[str, Any] = field(default_factory=dict)
+    cites: list[tuple[str, str]] = field(default_factory=list)
 
     def as_page(self) -> dict[str, Any]:
-        return {
+        from workgraph.agents.study import siteindex_quality as qual
+
+        row: dict[str, Any] = {
             "url": self.url,
             "title": self.title,
             "kind": self.kind,
@@ -164,6 +170,10 @@ class Extract:
             "text": self.text,
             "tier": self.tier,
         }
+        if self.signals:
+            row["quality"] = qual.quality(self.signals, self.kind)
+            row["published"] = str(self.signals.get("published") or "")
+        return row
 
 
 def plain(fragment: str) -> str:
@@ -235,8 +245,18 @@ def own_title(title: str) -> str:
     return re.split(rf"\s[|\-{_DASHES}:]\s", title or "", maxsplit=1)[0].strip()
 
 
+_PAPER = re.compile(
+    r"^(?:arxiv\.org/(?:abs|html)/|openreview\.net/forum|dl\.acm\.org/doi/|"
+    r"(?:www\.)?usenix\.org/conference/[^/]+/presentation/|aclanthology\.org/|"
+    r"proceedings\.(?:neurips|mlr)\.(?:cc|press)/|papers\.nips\.cc/paper)",
+    re.I,
+)
+
+
 def kind_of(url: str, title: str, ex: Extract) -> str:
     path = urllib.parse.urlsplit(url).path.lower()
+    if _PAPER.match(host_of(url) + path):
+        return "paper"  # a research paper's page (arXiv, USENIX, ACM...)
     head = own_title(title).lower()  # never the site's name: it names every page
     words = f"{path} {head}"
     if ex.videos and len(ex.text) < 2500:
@@ -428,4 +448,8 @@ def extract(url: str, raw: str) -> Extract:
     from workgraph.agents.study.siteindex_dedup import canonical
 
     ex.canonical = canonical(raw, url)
+    from workgraph.agents.study import siteindex_quality as qual
+
+    ex.signals = qual.signals(raw, ex.text, ex.headings, url)
+    ex.cites = qual.cites(raw, url)
     return ex

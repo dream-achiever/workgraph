@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The coverage grid: goal topic x page role x level, against targets (§39.4).
+
+For every goal (a goal tree's track or a plain goal) and each of its topics:
+the relevant pages your indexed websites hold, counted by page *role*
+(``siteindex_presets.ROLES``: learn, read, practice, recall, video) and
+level (foundation / intermediate / expert), against the goal's ``targets``
+("consistent hashing: learn 1/1, read 0/1, practice 1/2"). A topic is
+*complete* when every target is met; a goal's completeness is the share of
+its target slots filled. ``gaps`` (1 - completeness, x goal weight) tell the
+crawl planner where to spend the next runs.
+
+A page counts for a topic when the topic's words are in its title or
+headings (as ``siteindex_coverage``), it is relevant to the goal, it is not
+the same article kept on another site (``xcanon``) and not a thin page.
+Each site's index is read once (one query per site), so the grid stays fast
+with hundreds of sites. ``save`` keeps dated snapshots for the weekly report.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_presets as presets
+from workgraph.agents.study import siteindex_score as score
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study import siteindex_terms as terms
+from workgraph.agents.study.siteindex_goal import W_LEARNED, Goal
+
+THIN = 0.2
+SNAPSHOTS = 60  # dated grids kept in grid.json
+LEVELS = ("foundation", "intermediate", "expert")
+
+
+def _topics(g: Goal) -> list[dict[str, Any]]:
+    """The goal's own topics (not words learned from marks)."""
+    return [t for t in g.topics if float(t["w"]) > W_LEARNED + 0.01]
+
+
+def _rows(con: sqlite3.Connection) -> list[sqlite3.Row]:
+    try:
+        return con.execute(
+            "SELECT p.url, p.title, p.headings, p.kind, p.tier, p.quality, "
+            "g.goal, g.content FROM page_goal g JOIN pages p ON p.url=g.url "
+            "WHERE p.status='ok' AND g.content>=? AND COALESCE(p.xcanon,'')=''",
+            (score.RELEVANT,),
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+
+
+def _bags(r: sqlite3.Row) -> list[set[str]]:
+    """The title and each heading as separate word sets: a topic's words
+    must appear together in one of them, not spread over the page."""
+    try:
+        heads = json.loads(r["headings"] or "[]")[:40]
+    except ValueError:
+        heads = []
+    out = [set(terms.words(str(r["title"] or "")))]
+    out += [set(terms.words(str(h))) for h in heads]
+    return [b for b in out if b]
+
+
+def pages_by_topic(
+    paths: HubPaths, goals: list[Goal], host: str = ""
+) -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """(goal, topic) -> the relevant pages about it, best first (thin pages
+    and copies of an article kept on another site left out)."""
+    by = {g.name: g for g in goals}
+    found: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for h in [h for h in store.hosts(paths) if host.lower() in h]:
+        try:
+            with store.connect(paths, h, create=False) as con:
+                rows = _rows(con)
+        except (OSError, sqlite3.Error):
+            continue
+        for r in rows:
+            g = by.get(r["goal"])
+            q = r["quality"]
+            if g is None or (q is not None and 0 <= q < THIN):
+                continue
+            bags = _bags(r)
+            for t in _topics(g):
+                if any(terms.match(tuple(t["stems"]), b) for b in bags):
+                    found.setdefault((g.name, t["label"]), []).append(
+                        {
+                            "url": r["url"],
+                            "title": r["title"] or r["url"],
+                            "site": h,
+                            "kind": r["kind"] or "page",
+                            "role": presets.ROLE_OF.get(r["kind"] or "page", "read"),
+                            "level": r["tier"] or "intermediate",
+                            "score": round(float(r["content"]), 2),
+                        }
+                    )
+    for v in found.values():
+        v.sort(key=lambda p: (-p["score"], p["url"]))
+    return found
+
+
+def build(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, Any]:
+    """The grid for ``goals`` over every index (or hosts containing ``host``)."""
+    cells: dict[tuple[str, str], dict[str, Any]] = {}
+    for key, pages in pages_by_topic(paths, goals, host).items():
+        c = cells.setdefault(
+            key, {"roles": {}, "levels": {}, "best": pages[0], "sites": set()}
+        )
+        for p in pages:
+            c["roles"][p["role"]] = c["roles"].get(p["role"], 0) + 1
+            c["levels"][p["level"]] = c["levels"].get(p["level"], 0) + 1
+            c["sites"].add(p["site"])
+    out: dict[str, Any] = {"goals": []}
+    for g in goals:
+        topics, filled, slots = [], 0, 0
+        for t in _topics(g):
+            c = cells.get((g.name, t["label"])) or {
+                "roles": {},
+                "levels": {},
+                "best": None,
+                "sites": set(),
+            }
+            missing = {}
+            for role, need in g.targets.items():
+                have = int(c["roles"].get(role, 0))
+                slots += need
+                filled += min(have, need)
+                if have < need:
+                    missing[role] = need - have
+            if g.level and not c["levels"].get(g.level) and c["roles"]:
+                missing["level " + g.level] = 1
+            topics.append(
+                {
+                    "topic": t["label"],
+                    "roles": c["roles"],
+                    "levels": c["levels"],
+                    "missing": missing,
+                    "complete": not missing,
+                    "sites": len(c["sites"]),
+                    "best": c["best"],
+                }
+            )
+        done = filled / slots if slots else 1.0
+        out["goals"].append(
+            {
+                "goal": g.name,
+                "plan": g.plan,
+                "weight": g.weight,
+                "targets": g.targets,
+                "completeness": round(done, 3),
+                "complete_topics": sum(1 for x in topics if x["complete"]),
+                "of": len(topics),
+                "gap": round((1 - done) * g.weight, 3),
+                "topics": topics,
+            }
+        )
+    out["goals"].sort(key=lambda x: -x["gap"])
+    return out
+
+
+def gaps(grid: dict[str, Any]) -> dict[str, float]:
+    """Goal name -> its weighted gap (0 nothing missing .. 1)."""
+    return {g["goal"]: float(g["gap"]) for g in grid.get("goals") or []}
+
+
+def missing_topics(grid: dict[str, Any], goal: str) -> list[dict[str, Any]]:
+    for g in grid.get("goals") or []:
+        if g["goal"] == goal:
+            return [t for t in g["topics"] if not t["complete"]]
+    return []
+
+
+def path(paths: HubPaths) -> Path:
+    return store.root(paths) / "grid.json"
+
+
+def history(paths: HubPaths) -> list[dict[str, Any]]:
+    try:
+        data = json.loads(path(paths).read_text())
+    except (OSError, ValueError):
+        return []
+    return list(data.get("snapshots") or []) if isinstance(data, dict) else []
+
+
+def save(paths: HubPaths, grid: dict[str, Any], day: dt.date | None = None) -> None:
+    """Keep today's summary (per goal: completeness, complete topics)."""
+    day_s = (day or dt.date.today()).isoformat()
+    snap = {
+        "day": day_s,
+        "goals": {
+            g["goal"]: {
+                "completeness": g["completeness"],
+                "complete_topics": g["complete_topics"],
+                "of": g["of"],
+                "gap": g["gap"],
+            }
+            for g in grid.get("goals") or []
+        },
+    }
+    snaps = [s for s in history(paths) if s.get("day") != day_s] + [snap]
+    p = path(paths)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"snapshots": snaps[-SNAPSHOTS:]}, indent=1))
+    tmp.replace(p)

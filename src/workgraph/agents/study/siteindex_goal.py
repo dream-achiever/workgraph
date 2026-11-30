@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_presets as _presets
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import siteindex_terms as terms
 
@@ -144,6 +145,10 @@ ALIASES = {
     "devops": "devops",
     "kubernetes": "devops",
 }
+for _n, _p in _presets.EXTRA.items():  # more presets (siteindex_presets)
+    PRESETS.setdefault(_n, {"text": _p["text"], "kinds": list(_p["kinds"])})
+for _a, _n in _presets.EXTRA_ALIASES.items():
+    ALIASES.setdefault(_a, _n)
 _EXPERT = re.compile(
     r"\b(senior|staff|principal|advanced|expert|deep[- ]dive|sde-?[34])\b", re.I
 )
@@ -162,6 +167,14 @@ class Goal:
     exclude: list[str] = field(default_factory=list)  # stems
     useful: list[str] = field(default_factory=list)  # urls marked useful
     not_useful: list[str] = field(default_factory=list)
+    # goal tree (siteindex_presets): the plan this track belongs to ("" a
+    # plain goal), its weight, page-role targets per topic, page half-life
+    plan: str = ""
+    weight: float = 1.0
+    targets: dict[str, int] = field(
+        default_factory=lambda: dict(_presets.DEFAULT_TARGETS)
+    )
+    half_life: int = 0
 
     def add(self, text: str, weight: float) -> None:
         have = {tuple(t["stems"]) for t in self.topics}
@@ -182,7 +195,8 @@ class Goal:
                 self.exclude,
                 self.useful,
                 self.not_useful,
-            ],
+            ]
+            + ([self.half_life] if self.half_life else []),
             sort_keys=True,
         )
         return hashlib.sha1(blob.encode()).hexdigest()[:12]
@@ -196,6 +210,10 @@ class Goal:
             "level": self.level,
             "version": self.version,
             "topics": [t["label"] for t in self.topics],
+            "plan": self.plan,
+            "weight": self.weight,
+            "targets": self.targets,
+            "half_life": self.half_life,
         }
 
 
@@ -266,14 +284,23 @@ def from_text(
     if not g.topics:
         raise ValueError("the goal has no topic words; say what you want to learn")
     g.kinds = list(kinds or g.kinds or LEARN_KINDS)
+    first = ([preset] if preset else []) + presets_in(text)
+    if first:
+        m = _presets.meta(first[0])
+        g.targets, g.half_life = m["targets"], m["half_life"]
     g.level = level or level_of(text)
     g.exclude = sorted({w for x in exclude or [] for w in terms.words(x)})
     return g
 
 
 def _manual(paths: HubPaths) -> list[Goal]:
-    out = []
+    from workgraph.agents.study import siteindex_goaltree as tree
+
+    out: list[Goal] = []
     for row in _read(goals_path(paths)).get("goals") or []:
+        if row.get("tracks"):  # a goal tree: one goal per track
+            out += tree.goals_of(row)
+            continue
         try:
             out.append(
                 from_text(

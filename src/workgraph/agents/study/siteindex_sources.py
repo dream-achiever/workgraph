@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Sources beyond your bookmarks: discovered sites and seed packs (§39.4).
+
+- **Discovery**: the goal crawl keeps, for every relevant page, the other
+  websites it links to (``cites``). ``discover`` counts them across all
+  your indexes: a site cited by ``MIN_SITES`` of your sites or
+  ``MIN_PAGES`` relevant pages, whose link texts look relevant to a goal,
+  and that you have not indexed, bookmarked or skipped, is *suggested*. It is
+  never crawled until you ``approve`` it.
+- **Seed packs** (``siteindex_seedpacks``): added per preset with ``add_pack``.
+
+``extra_sites`` gives the approved and pack sites in the shape of
+``siteindex_crawl.candidates`` rows, which appends them after your
+bookmarked sites. State: ``siteindex/sources.json``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import sqlite3
+import urllib.parse
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_score as score
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study.siteindex_goal import Goal
+from workgraph.agents.study.siteindex_seedpacks import PACKS
+
+MIN_SITES = 2
+MIN_PAGES = 3
+SEEDS_PER_SITE = 5
+EXTRA_BUDGET = 60
+STATES = ("suggested", "approved", "rejected")
+
+
+def path(paths: HubPaths) -> Path:
+    return store.root(paths) / "sources.json"
+
+
+def load(paths: HubPaths) -> dict[str, Any]:
+    try:
+        data = json.loads(path(paths).read_text())
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("discovered", {})
+    data.setdefault("packs", [])
+    data.setdefault("packs_extra", {})
+    return data
+
+
+def _save(paths: HubPaths, data: dict[str, Any]) -> None:
+    p = path(paths)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True))
+    tmp.replace(p)
+
+
+def _known(paths: HubPaths) -> set[str]:
+    """Hosts already indexed, bookmarked or skipped."""
+    from workgraph.agents.study import bookmarks
+    from workgraph.agents.study.siteindex_extract import host_of
+
+    have = {h.removeprefix("www.") for h in store.hosts(paths)}
+    for url, row in bookmarks.items(paths):
+        have.add(str(row.get("host") or host_of(url)).removeprefix("www."))
+    from workgraph.agents.study.siteindex_signin import choices
+
+    have |= {h.removeprefix("www.") for h, c in choices(paths).items() if c == "skip"}
+    return have
+
+
+SITEWIDE = 0.5  # cited from this share of a site's pages: its menu or footer
+
+
+def _cited(paths: HubPaths) -> dict[str, dict[str, Any]]:
+    """Host -> citing pages, citing sites, links. Platforms are left out; a
+    host linked from most of one site's pages (its menu) counts once."""
+    from workgraph.agents.study.siteindex_quality import _not_source
+
+    out: dict[str, dict[str, Any]] = {}
+    for h in store.hosts(paths):
+        try:
+            with store.connect(paths, h, create=False) as con:
+                rows = con.execute(
+                    "SELECT src, url, host, anchor FROM cites"
+                ).fetchall()
+        except (OSError, sqlite3.Error):
+            continue
+        srcs = {r["src"] for r in rows}
+        per: dict[str, set[str]] = {}
+        for r in rows:
+            per.setdefault(str(r["host"]), set()).add(r["src"])
+        menu = {
+            x
+            for x, s in per.items()
+            if len(srcs) >= 5 and len(s) / len(srcs) >= SITEWIDE
+        }
+        for r in rows:
+            host = str(r["host"])
+            if _not_source(host.removeprefix("www.")):
+                continue
+            if host in menu and r["src"] != min(per[host]):
+                continue  # a menu link: one citing page per site
+            c = out.setdefault(
+                str(r["host"]).removeprefix("www."),
+                {"pages": set(), "sites": set(), "links": {}},
+            )
+            c["pages"].add(r["src"])
+            c["sites"].add(h)
+            c["links"].setdefault(r["url"], r["anchor"] or "")
+    return out
+
+
+def discover(
+    paths: HubPaths, goals: list[Goal], today: dt.date | None = None
+) -> list[dict[str, Any]]:
+    """Suggest new sources (kept in sources.json); the suggestions, best first."""
+    data = load(paths)
+    known = _known(paths)
+    found: list[dict[str, Any]] = []
+    for host, c in _cited(paths).items():
+        if host in known or (data["discovered"].get(host) or {}).get("status") in (
+            "approved",
+            "rejected",
+        ):
+            continue
+        n_sites, n_pages = len(c["sites"]), len(c["pages"])
+        if n_sites < MIN_SITES and n_pages < MIN_PAGES:
+            continue
+        links = list(c["links"].items())
+        rel = [score.link(goals, u, a).best for u, a in links] if goals else [0.5]
+        good = sorted((x for x in zip(rel, links, strict=True)), key=lambda x: -x[0])
+        mean = sum(rel) / len(rel)
+        if goals and good[0][0] < score.QUEUE_MIN:
+            continue
+        found.append(
+            {
+                "host": host,
+                "sites": n_sites,
+                "pages": n_pages,
+                "relevance": round(mean, 2),
+                "value": round(2 * n_sites + n_pages + 5 * mean, 2),
+                "seeds": [link[0] for _, link in good[:SEEDS_PER_SITE]],
+                "anchors": [link[1] for _, link in good[:3] if link[1]],
+                "cited_by": sorted(c["sites"])[:5],
+            }
+        )
+    found.sort(key=lambda x: (-x["value"], x["host"]))
+    day = (today or dt.date.today()).isoformat()
+    for f in found:
+        old = data["discovered"].get(f["host"]) or {}
+        data["discovered"][f["host"]] = {
+            **f,
+            "status": "suggested",
+            "day": old.get("day", day),
+        }
+    _save(paths, data)
+    return found
+
+
+def decide(paths: HubPaths, host: str, status: str) -> bool:
+    """Approve or reject a suggested (or any) host; False if unknown."""
+    if status not in STATES:
+        raise ValueError(f"status is one of {', '.join(STATES)}")
+    data = load(paths)
+    host = host.lower().removeprefix("www.")
+    row = data["discovered"].get(host)
+    if row is None:
+        if status != "approved":
+            return False
+        row = {"host": host, "seeds": [f"https://{host}/"]}
+    data["discovered"][host] = {**row, "status": status}
+    _save(paths, data)
+    return True
+
+
+def add_pack(paths: HubPaths, name: str, remove: bool = False) -> list[str]:
+    """Add (or remove) a seed pack; the packs in use."""
+    if name not in PACKS and name not in load(paths)["packs_extra"]:
+        raise ValueError(f"unknown pack {name!r} (one of {', '.join(PACKS)})")
+    data = load(paths)
+    packs = [p for p in data["packs"] if p != name]
+    if not remove:
+        packs.append(name)
+    data["packs"] = packs
+    _save(paths, data)
+    return packs
+
+
+def _row(url: str, whole: bool, source: str) -> dict[str, Any]:
+    p = urllib.parse.urlsplit(url)
+    host = (p.hostname or "").lower()
+    return {
+        "host": host.removeprefix("www."),
+        "url": f"{p.scheme}://{p.netloc}/",
+        "bookmarks": 0,
+        "home": whole and p.path in ("", "/"),
+        "priority": 0,
+        "seeds": [] if whole and p.path in ("", "/") else [url],
+        "whole": whole,
+        "budget": EXTRA_BUDGET,
+        "score": 0,
+        "source": source,
+    }
+
+
+def extra_sites(paths: HubPaths) -> list[dict[str, Any]]:
+    """Approved discovered sites and seed-pack sites, as candidate rows."""
+    data = load(paths)
+    by: dict[str, dict[str, Any]] = {}
+    for name in data["packs"]:
+        entries = PACKS.get(name) or [
+            (str(u), bool(w)) for u, w in data["packs_extra"].get(name) or []
+        ]
+        for url, whole in entries:
+            r = _row(url, whole, f"pack:{name}")
+            old = by.get(r["host"])
+            if old is None:
+                by[r["host"]] = r
+            else:  # two packs name the same site: one row, all seeds
+                old["seeds"] = list(dict.fromkeys(old["seeds"] + r["seeds"]))
+                old["whole"] = old["whole"] or r["whole"]
+    for host, row in data["discovered"].items():
+        if row.get("status") != "approved" or host in by:
+            continue
+        seeds = list(row.get("seeds") or [f"https://{host}/"])
+        r = _row(seeds[0], True, "discovered")
+        r["host"] = host
+        r["seeds"] = seeds
+        by[host] = r
+    return list(by.values())

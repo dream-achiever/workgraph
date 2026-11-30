@@ -162,6 +162,15 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
         )
         s["score"] = s["bookmarks"] + 3 * s["home"] + 2 * s["priority"]
     out.sort(key=lambda s: (-s["score"], s["host"]))
+    from workgraph.agents.study import siteindex_sources as sources
+
+    have = {s["host"]: s for s in out}  # approved discovered sites, seed packs
+    for x in sources.extra_sites(paths):
+        old = have.get(x["host"])
+        if old is None:
+            out.append(x)
+        elif not old["whole"]:  # a bookmarked part of the site: add the seeds
+            old["seeds"] = list(dict.fromkeys(old["seeds"] + x["seeds"]))
     if not alive:
         return out
     from workgraph.agents.study import siteindex_alive
@@ -329,10 +338,13 @@ def crawl(
     today: dt.date | None = None,
     goals: list[Goal] | None = None,
     cond: Conditional | None = None,
+    boost: dict[str, float] | None = None,
+    sem: Any = None,
 ) -> dict[str, Any]:
     """Read up to ``max_pages`` more pages of one site; the run's counts.
     ``goals``: crawl for them (``siteindex_frontier``); ``cond``: conditional
-    GET for public pages read before (goal crawl only)."""
+    GET for public pages read before (goal crawl only); ``boost``: goal ->
+    priority factor (``siteindex_planner``); ``sem``: semantic scorer."""
     today = today or dt.date.today()
     get = get or fetch
     host = site["host"]
@@ -357,6 +369,10 @@ def crawl(
             lambda u: _in_scope(u, site),
             off_budget=budget // 4,
             max_depth=MAX_DEPTH,
+            boost=boost,
+            sem=sem,
+            take_all=not site.get("whole", True)
+            or str(site.get("source") or "").startswith("pack:"),
         )
     with store.connect(paths, host) as con:
         robots = sites._robots(site["url"], get) if site.get("whole", True) else None
@@ -366,6 +382,8 @@ def crawl(
                 pause = max(pause, min(float(delay), CRAWL_DELAY_MAX))
         if fr is not None:
             fr.start(con, log)
+            if site.get("whole", True):  # new posts since the feed's last read
+                got["queued"] += goalcrawl.poll_feed(con, fr, get, today, log)
         if not store.get_meta(con, "seeded"):
             # sitemaps get at most half the time: the rest reads pages
             half = time.monotonic() + max(0.0, deadline - time.monotonic()) / 2

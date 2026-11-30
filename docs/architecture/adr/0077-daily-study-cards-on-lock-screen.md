@@ -887,6 +887,40 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
     removes a page and never overrides the person's marks; model hours apply (`make_runtime`).
   - Schema 2 adds `page_goal`, `sections`, `inventory` and goal columns on `pages`/`queue` in place to existing
     files; nothing is dropped.
+- **Goal tree (§39.4, 2026-11-30)**: one sentence like "an offer from a product company: software engineering,
+  AI engineering, interview preparation, FDE, CS, engineering blogs" is many goals at once, and a flat keyword list
+  could not say which part was thin, matched pages only by shared words, and never looked past the bookmarks.
+  - **Tree** (`siteindex_goaltree.py`, `siteindex_presets.py`): a plan with tracks (one preset or text each, a
+    weight, a level, page-role targets per topic, a half-life for topics that age). From the plan's text (presets,
+    aliases and groups it names: "interview preparation" = DSA + system design + LLD + behavioural), `--track
+    PRESET[:WEIGHT]`, or a job description (`--from-jd FILE`: presets by signal-word hits). Stored as one
+    `goals.json` row with `tracks`; each track is crawled, scored and measured as goal `<plan>/<track>`. New
+    presets: `cs-fundamentals`, `behavioral`, `fde`, `ai-era`, `eng-blogs`, `career`.
+  - **Quality and age** (`siteindex_quality.py`): words, code blocks, figures, sections, publish date and other
+    sites cited, read once per page. Score x (0.9 + 0.2 x quality); thin pages (< 250 words, except problems,
+    lists, cheatsheets, tables of contents, videos) lose 0.1 more; for a track with a half-life a page loses up to
+    0.2 as it ages. `paper` is a page kind (arXiv, USENIX, ACM, OpenReview...).
+  - **Coverage grid** (`siteindex_grid.py`): topic x role (learn, read, practice, recall, video) x level against
+    the track's targets; a topic matches when its words are together in the title or one heading. Snapshots in
+    `grid.json`. `study site grid`.
+  - **Planner** (`siteindex_planner.py`, `siteindex_run_goal.py`): each run orders sites by weighted gap x the
+    site's yield for that goal x relevant URLs still unread (never-read sites get half the largest gap), and boosts
+    each goal's links by 0.6-1.4 with its gap.
+  - **Semantic** (`siteindex_semantic.py`, `site_goal_semantic`, default off): a local embedding model's cosine
+    between a page and the goal's topics moves the word score half way, at most +0.3 / -0.15, calibrated per model
+    on your pages (50th/95th percentile); marks win; vectors kept so a goal change needs no model; model hours apply
+    and outside them the last vectors are used.
+  - **Sources** (`siteindex_sources.py`, `siteindex_seedpacks.py`): sites cited by 2 of your sites or 3 relevant
+    pages (platforms and menu links excluded) are suggested, crawled only after `study site sources --approve`;
+    seed packs of public sites per preset are opt-in (`--pack`). Pack sites and page-by-page sections read every
+    page in scope (the off-goal budget still stops them). Feeds are read again weekly.
+  - **Copies, route, checks** : the same article on two sites is counted once (`siteindex_xdup.py`, simhash bands,
+    daily); `study site route` gives the next steps over all sites per topic (learn, read, practice, recall),
+    tracks interleaved by weight x gap, done pages skipped; `study site eval` scores your marked pages blind and
+    flags a fall in precision or recall > 0.1 (`eval.jsonl`); `study site weekly` / the weekly job write
+    `weekly.md` (coverage vs a week ago, strong new pages, gaps, waiting sources, scorer check).
+  - Additive: new columns (`quality`, `published`, `xcanon`) and tables (`cites`, `page_vec`); a goal without
+    `tracks` reads as before; with no goal none of this runs.
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

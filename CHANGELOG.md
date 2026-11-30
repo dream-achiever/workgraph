@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-11-30
+
+- feat(agents): website index plans a goal tree, scores pages by quality, age and meaning, finds new sources and shows a coverage grid, learning route and weekly report
+
 ## [0.75.0] - 2026-11-29
 
 - feat(agents): website index crawls for your goals and reports how completely it covers them

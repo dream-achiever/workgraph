@@ -20,7 +20,11 @@ this keeps for a website, at ``~/.agents/study/siteindex/<host>/graph.db``:
   text and estimated relevance, fetched or not), and on ``pages`` the best
   ``content``/``hub`` score, ``area`` (URL section), content ``hash``,
   ``etag``/``modified`` for conditional requests, revisit ``interval`` days,
-  ``dormant`` (relevant to no goal now; kept, never deleted).
+  ``dormant`` (relevant to no goal now; kept, never deleted);
+- goal tree (§39.4): ``quality`` (-1 not measured), ``published``,
+  ``xcanon`` (the same article kept on another of your sites), ``cites``
+  (other websites a relevant page links to) and ``page_vec`` (a page's
+  meaning vector when semantic scoring is on).
 
 Paid or signed-in text stays in this file on this Mac only; nothing here is
 sent anywhere.
@@ -53,6 +57,7 @@ KINDS = (
     "roadmap",
     "video",
     "docs",
+    "paper",
     "page",
 )
 RELS = ("contains", "next", "links", "prereq", "covers", "asked_by", "solves")
@@ -92,6 +97,12 @@ CREATE TABLE IF NOT EXISTS inventory (
   child INTEGER DEFAULT 0, nxt INTEGER DEFAULT 0, depth INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS inventory_est ON inventory(est);
+CREATE TABLE IF NOT EXISTS cites (
+  src TEXT, url TEXT, host TEXT, anchor TEXT DEFAULT '', PRIMARY KEY (src, url)
+);
+CREATE TABLE IF NOT EXISTS page_vec (
+  url TEXT PRIMARY KEY, model TEXT, hash TEXT, vec TEXT
+);
 CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(
   url UNINDEXED, title, headings, text, tokenize='porter unicode61'
 );
@@ -161,6 +172,9 @@ _ADDED = (
     ("pages", "interval", "INTEGER DEFAULT 0"),
     ("pages", "dormant", "INTEGER DEFAULT 0"),
     ("pages", "canon", "TEXT DEFAULT ''"),
+    ("pages", "quality", "REAL DEFAULT -1"),
+    ("pages", "published", "TEXT DEFAULT ''"),
+    ("pages", "xcanon", "TEXT DEFAULT ''"),
     ("queue", "anchor", "TEXT DEFAULT ''"),
     ("queue", "area", "TEXT DEFAULT ''"),
 )

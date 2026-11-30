@@ -23,6 +23,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_crawl as crawl
 from workgraph.agents.study import siteindex_practice as practice
+from workgraph.agents.study import siteindex_run_goal as run_goal
 from workgraph.agents.study import siteindex_signin as signin
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import sites
@@ -112,6 +113,7 @@ def run(
         renderer = siteindex_render.for_run(paths, cfg, log)
     with browser:
         chosen = [s for s in crawl.candidates(paths) if only.lower() in s["host"]]
+        chosen, gctx = _plan(paths, goals, chosen, log)
         out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}
         for s in chosen:
             if len(out["sites"]) >= max_sites or time.monotonic() >= deadline:
@@ -164,7 +166,10 @@ def run(
                 today=today,
                 goals=goals,
                 cond=cond,
+                boost=gctx.boost,
+                sem=gctx.sem,
             )
+            run_goal.after_site(paths, s["host"], goals, gctx, log)
             border = out["sites"][s["host"]].pop("border", [])
             if use_model and border:
                 from workgraph.agents.study import siteindex_score_model as sm
@@ -179,6 +184,10 @@ def run(
                 store.set_meta(
                     con, "signin", gate | {"public": signin.public_verdict(con)}
                 )
+    try:  # daily and weekly upkeep of the goal crawl never fails a run
+        out["goal"] = run_goal.finish(paths, goals, gctx, today, log)
+    except Exception as exc:
+        log(f"site goal upkeep skipped: {type(exc).__name__}: {exc}")
     out["cards"] = practice.cards(paths, day=today)
     if out["cards"]:
         log(f"site index: {out['cards']} new recall cards (deck {practice.DECK})")
@@ -186,6 +195,22 @@ def run(
 
     siteindex_list.refresh(paths)  # sites-to-index.txt follows every run
     return out
+
+
+def _plan(
+    paths: HubPaths, goals: list[Any], chosen: list[dict[str, Any]], log: Log
+) -> tuple[list[dict[str, Any]], run_goal.Ctx]:
+    """Sites in gap order and the goal context (``siteindex_run_goal``); the
+    bookmark order and no context when there are no goals or it fails."""
+    from workgraph.agents.study import config as cfgmod
+
+    if not goals:
+        return chosen, run_goal.Ctx()
+    try:
+        return run_goal.prepare(paths, cfgmod.load(paths), goals, chosen, log)
+    except Exception as exc:
+        log(f"site plan skipped: {type(exc).__name__}: {exc}")
+        return chosen, run_goal.Ctx()
 
 
 def _goals(paths: HubPaths, today: dt.date, log: Log) -> tuple[list[Any], bool]:

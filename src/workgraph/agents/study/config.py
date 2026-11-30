@@ -153,6 +153,9 @@ class StudyConfig:
     site_goal_crawl: str = "auto"
     # a local model rates pages the goal rules find borderline (model hours)
     site_goal_model: bool = False
+    # a local embedding model scores pages by meaning as well as by words
+    # (siteindex_semantic; model hours only, word scores outside them)
+    site_goal_semantic: bool = False
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -383,6 +386,7 @@ class StudyConfig:
             "site_render_hosts": self.site_render_hosts,
             "site_goal_crawl": self.site_goal_crawl,
             "site_goal_model": self.site_goal_model,
+            "site_goal_semantic": self.site_goal_semantic,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -568,6 +572,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_render=_bool(raw, "site_render", True),
         site_goal_crawl=str(raw.get("site_goal_crawl") or "auto").strip().lower(),
         site_goal_model=_bool(raw, "site_goal_model", False),
+        site_goal_semantic=_bool(raw, "site_goal_semantic", False),
         site_render_hosts=[
             str(x).strip().lower().removeprefix("www.")
             for x in _list(raw.get("site_render_hosts"), "site_render_hosts")

@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Seed packs: well-known public learning sites per goal preset (§39.4).
+
+Your bookmarks rarely cover every track of a wide goal. A seed pack is a
+short, editable list of public sites that teach a preset's topics; it is
+used only when you add it (``study site sources --pack NAME``), and every
+site in it then goes through the same checks as a bookmark (alive, sign-in
+gate, review, skip). ``whole=False`` reads only pages under that path (one
+book or one blog on a bigger site). Your own additions go in
+``siteindex/sources.json`` (``packs_extra``), not in this file.
+"""
+
+from __future__ import annotations
+
+PACKS: dict[str, list[tuple[str, bool]]] = {
+    "dsa": [
+        ("https://cp-algorithms.com/", True),
+        ("https://www.techinterviewhandbook.org/algorithms/study-cheatsheet/", False),
+        ("https://usaco.guide/", True),
+    ],
+    "system-design": [
+        ("https://github.com/donnemartin/system-design-primer", False),
+        ("https://highscalability.com/", True),
+        ("https://aosabook.org/en/", False),
+        ("https://www.allthingsdistributed.com/", True),
+    ],
+    "lld": [
+        ("https://refactoring.guru/design-patterns", False),
+        ("https://martinfowler.com/", True),
+    ],
+    "backend": [
+        ("https://use-the-index-luke.com/", True),
+        ("https://martinfowler.com/", True),
+    ],
+    "ai-engineer": [
+        ("https://huyenchip.com/", True),
+        ("https://lilianweng.github.io/", True),
+        ("https://eugeneyan.com/", True),
+        ("https://jalammar.github.io/", True),
+        ("https://www.anthropic.com/engineering", False),
+    ],
+    "cs-fundamentals": [
+        ("https://pages.cs.wisc.edu/~remzi/OSTEP/", False),
+        ("https://jvns.ca/", True),
+        ("https://beej.us/guide/bgnet/", False),
+        ("https://hpbn.co/", True),
+        ("https://craftinginterpreters.com/", True),
+    ],
+    "behavioral": [
+        ("https://www.techinterviewhandbook.org/behavioral-interview/", False),
+    ],
+    "fde": [
+        ("https://hamel.dev/", True),
+        ("https://applied-llms.org/", True),
+        ("https://www.latent.space/", True),
+    ],
+    "ai-era": [
+        ("https://simonwillison.net/", True),
+        ("https://addyosmani.com/blog/", False),
+        ("https://martinfowler.com/articles/exploring-gen-ai.html", False),
+    ],
+    "eng-blogs": [
+        ("https://netflixtechblog.com/", True),
+        ("https://engineering.fb.com/", True),
+        ("https://blog.cloudflare.com/", True),
+        ("https://slack.engineering/", True),
+        ("https://dropbox.tech/", True),
+        ("https://github.blog/engineering/", False),
+        ("https://engineering.atspotify.com/", True),
+        ("https://blog.bytebytego.com/", True),
+    ],
+    "career": [
+        ("https://www.techinterviewhandbook.org/negotiation/", False),
+        ("https://haseebq.com/my-ten-rules-for-negotiating-a-job-offer/", False),
+        ("https://www.kalzumeus.com/2012/01/23/salary-negotiation/", False),
+    ],
+}
