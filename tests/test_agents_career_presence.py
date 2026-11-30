@@ -222,8 +222,12 @@ def test_newest_export_picks_latest_linkedin_zip(tmp_path: Path) -> None:
     old = _export(tmp_path, "Basic_LinkedInDataExport_old.zip")
     new = _export(tmp_path, "Complete_LinkedInDataExport_new.zip")
     (tmp_path / "other.zip").write_text("")
+    planted = _export(tmp_path, "linkedin-profile-update.zip")
+    os.utime(planted, None)
     os.utime(old, (1, 1))
-    assert linkedin.newest_export(tmp_path) == new
+    assert linkedin.newest_export(tmp_path) == new  # never the planted look-alike
+    second = _export(tmp_path, "Basic_LinkedInDataExport_11-30-2026 (1).zip")
+    assert linkedin.newest_export(tmp_path) == second
     assert linkedin.newest_export(tmp_path / "missing") is None
 
 
@@ -350,9 +354,39 @@ def test_auto_without_auto_apply_notifies_once_and_never_writes(
     assert _run(paths, gh, auto=True) == 0
     assert gh.writes == [] and len(posted) == 1 and "sync --apply" in posted[0]
     settings.set_value(paths, "auto_apply", "on")
+    # an export the developer never reviewed is not published, even with auto_apply
+    assert _run(paths, gh, auto=True) == 0
+    assert gh.writes == []
+    z = sorted((tmp_path / "dl").glob("*.zip"))[0]
+    cli_presence.cmd_presence(
+        _args(presence_command="import", path=str(z)), paths, cfgmod.CareerConfig()
+    )
     assert _run(paths, gh, auto=True) == 0
     assert [k for k, _ in gh.writes][-1] == "readme"
     assert posted[-1] == "GitHub profile updated from LinkedIn"
+
+
+def test_auto_never_publishes_a_new_unreviewed_export(
+    paths: HubPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    posted: list[str] = []
+    monkeypatch.setattr(cli_presence, "_notify", lambda p, c, t: posted.append(t))
+    first = _export(tmp_path / "dl")
+    os.utime(first, (1, 1))
+    gh = FakeGh()
+    assert _run(paths, gh, apply=True) == 0  # reviewed by hand: confirmed
+    settings.set_value(paths, "auto_apply", "on")
+    gh.writes.clear()
+    global PROFILE_CSV
+    keep = PROFILE_CSV
+    PROFILE_CSV = PROFILE_CSV.replace("Senior Backend Engineer", "Planted Headline")
+    try:
+        _export(tmp_path / "dl", "Complete_LinkedInDataExport_12-01-2026.zip")
+    finally:
+        PROFILE_CSV = keep
+    assert _run(paths, gh, auto=True) == 0
+    assert gh.writes == [] and "new LinkedIn export to review" in posted[-1]
+    assert "Planted" not in str(gh.user.get("bio"))
 
 
 def test_not_signed_in_says_how_and_auto_does_not_fail(

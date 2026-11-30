@@ -22,7 +22,9 @@ from pathlib import Path
 from typing import Any
 
 _URL = re.compile(r"https?://[^\s,\]\[\"']+")
-_EXPORT_NAME = re.compile(r"linkedin", re.IGNORECASE)
+# LinkedIn names its exports Basic_/Complete_LinkedInDataExport_<date>.zip;
+# a browser may add " (1)" on a second download. Nothing else is picked up.
+_EXPORT_NAME = re.compile(r"^(Basic|Complete)_LinkedInDataExport_[\w .()-]*\.zip$")
 _MONTHS = {
     m: i
     for i, m in enumerate(
@@ -160,11 +162,12 @@ def parse(source: Path) -> dict[str, Any]:
 
 
 def newest_export(folder: Path) -> Path | None:
-    """The newest ZIP in ``folder`` whose name says LinkedIn, or ``None``."""
+    """The newest LinkedIn export ZIP in ``folder`` (by LinkedIn's own file
+    name), or ``None``."""
     if not folder.is_dir():
         return None
     found = [
-        f for f in folder.glob("*.zip") if _EXPORT_NAME.search(f.name) and f.is_file()
+        f for f in folder.glob("*.zip") if _EXPORT_NAME.match(f.name) and f.is_file()
     ]
     return max(found, key=lambda f: f.stat().st_mtime) if found else None
 

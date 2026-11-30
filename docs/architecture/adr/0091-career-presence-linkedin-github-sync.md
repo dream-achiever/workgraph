@@ -36,6 +36,10 @@ reaches with the developer's own sign-in. GitHub has no API for pinned repositor
 - **Score.** `status` scores the profile out of 100 from facts read from GitHub (fields set, LinkedIn link,
   README present and in sync, 4+ featured repos, each with a description, topics, licence and README, a
   public push in 30 days) with a one-line fix per miss, and names the repos to pin by hand.
+- **Trust.** Only LinkedIn's own export names (`Basic_|Complete_LinkedInDataExport_*.zip`) are picked up.
+  The daily job publishes on its own only from an export the developer confirmed (`presence import PATH`
+  or a hand-run `sync --apply`); a new export only notifies, so a planted ZIP never reaches the public
+  profile unreviewed.
 - **Privacy.** Brag entries reach the README only when the developer adds their id with `presence
   highlight add`, and always pass `stories.sanitise` with the career `private_terms`. Email is off unless
   `show_email` is on. Settings, the imported export and previews live under `~/.agents/career/` (0600).

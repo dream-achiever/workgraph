@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.81.1] - 2026-11-30
+
+- fix(agents): career presence publishes on its own only from a LinkedIn export the developer confirmed
+
 ## [0.81.0] - 2026-11-30
 
 - feat(agents): career presence keeps the GitHub profile in sync with a LinkedIn export, writes a LinkedIn paste kit and scores the profile for recruiters

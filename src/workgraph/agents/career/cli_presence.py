@@ -59,6 +59,7 @@ def cmd_presence(
     command = getattr(args, "presence_command", None) or "status"
     if command == "import":
         data = sync.import_export(paths, Path(args.path).expanduser())
+        _confirm(paths, str(data.get("source") or ""))  # you chose this file
         print(
             f"imported {data['name'] or '(no name)'}: "
             f"{len(data['positions'])} positions, "
@@ -115,28 +116,55 @@ def _sync(
         print(f"LinkedIn: {_count(plan.kit)} item(s) to paste; see linkedin-kit.md")
     if command == "status" or plan.empty:
         return 0
-    if args.apply or (auto and conf["auto_apply"]):
+    source = str(li.get("source") or "")
+    trusted = not source or source == _state(paths).get("confirmed")
+    if args.apply or (auto and conf["auto_apply"] and trusted):
         try:
             done = sync.apply(paths, gh, plan)
         except GhError as exc:
             print(f"presence: {exc}")
             return 1
         print("\n".join(done))
+        if args.apply:
+            _confirm(paths, source)  # you reviewed and published this export
         if auto:
             _notify(paths, cfg, "GitHub profile updated from LinkedIn")
         return 0
     if auto:
-        state_path = out / "state.json"
-        state = store.read_obj(state_path)
+        state = _state(paths)
         if state.get("told") != plan.digest():
+            why = (
+                "behind LinkedIn"
+                if trusted
+                else "waiting: new LinkedIn export to review"
+            )
             _notify(
-                paths, cfg, f"GitHub profile is behind LinkedIn: {CMD} sync --apply"
+                paths, cfg, f"GitHub profile {why}: {CMD} status, then sync --apply"
             )
             state["told"] = plan.digest()
-            store.write_obj(state_path, state)
+            store.write_obj(_state_path(paths), state)
         return 0
     print(f"nothing published; read the preview, then: {CMD} sync --apply")
     return 0
+
+
+def _state_path(paths: HubPaths) -> Path:
+    return settings.presence_dir(paths) / "state.json"
+
+
+def _state(paths: HubPaths) -> dict[str, Any]:
+    return store.read_obj(_state_path(paths))
+
+
+def _confirm(paths: HubPaths, source: str) -> None:
+    """Record the export the developer chose or published by hand. The daily
+    job publishes on its own only from a confirmed export, so a stray ZIP in
+    the downloads folder never reaches the public profile unreviewed."""
+    if not source:
+        return
+    state = _state(paths)
+    state["confirmed"] = source
+    store.write_obj(_state_path(paths), state)
 
 
 def _count(kit: list[str]) -> int:
