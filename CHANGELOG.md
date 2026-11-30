@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-11-30
+
+- feat(agents): career presence draws profile graphics as self-hosted SVGs
+
 ## [0.86.0] - 2026-11-30
 
 - feat(agents): career presence project add features work that is not a public repo

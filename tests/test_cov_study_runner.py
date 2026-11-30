@@ -247,7 +247,8 @@ def test_side_files_map_and_coverage(
     monkeypatch.setattr(coverage, "compute", broken)
     logs.clear()
     files = runner.side_files(paths, cfg, {}, lambda t: [], [], day, log)
-    assert list(files) == ["MAP.md", "REVISE.md"] and logs == ["coverage skipped: index is empty"]
+    assert list(files) == ["MAP.md", "REVISE.md"]
+    assert logs == ["coverage skipped: index is empty"]
 
 
 def test_refresh_notes_without_folders(paths: HubPaths) -> None:
@@ -289,7 +290,17 @@ def test_improve_step_rerenders_and_rewrites_the_note(
     focus: list[str] = []
     results = iter([(d, 0, True), (plain, 0, True), None])
 
-    def fake_one(paths, packs, chat, writer, reviewer, focus_of, log, online=False, only_failed=False):  # type: ignore[no-untyped-def]  # noqa: E501
+    def fake_one(
+        paths,
+        packs,
+        chat,
+        writer,
+        reviewer,
+        focus_of,
+        log,
+        online=False,
+        only_failed=False,
+    ):  # type: ignore[no-untyped-def]
         focus.append(focus_of("backend-senior"))
         focus.append(focus_of("no-such-role"))
         return next(results)

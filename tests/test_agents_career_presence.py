@@ -21,7 +21,15 @@ from workgraph.agents import HubPaths
 from workgraph.agents.career import brag, cli_presence
 from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import profile as facts
-from workgraph.agents.career.presence import linkedin, model, render, settings, sync
+from workgraph.agents.career.presence import (
+    github,
+    icons,
+    linkedin,
+    model,
+    render,
+    settings,
+    sync,
+)
 from workgraph.agents.career.presence import score as score_mod
 from workgraph.agents.career.presence.github import GitHub
 
@@ -95,6 +103,7 @@ class FakeGh:
         self.files: dict[str, tuple[str, str]] = {}  # repo -> (readme, sha)
         self.profile_repo = False
         self.writes: list[tuple[str, Any]] = []
+        self.assets: dict[str, str] = {}  # path -> sha
 
     def __call__(self, args: list[str], stdin: str | None) -> tuple[int, str, str]:
         assert args[0] == "api"
@@ -130,6 +139,21 @@ class FakeGh:
             text, sha = self.files["asha"]
             enc = base64.b64encode(text.encode()).decode()
             return 0, json.dumps({"content": enc, "sha": sha}), ""
+        if a == ["repos/asha/asha/contents/assets"]:
+            if not self.assets:
+                return 1, "", "gh: Not Found (HTTP 404)"
+            rows = [
+                {"path": k, "sha": v, "type": "file"} for k, v in self.assets.items()
+            ]
+            return 0, json.dumps(rows), ""
+        if a[:2] == ["-X", "PUT"] and "/contents/assets/" in a[2]:
+            assert body is not None
+            path = a[2].split("/contents/", 1)[1]
+            assert body.get("sha", "") == self.assets.get(path, ""), "asset sha"
+            self.writes.append(("asset", path))
+            text = base64.b64decode(body["content"]).decode()
+            self.assets[path] = github.blob_sha(text)
+            return 0, "{}", ""
         if a[0].endswith("/readme"):
             name = a[0].split("/")[2]
             return (0, "README.md", "") if name != "notes" else (1, "", "HTTP 404")
@@ -154,6 +178,14 @@ class FakeGh:
             self.files["asha"] = (text, f"sha{len(self.writes)}")
             return 0, "{}", ""
         raise AssertionError(f"unexpected gh call {args}")
+
+
+@pytest.fixture(autouse=True)
+def _offline_icons(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(url: str) -> bytes:
+        raise OSError(f"no network in tests: {url}")
+
+    monkeypatch.setattr(icons, "_download", refuse)
 
 
 @pytest.fixture
@@ -252,17 +284,20 @@ def test_readme_block_puts_pitch_first_and_merge_keeps_own_text(tmp_path: Path) 
     )
     text = render.block(prof, [_repo("ledger", language="Go", topics=["db", "raft"])])
     assert (
-        text.index("# Asha Rao")
+        text.index("# Hi, I'm Asha 👋")
         < text.index("Senior Backend")
+        < text.index("## Right now")
         < text.index("## Featured")
     )
     assert "- 💼 Senior Engineer at **Acme Corp**" in text
     assert "- 💬 Ask me about: Java, Kafka, Spring Boot" in text
     assert "[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2" in text
     assert (
-        "| [ledger](https://github.com/asha/ledger) | ledger does a thing "
-        "| Go, db, raft | 1 |" in text
+        "- **[ledger](https://github.com/asha/ledger)**: ledger does a thing "
+        "· _Go, db, raft_ · ★ 1" in text
     )
+    assert "- 🔭 Building **ledger** (see below)" in text
+    assert text.count("[![LinkedIn]") == 1  # links once, at the top
     assert (
         "![Java](https://img.shields.io/badge/Java-ED8B00?style=flat&logo=openjdk"
         in text
@@ -317,7 +352,9 @@ def test_sync_without_apply_publishes_nothing_and_writes_previews(
     assert "Profile README: create asha/asha/README.md" in out
     assert gh.writes == []
     pre = settings.presence_dir(paths)
-    assert "# Asha Rao" in (pre / "README.preview.md").read_text()
+    preview = (pre / "README.preview.md").read_text()
+    assert 'srcset="assets/header-dark.svg"><img alt="Asha Rao: ' in preview
+    assert "Asha Rao" in (pre / "assets" / "header-dark.svg").read_text()
     kit = (pre / "linkedin-kit.md").read_text()
     assert "https://github.com/asha" in kit and "### ledger" in kit and "- Go" in kit
     assert oct((pre / "README.preview.md").stat().st_mode)[-3:] == "600"
@@ -330,7 +367,9 @@ def test_apply_publishes_then_second_run_is_a_no_op(
     gh = FakeGh()
     assert _run(paths, gh, apply=True) == 0
     kinds = [k for k, _ in gh.writes]
-    assert kinds == ["user", "social", "repo", "readme"]
+    n = len(gh.assets)  # light + dark of each graphic, before the README
+    assert kinds == ["user", "social", "repo", *["asset"] * n, "readme"]
+    assert "assets/header-dark.svg" in gh.assets and n % 2 == 0
     assert gh.user["company"] == "Acme Corp" and gh.user["blog"] == "https://asha.dev"
     assert gh.socials == ["https://www.linkedin.com/in/asha"]
     gh.writes.clear()

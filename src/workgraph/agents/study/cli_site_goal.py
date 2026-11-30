@@ -79,6 +79,9 @@ def _goals(paths: HubPaths, cfg: cfgmod.StudyConfig) -> list[Any]:
     return frontier.for_run(paths, cfg)
 
 
+LIST_WORDS = frozenset({"list", "ls", "show"})
+
+
 def _slug(text: str) -> str:
     from workgraph.agents.study.siteindex_terms import words
 
@@ -88,6 +91,8 @@ def _slug(text: str) -> str:
 def _goal(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_goal as gm
 
+    if (args.text or "").strip().lower() in LIST_WORDS and not args.name:
+        args.text = ""  # `site goal list` lists; it never makes a goal "list"
     if args.presets:
         for name, p in gm.PRESETS.items():
             print(f"{name:14} {p['text'][:100]}...")

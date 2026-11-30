@@ -15,7 +15,7 @@ import base64
 import json
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 Run = Callable[[list[str], str | None], tuple[int, str, str]]
@@ -23,6 +23,7 @@ TIMEOUT_S = 60
 USER_FIELDS = ("name", "bio", "company", "location", "blog", "hireable")
 BIO_MAX = 160
 README = "README.md"
+ASSETS = "assets"
 
 
 def run_gh(args: list[str], stdin: str | None = None) -> tuple[int, str, str]:
@@ -56,6 +57,7 @@ class Live:
     readme: str | None  # None: no profile repo or no README in it
     readme_sha: str
     profile_repo: bool
+    assets: dict[str, str] = field(default_factory=dict)  # path -> git blob sha
 
     @property
     def login(self) -> str:
@@ -118,7 +120,28 @@ class GitHub:
                 raise GhError(_why(err))
         elif not _missing(err):
             raise GhError(_why(err))
-        return Live(user, socials, repos, readme, sha, profile_repo)
+        assets = self.list_dir(login, ASSETS) if profile_repo else {}
+        return Live(user, socials, repos, readme, sha, profile_repo, assets)
+
+    def list_dir(self, login: str, folder: str) -> dict[str, str]:
+        """``{path: blob sha}`` of the files in the profile repo's folder;
+        empty when it is not there yet."""
+        rc, out, err = self._api(f"repos/{login}/{login}/contents/{folder}")
+        if rc != 0:
+            if _missing(err):
+                return {}
+            raise GhError(_why(err))
+        try:
+            rows = json.loads(out or "[]")
+        except json.JSONDecodeError:
+            return {}
+        if not isinstance(rows, list):
+            return {}
+        return {
+            str(r.get("path")): str(r.get("sha"))
+            for r in rows
+            if isinstance(r, dict) and r.get("type") == "file"
+        }
 
     def has_readme(self, full_name: str) -> bool:
         rc, _, err = self._api(f"repos/{full_name}/readme", "--jq", ".path")
@@ -151,6 +174,11 @@ class GitHub:
             raise GhError(_why(err))
 
     def put_readme(self, login: str, text: str, sha: str, message: str) -> None:
+        self.put_file(login, README, text, sha, message)
+
+    def put_file(
+        self, login: str, path: str, text: str, sha: str, message: str
+    ) -> None:
         body: dict[str, Any] = {
             "message": message,
             "content": base64.b64encode(text.encode("utf-8")).decode("ascii"),
@@ -158,10 +186,18 @@ class GitHub:
         if sha:
             body["sha"] = sha
         rc, _, err = self._api(
-            "-X", "PUT", f"repos/{login}/{login}/contents/{README}", body=body
+            "-X", "PUT", f"repos/{login}/{login}/contents/{path}", body=body
         )
         if rc != 0:
             raise GhError(_why(err))
+
+
+def blob_sha(text: str) -> str:
+    """Git's blob id of ``text``: compare with GitHub without downloading."""
+    import hashlib
+
+    data = text.encode("utf-8")
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def _missing(err: str) -> bool:

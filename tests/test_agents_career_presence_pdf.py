@@ -279,6 +279,6 @@ def test_private_project_is_featured_first_without_a_repo(tmp_path: Path) -> Non
     cli_presence.cmd_presence(args, hub, cfgmod.CareerConfig())
     projects = settings.load(hub)["projects"]
     text = render.block(model.Profile(name="A"), [], projects)
-    assert "| **tool** | Does a \\| thing | Python | — |" in text
+    assert "- **tool**: Does a | thing · _Python_" in text
     with pytest.raises(ValueError, match="project add"):
         settings.set_value(hub, "projects", "x")

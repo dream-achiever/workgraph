@@ -18,7 +18,7 @@ def _read_version() -> str:
         return version("workgraph")
     except PackageNotFoundError:
         # Editable/partial checkouts without an installed dist — keep tests honest.
-        return "0.86.0"
+        return "0.87.0"
 
 
 __version__ = _read_version()

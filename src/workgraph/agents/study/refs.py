@@ -274,8 +274,28 @@ def with_sites(paths: HubPaths, concept: str, docs: list[Doc]) -> list[Doc]:
         with contextlib.suppress(OSError, ValueError):
             sites_auto.record_use(paths, {sites.host_of(d.url) for d in extra})
     have |= {d.url for d in extra}
+    indexed = index_pages(paths, concept, have)
+    have |= {d.url for d in indexed}
     mine = [d for d in read_pages(paths, concept) if d.url not in have]
-    return docs + extra + mine
+    return docs + extra + indexed + mine
+
+
+def index_pages(paths: HubPaths, concept: str, have: set[str]) -> list[Doc]:
+    """Public pages of your indexed websites that fit ``concept`` and serve
+    your goal (``siteindex_ground``), as ``expert`` texts; none when
+    ``site_ground`` is off or no site is indexed."""
+    from workgraph.agents.study import config, siteindex_ground
+
+    try:
+        if not config.load(paths).site_ground:
+            return []
+        rows = siteindex_ground.pages_for(paths, concept, skip=have)
+    except (OSError, ValueError):
+        return []
+    return [
+        Doc(str(r["title"]), str(r["url"]), "expert", str(r["text"])[:MAX_DOC_CHARS])
+        for r in rows
+    ]
 
 
 READ_K = 2  # pages you read that may back one concept

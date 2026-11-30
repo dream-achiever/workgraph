@@ -146,7 +146,6 @@ def test_runner_writes_the_pack_at_the_role_tier(paths: HubPaths) -> None:
     """End to end through runner.generate with the fake model: a new
     learner's pack is capped at foundation; with the ladder off it is not."""
     from test_agents_study import FakeChat
-
     from workgraph.agents.study import models
 
     evening = dt.datetime(2026, 11, 27, 20, 0)

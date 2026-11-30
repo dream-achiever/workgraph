@@ -24,6 +24,11 @@ Every value is the developer's own; defaults publish nothing extra:
   an employer product): name, description, stack, optional link; shown
   first under Featured work. Set with ``career presence project add``.
 - ``linkedin_dir``: where LinkedIn exports land (default ``~/Downloads``).
+- ``graphics``: draw the README's header, impact numbers, project cards,
+  stack and timeline as SVG files in the profile repo (default on; off
+  gives the plain-markdown README).
+- ``metrics``: impact numbers for the graphics as ``value|label``, e.g.
+  ``10K+|wallet TPS at Paytm`` (default: found in the pitch and impact).
 """
 
 from __future__ import annotations
@@ -49,11 +54,13 @@ DEFAULTS: dict[str, Any] = {
     "linkedin_dir": "~/Downloads",
     "roles": [],
     "projects": [],
+    "graphics": True,
+    "metrics": [],
 }
-LISTS = ("featured", "hide", "highlights", "skills")
+LISTS = ("featured", "hide", "highlights", "skills", "metrics")
 ROLE_KEYS = ("company", "title", "start", "end", "location", "description")
 PROJECT_KEYS = ("name", "description", "stack", "link")
-FLAGS = ("show_email", "hireable", "auto_apply")
+FLAGS = ("show_email", "hireable", "auto_apply", "graphics")
 MAX_FEATURED = 6
 
 

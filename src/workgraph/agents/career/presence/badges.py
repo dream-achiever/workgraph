@@ -22,7 +22,7 @@ KNOWN: dict[str, tuple[str, str]] = {
     "kubernetes": ("kubernetes", "326CE5"),
     "docker": ("docker", "2496ED"),
     "aws": ("", "232F3E"),  # brand icon withdrawn from Simple Icons
-    "sql": ("postgresql", "4169E1"),
+    "sql": ("", "336791"),  # a language, not PostgreSQL: no borrowed logo
     "postgresql": ("postgresql", "4169E1"),
     "mysql": ("mysql", "4479A1"),
     "mongodb": ("mongodb", "47A248"),
@@ -42,9 +42,25 @@ KNOWN: dict[str, tuple[str, str]] = {
     "github actions": ("githubactions", "2088FF"),
     "postman": ("postman", "FF6C37"),
     "linux": ("linux", "FCC624"),
-    "microservices": ("serverfault", "4B5563"),
-    "rest apis": ("openapiinitiative", "6BA539"),
-    "multithreading": ("openjdk", "4B5563"),
+}
+# Practices and ideas, not products: shown as words, never with a logo
+# borrowed from some other product.
+PRACTICES = {
+    "microservices",
+    "rest apis",
+    "rest",
+    "multithreading",
+    "concurrency",
+    "system design",
+    "distributed systems",
+    "data structures",
+    "algorithms",
+    "object-oriented programming",
+    "oop",
+    "design patterns",
+    "event-driven architecture",
+    "agile",
+    "problem solving",
 }
 LINKS: dict[str, tuple[str, str]] = {
     "LinkedIn": ("", "0A66C2"),  # brand icon withdrawn from Simple Icons

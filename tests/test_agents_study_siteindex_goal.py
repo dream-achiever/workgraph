@@ -653,6 +653,10 @@ def test_cli_goal_coverage_why_mark_rescore_explore(
     _crawl(paths, FakeWeb(site_pages()), gm.active(paths))
     out = _cli(["site", "coverage"], paths, capsys)
     assert "## sd:" in out and H in out and "100%" in out
+    for word in ("list", "show"):  # lists the goals; never makes a goal "list"
+        out = _cli(["site", "goal", word], paths, capsys)
+        assert "## sd [manual]" in out and f"goal {word}:" not in out
+    assert [g.name for g in gm.active(paths)] == ["sd"]
     out = _cli(["site", "why", f"{B}/courses/sd/caching"], paths, capsys)
     assert "indexed: relevant to the goal" in out and "goal sd: content" in out
     assert "not-useful" in _cli(

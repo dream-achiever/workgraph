@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Coverage counts topics the Porter-stemmed FTS missed; index pages back the
+daily answers (ADR-0077 §39.9)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import config as cfgmod
+from workgraph.agents.study import refs
+from workgraph.agents.study import siteindex_coverage as cov
+from workgraph.agents.study import siteindex_goal as gm
+from workgraph.agents.study import siteindex_ground as ground
+from workgraph.agents.study import siteindex_store as store
+
+LONG = "word " * 400
+
+
+def _page(paths: HubPaths, host: str, path: str, title: str, goal: float | None,
+          **row: object) -> str:  # fmt: skip
+    url = f"https://{host}{path}"
+    with store.connect(paths, host) as con:
+        store.save_page(
+            con,
+            {"url": url, "title": title, "kind": "post", "status": "ok",
+             "headings": [title], "text": f"{title}. {LONG}"} | row,
+        )  # fmt: skip
+        if goal is not None:
+            con.execute(
+                "INSERT OR REPLACE INTO page_goal(url, goal, content, hub, why) "
+                "VALUES (?, 'g', ?, 0, '[]')",
+                (url, goal),
+            )
+        con.commit()
+    return url
+
+
+def test_coverage_counts_words_porter_stems_differently(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    g = gm.from_text("g", "dynamic programming, operating systems, performance")
+    _page(paths, "a.example.com", "/dp", "Dynamic Programming Patterns", 0.9)
+    _page(paths, "a.example.com", "/os", "Operating Systems: Processes", 0.9)
+    _page(paths, "b.example.com", "/perf", "Backend Performance Tuning", 0.9)
+    _page(paths, "b.example.com", "/low", "Dynamic programming", 0.2)  # not relevant
+    out = cov.coverage(paths, [g])
+    pages = {t["topic"]: t["pages"] for t in out["goals"][0]["topics"]}
+    # before: FTS prefix "dynamic"* never matched the stored Porter stem "dynam"
+    for topic in ("dynamic programm", "operat system", "performanc"):
+        assert pages[topic] == 1, pages
+    gaps = {x["topic"] for x in out["goals"][0]["gaps"]}
+    assert not gaps & {"dynamic programm", "operat system", "performanc"}
+
+
+def test_coverage_keeps_at_most_three_pages_per_site(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    g = gm.from_text("g", "consistent hashing")
+    for i in range(5):
+        _page(paths, "a.example.com", f"/ch{i}", f"Consistent hashing part {i}", 0.8)
+    topic = cov.coverage(paths, [g])["goals"][0]["topics"][0]
+    assert topic["pages"] == cov.PER_SITE
+
+
+def test_ground_picks_public_relevant_articles_one_per_site(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    best = _page(paths, "a.example.com", "/ch", "Consistent Hashing Explained", 0.95)
+    _page(paths, "a.example.com", "/ch2", "Consistent hashing again", 0.6)
+    other = _page(paths, "b.example.com", "/ring", "Consistent hashing rings", 0.7)
+    _page(paths, "c.example.com", "/paid", "Consistent Hashing", 0.99, signed=1)
+    _page(paths, "d.example.com", "/list", "Consistent hashing", 0.99, kind="course")
+    _page(paths, "e.example.com", "/stub", "Consistent hashing", 0.99, text="short")
+    _page(paths, "f.example.com", "/off", "Consistent hashing", 0.1)
+    _page(paths, "g.example.com", "/tag", "Tagged posts", 0.9,
+          headings=["consistent hashing"])  # fmt: skip
+    got = ground.pages_for(paths, "consistent hashing", k=5)
+    assert [r["url"] for r in got] == [best, other]  # signed/listing/stub/off/tag out
+    assert ground.pages_for(paths, "consistent hashing", skip={best})[0]["url"] == other
+    assert ground.pages_for(paths, "", k=5) == []
+
+
+def test_ground_site_without_goal_scores_still_counts(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    url = _page(paths, "a.example.com", "/rl", "Rate limiter design", None)
+    assert [r["url"] for r in ground.pages_for(paths, "rate limiter")] == [url]
+
+
+def test_with_sites_adds_index_pages_and_respects_switch(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    url = _page(paths, "a.example.com", "/ch", "Consistent Hashing Explained", 0.9)
+    docs = refs.with_sites(paths, "consistent hashing", [])
+    assert [d.url for d in docs] == [url] and docs[0].tier == "expert"
+    assert refs.with_sites(paths, "consistent hashing", [docs[0]]) == [docs[0]]
+    cfg = cfgmod.load(paths)
+    cfg.site_ground = False
+    cfgmod.save(paths, cfg)
+    assert refs.with_sites(paths, "consistent hashing", []) == []

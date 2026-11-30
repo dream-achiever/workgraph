@@ -17,8 +17,8 @@ from typing import Any
 
 from workgraph.agents.career import brag, store
 from workgraph.agents.career import profile as facts_mod
-from workgraph.agents.career.presence import linkedin, model, render, settings
-from workgraph.agents.career.presence.github import GitHub, Live
+from workgraph.agents.career.presence import graphics, linkedin, model, render, settings
+from workgraph.agents.career.presence.github import GitHub, Live, blob_sha
 from workgraph.agents.context import HubPaths
 
 
@@ -35,10 +35,13 @@ class Plan:
     kit: list[str] = field(default_factory=list)
     kept_fields: dict[str, Any] = field(default_factory=dict)  # edited on GitHub
     hand_edited: bool = False  # the README on GitHub is not what we last wrote
+    assets: dict[str, str] = field(default_factory=dict)  # changed graphics only
 
     @property
     def empty(self) -> bool:
-        return not (self.user_changes or self.add_social or self.readme_changed)
+        return not (
+            self.user_changes or self.add_social or self.readme_changed or self.assets
+        )
 
     def digest(self) -> str:
         raw = json.dumps(
@@ -46,6 +49,8 @@ class Plan:
                 self.user_changes,
                 self.add_social,
                 self.readme if self.readme_changed else "",
+                sorted(self.assets),
+                [blob_sha(v) for _, v in sorted(self.assets.items())],
             ],
             sort_keys=True,
         )
@@ -61,6 +66,8 @@ class Plan:
             where = f"{self.login}/{self.login}"
             verb = "update" if self.live.readme else "create"
             out.append(f"Profile README: {verb} {where}/README.md")
+        if self.assets:
+            out.append(f"Profile graphics: write {len(self.assets)} SVG file(s)")
         return out
 
 
@@ -107,7 +114,22 @@ def plan(
     )
     prof = model.build(li, facts_mod.load(paths), conf, highlights)
     repos = model.featured(live.repos, login, conf, settings.MAX_FEATURED)
-    readme = render.merge(live.readme, render.block(prof, repos, conf["projects"]))
+    art = None
+    if conf["graphics"]:
+        art = graphics.build(
+            prof,
+            repos,
+            conf["projects"],
+            conf["metrics"],
+            settings.presence_dir(paths) / "icons",
+        )
+    block = render.block(prof, repos, conf["projects"], art)
+    readme = render.merge(live.readme, block)
+    assets = {
+        k: v
+        for k, v in (art.files if art else {}).items()
+        if live.assets.get(k) != blob_sha(v)
+    }
     want = render.user_fields(prof, bool(conf["hireable"]))
     changes, kept = field_changes(paths, live.user, want)
     social = ""
@@ -125,14 +147,22 @@ def plan(
         readme_changed=(live.readme or "") != readme,
         hand_edited=hand_edited(paths, live.readme),
         kit=render.linkedin_kit(prof, login, repos),
+        assets=assets,
     )
-    write_previews(paths, p)
+    write_previews(paths, p, art.files if art else {})
     return p
 
 
-def write_previews(paths: HubPaths, p: Plan) -> None:
+def write_previews(
+    paths: HubPaths, p: Plan, files: dict[str, str] | None = None
+) -> None:
+    """README.preview.md sits next to ``assets/`` so it renders as GitHub will."""
     out = settings.presence_dir(paths)
     out.mkdir(parents=True, exist_ok=True)
+    for rel, text in (files or {}).items():
+        f = out / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, "utf-8")
     for name, text in (
         ("README.preview.md", p.readme),
         (
@@ -212,10 +242,17 @@ def apply(paths: HubPaths, gh: GitHub, p: Plan, force: bool = False) -> list[str
             "kept the README: it was edited on GitHub since the last publish; "
             "move the edits into settings, then sync --apply --force"
         )
-    elif p.readme_changed:
+    elif p.readme_changed or p.assets:
         if not p.live.profile_repo:
             gh.create_profile_repo(p.login, f"{p.prof.name or p.login}: profile")
             done.append(f"created {p.login}/{p.login}")
+        for rel, text in sorted(p.assets.items()):  # pictures before the README
+            gh.put_file(
+                p.login, rel, text, p.live.assets.get(rel, ""), "docs: profile graphics"
+            )
+        if p.assets:
+            done.append(f"published {len(p.assets)} profile graphic(s)")
+    if p.readme_changed and not (p.hand_edited and not force):
         gh.put_readme(p.login, p.readme, p.live.readme_sha, "docs: sync profile README")
         _record(paths, readme=_digest(p.readme))
         done.append("published profile README")

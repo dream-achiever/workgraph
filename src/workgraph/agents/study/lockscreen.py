@@ -3,7 +3,8 @@
 
 When an organization locks the wallpaper (``wallpaper.managed_picture``) the
 lock screen never shows a card picture, but it does list notifications. Each
-time the screen is locked (``lockwatch`` hears it, no polling), every card of the current pack is posted once,
+time the screen is locked (``lockwatch`` hears it, no polling), every card of
+the current pack is posted once,
 last card first, so the first card is on top of the stack and the developer
 scrolls down through the rest. Nothing is posted while the screen is
 unlocked, so Notification Center does not fill up during work.

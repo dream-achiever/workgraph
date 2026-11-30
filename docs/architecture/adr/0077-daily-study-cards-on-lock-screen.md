@@ -1011,6 +1011,21 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   - **Your stories paired with postmortems** (`siteindex_star_pair.py`, `study site incidents --pair`): fixed
     failure patterns (hot key, retry storm, cache stampede, silent wrong result...) pair each `career stories`
     story with the public incidents of the same kind. Story text never goes into cards.
+- **The index backs the daily answers; coverage counts what Porter stems (§39.9, 2026-11-30)**:
+  - **Coverage false gaps** (`siteindex_coverage._about`): coverage matched topics with FTS5 prefix queries
+    built from workgraph's stems (`"dynamic"*`, `"performanc"*`, `"operat"*`), but the index stores Porter
+    stems (`dynam`, `perform`, `oper`), so those never matched. On the developer's index it reported 15 gaps
+    where 7 were real (dynamic programming, operating systems, performance had 43, 15 and 75 pages). Topics now
+    match in Python with the scorer's own `terms.match` and `senses.fits` over title and headings (word
+    meanings now apply to coverage too); one query per site, about 2.5 s instead of minutes.
+  - **Index pages ground the answers** (`siteindex_ground.pages_for`, called by `refs.with_sites`): answers,
+    primer, key points and diagrams were grounded on the learning-site library and Wikipedia only, so the
+    thousands of goal-scored pages from the developer's own bookmarked sites never reached them. Up to
+    `GROUND_K` 2 index pages per concept now join the sources: the concept's words in title or headings and at
+    least half in the title, relevant to a goal, not a listing or stub, one per site. Only public pages
+    (`signed=0`): the notes are committed and may be pushed, so text from behind a sign-in never reaches
+    them. Config `site_ground` (default on) turns it off.
+  - `study site goal list|ls|show` lists the goals; before, it made a goal named "list".
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

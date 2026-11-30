@@ -18,14 +18,45 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_inventory as inv
 from workgraph.agents.study import siteindex_score as score
+from workgraph.agents.study import siteindex_senses as senses
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import siteindex_terms as terms
 from workgraph.agents.study.siteindex_extract import host_of
 from workgraph.agents.study.siteindex_goal import Goal
 
+PER_SITE = 3  # best pages per topic kept from one site
 
-def _fts(stems: list[str]) -> str:
-    return " ".join(f'"{w}"*' for w in stems if w.isalnum())
+
+def _about(
+    con: sqlite3.Connection, goals: list[Goal]
+) -> dict[tuple[str, str], list[tuple[float, str, str]]]:
+    """(goal, topic) -> up to ``PER_SITE`` relevant pages of this site whose
+    title or headings hold every word of the topic, best score first.
+
+    Matched with the scorer's own stems (``terms.match``, ``senses.fits``),
+    not FTS5: the index stems with Porter (``dynamic`` -> ``dynam``), so a
+    prefix query on workgraph's stems (``"dynamic"*``, ``"performanc"*``)
+    never matched and coverage showed false gaps (2026-11-30)."""
+    by = {g.name: g for g in goals}
+    out: dict[tuple[str, str], list[tuple[float, str, str]]] = {}
+    rows = con.execute(
+        "SELECT g.goal, p.url, p.title, p.headings, g.content FROM page_goal g "
+        "JOIN pages p ON p.url=g.url WHERE g.content>=? ORDER BY g.content DESC",
+        (score.RELEVANT,),
+    ).fetchall()
+    for goal, url, title, heads, content in rows:
+        g = by.get(goal)
+        if g is None:
+            continue
+        bag = set(terms.words(f"{title or ''} {heads or ''}"))
+        for t in g.topics:
+            stems = tuple(t["stems"])
+            if not stems or terms.match(stems, bag) < 1.0 or not senses.fits(t, bag):
+                continue
+            got = out.setdefault((g.name, t["label"]), [])
+            if len(got) < PER_SITE:
+                got.append((content, url, title or url))
+    return out
 
 
 def _site(con: sqlite3.Connection) -> dict[str, Any]:
@@ -57,25 +88,8 @@ def coverage(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, An
     for h in hosts:
         with store.connect(paths, h, create=False) as con:
             out["sites"][h] = _site(con)
-            for g in goals:
-                for t in g.topics:
-                    q = _fts(t["stems"])
-                    if not q:
-                        continue
-                    try:
-                        rows = con.execute(
-                            "SELECT f.url, p.title, g.content FROM fts f "
-                            "JOIN page_goal g ON g.url=f.url AND g.goal=? "
-                            "JOIN pages p ON p.url=f.url "
-                            "WHERE fts MATCH ? AND g.content>=? "
-                            "ORDER BY g.content DESC, bm25(fts) LIMIT 3",
-                            (g.name, f"{{title headings}} : ({q})", score.RELEVANT),
-                        ).fetchall()
-                    except sqlite3.OperationalError:
-                        continue
-                    found.setdefault((g.name, t["label"]), []).extend(
-                        (r[2], r[0], r[1] or r[0], h) for r in rows
-                    )
+            for key, hits in _about(con, goals).items():
+                found.setdefault(key, []).extend((c, u, t, h) for c, u, t in hits)
     for g in goals:
         topics, gaps = [], []
         for t in g.topics:
@@ -84,9 +98,11 @@ def coverage(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, An
                 {
                     "topic": t["label"],
                     "pages": len(rows),
-                    "best": {"url": rows[0][1], "title": rows[0][2], "site": rows[0][3]}
-                    if rows
-                    else None,
+                    "best": (
+                        {"url": rows[0][1], "title": rows[0][2], "site": rows[0][3]}
+                        if rows
+                        else None
+                    ),
                 }
             )
             if not rows:
