@@ -201,7 +201,7 @@ def test_order_sets_page_factor_and_run_uses_it(
     monkeypatch.setattr(
         planner,
         "order",
-        lambda paths, s, gaps: [{**x, "page_factor": 2.0} for x in s],
+        lambda paths, s, gaps, *rest: [{**x, "page_factor": 2.0} for x in s],
     )
     logs: list[str] = []
     siteindex_run.run(

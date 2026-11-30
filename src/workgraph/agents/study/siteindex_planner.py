@@ -41,6 +41,8 @@ UNREAD_CAP = 25
 FACTOR_MIN, FACTOR_MAX = 0.5, 2.5  # pages per run x this, by the site's yield
 YIELD_MIN_PAGES = 5  # pages read before the yield is trusted
 PACK_PULL = 1.0  # share of its tracks' gaps a barely-read pack site is worth
+TOPIC_PULL = 1.0  # share of its tracks' gaps a site listing empty-topic links is worth
+TOPIC_STEP = 0.05  # added per extra empty topic the site can fill
 
 
 def page_factor(ok: int, relevant: int, left: bool) -> float:
@@ -70,6 +72,32 @@ def pack_value(site: dict[str, Any], gaps: dict[str, float]) -> float:
     if not packs:
         return 0.0
     return sum(v for g, v in gaps.items() if g.rsplit("/", 1)[-1] in packs)
+
+
+def topic_value(
+    con: sqlite3.Connection, empty: list[dict[str, Any]], gaps: dict[str, float]
+) -> tuple[float, list[str]]:
+    """(pull, topics): the gaps of the tracks whose *empty* topics (no page
+    read anywhere, ``siteindex_thin.empty``) this site's unread links name,
+    plus ``TOPIC_STEP`` per extra topic it can fill."""
+    if not empty:
+        return 0.0, []
+    from workgraph.agents.study import siteindex_thin as thinmod
+
+    found: dict[str, str] = {}  # topic label -> goal
+    rows = con.execute(
+        "SELECT url, anchor FROM inventory WHERE url NOT IN (SELECT url FROM pages)"
+    ).fetchall()
+    for url, anchor in rows:
+        for t in thinmod.named(empty, anchor or "", url):
+            found.setdefault(str(t["label"]), str(t.get("goal_name") or ""))
+        if len(found) == len(empty):
+            break
+    if not found:
+        return 0.0, []
+    goals = set(found.values())
+    pull = TOPIC_PULL * sum(gaps.get(g, 0.0) for g in goals)
+    return pull + TOPIC_STEP * (len(found) - 1), sorted(found)
 
 
 def _read(con: sqlite3.Connection) -> int:
@@ -108,10 +136,14 @@ def _site_value(con: sqlite3.Connection, gaps: dict[str, float]) -> tuple[float,
 
 
 def order(
-    paths: HubPaths, sites: list[dict[str, Any]], gaps: dict[str, float]
+    paths: HubPaths,
+    sites: list[dict[str, Any]],
+    gaps: dict[str, float],
+    empty: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """``sites`` best first for ``gaps`` (goal -> weighted gap); each site
-    gets ``plan_value`` and ``page_factor`` (``pages_for``). No gaps: the
+    gets ``plan_value`` and ``page_factor`` (``pages_for``), and ``fills``
+    when its unread links name ``empty`` topics (§39.10). No gaps: the
     order is unchanged."""
     if not gaps or not any(gaps.values()):
         return sites
@@ -124,6 +156,9 @@ def order(
                 with store.connect(paths, s["host"], create=False) as con:
                     v, f = _site_value(con, gaps)
                     ok = _read(con)
+                    tv, fills = topic_value(con, empty or [], gaps)
+                    if fills:
+                        v, s["fills"] = max(v, tv), fills
             except (OSError, sqlite3.Error):
                 pass
         pull = pack_value(s, gaps)

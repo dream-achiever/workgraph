@@ -59,10 +59,16 @@ def prepare(
     ctx.gaps = gridmod.gaps(grid)
     ctx.boost = planner.boosts(ctx.gaps)
     ctx.thin = thinmod.from_grid(grid, goals)
-    sites = planner.order(paths, sites, ctx.gaps)
+    sites = planner.order(paths, sites, ctx.gaps, thinmod.empty(grid, goals))
     top = sorted(ctx.gaps.items(), key=lambda x: -x[1])[:3]
     if top:
         log("site plan: biggest gaps " + ", ".join(f"{g} {v:.2f}" for g, v in top))
+    fill = [s for s in sites[:5] if s.get("fills")]
+    if fill:
+        log(
+            "site plan: empty topics first: "
+            + "; ".join(f"{s['host']} ({', '.join(s['fills'])})" for s in fill)
+        )
     if getattr(cfg, "site_goal_semantic", False):
         models = getattr(cfg, "models", {}) or {}
         embed, model, why = (embedder or semantic.embedder)(

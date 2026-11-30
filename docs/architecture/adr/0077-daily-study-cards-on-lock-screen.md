@@ -1026,6 +1026,17 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
     (`signed=0`): the notes are committed and may be pushed, so text from behind a sign-in never reaches
     them. Config `site_ground` (default on) turns it off.
   - `study site goal list|ls|show` lists the goals; before, it made a goal named "list".
+- **Empty topics pull the sites that list them (§39.10, 2026-11-30)**: after §39.9 the developer's real gaps
+  were 7 topics (high-scale: billion requests, load shedding, CRDTs, thundering herd, fan-out on write, write
+  amplification; fde: rapid prototyping), yet every one was already *listed, unread* in the inventory of a
+  site being indexed (arpitbhayani.me, algomaster.io, designgurus.io, lldcoding.com, master.dev...). The
+  planner pulled a site by its track's gap or its seed packs only, and the thin lift (§39.7) reorders links
+  inside a site only once that site runs, so with ~1,700 candidates and 2 sites per run those pages waited.
+  `siteindex_thin.empty` now lists the goal topics no read page covers in any role, and
+  `siteindex_planner.topic_value` makes a site whose unread links name them (`thin.named`, same last-URL-part
+  and word-meaning rules as the lift) worth at least the gaps of those topics' tracks, plus `TOPIC_STEP` per
+  extra topic. The run log says `site plan: empty topics first: host (topics)`. A topic with a page is no
+  longer empty, so the pull ends by itself. ~7 s for 1,688 candidates.
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

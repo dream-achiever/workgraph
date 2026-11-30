@@ -62,18 +62,53 @@ def from_grid(grid: dict[str, Any], goals: list[Any]) -> Thin:
     return out
 
 
-def hit(thin: Thin, anchor: str, url: str) -> bool:
-    if not thin:
-        return False
+def empty(grid: dict[str, Any], goals: list[Any]) -> Thin:
+    """The goal topics no read page covers in any role yet (each once, with
+    its ``goal`` name): the planner pulls sites listing links about them
+    (``siteindex_planner.topic_value``)."""
+    by_goal = {g.name: g for g in goals}
+    out: Thin = []
+    seen: set[tuple[str, ...]] = set()
+    for row in grid.get("goals") or []:
+        g = by_goal.get(row.get("goal"))
+        if g is None:
+            continue
+        none = {
+            t["topic"]
+            for t in row.get("topics") or []
+            if not any(int(n or 0) for n in (t.get("roles") or {}).values())
+        }
+        for t in g.topics:
+            key = tuple(t["stems"])
+            if t["label"] in none and key not in seen:
+                seen.add(key)
+                out.append({**t, "goal_name": g.name})
+    return out
+
+
+def _bag(anchor: str, url: str) -> set[str]:
     # the page's own name, not its folder: under /computer-networks/ every
     # page (even "join-community") named the topic
     last = urllib.parse.urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
-    bag = set(terms.words(f"{anchor} {terms.slug_words('/' + last)}"))
-    if any(
-        terms.match(tuple(t["stems"]), bag) == 1.0 and senses.fits(t, bag)
-        for t in thin
+    return set(terms.words(f"{anchor} {terms.slug_words('/' + last)}"))
+
+
+def named(topics: Thin, anchor: str, url: str) -> list[dict[str, Any]]:
+    """The topics of ``topics`` a link's text or last URL part names."""
+    bag = _bag(anchor, url)
+    return [
+        t
+        for t in topics
         if "stems" in t
-    ):
+        and terms.match(tuple(t["stems"]), bag) == 1.0
+        and senses.fits(t, bag)
+    ]
+
+
+def hit(thin: Thin, anchor: str, url: str) -> bool:
+    if not thin:
+        return False
+    if named(thin, anchor, url):
         return True
     role = presets.ROLE_OF.get(score.url_kind(url), "")
     return bool(role) and any(

@@ -20,6 +20,7 @@ from workgraph.agents.study import siteindex_signin as signin
 from workgraph.agents.study import siteindex_sources as sources
 from workgraph.agents.study import siteindex_star_pair as pairmod
 from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study import siteindex_thin as thin
 
 
 def _preset_goal(name: str, preset: str) -> gm.Goal:
@@ -237,3 +238,62 @@ def test_stories_pair_with_postmortems_of_the_same_kind() -> None:
     assert got["s2"]["pairs"] == [] and "silent wrong result" in got["s2"]["patterns"]
     text = "\n".join(pairmod.lines(list(got.values()), pack_on=True))
     assert "still being read" in text and "pairs with: Hot partition" in text
+
+
+def _inventory(paths: HubPaths, host: str, links: dict[str, str]) -> None:
+    with store.connect(paths, host) as con:
+        for url, anchor in links.items():
+            con.execute(
+                "INSERT INTO inventory(url, anchor) VALUES (?, ?)", (url, anchor)
+            )
+
+
+def test_site_listing_empty_topic_links_is_pulled_first(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    g = gm.from_text("offer/high-scale", "thundering herd, load shedding, raft")
+    grid = {
+        "goals": [
+            {
+                "goal": g.name,
+                "topics": [
+                    {"topic": "thunder herd", "roles": {}},
+                    {"topic": "load shedd", "roles": {"learn": 0}},
+                    {"topic": "raft", "roles": {"learn": 2}},  # has pages
+                ],
+            }
+        ]
+    }
+    empty = thin.empty(grid, [g])
+    assert sorted(t["label"] for t in empty) == ["load shedd", "thunder herd"]
+    assert all(t["goal_name"] == g.name for t in empty)
+    _inventory(paths, "plain.example", {"https://plain.example/raft": "Raft"})
+    _inventory(
+        paths,
+        "fills.example",
+        {
+            "https://fills.example/topics/thundering-herd/": "",
+            "https://fills.example/p/load-shedding": "Load shedding at the edge",
+        },
+    )
+    with store.connect(paths, "read.example") as con:  # already read: no pull
+        con.execute(
+            "INSERT INTO pages(url, status) VALUES ('https://read.example/herd', 'ok')"
+        )
+    _inventory(paths, "read.example", {"https://read.example/herd": "Thundering herd"})
+    gaps = {g.name: 0.6}
+    sites = [{"host": h} for h in ("plain.example", "read.example", "fills.example")]
+    got = planner.order(paths, sites, gaps, empty)
+    assert got[0]["host"] == "fills.example"
+    assert got[0]["fills"] == ["load shedd", "thunder herd"]
+    assert got[0]["plan_value"] == round(0.6 + planner.TOPIC_STEP, 4)
+    assert "fills" not in got[1] and "fills" not in got[2]
+    # without empty topics the order is what it was
+    again = planner.order(paths, [{"host": h} for h in ("plain.example",)], gaps)
+    assert "fills" not in again[0]
+
+
+def test_empty_topic_link_matches_page_name_not_folder() -> None:
+    g = gm.from_text("g", "thundering herd")
+    t = [{**g.topics[0], "goal_name": "g"}]
+    assert thin.named(t, "", "https://x.example/thundering-herd")
+    assert not thin.named(t, "", "https://x.example/thundering-herd/join-community")
