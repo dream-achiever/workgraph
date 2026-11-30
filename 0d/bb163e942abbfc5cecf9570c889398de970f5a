@@ -1,0 +1,41 @@
+src/workgraph/agents/study/siteindex_dedup.py
+  s_48628aa2f4b6ec::t_c634b5a364a0af 9-12,27,71-83,90,93-106
+  s_48628aa2f4b6ec::t_dd5a4c8d41e794 87
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_48628aa2f4b6ec::t_e9764402c2530e 1054-1064
+tests/test_agents_study_siteindex_dedup_title.py
+  s_48628aa2f4b6ec::t_c06df887a02b93 78-79
+  s_48628aa2f4b6ec::t_dd5a4c8d41e794 50
+  s_48628aa2f4b6ec::t_a0aa28bdd03635 1-49,51-77
+src/workgraph/agents/study/siteindex_frontier.py
+  s_48628aa2f4b6ec::t_a4eddb03fe5800 38
+  s_48628aa2f4b6ec::t_c634b5a364a0af 279-281
+docs/architecture/adr/0091-career-presence-linkedin-github-sync.md
+  s_50674ec6231e5a::t_d7614904f227eb 68-86
+src/workgraph/agents/study/siteindex_crawl_goal.py
+  s_48628aa2f4b6ec::t_c634b5a364a0af 55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0dbb163e942abbfc5cecf9570c889398de970f5a",
+  "prompts": {},
+  "sessions": {
+    "s_48628aa2f4b6ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df14d00b-2ff5-4093-9f0f-60b319db3203",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_50674ec6231e5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "40d1f9ee-1d6c-4c1a-99e7-d5ce8c34a3cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
