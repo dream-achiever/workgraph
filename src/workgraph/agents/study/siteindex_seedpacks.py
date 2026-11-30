@@ -23,9 +23,23 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
         ("https://highscalability.com/", True),
         ("https://aosabook.org/en/", False),
         ("https://www.allthingsdistributed.com/", True),
+        # cheat sheets: the "recall" role of every system-design topic
+        ("https://gist.github.com/vasanthk/485d1c25737e8e72759f", False),
+        ("https://www.designgurus.io/blog/system-design-cheat-sheet", False),
+    ],
+    "high-scale": [
+        ("https://brooker.co.za/blog/", True),
+        ("https://aws.amazon.com/builders-library/", False),
+        ("https://muratbuffalo.blogspot.com/", True),
+        ("https://martin.kleppmann.com/", True),
+        ("https://jepsen.io/analyses", False),
+        ("https://highscalability.com/", True),
+        ("https://danluu.com/", True),
     ],
     "lld": [
         ("https://refactoring.guru/design-patterns", False),
+        ("https://refactoring.guru/refactoring", False),
+        ("https://www.baeldung.com/solid-principles", False),
         ("https://martinfowler.com/", True),
     ],
     "backend": [
@@ -81,6 +95,8 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
         ("https://sre.google/sre-book/", False),
         ("https://sre.google/workbook/", False),
         ("https://surfingcomplexity.blog/", True),
+        ("https://github.com/danluu/post-mortems", False),
+        ("https://danluu.com/postmortem-lessons/", False),
     ],
     "career": [
         ("https://www.techinterviewhandbook.org/negotiation/", False),

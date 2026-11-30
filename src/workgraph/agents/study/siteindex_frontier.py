@@ -34,6 +34,7 @@ from workgraph.agents.study import siteindex_goal as goalmod
 from workgraph.agents.study import siteindex_inventory as inv
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study import siteindex_thin as thinmod
 from workgraph.agents.study.siteindex_extract import Extract, norm_url
 
 SATURATE = 15
@@ -195,6 +196,7 @@ class Frontier:
         boost: dict[str, float] | None = None,
         sem: Any = None,
         take_all: bool = False,
+        thin: list[dict[str, Any]] | None = None,
     ) -> None:
         self.goals = goals
         # every in-scope page is wanted: a section you picked page by page,
@@ -204,6 +206,8 @@ class Frontier:
         # (siteindex_planner.boosts); semantic scorer (siteindex_semantic)
         self.boost = dict(boost or {})
         self.sem = sem
+        # topics under their target: their links go first (siteindex_thin)
+        self.thin = list(thin or [])
         self.ver = goalmod.version(goals)
         self.in_scope = in_scope
         self.off_budget = max(OFF_BUDGET_MIN, off_budget)
@@ -226,6 +230,9 @@ class Frontier:
                 f"goal changed: scored {got['pages']} pages and {got['listed']} "
                 f"listed URLs again ({got['relevant']} relevant)"
             )
+        lifted = thinmod.lift(con, self.thin)
+        if lifted:
+            log(f"{lifted} queued links name a topic under its target: read first")
 
     def _yield(self, con: sqlite3.Connection, area: str) -> float:
         r = con.execute(
@@ -260,11 +267,14 @@ class Frontier:
             s = score.Score(content=score.QUEUE_MIN, goal=s.goal, why=s.why)
         if (s.best < score.QUEUE_MIN and not series) or depth > self.max_depth:
             return False
+        prio = self.prio(con, s, url, depth)
+        if thinmod.hit(self.thin, anchor, url):
+            prio += thinmod.BONUS
         store.enqueue(
             con,
             url,
             depth,
-            self.prio(con, s, url, depth),
+            prio,
             source,
             anchor,
             inv.area_of(url),

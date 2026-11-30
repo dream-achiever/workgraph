@@ -93,7 +93,9 @@ def pages_by_topic(
             role = presets.ROLE_OF.get(kind, "read")
             worked = None  # solves() once per page, only when needed
             for t in _topics(g):
-                d = depthmod.depth(tuple(t["stems"]), r["url"], title, heads, kind)
+                d = depthmod.depth(
+                    tuple(t["stems"]), r["url"], title, heads, kind, topic=t
+                )
                 if not d or (d == depthmod.MENTION and not mentions):
                     continue
                 roles = [role]

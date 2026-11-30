@@ -32,7 +32,9 @@ from __future__ import annotations
 
 import re
 import urllib.parse
+from typing import Any
 
+from workgraph.agents.study import siteindex_senses as senses
 from workgraph.agents.study import siteindex_terms as terms
 
 FOCUS, SECTION, MENTION = "focus", "section", "mention"
@@ -128,12 +130,21 @@ def depth(
     title: str,
     headings: list[str],
     kind: str = "",
+    topic: dict[str, Any] | None = None,
 ) -> str:
-    """``focus``, ``section``, ``mention`` or "" (topic not in title/headings)."""
-    lead = [title, *headings[:1]]
-    if any(terms.match(stems, set(terms.words(str(x)))) for x in lead if x):
+    """``focus``, ``section``, ``mention`` or "" (topic not in title/headings).
+    ``topic`` (a goal topic) drops a heading that reads as the word's other
+    meaning (``siteindex_senses``)."""
+
+    def hit(x: object) -> bool:
+        bag = set(terms.words(str(x)))
+        return bool(terms.match(stems, bag)) and (
+            topic is None or senses.fits(topic, bag)
+        )
+
+    if any(hit(x) for x in [title, *headings[:1]] if x):
         return FOCUS
-    if not any(terms.match(stems, set(terms.words(str(h)))) for h in headings[1:]):
+    if not any(hit(h) for h in headings[1:]):
         return ""
     return MENTION if is_collection(url, kind, headings, title) else SECTION
 

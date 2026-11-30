@@ -968,6 +968,26 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
     file's modification time; a scheduled run rescans when one changed (not Firefox `places.sqlite`, which
     changes on every visit). Bookmarks first seen in the last 7 days (not in the first scan) and not yet read
     put their sites first in the next index run, even a site that already ran today.
+- **Goal gaps: word meanings, a high-scale track, thin topics first, incidents told as stories (§39.7,
+  2026-11-30)**: measured on the developer's index against an "offer from a product company" goal.
+  - **Word meanings** (`siteindex_senses.py`): a preset's topic may list words of another meaning and words of
+    its own; a match is dropped when the text has the first and none of the second (scoring and the grid).
+    "Leetcode: Palindrome Partitioning" no longer covers system-design *partitioning*; CI "integration tests"
+    no longer cover FDE *integrations*. 18 grid matches dropped, all the wrong meaning; topics without an entry
+    match exactly as before.
+  - **High-scale track** (preset `high-scale`): tail and p99 latency, hot partitions and keys, backpressure,
+    load shedding, consensus, CRDTs, LSM trees, idempotency, event sourcing...; named by "high scale",
+    "low latency", "high throughput", "billions of"; seed pack of distributed-systems blogs. Cheat sheets were
+    added to the system-design pack (every system-design topic lacked its `recall` page).
+  - **Thin topics first** (`siteindex_thin.py`): the coverage grid's incomplete topics, and a role most of a
+    track's topics lack, lift the queued links that name them (link text or the URL's last part) to their
+    estimate + 0.3 at each site's start and when queued. Big sites had 1,600+ links at about the same
+    priority, so the pages a gap needed waited behind them.
+  - **Incidents told as stories** (`siteindex_star.is_story`): a debugging story ("The initial investigation",
+    "The eventual fix") with 8+ incident words of 4+ kinds, told as "we", is an incident; buyer's guides and
+    launch posts never are; the outline stops at "related articles" and skips contents lists. Real incidents
+    found: 3 of 3 correct (one vendor guide the old rule took is now out). The developer's own incidents
+    already become STAR stories in `career stories` (ADR-0081).
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

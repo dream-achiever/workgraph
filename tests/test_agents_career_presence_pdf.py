@@ -157,7 +157,7 @@ def test_tidy_headline_and_settings_override() -> None:
     ]
     text = render.block(prof, [])
     assert "## Impact" in text and "- Cut infra cost 30% (Gamma Labs)" in text
-    assert "`Java` `Spring Boot`" in text and "`Kafka`" not in text
+    assert "![Spring Boot]" in text and "![Kafka]" not in text
 
 
 def test_import_pdf_goes_through_the_pdf_reader(
@@ -175,3 +175,13 @@ def test_import_pdf_goes_through_the_pdf_reader(
     monkeypatch.setattr(resumes, "read_text", lambda p: "")
     with pytest.raises(ValueError, match="no text"):
         sync.import_export(hub, pdf)
+
+
+def test_badge_escapes_shields_path_and_unknown_skill_is_plain() -> None:
+    from workgraph.agents.career.presence import badges
+
+    assert badges.skill("CI/CD-pipelines_x") == (
+        "![CI/CD-pipelines_x](https://img.shields.io/badge/"
+        "CI%2FCD--pipelines__x-4B5563?style=flat)"
+    )
+    assert "logo=apachekafka" in badges.skill("kafka")

@@ -207,6 +207,36 @@ EXTRA: dict[str, dict[str, Any]] = {
         "machine coding, architecture design",
         "weight": 0.9,
     },
+    # Very high scale and very low latency: what keeps a system up at
+    # billions of requests, beyond the concepts of ``system-design``.
+    # Topics that are everyday words elsewhere (hot keys, circuit breaker,
+    # load shedding) carry their meaning in ``siteindex_senses``.
+    "high-scale": {
+        "text": "tail latency, p99 latency, low latency, high throughput, "
+        "billions of requests, hot partitions, hot keys, backpressure, "
+        "load shedding, circuit breaker, multi region, geo replication, raft, "
+        "paxos, leader election, quorum, CRDT, cache stampede, thundering herd, "
+        "fan out on write, LSM tree, write amplification, idempotency, "
+        "exactly once delivery, event sourcing, CQRS, autoscaling, "
+        "capacity planning",
+        "kinds": [
+            "blog",
+            "post",
+            "paper",
+            "lesson",
+            "tutorial",
+            "course",
+            "docs",
+            "interview",
+            "question",
+            "cheatsheet",
+        ],
+        "targets": {"learn": 1, "read": 2},
+        "half_life": 1460,
+        "signals": "high scale, low latency, high throughput, distributed systems, "
+        "billions of users, requests per second, performance, reliability",
+        "weight": 1.0,
+    },
     "career": {
         "text": "software engineer resume, job offer negotiation, compensation, "
         "levels and leveling, referrals, interview process, hiring process, "
@@ -228,6 +258,10 @@ EXTRA_ALIASES = {
     "lld case": "system-design-cases",
     "design problem": "system-design-cases",
     "url shortener": "system-design-cases",
+    "high scale": "high-scale",
+    "low latency": "high-scale",
+    "high throughput": "high-scale",
+    "billions of": "high-scale",
     "computer science": "cs-fundamentals",
     "cs fundamental": "cs-fundamentals",
     "operating system": "cs-fundamentals",

@@ -340,11 +340,13 @@ def crawl(
     cond: Conditional | None = None,
     boost: dict[str, float] | None = None,
     sem: Any = None,
+    thin: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Read up to ``max_pages`` more pages of one site; the run's counts.
     ``goals``: crawl for them (``siteindex_frontier``); ``cond``: conditional
     GET for public pages read before (goal crawl only); ``boost``: goal ->
-    priority factor (``siteindex_planner``); ``sem``: semantic scorer."""
+    priority factor (``siteindex_planner``); ``sem``: semantic scorer;
+    ``thin``: topics under target, whose links go first (``siteindex_thin``)."""
     today = today or dt.date.today()
     get = get or fetch
     host = site["host"]
@@ -371,6 +373,7 @@ def crawl(
             max_depth=MAX_DEPTH,
             boost=boost,
             sem=sem,
+            thin=thin,
             take_all=not site.get("whole", True)
             or str(site.get("source") or "").startswith("pack:"),
         )

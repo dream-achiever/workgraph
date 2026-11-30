@@ -176,14 +176,21 @@ class Goal:
     )
     half_life: int = 0
 
-    def add(self, text: str, weight: float) -> None:
-        have = {tuple(t["stems"]) for t in self.topics}
+    def add(self, text: str, weight: float, preset: str = "") -> None:
+        """Topics of ``text``; a preset's topics get the words that tell their
+        meaning from another one (``siteindex_senses``)."""
+        from workgraph.agents.study import siteindex_senses as senses
+
+        sense = senses.of(preset) if preset else {}
+        have = {tuple(t["stems"]): t for t in self.topics}
         for p in terms.phrases(text):
-            if p not in have:
-                self.topics.append(
-                    {"label": " ".join(p), "stems": list(p), "w": weight}
-                )
-                have.add(p)
+            t = have.get(p)
+            if t is None:
+                t = {"label": " ".join(p), "stems": list(p), "w": weight}
+                self.topics.append(t)
+                have[p] = t
+            if p in sense and "not" not in t:
+                t.update(sense[p])
 
     @property
     def version(self) -> str:
@@ -278,7 +285,7 @@ def from_text(
     g = Goal(name=name, source="manual", text=text.strip())
     g.add(text, W_MANUAL)
     for p in ([preset] if preset else []) + presets_in(text):
-        g.add(PRESETS[p]["text"], W_MANUAL if p == preset else W_PRESET)
+        g.add(PRESETS[p]["text"], W_MANUAL if p == preset else W_PRESET, preset=p)
         if not kinds and not g.kinds:
             g.kinds = list(PRESETS[p]["kinds"])
     if not g.topics:

@@ -42,6 +42,7 @@ PER_PART = 2  # sentences per STAR part
 MAX_SENTENCE = 320
 CARDS_PER_RUN = 10
 HEAD_WORDS = 6  # a section heading longer than this is a linked post's title
+TOC_LINE = 60  # characters: contents-list lines are shorter
 
 _TITLE = re.compile(
     r"post-?mortem|incident|outage|root[- ]cause|\brca\b|downtime|went down|"
@@ -50,14 +51,19 @@ _TITLE = re.compile(
     re.I,
 )
 # heading words -> STAR part (first match wins, in this order)
-_CAUSE = r"root[- ]cause|cause|why (?:it|this) happened|contributing factor|analysis"
+_CAUSE = (
+    r"root[- ]cause|cause|why (?:it|this) happened|contributing factor|analysis|"
+    r"culprit|what[\u2019']?s (?:actually |really )?going on|turn(?:s|ed)? out"
+)
 _RESULT = (
     r"lesson|learn|future|improve|follow[- ]?up|action item|next step|prevent|"
-    r"conclusion|going forward|what we(?:'| a)re doing|takeaway"
+    r"conclusion|going forward|what we(?:'| a)re doing|takeaway|wrap(?:ping)? up|"
+    r"aftermath"
 )
 _ACTION = (
     r"timeline|response|mitigat|remediat|resolution|resolv|fix|recover|"
-    r"investigat|detect|how we|rollback|roll back|upgrad|verif"
+    r"investigat|detect|how we|rollback|roll back|upgrad|verif|debug|digging|"
+    r"dig in"
 )
 _SITUATION = (
     r"impact|summary|background|overview|what happened|incident|context|"
@@ -87,6 +93,39 @@ _INCIDENT_HEAD = re.compile(
     re.I,
 )
 _CORE_HEAD = re.compile(r"timeline|root[- ]cause|post-?mortem", re.I)
+# An incident told as a story ("Battling database performance": "The initial
+# investigation", "Repeated slowdown", "The eventual fix") has no postmortem
+# headings; it has debugging-step headings, incident words in its text and
+# is told as "we". Buyer's guides and product pages about incidents are not.
+STORY_HEADS = 2  # debugging-step headings
+STORY_WORDS = 8  # incident words in the text ...
+STORY_KINDS = 4  # ... of this many different ones (not "alert" eight times)
+STORY_WE = 10  # "we" in the text: the team tells what it did
+_STORY_HEAD = re.compile(
+    r"investigat|debug|digging|dig in|the (?:eventual |real |actual )?fix\b|"
+    r"culprit|what[\u2019']?s (?:actually |really )?going on|"
+    r"turn(?:s|ed)? out|wrap(?:ping)? up|aftermath|slow ?down|spike|regression|"
+    r"timeline|root[- ]cause|what happened|mitigat|rollback|roll back",
+    re.I,
+)
+_STORY_WORDS = re.compile(
+    r"\b(?:paged|pager|on-?call|incidents?|outages?|alerts?|alerted|latency|"
+    r"timeouts?|timed out|degraded|degradation|downtime|error rates?|"
+    r"customers (?:saw|were|reported))\b",
+    re.I,
+)
+_PROMO = re.compile(
+    r"\b(?:best|top \d+|vs\.?|versus|alternatives?|buyer'?s?|guide|tools|"
+    r"what is|how to|checklist|template|framework|pricing|questions|"
+    r"introducing|announcing)\b",
+    re.I,
+)
+_WE = re.compile(r"\bwe\b", re.I)
+_FOOTER = re.compile(
+    r"^(?:see )?related (?:articles|posts|reading)|^read more|^more from|"
+    r"^subscribe|^share this|^about the author",
+    re.I,
+)
 _SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
 _NOISE = re.compile(r"^(?:\d{1,2}:\d{2}(?:\s*[A-Z]{2,4})?|[\W\d_]+)$")
 
@@ -128,17 +167,44 @@ def is_incident(title: str, headings: list[str], text: str, host: str = "") -> b
             h = re.sub(re.escape(host), "", h, flags=re.I).strip()
         if h and h != own.strip() and len(h.split()) <= HEAD_WORDS:
             heads.append(h)
+    if _PROMO.search(own):  # a buyer's guide, list or launch post
+        return False
     signals = sum(1 for h in heads if _INCIDENT_HEAD.search(h))
     core = any(_CORE_HEAD.search(h) for h in heads)
-    if _TITLE.search(own):
-        return signals >= 1
-    return signals >= 3 and core
+    if _TITLE.search(own) and signals >= 1:
+        return True
+    if signals >= 3 and core:
+        return True
+    return is_story(own, heads, text)
+
+
+def is_story(own: str, heads: list[str], text: str) -> bool:
+    """An incident told as a debugging story (see ``STORY_HEADS``)."""
+    steps = sum(1 for h in heads if _STORY_HEAD.search(h))
+    found = [w.lower().rstrip("s") for w in _STORY_WORDS.findall(text)]
+    return (
+        steps >= STORY_HEADS
+        and len(found) >= STORY_WORDS
+        and len(set(found)) >= STORY_KINDS
+        and len(_WE.findall(text)) >= STORY_WE
+    )
+
+
+def _is_toc(rows: list[str]) -> bool:
+    """A contents list (short lines, mostly not sentences), not a paragraph
+    whose lines are wrapped."""
+    if len(rows) < 3 or any(len(r) >= TOC_LINE for r in rows):
+        return False
+    return sum(r.endswith((".", "!", "?")) for r in rows) < len(rows) / 2
 
 
 def _sentences(body: str) -> list[str]:
     out = []
     for block in re.split(r"\n\s*\n", body):  # paragraphs; wrapped lines joined
-        para = " ".join(x.strip() for x in block.splitlines() if x.strip())
+        rows = [x.strip() for x in block.splitlines() if x.strip()]
+        if _is_toc(rows):
+            continue
+        para = " ".join(rows)
         para = para.lstrip("-*> ").strip()
         if not para or _NOISE.match(para) or para.startswith("#"):
             continue
@@ -158,14 +224,23 @@ def star(text: str) -> dict[str, list[str]]:
     parts: dict[str, list[str]] = {
         k: [] for k in ("situation", "task", "action", "result", "cause")
     }
+    middle: list[str] = []  # sentences of sections that name no part
     for i, (heading, body) in enumerate(sections(text)):
+        if _FOOTER.search(heading):  # related posts, newsletter: not the story
+            break
         sents = _sentences(body)
         name = part_of(heading) if heading else ("situation" if i == 0 else "")
+        if len(heading.split()) > HEAD_WORDS:  # a linked post's title
+            name = ""
         for s in sents:
             if not parts["task"] and _TASK.search(s):
                 parts["task"].append(s)
         if name:
             parts[name].extend(s for s in sents if s not in parts["task"])
+        elif heading and i:
+            middle.extend(s for s in sents if s not in parts["task"])
+    if not parts["action"]:  # a story's untitled middle is what was done
+        parts["action"] = middle
     if not parts["situation"]:  # no intro: the first section is the story
         first = next((b for h, b in sections(text) if b), "")
         parts["situation"] = _sentences(first)

@@ -194,6 +194,7 @@ def run(
                 goals=goals,
                 cond=cond,
                 boost=gctx.boost,
+                thin=gctx.thin,
                 sem=gctx.sem,
             )
             run_goal.after_site(paths, s["host"], goals, gctx, log)

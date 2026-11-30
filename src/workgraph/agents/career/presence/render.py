@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from workgraph.agents.career.presence import badges
 from workgraph.agents.career.presence.github import BIO_MAX
 from workgraph.agents.career.presence.model import Profile
 
@@ -19,6 +20,7 @@ START = "<!-- workgraph:presence:start (generated; edit outside these markers) -
 END = "<!-- workgraph:presence:end -->"
 SKILLS_MAX = 14
 POSITIONS_MAX = 4
+ASK_ABOUT = 3
 NO_DESC = "(add a one-line description on GitHub first)"
 
 
@@ -52,24 +54,26 @@ def block(prof: Profile, repos: list[dict[str, Any]]) -> str:
         out += ["", f"**{' '.join(prof.headline.split())}**"]
     if prof.pitch:
         out += ["", prof.pitch]
-    facts = []
-    if prof.title and prof.company:
-        facts.append(f"💼 {prof.title} at {prof.company}")
-    if prof.location:
-        facts.append(f"📍 {prof.location}")
-    if prof.open_to:
-        facts.append(f"🔎 Open to: {prof.open_to}")
-    if facts:
-        out += ["", " · ".join(facts)]
     links = []
     if prof.linkedin:
-        links.append(f"[LinkedIn]({prof.linkedin})")
+        links.append(badges.link("LinkedIn", prof.linkedin))
     if prof.website:
-        links.append(f"[Website]({prof.website})")
+        links.append(badges.link("Website", prof.website))
     if prof.email:
-        links.append(f"[Email](mailto:{prof.email})")
+        links.append(badges.link("Email", f"mailto:{prof.email}"))
     if links:
-        out += ["", " · ".join(links)]
+        out += ["", " ".join(links)]
+    facts = []
+    if prof.title and prof.company:
+        facts.append(f"- 💼 {prof.title} at **{prof.company}**")
+    if prof.location:
+        facts.append(f"- 📍 {prof.location}")
+    if prof.open_to:
+        facts.append(f"- 🔎 Open to: {prof.open_to}")
+    if prof.skills:
+        facts.append(f"- 💬 Ask me about: {', '.join(prof.skills[:ASK_ABOUT])}")
+    if facts:
+        out += ["", "## About me", "", *facts]
     if prof.highlights or prof.impact:
         out += ["", "## Impact", ""]
         for h in prof.highlights:
@@ -95,7 +99,7 @@ def block(prof: Profile, repos: list[dict[str, Any]]) -> str:
             )
     skills = stack(prof, repos)
     if skills:
-        out += ["", "## Tech stack", "", " ".join(f"`{t}`" for t in skills)]
+        out += ["", "## Tech stack", "", " ".join(badges.skill(t) for t in skills)]
     if prof.positions:
         out += ["", "## Experience", ""]
         for p in prof.positions[:POSITIONS_MAX]:
@@ -113,7 +117,7 @@ def block(prof: Profile, repos: list[dict[str, Any]]) -> str:
             by = f" ({c['authority']})" if c.get("authority") else ""
             out.append(f"- {_cell(c['name'] + by)}")
     if links:
-        out += ["", "## Get in touch", "", " · ".join(links)]
+        out += ["", "## Get in touch", "", " ".join(links)]
     out += ["", END]
     return "\n".join(out) + "\n"
 

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-11-30
+
+- feat(agents): career presence keeps the GitHub profile in sync with a LinkedIn export, writes a LinkedIn paste kit and scores the profile for recruiters
+
 ## [0.82.0] - 2026-11-30
 
 - feat(agents): career presence reads LinkedIn's Save to PDF profile and turns numbered experience bullets into README impact lines

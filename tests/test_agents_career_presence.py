@@ -256,12 +256,19 @@ def test_readme_block_puts_pitch_first_and_merge_keeps_own_text(tmp_path: Path) 
         < text.index("Senior Backend")
         < text.index("## Featured")
     )
-    assert "💼 Senior Engineer at Acme Corp" in text
+    assert "- 💼 Senior Engineer at **Acme Corp**" in text
+    assert "- 💬 Ask me about: Java, Kafka, Spring Boot" in text
+    assert "[![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2" in text
     assert (
         "| [ledger](https://github.com/asha/ledger) | ledger does a thing "
         "| Go, db, raft | 1 |" in text
     )
-    assert "`Java` `Kafka` `Spring Boot` `Go`" in text
+    assert (
+        "![Java](https://img.shields.io/badge/Java-ED8B00?style=flat&logo=openjdk"
+        in text
+    )
+    assert "![Spring Boot](https://img.shields.io/badge/Spring%20Boot-6DB33F" in text
+    assert text.index("![Kafka]") < text.index("![Go]")
     assert "a@x.io" not in text  # show_email is off by default
     bare = render.block(prof, [_repo("ledger"), _repo("blank", description=None)])
     assert "[ledger]" in bare and "[blank]" not in bare  # no empty table cells

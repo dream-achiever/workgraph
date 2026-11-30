@@ -20,6 +20,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any
 
+from workgraph.agents.study import siteindex_senses as senses
 from workgraph.agents.study import siteindex_terms as terms
 from workgraph.agents.study.siteindex_extract import _KIND_URL, LISTING, own_title
 from workgraph.agents.study.siteindex_goal import Goal
@@ -89,7 +90,7 @@ def field_score(goal: Goal, text: str) -> tuple[float, list[str]]:
     total, hits = 0.0, []
     for t in goal.topics:
         m = terms.match(tuple(t["stems"]), bag)
-        if m:
+        if m and senses.fits(t, bag):
             total += m * float(t["w"])
             hits.append(str(t["label"]))
     return _clip(total), hits

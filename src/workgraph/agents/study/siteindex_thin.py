@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Links about a topic still under its target are read first (ADR-0077 §39.7).
+
+The planner already boosts a whole *track* by its gap (``siteindex_planner``),
+but inside a big site every queued link of a track has about the same
+priority. On the real index algomaster.io had 1,657 links queued, most at
+0.8 to 0.9, and *SOLID principles exercises*, the practice page the LLD
+grid was missing, waited among them. Here every topic the coverage grid
+counts as incomplete (``siteindex_grid.missing_topics``) lifts the links
+whose text or URL words name it:
+
+- ``from_grid``: the incomplete topics of the run's goals, with their
+  meaning words (``siteindex_senses``);
+- ``hit``: does a link's text or the last part of its URL name one of them;
+- a *role* most of a track's topics lack (every system-design topic missed
+  its cheat sheet, role ``recall``) lifts links of that role's kinds whose
+  words are the track's (``/blog/system-design-cheat-sheet``);
+- ``lift``: at a site's start, raise its queued links that do to at least
+  their estimate + ``BONUS`` (``MAX``, so running it again changes nothing).
+
+New links get the same bonus when they are queued (``siteindex_frontier``).
+Bookmarks keep their own place; they are read first anyway.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import urllib.parse
+from typing import Any
+
+from workgraph.agents.study import siteindex_presets as presets
+from workgraph.agents.study import siteindex_score as score
+from workgraph.agents.study import siteindex_senses as senses
+from workgraph.agents.study import siteindex_terms as terms
+
+BONUS = 0.3
+ROLE_SHARE = 0.5  # a role missing in this share of a track's topics is thin
+# goal topics (label, stems, not/with) and thin roles ({"role", "goal"})
+Thin = list[dict[str, Any]]
+
+
+def from_grid(grid: dict[str, Any], goals: list[Any]) -> Thin:
+    """The goal topics the grid has as not complete (each once)."""
+    by_goal = {g.name: g for g in goals}
+    out: Thin = []
+    seen: set[tuple[str, ...]] = set()
+    for row in grid.get("goals") or []:
+        g = by_goal.get(row.get("goal"))
+        if g is None:
+            continue
+        rows = row.get("topics") or []
+        missing = {t["topic"] for t in rows if not t["complete"]}
+        for role in g.targets:
+            lack = sum(1 for t in rows if role in (t.get("missing") or {}))
+            if rows and lack >= ROLE_SHARE * len(rows):
+                out.append({"role": role, "goal": g})
+        for t in g.topics:
+            key = tuple(t["stems"])
+            if t["label"] in missing and key not in seen:
+                seen.add(key)
+                out.append(t)
+    return out
+
+
+def hit(thin: Thin, anchor: str, url: str) -> bool:
+    if not thin:
+        return False
+    # the page's own name, not its folder: under /computer-networks/ every
+    # page (even "join-community") named the topic
+    last = urllib.parse.urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
+    bag = set(terms.words(f"{anchor} {terms.slug_words('/' + last)}"))
+    if any(
+        terms.match(tuple(t["stems"]), bag) == 1.0 and senses.fits(t, bag)
+        for t in thin
+        if "stems" in t
+    ):
+        return True
+    role = presets.ROLE_OF.get(score.url_kind(url), "")
+    return bool(role) and any(
+        t.get("role") == role
+        and score.field_score(t["goal"], f"{anchor} {terms.slug_words(url)}")[0] > 0
+        for t in thin
+    )
+
+
+def lift(con: sqlite3.Connection, thin: Thin) -> int:
+    """Raise queued links about a thin topic; how many were raised."""
+    if not thin:
+        return 0
+    rows = con.execute(
+        "SELECT q.url, q.anchor, q.prio, COALESCE(i.est, q.prio) AS est "
+        "FROM queue q LEFT JOIN inventory i ON i.url=q.url "
+        "WHERE q.via NOT IN ('bookmark','home')"
+    ).fetchall()
+    n = 0
+    for url, anchor, prio, est in rows:
+        want = float(est or 0) + BONUS
+        if (prio or 0) < want and hit(thin, anchor or "", url):
+            con.execute("UPDATE queue SET prio=? WHERE url=?", (want, url))
+            n += 1
+    return n

@@ -34,6 +34,7 @@ EMBED_PER_SITE = 120
 class Ctx:
     gaps: dict[str, float] = field(default_factory=dict)
     boost: dict[str, float] = field(default_factory=dict)
+    thin: list[dict[str, Any]] = field(default_factory=list)  # siteindex_thin
     sem: Any = None
     embed: Any = None
 
@@ -49,6 +50,7 @@ def prepare(
     from workgraph.agents.study import siteindex_grid as gridmod
     from workgraph.agents.study import siteindex_planner as planner
     from workgraph.agents.study import siteindex_semantic as semantic
+    from workgraph.agents.study import siteindex_thin as thinmod
 
     ctx = Ctx()
     if not goals:
@@ -56,6 +58,7 @@ def prepare(
     grid = gridmod.build(paths, goals)
     ctx.gaps = gridmod.gaps(grid)
     ctx.boost = planner.boosts(ctx.gaps)
+    ctx.thin = thinmod.from_grid(grid, goals)
     sites = planner.order(paths, sites, ctx.gaps)
     top = sorted(ctx.gaps.items(), key=lambda x: -x[1])[:3]
     if top:
