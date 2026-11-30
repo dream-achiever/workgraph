@@ -288,11 +288,27 @@ def _study_items(paths: HubPaths) -> list[Item]:
 
     from workgraph.agents.study import learn
 
+    items: list[Item] = []
     try:
         line = learn.brief_line(paths, dt.date.today())
     except (OSError, ValueError):
+        line = ""
+    if line:
+        items.append(Item("study", line, "workgraph agents study today"))
+    return items + _site_goal_items(paths)
+
+
+def _site_goal_items(paths: HubPaths) -> list[Item]:
+    """The website index runs without goals (or with the goal crawl off)."""
+    from workgraph.agents.study import config as study_config
+    from workgraph.agents.study import siteindex_goal as gm
+
+    try:
+        cfg = study_config.load(paths)
+        text, cmd = gm.goal_gap(paths, cfg.site_goal_crawl, list(cfg.roles or []))
+    except (OSError, ValueError, AttributeError):
         return []
-    return [Item("study", line, "workgraph agents study today")] if line else []
+    return [Item("study", text, cmd)] if text else []
 
 
 def _career_items(paths: HubPaths) -> list[Item]:

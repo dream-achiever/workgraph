@@ -279,12 +279,20 @@ def _index(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
 
 
 def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import siteindex_frontier as frontier
+    from workgraph.agents.study import siteindex_goal as gm
     from workgraph.agents.study import siteindex_query as q
 
     rows = q.status(paths)
     if not rows:
         print("no website indexed yet: workgraph agents study site index")
         return 0
+    goals = frontier.for_run(paths, cfg)
+    warn = gm.warning(paths, cfg.site_goal_crawl, None) if not goals else ""
+    if warn:
+        print(f"! {warn}\n")
+    else:
+        print(f"goals: {', '.join(g.name for g in goals)}\n")
     print(
         f"{'site':30} {'pages':>5} {'queue':>5} {'wall':>4} {'gone':>4} "
         f"{'nodes':>6} {'edges':>6} {'signed':>6}  last"

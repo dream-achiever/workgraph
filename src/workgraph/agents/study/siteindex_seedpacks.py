@@ -46,6 +46,11 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
         ("https://hpbn.co/", True),
         ("https://craftinginterpreters.com/", True),
     ],
+    "system-design-cases": [
+        ("https://github.com/donnemartin/system-design-primer", False),
+        ("https://github.com/ashishps1/awesome-low-level-design", False),
+        ("https://blog.bytebytego.com/", True),
+    ],
     "behavioral": [
         ("https://www.techinterviewhandbook.org/behavioral-interview/", False),
     ],

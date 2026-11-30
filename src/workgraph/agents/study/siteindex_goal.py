@@ -433,6 +433,54 @@ def active(
     return goals
 
 
+SET_GOAL = 'workgraph agents study site goal "your goal" --tree'
+
+
+MODE_ON = "workgraph agents study site goal --mode auto"
+
+
+def goal_gap(
+    paths: HubPaths,
+    mode: str = "auto",
+    roles: list[str] | None = None,
+    today: dt.date | None = None,
+) -> tuple[str, str]:
+    """(problem, fix command) when websites are indexed but no goal steers
+    the crawl, else ("", "").
+
+    Without goals the index reads pages by a fixed word list: the goal
+    crawl, coverage grid and gap planner stay idle, silently. ``status`` and
+    the daily brief show this so that state is never invisible."""
+    if not store.hosts(paths):
+        return "", ""  # site index not in use: nothing to warn about
+    if mode == "off":
+        return (
+            "goal crawl is off (site_goal_crawl = off): pages are picked by a "
+            "fixed word list, not your goals",
+            MODE_ON,
+        )
+    try:
+        if active(paths, mode, roles, today):
+            return "", ""
+    except (OSError, ValueError):
+        return "", ""
+    return (
+        "goal crawl idle: no goals set, so pages are picked by a fixed word list",
+        SET_GOAL,
+    )
+
+
+def warning(
+    paths: HubPaths,
+    mode: str = "auto",
+    roles: list[str] | None = None,
+    today: dt.date | None = None,
+) -> str:
+    """``goal_gap`` as one line with its fix, or ""."""
+    text, cmd = goal_gap(paths, mode, roles, today)
+    return f"{text}; fix: {cmd}" if text else ""
+
+
 def version(goals: list[Goal]) -> str:
     return hashlib.sha1(
         "|".join(g.name + g.version for g in goals).encode()

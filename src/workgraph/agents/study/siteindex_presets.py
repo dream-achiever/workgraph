@@ -169,6 +169,43 @@ EXTRA: dict[str, dict[str, Any]] = {
         "signals": "scale, architecture, production, reliability, postmortem",
         "weight": 0.6,
     },
+    # Worked "design X" problems (HLD and LLD), not the concepts of
+    # ``system-design`` / ``lld``. Topics avoid "system" and "design" as two of
+    # three words: ``terms.match`` gives 2 of 3 words a part score, so
+    # "design chat system" would match every system design page.
+    # Worked "design X" problems (HLD and LLD), not the concepts of
+    # ``system-design`` / ``lld``. Topics are split on commas and "and"
+    # (``terms.phrases``). A 2-word topic needs both words, so a bare product
+    # name gets "design" ("design whatsapp": a lone "whatsapp" matched a chat
+    # group post). A 3-word topic matches on 2 words, so none has "system" and
+    # "design" as two of three ("design chat system" = every design page).
+    "system-design-cases": {
+        "text": "system design case study, system design interview walkthrough, "
+        "url shortener, news feed, chat system, design whatsapp, design uber, "
+        "ride hailing, design youtube, design netflix, design dropbox, "
+        "rate limiter, key value store, web crawler, notification service, "
+        "search autocomplete, payment system, ticket booking, "
+        "collaborative editing, distributed cache, unique id generator, "
+        "proximity service, leaderboard, parking lot, elevator system, "
+        "splitwise, vending machine, library management, snake ladder, "
+        "chess game, machine coding round",
+        "kinds": [
+            "blog",
+            "post",
+            "interview",
+            "question",
+            "problem",
+            "lesson",
+            "tutorial",
+            "course",
+            "paper",
+        ],
+        "targets": {"read": 1, "practice": 1},
+        "half_life": 1460,
+        "signals": "system design interview, high level design, low level design, "
+        "machine coding, architecture design",
+        "weight": 0.9,
+    },
     "career": {
         "text": "software engineer resume, job offer negotiation, compensation, "
         "levels and leveling, referrals, interview process, hiring process, "
@@ -182,6 +219,14 @@ EXTRA: dict[str, dict[str, Any]] = {
 
 # extra words that name a preset in a goal's text
 EXTRA_ALIASES = {
+    # aliases are compared as stems (``terms.words``): "studies" -> "study",
+    # so a cut word like "stud" never matches
+    "system design case study": "system-design-cases",
+    "design case study": "system-design-cases",
+    "hld case": "system-design-cases",
+    "lld case": "system-design-cases",
+    "design problem": "system-design-cases",
+    "url shortener": "system-design-cases",
     "computer science": "cs-fundamentals",
     "cs fundamental": "cs-fundamentals",
     "operating system": "cs-fundamentals",
@@ -196,7 +241,7 @@ EXTRA_ALIASES = {
     "ai assisted": "ai-era",
     "coding agent": "ai-era",
     "engineering blog": "eng-blogs",
-    "case stud": "eng-blogs",
+    "case study": "eng-blogs",
     "postmortem": "eng-blogs",
     "offer": "career",
     "negotiation": "career",
@@ -209,8 +254,20 @@ EXTRA_ALIASES = {
 # a phrase that stands for several presets at once (a goal tree builds one
 # track per preset)
 GROUPS = {
-    "interview prep": ("dsa", "system-design", "lld", "behavioral"),
-    "interview preparation": ("dsa", "system-design", "lld", "behavioral"),
+    "interview prep": (
+        "dsa",
+        "system-design",
+        "lld",
+        "system-design-cases",
+        "behavioral",
+    ),
+    "interview preparation": (
+        "dsa",
+        "system-design",
+        "lld",
+        "system-design-cases",
+        "behavioral",
+    ),
     "sde": ("dsa", "backend", "system-design"),
     "software engineering": ("backend", "system-design", "lld"),
     "product compan": ("dsa", "system-design", "behavioral"),
