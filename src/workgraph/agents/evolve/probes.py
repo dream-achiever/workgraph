@@ -145,8 +145,14 @@ def discover(repo: Path, timeout_s: int = 1800) -> list[Probe]:
     return out
 
 
-def builtin() -> list[Probe]:
-    return [Probe("hub:doctor", [*workgraph_argv(), "agents", "doctor"], "", 600)]
+def builtin(agents_dir: Path | None = None) -> list[Probe]:
+    out = [Probe("hub:doctor", [*workgraph_argv(), "agents", "doctor"], "", 600)]
+    hub = agents_dir or Path.home() / ".agents"
+    if (hub / "career" / "presence.json").is_file():
+        # keeps the daily profile job alive; local files only, no GitHub call
+        watch = [*workgraph_argv(), "agents", "career", "presence", "watch"]
+        out.append(Probe("career:presence-watch", watch, "", 120))
+    return out
 
 
 def custom(raw: list[dict[str, str]], timeout_s: int) -> list[Probe]:

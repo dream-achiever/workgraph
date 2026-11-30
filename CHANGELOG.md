@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-11-30
+
+- feat(agents): career presence job watches and repairs itself, tracks recruiter score
+
 ## [0.89.1] - 2026-11-30
 
 - fix(agents): site index fills empty goal topics and backs daily answers with indexed pages

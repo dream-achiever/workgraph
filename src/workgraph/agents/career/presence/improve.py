@@ -9,6 +9,8 @@ Deterministic, no model, nothing invented:
   decided for you: a busy month with no milestone (with the topics of that
   month's commits, from Conventional Commit scopes, to write it from), a
   ``journey`` that ends before the latest activity, and counters that grew.
+- ``score_trend``: the recruiter score of every run is kept; when it falls,
+  the checks that newly fail are named with their fix.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.career.presence import activity, settings
+from workgraph.agents.career.presence import activity, repair, settings
 from workgraph.agents.context import HubPaths
 
 BUSY_MONTH = 20  # commits in a month that deserve a milestone
@@ -121,3 +123,29 @@ def link_public_projects(
                 p["link"] = links[p["name"]]
         settings.save(paths, data)
     return done
+
+
+SCORE_HISTORY = 60  # runs kept for the trend
+
+
+def score_trend(
+    paths: HubPaths, total: int, failing: dict[str, str], day: str
+) -> list[str]:
+    """Record today's score; ideas for checks that newly fail when it falls."""
+    health = repair.load(paths)
+    hist = [h for h in health.get("score_history") or [] if isinstance(h, dict)]
+    prev = hist[-1] if hist else None
+    row = {"day": day, "total": total, "failing": sorted(failing)}
+    hist = [h for h in hist if h.get("day") != day] + [row]
+    health["score_history"] = hist[-SCORE_HISTORY:]
+    repair.save(paths, health)
+    if not prev or total >= int(prev.get("total") or 0):
+        return []
+    new = [n for n in sorted(failing) if n not in set(prev.get("failing") or [])]
+    head = f"recruiter score fell {prev.get('total')} -> {total}"
+    if not new:
+        return [head]
+    return [
+        f"{head}: {n} fails now" + (f"; {failing[n]}" if failing[n] else "")
+        for n in new
+    ]

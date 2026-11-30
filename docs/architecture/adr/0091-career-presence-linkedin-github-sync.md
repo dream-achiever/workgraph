@@ -84,3 +84,17 @@ The daily `career-presence` job now keeps the profile true without the developer
   with 20+ commits and no milestone is suggested with that month's Conventional Commit scopes; grown numbers are
   reported. Ideas, blockers and hand-edit notices notify once per distinct content (`state.json` `told_lines`).
 - `presence doctor` shows live numbers, recent self-repairs, problems and the pending plan; exit 1 when unhealthy.
+
+## Addendum (2026-11-30): the automation watches itself
+
+- **Job watch** (`presence/watch.py`, `presence watch`): reads local files only, never GitHub. A missing
+  `career-presence` job is installed again unless you removed it (`presence schedule remove` records that); a job
+  whose command is out of date after an upgrade gets the current steps, keeping your times and on/off choice. A
+  turned-off job, a stopped scheduler, a failed last run or no success for `STALE_DAYS` (3) are reported with the
+  fixing command, never changed for you. Exit 1 when something needs you.
+- It runs inside every `sync --auto` (problems told once), in `presence doctor`, and as the `evolve` probe
+  `career:presence-watch` (added only when `~/.agents/career/presence.json` exists), so a job that stopped running
+  is still caught by another daily job.
+- **Score trend** (`improve.score_trend`): the 100-point recruiter score of each run is kept in `health.json`
+  (`score_history`, 60 runs); when it falls, the checks that newly fail become ideas with their fix. `doctor`
+  prints the trend.

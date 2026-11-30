@@ -189,7 +189,13 @@ def _offline_icons(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def paths(tmp_path: Path) -> HubPaths:
+def paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> HubPaths:
+    from workgraph.agents.career.presence import watch
+
+    # the job watcher never asks this Mac's launchd during tests
+    monkeypatch.setattr(
+        watch, "_dispatcher", lambda _p: {"installed": True, "loaded": True}
+    )
     hub = HubPaths(tmp_path / "home")
     hub.agents_dir.mkdir(parents=True)
     settings.set_value(hub, "linkedin_dir", str(tmp_path / "dl"))

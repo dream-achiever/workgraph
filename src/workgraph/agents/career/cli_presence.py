@@ -9,14 +9,15 @@ Nothing is published to GitHub without ``--apply``, or ``--auto`` with the
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 from pathlib import Path
 from typing import Any
 
 from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import store
+from workgraph.agents.career.presence import improve, settings, sync
 from workgraph.agents.career.presence import score as score_mod
-from workgraph.agents.career.presence import settings, sync
 from workgraph.agents.career.presence.github import GhError, GitHub
 from workgraph.agents.context import HubPaths
 
@@ -35,6 +36,10 @@ def add_parsers(sub: Any) -> None:
     ps.add_parser(
         "doctor",
         help="Health: live numbers, problems, self-repairs, suggestions (reads only)",
+    )
+    ps.add_parser(
+        "watch",
+        help="Self-repair the daily job (local only, no GitHub); exit 1 needs you",
     )
     s = ps.add_parser("sync", help="Plan the GitHub update; --apply publishes it")
     s.add_argument("--apply", action="store_true", help="publish to GitHub now")
@@ -105,6 +110,8 @@ def cmd_presence(
         return _role(paths, args)
     if command == "schedule":
         return _schedule(paths, args.action)
+    if command == "watch":
+        return _watch(paths, cfg=None)
     return _sync(args, paths, cfg, gh or GitHub(), command)
 
 
@@ -137,13 +144,23 @@ def _sync(
             _needs_you(paths, str(exc))
         return 0 if auto else 2
     out = settings.presence_dir(paths)
-    _health(plan)
-    if command == "doctor":
-        return _doctor(paths, plan)
-    if command == "status":
+    job_bad = 0
+    items: list[score_mod.Check] = []
+    if command == "doctor" or auto:
+        job_bad = _watch(paths, cfg if auto else None)
+    if command in ("doctor", "status") or auto:
         items = score_mod.checks(
             plan.live, plan.repos, gh.has_readme, plan.prof.linkedin
         )
+        failing = {c.name: c.fix for c in items if not c.ok}
+        day = dt.date.today().isoformat()
+        plan.suggestions += improve.score_trend(
+            paths, score_mod.total(items), failing, day
+        )
+    _health(plan)
+    if command == "doctor":
+        return _doctor(paths, plan, job_bad)
+    if command == "status":
         print("\n".join(score_mod.report(items, plan.repos, plan.login)))
     print("\n".join(plan.lines()) or "GitHub profile matches; nothing to publish")
     if plan.kept_fields:
@@ -238,6 +255,23 @@ def _apply_verified(
     return done + [f"still differs: {w}" for w in wrong]
 
 
+def _watch(paths: HubPaths, cfg: cfgmod.CareerConfig | None) -> int:
+    """Keep the daily job alive; with ``cfg`` (the daily run) problems are
+    told once, else printed. Exit 1 when something needs you."""
+    from workgraph.agents.career.presence import watch
+
+    w = watch.check(paths, presence_job())
+    for line in w.repairs:
+        print(f"self-repair: {line}")
+    for line in w.problems:
+        print(f"problem: {line}")
+    if cfg is not None and w.problems:
+        _tell_once(paths, cfg, "watch", w.problems, "Profile automation")
+    if cfg is None and not w.problems:
+        print("daily job healthy")
+    return 1 if w.problems else 0
+
+
 def _health(plan: sync.Plan) -> None:
     for line in plan.repairs:
         print(f"self-repair: {line}")
@@ -249,17 +283,21 @@ def _health(plan: sync.Plan) -> None:
         print(f"idea: {line}")
 
 
-def _doctor(paths: HubPaths, plan: sync.Plan) -> int:
+def _doctor(paths: HubPaths, plan: sync.Plan, job_bad: int = 0) -> int:
     from workgraph.agents.career.presence import repair
 
     health = repair.load(paths)
     nums = health.get("counters") or {}
     print("live numbers: " + (", ".join(f"{k}={v}" for k, v in nums.items()) or "none"))
     print(f"last run: {health.get('last_run', 'never')}")
+    hist = [h for h in health.get("score_history") or [] if isinstance(h, dict)]
+    if hist:
+        trend = " <- ".join(f"{h['total']} ({h['day']})" for h in hist[::-1][:4])
+        print(f"recruiter score: {trend}")
     for line in (health.get("repairs") or [])[-5:]:
         print(f"recent self-repair: {line}")
     print("\n".join(plan.lines()) or "GitHub profile matches; nothing to publish")
-    ok = not (plan.problems or plan.blockers)
+    ok = not (plan.problems or plan.blockers or job_bad)
     print("healthy" if ok else "needs attention (see problem/blocked lines)")
     return 0 if ok else 1
 
@@ -457,14 +495,18 @@ def _schedule(paths: HubPaths, action: str) -> int:
         print(json.dumps(job.to_json(), indent=2))
         return 0
     jobs = load_jobs(paths)
+    from workgraph.agents.career.presence import watch
+
     if action == "remove":
         jobs.pop(JOB, None)
         save_jobs(paths, jobs)
+        watch.set_removed(paths, True)  # never put back by self-repair
         print(f"removed job {JOB}")
         return 0
     job.validate()
     jobs[JOB] = job
     save_jobs(paths, jobs)
+    watch.set_removed(paths, False)
     print(f"installed job {JOB}: daily at {JOB_AT}, on wake and login; no model needed")
     return 0
 

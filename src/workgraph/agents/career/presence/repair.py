@@ -182,6 +182,13 @@ def measure(
     return got
 
 
+def record_repairs(paths: HubPaths, repairs: list[str]) -> None:
+    """Keep the last 20 self-repairs for ``presence doctor``."""
+    health = load(paths)
+    health["repairs"] = (list(health.get("repairs") or []) + repairs)[-20:]
+    save(paths, health)
+
+
 def record_run(paths: HubPaths, problems: list[str], repairs: list[str]) -> None:
     health = load(paths)
     health["last_run"] = dt.datetime.now().isoformat(timespec="seconds")
