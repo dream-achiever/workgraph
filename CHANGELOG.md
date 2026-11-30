@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-11-30
+
+- feat(agents): site index counts only pages that teach a topic, gives high-yield sites more pages per run and suggests seed packs for thin goal tracks
+
 ## [0.77.0] - 2026-11-30
 
 - feat(agents): site index warns when no goal steers the crawl and adds a design case-study goal preset

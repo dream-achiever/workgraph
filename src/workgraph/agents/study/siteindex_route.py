@@ -59,7 +59,7 @@ def route(
                 (
                     p
                     for p in pages
-                    if p["role"] == role
+                    if role in p.get("roles", [p["role"]])
                     and p["level"] in levels
                     and p["url"] not in done
                     and p["url"] not in used

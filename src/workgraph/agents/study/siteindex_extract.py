@@ -291,8 +291,22 @@ def kind_of(url: str, title: str, ex: Extract) -> str:
     if ex.next_url:
         return "lesson"
     if len(ex.headings) >= 6 and len(ex.text) >= 4000:
-        return "tutorial"  # a long page in sections teaches something
+        # a long page in sections: a write-up on an engineering blog's own
+        # host (blog.cloudflare.com/<slug>), else a tutorial
+        return "post" if is_blog_host(host_of(url)) and path != "/" else "tutorial"
     return "page"
+
+
+_BLOG_HOST = re.compile(
+    r"(?:^|\.)(?:blog|blogs|engineering|eng|tech|techblog)\.|blog|"
+    r"\.(?:blog|engineering|tech)$"
+)
+
+
+def is_blog_host(host: str) -> bool:
+    """An engineering or personal blog's own host: blog.cloudflare.com,
+    netflixtechblog.com, slack.engineering, dropbox.tech, x.blog."""
+    return bool(_BLOG_HOST.search(host or ""))
 
 
 def _questions(heads: list[str], raw: str) -> list[str]:

@@ -124,6 +124,9 @@ def build(
         f"(`workgraph agents study site sources --approve {h}`)"
         for h, r in sorted(waiting, key=lambda x: -float(x[1].get("value") or 0))[:8]
     ] or ["- none"]
+    tip = sources.hint(sources.gap_packs(paths, grid))
+    if tip:
+        lines += ["", "- " + tip]
     if gold is not None:
         lines += ["", "## Scorer vs your marks", ""]
         if gold.get("labels"):

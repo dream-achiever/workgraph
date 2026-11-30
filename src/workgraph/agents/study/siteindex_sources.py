@@ -193,6 +193,42 @@ def add_pack(paths: HubPaths, name: str, remove: bool = False) -> list[str]:
     return packs
 
 
+PACK_GAP = 0.7  # a track below this completeness gets its pack suggested
+
+
+def pack_of(goal: str) -> str:
+    """The seed pack for a goal ("offer/fde" -> "fde"), or ""."""
+    name = goal.rsplit("/", 1)[-1]
+    return name if name in PACKS else ""
+
+
+def gap_packs(paths: HubPaths, grid: dict[str, Any]) -> list[dict[str, Any]]:
+    """Seed packs not in use whose goal is below ``PACK_GAP`` complete,
+    biggest gap first (``siteindex_grid.build`` order): your bookmarks do not
+    cover that track, and better crawling of them cannot fix it."""
+    used = set(load(paths)["packs"])
+    out, seen = [], set()
+    for g in grid.get("goals") or []:
+        p = pack_of(str(g["goal"]))
+        if p and p not in used and p not in seen and g["completeness"] < PACK_GAP:
+            seen.add(p)
+            out.append(
+                {"pack": p, "goal": g["goal"], "completeness": g["completeness"]}
+            )
+    return out
+
+
+def hint(packs: list[dict[str, Any]]) -> str:
+    """One line naming the packs and the command that adds them, or ""."""
+    if not packs:
+        return ""
+    names = ", ".join(f"{p['pack']} ({p['completeness']:.0%})" for p in packs)
+    return (
+        f"seed packs would fill thin tracks: {names}; add them with "
+        "`workgraph agents study site sources --gaps`"
+    )
+
+
 def _row(url: str, whole: bool, source: str) -> dict[str, Any]:
     p = urllib.parse.urlsplit(url)
     host = (p.hostname or "").lower()

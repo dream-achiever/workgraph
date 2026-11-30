@@ -161,7 +161,8 @@ EXTRA: dict[str, dict[str, Any]] = {
     },
     "eng-blogs": {
         "text": "engineering blog, architecture case study, postmortem, "
-        "incident review, how we scaled, migration, lessons learned, "
+        "incident review, outage, incident report, how we scaled, migration, "
+        "lessons learned, "
         "behind the scenes, infrastructure at scale",
         "kinds": ["blog", "post", "paper"],
         "targets": {"read": 3},

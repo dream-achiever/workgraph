@@ -58,6 +58,9 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
         ("https://hamel.dev/", True),
         ("https://applied-llms.org/", True),
         ("https://www.latent.space/", True),
+        # the customer-facing half: solution architecture, stakeholders
+        ("https://learn.microsoft.com/en-us/azure/architecture/", False),
+        ("https://lethain.com/", True),
     ],
     "ai-era": [
         ("https://simonwillison.net/", True),
@@ -73,6 +76,11 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
         ("https://github.blog/engineering/", False),
         ("https://engineering.atspotify.com/", True),
         ("https://blog.bytebytego.com/", True),
+        # postmortems and incident reviews
+        ("https://blog.cloudflare.com/tag/post-mortem/", True),
+        ("https://sre.google/sre-book/", False),
+        ("https://sre.google/workbook/", False),
+        ("https://surfingcomplexity.blog/", True),
     ],
     "career": [
         ("https://www.techinterviewhandbook.org/negotiation/", False),

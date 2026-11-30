@@ -59,6 +59,11 @@ def add_parser(sub: Any) -> None:
     so.add_argument("--reject", action="append", default=[], metavar="HOST")
     so.add_argument("--pack", action="append", default=[], metavar="PRESET")
     so.add_argument("--drop-pack", action="append", default=[], metavar="PRESET")
+    so.add_argument(
+        "--gaps",
+        action="store_true",
+        help="add the seed packs of every goal track below 70%% coverage",
+    )
     so.add_argument("--json", action="store_true")
     ev = sub.add_parser("eval", help="How well scores agree with your marks")
     ev.add_argument("--json", action="store_true")
@@ -154,10 +159,18 @@ def _grid(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             )
             mark = "+" if t["complete"] else "-"
             best = t["best"]
+            if t.get("mentions"):  # named in lists only: not counted
+                n = t["mentions"]
+                have += f", only named on {n} list page{'s' if n > 1 else ''}"
             print(
                 f"   {mark} {t['topic'][:34]:34} {have}"
                 + (f"  e.g. {best['title'][:40]} <{best['url']}>" if best else "")
             )
+    from workgraph.agents.study import siteindex_sources as sources
+
+    tip = sources.hint(sources.gap_packs(paths, grid))
+    if tip:
+        print("\n" + tip)
     return 0
 
 
@@ -202,6 +215,15 @@ def _sources(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
         print("packs in use: " + ", ".join(sources.add_pack(paths, p)))
     for p in args.drop_pack:
         print("packs in use: " + (", ".join(sources.add_pack(paths, p, True)) or "-"))
+    if args.gaps:
+        from workgraph.agents.study import siteindex_grid as gridmod
+
+        want = sources.gap_packs(paths, gridmod.build(paths, _goals(paths, cfg)))
+        for w in want:
+            sources.add_pack(paths, w["pack"])
+            print(f"pack {w['pack']}: added ({w['goal']} {w['completeness']:.0%})")
+        if not want:
+            print("no thin track without its seed pack")
     if args.scan:
         found = sources.discover(paths, _goals(paths, cfg))
         print(f"{len(found)} sources suggested")

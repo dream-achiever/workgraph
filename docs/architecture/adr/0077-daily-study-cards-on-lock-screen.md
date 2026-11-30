@@ -921,6 +921,25 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
     `weekly.md` (coverage vs a week ago, strong new pages, gaps, waiting sources, scorer check).
   - Additive: new columns (`quality`, `published`, `xcanon`) and tables (`cites`, `page_vec`); a goal without
     `tracks` reads as before; with no goal none of this runs.
+- **Coverage that tells the truth (§39.5, 2026-11-30)**: on the developer's 2,023-page index the grid called
+  case studies 58% covered when most "design WhatsApp / Splitwise" hits were one line in a list of 40 interview
+  questions; every site read the same pages per run whatever its yield; and seed packs for thin tracks were
+  never added because nothing said when they would help.
+  - **Depth** (`siteindex_depth.py`): `focus` = topic in the title or first heading; `section` = a heading of a
+    page that teaches; `mention` = one item of a collection (a home page, a listing kind, page 2+ or a date
+    archive, a blog's root, or a list-like title - "Questions", "Top 10", "Best ... Courses" - with numbered or
+    same-first-word peer headings). The grid and route count only focus/section; mentions are shown ("only
+    named on N list pages"). A focus page with two solution-shaped headings (requirements, API, data model,
+    high-level design, class diagram, deep dive...) counts to `read` as well as its kind's role.
+  - **Pages per site by yield** (`siteindex_planner.page_factor`, `pages_for`): a run's pages x 0.5 + 2 x the
+    site's smoothed relevant share (0.5-2.5); fewer than 5 pages read keeps the plain budget; nothing relevant
+    left gets 0.5. `pages=0` stays 0.
+  - **Packs for thin tracks** (`siteindex_sources.gap_packs`, `hint`): a track below 70% whose preset has a
+    seed pack not in use is named in `site grid` and the weekly report; `study site sources --gaps` adds them.
+    FDE pack gains solution-architecture and engineering-leadership sources (Azure Architecture Center, lethain.com); eng-blogs gains postmortem sources and the preset the words
+    "outage, incident report".
+  - **Blog posts** (`siteindex_extract.is_blog_host`): a long sectioned page on an engineering blog's own host is
+    a `post` (read), not a `tutorial` (learn); other hosts unchanged. Old pages keep their kind until refetched.
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

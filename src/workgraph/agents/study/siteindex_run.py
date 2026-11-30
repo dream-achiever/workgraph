@@ -22,6 +22,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_crawl as crawl
+from workgraph.agents.study import siteindex_planner as planner
 from workgraph.agents.study import siteindex_practice as practice
 from workgraph.agents.study import siteindex_run_goal as run_goal
 from workgraph.agents.study import siteindex_signin as signin
@@ -154,10 +155,16 @@ def run(
             if renderer is not None:
                 g = renderer.wrap(s, g)
             cond = _conditional(s, g, renderer) if get is None and not signed else None
+            n = planner.pages_for(s, pages)
+            if n != pages:
+                log(
+                    f"site {s['host']}: {n} pages this run "
+                    f"(yield x{s.get('page_factor')})"
+                )
             out["sites"][s["host"]] = crawl.crawl(
                 paths,
                 s,
-                max_pages=pages,
+                max_pages=n,
                 minutes=left,
                 get=g,
                 signed=bool(signed),

@@ -13,6 +13,10 @@ crawl planner where to spend the next runs.
 A page counts for a topic when the topic's words are in its title or
 headings (as ``siteindex_coverage``), it is relevant to the goal, it is not
 the same article kept on another site (``xcanon``) and not a thin page.
+It must also *cover* the topic (``siteindex_depth``): a list of questions
+or a blog archive page that only names it is a ``mention``, shown but never
+counted. A worked solution about its topic (requirements, API, data model,
+high-level design...) counts as something to read as well as to practise.
 Each site's index is read once (one query per site), so the grid stays fast
 with hundreds of sites. ``save`` keeps dated snapshots for the weekly report.
 """
@@ -26,10 +30,10 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_depth as depthmod
 from workgraph.agents.study import siteindex_presets as presets
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
-from workgraph.agents.study import siteindex_terms as terms
 from workgraph.agents.study.siteindex_goal import W_LEARNED, Goal
 
 THIN = 0.2
@@ -54,23 +58,23 @@ def _rows(con: sqlite3.Connection) -> list[sqlite3.Row]:
         return []
 
 
-def _bags(r: sqlite3.Row) -> list[set[str]]:
-    """The title and each heading as separate word sets: a topic's words
-    must appear together in one of them, not spread over the page."""
+def _heads(r: sqlite3.Row) -> list[str]:
     try:
         heads = json.loads(r["headings"] or "[]")[:40]
     except ValueError:
         heads = []
-    out = [set(terms.words(str(r["title"] or "")))]
-    out += [set(terms.words(str(h))) for h in heads]
-    return [b for b in out if b]
+    return [str(h) for h in heads if str(h).strip()]
 
 
 def pages_by_topic(
-    paths: HubPaths, goals: list[Goal], host: str = ""
+    paths: HubPaths, goals: list[Goal], host: str = "", mentions: bool = False
 ) -> dict[tuple[str, str], list[dict[str, Any]]]:
     """(goal, topic) -> the relevant pages about it, best first (thin pages
-    and copies of an article kept on another site left out)."""
+    and copies of an article kept on another site left out). A topic's
+    words must be together in the title or in one heading. Pages that only
+    mention the topic (``siteindex_depth``) are left out unless
+    ``mentions``; each page has ``depth``, and ``roles`` (its kind's role,
+    plus ``read`` for a worked solution about the topic)."""
     by = {g.name: g for g in goals}
     found: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for h in [h for h in store.hosts(paths) if host.lower() in h]:
@@ -84,34 +88,54 @@ def pages_by_topic(
             q = r["quality"]
             if g is None or (q is not None and 0 <= q < THIN):
                 continue
-            bags = _bags(r)
+            heads, kind = _heads(r), r["kind"] or "page"
+            title = str(r["title"] or "")
+            role = presets.ROLE_OF.get(kind, "read")
+            worked = None  # solves() once per page, only when needed
             for t in _topics(g):
-                if any(terms.match(tuple(t["stems"]), b) for b in bags):
-                    found.setdefault((g.name, t["label"]), []).append(
-                        {
-                            "url": r["url"],
-                            "title": r["title"] or r["url"],
-                            "site": h,
-                            "kind": r["kind"] or "page",
-                            "role": presets.ROLE_OF.get(r["kind"] or "page", "read"),
-                            "level": r["tier"] or "intermediate",
-                            "score": round(float(r["content"]), 2),
-                        }
-                    )
+                d = depthmod.depth(tuple(t["stems"]), r["url"], title, heads, kind)
+                if not d or (d == depthmod.MENTION and not mentions):
+                    continue
+                roles = [role]
+                if d == depthmod.FOCUS and role != "read":
+                    if worked is None:
+                        worked = depthmod.solves(heads)
+                    if worked:
+                        roles.append("read")
+                found.setdefault((g.name, t["label"]), []).append(
+                    {
+                        "url": r["url"],
+                        "title": r["title"] or r["url"],
+                        "site": h,
+                        "kind": kind,
+                        "role": role,
+                        "roles": roles,
+                        "depth": d,
+                        "level": r["tier"] or "intermediate",
+                        "score": round(float(r["content"]), 2),
+                    }
+                )
+    rank = {depthmod.FOCUS: 0, depthmod.SECTION: 1, depthmod.MENTION: 2}
     for v in found.values():
-        v.sort(key=lambda p: (-p["score"], p["url"]))
+        v.sort(key=lambda p: (rank[p["depth"]], -p["score"], p["url"]))
     return found
 
 
 def build(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, Any]:
     """The grid for ``goals`` over every index (or hosts containing ``host``)."""
     cells: dict[tuple[str, str], dict[str, Any]] = {}
-    for key, pages in pages_by_topic(paths, goals, host).items():
+    for key, pages in pages_by_topic(paths, goals, host, mentions=True).items():
         c = cells.setdefault(
-            key, {"roles": {}, "levels": {}, "best": pages[0], "sites": set()}
+            key,
+            {"roles": {}, "levels": {}, "best": None, "sites": set(), "mentions": 0},
         )
         for p in pages:
-            c["roles"][p["role"]] = c["roles"].get(p["role"], 0) + 1
+            if p["depth"] not in depthmod.COUNTS:
+                c["mentions"] += 1
+                continue
+            c["best"] = c["best"] or p
+            for role in p["roles"]:
+                c["roles"][role] = c["roles"].get(role, 0) + 1
             c["levels"][p["level"]] = c["levels"].get(p["level"], 0) + 1
             c["sites"].add(p["site"])
     out: dict[str, Any] = {"goals": []}
@@ -123,6 +147,7 @@ def build(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, Any]:
                 "levels": {},
                 "best": None,
                 "sites": set(),
+                "mentions": 0,
             }
             missing = {}
             for role, need in g.targets.items():
@@ -141,6 +166,7 @@ def build(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, Any]:
                     "missing": missing,
                     "complete": not missing,
                     "sites": len(c["sites"]),
+                    "mentions": c["mentions"],
                     "best": c["best"],
                 }
             )
