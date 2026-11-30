@@ -52,7 +52,7 @@ def duplicate(con: Any, fr: Frontier, q: Any, ex: Extract, today: dt.date) -> bo
             store.enqueue(con, ex.canonical, q["depth"], q["prio"], q["via"])
         fr.got["duplicate"] += 1
         return True
-    tw = dedup.twin(con, url, dedup.simhash(ex.text))
+    tw = dedup.twin(con, url, dedup.simhash(ex.text), ex.title)
     if tw:
         store.mark(con, url, "duplicate", today.isoformat())
         store.update_page(con, url, canon=tw)

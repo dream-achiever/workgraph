@@ -1051,6 +1051,17 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   - Not changed: requiring every word of a 3-word topic in the grid would drop false hits ("Codecademy Blog
     - Page 2" for *AI pair programming*) but also real ones where stems differ ("LLM Evaluation: Methods,
     Metrics & Tools"); left for a separate decision.
+- **A templated site's lessons are not one page (§39.11, 2026-11-30)**: systemdesignschool.io sends each
+  lesson as a JavaScript shell; the HTML holds only the shared course sidebar and the title, so the text
+  fingerprints of different lessons (*celebrity problem and hybrid fan-out*, *Kafka exercise*, *message
+  queue*...) were 2-4 bits apart (threshold 3) and 8 of them were kept as duplicates of one page.
+  `siteindex_dedup.twin` now also needs the titles to agree (`same_title`: one title's words all in the
+  other's; an empty title cannot tell), which mirrors, print copies and the same post under two categories
+  still do. Because the crawl never re-queues a URL that has a page row, `dedup.release` deletes the old
+  `duplicate` marker rows once per index (meta `dedup_rule` < `RULE` = 2, in `Frontier.start`); the inventory
+  queues them again and today's rule re-checks them (canonical copies are simply marked again). Live: 8
+  released and re-read, 0 duplicates, the fan-out lesson kept. Other indexes re-check their duplicates once
+  on their next run (a few hundred reads in all).
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

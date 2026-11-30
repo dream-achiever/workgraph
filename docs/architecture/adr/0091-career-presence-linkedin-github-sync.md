@@ -65,3 +65,22 @@ local repo paths and `activity_authors` the developer's git identities; `presenc
 own commits per ISO week (keyed by Monday, first to last commit, so no "today" and no churn) and the README
 gets a weekly bar chart (`assets/activity-*.svg`), monthly and yearly totals and dated `journey` milestones
 (`when|what`). Only totals are published: no repo name, path, email or commit message.
+
+## Addendum (2026-11-30): self-improvement and self-repair
+
+The daily `career-presence` job now keeps the profile true without the developer:
+
+- **Live numbers** (`presence/counters.py`): `counters` (`name|commits|files|dirs|json|...`) are measured each
+  run and any text field says `{name}` or `{name+}` (rounded down, "30+"). A broken source keeps its last good
+  value (`presence/health.json`) and is reported, never published as 0. A placeholder with no value blocks
+  publishing.
+- **Self-repair** (`presence/repair.py`): a repo in `activity` or a `commits` counter that moved is found again by
+  its root commit (bounded walk of the old parent and usual code folders) and the setting is rewritten, logged.
+  After every publish the job reads GitHub back (`sync.verify`); what did not stick is re-planned and written
+  once more, what still differs is logged and notified. A graphic deleted on GitHub is rewritten on the next run.
+  Signed out of `gh`: one developer todo, not a daily failure. Graphics are published even when a hand-edited
+  README is kept (was skipped silently).
+- **Self-improvement** (`presence/improve.py`): a linkless project that became a public repo is linked; a month
+  with 20+ commits and no milestone is suggested with that month's Conventional Commit scopes; grown numbers are
+  reported. Ideas, blockers and hand-edit notices notify once per distinct content (`state.json` `told_lines`).
+- `presence doctor` shows live numbers, recent self-repairs, problems and the pending plan; exit 1 when unhealthy.

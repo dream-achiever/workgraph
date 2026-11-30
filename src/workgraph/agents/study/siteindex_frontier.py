@@ -35,6 +35,7 @@ import sqlite3
 from collections.abc import Callable
 from typing import Any
 
+from workgraph.agents.study import siteindex_dedup as dedup
 from workgraph.agents.study import siteindex_goal as goalmod
 from workgraph.agents.study import siteindex_inventory as inv
 from workgraph.agents.study import siteindex_score as score
@@ -275,6 +276,9 @@ class Frontier:
                 f"goal changed: scored {got['pages']} pages and {got['listed']} "
                 f"listed URLs again ({got['relevant']} relevant)"
             )
+        freed = dedup.release(con)
+        if freed:
+            log(f"{freed} pages marked duplicate by the old rule: checked again")
         refilled = refill(con, self.thin)
         lifted = thinmod.lift(con, self.thin)
         if lifted:

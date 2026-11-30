@@ -6,7 +6,10 @@
 - ``simhash``: a 64-bit fingerprint of the main text; two pages whose
   fingerprints differ in at most ``NEAR`` bits are the same text (a mirror,
   a print copy, the same post under two categories): the later one is kept
-  as ``duplicate`` and points to the first (``pages.canon``).
+  as ``duplicate`` and points to the first (``pages.canon``), but only
+  when their titles agree too: on a templated site (a course whose lesson
+  text loads in the browser) every page carries the same sidebar, so the
+  fingerprints match while the titles name different lessons.
 
 URL noise (tracking parameters, fragments) is already dropped by
 ``siteindex_extract.norm_url``; AMP, print and other-language copies get a
@@ -21,6 +24,7 @@ import re
 import sqlite3
 import urllib.parse
 
+from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import siteindex_terms as terms
 from workgraph.agents.study.siteindex_extract import host_of, norm_url
 
@@ -64,14 +68,39 @@ def distance(a: str, b: str) -> int:
     return (int(a, 16) ^ int(b, 16)).bit_count()
 
 
-def twin(con: sqlite3.Connection, url: str, h: str) -> str:
-    """Another kept page with (nearly) the same text, or ""."""
+def same_title(a: str, b: str) -> bool:
+    """Could two page titles name the same page? Yes when one title's words
+    are all in the other ("Kafka Exercise" and "Kafka Exercise | Site"), or
+    when either has no words to tell by."""
+    wa, wb = set(terms.words(a or "")), set(terms.words(b or ""))
+    if not wa or not wb:
+        return True
+    return wa <= wb or wb <= wa
+
+
+def twin(con: sqlite3.Connection, url: str, h: str, title: str = "") -> str:
+    """Another kept page with (nearly) the same text and a matching title
+    (``same_title``), or ""."""
     if not h:
         return ""
     for row in con.execute(
-        "SELECT url, hash FROM pages WHERE status='ok' AND hash!='' AND url!=?",
+        "SELECT url, hash, title FROM pages WHERE status='ok' AND hash!='' AND url!=?",
         (url,),
     ):
-        if distance(h, row[1]) <= NEAR:
+        if distance(h, row[1]) <= NEAR and same_title(title, row[2] or ""):
             return str(row[0])
     return ""
+
+
+RULE = 2  # 2: a twin needs a matching title too (meta ``dedup_rule``)
+
+
+def release(con: sqlite3.Connection) -> int:
+    """Once per index after the duplicate rule changed: forget the pages it
+    marked ``duplicate`` (rows with no text, only ``canon``) so the inventory
+    queues them again and they are checked by today's rule. How many."""
+    if (store.get_meta(con, "dedup_rule") or 1) >= RULE:
+        return 0
+    cur = con.execute("DELETE FROM pages WHERE status='duplicate'")
+    store.set_meta(con, "dedup_rule", RULE)
+    return int(cur.rowcount or 0)
