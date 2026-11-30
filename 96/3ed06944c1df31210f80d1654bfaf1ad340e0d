@@ -1,0 +1,59 @@
+src/workgraph/agents/study/siteindex_frontier.py
+  s_37509ac9114b92::t_ee02f10ea15e0d 22-27,52,187-225,278,282-284
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_fcbb72914d4a1c::t_fc98ca90a13f76 991-1013
+src/workgraph/agents/study/cli_site.py
+  s_fcbb72914d4a1c::t_dc290a84e13bd4 177-181,218-229
+src/workgraph/agents/study/cli_site_plan.py
+  s_fcbb72914d4a1c::t_9394d2d22a765f 162-163,171-175,248-253
+src/workgraph/agents/study/siteindex_crawl.py
+  s_fcbb72914d4a1c::t_3780a2567520f3 172-175
+src/workgraph/agents/study/siteindex_goal.py
+  s_fcbb72914d4a1c::t_73d239313e6056 491-495,498
+src/workgraph/agents/study/siteindex_grid.py
+  s_fcbb72914d4a1c::t_75beb311da37fd 34,142-143,149,158,161-162,179,194-195
+src/workgraph/agents/study/siteindex_offtrack.py
+  s_fcbb72914d4a1c::t_3ff36a64bc8156 1-66
+src/workgraph/agents/study/siteindex_planner.py
+  s_fcbb72914d4a1c::t_21a643e5ee70ff 20-27,43,66-80,121,126,129-131
+src/workgraph/agents/study/siteindex_pool.py
+  s_37509ac9114b92::t_f8c093da3979fc 1-78
+src/workgraph/agents/study/siteindex_presets.py
+  s_37509ac9114b92::t_dfa9d05bb9c8b4 68-71,324-325
+src/workgraph/agents/study/siteindex_score.py
+  s_fcbb72914d4a1c::t_2ac1b8630f524c 23,156,162-170,239
+src/workgraph/agents/study/siteindex_senses.py
+  s_fcbb72914d4a1c::t_c7ea143dd56c54 30-31
+src/workgraph/agents/study/siteindex_sources.py
+  s_fcbb72914d4a1c::t_00a989fce2178b 259,266,276-291
+src/workgraph/agents/study/siteindex_star.py
+  s_fcbb72914d4a1c::t_0c5778b382ca24 276-278
+src/workgraph/agents/study/siteindex_star_pair.py
+  s_fcbb72914d4a1c::t_1b7a031261e059 1-175
+tests/test_agents_study_siteindex_offer_gaps.py
+  s_fcbb72914d4a1c::t_3efce3f47c16be 1-239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "963ed06944c1df31210f80d1654bfaf1ad340e0d",
+  "prompts": {},
+  "sessions": {
+    "s_37509ac9114b92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ef31957-0f7f-4327-9e7c-bb89f41291e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_fcbb72914d4a1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c772126a-5d08-44b6-a26a-6dd0444b7239",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
