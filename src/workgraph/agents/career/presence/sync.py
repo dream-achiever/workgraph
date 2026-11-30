@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Plan and apply: LinkedIn export -> GitHub profile, GitHub -> LinkedIn kit.
+
+``plan`` reads only; ``apply`` writes to GitHub and appends a row to
+``presence/log.jsonl``. Previews (``README.preview.md``, ``linkedin-kit.md``)
+are written on every plan so the developer can read them before applying.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.career import brag, store
+from workgraph.agents.career import profile as facts_mod
+from workgraph.agents.career.presence import linkedin, model, render, settings
+from workgraph.agents.career.presence.github import GitHub, Live
+from workgraph.agents.context import HubPaths
+
+
+@dataclass
+class Plan:
+    login: str
+    live: Live
+    prof: model.Profile
+    repos: list[dict[str, Any]]
+    readme: str
+    user_changes: dict[str, Any] = field(default_factory=dict)
+    add_social: str = ""
+    readme_changed: bool = False
+    kit: list[str] = field(default_factory=list)
+
+    @property
+    def empty(self) -> bool:
+        return not (self.user_changes or self.add_social or self.readme_changed)
+
+    def digest(self) -> str:
+        raw = json.dumps(
+            [
+                self.user_changes,
+                self.add_social,
+                self.readme if self.readme_changed else "",
+            ],
+            sort_keys=True,
+        )
+        return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+    def lines(self) -> list[str]:
+        out = []
+        for k, v in self.user_changes.items():
+            out.append(f"GitHub {k}: {self.live.user.get(k)!r} -> {v!r}")
+        if self.add_social:
+            out.append(f"GitHub social link: add {self.add_social}")
+        if self.readme_changed:
+            where = f"{self.login}/{self.login}"
+            verb = "update" if self.live.readme else "create"
+            out.append(f"Profile README: {verb} {where}/README.md")
+        return out
+
+
+def import_export(paths: HubPaths, source: Path) -> dict[str, Any]:
+    data = linkedin.parse(source)
+    data["source"] = linkedin.stamp(source)
+    data["imported"] = dt.datetime.now().isoformat(timespec="seconds")
+    store.write_obj(settings.linkedin_cache(paths), data)
+    return data
+
+
+def refresh_linkedin(
+    paths: HubPaths, conf: dict[str, Any]
+) -> tuple[dict[str, Any], str]:
+    """The cached export, re-imported when a newer one landed. Returns
+    (data, message) where message says what happened ("" when nothing)."""
+    cached = store.read_obj(settings.linkedin_cache(paths))
+    folder = Path(str(conf.get("linkedin_dir") or "~/Downloads")).expanduser()
+    newest = linkedin.newest_export(folder)
+    if newest and linkedin.stamp(newest) != cached.get("source"):
+        try:
+            return (
+                import_export(paths, newest),
+                f"imported LinkedIn export {newest.name}",
+            )
+        except ValueError as exc:
+            return cached, f"skipped {newest.name}: {exc}"
+    return cached, ""
+
+
+def plan(
+    paths: HubPaths, gh: GitHub, private_terms: list[str], li: dict[str, Any]
+) -> Plan:
+    conf = settings.load(paths)
+    live = gh.fetch()
+    login = live.login
+    highlights = model.public_highlights(
+        brag.load(paths)["entries"], conf["highlights"], private_terms
+    )
+    prof = model.build(li, facts_mod.load(paths), conf, highlights)
+    repos = model.featured(live.repos, login, conf, settings.MAX_FEATURED)
+    readme = render.merge(live.readme, render.block(prof, repos))
+    want = render.user_fields(prof, bool(conf["hireable"]))
+    changes = {
+        k: v
+        for k, v in want.items()
+        if (live.user.get(k) or ("" if k != "hireable" else False)) != v
+    }
+    social = ""
+    if prof.linkedin and not any("linkedin.com" in s.lower() for s in live.socials):
+        social = prof.linkedin
+    p = Plan(
+        login=login,
+        live=live,
+        prof=prof,
+        repos=repos,
+        readme=readme,
+        user_changes=changes,
+        add_social=social,
+        readme_changed=(live.readme or "") != readme,
+        kit=render.linkedin_kit(prof, login, repos),
+    )
+    write_previews(paths, p)
+    return p
+
+
+def write_previews(paths: HubPaths, p: Plan) -> None:
+    out = settings.presence_dir(paths)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, text in (
+        ("README.preview.md", p.readme),
+        (
+            "linkedin-kit.md",
+            "# LinkedIn update kit\n\n"
+            + "\n".join(p.kit or ["Nothing to add."])
+            + "\n",
+        ),
+    ):
+        f = out / name
+        f.write_text(text, "utf-8")
+        f.chmod(0o600)
+
+
+def apply(paths: HubPaths, gh: GitHub, p: Plan) -> list[str]:
+    done: list[str] = []
+    if p.user_changes:
+        gh.update_user(p.user_changes)
+        done.append(f"updated GitHub {', '.join(p.user_changes)}")
+    if p.add_social:
+        gh.add_social(p.add_social)
+        done.append("linked LinkedIn on GitHub")
+    if p.readme_changed:
+        if not p.live.profile_repo:
+            gh.create_profile_repo(p.login, f"{p.prof.name or p.login}: profile")
+            done.append(f"created {p.login}/{p.login}")
+        gh.put_readme(p.login, p.readme, p.live.readme_sha, "docs: sync profile README")
+        done.append("published profile README")
+    store.append_row(
+        settings.presence_dir(paths) / "log.jsonl",
+        {
+            "at": dt.datetime.now().isoformat(timespec="seconds"),
+            "done": done,
+            "digest": p.digest(),
+        },
+    )
+    return done

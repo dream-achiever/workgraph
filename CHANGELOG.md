@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-11-30
+
+- feat(agents): career presence keeps the GitHub profile in sync with a LinkedIn export, writes a LinkedIn paste kit and scores the profile for recruiters
+
 ## [0.80.0] - 2026-11-30
 
 - feat(ci): use nothing that costs money: drop GitHub Actions and Dependabot, run checks with scripts/check.sh

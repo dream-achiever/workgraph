@@ -1,0 +1,50 @@
+# ADR-0091: Career presence: LinkedIn and GitHub profiles kept in step
+
+- **Status:** Accepted
+- **Date:** 2026-11-30
+- **Related:** ADR-0081 (career data is private), ADR-0085 (career profile facts), ADR-0062 (schedule),
+  ADR-0090 (nothing that costs money)
+
+## Context
+
+A recruiter, hiring manager or interviewer opens a candidate's GitHub profile and decides in seconds. Most
+developers' profiles say little: no bio, no profile README, unpinned or undescribed repos, and facts that
+disagree with LinkedIn (old title, old company). Keeping two profiles in step by hand means it stops after
+the first job change.
+
+LinkedIn offers members no API to read or write their own profile, and scraping the site breaks its terms.
+It does offer "Get a copy of your data": a ZIP of CSV files (`Profile.csv`, `Positions.csv`, `Skills.csv`,
+`Education.csv`, `Certifications.csv`, `Projects.csv`). GitHub has a full REST API, which the `gh` CLI
+reaches with the developer's own sign-in. GitHub has no API for pinned repositories.
+
+## Decision
+
+- `workgraph agents career presence` treats LinkedIn as the source of truth for who you are (name, headline,
+  About, current role, location, positions, skills, education) and GitHub as the source for what you built.
+- **LinkedIn to GitHub, automatic.** The newest `*LinkedIn*.zip` in `linkedin_dir` (default `~/Downloads`)
+  is imported when it changes (name, size and time). `sync` plans: GitHub `name`, `bio` (headline, cut to
+  160), `company`, `location`, `blog`, `hireable`, a LinkedIn social link, and the profile README in the
+  `<login>/<login>` repo (created when missing). `--apply` publishes; the daily `career-presence` job runs
+  `sync --auto`, which publishes only when `auto_apply` is on and otherwise notifies once per change.
+- **GitHub to LinkedIn, a kit.** Because LinkedIn cannot be written, `linkedin-kit.md` lists what to paste:
+  the GitHub link (contact info and Featured), a Projects entry per featured repo LinkedIn lacks, and skills
+  the repos show that LinkedIn does not list.
+- **README for a quick reader.** Name, headline, pitch, current role, location, what you are open to, links;
+  then Impact, Featured work (table), Tech stack, Experience, Education, contact. Deterministic: no model and
+  no date, so an unchanged profile never makes a commit. Only text between the
+  `workgraph:presence:start/end` markers is workgraph's; the developer's own text is kept.
+- **Score.** `status` scores the profile out of 100 from facts read from GitHub (fields set, LinkedIn link,
+  README present and in sync, 4+ featured repos, each with a description, topics, licence and README, a
+  public push in 30 days) with a one-line fix per miss, and names the repos to pin by hand.
+- **Privacy.** Brag entries reach the README only when the developer adds their id with `presence
+  highlight add`, and always pass `stories.sanitise` with the career `private_terms`. Email is off unless
+  `show_email` is on. Settings, the imported export and previews live under `~/.agents/career/` (0600).
+- **Cost and auth.** `gh` holds the token; workgraph stores none. No model and no paid service is used; the
+  job needs only the network.
+
+## Consequences
+
+- One job change on LinkedIn plus a fresh export updates GitHub the next morning.
+- The developer must request the LinkedIn export (LinkedIn emails a link; minutes for the basic export).
+- Pins stay manual; the score names which ones.
+- Publishing is outward-facing, so nothing is written to GitHub until `--apply` or `auto_apply` on.

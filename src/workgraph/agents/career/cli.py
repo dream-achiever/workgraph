@@ -62,10 +62,11 @@ def add_career_parser(asub: Any) -> None:
 
     cli_coding.add_parsers(sub)
 
-    from workgraph.agents.career import calibration, cli_prep, cli_stories
+    from workgraph.agents.career import calibration, cli_prep, cli_presence, cli_stories
 
     cli_stories.add_parsers(sub)
     cli_prep.add_parsers(sub)
+    cli_presence.add_parsers(sub)
     calibration.add_parser(sub)
 
     sub.add_parser("collect", help="The daily job: brag drafts, debrief reminders")
@@ -102,6 +103,7 @@ def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
         cli_leads,
         cli_practice,
         cli_prep,
+        cli_presence,
         cli_stories,
     )
 
@@ -115,6 +117,7 @@ def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
         **cli_practice.HANDLERS,
         **cli_leads.HANDLERS,
         **cli_prep.HANDLERS,
+        **cli_presence.HANDLERS,
         "coding": cli_coding.cmd_coding,
         "stories": cli_stories.cmd_stories,
         "calibration": calibration.cmd,

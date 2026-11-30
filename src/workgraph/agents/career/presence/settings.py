@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``~/.agents/career/presence.json``: how the public profile is built.
+
+Every value is the developer's own; defaults publish nothing extra:
+
+- ``pitch``: one or two sentences under the headline (default: the start of
+  the LinkedIn About text).
+- ``open_to``: what you look for, e.g. "Senior backend roles, remote".
+- ``featured``: repo names to feature in this order (default: picked by
+  stars, forks and recent pushes).
+- ``hide``: repo names never featured.
+- ``highlights``: brag entry ids you chose to show publicly (redacted with
+  the career ``private_terms``). Empty = no Impact section.
+- ``show_email``: put the profile email on the README (default off).
+- ``hireable``: GitHub's "Available for hire" flag (default on).
+- ``auto_apply``: the daily job publishes changes without asking (default
+  off: it only tells you what changed).
+- ``linkedin_dir``: where LinkedIn exports land (default ``~/Downloads``).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.career.store import career_dir, read_obj, write_obj
+from workgraph.agents.context import HubPaths
+
+DEFAULTS: dict[str, Any] = {
+    "pitch": "",
+    "open_to": "",
+    "featured": [],
+    "hide": [],
+    "highlights": [],
+    "show_email": False,
+    "hireable": True,
+    "auto_apply": False,
+    "linkedin_dir": "~/Downloads",
+}
+LISTS = ("featured", "hide", "highlights")
+FLAGS = ("show_email", "hireable", "auto_apply")
+MAX_FEATURED = 6
+
+
+def presence_dir(paths: HubPaths) -> Path:
+    return career_dir(paths) / "presence"
+
+
+def settings_path(paths: HubPaths) -> Path:
+    return career_dir(paths) / "presence.json"
+
+
+def load(paths: HubPaths) -> dict[str, Any]:
+    raw = read_obj(settings_path(paths))
+    out = dict(DEFAULTS)
+    for key, default in DEFAULTS.items():
+        value = raw.get(key, default)
+        if key in LISTS:
+            out[key] = (
+                [str(v).strip() for v in value if str(v).strip()]
+                if isinstance(value, list)
+                else []
+            )
+        elif key in FLAGS:
+            out[key] = bool(value)
+        else:
+            out[key] = str(value or "").strip()
+    return out
+
+
+def save(paths: HubPaths, data: dict[str, Any]) -> None:
+    write_obj(settings_path(paths), {k: data.get(k, v) for k, v in DEFAULTS.items()})
+
+
+def set_value(paths: HubPaths, key: str, value: str) -> dict[str, Any]:
+    if key not in DEFAULTS:
+        raise ValueError(f"no presence setting {key!r}; one of {', '.join(DEFAULTS)}")
+    data = load(paths)
+    if key in LISTS:
+        data[key] = [v.strip() for v in value.split(",") if v.strip()]
+    elif key in FLAGS:
+        if value.lower() not in ("on", "off", "true", "false", "yes", "no"):
+            raise ValueError(f"{key}: on or off")
+        data[key] = value.lower() in ("on", "true", "yes")
+    else:
+        data[key] = value.strip()
+    save(paths, data)
+    return data
+
+
+def linkedin_cache(paths: HubPaths) -> Path:
+    return presence_dir(paths) / "linkedin.json"
