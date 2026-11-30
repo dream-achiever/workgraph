@@ -48,7 +48,11 @@ def stack(prof: Profile, repos: list[dict[str, Any]]) -> list[str]:
     return list(seen.values())[:SKILLS_MAX]
 
 
-def block(prof: Profile, repos: list[dict[str, Any]]) -> str:
+def block(
+    prof: Profile,
+    repos: list[dict[str, Any]],
+    projects: list[dict[str, str]] | None = None,
+) -> str:
     out: list[str] = [START, ""]
     out.append(f"# {prof.name}" if prof.name else "# Hi there")
     if prof.headline:
@@ -83,7 +87,7 @@ def block(prof: Profile, repos: list[dict[str, Any]]) -> str:
             out.append(f"- **{_cell(h.get('title', ''))}**: {_cell(tail)}{num}")
         out += [f"- {line}" for line in prof.impact]
     shown = [r for r in repos if r.get("description")]  # no empty cells
-    if shown:
+    if shown or projects:
         out += [
             "",
             "## Featured work",
@@ -91,6 +95,13 @@ def block(prof: Profile, repos: list[dict[str, Any]]) -> str:
             "| Project | What it does | Stack | ★ |",
             "|---|---|---|---|",
         ]
+        for pr in projects or []:
+            name = _cell(pr["name"])
+            title = f"[{name}]({pr['link']})" if pr.get("link") else f"**{name}**"
+            out.append(
+                f"| {title} | {_cell(pr['description'])} "
+                f"| {_cell(pr.get('stack', ''))} | — |"
+            )
         for r in shown:
             tech = ", ".join(_tags(r, 3))
             out.append(

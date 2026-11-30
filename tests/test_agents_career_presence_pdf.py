@@ -258,3 +258,27 @@ def test_readme_edited_on_github_is_kept_unless_forced(tmp_path: Path) -> None:
     assert gh.puts == ["mine"]
     sync.apply(hub, gh, plan, force=True)
     assert gh.puts[-1] == "new"
+
+
+def test_private_project_is_featured_first_without_a_repo(tmp_path: Path) -> None:
+    import argparse
+
+    from workgraph.agents.career import cli_presence
+    from workgraph.agents.career import config as cfgmod
+
+    hub = HubPaths(tmp_path / "home")
+    hub.agents_dir.mkdir(parents=True)
+    args = argparse.Namespace(
+        presence_command="project",
+        action="add",
+        name="tool",
+        description="Does a | thing",
+        stack="Python",
+        link="",
+    )
+    cli_presence.cmd_presence(args, hub, cfgmod.CareerConfig())
+    projects = settings.load(hub)["projects"]
+    text = render.block(model.Profile(name="A"), [], projects)
+    assert "| **tool** | Does a \\| thing | Python | — |" in text
+    with pytest.raises(ValueError, match="project add"):
+        settings.set_value(hub, "projects", "x")

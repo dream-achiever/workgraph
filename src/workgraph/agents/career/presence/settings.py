@@ -20,6 +20,9 @@ Every value is the developer's own; defaults publish nothing extra:
   off: it only tells you what changed).
 - ``roles``: jobs LinkedIn does not show yet, or corrections (same company
   and title replace LinkedIn's), set with ``career presence role add``.
+- ``projects``: work to feature that is not a public repo (a private repo,
+  an employer product): name, description, stack, optional link; shown
+  first under Featured work. Set with ``career presence project add``.
 - ``linkedin_dir``: where LinkedIn exports land (default ``~/Downloads``).
 """
 
@@ -45,9 +48,11 @@ DEFAULTS: dict[str, Any] = {
     "auto_apply": False,
     "linkedin_dir": "~/Downloads",
     "roles": [],
+    "projects": [],
 }
 LISTS = ("featured", "hide", "highlights", "skills")
 ROLE_KEYS = ("company", "title", "start", "end", "location", "description")
+PROJECT_KEYS = ("name", "description", "stack", "link")
 FLAGS = ("show_email", "hireable", "auto_apply")
 MAX_FEATURED = 6
 
@@ -71,6 +76,12 @@ def load(paths: HubPaths) -> dict[str, Any]:
                 for r in (value if isinstance(value, list) else [])
                 if isinstance(r, dict) and r.get("company") and r.get("title")
             ]
+        elif key == "projects":
+            out[key] = [
+                {k: str(v) for k, v in r.items() if k in PROJECT_KEYS}
+                for r in (value if isinstance(value, list) else [])
+                if isinstance(r, dict) and r.get("name") and r.get("description")
+            ]
         elif key in LISTS:
             out[key] = (
                 [str(v).strip() for v in value if str(v).strip()]
@@ -89,8 +100,8 @@ def save(paths: HubPaths, data: dict[str, Any]) -> None:
 
 
 def set_value(paths: HubPaths, key: str, value: str) -> dict[str, Any]:
-    if key == "roles":
-        raise ValueError("roles: use `career presence role add|remove`")
+    if key in ("roles", "projects"):
+        raise ValueError(f"{key}: use `career presence {key[:-1]} add|remove`")
     if key not in DEFAULTS:
         raise ValueError(f"no presence setting {key!r}; one of {', '.join(DEFAULTS)}")
     data = load(paths)

@@ -59,6 +59,12 @@ def add_parsers(sub: Any) -> None:
     ro.add_argument("--end", default="", help="empty = current job")
     ro.add_argument("--location", default="")
     ro.add_argument("--bullet", action="append", default=[], help="repeat per bullet")
+    pj = ps.add_parser("project", help="Feature work that is not a public repo")
+    pj.add_argument("action", choices=["add", "remove", "list"])
+    pj.add_argument("--name", default="")
+    pj.add_argument("--description", default="")
+    pj.add_argument("--stack", default="", help="comma list")
+    pj.add_argument("--link", default="", help="optional public link")
     sc = ps.add_parser("schedule", help=f"Add or remove the daily `{JOB}` job")
     sc.add_argument("action", choices=["install", "remove", "print"])
 
@@ -87,6 +93,8 @@ def cmd_presence(
         return _show(paths)
     if command == "highlight":
         return _highlight(paths, args.action, args.id)
+    if command == "project":
+        return _project(paths, args)
     if command == "role":
         return _role(paths, args)
     if command == "schedule":
@@ -270,6 +278,33 @@ def _role(paths: HubPaths, args: argparse.Namespace) -> int:
         settings.save(paths, conf)
     for r in roles:
         print(f"{r['title']}, {r['company']} · {r['start']} to {r['end'] or 'present'}")
+    return 0
+
+
+def _project(paths: HubPaths, args: argparse.Namespace) -> int:
+    conf = settings.load(paths)
+    items = [p for p in conf["projects"] if p["name"].lower() != args.name.lower()]
+    if args.action != "list":
+        if not args.name:
+            raise ValueError("project: --name is required")
+        if args.action == "add":
+            if not args.description:
+                raise ValueError("project add: --description is required")
+            items.insert(
+                0,
+                {
+                    "name": args.name,
+                    "description": args.description,
+                    "stack": args.stack,
+                    "link": args.link,
+                },
+            )
+        conf["projects"] = items
+        settings.save(paths, conf)
+    else:
+        items = conf["projects"]
+    for p in items:
+        print(f"{p['name']}: {p['description'][:80]}")
     return 0
 
 

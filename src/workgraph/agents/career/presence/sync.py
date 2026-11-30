@@ -107,7 +107,7 @@ def plan(
     )
     prof = model.build(li, facts_mod.load(paths), conf, highlights)
     repos = model.featured(live.repos, login, conf, settings.MAX_FEATURED)
-    readme = render.merge(live.readme, render.block(prof, repos))
+    readme = render.merge(live.readme, render.block(prof, repos, conf["projects"]))
     want = render.user_fields(prof, bool(conf["hireable"]))
     changes, kept = field_changes(paths, live.user, want)
     social = ""
