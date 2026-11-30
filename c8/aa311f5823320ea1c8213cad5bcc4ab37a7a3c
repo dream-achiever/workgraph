@@ -1,0 +1,19 @@
+src/workgraph/agents/career/presence/badges.py
+  s_37509ac9114b92::t_50a2a5f7c28b2d 24,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c8aa311f5823320ea1c8213cad5bcc4ab37a7a3c",
+  "prompts": {},
+  "sessions": {
+    "s_37509ac9114b92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ef31957-0f7f-4327-9e7c-bb89f41291e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
