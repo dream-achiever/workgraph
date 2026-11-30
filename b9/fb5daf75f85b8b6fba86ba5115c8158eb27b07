@@ -1,0 +1,72 @@
+src/workgraph/agents/career/presence/activity.py
+  s_50674ec6231e5a::t_48d3ad15a31bd4 40-49,54-59,67
+src/workgraph/agents/career/presence/model.py
+  s_50674ec6231e5a::t_4c65c55fe24fd1 32,91
+src/workgraph/agents/career/presence/sync.py
+  s_50674ec6231e5a::t_a6140b19954b66 294
+  s_50674ec6231e5a::t_c8ec40a06a995e 22,24,28,49-52,124-128,132-133,138-145,148,153-158,160,196-199
+  s_50674ec6231e5a::t_806c3df518197a 134-137,317-333
+  s_50674ec6231e5a::t_48d3ad15a31bd4 129-131,159
+src/workgraph/agents/career/presence/repair.py
+  s_50674ec6231e5a::t_48d3ad15a31bd4 26,138,177-179
+  s_50674ec6231e5a::t_29062ebe175981 1-25,27-137,139-176,180-191
+src/workgraph/agents/career/presence/render.py
+  s_50674ec6231e5a::t_4c65c55fe24fd1 132
+tests/test_agents_study_siteindex_ground.py
+  s_2b860f41fecd80::t_106028f24527d7 97-116
+src/workgraph/agents/career/presence/counters.py
+  s_50674ec6231e5a::t_3d5a8c3df53883 70,73-74
+  s_50674ec6231e5a::t_48d3ad15a31bd4 57-61,65,71-72,77,97,107,124-125,128-130
+  s_50674ec6231e5a::t_4c65c55fe24fd1 149
+  s_50674ec6231e5a::t_8baf2a59a52bcd 1-56,62-64,66-69,75-76,78-96,98-106,108-123,126-127,131-148,150-158
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_2b860f41fecd80::t_197719c5cc6fb1 1040-1053
+tests/test_agents_career_presence_selfheal.py
+  s_50674ec6231e5a::t_ece8fe366db08d 14,175-177,195-199
+  s_50674ec6231e5a::t_bdf7af55b8cb78 283
+  s_50674ec6231e5a::t_4c65c55fe24fd1 253-255,268-269,276-279,281,292-300,302-319
+  s_50674ec6231e5a::t_1f1e52d7a8eed5 301
+  s_50674ec6231e5a::t_5cee3cc0d09eb2 1-13,17-24,26-29,31-83,85-121,123-154,156-174,178-180,182-194,200-202,206-208,210-220,222-235,237-245,250-252,256,258,284
+  s_50674ec6231e5a::t_d0a4915a343ff3 15-16,25,30,84,122,155,181,203-205,209,221,236,249
+  s_50674ec6231e5a::t_35d2fa98f99aac 246-248,257,259-267,270-275,280,282,285-291
+src/workgraph/agents/career/presence/settings.py
+  s_50674ec6231e5a::t_c8ec40a06a995e 41-43,76,80,82,137-142
+  s_50674ec6231e5a::t_4c65c55fe24fd1 11-12,60
+src/workgraph/agents/career/presence/improve.py
+  s_50674ec6231e5a::t_3d5a8c3df53883 58
+  s_50674ec6231e5a::t_48d3ad15a31bd4 48-52,57,81,89
+  s_50674ec6231e5a::t_fe700da8e2a4b5 1-47,53-56,59-80,82-88,90-123
+src/workgraph/agents/career/cli_presence.py
+  s_50674ec6231e5a::t_806c3df518197a 35-38,119,136-137,140-142,167-168,171-175,180,185-188,214-227,232-237,239-300
+  s_50674ec6231e5a::t_151fdc92a7862d 228
+  s_50674ec6231e5a::t_d0a4915a343ff3 229-231
+  s_50674ec6231e5a::t_3d5a8c3df53883 238
+  s_50674ec6231e5a::t_d5ee3774bff619 156-166,192-194
+  s_50674ec6231e5a::t_dc3c1d86f29c28 301-302
+tests/test_agents_career_presence.py
+  s_50674ec6231e5a::t_e40fdbdc8e95a9 414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9fb5daf75f85b8b6fba86ba5115c8158eb27b07",
+  "prompts": {},
+  "sessions": {
+    "s_2b860f41fecd80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3972e397-1ec3-4e2e-8281-3bd5d5217be9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_50674ec6231e5a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "40d1f9ee-1d6c-4c1a-99e7-d5ce8c34a3cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
