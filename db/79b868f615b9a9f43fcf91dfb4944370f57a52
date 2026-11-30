@@ -1,0 +1,68 @@
+src/workgraph/agents/career/cli_presence.py
+  s_98a2894ea7ea25::t_3a7eab1a48465e 44-47,147-148,167-171,286-343
+  s_98a2894ea7ea25::t_5f9949efb0e158 344-345
+tests/test_no_cloud_models.py
+  s_fc2eed9088b56b::t_ccf6460e93799c 71-76
+  s_fc2eed9088b56b::t_309e46ead80a61 1-70,77
+src/workgraph/agents/career/presence/improve.py
+  s_98a2894ea7ea25::t_6657a4360f801d 132-136,140,144,149-150
+src/workgraph/agents/career/presence/settings.py
+  s_98a2894ea7ea25::t_db42f890872422 44-48,82-84
+src/workgraph/agents/career/presence/xprofile/header.py
+  s_98a2894ea7ea25::t_38b690b2dc4885 1-11,13-35,37-47,49,57-60,62-76,80-90,95-104
+  s_98a2894ea7ea25::t_d1798620de8c53 77-79
+  s_98a2894ea7ea25::t_057b2f6a91e88d 91-94
+  s_98a2894ea7ea25::t_1dc45de2e4071a 12,36,48,50-56,61
+docs/architecture/adr/0091-career-presence-linkedin-github-sync.md
+  s_98a2894ea7ea25::t_73858245f080c9 101-120
+src/workgraph/agents/localmodels/openai_compat.py
+  s_fc2eed9088b56b::t_59079616a24291 35,190,231
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_fc2eed9088b56b::t_a15002e59a59c5 49-50
+docs/architecture/adr/0092-no-cloud-models.md
+  s_fc2eed9088b56b::t_6e3375dfde38f3 1-35
+src/workgraph/agents/career/presence/xprofile/kit.py
+  s_98a2894ea7ea25::t_1dc45de2e4071a 68-69
+  s_98a2894ea7ea25::t_cd0ba71dbb043c 1-67,70-96,98-142
+  s_98a2894ea7ea25::t_d1798620de8c53 97
+src/workgraph/agents/localmodels/runtime.py
+  s_fc2eed9088b56b::t_59079616a24291 103-121,186,216,247
+docs/architecture/adr/README.md
+  s_98a2894ea7ea25::t_9c5f19a76ad19a 111
+tests/test_agents_career_presence_x.py
+  s_98a2894ea7ea25::t_86f4948edd985c 1-249
+AGENTS.md
+  s_98a2894ea7ea25::t_9c5f19a76ad19a 10-12
+src/workgraph/agents/career/presence/xprofile/live.py
+  s_98a2894ea7ea25::t_1dc45de2e4071a 115-116,119
+  s_98a2894ea7ea25::t_58f62abe0e4233 1-38,40-98,100-114,117-118,120-124,126-140,142-146
+  s_98a2894ea7ea25::t_d1798620de8c53 39,99,125,141
+src/workgraph/agents/career/presence/xprofile/run.py
+  s_98a2894ea7ea25::t_878a3d82d35447 1-96
+src/workgraph/agents/career/presence/xprofile/__init__.py
+  s_98a2894ea7ea25::t_2c92aa578251f1 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db79b868f615b9a9f43fcf91dfb4944370f57a52",
+  "prompts": {},
+  "sessions": {
+    "s_98a2894ea7ea25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bb1b854d-89a0-46af-bd4d-623d59029623",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_fc2eed9088b56b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b39895a-be94-4215-928f-c7a9bcfdcd2c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
