@@ -129,7 +129,7 @@ def _now(
         facts.append(f"- 💼 {prof.title} at **{prof.company}**")
     names = [str(p["name"]) for p in projects]
     names += [str(r.get("name")) for r in repos if r.get("description")]
-    lead = names[0] if names else ""
+    lead = prof.building or (names[0] if names else "")
     if lead:
         facts.append(f"- 🔭 Building **{_text(lead)}** (see below)")
     if prof.location:

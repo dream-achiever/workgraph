@@ -94,3 +94,23 @@ def test_with_sites_adds_index_pages_and_respects_switch(tmp_path: Path) -> None
     cfg.site_ground = False
     cfgmod.save(paths, cfg)
     assert refs.with_sites(paths, "consistent hashing", []) == []
+
+
+def test_uncovered_topics_count_as_empty_for_lift_and_planner(tmp_path: Path) -> None:
+    from workgraph.agents.study import siteindex_thin as thin
+
+    paths = HubPaths(home=tmp_path)
+    g = gm.from_text("g", "fan-out on write, consistent hashing")
+    _page(paths, "a.example.com", "/ch", "Consistent hashing", 0.9)
+    gaps = cov.uncovered(paths, [g])
+    assert ("g", "fan out writ") in gaps and ("g", "consistent hash") not in gaps
+    # the grid counted a 2-of-3-word hit, so on its own the topic is not empty
+    grid = {"goals": [{"goal": "g", "topics": [
+        {"topic": "fan out writ", "roles": {"learn": 1}, "complete": False}]}]}  # fmt: skip
+    assert thin.empty(grid, [g]) == []
+    assert [t["label"] for t in thin.empty(grid, [g], gaps)] == ["fan out writ"]
+    lifted = thin.from_grid(grid, [g], gaps)
+    url = "https://x.example/fundamentals/celebrity-problem-and-hybrid-fanout"
+    assert thin.hit(lifted, "", url) and not thin.hit(
+        thin.from_grid(grid, [g]), "", url
+    )

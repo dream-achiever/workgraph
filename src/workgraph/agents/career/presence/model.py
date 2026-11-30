@@ -29,6 +29,7 @@ class Profile:
     title: str = ""
     company: str = ""
     open_to: str = ""
+    building: str = ""
     linkedin: str = ""
     website: str = ""
     email: str = ""
@@ -87,6 +88,7 @@ def build(
         title=(current or {}).get("title") or facts.get("current_title", ""),
         company=(current or {}).get("company") or facts.get("current_company", ""),
         open_to=str(settings.get("open_to") or ""),
+        building=str(settings.get("building") or ""),
         linkedin=facts.get("linkedin", ""),
         website=site,
         email=facts.get("email", "") if settings.get("show_email") else "",

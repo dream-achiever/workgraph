@@ -8,6 +8,8 @@ Every value is the developer's own; defaults publish nothing extra:
 - ``headline``: GitHub bio and README headline (default: LinkedIn's).
 - ``skills``: the tech stack to show, in order (default: LinkedIn's skills;
   its profile PDF lists only three "Top Skills").
+- ``building``: the "Building ..." line under Right now (default: the first
+  featured project's name).
 - ``open_to``: what you look for, e.g. "Senior backend roles, remote".
 - ``featured``: repo names to feature in this order (default: picked by
   stars, forks and recent pushes).
@@ -36,6 +38,9 @@ Every value is the developer's own; defaults publish nothing extra:
   activity chart (paths stay local; only totals are published).
 - ``activity_authors``: your git author emails or names to count there
   (local only, never published).
+- ``counters``: live numbers as ``name|kind|arg`` (``commits|<repo>``,
+  ``files|<glob>``, ``dirs|<glob>``, ``json|<file>|<key>``); any text field
+  may say ``{name}`` or ``{name+}`` (see ``counters``; ``set`` splits on ";").
 """
 
 from __future__ import annotations
@@ -52,6 +57,7 @@ DEFAULTS: dict[str, Any] = {
     "location": "",
     "skills": [],
     "open_to": "",
+    "building": "",
     "featured": [],
     "hide": [],
     "highlights": [],
@@ -67,12 +73,13 @@ DEFAULTS: dict[str, Any] = {
     "journey_title": "",
     "activity": [],
     "activity_authors": [],
+    "counters": [],
 }
 LISTS = (
     "featured", "hide", "highlights", "skills", "metrics",
-    "journey", "activity", "activity_authors",
+    "journey", "activity", "activity_authors", "counters",
 )  # fmt: skip
-SEMICOLON_LISTS = ("journey",)  # entries are sentences with commas
+SEMICOLON_LISTS = ("journey", "counters")  # entries may hold commas
 ROLE_KEYS = ("company", "title", "start", "end", "location", "description")
 PROJECT_KEYS = ("name", "description", "stack", "link")
 FLAGS = ("show_email", "hireable", "auto_apply", "graphics")
@@ -127,6 +134,12 @@ def set_value(paths: HubPaths, key: str, value: str) -> dict[str, Any]:
     if key not in DEFAULTS:
         raise ValueError(f"no presence setting {key!r}; one of {', '.join(DEFAULTS)}")
     data = load(paths)
+    if key == "counters":
+        from workgraph.agents.career.presence import counters
+
+        for entry in value.split(";"):
+            if entry.strip():
+                counters.parse(entry)  # refuse a bad entry before saving
     if key in LISTS:
         sep = ";" if key in SEMICOLON_LISTS else ","
         data[key] = [v.strip() for v in value.split(sep) if v.strip()]

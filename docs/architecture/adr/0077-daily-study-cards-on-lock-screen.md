@@ -1037,6 +1037,20 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   and word-meaning rules as the lift) worth at least the gaps of those topics' tracks, plus `TOPIC_STEP` per
   extra topic. The run log says `site plan: empty topics first: host (topics)`. A topic with a page is no
   longer empty, so the pull ends by itself. ~7 s for 1,688 candidates.
+  - **Empty also means a coverage gap** (`siteindex_coverage.uncovered`): the grid counts a 2-of-3-word title
+    hit ("LLMs can read & **write** ... cuts Autoresearch **out** of ..." for *fan-out on write*), so a topic
+    `site coverage` lists as a gap could still look covered. `thin.empty` and `thin.from_grid` now take the
+    coverage gaps too; for an empty topic a link naming most of a 3+ word phrase is enough (`EMPTY_FIT`),
+    while topics with pages keep the full match.
+  - **Closed compounds** (`siteindex_terms.COMPOUND`): `fanout`, `ratelimiter`, `hotkeys`... read as their
+    open words, so `/learn/.../fanout` names *fan-out*. `siteindex_goal.RULES` 3 re-scores every index.
+  - Live result (2026-11-30, 10 + 4 site runs, ~330 pages): high-scale 21 -> 28 of 28 topics, fde 10 -> 11
+    of 11; coverage shows no gap. *Fan-out on write* is held only by a weak page (fan-out and write in
+    separate headings): its two dedicated pages are behind algomaster's sign-in and a JavaScript shell that
+    de-duplication took for another page.
+  - Not changed: requiring every word of a 3-word topic in the grid would drop false hits ("Codecademy Blog
+    - Page 2" for *AI pair programming*) but also real ones where stems differ ("LLM Evaluation: Methods,
+    Metrics & Tools"); left for a separate decision.
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

@@ -19,10 +19,13 @@ from workgraph.agents.career import brag, store
 from workgraph.agents.career import profile as facts_mod
 from workgraph.agents.career.presence import (
     activity,
+    counters,
     graphics,
+    improve,
     linkedin,
     model,
     render,
+    repair,
     settings,
 )
 from workgraph.agents.career.presence.github import GitHub, Live, blob_sha
@@ -43,6 +46,10 @@ class Plan:
     kept_fields: dict[str, Any] = field(default_factory=dict)  # edited on GitHub
     hand_edited: bool = False  # the README on GitHub is not what we last wrote
     assets: dict[str, str] = field(default_factory=dict)  # changed graphics only
+    problems: list[str] = field(default_factory=list)  # found, maybe self-repaired
+    blockers: list[str] = field(default_factory=list)  # never publish with these
+    repairs: list[str] = field(default_factory=list)  # done on its own this run
+    suggestions: list[str] = field(default_factory=list)  # for the developer
 
     @property
     def empty(self) -> bool:
@@ -114,16 +121,43 @@ def plan(
     paths: HubPaths, gh: GitHub, private_terms: list[str], li: dict[str, Any]
 ) -> Plan:
     conf = settings.load(paths)
+    repairs = repair.repair_paths(paths, conf)  # moved repos, before measuring
+    act: dict[str, Any] = {}
+    extra: dict[str, int] = {}
+    if conf["activity"]:
+        act = activity.summary(
+            activity.collect(
+                conf["activity"], conf["activity_authors"], home=paths.home
+            )
+        )
+        if act:
+            extra = {
+                "activity_total": act["total"],
+                "activity_weeks": act["active_weeks"],
+            }
+    last = dict(repair.load(paths).get("counters") or {})
+    got = repair.measure(paths, conf, extra)
+    missing = counters.fill_settings(conf, got.values)
+    blockers = [
+        f"{{{m}}} has no value: define it with `presence set counters` "
+        "or remove it from the text"
+        for m in sorted(missing)
+    ]
     live = gh.fetch()
     login = live.login
+    repairs += improve.link_public_projects(paths, conf, live.repos)
     highlights = model.public_highlights(
         brag.load(paths)["entries"], conf["highlights"], private_terms
     )
     prof = model.build(li, facts_mod.load(paths), conf, highlights)
-    if conf["activity"]:
-        prof.activity = activity.summary(
-            activity.collect(conf["activity"], conf["activity_authors"])
-        )
+    prof.activity = act
+    grown = {
+        k: (int(last[k]), v)
+        for k, v in got.values.items()
+        if k in last and v > int(last[k]) and k not in extra
+    }
+    suggest = improve.suggestions(act, prof.journey, conf, grown, home=paths.home)
+    repair.record_run(paths, got.problems + blockers, repairs)
     repos = model.featured(live.repos, login, conf, settings.MAX_FEATURED)
     art = None
     if conf["graphics"]:
@@ -159,6 +193,10 @@ def plan(
         hand_edited=hand_edited(paths, live.readme),
         kit=render.linkedin_kit(prof, login, repos),
         assets=assets,
+        problems=got.problems,
+        blockers=blockers,
+        repairs=repairs,
+        suggestions=suggest,
     )
     write_previews(paths, p, art.files if art else {})
     return p
@@ -253,7 +291,7 @@ def apply(paths: HubPaths, gh: GitHub, p: Plan, force: bool = False) -> list[str
             "kept the README: it was edited on GitHub since the last publish; "
             "move the edits into settings, then sync --apply --force"
         )
-    elif p.readme_changed or p.assets:
+    if p.readme_changed or p.assets:  # graphics go out even when the README is kept
         if not p.live.profile_repo:
             gh.create_profile_repo(p.login, f"{p.prof.name or p.login}: profile")
             done.append(f"created {p.login}/{p.login}")
@@ -276,3 +314,20 @@ def apply(paths: HubPaths, gh: GitHub, p: Plan, force: bool = False) -> list[str
         },
     )
     return done
+
+
+def verify(gh: GitHub, p: Plan, force: bool = False) -> list[str]:
+    """After ``apply``: what GitHub serves now against what was written."""
+    live = gh.fetch()
+    out = [
+        f"{rel} on GitHub differs from what was written"
+        for rel, text in sorted(p.assets.items())
+        if live.assets.get(rel) != blob_sha(text)
+    ]
+    wrote_readme = p.readme_changed and not (p.hand_edited and not force)
+    if wrote_readme and (live.readme or "") != p.readme:
+        out.append("README on GitHub differs from what was written")
+    for k, v in p.user_changes.items():
+        if _blank(k, live.user.get(k)) != v:
+            out.append(f"GitHub {k} did not change")
+    return out

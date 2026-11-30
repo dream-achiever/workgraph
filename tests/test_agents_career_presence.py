@@ -411,7 +411,7 @@ def test_auto_without_auto_apply_notifies_once_and_never_writes(
     )
     assert _run(paths, gh, auto=True) == 0
     assert [k for k, _ in gh.writes][-1] == "readme"
-    assert posted[-1] == "GitHub profile updated from LinkedIn"
+    assert posted[-1] == "GitHub profile updated (numbers, activity or LinkedIn)"
 
 
 def test_auto_never_publishes_a_new_unreviewed_export(

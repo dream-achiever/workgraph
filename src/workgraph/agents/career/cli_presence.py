@@ -32,6 +32,10 @@ def add_parsers(sub: Any) -> None:
     )
     ps = p.add_subparsers(dest="presence_command")
     ps.add_parser("status", help="Score, pending changes, previews (reads only)")
+    ps.add_parser(
+        "doctor",
+        help="Health: live numbers, problems, self-repairs, suggestions (reads only)",
+    )
     s = ps.add_parser("sync", help="Plan the GitHub update; --apply publishes it")
     s.add_argument("--apply", action="store_true", help="publish to GitHub now")
     s.add_argument(
@@ -112,6 +116,7 @@ def _sync(
     command: str,
 ) -> int:
     auto = bool(getattr(args, "auto", False))
+    force = bool(getattr(args, "force", False))
     conf = settings.load(paths)
     li, note = sync.refresh_linkedin(paths, conf)
     if note:
@@ -128,8 +133,13 @@ def _sync(
         plan = sync.plan(paths, gh, cfg.private_terms, li)
     except GhError as exc:
         print(f"presence: {exc}")
+        if auto:
+            _needs_you(paths, str(exc))
         return 0 if auto else 2
     out = settings.presence_dir(paths)
+    _health(plan)
+    if command == "doctor":
+        return _doctor(paths, plan)
     if command == "status":
         items = score_mod.checks(
             plan.live, plan.repos, gh.has_readme, plan.prof.linkedin
@@ -143,22 +153,45 @@ def _sync(
     print(f"previews: {out / 'README.preview.md'} and {out / 'linkedin-kit.md'}")
     if plan.kit:
         print(f"LinkedIn: {_count(plan.kit)} item(s) to paste; see linkedin-kit.md")
-    force = bool(getattr(args, "force", False))
+    if auto and plan.hand_edited and plan.readme_changed:
+        _tell_once(
+            paths,
+            cfg,
+            "hand",
+            [
+                "README was edited on GitHub; copy the edit into settings "
+                f"({CMD} set ...), then {CMD} sync --apply --force"
+            ],
+            "GitHub profile",
+        )
+    if auto and plan.suggestions:
+        _tell_once(paths, cfg, "suggest", plan.suggestions, "Profile idea")
     if command == "status" or (plan.empty and not (force and plan.kept_fields)):
         return 0
+    if plan.blockers:
+        print("not published: fix the problems above first")
+        if auto:
+            _tell_once(paths, cfg, "blocked", plan.blockers, "GitHub profile blocked")
+        return 0 if auto else 2
     source = str(li.get("source") or "")
     trusted = not source or source == _state(paths).get("confirmed")
     if args.apply or (auto and conf["auto_apply"] and trusted):
         try:
-            done = sync.apply(paths, gh, plan, bool(getattr(args, "force", False)))
+            done = _apply_verified(paths, gh, plan, cfg, li, force)
         except GhError as exc:
             print(f"presence: {exc}")
             return 1
         print("\n".join(done))
+        if any(d.startswith("still differs") for d in done):
+            if auto:
+                _notify(paths, cfg, "GitHub profile publish did not stick; see doctor")
+            return 1
         if args.apply:
             _confirm(paths, source)  # you reviewed and published this export
         if auto:
-            _notify(paths, cfg, "GitHub profile updated from LinkedIn")
+            _notify(
+                paths, cfg, "GitHub profile updated (numbers, activity or LinkedIn)"
+            )
         return 0
     if auto:
         state = _state(paths)
@@ -176,6 +209,95 @@ def _sync(
         return 0
     print(f"nothing published; read the preview, then: {CMD} sync --apply")
     return 0
+
+
+def _apply_verified(
+    paths: HubPaths,
+    gh: GitHub,
+    plan: sync.Plan,
+    cfg: cfgmod.CareerConfig,
+    li: dict[str, Any],
+    force: bool,
+) -> list[str]:
+    """Publish, read GitHub back, and publish once more from a fresh plan if
+    something did not stick (self-repair); what still differs is reported."""
+    done = sync.apply(paths, gh, plan, force)
+    wrong = sync.verify(gh, plan, force)
+    if not wrong:
+        return [*done, "verified: GitHub shows what was published"]
+    again = sync.plan(paths, gh, cfg.private_terms, li)  # what GitHub lacks now
+    if again.empty:  # a slow first read: GitHub has it all
+        return [*done, "verified on a second read: GitHub shows what was published"]
+    if not again.blockers:
+        done += [f"retry: {w}" for w in wrong] + sync.apply(paths, gh, again, force)
+        wrong = sync.verify(gh, again, force)
+    from workgraph.agents.career.presence import repair
+
+    for w in wrong:
+        repair.log(paths, {"op": "verify", "detail": w})
+    return done + [f"still differs: {w}" for w in wrong]
+
+
+def _health(plan: sync.Plan) -> None:
+    for line in plan.repairs:
+        print(f"self-repair: {line}")
+    for line in plan.problems:
+        print(f"problem: {line}")
+    for line in plan.blockers:
+        print(f"blocked: {line}")
+    for line in plan.suggestions:
+        print(f"idea: {line}")
+
+
+def _doctor(paths: HubPaths, plan: sync.Plan) -> int:
+    from workgraph.agents.career.presence import repair
+
+    health = repair.load(paths)
+    nums = health.get("counters") or {}
+    print("live numbers: " + (", ".join(f"{k}={v}" for k, v in nums.items()) or "none"))
+    print(f"last run: {health.get('last_run', 'never')}")
+    for line in (health.get("repairs") or [])[-5:]:
+        print(f"recent self-repair: {line}")
+    print("\n".join(plan.lines()) or "GitHub profile matches; nothing to publish")
+    ok = not (plan.problems or plan.blockers)
+    print("healthy" if ok else "needs attention (see problem/blocked lines)")
+    return 0 if ok else 1
+
+
+def _tell_once(
+    paths: HubPaths, cfg: cfgmod.CareerConfig, key: str, lines: list[str], title: str
+) -> None:
+    """One notification per distinct set of lines, never one a day."""
+    import hashlib
+
+    digest = hashlib.sha256("\n".join(lines).encode()).hexdigest()[:16]
+    state = _state(paths)
+    told = dict(state.get("told_lines") or {})
+    if told.get(key) == digest:
+        return
+    _notify(
+        paths,
+        cfg,
+        f"{title}: {lines[0]}" + (f" (+{len(lines) - 1})" if len(lines) > 1 else ""),
+    )
+    told[key] = digest
+    state["told_lines"] = told
+    store.write_obj(_state_path(paths), state)
+
+
+def _needs_you(paths: HubPaths, why: str) -> None:
+    """Signed out of GitHub: a developer step, recorded once (not a daily ping)."""
+    from workgraph.agents import todo
+
+    try:
+        todo.add_item(
+            paths,
+            "Sign in to GitHub so the profile keeps itself up to date",
+            command="gh auth login --scopes user,repo",
+            why=f"career presence daily job: {why}"[:400],
+        )
+    except (ValueError, OSError) as exc:
+        print(f"could not record the step: {exc}")
 
 
 def _state_path(paths: HubPaths) -> Path:

@@ -37,11 +37,26 @@ def git_log(repo: Path) -> str:
     return out.stdout if out.returncode == 0 else ""
 
 
+def expand(raw: str, home: Path | None = None) -> Path:
+    """``~`` means ``home`` (the hub's home, so a relocated hub stays inside it)."""
+    base = home or Path.home()
+    if raw == "~":
+        return base
+    if raw.startswith("~/"):
+        return base / raw[2:]
+    return Path(raw).expanduser()
+
+
 def _monday(day: dt.date) -> dt.date:
     return day - dt.timedelta(days=day.weekday())
 
 
-def collect(repos: list[str], authors: list[str], git: Git = git_log) -> dict[str, int]:
+def collect(
+    repos: list[str],
+    authors: list[str],
+    git: Git = git_log,
+    home: Path | None = None,
+) -> dict[str, int]:
     """``{"YYYY-MM-DD" (Monday): commits}``; a commit seen in two clones counts once."""
     want = {a.strip().lower() for a in authors if a.strip()}
     if not want:
@@ -49,7 +64,7 @@ def collect(repos: list[str], authors: list[str], git: Git = git_log) -> dict[st
     seen: set[str] = set()
     weeks: dict[str, int] = {}
     for repo in repos:
-        for line in git(Path(repo).expanduser()).splitlines():
+        for line in git(expand(repo, home)).splitlines():
             parts = line.split("\t")
             if len(parts) != 4 or parts[0] in seen:
                 continue
