@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-11-30
+
+- feat(agents): career presence README shows tech stack and links as shields.io badges with an About me list
+
 ## [0.83.0] - 2026-11-30
 
 - feat(agents): career presence keeps the GitHub profile in sync with a LinkedIn export, writes a LinkedIn paste kit and scores the profile for recruiters

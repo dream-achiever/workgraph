@@ -21,7 +21,7 @@ KNOWN: dict[str, tuple[str, str]] = {
     "apache kafka": ("apachekafka", "231F20"),
     "kubernetes": ("kubernetes", "326CE5"),
     "docker": ("docker", "2496ED"),
-    "aws": ("amazonwebservices", "232F3E"),
+    "aws": ("", "232F3E"),  # brand icon withdrawn from Simple Icons
     "sql": ("postgresql", "4169E1"),
     "postgresql": ("postgresql", "4169E1"),
     "mysql": ("mysql", "4479A1"),
@@ -47,7 +47,7 @@ KNOWN: dict[str, tuple[str, str]] = {
     "multithreading": ("openjdk", "4B5563"),
 }
 LINKS: dict[str, tuple[str, str]] = {
-    "LinkedIn": ("linkedin", "0A66C2"),
+    "LinkedIn": ("", "0A66C2"),  # brand icon withdrawn from Simple Icons
     "Website": ("googlechrome", "4285F4"),
     "Email": ("gmail", "EA4335"),
 }
