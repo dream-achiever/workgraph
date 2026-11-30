@@ -159,12 +159,19 @@ def _grid(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             )
             mark = "+" if t["complete"] else "-"
             best = t["best"]
+            if t.get("pooled"):
+                have += f" + {t['pooled']} shared ({g['practice_from']})"
             if t.get("mentions"):  # named in lists only: not counted
                 n = t["mentions"]
                 have += f", only named on {n} list page{'s' if n > 1 else ''}"
             print(
                 f"   {mark} {t['topic'][:34]:34} {have}"
                 + (f"  e.g. {best['title'][:40]} <{best['url']}>" if best else "")
+            )
+        if g.get("next_kata") and any("practice" in t["missing"] for t in g["topics"]):
+            print(
+                "   practise by writing the code: "
+                f"`workgraph agents career kata start {g['next_kata']}`"
             )
     from workgraph.agents.study import siteindex_sources as sources
 
@@ -238,6 +245,12 @@ def _sources(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
     from workgraph.agents.study.siteindex_seedpacks import PACKS
 
     print(f"seed packs: {', '.join(PACKS)}")
+    for x in sources.skipped_pack_sites(paths):
+        print(
+            f"pack site you skipped: {x['host']} ({', '.join(x['packs'])}; "
+            f"{', '.join(x['seeds']) or 'whole site'}): never read. Bring it back "
+            f"with `workgraph agents study site signin --undo {x['host']}`"
+        )
     for st in ("suggested", "approved", "rejected"):
         group = [(h, r) for h, r in rows if r.get("status") == st]
         if group:

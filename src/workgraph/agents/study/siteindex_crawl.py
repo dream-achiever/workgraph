@@ -169,7 +169,10 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
         old = have.get(x["host"])
         if old is None:
             out.append(x)
-        elif not old["whole"]:  # a bookmarked part of the site: add the seeds
+            continue
+        if x.get("packs"):  # a bookmarked site a seed pack also names
+            old["packs"] = list(dict.fromkeys(old.get("packs", []) + x["packs"]))
+        if not old["whole"]:  # a bookmarked part of the site: add the seeds
             old["seeds"] = list(dict.fromkeys(old["seeds"] + x["seeds"]))
     if not alive:
         return out

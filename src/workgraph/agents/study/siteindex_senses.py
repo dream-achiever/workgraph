@@ -27,7 +27,8 @@ from workgraph.agents.study import siteindex_terms as terms
 SENSES: dict[str, dict[str, tuple[str, str]]] = {
     "system-design": {
         "partitioning": (
-            "palindrome subset subsets array equal sum string quicksort linked",
+            "palindrome subset subsets array equal sum string quicksort linked "
+            "number numbers integer integers praxis",
             "database databases shard sharding kafka replica replicas cluster "
             "storage distributed horizontal",
         ),

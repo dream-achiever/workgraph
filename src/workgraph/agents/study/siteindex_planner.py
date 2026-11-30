@@ -17,6 +17,14 @@ missed the goal. ``page_factor`` scales a run's pages for a site by its
 smoothed share of relevant pages (``FACTOR_MIN`` .. ``FACTOR_MAX``); a site
 read fewer than ``YIELD_MIN_PAGES`` times keeps the plain budget, and one
 with nothing relevant left to read gets the least.
+
+**Seed-pack sites are pulled by their track** (§39.8): a pack is added
+because a track is thin, yet a never-read pack site was worth the same
+``NEW_SITE`` share as any of a thousand bookmarked sites, so with two sites
+per run it was rarely reached (the high-scale pack: 6 of 7 sites never read,
+track at 19%). Until it has given ``YIELD_MIN_PAGES`` pages, a pack site is
+worth at least ``PACK_PULL`` x the gaps of the tracks its packs serve; after
+that its own yield decides, like any site.
 """
 
 from __future__ import annotations
@@ -32,6 +40,7 @@ NEW_SITE = 0.5  # share of the largest gap a never-read site is worth
 UNREAD_CAP = 25
 FACTOR_MIN, FACTOR_MAX = 0.5, 2.5  # pages per run x this, by the site's yield
 YIELD_MIN_PAGES = 5  # pages read before the yield is trusted
+PACK_PULL = 1.0  # share of its tracks' gaps a barely-read pack site is worth
 
 
 def page_factor(ok: int, relevant: int, left: bool) -> float:
@@ -52,6 +61,21 @@ def pages_for(site: dict[str, Any], pages: int) -> int:
     if pages <= 0:
         return pages
     return max(1, round(pages * float(site.get("page_factor") or 1.0)))
+
+
+def pack_value(site: dict[str, Any], gaps: dict[str, float]) -> float:
+    """The gaps of the tracks whose seed packs name ``site`` (goal
+    ``offer/high-scale`` is served by pack ``high-scale``)."""
+    packs = set(site.get("packs") or ())
+    if not packs:
+        return 0.0
+    return sum(v for g, v in gaps.items() if g.rsplit("/", 1)[-1] in packs)
+
+
+def _read(con: sqlite3.Connection) -> int:
+    return int(
+        con.execute("SELECT COUNT(*) FROM pages WHERE status='ok'").fetchone()[0]
+    )
 
 
 def _site_value(con: sqlite3.Connection, gaps: dict[str, float]) -> tuple[float, float]:
@@ -94,13 +118,17 @@ def order(
     have = set(store.hosts(paths))
     top = max(gaps.values())
     for i, s in enumerate(sites):
-        v, f = NEW_SITE * top, 1.0
+        v, f, ok = NEW_SITE * top, 1.0, 0
         if store.folder(paths, s["host"]).name in have:
             try:
                 with store.connect(paths, s["host"], create=False) as con:
                     v, f = _site_value(con, gaps)
+                    ok = _read(con)
             except (OSError, sqlite3.Error):
                 pass
+        pull = pack_value(s, gaps)
+        if pull and ok < YIELD_MIN_PAGES:
+            v = max(v, PACK_PULL * pull)
         s["plan_value"] = round(v, 4)
         s["page_factor"] = f
         s["_rank"] = i

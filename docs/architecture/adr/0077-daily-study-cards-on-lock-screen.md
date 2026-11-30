@@ -988,6 +988,29 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
     launch posts never are; the outline stops at "related articles" and skips contents lists. Real incidents
     found: 3 of 3 correct (one vendor guide the old rule took is now out). The developer's own incidents
     already become STAR stories in `career stories` (ADR-0081).
+- **Offer gaps: packs pulled by their track, a short queue, off-track pages, shared practice, paired stories
+  (§39.8, 2026-11-30)**: five gaps the coverage grid showed for an "offer" goal of 13 tracks.
+  - **Pack sites pulled by their track** (`siteindex_planner.pack_value`, `PACK_PULL`): a never-read seed-pack
+    site was worth the same `NEW_SITE` share as any of ~1,700 candidate sites, so with two sites per run 6 of 7
+    high-scale pack sites were never read (track at 19%). Until it has given `YIELD_MIN_PAGES` pages, a pack
+    site is now worth at least its tracks' gaps; then its own yield decides. Candidate rows carry `packs`. Pack
+    sites the developer skipped are listed by `study site sources` (never overridden).
+  - **A short queue** (`siteindex_frontier.refill`, `trim`, `QUEUE_CAP` 300): sitemaps left 2,000+ URLs queued
+    on sites with ~25 pages read. Every queued URL is also in the inventory, so each start keeps the best 300
+    (thin topics' links lifted first) and refills from the inventory as the queue drains; only rows the
+    inventory can bring back are trimmed, bookmarks and the home page always stay.
+  - **Off-track pages** (`siteindex_offtrack.py`): a title naming another job (data analyst, product
+    manager...) or a salary page keeps 40% of its score, unless the goal names that role or pay. Seen:
+    "Data Analyst Behavioral Interview Questions" filled *STAR method*, a Blind salary table filled *solution
+    architecture*. "Partition Numbers" (maths) no longer covers *partitioning*. `siteindex_goal.RULES` is part
+    of the goals' version, so a scoring-rule change re-scores every index offline, like a goal change.
+  - **Shared practice** (`siteindex_pool.py`, preset keys `practice_pool`, `katas`): a principle is rarely the
+    title of a practice problem, so LLD's SOLID, UML and clean code stayed at practice 0/2. The track's
+    machine-coding problem pages and every `career kata` whose tests passed now count as practice for all its
+    topics; the grid shows where the count came from and suggests the next kata.
+  - **Your stories paired with postmortems** (`siteindex_star_pair.py`, `study site incidents --pair`): fixed
+    failure patterns (hot key, retry storm, cache stampede, silent wrong result...) pair each `career stories`
+    story with the public incidents of the same kind. Story text never goes into cards.
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

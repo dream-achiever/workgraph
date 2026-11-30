@@ -256,12 +256,14 @@ def extra_sites(paths: HubPaths) -> list[dict[str, Any]]:
         ]
         for url, whole in entries:
             r = _row(url, whole, f"pack:{name}")
+            r["packs"] = [name]  # the planner pulls it by its track's gap
             old = by.get(r["host"])
             if old is None:
                 by[r["host"]] = r
             else:  # two packs name the same site: one row, all seeds
                 old["seeds"] = list(dict.fromkeys(old["seeds"] + r["seeds"]))
                 old["whole"] = old["whole"] or r["whole"]
+                old["packs"] = list(dict.fromkeys(old["packs"] + [name]))
     for host, row in data["discovered"].items():
         if row.get("status") != "approved" or host in by:
             continue
@@ -271,3 +273,19 @@ def extra_sites(paths: HubPaths) -> list[dict[str, Any]]:
         r["seeds"] = seeds
         by[host] = r
     return list(by.values())
+
+
+def skipped_pack_sites(paths: HubPaths) -> list[dict[str, Any]]:
+    """Seed-pack sites in use that your sign-in choices skip: they never run.
+
+    A skip is your decision (``study site signin --skip``), so it is reported,
+    never overridden; ``study site signin --undo HOST`` brings the pack's
+    pages back."""
+    from workgraph.agents.study import siteindex_signin as signin
+
+    picked = signin.choices(paths)
+    out = []
+    for r in extra_sites(paths):
+        if picked.get(r["host"]) == "skip" and r.get("packs"):
+            out.append({"host": r["host"], "packs": r["packs"], "seeds": r["seeds"]})
+    return out

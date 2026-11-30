@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Pages written for another job, and salary pages: not study pages (§39.8).
+
+Topic words alone let two kinds of page count for a track they do not serve.
+Seen in the real coverage grid:
+
+- **another role**: *Data Analyst Behavioral Interview Questions* filled the
+  behavioural topic "STAR method" of a software engineer's goal, and *30 data
+  science interview questions* the FDE topic "stakeholder communication";
+- **pay**: *Airbnb Solutions Architecture Salary* (a salary table) filled the
+  FDE topic "solution architecture".
+
+``penalty`` gives a factor for a page's (or link's) own title and URL: a
+title naming a role the goal does not name, or a salary page for a goal that
+is not about pay, keeps ``OFF`` of its score. The goal's own words win: a
+goal that says "data analyst" or "compensation" keeps those pages. Fixed
+rules only (no model), so the same page always gets the same score.
+"""
+
+from __future__ import annotations
+
+import re
+import urllib.parse
+
+from workgraph.agents.study.siteindex_goal import Goal
+
+OFF = 0.4  # share of its score an off-track page keeps
+
+# job titles a software engineering track does not prepare for (singular)
+ROLES = (
+    "data analyst", "business analyst", "data scientist", "data science",
+    "product manager", "product management", "project manager",
+    "program manager", "scrum master", "product owner", "ux designer",
+    "ui designer", "ux researcher", "graphic designer", "marketing manager",
+    "digital marketing", "recruiter", "accountant", "nurse", "teacher",
+    "human resources", "customer service", "manual tester",
+)  # fmt: skip
+_ROLE = re.compile(
+    r"\b(" + "|".join(r.replace(" ", r"[\s-]+") for r in ROLES) + r")s?\b", re.I
+)
+_PAY_TITLE = re.compile(
+    r"\b(?:salar(?:y|ies)|compensation|pay scale|pay range|\bctc\b)\b", re.I
+)
+_PAY_URL = re.compile(r"/(?:salar(?:y|ies)|compensation|payscale)(?:/|$|-)", re.I)
+_PAY_GOAL = re.compile(r"salar|compensation|negotiat|\bpay\b|\bctc\b", re.I)
+
+
+def _goal_words(goal: Goal) -> str:
+    labels = " ".join(str(t.get("label") or "") for t in goal.topics)
+    return f"{goal.text} {labels}".lower()
+
+
+def penalty(goal: Goal, title: str, url: str = "") -> tuple[float, str]:
+    """(factor, reason): 1.0 and "" when the page is on track for ``goal``."""
+    words = _goal_words(goal)
+    m = _ROLE.search(title or "")
+    if m:
+        role = re.sub(r"[\s-]+", " ", m.group(1).lower())
+        if role not in words:
+            return OFF, f"written for another role: {role}"
+    path = urllib.parse.urlsplit(url).path if url else ""
+    if (_PAY_TITLE.search(title or "") or _PAY_URL.search(path)) and not (
+        _PAY_GOAL.search(words)
+    ):
+        return OFF, "salary page"
+    return 1.0, ""

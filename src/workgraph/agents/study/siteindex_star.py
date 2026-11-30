@@ -273,7 +273,9 @@ def card(title: str, url: str, outline: dict[str, list[str]]) -> dict[str, Any]:
         "sentences; most of the time on Action (what was checked, what was ruled "
         "out, the decision and its trade-off); Result with numbers; then one "
         "lesson. Then tell one of your own incidents the same way "
-        "(`workgraph agents career stories list`).",
+        "(`workgraph agents career stories list`); "
+        "`workgraph agents study site incidents --pair` shows which of yours "
+        "is of the same kind.",
         "",
         f"From [{own}]({url}).",
     ]

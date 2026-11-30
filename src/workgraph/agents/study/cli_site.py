@@ -174,6 +174,11 @@ def add_parsers(s: Any) -> None:
     ic.add_argument(
         "--cards", action="store_true", help="also add their STAR cards now"
     )
+    ic.add_argument(
+        "--pair",
+        action="store_true",
+        help="pair your own incident stories with postmortems of the same kind",
+    )
     ic.add_argument("--json", action="store_true")
     dn = sub.add_parser("done", help="Mark a lesson or problem done")
     dn.add_argument("url")
@@ -210,6 +215,18 @@ def _incidents(
 ) -> int:
     from workgraph.agents.study import siteindex_star as star
 
+    if args.pair:
+        from workgraph.agents.study import siteindex_star_pair as pairmod
+
+        pairs = pairmod.for_paths(paths)
+        if args.json:
+            print(json.dumps(pairs, indent=2))
+        else:
+            from workgraph.agents.study import siteindex_sources as sources
+
+            on = "eng-blogs" in sources.load(paths)["packs"]
+            print("\n".join(pairmod.lines(pairs, pack_on=on)))
+        return 0
     found = star.incidents(paths)
     if args.json:
         print(json.dumps(found, indent=2))

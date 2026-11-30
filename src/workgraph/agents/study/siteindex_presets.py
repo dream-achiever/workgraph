@@ -65,6 +65,10 @@ META: dict[str, dict[str, Any]] = {
         "signals": "object oriented design, design patterns, low level design, "
         "machine coding, clean code",
         "weight": 0.8,
+        # SOLID or UML is practised by solving these (siteindex_pool)
+        "practice_pool": "low level design, object oriented design, "
+        "design patterns, machine coding",
+        "katas": True,
     },
     "backend": {
         "targets": {"learn": 1, "read": 1},
@@ -317,4 +321,6 @@ def meta(name: str) -> dict[str, Any]:
         "half_life": int(m.get("half_life") or 0),
         "signals": str(m.get("signals") or ""),
         "weight": float(m.get("weight") or 0.7),
+        "practice_pool": str(m.get("practice_pool") or ""),
+        "katas": bool(m.get("katas")),
     }

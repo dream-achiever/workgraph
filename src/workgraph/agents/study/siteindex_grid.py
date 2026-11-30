@@ -31,6 +31,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_depth as depthmod
+from workgraph.agents.study import siteindex_pool as poolmod
 from workgraph.agents.study import siteindex_presets as presets
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
@@ -138,11 +139,14 @@ def build(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, Any]:
             c["best"] = c["best"] or p
             for role in p["roles"]:
                 c["roles"][role] = c["roles"].get(role, 0) + 1
+            if "practice" in p["roles"]:
+                c.setdefault("practice_urls", set()).add(p["url"])
             c["levels"][p["level"]] = c["levels"].get(p["level"], 0) + 1
             c["sites"].add(p["site"])
     out: dict[str, Any] = {"goals": []}
     for g in goals:
         topics, filled, slots = [], 0, 0
+        pool = poolmod.shared(paths, g, cells)  # problems + katas practise all
         for t in _topics(g):
             c = cells.get((g.name, t["label"])) or {
                 "roles": {},
@@ -151,9 +155,11 @@ def build(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, Any]:
                 "sites": set(),
                 "mentions": 0,
             }
-            missing = {}
+            missing, pooled = {}, 0
             for role, need in g.targets.items():
                 have = int(c["roles"].get(role, 0))
+                if role == "practice" and have < need and pool["n"] > have:
+                    pooled, have = pool["n"] - have, pool["n"]
                 slots += need
                 filled += min(have, need)
                 if have < need:
@@ -170,6 +176,7 @@ def build(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, Any]:
                     "sites": len(c["sites"]),
                     "mentions": c["mentions"],
                     "best": c["best"],
+                    "pooled": pooled,
                 }
             )
         done = filled / slots if slots else 1.0
@@ -184,6 +191,8 @@ def build(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, Any]:
                 "of": len(topics),
                 "gap": round((1 - done) * g.weight, 3),
                 "topics": topics,
+                "practice_from": pool["from"],
+                "next_kata": pool["next"],
             }
         )
     out["goals"].sort(key=lambda x: -x["gap"])

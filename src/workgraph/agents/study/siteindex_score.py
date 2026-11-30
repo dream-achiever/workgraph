@@ -20,6 +20,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any
 
+from workgraph.agents.study import siteindex_offtrack as offtrack
 from workgraph.agents.study import siteindex_senses as senses
 from workgraph.agents.study import siteindex_terms as terms
 from workgraph.agents.study.siteindex_extract import _KIND_URL, LISTING, own_title
@@ -152,9 +153,19 @@ def _link_one(
     elif _HUB_URL.search(path) or path in ("", "/"):
         s.hub = 0.35 + 0.6 * topical
         s.why.append("section index")
+    _off_track(goal, anchor, url, s)
     s.content = _clip(s.content)
     s.hub = _clip(s.hub)
     return s
+
+
+def _off_track(goal: Goal, title: str, url: str, s: Score) -> None:
+    """Another role's page or a salary page keeps ``offtrack.OFF`` of it."""
+    f, why = offtrack.penalty(goal, title, url)
+    if why:
+        s.content *= f
+        s.hub *= f
+        s.why.append(why)
 
 
 def link(
@@ -225,6 +236,7 @@ def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
         s.hub = (0.3 + 0.7 * share) if listing else 0.8 * share
         if good:
             s.why.append(f"leads to {good} goal pages")
+    _off_track(goal, own_title(str(row.get("title") or "")), url, s)
     s.content, s.hub = _clip(s.content), _clip(s.hub)
     return s
 

@@ -19,7 +19,12 @@
   ``REVISIT_MAX``), a changed one halves it;
 - **goal change**: stored pages and listed URLs are scored again offline from
   the text already kept (no refetch), the queue is rebuilt, and pages
-  relevant to no goal become ``dormant`` (kept, never deleted).
+  relevant to no goal become ``dormant`` (kept, never deleted);
+- **a short queue** (§39.8): a big sitemap once left 2,000+ URLs queued on a
+  site with 23 pages read. Every queued URL is also listed in the inventory,
+  so at each start the queue keeps only its best ``QUEUE_CAP`` rows (thin
+  topics' links lifted first) and is refilled from the inventory as it
+  drains; nothing listed is lost, bookmarks and the home page always stay.
 """
 
 from __future__ import annotations
@@ -44,6 +49,7 @@ REVISIT_OTHER = 90
 REVISIT_MAX = 180
 REVISIT_MIN = 7
 FIRST = ("bookmark", "home")
+QUEUE_CAP = 300  # queued URLs kept per site; the rest wait in the inventory
 Log = Callable[[str], None]
 
 
@@ -178,6 +184,45 @@ def rescore(
     return {"pages": len(urls), "relevant": relevant, "listed": listed}
 
 
+def refill(
+    con: sqlite3.Connection, thin: list[dict[str, Any]], cap: int = QUEUE_CAP
+) -> int:
+    """Queue the best listed, unread URLs (a thin topic's first) until the
+    queue holds ``cap`` of them; how many were added."""
+    have = int(
+        con.execute(
+            "SELECT COUNT(*) FROM queue WHERE via NOT IN ('bookmark','home')"
+        ).fetchone()[0]
+    )
+    if have >= cap:
+        return 0
+    queued = {r[0] for r in con.execute("SELECT url FROM queue")}
+    rows = [r for r in inv.unread(con) if r["url"] not in queued]
+    for r in rows:
+        r["want"] = float(r["est"]) + (
+            thinmod.BONUS if thinmod.hit(thin, r["anchor"] or "", r["url"]) else 0.0
+        )
+    rows.sort(key=lambda r: -r["want"])
+    for r in rows[: cap - have]:
+        store.enqueue(
+            con, r["url"], r["depth"], r["want"], "inventory", r["anchor"], r["area"]
+        )
+    return min(len(rows), cap - have)
+
+
+def trim(con: sqlite3.Connection, cap: int = QUEUE_CAP) -> int:
+    """Drop queued URLs beyond the best ``cap``; only rows the inventory lists
+    at ``QUEUE_MIN`` or more (``refill`` brings them back). Rows dropped."""
+    cur = con.execute(
+        "DELETE FROM queue WHERE via NOT IN ('bookmark','home') "
+        "AND url IN (SELECT url FROM inventory WHERE est>=?) "
+        "AND url NOT IN (SELECT url FROM queue WHERE via NOT IN ('bookmark','home') "
+        "ORDER BY prio DESC, depth, url LIMIT ?)",
+        (score.QUEUE_MIN, cap),
+    )
+    return int(cur.rowcount or 0)
+
+
 def _excluded(s: score.Score) -> bool:
     """A link the rules turned down for what it is, not for its words."""
     return any(
@@ -230,9 +275,13 @@ class Frontier:
                 f"goal changed: scored {got['pages']} pages and {got['listed']} "
                 f"listed URLs again ({got['relevant']} relevant)"
             )
+        refilled = refill(con, self.thin)
         lifted = thinmod.lift(con, self.thin)
         if lifted:
             log(f"{lifted} queued links name a topic under its target: read first")
+        trimmed = trim(con)
+        if refilled or trimmed:
+            log(f"queue: {refilled} listed URLs back in, {trimmed} wait in the list")
 
     def _yield(self, con: sqlite3.Connection, area: str) -> float:
         r = con.execute(

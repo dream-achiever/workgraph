@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.85.3] - 2026-11-30
+
+- fix(agents): career presence never reverts GitHub profile fields you changed by hand
+
 ## [0.85.2] - 2026-11-30
 
 - fix(agents): career presence never reverts GitHub profile fields you changed by hand

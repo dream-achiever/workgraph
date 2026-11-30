@@ -488,7 +488,12 @@ def warning(
     return f"{text}; fix: {cmd}" if text else ""
 
 
+# Bump when the scoring rules change (siteindex_score, _offtrack, _senses):
+# every index is then scored again offline on its next crawl, like a goal change.
+RULES = 2
+
+
 def version(goals: list[Goal]) -> str:
     return hashlib.sha1(
-        "|".join(g.name + g.version for g in goals).encode()
+        ("|".join(g.name + g.version for g in goals) + f"|rules{RULES}").encode()
     ).hexdigest()[:12]
