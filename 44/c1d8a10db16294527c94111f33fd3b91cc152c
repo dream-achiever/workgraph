@@ -1,0 +1,71 @@
+src/workgraph/agents/career/presence/sync.py
+  s_37509ac9114b92::t_50d23e100f4e30 43-47,73-75,83-86,105-109,133-138,161-165
+  s_37509ac9114b92::t_9e69291c9dcbe8 1-42,48-72,76-82,87-104,110-132,139-160,166-167
+docs/BUILT.md
+  s_37509ac9114b92::t_93e2bb6764c151 159
+src/workgraph/agents/career/presence/linkedin.py
+  s_37509ac9114b92::t_50d23e100f4e30 26-45,58-64,99-101,114-119,131-135,140-144
+  s_37509ac9114b92::t_02980bc4149daa 1-25,46-57,65-98,102-113,120-130,136-139,145-176
+src/workgraph/agents/career/presence/model.py
+  s_37509ac9114b92::t_35c4bb90c1a13b 1-112,116-136,138-139,145-146,150-157,162-163
+  s_37509ac9114b92::t_50d23e100f4e30 113-115,137,140-144,147-149,158-161
+src/workgraph/agents/career/presence/score.py
+  s_37509ac9114b92::t_50d23e100f4e30 11,13,43-48,51-56,58-60,92-112,115-122
+  s_37509ac9114b92::t_1bd107b97d4d45 1-10,12,14-42,49-50,57,61-91,113-114,123-155
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_37509ac9114b92::t_1c57bd73ea86d3 48
+src/workgraph/agents/career/cli_presence.py
+  s_37509ac9114b92::t_50d23e100f4e30 19,30-31,108-110,132-134,143-147,182-186,195,198,207-209
+  s_37509ac9114b92::t_71fbc8ca1c5d59 1-18,20-29,32-62,65-107,111-131,135-142,148-167,170-181,187-194,199-206,210-239
+  s_37509ac9114b92::t_66ca121851e760 63-64,168-169,196-197
+src/workgraph/agents/career/presence/__init__.py
+  s_37509ac9114b92::t_3daad12e14f5ae 1-2
+docs/architecture/adr/README.md
+  s_37509ac9114b92::t_93e2bb6764c151 110
+src/workgraph/agents/career/presence/render.py
+  s_37509ac9114b92::t_2ba710e40101af 1-35,37-51,53-79,87,89-93,97-99,102-173,175,177-188
+  s_37509ac9114b92::t_50d23e100f4e30 80-86
+  s_37509ac9114b92::t_37202209071023 94-96
+  s_37509ac9114b92::t_c3283aae8dfbf0 52
+  s_37509ac9114b92::t_01709c499a9403 36,88,100-101,174,176
+src/workgraph/agents/career/cli.py
+  s_37509ac9114b92::t_ffb885b1addf15 65,69,106,120
+src/workgraph/agents/career/presence/settings.py
+  s_37509ac9114b92::t_b0c1f5dd0d718f 1-58,64-92
+  s_37509ac9114b92::t_50d23e100f4e30 59-63
+src/workgraph/agents/career/presence/github.py
+  s_37509ac9114b92::t_50d23e100f4e30 17,19,69-71
+  s_37509ac9114b92::t_fd34bd072903cb 1-16,18,20-68,72-85,89-173
+  s_37509ac9114b92::t_135c9685978d40 86-88
+tests/test_agents_career_presence.py
+  s_37509ac9114b92::t_455a5f03de1550 1-27,29-47,51-102,108-113,119-121,127-163,172-181,185-212,214-234,236-245,249,255,260-277,284-329,333-391,396-401,410-435
+  s_b39f3a932b61b7::t_784e35ce6c874b 258
+  s_37509ac9114b92::t_50d23e100f4e30 28,48-50,103-107,114-118,122-126,164-171,182-184,246-248,250-254,256,259,278-283,330-332,392-395,402-409
+  s_b39f3a932b61b7::t_44f73dc6c5c6c5 213,235,257
+docs/architecture/adr/0091-career-presence-linkedin-github-sync.md
+  s_37509ac9114b92::t_f15a5a32d6fae8 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "44c1d8a10db16294527c94111f33fd3b91cc152c",
+  "prompts": {},
+  "sessions": {
+    "s_37509ac9114b92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ef31957-0f7f-4327-9e7c-bb89f41291e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_b39f3a932b61b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c07275ee-ebb3-4c01-a3e7-faffa92e1f26",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
