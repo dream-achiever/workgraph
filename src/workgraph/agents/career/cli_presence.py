@@ -37,8 +37,10 @@ def add_parsers(sub: Any) -> None:
     s.add_argument(
         "--auto", action="store_true", help="daily job: apply only if auto_apply is on"
     )
-    i = ps.add_parser("import", help="Read a LinkedIn data export (ZIP or folder)")
-    i.add_argument("path")
+    i = ps.add_parser("import", help="Read a LinkedIn data export or profile PDF")
+    i.add_argument(
+        "path", help="export ZIP/folder, or the profile PDF (More > Save to PDF)"
+    )
     st = ps.add_parser("set", help=f"Change a setting: {', '.join(settings.DEFAULTS)}")
     st.add_argument("key", choices=list(settings.DEFAULTS))
     st.add_argument("value", help="lists: comma separated; flags: on/off")

@@ -26,6 +26,11 @@ reaches with the developer's own sign-in. GitHub has no API for pinned repositor
   160), `company`, `location`, `blog`, `hireable`, a LinkedIn social link, and the profile README in the
   `<login>/<login>` repo (created when missing). `--apply` publishes; the daily `career-presence` job runs
   `sync --auto`, which publishes only when `auto_apply` is on and otherwise notifies once per change.
+- **Profile PDF too.** `presence import` also takes LinkedIn's "Save to PDF" profile (instant, no email
+  wait), read with `pdftotext` (`linkedin_pdf.py`; a company name follows a blank line, a wrapped bullet
+  never does). Its sidebar lists only three Top Skills, so `skills` and `headline` settings can override.
+  Experience bullets that state a number become the README Impact lines; the README table lists only
+  repos with a description (the score still flags the rest).
 - **GitHub to LinkedIn, a kit.** Because LinkedIn cannot be written, `linkedin-kit.md` lists what to paste:
   the GitHub link (contact info and Featured), a Projects entry per featured repo LinkedIn lacks, and skills
   the repos show that LinkedIn does not list.

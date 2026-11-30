@@ -70,13 +70,15 @@ def block(prof: Profile, repos: list[dict[str, Any]]) -> str:
         links.append(f"[Email](mailto:{prof.email})")
     if links:
         out += ["", " · ".join(links)]
-    if prof.highlights:
+    if prof.highlights or prof.impact:
         out += ["", "## Impact", ""]
         for h in prof.highlights:
             tail = h.get("result") or h.get("action") or ""
             num = f" ({h['number']})" if h.get("number") else ""
             out.append(f"- **{_cell(h.get('title', ''))}**: {_cell(tail)}{num}")
-    if repos:
+        out += [f"- {line}" for line in prof.impact]
+    shown = [r for r in repos if r.get("description")]  # no empty cells
+    if shown:
         out += [
             "",
             "## Featured work",
@@ -84,7 +86,7 @@ def block(prof: Profile, repos: list[dict[str, Any]]) -> str:
             "| Project | What it does | Stack | ★ |",
             "|---|---|---|---|",
         ]
-        for r in repos:
+        for r in shown:
             tech = ", ".join(_tags(r, 3))
             out.append(
                 f"| [{_cell(str(r.get('name')))}]({r.get('html_url')}) "

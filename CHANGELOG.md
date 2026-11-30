@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-11-30
+
+- feat(agents): career presence reads LinkedIn's Save to PDF profile and turns numbered experience bullets into README impact lines
+
 ## [0.81.1] - 2026-11-30
 
 - fix(agents): career presence publishes on its own only from a LinkedIn export the developer confirmed

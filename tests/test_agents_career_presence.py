@@ -263,6 +263,8 @@ def test_readme_block_puts_pitch_first_and_merge_keeps_own_text(tmp_path: Path) 
     )
     assert "`Java` `Kafka` `Spring Boot` `Go`" in text
     assert "a@x.io" not in text  # show_email is off by default
+    bare = render.block(prof, [_repo("ledger"), _repo("blank", description=None)])
+    assert "[ledger]" in bare and "[blank]" not in bare  # no empty table cells
     merged = render.merge("# mine\nhand text\n", text)
     assert merged.startswith(render.START) and merged.endswith("hand text\n")
     again = render.merge("intro\n" + merged, render.block(prof, []))

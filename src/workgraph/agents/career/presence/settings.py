@@ -5,6 +5,9 @@ Every value is the developer's own; defaults publish nothing extra:
 
 - ``pitch``: one or two sentences under the headline (default: the start of
   the LinkedIn About text).
+- ``headline``: GitHub bio and README headline (default: LinkedIn's).
+- ``skills``: the tech stack to show, in order (default: LinkedIn's skills;
+  its profile PDF lists only three "Top Skills").
 - ``open_to``: what you look for, e.g. "Senior backend roles, remote".
 - ``featured``: repo names to feature in this order (default: picked by
   stars, forks and recent pushes).
@@ -28,6 +31,8 @@ from workgraph.agents.context import HubPaths
 
 DEFAULTS: dict[str, Any] = {
     "pitch": "",
+    "headline": "",
+    "skills": [],
     "open_to": "",
     "featured": [],
     "hide": [],
@@ -37,7 +42,7 @@ DEFAULTS: dict[str, Any] = {
     "auto_apply": False,
     "linkedin_dir": "~/Downloads",
 }
-LISTS = ("featured", "hide", "highlights")
+LISTS = ("featured", "hide", "highlights", "skills")
 FLAGS = ("show_email", "hireable", "auto_apply")
 MAX_FEATURED = 6
 

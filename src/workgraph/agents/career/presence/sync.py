@@ -63,7 +63,12 @@ class Plan:
 
 
 def import_export(paths: HubPaths, source: Path) -> dict[str, Any]:
-    data = linkedin.parse(source)
+    if source.suffix.lower() == ".pdf":
+        from workgraph.agents.career.presence import linkedin_pdf
+
+        data = linkedin_pdf.parse(source)
+    else:
+        data = linkedin.parse(source)
     data["source"] = linkedin.stamp(source)
     data["imported"] = dt.datetime.now().isoformat(timespec="seconds")
     store.write_obj(settings.linkedin_cache(paths), data)

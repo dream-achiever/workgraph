@@ -16,6 +16,7 @@ from typing import Any
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 PITCH_MAX = 320
 RECENT_DAYS = 180
+IMPACT_MAX = 6
 
 
 @dataclass
@@ -36,6 +37,7 @@ class Profile:
     certifications: list[dict[str, str]] = field(default_factory=list)
     li_projects: list[dict[str, str]] = field(default_factory=list)
     highlights: list[dict[str, str]] = field(default_factory=list)
+    impact: list[str] = field(default_factory=list)
 
 
 def first_sentences(text: str, limit: int = PITCH_MAX) -> str:
@@ -62,7 +64,12 @@ def build(
     )
     return Profile(
         name=str(li.get("name") or facts.get("name") or ""),
-        headline=str(li.get("headline") or facts.get("current_title") or ""),
+        headline=str(
+            settings.get("headline")
+            or tidy(str(li.get("headline") or ""))
+            or facts.get("current_title")
+            or ""
+        ),
         pitch=settings.get("pitch") or first_sentences(str(li.get("summary") or "")),
         location=str(li.get("location") or facts.get("location") or ""),
         title=(current or {}).get("title") or facts.get("current_title", ""),
@@ -72,12 +79,35 @@ def build(
         website=site,
         email=facts.get("email", "") if settings.get("show_email") else "",
         positions=list(li.get("positions") or []),
-        skills=[str(s) for s in li.get("skills") or []],
+        skills=list(settings.get("skills") or [str(s) for s in li.get("skills") or []]),
         education=list(li.get("education") or []),
         certifications=list(li.get("certifications") or []),
         li_projects=list(li.get("projects") or []),
         highlights=highlights,
+        impact=impact(list(li.get("positions") or [])),
     )
+
+
+def tidy(text: str) -> str:
+    """``"Ex- Paytm , ET Money"`` -> ``"Ex-Paytm, ET Money"``."""
+    text = re.sub(r"\s+([,.;:])", r"\1", " ".join(text.split()))
+    return re.sub(r"(\w)- (\w)", r"\1-\2", text)
+
+
+_BULLETS = re.compile(r"\s*(?:\n|[●•▪]\s*)\s*")
+
+
+def impact(positions: list[dict[str, str]], limit: int = IMPACT_MAX) -> list[str]:
+    """Experience bullets that state a number (latency, TPS, users, %), newest
+    role first; each ends with the company. Public already: they are the
+    developer's own LinkedIn text."""
+    out: list[str] = []
+    for p in positions:
+        for b in _BULLETS.split(str(p.get("description") or "")):
+            b = " ".join(b.split()).rstrip(".")
+            if b and re.search(r"\d", b) and len(out) < limit:
+                out.append(f"{b} ({p.get('company')})" if p.get("company") else b)
+    return out
 
 
 def public_highlights(
