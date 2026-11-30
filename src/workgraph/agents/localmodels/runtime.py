@@ -100,6 +100,25 @@ def is_cloud_tag(name: str) -> bool:
     return tag == "cloud" or tag.endswith("-cloud") or name.endswith("-cloud")
 
 
+class CloudModelRefused(ModelRuntimeError):
+    """A cloud model was asked for; workgraph only runs models on this Mac."""
+
+
+def require_local_model(name: str) -> str:
+    """Refuse a cloud model (ADR-0092): every runtime adapter calls this first.
+
+    The loopback rule keeps the runtime on this machine, but Ollama proxies a
+    ``*-cloud`` model to a remote service, so the prompt would still leave.
+    """
+    if is_cloud_tag(name):
+        raise CloudModelRefused(
+            f"{name} is a cloud model; workgraph never sends work to a cloud "
+            "model (ADR-0092). Pick a model that runs on this Mac "
+            "(`workgraph agents models list`)."
+        )
+    return name
+
+
 @dataclass(frozen=True, slots=True)
 class RegistryInfo:
     name: str
@@ -164,6 +183,7 @@ class Ollama:
 
     def pull(self, name: str) -> Iterator[dict[str, Any]]:
         """Stream pull progress lines (``status``, ``total``, ``completed``)."""
+        require_local_model(name)
         req = urllib.request.Request(
             self.url + "/api/pull",
             data=json.dumps({"model": name}).encode(),
@@ -193,6 +213,7 @@ class Ollama:
         fmt: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """``fmt``: a JSON schema the reply must follow (Ollama structured output)."""
+        require_local_model(model)
         payload: dict[str, Any] = {
             "model": model,
             "stream": False,
@@ -223,6 +244,7 @@ class Ollama:
         }
 
     def embed(self, model: str, texts: list[str], timeout: float) -> list[list[float]]:
+        require_local_model(model)
         r = self._req("/api/embed", {"model": model, "input": texts}, timeout=timeout)
         return list(r.get("embeddings") or [])
 

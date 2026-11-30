@@ -32,6 +32,7 @@ from workgraph.agents.localmodels.runtime import (
     ModelRuntimeError,
     RegistryInfo,
     loopback_url,
+    require_local_model,
 )
 
 _THINK = re.compile(r"<think>.*?</think>\s*", re.S)
@@ -186,6 +187,7 @@ class OpenAICompat:
         fmt: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         del num_ctx  # set when the model is loaded in the app
+        require_local_model(model)
         payload: dict[str, Any] = {
             "model": model,
             "stream": False,
@@ -226,6 +228,7 @@ class OpenAICompat:
         }
 
     def embed(self, model: str, texts: list[str], timeout: float) -> list[list[float]]:
+        require_local_model(model)
         r = self._req(
             "/v1/embeddings", {"model": model, "input": texts}, timeout=timeout
         )

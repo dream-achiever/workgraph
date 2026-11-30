@@ -98,3 +98,23 @@ The daily `career-presence` job now keeps the profile true without the developer
 - **Score trend** (`improve.score_trend`): the 100-point recruiter score of each run is kept in `health.json`
   (`score_history`, 60 runs); when it falls, the checks that newly fail become ideas with their fix. `doctor`
   prints the trend.
+
+## Addendum (2026-11-30): X (Twitter) profile kit
+
+- **Never signs in to X, never writes to it.** X's API charges for writes (ADR-0090 forbids it) and automating
+  the signed-in website breaks X's terms and risks the account. The developer chose account safety over full
+  automation, so X is a paste kit plus an anonymous check.
+- `presence/xprofile/` (setting `x_handle`; a profile URL works): `kit.py` builds name, bio (≤160, shortened by
+  whole clauses; `x_bio` overrides), location (≤30), website (the GitHub profile), a post to pin and a weekly
+  progress post (≤280, links count 23) from the same `Profile` as GitHub. `header.py` draws a 1500x500 header
+  (text clear of the photo corner) and makes the PNG with headless Chrome in a throw-away profile, else Quick
+  Look. Files: `presence/x-kit.md`, `x-header.svg|png`.
+- `live.py` reads the public profile through `x_reader` (default the open-source FxTwitter API; `off` disables):
+  one GET with only a User-Agent, no cookie or token, so the account is never contacted. It compares fields
+  (drift) and scores 100 points (`x_score_history`, trend via `improve.score_trend`).
+- Runs in the same daily `career-presence` job, `status`, `doctor` and `presence x`; still runs when GitHub is
+  unreachable (`_x_offline`), and an X error never stops the GitHub part. Drift, problems, ideas and the
+  weekly post are told once each (`_tell_once`).
+- Self-repair: deleted kit/PNG rewritten; reader outage keeps the last good reading, a problem only after 3 days;
+  a reader answering for another account is refused. Self-improvement: score trend with drop ideas; protected
+  posts and no post in 30 days are scored with the fix, the choice stays the developer's.

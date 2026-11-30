@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-11-30
+
+- feat(agents): refuse cloud models in every model runtime adapter
+
 ## [0.90.0] - 2026-11-30
 
 - feat(agents): career presence job watches and repairs itself, tracks recruiter score

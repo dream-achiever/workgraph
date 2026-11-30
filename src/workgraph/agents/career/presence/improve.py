@@ -129,20 +129,25 @@ SCORE_HISTORY = 60  # runs kept for the trend
 
 
 def score_trend(
-    paths: HubPaths, total: int, failing: dict[str, str], day: str
+    paths: HubPaths,
+    total: int,
+    failing: dict[str, str],
+    day: str,
+    key: str = "score_history",
 ) -> list[str]:
     """Record today's score; ideas for checks that newly fail when it falls."""
     health = repair.load(paths)
-    hist = [h for h in health.get("score_history") or [] if isinstance(h, dict)]
+    hist = [h for h in health.get(key) or [] if isinstance(h, dict)]
     prev = hist[-1] if hist else None
     row = {"day": day, "total": total, "failing": sorted(failing)}
     hist = [h for h in hist if h.get("day") != day] + [row]
-    health["score_history"] = hist[-SCORE_HISTORY:]
+    health[key] = hist[-SCORE_HISTORY:]
     repair.save(paths, health)
     if not prev or total >= int(prev.get("total") or 0):
         return []
     new = [n for n in sorted(failing) if n not in set(prev.get("failing") or [])]
-    head = f"recruiter score fell {prev.get('total')} -> {total}"
+    what = "X score" if key.startswith("x_") else "recruiter score"
+    head = f"{what} fell {prev.get('total')} -> {total}"
     if not new:
         return [head]
     return [

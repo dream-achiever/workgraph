@@ -41,6 +41,11 @@ Every value is the developer's own; defaults publish nothing extra:
 - ``counters``: live numbers as ``name|kind|arg`` (``commits|<repo>``,
   ``files|<glob>``, ``dirs|<glob>``, ``json|<file>|<key>``); any text field
   may say ``{name}`` or ``{name+}`` (see ``counters``; ``set`` splits on ";").
+- ``x_handle``: your X (Twitter) handle; empty = no X kit. workgraph never
+  signs in to X and never writes to it: it writes a paste kit (``xprofile``).
+- ``x_bio``: the X bio (default: the headline, shortened to 160 characters).
+- ``x_reader``: a public, sign-in-free reader of the X profile, ``{handle}``
+  replaced (default the open-source FxTwitter API); ``off`` = never read X.
 """
 
 from __future__ import annotations
@@ -74,6 +79,9 @@ DEFAULTS: dict[str, Any] = {
     "activity": [],
     "activity_authors": [],
     "counters": [],
+    "x_handle": "",
+    "x_bio": "",
+    "x_reader": "https://api.fxtwitter.com/{handle}",
 }
 LISTS = (
     "featured", "hide", "highlights", "skills", "metrics",

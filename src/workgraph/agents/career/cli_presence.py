@@ -41,6 +41,10 @@ def add_parsers(sub: Any) -> None:
         "watch",
         help="Self-repair the daily job (local only, no GitHub); exit 1 needs you",
     )
+    ps.add_parser(
+        "x",
+        help="X (Twitter) paste kit, header image and live check; never signs in",
+    )
     s = ps.add_parser("sync", help="Plan the GitHub update; --apply publishes it")
     s.add_argument("--apply", action="store_true", help="publish to GitHub now")
     s.add_argument(
@@ -140,6 +144,8 @@ def _sync(
         plan = sync.plan(paths, gh, cfg.private_terms, li)
     except GhError as exc:
         print(f"presence: {exc}")
+        if auto or command == "x":  # X does not need GitHub: keep it going
+            _x_offline(paths, cfg, li, auto)
         if auto:
             _needs_you(paths, str(exc))
         return 0 if auto else 2
@@ -158,6 +164,11 @@ def _sync(
             paths, score_mod.total(items), failing, day
         )
     _health(plan)
+    if command in ("doctor", "status", "x") or auto:
+        x_bad = _x_step(paths, cfg, plan.prof, plan.login, auto)
+        if command == "x":
+            return x_bad
+        job_bad = job_bad or x_bad
     if command == "doctor":
         return _doctor(paths, plan, job_bad)
     if command == "status":
@@ -270,6 +281,66 @@ def _watch(paths: HubPaths, cfg: cfgmod.CareerConfig | None) -> int:
     if cfg is None and not w.problems:
         print("daily job healthy")
     return 1 if w.problems else 0
+
+
+def _x_step(
+    paths: HubPaths,
+    cfg: cfgmod.CareerConfig,
+    prof: Any,
+    login: str,
+    auto: bool,
+) -> int:
+    """The X kit and live check. Never signs in to X; an X failure never
+    stops the GitHub part. Exit 1 when something needs you."""
+    from workgraph.agents.career.presence import repair
+    from workgraph.agents.career.presence.xprofile import run as xrun
+
+    if login:
+        health = repair.load(paths)
+        health["login"] = login  # for a run while GitHub is unreachable
+        repair.save(paths, health)
+    try:
+        x = xrun.run(paths, prof, login)
+    except (OSError, ValueError) as exc:
+        print(f"x: {exc}")
+        return 1
+    if x is None:
+        return 0
+    for line in x.repairs:
+        print(f"self-repair: x: {line}")
+    for line in x.problems:
+        print(f"problem: x: {line}")
+    for line in x.suggestions:
+        print(f"idea: x: {line}")
+    score = f"score {x.score}/100" if x.score is not None else "score unknown"
+    print(f"X @{x.handle}: {score}; {x.reading}")
+    for name, fix in x.failing.items():
+        print(f"  [FIX] {name}: {fix}")
+    if x.drift:
+        print("X differs from the kit: " + "; ".join(x.drift))
+    print(f"X kit: {x.kit_path} (paste by hand; workgraph never signs in to X)")
+    if auto:
+        if x.drift:
+            _tell_once(paths, cfg, "x-drift", x.drift, "X profile: paste from x-kit.md")
+        if x.problems:
+            _tell_once(paths, cfg, "x-problem", x.problems, "X profile")
+        if x.suggestions:
+            _tell_once(paths, cfg, "x-suggest", x.suggestions, "X idea")
+        if x.kit.weekly:
+            _tell_once(paths, cfg, "x-weekly", [x.kit.weekly], "X progress post ready")
+    return 1 if x.problems else 0
+
+
+def _x_offline(
+    paths: HubPaths, cfg: cfgmod.CareerConfig, li: dict[str, Any], auto: bool
+) -> None:
+    """GitHub unreachable or signed out: the X step still runs (self-repair)."""
+    from workgraph.agents.career import profile as facts_mod
+    from workgraph.agents.career.presence import model, repair
+
+    conf = settings.load(paths)
+    prof = model.build(li, facts_mod.load(paths), conf, [])
+    _x_step(paths, cfg, prof, str(repair.load(paths).get("login") or ""), auto)
 
 
 def _health(plan: sync.Plan) -> None:
