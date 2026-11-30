@@ -17,7 +17,7 @@ Investigation 016 showed the LaunchAgent writes Application Support (`repo_group
 
 ## Step 1 — Nothing uniquely lost by retiring the stale MCP DB
 
-Stale DB: `~/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`  
+Stale DB: `~/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`
 Edge mix: `shared_dependency` 39 + `config_reference` 34 + `change_coupling` 6 (no `contract_match` rows). All three types are recomputed by `correlate_group` from manifests / config files / git history — verified by checking **current** evidence for one edge of each type:
 
 ### A — `shared_dependency` (binder ↔ campaign-dps)
@@ -39,8 +39,8 @@ campaign-dps/pom.xml:7-8  spring-boot-starter-parent / 3.4.10
 
 ### B — `config_reference` (campaign-dps → binder via `supported.clients`)
 
-Stale evidence cited  
-`src/main/resources/stream/application-ledger-nonprod.properties:9`  
+Stale evidence cited
+`src/main/resources/stream/application-ledger-nonprod.properties:9`
 `cable.configuration.ledger.supported.clients=binder`.
 
 Still present today — **same path, same line number, same value**:
@@ -49,12 +49,12 @@ Still present today — **same path, same line number, same value**:
 9:cable.configuration.ledger.supported.clients=binder
 ```
 
-Also re-checked `DATASNACK_APOLLO_URL` (another stale config edge): still at  
+Also re-checked `DATASNACK_APOLLO_URL` (another stale config edge): still at
 `campaign-dps/.../application.properties:350` with the same URL containing `datasnack`.
 
 ### C — `change_coupling` (campaign-admin-be ↔ user_survey)
 
-Stale evidence cited concrete SHAs in a 180d proximity pair, e.g.  
+Stale evidence cited concrete SHAs in a 180d proximity pair, e.g.
 `src_sha=2a6d6321…` (admin-be), `dst_sha=bb40e2fc…` (user_survey).
 
 ```text
@@ -156,9 +156,9 @@ After apply: restart Cursor’s workgraph MCP connection (or reload MCP). **Do n
 
 Not run. After the human confirms Step 3 applied + MCP restarted, resume with:
 
-1. `workgraph repos group suggest` against the daemon data_dir / config  
-2. `accept --confirm` (or report if suggestion needs correction)  
-3. Natural post-sync correlate **or** `workgraph graph deps --refresh`  
+1. `workgraph repos group suggest` against the daemon data_dir / config
+2. `accept --confirm` (or report if suggestion needs correction)
+3. Natural post-sync correlate **or** `workgraph graph deps --refresh`
 4. Same row-count audit as Investigation 016 on Application Support DB (before/after)
 
 Until then, this investigation does **not** claim a non-zero live `cross_repo_edges` count.
@@ -176,6 +176,6 @@ Until then, this investigation does **not** claim a non-zero live `cross_repo_ed
 
 ## Explicit non-actions
 
-- No product code change; no `git commit` / `git push` of Campaign config (outside this repo).  
-- No daemon restart, no MCP reload, no group create/accept, no correlate.  
+- No product code change; no `git commit` / `git push` of Campaign config (outside this repo).
+- No daemon restart, no MCP reload, no group create/accept, no correlate.
 - Stale DB not deleted.

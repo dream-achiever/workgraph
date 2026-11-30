@@ -4,6 +4,9 @@ I am building workgraph for the entire world and improving its existing and adde
 
 - Read the line above first, every time: plan and build features so they work for any developer on a Mac,
   not only for this laptop. Generalise the daily problem; keep company names, hosts and secrets out of the repo.
+- Never use anything that costs money: no GitHub Actions (any runner), Dependabot or other hosted CI, no paid
+  model APIs, hosting or SaaS, not even on a free tier that could start billing. Checks run locally with
+  `scripts/check.sh`; outside services must be free with no card on file (ADR-0090).
 - End every response with a suggested commit message (a short, imperative subject line summarizing the
   session's changes), even if the session was docs-only or investigation-only. If nothing was changed at
   all, say so instead of fabricating one.

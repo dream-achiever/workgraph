@@ -182,4 +182,3 @@ case Part 1 confirmed is real.
 |------|--------|
 | 1 | Confirmed on three-way Campaign fixture; no decision change |
 | 2 | Gap confirmed; ADR-0031 chooses ancestry check + regression tests |
-

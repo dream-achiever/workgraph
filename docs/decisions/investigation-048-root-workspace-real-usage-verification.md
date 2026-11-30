@@ -6,7 +6,7 @@
 | Date | 2026-08-08 |
 | Scope | Investigation only. No source, config, or MCP registration file modified, in this repo or any Campaign member repo |
 | Related | [Investigation 019](investigation-019-campaign-mcp-reconcile-resume.md) (2026-07-26 fix — group/edges populated, MCP client reload left untested), [Investigation 024](investigation-024-adoption-revalidation-post-inv019.md) (2026-08-01 — found zero root-workspace sessions since 2026-07-16, left the reload question open), [Investigation 009](investigation-009-real-usage-validation.md) (original method) |
-| Method | Re-read the live root-workspace `.cursor/mcp.json`; re-located and re-verified the Cursor project slug for the root workspace specifically (ruling out unrelated hash-suffixed and member-repo-suffixed slugs); enumerated every transcript and every other stored artifact under that slug by mtime | 
+| Method | Re-read the live root-workspace `.cursor/mcp.json`; re-located and re-verified the Cursor project slug for the root workspace specifically (ruling out unrelated hash-suffixed and member-repo-suffixed slugs); enumerated every transcript and every other stored artifact under that slug by mtime |
 | Next free ID at start | Investigation 048 (confirmed: `investigation-047-tool-call-log-data-sufficiency-check.md` is the highest existing file in `docs/decisions/`) |
 
 ## The question

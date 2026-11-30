@@ -25,12 +25,12 @@ without proving the product promise: repositories stay indexed.
 
 **Near-term sequence** (as of 2026-07-15; since completed through M4a):
 
-1. **CodeGraph Plugin** — this milestone  
-2. **Graphify Plugin**  
-3. **Job handler wiring** — connect `repo.sync` jobs to both plugins  
+1. **CodeGraph Plugin** — this milestone
+2. **Graphify Plugin**
+3. **Job handler wiring** — connect `repo.sync` jobs to both plugins
 4. **`workgraph watch`** — foreground CLI: discovery + watcher + scheduler +
    worker pool with visible logging (**MVP**: prove end-to-end sync on real
-   repos)  
+   repos)
 5. Then **M4a** (done)
 
 ## Rationale

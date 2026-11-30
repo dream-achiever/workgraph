@@ -15,6 +15,12 @@ repos:
         pass_filenames: false
         files: ^(src/.*\.py|docs/architecture/EXTERNAL_DEPENDENCIES\.md)$
 
+      - id: no-paid-hosted-ci
+        name: no paid hosted CI or bot config (ADR-0090; run scripts/check.sh locally)
+        entry: hosted CI costs money; workgraph runs its checks with scripts/check.sh (ADR-0090)
+        language: fail
+        files: ^(\.github/workflows/|\.github/dependabot\.ya?ml$|\.gitlab-ci\.yml$|\.circleci/|\.travis\.yml$|azure-pipelines\.yml$|bitbucket-pipelines\.yml$)
+
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:

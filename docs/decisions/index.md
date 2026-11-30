@@ -30,9 +30,9 @@ Do not renumber or consolidate either series to “fix” a collision.
 | [006](006-pytest.md) | Pytest + coverage gate |
 | [007](007-mkdocs.md) | MkDocs Material |
 | [008](008-pre-commit.md) | pre-commit hooks |
-| [009](009-github-actions.md) | GitHub Actions CI |
+| [009](009-github-actions.md) | GitHub Actions CI — **superseded by ADR-0090** |
 | [010](010-release-please.md) | Release Please (superseded by ADR-0055) |
-| [011](011-dependabot.md) | Dependabot |
+| [011](011-dependabot.md) | Dependabot — **superseded by ADR-0090** |
 | [012](012-codeowners.md) | CODEOWNERS |
 | [013](013-governance.md) | License and community files |
 | [014](014-milestone-1-boundary.md) | No business logic in M1 |

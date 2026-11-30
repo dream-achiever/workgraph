@@ -142,8 +142,8 @@ Many `config_reference` edges from `campaign-dps-mtv` → `campaign-dps` cited l
 
 There is **no** `workgraph repos discover` subcommand (`workgraph repos` only exposes `group`). Discovery was exercised via `workgraph watch --once` (same reconcile path as the daemon).
 
-Nested probe: linked worktree at  
-`~/Desktop/Campaign Project/campaign-dps/inv010-nested-probe`  
+Nested probe: linked worktree at
+`~/Desktop/Campaign Project/campaign-dps/inv010-nested-probe`
 with `.git` file content:
 
 ```text

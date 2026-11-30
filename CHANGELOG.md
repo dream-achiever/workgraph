@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-11-30
+
+- feat(ci): use nothing that costs money: drop GitHub Actions and Dependabot, run checks with scripts/check.sh
+
 ## [0.79.0] - 2026-11-30
 
 - Site index: a background run starts no browser up front. Chrome starts headless (no window, no Dock icon) only when a JavaScript page or a study-profile session needs it, and closes when the run ends. A visible window opens only when you sign in.

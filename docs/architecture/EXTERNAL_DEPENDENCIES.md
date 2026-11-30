@@ -3,7 +3,7 @@
 Every external binary invoked from `src/` — via a literal `shutil.which("<name>")`
 call, or a subprocess invocation whose `argv[0]` is a literal string — must
 have a row here. Enforced by `scripts/check_external_binary_deps.py`
-(pre-commit + CI, `.github/workflows/ci.yml`'s `quality` job): a referenced
+(pre-commit + `scripts/check.sh`): a referenced
 binary name missing from this table fails the build. See
 [Investigation 033](../decisions/investigation-033-external-dependency-audit-procedure.md)
 for the full audit procedure and the [R30](RISKS.md) incident that motivated it.

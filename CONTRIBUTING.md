@@ -16,14 +16,12 @@ Participation is governed by our [Code of Conduct](./CODE_OF_CONDUCT.md).
    uv run pre-commit install
    ```
 
-3. Run the quality gates before opening a PR:
+3. Run the quality gates before opening a PR. There is no hosted CI: workgraph uses nothing that costs
+   money, GitHub Actions included ([ADR-0090](./docs/architecture/adr/0090-no-paid-services.md)).
 
    ```bash
-   uv run ruff check src tests
-   uv run black --check src tests
-   uv run mypy
-   uv run pytest
-   uv run mkdocs build --strict
+   scripts/check.sh          # every gate: ruff, black, mypy, pytest, mkdocs, pre-commit
+   scripts/check.sh --quick  # lint, types and tests only
    ```
 
 ## Branch and commit conventions
@@ -41,7 +39,7 @@ Participation is governed by our [Code of Conduct](./CODE_OF_CONDUCT.md).
 - Every behavior change includes tests.
 - Public APIs (today: package version / CLI) need documentation.
 - Update decision docs or ADRs when changing tooling or architecture.
-- Ensure CI is green.
+- Run `scripts/check.sh` and say in the PR that it passed (there is no hosted CI).
 
 ## Project structure (M1)
 
@@ -49,7 +47,8 @@ Participation is governed by our [Code of Conduct](./CODE_OF_CONDUCT.md).
 src/workgraph/     # installable package (version CLI only)
 tests/            # pytest
 docs/             # MkDocs + architecture + decisions
-.github/          # CI, Dependabot, CODEOWNERS
+.github/          # CODEOWNERS only (no hosted CI: ADR-0090)
+scripts/check.sh  # every quality gate, run locally
 ```
 
 ## Questions

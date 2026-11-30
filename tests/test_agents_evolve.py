@@ -85,6 +85,33 @@ def test_discover_prefers_the_commands_ci_runs(
     ]  # unsafe CI line ignored
 
 
+def test_discover_prefers_the_local_check_script_over_ci(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "r"
+    (repo / "tests").mkdir(parents=True)
+    (repo / "scripts").mkdir()
+    (repo / "uv.lock").write_text("")
+    (repo / "pyproject.toml").write_text("[tool.ruff]\n[tool.mypy]\n")
+    (repo / "scripts" / "check.sh").write_text(
+        "#!/bin/sh\nset -eu\nuv run ruff check src tests\n"
+        "uv run mypy\nuv run pytest --cov; rm -rf /\n"
+    )
+    wf = repo / ".github" / "workflows"
+    wf.mkdir(parents=True)
+    (wf / "ci.yml").write_text("steps:\n  - run: uv run ruff check legacy\n")
+    monkeypatch.setattr(probes.shutil, "which", lambda n: f"/bin/{n}")
+    by = {p.name: p.argv for p in probes.discover(repo)}
+    assert by["r:ruff"][-4:] == ["ruff", "check", "src", "tests"]  # script wins
+    assert by["r:mypy"][-1] == "mypy"
+    assert by["r:pytest"][-1] == "no:cacheprovider"  # unsafe line ignored
+
+
+def test_discover_reads_a_makefile(tmp_path: Path) -> None:
+    (tmp_path / "Makefile").write_text("check:\n\tuv run mypy src/pkg\n")
+    assert probes.ci_commands(tmp_path) == {"mypy": ["mypy", "src/pkg"]}
+
+
 def test_discover_nothing_declared_means_no_probe(tmp_path: Path) -> None:
     assert probes.discover(tmp_path) == []
 

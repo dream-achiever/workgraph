@@ -3,9 +3,10 @@
 
 Each configured repo gets the probes its own files declare: pytest (a
 ``tests`` folder or pytest config), ruff (``[tool.ruff``), mypy
-(``[tool.mypy``) - in the exact form the repo's CI runs them when
-``.github/workflows/*.yml`` or ``.gitlab-ci.yml`` has a ``uv run`` line for
-the tool - ``npm test`` / ``npm run lint`` (``package.json`` scripts)
+(``[tool.mypy``) - in the exact form the repo runs them when
+``scripts/check.sh``, a ``Makefile``, ``.github/workflows/*.yml`` or
+``.gitlab-ci.yml`` has a ``uv run`` line for the tool - ``npm test`` /
+``npm run lint`` (``package.json`` scripts)
 and ``workgraph agents plan check`` (``docs/**/tracker.yaml``). The hub gets
 ``workgraph agents doctor``. Results are compared with the last run, so a
 probe that passed before and fails now is a regression.
@@ -25,8 +26,12 @@ from pathlib import Path
 from typing import Any
 
 TAIL_LINES = 25
-_CI_RE = re.compile(r"(?:run:|-)\s*(uv run (ruff check|mypy|pytest)\b[^#\n]*)")
+_CI_RE = re.compile(
+    r"(?:^|run:|-)[ \t]*(uv run (ruff check|mypy|pytest)\b[^#\n]*)", re.MULTILINE
+)
 _SHELL_META = re.compile(r"[;&|$`<>]")
+# Local, free check runners (ADR-0090), read before any hosted-CI file.
+LOCAL_CHECK_FILES = ("scripts/check.sh", "Makefile")
 
 
 @dataclass(frozen=True)
@@ -66,8 +71,13 @@ def _python_prefix(repo: Path) -> list[str] | None:
 
 
 def ci_commands(repo: Path) -> dict[str, list[str]]:
-    """First ``uv run ruff check|mypy|pytest`` line per tool in the repo's CI."""
-    files = sorted((repo / ".github" / "workflows").glob("*.y*ml"))
+    """First ``uv run ruff check|mypy|pytest`` line per tool the repo runs.
+
+    A local check script or Makefile wins over hosted CI files, because it is
+    what the developer runs on their own machine.
+    """
+    files = [repo / name for name in LOCAL_CHECK_FILES if (repo / name).is_file()]
+    files += sorted((repo / ".github" / "workflows").glob("*.y*ml"))
     files += [f for f in (repo / ".gitlab-ci.yml",) if f.is_file()]
     found: dict[str, list[str]] = {}
     for f in files:

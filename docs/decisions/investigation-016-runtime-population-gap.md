@@ -13,11 +13,11 @@
 
 There is a **split-brain data directory**:
 
-1. The **LaunchAgent daemon** (live writer, schema at head) uses  
-   `~/Library/Application Support/workgraph/workgraph.sqlite3`.  
+1. The **LaunchAgent daemon** (live writer, schema at head) uses
+   `~/Library/Application Support/workgraph/workgraph.sqlite3`.
    That DB has **`repo_groups = 0`**. With no group, `enqueue_correlate_for_repo` never queues `graph.correlate`, so **`cross_repo_edges` and `datasources` stay empty by design** — not a correlate write-path bug.
-2. The **Campaign Cursor MCP** (reader for the Campaign workspace) is configured to use  
-   `~/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`.  
+2. The **Campaign Cursor MCP** (reader for the Campaign workspace) is configured to use
+   `~/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`.
    That DB **does** have group `campaign` and **79** `cross_repo_edges`, but it is **stale** (schema v6; no `datasources`/`environments` tables; last meaningful content ~2026-07-19; **not** written by the running daemon).
 
 Empty `environments` on the daemon DB is a separate, also non-bug fact: environments are **CLI suggest/accept only** and were never accepted into that DB.
@@ -28,11 +28,11 @@ Empty `environments` on the daemon DB is a separate, also non-bug fact: environm
 
 ### How resolution works (source)
 
-- `resolve_data_dir`: config `data_dir` if set, else platform default  
+- `resolve_data_dir`: config `data_dir` if set, else platform default
   (`~/Library/Application Support/workgraph` on Darwin).
-- Daemon LaunchAgent is started with  
+- Daemon LaunchAgent is started with
   `--config …/Application Support/workgraph/config.toml`, which has **no** `data_dir` key → platform default.
-- Campaign MCP: `--config` + TOML `data_dir` + env `WORKGRAPH_DATA_DIR` (honored in `mcp/server.py::_open`, uppercase).  
+- Campaign MCP: `--config` + TOML `data_dir` + env `WORKGRAPH_DATA_DIR` (honored in `mcp/server.py::_open`, uppercase).
   Note: generic `apply_env_overrides` looks for **`workgraph_DATA_DIR`** (different spelling); MCP has its own uppercase override.
 
 ### Evidence — LaunchAgent
@@ -72,10 +72,10 @@ schema_version = 1
 | Inv010/012 etc. | `…/.workgraph-data-inv0*` | various | Investigation fixtures |
 | Dev checkout | `…/dev/workgraph/.workgraph-data/workgraph.sqlite3` | 2026-07-23 | Empty local leftover (schema v6, 0 rows) |
 
-**Resolved live daemon SQLite:**  
+**Resolved live daemon SQLite:**
 `~/Library/Application Support/workgraph/workgraph.sqlite3`
 
-**Resolved Campaign MCP SQLite (separate):**  
+**Resolved Campaign MCP SQLite (separate):**
 `~/Desktop/Campaign Project/.workgraph-data/workgraph.sqlite3`
 
 Shell session for this investigation had **no** `WORKGRAPH_*` / `workgraph_*` env vars set.
@@ -207,7 +207,7 @@ Extract of `last_error` (daemon DB):
 
 Likely trigger file: worktree `README.md` (treated as a doc needing semantic extraction). mtv initially hit the **same** graphify API-key failure, then later jobs left a graphify sync row (2026-07-23T07:11:45Z); oneapp **never** got a successful graphify record after exhausting retries.
 
-**Step-4 classification for oneapp Graphify sync:**  
+**Step-4 classification for oneapp Graphify sync:**
 **created and run, failed** (graphify extract exit 1 / missing LLM key) → **no `plugin_sync_state` row**.
 
 ---
@@ -218,8 +218,8 @@ Likely trigger file: worktree `README.md` (treated as a doc needing semantic ext
 
 `configure_logging` (`src/workgraph/log/__init__.py`) attaches a **stdlib `StreamHandler` to stderr** (optional JSON formatter). No `os_log` / Unified Logging.
 
-LaunchAgent redirects stderr →  
-`~/Library/Logs/workgraph/watch.err.log`  
+LaunchAgent redirects stderr →
+`~/Library/Logs/workgraph/watch.err.log`
 (stdout file exists but is **0 bytes**).
 
 ### Daemon process

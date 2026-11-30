@@ -19,7 +19,7 @@ Humans can treat it as the short answer to “what works today?”
 
 | Area | What you get |
 |------|----------------|
-| **M1 scaffold** | Python 3.12+, uv, Ruff/Black/MyPy/Pytest, MkDocs, CI, Release Please, governance |
+| **M1 scaffold** | Python 3.12+, uv, Ruff/Black/MyPy/Pytest, MkDocs, local `scripts/check.sh` (no hosted CI, ADR-0090), governance |
 | **M2a core** | DI, config (TOML + `${workspaceFolder}`/`${configDir}`/`${env:NAME}` path expansion; file-relative paths), logging, in-process event bus, plugin host protocol, platform, SQLite jobs + migrations, scheduler, worker pool |
 | **M3 discovery** | Root scan, SQLite repo registry, FS-primary `.git` watch (`HEAD` / `refs/**`; `index` observe-only), debounce + mutual exclusion (`RepoWorkScheduler`). ADR-0017 |
 | **M3.1 CodeGraph plugin** | Detect `.codegraph/`, `init`/`sync` via CLI, timeouts, Event Bus outcomes. Decision 018 |
@@ -155,6 +155,8 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 ## Session log
 
 Newest first. One line per material agent turn (or human edit of this file).
+
+- **2026-11-30** — No paid services (ADR-0090, supersedes Decisions 009/011): removed `.github/workflows/ci.yml` and `.github/dependabot.yml`; `scripts/check.sh` runs every former CI gate locally; `no-paid-hosted-ci` pre-commit hook and `tests/test_no_paid_services.py` refuse hosted-CI/bot config; evolve probes read `scripts/check.sh` / `Makefile` before CI files.
 
 - **2026-11-19** — Plan v4 finished (ADR-0072..0075): E16 query-cost guard (verified through `agents mcp run` on a sandbox production entry: write tool refused by the proxy, `$lookup` and COLLSCAN refused by the guard, limit 500 lowered to 100 with a note), E17 `agents plan check` (caught its own item as stale before it was marked done; v3 can be frozen, v4 now too), D10 ext. `agents precommit` (real commits in a scratch repo: `.env` and a token blocked, value never printed), E18 `agents bench` (live on Ollama: qwen3.5:4b 0.75, qwen3.5:9b 1.0, compare accepted, route picked 9b). Bugs found and fixed: the shared secret rule flagged code such as `os.environ[...]` and `getenv(...)` as literals (also in `workgraph preflight`); `bench run --command` clobbered the top-level `command` and printed the version; `plan check --write` ran test evidence before regenerating the block. `gitleaks` documented in EXTERNAL_DEPENDENCIES.md. Tests: 1723 passed.
 - **2026-11-18** — LM Studio and llama.cpp as model runtimes (ADR-0071): one `OpenAICompat` adapter behind the shared loopback check, `backend.make_runtime` used by every caller, licences declared in models.json, installs stay Ollama-only, thinking off by default (verified live against Ollama's `/v1`: 66-token summary in 3 s instead of an empty 512-token answer), Continue provider per runtime, route reasons name what blocks a capable model. Fixed a leaked socket on runtime HTTP errors.
