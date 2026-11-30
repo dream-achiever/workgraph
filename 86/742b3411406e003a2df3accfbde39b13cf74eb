@@ -1,0 +1,105 @@
+src/workgraph/agents/career/presence/icons.py
+  s_480eabf002efcb::t_18b8e978038126 15,24,34,41
+  s_480eabf002efcb::t_1d594095009898 29
+  s_480eabf002efcb::t_1ef97f5d9efc3d 1-14,16-23,25-28,30-33,35-40,42-51
+src/workgraph/agents/career/presence/render.py
+  s_480eabf002efcb::t_9bdb565d144d5b 16,28,32,53-57,61,65-73,75-79,90,93,105,111,113,118-123,133,141-143,147,156-157,159,162-166,170,173-176,178-183,187-192,194-196,199-200,202-208,217-223,225-232,234-235,244-246,260-261
+  s_480eabf002efcb::t_a61d7c1e87008c 104,106-110
+  s_480eabf002efcb::t_428a2a3f392ed9 4-7,112,124-126,168-169,209-216,262-266,269
+  s_480eabf002efcb::t_1c7813769e993a 8-10,33-36,45-48,50,74,158,160-161,167,171-172,201,243,256,259,267-268
+  s_480eabf002efcb::t_e99a7cf18dc664 17,23-25,80-89,91-92,94,144-146,148-155,177,184-186,193,197-198,224,233,238-239,247-249
+  s_480eabf002efcb::t_d9761cef9d2e7c 130-132,134
+  s_2b860f41fecd80::t_5b1fa68f56c7be 51-52
+tests/test_agents_career_presence_readme_layout.py
+  s_480eabf002efcb::t_d2dc07e03c46c2 1-20,24-44,46-78
+  s_480eabf002efcb::t_bbe19e61284f9d 22,45
+  s_480eabf002efcb::t_fc8c2a4f517efc 21,23
+src/workgraph/agents/study/config.py
+  s_2b860f41fecd80::t_401c37d6911af8 148-150,389,577
+src/workgraph/agents/career/presence/sync.py
+  s_480eabf002efcb::t_e99a7cf18dc664 20-21,38,42-44,52-53,69-70,117-132,150,152,156-159,162-165,245,249-255
+tests/test_agents_study_siteindex_ground.py
+  s_2b860f41fecd80::t_7a10329b60694c 1-48,53-96
+  s_2b860f41fecd80::t_f7919e994dab42 49-52
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_2b860f41fecd80::t_acf22e220a55d7 1014-1028
+tests/test_agents_career_presence_graphics.py
+  s_480eabf002efcb::t_21aa95c73f647d 1-116
+src/workgraph/agents/career/presence/github.py
+  s_480eabf002efcb::t_1d594095009898 200
+  s_480eabf002efcb::t_e99a7cf18dc664 18,26,60,123-144,177-181,189,195-199
+  s_480eabf002efcb::t_03f2b309ca45b5 201-202
+src/workgraph/agents/career/presence/settings.py
+  s_480eabf002efcb::t_95bb52d6dd8b05 27-31,57-58,60,63
+src/workgraph/agents/study/cli_site_goal.py
+  s_2b860f41fecd80::t_05290456ae13cc 94-95
+  s_2b860f41fecd80::t_60944370c2a086 82-84
+tests/test_cov_study_runner.py
+  s_2b860f41fecd80::t_d0b41094e45aca 303
+  s_2b860f41fecd80::t_1df31affb43e31 250-251
+  s_480eabf002efcb::t_7e53df0afe9f9d 293-302
+src/workgraph/agents/career/presence/graphics.py
+  s_480eabf002efcb::t_b2aa525d9604a1 1-53,57-96,101-148,150-158,160-161,164-178,181-196,198-243,245-259,262,267-327,330-334,338-340,343-348,350,352-373,379-394,396-401,404-436,439-476
+  s_480eabf002efcb::t_d1c5e0677f77fe 335-337,351
+  s_480eabf002efcb::t_0e4302d6b8df48 244
+  s_480eabf002efcb::t_49250041805154 54-56,261,376-378
+  s_480eabf002efcb::t_61939e780d599f 97-100,149,159,162-163,179-180,197,260,263-266,328-329,341-342,349,374-375,395,402-403,437-438
+src/workgraph/agents/study/siteindex_coverage.py
+  s_2b860f41fecd80::t_e1a93fb5be1bc5 101-105
+  s_2b860f41fecd80::t_76269d99e91e90 91-92
+  s_2b860f41fecd80::t_4b5b9d34425724 21,27,33-40,42-59
+  s_2b860f41fecd80::t_d15f6a247b591c 30-32,41
+  s_2b860f41fecd80::t_2f26e0ebeae437 29
+tests/test_agents_career_presence.py
+  s_480eabf002efcb::t_2e6185a0f06a35 106,142-144,148-156,183-188,355-357
+  s_480eabf002efcb::t_7e53df0afe9f9d 24-32,145-147
+  s_480eabf002efcb::t_d9761cef9d2e7c 287,289,296-297,299-300
+  s_480eabf002efcb::t_79a22890f17d75 370-372
+  s_480eabf002efcb::t_e71fb18ca4a972 189-190
+src/workgraph/agents/study/siteindex_ground.py
+  s_2b860f41fecd80::t_7cdf3b87985efa 1-10,13-15,18-30,32-34,37-56,58-61,64-98
+  s_2b860f41fecd80::t_d6f9ddca981904 31
+  s_2b860f41fecd80::t_de5e72070856d1 11-12
+  s_2b860f41fecd80::t_165eaf3595d9e3 16-17
+  s_2b860f41fecd80::t_b7ee21b19e6870 35-36
+  s_2b860f41fecd80::t_7760a685a0e8d0 57
+  s_2b860f41fecd80::t_18e47b17746851 62-63
+tests/test_agents_study_siteindex_goal.py
+  s_2b860f41fecd80::t_aaa5f6dc64300c 656-658
+  s_2b860f41fecd80::t_59c4fcacd79746 659
+tests/test_agents_career_presence_pdf.py
+  s_480eabf002efcb::t_d9761cef9d2e7c 282
+src/workgraph/agents/study/refs.py
+  s_2b860f41fecd80::t_1eb1a5319da12e 277-278,280-298
+src/workgraph/agents/career/presence/badges.py
+  s_480eabf002efcb::t_428a2a3f392ed9 45-63
+  s_480eabf002efcb::t_01be0f1c6ef264 25
+src/workgraph/agents/study/lockscreen.py
+  s_2b860f41fecd80::t_1df31affb43e31 6-7
+.playwright-mcp/page-2026-11-30T15-30-04-629Z.yml
+  s_480eabf002efcb::t_129347d68e568e 1-782
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86742b3411406e003a2df3accfbde39b13cf74eb",
+  "prompts": {},
+  "sessions": {
+    "s_2b860f41fecd80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3972e397-1ec3-4e2e-8281-3bd5d5217be9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_480eabf002efcb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "970f0aab-0c5d-466c-a7a4-c57a19e2e0bf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
