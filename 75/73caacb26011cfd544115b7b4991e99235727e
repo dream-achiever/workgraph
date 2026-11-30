@@ -1,0 +1,27 @@
+src/workgraph/agents/career/cli_presence.py
+  s_37509ac9114b92::t_b9989654953976 62,119-121,128-129,134,136-140,142,145,151-167
+  s_37509ac9114b92::t_778e42f5ad7869 168-169
+docs/architecture/adr/0091-career-presence-linkedin-github-sync.md
+  s_37509ac9114b92::t_7e6b23bb680e91 39-42
+tests/test_agents_career_presence.py
+  s_37509ac9114b92::t_2765f119da5989 225-226,228-230,357-363,369-389
+  s_37509ac9114b92::t_59d60fd4ae44b2 390-391
+src/workgraph/agents/career/presence/linkedin.py
+  s_37509ac9114b92::t_b9989654953976 25-27,165-166,170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7573caacb26011cfd544115b7b4991e99235727e",
+  "prompts": {},
+  "sessions": {
+    "s_37509ac9114b92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ef31957-0f7f-4327-9e7c-bb89f41291e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
