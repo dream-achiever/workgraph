@@ -1,0 +1,97 @@
+src/workgraph/agents/study/bookmarks_daily.py
+  s_b442e250553565::t_68756cc72fb014 49-51
+src/workgraph/agents/study/siteindex_autosignin.py
+  s_b442e250553565::t_1fb17e43ab70bc 616-619,676-678,705-708
+  s_b442e250553565::t_f507088e4b5fbd 353-355,359-360,364
+src/workgraph/agents/study/siteindex_signin.py
+  s_b442e250553565::t_dd30dd3810d922 364-367
+src/workgraph/agents/study/sites.py
+  s_b442e250553565::t_61a7e6a52b0253 380
+  s_b442e250553565::t_7b2b3ed4ba777c 361,364-366
+src/workgraph/agents/study/bookmarks_watch.py
+  s_b442e250553565::t_e05807fefe39a8 1-51
+src/workgraph/agents/study/bookmarks.py
+  s_b442e250553565::t_68756cc72fb014 824-825,827
+tests/conftest.py
+  s_b442e250553565::t_c84a5673289789 67-70
+src/workgraph/agents/study/siteindex_headless.py
+  s_b442e250553565::t_1e28c307c56290 90,92,94-108,112-115,122,127
+  s_b442e250553565::t_615374114eeb45 1-89,91,109-111,116-121,123-126,128-204
+  s_b442e250553565::t_1ef625bf1e0855 93
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_b442e250553565::t_e86aa31b134c79 43
+src/workgraph/agents/study/siteindex_render.py
+  s_b442e250553565::t_1fb17e43ab70bc 148-152,156,183,285-289,298
+src/workgraph/agents/study/cli_site.py
+  s_b442e250553565::t_360cb15df26ea2 82-85,453-457
+  s_b442e250553565::t_44d11271891919 170-177,203,208-220
+  s_b442e250553565::t_0dcde2293bc399 81,221-222
+src/workgraph/agents/study/siteindex_run.py
+  s_b442e250553565::t_44d11271891919 223-228
+  s_b442e250553565::t_6309172eb51d56 29,203
+  s_b442e250553565::t_e30f653fc13346 131,135-137
+  s_b442e250553565::t_cf5bc0b34d8b4c 200-202,353-354,371
+  s_b442e250553565::t_24d6d9bfa47008 129,138-142,237-250
+  s_b442e250553565::t_75faab5e8a9479 108,112-116,118-120,123,125
+  s_b442e250553565::t_0818486c10c364 104,117,121-122
+  s_b442e250553565::t_b44278d19da7e7 147
+  s_b442e250553565::t_803cdabb69d5bd 251-253
+tests/test_agents_study_siteindex_render.py
+  s_b442e250553565::t_c84a5673289789 201,204-208,211,214
+  s_b442e250553565::t_c6855c2e6fdb6d 209
+  s_b442e250553565::t_2cde9cca65e1a0 248
+src/workgraph/agents/study/siteindex_star.py
+  s_b442e250553565::t_586342fe80bbdd 140-142
+  s_b442e250553565::t_5c44a6be131bcf 44,116-118,122-130,232
+  s_b442e250553565::t_6309172eb51d56 53
+  s_b442e250553565::t_84a97c20963ba6 1-12,16-43,45-52,74-80,90-114,119-121,136-139,143-146,152-231,233-290
+  s_b442e250553565::t_2b62596e1f6665 147-151
+  s_b442e250553565::t_905380836ee773 13-15,81-89,131-135
+  s_b442e250553565::t_c6855c2e6fdb6d 115
+  s_b442e250553565::t_702b6fa942c7ec 54-73
+tests/test_agents_study_siteindex_headless.py
+  s_b442e250553565::t_1e28c307c56290 100-102,104-105,107-117
+  s_b442e250553565::t_fd4aafc3518cae 1-16,18,20-93,97-99,103,106,118-133
+  s_b442e250553565::t_6b06467193ad52 17,19,94-96
+  s_b442e250553565::t_e30f653fc13346 134-152
+src/workgraph/agents/study/siteindex_newmarks.py
+  s_b442e250553565::t_a538ace046df9a 1-74
+tests/test_agents_study_siteindex_newmarks.py
+  s_b442e250553565::t_b49154bd64dd84 12
+  s_b442e250553565::t_4e5c42a6c376aa 1-11,13-118
+tests/test_agents_study_siteindex_signin_queue.py
+  s_b442e250553565::t_c6855c2e6fdb6d 28-29,78-80,91-98
+  s_b442e250553565::t_5e4e72eb58d6fb 100
+  s_b442e250553565::t_e3d20ae5d23e8f 1-27,30-77,81-90,99,101
+src/workgraph/agents/study/siteindex_signin_queue.py
+  s_b442e250553565::t_e8bc394d5798bd 116-117
+  s_b442e250553565::t_702b6fa942c7ec 46,59
+  s_b442e250553565::t_7167ec6caa1c28 1-45,47-58,60-62,64-101,103-106,108-115,118-124
+  s_b442e250553565::t_c6855c2e6fdb6d 63,102,107
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_b442e250553565::t_f9ada14d260993 943-970
+tests/test_agents_study_siteindex_use.py
+  s_b442e250553565::t_e86aa31b134c79 508
+tests/test_agents_study_siteindex_star.py
+  s_b442e250553565::t_c6855c2e6fdb6d 59-61,68-71,81-83,88-90
+  s_b442e250553565::t_63e0ff1803b40b 1-14,16-58,62-67,72-80,84-87,91-121
+  s_b442e250553565::t_586342fe80bbdd 15
+CHANGELOG.md
+  s_b442e250553565::t_baef55b2153da7 15-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f9efa71313ce8ec4ec11adc6c3e0dcf24b73cd34",
+  "prompts": {},
+  "sessions": {
+    "s_b442e250553565": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bdd6f495-dd40-4cce-927e-7788c5c0e58c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
