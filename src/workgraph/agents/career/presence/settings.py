@@ -18,6 +18,8 @@ Every value is the developer's own; defaults publish nothing extra:
 - ``hireable``: GitHub's "Available for hire" flag (default on).
 - ``auto_apply``: the daily job publishes changes without asking (default
   off: it only tells you what changed).
+- ``roles``: jobs LinkedIn does not show yet, or corrections (same company
+  and title replace LinkedIn's), set with ``career presence role add``.
 - ``linkedin_dir``: where LinkedIn exports land (default ``~/Downloads``).
 """
 
@@ -41,8 +43,10 @@ DEFAULTS: dict[str, Any] = {
     "hireable": True,
     "auto_apply": False,
     "linkedin_dir": "~/Downloads",
+    "roles": [],
 }
 LISTS = ("featured", "hide", "highlights", "skills")
+ROLE_KEYS = ("company", "title", "start", "end", "location", "description")
 FLAGS = ("show_email", "hireable", "auto_apply")
 MAX_FEATURED = 6
 
@@ -60,7 +64,13 @@ def load(paths: HubPaths) -> dict[str, Any]:
     out = dict(DEFAULTS)
     for key, default in DEFAULTS.items():
         value = raw.get(key, default)
-        if key in LISTS:
+        if key == "roles":
+            out[key] = [
+                {k: str(v) for k, v in r.items() if k in ROLE_KEYS}
+                for r in (value if isinstance(value, list) else [])
+                if isinstance(r, dict) and r.get("company") and r.get("title")
+            ]
+        elif key in LISTS:
             out[key] = (
                 [str(v).strip() for v in value if str(v).strip()]
                 if isinstance(value, list)
@@ -78,6 +88,8 @@ def save(paths: HubPaths, data: dict[str, Any]) -> None:
 
 
 def set_value(paths: HubPaths, key: str, value: str) -> dict[str, Any]:
+    if key == "roles":
+        raise ValueError("roles: use `career presence role add|remove`")
     if key not in DEFAULTS:
         raise ValueError(f"no presence setting {key!r}; one of {', '.join(DEFAULTS)}")
     data = load(paths)

@@ -21,6 +21,7 @@ END = "<!-- workgraph:presence:end -->"
 SKILLS_MAX = 14
 POSITIONS_MAX = 4
 ASK_ABOUT = 3
+CURRENT_BULLETS = 5
 NO_DESC = "(add a one-line description on GitHub first)"
 
 
@@ -106,6 +107,12 @@ def block(prof: Profile, repos: list[dict[str, Any]]) -> str:
             role = f"**{_cell(p.get('title', ''))}**, {_cell(p.get('company', ''))}"
             line = f"- {role} · {_span(p)}"
             out.append(line)
+            if not p.get("end"):  # the current job: what you do now
+                out += [
+                    f"  - {_cell(b)}"
+                    for b in str(p.get("description") or "").split("\n")
+                    if b
+                ][:CURRENT_BULLETS]
     edu = [e for e in prof.education if e.get("school")]
     certs = [c for c in prof.certifications if c.get("name")]
     if edu or certs:

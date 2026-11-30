@@ -185,3 +185,41 @@ def test_badge_escapes_shields_path_and_unknown_skill_is_plain() -> None:
         "CI%2FCD--pipelines__x-4B5563?style=flat)"
     )
     assert "logo=apachekafka" in badges.skill("kafka")
+
+
+def test_role_add_becomes_current_and_closes_a_linkedin_role(tmp_path: Path) -> None:
+    import argparse
+
+    from workgraph.agents.career import cli_presence
+    from workgraph.agents.career import config as cfgmod
+
+    hub = HubPaths(tmp_path / "home")
+    hub.agents_dir.mkdir(parents=True)
+
+    def role(**kw: Any) -> None:
+        base = {"presence_command": "role", "action": "add", "start": "", "end": ""}
+        base.update(location="", bullet=[])
+        base.update(kw)
+        cli_presence.cmd_presence(
+            argparse.Namespace(**base), hub, cfgmod.CareerConfig()
+        )
+
+    role(
+        company="Delta Labs",
+        title="Engineer II",
+        start="Jun 2026",
+        bullet=["Built X", "Ran Y"],
+    )
+    role(company="Acme Pay", title="Senior Engineer", start="Mar 2022", end="2026")
+    li = linkedin_pdf.parse_text(PDF_TEXT)
+    prof = model.build(li, {}, settings.load(hub), [])
+    assert [p["company"] for p in prof.positions][:2] == ["Delta Labs", "Acme Pay"]
+    assert prof.company == "Delta Labs" and prof.title == "Engineer II"
+    assert prof.positions[1]["end"] == "2026" and len(prof.positions) == 5
+    text = render.block(prof, [])
+    assert (
+        "- **Engineer II**, Delta Labs · Jun 2026 to present\n  - Built X\n  - Ran Y"
+        in text
+    )
+    with pytest.raises(ValueError, match="role add"):
+        settings.set_value(hub, "roles", "x")

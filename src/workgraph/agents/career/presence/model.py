@@ -57,7 +57,10 @@ def build(
     settings: dict[str, Any],
     highlights: list[dict[str, str]],
 ) -> Profile:
-    current = next((p for p in li.get("positions") or [] if not p.get("end")), None)
+    positions = merge_roles(
+        list(li.get("positions") or []), settings.get("roles") or []
+    )
+    current = next((p for p in positions if not p.get("end")), None)
     websites = [str(w) for w in li.get("websites") or []]
     site = facts.get("website") or next(
         (w for w in websites if "linkedin.com" not in w and "github.com" not in w), ""
@@ -78,13 +81,32 @@ def build(
         linkedin=facts.get("linkedin", ""),
         website=site,
         email=facts.get("email", "") if settings.get("show_email") else "",
-        positions=list(li.get("positions") or []),
+        positions=positions,
         skills=list(settings.get("skills") or [str(s) for s in li.get("skills") or []]),
         education=list(li.get("education") or []),
         certifications=list(li.get("certifications") or []),
         li_projects=list(li.get("projects") or []),
         highlights=highlights,
-        impact=impact(list(li.get("positions") or [])),
+        impact=impact(positions),
+    )
+
+
+def merge_roles(
+    positions: list[dict[str, str]], roles: list[dict[str, str]]
+) -> list[dict[str, str]]:
+    """LinkedIn roles plus your own; the same company and title is replaced.
+    Newest first (a role with no end is current)."""
+    from workgraph.agents.career.presence.linkedin import date_key
+
+    def key(p: dict[str, str]) -> tuple[str, str]:
+        return (p.get("company", "").lower(), p.get("title", "").lower())
+
+    mine = {key(r): r for r in roles}
+    out = [mine.pop(key(p), p) for p in positions] + list(mine.values())
+    return sorted(
+        out,
+        key=lambda p: (date_key(p.get("end", "")), date_key(p.get("start", ""))),
+        reverse=True,
     )
 
 

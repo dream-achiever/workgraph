@@ -48,6 +48,14 @@ def add_parsers(sub: Any) -> None:
     h = ps.add_parser("highlight", help="Show a confirmed brag entry on the README")
     h.add_argument("action", choices=["add", "remove"])
     h.add_argument("id")
+    ro = ps.add_parser("role", help="Add or remove a job LinkedIn does not show yet")
+    ro.add_argument("action", choices=["add", "remove", "list"])
+    ro.add_argument("--company", default="")
+    ro.add_argument("--title", default="")
+    ro.add_argument("--start", default="", help='e.g. "Jun 2026"')
+    ro.add_argument("--end", default="", help="empty = current job")
+    ro.add_argument("--location", default="")
+    ro.add_argument("--bullet", action="append", default=[], help="repeat per bullet")
     sc = ps.add_parser("schedule", help=f"Add or remove the daily `{JOB}` job")
     sc.add_argument("action", choices=["install", "remove", "print"])
 
@@ -76,6 +84,8 @@ def cmd_presence(
         return _show(paths)
     if command == "highlight":
         return _highlight(paths, args.action, args.id)
+    if command == "role":
+        return _role(paths, args)
     if command == "schedule":
         return _schedule(paths, args.action)
     return _sync(args, paths, cfg, gh or GitHub(), command)
@@ -226,6 +236,32 @@ def _highlight(paths: HubPaths, action: str, entry_id: str) -> int:
         f"highlights: {', '.join(ids) or '(none)'}; "
         "private terms are redacted on publish"
     )
+    return 0
+
+
+def _role(paths: HubPaths, args: argparse.Namespace) -> int:
+    conf = settings.load(paths)
+    roles: list[dict[str, str]] = list(conf["roles"])
+    key = (args.company.lower(), args.title.lower())
+    if args.action != "list":
+        if not (args.company and args.title):
+            raise ValueError("role: --company and --title are required")
+        roles = [r for r in roles if (r["company"].lower(), r["title"].lower()) != key]
+        if args.action == "add":
+            roles.append(
+                {
+                    "company": args.company,
+                    "title": args.title,
+                    "start": args.start,
+                    "end": args.end,
+                    "location": args.location,
+                    "description": "\n".join(args.bullet),
+                }
+            )
+        conf["roles"] = roles
+        settings.save(paths, conf)
+    for r in roles:
+        print(f"{r['title']}, {r['company']} · {r['start']} to {r['end'] or 'present'}")
     return 0
 
 
