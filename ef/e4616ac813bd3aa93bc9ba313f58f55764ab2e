@@ -1,0 +1,29 @@
+src/workgraph/agents/career/presence/render.py
+  s_37509ac9114b92::t_a0f52ceb9e8e81 51-55,90,98-101,104
+  s_37509ac9114b92::t_35c2a1ab67f8e4 102-103
+tests/test_agents_career_presence_pdf.py
+  s_37509ac9114b92::t_35c2a1ab67f8e4 261-284
+src/workgraph/agents/career/cli_presence.py
+  s_37509ac9114b92::t_a0f52ceb9e8e81 62-67,96-97,284-307
+  s_37509ac9114b92::t_0ac8c4d5a14ca2 308-310
+src/workgraph/agents/career/presence/settings.py
+  s_37509ac9114b92::t_a0f52ceb9e8e81 23-25,51,55,79-84,103-104
+src/workgraph/agents/career/presence/sync.py
+  s_37509ac9114b92::t_a0f52ceb9e8e81 110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "efe4616ac813bd3aa93bc9ba313f58f55764ab2e",
+  "prompts": {},
+  "sessions": {
+    "s_37509ac9114b92": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ef31957-0f7f-4327-9e7c-bb89f41291e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
