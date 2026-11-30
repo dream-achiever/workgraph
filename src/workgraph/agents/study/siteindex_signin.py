@@ -361,6 +361,10 @@ def gate(
             ok = True  # auto sign-in saw you signed in; this home page is cached
         # session expired: re-sign-in only when public pages are not enough
         state = unsigned() if ok is False else "signed"
+        if ok is False:  # the sign-in queue names it (siteindex_signin_queue)
+            old = old | {"expired": old.get("expired") or today}
+        else:
+            old = {k: v for k, v in old.items() if k != "expired"}
     elif picked in ("public", "signin"):
         state = unsigned()
     else:

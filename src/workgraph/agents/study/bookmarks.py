@@ -821,7 +821,10 @@ def scan(
         if url not in rows and not prev.get("removed"):
             prev["removed"] = today.isoformat()
             removed += 1
+    from workgraph.agents.study import bookmarks_watch
+
     data.update(scanned=today.isoformat(), profiles=chosen, files=len(found))
+    data["mtimes"] = bookmarks_watch.stamp(found)  # a change scans again (§39.6)
     save(paths, data)
     live = [r for r in old.values() if not r.get("removed")]
     return {

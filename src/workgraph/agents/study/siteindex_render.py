@@ -145,12 +145,15 @@ def with_transcript(page: str, text: str) -> str:
 
 
 def _launch(paths: HubPaths, browser: str, folder: str) -> bool:
-    """Start the study Chrome hidden (tests replace this: no real browser)."""
-    return auto.launch(paths, "about:blank", browser, profile=folder, hidden=True)
+    """Start the study Chrome headless: no window, no Dock icon (§39.6;
+    tests replace this: no real browser)."""
+    from workgraph.agents.study import siteindex_headless
+
+    return siteindex_headless.start(paths, browser, folder) is not None
 
 
 class Renderer:
-    """Renders pages in the study Chrome; starts it hidden on first need."""
+    """Renders pages in the study Chrome; starts it headless on first need."""
 
     def __init__(
         self,
@@ -177,7 +180,7 @@ class Renderer:
         self.rendered = 0
 
     def ready(self) -> bool:
-        """Is the study Chrome up (started hidden once if not)? Cached."""
+        """Is the study Chrome up (started headless once if not)? Cached."""
         if self._ready is not None:
             return self._ready
         if self.cdp.alive():
@@ -279,8 +282,11 @@ class Renderer:
         return get
 
 
-def for_run(paths: HubPaths, cfg: Any, log: Log) -> Renderer | None:
-    """The run's renderer, or None when ``site_render`` is off."""
+def for_run(
+    paths: HubPaths, cfg: Any, log: Log, start: Callable[[], bool] | None = None
+) -> Renderer | None:
+    """The run's renderer, or None when ``site_render`` is off. ``start``:
+    the run's on-demand browser (``siteindex_headless.OnDemand.up``)."""
     if not getattr(cfg, "site_render", True):
         return None
     return Renderer(
@@ -289,4 +295,5 @@ def for_run(paths: HubPaths, cfg: Any, log: Log) -> Renderer | None:
         site_profile=cfg.site_profile,
         extra=list(getattr(cfg, "site_render_hosts", []) or []),
         log=log,
+        start=start,
     )

@@ -79,6 +79,11 @@ def add_parsers(s: Any) -> None:
     )
     si.add_argument("--limit", type=int, default=20)
     si.add_argument(
+        "--queue",
+        action="store_true",
+        help="the sites waiting for your sign-in, most pages unlocked first",
+    )
+    si.add_argument(
         "--check",
         action="store_true",
         help="check now which sites you are signed in to",
@@ -162,6 +167,14 @@ def add_parsers(s: Any) -> None:
     pr.add_argument("--limit", type=int, default=25)
     cd = sub.add_parser("cards", help="Cards from cheatsheets and questions now")
     cd.add_argument("--max", type=int, default=40)
+    ic = sub.add_parser(
+        "incidents",
+        help="Postmortems from your websites as STAR outlines (behavioural rounds)",
+    )
+    ic.add_argument(
+        "--cards", action="store_true", help="also add their STAR cards now"
+    )
+    ic.add_argument("--json", action="store_true")
     dn = sub.add_parser("done", help="Mark a lesson or problem done")
     dn.add_argument("url")
 
@@ -187,8 +200,24 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         "alive": _alive,
         "review": _review,
         "render": _render,
+        "incidents": _incidents,
         **dict.fromkeys(_goal_cmds(), _goal),
     }[cmd](args, paths, cfg)
+
+
+def _incidents(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    from workgraph.agents.study import siteindex_star as star
+
+    found = star.incidents(paths)
+    if args.json:
+        print(json.dumps(found, indent=2))
+    else:
+        print("\n".join(star.lines(found)))
+    if args.cards:
+        print(f"{star.cards(paths)} new STAR cards (deck sites)")
+    return 0
 
 
 def _goal_cmds() -> tuple[str, ...]:
@@ -421,6 +450,11 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import siteindex_run
     from workgraph.agents.study import siteindex_signin as si
 
+    if getattr(args, "queue", False):
+        from workgraph.agents.study import siteindex_signin_queue as squeue
+
+        print("\n".join(squeue.lines(squeue.queue(paths))))
+        return 0
     if args.skip_from:
         from workgraph.agents.study import siteindex_list
 

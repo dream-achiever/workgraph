@@ -505,7 +505,7 @@ def test_job_reminds_once_a_day_and_schedule_job_shape(tmp_path: Path) -> None:
         post=posted.append,
     )
     assert out["waiting"] == ["learn.example.org"] and out["remind"] == 1
-    assert "1 bookmarked sites wait for your sign-in" in posted[0][0][0]
+    assert "1 bookmarked site waits for your sign-in" in posted[0][0][0]
     assert "study site signin --auto" in posted[0][0][1]
     run.job(
         paths,

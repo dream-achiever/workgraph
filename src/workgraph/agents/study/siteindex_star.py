@@ -1,0 +1,290 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Production incidents from your websites, told in STAR form (ADR-0077 §39.6).
+
+Behavioural rounds ask "tell me about a production incident". Engineering
+blogs publish the best material for it: postmortems with a timeline, a root
+cause and lessons. For every such page in the website indexes this makes a
+recall card that asks you to tell the incident as **S**ituation, **T**ask,
+**A**ction, **R**esult, and gives an outline taken from the page:
+
+- **which pages** (``is_incident``): the page's own title (not the site's
+  name: every incident.io page says "incident") names an incident, outage,
+  postmortem or root cause *and* it has at least one incident section
+  (timeline, root cause, lessons learned, remediation...); or, whatever its
+  title, three such sections including a timeline or root cause. Short
+  pages and lists are left out;
+- **the outline** (``star``): the page's ``##`` sections are sorted by their
+  heading into the four parts (Timeline -> Action, Lessons -> Result, Root
+  cause -> its own line); the text before the first section is the
+  Situation; the Task is the first sentence saying what had to be done.
+  Fixed rules only, no model: the same page always gives the same outline,
+  and every line is a sentence from the page.
+
+Cards go to the website deck (``siteindex_practice.DECK``) with round
+``behavioral``; each ends by asking you to tell one of your own incidents
+the same way (``workgraph agents career stories``).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_practice as practice
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study.siteindex_extract import own_title
+
+MIN_TEXT = 1200  # characters: a postmortem is never this short
+PER_PART = 2  # sentences per STAR part
+MAX_SENTENCE = 320
+CARDS_PER_RUN = 10
+HEAD_WORDS = 6  # a section heading longer than this is a linked post's title
+
+_TITLE = re.compile(
+    r"post-?mortem|incident|outage|root[- ]cause|\brca\b|downtime|went down|"
+    r"service (?:disruption|degradation|interruption)|what went wrong|"
+    r"(?:failure|outage) (?:report|analysis)",
+    re.I,
+)
+# heading words -> STAR part (first match wins, in this order)
+_CAUSE = r"root[- ]cause|cause|why (?:it|this) happened|contributing factor|analysis"
+_RESULT = (
+    r"lesson|learn|future|improve|follow[- ]?up|action item|next step|prevent|"
+    r"conclusion|going forward|what we(?:'| a)re doing|takeaway"
+)
+_ACTION = (
+    r"timeline|response|mitigat|remediat|resolution|resolv|fix|recover|"
+    r"investigat|detect|how we|rollback|roll back|upgrad|verif"
+)
+_SITUATION = (
+    r"impact|summary|background|overview|what happened|incident|context|"
+    r"the (?:issue|problem)"
+)
+_PARTS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (name, re.compile(rx, re.I))
+    for name, rx in (
+        ("cause", _CAUSE),
+        ("result", _RESULT),
+        ("action", _ACTION),
+        ("situation", _SITUATION),
+    )
+)
+_TASK = re.compile(
+    r"\b(?:we (?:decided|needed|had) to|our (?:goal|priority|first priority) "
+    r"(?:was|is)|in order to|to (?:protect|restore|mitigate|stop|contain)|"
+    r"we chose to|the goal was)\b",
+    re.I,
+)
+# headings only an incident report has (detection; ``_PARTS`` maps sections)
+_INCIDENT_HEAD = re.compile(
+    r"timeline|root[- ]cause|post-?mortem|lessons? learn|remediation|"
+    r"mitigation|what happened|action items|contributing factors|"
+    r"\bincident\b|outage|customer impact|impact on|detection and|"
+    r"how we (?:fixed|responded|recovered)|resolution",
+    re.I,
+)
+_CORE_HEAD = re.compile(r"timeline|root[- ]cause|post-?mortem", re.I)
+_SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])")
+_NOISE = re.compile(r"^(?:\d{1,2}:\d{2}(?:\s*[A-Z]{2,4})?|[\W\d_]+)$")
+
+
+def sections(text: str) -> list[tuple[str, str]]:
+    """``(heading, body)`` pairs of a page's Markdown text; the text before
+    the first ``##`` heading has heading ''."""
+    out: list[tuple[str, str]] = [("", "")]
+    for line in (text or "").splitlines():
+        m = re.match(r"^#{2,4}\s+(.*)$", line)
+        if m:
+            out.append((m.group(1).strip(), ""))
+        elif not line.startswith("# "):  # the page title line
+            h, body = out[-1]
+            out[-1] = (h, body + line + "\n")
+    return [(h, b.strip()) for h, b in out if h or b.strip()]
+
+
+def part_of(heading: str) -> str:
+    for name, rx in _PARTS:
+        if rx.search(heading):
+            return name
+    return ""
+
+
+def is_incident(title: str, headings: list[str], text: str, host: str = "") -> bool:
+    """Is this page a postmortem or incident report? Only short headings
+    count (a section, not a linked post's title on a list or product page),
+    with the site's own name taken out ("incident.io" is not an incident)."""
+    if len(text or "") < MIN_TEXT:
+        return False
+    own = own_title(title)
+    if host:
+        own = re.sub(re.escape(host), "", own, flags=re.I)
+    heads = []
+    for h in headings:
+        h = h.strip()
+        if host:
+            h = re.sub(re.escape(host), "", h, flags=re.I).strip()
+        if h and h != own.strip() and len(h.split()) <= HEAD_WORDS:
+            heads.append(h)
+    signals = sum(1 for h in heads if _INCIDENT_HEAD.search(h))
+    core = any(_CORE_HEAD.search(h) for h in heads)
+    if _TITLE.search(own):
+        return signals >= 1
+    return signals >= 3 and core
+
+
+def _sentences(body: str) -> list[str]:
+    out = []
+    for block in re.split(r"\n\s*\n", body):  # paragraphs; wrapped lines joined
+        para = " ".join(x.strip() for x in block.splitlines() if x.strip())
+        para = para.lstrip("-*> ").strip()
+        if not para or _NOISE.match(para) or para.startswith("#"):
+            continue
+        for s in _SENT.split(para):
+            s = s.strip()
+            if (  # a full sentence: bylines, dates and captions are not
+                len(s) >= 30
+                and s.rstrip("\"')\u201d").endswith((".", "!", "?"))
+                and not s.lower().startswith(("photo", "image"))
+            ):
+                out.append(s[:MAX_SENTENCE])
+    return out
+
+
+def star(text: str) -> dict[str, list[str]]:
+    """The STAR outline of an incident page: sentences per part."""
+    parts: dict[str, list[str]] = {
+        k: [] for k in ("situation", "task", "action", "result", "cause")
+    }
+    for i, (heading, body) in enumerate(sections(text)):
+        sents = _sentences(body)
+        name = part_of(heading) if heading else ("situation" if i == 0 else "")
+        for s in sents:
+            if not parts["task"] and _TASK.search(s):
+                parts["task"].append(s)
+        if name:
+            parts[name].extend(s for s in sents if s not in parts["task"])
+    if not parts["situation"]:  # no intro: the first section is the story
+        first = next((b for h, b in sections(text) if b), "")
+        parts["situation"] = _sentences(first)
+    return {k: v[:PER_PART] for k, v in parts.items()}
+
+
+def complete(outline: dict[str, list[str]]) -> bool:
+    """Enough of the story to practise: what happened, what was done, and
+    how it ended or what was learned."""
+    return bool(outline["situation"] and outline["action"] and outline["result"])
+
+
+def card(title: str, url: str, outline: dict[str, list[str]]) -> dict[str, Any]:
+    def para(k: str) -> str:
+        return " ".join(outline[k]) or "(not on the page: say what you would do)"
+
+    own = own_title(title) or url
+    cause = " ".join(outline["cause"])
+    lines = [
+        f"**Situation:** {para('situation')}",
+        f"**Task:** {para('task')}",
+        f"**Action:** {para('action')}",
+        f"**Result:** {para('result')}",
+    ]
+    if cause:
+        lines.append(f"**Root cause:** {cause}")
+    lines += [
+        "",
+        "**In the interview:** about two minutes. Situation and Task in two "
+        "sentences; most of the time on Action (what was checked, what was ruled "
+        "out, the decision and its trade-off); Result with numbers; then one "
+        "lesson. Then tell one of your own incidents the same way "
+        "(`workgraph agents career stories list`).",
+        "",
+        f"From [{own}]({url}).",
+    ]
+    return {
+        "q": f"Tell this production incident in STAR form, as the on-call "
+        f"engineer: {own}",
+        "tldr": (cause or para("situation"))[:200],
+        "answer_md": "\n".join(lines),
+        "level": "intermediate",
+        "round": "behavioral",
+        "source": url,
+    }
+
+
+def incidents(paths: HubPaths) -> list[dict[str, Any]]:
+    """Every incident page in the indexes with its outline."""
+    out = []
+    for h in store.hosts(paths):
+        with store.connect(paths, h, create=False) as con:
+            rows = con.execute(
+                "SELECT url, title, headings, text FROM pages WHERE status='ok' "
+                "AND kind NOT IN ('problem-list','roadmap','course','problem',"
+                "'question','cheatsheet') AND length(text) >= ?",
+                (MIN_TEXT,),
+            ).fetchall()
+        for r in rows:
+            try:
+                heads = [str(x) for x in json.loads(r["headings"] or "[]")]
+            except ValueError:
+                heads = []
+            if not is_incident(r["title"] or "", heads, r["text"] or "", h):
+                continue
+            outline = star(r["text"] or "")
+            out.append(
+                {
+                    "host": h,
+                    "url": r["url"],
+                    "title": own_title(r["title"] or "") or r["url"],
+                    "outline": outline,
+                    "complete": complete(outline),
+                }
+            )
+    return out
+
+
+def cards(
+    paths: HubPaths, limit: int = CARDS_PER_RUN, day: dt.date | None = None
+) -> int:
+    """STAR cards for incident pages not carded yet; how many were added."""
+    from workgraph.agents.study import srs
+
+    day = day or dt.date.today()
+    prog = practice.progress(paths)
+    deck = practice._read(practice.deck_path(paths))
+    if not isinstance(deck.get("questions"), list):
+        deck = {"title": "From your websites", "questions": []}
+    added = 0
+    for inc in incidents(paths):
+        if added >= limit:
+            break
+        key = f"star|{inc['host']}|{inc['url']}"
+        if key in prog["carded"] or not inc["complete"]:
+            continue
+        deck["questions"].append(
+            card(inc["title"], inc["url"], inc["outline"]) | {"day": day.isoformat()}
+        )
+        prog["carded"][key] = len(deck["questions"])
+        added += 1
+    if added:
+        practice._write(practice.deck_path(paths), deck)
+        state = srs.load(paths)
+        srs.add_pack(state, practice.DECK_KEY, len(deck["questions"]), day)
+        srs.save(paths, state)
+        practice._write(practice.progress_path(paths), prog)
+    return added
+
+
+def lines(found: list[dict[str, Any]]) -> list[str]:
+    """``study site incidents``: each incident with its STAR outline."""
+    if not found:
+        return ["no incident reports in your website indexes yet"]
+    out = [f"{len(found)} incident reports in your website indexes:"]
+    for inc in found:
+        mark = "" if inc["complete"] else "  (outline incomplete: no card)"
+        out.append(f"\n{inc['title']}{mark}\n  {inc['url']}")
+        for k in ("situation", "task", "action", "result", "cause"):
+            if inc["outline"][k]:
+                out.append(f"  {k[0].upper()}{k[1:]}: {inc['outline'][k][0][:200]}")
+    return out

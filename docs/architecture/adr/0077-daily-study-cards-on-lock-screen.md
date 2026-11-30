@@ -940,6 +940,34 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
     "outage, incident report".
   - **Blog posts** (`siteindex_extract.is_blog_host`): a long sectioned page on an engineering blog's own host is
     a `post` (read), not a `tutorial` (learn); other hosts unchanged. Old pages keep their kind until refetched.
+- **A browser only for sign-in; incidents as STAR; new bookmarks first (§39.6, 2026-11-30)**: every index run
+  started the study Chrome (a real, hidden app) up front; while it ran, macOS sent Dock and Spotlight launches
+  of Chrome to it, so the developer saw only the study profile. The rule now: a visible window opens only when
+  the person signs in.
+  - **Headless, on demand** (`siteindex_headless.py`): `OnDemand.up` starts Chrome's own binary with
+    `--headless=new` on the study profile the first time a page needs it (a JavaScript page, or a site whose
+    session only the study profile holds: `live_cookies(start=)`); a public site starts nothing. macOS lists
+    it as `BackgroundOnly` (no Dock icon, no menu bar). It reads the profile's sessions (verified: dev.to
+    signed in). `close` stops it at the end of the run, only when the run started it. A skipped site is
+    passed over before its session is read, so it never starts a browser. Chrome 158's new headless mode
+    reports a plain `Chrome/158` version, so `is_headless` checks the process arguments; `setup`, `run_all`
+    and `open_for_signin` close a headless browser first (`close_headless`) so the sign-in window is visible.
+  - **Sign-in queue** (`siteindex_signin_queue.py`): waiting sites ranked by pages behind a wall that fit a
+    goal (`inventory.est >= RELEVANT`), then all wall pages. `gate` records `expired` when a session stopped
+    working; `after_crawl` also marks it when a signed crawl meets walls on most pages (>= `WALL_MIN`) and
+    applies the public-first rule. The daily notification names the pages signing in would unlock and the
+    expired sessions; `study site signin --queue` lists them. Background runs never open a window.
+  - **Incidents as STAR** (`siteindex_star.py`, `study site incidents [--cards]`): a page is an incident report
+    when its own title (site name removed) names an incident or outage and it has an incident section, or it
+    has three incident sections including a timeline or root cause. Only headings of up to 6 words count, so
+    list and product pages (whose headings are linked posts' titles) do not match. On the developer's
+    240-site index the loose first rule matched 290 pages; this one matches the one real postmortem (go.dev
+    eMudhra). Sections map to Situation / Task / Action / Result / Root cause by heading words; only full
+    sentences from the page are used (no model). A complete outline becomes a `behavioral` card in deck `sites`.
+  - **New bookmarks first** (`bookmarks_watch.py`, `siteindex_newmarks.py`): `scan` saves each bookmarks
+    file's modification time; a scheduled run rescans when one changed (not Firefox `places.sqlite`, which
+    changes on every visit). Bookmarks first seen in the last 7 days (not in the first scan) and not yet read
+    put their sites first in the next index run, even a site that already ran today.
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

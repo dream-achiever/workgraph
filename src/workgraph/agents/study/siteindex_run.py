@@ -26,6 +26,7 @@ from workgraph.agents.study import siteindex_planner as planner
 from workgraph.agents.study import siteindex_practice as practice
 from workgraph.agents.study import siteindex_run_goal as run_goal
 from workgraph.agents.study import siteindex_signin as signin
+from workgraph.agents.study import siteindex_signin_queue as squeue
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import sites
 from workgraph.agents.study.feeds import Fetch, fetch
@@ -100,31 +101,50 @@ def run(
     renderer = None
     browser = contextlib.ExitStack()
     goals, use_model = _goals(paths, today, log)
+    live: Callable[[str], dict[str, str]] | None = None
     if get is None:  # signed-in indexing reads the study Chrome's session
         from workgraph.agents.study import config as cfgmod
         from workgraph.agents.study import siteindex_autosignin as auto
+        from workgraph.agents.study import siteindex_headless as headless
         from workgraph.agents.study import siteindex_render
 
         cfg = cfgmod.load(paths)
-        # a background run never leaves the study Chrome open (it hides the
-        # person's own Chrome profiles while it runs)
-        browser.enter_context(auto.closed_after())
-        auto.ensure_running(paths, cfg.site_browser, cfg.site_profile)
+        # no browser up front: a headless one starts only when a page or a
+        # study-profile session needs it, and closes when the run ends (§39.6)
+        on = headless.OnDemand(paths, cfg.site_browser, cfg.site_profile, log)
+        browser.callback(on.close)
+
+        def _live(host: str) -> dict[str, str]:
+            if not cfg.site_profile:  # no study profile: no session to read
+                return {}
+            return auto.live_cookies(host, start=on.up)
+
+        live = _live
+
         # JavaScript-built pages (course platforms) are read in that browser
-        renderer = siteindex_render.for_run(paths, cfg, log)
+        renderer = siteindex_render.for_run(paths, cfg, log, start=on.up)
     with browser:
         chosen = [s for s in crawl.candidates(paths) if only.lower() in s["host"]]
         chosen, gctx = _plan(paths, goals, chosen, log)
+        chosen = _new_bookmarks_first(paths, chosen, today, log)
         out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}
+        picked = signin.choices(paths) if signin_first else {}
         for s in chosen:
             if len(out["sites"]) >= max_sites or time.monotonic() >= deadline:
                 break
-            if skip_done and _ran_today(paths, s["host"], today.isoformat()):
+            if picked.get(s["host"]) == "skip":  # as gate, before any session
+                out["skipped"].append(s["host"])  # read (that may need a browser)
+                continue
+            if (
+                skip_done
+                and not s.get("fresh")  # a new bookmark is read today
+                and _ran_today(paths, s["host"], today.isoformat())
+            ):
                 continue
             signed = s["url"].startswith("https://") and is_signed(home, s["host"])
             base = get or fetch
             g = (
-                sites.signed_fetch({"url": s["url"]}, log, base=base)
+                sites.signed_fetch({"url": s["url"]}, log, base=base, live=live)
                 if signed and get is None
                 else base
             )
@@ -177,6 +197,10 @@ def run(
                 sem=gctx.sem,
             )
             run_goal.after_site(paths, s["host"], goals, gctx, log)
+            if signed and squeue.after_crawl(
+                paths, s["host"], out["sites"][s["host"]], today.isoformat()
+            ):
+                log(f"site {s['host']}: session expired; now in the sign-in queue")
             border = out["sites"][s["host"]].pop("border", [])
             if use_model and border:
                 from workgraph.agents.study import siteindex_score_model as sm
@@ -196,11 +220,34 @@ def run(
     except Exception as exc:
         log(f"site goal upkeep skipped: {type(exc).__name__}: {exc}")
     out["cards"] = practice.cards(paths, day=today)
+    try:  # postmortems -> STAR cards for behavioural rounds (§39.6)
+        from workgraph.agents.study import siteindex_star
+
+        out["cards"] += siteindex_star.cards(paths, day=today)
+    except (OSError, ValueError) as exc:
+        log(f"site STAR cards skipped: {exc}")
     if out["cards"]:
         log(f"site index: {out['cards']} new recall cards (deck {practice.DECK})")
     from workgraph.agents.study import siteindex_list
 
     siteindex_list.refresh(paths)  # sites-to-index.txt follows every run
+    return out
+
+
+def _new_bookmarks_first(
+    paths: HubPaths, chosen: list[dict[str, Any]], today: dt.date, log: Log
+) -> list[dict[str, Any]]:
+    """Sites of new, unread bookmarks first (``siteindex_newmarks``); the
+    planned order when that fails."""
+    from workgraph.agents.study import siteindex_newmarks
+
+    try:
+        out = siteindex_newmarks.first(paths, chosen, today)
+    except (OSError, ValueError) as exc:
+        log(f"site new bookmarks skipped: {exc}")
+        return chosen
+    if new := [s["host"] for s in out if s.get("fresh")]:
+        log(f"site index: new bookmarks first: {', '.join(new[:5])}")
     return out
 
 
@@ -303,7 +350,8 @@ def remind(
     sign-in, and the command that opens them. Returns how many wait."""
     import json
 
-    hosts = signin.waiting(paths)
+    rows = squeue.queue(paths)  # the sign-in queue, most worth it first
+    hosts = [r["host"] for r in rows]
     if not hosts:
         return 0
     p = reminder_path(paths)
@@ -320,14 +368,7 @@ def remind(
             return notifier.post(paths, items)
 
     shown = ", ".join(hosts[:4]) + (" ..." if len(hosts) > 4 else "")
-    post(
-        [
-            (
-                f"{len(hosts)} bookmarked sites wait for your sign-in",
-                f"{shown}. Run: workgraph agents study site signin --auto",
-            )
-        ]
-    )
+    post([squeue.message(rows)])
     log(f"site index: {len(hosts)} sites wait for your sign-in ({shown})")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"day": today.isoformat(), "waiting": len(hosts)}), "utf-8")

@@ -12,6 +12,13 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-11-30
+
+- Site index: a background run starts no browser up front. Chrome starts headless (no window, no Dock icon) only when a JavaScript page or a study-profile session needs it, and closes when the run ends. A visible window opens only when you sign in.
+- Site index: a sign-in queue ranked by goal pages behind each wall. It notices expired sessions, the daily notification names what signing in would unlock, and `study site signin --queue` lists it.
+- Site index: postmortems in your website indexes become STAR recall cards for behavioural rounds (`study site incidents`).
+- Bookmarks: a changed bookmarks file is scanned again the same day, and sites of new, unread bookmarks are indexed first.
+
 ## [0.78.0] - 2026-11-30
 
 - feat(agents): site index counts only pages that teach a topic, gives high-yield sites more pages per run and suggests seed packs for thin goal tracks

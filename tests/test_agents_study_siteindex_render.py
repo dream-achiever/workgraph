@@ -198,15 +198,20 @@ def test_ready_starts_the_browser_hidden_once(tmp_path: Path) -> None:
     assert starts == [1]
 
 
-def test_default_start_uses_study_profile_hidden(
+def test_default_start_uses_study_profile_headless(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    seen: list[dict[str, Any]] = []
+    """The renderer's own start is headless Chrome on the study profile, never
+    the Chrome app (no window, no Dock icon; §39.6)."""
+    from workgraph.agents.study import siteindex_headless as headless
+
+    seen: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(headless, "start", lambda *a, **k: seen.append(a) or object())
     monkeypatch.setattr(
-        auto, "launch", lambda *a, **k: seen.append({"a": a, **k}) or True
+        auto, "launch", lambda *a, **k: pytest.fail("the Chrome app was opened")
     )
     assert REAL_LAUNCH(HubPaths(tmp_path), "Google Chrome", "Profile 3")
-    assert seen[0]["hidden"] is True and seen[0]["profile"] == "Profile 3"
+    assert seen[0][1:] == ("Google Chrome", "Profile 3")
 
 
 def test_config_round_trip_and_off(tmp_path: Path) -> None:
@@ -240,7 +245,7 @@ def test_run_reads_a_course_platform_through_the_browser(
     monkeypatch.setattr(
         render,
         "for_run",
-        lambda p, c, log: render.Renderer(
+        lambda p, c, log, **k: render.Renderer(
             p, drv=drv, sleep=lambda s: None, start=lambda: False
         ),
     )

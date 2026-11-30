@@ -358,9 +358,12 @@ def signed_fetch(
     log: Log,
     read: Callable[..., dict[str, str]] | None = None,
     base: Callable[..., bytes] = fetch,
+    live: Callable[[str], dict[str, str]] | None = None,
 ) -> Fetch:
     """``fetch`` that sends your browser's current cookies for this site to
-    this site only (read once per sync, so a fresh sign-in is picked up)."""
+    this site only (read once per sync, so a fresh sign-in is picked up).
+    ``live``: how to read the study Chrome's session when the cookie files
+    cannot be decrypted (default: ``live_cookies`` from a running one)."""
     from workgraph.agents.study import cookies
 
     origin = urllib.parse.urlsplit(site["url"])
@@ -374,7 +377,7 @@ def signed_fetch(
     if not jar and read is None:  # the study Chrome's own session (ADR-0077 §39.1)
         from workgraph.agents.study import siteindex_autosignin
 
-        jar = siteindex_autosignin.live_cookies(host)
+        jar = (live or siteindex_autosignin.live_cookies)(host)
     if not jar:
         log(f"sites: {host_of(site['url'])}: not signed in in your browser "
             "(sign in there again); reading public pages only")  # fmt: skip

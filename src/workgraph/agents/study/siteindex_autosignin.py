@@ -350,15 +350,18 @@ class Cdp:
             self._http(f"/json/close/{tab}")
 
 
-def live_cookies(host: str, drv: Cdp | None = None) -> dict[str, str]:
+def live_cookies(
+    host: str, drv: Cdp | None = None, start: Callable[[], bool] | None = None
+) -> dict[str, str]:
     """``host``'s cookies from the running study Chrome, as Chrome itself
     hands them to its own DevTools client on this Mac. Used when its cookie
     file cannot be decrypted (Chrome protects that profile's key); {} when it
-    is not running."""
+    is not running and ``start`` (start it headless, ``siteindex_headless``)
+    is not given or fails."""
     from workgraph.agents.study import cookies
 
     cdp = drv or Cdp()
-    if not cdp.alive():
+    if not cdp.alive() and not (start is not None and start() and cdp.alive()):
         return {}
     try:
         got = cdp.browser_call("Storage.getCookies", {})
@@ -610,6 +613,10 @@ def run_all(
         return {"blocked": "no site account: `study site account <email>`"}
     cdp = Cdp()
     driver: Driver = drv or cdp
+    if drv is None:  # a background run's headless browser: you need a window
+        from workgraph.agents.study.siteindex_headless import close_headless
+
+        close_headless(cdp, sleep)
     if drv is None and not cdp.alive():
         folder = study_profile(paths, site_profile) or "Default"
         (start or (lambda: launch(paths, "about:blank", browser, profile=folder)))()
@@ -666,6 +673,9 @@ def setup(
     paths: HubPaths, browser: str = "Google Chrome", site_profile: str = ""
 ) -> bool:
     """Open Google sign-in in the study Chrome for you (once)."""
+    from workgraph.agents.study.siteindex_headless import close_headless
+
+    close_headless()  # the window you sign in to must be a visible one
     folder = study_profile(paths, site_profile) or "Default"
     return launch(
         paths, "https://accounts.google.com/ServiceLogin", browser, profile=folder
@@ -692,6 +702,10 @@ def open_for_signin(
     folder = study_profile(paths, site_profile)
     if folder:
         cdp = drv or Cdp()
+        if drv is None:  # a headless one cannot show you the page
+            from workgraph.agents.study.siteindex_headless import close_headless
+
+            close_headless(cdp)
         if cdp.alive() and cdp.open(url):
             return "study"
         return "study" if launch(paths, url, browser, run=run, profile=folder) else ""

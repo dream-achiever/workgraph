@@ -46,7 +46,9 @@ def daily(
     today = today or dt.date.today()
     out: dict[str, Any] = {}
     steps: list[tuple[str, Callable[[], Any]]] = []
-    if bookmarks.due(paths, today):
+    from workgraph.agents.study import bookmarks_watch
+
+    if bookmarks.due(paths, today) or bookmarks_watch.changed(paths):
         steps.append(("scan", lambda: bookmarks.scan(paths, today=today)))
         steps.append(("jobs", lambda: bookmarks_assets.route_jobs(paths, today)))
         steps.append(("sections", lambda: bookmarks_sites.apply(paths, today, log)))

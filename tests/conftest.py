@@ -64,6 +64,10 @@ def _site_index_never_reaches_the_web_or_real_cookies(
     from workgraph.agents.study import siteindex_render
 
     monkeypatch.setattr(siteindex_render, "_launch", lambda *a, **k: False)
+    # ... nor a headless one for a background run (siteindex_headless, §39.6)
+    from workgraph.agents.study import siteindex_headless
+
+    monkeypatch.setattr(siteindex_headless, "start", lambda *a, **k: None)
     # the site review's local model (siteindex_review_model) never runs for real:
     # tests that need it pass their own runtime to judge(rt=...)
     from workgraph.agents.study import siteindex_run as _run
