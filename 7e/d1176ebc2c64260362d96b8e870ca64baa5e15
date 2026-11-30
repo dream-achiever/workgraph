@@ -1,0 +1,61 @@
+src/workgraph/agents/study/siteindex_depth.py
+  s_dcc9503f2c90f3::t_d3987fa7f02a59 16-18
+  s_dcc9503f2c90f3::t_3c9d5e87822e39 43-60,105-106
+  s_dcc9503f2c90f3::t_70c08121c73acd 113-122
+  s_dcc9503f2c90f3::t_7f31e22d8c7fe8 133
+  s_dcc9503f2c90f3::t_eef20451cacc0d 15,19-22,67-72,99,111-112,138
+  s_dcc9503f2c90f3::t_07645fb6cb2447 1-14,23-42,61-66,73-98,100-104,110,123-132,134-137,139-150
+  s_dcc9503f2c90f3::t_27717a06580c09 107-109
+src/workgraph/agents/study/siteindex_sources.py
+  s_dcc9503f2c90f3::t_9984ee9a596362 196-231
+src/workgraph/agents/study/siteindex_extract.py
+  s_dcc9503f2c90f3::t_e04a7e85732edf 294-296,300-309
+  s_dcc9503f2c90f3::t_23920fb28edd9a 310-311
+src/workgraph/agents/study/siteindex_planner.py
+  s_dcc9503f2c90f3::t_7564d201a65703 12-19,33-47,49,54,56,58,73,79-83,90-91,97,101,105
+  s_dcc9503f2c90f3::t_2fd691026a0f93 50-53,57
+src/workgraph/agents/study/siteindex_presets.py
+  s_dcc9503f2c90f3::t_7dea8666f962f9 164-165
+src/workgraph/agents/study/siteindex_seedpacks.py
+  s_dcc9503f2c90f3::t_9984ee9a596362 62-63,79-83
+  s_dcc9503f2c90f3::t_7dea8666f962f9 61
+src/workgraph/agents/study/siteindex_weekly.py
+  s_dcc9503f2c90f3::t_52229707fe4d5e 127-129
+src/workgraph/agents/study/siteindex_run.py
+  s_dcc9503f2c90f3::t_7564d201a65703 158-163,167
+  s_dcc9503f2c90f3::t_2fd691026a0f93 25
+src/workgraph/agents/study/cli_site_plan.py
+  s_dcc9503f2c90f3::t_7564d201a65703 162-164
+  s_dcc9503f2c90f3::t_9984ee9a596362 62-66,169-173,218-226
+src/workgraph/agents/study/siteindex_grid.py
+  s_dcc9503f2c90f3::t_44ddda2285ff4e 16-19,33,61,66,70,73-77,91-94,96-118,120,127,129-130,133-138,150,169
+CHANGELOG.md
+  s_dcc9503f2c90f3::t_d19c4e3b8c5f29 15-16
+tests/test_agents_study_siteindex_depth.py
+  s_dcc9503f2c90f3::t_d976ca2be6545c 246
+  s_dcc9503f2c90f3::t_ad3025c8f29670 1-96,98-174,176-245,247-271
+  s_dcc9503f2c90f3::t_16750f3c54a9be 175
+  s_dcc9503f2c90f3::t_d73f64d8d72124 279,281
+  s_dcc9503f2c90f3::t_7dea8666f962f9 97,272-278,280,282-288
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_dcc9503f2c90f3::t_20f14d1525d444 924-938,940-942
+  s_dcc9503f2c90f3::t_d976ca2be6545c 939
+src/workgraph/agents/study/siteindex_route.py
+  s_dcc9503f2c90f3::t_30bd9e355f619c 62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7ed1176ebc2c64260362d96b8e870ca64baa5e15",
+  "prompts": {},
+  "sessions": {
+    "s_dcc9503f2c90f3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1625155-47e3-49d4-8466-6f53b5ac4cfc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
