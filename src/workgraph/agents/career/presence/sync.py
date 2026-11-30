@@ -33,6 +33,7 @@ class Plan:
     add_social: str = ""
     readme_changed: bool = False
     kit: list[str] = field(default_factory=list)
+    hand_edited: bool = False  # the README on GitHub is not what we last wrote
 
     @property
     def empty(self) -> bool:
@@ -124,6 +125,7 @@ def plan(
         user_changes=changes,
         add_social=social,
         readme_changed=(live.readme or "") != readme,
+        hand_edited=hand_edited(paths, live.readme),
         kit=render.linkedin_kit(prof, login, repos),
     )
     write_previews(paths, p)
@@ -147,7 +149,21 @@ def write_previews(paths: HubPaths, p: Plan) -> None:
         f.chmod(0o600)
 
 
-def apply(paths: HubPaths, gh: GitHub, p: Plan) -> list[str]:
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _published_path(paths: HubPaths) -> Path:
+    return settings.presence_dir(paths) / "published.json"
+
+
+def hand_edited(paths: HubPaths, live_readme: str | None) -> bool:
+    """True when GitHub's README differs from what workgraph last wrote."""
+    last = store.read_obj(_published_path(paths)).get("readme")
+    return bool(last and live_readme is not None and _digest(live_readme) != last)
+
+
+def apply(paths: HubPaths, gh: GitHub, p: Plan, force: bool = False) -> list[str]:
     done: list[str] = []
     if p.user_changes:
         gh.update_user(p.user_changes)
@@ -155,11 +171,17 @@ def apply(paths: HubPaths, gh: GitHub, p: Plan) -> list[str]:
     if p.add_social:
         gh.add_social(p.add_social)
         done.append("linked LinkedIn on GitHub")
-    if p.readme_changed:
+    if p.readme_changed and p.hand_edited and not force:
+        done.append(
+            "kept the README: it was edited on GitHub since the last publish; "
+            "move the edits into settings, then sync --apply --force"
+        )
+    elif p.readme_changed:
         if not p.live.profile_repo:
             gh.create_profile_repo(p.login, f"{p.prof.name or p.login}: profile")
             done.append(f"created {p.login}/{p.login}")
         gh.put_readme(p.login, p.readme, p.live.readme_sha, "docs: sync profile README")
+        store.write_obj(_published_path(paths), {"readme": _digest(p.readme)})
         done.append("published profile README")
     store.append_row(
         settings.presence_dir(paths) / "log.jsonl",

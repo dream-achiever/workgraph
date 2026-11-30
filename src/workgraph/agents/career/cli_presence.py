@@ -35,6 +35,9 @@ def add_parsers(sub: Any) -> None:
     s = ps.add_parser("sync", help="Plan the GitHub update; --apply publishes it")
     s.add_argument("--apply", action="store_true", help="publish to GitHub now")
     s.add_argument(
+        "--force", action="store_true", help="also replace a README edited on GitHub"
+    )
+    s.add_argument(
         "--auto", action="store_true", help="daily job: apply only if auto_apply is on"
     )
     i = ps.add_parser("import", help="Read a LinkedIn data export or profile PDF")
@@ -123,6 +126,8 @@ def _sync(
         )
         print("\n".join(score_mod.report(items, plan.repos, plan.login)))
     print("\n".join(plan.lines()) or "GitHub profile matches; nothing to publish")
+    if plan.hand_edited and plan.readme_changed:
+        print("README was edited on GitHub since the last publish: kept unless --force")
     print(f"previews: {out / 'README.preview.md'} and {out / 'linkedin-kit.md'}")
     if plan.kit:
         print(f"LinkedIn: {_count(plan.kit)} item(s) to paste; see linkedin-kit.md")
@@ -132,7 +137,7 @@ def _sync(
     trusted = not source or source == _state(paths).get("confirmed")
     if args.apply or (auto and conf["auto_apply"] and trusted):
         try:
-            done = sync.apply(paths, gh, plan)
+            done = sync.apply(paths, gh, plan, bool(getattr(args, "force", False)))
         except GhError as exc:
             print(f"presence: {exc}")
             return 1

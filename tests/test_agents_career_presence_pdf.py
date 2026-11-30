@@ -134,8 +134,7 @@ def test_impact_keeps_numbered_bullets_newest_first_with_company() -> None:
         "Built ledger services at 20K+ TPS using Kafka (Acme Pay)",
         "Reduced checkout latency from 1.2s to 200ms by batching reads "
         "(Beta Retail Pvt. Ltd.)",
-        "Cut infra cost 30% (Gamma Labs)",
-    ]
+    ]  # only the current and the last job: Gamma Labs is older
     assert len(model.impact(roles, limit=1)) == 1
 
 
@@ -156,7 +155,9 @@ def test_tidy_headline_and_settings_override() -> None:
         "Spring Boot",
     ]
     text = render.block(prof, [])
-    assert "## Impact" in text and "- Cut infra cost 30% (Gamma Labs)" in text
+    assert "## Impact" in text and "Cut infra cost" not in text
+    assert "  - Owned the search API." in text  # last job keeps its detail
+    assert "  - Wrote the first version." not in text  # older jobs: one line
     assert "![Spring Boot]" in text and "![Kafka]" not in text
 
 
@@ -223,3 +224,37 @@ def test_role_add_becomes_current_and_closes_a_linkedin_role(tmp_path: Path) -> 
     )
     with pytest.raises(ValueError, match="role add"):
         settings.set_value(hub, "roles", "x")
+
+
+def test_v5_is_not_a_number_for_impact() -> None:
+    roles = [{"company": "D", "description": "Built a v5 lookup API\nServed 2M users"}]
+    assert model.impact(roles) == ["Served 2M users (D)"]
+
+
+def test_readme_edited_on_github_is_kept_unless_forced(tmp_path: Path) -> None:
+    from workgraph.agents.career.presence.github import Live
+
+    hub = HubPaths(tmp_path / "home")
+    hub.agents_dir.mkdir(parents=True)
+    assert not sync.hand_edited(hub, "anything")  # nothing published yet
+
+    class Gh:
+        def __init__(self) -> None:
+            self.puts: list[str] = []
+
+        def put_readme(self, login: str, text: str, sha: str, msg: str) -> None:
+            self.puts.append(text)
+
+    gh: Any = Gh()
+    live = Live({"login": "a"}, [], [], "old", "s1", True)
+    plan = sync.Plan("a", live, model.Profile(), [], "mine", readme_changed=True)
+    sync.apply(hub, gh, plan)
+    assert gh.puts == ["mine"] and not sync.hand_edited(hub, "mine")
+    assert sync.hand_edited(hub, "mine, edited on GitHub")
+    plan = sync.Plan(
+        "a", live, model.Profile(), [], "new", readme_changed=True, hand_edited=True
+    )
+    assert "kept the README" in sync.apply(hub, gh, plan)[0]
+    assert gh.puts == ["mine"]
+    sync.apply(hub, gh, plan, force=True)
+    assert gh.puts[-1] == "new"

@@ -14,7 +14,7 @@ from typing import Any
 
 from workgraph.agents.career.presence import badges
 from workgraph.agents.career.presence.github import BIO_MAX
-from workgraph.agents.career.presence.model import Profile
+from workgraph.agents.career.presence.model import FOCUS_JOBS, Profile
 
 START = "<!-- workgraph:presence:start (generated; edit outside these markers) -->"
 END = "<!-- workgraph:presence:end -->"
@@ -103,11 +103,11 @@ def block(prof: Profile, repos: list[dict[str, Any]]) -> str:
         out += ["", "## Tech stack", "", " ".join(badges.skill(t) for t in skills)]
     if prof.positions:
         out += ["", "## Experience", ""]
-        for p in prof.positions[:POSITIONS_MAX]:
+        for i, p in enumerate(prof.positions[:POSITIONS_MAX]):
             role = f"**{_cell(p.get('title', ''))}**, {_cell(p.get('company', ''))}"
             line = f"- {role} · {_span(p)}"
             out.append(line)
-            if not p.get("end"):  # the current job: what you do now
+            if i < FOCUS_JOBS:  # the current and the last job carry the detail
                 out += [
                     f"  - {_cell(b)}"
                     for b in str(p.get("description") or "").split("\n")

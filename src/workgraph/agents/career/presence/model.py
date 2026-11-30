@@ -17,6 +17,7 @@ _SENTENCE = re.compile(r"(?<=[.!?])\s+")
 PITCH_MAX = 320
 RECENT_DAYS = 180
 IMPACT_MAX = 6
+FOCUS_JOBS = 2  # the README is about the current job, then the last one
 
 
 @dataclass
@@ -74,7 +75,12 @@ def build(
             or ""
         ),
         pitch=settings.get("pitch") or first_sentences(str(li.get("summary") or "")),
-        location=str(li.get("location") or facts.get("location") or ""),
+        location=str(
+            settings.get("location")
+            or li.get("location")
+            or facts.get("location")
+            or ""
+        ),
         title=(current or {}).get("title") or facts.get("current_title", ""),
         company=(current or {}).get("company") or facts.get("current_company", ""),
         open_to=str(settings.get("open_to") or ""),
@@ -120,14 +126,14 @@ _BULLETS = re.compile(r"\s*(?:\n|[●•▪]\s*)\s*")
 
 
 def impact(positions: list[dict[str, str]], limit: int = IMPACT_MAX) -> list[str]:
-    """Experience bullets that state a number (latency, TPS, users, %), newest
-    role first; each ends with the company. Public already: they are the
-    developer's own LinkedIn text."""
+    """Bullets of the current and the last job that state a number (latency,
+    TPS, users, %), newest first; each ends with the company. Public already:
+    they are the developer's own LinkedIn text."""
     out: list[str] = []
-    for p in positions:
+    for p in positions[:FOCUS_JOBS]:
         for b in _BULLETS.split(str(p.get("description") or "")):
             b = " ".join(b.split()).rstrip(".")
-            if b and re.search(r"\d", b) and len(out) < limit:
+            if b and re.search(r"(?<![A-Za-z])\d", b) and len(out) < limit:
                 out.append(f"{b} ({p.get('company')})" if p.get("company") else b)
     return out
 

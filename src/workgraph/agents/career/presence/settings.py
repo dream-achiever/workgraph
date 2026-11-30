@@ -34,6 +34,7 @@ from workgraph.agents.context import HubPaths
 DEFAULTS: dict[str, Any] = {
     "pitch": "",
     "headline": "",
+    "location": "",
     "skills": [],
     "open_to": "",
     "featured": [],
