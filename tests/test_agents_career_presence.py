@@ -476,3 +476,26 @@ def test_plan_digest_stable(paths: HubPaths, tmp_path: Path) -> None:
     a = sync.plan(paths, GitHub(FakeGh()), [], li).digest()
     b = sync.plan(paths, GitHub(FakeGh()), [], li).digest()
     assert a == b
+
+
+def test_github_field_edits_are_never_reverted(
+    paths: HubPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _export(tmp_path / "dl")
+    monkeypatch.setattr(cli_presence, "_notify", lambda p, c, t: None)
+    gh = FakeGh()
+    assert _run(paths, gh, apply=True) == 0
+    gh.user["bio"] = "My own words"  # edited on github.com
+    settings.set_value(paths, "auto_apply", "on")
+    settings.set_value(paths, "location", "Mumbai")  # a settings change
+    gh.writes.clear()
+    z = sorted((tmp_path / "dl").glob("*.zip"))[0]
+    cli_presence.cmd_presence(
+        _args(presence_command="import", path=str(z)), paths, cfgmod.CareerConfig()
+    )
+    assert _run(paths, gh, auto=True) == 0
+    assert gh.user["bio"] == "My own words" and gh.user["location"] == "Mumbai"
+    assert _run(paths, gh, apply=True) == 0
+    assert gh.user["bio"] == "My own words"
+    assert _run(paths, gh, apply=True, force=True) == 0
+    assert gh.user["bio"].startswith("Senior Backend Engineer")

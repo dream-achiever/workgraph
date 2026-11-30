@@ -126,12 +126,15 @@ def _sync(
         )
         print("\n".join(score_mod.report(items, plan.repos, plan.login)))
     print("\n".join(plan.lines()) or "GitHub profile matches; nothing to publish")
+    if plan.kept_fields:
+        print(f"kept your GitHub edits to: {', '.join(plan.kept_fields)}")
     if plan.hand_edited and plan.readme_changed:
         print("README was edited on GitHub since the last publish: kept unless --force")
     print(f"previews: {out / 'README.preview.md'} and {out / 'linkedin-kit.md'}")
     if plan.kit:
         print(f"LinkedIn: {_count(plan.kit)} item(s) to paste; see linkedin-kit.md")
-    if command == "status" or plan.empty:
+    force = bool(getattr(args, "force", False))
+    if command == "status" or (plan.empty and not (force and plan.kept_fields)):
         return 0
     source = str(li.get("source") or "")
     trusted = not source or source == _state(paths).get("confirmed")

@@ -33,6 +33,7 @@ class Plan:
     add_social: str = ""
     readme_changed: bool = False
     kit: list[str] = field(default_factory=list)
+    kept_fields: dict[str, Any] = field(default_factory=dict)  # edited on GitHub
     hand_edited: bool = False  # the README on GitHub is not what we last wrote
 
     @property
@@ -108,11 +109,7 @@ def plan(
     repos = model.featured(live.repos, login, conf, settings.MAX_FEATURED)
     readme = render.merge(live.readme, render.block(prof, repos))
     want = render.user_fields(prof, bool(conf["hireable"]))
-    changes = {
-        k: v
-        for k, v in want.items()
-        if (live.user.get(k) or ("" if k != "hireable" else False)) != v
-    }
+    changes, kept = field_changes(paths, live.user, want)
     social = ""
     if prof.linkedin and not any("linkedin.com" in s.lower() for s in live.socials):
         social = prof.linkedin
@@ -123,6 +120,7 @@ def plan(
         repos=repos,
         readme=readme,
         user_changes=changes,
+        kept_fields=kept,
         add_social=social,
         readme_changed=(live.readme or "") != readme,
         hand_edited=hand_edited(paths, live.readme),
@@ -157,6 +155,42 @@ def _published_path(paths: HubPaths) -> Path:
     return settings.presence_dir(paths) / "published.json"
 
 
+def _blank(key: str, value: Any) -> Any:
+    return value if value not in (None, "") else (False if key == "hireable" else "")
+
+
+def field_changes(
+    paths: HubPaths, user: dict[str, Any], want: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Fields to write, and fields kept because you changed them on GitHub.
+    A field is written only when GitHub shows nothing there or exactly what
+    workgraph wrote last time: a manual change is never reverted."""
+    last = store.read_obj(_published_path(paths)).get("fields") or {}
+    changes: dict[str, Any] = {}
+    kept: dict[str, Any] = {}
+    same = {k: v for k, v in want.items() if _blank(k, user.get(k)) == v}
+    if same:  # GitHub shows our value: ours to update later
+        _record(paths, fields=same)
+        last = {**last, **same}
+    for k, v in want.items():
+        now = _blank(k, user.get(k))
+        if now == v:
+            continue
+        ours = k in last and now == _blank(k, last[k])
+        if now in ("", False) or ours:
+            changes[k] = v
+        else:
+            kept[k] = v
+    return changes, kept
+
+
+def _record(paths: HubPaths, **values: Any) -> None:
+    data = store.read_obj(_published_path(paths))
+    for k, v in values.items():
+        data[k] = {**data.get(k, {}), **v} if isinstance(v, dict) else v
+    store.write_obj(_published_path(paths), data)
+
+
 def hand_edited(paths: HubPaths, live_readme: str | None) -> bool:
     """True when GitHub's README differs from what workgraph last wrote."""
     last = store.read_obj(_published_path(paths)).get("readme")
@@ -165,9 +199,11 @@ def hand_edited(paths: HubPaths, live_readme: str | None) -> bool:
 
 def apply(paths: HubPaths, gh: GitHub, p: Plan, force: bool = False) -> list[str]:
     done: list[str] = []
-    if p.user_changes:
-        gh.update_user(p.user_changes)
-        done.append(f"updated GitHub {', '.join(p.user_changes)}")
+    fields = {**p.user_changes, **(p.kept_fields if force else {})}
+    if fields:
+        gh.update_user(fields)
+        _record(paths, fields=fields)
+        done.append(f"updated GitHub {', '.join(fields)}")
     if p.add_social:
         gh.add_social(p.add_social)
         done.append("linked LinkedIn on GitHub")
@@ -181,7 +217,7 @@ def apply(paths: HubPaths, gh: GitHub, p: Plan, force: bool = False) -> list[str
             gh.create_profile_repo(p.login, f"{p.prof.name or p.login}: profile")
             done.append(f"created {p.login}/{p.login}")
         gh.put_readme(p.login, p.readme, p.live.readme_sha, "docs: sync profile README")
-        store.write_obj(_published_path(paths), {"readme": _digest(p.readme)})
+        _record(paths, readme=_digest(p.readme))
         done.append("published profile README")
     store.append_row(
         settings.presence_dir(paths) / "log.jsonl",
