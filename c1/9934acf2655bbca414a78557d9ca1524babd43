@@ -1,0 +1,62 @@
+docs/decisions/index.md
+  s_1e8ced176e4c5e::t_6c34ba28c4ddf2 33,35
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_1e8ced176e4c5e::t_6c34ba28c4ddf2 6
+docs/decisions/investigation-010-same-origin-worktree-group-pollution.md
+  s_1e8ced176e4c5e::t_24b64be54a2c9a 145-146
+docs/decisions/017-mvp-before-daemon.md
+  s_1e8ced176e4c5e::t_24b64be54a2c9a 28-30,33
+CONTRIBUTING.md
+  s_1e8ced176e4c5e::t_6c34ba28c4ddf2 19-20,23-24,42,50-51
+docs/decisions/009-github-actions.md
+  s_1e8ced176e4c5e::t_6c34ba28c4ddf2 5
+docs/decisions/investigation-017-reconcile-campaign-mcp-data-dir.md
+  s_1e8ced176e4c5e::t_24b64be54a2c9a 20,42-43,52,57,159-161,179-180
+docs/architecture/adr/0090-no-paid-services.md
+  s_1e8ced176e4c5e::t_2d5868beb79e3c 1-40
+docs/BUILT.md
+  s_1e8ced176e4c5e::t_603daa8f42bf0a 159-160
+  s_1e8ced176e4c5e::t_24b64be54a2c9a 758
+  s_1e8ced176e4c5e::t_8bd279dcd58397 22
+docs/decisions/investigation-016-runtime-population-gap.md
+  s_1e8ced176e4c5e::t_24b64be54a2c9a 16-17,19-20,31,33,35,75,78,210,221-222
+docs/decisions/investigation-048-root-workspace-real-usage-verification.md
+  s_1e8ced176e4c5e::t_24b64be54a2c9a 9
+docs/decisions/011-dependabot.md
+  s_1e8ced176e4c5e::t_6c34ba28c4ddf2 5
+src/workgraph/agents/evolve/probes.py
+  s_1e8ced176e4c5e::t_0d6d18782e6740 6-7
+  s_1e8ced176e4c5e::t_50b024e8453ba9 74-80
+  s_1e8ced176e4c5e::t_762aeb5ec852e7 8-9
+  s_1e8ced176e4c5e::t_c0e34e168324bf 29-31,33-34
+scripts/check.sh
+  s_1e8ced176e4c5e::t_8de727d75b3609 1-40
+docs/decisions/investigation-001-hooks-and-idempotency.md
+  s_1e8ced176e4c5e::t_24b64be54a2c9a 266
+.pre-commit-config.yaml
+  s_1e8ced176e4c5e::t_8b3ad9519f0310 18-23
+AGENTS.md
+  s_1e8ced176e4c5e::t_62458e2f040589 7-9
+tests/test_agents_evolve.py
+  s_1e8ced176e4c5e::t_dcffc36acb0186 88-114
+docs/architecture/adr/README.md
+  s_1e8ced176e4c5e::t_6c34ba28c4ddf2 109
+tests/test_no_paid_services.py
+  s_1e8ced176e4c5e::t_9f41501bd1a169 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c19934acf2655bbca414a78557d9ca1524babd43",
+  "prompts": {},
+  "sessions": {
+    "s_1e8ced176e4c5e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "970e97fb-7ce4-4f20-a538-2f71d81dfb94",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
