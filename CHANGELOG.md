@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.93.2] - 2026-12-01
+
+- fix(update): reinstall pinned uv tools at their latest release
+
 ## [0.93.1] - 2026-12-01
 
 - fix(agents): find sign-in cookies when the study Chrome's are unreadable or refused

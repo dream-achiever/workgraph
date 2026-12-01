@@ -851,6 +851,35 @@ def spawn_background_reindex(
     return proc.pid
 
 
+def _lift_uv_pin(
+    package: str, upgrade: subprocess.CompletedProcess[str], timeout: float
+) -> tuple[bool, str] | None:
+    """``None`` when ``uv tool upgrade`` was not blocked by an exact pin;
+    else ``(ok, detail)`` of reinstalling ``package`` at its latest release
+    (``uv_tool_pin``), so an old pin never hides new releases."""
+    from workgraph import uv_tool_pin
+
+    if not uv_tool_pin.is_pinned(f"{upgrade.stdout or ''}\n{upgrade.stderr or ''}"):
+        return None
+
+    def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            argv, check=False, capture_output=True, text=True, timeout=timeout
+        )
+
+    try:
+        done = uv_tool_pin.unpin(package, run)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"{package} is pinned; unpinned reinstall failed to run: {exc}"
+    if done.returncode != 0:
+        tail = (done.stderr or done.stdout).strip()[-500:]
+        return (
+            False,
+            f"{package} is pinned; unpinned reinstall exited {done.returncode}: {tail}",
+        )
+    return True, f"{package} was pinned to an old release; reinstalled at the latest"
+
+
 def update_external_tools(
     *, timeout: float = _EXTERNAL_TOOL_UPGRADE_TIMEOUT
 ) -> tuple[ExternalToolUpdateResult, ...]:
@@ -905,6 +934,18 @@ def update_external_tools(
             )
             continue
         detail = (proc.stdout or proc.stderr).strip()[:500] or "upgrade succeeded"
+        if argv[:3] == ("uv", "tool", "upgrade"):
+            unpinned = _lift_uv_pin(argv[3], proc, timeout)
+            if unpinned is not None:
+                ok, detail = unpinned
+                if not ok:
+                    logger.warning("external-tool-update: %s: %s", tool_name, detail)
+                    results.append(
+                        ExternalToolUpdateResult(
+                            tool_name, False, detail, previous_version, previous_version
+                        )
+                    )
+                    continue
         new_version = read_tool_version(version_binary)
         logger.info(
             "external-tool-update: %s: %s (%s -> %s)",
