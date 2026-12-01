@@ -109,6 +109,12 @@ def build_tree(
         text = text or "job description: " + " ".join(jd.split())[:200]
     if args.tree or not tracks:
         tracks += tree.tracks_from_text(text)
+        cut = [n for n in tree.left_out(text) if n not in {t["preset"] for t in tracks}]
+        if cut:
+            print(
+                f"left out (more than {tree.MAX_TRACKS} areas, lowest weight first): "
+                f"{', '.join(cut)}; add one with --track NAME"
+            )
     tracks = list({t["preset"]: t for t in reversed(tracks)}.values())[::-1]
     goals = tree.save(paths, name, text, tracks, args.level)
     print(f"goal tree {name}: {len(goals)} tracks")

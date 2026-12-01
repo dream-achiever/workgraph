@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.93.6] - 2026-12-01
+
+- fix(agents): a goal naming more than 12 areas keeps its highest-weight tracks and says which it left out; "STAR format" and "prod incidents" mean the behavioural track
+
 ## [0.93.5] - 2026-12-01
 
 - fix(guard): deny prod aws CLI writes and secret reads after global options; deny mutating MCP calls on prod servers or targets

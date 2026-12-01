@@ -41,15 +41,36 @@ def _groups_in(text: str) -> list[str]:
     return out
 
 
-def tracks_from_text(text: str) -> list[dict[str, Any]]:
-    """One track per preset the text names (directly, by alias or group)."""
+def named_in(text: str) -> list[str]:
+    """Every preset the text names (directly, by alias or group), in order."""
     names: list[str] = []
     for n in gm.presets_in(text) + _groups_in(text):
         if n not in names:
             names.append(n)
+    return names
+
+
+def tracks_from_text(text: str) -> list[dict[str, Any]]:
+    """One track per preset the text names, at most ``MAX_TRACKS``.
+
+    Over the cap, the lowest-weight presets are left out (``left_out``), not
+    the last-named ones: a long goal names its areas in any order, and a
+    cut by position dropped an area the person asked for (behavioural, for
+    "prod incidents in STAR format") while keeping one only implied (career,
+    from the word "offer")."""
+    names = named_in(text)
+    keep = set(
+        sorted(names, key=lambda n: -presets.meta(n)["weight"])[:MAX_TRACKS]
+    )  # sorted() is stable: equal weights keep the text's order
     return [
-        {"preset": n, "weight": presets.meta(n)["weight"]} for n in names[:MAX_TRACKS]
+        {"preset": n, "weight": presets.meta(n)["weight"]} for n in names if n in keep
     ]
+
+
+def left_out(text: str) -> list[str]:
+    """Presets the text names that ``tracks_from_text`` leaves out (the cap)."""
+    kept = {t["preset"] for t in tracks_from_text(text)}
+    return [n for n in named_in(text) if n not in kept]
 
 
 def from_jd(text: str) -> list[dict[str, Any]]:

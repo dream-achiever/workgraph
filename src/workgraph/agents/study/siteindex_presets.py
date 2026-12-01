@@ -273,6 +273,8 @@ EXTRA_ALIASES = {
     "behavioral": "behavioral",
     "behavioural": "behavioral",
     "star method": "behavioral",
+    "star format": "behavioral",
+    "star story": "behavioral",
     "fde": "fde",
     "forward deployed": "fde",
     "solutions engineer": "fde",
@@ -310,6 +312,10 @@ GROUPS = {
     "sde": ("dsa", "backend", "system-design"),
     "software engineering": ("backend", "system-design", "lld"),
     "product compan": ("dsa", "system-design", "behavioral"),
+    # an incident you handled is told as a STAR story; others' postmortems
+    # (engineering blogs) are the material for it
+    "prod incident": ("behavioral", "eng-blogs"),
+    "production incident": ("behavioral", "eng-blogs"),
 }
 
 

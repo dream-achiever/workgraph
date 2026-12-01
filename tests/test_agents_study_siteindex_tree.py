@@ -548,3 +548,36 @@ def test_chosen_sections_and_packs_read_every_page_in_scope(tmp_path: Path) -> N
         assert not picky.offer(con, f"{B}/guide/html/split/", "HTML", "link", 1)
         assert takes.offer(con, f"{B}/guide/html/split-wide/", "HTML", "link", 1)
         assert not takes.offer(con, f"{B}/account/", "Your account", "link", 1)
+
+
+# A goal that names more areas than MAX_TRACKS (a real one, pasted as is)
+WIDE = (
+    "Secure an offer from top product companies by upskilling in: Software "
+    "Engineering & AI Engineering; Interview Preparation (Senior SDE, Senior "
+    "FDE roles); Computer Science Fundamentals; AI Engineering, Software "
+    "Engineering Blogs; Engineering in the AI Era; System Design Case Studies "
+    "(LLD & HLD) for very high scale in billions, very low latency and "
+    "distributed systems; OOP, Design Patterns, and SOLID Principles; "
+    "Discuss Prod Incidents in STAR format"
+)
+
+
+def test_star_format_and_prod_incidents_mean_behavioural() -> None:
+    assert "behavioral" in gm.presets_in("tell prod incidents in STAR format")
+    names = tree.named_in("discuss production incidents")
+    assert names[:2] == ["behavioral", "eng-blogs"]
+
+
+def test_over_the_cap_the_lowest_weight_track_is_left_out() -> None:
+    assert len(tree.named_in(WIDE)) > tree.MAX_TRACKS
+    names = [t["preset"] for t in tree.tracks_from_text(WIDE)]
+    assert len(names) == tree.MAX_TRACKS
+    assert {"behavioral", "dsa", "lld", "high-scale", "fde", "ai-era"} <= set(names)
+    assert tree.left_out(WIDE) == ["career"]  # weight 0.4, only implied by "offer"
+    # the text's order is kept for the tracks that stay
+    assert names == [n for n in tree.named_in(WIDE) if n in set(names)]
+
+
+def test_under_the_cap_nothing_is_left_out() -> None:
+    assert tree.left_out(OFFER) == []
+    assert tree.left_out("") == [] and tree.tracks_from_text("") == []
