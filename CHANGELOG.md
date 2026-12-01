@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-01
+
+- feat(agents): index every product company's engineering blog for study goals
+
 ## [0.93.8] - 2026-12-01
 
 - fix(agents): read bookmarked repos and pages in goal order, not URL order

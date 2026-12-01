@@ -12,6 +12,8 @@ book or one blog on a bigger site). Your own additions go in
 
 from __future__ import annotations
 
+from workgraph.agents.study.siteindex_company_blogs import product_blogs
+
 PACKS: dict[str, list[tuple[str, bool]]] = {
     "dsa": [
         ("https://cp-algorithms.com/", True),
@@ -115,6 +117,8 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
         ("https://surfingcomplexity.blog/", True),
         ("https://github.com/danluu/post-mortems", False),
         ("https://danluu.com/postmortem-lessons/", False),
+        # every product company's engineering blog (siteindex_company_blogs)
+        *product_blogs(),
     ],
     "career": [
         ("https://www.techinterviewhandbook.org/negotiation/", False),
