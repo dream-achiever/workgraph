@@ -663,6 +663,8 @@ def _auto_signin(
     hints = {
         "needs-you": "Google asks for a password or code: sign in once yourself",
         "new-account": "no account yet: rerun with --allow-new, or --public HOST",
+        "paid": "asks to subscribe, start a trial or pay: workgraph never does; "
+        "indexed from public pages (--public HOST)",
         "no-google": "no Continue with Google button: sign in yourself",
         "timeout": "did not finish in time: rerun with a longer --wait",
         "no-tab": "could not open the site",
@@ -670,6 +672,9 @@ def _auto_signin(
     for h, r in got.items():
         if r != "signed":
             print(f"  {h:30} {r:12} {hints.get(r, '')}")
+    paid = [h for h, r in got.items() if r == "paid"]
+    if paid:  # never asked again: public pages only (`--undo HOST` reverts)
+        si.choose_many(paths, paid, "public")
     if ok:
         print("next index run reads these signed in: `study site index`")
     return 0

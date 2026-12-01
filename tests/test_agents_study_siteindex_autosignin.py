@@ -8,10 +8,14 @@ session cookie. No AppleScript anywhere.
 from __future__ import annotations
 
 import json
+import shutil
 import socket
 import struct
+import subprocess
 import threading
 from pathlib import Path
+
+import pytest
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import cookies
@@ -432,3 +436,56 @@ def test_noauto_and_login_round_trip_in_config(tmp_path: Path) -> None:
     back = cfgmod.load(paths)
     assert back.site_noauto == ["amazon", "linkedin.com"]
     assert back.site_login == cfg.site_login
+
+
+# -- never subscribe, start a trial or pay (ADR-0090) ---------------------------
+
+
+class PaywallSite(FakeDriver):
+    def run_js(self, tab: str, js: str) -> str:
+        if js == auto.CLICK_SITE:
+            self.js.append((tab, js))
+            return "paid"
+        return super().run_js(tab, js)
+
+
+def test_stops_when_google_or_the_site_asks_for_money() -> None:
+    assert _one(FakeDriver(["paid"]), allow_new=True) == "paid"
+    assert _one(PaywallSite([])) == "paid"
+
+
+_NODE = shutil.which("node")
+
+
+def _run_js(script: str, els: list[str], body: str = "", path: str = "/") -> str:
+    """Run a click script against a tiny fake page; '<result> <clicked text>'."""
+    page = (
+        "let clicked = '';"
+        "const el = t => ({innerText: t, title: '', getAttribute: () => null,"
+        " querySelectorAll: () => [],"
+        " getBoundingClientRect: () => ({width: 1, height: 1}),"
+        " click() { clicked = t; }});"
+        f"const els = {json.dumps(els)}.map(el);"
+        "globalThis.document = {querySelectorAll: () => els, querySelector: () => null,"
+        f" body: {{innerText: {json.dumps(body)}}}}};"
+        f"globalThis.location = {{pathname: {json.dumps(path)}}};"
+        f"const r = {script};"
+        "console.log(r + ' ' + clicked);"
+    )
+    done = subprocess.run(
+        [str(_NODE), "-e", page], capture_output=True, text=True, timeout=20
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+@pytest.mark.skipif(_NODE is None, reason="node not installed")
+def test_click_scripts_never_press_a_paid_button() -> None:
+    both = ["Subscribe with Google", "Continue with Google"]
+    assert _run_js(auto.CLICK_SITE, both) == "google Continue with Google"
+    assert _run_js(auto.CLICK_SITE, ["Subscribe with Google"]) == "none"
+    assert _run_js(auto.CLICK_SITE, ["Sign in"], path="/pricing") == "paid"
+    pick = f"({auto.PICK_ACCOUNT})('me@example.com', true)"
+    trial = "Start your free trial. $9 per month after."
+    assert _run_js(pick, ["Continue"], body=trial) == "paid"
+    assert _run_js(pick, ["Continue"], body="Choose an account") == "continued Continue"

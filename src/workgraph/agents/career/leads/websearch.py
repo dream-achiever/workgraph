@@ -2,8 +2,10 @@
 """Web search for a lead's application page when no other step found it
 (ADR-0086).
 
-Only official search APIs, with the developer's own key: Google
-Programmable Search (key + engine id) or Brave Search (key). Search result
+Only official search APIs, with the developer's own key. Both supported
+providers (Google Programmable Search, Brave Search) now cost money or need a
+card, so ``make_search`` refuses them (ADR-0090) and this step stays off
+until a provider is free with no card on file. Search result
 pages are never scraped. The key is a reference (``keychain:service/account``
 or ``env:NAME``) read at call time and never logged; set it with
 ``workgraph agents secret set keychain:workgraph-search/<provider>``.
@@ -78,10 +80,26 @@ def _get_json(url: str, headers: dict[str, str]) -> Any:
         return json.loads(resp.read(2_000_000))
 
 
+# workgraph never uses a service that costs money or needs a card (ADR-0090).
+# Checked 2026-12-01: Brave Search API needs a credit card for every plan and
+# bills past its monthly credit; Google's Custom Search JSON API is closed to
+# new customers, bills past 100 queries a day and ends on 2027-01-01.
+PAID = {
+    "brave": "Brave Search API needs a credit card and bills past its credit",
+    "google": "Google Custom Search JSON API bills past 100 queries a day and "
+    "is closed to new customers",
+}
+
+
 def make_search(sc: SearchConfig, get: Callable[..., Any] = _get_json) -> Search:
     """A search function for the configured provider; raises when unusable."""
     if not sc.provider:
         raise ValueError("web search is off (career leads config --search-provider)")
+    if sc.provider in PAID:
+        raise ValueError(
+            f"{PAID[sc.provider]}; workgraph uses nothing that costs money "
+            "(ADR-0090), so leads are found without web search"
+        )
     key = read_secret(sc.key)
     if not key:
         raise ValueError(f"no search key behind {sc.key or '(none)'}")

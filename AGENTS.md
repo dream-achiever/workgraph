@@ -7,6 +7,8 @@ I am building workgraph for the entire world and improving its existing and adde
 - Never use anything that costs money: no GitHub Actions (any runner), Dependabot or other hosted CI, no paid
   model APIs, hosting or SaaS, not even on a free tier that could start billing. Checks run locally with
   `scripts/check.sh`; outside services must be free with no card on file (ADR-0090).
+- Never subscribe to a paid or premium service, start a trial, upgrade a plan or enter payment
+  details on any website or API, in any feature: stop and fall back to free/public (ADR-0090).
 - Never use a cloud model in any feature, existing or new: model work runs only on local models through
   the `localmodels` runtime, which refuses `*-cloud` tags; no cloud model SDK, API or headless agent CLI
   in `src/` (ADR-0092, enforced by `tests/test_no_cloud_models.py`).

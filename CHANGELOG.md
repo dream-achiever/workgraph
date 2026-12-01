@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.93.0] - 2026-12-01
+
+- feat(agents): never subscribe, start a trial or pay: auto sign-in stops on paid pages; paid web search providers refused
+
 ## [0.92.0] - 2026-12-01
 
 - feat(agents): goal gaps pick the daily concept; cs-fundamentals role; sign-in queue lists sites hiding goal pages

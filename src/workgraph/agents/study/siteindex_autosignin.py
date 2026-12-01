@@ -50,20 +50,38 @@ from workgraph.agents.study import siteindex_store as store
 
 Log = Callable[[str], None]
 PORT = 9339
-RESULTS = ("signed", "no-google", "needs-you", "new-account", "timeout", "no-tab")
+RESULTS = (
+    "signed", "no-google", "needs-you", "new-account", "timeout", "no-tab", "paid"
+)  # fmt: skip
+
+# workgraph never subscribes, starts a trial or pays (ADR-0090): a button or
+# page about money is never clicked, even with ``allow_new``. "Subscribe with
+# Google" on news sites starts a paid subscription; it names Google too.
+PAID = (
+    r"subscri|upgrade|premium|free trial|start (?:your |a )?trial|\bbuy\b|purchase|"
+    r"checkout|billing|payment|\bpay\b|credit card|debit card|add (?:a )?card|"
+    r"pricing|\bplans?\b|per month|/mo\b|order now"
+)
+PAID_URL = (
+    r"/(?:checkout|billing|payment|pricing|subscribe|subscription|upgrade|plans?"
+    r"|cart)\b"
+)
 GOOGLE = "accounts.google.com"
 _GOOGLE_SIGNED = re.compile(r"^(?:__Secure-[13]P)?SID$|^SAPISID$")
 
 # Click the site's Google button; else its sign-in link. Returns what it did.
-CLICK_SITE = r"""(() => {
+CLICK_SITE_JS = r"""(() => {
  const els = [...document.querySelectorAll('button,a,[role=button],div[tabindex]')];
  const txt = e => ((e.innerText||'')+' '+(e.getAttribute('aria-label')||'')+' '+
    (e.title||'')+' '+[...e.querySelectorAll('img')].map(i=>i.alt||'').join(' ')).trim();
  const vis = e => { const r = e.getBoundingClientRect();
    return r.width > 0 && r.height > 0; };
- const g = els.find(e => vis(e) && /google/i.test(txt(e)) && txt(e).length < 60);
+ if (new RegExp(PAID_URL, 'i').test(location.pathname)) return 'paid';
+ const free = e => !new RegExp(PAID, 'i').test(txt(e));
+ const ok = e => vis(e) && free(e);
+ const g = els.find(e => ok(e) && /google/i.test(txt(e)) && txt(e).length < 60);
  if (g) { g.click(); return 'google'; }
- const l = els.find(e => vis(e) && /^\s*(log ?in|sign ?in)\s*$/i.test(e.innerText||''));
+ const l = els.find(e => ok(e) && /^\s*(log ?in|sign ?in)\s*$/i.test(e.innerText||''));
  if (l) { l.click(); return 'login'; }
  return 'none';
 })()"""
@@ -92,7 +110,7 @@ VERIFY = r"""((acc) => {
 })"""
 
 # On Google: pick the account, or say why we stop.
-PICK_ACCOUNT = r"""((acc, allowNew) => {
+PICK_ACCOUNT_JS = r"""((acc, allowNew) => {
  const body = (document.body && document.body.innerText || '').toLowerCase();
  if (document.querySelector('input[type=password]')) return 'password';
  if (/verify it.s you|2-step|enter the code|captcha|not a robot/.test(body))
@@ -103,6 +121,7 @@ PICK_ACCOUNT = r"""((acc, allowNew) => {
  if (pick) { pick.click(); return 'picked'; }
  const btn = [...document.querySelectorAll('button,[role=button]')]
    .find(e => /^\s*(continue|allow|confirm)\s*$/i.test(e.innerText||''));
+ if (btn && new RegExp(PAID, 'i').test(body)) return 'paid';
  if (btn) {
    const isNew = /wants to access|will share your name|create.*account|sign up/;
    if (!allowNew && isNew.test(body)) return 'consent';
@@ -110,6 +129,16 @@ PICK_ACCOUNT = r"""((acc, allowNew) => {
  }
  return 'wait';
 })"""
+
+
+def _with_paid(js: str) -> str:
+    """``js`` with ``PAID`` and ``PAID_URL`` defined for it (JSON strings)."""
+    consts = f"const PAID = {json.dumps(PAID)}, PAID_URL = {json.dumps(PAID_URL)};"
+    return f"(() => {{ {consts} return {js}; }})()"
+
+
+CLICK_SITE = _with_paid(CLICK_SITE_JS)
+PICK_ACCOUNT = _with_paid(PICK_ACCOUNT_JS)
 
 
 class Driver(Protocol):
@@ -569,6 +598,9 @@ def sign_in(
             if got == "consent":
                 result = "new-account"
                 break
+            if got == "paid":  # never subscribe, start a trial or pay
+                result = "paid"
+                break
             continue
         seen = drv.run_js(tab, verify)
         ok = seen == "in" or (
@@ -581,6 +613,9 @@ def sign_in(
         if ok:
             continue
         got = drv.run_js(tab, CLICK_SITE)
+        if got == "paid":  # the site sent us to a plan, checkout or upgrade page
+            result = "paid"
+            break
         if got == "google" or (got == "login" and clicks < 3):
             clicks += 1
         elif got == "none" and clicks == 0 and time.monotonic() > deadline - wait_s / 2:

@@ -29,6 +29,15 @@ locally through Ollama (ADR-0061) and every quality gate already runs locally.
 - Dependency updates are done locally (`uv lock --upgrade`, then `scripts/check.sh`).
 - A feature that needs an outside service must use a free one with no card on file, and must keep working
   (or degrade clearly) when that service is unavailable.
+- workgraph never subscribes to a paid or premium service, starts a trial, upgrades a plan or enters payment
+  details, on any website or API, for any feature (2026-12-01). Automatic sign-in
+  (`siteindex_autosignin`) never clicks a button about money ("Subscribe with Google" also names
+  Google), stops on a pricing, checkout, billing, plan or upgrade page and on a consent page that
+  mentions a trial, card or price (result `paid`, even with `--allow-new`), and then indexes that site
+  from its public pages (choice `public`). Premium and paywalled pages are read only where the person is
+  already entitled to them. Career leads web search refuses Brave Search (card required, billed past
+  its credit) and Google Custom Search JSON API (billed past 100 queries a day, closed to new
+  customers, ends 2027-01-01): leads are found without web search until a provider is free with no card.
 
 ## Consequences
 

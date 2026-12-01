@@ -590,7 +590,7 @@ def test_search_problem_messages() -> None:
     assert websearch.explain(TimeoutError()) == "web search failed: TimeoutError"
 
 
-def test_make_search_providers(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_make_search_refuses_paid_providers(monkeypatch: pytest.MonkeyPatch) -> None:
     from workgraph.agents.career.leads import websearch
     from workgraph.agents.career.leads.config import SearchConfig
 
@@ -603,16 +603,14 @@ def test_make_search_providers(monkeypatch: pytest.MonkeyPatch) -> None:
             return {"items": [{"title": "T", "link": "https://a.io/j", "snippet": "s"}]}
         return {"web": {"results": [{"title": "T", "url": "https://b.io/j"}]}}
 
-    g = websearch.make_search(SearchConfig("google", "env:WG_TEST_KEY", "cx1"), get)
-    assert g("q") == [{"title": "T", "url": "https://a.io/j", "snippet": "s"}]
-    assert "key=sekret" in seen[0][0] and "cx=cx1" in seen[0][0]
-    b = websearch.make_search(SearchConfig("brave", "env:WG_TEST_KEY"), get)
-    assert b("q")[0]["url"] == "https://b.io/j"
-    assert seen[1][1]["X-Subscription-Token"] == "sekret"
-    with pytest.raises(ValueError, match="engine id"):
-        websearch.make_search(SearchConfig("google", "env:WG_TEST_KEY"), get)
-    with pytest.raises(ValueError, match="no search key"):
-        websearch.make_search(SearchConfig("brave", "env:WG_NOPE"), get)
+    # both providers cost money or need a card: refused before any request
+    for sc in (
+        SearchConfig("google", "env:WG_TEST_KEY", "cx1"),
+        SearchConfig("brave", "env:WG_TEST_KEY"),
+    ):
+        with pytest.raises(ValueError, match="costs money"):
+            websearch.make_search(sc, get)
+    assert seen == []
     with pytest.raises(ValueError, match="off"):
         websearch.make_search(SearchConfig(), get)
     with pytest.raises(ValueError, match="keychain:SERVICE"):
