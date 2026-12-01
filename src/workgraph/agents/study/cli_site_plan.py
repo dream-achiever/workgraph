@@ -57,6 +57,14 @@ def add_parser(sub: Any) -> None:
     so.add_argument("--scan", action="store_true", help="look for new sources now")
     so.add_argument("--approve", action="append", default=[], metavar="HOST")
     so.add_argument("--reject", action="append", default=[], metavar="HOST")
+    so.add_argument(
+        "--daily",
+        action="append",
+        default=[],
+        metavar="HOST",
+        help="new pages every day: index first, re-read start pages daily",
+    )
+    so.add_argument("--not-daily", action="append", default=[], metavar="HOST")
     so.add_argument("--pack", action="append", default=[], metavar="PRESET")
     so.add_argument("--drop-pack", action="append", default=[], metavar="PRESET")
     so.add_argument(
@@ -219,6 +227,10 @@ def _sources(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
     for h in args.approve:
         sources.decide(paths, h, "approved")
         print(f"{h}: approved (indexed from the next run)")
+    for h in args.daily:
+        print("daily sites: " + ", ".join(sources.set_daily(paths, h)))
+    for h in args.not_daily:
+        print("daily sites: " + (", ".join(sources.set_daily(paths, h, False)) or "-"))
     for h in args.reject:
         print(
             f"{h}: "

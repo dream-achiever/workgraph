@@ -50,7 +50,29 @@ def load(paths: HubPaths) -> dict[str, Any]:
     data.setdefault("discovered", {})
     data.setdefault("packs", [])
     data.setdefault("packs_extra", {})
+    data.setdefault("daily", [])
     return data
+
+
+def daily(paths: HubPaths) -> set[str]:
+    """Hosts with new pages every day (interview experiences, forums): read
+    first in every run, their start pages read again each day."""
+    return {str(h) for h in load(paths)["daily"]}
+
+
+def set_daily(paths: HubPaths, host: str, on: bool = True) -> list[str]:
+    """Mark ``host`` daily (or not); the daily hosts. A daily host you never
+    bookmarked is approved as a source too."""
+    host = host.lower().removeprefix("www.")
+    data = load(paths)
+    hosts = sorted(
+        [str(h) for h in data["daily"] if h != host] + ([host] if on else [])
+    )
+    data["daily"] = hosts
+    _save(paths, data)
+    if on and host not in _known(paths):
+        decide(paths, host, "approved")
+    return hosts
 
 
 def _save(paths: HubPaths, data: dict[str, Any]) -> None:

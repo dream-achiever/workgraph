@@ -146,7 +146,7 @@ def order(
     when its unread links name ``empty`` topics (§39.10). No gaps: the
     order is unchanged."""
     if not gaps or not any(gaps.values()):
-        return sites
+        return sorted(sites, key=lambda s: not s.get("daily"))  # stable
     have = set(store.hosts(paths))
     top = max(gaps.values())
     for i, s in enumerate(sites):
@@ -167,7 +167,10 @@ def order(
         s["plan_value"] = round(v, 4)
         s["page_factor"] = f
         s["_rank"] = i
-    out = sorted(sites, key=lambda s: (-s["plan_value"], s["_rank"]))
+    # daily sites (new posts every day) first, then by value for the gaps
+    out = sorted(
+        sites, key=lambda s: (not s.get("daily"), -s["plan_value"], s["_rank"])
+    )
     for s in out:
         s.pop("_rank", None)
     return out

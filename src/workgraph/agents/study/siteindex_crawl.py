@@ -175,6 +175,9 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
             # added even on a whole site (it is the page the pack is for, and
             # may sit deep below what a crawl reaches)
             old["seeds"] = list(dict.fromkeys(old["seeds"] + x["seeds"]))
+    every_day = sources.daily(paths)  # new pages daily: first in each run
+    for s in out:
+        s["daily"] = s["host"] in every_day
     if not alive:
         return out
     from workgraph.agents.study import siteindex_alive
@@ -285,6 +288,14 @@ RETRY = frozenset({"blocked", "network", "short", "signin", "premium"})
 
 def _retry(old: Any, today: dt.date) -> bool:
     return old["status"] in RETRY and str(old["fetched"] or "")[:10] < today.isoformat()
+
+
+def _due(site: dict[str, Any], old: Any, today: dt.date) -> bool:
+    """A start page of a daily site not read today: read it again, its new
+    posts (today's interview experiences) get listed."""
+    if not site.get("daily") or old is None:
+        return False
+    return str(old["fetched"] or "")[:10] < today.isoformat()
 
 
 def _fresh(con: Any, url: str, today: dt.date) -> bool:
@@ -416,7 +427,7 @@ def crawl(
         else:  # pages added since (a new bookmark, a company's blog path)
             for u in bookmarked:
                 old = store.page(con, u)
-                if old is None or _retry(old, today):
+                if old is None or _retry(old, today) or _due(site, old, today):
                     store.enqueue(con, u, 0, 3.0, "bookmark")
         # the bookmarks that fit the goals best are read first, not URL order
         bmrank.rank(con, goals or [], bmrank.info_of(site))
@@ -451,7 +462,7 @@ def crawl(
                 got["skipped"] += 1
                 continue
             lastmod = (store.get_meta(con, "sitemap", {}) or {}).get(url, "")
-            if (
+            if not (url in bookmarked and _due(site, store.page(con, url), today)) and (
                 fr.fresh(con, url, today, lastmod)
                 if fr is not None
                 else _fresh(con, url, today)

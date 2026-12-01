@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-01
+
+- feat(agents): index daily-updated sites first and re-read their start pages each day
+
 ## [0.94.0] - 2026-12-01
 
 - feat(agents): index every product company's engineering blog for study goals
