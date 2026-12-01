@@ -347,8 +347,21 @@ JUDGE_SCHEMA: dict[str, Any] = {
 }
 
 
+FACTS = """
+
+Measured facts about the candidate's work (from tools, not opinions). Use them:
+cite the ones that matter in your reasons by rule and file:line, and do not
+score a line above what these facts allow.
+{facts}
+"""
+
+
 def judge_once(
-    model: Model, rubric: Rubric, level: str, turns: list[dict[str, str]]
+    model: Model,
+    rubric: Rubric,
+    level: str,
+    turns: list[dict[str, str]],
+    facts: str = "",
 ) -> dict[str, Any]:
     from workgraph.agents.study.llm import _json_call, strs
 
@@ -362,7 +375,8 @@ def judge_once(
         "You are a fair, strict interview grader.",
         JUDGE.format(
             title=rubric.title, level=level, lines=lines, transcript=_transcript(turns)
-        ),
+        )
+        + (FACTS.format(facts=facts.strip()) if facts.strip() else ""),
         1200,
         JUDGE_SCHEMA,
     )
@@ -508,15 +522,17 @@ def interview(
 
 
 def grade(
-    rubric: Rubric, s: Session, judges: list[Model]
+    rubric: Rubric, s: Session, judges: list[Model], facts: str = ""
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
-    """(lines, verdicts, errors). A judge that fails is reported, not fatal."""
+    """(lines, verdicts, errors). A judge that fails is reported, not fatal.
+    ``facts`` (static analysis, coverage numbers) are added to every judge's
+    prompt so the grade cites them (ADR-0093 §7)."""
     from workgraph.agents.study.llm import MODEL_ERRORS
 
     verdicts, errors = [], []
     for m in judges:
         try:
-            verdicts.append(judge_once(m, rubric, s.level, s.turns))
+            verdicts.append(judge_once(m, rubric, s.level, s.turns, facts))
         except MODEL_ERRORS as exc:
             errors.append(f"{m[1]}: {str(exc)[:160]}")
     return combine(rubric, verdicts), verdicts, errors
@@ -526,9 +542,9 @@ def summary(lines: list[dict[str, Any]]) -> dict[str, Any]:
     agreed = [ln for ln in lines if ln["status"] == "agreed"]
     judged = [ln for ln in lines if ln["status"] in ("agreed", "disputed")]
     return {
-        "overall": round(statistics.mean(ln["score"] for ln in agreed), 1)
-        if agreed
-        else None,
+        "overall": (
+            round(statistics.mean(ln["score"] for ln in agreed), 1) if agreed else None
+        ),
         "agreement": round(len(agreed) / len(judged), 2) if judged else None,
         "disputed": [ln["id"] for ln in lines if ln["status"] == "disputed"],
         "weak": [ln["id"] for ln in agreed if ln["score"] < WEAK],

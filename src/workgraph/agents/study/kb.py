@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """The developer's own notes as a searchable knowledge base (local embeddings).
 
-Text files (Markdown, plain text, HTML) under the configured folders are cut
-into heading-sized chunks and embedded with the local embedding model. The
-index lives in ``~/.agents/study/kb/`` (``index.json`` + ``vectors.f32``) and is
-rebuilt incrementally: chunks of unchanged files keep their vectors. Vectors
-are cut to ``DIMS`` (Matryoshka-style models keep most quality) and normalised,
-so search is a dot product in pure Python.
+Text files (Markdown, plain text, HTML) and documents (PDF, EPUB; see
+``kb_extract``) under the configured folders, plus saved conference-talk
+transcripts (``talks_dir``), are cut into heading-sized chunks and embedded
+with the local embedding model. The index lives in ``~/.agents/study/kb/``
+(``index.json`` + ``vectors.f32``) and is rebuilt incrementally: chunks of
+unchanged files keep their vectors. Vectors are cut to ``DIMS``
+(Matryoshka-style models keep most quality) and normalised, so search is a dot
+product in pure Python.
+
+Search is hybrid (ADR-0093 §2): the dense ranking and a BM25 ranking from a
+SQLite FTS5 file beside the vectors (``kb_fts``) are fused with Reciprocal
+Rank Fusion (``kb_fusion``), then the heading/keyword bonus, an optional
+reranker (``kb_rerank``), the per-file limit and duplicate removal apply.
+Without FTS5 the older dense + keyword-bonus ranking is used.
 """
 
 from __future__ import annotations
@@ -26,9 +34,11 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study import kb_extract, kb_fts, kb_fusion, kb_rerank
 from workgraph.agents.study.config import study_dir
 
 TEXT_EXT = {".md", ".markdown", ".txt", ".html", ".htm"}
+DOC_EXT = kb_extract.PDF_EXT | kb_extract.EPUB_EXT  # read only with a reader
 SKIP_DIRS = {
     ".git",
     "node_modules",
@@ -39,6 +49,7 @@ SKIP_DIRS = {
     ".idea",
 }
 MAX_FILE_BYTES = 6_000_000
+MAX_DOC_BYTES = 80_000_000  # books and papers are larger than notes
 CHUNK_CHARS = 1600
 DIMS = 256
 BATCH = 32
@@ -89,10 +100,14 @@ def html_to_text(raw: str) -> str:
     return "".join(parser.out)
 
 
+def _log_stderr(msg: str) -> None:
+    import sys
+
+    print(f"notes index: {msg}", file=sys.stderr, flush=True)
+
+
 def file_text(path: Path) -> str:
-    raw = path.read_text(encoding="utf-8", errors="replace")
-    if path.suffix.lower() in (".html", ".htm"):
-        raw = html_to_text(raw)
+    raw = kb_extract.text(path, html_to_text, log=_log_stderr)
     return re.sub(r"[ \t]+\n", "\n", re.sub(r"\n{3,}", "\n\n", raw))
 
 
@@ -132,6 +147,28 @@ def kb_dir(paths: HubPaths) -> Path:
     return study_dir(paths) / "kb"
 
 
+def talks_dir(paths: HubPaths) -> Path:
+    """Saved talk transcripts (``study talks``); always indexed when present."""
+    return study_dir(paths) / "talks"
+
+
+def index_roots(paths: HubPaths, roots: list[Path]) -> list[Path]:
+    """``roots`` plus the hub folders every notes index reads (talks)."""
+    extra = talks_dir(paths)
+    if not extra.is_dir() or any(extra == r.expanduser() for r in roots):
+        return list(roots)
+    return [*roots, extra]
+
+
+def _indexable(p: Path) -> bool:
+    suffix = p.suffix.lower()
+    if suffix in TEXT_EXT:
+        return p.stat().st_size <= MAX_FILE_BYTES
+    if suffix in DOC_EXT:  # a PDF waits until a reader is installed
+        return kb_extract.can_read(suffix) and p.stat().st_size <= MAX_DOC_BYTES
+    return False
+
+
 def discover(roots: list[Path], exclude: set[Path]) -> list[Path]:
     found = []
     for root in roots:
@@ -143,11 +180,7 @@ def discover(roots: list[Path], exclude: set[Path]) -> list[Path]:
                 continue
             if any(p.is_relative_to(e) for e in exclude):
                 continue
-            if (
-                p.is_file()
-                and p.suffix.lower() in TEXT_EXT
-                and p.stat().st_size <= MAX_FILE_BYTES
-            ):
+            if p.is_file() and _indexable(p):
                 found.append(p)
     return found
 
@@ -258,7 +291,7 @@ def changed_files(paths: HubPaths, roots: list[Path], exclude: set[Path]) -> lis
             raw = {}
         files = raw.get("files") if isinstance(raw, dict) else None
         known = files if isinstance(files, dict) else {}
-    found = discover(roots, exclude)
+    found = discover(index_roots(paths, roots), exclude)
     gone = set(known) - {str(p) for p in found}
     out = [p for p in found if known.get(str(p)) != _stamp(p)]
     return out + [Path(g) for g in sorted(gone)]
@@ -294,6 +327,7 @@ def _build(
     log: Log,
     max_new: int | None,
 ) -> dict[str, int]:
+    roots = index_roots(paths, roots)
     old, old_vecs = load_index(paths)
     if old.get("model") != model:
         old, old_vecs = {"files": {}, "chunks": [], "model": model}, array.array("f")
@@ -377,6 +411,9 @@ def _build(
             since_save = 0
     meta = {"files": files, "chunks": chunks_out, "model": model, "dims": DIMS}
     _save(d, meta, vecs)
+    tag = kb_fts.stamp(d / "index.json", len(chunks_out))
+    if kb_fts.available() and not kb_fts.write(d, chunks_out, tag):
+        log("keyword index not written; search builds it again when it can")
     return {
         "files": len(files),
         "reused": reused,
@@ -436,9 +473,27 @@ def lexical(words: list[str], heading: str, text: str) -> float:
     return got / len(words)
 
 
+RRF_LEX = LEX_WEIGHT / kb_fusion.RRF_K  # heading bonus on the fused (RRF) scale
+
+
 def search(
-    paths: HubPaths, query: str, embed: Embed, k: int = 6, per_file: int = 2
+    paths: HubPaths,
+    query: str,
+    embed: Embed,
+    k: int = 6,
+    per_file: int = 2,
+    *,
+    rerank: kb_rerank.Rerank | None = None,
+    log: Log | None = None,
 ) -> list[Hit]:
+    """The ``k`` chunks that best answer ``query``, at most ``per_file`` each.
+
+    Order: dense and BM25 rankings fused with RRF plus the heading bonus,
+    then ``rerank`` (optional) on the top ``kb_rerank.TOP``. ``Hit.score``
+    stays the dense similarity + ``LEX_WEIGHT`` x keyword match it always was,
+    so callers' score thresholds keep their meaning; a chunk only the keyword
+    side found carries its own (lower) dense score.
+    """
     meta, vecs = load_index(paths)
     if not meta["chunks"]:
         return []
@@ -447,27 +502,54 @@ def search(
         return []
     q = _norm(got[0])
     words = terms(query)
-    dense = []
-    for i in range(len(meta["chunks"])):
-        row = vecs[i * DIMS : (i + 1) * DIMS]
-        dense.append((sum(a * b for a, b in zip(q, row, strict=False)), i))
-    dense.sort(reverse=True)
-    scored = []
-    for d, i in dense[: max(200, k * 20)]:  # rerank the dense top with keywords
-        c = meta["chunks"][i]
-        scored.append((d + LEX_WEIGHT * lexical(words, c["heading"], c["text"]), i))
-    scored.sort(reverse=True)
-    hits: list[Hit] = []
+    chunks_ = meta["chunks"]
+    dense_score = [
+        sum(a * b for a, b in zip(q, vecs[i * DIMS : (i + 1) * DIMS], strict=False))
+        for i in range(len(chunks_))
+    ]
+    depth = max(200, k * 20)
+    dense = sorted(range(len(chunks_)), key=lambda i: -dense_score[i])[:depth]
+    d = kb_dir(paths)
+    keyword: list[int] = []
+    if kb_fts.ensure(d, chunks_, kb_fts.stamp(d / "index.json", len(chunks_))):
+        keyword = [i for i in kb_fts.search(d, words, depth) if i < len(chunks_)]
+
+    def lex(i: int) -> float:
+        return lexical(words, chunks_[i]["heading"], chunks_[i]["text"])
+
+    def hybrid(i: int) -> float:
+        return dense_score[i] + LEX_WEIGHT * lex(i)
+
+    if keyword:
+        pool = list(dict.fromkeys([*dense, *keyword]))
+        order = [
+            i
+            for i, _ in kb_fusion.fused_order(
+                [dense, keyword], bonus={i: RRF_LEX * lex(i) for i in pool}
+            )
+        ]
+    else:  # no FTS5 or no keyword match: the older dense + keyword bonus
+        order = sorted(dense, key=lambda i: -hybrid(i))
+    picked: list[int] = []
     seen: dict[str, int] = {}
     texts: set[str] = set()
-    for score, i in scored:
-        c = meta["chunks"][i]
+    want = max(k, kb_rerank.TOP) if rerank is not None else k
+    for i in order:
+        c = chunks_[i]
         digest = hashlib.sha1(c["text"][:300].encode()).hexdigest()
         if seen.get(c["file"], 0) >= per_file or digest in texts:
             continue  # near-identical copies of a note live in several files
         seen[c["file"]] = seen.get(c["file"], 0) + 1
         texts.add(digest)
-        hits.append(Hit(c["file"], c["heading"], c["text"], round(score, 3)))
-        if len(hits) >= k:
+        picked.append(i)
+        if len(picked) >= want:
             break
-    return hits
+    if rerank is not None:
+        docs = [f"{chunks_[i]['heading']}\n{chunks_[i]['text']}" for i in picked]
+        moved = kb_rerank.apply(rerank, query, docs, log or (lambda m: None))
+        picked = [picked[j] for j in moved]
+    return [
+        Hit(chunks_[i]["file"], chunks_[i]["heading"], chunks_[i]["text"],
+            round(hybrid(i), 3))
+        for i in picked[:k]
+    ]  # fmt: skip

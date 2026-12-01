@@ -42,3 +42,36 @@ def schedule(data: dict[str, Any], key: str, score: float, day: dt.date) -> int:
 
 def due(data: dict[str, Any], day: dt.date, limit: int) -> list[str]:
     return srs.due(data, day, limit)
+
+
+def concept_of(paths: HubPaths, key: str) -> str:
+    """The concept a career item practises, for per-concept mastery.
+
+    ``bank:<id>``: the bank question's first tag, else its kind;
+    ``story:<id>``: behavioural (STAR); ``mock:<id>:<line>``: the rubric line."""
+    kind, _, rest = key.partition(":")
+    if kind == "story":
+        return "behavioural (STAR stories)"
+    if kind == "mock":
+        return rest.rpartition(":")[2].replace("_", " ").strip()
+    if kind == "bank":
+        from workgraph.agents.career import debrief
+
+        for q in debrief.load_bank(paths).get("questions") or []:
+            if isinstance(q, dict) and str(q.get("id")) == rest:
+                tags = [str(t) for t in q.get("tags") or [] if str(t).strip()]
+                return tags[0] if tags else str(q.get("kind") or "")
+    return ""
+
+
+def record(paths: HubPaths, key: str, score: float, day: dt.date) -> None:
+    """A graded career attempt also counts as evidence of its concept's
+    mastery (``study.mastery``, ADR-0093 §1). Never raises."""
+    from workgraph.agents.study import mastery
+
+    try:
+        concept = concept_of(paths, key)
+        if concept:
+            mastery.observe(paths, concept, score, f"career:{key}", day)
+    except (OSError, ValueError):
+        return

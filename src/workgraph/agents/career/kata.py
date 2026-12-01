@@ -9,6 +9,10 @@ against the limit, and (with a local model) grades the code with the two
 judges of a ``career mock lld`` round. Each check is a row in
 ``katas.jsonl``; a graded check is also a mock row, so weak rubric lines come
 back in ``career review`` like any mock's.
+
+Every check also measures the code (``lld_metrics`` + ``lld_solid``, ADR-0093
+§7): the metrics table is printed, the findings go to the judges as facts,
+and the sub-scores are stored in the row's additive ``lld`` field.
 """
 
 from __future__ import annotations
@@ -167,6 +171,22 @@ def candidate_code(folder: Path, cap: int = CODE_CAP) -> str:
     return text if len(text) <= cap else text[:cap] + "\n# ... (cut)"
 
 
+def static_review(folder: Path) -> dict[str, Any]:
+    """Deterministic LLD metrics, findings and sub-scores of the candidate code."""
+    from workgraph.agents.career import lld_metrics, lld_solid
+
+    return lld_solid.report(lld_metrics.analyse(folder, skip_tests=True))
+
+
+def lld_summary(rep: dict[str, Any]) -> dict[str, Any]:
+    """The part of a static review kept in ``katas.jsonl``."""
+    return {
+        "scores": rep.get("scores") or {},
+        "findings": len(rep.get("findings") or []),
+        "rules": sorted({str(f.get("rule")) for f in rep.get("findings") or []}),
+    }
+
+
 def session(
     meta: dict[str, Any], problem: str, code: str, level: str, role: str
 ) -> mock.Session:
@@ -187,8 +207,10 @@ def result_row(
     minutes: float,
     now: dt.datetime,
     graded: dict[str, Any] | None = None,
+    lld: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """One ``katas.jsonl`` row: tests, time against the limit, grade if any."""
+    """One ``katas.jsonl`` row: tests, time against the limit, grade if any,
+    and (additive, ADR-0093 §7) the static review summary under ``lld``."""
     limit = int(meta.get("minutes") or 0)
     stamp = store.now_iso(now)
     row: dict[str, Any] = {
@@ -202,6 +224,8 @@ def result_row(
         **{k: tests.get(k, 0) for k in ("passed", "failed", "errors", "total")},
         "tests_ok": bool(tests.get("ok")),
     }
+    if lld is not None:
+        row["lld"] = lld_summary(lld)
     if graded:
         row.update(
             mock=graded.get("id"),

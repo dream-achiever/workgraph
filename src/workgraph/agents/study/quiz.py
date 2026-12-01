@@ -16,7 +16,7 @@ from collections.abc import Callable
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study import srs
+from workgraph.agents.study import mastery, srs
 from workgraph.agents.study.config import study_dir
 from workgraph.agents.study.generate import Chat, _json_call
 from workgraph.agents.study.llm import MODEL_ERRORS, strs
@@ -145,7 +145,12 @@ def pick(paths: HubPaths, current: str, day: dt.date, n: int) -> list[dict[str, 
     from workgraph.agents.study.runner import packs_dir
 
     data = srs.load(paths)
-    keys = [q["key"] for q in srs.due_reviewable(packs_dir(paths), data, day, n)]
+    keys = [
+        q["key"]
+        for q in srs.due_reviewable(
+            packs_dir(paths), data, day, n, scheduler=srs.scheduler(paths)
+        )
+    ]
     if current:
         pack_items = sorted(
             (k for k in data["items"] if k.startswith(current + "#")),
@@ -203,8 +208,11 @@ def run(
             mine,
             original=q["q"] if asked else "",
         )
-        box = srs.graded(data, item["key"], verdict["score"], day)
+        srs.graded(
+            data, item["key"], verdict["score"], day, scheduler=srs.scheduler(paths)
+        )
         srs.save(paths, data)
+        mastery.observe_key(paths, item["key"], verdict["score"], mode, day)
         weak = flag_basics(paths, item["key"], verdict["score"], day)
         from workgraph.agents.study.learn import note_weak
 
@@ -214,7 +222,7 @@ def run(
             say("  This concept comes back in a revisit pack aimed at that mistake")
         say(
             f"Score {verdict['score']:.0f}/10 · next review in "
-            f"{srs.INTERVALS[box]} day(s)"
+            f"{srs.next_days(data, item['key'], day)} day(s)"
         )
         for g in verdict["good"]:
             say(f"  + {g}")

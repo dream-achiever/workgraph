@@ -62,11 +62,22 @@ def add_career_parser(asub: Any) -> None:
 
     cli_coding.add_parsers(sub)
 
-    from workgraph.agents.career import calibration, cli_prep, cli_presence, cli_stories
+    from workgraph.agents.career import (
+        calibration,
+        cli_lab,
+        cli_prep,
+        cli_presence,
+        cli_stories,
+    )
 
     cli_stories.add_parsers(sub)
+    cli_lab.add_parsers(sub)
     cli_prep.add_parsers(sub)
     cli_presence.add_parsers(sub)
+    from workgraph.agents.career import cli_fde, cli_lld
+
+    cli_lld.add_parsers(sub)
+    cli_fde.add_parsers(sub)
     calibration.add_parser(sub)
 
     sub.add_parser("collect", help="The daily job: brag drafts, debrief reminders")
@@ -82,6 +93,28 @@ def add_career_parser(asub: Any) -> None:
         default=[],
         metavar="TERM[=WORDS]",
         help="a name stories must never show (employer, system, person)",
+    )
+    cf.add_argument(
+        "--add-redact-term",
+        action="append",
+        default=[],
+        metavar="KIND:TERM",
+        help="a name exports replace with a pseudonym; KIND: company, customer, "
+        "person, service, team, product, project, location, name",
+    )
+    cf.add_argument("--remove-redact-term", action="append", default=[])
+    cf.add_argument(
+        "--add-redact-domain",
+        action="append",
+        default=[],
+        metavar="DOMAIN",
+        help="a domain exports always redact (your employer's), even if public",
+    )
+    cf.add_argument("--remove-redact-domain", action="append", default=[])
+    cf.add_argument(
+        "--redact-exports",
+        choices=["on", "off"],
+        help="redact stories and brag entries on export (default on)",
     )
     cf.add_argument("--at", help="HH:MM daily job time (default 19:00)")
     cf.add_argument("--drafts-per-day", type=int)
@@ -100,7 +133,10 @@ def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.career import (
         calibration,
         cli_coding,
+        cli_fde,
+        cli_lab,
         cli_leads,
+        cli_lld,
         cli_practice,
         cli_prep,
         cli_presence,
@@ -118,6 +154,9 @@ def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
         **cli_leads.HANDLERS,
         **cli_prep.HANDLERS,
         **cli_presence.HANDLERS,
+        **cli_lab.HANDLERS,
+        **cli_lld.HANDLERS,
+        **cli_fde.HANDLERS,
         "coding": cli_coding.cmd_coding,
         "stories": cli_stories.cmd_stories,
         "calibration": calibration.cmd,
@@ -247,7 +286,13 @@ def _brag(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
         print(f"dropped {e['id']}")
         return 0
     if cmd == "export":
-        text = brag.to_markdown(brag.entries(brag.load(paths), "confirmed"))
+        from workgraph.agents.career import redact
+
+        text = redact.export_text(
+            cfg,
+            brag.to_markdown(brag.entries(brag.load(paths), "confirmed")),
+            lambda m: print(m, file=sys.stderr),
+        )
         if args.out:
             out = Path(args.out).expanduser()
             out.write_text(text + "\n", encoding="utf-8")
@@ -445,6 +490,18 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig)
         if t not in cfg.private_terms:
             cfg.private_terms.append(t)
             changed = True
+    for name in ("redact_terms", "redact_domains"):
+        have: list[str] = getattr(cfg, name)
+        for t in getattr(args, f"add_{name[:-1]}", None) or []:
+            if t.strip() and t not in have:
+                have.append(t.strip())
+                changed = True
+        for t in getattr(args, f"remove_{name[:-1]}", None) or []:
+            if t in have:
+                have.remove(t)
+                changed = True
+    if getattr(args, "redact_exports", None):
+        cfg.redact_exports, changed = args.redact_exports == "on", True
     for key in ("at", "role", "level", "drafts_per_day"):
         value = getattr(args, key, None)
         if value is not None:

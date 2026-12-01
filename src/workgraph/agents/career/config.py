@@ -12,6 +12,12 @@ Example::
 (``stories.py``): employer, products, internal systems, people. ``term`` is
 replaced by ``[redacted]``, ``term=words`` by the words.
 
+``redact_terms`` (``kind:term``, kind one of company, customer, person,
+service, team, product, project, location, name), ``redact_domains`` and
+``redact_exports`` (default on) drive ``redact.py`` (ADR-0093 §9): every
+export of a story or brag entry gets consistent pseudonyms ("Company A",
+``<host-1>``) and the stored originals stay as they are.
+
 Empty ``repos`` falls back to the repos ``agents evolve`` checks; empty
 ``authors`` falls back to ``git config --global user.email``. Nothing here
 names a company or a host: every value is the developer's own.
@@ -44,6 +50,9 @@ class CareerConfig:
     authors: list[str] = field(default_factory=list)
     rca_dirs: list[str] = field(default_factory=list)
     private_terms: list[str] = field(default_factory=list)
+    redact_terms: list[str] = field(default_factory=list)  # kind:term
+    redact_domains: list[str] = field(default_factory=list)
+    redact_exports: bool = True
     at: str = "19:00"  # after work hours: draft brag entries, remind debriefs
     drafts_per_day: int = 3
     role: str = ""  # mock role; empty = the first study role
@@ -67,6 +76,9 @@ class CareerConfig:
             "authors": self.authors,
             "rca_dirs": self.rca_dirs,
             "private_terms": self.private_terms,
+            "redact_terms": self.redact_terms,
+            "redact_domains": self.redact_domains,
+            "redact_exports": self.redact_exports,
             "at": self.at,
             "drafts_per_day": self.drafts_per_day,
             "role": self.role,
@@ -128,6 +140,9 @@ def load(paths: HubPaths) -> CareerConfig:
     cfg.authors = _strs(raw, "authors")
     cfg.rca_dirs = _strs(raw, "rca_dirs")
     cfg.private_terms = _strs(raw, "private_terms")
+    cfg.redact_terms = _strs(raw, "redact_terms")
+    cfg.redact_domains = _strs(raw, "redact_domains")
+    cfg.redact_exports = bool(raw.get("redact_exports", True))
     cfg.at = str(raw.get("at") or cfg.at)
     with contextlib.suppress(TypeError, ValueError):
         cfg.drafts_per_day = int(raw.get("drafts_per_day", cfg.drafts_per_day))

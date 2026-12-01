@@ -235,6 +235,10 @@ def add_to_bank(
         ids.append(q["id"])
     store.write_obj(bank_path(paths), bank)
     review.save(paths, rv)
+    for qid in ids:  # after the bank is written, so the concept resolves
+        q = next(x for x in bank["questions"] if x.get("id") == qid)
+        if q.get("rating") is not None:
+            review.record(paths, f"bank:{qid}", float(q["rating"]) * 2.0, day)
     return ids
 
 

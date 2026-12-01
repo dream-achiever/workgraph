@@ -151,6 +151,12 @@ def add_parsers(s: Any) -> None:
         "of charging; Low Power Mode still pauses it). Default off: mains only",
     )
     c.add_argument(
+        "--srs-scheduler",
+        choices=["fsrs", "leitner"],
+        help="how reviews are spaced: fsrs (FSRS-5 memory model, default) or "
+        "leitner (fixed boxes 1-120 days)",
+    )
+    c.add_argument(
         "--ladder",
         choices=["on", "off"],
         help="foundation, then intermediate, then expert per role: new packs go "
@@ -173,6 +179,17 @@ def add_parsers(s: Any) -> None:
         help="comma-separated synced folders (Google Drive, Dropbox, OneDrive) that "
         "get the large-print 'Workgraph Study.pdf' to read on another device; "
         "'none' to clear (iCloud Drive is used on its own when this Mac has it)",
+    )
+    c.add_argument(
+        "--kb-rerank",
+        choices=["off", "server", "model"],
+        help="rerank the top notes search hits: a loopback llama.cpp server "
+        "started with --reranking, or the local chat model (default off)",
+    )
+    c.add_argument(
+        "--kb-rerank-url",
+        help="the reranking server, e.g. http://127.0.0.1:8080 (loopback only; "
+        "WORKGRAPH_RERANK_URL wins)",
     )
     s.add_parser("roles", help="Study roles and how many concepts each has left")
     bs = s.add_parser(
@@ -487,8 +504,14 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.basics_every, changed = args.basics_every, True
     if getattr(args, "model_on_battery", None):
         cfg.model_on_battery, changed = args.model_on_battery == "on", True
+    if getattr(args, "srs_scheduler", None):
+        cfg.srs_scheduler, changed = args.srs_scheduler, True
     if getattr(args, "ladder", None):
         cfg.ladder, changed = args.ladder == "on", True
+    if getattr(args, "kb_rerank", None):
+        cfg.kb_rerank, changed = args.kb_rerank, True
+    if getattr(args, "kb_rerank_url", None) is not None:
+        cfg.kb_rerank_url, changed = args.kb_rerank_url.strip(), True
     if args.priority_roles is not None:
         text = args.priority_roles.strip()
         cfg.priority_roles = (
@@ -580,7 +603,14 @@ def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         )
         print(json.dumps(counts))
         return 0
-    for h in kb.search(paths, args.query, embed, k=args.k):
+    from workgraph.agents.study import kb_rerank
+
+    rerank = kb_rerank.from_config(
+        cfg.kb_rerank, cfg.kb_rerank_url, _base()._chat(rt), roles.writer
+    )
+    extra: dict[str, Any] = {"rerank": rerank, "log": _base()._log} if rerank else {}
+    hits = kb.search(paths, args.query, embed, k=args.k, **extra)
+    for h in hits:
         print(f"{h.score:.3f}  {h.file} > {h.heading}")
     return 0
 

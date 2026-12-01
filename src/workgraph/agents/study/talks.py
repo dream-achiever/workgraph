@@ -1,0 +1,282 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Conference talks into the notes index as transcripts (ADR-0093 §4).
+
+Talks from USENIX, QCon/InfoQ, CMU Database Group, Strange Loop and similar
+explain distributed systems and incidents the way interviews ask about them.
+``study talks add URL`` queues a talk; ``study talks run`` turns each queued
+talk into a markdown transcript in ``~/.agents/study/talks/``, a folder the
+notes index (``kb``) always reads, so the talks answer notes searches and
+ground the daily packs.
+
+Per talk, the cheapest free way first:
+
+1. captions: ``yt-dlp --skip-download --write-subs --write-auto-subs
+   --sub-langs en.* --sub-format vtt`` and the VTT cleaned to text
+   (``talks_text``). No model involved.
+2. no captions: ``yt-dlp -x`` (audio only), ``ffmpeg -ar 16000 -ac 1`` to a
+   16 kHz mono WAV, ``whisper-cli -m MODEL -f WAV -otxt -of OUT`` (whisper.cpp,
+   on this Mac). That is model work: it runs only when the model hours allow
+   (``localmodels.hours``); otherwise the talk stays queued with the reason.
+
+Missing tools leave the talk queued with a ``brew install`` hint. The queue
+(``talks-queue.json``) is written atomically; states are ``queued``, ``done``
+and ``failed`` (after ``MAX_TRIES`` errors).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import config as cfgmod
+from workgraph.agents.study import kb, talks_text
+
+MAX_TRIES = 3
+MIN_TEXT = 200  # shorter caption text is treated as no captions
+META_TIMEOUT = 120
+SUBS_TIMEOUT = 300
+AUDIO_TIMEOUT = 3600
+WHISPER_TIMEOUT = 4 * 3600
+HINT_YTDLP = "install with: brew install yt-dlp"
+HINT_AUDIO = (
+    "no captions; to transcribe on this Mac install with: brew install ffmpeg "
+    "whisper-cpp, and put a whisper model (e.g. ggml-base.en.bin) at "
+    "~/.agents/career/whisper.bin or set WORKGRAPH_WHISPER_MODEL"
+)
+
+Run = Callable[..., Any]  # subprocess.run-compatible
+Which = Callable[[str], str | None]
+Log = Callable[[str], None]
+
+
+def queue_path(paths: HubPaths) -> Path:
+    return cfgmod.study_dir(paths) / "talks-queue.json"
+
+
+def talk_id(url: str) -> str:
+    return hashlib.sha1(url.strip().encode()).hexdigest()[:10]
+
+
+def load(paths: HubPaths) -> list[dict[str, Any]]:
+    rows = cfgmod.read_obj(queue_path(paths)).get("talks")
+    return (
+        [r for r in rows if isinstance(r, dict) and r.get("url")]
+        if isinstance(rows, list)
+        else []
+    )
+
+
+def save(paths: HubPaths, rows: list[dict[str, Any]]) -> None:
+    cfgmod.write_json(queue_path(paths), {"talks": rows})
+
+
+def _now() -> str:
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def add(paths: HubPaths, url: str, title: str = "") -> tuple[dict[str, Any], bool]:
+    """Queue ``url``; (row, True) when new. A failed talk added again is retried."""
+    url = url.strip()
+    if not re.match(r"^https?://", url):
+        raise ValueError(f"{url!r}: give the talk's http(s) URL")
+    rows = load(paths)
+    for row in rows:
+        if row["url"] == url:
+            if row.get("state") == "failed":
+                row.update(state="queued", tries=0, reason="", updated=_now())
+                save(paths, rows)
+            return row, False
+    row = {
+        "id": talk_id(url),
+        "url": url,
+        "title": title.strip(),
+        "state": "queued",
+        "reason": "",
+        "tries": 0,
+        "added": _now(),
+        "updated": _now(),
+        "file": "",
+    }
+    rows.append(row)
+    save(paths, rows)
+    return row, True
+
+
+@dataclass
+class Tools:
+    """What the pipeline calls; tests pass fakes."""
+
+    run: Run = subprocess.run
+    which: Which = shutil.which
+    whisper_model: Callable[[], Path | None] = field(default=lambda: _whisper_model())
+    closed: Callable[[], str] = field(default=lambda: "")  # "" = model work allowed
+
+
+def _whisper_model() -> Path | None:
+    from workgraph.agents.career import voice
+
+    return voice.model_file()
+
+
+def default_tools(paths: HubPaths) -> Tools:
+    from workgraph.agents.localmodels import hours
+
+    def closed() -> str:
+        return "" if hours.allowed(paths) else hours.closed_reason(paths) or "closed"
+
+    return Tools(closed=closed)
+
+
+class Wait(Exception):
+    """The talk stays queued: a tool is missing or model hours are closed."""
+
+
+def _call(t: Tools, argv: list[str], timeout: int, cwd: Path | None = None) -> str:
+    done = t.run(
+        argv,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+        cwd=str(cwd) if cwd else None,
+    )
+    if getattr(done, "returncode", 1) != 0:
+        err = str(getattr(done, "stderr", "") or "").strip().splitlines()
+        raise RuntimeError(f"{Path(argv[0]).name} failed: {(err or ['?'])[-1][:200]}")
+    return str(getattr(done, "stdout", "") or "")
+
+
+def _info(t: Tools, ytdlp: str, url: str) -> dict[str, Any]:
+    """Title, channel, upload date and duration from ``yt-dlp -J`` (best effort)."""
+    try:
+        out = _call(
+            t, [ytdlp, "-J", "--no-playlist", "--no-warnings", url], META_TIMEOUT
+        )
+        data = json.loads(out)
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        "title": data.get("title") or "",
+        "channel": data.get("channel") or data.get("uploader") or "",
+        "upload_date": data.get("upload_date") or "",
+        "duration": data.get("duration") or "",
+    }
+
+
+def _captions(t: Tools, ytdlp: str, url: str, tmp: Path) -> str:
+    _call(
+        t,
+        [ytdlp, "--skip-download", "--write-subs", "--write-auto-subs",
+         "--sub-langs", "en.*", "--sub-format", "vtt", "--no-playlist",
+         "-o", str(tmp / "talk.%(ext)s"), url],
+        SUBS_TIMEOUT,
+    )  # fmt: skip
+    subs = sorted(tmp.glob("*.vtt"), key=lambda p: (p.name != "talk.en.vtt", p.name))
+    if not subs:
+        return ""
+    return talks_text.vtt_to_text(subs[0].read_text(encoding="utf-8", errors="replace"))
+
+
+def _whisper(t: Tools, ytdlp: str, url: str, tmp: Path) -> str:
+    ffmpeg, whisper = t.which("ffmpeg"), t.which("whisper-cli")
+    model = t.whisper_model()
+    if not ffmpeg or not whisper or model is None:
+        raise Wait(HINT_AUDIO)
+    why = t.closed()
+    if why:
+        raise Wait(f"transcription waits for model hours: {why}")
+    _call(
+        t,
+        [ytdlp, "-x", "--no-playlist", "-o", str(tmp / "audio.%(ext)s"), url],
+        AUDIO_TIMEOUT,
+    )
+    audio = [p for p in sorted(tmp.glob("audio.*")) if p.suffix != ".part"]
+    if not audio:
+        raise RuntimeError("yt-dlp wrote no audio file")
+    wav = tmp / "talk16k.wav"
+    _call(
+        t,
+        [ffmpeg, "-y", "-i", str(audio[0]), "-ar", "16000", "-ac", "1", str(wav)],
+        AUDIO_TIMEOUT,
+    )
+    out = tmp / "whisper"
+    _call(
+        t,
+        [whisper, "-m", str(model), "-f", str(wav), "-otxt", "-of", str(out), "-np"],
+        WHISPER_TIMEOUT,
+    )
+    txt = out.with_suffix(".txt")
+    if not txt.is_file():
+        raise RuntimeError("whisper-cli wrote no transcript")
+    return " ".join(txt.read_text(encoding="utf-8", errors="replace").split())
+
+
+def _slug(text: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return s[:60].rstrip("-") or "talk"
+
+
+def transcribe(paths: HubPaths, row: dict[str, Any], t: Tools) -> Path:
+    """Write ``row``'s transcript; raises :class:`Wait` to keep it queued."""
+    ytdlp = t.which("yt-dlp")
+    if not ytdlp:
+        raise Wait(HINT_YTDLP)
+    with tempfile.TemporaryDirectory() as raw_tmp:
+        tmp = Path(raw_tmp)
+        info = _info(t, ytdlp, row["url"])
+        text, how = _captions(t, ytdlp, row["url"], tmp), "captions"
+        if len(text) < MIN_TEXT:
+            text, how = _whisper(t, ytdlp, row["url"], tmp), "whisper.cpp"
+    if len(text) < MIN_TEXT:
+        raise RuntimeError("the transcript is empty")
+    info = {**info, "url": row["url"]}
+    if row.get("title"):
+        info["title"] = row["title"]
+    d = kb.talks_dir(paths)
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / f"{_slug(str(info.get('title') or ''))}-{row['id']}.md"
+    tmp_file = path.with_name(path.name + ".tmp")
+    tmp_file.write_text(talks_text.markdown(info, text, how), encoding="utf-8")
+    tmp_file.replace(path)
+    return path
+
+
+def run(paths: HubPaths, limit: int, tools: Tools, log: Log) -> dict[str, int]:
+    """Process up to ``limit`` queued talks; counts per outcome."""
+    rows = load(paths)
+    counts = {"done": 0, "waiting": 0, "failed": 0, "error": 0}
+    for row in [r for r in rows if r.get("state") == "queued"][: max(0, limit)]:
+        try:
+            path = transcribe(paths, row, tools)
+        except Wait as w:
+            row.update(reason=str(w), updated=_now())
+            counts["waiting"] += 1
+            log(f"waiting: {row['url']}: {w}")
+        except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+            row["tries"] = int(row.get("tries") or 0) + 1
+            failed = row["tries"] >= MAX_TRIES
+            row.update(
+                state="failed" if failed else "queued",
+                reason=str(exc)[:300],
+                updated=_now(),
+            )
+            counts["failed" if failed else "error"] += 1
+            log(f"{'failed' if failed else 'error'}: {row['url']}: {exc}")
+        else:
+            row.update(state="done", reason="", file=str(path), updated=_now())
+            counts["done"] += 1
+            log(f"saved {path}")
+        save(paths, rows)  # after each talk: a killed run keeps its progress
+    return counts

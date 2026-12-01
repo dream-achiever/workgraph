@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study import flags, srs
+from workgraph.agents.study import flags, mastery, srs
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.config import read_obj, read_rows, study_dir
 from workgraph.agents.study.packs import load_pack
@@ -114,8 +114,9 @@ def rate(paths: HubPaths, key: str, word: str, day: dt.date) -> dict[str, Any]:
         raise ValueError(f"no question {key!r} (expected <pack>#<n>)")
     data = srs.load(paths)
     score = srs.RATINGS[rating]
-    box = srs.graded(data, key, score, day)
+    box = srs.graded(data, key, score, day, scheduler=srs.scheduler(paths))
     srs.save(paths, data)
+    mastery.observe_key(paths, key, score, "rate", day)
     weak = flag_basics(paths, key, score, day)
     row = {
         "at": dt.datetime.now().isoformat(timespec="seconds"),
@@ -124,6 +125,7 @@ def rate(paths: HubPaths, key: str, word: str, day: dt.date) -> dict[str, Any]:
         "rating": rating,
         "score": score,
         "box": box,
+        "next_days": srs.next_days(data, key, day),
         **({"gaps": weak} if weak else {}),
     }
     append_log(paths, row)
@@ -144,7 +146,15 @@ def today_items(
 
     packs = packs_dir(paths)
     data = srs.load(paths)
-    out = srs.due_reviewable(packs, data, day, max(0, n - 1), exclude=current)
+    out = srs.due_reviewable(
+        packs,
+        data,
+        day,
+        max(0, n - 1),
+        exclude=current,
+        scheduler=srs.scheduler(paths),
+        rank=mastery.ranker(paths),
+    )
     tried = {r["key"] for r in attempts(paths)}
     if current:
         keys = sorted(

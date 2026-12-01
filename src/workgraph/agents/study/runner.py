@@ -28,6 +28,7 @@ from workgraph.agents.study import (
     improve,
     kb,
     linkmap,
+    mastery,
     notes_out,
     reader,
     render,
@@ -509,7 +510,8 @@ def _generate_locked(
         )
         pick = dataclasses.replace(pick, tier=tier)
         log(f"ladder: {pick.role.id} is at {tier}; the pack goes no deeper")
-    notes = related_notes(paths, cfg, roles, embed, pick.concept, log)
+    by_model = {"chat": chat} if cfg.kb_rerank == "model" else {}
+    notes = related_notes(paths, cfg, roles, embed, pick.concept, log, **by_model)
     base = {
         "concept": pick.concept,
         "role": pick.role.id,
@@ -841,6 +843,18 @@ def _goal_gap_bonus(paths: HubPaths, cfg: Any, log: Any) -> Any:
     return bonus
 
 
+def _reranker(cfg: StudyConfig, chat: Any, roles: Roles, log: Log) -> Any:
+    from workgraph.agents.study import kb_rerank
+
+    try:
+        return kb_rerank.from_config(
+            cfg.kb_rerank, cfg.kb_rerank_url, chat, roles.writer
+        )
+    except (ValueError, RuntimeError) as exc:  # a bad URL never blocks a pack
+        log(f"notes rerank off: {exc}")
+        return None
+
+
 def related_notes(
     paths: HubPaths,
     cfg: StudyConfig,
@@ -848,8 +862,12 @@ def related_notes(
     embed: kb.Embed | None,
     concept: str,
     log: Log,
+    chat: Any = None,
 ) -> list[dict[str, Any]]:
-    """Index the developer's notes (incrementally) and return the closest chunks."""
+    """Index the developer's notes (incrementally) and return the closest chunks.
+
+    With ``kb_rerank`` on, the top chunks are reranked (``kb_rerank``; the
+    ``"model"`` mode needs ``chat``, the writer's chat)."""
     roots = notes_roots(cfg)
     if not roots or embed is None or not roles.embedder:
         return []
@@ -864,7 +882,9 @@ def related_notes(
             )
         except kb.IndexBusy:  # another build runs: search what is indexed so far
             log("notes index busy; searching the existing index")
-        hits = kb.search(paths, concept, embed, k=6)
+        rerank = _reranker(cfg, chat, roles, log)
+        extra: dict[str, Any] = {"rerank": rerank, "log": log} if rerank else {}
+        hits = kb.search(paths, concept, embed, k=6, **extra)
     except (OSError, RuntimeError, ValueError) as exc:
         log(f"notes skipped: {exc}")
         return []
@@ -930,7 +950,13 @@ def schedule_reviews(
     """Pick due questions from earlier packs as review cards; add today's."""
     data = srs.load(paths)
     picked = srs.due_reviewable(
-        packs_dir(paths), data, day, cfg.review_cards, exclude=name
+        packs_dir(paths),
+        data,
+        day,
+        cfg.review_cards,
+        exclude=name,
+        scheduler=srs.scheduler(paths),
+        rank=mastery.ranker(paths),  # weakest concepts first (ADR-0093 §1)
     )
     for q in picked:
         srs.seen(data, q["key"], day)

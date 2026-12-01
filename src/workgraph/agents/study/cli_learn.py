@@ -24,7 +24,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
-from workgraph.agents.study import learn, srs
+from workgraph.agents.study import learn, mastery, srs
 
 GROUPS = (
     "daily: today, review, quiz, report, mock, flag · "
@@ -98,6 +98,11 @@ def _base() -> Any:
     return base
 
 
+def _next(row: dict[str, Any]) -> int:
+    """Days to the next review of a ``learn.rate`` row (old rows: the box)."""
+    return int(row.get("next_days") or srs.INTERVALS[row["box"]])
+
+
 def _current(paths: HubPaths, cfg: cfgmod.StudyConfig) -> str:
     from workgraph.agents.study.runner import latest_pack
 
@@ -158,7 +163,7 @@ def _self_rate(paths: HubPaths, items: list[dict[str, Any]], day: dt.date) -> in
             print(exc)
             continue
         rated += 1
-        print(f"  next review in {srs.INTERVALS[row['box']]} day(s)")
+        print(f"  next review in {_next(row)} day(s)")
         if row.get("gaps"):
             print(f"  basics to learn first: {', '.join(row['gaps'])}")
     return rated
@@ -228,10 +233,7 @@ def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         if not args.rating:
             raise ValueError("give a rating: got, shaky or missed")
         row = learn.rate(paths, args.key, args.rating, day)
-        print(
-            f"{args.key}: {row['rating']}; next review in "
-            f"{srs.INTERVALS[row['box']]} day(s)"
-        )
+        print(f"{args.key}: {row['rating']}; next review in {_next(row)} day(s)")
         return 0
     items = learn.today_items(paths, _current(paths, cfg), day, max(1, args.n))
     if not items:
@@ -299,14 +301,16 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                         quiz.grade(chat, model, fu, ref, mine2, original=q["q"])
                     )
             score = statistics.mean(g["score"] for g in grades)
-            box = srs.graded(data, item["key"], score, day)
+            srs.graded(data, item["key"], score, day, scheduler=srs.scheduler(paths))
             srs.save(paths, data)
+            mastery.observe_key(paths, item["key"], score, "mock", day)
             weak = quiz.flag_basics(paths, item["key"], score, day)
             for g in grades:
                 learn.note_weak(
                     paths, item["key"], score, g.get("misconception") or "", day
                 )
-            print(f"Score {score:.1f}/10 · next review in {srs.INTERVALS[box]} day(s)")
+            nxt = srs.next_days(data, item["key"], day)
+            print(f"Score {score:.1f}/10 · next review in {nxt} day(s)")
             for g in grades:
                 for m in g["missed"]:
                     print(f"  - {m}")
@@ -582,7 +586,7 @@ def _rate_url(
         return _flag_key(paths, key, "", False)
     key, rating = learn.parse_rate_url(args.url)
     row = learn.rate(paths, key, rating, dt.date.today())
-    print(f"{rating}: next review in {srs.INTERVALS[row['box']]} day(s)")
+    print(f"{rating}: next review in {_next(row)} day(s)")
     return 0
 
 

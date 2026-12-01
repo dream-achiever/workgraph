@@ -147,7 +147,10 @@ def plan(
     login = live.login
     repairs += improve.link_public_projects(paths, conf, live.repos)
     highlights = model.public_highlights(
-        brag.load(paths)["entries"], conf["highlights"], private_terms
+        brag.load(paths)["entries"],
+        conf["highlights"],
+        private_terms,
+        _export_redactor(paths),
     )
     prof = model.build(li, facts_mod.load(paths), conf, highlights)
     prof.activity = act
@@ -331,3 +334,15 @@ def verify(gh: GitHub, p: Plan, force: bool = False) -> list[str]:
         if _blank(k, live.user.get(k)) != v:
             out.append(f"GitHub {k} did not change")
     return out
+
+
+def _export_redactor(paths: HubPaths) -> Any:
+    """The career export redactor (ADR-0093 §9), None when it is off or the
+    career config cannot be read."""
+    from workgraph.agents.career import config as career_cfg
+    from workgraph.agents.career import redact
+
+    try:
+        return redact.for_export(career_cfg.load(paths))
+    except (OSError, ValueError):
+        return None

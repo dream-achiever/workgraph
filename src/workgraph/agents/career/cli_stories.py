@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """``career stories scan|draft|list|show|edit|interview|confirm|drop|coverage|drill|
-export``."""
+export``; ``redact`` and ``postmortem`` live in ``cli_stories_safe.py``."""
 
 from __future__ import annotations
 
@@ -56,6 +56,9 @@ def add_parsers(sub: Any) -> None:
     )
     ex = ss.add_parser("export", help="Confirmed stories as a Markdown cheat sheet")
     ex.add_argument("--out")
+    from workgraph.agents.career import cli_stories_safe
+
+    cli_stories_safe.add_parsers(ss)
 
 
 def _dirs(cfg: cfgmod.CareerConfig) -> list[Path]:
@@ -370,8 +373,13 @@ def _drill(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
 
 
 def _export(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -> int:
+    import sys
+
+    from workgraph.agents.career import redact
+
     ok = stories.of_status(stories.load(paths), "confirmed")
     text = "# Incident stories\n\n" + "\n".join(render(s) for s in ok)
+    text = redact.export_text(cfg, text, lambda m: print(m, file=sys.stderr))
     if args.out:
         out = Path(args.out).expanduser()
         out.write_text(text, encoding="utf-8")
@@ -393,4 +401,7 @@ SUB = {
 def cmd_stories(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig
 ) -> int:
+    from workgraph.agents.career import cli_stories_safe
+
+    SUB.update(cli_stories_safe.SUB)
     return SUB[getattr(args, "stories_command", None) or "list"](args, paths, cfg)

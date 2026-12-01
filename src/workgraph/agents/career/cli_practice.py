@@ -386,6 +386,7 @@ def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig)
             break
         box = review.schedule(data, key, review.RATINGS[got], day)
         review.save(paths, data)
+        review.record(paths, key, review.RATINGS[got], day)
         print(f"  next in {review.INTERVALS[box]} day(s)")
         done += 1
     review.save(paths, data)

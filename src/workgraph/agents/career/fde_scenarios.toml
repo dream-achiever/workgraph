@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: Apache-2.0
+# Built-in Forward Deployed Engineer customer scenarios (ADR-0093 §8).
+# Each scenario: who the customer is, what they ask for, and hidden
+# requirements the developer must uncover by asking. A requirement is revealed
+# when a question contains one of its trigger keywords (case-insensitive,
+# whole words or phrases). Company names are generic on purpose.
+# Add your own in ~/.agents/career/fde_scenarios.toml with the same shape.
+
+[rubric]
+title = "Forward deployed engineering (customer simulation)"
+
+[rubric.lines.discovery]
+name = "Discovery"
+sde2 = "asks what the customer wants"
+senior = "uncovers the real problem, users, data, constraints and success measure before proposing"
+staff = "finds the unstated constraints (security, volume, contracts) early and checks assumptions"
+principal = "reframes the ask into the outcome the business actually needs"
+
+[rubric.lines.communication]
+name = "Communication"
+sde2 = "asks clear questions"
+senior = "uses the customer's words, confirms understanding, explains plainly"
+staff = "adapts to the persona, handles pushback and bad news calmly"
+principal = "builds trust a sponsor would act on"
+
+[rubric.lines.tradeoffs]
+name = "Trade-offs"
+sde2 = "names one option"
+senior = "compares options with cost, risk and time, and picks one with reasons"
+staff = "says what would change the choice and how to test it cheaply"
+principal = "aligns the trade-off with the customer's strategy"
+
+[rubric.lines.scoping]
+name = "Scoping"
+sde2 = "lists steps"
+senior = "proposes a first deliverable small enough to ship in weeks, with a measurable goal and risks"
+staff = "sequences scope so the riskiest assumption is tested first and says what is out of scope"
+principal = "shapes the pilot into a repeatable product"
+
+[scenarios.retail-triage]
+title = "AI triage of support tickets from messy exports"
+persona = "Maya, Head of Customer Support at a mid-size online retailer. Busy, practical, not technical, worried about the holiday season."
+ask = "Our agents waste hours sorting tickets. We exported everything to CSV. Can you build an AI that routes each ticket to the right team?"
+dataset = "tickets"
+minutes = 90
+
+[[scenarios.retail-triage.hidden]]
+id = "languages"
+keywords = ["language", "languages", "multilingual", "german", "spanish", "locale", "translate", "translation"]
+reveal = "About 30% of tickets are in Spanish or German, and the triage has to work for those too."
+
+[[scenarios.retail-triage.hidden]]
+id = "volume"
+keywords = ["volume", "how many", "per day", "latency", "real time", "real-time", "how fast", "peak", "scale"]
+reveal = "We get about 40,000 tickets a day at the holiday peak, and urgent ones must reach a person within 5 minutes."
+
+[[scenarios.retail-triage.hidden]]
+id = "success"
+keywords = ["success", "measure", "metric", "metrics", "kpi", "baseline", "how will we know", "goal", "accuracy"]
+reveal = "Agents mis-route about a quarter of tickets today; leadership calls it a win if that drops below 10%."
+
+[[scenarios.retail-triage.hidden]]
+id = "taxonomy"
+keywords = ["categories", "category", "labels", "label", "taxonomy", "queues", "queue", "teams", "routing rules"]
+reveal = "Our queues changed last quarter: old exports use 12 categories, new ones use 8, and nobody wrote down the mapping."
+
+[[scenarios.retail-triage.hidden]]
+id = "privacy"
+keywords = ["pii", "privacy", "personal data", "gdpr", "security", "data leave", "compliance", "legal"]
+reveal = "Ticket bodies contain card last-4 digits and home addresses; legal says no raw ticket text may leave our cloud account."
+
+[scenarios.partner-api]
+title = "Partner API integration fails intermittently"
+persona = "Tom, integration lead at a logistics company. Technical, frustrated, has been blamed for missed shipments."
+ask = "Our sync with a carrier partner's API fails a few times a day and shipments go missing. Can you make it reliable?"
+dataset = "shipments"
+minutes = 90
+
+[[scenarios.partner-api.hidden]]
+id = "rate-limit"
+keywords = ["rate limit", "rate limits", "rate-limit", "429", "throttle", "throttling", "quota", "limits"]
+reveal = "The partner allows 100 requests per minute per API key, and our three warehouses share one key."
+
+[[scenarios.partner-api.hidden]]
+id = "timing"
+keywords = ["when do", "when does", "what time", "pattern", "time of day", "how often", "intermittent", "logs", "log", "which hours"]
+reveal = "The failures cluster at the top of every hour, when the partner runs its own batch jobs."
+
+[[scenarios.partner-api.hidden]]
+id = "idempotency"
+keywords = ["retry", "retries", "idempotent", "idempotency", "twice", "duplicate", "duplicates"]
+reveal = "When we added retries last month, the partner created duplicate shipments and we paid for two trucks."
+
+[[scenarios.partner-api.hidden]]
+id = "pagination"
+keywords = ["pagination", "paging", "page", "pages", "cursor", "all records", "missing records", "how many records"]
+reveal = "Our nightly sync only reads the first page; we suspect shipments go missing after the first 500."
+
+[[scenarios.partner-api.hidden]]
+id = "impact"
+keywords = ["impact", "cost", "penalty", "deadline", "sla", "urgency", "business", "priority"]
+reveal = "Each missed shipment update costs a 50 euro penalty with our biggest retailer; we need a fix within two weeks."
+
+[scenarios.bank-docs]
+title = "Document extraction pilot with strict PII rules"
+persona = "Priya, a VP in a bank's operations team. Careful, formal, answers to risk and compliance officers."
+ask = "We process thousands of loan documents by hand. We want a pilot that extracts the key fields automatically."
+dataset = "documents"
+minutes = 90
+
+[[scenarios.bank-docs.hidden]]
+id = "pii"
+keywords = ["pii", "personal data", "privacy", "mask", "masking", "redact", "redaction", "gdpr", "sensitive"]
+reveal = "No customer name, IBAN or phone number may be stored outside the bank's network, not even in logs."
+
+[[scenarios.bank-docs.hidden]]
+id = "hosting"
+keywords = ["cloud", "on-prem", "on prem", "on premise", "deploy", "deployment", "hosting", "infrastructure", "where will it run", "external api"]
+reveal = "Everything must run in our own data centre; external model APIs are not allowed."
+
+[[scenarios.bank-docs.hidden]]
+id = "review"
+keywords = ["accuracy", "confidence", "human", "review", "reviewer", "wrong", "errors", "threshold"]
+reveal = "Any field extracted with under 95% confidence must go to a human reviewer, and auditors sample 2% of the rest."
+
+[[scenarios.bank-docs.hidden]]
+id = "formats"
+keywords = ["document types", "formats", "format", "scan", "scans", "scanned", "handwritten", "pdf", "which documents", "ocr"]
+reveal = "Half of the documents are scanned PDFs, some handwritten, in English and German."
+
+[[scenarios.bank-docs.hidden]]
+id = "audit"
+keywords = ["audit", "retention", "regulator", "regulatory", "compliance", "trace", "traceability", "explain"]
+reveal = "The regulator requires an audit trail of every extraction, kept for seven years."

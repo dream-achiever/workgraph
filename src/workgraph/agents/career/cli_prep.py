@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.career import config as cfgmod
-from workgraph.agents.career import estimate, kata, mock, offer, talktrack
+from workgraph.agents.career import estimate, kata, lld_solid, mock, offer, talktrack
 from workgraph.agents.context import HubPaths
 
 
@@ -136,8 +136,11 @@ def _kata_check(
     )
     if not tests.get("ok") and tests.get("output"):
         print("\n" + "\n".join(str(tests["output"]).splitlines()[-15:]))
-    graded = None if args.no_judge else _kata_grade(paths, cfg, folder, meta, now)
-    row = kata.result_row(meta, tests, minutes, now, graded)
+    rep = kata.static_review(folder)
+    print("\nDesign metrics (ADR-0093 §7):")
+    print("\n".join(lld_solid.table(rep)))
+    graded = None if args.no_judge else _kata_grade(paths, cfg, folder, meta, now, rep)
+    row = kata.result_row(meta, tests, minutes, now, graded, rep)
     kata.record(paths, row)
     print(f"saved kata check {row['id']} to katas.jsonl")
     return 0
@@ -149,8 +152,10 @@ def _kata_grade(
     folder: Path,
     meta: dict[str, Any],
     now: dt.datetime,
+    rep: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Grade the code like an ``lld`` mock; the mock row, or None."""
+    """Grade the code like an ``lld`` mock; the mock row, or None. The static
+    review's findings (``rep``) are given to the judges as facts."""
     from workgraph.agents.career.cli import try_models
     from workgraph.agents.career.cli_practice import _print_result
 
@@ -168,7 +173,8 @@ def _kata_grade(
     rubric = mock.load_rubric(paths, "lld")
     names = mock.judges_for(m[2], m[1], cfg.models)
     print(f"\nGrading the code with {' and '.join(names)} ...")
-    lines, verdicts, errors = mock.grade(rubric, s, [(m[0], n) for n in names])
+    facts = lld_solid.facts(rep) if rep else ""
+    lines, verdicts, errors = mock.grade(rubric, s, [(m[0], n) for n in names], facts)
     for err in errors:
         print(f"  judge failed: {err}")
     if not verdicts:

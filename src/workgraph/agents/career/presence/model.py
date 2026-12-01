@@ -156,10 +156,20 @@ def impact(positions: list[dict[str, str]], limit: int = IMPACT_MAX) -> list[str
 
 
 def public_highlights(
-    entries: list[dict[str, Any]], wanted: list[str], private_terms: list[str]
+    entries: list[dict[str, Any]],
+    wanted: list[str],
+    private_terms: list[str],
+    redactor: Any = None,
 ) -> list[dict[str, str]]:
-    """Chosen confirmed brag entries, redacted, in the chosen order."""
+    """Chosen confirmed brag entries, redacted, in the chosen order.
+
+    ``redactor`` (a ``career.redact.Redactor``, ADR-0093 §9) then gives the
+    remaining names and hosts consistent pseudonyms across all highlights."""
     from workgraph.agents.career import stories
+
+    def clean(text: str) -> str:
+        text = stories.sanitise(text, private_terms)
+        return str(redactor.redact(text)) if redactor is not None else text
 
     by_id = {str(e.get("id")): e for e in entries if e.get("status") == "confirmed"}
     out = []
@@ -169,7 +179,7 @@ def public_highlights(
             continue
         out.append(
             {
-                k: stories.sanitise(str(e.get(k) or ""), private_terms)
+                k: clean(str(e.get(k) or ""))
                 for k in ("title", "result", "number", "action")
             }
         )

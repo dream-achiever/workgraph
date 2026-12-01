@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-01
+
+- feat(agents): add interview-round practice: FSRS mastery, hybrid notes search, labs, LLD graders, FDE sim, safe STAR drills
+
 ## [0.95.0] - 2026-12-01
 
 - feat(agents): index daily-updated sites first and re-read their start pages each day

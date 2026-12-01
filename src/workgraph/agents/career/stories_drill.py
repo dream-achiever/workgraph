@@ -197,4 +197,5 @@ def record(
     rv = review.load(paths)
     review.schedule(rv, f"story:{s['id']}", got, day)
     review.save(paths, rv)
+    review.record(paths, f"story:{s['id']}", got, day)
     return got

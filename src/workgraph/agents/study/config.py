@@ -183,6 +183,9 @@ class StudyConfig:
     notes_front_page: bool = True
     # spaced repetition: earlier questions shown again as extra cards each day
     review_cards: int = 2
+    # how reviews are spaced: "fsrs" (FSRS-5 memory model, ADR-0093 §1) or
+    # "leitner" (the classic boxes 1, 3, 7, 14, 30, 60, 120 days)
+    srs_scheduler: str = "fsrs"
     # pick the concepts your notes cover least first (needs the notes index)
     prefer_weak: bool = True
     # re-check older answers in the background (one per tick, on mains power)
@@ -222,6 +225,11 @@ class StudyConfig:
     # extra folders that get the large-print ``Workgraph Study.pdf`` (a synced
     # Google Drive, Dropbox or OneDrive folder); iCloud Drive is used on its own
     reader_dirs: list[str] = field(default_factory=list)
+    # notes search reranker (kb_rerank, ADR-0093 §2): "off", "server" (a
+    # loopback llama.cpp server started with --reranking; URL here or in
+    # WORKGRAPH_RERANK_URL) or "model" (the local chat model scores the top 10)
+    kb_rerank: str = "off"
+    kb_rerank_url: str = ""
 
     def validate(self) -> None:
         parse_hhmm(self.quiet_from)
@@ -264,8 +272,12 @@ class StudyConfig:
             raise ValueError("budget_minutes: 0 to 240")
         if not 0 <= self.revise_rounds <= 5:
             raise ValueError("revise_rounds: 0 to 5")
+        if self.srs_scheduler not in ("fsrs", "leitner"):
+            raise ValueError("srs_scheduler: fsrs or leitner")
         if not 0 <= self.review_cards <= 6:
             raise ValueError("review_cards: 0 to 6")
+        if self.kb_rerank not in ("off", "server", "model"):
+            raise ValueError("kb_rerank: off, server or model")
         if "/" in self.notes_dir or self.notes_dir.startswith("."):
             raise ValueError("notes write_dir: a plain folder name, e.g. daily-study")
 
@@ -401,6 +413,7 @@ class StudyConfig:
             "notify": self.notify,
             "lock_notify": self.lock_notify,
             "review_cards": self.review_cards,
+            "srs_scheduler": self.srs_scheduler,
             "prefer_weak": self.prefer_weak,
             "auto_improve": self.auto_improve,
             "reviewers": self.reviewers,
@@ -414,6 +427,8 @@ class StudyConfig:
             "battery_floor": self.battery_floor,
             "model_on_battery": self.model_on_battery,
             "reader": {"dirs": self.reader_dirs},
+            "kb_rerank": self.kb_rerank,
+            "kb_rerank_url": self.kb_rerank_url,
             "notes": {
                 "paths": self.notes_paths,
                 "write_dir": self.notes_dir,
@@ -614,6 +629,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         notify=_bool(raw, "notify", True),
         lock_notify=str(raw.get("lock_notify") or "auto"),
         review_cards=_int(raw, "review_cards", 2),
+        srs_scheduler=str(raw.get("srs_scheduler") or "fsrs").strip().lower(),
         prefer_weak=_bool(raw, "prefer_weak", True),
         auto_improve=_bool(raw, "auto_improve", True),
         reviewers=_int(raw, "reviewers", 2),
@@ -629,6 +645,8 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         battery_floor=_int(raw, "battery_floor", 50),
         model_on_battery=_bool(raw, "model_on_battery", False),
         reader_dirs=[str(x) for x in _list(reader.get("dirs"), "reader.dirs")],
+        kb_rerank=str(raw.get("kb_rerank") or "off").strip().lower(),
+        kb_rerank_url=str(raw.get("kb_rerank_url") or "").strip(),
         notes_paths=[str(x) for x in _list(notes.get("paths"), "notes.paths")],
         notes_dir=str(notes.get("write_dir") or "daily-study"),
         notes_commit=_bool(notes, "commit", True),
