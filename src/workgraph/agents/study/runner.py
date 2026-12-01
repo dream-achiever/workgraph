@@ -477,7 +477,7 @@ def _generate_locked(
     elif (rv := revisit_pick(paths, all_roles, history, day)) is not None:
         pick = rv
         log(f"revisit: {pick.concept} ({len(pick.notes)} wrong mental model(s))")
-    elif (cp := course_pick(paths, cfg, all_roles, history, day)) is not None:
+    elif (cp := course_pick(paths, cfg, all_roles, history, day, log)) is not None:
         pick = cp
         log(f"course: {pick.concept} (the chapter you are on)")
     else:
@@ -705,10 +705,12 @@ def course_pick(
     all_roles: dict[str, curriculum.Role],
     history: list[dict[str, Any]],
     day: dt.date,
+    log: Log = lambda _m: None,
 ) -> curriculum.Pick | None:
     """The chapter you are on in a course you are taking (praxistao.py), as the
-    day's concept with the chapter's text as its source."""
-    from workgraph.agents.study import praxistao, sites
+    day's concept with the chapter's text as its source; a chapter off your
+    goal is skipped (``course_fit``)."""
+    from workgraph.agents.study import course_fit, praxistao, sites
 
     if not any(s.get("kind") == "praxistao" for s in sites.load(paths)):
         return None
@@ -729,11 +731,20 @@ def course_pick(
         praxistao.in_progress(paths), key=lambda r: used[course_name(r).lower()]
     )
     pages = {p["url"]: p for p in sites.pages(paths)}
+    try:
+        fit = course_fit.for_run(paths, cfg)
+    except Exception as exc:  # the goal check is optional for the daily pack
+        log(f"course goal check not used: {type(exc).__name__}: {exc}")
+        fit = None
     for row in rows:
         topic = re.sub(r"^chapter\s+\w+:\s*", "", row["title"], flags=re.I)
         concept = f"{course_name(row)}: {topic}"
         page = pages.get(row["url"])
         if concept.lower() in done or page is None:
+            continue
+        why = fit(concept, str(page.get("text") or "")) if fit else ""
+        if why:
+            log(f"course: skipped {concept!r}, {why}")
             continue
         want = "ai" if _AI_COURSE.search(row["course"]) else "backend"
         ids = [r for r in cfg.roles if r in all_roles]

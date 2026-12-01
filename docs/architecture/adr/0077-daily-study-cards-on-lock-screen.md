@@ -1091,6 +1091,14 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   them. Wall pages are retried daily (`RETRY`) and the gate crawls signed in once a session exists.
   Signed-in text still never grounds the committed notes (§39.9: `signed=0`); it serves cards, explore
   and the route on this Mac.
+- **A course day only when the chapter serves the goal (§39.14, 2026-12-01)**: `runner.course_pick` runs
+  before the goal-steered pick and made the chapter you are on in a course you take the concept of every
+  other study day without looking at the goal. A Go course opened once gave "Go programming: Hello World,
+  Packages, and Modules" to the Backend SDE-3/SDE-4 role. `course_fit.check` keeps a chapter whose course
+  name or title names a goal topic, or whose text has >= `MIN_PER_1K` 6 goal-topic mentions per 1,000
+  words across >= `MIN_TOPICS` 2 topics (measured: Go "Hello World" 2.2-2.7, a Generative AI chapter
+  13.5). Others are skipped with a log line and the day falls through to the goal-steered pick. No goals
+  or `site_index` off = every chapter fits, as before; an error in the check only logs.
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

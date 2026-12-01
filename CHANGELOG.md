@@ -12,6 +12,14 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.93.4] - 2026-12-01
+
+### Fixed
+
+- `agents study`: a course chapter becomes the day's concept only when it serves your goal. A beginner
+  chapter of a course you opened once (a Go "Hello World") no longer takes every other study day; the
+  day falls through to the goal-steered pick (ADR-0077 §39.14).
+
 ## [0.93.3] - 2026-12-01
 
 - fix(update): install every non-cloud graphify extra and show a checkout's real version
