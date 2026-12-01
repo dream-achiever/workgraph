@@ -218,11 +218,15 @@ def _models(paths: HubPaths, cfg: cfgmod.StudyConfig) -> tuple[Any, models.Roles
     return rt, dataclasses.replace(roles, rounds=cfg.revise_rounds)
 
 
-def on_mains() -> bool:
-    """Heavy local-model work only on mains power and outside Low Power Mode."""
+def on_mains(cfg: cfgmod.StudyConfig | None = None) -> bool:
+    """Heavy local-model work: on mains power outside Low Power Mode, or on
+    battery too when ``cfg.model_on_battery`` (the person charges)."""
     from workgraph.agents.localmodels.policy import power_state
 
-    return not power_state().constrained
+    power = power_state()
+    if not power.constrained:
+        return True
+    return bool(cfg and cfg.model_on_battery and not power.low_power)
 
 
 def can_write(cfg: cfgmod.StudyConfig) -> bool:
@@ -231,6 +235,8 @@ def can_write(cfg: cfgmod.StudyConfig) -> bool:
 
     power = power_state()
     if not power.constrained:
+        return True
+    if cfg.model_on_battery and not power.low_power:
         return True
     if power.low_power or cfg.battery_floor <= 0:
         return False
@@ -566,7 +572,7 @@ def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
         return
     if _repair_in_background(paths, cfg):
         return  # a wrong answer on show matters more than the rest
-    if not on_mains():
+    if not on_mains(cfg):
         _log("improve: skipped on battery")
         return
     try:
@@ -752,7 +758,7 @@ def _refresh_notes(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
     """Pick up changed notes between packs (budgeted, never in quiet hours)."""
     if not cfg.notes_paths:
         return
-    if not on_mains():
+    if not on_mains(cfg):
         return  # embedding notes is model work: wait for mains power
     try:
         rt, roles = _models(paths, cfg)

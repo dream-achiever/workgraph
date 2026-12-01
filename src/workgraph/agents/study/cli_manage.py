@@ -144,6 +144,13 @@ def add_parsers(s: Any) -> None:
         "glossary, mental model",
     )
     c.add_argument(
+        "--on-battery",
+        dest="model_on_battery",
+        choices=["on", "off"],
+        help="run local-model work on battery too, in model hours (you take care "
+        "of charging; Low Power Mode still pauses it). Default off: mains only",
+    )
+    c.add_argument(
         "--ladder",
         choices=["on", "off"],
         help="foundation, then intermediate, then expert per role: new packs go "
@@ -478,6 +485,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.primer, changed = args.primer == "on", True
     if args.basics_every is not None:
         cfg.basics_every, changed = args.basics_every, True
+    if getattr(args, "model_on_battery", None):
+        cfg.model_on_battery, changed = args.model_on_battery == "on", True
     if getattr(args, "ladder", None):
         cfg.ladder, changed = args.ladder == "on", True
     if args.priority_roles is not None:

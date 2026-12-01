@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.93.7] - 2026-12-01
+
+- fix(agents): study runs local-model work on battery at full size when `study config --on-battery on` (default off; Low Power Mode still pauses)
+
 ## [0.93.6] - 2026-12-01
 
 - fix(agents): a goal naming more than 12 areas keeps its highest-weight tracks and says which it left out; "STAR format" and "prod incidents" mean the behavioural track

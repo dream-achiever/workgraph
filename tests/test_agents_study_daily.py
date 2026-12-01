@@ -65,3 +65,28 @@ def test_partial_older_than_a_week_is_ignored(paths: HubPaths) -> None:
 
 def test_no_partial_means_none(paths: HubPaths) -> None:
     assert runner.adopt_stale_partial(paths, dt.date(2026, 11, 23)) is None
+
+
+@pytest.mark.parametrize(
+    ("ac", "low", "pct", "expected"),
+    [
+        (True, False, "5", True),  # mains always
+        (False, False, "5", True),  # any charge: the person takes care of it
+        (False, True, "90", False),  # Low Power Mode slows the models: never
+    ],
+)
+def test_model_on_battery_runs_every_model_step_on_battery(  # type: ignore[no-untyped-def]
+    monkeypatch, ac, low, pct, expected
+) -> None:
+    _power(monkeypatch, ac, low, pct)
+    cfg = cfgmod.StudyConfig(model_on_battery=True)
+    assert study_cli.can_write(cfg) is expected
+    assert study_cli.on_mains(cfg) is expected
+
+
+def test_model_on_battery_is_off_by_default_and_round_trips(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _power(monkeypatch, False, False, "90")
+    assert study_cli.on_mains(cfgmod.StudyConfig()) is False  # today's rule kept
+    assert study_cli.on_mains() is False
+    data = cfgmod.StudyConfig(model_on_battery=True).to_json()
+    assert data["model_on_battery"] is True

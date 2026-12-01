@@ -215,6 +215,10 @@ class StudyConfig:
     # Low Power Mode is off), so a laptop that is rarely plugged in still gets
     # a new concept every day; 0 = only on mains power
     battery_floor: int = 50
+    # every local-model step (packs, repair, improve, model eval, notes) runs
+    # on battery too, in model hours: you take care of charging. Low Power
+    # Mode still pauses them. Off = mains power (or ``battery_floor``) only
+    model_on_battery: bool = False
     # extra folders that get the large-print ``Workgraph Study.pdf`` (a synced
     # Google Drive, Dropbox or OneDrive folder); iCloud Drive is used on its own
     reader_dirs: list[str] = field(default_factory=list)
@@ -408,6 +412,7 @@ class StudyConfig:
             "basics_every": self.basics_every,
             "ladder": self.ladder,
             "battery_floor": self.battery_floor,
+            "model_on_battery": self.model_on_battery,
             "reader": {"dirs": self.reader_dirs},
             "notes": {
                 "paths": self.notes_paths,
@@ -622,6 +627,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         basics_every=_int(raw, "basics_every", 2),
         ladder=_bool(raw, "ladder", True),
         battery_floor=_int(raw, "battery_floor", 50),
+        model_on_battery=_bool(raw, "model_on_battery", False),
         reader_dirs=[str(x) for x in _list(reader.get("dirs"), "reader.dirs")],
         notes_paths=[str(x) for x in _list(notes.get("paths"), "notes.paths")],
         notes_dir=str(notes.get("write_dir") or "daily-study"),

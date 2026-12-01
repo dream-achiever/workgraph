@@ -71,6 +71,7 @@ def checks(
     scheduled: bool,
     notifier_app: bool,
     constrained_power: bool,
+    battery_ok: bool = False,
     eval_left: int,
     per_answer_s: float | None,
     questions: int,
@@ -168,8 +169,14 @@ def checks(
     out.append(
         Check(
             "power",
-            "warn" if constrained_power else "ok",
-            "on battery or Low Power Mode: models wait for mains power"
+            "warn" if constrained_power and not battery_ok else "ok",
+            (
+                "on battery: models run anyway (study config --on-battery on); "
+                "Low Power Mode still pauses them"
+            )
+            if constrained_power and battery_ok
+            else "on battery or Low Power Mode: models wait for mains power "
+            "(run on battery: workgraph agents study config --on-battery on)"
             if constrained_power
             else "mains power",
         )

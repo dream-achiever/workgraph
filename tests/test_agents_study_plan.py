@@ -565,7 +565,7 @@ def test_tick_measures_models_before_improving(
     from workgraph.agents.study import cli_learn
 
     calls: list[str] = []
-    monkeypatch.setattr(study_cli, "on_mains", lambda: True)
+    monkeypatch.setattr(study_cli, "on_mains", lambda cfg=None: True)
     monkeypatch.setattr(
         cli_learn, "eval_in_background", lambda p, c: calls.append("eval") or True
     )

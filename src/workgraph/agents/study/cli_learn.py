@@ -357,15 +357,18 @@ def _eval(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     rt = make_runtime(paths)
     names = eval_names(rt, args.models)
     if args.action == "run":
-        if not args.on_battery and not base.on_mains():
-            raise ValueError("on battery: eval waits for mains power (--on-battery)")
+        if not args.on_battery and not base.on_mains(cfg):
+            raise ValueError(
+                "on battery: eval waits for mains power (--on-battery, or "
+                "study config --on-battery on)"
+            )
         n = evals.step(
             paths,
             base._chat(rt),
             names,
             args.calls or 10**6,
             base._log,
-            stop=None if args.on_battery else (lambda: not base.on_mains()),
+            stop=None if args.on_battery else (lambda: not base.on_mains(cfg)),
         )
         print(f"{n} measurement(s) run")
     for line in evals.report(paths, names):
@@ -398,7 +401,7 @@ def eval_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> bool:
         names,
         EVAL_CALLS_PER_TICK,
         base._log,
-        stop=lambda: not base.on_mains(),
+        stop=lambda: not base.on_mains(cfg),
     )
     return ran > 0
 
@@ -452,6 +455,7 @@ def doctor_rows(paths: HubPaths, cfg: cfgmod.StudyConfig) -> list[Any]:
         scheduled=_base().JOB in load_jobs(paths),
         notifier_app=notifier.app_path(paths).exists(),
         constrained_power=power_state().constrained,
+        battery_ok=cfg.model_on_battery and not power_state().low_power,
         eval_left=left,
         per_answer_s=progress.snapshot(paths).per_answer_s,
         questions=cfg.questions,
