@@ -1062,6 +1062,35 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   queues them again and today's rule re-checks them (canonical copies are simply marked again). Live: 8
   released and re-read, 0 duplicates, the fan-out lesson kept. Other indexes re-check their duplicates once
   on their next run (a few hundred reads in all).
+- **Fast, precise page lookup; blogs checked; pack pages kept; jobs survive a reinstall (§39.12,
+  2026-12-01)**: `sites.matching` (the lookup behind daily answers, `refs.with_sites`, `sites_lookup`) read
+  all ~5,400 saved pages (~100 MB) per concept: 21 s each, and "Design a parking lot" matched "A lot more
+  to come" on the common words *design* and *lot*. It now scores from `sites.heads` (title + opening,
+  cached in `sites/.match-cache.json` by file size and time; only changed files are read) and loads the
+  full page only for the winners (1.2 s). Concept words are weighted by rarity in the library (smoothed
+  IDF) and the rarest one must be on the page, so a missing *parking* rules a page out. The alive check
+  (`study site alive`) now also visits the engineering blogs that replace company sites
+  (`siteindex_crawl.blog_hosts`; 7 never checked before, all alive), and `candidates` leaves out a blog
+  the check found gone. A seed pack's page is never swapped for a company blog (amazon.jobs leadership
+  principles) and always joins the site's seeds, even on a site bookmarked whole (the page may sit
+  deeper than the crawl reaches). Behavioural and FDE packs gained pages checked live (svpg.com was
+  tried and dropped: 1 relevant page of 15). The scheduler re-runs a step once, after the self-install
+  lock clears, when it failed with an `ImportError` from workgraph itself: a `feat` commit reinstalls
+  workgraph (ADR-0055) and the 2026-11-30 21:00 study tick died mid-run on a module the new install had
+  just replaced (`remedies.updated_mid_run`, remedy `updated-mid-run` if the re-run fails too).
+- **One loop: goal gaps pick the concept, sign-in where it unlocks goal pages (§39.13, 2026-12-01)**: the
+  daily concept came from role rotation and weak notes only, so a thin goal track (behavioural 56%, FDE 58%)
+  got no more days than a complete one. `siteindex_concepts.gap_bonus` builds the coverage grid (~3 s) and
+  gives a curriculum concept that names an incomplete topic the gap of its track; `runner` subtracts it
+  from the weak-notes rank (ties keep curriculum order; no goals = no change; an error only logs). New
+  built-in role `cs-fundamentals` (OS, memory, networking, storage engines, isolation, GC). The sign-in
+  queue listed only sites whose public pages were "not enough" (here marketplace.eclipse.org, 0 goal
+  pages) and never public-indexed sites holding goal pages behind a wall (algomaster.io 39,
+  systemdesignschool.io 9, w3schools.com 4). `siteindex_signin_queue.worth` adds sites not signed in with
+  >= `UNLOCK_MIN` 3 goal pages behind the wall, unless you chose public or skip; `signin --auto` covers
+  them. Wall pages are retried daily (`RETRY`) and the gate crawls signed in once a session exists.
+  Signed-in text still never grounds the committed notes (§39.9: `signed=0`); it serves cards, explore
+  and the route on this Mac.
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

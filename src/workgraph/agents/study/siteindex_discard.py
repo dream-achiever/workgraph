@@ -70,3 +70,19 @@ def summary(gone: dict[str, int]) -> str:
         f"{sum(gone.values())} indexed pages of {len(gone)} websites {where}: "
         + ", ".join(sorted(gone))
     )
+
+
+def leftovers(paths: HubPaths) -> list[str]:
+    """Skipped hosts whose index is still on disk: skips made before skip
+    dropped pages (2026-11-29) or written to choices.json by hand. Their
+    folders kept answering searches and goal rescores kept rewriting them."""
+    from workgraph.agents.study import siteindex_signin as signin
+
+    have = set(store.hosts(paths))
+    skipped = (h for h, c in signin.choices(paths).items() if c == "skip")
+    return sorted({h for h in skipped if store.folder(paths, h).name in have})
+
+
+def sweep(paths: HubPaths, now: dt.datetime | None = None) -> dict[str, int]:
+    """Drop the index of every skipped host that still has one."""
+    return discard(paths, leftovers(paths), now)

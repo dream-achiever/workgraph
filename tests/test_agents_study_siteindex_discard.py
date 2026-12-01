@@ -107,3 +107,21 @@ def test_skip_one_host_on_the_command_line_reports_pages(
     out = _cli(["site", "signin", "--skip", "www.spam.example"], paths, capsys)
     assert "moved to the Trash: spam.example" in out
     assert store.hosts(paths) == []
+
+
+def test_sweep_drops_indexes_left_by_older_skips(tmp_path: Path) -> None:
+    """A host skipped before skip dropped pages keeps no index after a sweep;
+    hosts with other choices or no choice keep theirs."""
+    paths = HubPaths(home=tmp_path)
+    for h in ("marketplace.eclipse.org", "kept.dev", "public.dev"):
+        _index(paths, h)
+    signin.choices_path(paths).write_text(
+        '{"marketplace.eclipse.org": "skip", "public.dev": "public", '
+        '"never-indexed.com": "skip"}',
+        encoding="utf-8",
+    )
+    assert discard.leftovers(paths) == ["marketplace.eclipse.org"]
+    gone = discard.sweep(paths)
+    assert gone == {"marketplace.eclipse.org": 2}
+    assert store.hosts(paths) == ["kept.dev", "public.dev"]
+    assert discard.sweep(paths) == {}  # nothing left to do the second time

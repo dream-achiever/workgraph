@@ -225,6 +225,9 @@ def apply(
     pieces: list[dict[str, Any]] = []
     dropped: list[str] = []
     for s in sites:
+        if s.get("packs") and not s.get("bookmarks"):
+            pieces.append(s)  # a seed pack chose these pages for what they teach
+            continue
         blog = blog_for(s["host"], mine)
         seeds = s.get("seeds") or []
         if blog is None and s["host"] not in (mine or {}) and jobs_only(seeds):

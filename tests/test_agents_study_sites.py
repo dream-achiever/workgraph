@@ -129,6 +129,29 @@ def test_matching_needs_the_concept_words(tmp_path: Path) -> None:
     assert sites.matching(paths, "Kubernetes autoscaling") == []
 
 
+def test_matching_needs_the_rarest_word_and_reads_from_a_cache(
+    tmp_path: Path,
+) -> None:
+    paths = _paths(tmp_path)
+    site = sites.load(paths)[0]
+    filler = "Notes on system design for interviews. " * 5
+    for i in range(6):  # "design" and "lot" are common, "parking" is rare
+        sites._save(paths, site, TODAY, f"https://ex.com/guides/p{i}",
+                    f"A lot more to come {i}", "", filler)  # fmt: skip
+    sites._save(paths, site, TODAY, "https://ex.com/guides/parking",
+                "Parking lot system design", "", "Spots, tickets. " * 9)  # fmt: skip
+    found = sites.matching(paths, "Design a parking lot")
+    assert [p["url"] for _, p in found] == ["https://ex.com/guides/parking"]
+    assert found[0][1]["text"].startswith("Spots")  # the full page comes back
+    cache = sites.library_dir(paths) / sites.MATCH_CACHE
+    assert cache.is_file()
+    # a page changed since the cache was written is read again
+    sites._save(paths, site, TODAY, "https://ex.com/guides/p0",
+                "Parking lot design, part two", "x", filler)  # fmt: skip
+    urls = {p["url"] for _, p in sites.matching(paths, "Design a parking lot")}
+    assert urls == {"https://ex.com/guides/parking", "https://ex.com/guides/p0"}
+
+
 def test_corpus_adds_site_pages_offline_and_cached_stays_empty(tmp_path: Path) -> None:
     paths = _paths(tmp_path)
     sites.sync_site(paths, sites.load(paths)[0], Web(), pause=0, today=TODAY)

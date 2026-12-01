@@ -124,6 +124,11 @@ def run(
         # JavaScript-built pages (course platforms) are read in that browser
         renderer = siteindex_render.for_run(paths, cfg, log, start=on.up)
     with browser:
+        from workgraph.agents.study import siteindex_discard
+
+        # self-repair: a skipped site's old index must not keep answering
+        if line := siteindex_discard.summary(siteindex_discard.sweep(paths)):
+            log(f"skipped sites: {line}")
         chosen = [s for s in crawl.candidates(paths) if only.lower() in s["host"]]
         chosen, gctx = _plan(paths, goals, chosen, log)
         chosen = _new_bookmarks_first(paths, chosen, today, log)

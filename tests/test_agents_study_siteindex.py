@@ -341,3 +341,37 @@ def test_a_page_added_after_the_first_run_is_queued(tmp_path: Path) -> None:
     later = site | {"seeds": [*site["seeds"], new]}  # e.g. a company's blog path
     crawl.crawl(paths, later, max_pages=50, get=web, pause=0, today=DAY)
     assert new in [u for u, _ in web.calls]
+
+
+def test_blog_replacing_a_company_site_is_alive_checked_and_dropped_when_dead(
+    tmp_path: Path,
+) -> None:
+    from workgraph.agents.study import siteindex_alive as alive
+
+    paths = HubPaths(tmp_path)
+    _bookmark(paths, {"https://netflix.com/": {"type": "home", "route": "skip"}})
+    raw = crawl.candidates(paths, alive=False)
+    blog = "netflixtechblog.com"  # not bookmarked itself, so the check adds it
+    assert [b["host"] for b in crawl.blog_hosts(paths, raw)] == [blog]
+    assert blog in {c["host"] for c in crawl.candidates(paths)}
+    alive.save(paths, {blog: {"state": "dead", "detail": "every variant failed"}})
+    assert blog not in {c["host"] for c in crawl.candidates(paths)}
+
+
+def test_pack_pages_survive_company_swap_and_join_whole_bookmarked_sites(
+    tmp_path: Path,
+) -> None:
+    from workgraph.agents.study import siteindex_sources as sources
+
+    paths = HubPaths(tmp_path)
+    tih = "https://www.techinterviewhandbook.org/"
+    _bookmark(paths, {tih: {"type": "home", "route": "skip"}})  # whole site
+    sources.add_pack(paths, "behavioral")
+    got = {c["host"]: c for c in crawl.candidates(paths)}
+    # amazon.jobs is a career host, but the pack chose this page for its content
+    assert got["amazon.jobs"]["seeds"] == [
+        "https://www.amazon.jobs/content/en/our-workplace/leadership-principles"
+    ]
+    site = got["techinterviewhandbook.org"]
+    assert site["whole"] and site["bookmarks"] == 1
+    assert f"{tih}behavioral-interview-questions/" in site["seeds"]

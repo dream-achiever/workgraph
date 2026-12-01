@@ -99,3 +99,21 @@ def test_remind_posts_the_queue_once_a_day(tmp_path: Path) -> None:
     assert len(posted) == 1
     assert posted[0][0] == "1 bookmarked site waits for your sign-in"
     assert "3 for your goals" in posted[0][1]
+
+
+def test_public_site_with_goal_pages_behind_its_wall_is_worth_a_sign_in(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    _site(paths, "algo.dev", walls=5, goal=5, ok=20)
+    _site(paths, "few.dev", walls=5, goal=squeue.UNLOCK_MIN - 1, ok=20)
+    _site(paths, "mine.dev", walls=5, goal=5, ok=20)
+    _site(paths, "signed.dev", walls=5, goal=5, ok=20)
+    for h in ("algo.dev", "few.dev", "mine.dev"):
+        with store.connect(paths, h) as con:  # indexed from its public pages
+            store.set_meta(con, "signin", {"state": "public", "day": DAY})
+    with store.connect(paths, "signed.dev") as con:
+        store.set_meta(con, "signin", {"state": "signed", "signed": True})
+    si.choose(paths, "mine.dev", "public")  # your choice wins
+    assert squeue.worth(paths) == ["algo.dev"]
+    assert [r["host"] for r in squeue.queue(paths)] == ["algo.dev"]

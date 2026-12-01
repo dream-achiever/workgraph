@@ -614,9 +614,10 @@ def _auto_signin(
     from workgraph.agents.study import siteindex_autosignin as auto
     from workgraph.agents.study import siteindex_crawl as crawl
     from workgraph.agents.study import siteindex_signin as si
+    from workgraph.agents.study import siteindex_signin_queue as squeue
 
     want = args.auto.lower().removeprefix("www.")
-    waiting = set(si.waiting(paths))
+    waiting = set(si.waiting(paths)) | set(squeue.worth(paths))
     sites = [
         s
         for s in crawl.candidates(paths)

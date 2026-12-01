@@ -16,6 +16,7 @@ which is too short or off topic and is dropped.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -536,15 +537,19 @@ def lookup_hosts(paths: HubPaths) -> dict[str, dict[str, Any]]:
     )
 
 
-def pages(paths: HubPaths) -> list[dict[str, Any]]:
-    """Saved pages of the configured sites, of the hosts read on demand and
-    of the pages you bookmarked (a removed site's pages are left out)."""
+def _hosts(paths: HubPaths) -> list[str]:
     from workgraph.agents.study import bookmarks_read
 
     hosts = {host_of(s["url"]) for s in load(paths)} | set(lookup_hosts(paths))
     hosts |= bookmarks_read.bookmarked_hosts(paths)
+    return sorted(hosts)
+
+
+def pages(paths: HubPaths) -> list[dict[str, Any]]:
+    """Saved pages of the configured sites, of the hosts read on demand and
+    of the pages you bookmarked (a removed site's pages are left out)."""
     out = []
-    for host in sorted(hosts):
+    for host in _hosts(paths):
         for f in sorted((library_dir(paths) / host).glob("*.json")):
             row = read_obj(f)
             if row.get("url") and row.get("text"):
@@ -552,24 +557,120 @@ def pages(paths: HubPaths) -> list[dict[str, Any]]:
     return out
 
 
-def score(words: list[str], page: dict[str, Any]) -> float:
+HEAD = 4000  # the opening a page is matched on
+MATCH_CACHE = ".match-cache.json"
+
+
+def heads(paths: HubPaths) -> list[dict[str, Any]]:
+    """Like :func:`pages`, but only url, title, the opening and the file, from
+    a cache keyed by each file's size and time: the library is ~100 MB, and
+    reading all of it made every concept lookup take ~25 s."""
+    lib = library_dir(paths)
+    cache = lib / MATCH_CACHE
+    old = read_obj(cache).get("files") or {}
+    new: dict[str, Any] = {}
+    out = []
+    for host in _hosts(paths):
+        for f in sorted((lib / host).glob("*.json")):
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            key, sig = f"{host}/{f.name}", [st.st_mtime_ns, st.st_size]
+            row = old.get(key)
+            if not (isinstance(row, dict) and row.get("sig") == sig):
+                full = read_obj(f)
+                row = {"sig": sig, "skip": True}
+                if full.get("url") and full.get("text"):
+                    row = {
+                        "sig": sig,
+                        "url": str(full["url"]),
+                        "title": str(full.get("title") or ""),
+                        "head": str(full["text"])[:HEAD],
+                        "bookmarked": bool(full.get("bookmarked")),
+                    }
+            new[key] = row
+            if not row.get("skip"):
+                out.append({**row, "file": str(f)})
+    if new != old:  # a cache only: matching still works without it
+        with contextlib.suppress(OSError):
+            write_json(cache, {"files": new})
+    return out
+
+
+def score(
+    words: list[str], page: dict[str, Any], weights: dict[str, float] | None = None
+) -> float:
     """0..1.5: concept words in the page title, plus half for its opening;
-    a page you bookmarked counts ``BOOKMARK_BOOST`` times."""
+    a page you bookmarked counts ``BOOKMARK_BOOST`` times. ``weights`` (word
+    -> rarity) make a rare word count more than a common one."""
     title = str(page.get("title") or "")
-    base = kb.lexical(words, title, "") + 0.5 * kb.lexical(
-        words, "", str(page.get("text") or "")[:4000]
-    )
+    opening = str(page.get("text") or page.get("head") or "")[:HEAD]
+    if weights:
+        base = _weighted(words, weights, title, "") + 0.5 * _weighted(
+            words, weights, "", opening
+        )
+    else:
+        base = kb.lexical(words, title, "") + 0.5 * kb.lexical(words, "", opening)
     return base * BOOKMARK_BOOST if page.get("bookmarked") else base
+
+
+def _has(word: str, text: str) -> bool:
+    return re.search(rf"(?<![a-z0-9]){re.escape(word)}", text) is not None
+
+
+def _weighted(
+    words: list[str], weights: dict[str, float], head: str, body: str
+) -> float:
+    total = sum(weights.get(w, 1.0) for w in words)
+    if not total:
+        return 0.0
+    head, body = head.lower(), body.lower()
+    got = 0.0
+    for w in words:
+        got += weights.get(w, 1.0) * (
+            1.0 if _has(w, head) else 0.5 if _has(w, body) else 0.0
+        )
+    return got / total
 
 
 def matching(
     paths: HubPaths, concept: str, k: int = MATCH_K
 ) -> list[tuple[float, dict[str, Any]]]:
-    """The ``k`` saved pages that fit ``concept`` best, best first."""
-    words = kb.terms(concept)
+    """The ``k`` saved pages that fit ``concept`` best, best first.
+
+    Words are weighted by rarity in the library, and the rarest concept word
+    must be on the page: "Design a parking lot" once matched "A lot more to
+    come" on the common words "lot" and "design" alone."""
+    import math
+
+    words = list(dict.fromkeys(kb.terms(concept)))
     if not words:
         return []
-    scored = [(score(words, p), p) for p in pages(paths)]
-    good = [x for x in scored if x[0] >= MATCH_MIN]
+    rows = heads(paths)
+    seen = [
+        {w for w in words if _has(w, f"{r['title']} {r['head']}".lower())} for r in rows
+    ]
+    df = {w: sum(1 for s in seen if w in s) for w in words}
+    n = len(rows)
+    weights = {w: math.log((n + 1) / (df[w] + 1)) + 1.0 for w in words}
+    rarest: set[str] = set()
+    if len(words) > 1 and min(df.values()) < max(df.values()):
+        low = min(df.values())
+        rarest = {w for w in words if df[w] == low}
+    good = []
+    for r, s in zip(rows, seen, strict=True):
+        if rarest and not rarest & s:
+            continue
+        sc = score(words, r, weights)
+        if sc >= MATCH_MIN:
+            good.append((sc, r))
     good.sort(key=lambda x: (-x[0], str(x[1]["url"])))
-    return good[:k]
+    out = []
+    for sc, r in good:
+        full = read_obj(Path(r["file"]))
+        if full.get("url") and full.get("text"):
+            out.append((sc, full))
+        if len(out) >= k:
+            break
+    return out

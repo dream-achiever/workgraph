@@ -166,6 +166,7 @@ class Env:
     repair: Callable[[list[str]], int] | None = None
     boot_time: Callable[[], str] = _boot_time
     net_fingerprint: Callable[[], str] = _net_fingerprint
+    installing: Callable[[], bool] = remedies.self_install_running
 
 
 # ---- report -----------------------------------------------------------------------
@@ -302,6 +303,15 @@ def run_job(
         for step in job.steps:
             extra = {"cwd": step.cwd} if step.cwd else {}
             res = env.step(step.argv, step.timeout_s, log, **extra)
+            if res.exit not in (0, HUMAN_REVIEW_EXIT) and remedies.updated_mid_run(
+                res.tail
+            ):
+                # workgraph was reinstalled while this step ran (a commit
+                # reinstalls it): the old process imported a module the new
+                # install had just replaced. Wait for the install, run again.
+                _wait_install(env)
+                report.repair = "workgraph was reinstalled mid-step; ran it again"
+                res = env.step(step.argv, step.timeout_s, log, **extra)
             report.steps.append(asdict(res) | {"tail": ""})
             if res.exit == HUMAN_REVIEW_EXIT:
                 report.status = "review"
@@ -325,6 +335,16 @@ def run_job(
     _record(paths, report)
     _maybe_notify(job, report, env)
     return report
+
+
+INSTALL_WAIT_S = 600
+
+
+def _wait_install(env: Env) -> None:
+    waited = 0
+    while env.installing() and waited < INSTALL_WAIT_S:
+        env.sleep(ENSURE_POLL_S)
+        waited += ENSURE_POLL_S
 
 
 def _remedy(paths: HubPaths, job: Job, report: RunReport, tail: str, env: Env) -> None:

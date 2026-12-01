@@ -254,6 +254,30 @@ concepts = [
   "How to talk through a coding interview: clarify, brute force, optimise, test",
 ]
 
+[roles.cs-fundamentals]
+title = "Computer Science Fundamentals (OS, networks, databases, architecture)"
+topics = ["backend"]
+focus = "how the machine under your service works: processes and threads, memory, file systems, networking from TCP to HTTP, database internals, CPU caches and compilers; every answer ties the fundamental to a production symptom an interviewer can probe"
+concepts = [
+  "Processes vs threads: address spaces, context switches and what they cost",
+  "Virtual memory: page tables, the TLB, page faults and why RSS grows",
+  "CPU scheduling: run queues, priorities and why latency spikes under load",
+  "Synchronisation: mutexes, semaphores, condition variables and deadlock",
+  "Memory models and atomics: happens-before, visibility and false sharing",
+  "CPU caches and cache lines: locality, NUMA and why data layout matters",
+  "System calls, blocking I/O vs epoll/kqueue and io_uring",
+  "File systems: inodes, the page cache, fsync and write durability",
+  "TCP: handshake, flow control, congestion control and TIME_WAIT",
+  "What happens when you type a URL: DNS, TLS, HTTP and the browser",
+  "HTTP/1.1 vs HTTP/2 vs HTTP/3 (QUIC): head-of-line blocking and multiplexing",
+  "DNS: resolution, caching, TTLs and how DNS outages happen",
+  "Database storage engines: pages, B-tree indexes, the buffer pool and the WAL",
+  "Transaction isolation levels and the anomalies each one allows",
+  "Garbage collection: generational, concurrent collectors and pause times",
+  "How a compiler and runtime turn code into instructions: JIT vs AOT",
+  "Hashing, checksums and encryption basics engineers mix up",
+]
+
 [roles.scenario]
 title = "Scenario-based and Production Judgement Questions"
 topics = ["backend", "ai"]

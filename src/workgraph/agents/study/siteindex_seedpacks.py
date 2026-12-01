@@ -67,6 +67,19 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
     ],
     "behavioral": [
         ("https://www.techinterviewhandbook.org/behavioral-interview/", False),
+        # "tell me about a time", conflict, impact (checked live 2026-12-01)
+        (
+            "https://www.techinterviewhandbook.org/behavioral-interview-questions/",
+            False,
+        ),
+        (
+            "https://www.amazon.jobs/content/en/our-workplace/leadership-principles",
+            False,
+        ),
+        (
+            "https://www.hellointerview.com/learn/behavioral/overview/introduction",
+            False,
+        ),
     ],
     "fde": [
         ("https://hamel.dev/", True),
@@ -75,6 +88,11 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
         # the customer-facing half: solution architecture, stakeholders
         ("https://learn.microsoft.com/en-us/azure/architecture/", False),
         ("https://lethain.com/", True),
+        # what the role is, day to day (checked live 2026-12-01)
+        (
+            "https://newsletter.pragmaticengineer.com/p/forward-deployed-engineers",
+            False,
+        ),
     ],
     "ai-era": [
         ("https://simonwillison.net/", True),

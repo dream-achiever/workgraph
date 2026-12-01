@@ -283,6 +283,42 @@ def test_failure_matches_remedy_and_runs_allowed_repair(paths: HubPaths) -> None
     assert any("job j failed" in line for line in runner.problem_lines(paths))
 
 
+MID_RUN_TAIL = (
+    "ImportError: cannot import name 'siteindex_run' from "
+    "'workgraph.agents.study' (/x/workgraph/agents/study/__init__.py)"
+)
+
+
+def test_step_reruns_once_after_workgraph_was_reinstalled_mid_run(
+    paths: HubPaths,
+) -> None:
+    clock = Clock(T0)
+    env, calls, _ = make_env(clock, exits=[1, 0], tail=MID_RUN_TAIL)
+    busy = [True, True, False]  # the reinstall holds its lock for two polls
+    env.installing = lambda: busy.pop(0) if busy else False
+    job = Job("study", [Step(["tick"]), Step(["next"])], every_minutes=5)
+    r = runner.run_job(paths, job, env=env)
+    assert r.status == "ok" and calls == [["tick"], ["tick"], ["next"]]
+    assert "reinstalled" in r.repair
+    assert clock.t - T0 == dt.timedelta(seconds=2 * runner.ENSURE_POLL_S)
+
+
+def test_step_failing_again_after_rerun_names_the_reinstall(paths: HubPaths) -> None:
+    env, calls, _ = make_env(Clock(T0), exits=[1, 1], tail=MID_RUN_TAIL)
+    env.installing = lambda: False
+    r = runner.run_job(paths, Job("j", [Step(["a"])], every_minutes=5), env=env)
+    assert r.status == "failed" and calls == [["a"], ["a"]]
+    assert r.remedy and r.remedy["name"] == "updated-mid-run"
+
+
+def test_other_import_errors_are_not_rerun(paths: HubPaths) -> None:
+    env, calls, _ = make_env(
+        Clock(T0), exits=[1], tail="ImportError: cannot import name 'x' from 'requests'"
+    )
+    r = runner.run_job(paths, Job("j", [Step(["a"])], every_minutes=5), env=env)
+    assert r.status == "failed" and calls == [["a"]]
+
+
 def test_unknown_failure_gets_advice_only_when_asked(paths: HubPaths) -> None:
     env, _, _ = make_env(Clock(T0), exits=[2], tail="weird thing happened")
     job = Job("j", [Step(["a"])], every_minutes=5)

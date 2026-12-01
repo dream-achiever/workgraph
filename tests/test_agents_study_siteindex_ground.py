@@ -105,8 +105,8 @@ def test_uncovered_topics_count_as_empty_for_lift_and_planner(tmp_path: Path) ->
     gaps = cov.uncovered(paths, [g])
     assert ("g", "fan out writ") in gaps and ("g", "consistent hash") not in gaps
     # the grid counted a 2-of-3-word hit, so on its own the topic is not empty
-    grid = {"goals": [{"goal": "g", "topics": [
-        {"topic": "fan out writ", "roles": {"learn": 1}, "complete": False}]}]}  # fmt: skip
+    cell = {"topic": "fan out writ", "roles": {"learn": 1}, "complete": False}
+    grid = {"goals": [{"goal": "g", "topics": [cell]}]}
     assert thin.empty(grid, [g]) == []
     assert [t["label"] for t in thin.empty(grid, [g], gaps)] == ["fan out writ"]
     lifted = thin.from_grid(grid, [g], gaps)

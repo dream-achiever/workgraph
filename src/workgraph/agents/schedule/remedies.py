@@ -23,6 +23,28 @@ from pathlib import Path
 
 from workgraph.agents.context import HubPaths
 
+# A Python process that outlives a reinstall of its own package fails on its
+# next lazy import of a workgraph module (seen 2026-11-30 21:00: study tick).
+MID_RUN = (
+    r"re:(ImportError: cannot import name \S+ from '?workgraph\b"
+    r"|ModuleNotFoundError: No module named '?workgraph\.)"
+)
+
+
+def updated_mid_run(tail: str) -> bool:
+    return _hits(MID_RUN, tail)
+
+
+def self_install_running() -> bool:
+    """True while ``scripts/git-hooks/workgraph-self-install.sh`` holds its lock."""
+    import os
+
+    logs = os.environ.get("WORKGRAPH_LOG_DIR") or str(
+        Path.home() / "Library" / "Logs" / "workgraph"
+    )
+    return (Path(logs) / "self-install.lock").is_dir()
+
+
 BUILTIN: list[dict[str, object]] = [
     {
         "name": "local-model-runtime-down",
@@ -55,6 +77,13 @@ BUILTIN: list[dict[str, object]] = [
         ],
         "remedy": "A branch is checked out where the job expects a detached tag. "
         "Check out the tag (`git switch --detach TAG`) after saving any work.",
+    },
+    {
+        "name": "updated-mid-run",
+        "match": [MID_RUN],
+        "remedy": "workgraph was reinstalled while the job ran (a commit reinstalls "
+        "it) and the step failed again after one rerun. Run the job again: "
+        "`workgraph agents schedule run NAME`.",
     },
     {
         "name": "network",

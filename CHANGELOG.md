@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.92.0] - 2026-12-01
+
+- feat(agents): goal gaps pick the daily concept; cs-fundamentals role; sign-in queue lists sites hiding goal pages
+- feat(agents): site lookup 18x faster and rarest-word precise; blogs alive-checked; pack pages kept; scheduled steps survive a reinstall
+
 ## [0.91.0] - 2026-11-30
 
 - feat(agents): refuse cloud models in every model runtime adapter

@@ -85,7 +85,8 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
             print(f"last check {age} days ago; next after {every}")
             return 0
     raw = crawl.candidates(paths, alive=False)
-    bkm = {s["host"]: int(s["bookmarks"]) for s in raw}
+    raw += crawl.blog_hosts(paths, raw)  # blogs that replace company sites
+    bkm = {s["host"]: int(s.get("bookmarks") or 0) for s in raw}
     if args.show:
         _print(alive.load(paths), bkm)
         return 0

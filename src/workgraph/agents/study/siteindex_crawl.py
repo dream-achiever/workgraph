@@ -172,7 +172,10 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
             continue
         if x.get("packs"):  # a bookmarked site a seed pack also names
             old["packs"] = list(dict.fromkeys(old.get("packs", []) + x["packs"]))
-        if not old["whole"]:  # a bookmarked part of the site: add the seeds
+        if not old["whole"] or x.get("packs"):
+            # a bookmarked part of the site: add the seeds; a pack's page is
+            # added even on a whole site (it is the page the pack is for, and
+            # may sit deep below what a crawl reaches)
             old["seeds"] = list(dict.fromkeys(old["seeds"] + x["seeds"]))
     if not alive:
         return out
@@ -180,8 +183,22 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
     from workgraph.agents.study import siteindex_companies as companies
 
     out = siteindex_alive.apply(paths, out)  # dead sites out, moved ones renamed
-    # company and career websites give way to the engineering blog
-    return companies.apply(out, companies.overrides(paths))[0]
+    # company and career websites give way to the engineering blog; a blog
+    # the alive check found gone is left out too (it is checked: blog_hosts)
+    swapped = companies.apply(out, companies.overrides(paths))[0]
+    gone = {h for h, v in siteindex_alive.load(paths).items()
+            if v.get("state") in siteindex_alive.GONE}  # fmt: skip
+    return [s for s in swapped if s["host"] not in gone]
+
+
+def blog_hosts(paths: HubPaths, sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The engineering blogs that replace company/career ``sites`` and are not
+    bookmarked sites themselves: the alive check visits them too."""
+    from workgraph.agents.study import siteindex_companies as companies
+
+    have = {s["host"] for s in sites}
+    swapped = companies.apply(sites, companies.overrides(paths))[0]
+    return [s for s in swapped if s["host"] not in have]
 
 
 def _prio(url: str, text: str = "") -> float:

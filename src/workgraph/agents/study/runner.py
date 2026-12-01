@@ -483,13 +483,18 @@ def _generate_locked(
     else:
         scores = coverage.cached_scores(paths) if cfg.prefer_weak else {}
         order, priority = target_roles(paths, cfg, set(all_roles), day, log)
+        gap = _goal_gap_bonus(paths, cfg, log)
+
+        def rank(c: str) -> float:  # lower first: weak notes, then goal gaps
+            return scores.get(c.strip().lower(), 1.0) - (gap(c) if gap else 0.0)
+
         pick = curriculum.next_concept(
             all_roles,
             order,
             history,
             propose=gen.propose(chat, roles.writer),
             embed=embed,
-            rank=(lambda c: scores.get(c.strip().lower(), 1.0)) if scores else None,
+            rank=rank if scores or gap else None,
             priority=priority,
             fresh=fresh_picker(paths, cfg, chat, roles.writer, now, log),
             basics=basics_picker(paths, cfg, history),
@@ -808,6 +813,21 @@ def note_basics(
 # hybrid score (kb.search) on LLD-Practice (20k chunks): matching sections
 # score 0.72-0.99; unrelated ones up to ~0.71 for long "Design X" concepts
 NOTE_MIN_SCORE = 0.72
+
+
+def _goal_gap_bonus(paths: HubPaths, cfg: Any, log: Any) -> Any:
+    """concept -> bonus for the goal topics it names that are still thin
+    (``siteindex_concepts``); None without goals. Never blocks a pack."""
+    from workgraph.agents.study import siteindex_concepts
+
+    try:
+        bonus = siteindex_concepts.gap_bonus(paths, cfg)
+    except Exception as exc:  # the index is optional for the daily pack
+        log(f"goal gaps not used: {type(exc).__name__}: {exc}")
+        return None
+    if bonus is not None:
+        log("goal gaps: concepts that close a thin goal topic come first")
+    return bonus
 
 
 def related_notes(
@@ -1184,9 +1204,11 @@ def tick(
             save_state(paths, state)
             return TickResult(
                 "restored",
-                f"{reason}: your desktop picture is back"
-                if restored
-                else f"{reason}: no backup to restore",
+                (
+                    f"{reason}: your desktop picture is back"
+                    if restored
+                    else f"{reason}: no backup to restore"
+                ),
             )
         return TickResult(reason)
     pack_dir = latest_pack(paths, cfg.study_day(now))

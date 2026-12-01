@@ -41,10 +41,34 @@ def _worth(con: Any) -> tuple[int, int]:
     return int(row[0] or 0), int(row[1] or 0)
 
 
+UNLOCK_MIN = 3  # goal pages behind a wall that make a public site worth a sign-in
+
+
+def worth(paths: HubPaths) -> list[str]:
+    """Sites indexed from their public pages, not signed in, that keep at
+    least ``UNLOCK_MIN`` goal pages behind a sign-in wall (algomaster.io: 39).
+    Public first left them out of the queue, so a sign-in that unlocks most
+    goal pages was never suggested. Your own public/skip choice wins."""
+    picked = si.choices(paths)
+    waiting = set(si.waiting(paths))
+    out = []
+    for h in store.hosts(paths):
+        if h in waiting or picked.get(h) in ("public", "skip"):
+            continue
+        with store.connect(paths, h, create=False) as con:
+            gate = store.get_meta(con, "signin") or {}
+            if gate.get("signed") or gate.get("state") == "skip":
+                continue
+            if _worth(con)[1] >= UNLOCK_MIN:
+                out.append(h)
+    return out
+
+
 def queue(paths: HubPaths) -> list[dict[str, Any]]:
-    """Waiting sites, the most goal pages behind the wall first."""
+    """Waiting sites and public sites worth a sign-in (``worth``), the most
+    goal pages behind the wall first."""
     out: list[dict[str, Any]] = []
-    for h in si.waiting(paths):
+    for h in [*si.waiting(paths), *worth(paths)]:
         with store.connect(paths, h, create=False) as con:
             walls, goal = _worth(con)
             gate = store.get_meta(con, "signin") or {}
@@ -74,9 +98,11 @@ def after_crawl(paths: HubPaths, host: str, got: dict[str, Any], today: str) -> 
         state = (
             "public"
             if picked == "public"
-            else "needs"
-            if picked == "signin" or verdict["enough"] is False
-            else "public"
+            else (
+                "needs"
+                if picked == "signin" or verdict["enough"] is False
+                else "public"
+            )
         )
         store.set_meta(
             con,
