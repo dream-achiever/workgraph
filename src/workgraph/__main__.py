@@ -1257,9 +1257,7 @@ def _cmd_worktree(args: argparse.Namespace) -> int:
                 else (
                     "DRIFTED"
                     if r["drifted"]
-                    else "at pin"
-                    if r["drifted"] is False
-                    else "-"
+                    else "at pin" if r["drifted"] is False else "-"
                 )
             )
             print(
@@ -2451,6 +2449,50 @@ def _update_agent_hub() -> None:
         print(f"agent hub: skipped ({exc})")
 
 
+def _installed_tool_version() -> tuple[Path, str] | None:
+    """The ``uv tool`` install of workgraph and its version, if any."""
+    import subprocess
+
+    try:
+        where = subprocess.run(
+            ["uv", "tool", "dir"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        exe = Path(where.stdout.strip()) / "workgraph" / "bin" / "workgraph"
+        if where.returncode != 0 or not exe.is_file():
+            return None
+        out = subprocess.run(
+            [str(exe), "--version"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return exe, (out.stdout.strip().split() or ["?"])[-1]
+
+
+def _note_development_copy() -> None:
+    """Say so when ``workgraph`` is a checkout's development copy (an active
+    project ``.venv``): its version is the checkout's, and the copy that
+    LaunchAgents and other shells run is the installed tool."""
+    from workgraph import source_checkout
+
+    root = source_checkout()
+    if root is None:
+        return
+    print(f"note: this is the development copy in {root} ({__version__}); "
+          "it always runs that checkout's code")  # fmt: skip
+    found = _installed_tool_version()
+    if found:
+        print(f"note: installed tool {found[0]} is {found[1]}; this update "
+              "updates it (run `deactivate` to use it in this shell)")  # fmt: skip
+
+
 def _cmd_update(args: argparse.Namespace) -> int:
     """Run the self-update check on demand (same check the update-checker
     LaunchAgent runs automatically every 24h once `workgraph setup` has
@@ -2467,6 +2509,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
     from workgraph.daemon import ensure_tool_path
 
     ensure_tool_path()  # launchd gives a minimal PATH: find uv and codegraph
+    _note_development_copy()
     label = _daemon_label()
     config, _config_path = load_daemon_cli_config(args.config, platform=get_platform())
     install_cmd = (

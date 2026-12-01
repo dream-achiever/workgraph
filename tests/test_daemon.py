@@ -1126,7 +1126,9 @@ def test_update_external_tools_upgrades_both_when_present(monkeypatch: Any) -> N
     results = update_external_tools()
     assert [r.tool_name for r in results] == ["codegraph", "graphify"]
     assert all(r.ok for r in results)
-    assert [c for c in run_calls if "--version" not in c] == [
+    assert [
+        c for c in run_calls if "--version" not in c and c != ["uv", "tool", "dir"]
+    ] == [
         ["codegraph", "upgrade"],
         ["uv", "tool", "upgrade", "graphifyy"],
     ]
@@ -1155,9 +1157,9 @@ def test_update_external_tools_skips_missing_binary(monkeypatch: Any) -> None:
     assert "not found on PATH" in by_name["codegraph"].detail
     assert by_name["graphify"].ok is True
     # codegraph was skipped before ever spawning a subprocess for it.
-    assert [c for c in run_calls if "--version" not in c] == [
-        ["uv", "tool", "upgrade", "graphifyy"]
-    ]
+    assert [
+        c for c in run_calls if "--version" not in c and c != ["uv", "tool", "dir"]
+    ] == [["uv", "tool", "upgrade", "graphifyy"]]
     assert ["codegraph", "--version"] not in run_calls
 
 

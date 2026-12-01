@@ -128,3 +128,79 @@ def test_update_external_tools_reports_a_failed_unpin(monkeypatch: Any) -> None:
     graphify = {r.tool_name: r for r in daemon.update_external_tools()}["graphify"]
     assert not graphify.ok
     assert "no network" in graphify.detail
+
+
+def installed(tool_dir: Path, offered: list[str], extras: str = '["sql"]') -> None:
+    receipt(tool_dir, extras)
+    meta = (
+        tool_dir / "graphifyy/lib/python3.14/site-packages/graphifyy-0.9.124.dist-info"
+    )
+    meta.mkdir(parents=True)
+    lines = ["Metadata-Version: 2.4", "Name: graphifyy", "Version: 0.9.124"]
+    lines += [f"Provides-Extra: {e}" for e in offered]
+    (meta / "METADATA").write_text("\n".join(lines) + "\n\nbody\n", encoding="utf-8")
+
+
+SKIP = ("all", "anthropic", "bedrock", "gemini", "kimi", "openai")
+
+
+def test_wanted_extras_are_offered_ones_minus_cloud_sdks(tmp_path: Path) -> None:
+    installed(tmp_path, ["sql", "terraform", "pdf", "openai", "all", "ollama"])
+    assert uv_tool_pin.offered_extras("graphifyy", tmp_path) == [
+        "all", "ollama", "openai", "pdf", "sql", "terraform",
+    ]  # fmt: skip
+    assert uv_tool_pin.wanted_extras("graphifyy", tmp_path, SKIP) == [
+        "ollama", "pdf", "sql", "terraform",
+    ]  # fmt: skip
+    assert uv_tool_pin.missing_extras("graphifyy", tmp_path, SKIP) == [
+        "ollama", "pdf", "terraform",
+    ]  # fmt: skip
+
+
+def test_no_metadata_means_nothing_missing(tmp_path: Path) -> None:
+    receipt(tmp_path)
+    assert uv_tool_pin.missing_extras("graphifyy", tmp_path, SKIP) == []
+
+
+def test_update_adds_missing_extras_without_a_pin(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    from workgraph import daemon
+
+    installed(tmp_path, ["sql", "terraform", "openai"])
+    runs: list[list[str]] = []
+
+    def fake_run(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        runs.append(list(argv))
+        if argv == ["uv", "tool", "dir"]:
+            return done(out=str(tmp_path))
+        return done(out="Nothing to upgrade")
+
+    monkeypatch.setattr(daemon.subprocess, "run", fake_run)
+    monkeypatch.setattr(daemon.shutil, "which", lambda n: f"/bin/{n}")
+    monkeypatch.setattr(daemon, "read_tool_version", lambda *a, **k: "v")
+    graphify = {r.tool_name: r for r in daemon.update_external_tools()}["graphify"]
+    assert graphify.ok
+    assert "added extras: terraform" in graphify.detail
+    assert ["uv", "tool", "install", "graphifyy[sql,terraform]@latest"] in runs
+
+
+def test_update_does_nothing_more_when_current(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    from workgraph import daemon
+
+    installed(tmp_path, ["sql", "openai"])
+    runs: list[list[str]] = []
+
+    def fake_run(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        runs.append(list(argv))
+        return done(
+            out=str(tmp_path) if argv == ["uv", "tool", "dir"] else "Nothing to upgrade"
+        )
+
+    monkeypatch.setattr(daemon.subprocess, "run", fake_run)
+    monkeypatch.setattr(daemon.shutil, "which", lambda n: f"/bin/{n}")
+    monkeypatch.setattr(daemon, "read_tool_version", lambda *a, **k: "v")
+    daemon.update_external_tools()
+    assert not [r for r in runs if r[:3] == ["uv", "tool", "install"]]

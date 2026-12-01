@@ -86,6 +86,12 @@ _SELF_UPDATE_INSTALL_TIMEOUT = 300.0
 _CODEGRAPH_UPGRADE_CMD: tuple[str, ...] = ("codegraph", "upgrade")
 _GRAPHIFY_UPGRADE_CMD: tuple[str, ...] = ("uv", "tool", "upgrade", "graphifyy")
 _EXTERNAL_TOOL_UPGRADE_TIMEOUT = 120.0
+# Extras `workgraph update` installs: every one the tool offers except these.
+# graphify's cloud-model SDK extras are skipped: workgraph uses local models
+# only (ADR-0092); `all` would pull them in too. `ollama` is a local model.
+_UV_TOOL_SKIP_EXTRAS: dict[str, tuple[str, ...]] = {
+    "graphifyy": ("all", "anthropic", "bedrock", "gemini", "kimi", "openai"),
+}
 # ADR-0041: the binary whose `--version` is read before/after each upgrade
 # (graphify's upgrade runs through `uv`, so argv[0] is not the tool itself).
 _EXTERNAL_TOOL_BINARIES: dict[str, str] = {
@@ -851,33 +857,39 @@ def spawn_background_reindex(
     return proc.pid
 
 
-def _lift_uv_pin(
+def _ensure_uv_tool(
     package: str, upgrade: subprocess.CompletedProcess[str], timeout: float
 ) -> tuple[bool, str] | None:
-    """``None`` when ``uv tool upgrade`` was not blocked by an exact pin;
-    else ``(ok, detail)`` of reinstalling ``package`` at its latest release
-    (``uv_tool_pin``), so an old pin never hides new releases."""
+    """``None`` when ``uv tool upgrade`` left ``package`` current with every
+    wanted extra; else ``(ok, detail)`` of reinstalling it at its latest
+    release with them (``uv_tool_pin``): an old pin never hides new releases
+    and new optional readers (extras) are installed too."""
     from workgraph import uv_tool_pin
-
-    if not uv_tool_pin.is_pinned(f"{upgrade.stdout or ''}\n{upgrade.stderr or ''}"):
-        return None
 
     def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             argv, check=False, capture_output=True, text=True, timeout=timeout
         )
 
+    skip = _UV_TOOL_SKIP_EXTRAS.get(package, ())
     try:
-        done = uv_tool_pin.unpin(package, run)
+        where = uv_tool_pin.tool_dir(run)
+        pinned = uv_tool_pin.is_pinned(
+            f"{upgrade.stdout or ''}\n{upgrade.stderr or ''}"
+        )
+        missing = uv_tool_pin.missing_extras(package, where, skip) if where else []
+        if not pinned and not missing:
+            return None
+        extras = uv_tool_pin.wanted_extras(package, where, skip) if where else []
+        done = uv_tool_pin.reinstall(package, extras, run)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return False, f"{package} is pinned; unpinned reinstall failed to run: {exc}"
+        return False, f"{package}: reinstall at the latest failed to run: {exc}"
+    why = "was pinned to an old release" if pinned else "lacked optional extras"
     if done.returncode != 0:
         tail = (done.stderr or done.stdout).strip()[-500:]
-        return (
-            False,
-            f"{package} is pinned; unpinned reinstall exited {done.returncode}: {tail}",
-        )
-    return True, f"{package} was pinned to an old release; reinstalled at the latest"
+        return False, f"{package} {why}; reinstall exited {done.returncode}: {tail}"
+    added = f" (added extras: {', '.join(missing)})" if missing else ""
+    return True, f"{package} {why}; reinstalled at the latest{added}"
 
 
 def update_external_tools(
@@ -935,7 +947,7 @@ def update_external_tools(
             continue
         detail = (proc.stdout or proc.stderr).strip()[:500] or "upgrade succeeded"
         if argv[:3] == ("uv", "tool", "upgrade"):
-            unpinned = _lift_uv_pin(argv[3], proc, timeout)
+            unpinned = _ensure_uv_tool(argv[3], proc, timeout)
             if unpinned is not None:
                 ok, detail = unpinned
                 if not ok:

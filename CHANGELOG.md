@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.93.3] - 2026-12-01
+
+- fix(update): install every non-cloud graphify extra and show a checkout's real version
+
 ## [0.93.2] - 2026-12-01
 
 - fix(update): reinstall pinned uv tools at their latest release
