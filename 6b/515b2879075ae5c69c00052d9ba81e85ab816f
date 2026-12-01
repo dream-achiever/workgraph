@@ -1,0 +1,33 @@
+CHANGELOG.md
+  s_09e18ee923e920::t_dc21157a3173f7 15-20
+src/workgraph/agents/study/runner.py
+  s_09e18ee923e920::t_2c4dc6e48edadf 734-738,745-747
+  s_09e18ee923e920::t_8c8736e5f17e0a 708,711-713
+  s_09e18ee923e920::t_63e05b1a2c55ed 480
+  s_09e18ee923e920::t_0fc746b06e5e9b 748
+tests/test_agents_study_course_fit.py
+  s_09e18ee923e920::t_87885576f83d23 1-9,11-57,59-112,114
+  s_09e18ee923e920::t_e0cf87010c3a44 10
+  s_09e18ee923e920::t_c2824674d14c5e 58,113
+src/workgraph/agents/study/course_fit.py
+  s_09e18ee923e920::t_596597a9e4984c 47
+  s_09e18ee923e920::t_ecae2f72a3e910 1-46,48-88
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_09e18ee923e920::t_7ffa04f79ff7e1 1094-1101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b515b2879075ae5c69c00052d9ba81e85ab816f",
+  "prompts": {},
+  "sessions": {
+    "s_09e18ee923e920": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8dce657e-e6da-4697-b153-bf0abf5a4120",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
