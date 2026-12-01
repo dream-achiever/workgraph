@@ -125,14 +125,28 @@ def can_read(suffix: str, which: Callable[[str], str | None] = shutil.which) -> 
     return True
 
 
+EPUB_META_MAX_BYTES = 2_000_000  # container.xml / OPF manifest
+
+
+def _read_capped(z: zipfile.ZipFile, name: str, limit: int) -> bytes:
+    """At most ``limit`` uncompressed bytes of one member. Reads through a stream
+    so a crafted member (zip bomb) never inflates past the cap in memory."""
+    if limit <= 0:
+        return b""
+    with z.open(name) as fh:
+        return fh.read(limit)
+
+
 def _spine(z: zipfile.ZipFile) -> list[str]:
     """Chapter files in reading order (OPF spine), else every XHTML by name."""
     names = z.namelist()
     try:
-        root = ET.fromstring(z.read("META-INF/container.xml"))
+        root = ET.fromstring(
+            _read_capped(z, "META-INF/container.xml", EPUB_META_MAX_BYTES)
+        )
         rootfile = next(e for e in root.iter() if e.tag.endswith("rootfile"))
         opf_path = str(rootfile.get("full-path") or "")
-        opf = ET.fromstring(z.read(opf_path))
+        opf = ET.fromstring(_read_capped(z, opf_path, EPUB_META_MAX_BYTES))
         base = posixpath.dirname(opf_path)
         items = {
             str(e.get("id")): posixpath.normpath(
@@ -160,11 +174,12 @@ def epub(path: Path, html_text: HtmlText, log: Log = _quiet) -> str:
         with zipfile.ZipFile(path) as z:
             parts, used = [], 0
             for name in _spine(z):
-                if used > EPUB_MAX_BYTES:
+                left = EPUB_MAX_BYTES - used
+                if left <= 0:
                     break
-                raw = z.read(name).decode("utf-8", errors="replace")
-                used += len(raw)
-                parts.append(html_text(raw))
+                data = _read_capped(z, name, left)
+                used += len(data)
+                parts.append(html_text(data.decode("utf-8", errors="replace")))
     except (OSError, zipfile.BadZipFile, KeyError) as exc:
         log(f"EPUB skipped {path.name}: {exc}")
         return ""

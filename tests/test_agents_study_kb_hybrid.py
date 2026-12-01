@@ -245,3 +245,25 @@ def test_discover_includes_epub_and_talks(paths: HubPaths, tmp_path: Path) -> No
     talks = kb.talks_dir(paths)
     talks.mkdir(parents=True)
     assert kb.index_roots(paths, [notes]) == [notes, talks]
+
+
+def test_epub_member_is_read_capped_not_inflated(tmp_path, monkeypatch):
+    """A huge chapter (zip bomb) is read only up to the remaining budget."""
+    import zipfile
+
+    from workgraph.agents.study import kb_extract
+
+    book = tmp_path / "bomb.epub"
+    with zipfile.ZipFile(book, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("a.xhtml", "<p>" + "x" * 5_000_000 + "</p>")
+        z.writestr("b.xhtml", "<p>second chapter</p>")
+    monkeypatch.setattr(kb_extract, "EPUB_MAX_BYTES", 1000)
+    seen: list[int] = []
+
+    def html(raw: str) -> str:
+        seen.append(len(raw))
+        return raw
+
+    out = kb_extract.epub(book, html)
+    assert seen == [1000]  # first chapter cut at the cap, second never read
+    assert "second chapter" not in out

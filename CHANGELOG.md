@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.96.1] - 2026-12-01
+
+- fix(study): read EPUB members through a capped stream so a zip bomb cannot inflate past the budget
+
 ## [0.96.0] - 2026-12-01
 
 - feat(agents): add interview-round practice: FSRS mastery, hybrid notes search, labs, LLD graders, FDE sim, safe STAR drills
