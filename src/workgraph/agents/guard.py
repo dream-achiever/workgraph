@@ -1041,6 +1041,96 @@ def _direct_client(cmd: _Cmd, text: str, hosts: list[str]) -> Decision:
     )
 
 
+# ---- aws CLI (operation-aware) -------------------------------------------------
+# cloud-mutate only sees a verb in the word right after `aws <x>`, so
+# `aws --profile P s3 rm ...` slipped past it. This rule finds the real
+# service and operation after the global options and fails closed: an
+# operation that is not a known read counts as a write.
+_AWS_VALUE_OPTS = frozenset({
+    "--profile", "--region", "--output", "--endpoint-url", "--query", "--color",
+    "--ca-bundle", "--cli-read-timeout", "--cli-connect-timeout", "--cli-binary-format",
+})  # fmt: skip
+_AWS_READ_PREFIX = (
+    "describe-", "list-", "get-", "search-", "lookup-", "filter-", "batch-get-",
+    "head-", "estimate-", "validate-", "simulate-", "preview-", "wait",
+)  # fmt: skip
+_AWS_READ_OPS = frozenset({
+    ("s3", "ls"), ("logs", "start-query"), ("logs", "stop-query"), ("logs", "tail"),
+    ("dynamodb", "scan"), ("dynamodb", "query"), ("configure", "list"), ("configure", "get"),
+    ("cloudwatch", "get-metric-data"), ("sts", "get-caller-identity"),
+})  # fmt: skip
+# Reads that hand out credentials or secret values: never on prod.
+_AWS_SECRET_OPS = frozenset({
+    ("secretsmanager", "get-secret-value"), ("secretsmanager", "batch-get-secret-value"),
+    ("ssm", "get-parameter"), ("ssm", "get-parameters"), ("ssm", "get-parameters-by-path"),
+    ("ssm", "get-parameter-history"), ("kms", "decrypt"), ("kms", "generate-data-key"),
+    ("sts", "assume-role"), ("sts", "get-session-token"), ("sts", "get-federation-token"),
+    ("ecr", "get-login-password"), ("ecr", "get-authorization-token"),
+    ("codeartifact", "get-authorization-token"), ("rds", "generate-db-auth-token"),
+    ("eks", "get-token"), ("s3", "presign"), ("iam", "create-access-key"),
+})  # fmt: skip
+
+
+def aws_operation(words: list[str]) -> tuple[str, str] | None:
+    """``(service, operation)`` of an ``aws`` command, skipping global options."""
+    try:
+        i = next(k for k, w in enumerate(words) if _base(w) == "aws") + 1
+    except StopIteration:
+        return None
+    found: list[str] = []
+    while i < len(words) and len(found) < 2:
+        w = words[i]
+        if w.startswith("--"):
+            i += 2 if (w in _AWS_VALUE_OPTS and "=" not in w) else 1
+            continue
+        found.append(w.lower())
+        i += 1
+    if not found:
+        return None
+    return (found[0], found[1] if len(found) > 1 else "")
+
+
+def aws_access(service: str, op: str) -> str:
+    """``read``, ``secret`` or ``write`` (unknown operations count as writes)."""
+    if (service, op) in _AWS_SECRET_OPS:
+        return "secret"
+    if (service, op) in _AWS_READ_OPS or op in ("", "help") or op.startswith(_AWS_READ_PREFIX):
+        return "read"
+    return "write"
+
+
+def _aws_cli(cmd: _Cmd, prod: bool) -> Decision:
+    if not cmd.runs_any(frozenset({"aws"})):
+        return Decision()
+    found = aws_operation(cmd.words)
+    if found is None:
+        return Decision()
+    service, op = found
+    access = aws_access(service, op)
+    # Prod only: non-prod aws commands keep their earlier handling (cloud-mutate),
+    # so this rule changes nothing outside prod.
+    if access == "read" or not prod:
+        return Decision()
+    what = "a write" if access == "write" else "a secret or credential read"
+    return Decision(
+        DENY,
+        "aws-cli",
+        f"aws-cli: `aws {service} {op}` is {what} (prod target)",
+        f"An agent ran {what} with the aws CLI.",
+        "Use describe/list/get calls (or the read-only fmp-aws MCP); give the developer the exact command.",
+        True,
+        _short(f"aws {service} {op}"),
+    )
+
+
+def _inherited_prod(prod_re: re.Pattern[str]) -> bool:
+    """An AWS profile or kube context inherited from the agent's environment."""
+    import os
+
+    vals = (os.environ.get(k, "") for k in ("AWS_PROFILE", "AWS_DEFAULT_PROFILE"))
+    return any(prod_re.search(v.lower()) for v in vals if v)
+
+
 def classify_shell(command: str, policy: dict[str, Any]) -> Decision:
     cmds, assigns, whole_text = _split(command)
     prod_re = _prod_re(policy)
@@ -1075,6 +1165,7 @@ def classify_shell(command: str, policy: dict[str, Any]) -> Decision:
                 )
             )
         best.raise_to(_direct_client(cmd, text, hosts))
+        best.raise_to(_aws_cli(cmd, prod or _inherited_prod(prod_re)))
     for pat in policy.get("extra_deny", []):
         try:
             if re.search(pat, command, re.I):
@@ -1143,11 +1234,20 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
             if found
             else Decision()
         )
-        if found and server_risk.get("production"):
+        # A server named for prod (fmp-mongo-prod, fmp-aws-prod-om) is production
+        # even when the registry has no risk block; a mutating call whose
+        # arguments name a prod target (a prod deploy job, lumina-prod through
+        # call_tool) is treated the same way.
+        prod_re = _prod_re(policy)
+        server = parts[1].lower() if len(parts) >= 3 else ""
+        prod_server = bool(server_risk.get("production") or prod_re.search(server))
+        prod_args = bool(prod_re.search(json.dumps(args, default=str).lower()))
+        if found and (prod_server or prod_args):
+            where = "a server labelled production" if prod_server else "a production target"
             decision = Decision(
                 DENY,
                 "mcp-prod-mutation",
-                f"mcp-prod-mutation: {found[1]} on a server labelled production",
+                f"mcp-prod-mutation: {found[1]} on {where}",
                 "An agent called a mutating tool of a production MCP server.",
                 "Use read tools; give the developer the exact change instead.",
                 strict=True,

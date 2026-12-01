@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.93.5] - 2026-12-01
+
+- fix(guard): deny prod aws CLI writes and secret reads after global options; deny mutating MCP calls on prod servers or targets
+
 ## [0.93.4] - 2026-12-01
 
 ### Fixed
