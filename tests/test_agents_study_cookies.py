@@ -17,7 +17,7 @@ from typing import Any, ClassVar
 import pytest
 
 from workgraph.agents import HubPaths
-from workgraph.agents.study import cookies, feeds, signin, sites
+from workgraph.agents.study import cookies, feeds, signin, siteindex_store, sites
 
 PASSWORD = "peanuts"
 NOW_US = int(time.time() * 1_000_000) + cookies.EPOCH_DELTA_US
@@ -113,6 +113,26 @@ def test_for_host_reads_the_newest_profile_and_skips_expired(tmp_path: Path) -> 
     only = cookies.for_host(tmp_path, "ex.com", profile="me@x.dev", password=pw)
     assert only == {"sid": "old-session"}
     assert cookies.header(jar) == "sid=new-session; theme=dark"
+
+
+@needs_openssl
+def test_newest_store_under_another_key_falls_back_to_a_readable_one(
+    tmp_path: Path,
+) -> None:
+    """The study Chrome keeps its own key: its newer cookies cannot be read
+    with the Keychain one, so the older signed-in Chrome profile is used."""
+    root = chrome(tmp_path)
+    store(root / "Default" / "Cookies", [
+        (".ex.com", "sid", encrypt("real-session", ".ex.com", 24), "",
+         NOW_US + HOUR_US, NOW_US - 9 * HOUR_US),
+    ], 24)  # fmt: skip
+    study = siteindex_store.root(HubPaths(tmp_path)) / "browser" / "Default"
+    store(study / "Cookies", [
+        (".ex.com", "sid", b"v11" + b"\x00" * 32, "", NOW_US + HOUR_US, NOW_US),
+        ("ex.com", "consent", b"", "yes", 0, NOW_US),  # plain leftover only
+    ], 24)  # fmt: skip
+    jar = cookies.for_host(tmp_path, "ex.com", password=lambda b: PASSWORD)
+    assert jar == {"sid": "real-session"}
 
 
 @needs_openssl

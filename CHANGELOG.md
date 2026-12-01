@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.93.1] - 2026-12-01
+
+- fix(agents): find sign-in cookies when the study Chrome's are unreadable or refused
+
 ## [0.93.0] - 2026-12-01
 
 - feat(agents): never subscribe, start a trial or pay: auto sign-in stops on paid pages; paid web search providers refused

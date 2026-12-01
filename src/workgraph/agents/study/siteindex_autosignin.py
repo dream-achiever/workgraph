@@ -395,7 +395,9 @@ def live_cookies(
     try:
         got = cdp.browser_call("Storage.getCookies", {})
     except (OSError, ValueError):
-        return {}
+        got = {}
+    if not got.get("cookies"):  # newer Chrome refuses it on the browser target
+        got = _tab_cookies(cdp, host)
     now = time.time()
     out: dict[str, str] = {}
     for c in got.get("cookies") or []:
@@ -408,6 +410,25 @@ def live_cookies(
         if name and value and "\n" not in value and "\r" not in value:
             out[name] = value
     return out
+
+
+def _tab_cookies(cdp: Cdp, host: str) -> dict[str, Any]:
+    """``host``'s cookies asked through a short-lived blank tab: Chrome 13x+
+    answers ``Storage.getCookies`` on the browser target with "Browser
+    context management is not supported" and the study Chrome often has no
+    tab open. The tab is always closed again."""
+    try:
+        tab = cdp.open("about:blank")
+    except (OSError, ValueError):
+        return {}
+    if not tab:
+        return {}
+    try:
+        return cdp.call(tab, "Network.getCookies", {"urls": [f"https://{host}/"]})
+    except (OSError, ValueError):
+        return {}
+    finally:
+        cdp.close(tab)
 
 
 def ensure_running(

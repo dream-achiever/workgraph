@@ -138,10 +138,13 @@ def for_host(
     log: Log = lambda m: None,
     password: Callable[[str], str] | None = None,
 ) -> dict[str, str]:
-    """The site's cookies from the profile that used them last; {} when you
-    are not signed in to it in any browser (or the Keychain said no)."""
+    """The site's cookies from the profile that used them last and can be
+    read; {} when you are not signed in to it in any browser (or the
+    Keychain said no). A profile whose cookies this Keychain key cannot
+    decrypt (workgraph's own study Chrome keeps its own key) is passed over
+    for the next newest one."""
     now_us = int(time.time() * 1_000_000) + EPOCH_DELTA_US
-    best: tuple[int, str, int, list[tuple[str, bytes, str, int]]] | None = None
+    found_in: list[tuple[int, str, int, list[tuple[str, bytes, str, int]]]] = []
     for browser, db in stores(home, profile):
         try:
             version, found = rows(db, host, now_us)
@@ -149,23 +152,37 @@ def for_host(
             log(f"sign-in: {browser} cookies unreadable ({exc})")
             continue
         if found:
-            newest = max(r[3] for r in found)
-            if best is None or newest > best[0]:
-                best = (newest, browser, version, found)
-    if best is None:
-        return {}
-    _, browser, version, found = best
-    secret = (password or _safe_storage)(browser)
-    if not secret and any(enc for _, enc, _, _ in found):
-        log(f"sign-in: the Keychain did not give {SAFE_STORAGE[browser]!r}; "
-            "allow it once (Always Allow) and sync again")  # fmt: skip
-        return {}
-    key = aes_key(secret) if secret else b""
+            found_in.append((max(r[3] for r in found), browser, version, found))
+    secrets: dict[str, str] = {}
+    for _, browser, version, found in sorted(found_in, key=lambda b: -b[0]):
+        if browser not in secrets:
+            secrets[browser] = (password or _safe_storage)(browser)
+        secret = secrets[browser]
+        if not secret and any(enc for _, enc, _, _ in found):
+            log(f"sign-in: the Keychain did not give {SAFE_STORAGE[browser]!r}; "
+                "allow it once (Always Allow) and sync again")  # fmt: skip
+            return {}
+        out = _values(found, aes_key(secret) if secret else b"", version)
+        if out:
+            return out
+    return {}
+
+
+def _values(
+    found: list[tuple[str, bytes, str, int]], key: bytes, version: int
+) -> dict[str, str]:
+    """Plain or decrypted values; {} when no encrypted one could be read
+    (a store kept under another key), so its plain leftovers do not stand
+    in for a sign-in."""
     out = {}
+    readable = False
     for name, enc, plain, _ in found:
         value = plain or (decrypt(enc, key, version) if enc else "")
+        readable = readable or bool(enc and value)
         if value and "\n" not in value and "\r" not in value:
             out[name] = value
+    if any(enc for _, enc, _, _ in found) and not readable:
+        return {}
     return out
 
 

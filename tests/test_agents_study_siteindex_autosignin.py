@@ -337,6 +337,38 @@ def test_live_cookies_from_running_study_chrome() -> None:
     assert REAL_LIVE_COOKIES("learn.example.org", Live()) == {"_s": "v"}
 
 
+def test_live_cookies_through_a_tab_when_chrome_refuses_the_browser_call() -> None:
+    """Newer Chrome answers Storage.getCookies on the browser target with an
+    error; the cookies are asked through a blank tab, which is closed again."""
+    seen: list[str] = []
+
+    class Refusing(auto.Cdp):
+        def alive(self) -> bool:
+            return True
+
+        def browser_call(self, method: str, params: dict) -> dict:  # type: ignore[type-arg]
+            return {}  # the error reply carries no result
+
+        def open(self, url: str) -> str:
+            seen.append(f"open {url}")
+            return "t1"
+
+        def call(self, tab: str, method: str, params: dict) -> dict:  # type: ignore[type-arg]
+            seen.append(f"{method} {params['urls'][0]}")
+            jar = {"name": "_s", "value": "v", "domain": ".learn.example.org"}
+            return {"cookies": [{**jar, "expires": -1}]}
+
+        def close(self, tab: str) -> None:
+            seen.append(f"close {tab}")
+
+    assert REAL_LIVE_COOKIES("learn.example.org", Refusing()) == {"_s": "v"}
+    assert seen == [
+        "open about:blank",
+        "Network.getCookies https://learn.example.org/",
+        "close t1",
+    ]
+
+
 def test_ensure_running_starts_hidden_only_when_configured(tmp_path: Path) -> None:
     paths = HubPaths(tmp_path)
     seen: list[list[str]] = []
