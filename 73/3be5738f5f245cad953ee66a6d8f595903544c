@@ -1,0 +1,21 @@
+tests/test_agents_guard_prod_readonly.py
+  s_6a678f6c600946::t_ceca5d965717fa 1-94
+src/workgraph/agents/guard.py
+  s_6a678f6c600946::t_7618c8df33cc83 1044-1133,1168,1237-1246,1250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "733be5738f5f245cad953ee66a6d8f595903544c",
+  "prompts": {},
+  "sessions": {
+    "s_6a678f6c600946": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1fa59bed-2b46-48b5-ad08-bc73ebc1c91e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
