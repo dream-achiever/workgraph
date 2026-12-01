@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.93.8] - 2026-12-01
+
+- fix(agents): read bookmarked repos and pages in goal order, not URL order
+
 ## [0.93.7] - 2026-12-01
 
 - fix(agents): study runs local-model work on battery at full size when `study config --on-battery on` (default off; Low Power Mode still pauses)

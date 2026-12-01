@@ -35,7 +35,6 @@ relevant page it lists is read. Without goals the crawl is unchanged.
 from __future__ import annotations
 
 import datetime as dt
-import re
 import time
 import urllib.error
 import urllib.parse
@@ -44,6 +43,7 @@ from typing import TYPE_CHECKING, Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, sites
+from workgraph.agents.study import siteindex_bookmark_rank as bmrank
 from workgraph.agents.study import siteindex_crawl_goal as goalcrawl
 from workgraph.agents.study import siteindex_graph as graph
 from workgraph.agents.study import siteindex_store as store
@@ -89,12 +89,7 @@ WELL_KNOWN = (
     "/handbook",
     "/topics",
 )
-_OFFER_WORDS = re.compile(
-    r"course|learn|lesson|tutorial|guide|cheat|interview|question|roadmap|"
-    r"problem|practice|blog|article|notes|handbook|chapter|module|system-design|"
-    r"dsa|algorithm|pattern",
-    re.I,
-)
+_OFFER_WORDS = bmrank.OFFER_WORDS  # study words in a URL or title
 _SKIP_HOSTS_EXTRA = {"google.com", "bing.com", "duckduckgo.com", "linktr.ee"}
 
 
@@ -146,6 +141,7 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
                 "home": False,
                 "priority": 0,
                 "seeds": [],
+                "marks": {},
                 "whole": not page_by_page(host),
             },
         )
@@ -155,6 +151,8 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
             s["home"] = True
         else:
             s["seeds"].append(url)
+            # read first when the title fits a goal (siteindex_bookmark_rank)
+            s["marks"][url] = [str(row.get("title") or ""), str(row.get("round") or "")]
     out = list(by.values())
     for s in out:
         s["budget"] = (
@@ -420,6 +418,8 @@ def crawl(
                 old = store.page(con, u)
                 if old is None or _retry(old, today):
                     store.enqueue(con, u, 0, 3.0, "bookmark")
+        # the bookmarks that fit the goals best are read first, not URL order
+        bmrank.rank(con, goals or [], bmrank.info_of(site))
         total = con.execute("SELECT COUNT(*) FROM pages WHERE status='ok'").fetchone()[
             0
         ]
