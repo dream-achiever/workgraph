@@ -455,8 +455,10 @@ class JudgeChat:
             return json.dumps(
                 {"ok": ok, "issues": [] if ok else ["error"], "tldr": "One line."}
             )
-        if "Another reviewer says" in user:
-            return json.dumps({"verdicts": [{"n": 1, "valid": True}]})
+        if "Another reviewer says" in user:  # the better answer fixed the error
+            answer = user.split("<<<", 1)[1].split(">>>", 1)[0]
+            valid = "Better answer" not in answer
+            return json.dumps({"verdicts": [{"n": 1, "valid": valid}]})
         return "Better answer, long enough to keep. " * 10
 
 

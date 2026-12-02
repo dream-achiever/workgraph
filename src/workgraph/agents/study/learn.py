@@ -325,9 +325,11 @@ def report(paths: HubPaths, today: dt.date, days: int = 7) -> dict[str, Any]:
         "packs_written": len(written),
         "attempts": len(rows),
         "by_mode": dict(Counter(str(r.get("mode") or "quiz") for r in rows)),
-        "mean_score": round(statistics.mean(float(r.get("score", 0)) for r in rows), 1)
-        if rows
-        else None,
+        "mean_score": (
+            round(statistics.mean(float(r.get("score", 0)) for r in rows), 1)
+            if rows
+            else None
+        ),
         "by_role": {k: round(statistics.mean(v), 1) for k, v in sorted(roles.items())},
         "retention_30d": round(statistics.mean(old), 1) if old else None,
         "overdue": overdue,
@@ -357,8 +359,8 @@ def _quality(packs: Path, status: Counter[str]) -> dict[str, Any]:
         for q in qs:
             c = q.get("check") or {}
             status[str(c.get("status") or "unchecked")] += 1
-            if int(c.get("version") or 1) < check.CHECK_VERSION:
-                continue
+            if int(c.get("version") or 1) < check.RECHECK_ALL_BELOW:
+                continue  # v1 pipeline: no claims or coverage
             new += 1
             backed += bool(c.get("grounded"))
             s = c.get("claims") or {}

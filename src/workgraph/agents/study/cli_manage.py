@@ -238,10 +238,22 @@ def add_parsers(s: Any) -> None:
         default=None,
         help="also git push after each commit (default: keep the current setting)",
     )
+    nadd.add_argument(
+        "--pdf",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="also save each pack's PDF next to its note "
+        "(default: keep the current setting)",
+    )
     nrm = nsub.add_parser("remove", help="Stop using a notes folder")
     nrm.add_argument("path")
     nsub.add_parser("list", help="Notes folders and index size")
     nsub.add_parser("index", help="Build or refresh the notes index now")
+    nsub.add_parser(
+        "pdfs",
+        help="Save every pack's PDF to the notes folder now (new or changed "
+        "ones), committed and pushed like the notes",
+    )
     nsearch = nsub.add_parser("search", help="Search your notes by meaning")
     nsearch.add_argument("query")
     nsearch.add_argument("-k", type=int, default=6)
@@ -569,10 +581,25 @@ def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
                 cfg.notes_commit = args.commit  # folder must not flip them
             if args.push is not None:
                 cfg.notes_push = args.push
+            if args.pdf is not None:
+                cfg.notes_pdf = args.pdf
         else:
             cfg.notes_paths = [p for p in cfg.notes_paths if p != target]
         cfgmod.save(paths, cfg)
         print(json.dumps(cfg.to_json()["notes"], indent=2))
+        return 0
+    if cmd == "pdfs":
+        if not cfg.notes_pdf:
+            print(
+                "saving PDFs to the notes is off; turn it on with: workgraph "
+                "agents study notes add <folder> --pdf"
+            )
+            return 1
+        got = runner.publish_pdfs(paths, cfg, _base()._log)
+        if not got:
+            print("no notes folder: add one with `workgraph agents study notes add`")
+            return 1
+        print(f"{len(got['copied'])} PDF(s) saved ({got['status']})")
         return 0
     meta, _ = kb.load_index(paths)
     if cmd == "list":

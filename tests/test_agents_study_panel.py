@@ -78,7 +78,8 @@ class PanelChat:
     def __call__(self, model: str, system: str, user: str, max_tokens: int) -> str:
         self.calls.append((model, user))
         if "Another reviewer says" in user:
-            verdicts = [{"n": 1, "valid": True}]
+            answer = user.split("<<<", 1)[1].split(">>>", 1)[0]
+            verdicts = [{"n": 1, "valid": "Fixed answer" not in answer}]
             if "2. " in user:
                 verdicts.append({"n": 2, "valid": False})
             return json.dumps({"verdicts": verdicts})
@@ -105,9 +106,10 @@ def test_panel_merges_claims_and_scores_each_reviewer() -> None:
         "B": {"confirmed": 1, "rejected": 1},
     }
     assert res["revised"] and c["status"] == "fixed"
-    # one judge call per round, with the merged claims
+    # one judge call per round with the merged claims; the revision is judged
+    # on the error it was asked to fix (it has no fresh claims)
     judge_calls = [u for m, u in chat.calls if "Another reviewer says" in u]
-    assert len(judge_calls) == 1
+    assert len(judge_calls) == 2 and "Fixed answer" in judge_calls[1]
     assert "checked by A, B and W, judge not proven" in gen.check_label(
         {"check": {**c, "status": "verified"}}
     )

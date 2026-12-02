@@ -12,7 +12,9 @@ upstream (rebasing once onto a remote that moved on).
 
 from __future__ import annotations
 
+import hashlib
 import os
+import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -237,6 +239,48 @@ def write_extra(folder: Path, notes_dir: str, files: dict[str, str]) -> list[Pat
     return written
 
 
+PDF_STAMP = ".notes-pdf.sha"  # in a pack folder: what its notes PDF was made from
+
+
+def _fingerprint(pack_dir: Path) -> str:
+    """What the PDF shows: the reader page it was printed from (the PDF bytes
+    carry a print date, so they differ on every render)."""
+    src = pack_dir / "reader.html"
+    if not src.is_file():
+        src = pack_dir / "study.pdf"
+    return hashlib.sha256(src.read_bytes()).hexdigest()[:16]
+
+
+def sync_pdfs(pack_dirs: list[Path], out_dir: Path) -> list[Path]:
+    """Copy each pack's ``study.pdf`` to ``out_dir/<pack>.pdf`` when it is not
+    there yet or the pack changed since the last copy; returns the copies.
+
+    Called once a day, so a pack that keeps improving adds at most one PDF
+    version a day to the notes repo's history.
+    """
+    copied: list[Path] = []
+    for d in pack_dirs:
+        pdf = d / "study.pdf"
+        if not pdf.is_file():
+            continue
+        dest = out_dir / f"{d.name}.pdf"
+        stamp = d / PDF_STAMP
+        try:
+            sha = _fingerprint(d)
+            old = stamp.read_text(encoding="utf-8").strip() if stamp.is_file() else ""
+            if dest.is_file() and old == sha:
+                continue
+            out_dir.mkdir(parents=True, exist_ok=True)
+            tmp = out_dir / f".{dest.name}.tmp"
+            shutil.copyfile(pdf, tmp)
+            tmp.replace(dest)  # a syncing client never sees half a file
+            stamp.write_text(sha + "\n", encoding="utf-8")
+        except OSError:
+            continue
+        copied.append(dest)
+    return copied
+
+
 def write(
     pack: dict[str, Any], day: str, slug: str, folder: Path, notes_dir: str
 ) -> Path:
@@ -248,7 +292,9 @@ def write(
     rows = []
     for p in entries:
         title = p.read_text(encoding="utf-8").split("\n", 1)[0].lstrip("# ").strip()
-        rows.append(f"- {p.name[:10]} · [{title}]({p.name.replace(' ', '%20')})")
+        pdf = p.with_suffix(".pdf")
+        extra = f" · [PDF]({pdf.name.replace(' ', '%20')})" if pdf.is_file() else ""
+        rows.append(f"- {p.name[:10]} · [{title}]({p.name.replace(' ', '%20')}){extra}")
     (out_dir / "README.md").write_text(
         INDEX_HEAD + "\n".join(rows) + "\n", encoding="utf-8"
     )

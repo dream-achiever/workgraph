@@ -23,9 +23,11 @@ opens with an empty or unreadable summary.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import Any
 
+from workgraph.agents.study.check import failed
 from workgraph.agents.study.llm import MODEL_ERRORS, Chat, Log, _json_call, strs
 
 TITLE = "Understand it first"
@@ -255,7 +257,7 @@ def fallback(pack: dict[str, Any]) -> dict[str, Any]:
     Used to fill what the writer could not produce, so the core is never empty
     when the pack has any explanation at all.
     """
-    md = str((pack.get("primer") or {}).get("answer_md") or "")
+    md = checked_primer(pack)
     problem = _section(md, "The problem")
     idea = _section(md, "The idea")
     analogy = re.search(r"\*\*Analogy:?\*\*:?\s*([^*]+?)(?:\*|$)", idea)
@@ -307,9 +309,42 @@ def _clean(data: dict[str, Any]) -> dict[str, Any]:
     return core
 
 
+def checked_primer(pack: dict[str, Any]) -> str:
+    """The primer's text, or "" when it failed checking: the core is never
+    cut from a primer whose errors are still open."""
+    primer = pack.get("primer")
+    if not isinstance(primer, dict) or failed(primer):
+        return ""
+    return str(primer.get("answer_md") or "")
+
+
+def primer_sha(pack: dict[str, Any]) -> str:
+    """Fingerprint of the primer text a core may use ("" = none usable)."""
+    md = checked_primer(pack)
+    return hashlib.sha256(md.encode("utf-8")).hexdigest()[:16] if md else ""
+
+
+def stale(pack: dict[str, Any]) -> bool:
+    """The pack's core was cut from a primer that has since changed or failed
+    checking. A core written before the fingerprint was recorded is stale only
+    when its primer now fails (it was cut from that primer)."""
+    core = pack.get("understand")
+    if not isinstance(core, dict) or not core:
+        return False
+    if "primer_sha" not in core:
+        primer = pack.get("primer")
+        return (
+            isinstance(primer, dict)
+            and bool(primer.get("answer_md"))
+            and failed(primer)
+        )
+    return core.get("primer_sha") != primer_sha(pack)
+
+
 def source_of(pack: dict[str, Any]) -> str:
-    """The checked text the core is cut from: the primer, else the outline."""
-    md = str((pack.get("primer") or {}).get("answer_md") or "")
+    """The checked text the core is cut from: the primer, else the outline
+    (only answers that passed checking)."""
+    md = checked_primer(pack)
     if not md:
         md = "\n".join(
             [
@@ -319,7 +354,7 @@ def source_of(pack: dict[str, Any]) -> str:
                 *(
                     f"Q: {q.get('q', '')}\nA: {q.get('tldr', '')}"
                     for q in pack.get("questions") or []
-                    if isinstance(q, dict)
+                    if isinstance(q, dict) and not failed(q)
                 ),
             ]
         )
@@ -371,6 +406,7 @@ def write(
     core["keep"] = strs(core.get("keep"))[:KEEP]
     core["problems"] = problems(core, source, concept)
     core["from"] = origin
+    core["primer_sha"] = primer_sha(pack)
     return core
 
 

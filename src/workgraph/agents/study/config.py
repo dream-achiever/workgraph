@@ -181,6 +181,10 @@ class StudyConfig:
     # a short "Daily study" link block at the top of the notes repo's own
     # README (the page its host shows first), between marker comments
     notes_front_page: bool = True
+    # each pack's large-print PDF is saved next to its note as
+    # ``<notes_dir>/<day>-<slug>.pdf`` (committed and pushed like the notes);
+    # a changed pack's PDF is updated at most once a day (the daily run)
+    notes_pdf: bool = False
     # spaced repetition: earlier questions shown again as extra cards each day
     review_cards: int = 2
     # how reviews are spaced: "fsrs" (FSRS-5 memory model, ADR-0093 §1) or
@@ -435,6 +439,7 @@ class StudyConfig:
                 "commit": self.notes_commit,
                 "push": self.notes_push,
                 "front_page": self.notes_front_page,
+                "pdf": self.notes_pdf,
             },
         }
 
@@ -611,13 +616,15 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
             for x in _list(raw.get("site_noauto"), "site_noauto")
             if str(x).strip()
         ],
-        site_login={
-            str(k).lower(): str(v)
-            for k, v in (raw.get("site_login") or {}).items()
-            if str(v).startswith("https://")
-        }
-        if isinstance(raw.get("site_login"), dict)
-        else {},
+        site_login=(
+            {
+                str(k).lower(): str(v)
+                for k, v in (raw.get("site_login") or {}).items()
+                if str(v).startswith("https://")
+            }
+            if isinstance(raw.get("site_login"), dict)
+            else {}
+        ),
         revise_rounds=_int(raw, "revise_rounds", 2),
         rotate_minutes=_int(raw, "rotate_minutes", 10),
         models={
@@ -652,6 +659,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         notes_commit=_bool(notes, "commit", True),
         notes_push=_bool(notes, "push", False),
         notes_front_page=_bool(notes, "front_page", True),
+        notes_pdf=_bool(notes, "pdf", False),
     )
     cfg.validate()
     return cfg

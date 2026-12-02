@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.97.1] - 2026-12-02
+
+- fix(study): settle answer checks, repair primers, and save each pack's PDF to the notes repo
+
 ## [0.97.0] - 2026-12-02
 
 - feat(study): add Socratic tutor that teaches a pack by questions before answers

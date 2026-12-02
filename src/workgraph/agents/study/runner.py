@@ -627,6 +627,10 @@ def _generate_locked(
         render_pack(pack_dir, paths, log)
     except Exception as exc:  # cards are re-rendered next tick
         log(f"cards not rendered ({exc}); retried on the next tick")
+    try:  # today's PDF, and once a day every older pack that changed since
+        publish_pdfs(paths, cfg, log)
+    except Exception as exc:  # the next daily run copies what is missing
+        log(f"study PDFs not saved to the notes ({exc})")
     return Generated(pack_dir, True, pick.concept)
 
 
@@ -939,6 +943,32 @@ def write_back(
     return {"file": str(note), "status": status}
 
 
+def publish_pdfs(
+    paths: HubPaths, cfg: StudyConfig, log: Log, packs: list[Path] | None = None
+) -> dict[str, Any]:
+    """Every pack's PDF (or ``packs``) into the notes folder next to its note,
+    committed and pushed like the notes; only new or changed ones are copied."""
+    roots = [r for r in notes_roots(cfg) if r.is_dir()]
+    if not cfg.notes_pdf or not roots:
+        return {}
+    dirs = (
+        packs
+        if packs is not None
+        else sorted(p.parent for p in packs_dir(paths).glob("*/study.pdf"))
+    )
+    copied = notes_out.sync_pdfs(dirs, roots[0] / cfg.notes_dir)
+    if not copied:
+        return {"copied": [], "status": "up to date"}
+    status = "written"
+    if cfg.notes_commit:
+        day = copied[0].name[:10] if len(copied) == 1 else f"{len(copied)} packs"
+        status = notes_out.commit(
+            roots[0], copied, f"docs(study): study PDF {day}", cfg.notes_push
+        )
+    log(f"study PDFs: {', '.join(p.name for p in copied)} ({status})")
+    return {"copied": [str(p) for p in copied], "status": status}
+
+
 def schedule_reviews(
     paths: HubPaths,
     cfg: StudyConfig,
@@ -1159,6 +1189,12 @@ def improve_step(
     return True
 
 
+def _needs_core(pack: dict[str, Any]) -> bool:
+    from workgraph.agents.study import understand
+
+    return "understand" not in pack or understand.stale(pack)
+
+
 def understand_step(
     paths: HubPaths,
     cfg: StudyConfig,
@@ -1179,8 +1215,9 @@ def understand_step(
             (p.parent for p in packs_dir(paths).glob("*/pack.json")), reverse=True
         )
         pack_dir = next(
-            # tried once already (even when it failed): only --day redoes it
-            (d for d in dirs if "understand" not in read_obj(d / "pack.json")),
+            # tried once already (even when it failed): only --day redoes it,
+            # unless it was cut from a primer that changed or failed checking
+            (d for d in dirs if _needs_core(read_obj(d / "pack.json"))),
             None,
         )
     if pack_dir is None:
@@ -1195,7 +1232,15 @@ def understand_step(
     core = understand.write(chat, roles.writer, system, pack, log)
     if not core:
         log("understand: the pack has no text to build on")
-        return None
+        if not understand.stale(pack):
+            return None
+        # its core was cut from a primer that failed checking: hide it
+        pack["understand"] = {}
+        write_json(pack_dir / "pack.json", pack)
+        render_pack(pack_dir, paths, log)
+        if pack.get("notes_write", {}).get("file"):
+            write_back(cfg, pack, pack_dir.name[:10], pack_dir.name[11:], log)
+        return pack_dir
     pack["understand"] = core
     if not pack.get("one_liner"):
         pack["one_liner"] = core.get("big_idea", "")

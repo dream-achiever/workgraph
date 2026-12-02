@@ -33,6 +33,33 @@ from workgraph.agents.study.packs import load_pack
 
 Log = Callable[[str], None]
 LOOKBACK_PACKS = 30
+PRIMER = -1  # index of the pack's primer ("basics first") among its answers
+
+
+def item(pack: dict[str, Any], i: int) -> dict[str, Any]:
+    """Answer ``i`` of ``pack``; :data:`PRIMER` is the primer."""
+    got: dict[str, Any] = pack["primer"] if i == PRIMER else pack["questions"][i]
+    return got
+
+
+def items(pack: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
+    """(index, answer) of every checked answer: the primer first, then questions.
+
+    The primer is checked like a question when the pack is written, and the
+    two-minute core is cut from it, so a wrong primer is repaired the same way.
+    """
+    out: list[tuple[int, dict[str, Any]]] = []
+    primer = pack.get("primer")
+    if isinstance(primer, dict) and primer.get("answer_md") and primer.get("q"):
+        out.append((PRIMER, primer))
+    out += [
+        (i, q) for i, q in enumerate(pack.get("questions") or []) if isinstance(q, dict)
+    ]
+    return out
+
+
+def label(i: int) -> str:
+    return "primer" if i == PRIMER else f"Q{i + 1}"
 
 
 def ledger_path(paths: HubPaths) -> Path:
@@ -126,8 +153,8 @@ def priority(q: dict[str, Any], reviewer: gen.Reviewers) -> int | None:
     """Lower runs first; None = nothing to do for this answer.
 
     0 flagged by the learner, 1 a newer source may change it (news.py) or
-    disputed, 2 never checked, 3 checked by an
-    older pipeline, 4 incomplete, 5 a reviewer has not seen it, 6 unconfirmed
+    disputed, 2 never checked, 3 checked by the v1
+    pipeline, 4 incomplete, 5 a reviewer has not seen it, 6 unconfirmed
     statements. A disputed or incomplete answer is re-checked by the same
     panel at most ``MAX_TRIES`` times; a new model resets that.
     """
@@ -144,12 +171,13 @@ def priority(q: dict[str, Any], reviewer: gen.Reviewers) -> int | None:
     if not isinstance(c, dict):
         return 2
     new_eyes = any(r not in _seen(c) for r in panel)
-    old = int(c.get("version") or 1) < check.CHECK_VERSION
+    version = int(c.get("version") or 1)
+    old = version < check.CHECK_VERSION  # a newer pipeline may settle it
     retry = old or new_eyes or int(c.get("tries") or 0) < MAX_TRIES
     status = c.get("status")
     if status == "disputed" and retry:  # a wrong answer first, whatever its age
         return 1
-    if old:
+    if version < check.RECHECK_ALL_BELOW:
         return 3
     if status == "unchecked" and retry:
         return 2
@@ -182,7 +210,7 @@ def any_failed(packs: Path) -> bool:
             pack = load_pack(d)
         except (OSError, ValueError):
             continue
-        if any(failed_check(q) for q in pack.get("questions") or []):
+        if any(failed_check(q) for _, q in items(pack)):
             return True
     return False
 
@@ -201,7 +229,7 @@ def candidates(
             pack = load_pack(d)
         except (OSError, ValueError):
             continue
-        for i, q in enumerate(pack.get("questions") or []):
+        for i, q in items(pack):
             if only_failed and not failed_check(q):
                 continue
             p = priority(q, reviewer) if q.get("answer_md") else None
@@ -229,7 +257,8 @@ def recheck(
     log: Log,
     docs: list[Any] | None = None,
 ) -> bool:
-    """Re-check question ``i`` in place; True when the answer text changed.
+    """Re-check answer ``i`` in place (:data:`PRIMER`: the primer); True when
+    the answer text changed.
 
     ``docs``: the concept's reference texts (``refs``), for the evidence. A
     flagged answer gets the learner's note as a claim, and its flag is settled
@@ -237,9 +266,10 @@ def recheck(
     """
     from workgraph.agents.study import check, refs
 
-    q = pack["questions"][i]
+    q = item(pack, i)
     system = gen.SYSTEM.format(title=pack.get("role_title") or "", focus=focus)
-    old = q.get("check") if isinstance(q.get("check"), dict) else {}
+    c = q.get("check")
+    old: dict[str, Any] = c if isinstance(c, dict) else {}
     panel = gen._panel(reviewer)
     seen_all = all(r in _seen(old) for r in panel)
     new_eyes: gen.Reviewers = [r for r in panel if r not in _seen(old)] or panel
@@ -325,9 +355,9 @@ def improve_one(
             return None
         d, i = todo[0]
         pack = load_pack(d)
-        q = pack["questions"][i]
+        q = item(pack, i)
         who = ", ".join(gen._panel(reviewer))
-        log(f"improve: re-checking {d.name} Q{i + 1} with {who}")
+        log(f"improve: re-checking {d.name} {label(i)} with {who}")
         focus = focus_of(pack.get("role", ""))
         concept = str(pack.get("concept") or pack.get("title") or "")
         docs = refs.cached(paths, concept)
@@ -338,16 +368,23 @@ def improve_one(
                 log(f"  references skipped: {exc}")
         before = raw_answer(q)
         changed = recheck(pack, i, chat, writer, reviewer, focus, log, docs)
-        settled = flags.resolve(
-            paths, f"{d.name}#{i + 1}", q, before, q["check"].get("confirmed") or []
-        )
-        if settled:
-            log(f"improve: your flag on {d.name} Q{i + 1} is {settled}")
-        if fresh_news := news.settle(q):
-            log(f"improve: news on {d.name} Q{i + 1} is {fresh_news}")
+        if i == PRIMER:
+            from workgraph.agents.study import understand
+
+            if changed or understand.stale(pack):  # cut from the old primer
+                pack.pop("understand", None)
+                log(f"improve: {d.name} core is written again from the checked text")
+        else:
+            settled = flags.resolve(
+                paths, f"{d.name}#{i + 1}", q, before, q["check"].get("confirmed") or []
+            )
+            if settled:
+                log(f"improve: your flag on {d.name} Q{i + 1} is {settled}")
+            if fresh_news := news.settle(q):
+                log(f"improve: news on {d.name} Q{i + 1} is {fresh_news}")
         tmp = d / "pack.json.tmp"
         tmp.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
         tmp.replace(d / "pack.json")
         record(paths, d.name, q, writer, "improve", pack.get("sources"))
-        log(f"improve: {d.name} Q{i + 1} -> {gen.check_label(q) or 'unchanged'}")
+        log(f"improve: {d.name} {label(i)} -> {gen.check_label(q) or 'unchanged'}")
         return d, i, changed

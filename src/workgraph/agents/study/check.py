@@ -42,7 +42,11 @@ from workgraph.agents.study.llm import (
 
 DEFAULT_ROUNDS = 2  # revisions per answer while a pack is written
 IMPROVE_ROUNDS = 3  # revisions per answer in background improvement
-CHECK_VERSION = 2  # answers checked by an older pipeline are re-checked
+# answers checked by an older pipeline are re-checked: below RECHECK_ALL_BELOW
+# every answer, below CHECK_VERSION only those that failed or were incomplete
+# (v3: omissions and judgement calls are no longer errors)
+CHECK_VERSION = 3
+RECHECK_ALL_BELOW = 2
 LEARNER = "The learner reports this answer is wrong:"  # a flag, judged as a claim
 
 REVIEW = """You check an interview answer for factual errors.
@@ -91,9 +95,13 @@ Answer under review:
 >>>
 Another reviewer says this answer has these problems:
 {issues}
-Check each claim yourself. A claim is valid only if the answer really contains
-that factual error or leaves out something an interviewer expects. A claim that
-is itself wrong, vague, or only about style or wording is invalid.
+Check each claim yourself. A claim is valid only if the answer really states
+something false: a wrong fact, number, formula or mechanism, or advice that
+would break a real system. A claim is invalid when it is itself wrong or vague,
+when it is only about style or wording, when it is a judgement call that
+experienced engineers would argue either way, or when it only says something
+is missing or could be explained better (missing points are checked
+separately). A claim about an error the answer has already corrected is invalid.
 Reply with one JSON object and nothing else:
 {{"verdicts": [{{"n": 1, "valid": true or false, "why": "short reason"}}]}}
 """
@@ -493,6 +501,7 @@ def check_answer(
         rnd_first: int,
         esc: bool,
         points: list[str] | None,
+        prior: list[str] | None = None,
     ) -> Eval | None:
         verdicts: list[dict[str, Any]] = []
         found = panel_review(chat, names, q, b, log, ctx, rnd_first, esc, verdicts)
@@ -501,7 +510,10 @@ def check_answer(
         ev = Eval(tldr=found[0], by=found[2])
         found_rules = sanity.check(b, s, known)
         ev.rules = found_rules.errors
-        ev.issues = _dedupe(found[1] + found_rules.claims + learner)
+        # a revision is judged on the errors it was asked to fix too, so it is
+        # compared with the earlier answer on the same claims (a fresh review
+        # alone moves the target and a fix is never "strictly better")
+        ev.issues = _dedupe(found[1] + found_rules.claims + learner + (prior or []))
         judged = confirm(chat, judge, q, b, ev.issues, log, ctx)
         if judged is None:
             return ev
@@ -546,7 +558,7 @@ def check_answer(
             kept = "first" if best is initial else "earlier"
             log(f"  {what} too short; kept the {kept} answer")
             return False
-        ev = evaluate(nb, ns or best_spec, names, 0, False, points)
+        ev = evaluate(nb, ns or best_spec, names, 0, False, points, best.errors)
         if ev is None or not ev.judged or ev.key() >= best.key():
             kept = "first" if best is initial else "earlier"
             log(f"  {what} not better; kept the {kept} answer")
@@ -655,7 +667,7 @@ def check_label(q: dict[str, Any]) -> str:
         return "open points: verify before you rely on them"
     if status not in ("verified", "fixed", "incomplete"):
         return "not fact-checked"
-    if c.get("version", 1) < CHECK_VERSION:  # older pipeline: its own words
+    if c.get("version", 1) < RECHECK_ALL_BELOW:  # v1 pipeline: its own words
         if status == "fixed":
             n = len(c.get("confirmed") or [])
             return f"{n} confirmed error(s) fixed after cross-check{rejected}"

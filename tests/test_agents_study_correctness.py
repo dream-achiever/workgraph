@@ -203,8 +203,7 @@ WIKI_PAGE = {
             "1": {
                 "extract": "Consistent hashing maps keys to servers on a ring.\n"
                 "== Complexity ==\nAdding a node moves about K/N keys on average. "
-                + "Filler text about rings. "
-                * 20
+                + "Filler text about rings. " * 20
             }
         }
     }
@@ -335,7 +334,11 @@ class LoopChat:
                 }
             )
         if "Another reviewer says" in user:
-            return json.dumps({"verdicts": [{"n": 1, "valid": True, "why": "."}]})
+            # a revision is also judged on the earlier error: valid while the
+            # answer under review still says "half" (or the fix does not work)
+            answer = user.split("<<<", 1)[1].split(">>>", 1)[0]
+            valid = "half" in answer or not self.fix_works
+            return json.dumps({"verdicts": [{"n": 1, "valid": valid, "why": "."}]})
         if "Check each numbered statement" in user:
             stmts = [ln for ln in user.splitlines() if ln[:1].isdigit() and ". " in ln]
             rows = [
@@ -381,7 +384,8 @@ def test_loop_fixes_errors_and_adds_missing_points() -> None:
     )
     c = out["check"]
     assert out["revised"] and out["answer_md"].startswith("Virtual nodes")
-    assert c["status"] == "fixed" and c["open"] == [] and c["version"] == 2
+    assert c["status"] == "fixed" and c["open"] == []
+    assert c["version"] == check.CHECK_VERSION
     assert c["coverage"]["missing"] == [] and c["claims"]["contradicted"] == []
     assert "half of the keys is wrong" in c["confirmed"]
     assert any("half" in x for x in c["confirmed"])  # the contradicted sentence too
@@ -568,6 +572,8 @@ def test_priority_orders_and_limits_rechecks() -> None:
     assert improve.priority({"check": doubts}, ["r"]) == 6
     assert improve.priority({"check": {**doubts, "tries": 1}}, ["r"]) is None
     tired = {**v2, "status": "disputed", "tries": improve.MAX_TRIES}
+    assert improve.priority({"check": tired}, ["r"]) == 1  # the v3 check retries
+    tired = {**tired, "version": check.CHECK_VERSION}
     assert improve.priority({"check": tired}, ["r"]) is None
     assert improve.priority({"check": tired}, ["r", "new"]) == 1  # a new model
     assert improve.priority({}, []) is None

@@ -213,10 +213,13 @@ class FakeChat:
             )
         if "Another reviewer says" in user:
             n = user.count("\n- ") + len(re.findall(r"^\d+\. ", user, re.M))
+            # a revision is judged on the earlier errors too: a fair judge
+            # rejects an error the fixed answer no longer makes
+            fixed = "Fixed answer" in user and self.fix_works
             return json.dumps(
                 {
                     "verdicts": [
-                        {"n": i, "valid": self.judge_agrees, "why": "."}
+                        {"n": i, "valid": self.judge_agrees and not fixed, "why": "."}
                         for i in range(1, max(n, 1) + 1)
                     ]
                 }
