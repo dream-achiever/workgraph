@@ -1,0 +1,101 @@
+"""Keep a passing outage from emptying a site in the website index.
+
+A DNS failure or a dropped connection means the Mac is offline (or DNS
+hiccuped), not that the website is gone: ``siteindex_alive`` decides dead
+hosts over two rounds. Two guards, used by ``siteindex_crawl.crawl``:
+
+- ``Outage``: ``STREAK`` network failures in a row stop the run and put those
+  pages back in the queue, so one offline minute does not mark a whole site.
+- ``reseed``: a site with no readable page and nothing queued gets its failed
+  pages queued again, waiting 1, 2, 4 ... ``RESEED_MAX_DAYS`` days between tries.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import sqlite3
+from collections.abc import Callable
+from typing import Any
+
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study.siteindex_extract import norm_url
+
+STREAK = 3  # network failures in a row that mean "offline"
+RESEED_MAX_DAYS = 32
+# failed statuses worth one more try on an empty site ("robots" stays out)
+REREAD = ("gone", "network", "blocked", "short", "signin", "premium")
+STOPPED = "network down: pages put back in the queue for the next run"
+
+
+class Outage:
+    """Counts network failures in a row during one crawl."""
+
+    def __init__(self, streak: int = STREAK) -> None:
+        self.streak = streak
+        self.rows: list[sqlite3.Row] = []
+
+    def hit(self, q: sqlite3.Row) -> bool:
+        """Record a network failure; True when the run should stop."""
+        self.rows.append(q)
+        return len(self.rows) >= self.streak
+
+    def clear(self) -> None:
+        self.rows.clear()
+
+    def requeue(self, con: sqlite3.Connection) -> int:
+        for q in self.rows:
+            store.enqueue(con, q["url"], q["depth"], q["prio"], q["via"])
+        n = len(self.rows)
+        self.rows.clear()
+        return n
+
+
+def _day(value: Any) -> dt.date | None:
+    try:
+        return dt.date.fromisoformat(str(value or "")[:10])
+    except ValueError:
+        return None
+
+
+def reseed(
+    con: sqlite3.Connection,
+    site: dict[str, Any],
+    today: dt.date,
+    log: Callable[[str], None] = lambda m: None,
+) -> int:
+    """Queue again the failed pages of a seeded site that has no readable page
+    and an empty queue (back-off between tries); returns pages queued."""
+    seeded = _day(store.get_meta(con, "seeded"))
+    if seeded is None:
+        return 0
+    if con.execute("SELECT 1 FROM pages WHERE status='ok' LIMIT 1").fetchone():
+        return 0
+    if con.execute("SELECT 1 FROM queue LIMIT 1").fetchone():
+        return 0
+    last = store.get_meta(con, "reseed") or {}
+    tries = int(last.get("n") or 0)
+    since = _day(last.get("day")) or seeded
+    if (today - since).days < min(2**tries, RESEED_MAX_DAYS):
+        return 0
+    marks = "?" * len(REREAD)
+    rows = con.execute(
+        f"SELECT url FROM pages WHERE status IN ({','.join(marks)})", REREAD
+    ).fetchall()
+    home = norm_url(site["url"]) if site.get("url") else ""
+    seeds = {norm_url(u) for u in site.get("seeds") or []}
+    for (url,) in rows:
+        if url in seeds:
+            store.enqueue(con, url, 0, 3.0, "bookmark")
+        elif url == home:
+            store.enqueue(con, url, 0, 2.5, "home")
+        else:
+            store.enqueue(con, url, 1, 1.8, "well-known")
+    if home and not any(r[0] == home for r in rows):
+        store.enqueue(con, home, 0, 2.5, "home")
+    store.set_meta(con, "reseed", {"day": today.isoformat(), "n": tries + 1})
+    queued = len(rows) + int(bool(home) and not any(r[0] == home for r in rows))
+    log(
+        f"site {site.get('host', '')}: nothing readable yet, "
+        f"{queued} pages queued again (try {tries + 1})"
+    )
+    return queued

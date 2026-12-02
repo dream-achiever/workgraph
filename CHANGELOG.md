@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.97.2] - 2026-12-02
+
+- fix(study): keep an offline window from emptying sites in the website index
+
 ## [0.97.1] - 2026-12-02
 
 - fix(study): settle answer checks, repair primers, and save each pack's PDF to the notes repo

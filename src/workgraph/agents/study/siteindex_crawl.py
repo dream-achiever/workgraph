@@ -46,6 +46,7 @@ from workgraph.agents.study import bookmarks, sites
 from workgraph.agents.study import siteindex_bookmark_rank as bmrank
 from workgraph.agents.study import siteindex_crawl_goal as goalcrawl
 from workgraph.agents.study import siteindex_graph as graph
+from workgraph.agents.study import siteindex_outage as outage
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.feeds import UA, Fetch, fetch
 from workgraph.agents.study.siteindex_extract import Extract, extract, norm_url
@@ -282,7 +283,8 @@ def seed(
 
 # A bookmarked page that failed this way is tried again (at most once a day):
 # you may have signed in since, the site may have stopped blocking, or the
-# study browser can now read it (siteindex_render). "gone" and "robots" stay.
+# study browser can now read it (siteindex_render). "gone" (404/410) and
+# "robots" stay; an empty site is seeded again (siteindex_outage.reseed).
 RETRY = frozenset({"blocked", "network", "short", "signin", "premium"})
 
 
@@ -349,9 +351,11 @@ def _status(exc: BaseException) -> str:
         and not isinstance(exc, urllib.error.HTTPError)
         and "nodename nor servname" in str(exc.reason)
     ):
-        return "gone"  # the host itself no longer exists
+        # DNS failed: usually this Mac is offline, not the host gone; dead
+        # hosts are left out by the alive check (siteindex_alive)
+        return "network"
     if isinstance(exc, ValueError) and "cannot resolve" in str(exc):
-        return "gone"
+        return "network"
     return reason_of(exc)
 
 
@@ -425,6 +429,7 @@ def crawl(
                 con, "site", {k: site[k] for k in ("url", "bookmarks", "whole")}
             )
         else:  # pages added since (a new bookmark, a company's blog path)
+            got["queued"] += outage.reseed(con, site, today, log)
             for u in bookmarked:
                 old = store.page(con, u)
                 if old is None or _retry(old, today) or _due(site, old, today):
@@ -436,6 +441,7 @@ def crawl(
         ]
         # with goals, the off-goal budget stops a site; the cap only a runaway
         cap = BUDGET_MAX if fr is not None else budget
+        offline = outage.Outage()
         while got["read"] < max_pages and time.monotonic() < deadline:
             if total >= cap:
                 got["stopped"] = f"budget {cap} reached"
@@ -504,11 +510,19 @@ def crawl(
                     except Exception:
                         store.mark(con, url, "gone", today.isoformat())
                         got["failed"] += 1
+                        offline.clear()  # the server answered: online
                         continue
                 else:
                     store.mark(con, url, why, today.isoformat())
                     got["failed"] += 1
+                    if why != "network":
+                        offline.clear()
+                    elif offline.hit(q):
+                        got["failed"] -= offline.requeue(con)
+                        got["stopped"] = outage.STOPPED
+                        break
                     continue
+            offline.clear()
             if ex.wall:
                 store.mark(con, url, "signin", today.isoformat())
                 got["walls"] += 1
