@@ -37,9 +37,10 @@ PAGES_PER_TICK = 12
 TICK_SECONDS = 90.0
 # the `study-sites` job (every JOB_EVERY minutes, network only)
 JOB = "study-sites"
-JOB_EVERY = 20
+JOB_EVERY = 10  # near-continuous while online; a run takes JOB_MINUTES
 JOB_SITES = 6
 JOB_PAGES = 10
+SIGNIN_SECONDS = 240  # auto sign-in: 3 sites x 60 s, plus opening pages
 JOB_MINUTES = 6.0
 PAGES_PER_DAY = 2000  # every bookmarked site gets a first pass in about 10 days
 
@@ -96,8 +97,13 @@ def run(
     pause: float = crawl.PAUSE_S,
     skip_done: bool = False,
     signin_first: bool = True,
+    online: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
-    """Index the next sites; per-site counts."""
+    """Index the next sites; per-site counts. When the internet drops, the
+    run waits for it (until its time is up) and goes on where it stopped;
+    ``out["stopped"] == "offline"`` when it never came back."""
+    from workgraph.agents.study import siteindex_outage as outage
+
     today = today or dt.date.today()
     home = home or Path.home()
     is_signed = is_signed or (lambda h, host: signin.signed_in(h, host))
@@ -193,22 +199,36 @@ def run(
                     f"site {s['host']}: {n} pages this run "
                     f"(yield x{s.get('page_factor')})"
                 )
-            out["sites"][s["host"]] = crawl.crawl(
-                paths,
-                s,
-                max_pages=n,
-                minutes=left,
-                get=g,
-                signed=bool(signed),
-                log=log,
-                pause=pause,
-                today=today,
-                goals=goals,
-                cond=cond,
-                boost=gctx.boost,
-                thin=gctx.thin,
-                sem=gctx.sem,
-            )
+            while True:
+                out["sites"][s["host"]] = crawl.crawl(
+                    paths,
+                    s,
+                    max_pages=n,
+                    minutes=left,
+                    get=g,
+                    signed=bool(signed),
+                    log=log,
+                    pause=pause,
+                    today=today,
+                    goals=goals,
+                    cond=cond,
+                    boost=gctx.boost,
+                    thin=gctx.thin,
+                    sem=gctx.sem,
+                )
+                if out["sites"][s["host"]].get("stopped") != outage.STOPPED:
+                    break
+                probe = online or outage.internet_up
+                if probe():  # only this site is unreachable: on to the next
+                    log(f"site {s['host']}: unreachable; the next run tries again")
+                    break
+                log("site index: the internet is down; waiting for it")
+                if not outage.wait_online(deadline, probe):
+                    out["stopped"] = "offline"
+                    log("site index: still offline; the next run goes on from here")
+                    break
+                log("site index: the internet is back; going on")
+                left = max(0.1, (deadline - time.monotonic()) / 60)
             between_sites()
             run_goal.after_site(paths, s["host"], goals, gctx, log)
             if signed and squeue.after_crawl(
@@ -229,6 +249,8 @@ def run(
                 store.set_meta(
                     con, "signin", gate | {"public": signin.public_verdict(con)}
                 )
+            if out.get("stopped") == "offline":
+                break
     try:  # daily and weekly upkeep of the goal crawl never fails a run
         out["goal"] = run_goal.finish(paths, goals, gctx, today, log)
     except Exception as exc:
@@ -396,11 +418,14 @@ def job(
     log: Log = lambda m: None,
     today: dt.date | None = None,
     post: Callable[..., int] | None = None,
+    cfg: Any = None,
+    signin_step: Callable[..., dict[str, Any]] | None = None,
     **kw: Any,
 ) -> dict[str, Any]:
     """One run of the `study-sites` job: the next sites (signed in first),
-    a local model reviews more sites,
-    then the daily sign-in reminder."""
+    a local model reviews more sites, sign-in to waiting sites when
+    ``cfg.site_signin_job`` is on (``siteindex_signin_job``), then the daily
+    sign-in reminder."""
     today = today or dt.date.today()
     if not online:
         return {}
@@ -420,6 +445,13 @@ def job(
     else:
         out = {"stopped": "daily limit"}
     out["review"] = review_step(paths, log)
+    if cfg is not None and out.get("stopped") != "offline":
+        from workgraph.agents.study import siteindex_signin_job as sjob
+
+        try:  # a browser problem never fails the index job
+            out["signin"] = (signin_step or sjob.step)(paths, cfg, today, log)
+        except (OSError, ValueError) as exc:
+            log(f"site sign-in skipped: {type(exc).__name__}: {exc}")
     out["remind"] = remind(paths, today, post, log)
     return out
 
@@ -455,11 +487,13 @@ def schedule_job() -> Any:
         steps=[
             Step(
                 ["workgraph", "agents", "study", "site", "index", "--scheduled"],
-                int(JOB_MINUTES * 60) + 120,
+                # the run, then sign-in to waiting sites (siteindex_signin_job)
+                int(JOB_MINUTES * 60) + 120 + SIGNIN_SECONDS,
             )
         ],
         every_minutes=JOB_EVERY,
-        on=["wake", "login"],
+        # network-change: the run starts again as soon as the internet is back
+        on=["wake", "login", "network-change"],
         requires=["network"],
         notify="failure",
         writes=["~/.agents/study/siteindex"],

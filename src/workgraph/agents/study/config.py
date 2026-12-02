@@ -142,6 +142,9 @@ class StudyConfig:
     # prep, CS or engineering blogs from the index list on every refresh
     # (siteindex_review; logged in review-not-helpful.txt, undo with --undo)
     site_review_remove: bool = False
+    # the `study-sites` job signs in to queued sites itself and opens the
+    # sign-in page of the rest for you, outside quiet hours (siteindex_signin_job)
+    site_signin_job: bool = False
     # read JavaScript-built pages (course platforms) in workgraph's study
     # Chrome, started hidden when needed (siteindex_render, ADR-0077 §39.2)
     site_render: bool = True
@@ -405,6 +408,7 @@ class StudyConfig:
             "site_noauto": self.site_noauto,
             "site_login": self.site_login,
             "site_review_remove": self.site_review_remove,
+            "site_signin_job": self.site_signin_job,
             "site_render": self.site_render,
             "site_ground": self.site_ground,
             "site_render_hosts": self.site_render_hosts,
@@ -598,6 +602,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         bookmarks=_bool(raw, "bookmarks", True),
         site_index=_bool(raw, "site_index", True),
         site_review_remove=_bool(raw, "site_review_remove", False),
+        site_signin_job=_bool(raw, "site_signin_job", False),
         site_render=_bool(raw, "site_render", True),
         site_ground=_bool(raw, "site_ground", True),
         site_goal_crawl=str(raw.get("site_goal_crawl") or "auto").strip().lower(),

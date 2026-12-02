@@ -134,6 +134,12 @@ def add_parsers(s: Any) -> None:
     )
     si.add_argument("--wait", type=float, default=60.0, help="seconds per site")
     si.add_argument(
+        "--in-job",
+        choices=["on", "off"],
+        help="on: the scheduled index run signs in to waiting sites itself and "
+        "opens the sign-in page of the rest for you (outside quiet hours)",
+    )
+    si.add_argument(
         "--no-auto",
         default="",
         metavar="SITE",
@@ -304,7 +310,7 @@ def _index(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
     if args.scheduled:
         if not cfg.site_index:
             return 0
-        siteindex_run.job(paths, cfg.refs_online, cfg.site_account, log=print)
+        siteindex_run.job(paths, cfg.refs_online, cfg.site_account, log=print, cfg=cfg)
         return 0
     out = siteindex_run.run(
         paths,
@@ -467,6 +473,11 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import siteindex_run
     from workgraph.agents.study import siteindex_signin as si
 
+    if getattr(args, "in_job", None):
+        cfg.site_signin_job = args.in_job == "on"
+        cfgmod.save(paths, cfg)
+        print(f"sign in from the scheduled index run: {args.in_job}")
+        return 0
     if getattr(args, "queue", False):
         from workgraph.agents.study import siteindex_signin_queue as squeue
 

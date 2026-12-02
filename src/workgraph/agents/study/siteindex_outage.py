@@ -99,3 +99,42 @@ def reseed(
         f"{queued} pages queued again (try {tries + 1})"
     )
     return queued
+
+
+WAIT_EVERY_S = 15.0  # how often a run checks whether the internet is back
+PROBE_TIMEOUT_S = 5.0
+# public, always-on hosts: any one answering means the internet works
+PROBE_HOSTS = (("one.one.one.one", 443), ("dns.google", 443), ("www.apple.com", 443))
+
+
+def internet_up(hosts: tuple[tuple[str, int], ...] = PROBE_HOSTS) -> bool:
+    """Does this Mac reach the internet (DNS and a TCP connection to any of
+    ``hosts``)? A single site being down does not count."""
+    import socket
+
+    for host, port in hosts:
+        try:
+            with socket.create_connection((host, port), timeout=PROBE_TIMEOUT_S):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def wait_online(
+    deadline: float,
+    probe: Callable[[], bool] = internet_up,
+    sleep: Callable[[float], None] | None = None,
+    clock: Callable[[], float] | None = None,
+) -> bool:
+    """Wait until the internet is back or ``deadline`` (``time.monotonic()``);
+    True when it is back."""
+    import time
+
+    sleep = sleep or time.sleep
+    clock = clock or time.monotonic
+    while clock() < deadline:
+        if probe():
+            return True
+        sleep(min(WAIT_EVERY_S, max(0.0, deadline - clock())))
+    return probe()

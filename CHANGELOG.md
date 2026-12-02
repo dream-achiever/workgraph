@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.98.0] - 2026-12-02
+
+- feat(study): keep indexing through internet drops and sign in to waiting sites from the job
+
 ## [0.97.2] - 2026-12-02
 
 - fix(study): keep an offline window from emptying sites in the website index

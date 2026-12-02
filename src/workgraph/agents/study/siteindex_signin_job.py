@@ -1,0 +1,200 @@
+"""Sign in from the scheduled site-index job (opt-in: config ``site_signin_job``,
+``study site signin --in-job on``).
+
+The sign-in queue (``siteindex_signin_queue``) used to wait for a command.
+With this on, each `study-sites` run outside quiet hours:
+
+- signs in automatically (Continue with Google in workgraph's study Chrome,
+  ``siteindex_autosignin.run_all``) to up to ``AUTO_PER_RUN`` queued sites not
+  tried today;
+- opens the sign-in page of every queued site (then the sites `study site
+  signin` lists, where signing in may unlock more) still not signed in (auto
+  sign-in failed, the site is in ``site_noauto``, or auto sign-in cannot
+  start) for you, once a day per site, at most ``OPEN_PER_RUN`` per run and
+  ``OPEN_PER_DAY`` a day, and
+  never while a tab of that site is still open. The next run's sign-in gate
+  sees your session and indexes the site signed in.
+
+Never types a password; a site that asks to subscribe, start a trial or pay is
+indexed from public pages instead (``public``), as ``study site signin --auto``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import urllib.parse
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_store as store
+
+STATE = "signin-job.json"
+AUTO_PER_RUN = 3
+OPEN_PER_RUN = 3
+OPEN_PER_DAY = 6  # sign-in pages opened for you per day, all sites together
+TODO_MAX = 20  # public sites where signing in may unlock more (signin.todo)
+WAIT_S = 60.0
+Log = Callable[[str], None]
+
+
+def state_path(paths: HubPaths) -> Path:
+    return store.root(paths) / STATE
+
+
+def _load(paths: HubPaths) -> dict[str, dict[str, str]]:
+    try:
+        data = json.loads(state_path(paths).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _save(paths: HubPaths, data: dict[str, dict[str, str]]) -> None:
+    p = state_path(paths)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+
+
+def _tab_hosts() -> set[str]:
+    """Hosts with a tab open in the study Chrome (empty when it is not running)."""
+    from workgraph.agents.study import siteindex_autosignin as auto
+
+    cdp = auto.Cdp()
+    try:
+        if not cdp.alive():
+            return set()
+        pages = cdp.pages()
+    except (OSError, ValueError):
+        return set()
+    out = set()
+    for _, url in pages:
+        h = (urllib.parse.urlsplit(url).hostname or "").removeprefix("www.")
+        if h:
+            out.add(h)
+    return out
+
+
+def _has_tab(host: str, tabs: set[str]) -> bool:
+    return any(t == host or t.endswith("." + host) for t in tabs)
+
+
+def _home_page(url: str) -> str:
+    from workgraph.agents.study.feeds import fetch
+
+    try:
+        return fetch(url).decode("utf-8", errors="replace")
+    except Exception:
+        return ""
+
+
+def step(
+    paths: HubPaths,
+    cfg: Any,
+    today: dt.date,
+    log: Log = lambda m: None,
+    *,
+    quiet: bool | None = None,
+    sites: list[dict[str, Any]] | None = None,
+    hosts: list[str] | None = None,
+    auto_run: Callable[..., dict[str, Any]] | None = None,
+    opener: Callable[..., str] | None = None,
+    tabs: Callable[[], set[str]] = _tab_hosts,
+    home_page: Callable[[str], str] = _home_page,
+) -> dict[str, Any]:
+    """One job run's sign-in work; what it did."""
+    from workgraph.agents.study import siteindex_autosignin as auto
+    from workgraph.agents.study import siteindex_signin as si
+
+    if not getattr(cfg, "site_signin_job", False):
+        return {}
+    if quiet is None:
+        quiet = cfg.in_quiet(dt.datetime.now())
+    if quiet:
+        return {"stopped": "quiet hours"}
+    if hosts is None:
+        from workgraph.agents.study import siteindex_signin_queue as squeue
+
+        hosts = [r["host"] for r in squeue.queue(paths)]
+    if sites is None:
+        from workgraph.agents.study import siteindex_crawl as crawl
+
+        sites = crawl.candidates(paths)
+        # then the sites listed by `study site signin` (signing in may unlock more)
+        more = si.todo(paths, sites, Path.home(), TODO_MAX)
+        hosts = list(dict.fromkeys([*hosts, *(r["host"] for r in more)]))
+    picked = si.choices(paths)
+    by_host = {s["host"]: s for s in sites}
+    todo = [
+        by_host[h]
+        for h in hosts
+        if h in by_host and picked.get(h) not in ("skip", "public")
+    ]
+    if not todo:
+        return {}
+    day = today.isoformat()
+    state = _load(paths)
+    out: dict[str, Any] = {"auto": {}, "opened": []}
+
+    want = [
+        s
+        for s in todo
+        if not auto.no_auto(s["host"], cfg.site_noauto)
+        and state.get(s["host"], {}).get("auto") != day
+    ][:AUTO_PER_RUN]
+    if want and cfg.site_account:
+        got = (auto_run or auto.run_all)(
+            paths,
+            want,
+            cfg.site_account,
+            browser=cfg.site_browser,
+            wait_s=WAIT_S,
+            site_profile=cfg.site_profile,
+            noauto=cfg.site_noauto,
+            login=cfg.site_login,
+            log=log,
+            fetch_home=home_page,
+        )
+        if got.get("blocked"):
+            log(f"site sign-in: automatic sign-in cannot start: {got['blocked']}")
+            out["blocked"] = got["blocked"]
+        for s in want:
+            state.setdefault(s["host"], {})["auto"] = day
+        out["auto"] = dict(got.get("sites") or {})
+        paid = [h for h, r in out["auto"].items() if r == "paid"]
+        if paid:  # never subscribe or pay: public pages only (`--undo HOST`)
+            si.choose_many(paths, paid, "public")
+
+    for h, r in out["auto"].items():
+        if r == "signed":  # the queue drops it at the next index run's gate
+            state.setdefault(h, {})["signed"] = day
+    done = {h for h, r in out["auto"].items() if r in ("signed", "paid")}
+    done |= {h for h, v in state.items() if v.get("signed") == day}
+    open_now = tabs()
+    opened_today = sum(1 for v in state.values() if v.get("opened") == day)
+    for s in todo:
+        if len(out["opened"]) >= OPEN_PER_RUN or opened_today >= OPEN_PER_DAY:
+            break
+        h = s["host"]
+        if h in done or state.get(h, {}).get("opened") == day:
+            continue
+        if _has_tab(h, open_now):
+            continue  # you are signing in there already
+        url = auto.start_page(s, home_page(s["url"]), cfg.site_login or {})
+        where = (opener or auto.open_for_signin)(
+            paths,
+            url,
+            home=Path.home(),
+            browser=cfg.site_browser,
+            site_profile=cfg.site_profile,
+            account=cfg.site_account,
+        )
+        if where:
+            state.setdefault(h, {})["opened"] = day
+            out["opened"].append(h)
+            opened_today += 1
+            log(f"site {h}: opened {url} for you to sign in ({where} profile)")
+    _save(paths, state)
+    return out

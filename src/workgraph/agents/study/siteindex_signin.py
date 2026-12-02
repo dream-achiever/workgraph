@@ -116,12 +116,16 @@ def todo(
     limit: int = 30,
     is_signed: Callable[[Path, str], bool] | None = None,
 ) -> list[dict[str, Any]]:
-    """Sites where signing in unlocks the most, best first."""
+    """Sites where signing in unlocks the most, best first. Sites you chose
+    to skip or to read from public pages only are left out."""
     is_signed = is_signed or (lambda h, host: signed_in(h, host))
     known = set(store.hosts(paths))
+    picked = choices(paths)
     out = []
     for s in sites:
         host = s["host"]
+        if picked.get(host) in ("skip", "public"):
+            continue
         walls = courses = 0
         account = None
         if store.folder(paths, host).name in known:
