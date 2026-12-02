@@ -29,6 +29,10 @@ from typing import Any
 from workgraph.agents.study.llm import MODEL_ERRORS, Chat, Log, _json_call, strs
 
 TITLE = "Understand it first"
+TUTOR_LINE = (
+    "**Reason it out:** `workgraph agents study tutor` asks you the questions "
+    "behind this story, one at a time, with hints instead of answers."
+)
 STORY = ("problem", "naive", "breaks", "fix")
 TEXT_FIELDS = ("big_idea", *STORY, "analogy", "analogy_limit", "explain_back")
 LIMITS = {  # words per field
@@ -418,6 +422,7 @@ def markdown(core: dict[str, Any]) -> str:
             f"{c['explain_back']}",
             "",
         ]
+    lines.append(TUTOR_LINE)
     return "\n".join(lines).rstrip() + "\n"
 
 

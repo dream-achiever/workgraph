@@ -180,9 +180,12 @@ class Renderer:
         self.rendered = 0
 
     def ready(self) -> bool:
-        """Is the study Chrome up (started headless once if not)? Cached."""
-        if self._ready is not None:
-            return self._ready
+        """Is the study Chrome up (started headless if not)? A failed start
+        is cached for the run; a browser closed between sites starts again."""
+        if self._ready is False:
+            return False
+        if self._ready and (self.start is None or self.cdp.alive()):
+            return True
         if self.cdp.alive():
             self._ready = True
             return True

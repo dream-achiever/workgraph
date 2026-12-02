@@ -15,6 +15,8 @@ from workgraph.agents.study import siteindex_headless as headless
 from workgraph.agents.study import siteindex_run
 
 REAL_LIVE = auto.live_cookies  # conftest replaces it per test, after import
+REAL_START = headless.start  # (same)
+REAL_CLOSE_ORPHAN = headless.close_orphan  # (same)
 
 
 class FakeCdp(auto.Cdp):
@@ -150,3 +152,136 @@ def test_a_skipped_site_never_starts_the_browser(
     )
     out = siteindex_run.run(paths, is_signed=lambda h, host: True)
     assert out["skipped"] == ["skipped.dev"] and read == []
+
+
+# ---- the hidden Chrome must never outlive its run (2026-12-02) -------------
+# Even headless it is "Google Chrome" to macOS: while it runs, a Dock click on
+# Chrome opens no window.
+
+
+def test_argv_ties_chrome_to_the_run_by_a_pipe() -> None:
+    a = headless.argv(Path("/C/Chrome"), Path("/u"), "Default", 9339)
+    assert "--remote-debugging-pipe" in a and "--remote-debugging-port=9339" in a
+
+
+def test_start_hands_chrome_the_pipe_and_keeps_our_ends(tmp_path: Path) -> None:
+    import os
+
+    seen: dict[str, Any] = {}
+
+    class Proc:
+        pass
+
+    def popen(args: list[str], **kw: Any) -> Proc:
+        seen.update(kw, args=args)
+        return Proc()
+
+    exe = tmp_path / "Chrome"
+    exe.write_text("")
+    real = headless.binary
+    headless.binary = lambda browser="": exe  # type: ignore[assignment]
+    try:
+        proc = REAL_START(HubPaths(tmp_path), "Google Chrome", "Default", popen)
+    finally:
+        headless.binary = real  # type: ignore[assignment]
+    assert seen["pass_fds"] == (3, 4) and callable(seen["preexec_fn"])
+    ours = proc.lifeline
+    assert len(ours) == 2 and all(fd >= 10 for fd in ours)
+    for fd in ours:
+        os.fstat(fd)  # still open while the run lives
+    headless.cut_lifeline(proc)
+    assert proc.lifeline == ()
+    for fd in ours:
+        with pytest.raises(OSError):
+            os.fstat(fd)
+
+
+def test_close_cuts_the_lifeline_too() -> None:
+    cut: list[object] = []
+    cdp, proc = FakeCdp(), object()
+    on = headless.OnDemand(
+        HubPaths(Path("/nonexistent")),
+        drv=cdp,
+        launch=lambda: (setattr(cdp, "up", True), proc)[1],
+        sleep=lambda s: None,
+    )
+    real = headless.cut_lifeline
+    headless.cut_lifeline = cut.append  # type: ignore[assignment]
+    try:
+        on.up()
+        on.close()
+    finally:
+        headless.cut_lifeline = real  # type: ignore[assignment]
+    assert cut == [proc] and not on.started
+
+
+PS = [
+    (500, 1, "/A/Google Chrome --headless=new --remote-debugging-port=9339 x"),
+    (501, 500, "/A/Helper --type=renderer --remote-debugging-port=9339"),
+    (600, 77, "/A/Google Chrome --headless=new --remote-debugging-port=9339"),
+    (700, 1, "/A/Google Chrome --remote-debugging-port=9339"),  # your window
+    (800, 1, "/A/Google Chrome --headless=new --remote-debugging-port=9440"),
+]
+
+
+def test_orphans_are_only_ownerless_headless_browsers_on_the_port() -> None:
+    assert headless.orphans(9339, lambda: PS) == [500]  # 600's run still lives
+
+
+def test_close_orphan_asks_then_ends_it() -> None:
+    cdp = FakeCdp(up=True)
+    cdp.base = "http://127.0.0.1:9339"
+    killed: list[tuple[int, int]] = []
+    t = [0.0]
+
+    def sleep(s: float) -> None:
+        t[0] += s
+
+    assert REAL_CLOSE_ORPHAN(
+        cdp,
+        ps=lambda: PS,  # never goes away: killed after the wait
+        kill=lambda pid, sig: killed.append((pid, sig)),
+        sleep=sleep,
+        clock=lambda: t[0],
+    )
+    assert cdp.calls == ["Browser.close"] and killed == [(500, 15)]
+    assert not REAL_CLOSE_ORPHAN(cdp, ps=lambda: PS[1:], kill=None)  # type: ignore[arg-type]
+
+
+def test_renderer_starts_the_browser_again_after_a_close_between_sites() -> None:
+    from workgraph.agents.study import siteindex_render as render
+
+    cdp, starts = FakeCdp(), []
+    on = _on(cdp, starts)
+    r = render.Renderer(
+        HubPaths(Path("/nonexistent")), drv=cdp, start=on.up, sleep=lambda s: None
+    )
+    assert r.ready() and starts == [1]
+    on.close()  # between sites
+    assert r.ready() and starts == [1, 1]
+    failed = render.Renderer(
+        HubPaths(Path("/nonexistent")),
+        drv=FakeCdp(),
+        start=lambda: False,
+        sleep=lambda s: None,
+        clock=iter(range(0, 1000, 20)).__next__,
+    )
+    assert not failed.ready() and not failed.ready()  # a failed start is kept
+
+
+def test_a_run_sweeps_orphans_and_closes_the_browser_after_each_site(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[str] = []
+    monkeypatch.setattr(headless, "close_orphan", lambda **k: events.append("sweep"))
+    monkeypatch.setattr(headless.OnDemand, "close", lambda self: events.append("close"))
+    sites = [
+        {"host": f"s{i}.dev", "url": f"https://s{i}.dev/", "seeds": []} for i in (1, 2)
+    ]
+    monkeypatch.setattr(siteindex_run.crawl, "candidates", lambda p, **k: sites)
+    monkeypatch.setattr(
+        siteindex_run.crawl, "crawl", lambda *a, **k: events.append("crawl") or {}
+    )
+    siteindex_run.run(HubPaths(tmp_path), today=dt.date(2026, 12, 2))
+    assert events[0] == "sweep"
+    assert events[1:] == ["crawl", "close", "crawl", "close", "close"]

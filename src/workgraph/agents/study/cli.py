@@ -33,6 +33,7 @@ from workgraph.agents.study import (
     cli_site,
     cli_sites,
     cli_talks,
+    cli_tutor,
     lockscreen,
     models,
     runner,
@@ -137,6 +138,7 @@ def add_study_parser(asub: Any) -> None:
     cli_mastery.add_parsers(s)
     cli_lockwatch.add_parsers(s)
     cli_talks.add_parsers(s)
+    cli_tutor.add_parsers(s)
     imp = s.add_parser(
         "improve",
         help="Fact-check older answers again with the current models "
@@ -194,6 +196,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             **cli_history.HANDLERS,
             **cli_lockwatch.HANDLERS,
             **cli_talks.HANDLERS,
+            **cli_tutor.HANDLERS,
             **cli_learn.HANDLERS,
             **cli_mastery.HANDLERS,
         }[command]

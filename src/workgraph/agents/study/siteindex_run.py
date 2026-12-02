@@ -44,6 +44,10 @@ JOB_MINUTES = 6.0
 PAGES_PER_DAY = 2000  # every bookmarked site gets a first pass in about 10 days
 
 
+def _nothing() -> None:
+    pass
+
+
 def _read_today(paths: HubPaths, day: str) -> int:
     n = 0
     for h in store.hosts(paths):
@@ -99,6 +103,7 @@ def run(
     is_signed = is_signed or (lambda h, host: signin.signed_in(h, host))
     deadline = time.monotonic() + minutes * 60
     renderer = None
+    between_sites: Callable[[], None] = _nothing
     browser = contextlib.ExitStack()
     goals, use_model = _goals(paths, today, log)
     live: Callable[[str], dict[str, str]] | None = None
@@ -113,6 +118,8 @@ def run(
         # study-profile session needs it, and closes when the run ends (§39.6)
         on = headless.OnDemand(paths, cfg.site_browser, cfg.site_profile, log)
         browser.callback(on.close)
+        headless.close_orphan(log=log)  # an ended run's hidden Chrome blocks yours
+        between_sites = on.close  # open only while a site needs it
 
         def _live(host: str) -> dict[str, str]:
             if not cfg.site_profile:  # no study profile: no session to read
@@ -202,6 +209,7 @@ def run(
                 thin=gctx.thin,
                 sem=gctx.sem,
             )
+            between_sites()
             run_goal.after_site(paths, s["host"], goals, gctx, log)
             if signed and squeue.after_crawl(
                 paths, s["host"], out["sites"][s["host"]], today.isoformat()

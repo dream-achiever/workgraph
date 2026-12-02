@@ -6,6 +6,9 @@ are friction, and friction wins: graded practice drops to zero days while
 reading goes on. A session runs the four things that move readiness, in
 order, each skippable:
 
+0. **tutor** (10 min, learning first, ADR-0094): reason out the day's
+   concept with the Socratic tutor while its pack is not tutored yet
+   (``study tutor``);
 1. **recall** (3 min): one due spaced-review question, graded
    (``study today -n 1``);
 2. **dsa** (10 min): plan the next problem out loud, then solve it on a
@@ -35,7 +38,7 @@ from workgraph.agents.study.config import study_dir
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
-MINUTES = {"recall": 3, "dsa": 10, "mock": 8, "story": 4, "bookmarks": 5}
+MINUTES = {"tutor": 10, "recall": 3, "dsa": 10, "mock": 8, "story": 4, "bookmarks": 5}
 
 
 def sessions_path(paths: HubPaths) -> Any:
@@ -48,6 +51,7 @@ def plan(
     has_dsa: bool,
     has_recall: bool,
     bookmarks_line: str = "",
+    tutor_line: str = "",
 ) -> list[dict[str, str]]:
     """The session's steps: ``{step, what, command}``.
 
@@ -56,6 +60,9 @@ def plan(
     from workgraph.agents.study import readiness, targets
 
     out = []
+    if tutor_line:  # learning first: reason the concept out before practice
+        out.append({"step": "tutor", "what": tutor_line,
+                    "command": "study tutor"})  # fmt: skip
     if has_recall:
         out.append({"step": "recall", "what": "one due question, graded",
                     "command": "study today -n 1"})  # fmt: skip
@@ -108,7 +115,27 @@ def build(paths: HubPaths, today: dt.date) -> list[dict[str, str]]:
             line = bookmarks_assets.today_line(bookmarks_assets.today(paths, today))
         except (OSError, ValueError):
             line = ""
-    return plan(rows, readiness.story_evidence(paths, today), dsa, recall, line)
+    return plan(
+        rows, readiness.story_evidence(paths, today), dsa, recall, line,
+        tutor_line=tutor_line(paths, today),
+    )  # fmt: skip
+
+
+def tutor_line(paths: HubPaths, today: dt.date) -> str:
+    """What the tutor step covers: the latest pack with a core, unless it was
+    tutored today; "" when there is nothing to tutor."""
+    from workgraph.agents.study import tutor
+    from workgraph.agents.study.config import load as load_cfg
+    from workgraph.agents.study.runner import latest_pack
+
+    try:
+        pack = latest_pack(paths, load_cfg(paths).study_day(dt.datetime.now()))
+        topic = tutor.topic_of(pack) if pack else None
+    except (OSError, ValueError):
+        return ""
+    if topic is None or tutor.done_today(paths, topic.pack, today):
+        return ""
+    return f"reason out '{topic.concept}', one question at a time"
 
 
 def _run_step(step: dict[str, str], paths: HubPaths) -> int:
@@ -118,6 +145,11 @@ def _run_step(step: dict[str, str], paths: HubPaths) -> int:
     from workgraph.agents.study import config as study_cfg
 
     name = step["step"]
+    if name == "tutor":
+        from workgraph.agents.study import cli_tutor, tutor
+
+        ns = argparse.Namespace(concept="", stages=len(tutor.STAGES), no_notes=False)
+        return int(cli_tutor._tutor(ns, paths, study_cfg.load(paths)))
     if name == "bookmarks":
         from workgraph.agents.study import cli_bookmarks
 

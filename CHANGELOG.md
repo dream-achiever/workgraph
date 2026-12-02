@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.97.0] - 2026-12-02
+
+- feat(study): add Socratic tutor that teaches a pack by questions before answers
+
 ## [0.96.1] - 2026-12-01
 
 - fix(study): read EPUB members through a capped stream so a zip bomb cannot inflate past the budget

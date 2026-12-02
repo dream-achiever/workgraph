@@ -13,8 +13,16 @@ Now:
 - that browser is Chrome's own binary with ``--headless=new`` on the study
   profile: no window, no Dock icon, no focus taken. It reads the profile's
   sessions as the visible study Chrome would;
-- ``OnDemand.close`` closes it when the run ends (only when this run started
-  it; a study Chrome you opened yourself is left alone);
+- ``OnDemand.close`` closes it after each site and when the run ends (only
+  when this run started it; a study Chrome you opened yourself is left alone).
+  Even headless, it is "Google Chrome" to macOS (bundle ``com.google.Chrome``,
+  verified 2026-12-02): while it runs, a Dock or Spotlight launch of Chrome
+  goes to it and no window opens, so it must live only while pages need it;
+- it is tied to the run by a DevTools pipe (``--remote-debugging-pipe``): when
+  the run's process ends in any way (a job time limit, ``kill -9``, sleep), the
+  pipe closes and Chrome quits within a second (verified on Chrome 158). A
+  hidden browser left by an older run, whose owner is gone, is closed at the
+  start of the next run (``close_orphan``);
 - a visible window opens only when you sign in (``study site signin``); a
   headless browser still running then is closed first, so the sign-in window
   is the one you see (``close_headless``).
@@ -23,6 +31,8 @@ Now:
 from __future__ import annotations
 
 import contextlib
+import fcntl
+import os
 import subprocess
 import time
 from collections.abc import Callable
@@ -58,11 +68,27 @@ def argv(exe: Path, user_data: Path, folder: str, port: int = auto.PORT) -> list
         f"--profile-directory={folder or 'Default'}",
         f"--remote-debugging-port={port}",
         "--remote-debugging-address=127.0.0.1",
+        "--remote-debugging-pipe",  # lifeline: quits when the run's process ends
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-gpu",
         "about:blank",
     ]
+
+
+def _lifeline() -> tuple[tuple[int, int], tuple[int, int]]:
+    """Two pipes for Chrome's ``--remote-debugging-pipe`` (it reads fd 3 and
+    writes fd 4): (Chrome's ends, ours). Chrome quits when ours close, which
+    the kernel does when this process ends, however it ends. Every fd is
+    close-on-exec and at least 10, so no other child inherits a pipe and the
+    move to 3 and 4 in Chrome's child never overwrites one of them."""
+    r_in, w_in = os.pipe()  # we write -> Chrome reads (fd 3)
+    r_out, w_out = os.pipe()  # Chrome writes (fd 4) -> we read
+    ends = (r_in, w_out, w_in, r_out)
+    fds = [fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 10) for fd in ends]
+    for fd in (r_in, w_in, r_out, w_out):
+        os.close(fd)
+    return (fds[0], fds[1]), (fds[2], fds[3])
 
 
 def start(
@@ -71,20 +97,48 @@ def start(
     folder: str,
     popen: Callable[..., Any] = subprocess.Popen,
 ) -> Any:
-    """Start the headless study browser; its process, or None when no
-    browser is installed."""
+    """Start the headless study browser; its process (``.lifeline`` holds our
+    pipe ends), or None when no browser is installed."""
     exe = binary(browser)
     if exe is None:
         return None
     d = auto.profile_dir(paths)
     d.mkdir(parents=True, exist_ok=True)
-    return popen(
-        argv(exe, d, folder),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,  # a Ctrl-C of the run does not reach it twice
-    )
+    (c_in, c_out), ours = _lifeline()
+
+    def as_fd_3_and_4() -> None:  # in Chrome's child, before exec
+        os.dup2(c_in, 3)
+        os.dup2(c_out, 4)
+
+    try:
+        proc = popen(
+            argv(exe, d, folder),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,  # a Ctrl-C of the run does not reach it twice
+            pass_fds=(3, 4),
+            preexec_fn=as_fd_3_and_4,  # dup2 only: safe in the child
+        )
+    except BaseException:
+        for fd in ours:
+            os.close(fd)
+        raise
+    finally:
+        os.close(c_in)
+        os.close(c_out)
+    with contextlib.suppress(AttributeError):
+        proc.lifeline = ours
+    return proc
+
+
+def cut_lifeline(proc: Any) -> None:
+    """Close our pipe ends: Chrome quits on its own."""
+    for fd in getattr(proc, "lifeline", ()) or ():
+        with contextlib.suppress(OSError):
+            os.close(fd)
+    with contextlib.suppress(AttributeError):
+        proc.lifeline = ()
 
 
 def _pgrep(pattern: str) -> bool:
@@ -131,6 +185,67 @@ def close_headless(
     end = clock() + STOP_S
     while clock() < end and cdp.alive():
         sleep(0.5)
+    return True
+
+
+def _ps() -> list[tuple[int, int, str]]:
+    try:
+        done = subprocess.run(
+            ["/bin/ps", "-axww", "-o", "pid=,ppid=,command="],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    out = []
+    for line in done.stdout.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            out.append((int(parts[0]), int(parts[1]), parts[2]))
+    return out
+
+
+def orphans(
+    port: int = auto.PORT, ps: Callable[[], list[tuple[int, int, str]]] = _ps
+) -> list[int]:
+    """Headless study browsers on ``port`` whose owner is gone (the run that
+    started them ended without closing them, so launchd, pid 1, adopted
+    them). Helpers (``--type=``) are left to their browser."""
+    flag = f"--remote-debugging-port={port}"
+    return [
+        pid
+        for pid, ppid, cmd in ps()
+        if ppid == 1 and "--headless" in cmd and flag in cmd and "--type=" not in cmd
+    ]
+
+
+def close_orphan(
+    cdp: auto.Cdp | None = None,
+    log: Log = lambda m: None,
+    ps: Callable[[], list[tuple[int, int, str]]] = _ps,
+    kill: Callable[[int, int], None] = os.kill,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> bool:
+    """Close a hidden study browser left by an ended run: while it runs,
+    clicking Chrome in the Dock opens nothing. True when one was closed."""
+    cdp = cdp or auto.Cdp()
+    port = int(cdp.base.rsplit(":", 1)[-1])
+    pids = orphans(port, ps)
+    if not pids:
+        return False
+    with contextlib.suppress(OSError, ValueError):
+        if cdp.alive():
+            cdp.browser_call("Browser.close", {})
+    end = clock() + STOP_S
+    while clock() < end and orphans(port, ps):
+        sleep(0.5)
+    for pid in orphans(port, ps):  # it did not answer: end it
+        with contextlib.suppress(OSError):
+            kill(pid, 15)
+    log(f"site index: closed a hidden study browser left by an earlier run ({pids})")
     return True
 
 
@@ -195,6 +310,8 @@ class OnDemand:
             if self.cdp.alive():
                 self.cdp.browser_call("Browser.close", {})
         proc, self.proc = self.proc, None
+        if proc is not None:
+            cut_lifeline(proc)  # quits even if Browser.close got no answer
         if proc is not None and hasattr(proc, "wait"):
             try:
                 proc.wait(timeout=STOP_S)

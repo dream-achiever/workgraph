@@ -27,7 +27,7 @@ from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import learn, mastery, srs
 
 GROUPS = (
-    "daily: today, review, quiz, report, mock, flag · "
+    "daily: tutor, today, review, quiz, report, mock, flag · "
     "setup: init, doctor, config (settings), notes, sources, eval · "
     "more: status, open, export, basics, coverage, fixes, roles, progress, "
     "generate, render, improve, tick, lockscreen, pause, resume, schedule"
