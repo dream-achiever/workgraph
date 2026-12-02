@@ -1,0 +1,41 @@
+src/workgraph/agents/study/siteindex_signin_job.py
+  s_8e068d3e7a5579::t_863c310a4b4369 170-172,174
+  s_8e068d3e7a5579::t_04cf3ef4bd8123 105,158,185
+  s_8e068d3e7a5579::t_2511d364ce1194 10-11,13-14,37-38,125-127,176,178,197
+  s_8e068d3e7a5579::t_f0aa8cc89c4e92 1-9,12,15-36,39-104,106-124,128-157,159-169,173,175,177,179-184,186-196,198-200
+src/workgraph/agents/study/siteindex_outage.py
+  s_8e068d3e7a5579::t_6a7c9eba94fc93 102-105,108-109,113-114,122-125,127-129,132-136,138-139
+  s_8e068d3e7a5579::t_f2a4471c8f3e72 106-107,110-112,115-121,126,130-131,137,140
+src/workgraph/agents/study/config.py
+  s_8e068d3e7a5579::t_370f32687f9333 145-147,411,605
+src/workgraph/agents/study/siteindex_run.py
+  s_8e068d3e7a5579::t_3a0eabcda7d064 40,43,490-491
+  s_8e068d3e7a5579::t_f2a4471c8f3e72 100,221-224,226
+  s_8e068d3e7a5579::t_6a7c9eba94fc93 102-106,202-220,225,227-231,252-253,421-422,426-428,448-454,495-496
+src/workgraph/agents/study/cli_site.py
+  s_8e068d3e7a5579::t_a6829015fdc0ca 137-141,313,476-480
+  s_8e068d3e7a5579::t_8b26085e63d370 136
+tests/test_agents_study_siteindex_online.py
+  s_8e068d3e7a5579::t_863c310a4b4369 114
+  s_8e068d3e7a5579::t_d4f61ec6edb345 1-14,16-113,115-125,129-145,152-155,159-167,171-241
+  s_8e068d3e7a5579::t_c81aad5b1b2988 15,126-128,146-151,156-158,168-170
+  s_8e068d3e7a5579::t_2511d364ce1194 242-260
+src/workgraph/agents/study/siteindex_signin.py
+  s_8e068d3e7a5579::t_2511d364ce1194 119-120,123,127-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "73f6c11120deb2aeb8eda5d7a58ada5eb9385e17",
+  "prompts": {},
+  "sessions": {
+    "s_8e068d3e7a5579": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0483d3c6-cbfb-44fa-9999-cbfaa6a6c516",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
