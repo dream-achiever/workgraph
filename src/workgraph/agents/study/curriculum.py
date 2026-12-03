@@ -45,6 +45,10 @@ class Pick:
     notes: tuple[str, ...] = ()
     # the role's ladder tier (ladder.py): caps the pack's depth; "" = no cap
     tier: str = ""
+    # why the topic gate found it off your goal (topic_gate.py); "" = on goal
+    off_goal: str = ""
+    # a "revisit" day: the earlier pack it recalls (recall.py); "" otherwise
+    of: str = ""
 
 
 def schedule(order: list[str], priority: list[str]) -> list[str]:
@@ -140,6 +144,7 @@ def next_concept(
     priority: list[str] | None = None,
     fresh: Callable[[Role, list[str]], tuple[str, list[dict[str, Any]]]] | None = None,
     basics: Callable[[set[str]], str | None] | None = None,
+    fits: Callable[[Role, str], str] | None = None,
 ) -> Pick:
     """``priority`` roles (the AI roles) get every other day while any of
     them still has a curriculum concept left; on those days the curriculum
@@ -150,7 +155,16 @@ def next_concept(
     their packs instead (news.py).
 
     ``basics`` (basics.py) returns a prerequisite you lack, or None; when it
-    names one, the day teaches that as a beginner pack first."""
+    names one, the day teaches that as a beginner pack first.
+
+    ``fits`` (topic_gate.py) says why a basics, fresh or proposed concept is
+    off your goal ("" when it fits); such a concept is skipped. When every
+    proposal is off goal the first is used, and its reason is the Pick's
+    ``off_goal`` (the gate shows it) rather than no pack at all."""
+
+    def why(role: Role, concept: str) -> str:
+        return fits(role, concept) if fits is not None else ""
+
     unknown = [r for r in order if r not in roles]
     if unknown:
         raise ValueError(f"unknown role(s) {unknown}; known: {sorted(roles)}")
@@ -163,7 +177,7 @@ def next_concept(
     role = roles[days[at]]
     past = [h["concept"] for h in history if h.get("concept")]
     gap = basics(done) if basics is not None else None
-    if gap and gap.strip().lower() not in done:
+    if gap and gap.strip().lower() not in done and not why(role, gap.strip()):
         return Pick(role, gap.strip(), "basics")
     left = [c for c in role.concepts if c.strip().lower() not in done]
     if left:
@@ -173,17 +187,26 @@ def next_concept(
     if fresh is not None and role.id in (priority or []):
         concept, sources = fresh(role, past)
         new = concept and concept.strip().lower() not in done
-        if new and not (embed is not None and too_similar(concept, past[-200:], embed)):
+        similar = (
+            bool(new) and embed is not None and too_similar(concept, past[-200:], embed)
+        )
+        if new and not similar and not why(role, concept):
             return Pick(role, concept, "fresh", tuple(sources))
     if propose is None:
         raise ValueError(
             f"role {role.id}: every concept studied; add more in curriculum.toml"
         )
+    first: Pick | None = None
     for _ in range(4):
         candidate = propose(role, past[-60:]).strip().strip('"').strip()
         if not candidate or candidate.lower() in done:
             continue
         if embed is not None and too_similar(candidate, past[-200:], embed):
             continue
-        return Pick(role, candidate, "model")
+        reason = why(role, candidate)
+        if not reason:
+            return Pick(role, candidate, "model")
+        first = first or Pick(role, candidate, "model", off_goal=reason)
+    if first is not None:
+        return first
     raise ValueError(f"role {role.id}: the model proposed no new concept")

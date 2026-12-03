@@ -135,7 +135,7 @@ def test_kb_reader_survives_a_half_swapped_save(
     (d / "index.json").write_text(json.dumps(meta))
     monkeypatch.setattr(kb.time, "sleep", lambda _s: None)
     got, vecs = kb.load_index(paths)
-    assert len(got["chunks"]) == 2 and len(vecs) == 2 * kb.DIMS
+    assert len(got["chunks"]) == 2 and len(vecs) == 2 * kb.dims_of(got)
     (d / "index.json.tmp").unlink()
     assert kb.load_index(paths)[0]["chunks"] == []  # truly broken: start over
 

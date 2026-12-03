@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Commands that wait for the next office day (officequeue.py), and model jobs
+that no longer start on a WFH day (schedule.runner._models_open)."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+
+import pytest
+
+from workgraph.agents import officequeue as oq
+from workgraph.agents import todo
+from workgraph.agents.context import HubPaths
+from workgraph.agents.localmodels import hours, wfh
+from workgraph.agents.schedule import runner as sched_runner
+from workgraph.agents.schedule.model import load_jobs
+
+WFH_DAY = dt.datetime(2026, 12, 3, 10, 0)  # a Thursday
+OFFICE_DAY = dt.datetime(2026, 12, 8, 10, 0)  # a Tuesday
+EVENING = dt.datetime(2026, 12, 8, 20, 0)
+INSTALL = ["workgraph", "agents", "models", "install", "bespoke-minicheck"]
+
+
+@pytest.fixture
+def paths(tmp_path: Path) -> HubPaths:
+    home = tmp_path / "home"
+    home.mkdir()
+    p = HubPaths(home=home)
+    hours.save(p, hours.Hours(start="09:00", end="17:30"))
+    wfh.save(p, wfh.Wfh().mark(WFH_DAY.date(), True), today=WFH_DAY.date())
+    return p
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["ls", "-la"],
+        ["workgraph", "agents", "approve"],
+        ["workgraph", "agents", "lessons", "promote", "x"],
+        ["workgraph", "agents", "pending", "apply", "client-hooks"],
+        ["workgraph", "agents", "secret", "set", "k"],
+        ["workgraph", "agents", "todo", "done", "abc"],
+        ["workgraph", "agents", "study", "site", "signin", "--open", "3"],
+        ["workgraph", "agents", "study", "site", "signin", "--setup"],
+        ["workgraph", "agents", "office", "run"],
+        ["/tmp/x/workgraph", "agents", "models", "install", "m"],
+        ["workgraph", "--home", "/x", "agents", "approve"],
+        ["workgraph", "agents", "--x", "approve"],
+        ["workgraph", "agents", "study", "generate", "--setup"],
+    ],
+)
+def test_human_only_and_non_workgraph_commands_are_refused(argv: list[str]) -> None:
+    assert oq.refused(argv)
+
+
+def test_parse_refuses_shell_operators() -> None:
+    assert oq.parse("workgraph agents study generate --force # rebuild") == [
+        "workgraph",
+        "agents",
+        "study",
+        "generate",
+        "--force",
+    ]
+    for bad in ("workgraph a && rm -rf x", "workgraph a | sh", "workgraph $(x)"):
+        with pytest.raises(ValueError):
+            oq.parse(bad)
+
+
+def test_queue_waits_through_wfh_and_evening_then_runs_once(paths: HubPaths) -> None:
+    item = oq.add(paths, INSTALL, "refused on a WFH day", now=WFH_DAY)
+    assert oq.add(paths, INSTALL, now=WFH_DAY)["id"] == item["id"]  # once
+    ran: list[list[str]] = []
+
+    def runner(argv: list[str], timeout: int) -> tuple[int, str]:
+        ran.append(argv)
+        return 0, "installed"
+
+    assert oq.run_due(paths, WFH_DAY, runner)["closed"]  # a WFH day
+    assert oq.run_due(paths, EVENING, runner)["closed"].startswith(
+        "outside model hours"
+    )
+    assert ran == []
+    got = oq.run_due(paths, OFFICE_DAY, runner)
+    assert got == {
+        "ran": [{"id": item["id"], "exit": 0, "status": "done"}],
+        "closed": "",
+    }
+    assert ran == [INSTALL]
+    assert oq.run_due(paths, OFFICE_DAY, runner)["ran"] == []  # done: not again
+    stored = oq.items(paths, all_=True)[0]
+    assert stored["output"] == "installed" and stored["tries"] == 1
+    assert oct(oq.queue_path(paths).stat().st_mode)[-3:] == "600"
+
+
+def test_a_failing_command_is_tried_max_tries_times(paths: HubPaths) -> None:
+    oq.add(paths, INSTALL, now=WFH_DAY)
+    rows: list[dict[str, object]] = []
+    for n in range(1, oq.MAX_TRIES + 2):
+        oq.run_due(paths, OFFICE_DAY, lambda a, t: (1, "boom"))
+        rows = oq.items(paths, all_=True)
+        assert rows[0]["tries"] == min(n, oq.MAX_TRIES)
+    assert rows[0]["status"] == "failed" and rows[0]["exit"] == 1
+
+
+def test_todos_refused_only_for_the_day_are_queued_and_stay_open(
+    paths: HubPaths,
+) -> None:
+    todo.add_item(
+        paths,
+        title="Install the grounding checker on an office day",
+        command="workgraph agents models install bespoke-minicheck",
+        why="Model installs are refused on a work-from-home day",
+    )
+    todo.add_item(
+        paths,
+        title="Approve MCP servers",
+        command="workgraph agents approve",
+        why="refused on a WFH day",  # still human-only
+    )
+    todo.add_item(
+        paths,
+        title="Sign in",
+        command="workgraph agents study site signin --open 10",
+        why="needs your Google account",
+    )
+    got = oq.from_todos(paths, WFH_DAY)
+    assert [g["argv"] for g in got] == [INSTALL]
+    assert got[0]["todo"]
+    assert len(todo.list_items(paths)) == 3  # only the developer closes todos
+
+
+def test_ensure_job_adds_a_model_hours_job_once(paths: HubPaths) -> None:
+    assert oq.ensure_job(paths) is True
+    assert oq.ensure_job(paths) is False
+    job = load_jobs(paths)[oq.JOB]
+    assert job.models and job.steps[0].argv == ["workgraph", "agents", "office", "run"]
+
+
+def _cli(p: HubPaths, *argv: str) -> int:
+    from workgraph.__main__ import build_parser
+    from workgraph.agents.cli import cmd_agents
+
+    args = build_parser().parse_args(["agents", "--home", str(p.home), *argv])
+    return cmd_agents(args)
+
+
+def test_cli_add_list_and_refuse(
+    paths: HubPaths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _cli(paths, "office", "add", "--why", "w", "--", *INSTALL) == 0
+    out = capsys.readouterr().out
+    assert "queued" in out and f"scheduled job {oq.JOB} added" in out
+    assert _cli(paths, "office", "list", "--json") == 0
+    assert json.loads(capsys.readouterr().out)[0]["argv"] == INSTALL
+    assert _cli(paths, "office", "add", "--", "workgraph", "agents", "approve") == 2
+    assert _cli(paths, "office", "run") == 0  # closed now or ran: never raises
+
+
+# --------------------------------------------------- scheduler on a WFH day
+def test_model_jobs_do_not_start_on_a_wfh_day(paths: HubPaths) -> None:
+    assert not sched_runner._models_open(paths, WFH_DAY)
+    assert sched_runner._models_open(paths, OFFICE_DAY)
+    assert not sched_runner._models_open(paths, EVENING)

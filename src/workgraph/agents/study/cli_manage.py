@@ -620,6 +620,13 @@ def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
             "no notes folder; add one: workgraph agents study notes add PATH"
         )
     if cmd == "index":
+        from workgraph.agents.study import kb_context
+
+        context = (  # one line about each changed file (contextual retrieval)
+            kb_context.summarizer(_base()._RuntimeChat(rt), roles.writer, _base()._log)
+            if roles.writer
+            else None
+        )
         counts = kb.build(
             paths,
             roots,
@@ -627,6 +634,8 @@ def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
             roles.embedder,
             embed,
             _base()._log,
+            resize=True,  # an older, smaller index moves to kb.DIMS here
+            context=context,
         )
         print(json.dumps(counts))
         return 0

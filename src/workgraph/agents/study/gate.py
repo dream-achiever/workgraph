@@ -11,7 +11,7 @@ next to it, so it needs no model and runs on any day.
 | checked   | the primer and every answer are verified or fixed, nothing open    |
 | grounded  | pages from your bookmarks back it, and the primer is source-backed  |
 | scaffold  | problem, naive try, why it breaks, fix, analogy and its limit      |
-| on_goal   | a senior-level topic (no beginner chapter, no off-goal course page) |
+| on_goal   | a senior topic on your goal; an incident topic has your STAR story  |
 | fresh     | not the same concept as an earlier day's pack                      |
 | numbers   | every number in the outline is in the checked text or its sources  |
 | ladder    | questions climb at least two levels                                |
@@ -109,9 +109,24 @@ def scaffold(pack: dict[str, Any]) -> Result:
 
 
 def on_goal(pack: dict[str, Any]) -> Result:
+    """A senior topic on your goal (topic_gate.py marks ``off_goal``); an
+    incident or behavioural topic also tells one of YOUR stories as STAR."""
+    from workgraph.agents.study import star
+
     concept = str(pack.get("concept") or "")
     if _BEGINNER.search(concept):
         return Result("on_goal", False, f"beginner topic: {concept[:60]}")
+    if pack.get("off_goal"):
+        return Result("on_goal", False, f"{pack['off_goal']}: {concept[:60]}")
+    if star.applies(concept):
+        story = (
+            pack.get("star_story") if isinstance(pack.get("star_story"), dict) else {}
+        )
+        if not (story or {}).get("situation"):
+            todo = "; ".join((story or {}).get("todo") or []) or f"`{star.ADD}`"
+            return Result(
+                "on_goal", False, f"incident topic without your STAR story ({todo})"
+            )
     return Result("on_goal", True)
 
 

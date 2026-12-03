@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.study import gate, mermaid, star, understand
+from workgraph.agents.study import gate, mermaid, recall, star, understand
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.check import DRAFT_LABEL, FAILED_NOTE, failed, open_points
 
@@ -76,6 +76,9 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
         f"> {gate.status_line(pack)}",
         "",
     ]
+    ask = recall.markdown(pack.get("recall"))
+    if ask:  # a revisit: pull it out of memory before reading it again
+        lines += [f"## {recall.TITLE}", "", ask, ""]
     core = understand.markdown(pack.get("understand") or {})
     if core:  # the two-minute core first: read it, then go deeper
         lines += [f"## {understand.TITLE}", "", core.rstrip(), ""]
@@ -106,6 +109,9 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
             lines += [f"## {title}", "", block, ""]
     if pack.get("pitfalls"):
         lines += ["## Common pitfalls", "", *[f"- {p}" for p in pack["pitfalls"]], ""]
+    told = star.story_markdown(pack.get("star_story") or {})
+    if told:  # an incident topic: your own story as STAR
+        lines += [f"## {star.STAR_TITLE}", "", told, ""]
     drill = star.drill_line(pack)
     if drill:
         lines += [drill, ""]

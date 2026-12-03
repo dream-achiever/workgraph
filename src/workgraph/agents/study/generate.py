@@ -804,6 +804,7 @@ def build_pack(
         "role": pick.role.id,
         "role_title": pick.role.title,
         "source": pick.source,
+        **({"off_goal": pick.off_goal} if pick.off_goal else {}),
         "title": data["title"],
         **({"depth": data["depth"]} if data.get("depth") else {}),
         **({"tier": data["tier"]} if data.get("tier") else {}),

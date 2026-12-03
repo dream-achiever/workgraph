@@ -18,7 +18,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.study import diagram, gate, understand
+from workgraph.agents.study import diagram, gate, recall, star, understand
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.check import FAILED_NOTE, failed
 from workgraph.agents.study.learn import rate_links
@@ -117,11 +117,19 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
         + reading_html(pack, "h3")
         + sources_html(pack).replace("<h2>", "<h3>").replace("</h2>", "</h3>")
     )
-    cards = [_card(f"{day} · Concept of the day · 1/{total}", overview)]
+    ask = recall.markdown(pack.get("recall"))
+    told = star.story_markdown(pack.get("star_story") or {})
+    total += bool(ask) + bool(told)
+    cards = []
+    if ask:  # a revisit: recall before the pack is shown again
+        cards.append(_card(f"{day} · {recall.TITLE} · 1/{total}", to_html(ask)))
+    cards.append(
+        _card(f"{day} · Concept of the day · {len(cards) + 1}/{total}", overview)
+    )
     if has_primer:
         cards.append(
             _card(
-                f"{title} · Basics first · 2/{total}",
+                f"{title} · Basics first · {len(cards) + 1}/{total}",
                 '<p class="foot">New to this? Read this before the questions.</p>'
                 + _question({**primer, "answer_md": understand.primer_text(pack)}),
             )
@@ -134,6 +142,12 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
             _card(
                 f"{title} · Q{i}/{len(qs)} · {n}/{total}",
                 _question(q, think_first=True) + rate,
+            )
+        )
+    if told:
+        cards.append(
+            _card(
+                f"{title} · {star.STAR_TITLE} · {len(cards) + 1}/{total}", to_html(told)
             )
         )
     if gaps:

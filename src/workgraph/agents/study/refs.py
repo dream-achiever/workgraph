@@ -444,10 +444,24 @@ def _docs(rows: list[Any]) -> list[Doc]:
 
 
 # ----------------------------------------------------------------- passages
+RERANK_POOL = 16  # word-matched passages a reranker re-scores per question
+
+
 def passages(
-    docs: list[Doc], query: str, k: int = PASSAGES, chars: int = PASSAGE_CHARS
+    docs: list[Doc],
+    query: str,
+    k: int = PASSAGES,
+    chars: int = PASSAGE_CHARS,
+    rerank: Any = None,
+    log: Callable[[str], None] = lambda _m: None,
 ) -> list[dict[str, str]]:
-    """The ``k`` best passages for ``query``, ids ``R1..Rk`` (deterministic)."""
+    """The ``k`` best passages for ``query``, ids ``R1..Rk`` (deterministic).
+
+    ``rerank`` (``kb_rerank.Rerank``, optional): a cross-encoder reads the
+    question with each of the best ``RERANK_POOL`` word-matched passages and
+    orders them by meaning, so the writer cites the passage that answers the
+    question, not the one that repeats its words. Any failure keeps the word
+    order (``kb_rerank.apply``)."""
     words = kb.terms(query)
     if not words or not docs:
         return []
@@ -476,10 +490,19 @@ def passages(
                 )
             )
     scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    ranked = [p for _, _, p in scored]
+    if rerank is not None and len(ranked) > 1:
+        from workgraph.agents.study import kb_rerank
+
+        pool = ranked[:RERANK_POOL]
+        best = kb_rerank.apply(
+            rerank, query, [f"{p['title']}\n{p['text']}" for p in pool], log
+        )
+        ranked = [pool[i] for i in best] + ranked[RERANK_POOL:]
     out: list[dict[str, str]] = []
     seen_text: set[str] = set()
     per_doc: dict[str, int] = {}
-    for _, _, p in scored:
+    for p in ranked:
         key = p["text"][:120]
         if key in seen_text or per_doc.get(p["url"], 0) >= PER_DOC:
             continue

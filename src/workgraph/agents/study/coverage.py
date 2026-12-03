@@ -83,8 +83,9 @@ def compute(
             qs += [_cut(v) for v in embed(names[start : start + kb.BATCH])]
         words = [kb.terms(c) for c in names]
         top: list[list[tuple[float, int]]] = [[] for _ in qs]
+        stride = kb.dims_of(meta)  # the index's own vector size
         for i in range(len(meta["chunks"])):
-            row = _cut(vecs[i * kb.DIMS : i * kb.DIMS + DIMS])
+            row = _cut(vecs[i * stride : i * stride + DIMS])
             for j, q in enumerate(qs):
                 s = sum(map(operator.mul, q, row))
                 if len(top[j]) < RERANK or s > top[j][0][0]:

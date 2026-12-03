@@ -159,6 +159,19 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     )
     lgrp.add_argument("--json", action="store_true", help="Print JSON")
 
+    office = asub.add_parser(
+        "office", help="Commands that wait for the next office day, then run alone"
+    )
+    osub = office.add_subparsers(dest="office_command", required=True)
+    oadd = osub.add_parser("add", help="Queue one workgraph command for the office day")
+    oadd.add_argument("--why", default="", help="Why it waits")
+    oadd.add_argument("argv", nargs=argparse.REMAINDER, help="-- workgraph ...")
+    olist = osub.add_parser("list", help="Queued commands (--all: with finished ones)")
+    olist.add_argument("--all", action="store_true")
+    olist.add_argument("--json", action="store_true")
+    osub.add_parser("import-todos", help="Queue open todos refused only for the day")
+    osub.add_parser("run", help="Run the queue now if it is an office day in hours")
+
     todo = asub.add_parser("todo", help="Steps only the developer can do (ADR-0049)")
     tsub = todo.add_subparsers(dest="todo_command", required=True)
     tadd = tsub.add_parser("add", help="Record a step that needs the developer")
@@ -530,6 +543,8 @@ def cmd_agents(args: argparse.Namespace) -> int:
             return _cmd_doctor(args, paths)
         if command == "todo":
             return _cmd_todo(args, paths)
+        if command == "office":
+            return _cmd_office(args, paths)
         if command == "skills":
             return _cmd_skills(args, paths)
         if command == "mcp-update":
@@ -1077,6 +1092,57 @@ def _review_lesson_groups(paths: HubPaths) -> int:
                 if pick in ("p", "r"):
                     decide(lid, pick)
     return 0
+
+
+def _cmd_office(args: argparse.Namespace, paths: HubPaths) -> int:
+    import shlex
+
+    from workgraph.agents import officequeue as oq
+
+    sub = args.office_command
+    if sub == "add":
+        argv = (
+            [a for a in args.argv if a != "--"]
+            if args.argv[:1] == ["--"]
+            else args.argv
+        )
+        try:
+            item = oq.add(paths, list(argv), args.why)
+        except ValueError as exc:
+            print(f"not queued: {exc}", file=sys.stderr)
+            return 2
+        added = oq.ensure_job(paths)
+        print(f"queued {item['id']}: {shlex.join(item['argv'])}")
+        if added:
+            print(f"scheduled job {oq.JOB} added: runs it on the next office day")
+        return 0
+    if sub == "import-todos":
+        got = oq.from_todos(paths)
+        if got:
+            oq.ensure_job(paths)
+        for item in got:
+            print(f"queued {item['id']} (todo {item.get('todo', '')[:8]}): "
+                  f"{shlex.join(item['argv'])}")  # fmt: skip
+        print(f"{len(got)} todo command(s) wait for the office day")
+        return 0
+    if sub == "list":
+        rows = oq.items(paths, all_=args.all)
+        if args.json:
+            print(json.dumps(rows, indent=2))
+            return 0
+        for r in rows:
+            tail = f" exit {r['exit']}" if "exit" in r else ""
+            print(f"{r['id']}  {r['status']:<8}{tail}  {shlex.join(r['argv'])}")
+        if not rows:
+            print("nothing waits for the office day")
+        return 0
+    report = oq.run_due(paths, log=print)
+    if report["closed"]:
+        print(f"office queue waits: {report['closed']}")
+        return 0
+    failed = [r for r in report["ran"] if r["exit"] != 0]
+    print(f"office queue: ran {len(report['ran'])}, {len(failed)} failed")
+    return 1 if failed else 0
 
 
 def _cmd_todo(args: argparse.Namespace, paths: HubPaths) -> int:

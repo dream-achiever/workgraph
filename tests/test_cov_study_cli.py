@@ -950,7 +950,7 @@ def test_notes_index_and_search(
     rt = _fake_models(monkeypatch)
     built: list[Any] = []
 
-    def fake_build(paths, roots, exclude, embedder, embed, log):  # type: ignore[no-untyped-def]
+    def fake_build(paths, roots, exclude, embedder, embed, log, **kw):  # type: ignore[no-untyped-def]
         built.append((roots, exclude, embedder, embed(["abcd"])))
         return {"files": 2, "chunks": 5, "embedded": 5}
 
@@ -999,7 +999,12 @@ def test_schedule_print_and_remove_restores_picture(
 
     assert _cli(paths, "schedule", "print") == 0
     jobs = json.loads(capsys.readouterr().out)
-    assert [j["name"] for j in jobs] == ["study", "study-repair"]
+    assert [j["name"] for j in jobs] == [
+        "study",
+        "study-repair",
+        "study-sites",
+        "study-sites-alive",
+    ]
     assert "study" not in load_jobs(paths)
     assert _cli(paths, "schedule", "install") == 0
     out = capsys.readouterr().out
@@ -1018,8 +1023,8 @@ def test_schedule_print_and_remove_restores_picture(
     runner.save_state(paths, st)
     assert _cli(paths, "schedule", "remove") == 0
     assert (
-        "removed jobs study, study-repair, study-lock; your desktop picture is restored"
-        in (capsys.readouterr().out)
+        "removed jobs study, study-repair, study-lock, study-sites, study-sites-alive;"
+        " your desktop picture is restored" in (capsys.readouterr().out)
     )
     assert "study" not in load_jobs(paths)
     assert restored == [runner.backup_file(paths)]

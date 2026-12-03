@@ -8,7 +8,10 @@ with the local embedding model. The index lives in ``~/.agents/study/kb/``
 (``index.json`` + ``vectors.f32``) and is rebuilt incrementally: chunks of
 unchanged files keep their vectors. Vectors are cut to ``DIMS``
 (Matryoshka-style models keep most quality) and normalised, so search is a dot
-product in pure Python.
+product in pure Python. An index keeps the size it was built with
+(``index.json`` ``dims``; 256 before 1024 became the default): the query is
+cut to that size, and only a full rebuild (``study notes index``) moves an
+older index to ``DIMS``, so the budgeted ticks never mix two sizes.
 
 Search is hybrid (ADR-0093 §2): the dense ranking and a BM25 ranking from a
 SQLite FTS5 file beside the vectors (``kb_fts``) are fused with Reciprocal
@@ -34,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study import kb_extract, kb_fts, kb_fusion, kb_rerank
+from workgraph.agents.study import kb_context, kb_extract, kb_fts, kb_fusion, kb_rerank
 from workgraph.agents.study.config import study_dir
 
 TEXT_EXT = {".md", ".markdown", ".txt", ".html", ".htm"}
@@ -51,7 +54,8 @@ SKIP_DIRS = {
 MAX_FILE_BYTES = 6_000_000
 MAX_DOC_BYTES = 80_000_000  # books and papers are larger than notes
 CHUNK_CHARS = 1600
-DIMS = 256
+DIMS = 1024  # qwen3-embedding's full size; 256 lost meaning on close calls
+OLD_DIMS = 256  # the size before DIMS became 1024
 BATCH = 32
 
 Embed = Callable[[list[str]], list[list[float]]]
@@ -185,8 +189,18 @@ def discover(roots: list[Path], exclude: set[Path]) -> list[Path]:
     return found
 
 
-def _norm(v: list[float]) -> list[float]:
-    v = v[:DIMS]
+def dims_of(meta: dict[str, Any]) -> int:
+    """The vector size ``meta``'s index was built with."""
+    try:
+        return int(meta.get("dims") or OLD_DIMS)
+    except (TypeError, ValueError):
+        return OLD_DIMS
+
+
+def _norm(v: list[float], dims: int = DIMS) -> list[float]:
+    """``v`` cut (or zero-padded) to ``dims`` and normalised: every vector of
+    an index has the index's size, whatever the model returned."""
+    v = list(v[:dims]) + [0.0] * max(0, dims - len(v))
     n = math.sqrt(sum(x * x for x in v)) or 1.0
     return [x / n for x in v]
 
@@ -221,7 +235,10 @@ def _read_pair(
     ):
         return None
     meta.setdefault("files", {})
-    if len(vecs) != len(meta["chunks"]) * DIMS:
+    n = len(meta["chunks"])
+    if not meta.get("dims") and n and len(vecs) % n == 0:
+        meta["dims"] = len(vecs) // n  # an index from before "dims" was saved
+    if len(vecs) != n * dims_of(meta):
         return None
     return meta, vecs
 
@@ -305,8 +322,16 @@ def build(
     embed: Embed,
     log: Log,
     max_new: int | None = None,
+    resize: bool = False,
+    context: kb_context.Context | None = None,
 ) -> dict[str, int]:
     """Bring the index up to date; returns counts.
+
+    ``resize`` (a full build only): an index of another size than ``DIMS`` is
+    embedded again at ``DIMS``; otherwise it keeps its size.
+
+    ``context`` (``kb_context.summarizer``): one line about each changed file,
+    embedded in front of its chunks; without it the file's title is used.
 
     Changed files are re-embedded in batches across files; a file's new chunks
     replace its old ones only when all of them are embedded. Progress is saved
@@ -315,7 +340,9 @@ def build(
     Raises :class:`IndexBusy` while another process builds the index.
     """
     with _writer_lock(kb_dir(paths)):
-        return _build(paths, roots, exclude, model, embed, log, max_new)
+        return _build(
+            paths, roots, exclude, model, embed, log, max_new, resize, context
+        )
 
 
 def _build(
@@ -326,24 +353,37 @@ def _build(
     embed: Embed,
     log: Log,
     max_new: int | None,
+    resize: bool = False,
+    context: kb_context.Context | None = None,
 ) -> dict[str, int]:
     roots = index_roots(paths, roots)
     old, old_vecs = load_index(paths)
-    if old.get("model") != model:
+    fresh = not old["chunks"]  # a new index takes the model's size, up to DIMS
+    dims = dims_of(old) if not fresh else DIMS
+    if old.get("model") != model or (resize and max_new is None and dims != DIMS):
+        if old["chunks"] and old.get("model") == model:
+            log(
+                f"notes index: {dims} -> {DIMS} dimensions; embedding every chunk again"
+            )
         old, old_vecs = {"files": {}, "chunks": [], "model": model}, array.array("f")
+        dims, fresh = DIMS, True
     by_file: dict[str, list[int]] = {}
     for i, c in enumerate(old["chunks"]):
         by_file.setdefault(c["file"], []).append(i)
     files: dict[str, str] = {}
+    old_ctx: dict[str, str] = old.get("contexts") or {}
+    contexts: dict[str, str] = {}
     chunks_out: list[dict[str, str]] = []
     vecs: array.array[float] = array.array("f")
 
     def keep_old(key: str) -> None:
         for i in by_file.get(key, []):
             chunks_out.append(old["chunks"][i])
-            vecs.extend(old_vecs[i * DIMS : (i + 1) * DIMS])
+            vecs.extend(old_vecs[i * dims : (i + 1) * dims])
         if key in old["files"] and key in by_file:
             files[key] = old["files"][key]
+            if key in old_ctx:
+                contexts[key] = old_ctx[key]
 
     # a notes folder that is not there right now (an unplugged drive, a sync
     # folder not mounted): its files are outside every root and missing on
@@ -356,6 +396,7 @@ def _build(
         if not p.exists() and not any(p.is_relative_to(r) for r in resolved):
             keep_old(key)
     todo: list[tuple[str, str, list[dict[str, str]]]] = []
+    texts: dict[str, str] = {}
     reused = 0
     for p in discover(roots, exclude):
         key, stamp = str(p), _stamp(p)
@@ -369,6 +410,7 @@ def _build(
             continue
         pieces = [{"file": key, "heading": h, "text": b} for h, b in chunks(text)]
         todo.append((key, stamp, pieces))
+        texts[key] = text[:20000]  # the context reads only the start
     budget = sum(len(t[2]) for t in todo) if max_new is None else max_new
     chosen: list[tuple[str, str, list[dict[str, str]]]] = []
     used = 0
@@ -380,6 +422,11 @@ def _build(
         used += len(item[2])
     total = used
     d = kb_dir(paths)
+    for key, _, pieces in chosen:  # one line about each file, before its chunks
+        if pieces:
+            text = texts.get(key, "")
+            contexts[key] = (context or kb_context.title_of)(key, text)
+    texts.clear()
     queue = [(key, c) for key, _, pieces in chosen for c in pieces]
     stamps = {key: stamp for key, stamp, _ in chosen}
     left = {key: len(pieces) for key, _, pieces in chosen}
@@ -390,12 +437,18 @@ def _build(
     meta: dict[str, Any] = {}
     for start in range(0, len(queue), BATCH):
         batch = queue[start : start + BATCH]
-        inputs = [f"{c['heading']}\n{c['text']}"[:2000] for _, c in batch]
+        inputs = [
+            kb_context.embed_input(contexts.get(key, ""), c["heading"], c["text"])
+            for key, c in batch
+        ]
         out = embed(inputs)
         if len(out) != len(batch):
             raise RuntimeError("embedding model returned a wrong number of vectors")
+        if fresh and not chunks_out and not ready and out and out[0]:
+            dims = min(DIMS, len(out[0]))  # e.g. a 768-dim model: 768, not 1024
+        fresh = False
         for (key, c), v in zip(batch, out, strict=True):
-            ready.setdefault(key, []).append((c, _norm(v)))
+            ready.setdefault(key, []).append((c, _norm(v, dims)))
             left[key] -= 1
             if left[key] == 0:
                 for chunk, vec in ready.pop(key):
@@ -406,10 +459,22 @@ def _build(
         since_save += len(batch)
         if since_save >= CHECKPOINT_CHUNKS:
             log(f"  embedded {embedded}/{total} new chunks (saved)")
-            meta = {"files": files, "chunks": chunks_out, "model": model, "dims": DIMS}
+            meta = {
+                "files": files,
+                "chunks": chunks_out,
+                "model": model,
+                "dims": dims,
+                "contexts": {k: v for k, v in contexts.items() if k in files},
+            }
             _save(d, meta, vecs)
             since_save = 0
-    meta = {"files": files, "chunks": chunks_out, "model": model, "dims": DIMS}
+    meta = {
+        "files": files,
+        "chunks": chunks_out,
+        "model": model,
+        "dims": dims,
+        "contexts": {k: v for k, v in contexts.items() if k in files},
+    }
     _save(d, meta, vecs)
     tag = kb_fts.stamp(d / "index.json", len(chunks_out))
     if kb_fts.available() and not kb_fts.write(d, chunks_out, tag):
@@ -500,11 +565,12 @@ def search(
     got = embed([query])
     if not got or not got[0]:
         return []
-    q = _norm(got[0])
+    n = dims_of(meta)
+    q = _norm(got[0], n)
     words = terms(query)
     chunks_ = meta["chunks"]
     dense_score = [
-        sum(a * b for a, b in zip(q, vecs[i * DIMS : (i + 1) * DIMS], strict=False))
+        sum(a * b for a, b in zip(q, vecs[i * n : (i + 1) * n], strict=False))
         for i in range(len(chunks_))
     ]
     depth = max(200, k * 20)

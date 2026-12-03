@@ -79,3 +79,105 @@ def drill_line(pack: dict[str, Any]) -> str:
     if not applies(str(pack.get("concept") or "")):
         return ""
     return f"Practise this with your own incident: `{DRILL}`."
+
+
+# ------------------------------------------------------------ your own story
+INTERVIEW = "workgraph agents career stories interview {id}"
+ADD = "workgraph agents career stories add"
+STAR_PARTS = ("situation", "task", "action", "result", "learning")
+STAR_TITLE = "Tell it as STAR, with your own story"
+
+
+def _overlap(concept: str, s: dict[str, Any]) -> int:
+    from workgraph.agents.career import stories
+    from workgraph.agents.study import siteindex_terms as terms
+
+    want = set(terms.words(concept))
+    have = set(terms.words(stories.story_text(s) + " " + str(s.get("title") or "")))
+    have |= set(terms.words(" ".join(str(t) for t in s.get("themes") or [])))
+    return len(want & have)
+
+
+def pick_story(concept: str, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Your story that fits ``concept`` best: never one that still names a
+    private term; a confirmed story before a draft, then the most shared
+    words, then the newest."""
+    ok = [s for s in rows if not s.get("leaks") and s.get("status") != "archived"]
+    if not ok:
+        return None
+    return max(
+        ok,
+        key=lambda s: (
+            s.get("status") == "confirmed",
+            _overlap(concept, s),
+            str(s.get("at") or ""),
+        ),
+    )
+
+
+def from_story(s: dict[str, Any], private_terms: list[str]) -> dict[str, Any]:
+    """The STAR block of a pack, from story ``s`` (sanitised again: the notes
+    leave this Mac). A part the story lacks says how to add it."""
+    from workgraph.agents.career import stories, stories_star
+
+    raw = s.get("star")
+    star_: dict[str, Any] = raw if isinstance(raw, dict) else stories_star.star(s)
+    sid = str(s.get("id") or "")[:8]
+    parts = {
+        k: stories.sanitise(" ".join(str(star_.get(k) or "").split()), private_terms)
+        for k in STAR_PARTS
+    }
+    todo = []
+    if not parts["task"]:
+        todo.append(f"say what YOUR part was: `{INTERVIEW.format(id=sid)}`")
+    if not parts["result"]:
+        todo.append("add a result you can measure (time to recover, users affected)")
+    return {
+        "id": sid,
+        "title": stories.sanitise(str(s.get("title") or ""), private_terms),
+        "status": str(s.get("status") or "draft"),
+        **parts,
+        "followups": [
+            stories.sanitise(str(f), private_terms) for f in (s.get("followups") or [])
+        ][:3],
+        "todo": todo,
+    }
+
+
+def own_story(paths: Any, concept: str) -> dict[str, Any]:
+    """The STAR block for an incident pack, or ``{"todo": [...]}`` when you
+    have no story yet; ``{}`` when the concept is not an incident topic."""
+    if not applies(concept):
+        return {}
+    from workgraph.agents.career import config, stories
+
+    try:
+        rows = stories.load(paths)["stories"]
+        terms_ = list(config.load(paths).private_terms)
+    except (OSError, ValueError) as exc:
+        return {"todo": [f"career stories not read ({exc})"]}
+    s = pick_story(concept, rows)
+    if s is None:
+        return {"todo": [f"write one incident story first: `{ADD}`"]}
+    return from_story(s, terms_)
+
+
+def story_markdown(block: dict[str, Any]) -> str:
+    """The pack section that tells your story as STAR; "" without one."""
+    if not block:
+        return ""
+    lines: list[str] = []
+    if block.get("title"):
+        lines += [
+            f"Your story: **{block['title']}** ({block.get('status', 'draft')})",
+            "",
+        ]
+    for k in STAR_PARTS:
+        if block.get(k):
+            lines.append(f"- **{k.capitalize()}:** {block[k]}")
+    if block.get("followups"):
+        lines += ["", "Follow-ups to be ready for:"]
+        lines += [f"- {f}" for f in block["followups"]]
+    if block.get("todo"):
+        lines += ["", "To finish it:"] + [f"- {t}" for t in block["todo"]]
+    return "\n".join(lines).strip()

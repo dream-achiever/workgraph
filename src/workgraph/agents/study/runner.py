@@ -34,6 +34,7 @@ from workgraph.agents.study import (
     render,
     screenshot,
     srs,
+    topic_gate,
     wallpaper,
 )
 from workgraph.agents.study import generate as gen
@@ -467,6 +468,8 @@ def _generate_locked(
             partial["source"],
             tuple(partial.get("sources") or ()),
             tuple(partial.get("notes") or ()),
+            off_goal=str(partial.get("off_goal") or ""),
+            of=str(partial.get("of") or ""),
         )
         log(f"resuming the unfinished pack for {day}: {pick.concept}")
         carried_over(partial, day, log)
@@ -508,7 +511,10 @@ def _generate_locked(
             priority=priority,
             fresh=fresh_picker(paths, cfg, chat, roles.writer, now, log),
             basics=basics_picker(paths, cfg, history),
+            fits=topic_gate.for_run(paths, cfg, log),
         )
+        if pick.off_goal:
+            log(f"topic gate: {pick.concept!r} is {pick.off_goal}; no on-goal proposal")
     if cfg.ladder and not pick.tier:
         import dataclasses
 
@@ -534,6 +540,8 @@ def _generate_locked(
         or day.isoformat(),
         **({"notes": list(pick.notes)} if pick.notes else {}),
         **({"tier": pick.tier} if pick.tier else {}),
+        **({"off_goal": pick.off_goal} if pick.off_goal else {}),
+        **({"of": pick.of} if pick.of else {}),
     }
     if pick.source == "fresh":
         log(
@@ -558,6 +566,15 @@ def _generate_locked(
         _check()
 
     _check()
+    from workgraph.agents.study import recall
+
+    old = (
+        recall.load_old(packs_dir(paths), pick.of) if pick.source == "revisit" else None
+    )
+    if old is not None:  # recall the checked pack, do not write it again
+        log(f"revisit: recall first, then {pick.of} again (no model run)")
+        pack = recall.revisit_pack(old, pick.of, pick.concept, list(pick.notes), day)
+        return _finish(paths, cfg, all_roles, embed, pick, pack, day, now, log)
     reading: list[dict[str, str]] = []
     evidence = reference_passages(paths, cfg, pick, log, reading)
     from workgraph.agents.study import explained
@@ -587,13 +604,34 @@ def _generate_locked(
             primer["reused"] = cut
             log(f"{len(cut)} building block(s) explained before: {', '.join(cut)}")
     pack["reading"] = reading  # the pages from your bookmarks behind it
-    pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
     for q in pack["questions"]:
         improve.record(
             paths, pack_dir.name, q, roles.writer, "generate", pack.get("sources")
         )
     note_basics(paths, pack, pick, pack_dir.name, day, log)
+    return _finish(paths, cfg, all_roles, embed, pick, pack, day, now, log)
+
+
+def _finish(
+    paths: HubPaths,
+    cfg: StudyConfig,
+    all_roles: dict[str, curriculum.Role],
+    embed: Callable[[list[str]], list[list[float]]] | None,
+    pick: curriculum.Pick,
+    pack: dict[str, Any],
+    day: dt.date,
+    now: dt.datetime,
+    log: Log,
+) -> Generated:
+    """Save, schedule, write back and render a built pack (new or revisit)."""
+    from workgraph.agents.study import star
+
+    pack["generated_at"] = now.isoformat(timespec="seconds")
+    story = star.own_story(paths, pick.concept)
+    if story:  # an incident topic: the STAR answer from your own story
+        pack["star_story"] = story
+    pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
     pack["reviews"] = schedule_reviews(paths, cfg, pack, pack_dir.name, day, log)
     staged = fixes.stage(
         paths, pack.get("notes_review") or [], day.isoformat(), pack["title"]
@@ -717,7 +755,15 @@ def reference_passages(
             f"reading: {len(reading)} page(s) from your sites"
             + (": " + "; ".join(r["title"][:50] for r in reading) if reading else "")
         )
-    return lambda query: refs.passages(docs, query)
+    rerank = None
+    if cfg.kb_rerank == "server":  # the same local cross-encoder as notes search
+        from workgraph.agents.study import kb_rerank
+
+        try:
+            rerank = kb_rerank.from_config("server", cfg.kb_rerank_url)
+        except ValueError as exc:
+            log(f"passages not reranked: {exc}")
+    return lambda query: refs.passages(docs, query, rerank=rerank, log=log)
 
 
 # -------------------------------------------------------------------- course
@@ -813,6 +859,7 @@ def revisit_pick(
         "revisit",
         (),
         tuple(rv["misconceptions"]),
+        of=str(rv.get("pack") or ""),
     )
 
 

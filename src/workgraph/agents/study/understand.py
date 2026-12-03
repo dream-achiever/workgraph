@@ -108,11 +108,17 @@ Your last reply broke these rules; keep what was right and fix only these:
 {problems}
 """
 
+MIN_CHARS = 12  # a story step is a sentence: Ollama's grammar refuses less
+
 SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        **{f: {"type": "string"} for f in TEXT_FIELDS},
-        "keep": {"type": "array", "items": {"type": "string"}},
+        **{f: {"type": "string", "minLength": MIN_CHARS} for f in TEXT_FIELDS},
+        "keep": {
+            "type": "array",
+            "items": {"type": "string", "minLength": MIN_CHARS},
+            "minItems": 1,
+        },
     },
     "required": [*TEXT_FIELDS, "keep"],
 }
@@ -426,7 +432,7 @@ def fill(
         )
         schema = {
             "type": "object",
-            "properties": {f: {"type": "string"} for f in want},
+            "properties": {f: {"type": "string", "minLength": MIN_CHARS} for f in want},
             "required": want,
         }
         user = FILL.format(

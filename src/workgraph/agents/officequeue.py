@@ -1,0 +1,259 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Commands that wait for the next office day, then run by themselves.
+
+Local-model work runs only inside the model hours on an office day (ADR-0087,
+ADR-0089). A command refused on a work-from-home day (a model install, a
+pack rebuild, an eval run) used to become a todo the developer had to
+remember. Here it is queued instead: ``workgraph agents office add -- CMD``,
+and the scheduled job ``office-queue`` runs every pending command, one at a
+time, the first time the model hours are open on an office day.
+
+Only an allowlist of workgraph's own commands that need no person is queued
+(``QUEUEABLE``, matched word for word): no shell (the argv runs as is), never
+a command the hub keeps human-only (approving MCP servers, hooks, gate
+policy, secrets, lessons, todos) and nothing that needs a person at the
+screen (sign-in, ``--setup``). A
+failed command is tried again on the next tick, at most ``MAX_TRIES`` times;
+its exit code and the end of its output are kept.
+
+Store: ``~/.agents/office-queue.json`` (owner only).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import shlex
+import subprocess
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+
+JOB = "office-queue"
+EVERY_MINUTES = 30
+STEP_TIMEOUT = 4 * 3600  # the whole queue in one job run
+RUN_TIMEOUT = 2 * 3600  # one command
+MAX_TRIES = 3
+TAIL = 2000  # characters of output kept per run
+
+# the only commands the queue runs: exact leading words, no option before them
+# (an allowlist: a human-only command can never slip in by an unknown flag)
+QUEUEABLE = (
+    ("agents", "models", "install"),
+    ("agents", "study", "notes", "index"),
+    ("agents", "study", "notes", "pdfs"),
+    ("agents", "study", "eval", "run"),
+    ("agents", "study", "generate"),
+    ("agents", "study", "gate"),
+)
+_PERSON = re.compile(r"^(signin|sign-in|login|--setup|--interactive)$")
+_DEFERRED_WHY = re.compile(
+    r"work[\s-]?from[\s-]?home|\bwfh\b|office day|model hours|outside .*hours", re.I
+)
+
+Runner = Callable[[list[str], int], tuple[int, str]]
+
+
+def queue_path(paths: HubPaths) -> Path:
+    return paths.agents_dir / "office-queue.json"
+
+
+def _load(paths: HubPaths) -> dict[str, Any]:
+    try:
+        data = json.loads(queue_path(paths).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"items": []}
+    return data if isinstance(data.get("items"), list) else {"items": []}
+
+
+def _save(paths: HubPaths, data: dict[str, Any]) -> None:
+    path = queue_path(paths)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    tmp.replace(path)
+
+
+def refused(argv: Sequence[str]) -> str:
+    """Why ``argv`` may not wait in the queue, or ""."""
+    if not argv or argv[0] != "workgraph":
+        return "only the `workgraph` command is queued"
+    if not any(tuple(argv[1 : 1 + len(rule)]) == rule for rule in QUEUEABLE):
+        allowed = "; ".join("workgraph " + " ".join(r) for r in QUEUEABLE)
+        return (
+            f"not a queueable command (allowed: {allowed}); human-only steps stay todos"
+        )
+    if any(_PERSON.match(a) for a in argv[1:]):
+        return "it needs a person at the screen"
+    return ""
+
+
+def parse(command: str) -> list[str]:
+    """``command`` as argv; a shell operator (``&&``, ``|``, ``;``) refuses."""
+    if re.search(r"&&|\|\||[|;`$<>]", command):
+        raise ValueError("one workgraph command, no shell operators")
+    argv = shlex.split(command, comments=True)
+    why = refused(argv)
+    if why:
+        raise ValueError(why)
+    return argv
+
+
+def _id(argv: Sequence[str]) -> str:
+    return hashlib.sha256("\0".join(argv).encode()).hexdigest()[:8]
+
+
+def add(
+    paths: HubPaths,
+    argv: list[str],
+    why: str = "",
+    todo: str = "",
+    now: dt.datetime | None = None,
+) -> dict[str, Any]:
+    """Queue ``argv`` (once: a pending copy is returned as is)."""
+    reason = refused(argv)
+    if reason:
+        raise ValueError(reason)
+    data = _load(paths)
+    iid = _id(argv)
+    for item in data["items"]:
+        if item["id"] == iid and item["status"] == "pending":
+            return dict(item)
+    item = {
+        "id": iid,
+        "argv": list(argv),
+        "why": why.strip()[:300],
+        **({"todo": todo} if todo else {}),
+        "added": (now or dt.datetime.now()).isoformat(timespec="seconds"),
+        "status": "pending",
+        "tries": 0,
+    }
+    data["items"] = [i for i in data["items"] if i["id"] != iid] + [item]
+    _save(paths, data)
+    return dict(item)
+
+
+def items(paths: HubPaths, *, all_: bool = False) -> list[dict[str, Any]]:
+    rows = _load(paths)["items"]
+    return [dict(i) for i in rows if all_ or i["status"] == "pending"]
+
+
+def from_todos(paths: HubPaths, now: dt.datetime | None = None) -> list[dict[str, Any]]:
+    """Queue every open todo whose one command was refused only for the day
+    (its ``why`` names a WFH day or the model hours) and that the queue may
+    run. Todos stay open: only the developer closes them."""
+    from workgraph.agents import todo
+
+    out = []
+    for tid, t in todo.list_items(paths):
+        command = str(t.get("command") or "").strip()
+        if not command or not _DEFERRED_WHY.search(str(t.get("why") or "")):
+            continue
+        try:
+            argv = parse(command)
+        except ValueError:
+            continue
+        out.append(add(paths, argv, str(t.get("title") or ""), tid, now))
+    return out
+
+
+def office_open(paths: HubPaths, now: dt.datetime) -> str:
+    """ "" when queued commands may run now, else why not."""
+    from workgraph.agents.localmodels import hours, wfh
+
+    why = wfh.reason(paths, now.date()) if wfh.load_safe(paths).on(now.date()) else ""
+    if why:
+        return why
+    h = hours.load_safe(paths)
+    if not h.open_at(now):
+        return f"outside model hours ({h.label()})"
+    return ""
+
+
+def _run(argv: list[str], timeout: int) -> tuple[int, str]:
+    try:
+        done = subprocess.run(  # argv checked by refused(): no shell
+            argv, capture_output=True, text=True, timeout=timeout, check=False
+        )
+    except subprocess.TimeoutExpired:
+        return 124, f"timed out after {timeout} s"
+    except OSError as exc:
+        return 127, str(exc)
+    return done.returncode, (done.stdout + done.stderr)[-TAIL:]
+
+
+def run_due(
+    paths: HubPaths,
+    now: dt.datetime | None = None,
+    runner: Runner = _run,
+    log: Callable[[str], None] = lambda _m: None,
+) -> dict[str, Any]:
+    """Run every pending command now, if it is an office day in the model
+    hours. ``{"ran": [...], "closed": reason}``."""
+    now = now or dt.datetime.now()
+    closed = office_open(paths, now)
+    if closed:
+        return {"ran": [], "closed": closed}
+    ran = []
+    for item in items(paths):
+        if refused(item["argv"]):  # a rule added since it was queued
+            _update(paths, item["id"], status="refused")
+            continue
+        log(f"office queue: {shlex.join(item['argv'])}")
+        code, out = runner(list(item["argv"]), RUN_TIMEOUT)
+        tries = int(item.get("tries", 0)) + 1
+        status = (
+            "done" if code == 0 else ("failed" if tries >= MAX_TRIES else "pending")
+        )
+        _update(
+            paths,
+            item["id"],
+            status=status,
+            tries=tries,
+            ran_at=now.isoformat(timespec="seconds"),
+            exit=code,
+            output=out,
+        )
+        ran.append({"id": item["id"], "exit": code, "status": status})
+    return {"ran": ran, "closed": ""}
+
+
+def _update(paths: HubPaths, iid: str, **fields: Any) -> None:
+    data = _load(paths)
+    for item in data["items"]:
+        if item["id"] == iid:
+            item.update(fields)
+    _save(paths, data)
+
+
+def job() -> Any:
+    """Every ``EVERY_MINUTES``: run the queue. ``models``: it starts only in
+    the model hours of an office day, and a missed day catches up."""
+    from workgraph.agents.schedule.model import Job, Step
+
+    return Job(
+        name=JOB,
+        steps=[Step(["workgraph", "agents", "office", "run"], STEP_TIMEOUT)],
+        every_minutes=EVERY_MINUTES,
+        models=True,
+        notify="failure",
+        writes=["~/.agents/office-queue.json"],
+    )
+
+
+def ensure_job(paths: HubPaths) -> bool:
+    """Install the ``office-queue`` job when missing. True when added."""
+    from workgraph.agents.schedule.model import load_jobs, save_jobs
+
+    jobs = load_jobs(paths)
+    if JOB in jobs:
+        return False
+    jobs[JOB] = job()
+    save_jobs(paths, jobs)
+    return True
