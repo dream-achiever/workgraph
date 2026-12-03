@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.100.0] - 2026-12-03
+
+- feat(models): keep a local reranker server running in model hours, started on demand and after a restart
+
 ## [0.99.0] - 2026-12-03
 
 - feat(study): recall on revisit days, gate off-goal topics, tell incidents with your own STAR story, and run WFH-refused commands on the next office day

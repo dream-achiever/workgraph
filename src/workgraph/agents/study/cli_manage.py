@@ -642,7 +642,7 @@ def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
     from workgraph.agents.study import kb_rerank
 
     rerank = kb_rerank.from_config(
-        cfg.kb_rerank, cfg.kb_rerank_url, _base()._chat(rt), roles.writer
+        cfg.kb_rerank, cfg.kb_rerank_url, _base()._chat(rt), roles.writer, paths=paths
     )
     extra: dict[str, Any] = {"rerank": rerank, "log": _base()._log} if rerank else {}
     hits = kb.search(paths, args.query, embed, k=args.k, **extra)

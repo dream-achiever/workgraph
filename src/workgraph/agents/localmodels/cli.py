@@ -26,6 +26,10 @@ def add_models_parsers(asub: Any) -> None:
     rt.add_argument("kind")
     ck = msub.add_parser("check", help="Licence, size and disk check without pulling")
     ck.add_argument("names", nargs="+")
+    rr = msub.add_parser(
+        "reranker", help="The local reranker server workgraph keeps running in hours"
+    )
+    rr.add_argument("action", choices=["setup", "start", "stop", "ensure", "status"])
     ins = msub.add_parser("install", help="Pull free models that pass the check")
     ins.add_argument("names", nargs="+")
     ins.add_argument(
@@ -170,6 +174,23 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
         return _cmd_hours(args, paths)
     if sub == "wfh":
         return _cmd_wfh(args, paths)
+    if sub == "reranker":
+        from workgraph.agents.localmodels import reranker
+
+        if args.action == "setup":
+            return reranker.setup(paths)
+        if args.action == "start":
+            why = reranker.may_run(paths)
+            print(f"not started: {why}" if why else reranker.start(paths))
+            return 0
+        if args.action == "stop":
+            print(reranker.stop())
+            return 0
+        if args.action == "ensure":
+            print(reranker.ensure(paths))
+            return 0
+        print(reranker.status(paths))
+        return 0
     try:
         rt = make_runtime(paths)
     except ValueError as exc:  # unknown runtime, bad models.json

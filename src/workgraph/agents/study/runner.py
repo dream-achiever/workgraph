@@ -760,7 +760,7 @@ def reference_passages(
         from workgraph.agents.study import kb_rerank
 
         try:
-            rerank = kb_rerank.from_config("server", cfg.kb_rerank_url)
+            rerank = kb_rerank.from_config("server", cfg.kb_rerank_url, paths=paths)
         except ValueError as exc:
             log(f"passages not reranked: {exc}")
     return lambda query: refs.passages(docs, query, rerank=rerank, log=log)
@@ -943,12 +943,14 @@ def _backed_bonus(paths: HubPaths, cfg: Any, log: Any) -> Any:
     return bonus
 
 
-def _reranker(cfg: StudyConfig, chat: Any, roles: Roles, log: Log) -> Any:
+def _reranker(
+    cfg: StudyConfig, chat: Any, roles: Roles, log: Log, paths: HubPaths | None = None
+) -> Any:
     from workgraph.agents.study import kb_rerank
 
     try:
         return kb_rerank.from_config(
-            cfg.kb_rerank, cfg.kb_rerank_url, chat, roles.writer
+            cfg.kb_rerank, cfg.kb_rerank_url, chat, roles.writer, paths=paths
         )
     except (ValueError, RuntimeError) as exc:  # a bad URL never blocks a pack
         log(f"notes rerank off: {exc}")
@@ -982,7 +984,7 @@ def related_notes(
             )
         except kb.IndexBusy:  # another build runs: search what is indexed so far
             log("notes index busy; searching the existing index")
-        rerank = _reranker(cfg, chat, roles, log)
+        rerank = _reranker(cfg, chat, roles, log, paths)
         extra: dict[str, Any] = {"rerank": rerank, "log": log} if rerank else {}
         hits = kb.search(paths, concept, embed, k=6, **extra)
     except (OSError, RuntimeError, ValueError) as exc:

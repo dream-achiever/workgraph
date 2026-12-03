@@ -108,8 +108,27 @@ def server_url(cfg_url: str) -> str:
     return os.environ.get("WORKGRAPH_RERANK_URL", "").strip() or cfg_url.strip()
 
 
+def _waking(rerank: Rerank, paths: Any) -> Rerank:
+    """``rerank`` that first starts workgraph's own reranker server when it is
+    down (``localmodels.reranker.wake``; only in the model hours)."""
+    woke: list[bool] = []
+
+    def call(query: str, docs: Sequence[str]) -> list[float]:
+        if not woke:
+            from workgraph.agents.localmodels import reranker
+
+            woke.append(reranker.wake(paths))
+        return rerank(query, docs)
+
+    return call
+
+
 def from_config(
-    mode: str, url: str = "", chat: Chat | None = None, model: str = ""
+    mode: str,
+    url: str = "",
+    chat: Chat | None = None,
+    model: str = "",
+    paths: Any = None,
 ) -> Rerank | None:
     """The reranker ``mode`` asks for, or None (off, or not enough to build it).
 
@@ -123,7 +142,11 @@ def from_config(
                 "kb_rerank is 'server' but no URL: set WORKGRAPH_RERANK_URL or "
                 "kb_rerank_url (e.g. http://127.0.0.1:8080, llama-server --reranking)"
             )
-        return server_reranker(target)
+        from workgraph.agents.localmodels import reranker
+
+        server = server_reranker(target)
+        managed = paths is not None and target.rstrip("/") == reranker.URL
+        return _waking(server, paths) if managed else server
     if mode == "model" and chat is not None and model:
         return model_reranker(chat, model)
     return None
