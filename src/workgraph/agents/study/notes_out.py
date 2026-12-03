@@ -20,8 +20,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents.study import gate, mermaid, star, understand
 from workgraph.agents.study import generate as gen
-from workgraph.agents.study import mermaid, understand
 from workgraph.agents.study.check import DRAFT_LABEL, FAILED_NOTE, failed, open_points
 
 Run = Callable[..., "subprocess.CompletedProcess[str]"]
@@ -73,6 +73,8 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
         f"({pack.get('models', {}).get('writer', '?')}, reviewed by "
         f"{pack.get('models', {}).get('reviewer', '?')}); check facts that matter.*",
         "",
+        f"> {gate.status_line(pack)}",
+        "",
     ]
     core = understand.markdown(pack.get("understand") or {})
     if core:  # the two-minute core first: read it, then go deeper
@@ -104,6 +106,9 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
             lines += [f"## {title}", "", block, ""]
     if pack.get("pitfalls"):
         lines += ["## Common pitfalls", "", *[f"- {p}" for p in pack["pitfalls"]], ""]
+    drill = star.drill_line(pack)
+    if drill:
+        lines += [drill, ""]
     if pack.get("reading"):
         lines += ["## Learn it from your bookmarks", ""]
         lines += [

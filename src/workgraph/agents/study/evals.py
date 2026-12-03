@@ -246,17 +246,35 @@ def coverage_case(chat: gen.Chat, model: str, case: Case, log: Log) -> dict[str,
     return {"answered": True, "right": right, "total": len(case.points)}
 
 
+# A call that gave no usable reply (the hours gate refused it, Ollama was down,
+# a timeout) says nothing about the model. It is measured again, and counts as
+# a failed answer only after this many tries: on 2026-12-03 every case of four
+# models was stored as "not answered" from refused off-hours calls, so no judge
+# could ever be proven and no answer could be called source-backed.
+MISS_LIMIT = 3
+
+
+def settled(row: dict[str, Any], part: str) -> bool:
+    """``part`` of a case row has a result that counts."""
+    res = row.get(part)
+    if not isinstance(res, dict):
+        return False
+    misses = int((row.get("misses") or {}).get(part, 0))
+    return bool(res.get("answered", True)) or misses >= MISS_LIMIT
+
+
 def pending(
     data: dict[str, Any], cases: list[Case], names: list[str]
 ) -> list[tuple[str, Case, str]]:
-    """(model, case, part) not measured yet or measured on an older case text."""
+    """(model, case, part) not measured yet, measured on an older case text, or
+    left without a usable reply fewer than ``MISS_LIMIT`` times."""
     out = []
     for name in names:
         mine = data["models"].get(name) or {}
         for case in cases:
             row = mine.get(case.id) or {}
             for part in case.parts():
-                if row.get("digest") != case.digest or part not in row:
+                if row.get("digest") != case.digest or not settled(row, part):
                     out.append((name, case, part))
     return out
 
@@ -274,7 +292,15 @@ def run_one(
         "claims": claims_case,
         "coverage": coverage_case,
     }[part]
-    row[part] = fn(chat, name, case, log)
+    res = fn(chat, name, case, log)
+    misses = row.setdefault("misses", {})
+    if res.get("answered", True):
+        misses.pop(part, None)
+    else:
+        misses[part] = int(misses.get(part, 0)) + 1
+    if not misses:
+        row.pop("misses")
+    row[part] = res
 
 
 def step(
@@ -289,12 +315,18 @@ def step(
 
     Saved after each item, so a kill loses at most one model call.
     """
+    from workgraph.agents.localmodels import hours
+
     cases = load_cases(paths)
     data = load(paths)
     todo = pending(data, cases, names)
     done = 0
     for name, case, part in todo[: max(0, calls)]:
         if stop is not None and stop():
+            break
+        why = hours.closed_reason(paths)
+        if why:  # a refused call would only be counted as a miss
+            log(f"eval: waits ({why})")
             break
         log(f"eval: {name} as {part} on {case.id}")
         run_one(data, chat, name, case, part, log)
@@ -322,7 +354,9 @@ def summary(
             return [
                 r[key]
                 for cid, r in rows.items()
-                if cid in by_id and r.get("digest") == by_id[cid].digest and key in r
+                if cid in by_id
+                and r.get("digest") == by_id[cid].digest
+                and settled(r, key)
             ]
 
         rev, jud, cla, cov = (

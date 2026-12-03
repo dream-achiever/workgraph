@@ -24,6 +24,7 @@ from collections.abc import Callable
 from typing import Any
 
 from workgraph.agents.study import questions as qgate
+from workgraph.agents.study import star
 
 # The check pipeline and the model-call basics live in their own modules;
 # they are re-exported here so ``generate.X`` keeps working for every caller.
@@ -421,8 +422,10 @@ def outline(
         depth = ladder.capped(depth, pick.tier)
         data["tier"] = pick.tier
     data["depth"] = depth
-    data["questions"] = _gate_questions(
-        chat, writer, system, pick.concept, questions[:n], depth
+    data["questions"] = star.ensure_question(
+        pick.concept,
+        _gate_questions(chat, writer, system, pick.concept, questions[:n], depth),
+        qgate.allowed(depth),
     )
     data["title"] = str(data.get("title") or pick.concept)
     return data
@@ -636,7 +639,10 @@ def primer(
         chat,
         writer,
         system,
-        PRIMER.format(concept=pick.concept, extra=extra + evidence + cite),
+        PRIMER.format(
+            concept=pick.concept,
+            extra=star.primer_extra(pick.concept) + extra + evidence + cite,
+        ),
         1600,
     )
     body, spec = split_answer(text)
@@ -745,6 +751,11 @@ def build_pack(
                 **({"primer": basics} if basics else {}),
             },
             log,
+            [
+                m
+                for m in (getattr(reviewer, "judge", ""), *_panel(reviewer))
+                if m and m != writer
+            ],
         )
         progress["understand"] = core
         if save:

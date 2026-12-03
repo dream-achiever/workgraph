@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.98.2] - 2026-12-03
+
+- fix(study): gate daily packs on correctness and grounding, and stop off-hours evals from benching every judge
+
 ## [0.98.1] - 2026-12-03
 
 - fix(study): back daily packs with bookmarked pages and stop wrong or repeated content

@@ -82,8 +82,14 @@ def allowed(depth: str) -> tuple[str, ...]:
     return LEVELS[: LEVELS.index(CAP.get(depth, "staff")) + 1]
 
 
-def problems(questions: list[dict[str, Any]], depth: str) -> dict[int, str]:
-    """Index -> why that question fails; the first recall question is allowed."""
+def problems(
+    questions: list[dict[str, Any]], depth: str, ladder: bool = True
+) -> dict[int, str]:
+    """Index -> why that question fails; the first recall question is allowed.
+
+    ``ladder``: questions all at one level are flagged too (the first asked
+    simpler, the last harder), so a day climbs from the base to an interview
+    follow-up instead of five questions of one difficulty."""
     ok = allowed(depth)
     out: dict[int, str] = {}
     recalls = 0
@@ -102,6 +108,21 @@ def problems(questions: list[dict[str, Any]], depth: str) -> dict[int, str]:
                     "a memorised definition or list answers it; give a concrete "
                     "situation and ask to predict, decide, debug or justify"
                 )
+    levels = {q.get("level") for q in questions}
+    if ladder and len(questions) >= MIN_QUESTIONS and len(levels) == 1:
+        at = next(iter(levels))
+        if at in ok and ok.index(at) > 0:
+            out.setdefault(
+                0,
+                f"all questions are {at}: make this one {ok[0]}, the base a "
+                "learner needs before the others",
+            )
+        elif at in ok and ok.index(at) < len(ok) - 1:
+            out.setdefault(
+                len(questions) - 1,
+                f"all questions are {at}: make this one {ok[ok.index(at) + 1]}, "
+                "the interviewer's follow-up with a trade-off",
+            )
     return out
 
 
@@ -166,7 +187,7 @@ def settle(questions: list[dict[str, Any]], depth: str) -> list[dict[str, Any]]:
     # Recall questions go first: a too-high level can be lowered, a question
     # that only asks to recite cannot be fixed without a model.
     for recall_pass in (True, False):
-        for i in sorted(problems(out, depth), reverse=True):
+        for i in sorted(problems(out, depth, ladder=False), reverse=True):
             if (out[i].get("level") in ok) != recall_pass:
                 continue
             if len(out) > MIN_QUESTIONS:

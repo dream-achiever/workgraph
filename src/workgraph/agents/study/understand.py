@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from workgraph.agents.study.check import failed
@@ -366,13 +367,109 @@ def source_of(pack: dict[str, Any]) -> str:
     return md.strip()[:SOURCE_CHARS]
 
 
-def write(
-    chat: Chat, writer: str, system: str, pack: dict[str, Any], log: Log
-) -> dict[str, Any]:
-    """The pack's core: written, gated, retried once, gaps filled from the primer.
+SCAFFOLD = ("problem", "naive", "breaks", "fix", "analogy", "analogy_limit")
+MAX_TRIES = 3  # background attempts at a core whose story is still incomplete
 
-    The result carries ``problems`` (what still fails the gate, usually empty)
-    and ``from`` ("model", "model+primer" or "primer").
+FILL = """Concept: {concept}
+
+A two-minute explanation of this concept is missing some parts. Write ONLY
+these parts, for a programmer who has never met the topic; plain words,
+sentences under 20 words, no numbers and no facts beyond the explanation:
+{wanted}
+
+What is already written (do not repeat it in other words):
+{have}
+
+The explanation:
+{source}
+
+Reply with one JSON object with exactly these keys and nothing else.
+"""
+
+WANT = {
+    "problem": "a concrete situation where the pain shows (who waits for what)",
+    "naive": "the obvious fix a smart beginner would try first",
+    "breaks": "exactly why that obvious fix fails (a cause, not the problem again)",
+    "fix": "how the concept removes that failure",
+    "analogy": "one everyday picture of the idea",
+    "analogy_limit": "where that picture stops being true",
+}
+
+
+def missing(core: dict[str, Any]) -> list[str]:
+    """Story fields that are empty or only repeat another field."""
+    out = [f for f in SCAFFOLD if not str(core.get(f) or "").strip()]
+    for a, b in (("breaks", "problem"), ("fix", "naive"), ("analogy", "fix")):
+        if a not in out and _same(str(core.get(a) or ""), str(core.get(b) or "")):
+            out.append(a)
+    return out
+
+
+def fill(
+    chat: Chat,
+    models: Sequence[str],
+    system: str,
+    core: dict[str, Any],
+    concept: str,
+    source: str,
+    log: Log,
+) -> dict[str, Any]:
+    """``core`` with its missing story fields written by the first model of
+    ``models`` that can; a field that breaks the rules on its own is not kept."""
+    core = dict(core)
+    for model in models:
+        want = missing(core)
+        if not want:
+            break
+        have = "\n".join(
+            f"- {f}: {core[f]}" for f in TEXT_FIELDS if str(core.get(f) or "").strip()
+        )
+        schema = {
+            "type": "object",
+            "properties": {f: {"type": "string"} for f in want},
+            "required": want,
+        }
+        user = FILL.format(
+            concept=concept,
+            wanted="\n".join(f'- "{f}": {WANT[f]}' for f in want),
+            have=have or "(nothing yet)",
+            source=source,
+        )
+        try:
+            data = _json_call(chat, model, system, user, 600, schema)
+        except MODEL_ERRORS as exc:
+            log(f"  understand: {model} could not fill {', '.join(want)} ({exc})")
+            continue
+        for f in want:
+            value = " ".join(str(data.get(f) or "").split())
+            trial = {**core, f: value}
+            broken = _field_broken(trial, f, source)
+            if value and f not in missing(trial) and not broken:
+                core[f] = value
+        log(f"  understand: {model} filled {len(want) - len(missing(core))} part(s)")
+    return core
+
+
+def _field_broken(core: dict[str, Any], field: str, source: str) -> bool:
+    return any(p.startswith(f'"{field}"') for p in problems(core, source)) or bool(
+        _numbers(str(core.get(field) or "")) - _numbers(source) - {"1", "2", "3"}
+    )
+
+
+def write(
+    chat: Chat,
+    writer: str,
+    system: str,
+    pack: dict[str, Any],
+    log: Log,
+    helpers: Sequence[str] = (),
+) -> dict[str, Any]:
+    """The pack's core: written, gated, retried once, gaps filled by the
+    ``helpers`` (other local models), then from the primer.
+
+    The result carries ``problems`` (what still fails the gate, usually empty),
+    ``from`` ("model", "model+primer" or "primer") and ``tries`` (how often a
+    core with an incomplete story was attempted).
     """
     concept = str(pack.get("concept") or pack.get("title") or "")
     source = source_of(pack)
@@ -382,26 +479,31 @@ def write(
     user = CORE.format(concept=concept, source=source)
     best: dict[str, Any] | None = None
     best_issues: list[str] = []
-    for attempt in range(2):
-        try:
-            data = _json_call(chat, writer, system, user, 1200, SCHEMA)
-        except MODEL_ERRORS as exc:
-            log(f"  understand: {writer} failed ({str(exc)[:80]})")
+    for model in [writer, *[h for h in helpers if h != writer][:1]]:
+        for attempt in range(2):
+            try:
+                data = _json_call(chat, model, system, user, 1200, SCHEMA)
+            except MODEL_ERRORS as exc:
+                log(f"  understand: {model} failed ({str(exc)[:80]})")
+                break
+            core = spell_out(_clean(data), source, concept)
+            issues = problems(core, source, concept)
+            if best is None or len(issues) < len(best_issues):
+                best, best_issues = core, issues
+            if not issues:
+                break
+            log(
+                f"  understand: {len(issues)} rule(s) broken; asking once more"
+                if not attempt
+                else f"  understand: still {len(issues)} rule(s) broken"
+            )
+            user = CORE.format(concept=concept, source=source) + FIX.format(
+                problems="\n".join(f"- {p}" for p in issues)
+            )
+        if best is not None:
             break
-        core = spell_out(_clean(data), source, concept)
-        issues = problems(core, source, concept)
-        if best is None or len(issues) < len(best_issues):
-            best, best_issues = core, issues
-        if not issues:
-            break
-        log(
-            f"  understand: {len(issues)} rule(s) broken; asking once more"
-            if not attempt
-            else f"  understand: still {len(issues)} rule(s) broken"
-        )
-        user = CORE.format(concept=concept, source=source) + FIX.format(
-            problems="\n".join(f"- {p}" for p in issues)
-        )
+    if best is not None and missing(best):
+        best = fill(chat, [writer, *helpers], system, best, concept, source, log)
     if best is None:
         core, origin = spare, "primer"
     else:
@@ -416,7 +518,20 @@ def write(
     core["problems"] = problems(core, source, concept)
     core["from"] = origin
     core["primer_sha"] = primer_sha(pack)
+    old = pack.get("understand") if isinstance(pack.get("understand"), dict) else {}
+    core["tries"] = int((old or {}).get("tries", 0)) + 1 if missing(core) else 0
     return core
+
+
+def needs_retry(pack: dict[str, Any]) -> bool:
+    """The core's story is incomplete and it was tried fewer than MAX_TRIES times."""
+    core = pack.get("understand")
+    return (
+        isinstance(core, dict)
+        and ("tries" in core or "from" in core)  # written by ``write``
+        and bool(missing(core))
+        and int(core.get("tries", 1)) < MAX_TRIES
+    )
 
 
 def keep_ok(item: str, source: str = "", concept: str = "") -> bool:

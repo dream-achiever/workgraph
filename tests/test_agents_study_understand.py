@@ -58,6 +58,8 @@ class Chat:
 
     def __call__(self, model: str, system: str, user: str, max_tokens: int) -> str:
         self.users.append(user)
+        if not self.replies:  # nothing scripted: the model gave no reply
+            raise RuntimeError("no reply")
         reply = self.replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
@@ -241,3 +243,45 @@ def test_a_sentence_cut_off_at_the_end_is_trimmed() -> None:
     assert und.trim_dangling(whole) == whole
     code = "```python\nx = (1,\n"
     assert und.trim_dangling(code) == code
+
+
+def test_missing_story_parts_are_asked_for_alone() -> None:
+    first = dict(GOOD, naive="", breaks="", analogy="", analogy_limit="")
+    filled = {
+        "naive": "Keep the state on the machine that built it.",
+        "breaks": "The next request lands elsewhere, so that machine re-reads it all.",
+        "analogy": "A shared library instead of a book in one desk drawer.",
+        "analogy_limit": "A small library evicts books, and they are read again.",
+    }
+    chat = Chat(first, first, filled)  # the core, its one retry, then the fill
+    core = und.write(chat, "w", "sys", _pack(), lambda m: None, ["helper"])
+    assert und.missing(core) == []
+    assert core["naive"] == filled["naive"] and core["tries"] == 0
+    assert "Write ONLY" in chat.users[-1] and '"naive"' in chat.users[-1]
+
+
+def test_a_helper_writes_the_core_when_the_writer_fails() -> None:
+    chat = Chat(RuntimeError("down"), GOOD)
+    core = und.write(chat, "w", "sys", _pack(), lambda m: None, ["helper"])
+    assert core["from"] == "model" and und.missing(core) == []
+
+
+def test_an_incomplete_story_is_retried_a_few_times_only() -> None:
+    pack: dict[str, Any] = {
+        "concept": "Distributed KV caching",
+        "one_liner": "Share the saved reading of a long chat across machines.",
+        "key_points": ["Requests move between machines, so state must be shared."],
+    }  # no primer: nothing to cut a naive try or an analogy from
+    for n in range(1, und.MAX_TRIES + 1):
+        pack["understand"] = und.write(
+            Chat(RuntimeError("down")), "w", "sys", pack, lambda m: None
+        )
+        assert pack["understand"]["tries"] == n
+        assert und.needs_retry(pack) is (n < und.MAX_TRIES)
+
+
+def test_a_filled_part_that_invents_a_number_is_not_kept() -> None:
+    first = dict(GOOD, analogy="", analogy_limit="")
+    chat = Chat(first, {"analogy": "Like 4096 librarians.", "analogy_limit": ""})
+    core = und.write(chat, "w", "sys", _pack(), lambda m: None)
+    assert "4096" not in core["analogy"]

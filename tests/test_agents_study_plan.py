@@ -511,7 +511,7 @@ def test_doctor_recommends_models_by_memory_and_flags_gaps() -> None:
     )
     rows = _checks(rt, browser=None, scheduled=False, per_answer_s=400.0)
     assert rows["model runtime"].state == "ok"
-    assert rows["chat models"].state == "warn" and "pull" in rows["chat models"].fix
+    assert rows["chat models"].state == "warn" and "install" in rows["chat models"].fix
     assert rows["memory"].state == "warn"  # 13 GB writer on a 16 GB Mac
     assert rows["browser for cards"].state == "fail"
     assert rows["scheduled job"].state == "warn"

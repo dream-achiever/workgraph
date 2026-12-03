@@ -553,7 +553,7 @@ def _init(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         if args.pull or _confirm(f"download {name}?", False):
             subprocess.run(cmd, check=False)
         else:
-            print(f"  to install: workgraph agents models pull {name}")
+            print(f"  to install: workgraph agents models install {name}")
     print("\n4/5 Daily schedule")
     if _confirm("install the daily job (cards outside quiet hours)?", args.yes):
         base._schedule(argparse.Namespace(action="install"), paths, cfg)

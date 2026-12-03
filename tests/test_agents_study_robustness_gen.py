@@ -146,8 +146,9 @@ def test_string_fields_are_one_item_not_characters() -> None:
 def test_outline_drops_questions_whose_text_is_not_a_string() -> None:
     reply = {
         "title": "Raft",
-        "questions": [{"q": 1}, {"q": "Why?"}, {"q": "How?"}, {"q": "When?"}],
-    }
+        "questions": [{"q": 1}, {"q": "Why?", "level": "basic"},
+                      {"q": "How?"}, {"q": "When?"}],
+    }  # fmt: skip
     data = gen.outline(lambda *a: json.dumps(reply), "w", PICK, 5)
     assert [q["q"] for q in data["questions"]] == ["Why?", "How?", "When?"]
 

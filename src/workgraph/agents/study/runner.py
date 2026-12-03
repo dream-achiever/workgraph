@@ -489,9 +489,14 @@ def _generate_locked(
         scores = coverage.cached_scores(paths) if cfg.prefer_weak else {}
         order, priority = target_roles(paths, cfg, set(all_roles), day, log)
         gap = _goal_gap_bonus(paths, cfg, log)
+        backed = _backed_bonus(paths, cfg, log)
 
-        def rank(c: str) -> float:  # lower first: weak notes, then goal gaps
-            return scores.get(c.strip().lower(), 1.0) - (gap(c) if gap else 0.0)
+        def rank(c: str) -> float:  # lower first: weak notes, goal gaps, bookmarks
+            return (
+                scores.get(c.strip().lower(), 1.0)
+                - (gap(c) if gap else 0.0)
+                - (backed(c) if backed else 0.0)
+            )
 
         pick = curriculum.next_concept(
             all_roles,
@@ -499,7 +504,7 @@ def _generate_locked(
             history,
             propose=gen.propose(chat, roles.writer),
             embed=embed,
-            rank=rank if scores or gap else None,
+            rank=rank if scores or gap or backed else None,
             priority=priority,
             fresh=fresh_picker(paths, cfg, chat, roles.writer, now, log),
             basics=basics_picker(paths, cfg, history),
@@ -864,6 +869,33 @@ def _goal_gap_bonus(paths: HubPaths, cfg: Any, log: Any) -> Any:
     return bonus
 
 
+BACKED_BONUS = 0.3  # a concept your bookmarks cover comes before one they miss
+
+
+def _backed_bonus(paths: HubPaths, cfg: Any, log: Any) -> Any:
+    """concept -> ``BACKED_BONUS`` when at least two pages from your
+    bookmarked sites back it (``siteindex_ground``), so the day's pack can
+    teach from them; None without the site index. Never blocks a pack."""
+    if not getattr(cfg, "site_index", False):
+        return None
+    from workgraph.agents.study import siteindex_ground
+
+    cache: dict[str, float] = {}
+
+    def bonus(concept: str) -> float:
+        key = concept.strip().lower()
+        if key not in cache:
+            try:
+                n = len(siteindex_ground.pages_for(paths, concept, k=2))
+            except Exception:  # the index is optional for the daily pack
+                n = 0
+            cache[key] = BACKED_BONUS if n >= siteindex_ground.MIN_PAGES else 0.0
+        return cache[key]
+
+    log("bookmarks: concepts your sites cover come first")
+    return bonus
+
+
 def _reranker(cfg: StudyConfig, chat: Any, roles: Roles, log: Log) -> Any:
     from workgraph.agents.study import kb_rerank
 
@@ -1222,7 +1254,11 @@ def improve_step(
 def _needs_core(pack: dict[str, Any]) -> bool:
     from workgraph.agents.study import understand
 
-    return "understand" not in pack or understand.stale(pack)
+    return (
+        "understand" not in pack
+        or understand.stale(pack)
+        or understand.needs_retry(pack)
+    )
 
 
 def understand_step(
@@ -1259,7 +1295,8 @@ def understand_step(
         focus=role.focus if role else "",
     )
     log(f"understand: {pack_dir.name}")
-    core = understand.write(chat, roles.writer, system, pack, log)
+    helpers = [m for m in (roles.judge, *roles.reviewers) if m and m != roles.writer]
+    core = understand.write(chat, roles.writer, system, pack, log, helpers)
     if not core:
         log("understand: the pack has no text to build on")
         if not understand.stale(pack):

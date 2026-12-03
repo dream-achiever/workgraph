@@ -176,11 +176,62 @@ def _candidates(
     return n, df, keep
 
 
+# A compound name ("Large-scale incident command and organisational learning")
+# asks every page to hold all five words, so no page backs it: its parts are
+# looked up one by one when the whole finds fewer than MIN_PAGES pages.
+MIN_PAGES = 2
+_PARTS = re.compile(r"\s+(?:and|&|vs\.?|versus)\s+|\s*[:;,]\s*", re.I)
+# "X for Y", "X in Y", "X with Y": X is the idea, Y only its setting, so Y is
+# never looked up alone ("LLM inference" alone finds pages about anything LLM)
+_SETTING = re.compile(r"\s+(?:for|in|with|on|at)\s+", re.I)
+# a modifier that names no idea of its own: a page about incident command
+# rarely says "large-scale" in its title
+_GENERIC = re.compile(
+    r"^(?:large[\s-]scale|high[\s-]scale|at scale|scalable|advanced|modern|"
+    r"effective|robust|practical|real[\s-]world)\s+",
+    re.I,
+)
+
+
+def parts_of(concept: str) -> list[str]:
+    """Searchable parts of a compound concept name, each of two words or more,
+    with a generic leading modifier dropped; [] for a simple name."""
+    out: list[str] = []
+    pieces = [
+        _SETTING.split(p.strip(), maxsplit=1)[0]
+        for p in _PARTS.split(concept)
+        if p and p.strip()
+    ]
+    for piece in pieces:
+        bare = _GENERIC.sub("", piece).strip()
+        for cand in (piece, bare) if bare != piece else (piece,):
+            if len(words_of(cand)) >= 2 and cand not in out and cand != concept:
+                out.append(cand)
+    return out
+
+
 def pages_for(
     paths: HubPaths, concept: str, k: int = GROUND_K, skip: set[str] | None = None
 ) -> list[dict[str, Any]]:
     """The ``k`` index pages that best back ``concept`` (url, title, text,
-    host, goal), best first; urls in ``skip`` are left out."""
+    host, goal), best first; urls in ``skip`` are left out. A compound name
+    whose whole finds too few pages is looked up part by part (``parts_of``)."""
+    found = _pages_for(paths, concept, k, skip)
+    if len(found) >= MIN_PAGES:
+        return found
+    seen = set(skip or ()) | {str(p["url"]) for p in found}
+    for part in parts_of(concept):
+        if len(found) >= k:
+            break
+        more = _pages_for(paths, part, k - len(found), seen)
+        found += more
+        seen |= {str(p["url"]) for p in more}
+    return found
+
+
+def _pages_for(
+    paths: HubPaths, concept: str, k: int = GROUND_K, skip: set[str] | None = None
+) -> list[dict[str, Any]]:
     words = words_of(concept)
     core = core_words(concept)
     q = _query(words)

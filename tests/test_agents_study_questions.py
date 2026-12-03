@@ -174,3 +174,21 @@ def test_pdf_question_page_asks_to_think_before_the_answer() -> None:
     r_at = out.index("What breaks without terms?")
     assert out.index(reader.THINK_FIRST, r_at) < out.index("REVIEW-ANSWER")
     assert ".turn{break-before:page" in out
+
+
+def test_questions_all_at_one_level_are_asked_to_climb() -> None:
+    from workgraph.agents.study import questions as qg
+
+    same = [
+        {"q": f"A cache misses {n} times under load; what do you change and why?",
+         "level": "intermediate"}
+        for n in range(5)
+    ]  # fmt: skip
+    bad = qg.problems(same, "fundamentals")
+    assert list(bad) == [0] and "make this one basic" in bad[0]
+    up = qg.problems([dict(q, level="basic") for q in same], "core")
+    assert list(up) == [4] and "intermediate" in up[4]
+    # without a model nothing is deleted or relabelled for the ladder alone
+    assert len(qg.settle(same, "fundamentals")) == 5
+    mixed = [dict(same[0], level="basic"), *same[1:]]
+    assert qg.problems(mixed, "fundamentals") == {}

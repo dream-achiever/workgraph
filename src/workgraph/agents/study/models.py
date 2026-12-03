@@ -40,6 +40,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from workgraph.agents.localmodels.runtime import is_cloud_tag
+from workgraph.agents.study import minicheck
 from workgraph.agents.study.generate import Panel
 
 FIRST_ROUND = 2  # reviewers asked first; the rest only when these disagree
@@ -57,6 +58,7 @@ class Roles:
     first: int = FIRST_ROUND
     judge_proven: bool = False  # the judge passed the eval gate (``proven``)
     rounds: int = 2
+    grounder: str = ""  # grounding checker for cited passages (``minicheck``)
 
     @property
     def reviewers(self) -> Panel:
@@ -68,6 +70,7 @@ class Roles:
             rounds=self.rounds,
             rewrite=True,  # a still-wrong answer is written again once
             proven=self.judge_proven,
+            grounder=self.grounder,
         )
 
 
@@ -129,7 +132,11 @@ def chat_models(installed: list[dict[str, Any]]) -> list[str]:
     return [
         n
         for s, n in sorted(((s, n) for n, s in sizes.items()), reverse=True)
-        if n and not is_cloud_tag(n) and not _is_embed(n) and not _is_base(n)
+        if n
+        and not is_cloud_tag(n)
+        and not _is_embed(n)
+        and not _is_base(n)
+        and not minicheck.is_grounder(n)
     ]
 
 
@@ -156,12 +163,21 @@ def pick(
     names.pop("", None)
     local = {n: s for n, s in names.items() if not is_cloud_tag(n)}
     chat = sorted(
-        ((s, n) for n, s in local.items() if not _is_embed(n) and not _is_base(n)),
+        (
+            (s, n)
+            for n, s in local.items()
+            if not _is_embed(n) and not _is_base(n) and not minicheck.is_grounder(n)
+        ),
         reverse=True,
     )
     embeds = sorted(n for n in local if _is_embed(n))
+    grounder = configured.get("grounder") or minicheck.pick(sorted(local))
     skipped = tuple(
-        sorted(n for n in names if n not in {c[1] for c in chat} and n not in embeds)
+        sorted(
+            n
+            for n in names
+            if n not in {c[1] for c in chat} and n not in embeds and n != grounder
+        )
     )
     writer = configured.get("writer") or (chat[0][1] if chat else "")
     others = [n for _, n in chat if n != writer]  # largest first
@@ -206,7 +222,7 @@ def pick(
     if not writer:
         raise ValueError(
             "no local chat model installed; pull one first, e.g. "
-            "`workgraph agents models pull qwen3.5:9b`"
+            "`workgraph agents models install qwen3.5:9b`"
         )
     judge = judge or writer
     return Roles(
@@ -218,4 +234,5 @@ def pick(
         benched,
         judge,
         judge_proven=judge != writer and proven(evals, judge),
+        grounder=grounder,
     )

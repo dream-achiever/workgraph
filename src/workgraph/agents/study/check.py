@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from workgraph.agents.study import claims as claimsmod
-from workgraph.agents.study import rubric, sanity
+from workgraph.agents.study import minicheck, rubric, sanity
 from workgraph.agents.study.llm import (
     MODEL_ERRORS,
     Chat,
@@ -232,7 +232,9 @@ class Panel(tuple[str, ...]):
     ``first``: reviewers in the first round (0 = all at once). The others are
     asked only when ``escalate`` is on and the first round disagrees.
     ``rounds``: revisions at most; ``rewrite``: write a still-wrong answer
-    again from scratch; ``proven``: the judge passed ``study eval``.
+    again from scratch; ``proven``: the judge passed ``study eval``;
+    ``grounder``: a grounding checker that confirms each cited passage
+    (``minicheck``; "" = none).
     """
 
     judge: str
@@ -241,6 +243,7 @@ class Panel(tuple[str, ...]):
     rounds: int
     rewrite: bool
     proven: bool
+    grounder: str
 
     def __new__(
         cls,
@@ -251,10 +254,12 @@ class Panel(tuple[str, ...]):
         rounds: int = DEFAULT_ROUNDS,
         rewrite: bool = False,
         proven: bool = False,
+        grounder: str = "",
     ) -> Panel:
         self = super().__new__(cls, tuple(items))
         self.judge, self.first, self.escalate = judge, first, escalate
         self.rounds, self.rewrite, self.proven = rounds, rewrite, proven
+        self.grounder = grounder
         return self
 
     def _with(
@@ -274,6 +279,7 @@ class Panel(tuple[str, ...]):
             self.rounds if rounds is None else rounds,
             self.rewrite if rewrite is None else rewrite,
             self.proven,
+            self.grounder,
         )
 
     def lean(self) -> Panel:
@@ -466,6 +472,7 @@ def check_answer(
     rounds = int(getattr(reviewer, "rounds", DEFAULT_ROUNDS))
     rewrite = bool(getattr(reviewer, "rewrite", False))
     proven = bool(getattr(reviewer, "proven", False))
+    grounder = str(getattr(reviewer, "grounder", "") or "")
     ctx = context + evidence
     known = sanity.load_facts()
     check: dict[str, Any] = {
@@ -520,6 +527,8 @@ def check_answer(
         ev.judged = True
         ev.confirmed, ev.rejected = judged
         rows = claimsmod.judge(chat, judge, q, claimsmod.split(b), ctx, log)
+        if rows is not None and grounder:
+            rows = minicheck.apply(chat, grounder, rows, ctx, log)
         ev.claims = claimsmod.summary(rows) if rows is not None else None
         pts = points if points is not None else rubric.candidates(verdicts)
         ev.coverage = rubric.score(

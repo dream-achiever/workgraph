@@ -13,7 +13,7 @@ import html
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.study import diagram, understand
+from workgraph.agents.study import diagram, gate, understand
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.check import DRAFT_LABEL, FAILED_NOTE, failed
 from workgraph.agents.study.markdown import inline, to_html
@@ -272,6 +272,7 @@ def page(pack: dict[str, Any], day: str) -> str:
 <title>{_e(pack["title"])}</title><style>{PAGE_CSS}{DIAGRAM_CSS}</style></head><body><main>
 <p class="meta">{_e(day)} · {_e(pack.get("role_title", ""))}</p>
 <h1>{_e(pack["title"])}</h1>
+<p class="note">{_e(gate.status_line(pack))}</p>
 {opening}
 {primer_section(pack)}
 {how_section}

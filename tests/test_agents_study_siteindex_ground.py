@@ -210,3 +210,18 @@ def test_searched_references_off_topic_are_dropped_curated_kept() -> None:
     assert refs.on_topic("Design an ATM", [atm]) == []
     assert refs.on_topic("Consistent hashing and virtual nodes", [ch]) == [ch]
     assert refs.on_topic("Machine learning: Generative AI Deep Dive", [opt]) == []
+
+
+def test_a_compound_name_is_looked_up_by_its_main_ideas() -> None:
+    from workgraph.agents.study import siteindex_ground as g
+
+    assert g.parts_of("Large-scale incident command and organisational learning") == [
+        "Large-scale incident command",
+        "incident command",
+        "organisational learning",
+    ]
+    # the setting after "for"/"in" is never searched alone
+    assert g.parts_of("Distributed KV caching for LLM inference") == [
+        "Distributed KV caching"
+    ]
+    assert g.parts_of("Bloom filters") == []

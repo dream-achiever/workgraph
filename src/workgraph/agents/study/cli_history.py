@@ -98,6 +98,11 @@ def add_parsers(s: Any) -> None:
         "ladder", help="Foundation -> intermediate -> expert: where each role stands"
     )
     ld.add_argument("--json", action="store_true")
+    gt = s.add_parser(
+        "gate",
+        help="Is each daily pack correct, grounded and on goal? (8 checks, streak)",
+    )
+    gt.add_argument("--days", type=int, default=7, help="packs to show (default 7)")
     se = s.add_parser(
         "session", help="Daily 25 minutes: recall, DSA plan, mock, story (one command)"
     )
@@ -460,7 +465,25 @@ def _ladder(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     return 0
 
 
+def _gate(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import gate
+    from workgraph.agents.study.runner import packs_dir
+
+    rows, streak = gate.report(packs_dir(paths), max(1, args.days))
+    print(
+        f"Daily pack gate: {streak} of {gate.STREAK} passing days in a row"
+        + (" - new features may be proposed again" if streak >= gate.STREAK else "")
+    )
+    for row in rows:
+        fails = [r for r in row["results"] if not r.ok]
+        print(f"  {'PASS' if row['ok'] else 'fail'}  {row['pack'][:60]}")
+        for r in fails:
+            print(f"        - {r.check}: {r.detail}")
+    return 0
+
+
 HANDLERS = {
+    "gate": _gate,
     "ladder": _ladder,
     "session": _session,
     "history": _history,

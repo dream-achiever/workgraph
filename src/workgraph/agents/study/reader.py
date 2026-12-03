@@ -18,7 +18,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.study import diagram, understand
+from workgraph.agents.study import diagram, gate, understand
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.check import FAILED_NOTE, failed
 from workgraph.agents.study.learn import rate_links
@@ -106,6 +106,7 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
     title = str(pack.get("title") or pack.get("concept") or "")
     overview = (
         f'<p class="title">{_e(title)}</p>'
+        f'<p class="foot">{_e(gate.status_line(pack))}</p>'
         f"{overview_html(pack)}"
         f"{_fig(pack.get('diagram'))}{_fig(pack.get('comparison'))}"
         + (

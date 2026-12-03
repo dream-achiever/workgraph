@@ -250,7 +250,8 @@ def test_confirm_gaps_keeps_only_agreed_fixes() -> None:
 
 def test_build_pack_with_notes_and_class_hint() -> None:
     pick = curriculum.Pick(LLD, "Parking lot", "manual")
-    qs = [{"q": f"Q{i}", "level": "basic"} for i in range(3)]
+    qs = [{"q": f"Q{i}", "level": lv} for i, lv in
+          enumerate(("basic", "intermediate", "intermediate"))]  # fmt: skip
     outline = {"title": "Parking lot", "key_points": ["k"] * 10,
                "pitfalls": ["p"] * 9, "questions": qs}  # fmt: skip
     ok = json.dumps({"ok": True, "issues": [], "tldr": "Fine."})

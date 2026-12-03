@@ -105,7 +105,7 @@ def checks(
     families = {models.family(n) for n in chat}
     want = recommend(ram)
     missing = [n for n in want if n not in names]
-    pull = " && ".join(f"workgraph agents models pull {n}" for n in missing)
+    pull = " && ".join(f"workgraph agents models install {n}" for n in missing)
     if len(chat) >= 3 and len(families) >= 2:
         out.append(
             Check("chat models", "ok", f"{len(chat)} ({len(families)} families)")
@@ -126,7 +126,7 @@ def checks(
             "embedding model",
             "ok" if has_embed else "warn",
             "installed" if has_embed else "none: concepts may repeat, notes unused",
-            "workgraph agents models pull qwen3-embedding:0.6b",
+            "workgraph agents models install qwen3-embedding:0.6b",
         )
     )
     biggest = max((int(m.get("size") or 0) for m in installed), default=0) / GB
