@@ -713,3 +713,16 @@ def test_revisit_pick_and_hint_reach_the_writer(paths: HubPaths) -> None:
 
     gen.build_pack(chat, "w", (), pick, 3, _quiet, with_primer=False)
     assert "A REVISIT" in prompts[0] and "confuses state and strategy" in prompts[0]
+
+
+def test_yesterdays_pack_is_not_revisited_until_it_is_ripe(paths: HubPaths) -> None:
+    # 12-01's pack, a weak tutor answer on 12-02: 12-02 was the same concept again
+    _srs_with_pack(paths)
+    pack_day = dt.date(2026, 11, 20)
+    learn.note_weak(paths, "2026-11-20-a#1", 3, "thinks writes are atomic", pack_day)
+    nxt = pack_day + dt.timedelta(days=1)
+    assert learn.next_revisit(paths, [], nxt) is None  # too soon after the pack
+    ripe = pack_day + dt.timedelta(days=learn.REVISIT_MIN_AGE)
+    recent = [{"day": "2026-11-21", "concept": "T", "source": "weak-notes"}]
+    assert learn.next_revisit(paths, recent, ripe) is None  # studied it just now
+    assert learn.next_revisit(paths, [], ripe) is not None

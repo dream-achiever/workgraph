@@ -452,6 +452,10 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 runner.ensure_written(cfg, current, _log)
             except (OSError, ValueError) as exc:
                 _log(f"note write-back skipped: {exc}")
+        try:  # a PDF no run copied yet (a stopped run, a WFH day): no model
+            runner.publish_pdfs(paths, cfg, _log)
+        except Exception as exc:
+            _log(f"study PDFs not saved to the notes ({exc})")
         if not generated:
             _improve_in_background(paths, cfg)
     _show(paths, cfg, now, force_next=args.next)

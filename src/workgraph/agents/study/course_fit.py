@@ -16,12 +16,21 @@ mentions of http, cache, compiler), a Generative AI chapter 13.5 (LLM,
 transformer, embedding, RAG, cache). A chapter that does not fit is skipped
 and the day falls through to the goal-steered pick.
 
+Two kinds of chapter do not fit: a beginner chapter (hello world,
+installing, setup, "introduction to", basics, syntax), below a senior
+interview, unless its title names one of your goal topics; and, always, a
+broad survey
+("... Deep Dive", overview, crash course) whose text spreads over
+``BROAD_TOPICS`` or more goal topics with none above ``BROAD_TOP_SHARE`` of
+the mentions: one day cannot teach five topics so that they stay learned.
+
 Local and read-only. Without goals (or without the site index) every chapter
 fits, exactly as before.
 """
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from typing import Any
@@ -31,6 +40,19 @@ from workgraph.agents.study import siteindex_terms as terms
 
 MIN_PER_1K = 6.0
 MIN_TOPICS = 2
+BROAD_TOPICS = 5  # a survey chapter touches this many goal topics or more
+BROAD_TOP_SHARE = 0.5  # ...and no single one has half of the mentions (focused)
+_BEGINNER = re.compile(
+    r"\bhello[\s,-]*world\b|getting started|\binstall(ing|ation)?\b|\bsetup\b"
+    r"|\bintro(duction)? to\b|\bbasics\b|first (program|steps)|\bsyntax\b"
+    r"|\bvariables\b",
+    re.I,
+)
+_BROAD = re.compile(
+    r"deep[\s-]*dive|\boverview\b|crash course|everything about|"
+    r"\bfundamentals\b|\blandscape\b",
+    re.I,
+)
 
 Fit = Callable[[str, str], str]  # (title, text) -> "" when it fits, else why not
 
@@ -50,14 +72,26 @@ def check(topics: list[tuple[str, ...]], title: str, text: str) -> str:
         return ""
     head = set(terms.words(title))
     named = [" ".join(t) for t in topics if terms.match(t, head) >= 1.0]
-    if named:
-        return ""
+    if _BEGINNER.search(title) and not named:  # unless your goal names it
+        return "a beginner chapter: below a senior interview"
     words = terms.words(text)
-    if not words:
-        return "no goal topic in its title and no text"
     grams = _grams(words, {len(t) for t in topics})
     hits = {t: grams[t] for t in topics if grams[t]}
-    per_1k = 1000 * sum(hits.values()) / len(words)
+    total = sum(hits.values())
+    if (
+        _BROAD.search(title)
+        and len(hits) >= BROAD_TOPICS
+        and max(hits.values()) / total < BROAD_TOP_SHARE
+    ):
+        return (
+            f"a broad survey: {len(hits)} goal topics, none above "
+            f"{BROAD_TOP_SHARE:.0%} of the mentions"
+        )
+    if named:
+        return ""
+    if not words:
+        return "no goal topic in its title and no text"
+    per_1k = 1000 * total / len(words)
     if per_1k >= MIN_PER_1K and len(hits) >= MIN_TOPICS:
         return ""
     return (

@@ -7,21 +7,31 @@ learning-site library (``sites.matching``) and Wikipedia, so thousands of
 goal-scored pages from the sites you chose never reached them. Here, for the
 day's concept, the best index pages join the sources (``refs.with_sites``):
 
-- the concept's words must all be in the page's title or headings (FTS5,
-  whole words, so Porter stems query and page alike) and at least half of
-  them in the title (a tag page or roundup names them only in headings);
+- the concept's **core** is its name before a ``:`` or ``(`` ("Durable
+  execution for long-running agents" of "...: checkpoints and retries");
+  a page is a candidate when any concept word is in it (FTS5, Porter
+  stems), so a long concept name no longer needs every qualifier word in
+  one title (before, 5 of 6 real concepts found no page at all);
+- the page must be *about* the core: at least ``TITLE_MIN`` of the core
+  words in its title (a tag page or roundup names them only in headings,
+  an off-topic post only in passing), the core well covered by title,
+  headings and text (``CORE_MIN``), and the whole concept partly
+  (``ALL_MIN``);
 - only public pages (``signed=0``): the notes are committed and may be
   pushed, so text from behind a sign-in or a paywall never reaches them;
 - when the site has goal scores, the page must be relevant to a goal
   (``content >= RELEVANT``); listing pages (a course or blog index, a
   problem list, a roadmap) and stubs are left out;
-- best first: title fit, then goal score, then bookmarked; one page per site.
+- best first: title fit, then core and concept coverage, goal score,
+  bookmarked; one page per site.
 
 Local and read-only: nothing is fetched, nothing is written.
 """
 
 from __future__ import annotations
 
+import math
+import re
 import sqlite3
 from typing import Any
 
@@ -30,50 +40,140 @@ from workgraph.agents.study import kb
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_extract import LISTING
 
-GROUND_K = 2  # index pages added to one concept's sources
+GROUND_K = 4  # index pages added to one concept's sources
 PER_SITE = 1  # from one site, so one big site does not crowd out the rest
-TITLE_MIN = 0.75  # share of the concept's words in the title: ranked first
-FIT_MIN = 0.5  # below this share in the title the page is left out
+CANDIDATES = 30  # FTS rows read per site before the fit rules
+TITLE_MIN = 0.45  # rarity-weighted share of the core words in the title
+CORE_MIN = 0.55  # core coverage (title/headings 1, text 0.5 per word, rarity-weighted)
+ALL_MIN = 0.4  # whole-concept coverage, same weights
 RELEVANT = 0.5  # same bar as siteindex_score.RELEVANT
 MIN_TEXT = 1500  # characters: shorter pages are stubs or link lists
+_HEAD = re.compile("[:(\u2014\u2013]| - ")  # colon, bracket, em/en dash
+
+
+def _stem(w: str) -> str:
+    """Light stem: 'retries' -> 'retr*' (a prefix: retry, retries), 'nodes' ->
+    'node' (whole word, plural allowed); other words stay whole, so 'star'
+    never matches 'start'."""
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "*"
+    if len(w) > 4 and w.endswith("s") and not w.endswith(("ss", "us", "is")):
+        return w[:-1]
+    return w
+
+
+_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9+#.-]*")
+
+
+def words_of(text: str) -> list[str]:
+    """Meaningful words of ``text``, stemmed, each once, in order. Two-letter
+    acronyms (KV, AI, ML, DB) count: "KV caching" is about the KV cache."""
+    out: list[str] = []
+    for tok in _TOKEN.findall(text):
+        w = tok.lower().strip(".-")
+        glued = re.search(r"[+#.][a-z0-9]", w) is not None  # "star+l", not "c++"
+        keep = not glued and (
+            (len(w) > 2 and w not in kb._STOP) or (len(w) == 2 and tok.isupper())
+        )
+        s = _stem(w) if keep else ""
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
+def core_words(concept: str) -> list[str]:
+    """Words of the concept's name before a ``:``/``(``/dash; all its words when
+    that part leaves one word or none: "Go programming: Hello World" is a
+    course and its chapter, and "programming" alone fits half the web."""
+    head = words_of(_HEAD.split(concept, maxsplit=1)[0])
+    whole = words_of(concept)
+    return head if len(head) > 1 or head == whole else whole
+
+
+def _fts_word(w: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", w.rstrip("*")).strip()
+
+
+def _match(w: str) -> str:
+    """FTS5 query of one word; a stem ('retr*') as a prefix of the stored
+    Porter stem ('retri'), which a whole-word match would miss."""
+    fw = _fts_word(w)
+    if not fw:
+        return ""
+    return f'"{fw}"*' if w.endswith("*") else f'"{fw}"'
 
 
 def _query(words: list[str]) -> str:
-    return " AND ".join(f'"{w}"' for w in words[:8] if w.isalnum())
+    return " OR ".join(m for m in (_match(w) for w in words[:12]) if m)
 
 
-def _site(con: sqlite3.Connection, q: str, words: list[str]) -> list[dict[str, Any]]:
+def has_word(w: str, text: str) -> bool:
+    if w.endswith("*"):  # a stem: any ending
+        pat = rf"(?<![a-z0-9]){re.escape(w[:-1])}"
+    else:  # the word, or its plural
+        pat = rf"(?<![a-z0-9]){re.escape(w)}(?:e?s)?(?![a-z0-9])"
+    return re.search(pat, text) is not None
+
+
+def weighted(words: list[str], weight: dict[str, float], head: str, body: str) -> float:
+    """0..1 like ``kb.lexical`` (head 1, body 0.5), each word by its weight."""
+    total = sum(weight.get(w, 1.0) for w in words)
+    if not total:
+        return 0.0
+    head, body = head.lower(), body.lower()
+    got = 0.0
+    for w in words:
+        got += weight.get(w, 1.0) * (
+            1.0 if has_word(w, head) else 0.5 if has_word(w, body) else 0.0
+        )
+    return got / total
+
+
+def fit(
+    core: list[str], words: list[str], weight: dict[str, float],
+    title: str, heads: str, text: str,
+) -> dict[str, float] | None:  # fmt: skip
+    """How well a page fits the concept, or None when it is not about it.
+    Rare words weigh more, so "STAR" in a title counts, "answers" barely."""
+    t = weighted(core, weight, title, "")
+    if t < TITLE_MIN:
+        return None
+    c = weighted(core, weight, f"{title}\n{heads}", text)
+    a = weighted(words, weight, f"{title}\n{heads}", text)
+    if c < CORE_MIN or a < ALL_MIN:
+        return None
+    return {"title": t, "core": c, "all": a}
+
+
+def _candidates(
+    con: sqlite3.Connection, q: str, words: list[str]
+) -> tuple[int, dict[str, int], list[tuple[Any, ...]]]:
+    """Pages in this site, documents per word, and the FTS candidates."""
+    n = int(con.execute("SELECT COUNT(*) FROM fts").fetchone()[0])
+    df: dict[str, int] = {}
+    for w in words:
+        m = _match(w)
+        if m:
+            df[w] = int(
+                con.execute(
+                    "SELECT COUNT(*) FROM fts WHERE fts MATCH ?", (m,)
+                ).fetchone()[0]
+            )
     scored = con.execute("SELECT 1 FROM page_goal LIMIT 1").fetchone() is not None
     rows = con.execute(
-        "SELECT p.url, p.title, p.text, p.kind, p.bookmarked, "
+        "SELECT p.url, p.title, p.text, p.kind, p.bookmarked, f.headings, "
         "(SELECT MAX(content) FROM page_goal g WHERE g.url=p.url) AS goal "
         "FROM fts f JOIN pages p ON p.url=f.url "
         "WHERE fts MATCH ? AND p.status='ok' AND p.signed=0 AND p.archived=0 "
-        "ORDER BY bm25(fts, 0, 4.0, 2.0, 1.0) LIMIT 12",
-        (f"{{title headings}} : ({q})",),
+        "ORDER BY bm25(fts, 0, 4.0, 2.0, 1.0) LIMIT ?",
+        (q, CANDIDATES),
     ).fetchall()
-    out = []
-    for url, title, text, kind, marked, goal in rows:
-        if (kind or "") in LISTING or len(text or "") < MIN_TEXT:
-            continue
-        if scored and (goal is None or goal < RELEVANT):
-            continue
-        fit = kb.lexical(words, str(title or ""), "")
-        if fit < FIT_MIN:  # headings only: tag pages, link roundups
-            continue
-        out.append(
-            {
-                "url": url,
-                "title": title or url,
-                "text": text,
-                "fit": fit,
-                "goal": float(goal or 0.0),
-                "bookmarked": bool(marked),
-                "rank": (fit >= TITLE_MIN, fit, float(goal or 0.0), bool(marked)),
-            }
-        )
-    out.sort(key=lambda r: r["rank"], reverse=True)
-    return out[:PER_SITE]
+    keep = [
+        tuple(r) for r in rows
+        if (r[3] or "") not in LISTING and len(r[2] or "") >= MIN_TEXT
+        and not (scored and (r[6] is None or r[6] < RELEVANT))
+    ]  # fmt: skip
+    return n, df, keep
 
 
 def pages_for(
@@ -81,18 +181,60 @@ def pages_for(
 ) -> list[dict[str, Any]]:
     """The ``k`` index pages that best back ``concept`` (url, title, text,
     host, goal), best first; urls in ``skip`` are left out."""
-    words = kb.terms(concept)
+    words = words_of(concept)
+    core = core_words(concept)
     q = _query(words)
     if not q or k <= 0:
         return []
     skip = skip or set()
-    found: list[dict[str, Any]] = []
+    total, df = 0, dict.fromkeys(words, 0)
+    per_host: list[tuple[str, list[tuple[Any, ...]]]] = []
     for host in store.hosts(paths):
         try:
             with store.connect(paths, host, create=False) as con:
-                found += [r | {"host": host} for r in _site(con, q, words)]
+                n, d, rows = _candidates(con, q, words)
         except (OSError, sqlite3.Error):
             continue
-    found = [r for r in found if r["url"] not in skip]
+        total += n
+        for w, c in d.items():
+            df[w] = df.get(w, 0) + c
+        per_host.append((host, rows))
+    # a word no page has ("star+l") cannot tell pages apart: left out
+    words = [w for w in words if df.get(w, 0) > 0]
+    core = [w for w in core if df.get(w, 0) > 0] or words
+    if not words:
+        return []
+    # rarer words say more about what a page is about (inverse document frequency)
+    weight = {w: math.log((total + 1) / (df[w] + 1)) + 1.0 for w in words}
+    found: list[dict[str, Any]] = []
+    for host, rows in per_host:
+        best: list[dict[str, Any]] = []
+        for url, title, text, _kind, marked, heads, goal in rows:
+            if url in skip:
+                continue
+            f = fit(core, words, weight, str(title or ""), str(heads or ""),
+                    str(text or ""))  # fmt: skip
+            if f is None:
+                continue
+            best.append(
+                {
+                    "url": url,
+                    "title": title or url,
+                    "text": text,
+                    "host": host,
+                    "fit": f["title"],
+                    "goal": float(goal or 0.0),
+                    "bookmarked": bool(marked),
+                    "rank": (
+                        round(f["title"], 2),
+                        f["core"],
+                        f["all"],
+                        float(goal or 0.0),
+                        bool(marked),
+                    ),
+                }
+            )
+        best.sort(key=lambda r: r["rank"], reverse=True)
+        found += best[:PER_SITE]
     found.sort(key=lambda r: r["rank"], reverse=True)
     return found[:k]

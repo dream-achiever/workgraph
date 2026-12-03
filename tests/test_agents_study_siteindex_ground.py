@@ -23,9 +23,16 @@ def _page(paths: HubPaths, host: str, path: str, title: str, goal: float | None,
     with store.connect(paths, host) as con:
         store.save_page(
             con,
-            {"url": url, "title": title, "kind": "post", "status": "ok",
-             "headings": [title], "text": f"{title}. {LONG}"} | row,
-        )  # fmt: skip
+            {
+                "url": url,
+                "title": title,
+                "kind": "post",
+                "status": "ok",
+                "headings": [title],
+                "text": f"{title}. {LONG}",
+            }
+            | row,
+        )
         if goal is not None:
             con.execute(
                 "INSERT OR REPLACE INTO page_goal(url, goal, content, hub, why) "
@@ -70,8 +77,14 @@ def test_ground_picks_public_relevant_articles_one_per_site(tmp_path: Path) -> N
     _page(paths, "d.example.com", "/list", "Consistent hashing", 0.99, kind="course")
     _page(paths, "e.example.com", "/stub", "Consistent hashing", 0.99, text="short")
     _page(paths, "f.example.com", "/off", "Consistent hashing", 0.1)
-    _page(paths, "g.example.com", "/tag", "Tagged posts", 0.9,
-          headings=["consistent hashing"])  # fmt: skip
+    _page(
+        paths,
+        "g.example.com",
+        "/tag",
+        "Tagged posts",
+        0.9,
+        headings=["consistent hashing"],
+    )
     got = ground.pages_for(paths, "consistent hashing", k=5)
     assert [r["url"] for r in got] == [best, other]  # signed/listing/stub/off/tag out
     assert ground.pages_for(paths, "consistent hashing", skip={best})[0]["url"] == other
@@ -114,3 +127,86 @@ def test_uncovered_topics_count_as_empty_for_lift_and_planner(tmp_path: Path) ->
     assert thin.hit(lifted, "", url) and not thin.hit(
         thin.from_grid(grid, [g]), "", url
     )
+
+
+def test_ground_finds_a_long_concept_by_its_core_not_every_word(tmp_path: Path) -> None:
+    # before: every word of "...: checkpoints and retries" had to be in a title
+    paths = HubPaths(home=tmp_path)
+    url = _page(paths, "a.example.com", "/de", "Durable execution for agents", 0.9)
+    _page(paths, "b.example.com", "/x", "Checkpoints in video games", 0.9)
+    got = ground.pages_for(
+        paths, "Durable execution for long-running agents: checkpoints and retries"
+    )
+    assert [r["url"] for r in got] == [url]
+
+
+def test_ground_words_keep_acronyms_drop_glued_and_stem_lightly() -> None:
+    assert ground.words_of("Distributed KV caching for LLM inference") == [
+        "distributed",
+        "kv",
+        "caching",
+        "llm",
+        "inference",
+    ]
+    assert ground.words_of("STAR and STAR+L answers") == ["star", "answer"]
+    assert ground.words_of("C++ retries") == ["c++", "retr*"]
+    assert ground.core_words("Raft consensus: leader election") == [
+        "raft",
+        "consensus",
+    ]
+    # one word before the colon is a course name: the whole concept counts
+    assert ground.core_words("Go programming: Hello World") == [
+        "programming",
+        "hello",
+        "world",
+    ]
+
+
+def test_ground_star_is_a_whole_word_not_start(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    star = _page(paths, "a.example.com", "/s", "The STAR method for answers", 0.9)
+    _page(paths, "b.example.com", "/t", "Start answering interview questions", 0.9)
+    got = ground.pages_for(paths, "STAR answers")
+    assert [r["url"] for r in got] == [star]
+
+
+def test_ground_rare_words_outweigh_common_ones(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    for i in range(8):  # "answers" is everywhere, "star" on one page
+        _page(paths, "c.example.com", f"/a{i}", f"Interview answers {i}", 0.9)
+    star = _page(paths, "a.example.com", "/s", "STAR stories", 0.9)
+    got = ground.pages_for(paths, "STAR answers", k=1)
+    assert [r["url"] for r in got] == [star]
+
+
+def test_searched_references_off_topic_are_dropped_curated_kept() -> None:
+    doc = refs.Doc
+    neil = doc(
+        "Wikipedia: Neil Young",
+        "https://en.wikipedia.org/wiki/Neil_Young",
+        "basic",
+        "x",
+    )
+    atm = doc(
+        "Wikipedia: Asynchronous Transfer Mode",
+        "https://en.wikipedia.org/wiki/ATM_net",
+        "basic",
+        "x",
+    )
+    ch = doc(
+        "Wikipedia: Consistent hashing",
+        "https://en.wikipedia.org/wiki/Consistent_hashing",
+        "basic",
+        "x",
+    )
+    opt = doc(
+        "arXiv: An Inertial Newton Algorithm for Deep Learning",
+        "https://arxiv.org/abs/1",
+        "expert",
+        "x",
+    )
+    mine = doc("My chosen page", "https://example.com/p", "expert", "x")
+    assert refs.on_topic("Blue-green deployments", [neil, mine]) == [mine]
+    assert refs.on_topic("Design an ATM", [atm]) == []
+    assert refs.on_topic("Consistent hashing and virtual nodes", [ch]) == [ch]
+    assert refs.on_topic("Machine learning: Generative AI Deep Dive", [opt]) == []

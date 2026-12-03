@@ -206,7 +206,7 @@ def corpus(
         age = (today - dt.date.fromisoformat(cached["fetched"])).days
         fresh = FRESH_DAYS if cached["docs"] else RETRY_DAYS
         if age < fresh or not online:
-            return with_sites(paths, concept, _docs(cached["docs"]))
+            return with_sites(paths, concept, on_topic(concept, _docs(cached["docs"])))
     if not online:
         return with_sites(paths, concept, [])
     docs: list[Doc] = []
@@ -246,7 +246,77 @@ def corpus(
         encoding="utf-8",
     )
     tmp.replace(path)
-    return with_sites(paths, concept, docs)
+    return with_sites(paths, concept, on_topic(concept, docs))
+
+
+_SEARCHED = ("wikipedia.org/", "arxiv.org/")  # found by a title search, not chosen
+ON_TOPIC = 0.5  # share of the concept's core words a searched title must have
+
+
+ABOUT_TITLE_ALL = 0.34  # share of all the concept's words a title must name
+
+
+def about(concept: str, docs: list[Doc]) -> list[Doc]:
+    """``docs`` that are about ``concept`` by the site-index rule
+    (``siteindex_ground.fit``, every word weighted the same): a learning-site
+    page that only shares a word ("Announcing Ray 2.4.0" for KV
+    caching) neither backs the answers nor joins the reading list."""
+    from workgraph.agents.study import siteindex_ground as ground
+
+    core, words = ground.core_words(concept), ground.words_of(concept)
+    if not core:
+        return docs
+    return [
+        d
+        for d in docs
+        if ground.fit(core, words, {}, d.title, "", d.text)
+        # unweighted, a generic core ("machine learning") fits too much: the
+        # title must also name a third of the whole concept
+        and ground.weighted(words, {}, d.title, "") >= ABOUT_TITLE_ALL
+    ]
+
+
+READING_K = 5  # pages listed under "Learn it from your bookmarks"
+
+
+def reading(docs: list[Doc], k: int = READING_K) -> list[dict[str, str]]:
+    """The pages a pack was backed by that you chose (bookmarked sites, your
+    learning sites, pages you read), for the pack's reading list: search hits
+    (Wikipedia, arXiv) are left out, only https links, each once."""
+    out: list[dict[str, str]] = []
+    for d in docs:
+        if any(s in d.url for s in _SEARCHED) or not d.url.startswith("https://"):
+            continue
+        if d.url in {x["url"] for x in out}:
+            continue
+        out.append({"title": d.title or d.url, "url": d.url})
+    return out[:k]
+
+
+def on_topic(concept: str, docs: list[Doc]) -> list[Doc]:
+    """``docs`` without search hits whose title is about something else.
+
+    Wikipedia and arXiv are searched by the concept's words, and a search
+    returns *something*: "Neil Young" for blue-green deployments, "Universe of
+    Star Wars" for local-model routing, "Asynchronous Transfer Mode" for an
+    ATM design. Those texts then "backed" the answers. A searched page stays
+    only when its title has at least half of the concept's core words (the
+    name before a ``:``), and two of them when the core has two or more
+    (one shared word is how "Deep Learning" optimisers matched); curated
+    and indexed pages are kept as they are."""
+    from workgraph.agents.study import siteindex_ground as ground
+
+    core = ground.core_words(concept)
+    if not core:
+        return docs
+    out = []
+    for d in docs:
+        if any(s in d.url for s in _SEARCHED):
+            got = sum(ground.has_word(w, d.title.lower()) for w in core)
+            if got / len(core) < ON_TOPIC or got < min(2, len(core)):
+                continue
+        out.append(d)
+    return out
 
 
 def with_sites(paths: HubPaths, concept: str, docs: list[Doc]) -> list[Doc]:
@@ -261,11 +331,16 @@ def with_sites(paths: HubPaths, concept: str, docs: list[Doc]) -> list[Doc]:
     except (OSError, ValueError):
         return docs
     extra = [
-        Doc(str(p["title"]), str(p["url"]), str(p.get("tier") or "expert"),
-            str(p["text"])[:MAX_DOC_CHARS])
+        Doc(
+            str(p["title"]),
+            str(p["url"]),
+            str(p.get("tier") or "expert"),
+            str(p["text"])[:MAX_DOC_CHARS],
+        )
         for _, p in found
         if p["url"] not in have
-    ]  # fmt: skip
+    ]
+    extra = about(concept, extra)  # fmt: skip
     if extra:  # which sites back answers: sites_auto keeps the useful ones
         import contextlib
 
@@ -276,6 +351,7 @@ def with_sites(paths: HubPaths, concept: str, docs: list[Doc]) -> list[Doc]:
     have |= {d.url for d in extra}
     indexed = index_pages(paths, concept, have)
     have |= {d.url for d in indexed}
+    # pages you read pass read_pages' own rule (every word in the text)
     mine = [d for d in read_pages(paths, concept) if d.url not in have]
     return docs + extra + indexed + mine
 
@@ -349,7 +425,11 @@ def cached(paths: HubPaths, concept: str) -> list[Doc]:
     """Reference texts already on disk (no network): for re-checks."""
     data = _load(cache_path(paths, concept))
     # nothing cached: [] so a re-check still fetches the concept's references
-    return with_sites(paths, concept, _docs(data["docs"])) if data else []
+    return (
+        with_sites(paths, concept, on_topic(concept, _docs(data["docs"])))
+        if data
+        else []
+    )
 
 
 def _docs(rows: list[Any]) -> list[Doc]:

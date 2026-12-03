@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.98.1] - 2026-12-03
+
+- fix(study): back daily packs with bookmarked pages and stop wrong or repeated content
+
 ## [0.98.0] - 2026-12-02
 
 - feat(study): keep indexing through internet drops and sign in to waiting sites from the job

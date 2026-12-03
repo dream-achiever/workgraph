@@ -104,6 +104,12 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
             lines += [f"## {title}", "", block, ""]
     if pack.get("pitfalls"):
         lines += ["## Common pitfalls", "", *[f"- {p}" for p in pack["pitfalls"]], ""]
+    if pack.get("reading"):
+        lines += ["## Learn it from your bookmarks", ""]
+        lines += [
+            f"- [{x.get('title', '')}]({x.get('url', '')})" for x in pack["reading"]
+        ]
+        lines.append("")
     if pack.get("sources"):
         lines += ["## Sources (recent papers)", ""]
         lines += [

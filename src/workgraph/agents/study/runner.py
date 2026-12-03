@@ -441,6 +441,10 @@ def _generate_locked(
             clear_partials(paths)
         if not card_pngs(existing):
             render_pack(existing, paths, log)
+        try:  # a PDF a stopped run never copied (needs no model)
+            publish_pdfs(paths, cfg, log)
+        except Exception as exc:
+            log(f"study PDFs not saved to the notes ({exc})")
         return Generated(existing, False, concept)
     state = load_state(paths)
     history = [h for h in state["history"] if h.get("day") != day.isoformat()]
@@ -549,7 +553,8 @@ def _generate_locked(
         _check()
 
     _check()
-    evidence = reference_passages(paths, cfg, pick, log)
+    reading: list[dict[str, str]] = []
+    evidence = reference_passages(paths, cfg, pick, log, reading)
     from workgraph.agents.study import explained
 
     seen = explained.known_for(
@@ -576,6 +581,7 @@ def _generate_locked(
         if cut:  # explained on an earlier day: one line pointing there
             primer["reused"] = cut
             log(f"{len(cut)} building block(s) explained before: {', '.join(cut)}")
+    pack["reading"] = reading  # the pages from your bookmarks behind it
     pack["generated_at"] = now.isoformat(timespec="seconds")
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
     for q in pack["questions"]:
@@ -660,9 +666,14 @@ SITES_MAX_SECONDS = 300  # the pack, not the library, is what the day needs
 
 
 def reference_passages(
-    paths: HubPaths, cfg: StudyConfig, pick: curriculum.Pick, log: Log
+    paths: HubPaths,
+    cfg: StudyConfig,
+    pick: curriculum.Pick,
+    log: Log,
+    reading: list[dict[str, str]] | None = None,
 ) -> Callable[[str], list[dict[str, str]]] | None:
-    """Per-question reference passages for ``pick`` (None without sources)."""
+    """Per-question reference passages for ``pick`` (None without sources);
+    ``reading`` gets the pages you chose that back it (``refs.reading``)."""
     from workgraph.agents.study import refs, sites
 
     if cfg.refs_online:
@@ -695,6 +706,12 @@ def reference_passages(
     if not docs:
         log("references: none; answers are model-checked only")
         return None
+    if reading is not None:
+        reading[:] = refs.reading(docs)
+        log(
+            f"reading: {len(reading)} page(s) from your sites"
+            + (": " + "; ".join(r["title"][:50] for r in reading) if reading else "")
+        )
     return lambda query: refs.passages(docs, query)
 
 
@@ -943,6 +960,21 @@ def write_back(
     return {"file": str(note), "status": status}
 
 
+def republish(
+    paths: HubPaths, cfg: StudyConfig, pack_dir: Path, pack: dict[str, Any], log: Log
+) -> None:
+    """A pack changed after it was written (improved, given its core): its page,
+    cards and PDF, its note, and the PDF in the notes folder, all again; the
+    notes-folder PDF stayed the old one before, while the note changed."""
+    render_pack(pack_dir, paths, log)
+    if pack.get("notes_write", {}).get("file"):
+        write_back(cfg, pack, pack_dir.name[:10], pack_dir.name[11:], log)
+    try:
+        publish_pdfs(paths, cfg, log, [pack_dir])
+    except Exception as exc:  # the next daily run copies what is missing
+        log(f"study PDF not saved to the notes ({exc})")
+
+
 def publish_pdfs(
     paths: HubPaths, cfg: StudyConfig, log: Log, packs: list[Path] | None = None
 ) -> dict[str, Any]:
@@ -1183,9 +1215,7 @@ def improve_step(
         return False
     pack_dir = res[0]
     pack = load_pack(pack_dir)
-    render_pack(pack_dir, paths, log)
-    if pack.get("notes_write", {}).get("file"):
-        write_back(cfg, pack, pack_dir.name[:10], pack_dir.name[11:], log)
+    republish(paths, cfg, pack_dir, pack, log)
     return True
 
 
@@ -1237,9 +1267,7 @@ def understand_step(
         # its core was cut from a primer that failed checking: hide it
         pack["understand"] = {}
         write_json(pack_dir / "pack.json", pack)
-        render_pack(pack_dir, paths, log)
-        if pack.get("notes_write", {}).get("file"):
-            write_back(cfg, pack, pack_dir.name[:10], pack_dir.name[11:], log)
+        republish(paths, cfg, pack_dir, pack, log)
         return pack_dir
     pack["understand"] = core
     if not pack.get("one_liner"):
@@ -1247,9 +1275,7 @@ def understand_step(
     tmp = pack_dir / "pack.json.tmp"
     tmp.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
     tmp.replace(pack_dir / "pack.json")
-    render_pack(pack_dir, paths, log)
-    if pack.get("notes_write", {}).get("file"):
-        write_back(cfg, pack, pack_dir.name[:10], pack_dir.name[11:], log)
+    republish(paths, cfg, pack_dir, pack, log)
     left = core.get("problems") or []
     log(
         f"understand: {pack_dir.name} done ({core.get('from')}"

@@ -176,6 +176,7 @@ def today_items(
 
 # ------------------------------------------------------------------ revisit
 REVISIT_EVERY = 7  # days between revisit packs, so new concepts keep coming
+REVISIT_MIN_AGE = 2  # days after a pack before it is revisited
 WEAK = 5.0  # a graded answer below this with a named misconception is revisited
 
 
@@ -234,17 +235,28 @@ def next_revisit(
     paths: HubPaths, history: list[dict[str, Any]], day: dt.date
 ) -> dict[str, Any] | None:
     """The oldest pending revisit, unless one was written in the last
-    ``REVISIT_EVERY`` days. ``{pack, concept, role, misconceptions}``."""
+    ``REVISIT_EVERY`` days. ``{pack, concept, role, misconceptions}``.
+
+    A pack is revisited only ``REVISIT_MIN_AGE`` days after it was written and
+    when its concept was not one of the last ``REVISIT_MIN_AGE`` days: the
+    spacing is what makes a revisit stick (a weak tutor answer on 12-01's pack
+    made 12-02 the same concept again)."""
     since = (day - dt.timedelta(days=REVISIT_EVERY - 1)).isoformat()
     if any(
         h.get("source") == "revisit" and str(h.get("day", "")) >= since for h in history
     ):
         return None
+    ripe = (day - dt.timedelta(days=REVISIT_MIN_AGE)).isoformat()
+    recent = {
+        str(h.get("concept", "")).strip().lower() for h in history[-REVISIT_MIN_AGE:]
+    }
     pending = [
         (str(v.get("first", "")), k, v)
         for k, v in _load_revisit(paths)["items"].items()
         if not v.get("done") and v.get("misconceptions") and v.get("concept")
-    ]
+        and k[:10] <= ripe
+        and str(v["concept"]).strip().lower() not in recent
+    ]  # fmt: skip
     if not pending:
         return None
     _, pack, v = min(pending, key=lambda x: (x[0], x[1]))

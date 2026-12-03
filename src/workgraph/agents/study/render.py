@@ -53,6 +53,22 @@ def sources_html(pack: dict[str, Any]) -> str:
     )
 
 
+def reading_html(pack: dict[str, Any], heading: str = "h2") -> str:
+    """Pages from your bookmarks that back the pack, with links (https only)."""
+    items = [
+        f'<li><a href="{_e(x["url"])}">{_e(x.get("title") or x["url"])}</a></li>'
+        for x in pack.get("reading") or []
+        if str(x.get("url") or "").startswith("https://")
+    ]
+    if not items:
+        return ""
+    return (
+        f"<section><{heading}>Learn it from your bookmarks</{heading}><ul>"
+        + "".join(items)
+        + "</ul></section>"
+    )
+
+
 def _e(text: object) -> str:
     return html.escape(str(text), quote=True)
 
@@ -229,7 +245,7 @@ def page(pack: dict[str, Any], day: str) -> str:
         if pack.get("pitfalls")
         else ""
     )
-    sources_section = sources_html(pack)
+    sources_section = reading_html(pack) + sources_html(pack)
     core = understand.markdown(pack.get("understand") or {})
     opening = (
         f'<section class="core"><h2>{understand.TITLE}</h2>{to_html(core)}</section>'

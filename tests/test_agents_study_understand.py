@@ -121,7 +121,9 @@ def test_write_fills_what_the_model_left_out_from_the_primer() -> None:
     core = und.write(chat, "w", "sys", _pack(), lambda m: None)
     assert core["from"] == "model+primer"
     assert "central library" in core["analogy"]
-    assert len(core["keep"]) == 3 and und.usable(core)
+    # primer steps are not causes and effects: never padded into "keep"
+    assert all(und.keep_ok(k, und.source_of(_pack())) for k in core["keep"])
+    assert und.usable(core)
 
 
 def test_write_uses_the_primer_when_the_model_fails() -> None:
@@ -210,3 +212,32 @@ def test_abbreviations_the_source_explains_are_spelled_out() -> None:
     assert core["big_idea"] == "KV (key value) caching is fast."
     assert core["fix"] == "KV wins."  # first use only
     assert und.spell_out({"big_idea": "ZQ is odd."}, src)["big_idea"] == "ZQ is odd."
+
+
+def test_keep_items_with_invented_numbers_or_no_reason_are_dropped() -> None:
+    src = "Alerts are grouped, so the commander sees one incident."
+    assert und.keep_ok("Grouping alerts cuts noise, so triage is faster.", src)
+    assert not und.keep_ok("Grouping cuts noise by 70-80 %, so triage is faster.", src)
+    assert not und.keep_ok("Shared dashboards give every responder one view.", src)
+
+
+def test_story_never_repeats_the_problem_as_why_it_breaks() -> None:
+    core = dict(GOOD, breaks=GOOD["problem"])
+    md = und.markdown(core)
+    assert "Why it breaks" not in md and "The problem" in md
+    pack = {"title": "X", "primer": {"answer_md": "### The problem\nServices "
+            "fail and send 100 alerts per failure. Teams drown.\n### The idea\n"
+            "Group the alerts."}}  # fmt: skip
+    fb = und.fallback(pack)
+    assert fb["breaks"] == "" or fb["breaks"] not in fb["problem"]
+
+
+def test_a_sentence_cut_off_at_the_end_is_trimmed() -> None:
+    cut = "- Be quick.\n- Decisions should be made quickly (target <5 min) and"
+    assert und.trim_dangling(cut) == "- Be quick.\n"
+    part = "Intro.\nGroup alerts. Then assign owners, and"
+    assert und.trim_dangling(part) == "Intro.\nGroup alerts.\n"
+    whole = "Group alerts and assign owners."
+    assert und.trim_dangling(whole) == whole
+    code = "```python\nx = (1,\n"
+    assert und.trim_dangling(code) == code

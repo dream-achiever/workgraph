@@ -32,8 +32,10 @@ AI_TEXT = (
 
 def test_beginner_language_chapter_is_off_goal() -> None:
     why = course_fit.check(GOAL, "Go programming: Hello World, Packages", GO_TEXT)
-    assert why.startswith("off your goal:")
-    assert "per 1,000 words" in why
+    assert why.startswith("a beginner chapter")
+    # without the beginner words it is still off the goal by its text
+    why = course_fit.check(GOAL, "Go programming: Packages", GO_TEXT)
+    assert why.startswith("off your goal:") and "per 1,000 words" in why
 
 
 def test_chapter_about_goal_topics_fits() -> None:
@@ -112,3 +114,27 @@ def test_broken_goal_check_never_blocks_the_course_day(
 
 def test_empty_text_and_no_title_topic_is_off_goal() -> None:
     assert course_fit.check(GOAL, "Chapter 1", "").startswith("no goal topic")
+
+
+BROAD_TEXT = "llm transformer embedding rate limit cache http. " * 20
+
+
+def test_broad_survey_chapter_is_skipped_even_naming_a_topic() -> None:
+    why = course_fit.check(GOAL, "Machine learning: LLM Deep Dive", BROAD_TEXT)
+    assert why.startswith("a broad survey: 6 goal topics")
+
+
+def test_focused_deep_dive_still_fits() -> None:
+    text = (
+        "The KV cache keeps keys; the cache grows with context. " * 20
+        + "An LLM reads it. "
+    )
+    assert course_fit.check(GOAL, "KV cache deep dive", text) == ""
+
+
+def test_beginner_chapters_named_by_their_title() -> None:
+    for title in ("Installing Go", "Introduction to Kafka", "Python basics",
+                  "Getting started with Redis"):  # fmt: skip
+        assert course_fit.check(GOAL, title, AI_TEXT).startswith("a beginner")
+    # a goal topic in the title: the learner asked for exactly this
+    assert course_fit.check(GOAL, "Introduction to LLM serving", AI_TEXT) == ""

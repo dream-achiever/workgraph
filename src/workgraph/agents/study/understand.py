@@ -270,12 +270,17 @@ def fallback(pack: dict[str, Any]) -> dict[str, Any]:
     )
     sentences = [s for s in _SENTENCE.split(re.sub(r"[*_`]", "", problem).strip()) if s]
 
+    used = sentences[:2]  # the problem's own sentences never tell another step
+
     def pick(pattern: str) -> str:
-        return next((s for s in sentences if re.search(pattern, s, re.I)), "")
+        return next(
+            (s for s in sentences if s not in used and re.search(pattern, s, re.I)),
+            "",
+        )
 
     core = {
         "big_idea": str(pack.get("one_liner") or "") or _first(idea),
-        "problem": " ".join(sentences[:2]),
+        "problem": " ".join(used),
         "naive": pick(r"naive|obvious|simple (fix|solution)|first try"),
         "breaks": pick(r"break|fail|drop|miss|not shared|cannot|can't|only if"),
         "fix": _first(re.sub(r"\*\*Analogy.*", "", idea, flags=re.S), 2),
@@ -403,18 +408,43 @@ def write(
         merged = _merge(best, spare)
         origin = "model" if merged == best else "model+primer"
         core = merged
-    core["keep"] = strs(core.get("keep"))[:KEEP]
+    # an item that breaks the rules alone (an invented number, a bare fact) is
+    # left out: "keep" is what you remember, so it must be true and a reason
+    core["keep"] = [k for k in strs(core.get("keep")) if keep_ok(k, source, concept)][
+        :KEEP
+    ]
     core["problems"] = problems(core, source, concept)
     core["from"] = origin
     core["primer_sha"] = primer_sha(pack)
     return core
 
 
+def keep_ok(item: str, source: str = "", concept: str = "") -> bool:
+    """One "keep" item passes the gate on its own: a cause and its effect, of
+    a sane length, and no number the explanation does not give."""
+    n = _words(item)
+    if n > KEEP_WORDS or n < KEEP_MIN_WORDS or not _CAUSE.search(item):
+        return False
+    if source:
+        known = _numbers(source + " " + concept) | {"1", "2", "3"}
+        if _numbers(item) - known:
+            return False
+    return True
+
+
+def _same(a: str, b: str) -> bool:
+    norm = [re.sub(r"[^a-z0-9]+", " ", x.lower()).strip() for x in (a, b)]
+    return bool(norm[0] and norm[1]) and (norm[0] in norm[1] or norm[1] in norm[0])
+
+
 def usable(core: object) -> bool:
-    """Enough of the core to show it instead of the old overview."""
-    return isinstance(core, dict) and bool(
-        str(core.get("big_idea") or "").strip() and strs(core.get("keep"))
-    )
+    """Enough of the core to show it instead of the old overview: the big idea
+    and something to hold on to (items to keep, or the story's problem and
+    idea)."""
+    if not isinstance(core, dict) or not str(core.get("big_idea") or "").strip():
+        return False
+    story = all(str(core.get(f) or "").strip() for f in ("problem", "fix"))
+    return bool(strs(core.get("keep"))) or story
 
 
 def markdown(core: dict[str, Any]) -> str:
@@ -433,6 +463,11 @@ def markdown(core: dict[str, Any]) -> str:
         )
         if c[f]
     ]
+    kept: list[tuple[str, str]] = []
+    for label, text in story:  # a step that repeats one before it says nothing
+        if not any(_same(text, t) for _, t in kept):
+            kept.append((label, text))
+    story = kept
     if story:
         lines += ["**The story** (keep this, and you can rebuild the rest):", ""]
         lines += [
@@ -449,9 +484,12 @@ def markdown(core: dict[str, Any]) -> str:
             )
         )
         lines.append("")
-    lines += ["**Keep these 3:**", ""]
-    lines += [f"{i}. {k}" for i, k in enumerate(strs(core.get("keep"))[:KEEP], 1)]
-    lines.append("")
+    keep = strs(core.get("keep"))[:KEEP]
+    if keep:
+        n = f"these {len(keep)}" if len(keep) > 1 else "this"
+        lines += [f"**Keep {n}:**", ""]
+        lines += [f"{i}. {k}" for i, k in enumerate(keep, 1)]
+        lines.append("")
     if c["explain_back"]:
         lines += [
             f"**Explain it back** (aloud, without looking, before you read on): "
@@ -465,10 +503,33 @@ def markdown(core: dict[str, Any]) -> str:
 COVERED = ("The problem", "The idea")  # the core's story already tells these
 
 
+_DANGLING = re.compile(
+    r"(?:\b(?:and|or|but|the|a|an|to|of|with|for|that|which|because|so|is|are)"
+    r"|[,(:;\u2013\u2014-])\s*$",
+    re.I,
+)
+
+
+def trim_dangling(md: str) -> str:
+    """``md`` without a sentence the writer stopped in the middle of (the model
+    ran out of tokens): "...target <5 min for critical alerts) and" is cut
+    back to its last full stop, or the line is dropped. Code is left alone."""
+    text = md.rstrip()
+    if not text or text.count("```") % 2 or text.endswith("```"):
+        return md
+    head, _, last = text.rpartition("\n")
+    if not _DANGLING.search(last):
+        return md
+    stop = max(last.rfind(". "), last.rfind("? "), last.rfind("! "))
+    kept = last[: stop + 1] if stop > 0 else ""
+    out = (head + ("\n" + kept if kept else "")).rstrip()
+    return out + "\n" if out else ""
+
+
 def primer_text(pack: dict[str, Any]) -> str:
     """The primer as shown: without the parts the core already tells (no
     repeats inside a pack); the whole primer when the pack has no core."""
-    md = str((pack.get("primer") or {}).get("answer_md") or "")
+    md = trim_dangling(str((pack.get("primer") or {}).get("answer_md") or ""))
     if not usable(pack.get("understand")):
         return md
     for name in COVERED:

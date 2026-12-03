@@ -32,6 +32,8 @@ from workgraph.agents.study.render import (
     feedback_links,
     open_box,
     overview_html,
+    reading_html,
+    sources_html,
     trust_box,
 )
 
@@ -111,6 +113,8 @@ def html(pack: dict[str, Any], day: str, width: int = 1512, height: int = 982) -
             if pack.get("pitfalls")
             else ""
         )
+        + reading_html(pack, "h3")
+        + sources_html(pack).replace("<h2>", "<h3>").replace("</h2>", "</h3>")
     )
     cards = [_card(f"{day} · Concept of the day · 1/{total}", overview)]
     if has_primer:
