@@ -383,12 +383,20 @@ def generate(
     may_run: Callable[[], bool] | None = None,
     restart: frozenset[str] = frozenset(),
     day: dt.date | None = None,
+    rebuild: bool = False,
+    pick: curriculum.Pick | None = None,
 ) -> Generated:
     """``restart``: concepts (lower case) that kept failing (``heal.py``):
     their unfinished pack is written again from scratch, same concept.
 
     ``may_run`` is asked before the model starts and after every saved step;
-    when it says no, ``PausedOnBattery`` is raised with the progress saved."""
+    when it says no, ``PausedOnBattery`` is raised with the progress saved.
+
+    ``rebuild`` (``study rebuild``): an earlier day's pack written again from
+    scratch with today's pipeline. No partial is read, saved or cleared (so
+    today's unfinished pack is never adopted or lost), no revisit is picked
+    and no review card is marked seen on that old day. ``pick``: the day's
+    concept to write (else the normal picker chooses one)."""
     with _generation_lock(paths):
         return _generate_locked(
             paths,
@@ -403,6 +411,8 @@ def generate(
             may_run=may_run,
             restart=restart,
             day=day,
+            rebuild=rebuild,
+            pick=pick,
         )
 
 
@@ -419,10 +429,12 @@ def _generate_locked(
     may_run: Callable[[], bool] | None = None,
     restart: frozenset[str] = frozenset(),
     day: dt.date | None = None,
+    rebuild: bool = False,
+    pick: curriculum.Pick | None = None,
 ) -> Generated:
     day = day or cfg.study_day(now)  # a later day when written ahead (prepare)
     existing = pack_for(paths, day)
-    if existing is not None and not force:
+    if existing is not None and not force and not rebuild:
         meta = read_obj(existing / "pack.json")
         concept = str(meta.get("concept") or "")
         if not any(
@@ -450,7 +462,9 @@ def _generate_locked(
     state = load_state(paths)
     history = [h for h in state["history"] if h.get("day") != day.isoformat()]
     all_roles = curriculum.load_roles(paths)
-    partial = load_partial(paths, day) or adopt_stale_partial(paths, day)
+    partial = (
+        None if rebuild else (load_partial(paths, day) or adopt_stale_partial(paths, day))
+    )
     if partial is not None and (
         str(partial.get("concept") or "").strip().lower() in restart
     ):  # it kept failing: same concept and role, its saved progress dropped
@@ -461,7 +475,9 @@ def _generate_locked(
     resumed = partial is not None and (
         not concept or concept.strip().lower() == partial["concept"].strip().lower()
     )
-    if partial is not None and resumed and partial.get("role") in all_roles:
+    if pick is not None:
+        log(f"rebuild {day}: {pick.concept} ({pick.source})")
+    elif partial is not None and resumed and partial.get("role") in all_roles:
         pick = curriculum.Pick(
             all_roles[partial["role"]],
             partial["concept"],
@@ -482,7 +498,7 @@ def _generate_locked(
             )
         role = all_roles[role_id]
         pick = curriculum.Pick(role, concept, "manual")
-    elif (rv := revisit_pick(paths, all_roles, history, day)) is not None:
+    elif not rebuild and (rv := revisit_pick(paths, all_roles, history, day)):
         pick = rv
         log(f"revisit: {pick.concept} ({len(pick.notes)} wrong mental model(s))")
     elif (cp := course_pick(paths, cfg, all_roles, history, day, log)) is not None:
@@ -553,7 +569,8 @@ def _generate_locked(
         )
     if not (partial is not None and partial.get("concept") == pick.concept):
         partial = None  # a different concept: start fresh
-        save_partial(paths, day, base)
+        if not rebuild:
+            save_partial(paths, day, base)
 
     def _check() -> None:
         if may_run is not None and not may_run():
@@ -562,7 +579,8 @@ def _generate_locked(
             )
 
     def _save(progress: dict[str, Any]) -> None:
-        save_partial(paths, day, {**base, **progress})
+        if not rebuild:  # a rebuilt day starts again from scratch if stopped
+            save_partial(paths, day, {**base, **progress})
         _check()
 
     _check()
@@ -574,7 +592,9 @@ def _generate_locked(
     if old is not None:  # recall the checked pack, do not write it again
         log(f"revisit: recall first, then {pick.of} again (no model run)")
         pack = recall.revisit_pack(old, pick.of, pick.concept, list(pick.notes), day)
-        return _finish(paths, cfg, all_roles, embed, pick, pack, day, now, log)
+        return _finish(
+            paths, cfg, all_roles, embed, pick, pack, day, now, log, rebuild=rebuild
+        )
     reading: list[dict[str, str]] = []
     evidence = reference_passages(paths, cfg, pick, log, reading)
     from workgraph.agents.study import explained
@@ -610,7 +630,9 @@ def _generate_locked(
             paths, pack_dir.name, q, roles.writer, "generate", pack.get("sources")
         )
     note_basics(paths, pack, pick, pack_dir.name, day, log)
-    return _finish(paths, cfg, all_roles, embed, pick, pack, day, now, log)
+    return _finish(
+        paths, cfg, all_roles, embed, pick, pack, day, now, log, rebuild=rebuild
+    )
 
 
 def _finish(
@@ -623,8 +645,13 @@ def _finish(
     day: dt.date,
     now: dt.datetime,
     log: Log,
+    rebuild: bool = False,
 ) -> Generated:
-    """Save, schedule, write back and render a built pack (new or revisit)."""
+    """Save, schedule, write back and render a built pack (new or revisit).
+
+    ``rebuild``: an earlier day written again; its new questions join the
+    review schedule, but no older card is marked seen on that past day (that
+    would move real due dates back) and other days' partials are kept."""
     from workgraph.agents.study import star
 
     pack["generated_at"] = now.isoformat(timespec="seconds")
@@ -632,7 +659,14 @@ def _finish(
     if story:  # an incident topic: the STAR answer from your own story
         pack["star_story"] = story
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
-    pack["reviews"] = schedule_reviews(paths, cfg, pack, pack_dir.name, day, log)
+    if rebuild:
+        data = srs.load(paths)
+        srs.add_pack(data, pack_dir.name, len(pack.get("questions") or []), day)
+        srs.save(paths, data)
+        pack["reviews"] = []
+        pack["rebuilt_at"] = pack["generated_at"]
+    else:
+        pack["reviews"] = schedule_reviews(paths, cfg, pack, pack_dir.name, day, log)
     staged = fixes.stage(
         paths, pack.get("notes_review") or [], day.isoformat(), pack["title"]
     )
@@ -657,8 +691,9 @@ def _finish(
             "source": pick.source,
         },
     )
-    clear_partials(paths)
-    if pick.source == "revisit":
+    if not rebuild:
+        clear_partials(paths)
+    if pick.source == "revisit" and not rebuild:
         from workgraph.agents.study import learn
 
         learn.revisit_done(paths, pick.concept, day)

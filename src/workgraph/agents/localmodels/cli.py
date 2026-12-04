@@ -30,6 +30,14 @@ def add_models_parsers(asub: Any) -> None:
         "reranker", help="The local reranker server workgraph keeps running in hours"
     )
     rr.add_argument("action", choices=["setup", "start", "stop", "ensure", "status"])
+    fc = msub.add_parser(
+        "factcheck",
+        help="Check every local model answer claim by claim (a proxy in front of "
+        "Ollama): wrong and unverified claims are flagged",
+    )
+    fc.add_argument("action", choices=["setup", "remove", "status", "serve", "log"])
+    fc.add_argument("-n", type=int, default=10, help="log: how many checks")
+    fc.add_argument("--json", action="store_true", help="log: raw JSON lines")
     ins = msub.add_parser("install", help="Pull free models that pass the check")
     ins.add_argument("names", nargs="+")
     ins.add_argument(
@@ -162,6 +170,44 @@ def _print_models(st: dict[str, Any]) -> None:
         )
 
 
+def _cmd_factcheck(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.localmodels import factcheck_setup as fs
+
+    if args.action == "setup":
+        return fs.setup(paths)
+    if args.action == "remove":
+        return fs.remove(paths)
+    if args.action == "serve":
+        from workgraph.agents.localmodels import factcheck_proxy
+
+        return factcheck_proxy.serve(paths)
+    if args.action == "log":
+        from workgraph.agents.localmodels import factcheck_runner as runner
+
+        for e in runner.read_log(paths, max(1, args.n)):
+            if args.json:
+                print(json.dumps(e, ensure_ascii=False))
+                continue
+            head = f"{e.get('at', '?')} {e.get('model', '?')} [{e.get('status')}]"
+            if e.get("status") == "checked":
+                head += (
+                    f" {len(e.get('wrong') or [])} wrong, "
+                    f"{len(e.get('unverified') or [])} unverified of {e.get('claims')}"
+                    f" (judge {e.get('judge')})"
+                )
+            elif e.get("why"):
+                head += f" {e['why']}"
+            print(head)
+            print(f"  Q: {str(e.get('question') or '')[:120]}")
+            for w in e.get("wrong") or []:
+                print(f"  ✗ {w.get('claim')} — {w.get('why')}")
+            for u in e.get("unverified") or []:
+                print(f"  ? {u}")
+        return 0
+    print(fs.status(paths))
+    return 0
+
+
 def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.localmodels import manage, policy
     from workgraph.agents.localmodels.backend import make_runtime
@@ -191,6 +237,8 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
             return 0
         print(reranker.status(paths))
         return 0
+    if sub == "factcheck":
+        return _cmd_factcheck(args, paths)
     try:
         rt = make_runtime(paths)
     except ValueError as exc:  # unknown runtime, bad models.json

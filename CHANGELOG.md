@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.101.0] - 2026-12-04
+
+- feat(models): fact-check every local model answer through a proxy in front of Ollama
+
 ## [0.100.0] - 2026-12-03
 
 - feat(models): keep a local reranker server running in model hours, started on demand and after a restart
