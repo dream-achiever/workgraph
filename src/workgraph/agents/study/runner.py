@@ -462,9 +462,9 @@ def _generate_locked(
     state = load_state(paths)
     history = [h for h in state["history"] if h.get("day") != day.isoformat()]
     all_roles = curriculum.load_roles(paths)
-    partial = (
-        None if rebuild else (load_partial(paths, day) or adopt_stale_partial(paths, day))
-    )
+    partial = None
+    if not rebuild:  # a rebuild never reads, adopts or moves a partial
+        partial = load_partial(paths, day) or adopt_stale_partial(paths, day)
     if partial is not None and (
         str(partial.get("concept") or "").strip().lower() in restart
     ):  # it kept failing: same concept and role, its saved progress dropped

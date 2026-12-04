@@ -14,7 +14,10 @@ a command the hub keeps human-only (approving MCP servers, hooks, gate
 policy, secrets, lessons, todos) and nothing that needs a person at the
 screen (sign-in, ``--setup``). A
 failed command is tried again on the next tick, at most ``MAX_TRIES`` times;
-its exit code and the end of its output are kept.
+its exit code and the end of its output are kept. A command that exits
+``RETRY_LATER`` (75, EX_TEMPFAIL) stopped with work left (a long rebuild out
+of time or model hours): it stays pending without using a try, and the
+commands queued after it wait for the next run, so the queue's order holds.
 
 Store: ``~/.agents/office-queue.json`` (owner only).
 """
@@ -39,6 +42,7 @@ EVERY_MINUTES = 30
 STEP_TIMEOUT = 4 * 3600  # the whole queue in one job run
 RUN_TIMEOUT = 2 * 3600  # one command
 MAX_TRIES = 3
+RETRY_LATER = 75  # EX_TEMPFAIL: "run me again later", not a failure
 TAIL = 2000  # characters of output kept per run
 
 # the only commands the queue runs: exact leading words, no option before them
@@ -50,6 +54,7 @@ QUEUEABLE = (
     ("agents", "study", "eval", "run"),
     ("agents", "study", "generate"),
     ("agents", "study", "gate"),
+    ("agents", "study", "rebuild"),
 )
 _PERSON = re.compile(r"^(signin|sign-in|login|--setup|--interactive)$")
 _DEFERRED_WHY = re.compile(
@@ -207,6 +212,16 @@ def run_due(
             continue
         log(f"office queue: {shlex.join(item['argv'])}")
         code, out = runner(list(item["argv"]), RUN_TIMEOUT)
+        if code == RETRY_LATER:  # more to do: same place in the queue, no try used
+            _update(
+                paths,
+                item["id"],
+                ran_at=now.isoformat(timespec="seconds"),
+                exit=code,
+                output=out,
+            )
+            ran.append({"id": item["id"], "exit": code, "status": "pending"})
+            break
         tries = int(item.get("tries", 0)) + 1
         status = (
             "done" if code == 0 else ("failed" if tries >= MAX_TRIES else "pending")

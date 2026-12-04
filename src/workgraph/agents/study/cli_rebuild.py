@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``study rebuild``: every earlier pack (PDF and note) written again from
+scratch with today's pipeline, on local models only (``rebuild.py``)."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import time
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import config as cfgmod
+from workgraph.agents.study import rebuild
+
+
+def add_parsers(s: Any) -> None:
+    r = s.add_parser(
+        "rebuild",
+        help="Write every earlier pack (PDF and note) again from scratch with "
+        "today's pipeline; local models, office day in the model hours",
+    )
+    r.add_argument("--since", help="YYYY-MM-DD: only packs from this day on")
+    r.add_argument(
+        "--again", action="store_true", help="start over after a finished rebuild"
+    )
+    r.add_argument(
+        "--max-minutes",
+        type=int,
+        default=100,
+        help="start no new day after this long (default 100); the next run "
+        "continues with the days left",
+    )
+    r.add_argument("--status", action="store_true", help="days done and left")
+    r.add_argument("--json", action="store_true")
+
+
+def _status(paths: HubPaths, as_json: bool) -> int:
+    data = rebuild.load(paths)
+    if as_json:
+        print(json.dumps({**data, "left": rebuild.remaining(data)}, indent=1))
+        return 0
+    if not data:
+        print("no rebuild yet; `workgraph agents study rebuild` starts one")
+        return 0
+    left = rebuild.remaining(data)
+    print(
+        f"rebuild {data.get('run')}: {len(data['days']) - len(left)} of "
+        f"{len(data['days'])} day(s) done, {len(left)} left"
+    )
+    for day in data["days"]:
+        row = (data.get("done") or {}).get(day) or {}
+        state = row.get("status", "waiting")
+        what = row.get("pack") or row.get("error") or ""
+        print(f"  {day}  {state:<8} {what}")
+    return 0
+
+
+def _rebuild(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.localmodels.hours import mark_background
+
+    if args.status:
+        return _status(paths, args.json)
+    mark_background()  # its model work obeys the model hours (ADR-0087)
+    try:
+        with rebuild.lock(paths):
+            return _locked(args, paths, cfg)
+    except rebuild.RebuildBusy as exc:
+        print(f"rebuild waits: {exc}")
+        return rebuild.RETRY_LATER
+
+
+def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents import officequeue
+    from workgraph.agents.study import cli, runner
+
+    now = dt.datetime.now()
+    since = dt.date.fromisoformat(args.since) if args.since else None
+    data = rebuild.begin(paths, cfg.study_day(now), since, args.again, now)
+    if not rebuild.remaining(data):
+        print(
+            f"all {len(data['days'])} earlier pack(s) rebuilt in run {data['run']} "
+            "(--again starts over)"
+        )
+        return 0
+    closed = officequeue.office_open(paths, now)
+    if closed:
+        print(f"rebuild waits: {closed} (the office queue runs it on an office day)")
+        return rebuild.RETRY_LATER
+    rt, roles = cli._models(paths, cfg)  # local runtime: refuses *-cloud models
+    cli._log(
+        f"rebuild {len(rebuild.remaining(data))} day(s): writer {roles.writer}, "
+        f"reviewers {', '.join(roles.reviewers)}, embedder {roles.embedder or '-'}"
+    )
+    chat = cli._chat(rt)
+    embed = cli._embedder(rt, roles.embedder) if roles.embedder else None
+
+    def write(day: dt.date, pick: Any) -> runner.Generated:
+        return runner.generate(
+            paths,
+            cfg,
+            roles,
+            chat,
+            embed,
+            dt.datetime.now(),
+            cli._log,
+            force=True,
+            may_run=lambda: cli.can_write(cfg),
+            day=day,
+            rebuild=True,
+            pick=pick,
+        )
+
+    res = rebuild.run(
+        paths,
+        cfg,
+        data,
+        write,
+        cli._log,
+        open_reason=lambda: officequeue.office_open(paths, dt.datetime.now()),
+        deadline=time.monotonic() + max(1, args.max_minutes) * 60,
+    )
+    print(
+        f"rebuilt {len(res.rebuilt)}, kept old {len(res.kept)}, left {len(res.left)}"
+        + (f" ({res.stopped})" if res.left and res.stopped else "")
+    )
+    return rebuild.RETRY_LATER if res.left else 0
+
+
+HANDLERS = {"rebuild": _rebuild}

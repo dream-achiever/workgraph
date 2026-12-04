@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.102.0] - 2026-12-04
+
+- feat(study): rebuild every earlier daily pack from scratch on the next office day
+
 ## [0.101.0] - 2026-12-04
 
 - feat(models): fact-check every local model answer through a proxy in front of Ollama

@@ -1140,8 +1140,12 @@ def _cmd_office(args: argparse.Namespace, paths: HubPaths) -> int:
     if report["closed"]:
         print(f"office queue waits: {report['closed']}")
         return 0
-    failed = [r for r in report["ran"] if r["exit"] != 0]
-    print(f"office queue: ran {len(report['ran'])}, {len(failed)} failed")
+    failed = [r for r in report["ran"] if r["exit"] not in (0, oq.RETRY_LATER)]
+    later = [r for r in report["ran"] if r["exit"] == oq.RETRY_LATER]
+    print(
+        f"office queue: ran {len(report['ran'])}, {len(failed)} failed"
+        + (f", {len(later)} continue on the next run" if later else "")
+    )
     return 1 if failed else 0
 
 
