@@ -457,7 +457,7 @@ def test_a_pull_that_never_gets_past_its_best_is_stopped() -> None:
     t = [0.0]
 
     def clock() -> float:
-        t[0] += 300  # every progress line 5 minutes apart
+        t[0] += 600  # every progress line 10 minutes apart
         return t[0]
 
     with pytest.raises(manage.PullStalled, match="no download progress"):
@@ -476,7 +476,7 @@ def test_a_slow_but_moving_pull_is_not_stopped() -> None:
     t = [0.0]
 
     def clock() -> float:
-        t[0] += 600  # 10 minutes per percent: slow, but always forward
+        t[0] += 1500  # 25 minutes per percent: slow, but always forward
         return t[0]
 
     manage._pull(Slow(), "big:30b", lambda _s: None, clock)  # type: ignore[arg-type]

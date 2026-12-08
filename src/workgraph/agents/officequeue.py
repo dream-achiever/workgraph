@@ -131,8 +131,10 @@ def add(
     why: str = "",
     todo: str = "",
     now: dt.datetime | None = None,
+    first: bool = False,
 ) -> dict[str, Any]:
-    """Queue ``argv`` (once: a pending copy is returned as is)."""
+    """Queue ``argv`` (once: a pending copy is returned as is, moved to the
+    front when ``first``). ``first``: it runs before every other command."""
     reason = refused(argv)
     if reason:
         raise ValueError(reason)
@@ -140,6 +142,10 @@ def add(
     iid = _id(argv)
     for item in data["items"]:
         if item["id"] == iid and item["status"] == "pending":
+            if first:
+                rest = [i for i in data["items"] if i["id"] != iid]
+                data["items"] = [item, *rest]
+                _save(paths, data)
             return dict(item)
     item = {
         "id": iid,
@@ -150,7 +156,8 @@ def add(
         "status": "pending",
         "tries": 0,
     }
-    data["items"] = [i for i in data["items"] if i["id"] != iid] + [item]
+    rest = [i for i in data["items"] if i["id"] != iid]
+    data["items"] = [item, *rest] if first else [*rest, item]
     _save(paths, data)
     return dict(item)
 

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.102.3] - 2026-12-08
+
+- fix(agents): retry model downloads through network drops, run queued work in order of need, and never lose a pack in a rebuild
+
 ## [0.102.2] - 2026-12-08
 
 - fix(agents): finish office-queue work on a flaky network, stop hung commands and their children, and never lose a pack in a rebuild

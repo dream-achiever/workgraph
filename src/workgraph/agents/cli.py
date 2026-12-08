@@ -165,6 +165,11 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     osub = office.add_subparsers(dest="office_command", required=True)
     oadd = osub.add_parser("add", help="Queue one workgraph command for the office day")
     oadd.add_argument("--why", default="", help="Why it waits")
+    oadd.add_argument(
+        "--first",
+        action="store_true",
+        help="run it before every other queued command (moves a queued copy)",
+    )
     oadd.add_argument("argv", nargs=argparse.REMAINDER, help="-- workgraph ...")
     olist = osub.add_parser("list", help="Queued commands (--all: with finished ones)")
     olist.add_argument("--all", action="store_true")
@@ -1107,7 +1112,7 @@ def _cmd_office(args: argparse.Namespace, paths: HubPaths) -> int:
             else args.argv
         )
         try:
-            item = oq.add(paths, list(argv), args.why)
+            item = oq.add(paths, list(argv), args.why, first=args.first)
         except ValueError as exc:
             print(f"not queued: {exc}", file=sys.stderr)
             return 2

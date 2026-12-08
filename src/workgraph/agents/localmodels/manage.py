@@ -105,7 +105,8 @@ def _log(paths: HubPaths, event: dict[str, Any]) -> None:
         fh.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), **event}) + "\n")
 
 
-PULL_STALL_S = 15 * 60  # no new bytes past the best so far for this long: stop
+PULL_STALL_S = 30 * 60  # no new bytes past the best so far for this long: stop
+# (Ollama retries failed parts itself; a try that stops starts again from 0 %)
 
 
 class PullStalled(ModelRuntimeError):

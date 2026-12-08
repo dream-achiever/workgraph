@@ -227,3 +227,15 @@ def test_an_install_waiting_for_the_network_holds_nothing_back(
     assert ran == [INSTALL, REBUILD]  # the rebuild still runs
     left = oq.items(paths)
     assert [i["argv"] for i in left] == [INSTALL] and left[0]["tries"] == 0
+
+
+def test_first_puts_a_command_before_everything_else(paths: HubPaths) -> None:
+    oq.add(paths, REBUILD, now=WFH_DAY)
+    oq.add(paths, INSTALL, now=WFH_DAY)
+    assert [i["argv"] for i in oq.items(paths)] == [REBUILD, INSTALL]
+    item = oq.add(paths, INSTALL, now=WFH_DAY, first=True)  # a queued copy moves
+    assert [i["argv"] for i in oq.items(paths)] == [INSTALL, REBUILD]
+    assert item["tries"] == 0
+    ran: list[list[str]] = []
+    oq.run_due(paths, OFFICE_DAY, lambda a, t: ran.append(a) or (0, ""))  # type: ignore[func-returns-value]
+    assert ran == [INSTALL, REBUILD]
