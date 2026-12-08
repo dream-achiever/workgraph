@@ -1,0 +1,57 @@
+tests/test_agents_study_rebuild.py
+  s_3ed81509177a1e::t_494d2d20ccbe15 339
+  s_3ed81509177a1e::t_c6d969611d00ad 292,301,311-317,320,322-338,340-362
+tests/test_agents_procgroup.py
+  s_3ed81509177a1e::t_d0117d47a09b6f 1-50
+tests/test_agents_localmodels.py
+  s_3ed81509177a1e::t_64992f36b04c3c 446-482
+src/workgraph/agents/officequeue.py
+  s_3ed81509177a1e::t_eb42cd3116faf4 203-204
+  s_3ed81509177a1e::t_fd179f56fcf1fb 20-23
+  s_3ed81509177a1e::t_d870e8f1936523 45-48
+  s_3ed81509177a1e::t_3566dfb28954a9 64-69
+  s_3ed81509177a1e::t_652d87deaa8c41 36
+  s_3ed81509177a1e::t_2f01c9297bc020 196-199,202,208-212,218,222-230,236-237,243-245,247-249,251,261-262
+  s_3ed81509177a1e::t_d0117d47a09b6f 219,231-232,246
+tests/test_cov_localmodels_runtime.py
+  s_3ed81509177a1e::t_81b410c52ee25f 168
+src/workgraph/agents/procgroup.py
+  s_3ed81509177a1e::t_3edefc8840f3ed 1-17,19-36,38-92
+  s_3ed81509177a1e::t_eb42cd3116faf4 18,37
+src/workgraph/agents/study/cli_rebuild.py
+  s_3ed81509177a1e::t_b7c141ba65791d 67-69,76-81,106,118
+  s_3ed81509177a1e::t_b8db3179a86d09 10
+src/workgraph/agents/schedule/runner.py
+  s_3ed81509177a1e::t_732b02156a909f 89-91,93,97-99
+  s_3ed81509177a1e::t_6c64b21cf20729 30
+tests/test_agents_officequeue.py
+  s_3ed81509177a1e::t_d0117d47a09b6f 166-185,187,189-208
+  s_3ed81509177a1e::t_92578f3b684612 186,188
+src/workgraph/agents/study/rebuild.py
+  s_3ed81509177a1e::t_cd42075a4b5fb5 19-20,257-258,326-344,346-353
+  s_3ed81509177a1e::t_28e5e2cef4a654 304-306
+  s_3ed81509177a1e::t_b7c141ba65791d 255,345
+  s_3ed81509177a1e::t_9b8abfdf77719c 354-355
+src/workgraph/agents/localmodels/manage.py
+  s_3ed81509177a1e::t_d1e645fe967881 108-110,112-124,126-127,131-141
+  s_3ed81509177a1e::t_d7033ab01721b2 111
+src/workgraph/agents/localmodels/runtime.py
+  s_3ed81509177a1e::t_249f35edfdc37e 27,203
+  s_3ed81509177a1e::t_11ef3395b14d42 194-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a25b88fabdace8715ff72af1aaa55544c1990ccc",
+  "prompts": {},
+  "sessions": {
+    "s_3ed81509177a1e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ebd8d545-f395-4b01-ac56-fc03635c2857",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
