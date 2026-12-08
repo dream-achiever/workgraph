@@ -528,7 +528,13 @@ def _generate_locked(
             fresh=fresh_picker(paths, cfg, chat, roles.writer, now, log),
             basics=basics_picker(paths, cfg, history),
             fits=topic_gate.for_run(paths, cfg, log),
+            best=cfg.best_concept,
+            role_bonus=_round_bonus(paths, set(all_roles), day, log)
+            if cfg.best_concept
+            else None,
         )
+        if pick.why:
+            log(f"best for your goal: {pick.concept} ({pick.role.id}); {pick.why}")
         if pick.off_goal:
             log(f"topic gate: {pick.concept!r} is {pick.off_goal}; no on-goal proposal")
     if cfg.ladder and not pick.tier:
@@ -948,6 +954,38 @@ def _goal_gap_bonus(paths: HubPaths, cfg: Any, log: Any) -> Any:
         return None
     if bonus is not None:
         log("goal gaps: concepts that close a thin goal topic come first")
+    return bonus
+
+
+ROUND_BONUS = 0.5  # a role an interview round tests beats one no round tests
+# plus this much by your readiness in that round (readiness.py): weakest first
+READY_BONUS = {"no evidence": 0.2, "gap": 0.15, "close": 0.05, "ready": 0.0}
+
+
+def _round_bonus(
+    paths: HubPaths, known: set[str], day: dt.date, log: Log
+) -> Callable[[str], float] | None:
+    """role id -> how much a concept of that role helps pass a real round:
+    ``ROUND_BONUS`` when a round of the active target (else any round) tests
+    the role, plus ``READY_BONUS`` of that round's readiness. None on error."""
+    from workgraph.agents.study import readiness, targets
+
+    try:
+        want = set(targets.roles(targets.active(paths, day), known))
+        want = want or {r for r in targets.ROLE_OF.values() if r in known}
+        level = {
+            targets.ROLE_OF.get(r["round"], ""): r["level"]
+            for r in readiness.rows(paths, list(targets.ROUNDS), day)
+        }
+    except Exception as exc:  # the goal weight is optional for the daily pack
+        log(f"round weight not used: {type(exc).__name__}: {exc}")
+        return None
+
+    def bonus(role_id: str) -> float:
+        if role_id not in want:
+            return 0.0
+        return ROUND_BONUS + READY_BONUS.get(level.get(role_id, ""), 0.2)
+
     return bonus
 
 

@@ -111,6 +111,12 @@ def add_parsers(s: Any) -> None:
         help="study concepts your notes cover least first",
     )
     c.add_argument(
+        "--best-concept",
+        choices=["on", "off"],
+        help="each day the best concept left for your goal over every role "
+        "of the day's kind (off: the rotation's next role only)",
+    )
+    c.add_argument(
         "--auto-improve",
         choices=["on", "off"],
         help="re-check older answers in the background (on mains power)",
@@ -498,6 +504,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.review_cards, changed = args.review_cards, True
     if args.prefer_weak:
         cfg.prefer_weak, changed = args.prefer_weak == "on", True
+    if getattr(args, "best_concept", None):
+        cfg.best_concept, changed = args.best_concept == "on", True
     if args.auto_improve:
         cfg.auto_improve, changed = args.auto_improve == "on", True
     if args.reviewers is not None:

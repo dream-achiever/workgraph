@@ -49,6 +49,8 @@ class Pick:
     off_goal: str = ""
     # a "revisit" day: the earlier pack it recalls (recall.py); "" otherwise
     of: str = ""
+    # a "best" pick (``best_pick``): why it won and the runners-up; "" otherwise
+    why: str = ""
 
 
 def schedule(order: list[str], priority: list[str]) -> list[str]:
@@ -134,6 +136,52 @@ def uncovered(roles: dict[str, Role], priority: list[str], done: set[str]) -> li
     ]
 
 
+# a role studied 1, 2 or 3 days ago scores this much worse, so the best pick
+# still spreads over your goal's rounds instead of one role every day
+ROLE_RECENT = (0.6, 0.3, 0.15)
+
+
+def recent_penalty(role_id: str, history: list[dict[str, str]]) -> float:
+    """How much worse ``role_id`` scores because it was studied lately."""
+    recent = [h.get("role") for h in reversed(history[-len(ROLE_RECENT) :])]
+    return next(
+        (p for p, r in zip(ROLE_RECENT, recent, strict=False) if r == role_id), 0.0
+    )
+
+
+def best_pick(
+    roles: dict[str, Role],
+    pool: list[str],
+    history: list[dict[str, str]],
+    done: set[str],
+    rank: Callable[[str], float],
+    role_bonus: Callable[[str], float] | None = None,
+) -> Pick | None:
+    """The concept left in any ``pool`` role that helps the goal most today.
+
+    Score (lower first) = ``rank`` (weak notes, thin goal topics, bookmark
+    backing) + ``recent_penalty`` of its role - ``role_bonus`` of its role
+    (an interview round tests it, weaker readiness more). Ties keep the pool
+    order (the rotation's role first), then curriculum order. None when no
+    pool role has a concept left."""
+    rows: list[tuple[float, int, int, Role, str]] = []
+    for i, rid in enumerate(dict.fromkeys(pool)):
+        role = roles[rid]
+        pen = recent_penalty(rid, history) - (role_bonus(rid) if role_bonus else 0.0)
+        for j, c in enumerate(role.concepts):
+            if c.strip().lower() not in done:
+                rows.append((rank(c) + pen, i, j, role, c))
+    if not rows:
+        return None
+    rows.sort(key=lambda r: (r[0], r[1], r[2]))
+    score, _, _, role, concept = rows[0]
+    nxt = "; ".join(f"{c} ({r.id}, {s:.2f})" for s, _, _, r, c in rows[1:4])
+    why = f"best of {len(rows)} concept(s) left, score {score:.2f}" + (
+        f"; next: {nxt}" if nxt else ""
+    )
+    return Pick(role, concept, "best", why=why)
+
+
 def next_concept(
     roles: dict[str, Role],
     order: list[str],
@@ -145,6 +193,8 @@ def next_concept(
     fresh: Callable[[Role, list[str]], tuple[str, list[dict[str, Any]]]] | None = None,
     basics: Callable[[set[str]], str | None] | None = None,
     fits: Callable[[Role, str], str] | None = None,
+    best: bool = False,
+    role_bonus: Callable[[str], float] | None = None,
 ) -> Pick:
     """``priority`` roles (the AI roles) get every other day while any of
     them still has a curriculum concept left; on those days the curriculum
@@ -160,7 +210,11 @@ def next_concept(
     ``fits`` (topic_gate.py) says why a basics, fresh or proposed concept is
     off your goal ("" when it fits); such a concept is skipped. When every
     proposal is off goal the first is used, and its reason is the Pick's
-    ``off_goal`` (the gate shows it) rather than no pack at all."""
+    ``off_goal`` (the gate shows it) rather than no pack at all.
+
+    ``best`` (with ``rank``): the rotation only says whether today is a
+    priority-role day; the concept is then the best one left over every
+    role of that kind (``best_pick``), not just the rotation's role."""
 
     def why(role: Role, concept: str) -> str:
         return fits(role, concept) if fits is not None else ""
@@ -169,7 +223,8 @@ def next_concept(
     if unknown:
         raise ValueError(f"unknown role(s) {unknown}; known: {sorted(roles)}")
     done = {h.get("concept", "").strip().lower() for h in history}
-    days = schedule(order, uncovered(roles, priority or [], done))
+    pri = uncovered(roles, priority or [], done)
+    days = schedule(order, pri)
     at = len(history) % len(days)
     last = history[-1].get("role") if history else None
     if days[at] == last and len(set(days)) > 1:
@@ -179,6 +234,12 @@ def next_concept(
     gap = basics(done) if basics is not None else None
     if gap and gap.strip().lower() not in done and not why(role, gap.strip()):
         return Pick(role, gap.strip(), "basics")
+    if best and rank is not None:
+        kind = [r for r in order if (r in pri) == (role.id in pri)]
+        pool = [role.id] + [r for r in days[at + 1 :] + days[:at] if r in kind]
+        won = best_pick(roles, pool, history, done, rank, role_bonus)
+        if won is not None:
+            return won
     left = [c for c in role.concepts if c.strip().lower() not in done]
     if left:
         if rank is not None:  # stable: ties keep curriculum order

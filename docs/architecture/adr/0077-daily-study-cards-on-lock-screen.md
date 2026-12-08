@@ -1099,6 +1099,19 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   words across >= `MIN_TOPICS` 2 topics (measured: Go "Hello World" 2.2-2.7, a Generative AI chapter
   13.5). Others are skipped with a log line and the day falls through to the goal-steered pick. No goals
   or `site_index` off = every chapter fits, as before; an error in the check only logs.
+- **The best concept for the goal each day, not the rotation's next role (§39.15, 2026-12-08)**: the day's
+  role came from a fixed 10-role rotation and only that role's concepts were ranked, so a role no interview
+  round tests (cs-fundamentals, principal-engineer) got a day as often as the goal's weakest round. With
+  `best_concept` (default on; `study config --best-concept off` restores the rotation) the rotation only
+  decides whether today is a priority-role day (the AI roles keep every other day until their curriculum is
+  covered); `curriculum.best_pick` then ranks every concept left over every role of that kind: the existing
+  rank (weak notes, thin goal topic gap, bookmark backing) minus `runner._round_bonus` of its role
+  (`ROUND_BONUS` 0.5 when a round of the active target, else any round in `targets.ROLE_OF`, tests it, plus
+  `READY_BONUS` by that round's `readiness` level: no evidence 0.2, gap 0.15, close 0.05, ready 0), plus a
+  penalty for a role studied 1/2/3 days ago (0.6/0.3/0.15) so the days spread over the goal's rounds. A
+  "names any goal topic" bonus was tried and dropped: generic goal stems ("process", "level", "cach")
+  matched almost every concept. The run log names the winner, its score and the next three. Without a rank
+  signal (no notes index, goals or site index) the pick is exactly as before; a readiness error only logs.
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

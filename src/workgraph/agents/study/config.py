@@ -195,6 +195,9 @@ class StudyConfig:
     srs_scheduler: str = "fsrs"
     # pick the concepts your notes cover least first (needs the notes index)
     prefer_weak: bool = True
+    # each day's concept is the best one left for your goal over every role
+    # of the day's kind (priority or not), not just the rotation's next role
+    best_concept: bool = True
     # re-check older answers in the background (one per tick, on mains power)
     auto_improve: bool = True
     # reviewers that check every answer: the installed chat models other than
@@ -423,6 +426,7 @@ class StudyConfig:
             "review_cards": self.review_cards,
             "srs_scheduler": self.srs_scheduler,
             "prefer_weak": self.prefer_weak,
+            "best_concept": self.best_concept,
             "auto_improve": self.auto_improve,
             "reviewers": self.reviewers,
             "fixes_auto": self.fixes_auto,
@@ -643,6 +647,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         review_cards=_int(raw, "review_cards", 2),
         srs_scheduler=str(raw.get("srs_scheduler") or "fsrs").strip().lower(),
         prefer_weak=_bool(raw, "prefer_weak", True),
+        best_concept=_bool(raw, "best_concept", True),
         auto_improve=_bool(raw, "auto_improve", True),
         reviewers=_int(raw, "reviewers", 2),
         fixes_auto=_bool(raw, "fixes_auto", False),
