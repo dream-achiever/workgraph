@@ -835,6 +835,24 @@ class _RuntimeChat:
             )["text"]
         )
 
+    def messages(
+        self, model: str, messages: list[dict[str, str]], max_tokens: int
+    ) -> str:
+        """Messages sent as given (a checker with its own roles, ``minicheck``)."""
+        return str(
+            self._retrying(
+                lambda: self.rt.chat(
+                    model,
+                    "",
+                    "",
+                    max_tokens=max_tokens,
+                    num_ctx=8192,
+                    timeout=900,
+                    messages=messages,
+                )
+            )["text"]
+        )
+
     def _retrying(self, call: Callable[[], Any]) -> Any:
         """``call`` again after a short wait when the server was only starting
         or restarting a model (one such error used to end the whole run)."""

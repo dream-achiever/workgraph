@@ -185,8 +185,11 @@ class OpenAICompat:
         timeout: float,
         think: bool = False,
         fmt: dict[str, Any] | None = None,
+        messages: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
         del num_ctx  # set when the model is loaded in the app
+        if messages is not None:  # custom roles are an Ollama template feature
+            raise ModelRuntimeError("this runtime takes only system + user messages")
         require_local_model(model)
         payload: dict[str, Any] = {
             "model": model,

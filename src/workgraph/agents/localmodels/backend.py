@@ -111,8 +111,20 @@ class HoursGate:
         timeout: float,
         think: bool = False,
         fmt: dict[str, Any] | None = None,
+        messages: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
         self._check()
+        if messages is None:  # the call every runtime takes
+            return self.inner.chat(
+                model,
+                system,
+                user,
+                max_tokens=max_tokens,
+                num_ctx=num_ctx,
+                timeout=timeout,
+                think=think,
+                fmt=fmt,
+            )
         return self.inner.chat(
             model,
             system,
@@ -122,6 +134,7 @@ class HoursGate:
             timeout=timeout,
             think=think,
             fmt=fmt,
+            messages=messages,
         )
 
     def embed(self, model: str, texts: list[str], timeout: float) -> list[list[float]]:

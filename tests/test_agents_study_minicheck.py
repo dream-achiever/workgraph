@@ -91,3 +91,63 @@ def test_the_checker_is_never_a_writer_reviewer_or_judge() -> None:
 def test_panel_keeps_the_grounder_through_its_variants() -> None:
     p = Panel(["a", "b"], "j", grounder="g")
     assert p.thorough().grounder == p.only(["c"]).grounder == "g"
+
+
+class _Guardian:
+    """Granite Guardian over custom roles: "Yes" means NOT grounded."""
+
+    def __init__(self, grounded: dict[str, bool]) -> None:
+        self.grounded = grounded
+        self.sent: list[list[dict[str, str]]] = []
+
+    def __call__(self, model: str, system: str, user: str, tokens: int) -> str:
+        raise AssertionError("Guardian needs its own roles, not system + user")
+
+    def messages(self, model: str, msgs: list[dict[str, str]], tokens: int) -> str:
+        self.sent.append(msgs)
+        doc, claim = msgs[1]["content"], msgs[2]["content"]
+        for key, ok in self.grounded.items():
+            if key in claim and key in doc:
+                return "No" if ok else "Yes"
+        return "Yes"
+
+
+def test_guardian_gets_its_groundedness_roles_and_its_answer_is_inverted() -> None:
+    g = _Guardian({"ring": True, "balanced": False})
+    rows = [
+        {"claim": "Keys sit on a ring.", "verdict": "supported", "evidence": "R1"},
+        {"claim": "Loads are balanced.", "verdict": "supported", "evidence": "R1"},
+    ]
+    out = minicheck.apply(g, "granite3-guardian:2b", rows, EVIDENCE, lambda _m: None)
+    assert [r["verdict"] for r in out] == ["supported", "unsupported"]
+    sent = g.sent[0]
+    assert [m["role"] for m in sent] == ["system", "context", "assistant"]
+    assert sent[0]["content"] == "groundedness"  # exact: its template matches it
+    assert sent[1]["content"].startswith("Current date and time on this computer:")
+    assert sent[2]["content"] == "Keys sit on a ring."
+
+
+def test_guardian_without_custom_roles_checks_nothing() -> None:
+    def plain(model: str, system: str, user: str, tokens: int) -> str:
+        raise AssertionError("must not be called")
+
+    rows = [{"claim": "Keys sit on a ring.", "verdict": "supported", "evidence": "R1"}]
+    assert minicheck.apply(plain, "granite3-guardian:2b", rows, EVIDENCE, print) == rows
+
+
+def test_guardian_is_picked_before_minicheck_and_the_larger_size_first() -> None:
+    names = ["bespoke-minicheck:latest", "granite3-guardian:2b", "granite3-guardian:8b"]
+    assert minicheck.pick(names) == "granite3-guardian:8b"
+    assert minicheck.pick(["bespoke-minicheck:latest", "qwen3.5:9b"]) == (
+        "bespoke-minicheck:latest"
+    )
+    assert minicheck.pick(["qwen3.5:9b"]) == ""
+    installed = [
+        {"name": "granite3-guardian:2b", "size": 2_700_000_000},
+        {"name": "gpt-oss:20b", "size": 13_000_000_000},
+        {"name": "gemma4:12b", "size": 7_700_000_000},
+    ]
+    roles = models.pick(installed, {}, size=0)
+    assert roles.grounder == "granite3-guardian:2b"
+    assert "granite3-guardian:2b" not in (roles.writer, roles.judge)
+    assert "granite3-guardian:2b" not in models.chat_models(installed)

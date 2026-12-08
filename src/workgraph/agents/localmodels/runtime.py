@@ -89,6 +89,7 @@ class Runtime(Protocol):
         timeout: float,
         think: bool = False,
         fmt: dict[str, Any] | None = None,
+        messages: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]: ...
     def embed(
         self, model: str, texts: list[str], timeout: float
@@ -214,14 +215,20 @@ class Ollama:
         timeout: float,
         think: bool = False,
         fmt: dict[str, Any] | None = None,
+        messages: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
-        """``fmt``: a JSON schema the reply must follow (Ollama structured output)."""
+        """``fmt``: a JSON schema the reply must follow (Ollama structured output).
+        ``messages``: sent as given instead of ``system`` + ``user``, for a
+        checker whose template reads other roles (Granite Guardian: a
+        ``groundedness`` system line, a ``context`` and an ``assistant``
+        message); the caller puts the clock line where that template allows."""
         require_local_model(model)
         payload: dict[str, Any] = {
             "model": model,
             "stream": False,
             "think": think_value(model, think),
-            "messages": [
+            "messages": messages
+            or [
                 {"role": "system", "content": clock.stamp(system)},
                 {"role": "user", "content": user},
             ],

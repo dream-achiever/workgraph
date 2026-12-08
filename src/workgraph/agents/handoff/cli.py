@@ -178,7 +178,9 @@ def client_modes(paths: HubPaths) -> list[dict[str, Any]]:
             else (
                 "no transcript reader"
                 if not reader
-                else "no hook events" if not events else ""
+                else "no hook events"
+                if not events
+                else ""
             )
         )
         rows.append({"client": client.name, "mode": mode, "events": events, "why": why})

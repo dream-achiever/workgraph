@@ -47,8 +47,7 @@ def load_enabled(paths: HubPaths) -> frozenset[str] | None:
     unknown = sorted(set(clients) - set(known))
     if unknown:
         raise ValueError(
-            f"{path}: unknown client(s) {', '.join(unknown)}; "
-            f"known: {', '.join(known)}"
+            f"{path}: unknown client(s) {', '.join(unknown)}; known: {', '.join(known)}"
         )
     return frozenset(clients)
 

@@ -1094,7 +1094,11 @@ def aws_access(service: str, op: str) -> str:
     """``read``, ``secret`` or ``write`` (unknown operations count as writes)."""
     if (service, op) in _AWS_SECRET_OPS:
         return "secret"
-    if (service, op) in _AWS_READ_OPS or op in ("", "help") or op.startswith(_AWS_READ_PREFIX):
+    if (
+        (service, op) in _AWS_READ_OPS
+        or op in ("", "help")
+        or op.startswith(_AWS_READ_PREFIX)
+    ):
         return "read"
     return "write"
 
@@ -1243,7 +1247,9 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
         prod_server = bool(server_risk.get("production") or prod_re.search(server))
         prod_args = bool(prod_re.search(json.dumps(args, default=str).lower()))
         if found and (prod_server or prod_args):
-            where = "a server labelled production" if prod_server else "a production target"
+            where = (
+                "a server labelled production" if prod_server else "a production target"
+            )
             decision = Decision(
                 DENY,
                 "mcp-prod-mutation",

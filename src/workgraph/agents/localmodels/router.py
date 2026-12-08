@@ -126,13 +126,22 @@ class Model:
         return round(self.size / 1e9, 1)
 
 
+# yes/no checkers with a fixed prompt format (grounding, safety): they answer
+# "Yes"/"No" to their own template, so they are never routed as chat models
+CHECKERS = ("bespoke-minicheck", "granite3-guardian")
+
+
+def is_checker(name: str) -> bool:
+    return name.split("/")[-1].lower().startswith(CHECKERS)
+
+
 def model_from(tag: dict[str, Any], show: dict[str, Any]) -> Model:
     info = show.get("model_info") or {}
     caps = {str(c) for c in show.get("capabilities") or []}
     name = str(tag.get("name") or tag.get("model"))
     base = "base" in name.lower().replace(":", "-").split("-")
     fim_only = "insert" in caps and not caps & {"tools", "thinking"}
-    if "completion" in caps and not base and not fim_only:
+    if "completion" in caps and not base and not fim_only and not is_checker(name):
         caps.add("chat")  # an instruction model, not a base/FIM model
     ctx = next((int(v) for k, v in info.items() if k.endswith(".context_length")), 0)
     return Model(

@@ -3,10 +3,16 @@
 
 The claim judge (``claims.judge``) is a general chat model: it can cite ``R2``
 for a sentence ``R2`` never states, and then the answer is called
-"source-backed" when it is not. A small fact-checking model trained only for
-this question (Bespoke-MiniCheck, free and local on Ollama as
-``bespoke-minicheck``) reads ``Document: <passage>`` and ``Claim: <sentence>``
-and answers ``Yes`` or ``No``.
+"source-backed" when it is not. A small checker model trained for this question
+answers it per claim:
+
+- ``granite3-guardian`` (IBM Granite Guardian, Apache-2.0; the default): its
+  ``groundedness`` check reads the passage as ``context`` and the claim as the
+  ``assistant`` message and answers ``Yes`` when the claim is NOT grounded;
+- ``bespoke-minicheck`` (still read if installed; CC BY-NC 4.0, non-commercial,
+  so workgraph's licence rule removes it after a pull unless the developer
+  accepts that licence) reads ``Document:``/``Claim:`` and answers ``Yes`` when
+  the claim IS supported.
 
 ``apply`` runs after the judge:
 
@@ -25,7 +31,9 @@ import re
 
 from workgraph.agents.study.llm import MODEL_ERRORS, Chat, Log
 
+GUARDIAN = "granite3-guardian"
 NAME = "bespoke-minicheck"
+INSTALL = f"{GUARDIAN}:2b"  # Apache-2.0, 2.7 GB: the one workgraph installs
 DOC_CHARS = 6000  # one passage; the model reads far more, the passages are short
 MAX_CALLS = 48  # per answer: 24 claims at most, a cited check and one search
 CANDIDATES = 2  # passages tried for a claim that cites none
@@ -33,13 +41,29 @@ _ID = re.compile(r"^\[([RS]\d{1,2})\][^\n]*\n", re.M)
 _WORD = re.compile(r"[a-z0-9]{4,}")
 
 
+def _base(name: str) -> str:
+    return name.split("/")[-1].lower()
+
+
+def is_guardian(name: str) -> bool:
+    return _base(name).startswith(GUARDIAN)
+
+
 def is_grounder(name: str) -> bool:
     """A grounding checker, not a chat model: never a writer, reviewer or judge."""
-    return name.split("/")[-1].lower().startswith(NAME)
+    return is_guardian(name) or _base(name).startswith(NAME)
 
 
 def pick(names: list[str]) -> str:
-    return next((n for n in names if is_grounder(n)), "")
+    """The checker to use: Granite Guardian first (the larger one if both
+    sizes are installed), else MiniCheck; "" when none is installed."""
+    guardians = sorted((n for n in names if is_guardian(n)), key=_size, reverse=True)
+    return next(iter(guardians), "") or next((n for n in names if is_grounder(n)), "")
+
+
+def _size(name: str) -> float:
+    m = re.search(r":(\d+(?:\.\d+)?)b\b", name.lower())
+    return float(m.group(1)) if m else 0.0
 
 
 def passages(evidence: str) -> dict[str, str]:
@@ -73,15 +97,34 @@ def _ranked(claim: str, docs: dict[str, str]) -> list[str]:
 def supports(chat: Chat, model: str, claim: str, doc: str) -> bool | None:
     """True/False from the checker; None when it gave no usable reply."""
     try:
-        reply = chat(model, "", f"Document: {doc}\nClaim: {claim}", 4)
+        if is_guardian(model):
+            send = getattr(chat, "messages", None)
+            if send is None:  # a chat without custom roles: no check
+                return None
+            reply = str(send(model, guardian_messages(claim, doc), 8))
+        else:
+            reply = chat(model, "", f"Document: {doc}\nClaim: {claim}", 4)
     except MODEL_ERRORS:
         return None
     word = reply.strip().strip(".").lower()
-    if word.startswith("yes"):
-        return True
-    if word.startswith("no"):
-        return False
-    return None
+    yes, no = word.startswith("yes"), word.startswith("no")
+    if not (yes or no):
+        return None
+    # Guardian answers "is there a risk (not grounded)?"; MiniCheck "supported?"
+    return no if is_guardian(model) else yes
+
+
+def guardian_messages(claim: str, doc: str) -> list[dict[str, str]]:
+    """Granite Guardian's groundedness check: the system line must be exactly
+    ``groundedness`` (its template matches it), so the laptop's clock line
+    goes in front of the context passage instead."""
+    from workgraph.agents.localmodels import clock
+
+    return [
+        {"role": "system", "content": "groundedness"},
+        {"role": "context", "content": clock.stamp(doc)},
+        {"role": "assistant", "content": claim},
+    ]
 
 
 def apply(

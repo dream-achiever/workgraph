@@ -499,3 +499,29 @@ def test_network_failures_of_a_pull_are_retried_later(error: Exception) -> None:
 def test_a_model_problem_is_not_a_network_failure() -> None:
     assert not manage.network_failure(ModelRuntimeError("pull m: file does not exist"))
     assert not manage.network_failure(ValueError("not installing m: too big"))
+
+
+def test_checker_models_are_never_routed_as_chat_models() -> None:
+    show = {"capabilities": ["completion"], "model_info": {}}
+    assert "chat" not in model_from({"name": "granite3-guardian:2b"}, show).capabilities
+    assert "chat" not in model_from({"name": "bespoke-minicheck"}, show).capabilities
+    assert "chat" in model_from({"name": "granite3.3:8b"}, show).capabilities
+
+
+def test_ollama_sends_custom_messages_as_given() -> None:
+    sent: list[dict[str, Any]] = []
+    rt = Ollama(url="http://127.0.0.1:11434")
+
+    def req(path: str, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+        sent.append(payload)
+        return {"message": {"content": "No"}}
+
+    rt._req = req  # type: ignore[method-assign]
+    msgs = [{"role": "system", "content": "groundedness"}]
+    assert (
+        rt.chat("g:2b", "", "", max_tokens=8, num_ctx=1, timeout=1, messages=msgs)[
+            "text"
+        ]
+        == "No"
+    )
+    assert sent[0]["messages"] == msgs  # no clock line added to the system role
