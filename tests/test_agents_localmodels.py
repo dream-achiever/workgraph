@@ -480,3 +480,22 @@ def test_a_slow_but_moving_pull_is_not_stopped() -> None:
         return t[0]
 
     manage._pull(Slow(), "big:30b", lambda _s: None, clock)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        manage.PullStalled("x: no download progress for 15 min"),
+        ModelRuntimeError(
+            'pull m: Get "https://r2/x": dial tcp: lookup r2: no such host'
+        ),
+        ModelRuntimeError("pull m: <urlopen error timed out>"),
+    ],
+)
+def test_network_failures_of_a_pull_are_retried_later(error: Exception) -> None:
+    assert manage.network_failure(error)
+
+
+def test_a_model_problem_is_not_a_network_failure() -> None:
+    assert not manage.network_failure(ModelRuntimeError("pull m: file does not exist"))
+    assert not manage.network_failure(ValueError("not installing m: too big"))

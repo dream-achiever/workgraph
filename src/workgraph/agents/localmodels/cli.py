@@ -286,15 +286,24 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
             bad += not g.ok
         return 1 if bad else 0
     if sub == "install":
+        from workgraph.agents.localmodels.runtime import ModelRuntimeError
+
         for name in args.names:
-            m = manage.install(
-                paths,
-                rt,
-                name,
-                settings,
-                progress=lambda s: print(f"  {s}"),
-                licence_after_pull=args.licence_after_pull,
-            )
+            try:
+                m = manage.install(
+                    paths,
+                    rt,
+                    name,
+                    settings,
+                    progress=lambda s: print(f"  {s}"),
+                    licence_after_pull=args.licence_after_pull,
+                )
+            except ModelRuntimeError as exc:
+                if not manage.network_failure(exc):
+                    raise
+                # the office queue keeps a 75 pending without using a try
+                print(f"install waits for a working network: {exc}")
+                return manage.RETRY_LATER
             print(
                 f"installed {m.name}: {m.gb} GB, {m.licence}, "
                 f"{', '.join(sorted(m.capabilities - {'completion'}))}"

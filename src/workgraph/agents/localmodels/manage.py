@@ -112,6 +112,32 @@ class PullStalled(ModelRuntimeError):
     """A download that keeps restarting or stands still (flaky network)."""
 
 
+RETRY_LATER = 75  # EX_TEMPFAIL: the network failed, not the model; try again later
+_NETWORK = (
+    "no such host",
+    "name resolution",
+    "nodename nor servname",
+    "network is unreachable",
+    "timed out",
+    "timeout",
+    "connection reset",
+    "connection refused by peer",
+    "unexpected eof",
+    "max retries exceeded",
+    "no download progress",
+)
+
+
+def network_failure(exc: BaseException) -> bool:
+    """True when a pull failed because the network dropped (DNS lookups that
+    fail, a stalled or reset download): a later try may well work, so it is
+    not the model's fault and must not use up a queued command's tries."""
+    if isinstance(exc, PullStalled):
+        return True
+    text = str(exc).lower()
+    return isinstance(exc, ModelRuntimeError) and any(w in text for w in _NETWORK)
+
+
 def _pull(
     rt: Runtime,
     name: str,

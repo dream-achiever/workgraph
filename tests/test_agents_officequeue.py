@@ -206,3 +206,24 @@ def test_queue_stops_when_the_model_hours_close_mid_run(paths: HubPaths) -> None
     assert ran == [INSTALL]  # the rebuild is not started after 17:30
     assert oq.items(paths)[0]["argv"] == REBUILD
     assert oq.items(paths)[0]["tries"] == 0  # no try used
+
+
+def test_an_install_waiting_for_the_network_holds_nothing_back(
+    paths: HubPaths,
+) -> None:
+    oq.add(paths, INSTALL, now=WFH_DAY)
+    oq.add(paths, REBUILD, now=WFH_DAY)
+    ran: list[list[str]] = []
+
+    def runner(argv: list[str], timeout: int) -> tuple[int, str]:
+        ran.append(argv)
+        return (
+            (oq.RETRY_LATER, "install waits for a working network")
+            if argv == INSTALL
+            else (0, "")
+        )
+
+    oq.run_due(paths, OFFICE_DAY, runner)
+    assert ran == [INSTALL, REBUILD]  # the rebuild still runs
+    left = oq.items(paths)
+    assert [i["argv"] for i in left] == [INSTALL] and left[0]["tries"] == 0

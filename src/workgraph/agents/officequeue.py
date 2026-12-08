@@ -258,7 +258,9 @@ def run_due(
                 output=out,
             )
             ran.append({"id": item["id"], "exit": code, "status": "pending"})
-            paused = True
+            # nothing waits on an independent command (a model install that
+            # waits for the network): only a paused ordered command holds the rest
+            paused = paused or not _independent(item["argv"])
             continue
         tries = int(item.get("tries", 0)) + 1
         status = (
