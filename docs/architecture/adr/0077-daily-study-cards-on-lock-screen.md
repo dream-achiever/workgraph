@@ -1112,6 +1112,20 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   "names any goal topic" bonus was tried and dropped: generic goal stems ("process", "level", "cach")
   matched almost every concept. The run log names the winner, its score and the next three. Without a rank
   signal (no notes index, goals or site index) the pick is exactly as before; a readiness error only logs.
+- **The right page per topic, and one site never stops the crawl (§39.16, 2026-12-08)**: an audit of the 186
+  goal topics found about 42 best pages wrong (a "Two Pointer" page whose sidebar lists every DSA topic was
+  best for heaps, backtracking and linked lists; "chat system" -> an interview "A chat with Byron Cook"). Now
+  `siteindex_coverage._about` ranks a page whose own title names the topic first (`TITLE_FIRST`), and
+  `siteindex_senses.SENSES` gained other-meaning words for caching, sharding, chat system, leaderboard,
+  parking lot, library management, snake ladder, sorting, processes, threads, file systems, virtual memory,
+  isolation, database internals, levels, postmortem, incident review, event sourcing (senses are part of the
+  goal version, so the next run re-scores). 155 scheduled `study-sites` runs (2026-12-05..08) failed with
+  `[Errno 9] Bad file descriptor` right after a new bookmark (neetcode.io) was unreachable, and the job log had
+  no line to fix: `siteindex_run.run` now catches an `OSError` per site (`_site_error` logs type, file:line and
+  the traceback, then moves on), marks the site `unreachable` for the day so a new bookmark stops leading
+  every run, and `study --scheduled` failures print the traceback. Precision is measured with marked pages
+  (`site mark`, `site eval`): 28 labels from the audit give precision 0.54 / recall 1.0 for the page scorer,
+  which still reads a long body where the right-meaning words appear somewhere (next step).
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

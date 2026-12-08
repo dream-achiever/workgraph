@@ -25,13 +25,18 @@ from workgraph.agents.study.siteindex_extract import host_of
 from workgraph.agents.study.siteindex_goal import Goal
 
 PER_SITE = 3  # best pages per topic kept from one site
+# a page whose own title names the topic ranks before one that only lists it
+# in its headings (a sidebar of every DSA topic made "Two Pointer" the best
+# page for heaps, backtracking and linked lists, 2026-12-08)
+TITLE_FIRST = 1.0
 
 
 def _about(
     con: sqlite3.Connection, goals: list[Goal]
 ) -> dict[tuple[str, str], list[tuple[float, str, str]]]:
     """(goal, topic) -> up to ``PER_SITE`` relevant pages of this site whose
-    title or headings hold every word of the topic, best score first.
+    title or headings hold every word of the topic, best first: pages whose
+    own title names the topic (+``TITLE_FIRST``), then by goal score.
 
     Matched with the scorer's own stems (``terms.match``, ``senses.fits``),
     not FTS5: the index stems with Porter (``dynamic`` -> ``dynam``), so a
@@ -48,14 +53,17 @@ def _about(
         g = by.get(goal)
         if g is None:
             continue
-        bag = set(terms.words(f"{title or ''} {heads or ''}"))
+        own = set(terms.words(title or ""))
+        bag = own | set(terms.words(heads or ""))
         for t in g.topics:
             stems = tuple(t["stems"])
             if not stems or terms.match(stems, bag) < 1.0 or not senses.fits(t, bag):
                 continue
+            named = terms.match(stems, own) >= 1.0  # the page is about it
             got = out.setdefault((g.name, t["label"]), [])
-            if len(got) < PER_SITE:
-                got.append((content, url, title or url))
+            got.append((content + (TITLE_FIRST if named else 0.0), url, title or url))
+    for key, got in out.items():  # pages named after the topic first
+        out[key] = sorted(got, key=lambda r: -r[0])[:PER_SITE]
     return out
 
 

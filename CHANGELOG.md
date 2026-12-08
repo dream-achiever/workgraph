@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.104.0] - 2026-12-08
+
+- feat(study): pick the best concept for the goal each day, weighted by interview rounds and readiness
+
 ## [0.103.0] - 2026-12-08
 
 - feat(study): pick the best concept for the goal each day, weighted by interview rounds and readiness

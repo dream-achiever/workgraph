@@ -26,6 +26,15 @@ from workgraph.agents.study import siteindex_terms as terms
 # preset -> topic (as written in the preset text) -> (other meaning, own meaning)
 SENSES: dict[str, dict[str, tuple[str, str]]] = {
     "system-design": {
+        "sharding": (
+            "pytorch fsdp gpu gpus training tensor tensors",
+            "database databases key keys range hash shard rebalancing",
+        ),
+        "caching": (
+            "cpu l1 l2 l3 flush flushing processor processors numa",
+            "redis memcached cdn distributed invalidation ttl eviction lru "
+            "server servers database databases",
+        ),
         "partitioning": (
             "palindrome subset subsets array equal sum string quicksort linked "
             "number numbers integer integers praxis",
@@ -33,10 +42,62 @@ SENSES: dict[str, dict[str, tuple[str, str]]] = {
             "storage distributed horizontal",
         ),
     },
+    "backend": {
+        "caching": (
+            "cpu l1 l2 l3 flush flushing processor processors numa",
+            "redis memcached cdn distributed invalidation ttl eviction lru "
+            "server servers database databases",
+        ),
+    },
+    "system-design-cases": {
+        "chat system": (
+            "podcast episode conversation reasoning",
+            "message messages messaging websocket websockets realtime delivery "
+            "group groups",
+        ),
+        "leaderboard": (
+            "chatbot arena llm llms benchmark benchmarks preference",
+            "redis sorted rank ranking game games player players",
+        ),
+        "parking lot": (
+            "rust mutex mutexes crate futex lock locks",
+            "vehicle vehicles spot spots garage ticket tickets floor floors",
+        ),
+        "library management": (
+            "memory cppreference allocator allocators c++ std heap",
+            "book books member members borrow lld issue librarian",
+        ),
+        "snake ladder": (
+            "leetcode bfs",
+            "board dice player players class classes lld",
+        ),
+    },
+    "eng-blogs": {
+        "postmortem": (
+            "soc gdpr hipaa compliance audit audits",
+            "outage outages incident incidents root cause timeline lessons",
+        ),
+        "incident review": (
+            "pricing pros cons alternatives vendor",
+            "outage outages postmortem root cause timeline lessons",
+        ),
+    },
+    "career": {
+        "levels": (
+            "abstraction abstractions function functions logging log logs page "
+            "document documents extraction",
+            "senior staff principal promotion ladder l4 l5 l6 l7 compensation "
+            "engineer engineers career",
+        ),
+    },
     "dsa": {
         "heaps": (
             "jvm garbage allocation allocator dump",
             "priority queue min max kth heapify sort tree",
+        ),
+        "sorting": (
+            "hibernate jpa sql orderby query queries",
+            "algorithm algorithms quicksort mergesort array arrays complexity",
         ),
         "sliding window": (
             "tcp congestion packet packets ack protocol",
@@ -44,19 +105,47 @@ SENSES: dict[str, dict[str, tuple[str, str]]] = {
         ),
     },
     "cs-fundamentals": {
+        "processes": (
+            "hiring interview interviews business onboarding llamaindex rag "
+            "document documents vendor vendors extraction",
+            "kernel thread threads fork pid scheduler operating os memory",
+        ),
+        "threads": (
+            "exception exceptions error errors fix nosuchmethoderror",
+            "kernel concurrency mutex scheduler operating lock locks",
+        ),
+        "file systems": (
+            "git monorepo",
+            "inode inodes fsync kernel disk block blocks journaling",
+        ),
+        "virtual memory": (
+            "gpu gpus cuda pandas rapids nvidia",
+            "page pages paging tlb kernel os swap address operating",
+        ),
+        "isolation": (
+            "workload workloads tenant tenants site browser sandbox sandboxing",
+            "transaction transactions serializable acid snapshot committed mvcc",
+        ),
+        "database internals": (
+            "git",
+            "storage engine btree lsm wal postgres postgresql mysql innodb",
+        ),
         "scheduling": (
-            "interview interviews calendar meeting meetings appointment shift",
+            "interview interviews calendar meeting meetings appointment shift "
+            "pilot pilots",
             "cpu process processes thread threads kernel operating preemptive "
             "round robin",
         ),
     },
     "behavioral": {
         "ownership": (
-            "rust borrow borrowing borrowed lifetime lifetimes pointer pointers",
+            "rust borrow borrowing borrowed lifetime lifetimes pointer pointers "
+            "error errors codeowners alert alerts",
             "leadership team stakeholder story behavioral principle principles",
         ),
         "conflict resolution": (
-            "git merge rebase crdt crdts replica replicas branch commit",
+            "git merge rebase crdt crdts replica replicas branch commit "
+            "assembly assemblies dll nuget cassandra uuid write writes",
             "team colleague coworker manager disagreement stakeholder behavioral "
             "interpersonal",
         ),
@@ -82,6 +171,10 @@ SENSES: dict[str, dict[str, tuple[str, str]]] = {
             "electrical wiring amp amps voltage",
             "service services microservice microservices timeout retry "
             "resilience hystrix fallback",
+        ),
+        "event sourcing": (
+            "lambda cloudformation trigger triggers sam serverless mapping",
+            "store aggregate aggregates cqrs replay append projection projections",
         ),
         "load shedding": (
             "electricity power eskom",

@@ -206,6 +206,10 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
         return handler(args, paths, cfg)
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"study: {exc}", file=sys.stderr)
+        if getattr(args, "scheduled", False):  # the job log shows where
+            import traceback
+
+            traceback.print_exc(file=sys.stderr)
         return 1
 
 

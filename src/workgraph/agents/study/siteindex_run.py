@@ -71,6 +71,44 @@ def _ran_today(paths: HubPaths, host: str, day: str) -> bool:
     return bool(last.get("day") == day)
 
 
+def _mark_unreachable(paths: HubPaths, s: dict[str, Any], today: dt.date) -> None:
+    """Remember a site failed today, so a new bookmark stops leading runs."""
+    with contextlib.suppress(Exception), store.connect(paths, s["host"]) as con:
+        store.set_meta(con, "unreachable", today.isoformat())
+
+
+def _unreachable_today(paths: HubPaths, s: dict[str, Any], today: dt.date) -> bool:
+    if store.folder(paths, s["host"]).name not in store.hosts(paths):
+        return False
+    try:
+        with store.connect(paths, s["host"], create=False) as con:
+            return bool(store.get_meta(con, "unreachable") == today.isoformat())
+    except Exception:  # an unreadable index is the crawl's problem, not this
+        return False
+
+
+def _site_error(
+    paths: HubPaths, s: dict[str, Any], exc: BaseException, today: dt.date, log: Log
+) -> str:
+    """Log one site's failure with where it happened and move on: an
+    ``[Errno 9] Bad file descriptor`` on one site stopped 155 scheduled runs
+    (2026-12-05..08) with no line to fix."""
+    import traceback
+
+    frames = traceback.extract_tb(exc.__traceback__)
+    where = (
+        f"{Path(frames[-1].filename).name}:{frames[-1].lineno} in {frames[-1].name}"
+        if frames
+        else "?"
+    )
+    msg = f"{type(exc).__name__}: {exc} at {where}"
+    with contextlib.suppress(Exception):
+        log(f"site {s['host']}: failed ({msg}); on to the next site")
+        log("".join(traceback.format_exception(exc)).rstrip())
+    _mark_unreachable(paths, s, today)
+    return msg
+
+
 def rebuild(paths: HubPaths, only: str) -> list[str]:
     """Drop the indexes of the hosts containing ``only`` (re-read next run)."""
     gone = []
@@ -150,107 +188,121 @@ def run(
         for s in chosen:
             if len(out["sites"]) >= max_sites or time.monotonic() >= deadline:
                 break
-            if picked.get(s["host"]) == "skip":  # as gate, before any session
-                out["skipped"].append(s["host"])  # read (that may need a browser)
-                continue
-            if (
-                skip_done
-                and not s.get("fresh")  # a new bookmark is read today
-                and _ran_today(paths, s["host"], today.isoformat())
-            ):
-                continue
-            signed = s["url"].startswith("https://") and is_signed(home, s["host"])
-            base = get or fetch
-            g = (
-                sites.signed_fetch({"url": s["url"]}, log, base=base, live=live)
-                if signed and get is None
-                else base
-            )
-            if signed and account:
-                with store.connect(paths, s["host"]) as con:
-                    checked = store.get_meta(con, "account")
-                if not checked:
-                    got = signin.check(paths, s, account, g, log)
-                    log(f"site {s['host']}: account check: {got}")
-            if signin_first:
-                state = signin.gate(
-                    paths, s, bool(signed), base, g, account, today.isoformat()
+            if skip_done and s.get("fresh") and _unreachable_today(paths, s, today):
+                continue  # a new bookmark that failed today does not lead every run
+            try:
+                if picked.get(s["host"]) == "skip":  # as gate, before any session
+                    out["skipped"].append(s["host"])  # read (that may need a browser)
+                    continue
+                if (
+                    skip_done
+                    and not s.get("fresh")  # a new bookmark is read today
+                    and _ran_today(paths, s["host"], today.isoformat())
+                ):
+                    continue
+                signed = s["url"].startswith("https://") and is_signed(home, s["host"])
+                base = get or fetch
+                g = (
+                    sites.signed_fetch({"url": s["url"]}, log, base=base, live=live)
+                    if signed and get is None
+                    else base
                 )
-                if state in ("needs", "skip"):
-                    out["waiting" if state == "needs" else "skipped"].append(s["host"])
-                    continue  # signed in first: a site with sign-in waits for you
-                signed = state == "signed"
-                if not signed:
-                    g = base
-            else:
-                with store.connect(paths, s["host"]) as con:
-                    store.set_meta(
-                        con,
-                        "signin",
-                        {"signed": bool(signed), "day": today.isoformat()},
+                if signed and account:
+                    with store.connect(paths, s["host"]) as con:
+                        checked = store.get_meta(con, "account")
+                    if not checked:
+                        got = signin.check(paths, s, account, g, log)
+                        log(f"site {s['host']}: account check: {got}")
+                if signin_first:
+                    state = signin.gate(
+                        paths, s, bool(signed), base, g, account, today.isoformat()
                     )
-            left = max(0.1, (deadline - time.monotonic()) / 60)
-            if renderer is not None:
-                g = renderer.wrap(s, g)
-            cond = _conditional(s, g, renderer) if get is None and not signed else None
-            n = planner.pages_for(s, pages)
-            if n != pages:
-                log(
-                    f"site {s['host']}: {n} pages this run "
-                    f"(yield x{s.get('page_factor')})"
-                )
-            while True:
-                out["sites"][s["host"]] = crawl.crawl(
-                    paths,
-                    s,
-                    max_pages=n,
-                    minutes=left,
-                    get=g,
-                    signed=bool(signed),
-                    log=log,
-                    pause=pause,
-                    today=today,
-                    goals=goals,
-                    cond=cond,
-                    boost=gctx.boost,
-                    thin=gctx.thin,
-                    sem=gctx.sem,
-                )
-                if out["sites"][s["host"]].get("stopped") != outage.STOPPED:
-                    break
-                probe = online or outage.internet_up
-                if probe():  # only this site is unreachable: on to the next
-                    log(f"site {s['host']}: unreachable; the next run tries again")
-                    break
-                log("site index: the internet is down; waiting for it")
-                if not outage.wait_online(deadline, probe):
-                    out["stopped"] = "offline"
-                    log("site index: still offline; the next run goes on from here")
-                    break
-                log("site index: the internet is back; going on")
+                    if state in ("needs", "skip"):
+                        out["waiting" if state == "needs" else "skipped"].append(
+                            s["host"]
+                        )
+                        continue  # signed in first: a site with sign-in waits for you
+                    signed = state == "signed"
+                    if not signed:
+                        g = base
+                else:
+                    with store.connect(paths, s["host"]) as con:
+                        store.set_meta(
+                            con,
+                            "signin",
+                            {"signed": bool(signed), "day": today.isoformat()},
+                        )
                 left = max(0.1, (deadline - time.monotonic()) / 60)
-            between_sites()
-            run_goal.after_site(paths, s["host"], goals, gctx, log)
-            if signed and squeue.after_crawl(
-                paths, s["host"], out["sites"][s["host"]], today.isoformat()
-            ):
-                log(f"site {s['host']}: session expired; now in the sign-in queue")
-            border = out["sites"][s["host"]].pop("border", [])
-            if use_model and border:
-                from workgraph.agents.study import siteindex_score_model as sm
+                if renderer is not None:
+                    g = renderer.wrap(s, g)
+                cond = (
+                    _conditional(s, g, renderer) if get is None and not signed else None
+                )
+                n = planner.pages_for(s, pages)
+                if n != pages:
+                    log(
+                        f"site {s['host']}: {n} pages this run "
+                        f"(yield x{s.get('page_factor')})"
+                    )
+                while True:
+                    out["sites"][s["host"]] = crawl.crawl(
+                        paths,
+                        s,
+                        max_pages=n,
+                        minutes=left,
+                        get=g,
+                        signed=bool(signed),
+                        log=log,
+                        pause=pause,
+                        today=today,
+                        goals=goals,
+                        cond=cond,
+                        boost=gctx.boost,
+                        thin=gctx.thin,
+                        sem=gctx.sem,
+                    )
+                    if out["sites"][s["host"]].get("stopped") != outage.STOPPED:
+                        break
+                    probe = online or outage.internet_up
+                    if probe():  # only this site is unreachable: on to the next
+                        log(f"site {s['host']}: unreachable; the next run tries again")
+                        _mark_unreachable(paths, s, today)
+                        break
+                    log("site index: the internet is down; waiting for it")
+                    if not outage.wait_online(deadline, probe):
+                        out["stopped"] = "offline"
+                        log("site index: still offline; the next run goes on from here")
+                        break
+                    log("site index: the internet is back; going on")
+                    left = max(0.1, (deadline - time.monotonic()) / 60)
+                between_sites()
+                run_goal.after_site(paths, s["host"], goals, gctx, log)
+                if signed and squeue.after_crawl(
+                    paths, s["host"], out["sites"][s["host"]], today.isoformat()
+                ):
+                    log(f"site {s['host']}: session expired; now in the sign-in queue")
+                border = out["sites"][s["host"]].pop("border", [])
+                if use_model and border:
+                    from workgraph.agents.study import siteindex_score_model as sm
 
-                moved, why = sm.rerank(paths, s["host"], goals, border)
-                log(
-                    f"site {s['host']}: model rated {moved} borderline pages"
-                    + (f" ({why})" if why else "")
+                    moved, why = sm.rerank(paths, s["host"], goals, border)
+                    log(
+                        f"site {s['host']}: model rated {moved} borderline pages"
+                        + (f" ({why})" if why else "")
+                    )
+                with store.connect(paths, s["host"]) as con:  # public first: judge now
+                    gate = store.get_meta(con, "signin") or {}
+                    store.set_meta(
+                        con, "signin", gate | {"public": signin.public_verdict(con)}
+                    )
+                if out.get("stopped") == "offline":
+                    break
+            except OSError as exc:  # one site's failure never stops the run
+                out["sites"].setdefault(s["host"], {})["error"] = _site_error(
+                    paths, s, exc, today, log
                 )
-            with store.connect(paths, s["host"]) as con:  # public first: judge now
-                gate = store.get_meta(con, "signin") or {}
-                store.set_meta(
-                    con, "signin", gate | {"public": signin.public_verdict(con)}
-                )
-            if out.get("stopped") == "offline":
-                break
+                with contextlib.suppress(Exception):
+                    between_sites()
     try:  # daily and weekly upkeep of the goal crawl never fails a run
         out["goal"] = run_goal.finish(paths, goals, gctx, today, log)
     except Exception as exc:
