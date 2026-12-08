@@ -239,3 +239,28 @@ def test_first_puts_a_command_before_everything_else(paths: HubPaths) -> None:
     ran: list[list[str]] = []
     oq.run_due(paths, OFFICE_DAY, lambda a, t: ran.append(a) or (0, ""))  # type: ignore[func-returns-value]
     assert ran == [INSTALL, REBUILD]
+
+
+def test_a_self_timed_rebuild_gets_the_whole_budget_and_a_stop_time(
+    paths: HubPaths,
+) -> None:
+    oq.add(paths, INSTALL, now=WFH_DAY)
+    oq.add(paths, REBUILD, now=WFH_DAY)
+    limits: list[int] = []
+
+    def runner(argv: list[str], timeout: int) -> tuple[int, str]:
+        limits.append(timeout)
+        return 0, ""
+
+    oq.run_due(paths, OFFICE_DAY, runner, clock=lambda: 0.0)
+    assert limits == [oq.RUN_TIMEOUT, oq.QUEUE_BUDGET]
+    rc, out = oq._run(["/bin/sh", "-c", f"echo ${oq.STOP_AT_ENV}"], 60)
+    import time as _t
+
+    assert rc == 0 and abs(float(out) - (_t.time() + 60)) < 5
+
+
+def test_closes_at_is_the_end_of_todays_hours() -> None:
+    h = hours.Hours(start="09:00", end="17:30")
+    assert h.closes_at(OFFICE_DAY) == dt.datetime(2026, 12, 8, 17, 30)
+    assert h.closes_at(EVENING) is None

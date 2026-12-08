@@ -82,6 +82,13 @@ class Hours:
             began = now.date() - dt.timedelta(days=1) if t < end else now.date()
         return inside and WEEKDAYS[began.weekday()] in self.days
 
+    def closes_at(self, now: dt.datetime) -> dt.datetime | None:
+        """When the hours open at ``now`` close (None: any time, or closed)."""
+        if self.any_time or not self.open_at(now):
+            return None
+        end = dt.datetime.combine(now.date(), _hhmm(self.end), tzinfo=now.tzinfo)
+        return end if end > now else end + dt.timedelta(days=1)
+
     def next_open(self, now: dt.datetime) -> dt.datetime | None:
         """``now`` when open, else the next opening (None = any time)."""
         if self.any_time or self.open_at(now):

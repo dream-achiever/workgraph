@@ -29,9 +29,9 @@ def add_parsers(s: Any) -> None:
     r.add_argument(
         "--max-minutes",
         type=int,
-        default=100,
-        help="start no new day after this long (default 100); the next run "
-        "continues with the days left",
+        default=None,
+        help="start no new day after this long (default 100, or none when "
+        "the office queue gives a stop time); the next run continues",
     )
     r.add_argument("--status", action="store_true", help="days done and left")
     r.add_argument("--json", action="store_true")
@@ -117,7 +117,12 @@ def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             dt.datetime.now(),
             log,
             force=True,
-            may_run=lambda: cli.can_write(cfg),
+            # checked between steps: on battery or the hours closing, the day
+            # stops early and gets its old pack back, without using a try
+            may_run=lambda: (
+                cli.can_write(cfg)
+                and not officequeue.office_open(paths, dt.datetime.now())
+            ),
             day=day,
             rebuild=True,
             pick=pick,
@@ -130,13 +135,41 @@ def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         write,
         cli._log,
         open_reason=lambda: officequeue.office_open(paths, dt.datetime.now()),
-        deadline=time.monotonic() + max(1, args.max_minutes) * 60,
+        deadline=_deadline(args.max_minutes),
+        finish_by=_finish_by(paths),
     )
     print(
         f"rebuilt {len(res.rebuilt)}, kept old {len(res.kept)}, left {len(res.left)}"
         + (f" ({res.stopped})" if res.left and res.stopped else "")
     )
     return rebuild.RETRY_LATER if res.left else 0
+
+
+def _deadline(max_minutes: int | None) -> float | None:
+    """No new day after ``--max-minutes``; by default 100 minutes, unless the
+    office queue said when it stops the command (``_finish_by`` then rules)."""
+    from workgraph.agents import officequeue
+
+    if max_minutes is None and officequeue.stop_at_env() is not None:
+        return None
+    return time.monotonic() + max(1, max_minutes or 100) * 60
+
+
+def _finish_by(paths: HubPaths) -> float | None:
+    """A ``time.monotonic()`` value every started day must end before: the
+    office queue's stop time for this command and the model hours closing."""
+    from workgraph.agents import officequeue
+    from workgraph.agents.localmodels import hours
+
+    now = dt.datetime.now()
+    ends = []
+    stop = officequeue.stop_at_env()
+    if stop is not None:
+        ends.append(stop - now.timestamp())
+    close = hours.load_safe(paths).closes_at(now)
+    if close is not None:
+        ends.append((close - now).total_seconds())
+    return time.monotonic() + min(ends) if ends else None
 
 
 HANDLERS = {"rebuild": _rebuild}

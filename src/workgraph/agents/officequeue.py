@@ -199,11 +199,31 @@ def office_open(paths: HubPaths, now: dt.datetime) -> str:
     return ""
 
 
+STOP_AT_ENV = "WORKGRAPH_STOP_AT"  # epoch seconds when the queue stops the command
+# commands that plan their own time from STOP_AT_ENV (start no step they
+# cannot finish): they get the whole budget left, not RUN_TIMEOUT
+SELF_TIMED = (("agents", "study", "rebuild"),)
+
+
+def stop_at_env() -> float | None:
+    """The stop time the office queue gave this command, if any."""
+    try:
+        return float(os.environ[STOP_AT_ENV])
+    except (KeyError, ValueError):
+        return None
+
+
+def _matches(argv: Sequence[str], prefixes: Sequence[tuple[str, ...]]) -> bool:
+    words = tuple(a for a in argv if a != "workgraph")
+    return any(words[: len(p)] == p for p in prefixes)
+
+
 def _run(argv: list[str], timeout: int) -> tuple[int, str]:
     from workgraph.agents import procgroup
 
+    env = {**os.environ, STOP_AT_ENV: str(int(time.time() + timeout))}
     try:  # argv checked by refused(): no shell; a time limit stops its children too
-        done = procgroup.run(argv, timeout)
+        done = procgroup.run(argv, timeout, env=env)
     except OSError as exc:
         return 127, str(exc)
     if done.timed_out:
@@ -213,8 +233,7 @@ def _run(argv: list[str], timeout: int) -> tuple[int, str]:
 
 
 def _independent(argv: Sequence[str]) -> bool:
-    words = tuple(a for a in argv if a != "workgraph")
-    return any(words[: len(p)] == p for p in INDEPENDENT)
+    return _matches(argv, INDEPENDENT)
 
 
 def run_due(
@@ -255,7 +274,8 @@ def run_due(
             log(f"office queue stops: {closed or 'time budget used'}")
             break
         log(f"office queue: {shlex.join(item['argv'])}")
-        code, out = runner(list(item["argv"]), int(min(RUN_TIMEOUT, left)))
+        limit = left if _matches(item["argv"], SELF_TIMED) else min(RUN_TIMEOUT, left)
+        code, out = runner(list(item["argv"]), int(limit))
         if code == RETRY_LATER:  # more to do: same place in the queue, no try used
             _update(
                 paths,

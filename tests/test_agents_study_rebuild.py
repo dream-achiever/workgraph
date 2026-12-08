@@ -360,3 +360,66 @@ def test_a_closed_output_pipe_does_not_end_the_run(paths: HubPaths) -> None:
 
     res = rebuild.run(paths, cfgmod.StudyConfig(), data, _writer(paths, []), gone)
     assert res.rebuilt == ["2026-12-01"] and not res.left
+
+
+def test_no_day_starts_that_cannot_finish_in_time(paths: HubPaths) -> None:
+    _old(paths, "2026-12-01", "Raft")
+    data = rebuild.begin(paths, TODAY)
+    calls: list[tuple[str, Pick | None]] = []
+    t = [0.0]
+    res = rebuild.run(
+        paths,
+        cfgmod.StudyConfig(),
+        data,
+        _writer(paths, calls),
+        print,
+        clock=lambda: t[0],
+        finish_by=rebuild.DAY_GUESS_S - 60,  # a minute short of one day
+    )
+    assert calls == [] and res.left == ["2026-12-01"]
+    assert res.stopped.startswith("no time for one more day")
+
+
+def test_a_timed_day_sets_the_estimate_for_the_next(paths: HubPaths) -> None:
+    _old(paths, "2026-12-01", "Raft")
+    _old(paths, "2026-12-02", "Paxos")
+    data = rebuild.begin(paths, TODAY)
+    t = [0.0]
+    write = _writer(paths, [])
+
+    def slow(day: dt.date, pick: Pick | None) -> runner.Generated:
+        t[0] += 40 * 60  # this machine: 40 min a day
+        return write(day, pick)
+
+    res = rebuild.run(
+        paths,
+        cfgmod.StudyConfig(),
+        data,
+        slow,
+        print,
+        clock=lambda: t[0],
+        finish_by=120 * 60,  # day 1: 110 min guess fits; day 2: 40 + 50 = 90 fits
+    )
+    assert res.rebuilt == ["2026-12-01", "2026-12-02"]
+    assert rebuild.load(paths)["done"]["2026-12-01"]["seconds"] == 40 * 60
+    assert rebuild.day_estimate(rebuild.load(paths)) == 40 * 60 * rebuild.DAY_MARGIN
+
+
+def test_hours_closing_mid_day_uses_no_try_and_keeps_the_old_pack(
+    paths: HubPaths,
+) -> None:
+    from workgraph.agents.localmodels.backend import OutsideModelHours
+
+    old = _old(paths, "2026-12-01", "Raft")
+    data = rebuild.begin(paths, TODAY)
+
+    def closed(day: dt.date, pick: Pick | None) -> runner.Generated:
+        try:
+            raise OutsideModelHours("outside model hours (09:00-17:30)")
+        except OutsideModelHours as exc:
+            raise RuntimeError("writer call failed") from exc  # wrapped
+
+    res = rebuild.run(paths, cfgmod.StudyConfig(), data, closed, print)
+    assert res.stopped.startswith("model hours closed") and res.left == ["2026-12-01"]
+    assert "2026-12-01" not in (rebuild.load(paths).get("done") or {})
+    assert (old / "card-09.png").exists()

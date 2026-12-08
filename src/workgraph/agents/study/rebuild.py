@@ -46,6 +46,8 @@ from workgraph.agents.study.config import StudyConfig, notes_roots, read_obj, st
 RETRY_LATER = 75  # EX_TEMPFAIL: stopped with days left; run again later
 MAX_TRIES = 2  # failed runs of one day before it keeps its old pack
 BUSY_WAIT_S = 60  # another writer holds the lock (today's pack): wait, retry
+DAY_GUESS_S = 110 * 60  # one day's rebuild before any was timed (packs took 60-100 min)
+DAY_MARGIN = 1.25  # a day may run this much longer than the slowest one so far
 
 Log = Callable[[str], None]
 Write = Callable[[dt.date, curriculum.Pick | None], runner.Generated]
@@ -138,6 +140,31 @@ def remaining(data: dict[str, Any]) -> list[str]:
         for d in data.get("days") or []
         if (done.get(d) or {}).get("status") not in ("rebuilt", "kept")
     ]
+
+
+def day_estimate(data: dict[str, Any]) -> float:
+    """Seconds one more day will likely take: the slowest rebuilt day of this
+    run with a margin, or ``DAY_GUESS_S`` before any day was timed."""
+    took = [
+        float(v["seconds"])
+        for v in (data.get("done") or {}).values()
+        if v.get("status") == "rebuilt" and v.get("seconds")
+    ]
+    return max(took) * DAY_MARGIN if took else float(DAY_GUESS_S)
+
+
+def _stopped_by_hours(exc: BaseException) -> bool:
+    """The model hours closed under a running day (a refused model call)."""
+    from workgraph.agents.localmodels.backend import OutsideModelHours
+
+    seen: BaseException | None = exc
+    for _ in range(5):  # the refusal may be wrapped by a caller
+        if seen is None:
+            return False
+        if isinstance(seen, OutsideModelHours):
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
 
 
 def backup_dir(paths: HubPaths, data: dict[str, Any]) -> Path:
@@ -239,11 +266,15 @@ def run(
     deadline: float | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
+    finish_by: float | None = None,
 ) -> Result:
     """Rebuild the days left in ``data``, oldest first. ``write(day, pick)``
     writes one day (``runner.generate`` with ``rebuild=True``);
     ``open_reason()`` is "" while model work may run (office day, model
-    hours); ``deadline``: a ``clock()`` value after which no new day starts."""
+    hours); ``deadline``: a ``clock()`` value after which no new day starts;
+    ``finish_by``: a ``clock()`` value a day must end before (the caller's
+    time limit, the model hours closing), so no day is started that would be
+    cut off halfway (``day_estimate``)."""
     res = Result()
     roles = curriculum.load_roles(paths)
     done: dict[str, Any] = data.setdefault("done", {})
@@ -262,6 +293,10 @@ def run(
         why = open_reason()
         if not why and deadline is not None and clock() >= deadline:
             why = "time budget used"
+        if not why and finish_by is not None:
+            need = day_estimate(data)
+            if clock() + need > finish_by:
+                why = f"no time for one more day (about {round(need / 60)} min)"
         if why:
             res.stopped = why
             break
@@ -270,6 +305,7 @@ def run(
         old = read_obj(old_dir / "pack.json") if old_dir else {}
         pick = choose(old, roles, written, log) if old else None
         moved = [_move(d, backup) for d in _day_dirs(paths, day)]
+        began = clock()
         try:
             got = write(day, pick)
         except runner.GenerationBusy:
@@ -283,6 +319,10 @@ def run(
             break
         except Exception as exc:  # one day failing must not stop the rest
             _restore(paths, day, moved)
+            if _stopped_by_hours(exc):  # not the day's fault: no try used
+                res.stopped = f"model hours closed ({exc})"
+                log(f"{day_s}: stopped, model hours closed; old pack kept for now")
+                break
             entry = done.get(day_s) or {}
             tries = int(entry.get("tries", 0)) + 1
             status = "kept" if tries >= MAX_TRIES else "failed"
@@ -313,6 +353,7 @@ def run(
             "pack": got.pack_dir.name,
             "was": old_name,
             "at": dt.datetime.now().isoformat(timespec="seconds"),
+            "seconds": round(clock() - began),
         }
         save(paths, data)
         written.setdefault(got.concept.lower(), got.pack_dir.name)
