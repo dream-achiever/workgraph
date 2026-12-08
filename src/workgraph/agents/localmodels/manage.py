@@ -105,11 +105,40 @@ def _log(paths: HubPaths, event: dict[str, Any]) -> None:
         fh.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), **event}) + "\n")
 
 
-def _pull(rt: Runtime, name: str, progress: Progress) -> None:
+PULL_STALL_S = 15 * 60  # no new bytes past the best so far for this long: stop
+
+
+class PullStalled(ModelRuntimeError):
+    """A download that keeps restarting or stands still (flaky network)."""
+
+
+def _pull(
+    rt: Runtime,
+    name: str,
+    progress: Progress,
+    clock: Callable[[], float] = time.monotonic,
+    stall_s: float = PULL_STALL_S,
+) -> None:
+    """Stream the pull; stop with ``PullStalled`` when no layer got past its
+    best downloaded size for ``stall_s`` (a pull that restarts from lower
+    percentages over and over never finishes; seen for hours on bad wifi)."""
     last = ""
+    best: dict[str, int] = {}  # layer status ("pulling <digest>") -> bytes
+    moved = clock()
     for line in rt.pull(name):
         status = str(line.get("status", ""))
         total, done = line.get("total"), line.get("completed")
+        if isinstance(done, int) and done > best.get(status, -1):
+            best[status] = done
+            moved = clock()
+        elif not total:  # a step with no bytes (manifest, verify, write) is progress
+            if status != last:
+                moved = clock()
+        if clock() - moved > stall_s:
+            raise PullStalled(
+                f"{name}: no download progress for {int(stall_s // 60)} min "
+                "(the network keeps dropping it); try again on a steadier network"
+            )
         text = f"{status} {round(done / total * 100)}%" if total and done else status
         if text != last:
             progress(text)

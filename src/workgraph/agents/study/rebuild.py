@@ -16,7 +16,8 @@ Per day:
   revisit of it (recall first, no model run), not a regenerated copy;
 * the old pack folder (and, when the concept changed, its note and PDF in the
   notes repo) is moved to ``study/rebuilt/<run>/``, never deleted; a day whose
-  rebuild fails gets its old pack back.
+  rebuild fails, or is killed, gets its old pack back (a killed run's day is
+  put back by ``recover`` at the start of the next run).
 
 The run is resumable: ``study/rebuild.json`` records the days done, so a run
 that is stopped (model hours over, on battery, its time budget, a kill)
@@ -251,7 +252,10 @@ def run(
         for v in done.values()
         if v.get("status") == "rebuilt" and v.get("concept") and v.get("pack")
     }
+    log = safe_log(log)
     backup = backup_dir(paths, data)
+    for day_s in recover(paths, data):
+        log(f"{day_s}: old pack put back (an earlier run was stopped mid-day)")
     days = remaining(data)
     while days:
         day_s = days[0]
@@ -297,6 +301,9 @@ def run(
                 continue
             res.stopped = f"{day_s} failed"
             break
+        except BaseException:  # a kill (SIGTERM), Ctrl-C: no try used, old pack back
+            _restore(paths, day, moved)
+            raise
         old_name = old_dir.name if old_dir else ""
         if old_name and old_name != got.pack_dir.name:
             retire_notes(cfg, old_name, backup, log)
@@ -314,6 +321,36 @@ def run(
         days.pop(0)
     res.left = remaining(data)
     return res
+
+
+def recover(paths: HubPaths, data: dict[str, Any]) -> list[str]:
+    """Days not yet rebuilt whose old pack is still in this run's backup with
+    no pack in their place (the run was killed while writing the day): the
+    old pack goes back, so no day is ever missing. Returns those days."""
+    backup = backup_dir(paths, data)
+    if not backup.is_dir():
+        return []
+    back = []
+    for day_s in remaining(data):
+        day = dt.date.fromisoformat(day_s)
+        if runner.pack_for(paths, day) is not None:
+            continue
+        saved = sorted(p.parent for p in backup.glob(f"{day_s}-*/pack.json"))
+        if saved:
+            _restore(paths, day, list(saved))
+            back.append(day_s)
+    return back
+
+
+def safe_log(log: Log) -> Log:
+    """A log line that cannot end the run: when whoever read the output is
+    gone (a stopped queue), printing raises BrokenPipeError mid-write."""
+
+    def out(msg: str) -> None:
+        with contextlib.suppress(OSError):
+            log(msg)
+
+    return out
 
 
 def _day_dirs(paths: HubPaths, day: dt.date) -> list[Path]:

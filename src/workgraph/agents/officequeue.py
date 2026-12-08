@@ -17,7 +17,10 @@ failed command is tried again on the next tick, at most ``MAX_TRIES`` times;
 its exit code and the end of its output are kept. A command that exits
 ``RETRY_LATER`` (75, EX_TEMPFAIL) stopped with work left (a long rebuild out
 of time or model hours): it stays pending without using a try, and the
-commands queued after it wait for the next run, so the queue's order holds.
+commands queued after it wait for the next run, so the queue's order holds;
+only ``INDEPENDENT`` commands (a model install, publishing PDFs) still run.
+A run stops itself inside ``QUEUE_BUDGET`` and when the model hours close,
+and a command's time limit stops its children too (``procgroup``).
 
 Store: ``~/.agents/office-queue.json`` (owner only).
 """
@@ -30,7 +33,7 @@ import json
 import os
 import re
 import shlex
-import subprocess
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -39,8 +42,10 @@ from workgraph.agents.context import HubPaths
 
 JOB = "office-queue"
 EVERY_MINUTES = 30
-STEP_TIMEOUT = 4 * 3600  # the whole queue in one job run
-RUN_TIMEOUT = 2 * 3600  # one command
+STEP_TIMEOUT = 4 * 3600  # the job's limit for the whole queue in one run
+QUEUE_BUDGET = STEP_TIMEOUT - 10 * 60  # the queue stops itself before the job limit
+RUN_TIMEOUT = 2 * 3600  # one command (less when the budget left is smaller)
+MIN_START = 10 * 60  # no command starts with less budget than this left
 MAX_TRIES = 3
 RETRY_LATER = 75  # EX_TEMPFAIL: "run me again later", not a failure
 TAIL = 2000  # characters of output kept per run
@@ -55,6 +60,12 @@ QUEUEABLE = (
     ("agents", "study", "generate"),
     ("agents", "study", "gate"),
     ("agents", "study", "rebuild"),
+)
+# commands that need no earlier queue work: they still run when a command
+# before them paused with work left (a long rebuild publishes each day itself)
+INDEPENDENT = (
+    ("agents", "models", "install"),
+    ("agents", "study", "notes", "pdfs"),
 )
 _PERSON = re.compile(r"^(signin|sign-in|login|--setup|--interactive)$")
 _DEFERRED_WHY = re.compile(
@@ -182,15 +193,21 @@ def office_open(paths: HubPaths, now: dt.datetime) -> str:
 
 
 def _run(argv: list[str], timeout: int) -> tuple[int, str]:
-    try:
-        done = subprocess.run(  # argv checked by refused(): no shell
-            argv, capture_output=True, text=True, timeout=timeout, check=False
-        )
-    except subprocess.TimeoutExpired:
-        return 124, f"timed out after {timeout} s"
+    from workgraph.agents import procgroup
+
+    try:  # argv checked by refused(): no shell; a time limit stops its children too
+        done = procgroup.run(argv, timeout)
     except OSError as exc:
         return 127, str(exc)
+    if done.timed_out:
+        out = (done.stdout + done.stderr)[-TAIL:]
+        return 124, f"{out}\ntimed out after {timeout} s"
     return done.returncode, (done.stdout + done.stderr)[-TAIL:]
+
+
+def _independent(argv: Sequence[str]) -> bool:
+    words = tuple(a for a in argv if a != "workgraph")
+    return any(words[: len(p)] == p for p in INDEPENDENT)
 
 
 def run_due(
@@ -198,20 +215,40 @@ def run_due(
     now: dt.datetime | None = None,
     runner: Runner = _run,
     log: Callable[[str], None] = lambda _m: None,
+    clock: Callable[[], float] = time.monotonic,
+    now_fn: Callable[[], dt.datetime] | None = None,
 ) -> dict[str, Any]:
     """Run every pending command now, if it is an office day in the model
-    hours. ``{"ran": [...], "closed": reason}``."""
-    now = now or dt.datetime.now()
+    hours. ``{"ran": [...], "closed": reason}``.
+
+    The whole run fits in ``QUEUE_BUDGET`` (under the job's own time limit,
+    so the scheduler never stops the queue halfway through a command); a
+    command gets at most ``RUN_TIMEOUT`` or the budget left, and no command
+    starts with less than ``MIN_START`` left or once the model hours close.
+    After a command pauses (``RETRY_LATER``) only ``INDEPENDENT`` commands
+    queued behind it still run."""
+    fixed = now
+    current = now_fn or (lambda: fixed or dt.datetime.now())
+    now = now or current()
     closed = office_open(paths, now)
     if closed:
         return {"ran": [], "closed": closed}
+    start = clock()
+    paused = False
     ran = []
     for item in items(paths):
         if refused(item["argv"]):  # a rule added since it was queued
             _update(paths, item["id"], status="refused")
             continue
+        if paused and not _independent(item["argv"]):
+            continue  # it may need the paused command's work: keep the order
+        left = QUEUE_BUDGET - (clock() - start)
+        closed = office_open(paths, current())
+        if closed or left < MIN_START:
+            log(f"office queue stops: {closed or 'time budget used'}")
+            break
         log(f"office queue: {shlex.join(item['argv'])}")
-        code, out = runner(list(item["argv"]), RUN_TIMEOUT)
+        code, out = runner(list(item["argv"]), int(min(RUN_TIMEOUT, left)))
         if code == RETRY_LATER:  # more to do: same place in the queue, no try used
             _update(
                 paths,
@@ -221,7 +258,8 @@ def run_due(
                 output=out,
             )
             ran.append({"id": item["id"], "exit": code, "status": "pending"})
-            break
+            paused = True
+            continue
         tries = int(item.get("tries", 0)) + 1
         status = (
             "done" if code == 0 else ("failed" if tries >= MAX_TRIES else "pending")

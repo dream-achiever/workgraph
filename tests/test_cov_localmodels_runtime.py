@@ -165,7 +165,7 @@ def test_pull_streams_progress_and_skips_blank_lines() -> None:
     rt, op = _ollama({f"{URL}/api/pull": lines})
     assert [x["status"] for x in rt.pull("a:1b")] == ["pulling", "success"]
     assert op.requests[0]["body"] == {"model": "a:1b"}
-    assert op.requests[0]["timeout"] == 3600
+    assert op.requests[0]["timeout"] == 600
 
 
 def test_pull_error_line_and_unreachable() -> None:

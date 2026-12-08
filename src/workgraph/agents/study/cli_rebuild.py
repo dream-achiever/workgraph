@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import signal
 import time
 from typing import Any
 
@@ -63,12 +64,21 @@ def _rebuild(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig)
     if args.status:
         return _status(paths, args.json)
     mark_background()  # its model work obeys the model hours (ADR-0087)
+    # a stop (the office queue's time limit sends SIGTERM) unwinds like Ctrl-C:
+    # the day being written gets its old pack back, and the queue retries later
+    previous = signal.signal(signal.SIGTERM, _stop)
     try:
         with rebuild.lock(paths):
             return _locked(args, paths, cfg)
     except rebuild.RebuildBusy as exc:
         print(f"rebuild waits: {exc}")
         return rebuild.RETRY_LATER
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def _stop(_sig: int, _frame: Any) -> None:
+    raise SystemExit(rebuild.RETRY_LATER)
 
 
 def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -93,6 +103,7 @@ def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         f"rebuild {len(rebuild.remaining(data))} day(s): writer {roles.writer}, "
         f"reviewers {', '.join(roles.reviewers)}, embedder {roles.embedder or '-'}"
     )
+    log = rebuild.safe_log(cli._log)  # no BrokenPipe crash when the reader is gone
     chat = cli._chat(rt)
     embed = cli._embedder(rt, roles.embedder) if roles.embedder else None
 
@@ -104,7 +115,7 @@ def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             chat,
             embed,
             dt.datetime.now(),
-            cli._log,
+            log,
             force=True,
             may_run=lambda: cli.can_write(cfg),
             day=day,

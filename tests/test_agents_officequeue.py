@@ -163,3 +163,46 @@ def test_model_jobs_do_not_start_on_a_wfh_day(paths: HubPaths) -> None:
     assert not sched_runner._models_open(paths, WFH_DAY)
     assert sched_runner._models_open(paths, OFFICE_DAY)
     assert not sched_runner._models_open(paths, EVENING)
+
+
+REBUILD = ["workgraph", "agents", "study", "rebuild"]
+
+
+def test_queue_stops_itself_inside_the_job_time_limit(paths: HubPaths) -> None:
+    oq.add(paths, INSTALL, now=WFH_DAY)
+    oq.add(paths, REBUILD, now=WFH_DAY)
+    t = [0.0]
+    limits: list[int] = []
+
+    def runner(argv: list[str], timeout: int) -> tuple[int, str]:
+        limits.append(timeout)
+        t[0] += oq.QUEUE_BUDGET - 15 * 60  # the install hangs most of the budget
+        return 1, "pulling 66%"
+
+    oq.run_due(paths, OFFICE_DAY, runner, clock=lambda: t[0])
+    # one command only: with 15 min left the next one gets a 15 min limit...
+    assert limits == [oq.RUN_TIMEOUT, 15 * 60]
+    assert oq.QUEUE_BUDGET < oq.STEP_TIMEOUT  # never stopped by the scheduler
+    ticks = iter([0.0, oq.QUEUE_BUDGET - 5 * 60])  # start, then 5 min left
+    limits.clear()
+    oq.run_due(paths, OFFICE_DAY, runner, clock=lambda: next(ticks))
+    assert limits == []  # ...and none starts with under MIN_START left
+
+
+def test_queue_stops_when_the_model_hours_close_mid_run(paths: HubPaths) -> None:
+    oq.add(paths, INSTALL, now=WFH_DAY)
+    oq.add(paths, REBUILD, now=WFH_DAY)
+    times = iter([dt.datetime(2026, 12, 8, 17, 10), dt.datetime(2026, 12, 8, 17, 10)])
+    ran: list[list[str]] = []
+
+    def runner(argv: list[str], timeout: int) -> tuple[int, str]:
+        ran.append(argv)
+        return 0, ""
+
+    def now_fn() -> dt.datetime:
+        return next(times, dt.datetime(2026, 12, 8, 17, 35))
+
+    oq.run_due(paths, None, runner, now_fn=now_fn)
+    assert ran == [INSTALL]  # the rebuild is not started after 17:30
+    assert oq.items(paths)[0]["argv"] == REBUILD
+    assert oq.items(paths)[0]["tries"] == 0  # no try used

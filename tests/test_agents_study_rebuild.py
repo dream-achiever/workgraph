@@ -289,6 +289,7 @@ def office(paths: HubPaths) -> HubPaths:
 
 REBUILD = ["workgraph", "agents", "study", "rebuild"]
 PDFS = ["workgraph", "agents", "study", "notes", "pdfs"]
+GATE = ["workgraph", "agents", "study", "gate"]
 
 
 def test_rebuild_may_wait_in_the_office_queue() -> None:
@@ -297,6 +298,7 @@ def test_rebuild_may_wait_in_the_office_queue() -> None:
 
 def test_retry_later_keeps_rebuild_pending_and_the_rest_waits(office: HubPaths) -> None:
     oq.add(office, REBUILD, "rebuild every pack")
+    oq.add(office, GATE, "gate the packs")
     oq.add(office, PDFS, "publish")
     ran: list[list[str]] = []
 
@@ -306,11 +308,55 @@ def test_retry_later_keeps_rebuild_pending_and_the_rest_waits(office: HubPaths) 
 
     at = dt.datetime(2026, 12, 8, 10, 0)
     report = oq.run_due(office, at, runner_)
-    assert ran == [REBUILD]  # notes pdfs waits for the rebuild
-    assert report["ran"] == [
-        {"id": oq.items(office)[0]["id"], "exit": 75, "status": "pending"}
-    ]
+    # the gate needs the rebuilt packs: it waits; publishing PDFs does not
+    assert ran == [REBUILD, PDFS]
+    assert report["ran"][0] == {
+        "id": oq.items(office)[0]["id"],
+        "exit": 75,
+        "status": "pending",
+    }
     item = oq.items(office)[0]
     assert item["status"] == "pending" and item["tries"] == 0
+    assert [i["argv"] for i in oq.items(office)] == [REBUILD, GATE]
     oq.run_due(office, at, lambda argv, t: ran.append(argv) or (0, ""))  # type: ignore[func-returns-value]
-    assert ran[1:] == [REBUILD, PDFS] and oq.items(office) == []
+    assert ran[2:] == [REBUILD, GATE] and oq.items(office) == []
+
+
+def test_a_killed_run_gets_its_old_pack_back_on_the_next_run(paths: HubPaths) -> None:
+    old = _old(paths, "2026-12-01", "Raft")
+    data = rebuild.begin(paths, TODAY)
+
+    def killed(day: dt.date, pick: Pick | None) -> runner.Generated:
+        raise SystemExit(75)  # SIGTERM in cli_rebuild, Ctrl-C, ...
+
+    with pytest.raises(SystemExit):
+        rebuild.run(paths, cfgmod.StudyConfig(), data, killed, print)
+    assert (old / "card-09.png").exists()  # put back before the exit
+    assert "2026-12-01" not in (rebuild.load(paths).get("done") or {})  # no try used
+
+    # SIGKILL: nothing could run; the old pack sits in the backup only
+    backup = rebuild.backup_dir(paths, data)
+    backup.mkdir(parents=True, exist_ok=True)
+    old.rename(backup / old.name)
+    assert runner.pack_for(paths, dt.date(2026, 12, 1)) is None
+    assert rebuild.recover(paths, rebuild.load(paths)) == ["2026-12-01"]
+    assert (old / "card-09.png").exists()
+
+
+def test_recover_leaves_rebuilt_days_and_their_backups_alone(paths: HubPaths) -> None:
+    _old(paths, "2026-12-01", "Raft")
+    data = rebuild.begin(paths, TODAY)
+    rebuild.run(paths, cfgmod.StudyConfig(), data, _writer(paths, []), print)
+    assert rebuild.recover(paths, rebuild.load(paths)) == []
+    assert len(rebuild._day_dirs(paths, dt.date(2026, 12, 1))) == 1
+
+
+def test_a_closed_output_pipe_does_not_end_the_run(paths: HubPaths) -> None:
+    _old(paths, "2026-12-01", "Raft")
+    data = rebuild.begin(paths, TODAY)
+
+    def gone(msg: str) -> None:
+        raise BrokenPipeError(32, "Broken pipe")
+
+    res = rebuild.run(paths, cfgmod.StudyConfig(), data, _writer(paths, []), gone)
+    assert res.rebuilt == ["2026-12-01"] and not res.left

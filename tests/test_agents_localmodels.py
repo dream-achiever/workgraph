@@ -443,3 +443,40 @@ def test_think_value_maps_gpt_oss_to_levels() -> None:
     assert think_value("library/gpt-oss:20b", False) == "low"
     assert think_value("qwen3.5:9b", False) is False
     assert think_value("qwen3.5:9b", True) is True
+
+
+class _Restarting:
+    """A pull on bad wifi: the layer keeps restarting from lower percentages."""
+
+    def pull(self, name: str) -> Iterator[dict[str, Any]]:
+        for pct in [50, 60, 70, 66, 70, 69, 70, 68, 70, 65]:
+            yield {"status": "pulling 78b0", "total": 100, "completed": pct}
+
+
+def test_a_pull_that_never_gets_past_its_best_is_stopped() -> None:
+    t = [0.0]
+
+    def clock() -> float:
+        t[0] += 300  # every progress line 5 minutes apart
+        return t[0]
+
+    with pytest.raises(manage.PullStalled, match="no download progress"):
+        manage._pull(_Restarting(), "bespoke-minicheck", lambda _s: None, clock)  # type: ignore[arg-type]
+    assert isinstance(manage.PullStalled("x"), ModelRuntimeError)  # CLI shows it
+
+
+def test_a_slow_but_moving_pull_is_not_stopped() -> None:
+    class Slow:
+        def pull(self, name: str) -> Iterator[dict[str, Any]]:
+            for pct in range(1, 101):
+                yield {"status": "pulling 78b0", "total": 100, "completed": pct}
+            yield {"status": "verifying sha256 digest"}
+            yield {"status": "success"}
+
+    t = [0.0]
+
+    def clock() -> float:
+        t[0] += 600  # 10 minutes per percent: slow, but always forward
+        return t[0]
+
+    manage._pull(Slow(), "big:30b", lambda _s: None, clock)  # type: ignore[arg-type]

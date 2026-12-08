@@ -27,6 +27,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents import procgroup
 from workgraph.agents.context import HubPaths
 from workgraph.agents.schedule import conditions, remedies
 from workgraph.agents.schedule.model import (
@@ -85,25 +86,17 @@ def run_step(argv: list[str], timeout_s: int, log: Path, cwd: str = "") -> StepR
     log.parent.mkdir(parents=True, exist_ok=True)
     real = _resolve(argv)
     try:
-        done = subprocess.run(
+        # its own process group: the time limit stops the step and every
+        # command it started (an office-queue rebuild), not only the step
+        done = procgroup.run(
             real,
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-            check=False,
+            timeout_s,
             env=_env(Path.home()),
             cwd=os.path.expanduser(cwd) if cwd else None,
         )
-        rc, out, timed_out = (
-            done.returncode,
-            (done.stdout or "") + (done.stderr or ""),
-            False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raw = exc.stdout or b""
-        out = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
-        rc, timed_out = 124, True
-        out += f"\n[timed out after {timeout_s}s]"
+        rc, out, timed_out = done.returncode, done.stdout + done.stderr, done.timed_out
+        if timed_out:
+            out += f"\n[timed out after {timeout_s}s]"
     except OSError as exc:
         rc, out, timed_out = 127, f"cannot start {real[0]}: {exc}", False
     with log.open("a", encoding="utf-8") as fh:

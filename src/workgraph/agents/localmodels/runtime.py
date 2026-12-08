@@ -24,6 +24,7 @@ from typing import Any, Protocol
 from workgraph.agents.localmodels import clock
 
 DEFAULT_URL = "http://127.0.0.1:11434"
+PULL_READ_TIMEOUT_S = 600  # one silent read of a pull stream (was 3600)
 REGISTRY = "https://registry.ollama.ai"
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
@@ -190,14 +191,16 @@ class Ollama:
             headers={"Content-Type": "application/json"},
         )
         try:
-            with self.opener(req, timeout=3600) as resp:
+            # per read: Ollama sends progress every few seconds while it pulls,
+            # so 10 silent minutes is a dead connection, not a slow one
+            with self.opener(req, timeout=PULL_READ_TIMEOUT_S) as resp:
                 for raw in resp:
                     if raw.strip():
                         line = json.loads(raw)
                         if line.get("error"):
                             raise ModelRuntimeError(f"pull {name}: {line['error']}")
                         yield line
-        except urllib.error.URLError as exc:
+        except OSError as exc:  # URLError, or a read that timed out mid-stream
             raise ModelRuntimeError(f"pull {name}: {exc}") from exc
 
     def chat(
