@@ -1,0 +1,27 @@
+tests/test_agents_localmodels.py
+  s_3ed81509177a1e::t_9c29dd749cafb6 460,479
+tests/test_agents_officequeue.py
+  s_3ed81509177a1e::t_9c29dd749cafb6 230-241
+src/workgraph/agents/localmodels/manage.py
+  s_3ed81509177a1e::t_9c29dd749cafb6 108-109
+src/workgraph/agents/officequeue.py
+  s_3ed81509177a1e::t_7a3c447ec2f19e 134,136-137,145-148,159-160
+src/workgraph/agents/cli.py
+  s_3ed81509177a1e::t_7a3c447ec2f19e 168-172,1115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5539d8f7679a0c3341896eacce73bb330f1b916a",
+  "prompts": {},
+  "sessions": {
+    "s_3ed81509177a1e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ebd8d545-f395-4b01-ac56-fc03635c2857",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
