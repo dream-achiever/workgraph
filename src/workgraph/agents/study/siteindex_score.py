@@ -41,6 +41,16 @@ _TAXONOMY = re.compile(
     r"/(?:tags?|topics?|categor(?:y|ies)|labels?|series)/[^/]+/?$", re.I
 )
 _DATE_ARCHIVE = re.compile(r"/(?:19|20)\d\d(?:/[01]?\d)?/?$")
+# headings that start a list of *other* posts: a blog section page
+# ("Infrastructure - Dropbox": Infrastructure, Featured, then other posts'
+# titles) or an article's sidebar (crio.do: "Latest posts", "Featured posts"
+# under an employment-bond essay, whose LLM and RAG post titles made it an
+# ai-engineer page). Headings from the first one on are not the page's own.
+_SECTION_HEAD = re.compile(
+    r"^(?:featured(?: posts| articles| stories)?|all (?:posts|articles|stories)|"
+    r"(?:latest|recent|popular|newest) (?:posts|articles|stories))$",
+    re.I,
+)
 _PAGE_N = re.compile(r"(?:/page/|[?&](?:page|p)=)(\d+)", re.I)
 _VARIANT = re.compile(r"/(?:amp|print|embed|feed|rss|atom)/?$", re.I)
 _LOCALE = re.compile(
@@ -81,8 +91,14 @@ def _clip(x: float) -> float:
     return max(0.0, min(1.0, x))
 
 
-def field_score(goal: Goal, text: str) -> tuple[float, list[str]]:
-    """Weighted share of the goal's topics found in ``text`` (saturates at 1)."""
+def field_score(
+    goal: Goal, text: str, page: set[str] | None = None
+) -> tuple[float, list[str]]:
+    """Weighted share of the goal's topics found in ``text`` (saturates at 1).
+
+    ``page``: stems of the whole page, to judge which meaning a topic word
+    has (``siteindex_senses``). A title "Parking lot" alone reads as the LLD
+    problem; the body (Rust, mutex, lock) says it is a lock library."""
     bag = set(terms.words(text))
     if not bag:
         return 0.0, []
@@ -91,10 +107,20 @@ def field_score(goal: Goal, text: str) -> tuple[float, list[str]]:
     total, hits = 0.0, []
     for t in goal.topics:
         m = terms.match(tuple(t["stems"]), bag)
-        if m and senses.fits(t, bag):
+        # the field itself (a title saying "Calendar") and the whole page
+        # (a body full of Rust and mutex) must both read the track's meaning
+        if m and senses.fits(t, bag) and (page is None or senses.fits(t, page | bag)):
             total += m * float(t["w"])
             hits.append(str(t["label"]))
     return _clip(total), hits
+
+
+def own_headings(heads: list[Any]) -> list[Any]:
+    """Headings before the first "Latest posts"/"Featured"/"All posts" one."""
+    for i, h in enumerate(heads):
+        if _SECTION_HEAD.match(str(h).strip()):
+            return list(heads[:i])
+    return list(heads)
 
 
 def url_kind(url: str) -> str:
@@ -194,10 +220,14 @@ def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
     if url in goal.useful:
         s.content, s.why = 1.0, ["marked useful"]
         return s
-    heads = row.get("headings") or []
-    t, th = field_score(goal, own_title(str(row.get("title") or "")))
-    h, hh = field_score(goal, " ".join(str(x) for x in heads[:40]))
-    b, bh = field_score(goal, str(row.get("text") or "")[:20000])
+    heads = own_headings(row.get("headings") or [])
+    title = own_title(str(row.get("title") or ""))
+    head = " ".join(str(x) for x in heads[:40])
+    body = str(row.get("text") or "")[:20000]
+    whole = set(terms.words(f"{title} {head} {body}"))
+    t, th = field_score(goal, title, whole)
+    h, hh = field_score(goal, head, whole)
+    b, bh = field_score(goal, body, whole)
     b = _clip(b / 3)  # the body must name several goal topics to count alone
     s.content = max(
         0.45 * t + 0.25 * h + 0.30 * b, 0.75 * t, 0.6 * h if len(hh) >= 2 else 0

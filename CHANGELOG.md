@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.105.0] - 2026-12-09
+
+- feat(study): add inference and agentic AI index tracks, flag goal areas with no track, and stop counting other-meaning, vendor and sidebar matches
+
 ## [0.104.3] - 2026-12-09
 
 - fix(agents): keep graphify's rule in the central instructions and use Granite Guardian 4 as the grounding checker

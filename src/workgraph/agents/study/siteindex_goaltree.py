@@ -26,8 +26,45 @@ from workgraph.agents.study import siteindex_goal as gm
 from workgraph.agents.study import siteindex_presets as presets
 from workgraph.agents.study import siteindex_terms as terms
 
-MAX_TRACKS = 12
+# 16, not 12: a wide offer goal (SWE, AI, agentic AI, inference, FDE, high
+# scale, case studies, CS, blogs, STAR...) names 14 areas; every track is
+# scored by fixed rules, so more tracks cost little
+MAX_TRACKS = 16
 JD_MIN_HITS = 2  # a preset needs this many signal hits in a job description
+# a goal piece made only of these words names no area, so it is never
+# reported as "matches no track" ("My goal", "Senior ... roles")
+_FILLER = frozenset(
+    [
+        "my",
+        "goal",
+        "target",
+        "aim",
+        "want",
+        "role",
+        "senior",
+        "staff",
+        "principal",
+        "lead",
+        "junior",
+        "mid",
+        "level",
+        "secure",
+        "get",
+        "land",
+        "prep",
+        "upskill",
+        "learn",
+        "study",
+        "practic",
+        "improv",
+        "topic",
+        "area",
+        "remot",
+        "top",
+        "compani",
+    ]
+)
+_PIECES = re.compile(r"[\n,;:()\[\]•*]+|\s-\s|\.\s")
 
 
 def _groups_in(text: str) -> list[str]:
@@ -71,6 +108,20 @@ def left_out(text: str) -> list[str]:
     """Presets the text names that ``tracks_from_text`` leaves out (the cap)."""
     kept = {t["preset"] for t in tracks_from_text(text)}
     return [n for n in named_in(text) if n not in kept]
+
+
+def unmatched(text: str) -> list[str]:
+    """Pieces of the goal (split on lines, commas, brackets...) that name no
+    preset, so no track covers them. Without this, an area with no preset
+    ("Inference Engineering" before it had one) was dropped silently."""
+    out: list[str] = []
+    for piece in _PIECES.split(text):
+        p = " ".join(piece.split()).strip(" .&/-")
+        ws = [w for w in terms.words(p) if w not in _FILLER]
+        if not ws or named_in(p) or p in out:
+            continue
+        out.append(p)
+    return out
 
 
 def from_jd(text: str) -> list[dict[str, Any]]:

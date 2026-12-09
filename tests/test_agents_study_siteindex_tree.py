@@ -568,7 +568,8 @@ def test_star_format_and_prod_incidents_mean_behavioural() -> None:
     assert names[:2] == ["behavioral", "eng-blogs"]
 
 
-def test_over_the_cap_the_lowest_weight_track_is_left_out() -> None:
+def test_over_the_cap_the_lowest_weight_track_is_left_out(monkeypatch) -> None:
+    monkeypatch.setattr(tree, "MAX_TRACKS", 12)  # WIDE names 13 areas
     assert len(tree.named_in(WIDE)) > tree.MAX_TRACKS
     names = [t["preset"] for t in tree.tracks_from_text(WIDE)]
     assert len(names) == tree.MAX_TRACKS
@@ -581,3 +582,55 @@ def test_over_the_cap_the_lowest_weight_track_is_left_out() -> None:
 def test_under_the_cap_nothing_is_left_out() -> None:
     assert tree.left_out(OFFER) == []
     assert tree.left_out("") == [] and tree.tracks_from_text("") == []
+
+
+# The same goal grown with agentic AI and inference engineering (2026-12-09)
+WIDER = (
+    "Secure offers from remote top product companies and AI companies by "
+    "upskilling in:\n* Software Engineering, AI Engineering, Forward Deployed "
+    "Engineer, Distributed Systems, Agentic AI, Inference Engineering\n"
+    "* Interview Preparation (Principle SDE, Senior SDE, Senior FDE, Senior "
+    "Agentic AI, Senior Inference Engineer roles)\n* Computer Science "
+    "Fundamentals\n* Engineering in the AI Era\n* System Design Case Studies "
+    "(LLD & HLD) for very high scale in billions, very low latency\n"
+    "* OOP, Design Patterns, and SOLID Principles\n"
+    "* Discuss Prod Incidents in STAR format"
+)
+
+
+def test_inference_and_agentic_ai_are_tracks_of_their_own() -> None:
+    assert gm.presets_in("Senior Inference Engineer") == ["inference"]
+    assert "inference" in gm.presets_in("LLM inference and model serving")
+    assert "agentic-ai" in gm.presets_in("Senior Agentic AI roles")
+    assert "agentic-ai" in gm.presets_in("building AI agents")
+    for name in ("inference", "agentic-ai"):
+        g = gm.from_text(name, "", preset=name)
+        assert len(g.topics) >= 10 and g.targets == {"learn": 1, "read": 2}
+
+
+def test_wide_offer_goal_keeps_every_area_under_the_cap() -> None:
+    names = [t["preset"] for t in tree.tracks_from_text(WIDER)]
+    assert {"inference", "agentic-ai", "behavioral", "career", "lld"} <= set(names)
+    assert tree.left_out(WIDER) == [] and len(names) <= tree.MAX_TRACKS
+
+
+def test_oop_and_solid_mean_lld() -> None:
+    assert gm.presets_in("OOP") == ["lld"]
+    assert gm.presets_in("SOLID principles") == ["lld"]
+
+
+def test_goal_pieces_that_name_no_track_are_reported() -> None:
+    assert tree.unmatched(WIDER) == []
+    assert tree.unmatched("system design, Rust, quantum computing") == [
+        "Rust",
+        "quantum computing",
+    ]
+    # filler pieces ("My goal", "Senior ... roles") are not areas
+    assert tree.unmatched("My goal: senior roles") == []
+    assert tree.unmatched("") == []
+
+
+def test_agentic_react_never_matches_the_react_framework() -> None:
+    g = gm.from_text("a", "", preset="agentic-ai")
+    labels = [t["label"] for t in g.topics]
+    assert "react" not in labels and "react agent" in labels

@@ -10,10 +10,14 @@ work, a git merge conflict vs a conflict with a colleague, power-cut load
 shedding vs a server shedding requests.
 
 Each preset may name, per topic, words of the *other* meaning (``not``) and
-words of its own (``with``). A match is dropped only when the text has an
-other-meaning word and none of its own: an article on database partitioning
-that also says "array" still counts. Data only, no model; a topic without
-an entry matches exactly as before.
+words of its own (``with``). A match is dropped when the text has more
+other-meaning words than own-meaning words: an article on database
+partitioning that also says "array" still counts (1 against several), but
+*PyTorch Fully Sharded Data Parallel* (pytorch, fsdp, gpu, train against one
+"key") does not. The topic's own words never count as own-meaning words:
+"shard" is in every page the topic "sharding" matched, so it once rescued
+them all (2026-12-09). Data only, no model; a topic without an entry
+matches exactly as before.
 """
 
 from __future__ import annotations
@@ -111,8 +115,13 @@ SENSES: dict[str, dict[str, tuple[str, str]]] = {
             "kernel thread threads fork pid scheduler operating os memory",
         ),
         "threads": (
-            "exception exceptions error errors fix nosuchmethoderror",
-            "kernel concurrency mutex scheduler operating lock locks",
+            # "error"/"exception" are in every long Java article too: the own
+            # words below (synchronized, race, pool, safety) must outnumber
+            # them, or SimpleDateFormat thread safety is dropped (2026-12-09)
+            "exception exceptions error errors fix nosuchmethoderror forum "
+            "reply replies twitter tweet community conversation conversations",
+            "kernel concurrency concurrent mutex scheduler operating lock locks "
+            "synchronized race deadlock multithreading pool safety",
         ),
         "file systems": (
             "git monorepo",
@@ -194,13 +203,18 @@ def of(preset: str) -> dict[tuple[str, ...], dict[str, list[str]]]:
     for topic, (other, own) in SENSES.get(preset, {}).items():
         ph = terms.phrases(topic)
         if ph:
-            out[ph[0]] = {"not": _stems(other), "with": _stems(own)}
+            mine = set(ph[0])
+            out[ph[0]] = {
+                "not": _stems(other),
+                "with": [w for w in _stems(own) if w not in mine],
+            }
     return out
 
 
 def fits(topic: dict[str, Any], bag: Collection[str]) -> bool:
-    """False when ``bag`` (stems) reads as the topic word's other meaning."""
-    other = topic.get("not") or ()
-    if not other or not any(w in bag for w in other):
+    """False when ``bag`` (stems) reads as the topic word's other meaning:
+    more of its other-meaning words than of its own."""
+    other = sum(1 for w in topic.get("not") or () if w in bag)
+    if not other:
         return True
-    return any(w in bag for w in topic.get("with") or ())
+    return sum(1 for w in topic.get("with") or () if w in bag) >= other

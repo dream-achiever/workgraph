@@ -8,7 +8,11 @@ Seen in the real coverage grid:
   behavioural topic "STAR method" of a software engineer's goal, and *30 data
   science interview questions* the FDE topic "stakeholder communication";
 - **pay**: *Airbnb Solutions Architecture Salary* (a salary table) filled the
-  FDE topic "solution architecture".
+  FDE topic "solution architecture";
+- **vendor pages**: *Rootly incident management review 2026: pros, cons* and
+  *Postmortem software security: SOC 2, GDPR guide* (a tool vendor's buyer
+  guides) filled the blog topics "incident review" and "postmortem" (marked
+  not useful, 2026-12-09).
 
 ``penalty`` gives a factor for a page's (or link's) own title and URL: a
 title naming a role the goal does not name, or a salary page for a goal that
@@ -43,6 +47,18 @@ _PAY_TITLE = re.compile(
 )
 _PAY_URL = re.compile(r"/(?:salar(?:y|ies)|compensation|payscale)(?:/|$|-)", re.I)
 _PAY_GOAL = re.compile(r"salar|compensation|negotiat|\bpay\b|\bctc\b", re.I)
+# a product review, comparison or buyer's guide ("X review 2026: pros, cons",
+# "best incident tools", "Datadog alternatives"), or a compliance checklist
+_VENDOR = re.compile(
+    r"\breview\s+20\d\d\b|\bpros\s*(?:,|and|&)\s*cons\b|\balternatives\b|"
+    r"\b(?:best(?!\s+practices?)|top\s+\d+)\b.{0,40}"
+    r"\b(?:tools|software(?!\s+(?:engineer|develop|design|architect))|platforms|vendors)\b|"
+    r"\bpricing\b|\bsoc\s*2\b|\bgdpr\b|\bhipaa\b|\biso\s*27001\b",
+    re.I,
+)
+# "Design a Parking Lot Pricing System" is an LLD problem, not a price list
+_DESIGN_PROBLEM = re.compile(r"\bdesign\b", re.I)
+_VENDOR_GOAL = re.compile(r"\bvendor|\bcomplian|\bpricing|\bgdpr|\bsoc 2", re.I)
 
 
 def _goal_words(goal: Goal) -> str:
@@ -63,4 +79,11 @@ def penalty(goal: Goal, title: str, url: str = "") -> tuple[float, str]:
         _PAY_GOAL.search(words)
     ):
         return OFF, "salary page"
+    t = title or ""
+    if (
+        _VENDOR.search(t)
+        and not _DESIGN_PROBLEM.search(t)
+        and not _VENDOR_GOAL.search(words)
+    ):
+        return OFF, "vendor review or buyer's guide"
     return 1.0, ""

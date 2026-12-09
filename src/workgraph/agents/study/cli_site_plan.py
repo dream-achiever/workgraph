@@ -123,6 +123,14 @@ def build_tree(
                 f"left out (more than {tree.MAX_TRACKS} areas, lowest weight first): "
                 f"{', '.join(cut)}; add one with --track NAME"
             )
+        miss = tree.unmatched(text)
+        if miss:
+            print(
+                "matches no track (not crawled for): "
+                + "; ".join(miss)
+                + ' — use a free-text goal (study site goal "TEXT") '
+                "or see --presets"
+            )
     tracks = list({t["preset"]: t for t in reversed(tracks)}.values())[::-1]
     goals = tree.save(paths, name, text, tracks, args.level)
     print(f"goal tree {name}: {len(goals)} tracks")

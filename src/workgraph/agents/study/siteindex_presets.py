@@ -241,6 +241,57 @@ EXTRA: dict[str, dict[str, Any]] = {
         "billions of users, requests per second, performance, reliability",
         "weight": 1.0,
     },
+    # Serving models fast and cheap (inference engineer roles), not using
+    # them (``ai-engineer``). Topics of 2 words need both, so "continuous
+    # batching" never matches a page that only batches database writes.
+    "inference": {
+        "text": "LLM inference, inference engineering, model serving, "
+        "inference optimization, KV cache, continuous batching, "
+        "speculative decoding, quantization, paged attention, flash attention, "
+        "vLLM, TensorRT, model parallelism, GPU utilization, "
+        "time to first token, tokens per second, inference cost",
+        "kinds": [
+            "blog",
+            "post",
+            "paper",
+            "course",
+            "lesson",
+            "tutorial",
+            "docs",
+            "interview",
+            "question",
+        ],
+        "targets": {"learn": 1, "read": 2},
+        "half_life": 540,
+        "signals": "inference, model serving, vLLM, TensorRT, CUDA, GPU, "
+        "quantization, KV cache, latency, throughput, tokens per second",
+        "weight": 0.9,
+    },
+    # Building agents (agentic AI roles): tools, memory, planning,
+    # orchestration and their evaluation; ``ai-era`` is engineering *with*
+    # coding agents.
+    "agentic-ai": {
+        "text": "agentic AI, AI agents, multi agent systems, tool calling, "
+        "function calling, agent memory, agent planning, ReAct agents, "
+        "agent orchestration, LangGraph, agent evaluation, agent guardrails, "
+        "human in the loop, agent observability, model context protocol",
+        "kinds": [
+            "blog",
+            "post",
+            "paper",
+            "course",
+            "lesson",
+            "tutorial",
+            "docs",
+            "interview",
+            "question",
+        ],
+        "targets": {"learn": 1, "read": 2},
+        "half_life": 365,
+        "signals": "agentic, AI agents, multi agent, tool calling, function "
+        "calling, LangGraph, orchestration, autonomous agents",
+        "weight": 0.9,
+    },
     "career": {
         "text": "software engineer resume, job offer negotiation, compensation, "
         "levels and leveling, referrals, interview process, hiring process, "
@@ -291,6 +342,17 @@ EXTRA_ALIASES = {
     "sde": "backend",
     "ai engineering": "ai-engineer",
     "machine learning": "ai-engineer",
+    "inference engineering": "inference",
+    "inference engineer": "inference",
+    "llm inference": "inference",
+    "model serving": "inference",
+    "llm serving": "inference",
+    "agentic ai": "agentic-ai",
+    "agentic engineering": "agentic-ai",
+    "ai agent": "agentic-ai",
+    "multi agent": "agentic-ai",
+    "oop": "lld",
+    "solid principle": "lld",
 }
 # a phrase that stands for several presets at once (a goal tree builds one
 # track per preset)
