@@ -512,6 +512,27 @@ def test_graphify_per_repo_install_is_not_repeated_in_project_instructions(
     assert not (repo / ".cursor/rules/graphify.mdc").exists()  # still tidied
 
 
+def test_repo_with_only_graphify_rule_drops_its_stale_merged_file(
+    hub: HubPaths, tmp_path: Path
+) -> None:
+    root = tmp_path / "ws2"
+    repo = root / "only"
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "main.py").write_text("print()\n")
+    hub.instructions.parent.mkdir(parents=True, exist_ok=True)
+    hub.instructions.write_text("# Global\n")
+    _write_json(hub.projects_config, {"roots": [str(root)]})
+    stale = hub.projects_dir / "only/AGENTS.md"
+    stale.parent.mkdir(parents=True)
+    stale.write_text("# Project instructions: only\n\nuse graphify-out/\n")
+    (repo / ".cursor/rules").mkdir(parents=True)
+    (repo / ".cursor/rules/graphify.mdc").write_text("use graphify-out/\n")
+    _sync(hub, projects=True)
+    assert not stale.exists()
+    assert "| `only` |" not in hub.instructions.read_text()
+
+
 def test_project_git_hooks_are_opt_in(hub: HubPaths, workspace: Path) -> None:
     cfg = _read_json(hub.projects_config)
     cfg["git_hooks"] = True

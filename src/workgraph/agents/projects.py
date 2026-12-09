@@ -378,7 +378,9 @@ def _sync_repo(
         and not is_graphify_file(rel, text)
     ]
     instr = [s for s in instr if s[2].strip()]
+    out = store / "AGENTS.md"
     if not instr:
+        _drop_stale_merge(ctx, repo, out)
         return
     body = [
         f"# Project instructions: {repo.name}\n",
@@ -390,10 +392,24 @@ def _sync_repo(
     ]
     for rel, origin, text in instr:
         body.append(f"\n---\n\n## From `{rel}` ({origin})\n\n{text.rstrip()}\n")
-    out = store / "AGENTS.md"
     if ctx.write_text(out, "\n".join(body)):
         ctx.change(f"{repo.name}/AGENTS.md")
     result.index.append((repo, out))
+
+
+def _drop_stale_merge(ctx: SyncContext, repo: Path, out: Path) -> None:
+    """Nothing left to merge (e.g. only graphify's own rule, now central):
+    remove the merged file an earlier sync generated, so agents stop reading
+    it and the repo leaves the index. Only a file sync wrote is removed."""
+    if not out.is_file():
+        return
+    head = out.read_text(encoding="utf-8", errors="replace")[:200]
+    if not head.startswith(f"# Project instructions: {repo.name}\n"):
+        return
+    ctx.log(f"  drop {ctx.paths.display(out)}: no project instructions left")
+    ctx.change(f"{repo.name}/AGENTS.md removed (nothing left to merge)")
+    if not ctx.dry_run:
+        out.unlink()
 
 
 # ---- project skills: approval-gated (repo content -> every agent, globally) ---

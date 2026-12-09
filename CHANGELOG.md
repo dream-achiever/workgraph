@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.105.1] - 2026-12-09
+
+- fix(agents): remove a repo's stale merged instructions when only graphify's rule was left
+
 ## [0.105.0] - 2026-12-09
 
 - feat(study): add inference and agentic AI index tracks, flag goal areas with no track, and stop counting other-meaning, vendor and sidebar matches
