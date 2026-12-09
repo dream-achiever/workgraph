@@ -2,7 +2,8 @@
 """AI-first score with plain reasons, engagement type, filters and feedback.
 
 Score (0-100): AI 40, night fit 25, engagement 15, skills 15, freshness 5,
-plus the developer's votes (``feedback``). Each part adds a reason, so the
+plus the developer's votes (``feedback``) and, when a goal is on, goal fit
+30 (``goal.py``). Each part adds a reason, so the
 digest says why a lead is where it is.
 """
 
@@ -18,6 +19,7 @@ from functools import cache
 from importlib.resources import files
 from typing import Any
 
+from workgraph.agents.career.leads import goal as goalmod
 from workgraph.agents.career.leads.config import LeadsConfig
 from workgraph.agents.career.leads.normalize import Lead
 
@@ -160,9 +162,16 @@ def _title_words(title: str) -> list[str]:
 # --------------------------------------------------------------------- score
 
 
-def order(lead: Lead) -> tuple[int, float, str]:
-    """Sort key: the AI tier first (the developer's priority), then score."""
-    return (0 if lead.ai >= AI_TIER else 1, -lead.score, lead.id)
+def order(lead: Lead) -> tuple[int, float, int, float, str]:
+    """Sort key: goal fit first (all 0 when the goal is off), then the AI
+    tier (the developer's priority), then score."""
+    return (
+        0 if lead.goal >= goalmod.GOAL_TIER else 1,
+        -lead.goal,
+        0 if lead.ai >= AI_TIER else 1,
+        -lead.score,
+        lead.id,
+    )
 
 
 def drop_reason(lead: Lead, cfg: LeadsConfig, fb: Feedback, today: dt.date) -> str:
@@ -181,6 +190,9 @@ def drop_reason(lead: Lead, cfg: LeadsConfig, fb: Feedback, today: dt.date) -> s
             return f"excluded word: {w}"
     if lead.company.strip().lower() in fb.muted:
         return "muted company"
+    why = goalmod.apply(lead, cfg.goal)
+    if why:
+        return why
     if lead.posted:
         try:
             age = (today - dt.date.fromisoformat(lead.posted)).days
@@ -226,9 +238,14 @@ def score(
             fresh = 5.0 * max(0.0, 1 - age / max(1, cfg.max_age_days))
         except ValueError:
             pass
+    goal_pts = 0.0
+    if cfg.goal.on:
+        lead.goal, lead.goal_why = goalmod.fit(lead, cfg.goal)
+        goal_pts = goalmod.POINTS * lead.goal
+        reasons.insert(0, lead.goal_why)
     bonus = fb.adjust(lead)
     if bonus:
         reasons.append(f"your votes {bonus:+g}")
-    lead.score = round(40 * ai + night + eng + skills + fresh + bonus, 1)
+    lead.score = round(40 * ai + night + eng + skills + fresh + goal_pts + bonus, 1)
     lead.reasons = reasons
     return lead

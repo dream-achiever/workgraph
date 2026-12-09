@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from workgraph.agents.career.leads.config import LeadsConfig
+from workgraph.agents.career.leads.goal import GOAL_TIER
 from workgraph.agents.career.leads.normalize import Lead
 from workgraph.agents.career.leads.rank import AI_TIER
 
@@ -23,6 +24,10 @@ NIGHT_LABEL = {
 
 def is_ai(lead: Lead) -> bool:
     return lead.ai >= AI_TIER
+
+
+def is_goal(lead: Lead) -> bool:
+    return lead.goal >= GOAL_TIER
 
 
 def line(lead: Lead) -> str:
@@ -46,10 +51,16 @@ def markdown(
         f"{data.get('unique', 0)} unique, {len(data.get('leads') or [])} kept.",
         "",
     ]
+    if cfg.goal.on:
+        fits = sum(1 for x in leads if is_goal(x))
+        out[-1:] = [
+            f"Goal ({cfg.goal.mode}): {fits} of {len(leads)} fit your goal.",
+            "",
+        ]
     if not leads:
         out.append("No new leads today.")
     for i, x in enumerate(leads, 1):
-        tag = " **AI**" if is_ai(x) else ""
+        tag = (" **GOAL**" if is_goal(x) else "") + (" **AI**" if is_ai(x) else "")
         out += [
             f"{i}. [{x.title}]({x.url}) — {x.company}{tag}  ",
             f"   {line(x)} · score {x.score:g} · via {x.label} · `{x.id}`  ",

@@ -11,6 +11,7 @@ import datetime as dt
 import html
 import re
 import urllib.parse
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -45,6 +46,8 @@ class Lead:
         default_factory=list
     )  # contract | part-time | full-time
     ai: float = 0.0
+    goal: float = 0.0  # fit to the developer's goal (goal.py); 0 when goal is off
+    goal_why: str = ""
     skills_hit: list[str] = field(default_factory=list)
     score: float = 0.0
     reasons: list[str] = field(default_factory=list)
@@ -128,18 +131,30 @@ def date_of(value: Any) -> str:
     return parsed.isoformat() if parsed else ""
 
 
-def dedupe(leads: list[Lead]) -> list[Lead]:
-    """First lead per job key and per canonical URL wins; later boards add no row."""
-    seen_keys: set[str] = set()
+def dedupe(
+    leads: list[Lead], prefer: Callable[[Lead], bool] | None = None
+) -> list[Lead]:
+    """First lead per job key and per canonical URL wins; later boards add no row.
+
+    With ``prefer`` (e.g. "you may be hired from its location"), a later copy
+    of the same job replaces a kept one that fails it while the copy passes:
+    a role posted in several cities keeps the city the developer can take.
+    """
     seen_urls: set[str] = set()
+    at: dict[str, int] = {}
     out: list[Lead] = []
     for lead in leads:
         lead.url = canonical_url(lead.url)
         k = key(lead)
-        if k in seen_keys or lead.url in seen_urls:
+        if lead.url in seen_urls:
             continue
-        seen_keys.add(k)
         seen_urls.add(lead.url)
         lead.id = k
+        if k in at:
+            i = at[k]
+            if prefer is not None and not prefer(out[i]) and prefer(lead):
+                out[i] = lead
+            continue
+        at[k] = len(out)
         out.append(lead)
     return out

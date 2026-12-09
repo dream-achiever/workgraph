@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from workgraph.agents.career.leads.goal import GoalConfig
 from workgraph.agents.career.leads.resumes import Resume
 from workgraph.agents.career.store import career_dir, read_obj, write_obj
 from workgraph.agents.context import HubPaths
@@ -122,6 +123,7 @@ class LeadsConfig:
     chrome_profile: str = ""  # Chrome profile (signed-in email or folder) for `open`
     resumes: list[Resume] = field(default_factory=list)  # first = default
     search: SearchConfig = field(default_factory=SearchConfig)  # ADR-0086
+    goal: GoalConfig = field(default_factory=GoalConfig)  # off = ranking as before
 
     # ------------------------------------------------------------------ checks
 
@@ -158,6 +160,7 @@ class LeadsConfig:
         if not 1024 <= self.port <= 65535:
             raise ValueError("port: 1024 to 65535")
         self.search.validate()
+        self.goal.validate()
         names = [r.name.lower() for r in self.resumes]
         if len(names) != len(set(names)):
             raise ValueError("resumes: each needs its own name")
@@ -212,6 +215,7 @@ class LeadsConfig:
             "chrome_profile": self.chrome_profile,
             "resumes": [r.to_json() for r in self.resumes],
             "search": self.search.to_json(),
+            "goal": self.goal.to_json(),
         }
 
 
@@ -257,6 +261,7 @@ def load(paths: HubPaths) -> LeadsConfig:
     if isinstance(raw.get("models"), dict):
         cfg.models.update({str(k): str(v) for k, v in raw["models"].items() if v})
     cfg.search = SearchConfig.from_json(raw.get("search"))
+    cfg.goal = GoalConfig.from_json(raw.get("goal"))
     if isinstance(raw.get("resumes"), list):
         cfg.resumes = [
             r for r in (Resume.from_json(x) for x in raw["resumes"]) if r is not None

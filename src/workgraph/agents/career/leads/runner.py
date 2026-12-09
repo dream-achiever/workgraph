@@ -84,6 +84,7 @@ _BUCKETS = (
     ("muted", "muted company"),
     ("older", "too old"),
     ("pay", "pay too low"),
+    ("goal", "off your goal"),
 )
 
 
@@ -112,7 +113,7 @@ def run(
     ai_boards = {s.name for s in srcs if s.ai}
     raw, status = sources.collect(srcs, get, log)
     res = RunResult(day=day.isoformat(), fetched=len(raw), status=status)
-    leads = dedupe(raw)
+    leads = dedupe(raw, prefer=lambda x: nightfit.eligibility(x, cfg)[0])
     res.unique = len(leads)
     fb = rank.Feedback.from_votes(read_rows(votes_path(paths)))
     dropped: Counter[str] = Counter()

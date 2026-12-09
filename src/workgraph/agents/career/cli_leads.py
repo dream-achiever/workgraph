@@ -173,6 +173,22 @@ def add_parsers(sub: Any) -> None:
     c.add_argument(
         "--model", choices=["on", "off"], help="local model reads unclear hours"
     )
+    c.add_argument(
+        "--goal",
+        choices=["off", "rank", "filter"],
+        help="goal fit: rank goal-fit leads first, or filter out the rest",
+    )
+    c.add_argument(
+        "--goal-roles",
+        help="comma list of role families, '' = any "
+        "(ai-engineer,agentic-ai,inference,forward-deployed,"
+        "distributed-systems,software-engineer)",
+    )
+    c.add_argument(
+        "--goal-levels", help="comma list of junior,mid,senior,staff,principal"
+    )
+    c.add_argument("--add-goal-company", action="append", default=[], metavar="NAME")
+    c.add_argument("--remove-goal-company", action="append", default=[], metavar="NAME")
     s = ls.add_parser("schedule", help="Add or remove the daily `career-leads` job")
     s.add_argument("action", choices=["install", "remove", "print"])
 
@@ -719,6 +735,23 @@ def _config(
     edit("include", args.include, [])
     edit("exclude", args.exclude, [])
     edit("companies", args.add_company, args.remove_company)
+    if args.goal is not None:
+        cfg.goal.mode = args.goal
+        changed = True
+    for flag, key in (("goal_roles", "roles"), ("goal_levels", "levels")):
+        value = getattr(args, flag, None)
+        if value is not None:
+            items = [v.strip().lower() for v in value.split(",") if v.strip()]
+            setattr(cfg.goal, key, items)
+            changed = True
+    for a in args.add_goal_company:
+        if a.strip() and a.strip() not in cfg.goal.companies:
+            cfg.goal.companies.append(a.strip())
+            changed = True
+    for r in args.remove_goal_company:
+        if r.strip() in cfg.goal.companies:
+            cfg.goal.companies.remove(r.strip())
+            changed = True
     if args.skills_from_resume:
         found = resume_skills(Path(args.skills_from_resume).expanduser())
         edit("skills", found, [], lower=True)

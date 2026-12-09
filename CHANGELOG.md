@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.106.0] - 2026-12-09
+
+- feat(career): rank and filter job leads by fit to the developer's goal
+
 ## [0.105.2] - 2026-12-09
 
 - fix(study): learn clean topics from marked pages and keep only real incident reports, with complete STAR outlines

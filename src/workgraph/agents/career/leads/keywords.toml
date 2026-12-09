@@ -40,3 +40,38 @@ skills = [
 contract = '\b(contract(or)?|freelance(r)?|1099|c2c|corp[- ]to[- ]corp|fixed[- ]term|project[- ]based|consultant|gig)\b'
 part-time = '\b(part[- ]?time|fractional|(\d{1,2})\s*(-|to)\s*(\d{1,2})\s*(h|hrs|hours)\s*(/|per|a)\s*week|hourly|per hour|/\s*hr\b|/\s*hour\b|flexible hours)\b'
 full-time = '\b(full[- ]?time|permanent position|\bfte\b)\b'
+
+# Goal fit (`goal.py`): read from the TITLE only, case-insensitive regexes.
+# Turned on with `career leads config --goal rank|filter`; off by default.
+# Role families: a title must hit one the goal wants (empty `roles` = any).
+[goal.roles]
+ai-engineer = '\b(ai|ml|llm|genai|gen ai|generative ai|applied ai|ai/ml|machine learning|deep learning)\b[\w/ ,&-]{0,30}?\b(engineer|developer|architect)\b|\bapplied (ai|ml)\b'
+agentic-ai = '\bagentic\b|\bai agents?\b|\b(llm|ai) agent\b|\bagents? (engineer|platform|infrastructure|systems?)\b'
+inference = '\binference\b|\b(model|llm) serving\b|\b(ml|ai|gpu|llm) (infra(structure)?|platform|systems|compute|performance)\b|\bcuda\b|\bkernel engineer\b'
+forward-deployed = '\bforward[- ]deployed\b|\bfde\b|\bdeployed engineer\b'
+distributed-systems = '\bdistributed systems?\b|\b(infrastructure|infra|platform|backend|back[- ]end|storage|database|data infrastructure|reliability|systems)\s+(software )?(engineer|developer|architect)\b|\bsre\b'
+software-engineer = '\b(software|backend|back[- ]end|full[- ]?stack|platform|product|systems|python|java|golang|go|rust|scala|c\+\+|typescript)\s+(engineer|developer|architect)\b|\b(sde|swe)\b|member of (the )?technical staff|\b(software|product|platform|backend|full[- ]?stack) engineering\b'
+
+# Levels, most senior first; the first that hits is the title's level.
+[goal.levels]
+principal = '\b(principal|distinguished|fellow)\b'
+staff = '\b(staff|tech(nical)? lead|lead)\b'
+senior = '\b(senior|sr\b\.?|iii)\b'
+junior = '\b(junior|jr\b\.?|intern(ship)?|graduate|new grad|entry[- ]level|trainee|apprentice|associate)\b'
+mid = '\b(mid[- ]level|ii)\b'
+
+# Gig work that never leads to the goal, whatever the role words say.
+[goal.gig]
+trainer = '\bai (trainer|tutor)\b|\btrainer\b|\btutor\b'
+labelling = '\bannotat\w*|\blabell?(ing|er)\b|\brater\b|\bdata collection\b'
+evaluation = '\b(llm|model|ai|response) (evaluation|evaluator|grader)\b|\brepository validation\b|\brlhf\b'
+writing = '\b(prompt|content) writer\b'
+expert-gig = '\bcoding expert\b|\bfreelance ai\b|\bai (training|data) (project|specialist|expert)\b'
+
+# Gig work the title hides, read from the start of the post text.
+[goal.gig_text]
+model-output-review = '\breview model-generated\b|\bcompare outputs from (multiple )?(frontier )?models\b|\b(evaluation|training) datasets to train\b|\btest ai capabilities\b'
+
+# Staffing marketplaces (title or text): kept, with fewer points.
+[goal.staffing]
+marketplace = '\bon behalf of (our|a) client|\bour client\b|\bfor (one of )?our clients\b|\btalent (network|marketplace|cloud|pool)\b|\bjoin our (network|community) of\b|\bvetted (developers|engineers|experts|talent)\b|\bstaff augmentation\b|\bconnects? [\w ]{0,30}talent with\b|\bhelps? companies [\w ,]{0,40}hire\b|\bhired (engineers|developers|talent) through us\b|\bwork with (our )?clients\b|\bjoin the client.?s team\b'
