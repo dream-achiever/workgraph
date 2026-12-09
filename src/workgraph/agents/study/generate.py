@@ -479,6 +479,7 @@ def answer(
     extra: str = "",
     context: str = "",
     passages: list[dict[str, str]] | None = None,
+    claim_evidence: Callable[[str], list[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     """Write one answer and check it; ``passages`` are its reference passages
     (``refs.passages``): the writer cites them and the judge checks with them."""
@@ -505,6 +506,7 @@ def answer(
         check_answer(
             chat, writer, reviewer, system, q["q"], text, log, context,
             evidence=evidence, evidence_meta=refs.meta(passages or []),
+            claim_evidence=claim_evidence,
         )
     )  # fmt: skip
     if out.pop("_keep_draft", True):
@@ -622,6 +624,7 @@ def primer(
     extra: str = "",
     context: str = "",
     passages: list[dict[str, str]] | None = None,
+    claim_evidence: Callable[[str], list[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     """The "basics first" section, checked by the same panel as every answer.
 
@@ -651,6 +654,7 @@ def primer(
         check_answer(
             chat, writer, reviewer, system, q, text, log, context,
             evidence=evidence, evidence_meta=refs.meta(passages or []),
+            claim_evidence=claim_evidence,
         )
     )  # fmt: skip
     if out.pop("_keep_draft", True):
@@ -728,6 +732,7 @@ def build_pack(
         basics = primer(
             chat, writer, reviewer, pick, log, hint + covers(data), srcs,
             evidence(pick.concept) if evidence else None,
+            **({"claim_evidence": evidence} if evidence else {}),
         )  # fmt: skip
         progress["primer"] = basics
         if save:
@@ -791,7 +796,18 @@ def build_pack(
         log(f"answer {i}/{total}: {q['q'][:80]}")
         ps = evidence(f"{pick.concept} {q['q']}") if evidence else None
         answers.append(
-            answer(chat, writer, reviewer, pick, q, log, answer_extra, srcs, ps)
+            answer(
+                chat,
+                writer,
+                reviewer,
+                pick,
+                q,
+                log,
+                answer_extra,
+                srcs,
+                ps,
+                **({"claim_evidence": evidence} if evidence else {}),
+            )
         )
         progress["answers"] = answers
         if save:

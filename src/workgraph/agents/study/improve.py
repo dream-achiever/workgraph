@@ -291,6 +291,7 @@ def recheck(
         chat, writer, new_eyes, system, q["q"], raw_answer(q), log, ctx,
         evidence=refs.block(ps), evidence_meta=refs.meta(ps), flag_note=note,
         news_note=news.claim(q),
+        claim_evidence=(lambda c: refs.passages(docs, c)) if docs else None,
     )  # fmt: skip
     changed = not res.pop("_keep_draft", True)
     tried = sorted(_seen(old) | set(gen._panel(reviewer)))

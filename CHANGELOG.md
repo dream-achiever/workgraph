@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.107.1] - 2026-12-09
+
+- fix(study): check each primer claim against a passage found for its own words and stop fact-checking advice
+
 ## [0.107.0] - 2026-12-09
 
 - feat(study): prove answers with two local judges that must agree when no single judge passes the gate

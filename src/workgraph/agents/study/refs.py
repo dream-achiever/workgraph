@@ -548,6 +548,42 @@ def block(ps: list[dict[str, str]]) -> str:
     )
 
 
+CLAIM_PASSAGES = 8  # extra passages for the claim-by-claim check, at most
+CLAIM_CHARS = 600
+
+
+def for_claims(
+    find: Callable[[str], list[dict[str, str]]],
+    claims: list[str],
+    have: list[dict[str, str]],
+    k: int = CLAIM_PASSAGES,
+) -> list[dict[str, str]]:
+    """One passage per claim, found for the claim's own words, so a claim is
+    checked against text that states it. The passages for the whole question
+    (``have``) backed 3 of 14 primer claims on 2026-12-09: five passages
+    cannot cover fourteen statements. Ids go on after ``have`` (R6, R7, ...);
+    a passage already given is not given twice."""
+    seen = {" ".join(str(p.get("text", "")).split())[:120] for p in have}
+    out: list[dict[str, str]] = []
+    for claim in claims:
+        if len(out) >= k:
+            break
+        try:
+            found = find(claim)
+        except (OSError, ValueError):
+            continue
+        for p in found:
+            text = " ".join(str(p.get("text", "")).split())
+            if not text or text[:120] in seen:
+                continue
+            seen.add(text[:120])
+            if len(text) > CLAIM_CHARS:
+                text = text[:CLAIM_CHARS] + " …"
+            out.append({**p, "id": f"R{len(have) + len(out) + 1}", "text": text})
+            break
+    return out
+
+
 def meta(ps: list[dict[str, str]]) -> list[dict[str, str]]:
     """What the pack keeps about the passages (no text: it is in the cache)."""
     return [{k: p[k] for k in ("id", "title", "url", "tier")} for p in ps]

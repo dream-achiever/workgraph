@@ -25,12 +25,12 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
 from workgraph.agents.study import claims as claimsmod
-from workgraph.agents.study import minicheck, rubric, sanity
+from workgraph.agents.study import minicheck, refs, rubric, sanity
 from workgraph.agents.study.llm import (
     MODEL_ERRORS,
     Chat,
@@ -412,6 +412,7 @@ class Eval:
     claims: dict[str, Any] | None = None
     coverage: dict[str, Any] | None = None
     paired: bool = False  # both judges ruled (two-judge agreement)
+    extra: list[dict[str, str]] = field(default_factory=list)  # per-claim passages
 
     @property
     def errors(self) -> list[str]:
@@ -455,6 +456,7 @@ def check_answer(
     evidence_meta: list[dict[str, str]] | None = None,
     flag_note: str = "",
     news_note: str = "",
+    claim_evidence: Callable[[str], list[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     """Fact-check ``text`` (writer's raw answer) until correct and complete.
 
@@ -537,12 +539,18 @@ def check_answer(
             return ev
         ev.judged = True
         ev.confirmed, ev.rejected = judged
-        sentences = claimsmod.split(b)
-        rows = claimsmod.judge(chat, judge, q, sentences, ctx, log)
+        sentences = claimsmod.facts(claimsmod.split(b))
+        cctx = ctx
+        if claim_evidence is not None:  # a passage found for each claim's words
+            ev.extra = refs.for_claims(
+                claim_evidence, sentences, list(evidence_meta or [])
+            )
+            cctx = ctx + refs.block(ev.extra)
+        rows = claimsmod.judge(chat, judge, q, sentences, cctx, log)
         if judge2:  # two-judge agreement: an error or a truth needs both
             second = confirm(chat, judge2, q, b, ev.issues, log, ctx)
             rows2 = (
-                claimsmod.judge(chat, judge2, q, sentences, ctx, log)
+                claimsmod.judge(chat, judge2, q, sentences, cctx, log)
                 if rows is not None
                 else None
             )
@@ -555,7 +563,7 @@ def check_answer(
             else:
                 log(f"  second judge {judge2} gave no usable reply: one judge only")
         if rows is not None and grounder:
-            rows = minicheck.apply(chat, grounder, rows, ctx, log)
+            rows = minicheck.apply(chat, grounder, rows, cctx, log)
         ev.claims = claimsmod.summary(rows) if rows is not None else None
         pts = points if points is not None else rubric.candidates(verdicts)
         ev.coverage = rubric.score(
@@ -657,6 +665,8 @@ def check_answer(
         status = "fixed"
     else:
         status = "verified"
+    if best.extra:  # the per-claim passages the claims cite (refs.for_claims)
+        check["evidence"] = list(check["evidence"]) + refs.meta(best.extra)
     check.update(
         status=status,
         open=best.errors,

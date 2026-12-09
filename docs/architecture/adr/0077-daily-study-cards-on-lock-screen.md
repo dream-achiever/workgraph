@@ -438,6 +438,11 @@
      sentences both flagged), with the same thresholds (`models.proven_pair`). Eval claims rows now keep the
      flagged sentence numbers (`flagged`); older rows are measured again. A check where the second judge gave
      no reply falls back to one judge and is never `grounded`. Config `judge2` forces a partner.
+     *Per-claim evidence* (2026-12-09): the passages chosen for the whole question (5 × 900 chars) backed only
+     3 of 14 primer claims. The claim-by-claim check now also gets one passage found for each claim's own
+     words (`refs.for_claims`, at most 8 × 600 chars, ids after the question's, kept in `check.evidence`),
+     and advice ("Use concrete numbers…", "If …, estimate…") is not fact-checked (`claims.facts`): no source
+     can state an instruction, and the reviewers still read it. The eval keeps `claims.split` unchanged.
    - *Labels* (C8), strongest first: "source-backed: N of M claims cite a source", "checked by <models>"
      (", judge not proven" until the gate passes), "covers N of M key points", "open points", "you flagged
      this answer". "Verified" is no longer said for model agreement alone; older checks keep their words.

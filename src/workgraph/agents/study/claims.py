@@ -104,6 +104,27 @@ def split(body: str, limit: int = MAX_CLAIMS) -> list[str]:
     return out
 
 
+# advice, not a fact: "Use concrete numbers ...", "Practice to stay within ...".
+# No source can state an instruction, so it could only ever be "unsupported"
+# and kept every primer from being source-backed. The reviewers still read it.
+_ADVICE = re.compile(
+    r"^\W*(?:use|prefer|practi[cs]e|anticipate|explain|keep|avoid|start|tailor|"
+    r"include|focus|quantify|show|make|choose|pick|prepare|rehearse|describe|"
+    r"mention|highlight|remember|try|consider|don'?t|do not|ask|write|think|aim|"
+    r"end|begin|frame|state|name|lead with|open with|close with|spend|limit|"
+    r"structure|tell|give|discuss|estimate|be)\b",
+    re.I,
+)
+
+
+_IF = re.compile(r"^\s*(?:if|when|where|once|before|after)\b[^,]{0,120},\s*", re.I)
+
+
+def facts(claims: list[str]) -> list[str]:
+    """The claims a source could state: advice (an instruction) is left out."""
+    return [c for c in claims if not _ADVICE.match(_IF.sub("", _plain(c)))]
+
+
 def judge_tokens(n: int) -> int:
     return max(700, 200 + 70 * n)
 
