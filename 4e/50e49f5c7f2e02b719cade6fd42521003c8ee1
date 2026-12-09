@@ -1,0 +1,35 @@
+src/workgraph/agents/study/improve.py
+  s_e78f026813f866::t_36ee89c0f95ff1 294
+tests/test_agents_study_claim_evidence.py
+  s_e78f026813f866::t_6e4d2442541385 1-101
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_e78f026813f866::t_787d9d78598e1d 441-445
+src/workgraph/agents/study/check.py
+  s_e78f026813f866::t_f11a5b4f7dc254 415,459,542-549,553,566
+  s_e78f026813f866::t_ab26496e0db720 28,33,668-669
+src/workgraph/agents/study/refs.py
+  s_e78f026813f866::t_40cf026ec62988 551-586
+src/workgraph/agents/study/claims.py
+  s_e78f026813f866::t_2c48801139812f 115,120-122,125
+  s_e78f026813f866::t_f11a5b4f7dc254 107-114,116-119,123-124,126-127
+src/workgraph/agents/study/generate.py
+  s_e78f026813f866::t_6b9ab6c9e9b08c 810
+  s_e78f026813f866::t_36ee89c0f95ff1 482,509,627,657,799-808
+  s_e78f026813f866::t_189daf1913215f 735,809
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4e50e49f5c7f2e02b719cade6fd42521003c8ee1",
+  "prompts": {},
+  "sessions": {
+    "s_e78f026813f866": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ac10b54b-2b31-4929-afcd-7860e1668040",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
