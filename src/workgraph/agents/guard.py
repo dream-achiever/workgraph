@@ -181,6 +181,10 @@ _READ_FIRST = {
     "resolve", "retrieve", "explore", "view", "check", "count", "info", "open",
     "download",
 }  # fmt: skip
+# Exact tool names that only read but contain a mutating word (diagnose_dag_run
+# reads a DAG run and its task instances; "run" is a noun here). Keep this list
+# exact: a prefix or word match would also let real writes through.
+_READ_TOOLS = {"diagnose_dag_run"}
 
 
 def _tokens(name: str) -> set[str]:
@@ -193,7 +197,7 @@ def classify_mcp(tool_name: str) -> tuple[str, str] | None:
     if len(parts) < 3 or parts[0] != "mcp":
         return None
     server, tool = parts[1].lower(), "__".join(parts[2:]).lower()
-    if tool == "call_readonly_tool":
+    if tool == "call_readonly_tool" or tool in _READ_TOOLS:
         return None
     if tool == "call_tool":
         return ASK, "generic MCP call_tool can run any mutating tool"

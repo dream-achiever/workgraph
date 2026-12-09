@@ -183,6 +183,8 @@ READ_TOOLS = frozenset(
         "getshardstool", "getclusterstatetool", "getindexinfotool",
         "getindexstatstool", "catnodestool", "getnodestool", "getallocationtool",
         "getlongrunningtaskstool", "listclusterstool",
+        # astro-airflow-mcp read tools without a read prefix
+        "explore_dag", "diagnose_dag_run",
     }
 )  # fmt: skip
 READ_PREFIXES = (

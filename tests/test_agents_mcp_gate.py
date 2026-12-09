@@ -100,6 +100,15 @@ def test_opensearch_mcp_read_tools_are_reads() -> None:
     assert classify("CreateIndexTool", {"index": "x"}, pol)[0] == "write"
 
 
+def test_airflow_mcp_read_tools_are_reads() -> None:
+    """Field bug: diagnose_dag_run / explore_dag were refused on prod as writes."""
+    pol = build_policy({})
+    for tool in ("diagnose_dag_run", "explore_dag", "get_dag_run", "list_dag_runs"):
+        assert classify(tool, {"dag_id": "d"}, pol)[0] in ("read", "heavy"), tool
+    for tool in ("trigger_dag", "pause_dag", "delete_dag_run", "clear_dag_run"):
+        assert classify(tool, {"dag_id": "d"}, pol)[0] == "write", tool
+
+
 def test_classify_reads_writes_heavy() -> None:
     pol = build_policy({})
     assert classify("hgetall", {}, pol)[0] == "read"

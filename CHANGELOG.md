@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.104.2] - 2026-12-09
+
+- fix(guard): treat Airflow diagnose_dag_run and explore_dag as reads
+
 ## [0.104.1] - 2026-12-09
 
 - fix(study): never open a visible study Chrome from the sign-in job, so Chrome opens on your own profiles

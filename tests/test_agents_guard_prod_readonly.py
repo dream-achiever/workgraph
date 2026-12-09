@@ -59,7 +59,15 @@ def test_aws_inherited_prod_profile(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_aws_operation_parsing() -> None:
-    words = ["aws", "--profile", "x", "--no-cli-pager", "--output=json", "s3api", "put-object"]
+    words = [
+        "aws",
+        "--profile",
+        "x",
+        "--no-cli-pager",
+        "--output=json",
+        "s3api",
+        "put-object",
+    ]
     assert guard.aws_operation(words) == ("s3api", "put-object")
     assert guard.aws_access("s3api", "put-object") == "write"
     assert guard.aws_access("ec2", "describe-instances") == "read"
@@ -76,14 +84,54 @@ MCP = [
     ("mcp__fmp-mongo-prod-rta__delete-many", {}, "deny"),
     ("mcp__fmp-redis-preprod__set", {"key": "k"}, "ask"),  # preprod is not prod
     # a mutating tool aimed at a prod target is refused
-    ("mcp__gitlab__save_pipeline_job", {"job_name": "deployment-campaign-dps-prod"}, "deny"),
-    ("mcp__Telecontext__call_tool", {"tool_name": "lumina-prod_update_dashboard"}, "deny"),
-    ("mcp__gitlab__save_pipeline_job", {"job_name": "deployment-campaign-dps-qa"}, "ask"),
+    (
+        "mcp__gitlab__save_pipeline_job",
+        {"job_name": "deployment-campaign-dps-prod"},
+        "deny",
+    ),
+    (
+        "mcp__Telecontext__call_tool",
+        {"tool_name": "lumina-prod_update_dashboard"},
+        "deny",
+    ),
+    (
+        "mcp__gitlab__save_pipeline_job",
+        {"job_name": "deployment-campaign-dps-qa"},
+        "ask",
+    ),
     # reads stay allowed
     ("mcp__fmp-mongo-prod__find", {"filter": {"a": 1}}, "allow"),
-    ("mcp__Telecontext__call_readonly_tool", {"tool_name": "lumina-prod_query"}, "allow"),
+    (
+        "mcp__Telecontext__call_readonly_tool",
+        {"tool_name": "lumina-prod_query"},
+        "allow",
+    ),
     ("mcp__gitlab__get_job", {"job_name": "deployment-campaign-dps-prod"}, "allow"),
+    # Airflow: diagnose_dag_run only reads ("run" is a noun); writes stay refused
+    (
+        "mcp__fmp-airflow-prod-shared__diagnose_dag_run",
+        {"dag_id": "d", "dag_run_id": "r"},
+        "allow",
+    ),
+    (
+        "mcp__fmp-airflow-prod-shared__get_dag_run",
+        {"dag_id": "d", "dag_run_id": "r"},
+        "allow",
+    ),
+    ("mcp__fmp-airflow-prod-shared__list_dag_runs", {"dag_id": "d"}, "allow"),
+    ("mcp__fmp-airflow-prod-shared__trigger_dag", {"dag_id": "d"}, "deny"),
+    ("mcp__fmp-airflow-prod-om__delete_dag_run", {"dag_id": "d"}, "deny"),
+    (
+        "mcp__fmp-airflow-prod-om__run_dag_run",
+        {"dag_id": "d"},
+        "deny",
+    ),  # only the exact name is exempt
 ]
+
+
+def test_read_tools_exact_names_only() -> None:
+    assert guard.classify_mcp("mcp__fmp-airflow-prod-om__diagnose_dag_run") is None
+    assert guard.classify_mcp("mcp__fmp-airflow-prod-om__diagnose_and_run") is not None
 
 
 @pytest.mark.parametrize(("name", "args", "expected"), MCP)
