@@ -1,0 +1,47 @@
+src/workgraph/agents/career/leads/config.py
+  s_19c813cd0b8628::t_1cf5a6b1d80011 27,126,163,218,264
+src/workgraph/agents/career/leads/goal.py
+  s_19c813cd0b8628::t_b2c8224f1382cb 1-11,14-128,131,133-139,144-164
+  s_19c813cd0b8628::t_807683d67751bd 12-13,129-130,132
+  s_19c813cd0b8628::t_d4f9d9ef5a24c6 140-143
+src/workgraph/agents/career/leads/keywords.toml
+  s_19c813cd0b8628::t_aca855e9574c4a 77
+  s_19c813cd0b8628::t_8c4b7d82ca9be9 43-52,54-70,75-76
+  s_19c813cd0b8628::t_807683d67751bd 53,71-74
+src/workgraph/agents/career/leads/digest.py
+  s_19c813cd0b8628::t_842c4b912fb6c6 13,29-32,54-55,63
+  s_19c813cd0b8628::t_d4f9d9ef5a24c6 56-59
+src/workgraph/agents/career/leads/rank.py
+  s_19c813cd0b8628::t_6b44853ae66270 165-166,170
+  s_19c813cd0b8628::t_1cf5a6b1d80011 5-6,22,167-169,171-174,193-195,241-245,249
+tests/test_agents_career_leads_goal.py
+  s_19c813cd0b8628::t_d4f9d9ef5a24c6 17-19,48,50-57,70-72,74-78,89-91,116-122
+  s_19c813cd0b8628::t_aca855e9574c4a 49
+  s_19c813cd0b8628::t_8645f3b690e4b8 1-16,20-47,58-69,73,79-88,92-115,123-134
+  s_19c813cd0b8628::t_102dd98e9e7060 135-148
+src/workgraph/agents/career/cli_leads.py
+  s_19c813cd0b8628::t_d4f9d9ef5a24c6 190-191
+  s_19c813cd0b8628::t_842c4b912fb6c6 176-189,738-754
+src/workgraph/agents/career/leads/normalize.py
+  s_19c813cd0b8628::t_102dd98e9e7060 14,134-142,144,149,153-158
+  s_19c813cd0b8628::t_1cf5a6b1d80011 49-50
+src/workgraph/agents/career/leads/runner.py
+  s_19c813cd0b8628::t_1cf5a6b1d80011 87
+  s_19c813cd0b8628::t_102dd98e9e7060 116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "03bc8c9a38daaeb6028a4f3db52dae40d348448e",
+  "prompts": {},
+  "sessions": {
+    "s_19c813cd0b8628": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "17585bf0-1339-49a3-9b65-6f2d02558eca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
