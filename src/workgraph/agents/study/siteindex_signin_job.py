@@ -15,6 +15,12 @@ With this on, each `study-sites` run outside quiet hours:
   never while a tab of that site is still open. The next run's sign-in gate
   sees your session and indexes the site signed in.
 
+A job never starts a visible study Chrome: while one runs, macOS sends every
+launch of "Google Chrome" (Dock, Spotlight, links) to it and your own profiles
+stay hidden. Auto sign-in runs in the headless study browser (closed after),
+and sign-in pages open only in a study window you already have open; else the
+log names the waiting sites and `study site signin --open N`.
+
 Never types a password; a site that asks to subscribe, start a trial or pay is
 indexed from public pages instead (``public``), as ``study site signin --auto``.
 """
@@ -77,6 +83,46 @@ def _tab_hosts() -> set[str]:
     return out
 
 
+def _window_open() -> bool:
+    """Is a visible study Chrome running (one you opened)? A headless one from
+    an index run does not count: it shows you nothing."""
+    from workgraph.agents.study import siteindex_autosignin as auto
+    from workgraph.agents.study.siteindex_headless import is_headless
+
+    cdp = auto.Cdp()
+    try:
+        return cdp.alive() and not is_headless(cdp)
+    except (OSError, ValueError):
+        return False
+
+
+def _run_all_quietly(
+    paths: HubPaths, sites: list[dict[str, Any]], account: str, **kw: Any
+) -> dict[str, Any]:
+    """Auto sign-in from the job without ever starting a visible window: in
+    your open study window if there is one, else in the headless study browser,
+    closed again at the end. While a visible study Chrome runs, macOS sends
+    every launch of Chrome (Dock, Spotlight, links) to it, so a job that left
+    one open hid your own profiles."""
+    from workgraph.agents.study import siteindex_autosignin as auto
+    from workgraph.agents.study.siteindex_headless import OnDemand
+
+    if _window_open():
+        return auto.run_all(paths, sites, account, **kw)
+    od = OnDemand(
+        paths,
+        kw.get("browser", "Google Chrome"),
+        kw.get("site_profile", ""),
+        kw.get("log", lambda m: None),
+    )
+    try:
+        if not od.up():
+            return {"blocked": "the headless study browser did not start"}
+        return auto.run_all(paths, sites, account, drv=od.cdp, **kw)
+    finally:
+        od.close()
+
+
 def _has_tab(host: str, tabs: set[str]) -> bool:
     return any(t == host or t.endswith("." + host) for t in tabs)
 
@@ -103,6 +149,7 @@ def step(
     opener: Callable[..., str] | None = None,
     tabs: Callable[[], set[str]] = _tab_hosts,
     home_page: Callable[[str], str] = _home_page,
+    window_open: Callable[[], bool] = _window_open,
 ) -> dict[str, Any]:
     """One job run's sign-in work; what it did."""
     from workgraph.agents.study import siteindex_autosignin as auto
@@ -145,7 +192,7 @@ def step(
         and state.get(s["host"], {}).get("auto") != day
     ][:AUTO_PER_RUN]
     if want and cfg.site_account:
-        got = (auto_run or auto.run_all)(
+        got = (auto_run or _run_all_quietly)(
             paths,
             want,
             cfg.site_account,
@@ -174,6 +221,19 @@ def step(
     done |= {h for h, v in state.items() if v.get("signed") == day}
     open_now = tabs()
     opened_today = sum(1 for v in state.values() if v.get("opened") == day)
+    if not window_open():
+        # never start a visible study Chrome from a job: while it runs, every
+        # launch of Chrome goes to it and your own profiles stay hidden
+        waiting = [s["host"] for s in todo if s["host"] not in done]
+        if waiting:
+            out["waiting"] = waiting
+            log(
+                f"site sign-in: {len(waiting)} site(s) wait for you to sign in "
+                f"({', '.join(waiting[:5])}): `workgraph agents study site signin "
+                f"--open {min(len(waiting), OPEN_PER_RUN)}`"
+            )
+        _save(paths, state)
+        return out
     for s in todo:
         if len(out["opened"]) >= OPEN_PER_RUN or opened_today >= OPEN_PER_DAY:
             break

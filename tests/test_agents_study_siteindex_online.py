@@ -183,8 +183,58 @@ def _step(paths: HubPaths, c: Calls, cfg: Any = None, **kw: Any) -> dict[str, An
         "opener": c.open,
         "tabs": lambda: set(),
         "home_page": lambda url: "",
+        "window_open": lambda: True,  # you have the study window open
     }
     return sjob.step(paths, cfg or _cfg(), DAY, **(args | kw))
+
+
+def test_signin_step_never_starts_a_visible_study_window(tmp_path: Path) -> None:
+    """With no study window open the job opens nothing (a visible study Chrome
+    takes every launch of Chrome) and lists the waiting sites instead."""
+    paths = HubPaths(tmp_path)
+    c = Calls({"a.example.com": "signed"})
+    logs: list[str] = []
+    out = _step(paths, c, window_open=lambda: False, log=logs.append)
+    assert c.auto  # auto sign-in still runs (headless by default)
+    assert c.opened == [] and out["opened"] == []
+    assert out["waiting"] == ["b.example.com", "manual.example.com", "paid.example.com"]
+    assert any("study site signin --open" in m for m in logs)
+    # nothing was marked opened: the pages open once you have the window
+    later = _step(paths, c)
+    assert later["opened"] == out["waiting"]
+
+
+def test_job_auto_signin_uses_headless_browser_without_a_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import siteindex_autosignin as auto
+    from workgraph.agents.study import siteindex_headless as hl
+
+    seen: dict[str, Any] = {}
+
+    class FakeOD:
+        def __init__(self, *a: Any, **k: Any) -> None:
+            self.cdp = object()
+            seen["closed"] = False
+
+        def up(self) -> bool:
+            return True
+
+        def close(self) -> None:
+            seen["closed"] = True
+
+    def fake_run_all(paths: HubPaths, sites: Any, account: str, **k: Any) -> Any:
+        seen["drv"] = k.get("drv")
+        return {"sites": {}}
+
+    monkeypatch.setattr(sjob, "_window_open", lambda: False)
+    monkeypatch.setattr(hl, "OnDemand", FakeOD)
+    monkeypatch.setattr(auto, "run_all", fake_run_all)
+    sjob._run_all_quietly(HubPaths(tmp_path), SITES[:1], "me@example.com")
+    assert seen["drv"] is not None and seen["closed"] is True
+    monkeypatch.setattr(sjob, "_window_open", lambda: True)  # yours: reuse it
+    sjob._run_all_quietly(HubPaths(tmp_path), SITES[:1], "me@example.com")
+    assert seen["drv"] is None
 
 
 def test_signin_step_is_off_by_default_and_waits_out_quiet_hours(
