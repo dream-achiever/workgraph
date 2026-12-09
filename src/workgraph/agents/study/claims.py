@@ -169,6 +169,27 @@ def judge(
     return out
 
 
+def agree(a: list[dict[str, str]], b: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Two judges' verdicts on the same claims, merged by agreement: a claim is
+    contradicted or supported only when both say so; any other pair is
+    ``unsupported`` (not settled). A supported claim keeps a cited passage
+    when either judge named one."""
+    out = []
+    for ra, rb in zip(a, b, strict=False):
+        va, vb = ra.get("verdict"), rb.get("verdict")
+        row = dict(ra)
+        if va == vb == "supported":
+            if not sourced(ra) and sourced(rb):
+                row["evidence"] = rb.get("evidence", "")
+        elif va == vb == "contradicted":
+            row["why"] = ra.get("why") or rb.get("why") or ""
+        else:
+            row["verdict"] = "unsupported"
+            row["why"] = f"judges disagree ({va} / {vb})"
+        out.append(row)
+    return out + [dict(r, verdict="unsupported") for r in a[len(out) :]]
+
+
 def _evidence_id(text: str) -> str:
     m = re.search(r"\b([RSN])\s*(\d{1,2})\b", text.upper())
     if m:

@@ -234,10 +234,13 @@ class Panel(tuple[str, ...]):
     ``rounds``: revisions at most; ``rewrite``: write a still-wrong answer
     again from scratch; ``proven``: the judge passed ``study eval``;
     ``grounder``: a grounding checker that confirms each cited passage
-    (``minicheck``; "" = none).
+    (``minicheck``; "" = none). ``judge2``: a second judge; a claim is then
+    an error only when both judges say so, and true only when both do
+    (two-judge agreement, ADR-0077 §21); ``proven`` is then the pair's.
     """
 
     judge: str
+    judge2: str
     first: int
     escalate: bool
     rounds: int
@@ -255,11 +258,13 @@ class Panel(tuple[str, ...]):
         rewrite: bool = False,
         proven: bool = False,
         grounder: str = "",
+        judge2: str = "",
     ) -> Panel:
         self = super().__new__(cls, tuple(items))
         self.judge, self.first, self.escalate = judge, first, escalate
         self.rounds, self.rewrite, self.proven = rounds, rewrite, proven
         self.grounder = grounder
+        self.judge2 = judge2 if judge2 and judge2 != judge else ""
         return self
 
     def _with(
@@ -280,6 +285,7 @@ class Panel(tuple[str, ...]):
             self.rewrite if rewrite is None else rewrite,
             self.proven,
             self.grounder,
+            self.judge2,
         )
 
     def lean(self) -> Panel:
@@ -405,6 +411,7 @@ class Eval:
     rules: list[str] = field(default_factory=list)  # confirmed in code
     claims: dict[str, Any] | None = None
     coverage: dict[str, Any] | None = None
+    paired: bool = False  # both judges ruled (two-judge agreement)
 
     @property
     def errors(self) -> list[str]:
@@ -467,6 +474,9 @@ def check_answer(
     body, spec = split_answer(text)
     panel = _panel(reviewer)
     judge = getattr(reviewer, "judge", "") or writer
+    judge2 = str(getattr(reviewer, "judge2", "") or "")
+    if judge2 in (judge, writer):
+        judge2 = ""  # a second judge must be another model than both
     first = int(getattr(reviewer, "first", 0) or 0)
     escalate = bool(getattr(reviewer, "escalate", True))
     rounds = int(getattr(reviewer, "rounds", DEFAULT_ROUNDS))
@@ -480,6 +490,7 @@ def check_answer(
         "reviewer": panel[0] if panel else "",
         "reviewers": panel,
         "judge": judge,
+        **({"judge2": judge2} if judge2 else {}),
         "judge_proven": proven,
         "status": "unchecked",
         "judged": False,  # a judge ruled on the claims in this check
@@ -526,7 +537,23 @@ def check_answer(
             return ev
         ev.judged = True
         ev.confirmed, ev.rejected = judged
-        rows = claimsmod.judge(chat, judge, q, claimsmod.split(b), ctx, log)
+        sentences = claimsmod.split(b)
+        rows = claimsmod.judge(chat, judge, q, sentences, ctx, log)
+        if judge2:  # two-judge agreement: an error or a truth needs both
+            second = confirm(chat, judge2, q, b, ev.issues, log, ctx)
+            rows2 = (
+                claimsmod.judge(chat, judge2, q, sentences, ctx, log)
+                if rows is not None
+                else None
+            )
+            if second is not None and rows2 is not None and rows is not None:
+                both = set(second[0])
+                ev.rejected += [i for i in ev.confirmed if i not in both]
+                ev.confirmed = [i for i in ev.confirmed if i in both]
+                rows = claimsmod.agree(rows, rows2)
+                ev.paired = True
+            else:
+                log(f"  second judge {judge2} gave no usable reply: one judge only")
         if rows is not None and grounder:
             rows = minicheck.apply(chat, grounder, rows, ctx, log)
         ev.claims = claimsmod.summary(rows) if rows is not None else None
@@ -640,6 +667,7 @@ def check_answer(
         grounded=bool(
             status in ("verified", "fixed")
             and proven
+            and (best.paired or not judge2)
             and check["evidence"]
             and claimsmod.grounded(best.claims)
         ),

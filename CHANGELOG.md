@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.107.0] - 2026-12-09
+
+- feat(study): prove answers with two local judges that must agree when no single judge passes the gate
+
 ## [0.106.3] - 2026-12-09
 
 - fix(study): stop dead bookmark domains, out-of-time sites and off-hours re-checks from stalling background runs, and read rupee pay without a symbol

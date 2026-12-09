@@ -230,6 +230,7 @@ def _models(paths: HubPaths, cfg: cfgmod.StudyConfig) -> tuple[Any, models.Roles
         improve.stats(paths, independent=True),
         cfg.reviewers,
         evals.summary(paths),
+        evals.pairs(paths),
     )
     return rt, dataclasses.replace(roles, rounds=cfg.revise_rounds)
 
@@ -959,6 +960,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             "reviewer": roles.reviewer,
             "reviewers": list(roles.reviewers),
             "judge": roles.judge,
+            **({"judge2": roles.judge2} if roles.judge2 else {}),
             "judge_proven": roles.judge_proven,
             "benched": list(roles.benched),
             "embedder": roles.embedder,
@@ -987,6 +989,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             f"checks: claim by claim, checklist, code checks, {cfg.revise_rounds} "
             f"revision round(s); references {'on' if cfg.refs_online else 'off'}; "
             f"judge {m['judge']} "
+            + (f"and {m['judge2']} (must agree) " if m.get("judge2") else "")
             + (
                 "proven"
                 if m.get("judge_proven")

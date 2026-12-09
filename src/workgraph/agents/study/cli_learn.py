@@ -446,7 +446,12 @@ def doctor_rows(paths: HubPaths, cfg: cfgmod.StudyConfig) -> list[Any]:
             else -1
         )
         roles = models.pick(
-            installed, cfg.models, None, cfg.reviewers, evals.summary(paths)
+            installed,
+            cfg.models,
+            None,
+            cfg.reviewers,
+            evals.summary(paths),
+            evals.pairs(paths),
         )
         judge, proven = roles.judge, roles.judge_proven
     except (RuntimeError, OSError, ValueError):

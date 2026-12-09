@@ -36,6 +36,7 @@ remotely, so both are skipped. A name set in config always wins.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -59,6 +60,7 @@ class Roles:
     judge_proven: bool = False  # the judge passed the eval gate (``proven``)
     rounds: int = 2
     grounder: str = ""  # grounding checker for cited passages (``minicheck``)
+    judge2: str = ""  # second judge: two-judge agreement (``proven_pair``)
 
     @property
     def reviewers(self) -> Panel:
@@ -71,6 +73,7 @@ class Roles:
             rewrite=True,  # a still-wrong answer is written again once
             proven=self.judge_proven,
             grounder=self.grounder,
+            judge2=self.judge2,
         )
 
 
@@ -93,6 +96,41 @@ def proven(evals: dict[str, dict[str, float]] | None, name: str) -> bool:
         and float(e.get("false_rejection", 0.0)) >= PROVEN_FALSE_REJECTION
         and float(e.get("claim_precision", 0.0)) >= PROVEN_CLAIM_PRECISION
     )
+
+
+def proven_pair(stats: dict[str, float] | None) -> bool:
+    """Two judges by agreement (``evals.pair_summary``) pass the same gate."""
+    s = stats or {}
+    return (
+        int(s.get("cases", 0)) >= MIN_EVAL_CASES
+        and int(s.get("claim_cases", 0)) >= MIN_EVAL_CASES
+        and float(s.get("false_rejection", 0.0)) >= PROVEN_FALSE_REJECTION
+        and float(s.get("claim_precision", 0.0)) >= PROVEN_CLAIM_PRECISION
+    )
+
+
+Pairs = Callable[[str, str], dict[str, float]]
+
+
+def second_judge(
+    judge: str,
+    candidates: list[str],
+    pairs: Pairs | None,
+    configured: str = "",
+) -> tuple[str, bool]:
+    """(second judge, the pair is proven). A configured one always wins;
+    else the candidate whose agreement with ``judge`` passes the gate, the
+    most precise first. ("", False) when no pair is proven."""
+    if configured:
+        return configured, pairs is not None and proven_pair(pairs(judge, configured))
+    if pairs is None:
+        return "", False
+    ok = [(pairs(judge, n), n) for n in candidates if n != judge]
+    ok = [(s, n) for s, n in ok if proven_pair(s)]
+    if not ok:
+        return "", False
+    _, n = max(ok, key=lambda x: (x[0]["claim_precision"], x[0]["false_rejection"]))
+    return n, True
 
 
 def rejected_share(s: dict[str, int]) -> float:
@@ -155,6 +193,7 @@ def pick(
     reliability: dict[str, dict[str, int]] | None = None,
     size: int = 1,
     evals: dict[str, dict[str, float]] | None = None,
+    pairs: Pairs | None = None,
 ) -> Roles:
     names = {
         str(m.get("name") or m.get("model") or ""): int(m.get("size") or 0)
@@ -225,6 +264,18 @@ def pick(
             "`workgraph agents models install qwen3.5:9b`"
         )
     judge = judge or writer
+    alone = judge != writer and proven(evals, judge)
+    judge2, pair = "", False
+    if judge != writer and (configured.get("judge2") or not alone):
+        # one judge short of the gate: two that must agree (ADR-0077 §21)
+        judge2, pair = second_judge(
+            judge,
+            [n for n in others if n not in (judge, writer)],
+            pairs,
+            ""
+            if configured.get("judge2") in (judge, writer)
+            else configured.get("judge2") or "",
+        )
     return Roles(
         writer,
         panel[0],
@@ -233,6 +284,7 @@ def pick(
         panel,
         benched,
         judge,
-        judge_proven=judge != writer and proven(evals, judge),
+        judge_proven=pair if judge2 else alone,
         grounder=grounder,
+        judge2=judge2,
     )

@@ -223,15 +223,17 @@ def claims_case(chat: gen.Chat, model: str, case: Case, log: Log) -> dict[str, A
     rows = claimsmod.judge(chat, model, case.q, claimsmod.split(case.answer), "", log)
     if rows is None:
         return {"answered": False, "contradicted": 0, "right": 0, "found": 0,
-                "errors": len(case.errors)}  # fmt: skip
-    flagged = [r for r in rows if r["verdict"] == "contradicted"]
-    hit = [_is_wrong(case, r["claim"]) for r in flagged]
+                "errors": len(case.errors), "flagged": []}  # fmt: skip
+    flagged = [(n, r) for n, r in enumerate(rows) if r["verdict"] == "contradicted"]
+    hit = [_is_wrong(case, r["claim"]) for _, r in flagged]
     return {
         "answered": True,
         "contradicted": len(flagged),
         "right": sum(1 for h in hit if h >= 0),
         "found": len({h for h in hit if h >= 0}),
         "errors": len(case.errors),
+        # [sentence number, planted error it states or -1]: for pair_summary
+        "flagged": [[n, h] for (n, _), h in zip(flagged, hit, strict=True)],
     }
 
 
@@ -274,7 +276,11 @@ def pending(
         for case in cases:
             row = mine.get(case.id) or {}
             for part in case.parts():
-                if row.get("digest") != case.digest or not settled(row, part):
+                if (
+                    row.get("digest") != case.digest
+                    or not settled(row, part)
+                    or (part == "claims" and "flagged" not in row["claims"])
+                ):  # a claims row from before two-judge agreement is measured again
                     out.append((name, case, part))
     return out
 
@@ -387,6 +393,61 @@ def summary(
     return out
 
 
+def pair_summary(
+    paths: HubPaths,
+    a: str,
+    b: str,
+    cases: list[Case] | None = None,
+    data: dict[str, Any] | None = None,
+) -> dict[str, float]:
+    """Two judges by agreement, as ``models.proven`` reads them: a false claim
+    is rejected when either rejects it (both must confirm a claim), and a
+    sentence is contradicted only when both flag it. Only cases both judges
+    were measured on, on the current case text, count."""
+    try:
+        cases = cases if cases is not None else load_cases(paths)
+    except (OSError, ValueError):
+        return {}
+    data = data if data is not None else load(paths)
+    ra = data["models"].get(a) or {}
+    rb = data["models"].get(b) or {}
+    falses: list[bool] = []
+    said = right = claim_cases = 0
+    for case in cases:
+        x, y = ra.get(case.id) or {}, rb.get(case.id) or {}
+        if x.get("digest") != case.digest or y.get("digest") != case.digest:
+            continue
+        jx, jy = x.get("judge") or {}, y.get("judge") or {}
+        if "false_rejected" in jx and "false_rejected" in jy:
+            falses.append(bool(jx["false_rejected"] or jy["false_rejected"]))
+        cx, cy = x.get("claims") or {}, y.get("claims") or {}
+        if not (cx.get("answered") and cy.get("answered")):
+            continue
+        if "flagged" not in cx or "flagged" not in cy:
+            continue
+        claim_cases += 1
+        hx = {int(n): int(h) for n, h in cx["flagged"]}
+        both = [hx[int(n)] for n, _ in cy["flagged"] if int(n) in hx]
+        said += len(both)
+        right += sum(1 for h in both if h >= 0)
+    return {
+        "cases": float(len(falses)),
+        "claim_cases": float(claim_cases),
+        "false_rejection": round(sum(falses) / len(falses), 3) if falses else 0.0,
+        "claim_precision": round(right / said, 3) if said else 0.0,
+    }
+
+
+def pairs(paths: HubPaths) -> Callable[[str, str], dict[str, float]]:
+    """``pair_summary`` for any two judges, reading the results file once."""
+    try:
+        cases: list[Case] = load_cases(paths)
+    except (OSError, ValueError):
+        cases = []
+    data = load(paths)
+    return lambda a, b: pair_summary(paths, a, b, cases, data)
+
+
 def _more(
     jud: list[dict[str, Any]], cla: list[dict[str, Any]], cov: list[dict[str, Any]]
 ) -> dict[str, float]:
@@ -442,4 +503,21 @@ def report(paths: HubPaths, names: list[str]) -> list[str]:
         "rejects = false claims rejected; claims = precision of 'contradicted'; "
         "cover = checklist accuracy; proven = may call answers source-backed"
     )
+    from workgraph.agents.study.models import proven_pair
+
+    data = load(paths)
+    rows = []
+    for i, a in enumerate(names):
+        for b in names[i + 1 :]:
+            p = pair_summary(paths, a, b, cases, data)
+            if p.get("claim_cases"):
+                rows.append((a, b, p))
+    if rows:
+        lines.append("two judges that must agree (an error or a truth needs both):")
+        for a, b, p in sorted(rows, key=lambda r: -r[2]["claim_precision"]):
+            lines.append(
+                f"  {a + ' + ' + b:<38}{int(p['claim_cases']):>6}"
+                f"{p['false_rejection']:>9.2f}{p['claim_precision']:>8.2f}"
+                f"  {'yes' if proven_pair(p) else 'no'}"
+            )
     return lines

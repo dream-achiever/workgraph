@@ -429,6 +429,15 @@
      claims rejected ≥ 0.8 and claim precision ≥ 0.85; a proven judge is preferred over a higher raw score.
      Only a proven judge with reference passages can make an answer `grounded`. The scheduled tick runs 12
      eval calls (was 4) until every model is measured.
+     *Two-judge agreement* (2026-12-09): no single local judge passed (gemma4:12b precision 0.83, gpt-oss:20b
+     rejection 0.79, and the writer may not judge), so no pack could ever be `grounded`. When the judge is not
+     proven alone, `models.pick` adds a second judge (`judge2`, never the writer): a reviewer issue is
+     confirmed only when both confirm it, and a sentence is contradicted or supported only when both say so
+     (`claims.agree`; a split verdict is `unsupported`). The pair is proven on its own numbers
+     (`evals.pair_summary`: a false claim counts as rejected when either rejects it; claim precision over the
+     sentences both flagged), with the same thresholds (`models.proven_pair`). Eval claims rows now keep the
+     flagged sentence numbers (`flagged`); older rows are measured again. A check where the second judge gave
+     no reply falls back to one judge and is never `grounded`. Config `judge2` forces a partner.
    - *Labels* (C8), strongest first: "source-backed: N of M claims cite a source", "checked by <models>"
      (", judge not proven" until the gate passes), "covers N of M key points", "open points", "you flagged
      this answer". "Verified" is no longer said for model agreement alone; older checks keep their words.
