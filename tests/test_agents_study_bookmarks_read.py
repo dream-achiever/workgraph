@@ -277,5 +277,62 @@ def test_a_gone_page_is_found_under_its_new_address(tmp_path: Path) -> None:
 def test_read_stops_when_offline(tmp_path: Path) -> None:
     paths = HubPaths(tmp_path)
     _index(paths, {f"https://s{n}.dev/post/a-b": {} for n in range(4)})
-    out = bookmarks_read.read(paths, fake_get({}), today=DAY, resolves=lambda h: False)
+    out = bookmarks_read.read(
+        paths,
+        fake_get({}),
+        today=DAY,
+        resolves=lambda h: False,
+        online=lambda: False,
+    )
     assert out == {"stopped": 1}
+
+
+def test_dead_domains_first_in_the_list_do_not_stop_the_run(tmp_path: Path) -> None:
+    """Two bookmarks on dead domains led the list (github.com.cnpmjs.org,
+    javatpoint.com): every run said "offline" and read none of 3,682."""
+    paths = HubPaths(tmp_path)
+    dead1 = "https://dead-one.dev/guides/a-b"
+    dead2 = "https://dead-two.dev/guides/a-b"
+    good = "https://blog.dev/guides/consistent-hashing-explained"
+    later = "https://dead-three.dev/guides/a-b"
+    _index(
+        paths,
+        {
+            dead1: {"folders": ["Must Do"]},
+            dead2: {"folders": ["Must Do"]},
+            good: {},
+            later: {},
+        },
+    )
+    get = fake_get({good: LONG, "https://blog.dev/robots.txt": ""})
+    out = bookmarks_read.read(
+        paths,
+        get,
+        today=DAY,
+        pause=0,
+        resolves=lambda h: h == "blog.dev",
+        online=lambda: True,
+    )
+    assert "stopped" not in out and out["ok"] == 1 and out["failed:dns"] == 3
+    state = bookmarks_read.load(paths)["pages"]
+    assert state[dead1]["reason"] == "dns" and state[dead1]["retry"] > DAY.isoformat()
+    assert [u for u, _ in bookmarks_read.todo(paths, DAY)] == []  # not first again
+
+
+def test_a_dead_domain_after_a_live_one_is_set_aside_without_a_probe(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    good = "https://blog.dev/guides/consistent-hashing-explained"
+    dead = "https://dead-one.dev/guides/a-b"
+    _index(paths, {good: {"folders": ["Must Do"]}, dead: {}})
+    probes: list[int] = []
+    out = bookmarks_read.read(
+        paths,
+        fake_get({good: LONG, "https://blog.dev/robots.txt": ""}),
+        today=DAY,
+        pause=0,
+        resolves=lambda h: h == "blog.dev",
+        online=lambda: probes.append(1) or False,
+    )
+    assert out["ok"] == 1 and out["failed:dns"] == 1 and probes == []

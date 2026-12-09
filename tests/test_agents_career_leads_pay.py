@@ -27,6 +27,16 @@ from workgraph.agents.career.leads.pay import best_hourly
         ("over $42 billion in consumer credit", None),
         ("valued at $7.3B. We grow", None),
         ("raised $5 in a seed", None),
+        # Indian posts often write lakhs with no ₹ sign
+        ("30-45 LPA", 27.0),
+        ("CTC 40 LPA, hybrid", 24.0),
+        ("Salary: 35 to 50 lakhs per annum", 30.0),
+        ("Package up to 60 lakhs", 36.0),
+        ("serve 50 lakh users daily", None),  # a count, not pay
+        # a one-off sum is not pay
+        ("$25,000 signing bonus", None),
+        ("$150k base + $20k signing bonus", 75.0),
+        ("$5k relocation support", None),
         ("", None),
     ],
 )

@@ -1354,6 +1354,13 @@ def improve_step(
             )
         except Exception as exc:  # news must never stop improvement
             log(f"news: skipped ({exc})")
+    from workgraph.agents.localmodels import hours
+
+    if why := hours.closed_reason(paths):
+        # every review would be refused: no re-check, no used-up try and no
+        # re-render of an old pack on each tick (study.log 2026-12-09)
+        log(f"improve: waits ({why})")
+        return False
     res = improve.improve_one(
         paths,
         packs_dir(paths),

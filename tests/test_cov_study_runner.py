@@ -324,6 +324,24 @@ def test_improve_step_rerenders_and_rewrites_the_note(
     assert focus[0] and focus[1] == ""
 
 
+def test_improve_step_waits_outside_model_hours(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every review would be refused: no re-check (it used up a try and
+    re-rendered an old pack on each tick, study.log 2026-12-09)."""
+    from workgraph.agents.localmodels import hours
+
+    called: list[str] = []
+    monkeypatch.setattr(improve, "improve_one", lambda *a, **k: called.append("x"))
+    monkeypatch.setattr(runner, "render_pack", lambda *a, **k: called.append("r"))
+    why = "outside model hours (09:00-17:30 mon-fri; next Thu 09:00)"
+    monkeypatch.setattr(hours, "closed_reason", lambda p, now=None: why)
+    lines: list[str] = []
+    cfg = cfgmod.StudyConfig()
+    assert runner.improve_step(paths, cfg, ROLES, lambda *a: "", lines.append) is False
+    assert called == [] and f"improve: waits ({why})" in lines
+
+
 # ------------------------------------------------------------------ tick
 class Screen:
     def __init__(self) -> None:

@@ -29,9 +29,12 @@ def _notes(tmp_path: Path) -> Path:
     notes = tmp_path / "notes"
     notes.mkdir()
     (notes / "ring.md").write_text(
-        "# Consistent hashing\n## Trade-offs\n" + "virtual nodes spread keys evenly. " * 30
+        "# Consistent hashing\n## Trade-offs\n"
+        + "virtual nodes spread keys evenly. " * 30
     )
-    (notes / "raft.md").write_text("# Raft\n## Trade-offs\n" + "leader election needs a quorum. " * 30)
+    (notes / "raft.md").write_text(
+        "# Raft\n## Trade-offs\n" + "leader election needs a quorum. " * 30
+    )
     return notes
 
 

@@ -40,7 +40,7 @@ AWS = [
     ("aws s3 ls", "allow"),
     # data, not a command
     (f"echo '{P} s3 rm s3://b/k'", "allow"),
-    (f"grep -rn 'aws s3 rm' docs/", "allow"),
+    ("grep -rn 'aws s3 rm' docs/", "allow"),
 ]
 
 

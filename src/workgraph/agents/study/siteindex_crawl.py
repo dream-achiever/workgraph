@@ -66,6 +66,7 @@ BUDGET_BASE = 300  # pages a whole site may hold
 BUDGET_PER_BOOKMARK = 40
 BUDGET_MAX = 3000
 CRAWL_DELAY_MAX = 30.0
+OUT_OF_TIME = "out of time for this run"
 WAYBACK = "https://web.archive.org/web/2id_/"
 WELL_KNOWN = (
     "/courses",
@@ -572,6 +573,12 @@ def crawl(
             if pause:
                 time.sleep(pause)
         graph.finalize(paths, con, host)
+        if (
+            not got["stopped"]
+            and got["read"] < max_pages
+            and time.monotonic() >= deadline
+        ):
+            got["stopped"] = OUT_OF_TIME  # the next run reads it (siteindex_run)
         if fr is not None:
             got["goal"] = fr.summary(con)
             got["border"] = list(fr.border)

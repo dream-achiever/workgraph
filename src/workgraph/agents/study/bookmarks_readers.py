@@ -62,6 +62,7 @@ REASONS = {
 }
 RETRY = {
     "network": 3,
+    "dns": 14,  # the name does not resolve while the internet works
     "scripts": 30,
     "blocked": 30,
     "signin": 14,

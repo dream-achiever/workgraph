@@ -28,6 +28,22 @@ _MONEY = re.compile(
     r"(?P<tail>[^.\n]{0,40})"
 )
 _BIG = re.compile(r"(?i)^\s*(million|billion|bn|[mb]\b)")
+# a one-off sum, not pay: "$25,000 signing bonus", "$5k relocation"
+_ONE_OFF = re.compile(
+    r"(?i)^\s*(\w+\s+)?(sign(ing|-on)|joining|relocation|referral|bonus|equity|"
+    r"stipend|grant|in funding|funding|raised)"
+)
+# "30-45 LPA", "CTC 40 LPA", "35 to 50 lakhs per annum": lakh is rupees
+_LAKH = re.compile(
+    r"(?i)(?<![\w₹$€£.])(?P<a>\d{1,3}(?:\.\d+)?)"
+    r"(?:\s*(?:-|\u2013|\u2014|to)\s*(?P<b>\d{1,3}(?:\.\d+)?))?"
+    r"\s*(?P<unit>lpa|lakhs?\b|lacs?\b)"
+)
+# a bare "lakh" is pay only beside a pay word ("50 lakh users" is not)
+_LAKH_PAY = re.compile(
+    r"(?i)(ctc|salary|package|compensation|pay\b|per annum|p\.?a\.?\b|"
+    r"/\s*annum|a year|per year|yearly|annual)"
+)
 _HOUR = re.compile(
     r"(?i)^\s*(\(?gross[^)]*\)?\s*)?(/\s*h(ou)?r\b|per hour|an hour|hourly|/h\b)"
 )
@@ -66,7 +82,7 @@ def _amount(raw: str) -> float:
 
 def _hourly(m: re.Match[str], fx: dict[str, float]) -> float | None:
     tail = m.group("tail") or ""
-    if _BIG.match(tail):
+    if _BIG.match(tail) or _ONE_OFF.match(tail):
         return None
     top = _amount(m.group("b") or m.group("a"))
     rate = fx.get(_CODE.get(m.group("cur"), "usd"), 0.0)
@@ -94,6 +110,15 @@ def best_hourly(pay: str, text: str = "") -> float | None:
         for m in _MONEY.finditer(src or "")
         if (h := _hourly(m, fx)) is not None
     ]
+    inr = fx.get("inr", 0.0)
+    for src in (pay, text[:6000]):
+        for m in _LAKH.finditer(src or ""):
+            near = src[max(0, m.start() - 30) : m.end() + 20]
+            if m.group("unit").lower() != "lpa" and not _LAKH_PAY.search(near):
+                continue
+            top = float(m.group("b") or m.group("a")) * 100_000 * inr
+            if 1 <= top / HOURS_PER_YEAR <= 2000:
+                found.append(top / HOURS_PER_YEAR)
     return round(max(found), 1) if found else None
 
 

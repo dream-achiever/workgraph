@@ -81,10 +81,31 @@ def test_offline_sync_stops_after_two_unresolved_hosts(
     called: list[str] = []
     monkeypatch.setattr(sites, "sync_site", lambda *a, **k: called.append("x") or {})
     logs: list[str] = []
-    out = sites.sync(paths, log=logs.append, resolves=lambda h: False)
+    out = sites.sync(
+        paths, log=logs.append, resolves=lambda h: False, online=lambda: False
+    )
     assert out == {} and called == []
     assert any("offline" in m for m in logs)
     assert sum("cannot resolve" in m for m in logs) == 2  # not all five
+
+
+def test_dead_domains_in_a_row_do_not_stop_sites_when_online(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _sites(paths, 5)
+    called: list[str] = []
+    monkeypatch.setattr(sites, "sync_site", lambda *a, **k: called.append("x") or {})
+    probes: list[int] = []
+    logs: list[str] = []
+    live = {sites.host_of(s["url"]) for s in sites.load(paths)[-2:]}
+    sites.sync(
+        paths,
+        log=logs.append,
+        resolves=lambda h: h in live,  # the first three are dead domains
+        online=lambda: probes.append(1) or True,
+    )
+    assert called == ["x", "x"] and not any("offline" in m for m in logs)
+    assert probes == [1]  # probed once for the streak, then went on
 
 
 def test_one_unresolved_host_does_not_stop_the_rest(

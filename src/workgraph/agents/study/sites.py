@@ -472,6 +472,12 @@ def _resolves(host: str) -> bool:
 OFFLINE_AFTER = 2  # hosts in a row that do not resolve: the Mac is offline
 
 
+def _internet_up() -> bool:
+    from workgraph.agents.study import siteindex_outage as outage
+
+    return outage.internet_up()
+
+
 def sync(
     paths: HubPaths,
     get: Fetch = fetch,
@@ -484,6 +490,7 @@ def sync(
     clock: Callable[[], float] = time.monotonic,
     hosts: set[str] | None = None,
     budgets: bool = False,
+    online: Callable[[], bool] | None = None,
 ) -> dict[str, dict[str, int]]:
     """Sync every site (or the due ones); ``max_sites`` > 0 caps one run.
 
@@ -498,6 +505,7 @@ def sync(
         todo = [s for s in todo if host_of(s["url"]) in hosts]
     started = clock()
     unresolved = 0
+    up: bool | None = None  # the internet probe, once per streak of failures
     for site in todo[:max_sites] if max_sites > 0 else todo:
         if max_seconds and clock() - started > max_seconds:
             log(f"sites: {max_seconds / 60:.0f}-min limit reached; the rest wait")
@@ -506,10 +514,14 @@ def sync(
             unresolved += 1
             log(f"sites: {host_of(site['url'])}: cannot resolve")
             if unresolved >= OFFLINE_AFTER:
+                if up is None:
+                    up = (online or _internet_up)()
+                if up:
+                    continue  # dead domains, not an outage: go on
                 log("sites: offline; the rest wait for the next run")
                 break
             continue
-        unresolved = 0
+        unresolved, up = 0, None
         try:
             pages_now = int(site.get("budget") or max_pages) if budgets else max_pages
             counts = sync_site(paths, site, get, log, pages_now)

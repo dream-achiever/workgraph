@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.106.3] - 2026-12-09
+
+- fix(study): stop dead bookmark domains, out-of-time sites and off-hours re-checks from stalling background runs, and read rupee pay without a symbol
+
 ## [0.106.2] - 2026-12-09
 
 - fix(localai): tell Claude Code the local model's real context window so prompts never overflow

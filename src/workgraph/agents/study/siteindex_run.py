@@ -42,6 +42,7 @@ JOB_SITES = 6
 JOB_PAGES = 10
 SIGNIN_SECONDS = 240  # auto sign-in: 3 sites x 60 s, plus opening pages
 JOB_MINUTES = 6.0
+MIN_SITE_S = 60.0  # do not start another site with less time than this left
 PAGES_PER_DAY = 2000  # every bookmarked site gets a first pass in about 10 days
 
 
@@ -67,6 +68,8 @@ def _ran_today(paths: HubPaths, host: str, day: str) -> bool:
         gate = store.get_meta(con, "signin") or {}
     if gate.get("day") == day and gate.get("state") in ("needs", "skip"):
         return True  # checked today: still waiting for your sign-in
+    if last.get("stopped") == crawl.OUT_OF_TIME and not last.get("read"):
+        return False  # the run's time ran out before it read a page
     # one slice per site per day: the next ticks move on to other sites
     return bool(last.get("day") == day)
 
@@ -188,6 +191,9 @@ def run(
         for s in chosen:
             if len(out["sites"]) >= max_sites or time.monotonic() >= deadline:
                 break
+            if out["sites"] and deadline - time.monotonic() < MIN_SITE_S:
+                log(f"site index: under {MIN_SITE_S:.0f} s left; the next run goes on")
+                break  # a site started now scores its queue and reads nothing
             if skip_done and s.get("fresh") and _unreachable_today(paths, s, today):
                 continue  # a new bookmark that failed today does not lead every run
             try:

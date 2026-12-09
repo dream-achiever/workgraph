@@ -223,17 +223,46 @@ def read(
     clock: Callable[[], float] = time.monotonic,
     resolves: Callable[[str], bool] | None = None,
     only: str = "",
+    online: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
-    """Read up to ``max_pages`` due bookmarks; counts and reasons."""
+    """Read up to ``max_pages`` due bookmarks; counts and reasons.
+
+    A host that does not resolve while the internet works (another host
+    resolved, or ``online`` answers) is a dead domain: it fails with reason
+    ``dns`` and waits ``RETRY['dns']`` days. Before, two dead domains first
+    in the list made every run stop as "offline" and read nothing."""
+    from workgraph.agents.study import siteindex_outage as outage
+
     today = today or dt.date.today()
     resolves = resolves or sites._resolves
+    online = online or outage.internet_up
     data = load(paths)
     state = data["pages"]
     listings = _Listings(get)
     started = clock()
     counts: Counter[str] = Counter()
-    unresolved = 0
+    unresolved: list[tuple[str, dict[str, Any]]] = []
+    seen_ok = False  # a host resolved this run
+    up: bool | None = None  # the internet probe, once per streak of failures
     last_host = ""
+
+    def dead(url: str, row: dict[str, Any]) -> None:
+        state[url] = {
+            "at": today.isoformat(),
+            "type": row.get("type"),
+            "status": "failed",
+            "reason": "dns",
+            "detail": f"{urllib.parse.urlsplit(url).netloc} does not resolve",
+            "retry": _later(today, "dns"),
+        }
+        counts["failed"] += 1
+        counts["failed:dns"] += 1
+
+    def bury() -> None:
+        for u, r in unresolved:
+            dead(u, r)
+        unresolved.clear()
+
     for url, row in todo(paths, today):
         if only and only not in url:
             continue
@@ -244,13 +273,19 @@ def read(
             break
         host = bookmarks.host_of(url)
         if not resolves(urllib.parse.urlsplit(url).netloc):
-            unresolved += 1
-            if unresolved >= sites.OFFLINE_AFTER:
-                log("bookmarks: offline; the rest wait for the next run")
-                counts["stopped"] += 1
-                break
+            unresolved.append((url, row))
+            if len(unresolved) >= sites.OFFLINE_AFTER:
+                if up is None:
+                    up = online()
+                if not up:
+                    log("bookmarks: offline; the rest wait for the next run")
+                    counts["stopped"] += 1
+                    unresolved.clear()  # not dead: tried again next run
+                    break
+                bury()  # the internet works: these names are dead domains
             continue
-        unresolved = 0
+        seen_ok, up = True, None
+        bury()  # this name resolved: the ones before it are dead domains
         if pause and host == last_host:
             time.sleep(pause)
         last_host = host
@@ -262,6 +297,10 @@ def read(
             counts[f"failed:{s['reason']}"] += 1
         if counts["tried"] % 10 == 0:
             _save(paths, data)  # a long run keeps what it read
+    if seen_ok:
+        bury()  # a dead domain last in the run
+    if counts["failed:dns"]:
+        log(f"bookmarks: {counts['failed:dns']} on domains that do not resolve")
     data["last_read"] = today.isoformat()
     _save(paths, data)
     return dict(counts)
