@@ -58,6 +58,7 @@ def test_goal_roles_fit(title: str, role: str) -> None:
         ("Junior Machine Learning Engineer", "", "junior level"),
         ("Senior Blockchain Developer", "", "role not in your goal"),
         ("Product Manager", "", "role not in your goal"),
+        ("Staff Product Manager - Agentic Activation", "", "role not in your goal"),
     ],
 )
 def test_goal_off_goal(title: str, text: str, why: str) -> None:

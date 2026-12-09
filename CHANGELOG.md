@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.106.1] - 2026-12-09
+
+- fix(career): count an agentic role as goal fit only with an engineering word
+
 ## [0.106.0] - 2026-12-09
 
 - feat(career): rank and filter job leads by fit to the developer's goal

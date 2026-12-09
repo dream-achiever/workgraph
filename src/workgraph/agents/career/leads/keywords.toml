@@ -46,7 +46,7 @@ full-time = '\b(full[- ]?time|permanent position|\bfte\b)\b'
 # Role families: a title must hit one the goal wants (empty `roles` = any).
 [goal.roles]
 ai-engineer = '\b(ai|ml|llm|genai|gen ai|generative ai|applied ai|ai/ml|machine learning|deep learning)\b[\w/ ,&-]{0,30}?\b(engineer|developer|architect)\b|\bapplied (ai|ml)\b'
-agentic-ai = '\bagentic\b|\bai agents?\b|\b(llm|ai) agent\b|\bagents? (engineer|platform|infrastructure|systems?)\b'
+agentic-ai = '\b(agentic|ai agents?|llm agents?)\b[\w/ ,&()-]{0,30}?\b(engineers?|developers?|architect)\b|\bagents? (engineer|platform|infrastructure|systems?)\b'
 inference = '\binference\b|\b(model|llm) serving\b|\b(ml|ai|gpu|llm) (infra(structure)?|platform|systems|compute|performance)\b|\bcuda\b|\bkernel engineer\b'
 forward-deployed = '\bforward[- ]deployed\b|\bfde\b|\bdeployed engineer\b'
 distributed-systems = '\bdistributed systems?\b|\b(infrastructure|infra|platform|backend|back[- ]end|storage|database|data infrastructure|reliability|systems)\s+(software )?(engineer|developer|architect)\b|\bsre\b'
