@@ -15,6 +15,7 @@ Low Power Mode, where ``battery: small`` (default) takes the smallest instead.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -129,10 +130,13 @@ class Model:
 # yes/no checkers with a fixed prompt format (grounding, safety): they answer
 # "Yes"/"No" to their own template, so they are never routed as chat models
 CHECKERS = ("bespoke-minicheck", "granite3-guardian")
+# every Granite Guardian generation (granite3-guardian, granite4.1-guardian, ...)
+_GUARDIAN = re.compile(r"^granite\d+(?:\.\d+)?-guardian\b")
 
 
 def is_checker(name: str) -> bool:
-    return name.split("/")[-1].lower().startswith(CHECKERS)
+    base = name.split("/")[-1].lower()
+    return base.startswith(CHECKERS) or _GUARDIAN.match(base) is not None
 
 
 def model_from(tag: dict[str, Any], show: dict[str, Any]) -> Model:

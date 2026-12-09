@@ -6,9 +6,13 @@ for a sentence ``R2`` never states, and then the answer is called
 "source-backed" when it is not. A small checker model trained for this question
 answers it per claim:
 
-- ``granite3-guardian`` (IBM Granite Guardian, Apache-2.0; the default): its
-  ``groundedness`` check reads the passage as ``context`` and the claim as the
-  ``assistant`` message and answers ``Yes`` when the claim is NOT grounded;
+- IBM Granite Guardian (Apache-2.0; the default): its ``groundedness`` check
+  reads the passage and the claim as the ``assistant`` message and answers
+  ``yes`` when the claim is NOT grounded. Generation 3 (``granite3-guardian``)
+  takes the passage as a ``context`` message and answers a bare ``Yes``/``No``;
+  generation 4 (``granite4.1-guardian``) takes it as a ``document`` message (a
+  ``context`` one is silently dropped, so every claim would look ungrounded)
+  and answers ``<score> yes </score>``;
 - ``bespoke-minicheck`` (still read if installed; CC BY-NC 4.0, non-commercial,
   so workgraph's licence rule removes it after a pull unless the developer
   accepts that licence) reads ``Document:``/``Claim:`` and answers ``Yes`` when
@@ -31,9 +35,11 @@ import re
 
 from workgraph.agents.study.llm import MODEL_ERRORS, Chat, Log
 
-GUARDIAN = "granite3-guardian"
+GUARDIAN = "granite3-guardian"  # generation 3; any granite<N>-guardian matches
 NAME = "bespoke-minicheck"
 INSTALL = f"{GUARDIAN}:2b"  # Apache-2.0, 2.7 GB: the one workgraph installs
+_GUARDIAN_RE = re.compile(r"^granite(\d+(?:\.\d+)?)-guardian\b")
+_SCORE = re.compile(r"<score>\s*(yes|no)\b", re.I)
 DOC_CHARS = 6000  # one passage; the model reads far more, the passages are short
 MAX_CALLS = 48  # per answer: 24 claims at most, a cited check and one search
 CANDIDATES = 2  # passages tried for a claim that cites none
@@ -46,7 +52,13 @@ def _base(name: str) -> str:
 
 
 def is_guardian(name: str) -> bool:
-    return _base(name).startswith(GUARDIAN)
+    return _GUARDIAN_RE.match(_base(name)) is not None
+
+
+def generation(name: str) -> float:
+    """Granite Guardian's generation (3.0, 4.1, ...); 0.0 for another model."""
+    m = _GUARDIAN_RE.match(_base(name))
+    return float(m.group(1)) if m else 0.0
 
 
 def is_grounder(name: str) -> bool:
@@ -57,8 +69,12 @@ def is_grounder(name: str) -> bool:
 def pick(names: list[str]) -> str:
     """The checker to use: Granite Guardian first (the larger one if both
     sizes are installed), else MiniCheck; "" when none is installed."""
-    guardians = sorted((n for n in names if is_guardian(n)), key=_size, reverse=True)
+    guardians = sorted((n for n in names if is_guardian(n)), key=_rank, reverse=True)
     return next(iter(guardians), "") or next((n for n in names if is_grounder(n)), "")
+
+
+def _rank(name: str) -> tuple[float, float]:
+    return (generation(name), _size(name))
 
 
 def _size(name: str) -> float:
@@ -101,12 +117,15 @@ def supports(chat: Chat, model: str, claim: str, doc: str) -> bool | None:
             send = getattr(chat, "messages", None)
             if send is None:  # a chat without custom roles: no check
                 return None
-            reply = str(send(model, guardian_messages(claim, doc), 8))
+            msgs = guardian_messages(claim, doc, model)
+            reply = str(send(model, msgs, 8 if generation(model) < 4 else 24))
         else:
             reply = chat(model, "", f"Document: {doc}\nClaim: {claim}", 4)
     except MODEL_ERRORS:
         return None
-    word = reply.strip().strip(".").lower()
+    score = _SCORE.search(reply)
+    word = score.group(1) if score else reply.strip().strip(".")
+    word = word.lower()
     yes, no = word.startswith("yes"), word.startswith("no")
     if not (yes or no):
         return None
@@ -114,15 +133,19 @@ def supports(chat: Chat, model: str, claim: str, doc: str) -> bool | None:
     return no if is_guardian(model) else yes
 
 
-def guardian_messages(claim: str, doc: str) -> list[dict[str, str]]:
+def guardian_messages(
+    claim: str, doc: str, model: str = GUARDIAN
+) -> list[dict[str, str]]:
     """Granite Guardian's groundedness check: the system line must be exactly
     ``groundedness`` (its template matches it), so the laptop's clock line
-    goes in front of the context passage instead."""
+    goes in front of the passage instead. The passage role is ``context`` for
+    generation 3 and ``document`` from generation 4 on."""
     from workgraph.agents.localmodels import clock
 
+    role = "context" if generation(model) < 4 else "document"
     return [
         {"role": "system", "content": "groundedness"},
-        {"role": "context", "content": clock.stamp(doc)},
+        {"role": role, "content": clock.stamp(doc)},
         {"role": "assistant", "content": claim},
     ]
 

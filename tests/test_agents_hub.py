@@ -492,6 +492,26 @@ def test_project_files_are_centralised_and_hidden(
     assert (repo / "AGENTS.md").exists()  # stays visible
 
 
+def test_graphify_per_repo_install_is_not_repeated_in_project_instructions(
+    hub: HubPaths, workspace: Path
+) -> None:
+    """`graphify <ide> install` output in a repo: the rule lives once in
+    ~/.agents/AGENTS.md, so the merged project file keeps only team text."""
+    repo = workspace
+    (repo / ".cursor/rules").mkdir(parents=True)
+    (repo / ".cursor/rules/graphify.mdc").write_text(
+        "---\nalwaysApply: true\n---\nuse graphify-out/graph.json\n"
+    )
+    (repo / "CLAUDE.local.md").write_text(
+        "my notes\n\n## graphify\n\nuse graphify-out/ first\n"
+    )
+    _sync(hub, projects=True)
+    merged = (hub.projects_dir / "svc/AGENTS.md").read_text()
+    assert "my notes" in merged and "team rules" in merged
+    assert "graphify-out" not in merged and "## graphify" not in merged
+    assert not (repo / ".cursor/rules/graphify.mdc").exists()  # still tidied
+
+
 def test_project_git_hooks_are_opt_in(hub: HubPaths, workspace: Path) -> None:
     cfg = _read_json(hub.projects_config)
     cfg["git_hooks"] = True

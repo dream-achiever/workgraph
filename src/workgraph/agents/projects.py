@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import SyncContext
+from workgraph.agents.graphify_rule import is_graphify_file, strip_graphify_section
 from workgraph.agents.mcp_clients import ProjectServers
 
 AGENT_GLOBS: tuple[str, ...] = (
@@ -367,9 +368,16 @@ def _sync_repo(
     _stage_skills(ctx, repo, store, skills)
 
     # 6) merged per-project instructions
+    # graphify's own rule is in ~/.agents/AGENTS.md once (graphify_rule.py):
+    # its per-repo copies from `graphify <ide> install` are not repeated here.
     instr = [
-        s for s in sources if s[0] not in MCP_FILES and not s[0].startswith(SKILL_DIRS)
+        (rel, origin, strip_graphify_section(text))
+        for rel, origin, text in sources
+        if rel not in MCP_FILES
+        and not rel.startswith(SKILL_DIRS)
+        and not is_graphify_file(rel, text)
     ]
+    instr = [s for s in instr if s[2].strip()]
     if not instr:
         return
     body = [

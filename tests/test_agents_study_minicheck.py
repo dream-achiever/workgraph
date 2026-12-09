@@ -151,3 +151,50 @@ def test_guardian_is_picked_before_minicheck_and_the_larger_size_first() -> None
     assert roles.grounder == "granite3-guardian:2b"
     assert "granite3-guardian:2b" not in (roles.writer, roles.judge)
     assert "granite3-guardian:2b" not in models.chat_models(installed)
+
+
+class _Guardian4(_Guardian):
+    """Granite Guardian 4.x: the passage is a ``document`` message, the answer
+    a ``<score>`` tag ("yes" still means NOT grounded)."""
+
+    def messages(self, model: str, msgs: list[dict[str, str]], tokens: int) -> str:
+        assert tokens >= 16, "the score tag needs more than 8 tokens"
+        word = super().messages(model, msgs, tokens).lower()
+        return f"\n<score> {word} </score>"
+
+
+def test_guardian_4_gets_a_document_role_and_its_score_tag_is_read() -> None:
+    g = _Guardian4({"ring": True, "balanced": False})
+    rows = [
+        {"claim": "Keys sit on a ring.", "verdict": "supported", "evidence": "R1"},
+        {"claim": "Loads are balanced.", "verdict": "supported", "evidence": "R1"},
+    ]
+    out = minicheck.apply(g, "granite4.1-guardian:8b", rows, EVIDENCE, lambda _m: None)
+    assert [r["verdict"] for r in out] == ["supported", "unsupported"]
+    assert [m["role"] for m in g.sent[0]] == ["system", "document", "assistant"]
+
+
+def test_every_guardian_generation_is_a_grounder_never_a_chat_model() -> None:
+    from workgraph.agents.localmodels.router import is_checker
+
+    for name in ("granite3-guardian:2b", "granite4.1-guardian:8b", "granite4-guardian"):
+        assert minicheck.is_guardian(name) and minicheck.is_grounder(name)
+        assert is_checker(name)
+    for name in ("granite3.3:8b", "granite4:3b", "qwen3.5:9b"):
+        assert not minicheck.is_grounder(name) and not is_checker(name)
+    installed = [
+        {"name": "granite4.1-guardian:8b", "size": 6_900_000_000},
+        {"name": "granite3-guardian:2b", "size": 2_700_000_000},
+        {"name": "qwen3.5:9b", "size": 7_600_000_000},
+        {"name": "qwen3.5:4b", "size": 4_000_000_000},
+    ]
+    roles = models.pick(installed, {}, size=0)
+    assert roles.grounder == "granite4.1-guardian:8b"
+    assert "granite4.1-guardian:8b" not in models.chat_models(installed)
+    assert "granite4.1-guardian:8b" not in (roles.writer, roles.reviewer, roles.judge)
+    assert "granite4.1-guardian:8b" not in roles.panel
+
+
+def test_newer_guardian_generation_is_picked_before_a_larger_older_one() -> None:
+    names = ["granite3-guardian:8b", "granite4.1-guardian:8b", "granite3-guardian:2b"]
+    assert minicheck.pick(names) == "granite4.1-guardian:8b"

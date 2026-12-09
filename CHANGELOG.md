@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.104.3] - 2026-12-09
+
+- fix(agents): keep graphify's rule in the central instructions and use Granite Guardian 4 as the grounding checker
+
 ## [0.104.2] - 2026-12-09
 
 - fix(guard): treat Airflow diagnose_dag_run and explore_dag as reads
