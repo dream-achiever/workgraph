@@ -1,0 +1,21 @@
+tests/test_agents_career_leads_goal.py
+  s_19c813cd0b8628::t_d83463df57e4e4 61
+src/workgraph/agents/career/leads/keywords.toml
+  s_19c813cd0b8628::t_d83463df57e4e4 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ff769ffa0868e006526917334958281bca4c6d81",
+  "prompts": {},
+  "sessions": {
+    "s_19c813cd0b8628": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "17585bf0-1339-49a3-9b65-6f2d02558eca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
