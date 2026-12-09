@@ -126,7 +126,7 @@ def run(
             dropped[_drop_bucket(why)] += 1
             continue
         kept.append(rank.score(lead, cfg, fb, day, lead.source in ai_boards))
-    kept.sort(key=rank.order)
+    kept.sort(key=lambda x: rank.order(x, cfg))
     if model and cfg.use_model:
         chat, name = model
         res.model = name
@@ -143,7 +143,7 @@ def run(
                 if lead.model
                 else lead
             )
-        kept = sorted(survivors, key=rank.order)
+        kept = sorted(survivors, key=lambda x: rank.order(x, cfg))
     seen = read_obj(seen_path(paths))
     fresh = [x for x in kept if seen.get(x.id, {}).get("first", res.day) >= res.day]
     if alive is not None and fresh:

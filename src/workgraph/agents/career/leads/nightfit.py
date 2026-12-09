@@ -64,6 +64,21 @@ def _place_words(loc: str) -> str:
     return " ".join(_REMOTE_WORDS.sub(" ", loc).split()).strip(" ,;/|-")
 
 
+def title_places(title: str) -> list[str]:
+    """Countries or regions a job title names (``keywords.toml`` ``[places]``)."""
+    from workgraph.agents.career.leads.rank import words as _words
+
+    table = _words().get("places") or {}
+    low = title.lower()
+    found = [
+        c for c in table.get("countries", []) if re.search(rf"\b{re.escape(c)}\b", low)
+    ]
+    found += [
+        c for c in table.get("codes", []) if re.search(rf"\b{re.escape(c)}\b", title)
+    ]
+    return found
+
+
 def eligibility(lead: Lead, cfg: LeadsConfig) -> tuple[bool, str]:
     """(eligible, why). Unknown location = eligible (the post said nothing)."""
     words = cfg.eligible_words()
@@ -78,6 +93,13 @@ def eligibility(lead: Lead, cfg: LeadsConfig) -> tuple[bool, str]:
         place = next((g for g in m.groups() if g), m.group(0))
         if not (words and _mentions(place, words)):
             return False, f"limited: {m.group(0).strip()[:60]}"
+    named = title_places(lead.title)
+    if (
+        named
+        and not _WORLD.search(lead.title)
+        and not any(_mentions(p, words) for p in named)
+    ):
+        return False, f"limited: {', '.join(named[:3])} (in the title)"
     if not loc or _WORLD.search(loc):
         return True, "worldwide" if loc else "no location limit posted"
     if not _place_words(_NOT_REMOTE.sub(" ", loc)):

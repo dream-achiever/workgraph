@@ -172,8 +172,8 @@ def test_start_hands_chrome_the_pipe_and_keeps_our_ends(tmp_path: Path) -> None:
     class Proc:
         pass
 
-    def popen(args: list[str], **kw: Any) -> Proc:
-        seen.update(kw, args=args)
+    def spawn(args: list[str], c_in: int, c_out: int) -> Proc:
+        seen.update(args=args, fds=(c_in, c_out))
         return Proc()
 
     exe = tmp_path / "Chrome"
@@ -181,10 +181,13 @@ def test_start_hands_chrome_the_pipe_and_keeps_our_ends(tmp_path: Path) -> None:
     real = headless.binary
     headless.binary = lambda browser="": exe  # type: ignore[assignment]
     try:
-        proc = REAL_START(HubPaths(tmp_path), "Google Chrome", "Default", popen)
+        proc = REAL_START(HubPaths(tmp_path), "Google Chrome", "Default", spawn)
     finally:
         headless.binary = real  # type: ignore[assignment]
-    assert seen["pass_fds"] == (3, 4) and callable(seen["preexec_fn"])
+    assert all(fd >= 10 for fd in seen["fds"])  # Chrome's ends, moved to 3 and 4
+    for fd in seen["fds"]:
+        with pytest.raises(OSError):
+            os.fstat(fd)  # closed in the run once Chrome has them
     ours = proc.lifeline
     assert len(ours) == 2 and all(fd >= 10 for fd in ours)
     for fd in ours:
@@ -194,6 +197,38 @@ def test_start_hands_chrome_the_pipe_and_keeps_our_ends(tmp_path: Path) -> None:
     for fd in ours:
         with pytest.raises(OSError):
             os.fstat(fd)
+
+
+def test_start_works_when_fds_3_and_4_are_closed(tmp_path: Path) -> None:
+    """A launchd job may start with fds 3 and 4 closed. subprocess makes the
+    pass_fds inheritable before preexec_fn runs, so the launch failed with
+    [Errno 9] Bad file descriptor (study.log, 2026-12-09, site aced.io)."""
+    import subprocess
+    import sys
+    import textwrap
+
+    code = textwrap.dedent(
+        f"""
+        import os, subprocess
+        from pathlib import Path
+        for fd in (3, 4):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        from workgraph.agents.study import siteindex_headless as h
+        from workgraph.agents.context import HubPaths
+        h.binary = lambda browser="": Path("/bin/sh")
+        h.argv = lambda exe, d, folder, port=0: [
+            "/bin/sh", "-c", "test -e /dev/fd/3 && test -e /dev/fd/4"]
+        proc = h.start(HubPaths(Path({str(tmp_path)!r})), "Google Chrome", "Default")
+        raise SystemExit(proc.wait())
+        """
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stderr
 
 
 def test_close_cuts_the_lifeline_too() -> None:

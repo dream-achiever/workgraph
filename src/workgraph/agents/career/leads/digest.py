@@ -36,6 +36,8 @@ def line(lead: Lead) -> str:
         bits.append("/".join(lead.engagement))
     if lead.pay:
         bits.append(lead.pay)
+    elif lead.pay_hourly:
+        bits.append(f"~${lead.pay_hourly:g}/h")
     return " · ".join(bits)
 
 

@@ -48,6 +48,7 @@ class Lead:
     ai: float = 0.0
     goal: float = 0.0  # fit to the developer's goal (goal.py); 0 when goal is off
     goal_why: str = ""
+    pay_hourly: float = 0.0  # best posted pay, est. USD/hour (pay.py); 0 = none
     skills_hit: list[str] = field(default_factory=list)
     score: float = 0.0
     reasons: list[str] = field(default_factory=list)

@@ -147,3 +147,24 @@ def test_dedupe_prefers_the_copy_you_can_take() -> None:
     assert [x.location for x in dedupe(list(rows))] == ["Amsterdam"]  # as before
     kept = dedupe(list(rows), prefer=lambda x: x.location == "India")
     assert [x.location for x in kept] == ["India"] and kept[0].id
+
+
+@pytest.mark.parametrize(
+    ("title", "location", "ok"),
+    [
+        ("Senior Software Engineer (Mexico)", "Anywhere in the World", False),
+        ("Senior Engineer - Remote US", "Remote", False),
+        ("Staff Software Engineer, AI Platform- India", "Remote", True),
+        ("Senior Engineer (APAC)", "Anywhere", True),
+        ("Senior Engineer (Worldwide, incl. Brazil)", "Anywhere", True),
+        ("Senior Engineer, Platform", "Anywhere in the World", True),
+        ("Join us: Senior Engineer", "Worldwide", True),  # "us" is not "US"
+    ],
+)
+def test_country_in_title_limits_the_job(title: str, location: str, ok: bool) -> None:
+    from workgraph.agents.career.leads import nightfit
+
+    cfg = lcfg.LeadsConfig(country="India", regions=["Asia", "APAC"])
+    lead = _lead(title)
+    lead.location = location
+    assert nightfit.eligibility(lead, cfg)[0] is ok

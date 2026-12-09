@@ -20,6 +20,7 @@ from importlib.resources import files
 from typing import Any
 
 from workgraph.agents.career.leads import goal as goalmod
+from workgraph.agents.career.leads import pay as paymod
 from workgraph.agents.career.leads.config import LeadsConfig
 from workgraph.agents.career.leads.normalize import Lead
 
@@ -162,9 +163,19 @@ def _title_words(title: str) -> list[str]:
 # --------------------------------------------------------------------- score
 
 
-def order(lead: Lead) -> tuple[int, float, int, float, str]:
+def order(lead: Lead, cfg: LeadsConfig | None = None) -> tuple[Any, ...]:
     """Sort key: goal fit first (all 0 when the goal is off), then the AI
-    tier (the developer's priority), then score."""
+    tier (the developer's priority), then score. With ``sort = "pay"``, roles
+    the developer can be hired for (goal fit above 0; every lead when the
+    goal is off) come first, best posted pay first, then leads without pay."""
+    if cfg is not None and cfg.sort == "pay":
+        can_do = lead.goal > 0 or not cfg.goal.on
+        return (
+            0 if can_do else 1,
+            0 if lead.pay_hourly else 1,
+            -lead.pay_hourly,
+            *order(lead),
+        )
     return (
         0 if lead.goal >= goalmod.GOAL_TIER else 1,
         -lead.goal,
@@ -243,6 +254,8 @@ def score(
         lead.goal, lead.goal_why = goalmod.fit(lead, cfg.goal)
         goal_pts = goalmod.POINTS * lead.goal
         reasons.insert(0, lead.goal_why)
+    if paymod.apply(lead) and cfg.sort == "pay":
+        reasons.insert(0, f"pay ~${lead.pay_hourly:g}/h")
     bonus = fb.adjust(lead)
     if bonus:
         reasons.append(f"your votes {bonus:+g}")

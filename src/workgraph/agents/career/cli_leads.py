@@ -174,6 +174,11 @@ def add_parsers(sub: Any) -> None:
         "--model", choices=["on", "off"], help="local model reads unclear hours"
     )
     c.add_argument(
+        "--sort",
+        choices=["goal", "pay"],
+        help="goal: goal fit, AI, score (default); pay: best posted pay first",
+    )
+    c.add_argument(
         "--goal",
         choices=["off", "rank", "filter"],
         help="goal fit: rank goal-fit leads first, or filter out the rest",
@@ -680,6 +685,7 @@ def _config(
     setv("country", args.country)
     setv("min_hourly_usd", args.min_hourly_usd)
     setv("at", args.at)
+    setv("sort", args.sort)
     if getattr(args, "days", None) is not None:
         from workgraph.agents.study.config import parse_days
 

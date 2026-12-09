@@ -33,6 +33,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
+import signal
 import subprocess
 import time
 from collections.abc import Callable
@@ -91,11 +92,68 @@ def _lifeline() -> tuple[tuple[int, int], tuple[int, int]]:
     return (fds[0], fds[1]), (fds[2], fds[3])
 
 
+class Spawned:
+    """The started browser: the part of ``subprocess.Popen`` the run uses."""
+
+    def __init__(self, pid: int) -> None:
+        self.pid = pid
+        self.returncode: int | None = None
+        self.lifeline: tuple[int, ...] = ()
+
+    def poll(self) -> int | None:
+        if self.returncode is None:
+            try:
+                pid, status = os.waitpid(self.pid, os.WNOHANG)
+            except ChildProcessError:
+                self.returncode = 0
+            else:
+                if pid:
+                    self.returncode = os.waitstatus_to_exitcode(status)
+        return self.returncode
+
+    def wait(self, timeout: float | None = None) -> int:
+        end = None if timeout is None else time.monotonic() + timeout
+        while (code := self.poll()) is None:
+            if end is not None and time.monotonic() >= end:
+                raise subprocess.TimeoutExpired(str(self.pid), timeout or 0)
+            time.sleep(0.05)
+        return code
+
+    def terminate(self) -> None:
+        if self.poll() is None:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(self.pid, signal.SIGTERM)
+
+
+def _spawn(args: list[str], c_in: int, c_out: int) -> Spawned:
+    """Start ``args`` with our pipe ends as its fds 3 and 4. posix_spawn's
+    dup2 file actions do it in one step; ``subprocess`` with pass_fds=(3, 4)
+    and a preexec dup2 failed now and then with [Errno 9] Bad file descriptor
+    (it marks fds 3 and 4 inheritable before preexec_fn runs, and another
+    thread can close the fd there before the fork)."""
+    null = os.devnull
+    actions = [
+        (os.POSIX_SPAWN_OPEN, 0, null, os.O_RDONLY, 0),
+        (os.POSIX_SPAWN_OPEN, 1, null, os.O_WRONLY, 0),
+        (os.POSIX_SPAWN_OPEN, 2, null, os.O_WRONLY, 0),
+        (os.POSIX_SPAWN_DUP2, c_in, 3),
+        (os.POSIX_SPAWN_DUP2, c_out, 4),
+    ]
+    pid = os.posix_spawn(
+        args[0],
+        args,
+        dict(os.environ),
+        file_actions=actions,
+        setsid=True,  # a Ctrl-C of the run does not reach it twice
+    )
+    return Spawned(pid)
+
+
 def start(
     paths: HubPaths,
     browser: str,
     folder: str,
-    popen: Callable[..., Any] = subprocess.Popen,
+    spawn: Callable[[list[str], int, int], Any] = _spawn,
 ) -> Any:
     """Start the headless study browser; its process (``.lifeline`` holds our
     pipe ends), or None when no browser is installed."""
@@ -105,21 +163,8 @@ def start(
     d = auto.profile_dir(paths)
     d.mkdir(parents=True, exist_ok=True)
     (c_in, c_out), ours = _lifeline()
-
-    def as_fd_3_and_4() -> None:  # in Chrome's child, before exec
-        os.dup2(c_in, 3)
-        os.dup2(c_out, 4)
-
     try:
-        proc = popen(
-            argv(exe, d, folder),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            start_new_session=True,  # a Ctrl-C of the run does not reach it twice
-            pass_fds=(3, 4),
-            preexec_fn=as_fd_3_and_4,  # dup2 only: safe in the child
-        )
+        proc = spawn(argv(exe, d, folder), c_in, c_out)
     except BaseException:
         for fd in ours:
             os.close(fd)

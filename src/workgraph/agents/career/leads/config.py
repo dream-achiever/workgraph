@@ -32,6 +32,7 @@ from workgraph.agents.context import HubPaths
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 _WINDOW_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
 TYPES = ("contract", "part-time", "full-time")
+SORTS = ("goal", "pay")
 SEARCH_PROVIDERS = ("google", "brave")
 
 
@@ -124,6 +125,7 @@ class LeadsConfig:
     resumes: list[Resume] = field(default_factory=list)  # first = default
     search: SearchConfig = field(default_factory=SearchConfig)  # ADR-0086
     goal: GoalConfig = field(default_factory=GoalConfig)  # off = ranking as before
+    sort: str = "goal"  # goal = goal fit, AI, score (as before); pay = best pay first
 
     # ------------------------------------------------------------------ checks
 
@@ -161,6 +163,8 @@ class LeadsConfig:
             raise ValueError("port: 1024 to 65535")
         self.search.validate()
         self.goal.validate()
+        if self.sort not in SORTS:
+            raise ValueError(f"sort {self.sort!r}: one of {', '.join(SORTS)}")
         names = [r.name.lower() for r in self.resumes]
         if len(names) != len(set(names)):
             raise ValueError("resumes: each needs its own name")
@@ -216,6 +220,7 @@ class LeadsConfig:
             "resumes": [r.to_json() for r in self.resumes],
             "search": self.search.to_json(),
             "goal": self.goal.to_json(),
+            "sort": self.sort,
         }
 
 
@@ -233,7 +238,7 @@ def load(paths: HubPaths) -> LeadsConfig:
     cfg = LeadsConfig()
     if not raw:
         return cfg
-    for key in ("window", "tz", "country", "at", "chrome_profile"):
+    for key in ("window", "tz", "country", "at", "chrome_profile", "sort"):
         if isinstance(raw.get(key), str):
             setattr(cfg, key, raw[key].strip())
     for key in (

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.106.2] - 2026-12-09
+
+- fix(localai): tell Claude Code the local model's real context window so prompts never overflow
+
 ## [0.106.1] - 2026-12-09
 
 - fix(career): count an agentic role as goal fit only with an engineering word
