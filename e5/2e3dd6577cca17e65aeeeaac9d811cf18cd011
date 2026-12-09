@@ -1,0 +1,62 @@
+tests/test_agents_guard_prod_readonly.py
+  s_e78f026813f866::t_2c03918b46ba11 43
+src/workgraph/agents/study/bookmarks_readers.py
+  s_e78f026813f866::t_2b62b55ddb7413 65
+src/workgraph/agents/career/leads/pay.py
+  s_e78f026813f866::t_f04e94a44afe07 40-45
+  s_e78f026813f866::t_35427db14eae21 31-38,46
+  s_e78f026813f866::t_16df17c03daa81 85
+  s_e78f026813f866::t_140d7f32cce04b 113-115,119-121
+  s_e78f026813f866::t_417de06a419589 39
+  s_e78f026813f866::t_20477c231b8dfd 116-118
+src/workgraph/agents/study/siteindex_run.py
+  s_e78f026813f866::t_311f5eda747412 71-72
+  s_e78f026813f866::t_e7cc54f16db250 45
+  s_e78f026813f866::t_0e2aee91791c43 194-196
+tests/test_cov_study_runner.py
+  s_e78f026813f866::t_2617f1685ddcd6 327-344
+src/workgraph/agents/study/siteindex_crawl.py
+  s_e78f026813f866::t_7fd182f23761b6 576-581
+  s_e78f026813f866::t_da1d2f557e60d0 69
+tests/test_agents_career_leads_pay.py
+  s_e78f026813f866::t_38a07d5e34ec0c 30-39
+src/workgraph/agents/study/bookmarks_read.py
+  s_e78f026813f866::t_8149ed2fed26a4 244,276
+  s_e78f026813f866::t_1a5dd1a753403f 245-246,261-265,278-280,283,285,287-288,300-303
+  s_e78f026813f866::t_d067c7f7d43a3c 249,252
+  s_e78f026813f866::t_5cf3285bd1aa7c 260
+  s_e78f026813f866::t_0e340fdb47cd4f 277,281-282,284
+  s_e78f026813f866::t_144b2ecce03abc 226,228-235,238,248,250-251,253-259
+src/workgraph/agents/study/sites.py
+  s_e78f026813f866::t_1a5dd1a753403f 508,517-520,524
+  s_e78f026813f866::t_08ed50a8fc75b5 475-480,493
+src/workgraph/agents/study/runner.py
+  s_e78f026813f866::t_9437b53e0f7a45 1357-1363
+tests/test_agents_study_finish.py
+  s_e78f026813f866::t_6f3d389d9c9a00 99-100,103-104,107
+  s_e78f026813f866::t_48c170ec06b293 84-86,92-98,101-102,105-106,108
+  s_e78f026813f866::t_f9a18556c274a8 109-110
+tests/test_agents_study_siteindex_out_of_time.py
+  s_e78f026813f866::t_65449e012afdc3 1-24,32-93
+  s_e78f026813f866::t_958c6d83243e9b 25-31
+tests/test_agents_study_bookmarks_read.py
+  s_e78f026813f866::t_78e9e195023ba0 280-286,288-338
+tests/test_agents_study_kb_dims_context.py
+  s_e78f026813f866::t_2c03918b46ba11 32-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e52e3dd6577cca17e65aeeeaac9d811cf18cd011",
+  "prompts": {},
+  "sessions": {
+    "s_e78f026813f866": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ac10b54b-2b31-4929-afcd-7860e1668040",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
