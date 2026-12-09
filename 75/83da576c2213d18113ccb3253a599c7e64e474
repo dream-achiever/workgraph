@@ -1,0 +1,38 @@
+src/workgraph/agents/graphify_rule.py
+  s_baf73d4e9bff85::t_a561ad5a5cbd2c 1-24,26-69,72,74-105
+  s_baf73d4e9bff85::t_253792b258070e 70-71,73
+  s_baf73d4e9bff85::t_9684042f3fd0ec 25
+tests/test_agents_study_minicheck.py
+  s_baf73d4e9bff85::t_c59c91f52f5e25 154-200
+tests/test_agents_hub.py
+  s_baf73d4e9bff85::t_5e0a01f9f49e2b 495-510,512-514
+  s_baf73d4e9bff85::t_4ebf397f18d4bc 511
+src/workgraph/agents/sync.py
+  s_baf73d4e9bff85::t_3279ab8ec2fc7f 143
+  s_baf73d4e9bff85::t_5ffa70412242b3 20
+src/workgraph/agents/study/minicheck.py
+  s_baf73d4e9bff85::t_70e19410cdb77c 9-15,38,41-42,55-61,72,76-79,120-121,126-128,136-138,141-142,145,148
+tests/test_agents_graphify_rule.py
+  s_baf73d4e9bff85::t_6f0d5c53ea7fa2 9,32
+  s_baf73d4e9bff85::t_c59c91f52f5e25 1-8,10-31,33-61
+src/workgraph/agents/projects.py
+  s_baf73d4e9bff85::t_3279ab8ec2fc7f 37,371-372,374-378,380
+src/workgraph/agents/localmodels/router.py
+  s_baf73d4e9bff85::t_5a2b9afe901090 18,133-134,138-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7583da576c2213d18113ccb3253a599c7e64e474",
+  "prompts": {},
+  "sessions": {
+    "s_baf73d4e9bff85": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "006cd347-dffa-4248-8719-e97d247c84f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
