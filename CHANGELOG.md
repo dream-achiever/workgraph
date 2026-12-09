@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.105.2] - 2026-12-09
+
+- fix(study): learn clean topics from marked pages and keep only real incident reports, with complete STAR outlines
+
 ## [0.105.1] - 2026-12-09
 
 - fix(agents): remove a repo's stale merged instructions when only graphify's rule was left

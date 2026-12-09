@@ -57,8 +57,10 @@ _CAUSE = (
 )
 _RESULT = (
     r"lesson|learn|future|improve|follow[- ]?up|action item|next step|prevent|"
-    r"conclusion|going forward|what we(?:'| a)re doing|takeaway|wrap(?:ping)? up|"
-    r"aftermath"
+    r"conclusion|going forward|what we(?:['\u2019]| a)re doing|takeaway|"
+    r"wrap(?:ping)? up|aftermath|changes we|what we(?:['\u2019]| a)re changing|"
+    r"where (?:do )?we go from here|looking ahead|moving forward|outcome|"
+    r"what(?:['\u2019]s| is) next|recovery complete"
 )
 _ACTION = (
     r"timeline|response|mitigat|remediat|resolution|resolv|fix|recover|"
@@ -66,7 +68,8 @@ _ACTION = (
     r"dig in"
 )
 _SITUATION = (
-    r"impact|summary|background|overview|what happened|incident|context|"
+    r"impact|summary|background|overview|what happened|incident|context|recap|"
+    r"tl;?dr|"
     r"the (?:issue|problem)"
 )
 _PARTS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
@@ -121,6 +124,45 @@ _PROMO = re.compile(
     re.I,
 )
 _WE = re.compile(r"\bwe\b", re.I)
+# a sentence that says how it ended or what changes, for a page with no
+# result section ("Service was fully restored at 14:32 UTC.")
+_OUTCOME = re.compile(
+    r"\b(?:fully (?:restored|recovered|operational)|(?:was|were|been) "
+    r"(?:restored|resolved|recovered|mitigated)|back to normal|returned to normal|"
+    r"recovered fully|we (?:will|are going to|have since|now|plan to)|"
+    r"going forward|in the future|to prevent (?:this|a recurrence|similar)|"
+    r"never happens? again)\b",
+    re.I,
+)
+# a title about incident work in general (tools, pricing, advice, culture),
+# not one incident; a title that names one event (an outage, a report, a
+# date) still counts: "2023-03-08 incident: a deep dive into our incident
+# response". Seen 2026-12-09: 26 of 66 "incidents" were such pages.
+# a sentence saying what the team did, for a page with no action section
+# (an infra log told in one block)
+_DID = re.compile(
+    r"\bwe (?:rolled|restarted|fixed|deployed|reverted|moved|added|disabled|"
+    r"enabled|switched|scaled|patched|failed over|identified|found|traced|"
+    r"mitigated|restored|removed|replaced|isolated|drained|paused|throttled)\b",
+    re.I,
+)
+ITEM_MIN = 40  # characters: a list item counted as a sentence
+ITEM_WORDS = 6
+_GENERIC = re.compile(
+    r"\bincident (?:management|response|reviews?|severity|declaration)\b|"
+    r"\bpost-?mortem (?:software|culture|pitfalls|template)|"
+    r"\b(?:software|tools?|platform|integrations?|pricing|cost|roi|tips|metrics|"
+    r"raises|trends|features|mistakes|pitfalls|culture|handling|strategies|"
+    r"optimi[sz]ing|load balancing|interview)\b|"
+    r"^(?:why|how to|stop|run|use|designing|your|here)\b",
+    re.I,
+)
+_EVENT = re.compile(
+    r"\b(?:outage|incident report|incident summary|post-?mortem of|"
+    r"\d{4}-\d\d-\d\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* "
+    r"\d{1,2}(?:st|nd|rd|th)?)\b",
+    re.I,
+)
 _FOOTER = re.compile(
     r"^(?:see )?related (?:articles|posts|reading)|^read more|^more from|"
     r"^subscribe|^share this|^about the author",
@@ -168,6 +210,8 @@ def is_incident(title: str, headings: list[str], text: str, host: str = "") -> b
         if h and h != own.strip() and len(h.split()) <= HEAD_WORDS:
             heads.append(h)
     if _PROMO.search(own):  # a buyer's guide, list or launch post
+        return False
+    if _GENERIC.search(own) and not _EVENT.search(own):
         return False
     signals = sum(1 for h in heads if _INCIDENT_HEAD.search(h))
     core = any(_CORE_HEAD.search(h) for h in heads)
@@ -219,6 +263,18 @@ def _sentences(body: str) -> list[str]:
     return out
 
 
+def _items(body: str) -> list[str]:
+    """List items without a full stop ("Monitoring quickly alerted us to a
+    high rate of HTTP 500s"): Google's example postmortem writes its lessons
+    so. Used only for a STAR section that has no full sentence."""
+    out = []
+    for row in body.splitlines():
+        r = row.strip().lstrip("-*•> ").strip()
+        if len(r) >= ITEM_MIN and len(r.split()) >= ITEM_WORDS and not _NOISE.match(r):
+            out.append(r[:MAX_SENTENCE])
+    return out
+
+
 def star(text: str) -> dict[str, list[str]]:
     """The STAR outline of an incident page: sentences per part."""
     parts: dict[str, list[str]] = {
@@ -232,6 +288,8 @@ def star(text: str) -> dict[str, list[str]]:
         name = part_of(heading) if heading else ("situation" if i == 0 else "")
         if len(heading.split()) > HEAD_WORDS:  # a linked post's title
             name = ""
+        if name and not sents:  # a part written as a list
+            sents = _items(body)
         for s in sents:
             if not parts["task"] and _TASK.search(s):
                 parts["task"].append(s)
@@ -241,9 +299,26 @@ def star(text: str) -> dict[str, list[str]]:
             middle.extend(s for s in sents if s not in parts["task"])
     if not parts["action"]:  # a story's untitled middle is what was done
         parts["action"] = middle
+    if not parts["action"]:  # one block of text: the sentences saying what was done
+        did = [x for _, b in sections(text) for x in _sentences(b) if _DID.search(x)]
+        rest = [x for x in parts["situation"] if x not in did]
+        if did and rest:  # the situation keeps what happened, gives up what was done
+            parts["action"], parts["situation"] = did, rest
     if not parts["situation"]:  # no intro: the first section is the story
         first = next((b for h, b in sections(text) if b), "")
         parts["situation"] = _sentences(first)
+    if not parts["result"]:  # no result section: how it ended, from the text
+        ends = [
+            x for _, b in sections(text) for x in _sentences(b) if _OUTCOME.search(x)
+        ]
+        ends = ends[-PER_PART:]
+        for k in ("situation", "action"):  # moved, if the part keeps a sentence
+            keep = [x for x in parts[k] if x not in ends]
+            if keep:
+                parts[k] = keep
+            else:
+                ends = [x for x in ends if x not in parts[k]]
+        parts["result"] = ends
     return {k: v[:PER_PART] for k, v in parts.items()}
 
 

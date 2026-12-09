@@ -149,6 +149,42 @@ for _n, _p in _presets.EXTRA.items():  # more presets (siteindex_presets)
     PRESETS.setdefault(_n, {"text": _p["text"], "kinds": list(_p["kinds"])})
 for _a, _n in _presets.EXTRA_ALIASES.items():
     ALIASES.setdefault(_a, _n)
+_DOMAIN: set[str] = set()
+# preset words too broad to make a topic of their own in a learned phrase
+_VAGUE = frozenset(
+    [
+        "tool",
+        "method",
+        "guid",
+        "case",
+        "studi",
+        "best",
+        "practic",
+        "interview",
+        "question",
+        "design",
+        "system",
+        "engin",
+        "data",
+        "model",
+        "servic",
+        "time",
+        "level",
+        "process",
+        "first",
+    ]
+)
+
+
+def _domain() -> set[str]:
+    """Stems of every preset's topics: the words that name a study topic."""
+    if not _DOMAIN:
+        for p in PRESETS.values():
+            for ph in terms.phrases(p["text"]):
+                _DOMAIN.update(ph)
+    return _DOMAIN
+
+
 _EXPERT = re.compile(
     r"\b(senior|staff|principal|advanced|expert|deep[- ]dive|sde-?[34])\b", re.I
 )
@@ -175,6 +211,31 @@ class Goal:
         default_factory=lambda: dict(_presets.DEFAULT_TARGETS)
     )
     half_life: int = 0
+
+    def learn(self, title: str) -> None:
+        """Topics from the title of a page marked useful: only phrases that
+        name a study topic and add to the goal's own. The whole title once
+        became topics, site name and all: "Why They Happen and How to Fix
+        Them" gave "they happen" and "fix them"; "Consistent Hashing | Interview
+        Cake" gave "consistent hash interview cake" (2026-12-09)."""
+        from workgraph.agents.study.siteindex_extract import own_title
+
+        have = [set(t["stems"]) for t in self.topics]
+        dom = _domain() - _VAGUE
+        for p in terms.phrases(own_title(title)):
+            ws = [w for w in p if len(w) > 1]  # "kernel's" -> kernel, s
+            while ws and ws[0] not in dom:  # "create embeddings" -> "embeddings"
+                ws.pop(0)
+            while ws and ws[-1] not in dom:
+                ws.pop()
+            p = tuple(ws)
+            if not p:
+                continue  # no study word: "they happen", "methods & tools"
+            inside = set().union(*(h for h in have if h <= set(p)))
+            if not (set(p) - inside) & dom:
+                continue  # "consistent hash" again; "kafka exactly once" stays
+            self.add(" ".join(p), W_LEARNED)
+            have.append(set(p))
 
     def add(self, text: str, weight: float, preset: str = "") -> None:
         """Topics of ``text``; a preset's topics get the words that tell their
@@ -397,7 +458,7 @@ def _feedback(paths: HubPaths, goals: list[Goal]) -> None:
                 continue
             if row.get("mark") == "useful":
                 g.useful.append(url)
-                g.add(str(row.get("title") or ""), W_LEARNED)
+                g.learn(str(row.get("title") or ""))
             elif row.get("mark") == "not-useful":
                 g.not_useful.append(url)
 
