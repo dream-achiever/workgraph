@@ -1,0 +1,98 @@
+src/workgraph/agents/schedule/remedies.py
+  s_bb3f7dae2da811::t_9db0de50c532cd 152-158
+  s_bb3f7dae2da811::t_881ab37837ae08 117-151,159-163
+  s_bb3f7dae2da811::t_697d989a8e7c29 225-239,243-261
+src/workgraph/agents/study/site_pause.py
+  s_bb3f7dae2da811::t_8f02214cd09fa3 50,63
+  s_bb3f7dae2da811::t_94e0932eaf782d 1-49,51-62,64-69
+tests/test_agents_health_fixes.py
+  s_bb3f7dae2da811::t_858b114001c9f0 55-60,87-95,115-117
+  s_bb3f7dae2da811::t_dc9f34ff8f53d8 1-54,61-86,96-114,118-119
+src/workgraph/agents/schedule/model.py
+  s_bb3f7dae2da811::t_046e738ff1696c 162-173,176
+src/workgraph/agents/health/run.py
+  s_bb3f7dae2da811::t_858b114001c9f0 146-148
+  s_bb3f7dae2da811::t_2fad9cf4ca67c5 1-8,10-34,47-50,52-55,57-145,149-152,161-190
+  s_bb3f7dae2da811::t_a669b454e479ac 9,35-46,51,56,153-160
+src/workgraph/agents/health/waits.py
+  s_bb3f7dae2da811::t_9db0de50c532cd 17,127,129,131,139-140
+  s_bb3f7dae2da811::t_b25e39f399c6c2 18,29,33-35,86
+  s_bb3f7dae2da811::t_67bb2f28dbc6dc 128,141
+  s_bb3f7dae2da811::t_858b114001c9f0 142
+  s_bb3f7dae2da811::t_e517e5587a3d78 1-16,19-28,30-32,36-85,87-112,115-126,130,132-138,143-169
+  s_bb3f7dae2da811::t_a669b454e479ac 113-114
+src/workgraph/agents/health/causes.py
+  s_bb3f7dae2da811::t_669fba0577a513 49
+  s_bb3f7dae2da811::t_858b114001c9f0 105-107,131
+  s_bb3f7dae2da811::t_87133b04a82d8b 1-48,50-104,108-130,132-136,138-139,141-188
+  s_bb3f7dae2da811::t_32a0fbc240f996 137,140
+src/workgraph/agents/health/checks.py
+  s_bb3f7dae2da811::t_bb13da6e9dba00 1-66,72-121,125,128,132-203,206-212,216,220-261
+  s_bb3f7dae2da811::t_1baf8bdd9b3f00 122-124,126-127
+  s_bb3f7dae2da811::t_a669b454e479ac 67-71,204-205,213-215
+  s_bb3f7dae2da811::t_858b114001c9f0 129-131
+  s_bb3f7dae2da811::t_5c77bcb6540586 217-219
+src/workgraph/agents/schedule/runner.py
+  s_bb3f7dae2da811::t_dd9cca6e49d52d 228-231
+  s_bb3f7dae2da811::t_d135a9be54b3ea 44
+  s_bb3f7dae2da811::t_70a5f713d6d784 313-316
+src/workgraph/agents/health/report.py
+  s_bb3f7dae2da811::t_858b114001c9f0 59,112-117
+  s_bb3f7dae2da811::t_7b8e2658752fb0 34-42,44-58,60,108
+  s_bb3f7dae2da811::t_7a8982f22f4be9 1-15,17-33,43,61-89,91-107,110-111,118-135
+  s_bb3f7dae2da811::t_93ce0f683d8bf2 16,90
+  s_bb3f7dae2da811::t_32a0fbc240f996 109
+src/workgraph/agents/study/sites.py
+  s_bb3f7dae2da811::t_7ec42f812c1da8 523-530
+tests/test_agents_health_causes.py
+  s_bb3f7dae2da811::t_a8c46f97d32096 1-36,39,43-61,69-73,78-84,88
+  s_bb3f7dae2da811::t_858b114001c9f0 62-68,74-77,85-87
+  s_bb3f7dae2da811::t_add065a19c2f41 37-38,40-42
+src/workgraph/agents/health/__init__.py
+  s_bb3f7dae2da811::t_a9ffad580b934d 1,3-11
+  s_bb3f7dae2da811::t_4e1c434cb4f9e5 2
+docs/architecture/adr/0096-daily-health-check.md
+  s_bb3f7dae2da811::t_52f4db91d561e5 1-48
+tests/test_agents_schedule_failure_tail.py
+  s_bb3f7dae2da811::t_e9b402b3ea5ae9 1-59
+src/workgraph/agents/health/evidence.py
+  s_bb3f7dae2da811::t_b25e39f399c6c2 185-188
+  s_bb3f7dae2da811::t_41378728d8e396 1-184,189-194,196-199
+  s_bb3f7dae2da811::t_858b114001c9f0 195
+src/workgraph/agents/health/fixes.py
+  s_bb3f7dae2da811::t_669fba0577a513 58,110,150
+  s_bb3f7dae2da811::t_a1fd93c5a7ad7c 213
+  s_bb3f7dae2da811::t_761483db21d9f5 200-212,217-223,227-230
+  s_bb3f7dae2da811::t_5c77bcb6540586 46-50
+  s_bb3f7dae2da811::t_014b8c2e814644 214-216
+  s_bb3f7dae2da811::t_858b114001c9f0 81-88,156-160,224-226
+  s_bb3f7dae2da811::t_80bbdeb840a1f8 1-45,51-57,59-80,89-109,111-149,151-155,161-199,231-243
+src/workgraph/agents/health/cli.py
+  s_bb3f7dae2da811::t_858b114001c9f0 20-22,24-26,73-78
+  s_bb3f7dae2da811::t_da45d5d0c75eb2 1-19,23,27-72,79-94
+tests/test_agents_health_checks.py
+  s_bb3f7dae2da811::t_89a14ea4ba8630 1-43,48-78,82-109,124-129,133
+  s_bb3f7dae2da811::t_858b114001c9f0 44-47,79-81,110-123,130-132
+tests/health_hub.py
+  s_bb3f7dae2da811::t_83ac150174f4d0 1,3-44,48-49,63-111,114-135,139-153,162-168,171-172
+  s_bb3f7dae2da811::t_858b114001c9f0 45-47,50-62,112-113,136-138,154-161,169-170
+  s_bb3f7dae2da811::t_3c4949221a4624 2
+src/workgraph/agents/cli.py
+  s_bb3f7dae2da811::t_f6dfffbe06f795 298-300,666-669
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0e1473157a6431a56bd5d87df48898750a91c9ff",
+  "prompts": {},
+  "sessions": {
+    "s_bb3f7dae2da811": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ead3423-666e-44fa-8b8c-23f7e326cc82",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
