@@ -42,6 +42,10 @@ MAX_PAGES = 80  # new or changed pages fetched per site per sync (be gentle)
 MIN_CHARS = 600  # shorter: a sign-in wall, an index or an empty shell
 MAX_CHARS = 120_000
 PAUSE_S = 0.5  # between page fetches on one site
+# page fetches on one site that fail on the network in a row (timeouts, resets)
+# before the site waits for its next sync: 20 timeouts of ~30 s on one site
+# held a daily pack for 20 min (2026-12-10); HTTP 429 stops the site at once
+NET_FAILS_IN_ROW = 3
 AUTO_DAYS = 7  # generate syncs the library when it is older than this
 THIN_SITEMAP = 5  # fewer pages listed: also read the feed and index-page links
 REFETCH_DAYS = 30  # a page with no date (no lastmod) is fetched again after this
@@ -268,6 +272,7 @@ def sync_site(
     rp, urls, unreadable = listing(site, get, log)
     todo = sorted(urls)
     counts["listed"] = len(todo)
+    in_row = 0  # network failures in a row on this site
     for url in todo:
         f = _file(paths, url)
         old = read_obj(f)
@@ -285,10 +290,22 @@ def sync_site(
             title, text = page_text(raw)
         except Exception as exc:
             log(f"sites: {url}: {type(exc).__name__}: {str(exc)[:100]}")
+            code = getattr(exc, "code", None)
+            if code == 429:
+                log(f"sites: {host_of(url)}: rate limited; the rest wait")
+                break
+            in_row = in_row + 1 if isinstance(exc, OSError) and code is None else 0
+            if in_row >= NET_FAILS_IN_ROW:
+                log(
+                    f"sites: {host_of(url)}: {in_row} network errors in a row; "
+                    "the rest wait"
+                )
+                break
             continue
         finally:
             if pause:
                 time.sleep(pause)
+        in_row = 0
         if len(text) < MIN_CHARS:
             counts["skipped"] += 1
             continue

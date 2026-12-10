@@ -134,7 +134,10 @@ def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         data,
         write,
         cli._log,
-        open_reason=lambda: officequeue.office_open(paths, dt.datetime.now()),
+        open_reason=lambda: (
+            officequeue.office_open(paths, dt.datetime.now())
+            or _today_first(paths, cfg)
+        ),
         deadline=_deadline(args.max_minutes),
         finish_by=_finish_by(paths),
     )
@@ -143,6 +146,20 @@ def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         + (f" ({res.stopped})" if res.left and res.stopped else "")
     )
     return rebuild.RETRY_LATER if res.left else 0
+
+
+def _today_first(paths: HubPaths, cfg: cfgmod.StudyConfig) -> str:
+    """Why an earlier day must wait: today's pack is not written yet. The
+    rebuild shares the writer and the model hours with it, and a rebuild that
+    ran all afternoon left 2026-12-08 without a pack."""
+    from workgraph.agents.study import runner
+
+    now = dt.datetime.now()
+    if runner.load_state(paths).get("paused"):
+        return ""
+    if runner.days_to_write(paths, cfg, now):
+        return "today's pack is written first"
+    return ""
 
 
 def _deadline(max_minutes: int | None) -> float | None:

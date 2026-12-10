@@ -25,9 +25,12 @@ from workgraph.agents.context import HubPaths
 
 # A Python process that outlives a reinstall of its own package fails on its
 # next lazy import of a workgraph module (seen 2026-11-30 21:00: study tick).
+# A start during the reinstall fails on any package of the tool's own
+# environment, e.g. ``mcp`` half replaced (seen 2026-12-10 12:20: career-leads).
 MID_RUN = (
     r"re:(ImportError: cannot import name \S+ from '?workgraph\b"
-    r"|ModuleNotFoundError: No module named '?workgraph\.)"
+    r"|ModuleNotFoundError: No module named '?workgraph\."
+    r"|uv/tools/workgraph/[^\n]*\n(?:[^\n]*\n)*?(?:ModuleNotFoundError|ImportError):)"
 )
 
 

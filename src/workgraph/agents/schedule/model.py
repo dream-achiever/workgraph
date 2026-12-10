@@ -20,6 +20,10 @@ NOTIFY = ("failure", "always", "never")
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DEFAULT_TIMEOUT_S = 900
 DEFAULT_RETRY_MINUTES = 15
+# a daily job (``at`` slots) whose run failed is tried again this many more
+# times the same day, ``retry_minutes`` apart: one transient failure (a
+# network blip, a reinstall at that moment) no longer costs the whole day
+FAILED_RETRIES_PER_DAY = 2
 HUMAN_REVIEW_EXIT = 3
 _NAME_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
 _TIME_RE = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
@@ -268,6 +272,18 @@ def _missed_slot(
     return ""
 
 
+def _waits_for_network(jstate: dict[str, Any]) -> bool:
+    """The last deferral was for the internet (``network`` or a ``host:``)."""
+    reason = str(jstate.get("last_skip_reason") or "")
+    return any(r.strip().startswith(("network", "host:")) for r in reason.split(";"))
+
+
+def _failures_on(jstate: dict[str, Any], day: dt.date) -> int:
+    """Failed runs of the job on ``day`` (``failures``: ``{"day", "count"}``)."""
+    rec = jstate.get("failures") or {}
+    return int(rec.get("count", 0)) if rec.get("day") == day.isoformat() else 0
+
+
 def due_reason(
     job: Job,
     jstate: dict[str, Any],
@@ -297,10 +313,22 @@ def due_reason(
         return ""
     last_deferred = _parse(jstate.get("last_deferred"))
     last_attempt = _parse(jstate.get("last_attempt"))
+    retry = dt.timedelta(minutes=max(job.retry_minutes, 1))
     if last_deferred and (last_attempt is None or last_deferred > last_attempt):
-        if now - last_deferred < dt.timedelta(minutes=max(job.retry_minutes, 1)):
+        if "network-change" in events and _waits_for_network(jstate):
+            return "retry: network back"  # do not wait out retry_minutes
+        if now - last_deferred < retry:
             return ""
         return "retry after deferral"
+    if (
+        job.at
+        and jstate.get("last_status") == "failed"
+        and last_attempt
+        and last_attempt.date() == now.date()
+        and _failures_on(jstate, now.date()) <= FAILED_RETRIES_PER_DAY
+        and now - last_attempt >= retry
+    ):
+        return "retry after failure"
     if quiet and job.quiet_hours:  # a deferred slot above still retries
         return _slot(job, now, last_attempt)
     hit = sorted(set(job.on) & events)

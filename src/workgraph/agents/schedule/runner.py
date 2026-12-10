@@ -373,6 +373,11 @@ def _update_state(paths: HubPaths, job: Job, r: RunReport, began: dt.datetime) -
         js["last_exit"] = next((s["exit"] for s in r.steps if s["exit"]), 0)
         if r.status in ("ok", "review"):
             js["last_success"] = stamp
+        if r.status == "failed":  # counted per day: due_reason retries a few
+            day = began.date().isoformat()
+            rec = js.get("failures") or {}
+            count = int(rec.get("count", 0)) if rec.get("day") == day else 0
+            js["failures"] = {"day": day, "count": count + 1}
         js["gaps"] = r.gaps
     save_state(paths, state)
 
@@ -442,6 +447,11 @@ def _models_open(paths: HubPaths, now: dt.datetime) -> bool:
     return hours.load_safe(paths).open_at(now)
 
 
+def _run_order(item: tuple[str, Job]) -> tuple[int, str]:
+    name, job = item
+    return sum(s.timeout_s for s in job.steps), name
+
+
 def dispatch(
     paths: HubPaths, *, env: Env | None = None, only: str | None = None
 ) -> dict[str, Any]:
@@ -463,7 +473,10 @@ def dispatch(
             else True
         )
         runs = []
-        for name, job in sorted(jobs.items()):
+        # shortest time limit first: jobs run one at a time, so a long queue
+        # (office-queue, up to hours) must not hold back a short daily job
+        # due in the same tick (the study pack waited 2h41m on 2026-12-10)
+        for name, job in sorted(jobs.items(), key=_run_order):
             if only and name != only:
                 continue
             why = due_reason(

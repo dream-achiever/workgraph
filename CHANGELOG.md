@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.107.2] - 2026-12-10
+
+- fix(agents): retry failed daily jobs, run as soon as the network is back, and write today's study pack before rebuilds
+
 ## [0.107.1] - 2026-12-09
 
 - fix(study): check each primer claim against a passage found for its own words and stop fact-checking advice
