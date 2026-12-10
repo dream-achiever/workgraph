@@ -236,6 +236,39 @@ def _independent(argv: Sequence[str]) -> bool:
     return _matches(argv, INDEPENDENT)
 
 
+SlotFn = Callable[[dt.datetime], "tuple[float, str] | None"]
+
+
+def next_slot(paths: HubPaths, now: dt.datetime) -> tuple[float, str] | None:
+    """Seconds to the next fixed time (``at``) today of another enabled job,
+    and ``"job HH:MM"``. The queue gives way to it: jobs run one at a time,
+    and a 2 h 41 min rebuild held the daily study back on 2026-12-10. A
+    once-a-day job that already succeeded today does not count."""
+    from workgraph.agents.schedule.model import DAYS, load_jobs, load_state
+
+    try:
+        jobs, state = load_jobs(paths), load_state(paths)["jobs"]
+    except (OSError, ValueError):
+        return None
+    today = now.date().isoformat()
+    best: tuple[float, str] | None = None
+    for name, job in jobs.items():
+        if name == JOB or not job.enabled:
+            continue
+        if job.days and DAYS[now.weekday()] not in job.days:
+            continue
+        done = str(state.get(name, {}).get("last_success") or "")
+        if job.once_per_day_after_success and done.startswith(today):
+            continue
+        for at in job.at:
+            hh, mm = (int(x) for x in at.split(":"))
+            when = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            secs = (when - now).total_seconds()
+            if secs > 0 and (best is None or secs < best[0]):
+                best = (secs, f"{name} {at}")
+    return best
+
+
 def run_due(
     paths: HubPaths,
     now: dt.datetime | None = None,
@@ -243,6 +276,7 @@ def run_due(
     log: Callable[[str], None] = lambda _m: None,
     clock: Callable[[], float] = time.monotonic,
     now_fn: Callable[[], dt.datetime] | None = None,
+    slot: SlotFn | None = None,
 ) -> dict[str, Any]:
     """Run every pending command now, if it is an office day in the model
     hours. ``{"ran": [...], "closed": reason}``.
@@ -252,9 +286,15 @@ def run_due(
     command gets at most ``RUN_TIMEOUT`` or the budget left, and no command
     starts with less than ``MIN_START`` left or once the model hours close.
     After a command pauses (``RETRY_LATER``) only ``INDEPENDENT`` commands
-    queued behind it still run."""
+    queued behind it still run.
+
+    Another job's fixed time (``next_slot``) bounds the run too: no command
+    starts less than ``MIN_START`` before it, and a ``SELF_TIMED`` command
+    must stop by then (it continues on the next run), so a daily job is not
+    left waiting for hours behind the queue."""
     fixed = now
     current = now_fn or (lambda: fixed or dt.datetime.now())
+    slot = slot or (lambda t: next_slot(paths, t))
     now = now or current()
     closed = office_open(paths, now)
     if closed:
@@ -269,12 +309,20 @@ def run_due(
         if paused and not _independent(item["argv"]):
             continue  # it may need the paused command's work: keep the order
         left = QUEUE_BUDGET - (clock() - start)
-        closed = office_open(paths, current())
+        at = current()
+        closed = office_open(paths, at)
         if closed or left < MIN_START:
             log(f"office queue stops: {closed or 'time budget used'}")
             break
+        due = slot(at)
+        if due is not None and due[0] < MIN_START:
+            log(f"office queue stops: {due[1]} is due; the queue goes on after it")
+            break
         log(f"office queue: {shlex.join(item['argv'])}")
-        limit = left if _matches(item["argv"], SELF_TIMED) else min(RUN_TIMEOUT, left)
+        if _matches(item["argv"], SELF_TIMED):
+            limit = left if due is None else min(left, due[0])
+        else:  # cannot pause halfway: keeps its own limit once started
+            limit = min(RUN_TIMEOUT, left)
         code, out = runner(list(item["argv"]), int(limit))
         if code == RETRY_LATER:  # more to do: same place in the queue, no try used
             _update(

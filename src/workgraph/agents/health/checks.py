@@ -163,9 +163,12 @@ def job_leads(ctx: Ctx, day: dt.date) -> Cell:
     from workgraph.agents.career.leads.config import leads_dir
     from workgraph.agents.study.config import read_obj
 
-    if day.weekday() >= 5:
-        return Cell("job-leads", day, "skip", "weekend")
+    # a model job: not due on a weekend or work-from-home day (ADR-0089); the
+    # 2026-12-04 and 12-07 "missing" lists were WFH days the logs record
+    off = ctx.office(day)
     folder = leads_dir(ctx.paths)
+    if day.weekday() >= 5 or (off and not (folder / f"{day}.md").is_file()):
+        return Cell("job-leads", day, "skip", off)
     fails = _failed_runs(ctx, day, "career-leads")
     if not (folder / f"{day.isoformat()}.md").is_file():
         closed = ctx.close is None or ctx.now.time() >= ctx.close

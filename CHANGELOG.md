@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.108.1] - 2026-12-10
+
+- fix(agents): stop false offline after wake, let the office queue give way to daily jobs and skip leads on work-from-home days
+
 ## [0.108.0] - 2026-12-10
 
 - feat(agents): check each daily feature's real result every day, name each failure's cause and pause dead site domains automatically

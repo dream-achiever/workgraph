@@ -235,7 +235,7 @@ def read(
 
     today = today or dt.date.today()
     resolves = resolves or sites._resolves
-    online = online or outage.internet_up
+    online = online or outage.internet_up_settled
     data = load(paths)
     state = data["pages"]
     listings = _Listings(get)

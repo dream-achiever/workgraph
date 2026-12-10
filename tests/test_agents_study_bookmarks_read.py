@@ -336,3 +336,32 @@ def test_a_dead_domain_after_a_live_one_is_set_aside_without_a_probe(
         online=lambda: probes.append(1) or False,
     )
     assert out["ok"] == 1 and out["failed:dns"] == 1 and probes == []
+
+
+def test_a_probe_that_says_no_just_after_wake_does_not_stop_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real log, study tick 2026-12-09: "[15:37:36] bookmarks: offline; the
+    rest wait for the next run", then at 15:38:55 the same run's probe said the
+    internet worked. The default probe now asks again before saying offline."""
+    from workgraph.agents.study import siteindex_outage as outage
+
+    answers = iter([False, False, True])  # DNS back on the third ask
+    monkeypatch.setattr(outage, "internet_up", lambda *a, **k: next(answers, True))
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    paths = HubPaths(tmp_path)
+    dead1 = "https://javatpoint.com/guides/a-b"
+    dead2 = "https://dead-two.dev/guides/a-b"
+    good = "https://blog.dev/guides/consistent-hashing-explained"
+    _index(paths, {dead1: {}, dead2: {}, good: {}})
+    logs: list[str] = []
+    out = bookmarks_read.read(
+        paths,
+        fake_get({good: LONG, "https://blog.dev/robots.txt": ""}),
+        log=logs.append,
+        today=DAY,
+        pause=0,
+        resolves=lambda h: h == "blog.dev",
+    )
+    assert "stopped" not in out and out["ok"] == 1 and out["failed:dns"] == 2
+    assert not any("offline" in m for m in logs)

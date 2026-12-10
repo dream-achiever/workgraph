@@ -492,7 +492,7 @@ OFFLINE_AFTER = 2  # hosts in a row that do not resolve: the Mac is offline
 def _internet_up() -> bool:
     from workgraph.agents.study import siteindex_outage as outage
 
-    return outage.internet_up()
+    return outage.internet_up_settled()
 
 
 def sync(

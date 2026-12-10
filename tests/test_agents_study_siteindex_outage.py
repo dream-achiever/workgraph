@@ -10,6 +10,8 @@ import urllib.error
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from test_agents_study_siteindex import DAY, SITE, B, FakeWeb, _http, _site
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_crawl as crawl
@@ -133,3 +135,41 @@ def test_reseed_leaves_a_site_with_queued_or_unseeded_pages_alone(
         con.execute("DELETE FROM queue")
         store.mark(con, f"{B}/private/x", "robots", DAY.isoformat())
         assert outage.reseed(con, site, later) == 1  # robots stays out
+
+
+def test_settled_probe_asks_again_before_saying_offline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Mac that just woke: DNS fails for seconds, then works (study tick
+    2026-12-09 15:37:36 "offline", 15:38:55 online in the same run)."""
+    answers = iter([False, False, True])
+    slept: list[float] = []
+    now = [0.0]
+
+    def sleep(s: float) -> None:
+        slept.append(s)
+        now[0] += s
+
+    monkeypatch.setattr(outage, "internet_up", lambda *a, **k: next(answers))
+    assert outage.internet_up_settled(sleep=sleep, clock=lambda: now[0])
+    assert slept == [outage.WAIT_EVERY_S]
+
+
+def test_settled_probe_still_says_offline_when_it_stays_down(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = [0.0]
+
+    def sleep(s: float) -> None:
+        now[0] += s
+
+    monkeypatch.setattr(outage, "internet_up", lambda *a, **k: False)
+    assert not outage.internet_up_settled(sleep=sleep, clock=lambda: now[0])
+    assert now[0] >= outage.SETTLE_S
+
+
+def test_one_sites_errors_do_not_claim_the_network_is_down() -> None:
+    """Real log 2026-12-10 16:49: "site tutflix.com: read 0, ... (network down:
+    pages put back ...)" then "site tutflix.com: unreachable" - the per-site
+    line now states what it knows; the run's next line gives the verdict."""
+    assert "network down" not in outage.STOPPED and "offline" not in outage.STOPPED

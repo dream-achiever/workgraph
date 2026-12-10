@@ -70,6 +70,22 @@ def test_work_from_home_day_from_the_logs_is_not_due(tmp_path: Path) -> None:
     assert (cell.status, cell.why) == ("skip", "work-from-home day")
 
 
+def test_no_leads_list_on_a_work_from_home_day_is_not_due(tmp_path: Path) -> None:
+    """Real logs: "work from home on Fri 2026-12-04" and "... Mon 2026-12-07";
+    career-leads is a model job, so no list those days is expected, not a
+    failure (the grid showed job-leads failed on both)."""
+    paths = health_hub.make(tmp_path)
+    gen = paths.agents_dir / "study" / "logs" / "generate.log"
+    gen.write_text(
+        gen.read_text() + "\n=== 2026-12-07T09:00:05\nstudy: work from home on Mon "
+        "2026-12-07: local models are off today\n",
+        encoding="utf-8",
+    )
+    res = _run(paths)
+    cell = _cell(res, "job-leads", "2026-12-07")
+    assert (cell.status, cell.why) == ("skip", "work-from-home day")
+
+
 def test_weekend_is_not_due(tmp_path: Path) -> None:
     res = _run(health_hub.make(tmp_path))
     assert _cell(res, "study-pack", "2026-12-06").status == "skip"

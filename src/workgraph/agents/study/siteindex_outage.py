@@ -24,7 +24,9 @@ STREAK = 3  # network failures in a row that mean "offline"
 RESEED_MAX_DAYS = 32
 # failed statuses worth one more try on an empty site ("robots" stays out)
 REREAD = ("gone", "network", "blocked", "short", "signin", "premium")
-STOPPED = "network down: pages put back in the queue for the next run"
+# one site's network errors, not yet a verdict on the internet: the run probes
+# it next and logs "unreachable" (this site) or "the internet is down"
+STOPPED = "network errors in a row: pages put back in the queue for the next run"
 
 
 class Outage:
@@ -138,3 +140,23 @@ def wait_online(
             return True
         sleep(min(WAIT_EVERY_S, max(0.0, deadline - clock())))
     return probe()
+
+
+SETTLE_S = 60.0  # a Mac that just woke or changed network can take this long
+
+
+def internet_up_settled(
+    wait_s: float = SETTLE_S,
+    sleep: Callable[[float], None] | None = None,
+    clock: Callable[[], float] | None = None,
+) -> bool:
+    """``internet_up``, but a "no" is asked again for up to ``wait_s``.
+
+    Scheduled runs start the moment the Mac wakes or the network changes, when
+    DNS may not answer for a few seconds: one instant "no" made the bookmark
+    reader stop as "offline" while the same run read pages a minute later
+    (2026-12-09 15:37:36 offline, 15:38:55 online)."""
+    import time
+
+    clock = clock or time.monotonic
+    return internet_up() or wait_online(clock() + wait_s, internet_up, sleep, clock)

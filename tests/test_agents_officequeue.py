@@ -264,3 +264,73 @@ def test_closes_at_is_the_end_of_todays_hours() -> None:
     h = hours.Hours(start="09:00", end="17:30")
     assert h.closes_at(OFFICE_DAY) == dt.datetime(2026, 12, 8, 17, 30)
     assert h.closes_at(EVENING) is None
+
+
+# ---- the queue gives way to another job's fixed time -------------------------------
+def _study_job(p: HubPaths, at: list[str], once: bool = False) -> None:
+    from workgraph.agents.schedule.model import Job, Step, save_jobs
+
+    jobs = load_jobs(p)
+    jobs["study"] = Job(
+        name="study",
+        steps=[Step(["workgraph", "agents", "study", "tick"], 2700)],
+        at=at,
+        once_per_day_after_success=once,
+    )
+    save_jobs(p, jobs)
+
+
+def test_a_rebuild_stops_before_the_next_daily_slot(paths: HubPaths) -> None:
+    """Real log 2026-12-10: office-queue ran `study rebuild` 12:25-15:06 and
+    the study tick due at 09:00 (and 13:00) started only at 15:06. A rebuild
+    started at 12:25 now must stop by 13:00, and nothing starts at 12:55."""
+    _study_job(paths, ["09:00", "11:00", "13:00", "15:00"])
+    oq.add(paths, REBUILD, now=WFH_DAY)
+    limits: list[int] = []
+    logs: list[str] = []
+
+    def runner(argv: list[str], timeout: int) -> tuple[int, str]:
+        limits.append(timeout)
+        return oq.RETRY_LATER, "no time for one more day"
+
+    oq.run_due(paths, dt.datetime(2026, 12, 10, 12, 25), runner)
+    assert limits == [35 * 60]  # up to 13:00, not the 3 h 50 min budget
+    limits.clear()
+    oq.run_due(paths, dt.datetime(2026, 12, 10, 12, 55), runner, log=logs.append)
+    assert limits == [] and logs == [
+        "office queue stops: study 13:00 is due; the queue goes on after it"
+    ]
+
+
+def test_a_command_that_cannot_pause_keeps_its_limit(paths: HubPaths) -> None:
+    _study_job(paths, ["11:00"])
+    oq.add(paths, ["workgraph", "agents", "study", "notes", "index"], now=WFH_DAY)
+    limits: list[int] = []
+
+    def runner(argv: list[str], timeout: int) -> tuple[int, str]:
+        limits.append(timeout)
+        return 0, ""
+
+    oq.run_due(paths, dt.datetime(2026, 12, 8, 10, 0), runner)
+    assert limits == [oq.RUN_TIMEOUT]  # killing it at 11:00 would lose its work
+
+
+def test_no_slot_means_the_old_budget(paths: HubPaths) -> None:
+    oq.add(paths, REBUILD, now=WFH_DAY)
+    limits: list[int] = []
+    oq.run_due(
+        paths, OFFICE_DAY, lambda a, t: limits.append(t) or (0, ""), clock=lambda: 0.0
+    )
+    assert limits == [oq.QUEUE_BUDGET]
+
+
+def test_next_slot_skips_a_once_a_day_job_done_today(paths: HubPaths) -> None:
+    from workgraph.agents.schedule.model import load_state, save_state
+
+    _study_job(paths, ["11:30"], once=True)
+    now = dt.datetime(2026, 12, 10, 10, 0)
+    assert oq.next_slot(paths, now) == (90 * 60, "study 11:30")
+    state = load_state(paths)
+    state["jobs"]["study"] = {"last_success": "2026-12-10T09:05:00"}
+    save_state(paths, state)
+    assert oq.next_slot(paths, now) is None

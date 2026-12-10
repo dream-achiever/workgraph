@@ -145,8 +145,9 @@ BUILTIN: list[dict[str, object]] = [
         "name": "lock-wait-office-queue",
         "match": [r"re:waited .* behind office-queue"],
         "remedy": "A long office-queue run held the scheduler lock, so this job "
-        "started late. The dispatcher runs the shortest job first since "
-        "2026-12-10; if it repeats, lower office-queue's step time limit.",
+        "started late. The dispatcher runs the shortest job first and the "
+        "queue gives way to other jobs' fixed times (officequeue.next_slot) "
+        "since 2026-12-11; if it repeats, a command that cannot pause ran long.",
     },
     {
         "name": "timed-out",
