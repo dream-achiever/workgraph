@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Phase 2: a named cause for each failure, from the job logs.
+
+Every name comes from the scheduler's remedies table
+(:mod:`workgraph.agents.schedule.remedies`: your ``~/.agents/remedies.json``
+first, then the built-in rows), so a cause found here and a job's own report
+use the same words and the same advice.
+
+* a failed run: its output tail (history, else its log block);
+* any log block: an HTTP 429 loop, or "offline" while the same run worked;
+* site lines ``cannot resolve HOST``: a dead domain (days per host);
+* a lock wait: "JOB waited N behind OTHER".
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+from dataclasses import dataclass
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.health.evidence import Block, Run
+from workgraph.agents.health.waits import Wait
+from workgraph.agents.schedule import remedies
+
+BLOCK_CAUSES = ("http-429-loop", "false-offline")
+_DEAD = re.compile(r"sites: ([a-z0-9.-]+\.[a-z]{2,}): cannot resolve")
+_429_HOST = re.compile(r"(?:https?://([^/\s:]+)[^\n]*?)?HTTP (?:Error )?429")
+_ERROR_LINE = re.compile(r"\w*(?:Error|Exception)\b[^\n]*|\[timed out after \d+s\]")
+
+
+@dataclass
+class Cause:
+    day: dt.date
+    at: dt.datetime
+    job: str
+    name: str  # remedies row name, or "unknown"
+    evidence: str
+    remedy: str = ""
+
+    @property
+    def key(self) -> str:
+        return f"{self.day}:{self.job}:{self.name}:{self.evidence[:60]}"
+
+
+def _evidence(tail: str) -> str:
+    hits = _ERROR_LINE.findall(tail)
+    if hits:
+        return str(hits[-1]).strip()[:200]
+    lines = [ln.strip() for ln in tail.splitlines() if ln.strip()]
+    return lines[-1][:200] if lines else "(no output kept)"
+
+
+def _named(paths: HubPaths, text: str) -> remedies.Remedy | None:
+    try:
+        return remedies.match(paths, text)
+    except ValueError:  # an unreadable remedies.json: built-in rows only
+        return next(
+            (
+                remedies.Remedy(str(r["name"]), str(r["remedy"]))
+                for r in remedies.BUILTIN
+                if remedies._row_hits(r, text)
+            ),
+            None,
+        )
+
+
+def failed_runs(paths: HubPaths, runs: list[Run]) -> list[Cause]:
+    out = []
+    for r in runs:
+        if r.status != "failed":
+            continue
+        found = _named(paths, r.tail) if r.tail else None
+        name = found.name if found else (r.remedy or "unknown")
+        out.append(
+            Cause(
+                r.start.date(),
+                r.start,
+                r.job,
+                name,
+                _evidence(r.tail),
+                found.remedy if found else "",
+            )
+        )
+    return out
+
+
+def _all(paths: HubPaths, text: str) -> list[remedies.Remedy]:
+    try:
+        return remedies.match_all(paths, text)
+    except ValueError:
+        return []
+
+
+def log_blocks(paths: HubPaths, blocks: list[Block]) -> list[Cause]:
+    """HTTP 429 loops and false "offline" in any run's log (failed or not)."""
+    out = []
+    for b in blocks:
+        for found in _all(paths, b.body):
+            if found.name not in BLOCK_CAUSES:
+                continue
+            if found.name == "http-429-loop":
+                hosts = {h for h in _429_HOST.findall(b.body) if h}
+                n = len(re.findall(r"HTTP (?:Error )?429", b.body))
+                ev = f"{n} x HTTP 429" + (
+                    f" from {', '.join(sorted(hosts)[:3])}" if hosts else ""
+                )
+            else:
+                line = next(
+                    (
+                        ln
+                        for ln in b.body.splitlines()
+                        if re.search(r"\boffline\b|network down", ln)
+                    ),
+                    "",
+                )
+                ev = f"said `{line.strip()[:90]}` in a run that read pages or pushed"
+            out.append(Cause(b.at.date(), b.at, b.job, found.name, ev, found.remedy))
+    return out
+
+
+def dead_hosts(blocks: list[Block]) -> dict[str, set[dt.date]]:
+    """Host -> days on which a run logged that it cannot resolve."""
+    out: dict[str, set[dt.date]] = {}
+    for b in blocks:
+        for host in _DEAD.findall(b.body):
+            out.setdefault(host, set()).add(b.at.date())
+    return out
+
+
+def dead_domains(paths: HubPaths, blocks: list[Block], min_days: int) -> list[Cause]:
+    row = remedies.named(paths, "dead-domain")
+    out = []
+    for host, days in sorted(dead_hosts(blocks).items()):
+        if len(days) < min_days:
+            continue
+        last = max(b.at for b in blocks if f"sites: {host}: cannot resolve" in b.body)
+        out.append(
+            Cause(
+                last.date(),
+                last,
+                "study",
+                "dead-domain",
+                f"{host} did not resolve on {len(days)} day(s)",
+                row.remedy if row else "",
+            )
+        )
+    return out
+
+
+def lock_waits(paths: HubPaths, found: list[Wait]) -> list[Cause]:
+    out = []
+    for w in found:
+        text = w.text()
+        row = _named(paths, text)
+        out.append(
+            Cause(
+                w.started.date(),
+                w.started,
+                w.job,
+                row.name if row else "lock-wait",
+                text,
+                row.remedy if row else "",
+            )
+        )
+    return out
+
+
+def scan(
+    paths: HubPaths,
+    runs: list[Run],
+    blocks: list[Block],
+    found_waits: list[Wait],
+    dead_min_days: int,
+) -> list[Cause]:
+    causes = (
+        failed_runs(paths, runs)
+        + lock_waits(paths, found_waits)
+        + log_blocks(paths, blocks)
+        + dead_domains(paths, blocks, dead_min_days)
+    )
+    seen: set[str] = set()
+    out = []
+    for c in sorted(causes, key=lambda c: c.at, reverse=True):
+        if c.key not in seen:
+            seen.add(c.key)
+            out.append(c)
+    return out

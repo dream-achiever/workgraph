@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.108.0] - 2026-12-10
+
+- feat(agents): check each daily feature's real result every day, name each failure's cause and pause dead site domains automatically
+
 ## [0.107.2] - 2026-12-10
 
 - fix(agents): retry failed daily jobs, run as soon as the network is back, and write today's study pack before rebuilds

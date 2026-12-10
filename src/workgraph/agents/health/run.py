@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: Apache-2.0
+"""One health run: evidence -> checks -> causes -> tier B fixes -> checks
+again -> ``health.md`` -> a notification only for what needs you (once)."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.health import causes as causes_mod
+from workgraph.agents.health import checks, evidence, fixes, report
+from workgraph.agents.health.causes import Cause
+from workgraph.agents.health.checks import Cell
+from workgraph.agents.health.fixes import Fix
+
+DAYS = 14
+LOOKBACK_EXTRA = 2  # days of history before the window (previous attempts)
+
+
+@dataclass
+class Result:
+    cells: list[Cell]
+    causes: list[Cause]
+    fixes: list[Fix]
+    needs_you: list[str]
+    path: Path
+    told: list[str] = field(default_factory=list)
+
+
+_WFH_LOG = re.compile(r"work from home on \w{3} (\d{4}-\d\d-\d\d)")
+
+
+def wfh_days_logged(blocks: list[evidence.Block]) -> set[dt.date]:
+    """Days the logs say were work-from-home days (the settings file drops
+    past dates, the logs keep them)."""
+    return {dt.date.fromisoformat(d) for b in blocks for d in _WFH_LOG.findall(b.body)}
+
+
+def _office(
+    paths: HubPaths, logged_wfh: set[dt.date] | None = None
+) -> Callable[[dt.date], str]:
+    from workgraph.agents.localmodels import hours, wfh
+
+    h, w = hours.load_safe(paths), wfh.load_safe(paths)
+    names = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    logged = logged_wfh or set()
+
+    def why_not(day: dt.date) -> str:
+        if day.weekday() >= 5:
+            return "weekend"
+        if w.on(day) or day in logged:
+            return "work-from-home day"
+        if not h.any_time and names[day.weekday()] not in h.days:
+            return "no model hours"
+        return ""
+
+    return why_not
+
+
+def _close(paths: HubPaths) -> dt.time | None:
+    from workgraph.agents.localmodels import hours
+
+    h = hours.load_safe(paths)
+    return None if h.any_time else dt.time.fromisoformat(h.end)
+
+
+def _gate(paths: HubPaths) -> dict[str, list[str]]:
+    from workgraph.agents.study import gate
+
+    folder = paths.agents_dir / "study" / "packs"
+    try:
+        rows, _ = gate.report(folder, days=100_000)
+    except (OSError, ValueError):
+        return {}
+    return {r["pack"]: [x.check for x in r["results"] if not x.ok] for r in rows}
+
+
+def _jobs(paths: HubPaths) -> dict:  # type: ignore[type-arg]
+    from workgraph.agents.schedule.model import load_jobs
+
+    try:
+        return load_jobs(paths)
+    except (OSError, ValueError):
+        return {}
+
+
+def _state_file(paths: HubPaths) -> Path:
+    return paths.agents_dir / "health" / "state.json"
+
+
+def _tell(
+    paths: HubPaths, items: list[str], post: Callable[[str, str], bool]
+) -> list[str]:
+    """Notify once per item ever seen; returns what was told now."""
+    path = _state_file(paths)
+    try:
+        told = set(json.loads(path.read_text(encoding="utf-8")).get("told", []))
+    except (OSError, ValueError):
+        told = set()
+    new = [i for i in items if i not in told]
+    if new:
+        head = new[0] if len(new) == 1 else f"{len(new)} items; first: {new[0]}"
+        post("workgraph health: needs you", head[:220])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        keep = sorted(told | set(new))[-500:]
+        path.write_text(json.dumps({"told": keep}, indent=1), encoding="utf-8")
+    return new
+
+
+def _default_post(title: str, message: str) -> bool:
+    from workgraph.agents.brief.macos import notify
+
+    return notify(title, message)
+
+
+def _default_online() -> bool:
+    from workgraph.agents.study.siteindex_outage import internet_up
+
+    return internet_up()
+
+
+def _default_resolves(host: str) -> bool:
+    from workgraph.agents.study.sites import _resolves
+
+    return _resolves(host)
+
+
+def run(
+    paths: HubPaths,
+    *,
+    now: dt.datetime | None = None,
+    days: int = DAYS,
+    fix: bool = True,
+    notify: bool = True,
+    resolves: Callable[[str], bool] | None = None,
+    online: Callable[[], bool] | None = None,
+    post: Callable[[str, str], bool] | None = None,
+) -> Result:
+    now = now or dt.datetime.now()
+    window = [now.date() - dt.timedelta(days=i) for i in range(days - 1, -1, -1)]
+    since = dt.datetime.combine(
+        window[0] - dt.timedelta(days=LOOKBACK_EXTRA), dt.time()
+    )
+    runs, blocks = evidence.evidence(paths, since)
+
+    def check() -> tuple[list[Cell], list[Cause]]:
+        ctx = checks.Ctx(
+            paths,
+            now,
+            runs,
+            blocks,
+            _jobs(paths),
+            _office(paths, wfh_days_logged(blocks)),
+            _close(paths),
+            _gate(paths),
+        )
+        cells = checks.run_all(ctx, window)
+        in_window = [b for b in blocks if b.at.date() >= window[0]]
+        found = causes_mod.scan(
+            paths,
+            [r for r in runs if r.start.date() >= window[0]],
+            in_window,
+            [w for w in ctx.waits if w.started.date() >= window[0]],
+            fixes.DEAD_MIN_DAYS,
+        )
+        return cells, found
+
+    cells, found = check()
+    dead = causes_mod.dead_hosts([b for b in blocks if b.at.date() >= window[0]])
+    done: list[Fix] = []
+    if fix:
+        done = fixes.run(
+            paths, dead, now, resolves or _default_resolves, online or _default_online
+        )
+        if done:
+            cells, found = check()  # phase 1 again after the fixes
+    shown = fixes.recent(paths, dt.datetime.combine(window[0], dt.time()))
+    fixes.recheck(paths, shown, dead)
+    held = {f.id: f.held for f in done}
+    for f in shown:  # a fix made this run keeps its own check
+        f.held = held.get(f.id, f.held)
+    need = report.needs_you(cells, found, shown, now)
+    path = report.write(paths, report.render(cells, found, shown, window, now))
+    told = _tell(paths, need, post or _default_post) if notify else []
+    return Result(cells, found, shown, need, path, told)

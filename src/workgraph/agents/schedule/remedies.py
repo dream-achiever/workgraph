@@ -114,6 +114,53 @@ BUILTIN: list[dict[str, object]] = [
         "remedy": "A login or token has expired. Sign in again (a developer step); "
         "the job will run at its next trigger.",
     },
+    # Rows below name what the daily health check finds in job logs
+    # (``workgraph agents health``, ADR-0096). Each is specific enough that a
+    # failing job matched by none of the rows above keeps its old outcome.
+    {
+        "name": "http-429-loop",
+        "match": [r"re:(?s)(?:HTTP (?:Error )?429\b.*?){3}"],
+        "remedy": "A site answered HTTP 429 (too many requests) again and again "
+        "and the run kept asking. Site reads stop at the first 429 since "
+        "2026-12-10; if it repeats, pause the domain for a few days.",
+    },
+    {
+        "name": "false-offline",
+        "match": [
+            r"re:(?s)(?:\boffline\b|network down).*?(?:\bpushed\)|: read [1-9])",
+            r"re:(?s)(?:\bpushed\)|: read [1-9]).*?(?:\boffline\b|network down)",
+        ],
+        "remedy": "The run said the network was down while the same run read "
+        "pages or pushed to git: one unreachable site was taken for an "
+        "outage. Check the offline test (`study/siteindex_outage.py`).",
+    },
+    {
+        "name": "dead-domain",
+        "match": [r"re:\bcannot resolve [a-z0-9.-]+\.[a-z]{2,}"],
+        "remedy": "A learning site's domain does not resolve any more. The daily "
+        "health check pauses it for 7 days (undo: `workgraph agents health "
+        "undo ID`); remove it from sites.json if it stays dead.",
+    },
+    {
+        "name": "lock-wait-office-queue",
+        "match": [r"re:waited .* behind office-queue"],
+        "remedy": "A long office-queue run held the scheduler lock, so this job "
+        "started late. The dispatcher runs the shortest job first since "
+        "2026-12-10; if it repeats, lower office-queue's step time limit.",
+    },
+    {
+        "name": "timed-out",
+        "match": [r"re:\[timed out after \d+s\]"],
+        "remedy": "The step ran past its time limit and was stopped; it goes on "
+        "at its next run. If it happens every day, give the step a longer "
+        "time limit or less work per run.",
+    },
+    {
+        "name": "lock-wait",
+        "match": [r"re:waited .* behind \S+"],
+        "remedy": "Another job held the scheduler lock, so this job started late "
+        "(jobs run one at a time). Move one of them to another time.",
+    },
 ]
 
 # Allow-listed repairs: name -> argv builder. Local and reversible only.
@@ -175,18 +222,43 @@ def _hits(pattern: str, text: str) -> bool:
     return pattern.lower() in text.lower()
 
 
+def _remedy(row: dict[str, object], source: str) -> Remedy:
+    return Remedy(
+        name=str(row.get("name", "unnamed")),
+        remedy=str(row["remedy"]),
+        repair=str(row.get("repair", "") or ""),
+        source=source,
+    )
+
+
+def _row_hits(row: dict[str, object], text: str) -> bool:
+    patterns = row.get("match")
+    items = [patterns] if isinstance(patterns, str) else list(patterns or [])  # type: ignore[call-overload]
+    return any(_hits(str(p), text) for p in items)
+
+
 def match(paths: HubPaths, text: str) -> Remedy | None:
     """The first row whose ``match`` hits ``text``."""
     for row, source in load_rows(paths):
-        patterns = row.get("match")
-        items = [patterns] if isinstance(patterns, str) else list(patterns or [])  # type: ignore[call-overload]
-        if any(_hits(str(p), text) for p in items):
-            return Remedy(
-                name=str(row.get("name", "unnamed")),
-                remedy=str(row["remedy"]),
-                repair=str(row.get("repair", "") or ""),
-                source=source,
-            )
+        if _row_hits(row, text):
+            return _remedy(row, source)
+    return None
+
+
+def match_all(paths: HubPaths, text: str) -> list[Remedy]:
+    """Every row whose ``match`` hits ``text``, in table order, one per name."""
+    out: list[Remedy] = []
+    for row, source in load_rows(paths):
+        if _row_hits(row, text) and all(r.name != row.get("name") for r in out):
+            out.append(_remedy(row, source))
+    return out
+
+
+def named(paths: HubPaths, name: str) -> Remedy | None:
+    """The row called ``name`` (your ``remedies.json`` first)."""
+    for row, source in load_rows(paths):
+        if row.get("name") == name:
+            return _remedy(row, source)
     return None
 
 

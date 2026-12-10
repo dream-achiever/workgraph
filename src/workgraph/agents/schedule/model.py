@@ -159,10 +159,21 @@ def builtin_job(kind: str) -> Job:
             writes=["~/.agents/pending/learn.md"],
             builtin="learn",
         )
-    raise ValueError(f"no built-in job {kind!r}; use brief or learn")
+    if kind == "health":
+        # no models: after the evening study slot (21:00) and at login
+        return Job(
+            name="health",
+            steps=[Step(["workgraph", "agents", "health", "run", "--scheduled"], 600)],
+            at=["21:45"],
+            on=["login"],
+            notify="never",  # health notifies once per "needs you" item itself
+            writes=["~/.agents/pending/health.md"],
+            builtin="health",
+        )
+    raise ValueError(f"no built-in job {kind!r}; use brief, learn or health")
 
 
-BUILTINS = ("brief", "learn")
+BUILTINS = ("brief", "learn", "health")
 
 
 # ---- files --------------------------------------------------------------------------

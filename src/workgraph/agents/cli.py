@@ -295,6 +295,9 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents.schedule.cli import add_schedule_parser
 
     add_schedule_parser(asub)
+    from workgraph.agents.health.cli import add_health_parser
+
+    add_health_parser(asub)
     from workgraph.agents.handoff.cli import add_handoff_parser
 
     add_handoff_parser(asub)
@@ -660,6 +663,10 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents.schedule import cli as schedule_cli
 
             return schedule_cli.cmd_schedule(args, paths)
+        if command == "health":
+            from workgraph.agents.health import cli as health_cli
+
+            return health_cli.cmd_health(args, paths)
         if command == "adopt":
             from workgraph.agents import adopt
 

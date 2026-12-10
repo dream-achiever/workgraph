@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Phase 1 of the daily health check, from the real failures of 2026-12-08..10."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+
+import health_hub
+from health_hub import NOW
+from workgraph.agents.health import run as health_run
+from workgraph.agents.health import waits
+from workgraph.agents.health.evidence import Run
+
+
+def _run(paths, **kw):  # type: ignore[no-untyped-def]
+    return health_run.run(paths, now=NOW, fix=False, notify=False, **kw)
+
+
+def _cell(res, feature: str, day: str):  # type: ignore[no-untyped-def]
+    return next(c for c in res.cells if c.feature == feature and str(c.day) == day)
+
+
+def test_no_pack_on_2026_12_08_says_the_rebuild_held_the_writer(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    res = _run(paths)
+    cell = _cell(res, "study-pack", "2026-12-08")
+    assert (cell.status, cell.why) == ("fail", "no pack")
+    notes = "\n".join(cell.notes)
+    assert "the writer was busy at 13:58" in notes
+    assert "office-queue held the lock 09:10-13:57 (exit 124: timed out)" in notes
+    assert "office-queue ran `study rebuild` 17:23-17:36" in notes
+    assert "model hours closed at 17:30" in notes
+    text = res.path.read_text(encoding="utf-8")
+    assert "2026-12-08 study-pack: no pack" in text
+
+
+def test_study_wait_of_2h41_behind_office_queue_on_2026_12_10(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    res = _run(paths)
+    cell = _cell(res, "scheduler", "2026-12-10")
+    assert cell.status == "fail"
+    assert any(
+        "study waited 2 h 41 min behind office-queue (12:25-15:06" in n
+        for n in cell.notes
+    )
+
+
+def test_time_asleep_is_not_a_lock_wait() -> None:
+    """A blocker whose wall-clock span holds a night of sleep waited only its
+    awake run time (history ``seconds``)."""
+    t = dt.datetime(2026, 12, 10, 7, 30)
+    sites = Run("study-sites", "ok", t, 720, end=t + dt.timedelta(hours=1, minutes=29))
+    mongo = Run("mongo", "ok", t + dt.timedelta(hours=5), 100, reason="slot 07:30")
+    jobs = {"mongo": health_hub.jobs()["study"]}
+    jobs["mongo"].at = ["07:30"]
+    assert waits.lock_waits([sites, mongo], jobs) == []
+
+
+def test_work_from_home_day_from_the_logs_is_not_due(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    gen = paths.agents_dir / "study" / "logs" / "generate.log"
+    gen.write_text(
+        gen.read_text() + "\n=== 2026-12-07T09:00:05\nstudy: work from home on Mon "
+        "2026-12-07: local models are off today\n",
+        encoding="utf-8",
+    )
+    cell = _cell(_run(paths), "study-pack", "2026-12-07")
+    assert (cell.status, cell.why) == ("skip", "work-from-home day")
+
+
+def test_weekend_is_not_due(tmp_path: Path) -> None:
+    res = _run(health_hub.make(tmp_path))
+    assert _cell(res, "study-pack", "2026-12-06").status == "skip"
+    assert _cell(res, "job-leads", "2026-12-06").status == "skip"
+
+
+def test_job_leads_missing_list_fails_and_too_many_source_errors_fail(
+    tmp_path: Path,
+) -> None:
+    paths = health_hub.make(tmp_path, leads_days=("2026-12-10",))
+    leads = paths.agents_dir / "career" / "leads"
+    status = {f"s{i}": "error: HTTP 500" for i in range(4)} | {"ok": "3 leads"}
+    (leads / "2026-12-10.json").write_text(json.dumps({"status": status}))
+    res = _run(paths)
+    assert _cell(res, "job-leads", "2026-12-09").why == "no leads list"
+    cell = _cell(res, "job-leads", "2026-12-10")
+    assert cell.status == "fail" and "4 sources failed (limit 3)" in cell.why
+    # the 12:20 failure is evidence on the day even though a later run made it
+    assert any("career-leads failed at 12:20" in n for n in cell.notes)
+
+
+def test_site_index_reads_pages_in_the_last_24h(tmp_path: Path) -> None:
+    res = _run(health_hub.make(tmp_path))
+    cell = _cell(res, "site-index", "2026-12-10")
+    assert (cell.status, cell.why) == ("pass", "24 pages read")
+
+
+def test_career_job_before_it_was_set_up_is_not_due(tmp_path: Path) -> None:
+    res = _run(health_hub.make(tmp_path))
+    assert _cell(res, "career-coding", "2026-12-09").why == "not set up yet"
+    assert _cell(res, "career-coding", "2026-12-10").status == "pass"
+
+
+def test_held_back_while_online_but_not_for_no_default_route() -> None:
+    jobs = health_hub.jobs()
+    t = dt.datetime(2026, 12, 10, 14, 0)
+    ok = Run("career-coding", "ok", t, 3)
+    dns = Run(
+        "career-presence",
+        "deferred",
+        t + dt.timedelta(minutes=1),
+        0,
+        deferred=["network: dns fails"],
+    )
+    route = Run(
+        "study-sites",
+        "deferred",
+        t + dt.timedelta(minutes=2),
+        0,
+        deferred=["network: no default route"],
+    )
+    out = waits.held_while_online([ok, dns, route], [], jobs, t.date())
+    assert len(out) == 1 and out[0].startswith("career-presence held back at 14:01")
+
+
+def test_today_before_hours_close_is_pending(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    res = health_run.run(
+        paths, now=dt.datetime(2026, 12, 10, 11, 0), fix=False, notify=False
+    )
+    assert _cell(res, "study-pack", "2026-12-10").status == "pending"

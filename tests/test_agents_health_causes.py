@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Phase 2: each failure gets a named cause through the remedies table."""
+
+from __future__ import annotations
+
+import datetime as dt
+from pathlib import Path
+
+import health_hub
+from health_hub import LEADS_TAIL, NOW
+from workgraph.agents.context import HubPaths
+from workgraph.agents.health import causes
+from workgraph.agents.health import run as health_run
+from workgraph.agents.health.evidence import Block, parse_generate_log, parse_job_log
+from workgraph.agents.schedule import remedies
+
+
+def _causes(paths: HubPaths) -> list[causes.Cause]:
+    return health_run.run(paths, now=NOW, fix=False, notify=False).causes
+
+
+def test_career_leads_2026_12_10_1220_is_a_reinstall_mid_run(tmp_path: Path) -> None:
+    """History of that day kept no tail; the job log block supplies it."""
+    found = [c for c in _causes(health_hub.make(tmp_path)) if c.job == "career-leads"]
+    assert len(found) == 1
+    c = found[0]
+    assert (c.name, f"{c.at:%Y-%m-%d %H:%M}") == ("updated-mid-run", "2026-12-10 12:20")
+    assert "No module named 'mcp.server.experimental.task_scope'" in c.evidence
+
+
+def test_lock_wait_behind_office_queue_is_named(tmp_path: Path) -> None:
+    names = {(c.job, c.name) for c in _causes(health_hub.make(tmp_path))}
+    assert ("study", "lock-wait-office-queue") in names
+
+
+def test_429_loop_false_offline_and_dead_domain(tmp_path: Path) -> None:
+    found = _causes(health_hub.make(tmp_path))
+    by = {c.name: c for c in found}
+    assert by["http-429-loop"].evidence == "4 x HTTP 429 from lwn.net"
+    offline = sorted((c.job, str(c.day)) for c in found if c.name == "false-offline")
+    # 12-08: "bookmarks: offline" next to a git push; 12-10: one site "network down"
+    assert offline == [("study", "2026-12-08"), ("study-sites", "2026-12-10")]
+    assert by["dead-domain"].evidence == "javatpoint.com did not resolve on 3 day(s)"
+
+
+def test_health_md_lists_the_three_real_failures_on_its_own(tmp_path: Path) -> None:
+    res = health_run.run(health_hub.make(tmp_path), now=NOW, fix=False, notify=False)
+    text = res.path.read_text(encoding="utf-8")
+    assert "2026-12-08 study-pack: no pack" in text
+    assert "updated-mid-run" in text and "2026-12-10 12:20" in text
+    assert "study waited 2 h 41 min behind office-queue" in text
+
+
+def test_remedy_rows_are_specific(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    one_429 = "sites: x: HTTPError: HTTP Error 429: slow down"
+    assert remedies.match(paths, one_429) is None  # one 429 is not a loop
+    assert remedies.match(paths, one_429 * 3).name == "http-429-loop"  # type: ignore[union-attr]
+    assert remedies.match(paths, "bookmarks: offline") is None
+    assert remedies.match(paths, LEADS_TAIL).name == "updated-mid-run"  # type: ignore[union-attr]
+    # older rows still win over the new ones
+    assert (
+        remedies.match(paths, "could not resolve host; cannot resolve a.com").name
+        == "network"
+    )  # type: ignore[union-attr]
+    assert [r.name for r in remedies.match_all(paths, "[timed out after 720s]")] == [
+        "timed-out"
+    ]
+    assert remedies.named(paths, "dead-domain") is not None
+
+
+def test_log_parsers_keep_end_stamp_exit_and_writer_blocks() -> None:
+    blocks = parse_job_log("career-leads", health_hub.LOGS["career-leads"])
+    assert [(f"{b.at:%H:%M:%S}", b.exit) for b in blocks] == [
+        ("12:20:31", 1),
+        ("21:55:00", 0),
+    ]
+    gen = parse_generate_log(health_hub.GENERATE)
+    assert len(gen) == 1 and gen[0].at == dt.datetime(2026, 12, 10, 15, 6, 56)
+
+
+def test_dead_hosts_counts_days_not_lines() -> None:
+    day = dt.datetime(2026, 12, 10, 9)
+    body = "sites: a.com: cannot resolve\nsites: a.com: cannot resolve\n"
+    out = causes.dead_hosts(
+        [Block("study", day, body=body), Block("study", day, body=body)]
+    )
+    assert out == {"a.com": {day.date()}}

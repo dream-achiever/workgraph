@@ -41,6 +41,7 @@ from workgraph.agents.schedule.model import (
 )
 
 TAIL_CHARS = 4000
+REPORT_TAIL_LINES = 12  # of a failed step's output, in the job's report file
 WAKE_GAP_MINUTES = 20
 ENSURE_POLL_S = 30
 HISTORY_KEEP_BYTES = 512_000
@@ -224,6 +225,10 @@ def render_report(r: RunReport) -> str:
         out.append(
             f"- step `{' '.join(s['argv'])}`: exit {s['exit']}, {s['seconds']}s{flag}"
         )
+        last = [ln for ln in str(s.get("tail") or "").splitlines() if ln.strip()]
+        if last:  # only a failed step keeps its tail
+            out += ["", "  ```", *(f"  {ln}" for ln in last[-REPORT_TAIL_LINES:])]
+            out += ["  ```", ""]
     if r.remedy:
         out.append(
             f"- remedy ({r.remedy['name']}, {r.remedy['source']}): {r.remedy['remedy']}"
@@ -305,7 +310,10 @@ def run_job(
                 _wait_install(env)
                 report.repair = "workgraph was reinstalled mid-step; ran it again"
                 res = env.step(step.argv, step.timeout_s, log, **extra)
-            report.steps.append(asdict(res) | {"tail": ""})
+            # a failed step keeps its output tail, so the report, history and
+            # health/evolve readers show the error; a passing step keeps none
+            failed = res.exit not in (0, HUMAN_REVIEW_EXIT)
+            report.steps.append(asdict(res) | ({} if failed else {"tail": ""}))
             if res.exit == HUMAN_REVIEW_EXIT:
                 report.status = "review"
                 break

@@ -520,6 +520,14 @@ def sync(
     todo = due(paths) if only_due else load(paths)
     if hosts is not None:
         todo = [s for s in todo if host_of(s["url"]) in hosts]
+    from workgraph.agents.study import site_pause
+
+    held = site_pause.paused(paths)
+    if held:  # paused by the daily health check: no DNS wait, no log noise
+        skipped = [s for s in todo if host_of(s["url"]) in held]
+        todo = [s for s in todo if host_of(s["url"]) not in held]
+        if skipped:
+            log(f"sites: {len(skipped)} paused domain(s) skipped")
     started = clock()
     unresolved = 0
     up: bool | None = None  # the internet probe, once per streak of failures
