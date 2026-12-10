@@ -252,8 +252,15 @@ def sync_site(
     max_pages: int = MAX_PAGES,
     pause: float = PAUSE_S,
     today: dt.date | None = None,
+    deadline: float = 0.0,
+    clock: Callable[[], float] = time.monotonic,
 ) -> dict[str, int]:
-    """Fetch the site's new or changed pages; counts of what happened."""
+    """Fetch the site's new or changed pages; counts of what happened.
+
+    ``deadline`` (a ``clock()`` value): no page fetch starts after it, so one
+    slow site cannot hold the run past its limit (css-tricks.com held a
+    daily pack 30 min, 2026-12-10). HTTP 429 pauses the host for the rest of
+    the day (``site_pause``), so no later run that day asks it again."""
     today = today or dt.date.today()
     if site.get("kind") == "praxistao":
         from workgraph.agents.study import praxistao
@@ -284,6 +291,9 @@ def sync_site(
             continue
         if counts["fetched"] >= max_pages:
             break  # the rest come on the next sync
+        if deadline and clock() >= deadline:
+            log(f"sites: {host_of(url)}: time limit reached; the rest wait")
+            break
         counts["fetched"] += 1
         try:
             raw = get(url).decode("utf-8", errors="replace")
@@ -292,7 +302,12 @@ def sync_site(
             log(f"sites: {url}: {type(exc).__name__}: {str(exc)[:100]}")
             code = getattr(exc, "code", None)
             if code == 429:
-                log(f"sites: {host_of(url)}: rate limited; the rest wait")
+                from workgraph.agents.study import site_pause
+
+                now = dt.datetime.combine(today, dt.datetime.now().time())
+                site_pause.pause(paths, host_of(url), 1, "HTTP 429", now)
+                host = host_of(url)
+                log(f"sites: {host}: rate limited; skipped for the rest of today")
                 break
             in_row = in_row + 1 if isinstance(exc, OSError) and code is None else 0
             if in_row >= NET_FAILS_IN_ROW:
@@ -549,7 +564,12 @@ def sync(
         unresolved, up = 0, None
         try:
             pages_now = int(site.get("budget") or max_pages) if budgets else max_pages
-            counts = sync_site(paths, site, get, log, pages_now)
+            limit: dict[str, Any] = (  # no limit: the call is as before
+                {"deadline": started + max_seconds, "clock": clock}
+                if max_seconds
+                else {}
+            )
+            counts = sync_site(paths, site, get, log, pages_now, **limit)
         except (OSError, ValueError) as exc:  # one site down: the others still run
             log(f"sites: {host_of(site['url'])}: {exc}")
             continue

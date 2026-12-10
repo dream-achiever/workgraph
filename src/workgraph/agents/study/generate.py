@@ -440,7 +440,9 @@ def _gate_questions(
     depth: str,
 ) -> list[dict[str, Any]]:
     """Recall and over-level questions get one rewrite, then a fix without a
-    model (``questions.settle``), so a day never asks to recite a list."""
+    model (``questions.settle``), so a day never asks to recite a list; when
+    all then sit at one level the writer is asked once for a real first
+    (basic) or last question (``questions.climb``), never only relabelled."""
     bad = qgate.problems(questions, depth)
     if bad:
         try:
@@ -455,7 +457,22 @@ def _gate_questions(
             questions = qgate.apply_rewrite(questions, bad, reply)
         except MODEL_ERRORS:
             pass
-    return qgate.settle(questions, depth)
+    out = qgate.settle(questions, depth)
+    step = qgate.climb(out, depth)
+    if step:
+        try:
+            reply = _json_call(
+                chat,
+                writer,
+                system,
+                qgate.rewrite_prompt(concept, out, {step[0]: step[2]}, depth),
+                800,
+                qgate.REWRITE_SCHEMA,
+            )
+            out = qgate.take_climb(out, step, reply)
+        except MODEL_ERRORS:
+            pass
+    return out
 
 
 def _write(chat: Chat, writer: str, system: str, user: str, tokens: int) -> str:

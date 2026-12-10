@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.108.2] - 2026-12-11
+
+- fix(study): keep reading pages on the concept, cap the site update inside the pack writer and ask once for a real basic question
+
 ## [0.108.1] - 2026-12-10
 
 - fix(agents): stop false offline after wake, let the office queue give way to daily jobs and skip leads on work-from-home days

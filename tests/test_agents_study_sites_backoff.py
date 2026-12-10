@@ -8,6 +8,8 @@ import datetime as dt
 import urllib.error
 from pathlib import Path
 
+import pytest
+
 from workgraph.agents import HubPaths
 from workgraph.agents.study import sites
 
@@ -88,3 +90,43 @@ def test_scattered_errors_and_http_errors_do_not_stop_the_site(tmp_path: Path) -
     counts = sites.sync_site(paths, site, web, pause=0, today=TODAY)
     assert _pages(web) == URLS
     assert counts["kept"] == 5
+
+
+def test_a_429_skips_the_host_for_the_rest_of_the_day(tmp_path: Path) -> None:
+    # 2026-12-10 15:12: 38 "HTTP Error 429: Too Many Requests" from baeldung.com
+    from workgraph.agents.study import site_pause
+
+    today = dt.date.today()  # sync checks pauses against the real date
+    paths, site = _site(tmp_path)
+    logs: list[str] = []
+    web = Web({URLS[0]: _http(URLS[0], 429)})
+    sites.sync_site(paths, site, web, log=logs.append, pause=0, today=today)
+    assert site_pause.paused(paths, today) == {"ex.com"}
+    assert site_pause.paused(paths, today + dt.timedelta(days=1)) == set()
+    assert "ex.com: rate limited; skipped for the rest of today" in "\n".join(logs)
+    web2 = Web({})
+    assert sites.sync(paths, web2, log=logs.append, online=lambda: True) == {}
+    assert web2.calls == []  # paused: not asked again today
+
+
+def test_the_time_limit_holds_inside_a_slow_site(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-10: css-tricks.com read timeouts from 15:12 to 15:43, then
+    # "sites: 5-min limit reached" - the limit was checked only between sites
+    monkeypatch.setattr(sites.time, "sleep", lambda s: None)
+    paths, _ = _site(tmp_path)
+    now = [0.0]
+
+    def slow(url: str) -> bytes:
+        now[0] += 25.0  # each page answers after 25 s
+        return Web({})(url)
+
+    logs: list[str] = []
+    out = sites.sync(
+        paths, slow, log=logs.append, max_seconds=60, clock=lambda: now[0],
+        resolves=lambda h: True,
+    )  # fmt: skip
+    assert out["ex.com"]["fetched"] < len(URLS)
+    assert now[0] <= 60 + 3 * 25  # robots, sitemap, then pages until the limit
+    assert any("time limit reached; the rest wait" in m for m in logs)

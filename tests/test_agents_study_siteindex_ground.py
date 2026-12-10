@@ -212,6 +212,26 @@ def test_searched_references_off_topic_are_dropped_curated_kept() -> None:
     assert refs.on_topic("Machine learning: Generative AI Deep Dive", [opt]) == []
 
 
+def test_a_part_backs_a_concept_only_when_a_page_names_the_part(tmp_path: Path) -> None:
+    # 2026-12-10 "reading:" line: one word ("window") of the part "context
+    # windows" pulled a Windows TCP post and sliding-window pages into the pack
+    paths = HubPaths(home=tmp_path)
+    good = _page(
+        paths, "a.example.com", "/c",
+        "Coding Agents Don't Need Bigger Context Windows", 0.9,
+    )  # fmt: skip
+    _page(
+        paths, "b.example.com", "/d",
+        "Boosting Dropbox upload speed and making Windows' TCP stack faster", 0.9,
+    )  # fmt: skip
+    _page(paths, "c.example.com", "/s", "Variable Length Sliding Window", 0.9)
+    _page(paths, "d.example.com", "/i", "Sliding Window Interview Questions", 0.9)
+    got = ground.pages_for(paths, "Tokenization and context windows")
+    assert [r["url"] for r in got] == [good]
+    assert ground.has_phrase(["context", "window"], "The Context-Window budget")
+    assert not ground.has_phrase(["context", "window"], "context of a sliding window")
+
+
 def test_a_compound_name_is_looked_up_by_its_main_ideas() -> None:
     from workgraph.agents.study import siteindex_ground as g
 

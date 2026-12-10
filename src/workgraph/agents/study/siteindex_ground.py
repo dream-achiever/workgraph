@@ -115,6 +115,21 @@ def has_word(w: str, text: str) -> bool:
     return re.search(pat, text) is not None
 
 
+def has_phrase(words: list[str], text: str) -> bool:
+    """The words next to each other in ``text`` (any case, a space, hyphen or
+    slash between them, plurals and stems as in ``has_word``)."""
+    if not words:
+        return False
+    parts = [
+        rf"{re.escape(w[:-1])}[a-z0-9]*"
+        if w.endswith("*")
+        else rf"{re.escape(w)}(?:e?s)?"
+        for w in words
+    ]
+    pat = r"(?<![a-z0-9])" + r"[\s/_-]+".join(parts) + r"(?![a-z0-9])"
+    return re.search(pat, text.lower()) is not None
+
+
 def weighted(words: list[str], weight: dict[str, float], head: str, body: str) -> float:
     """0..1 like ``kb.lexical`` (head 1, body 0.5), each word by its weight."""
     total = sum(weight.get(w, 1.0) for w in words)
@@ -215,7 +230,10 @@ def pages_for(
 ) -> list[dict[str, Any]]:
     """The ``k`` index pages that best back ``concept`` (url, title, text,
     host, goal), best first; urls in ``skip`` are left out. A compound name
-    whose whole finds too few pages is looked up part by part (``parts_of``)."""
+    whose whole finds too few pages is looked up part by part (``parts_of``);
+    a part's page names the part as a phrase in its title or headings: one
+    rare word of it let "Windows TCP stack" and "Sliding Window" pages back
+    "Tokenization and context windows" (2026-12-10)."""
     found = _pages_for(paths, concept, k, skip)
     if len(found) >= MIN_PAGES:
         return found
@@ -223,17 +241,22 @@ def pages_for(
     for part in parts_of(concept):
         if len(found) >= k:
             break
-        more = _pages_for(paths, part, k - len(found), seen)
+        more = _pages_for(paths, part, k - len(found), seen, phrase=True)
         found += more
         seen |= {str(p["url"]) for p in more}
     return found
 
 
 def _pages_for(
-    paths: HubPaths, concept: str, k: int = GROUND_K, skip: set[str] | None = None
+    paths: HubPaths,
+    concept: str,
+    k: int = GROUND_K,
+    skip: set[str] | None = None,
+    phrase: bool = False,
 ) -> list[dict[str, Any]]:
     words = words_of(concept)
     core = core_words(concept)
+    named = words  # ``phrase``: these words, side by side, in title or headings
     q = _query(words)
     if not q or k <= 0:
         return []
@@ -262,6 +285,8 @@ def _pages_for(
         best: list[dict[str, Any]] = []
         for url, title, text, _kind, marked, heads, goal in rows:
             if url in skip:
+                continue
+            if phrase and not has_phrase(named, f"{title or ''}\n{heads or ''}"):
                 continue
             f = fit(core, words, weight, str(title or ""), str(heads or ""),
                     str(text or ""))  # fmt: skip

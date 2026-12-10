@@ -5,6 +5,7 @@ repos, publish verification, blocked placeholders, notify-once."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,15 @@ from workgraph.agents.career.presence import counters, improve, repair, settings
 from workgraph.agents.context import HubPaths
 
 ENV = ["-c", "user.name=Me", "-c", "user.email=me@x.dev"]
+
+
+@pytest.fixture(autouse=True)
+def _no_global_git_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A tool hooked in through ~/.gitconfig (git-ai's ``trace2.eventtarget``)
+    writes ``.git/ai/`` into these repos a moment after each commit: ``rm -rf``
+    then failed with "Directory not empty", and a write into the old path after
+    the move made it a repo again (about 1 run in 5, alone or in the suite)."""
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
 
 
 def _repo(path: Path, commits: int = 1, tag: str = "core") -> Path:

@@ -192,3 +192,52 @@ def test_questions_all_at_one_level_are_asked_to_climb() -> None:
     assert len(qg.settle(same, "fundamentals")) == 5
     mixed = [dict(same[0], level="basic"), *same[1:]]
     assert qg.problems(mixed, "fundamentals") == {}
+
+
+# the five questions of the 2026-12-10 pack (a fundamentals day): all came
+# out intermediate and the pack gate failed "ladder: {'intermediate'}"
+DAY_12_10 = [
+    {"q": "You have a 128K-token model and need 8K tokens of retrieved context "
+     "plus a 4K answer; how much history fits and why?", "level": "intermediate"},
+    {"q": "A retrieval system returns 10 chunks of 500 tokens, the last turn is "
+     "200 tokens; what is left for the answer?", "level": "intermediate"},
+    {"q": "A 64K-token model writes incoherent text after 30K tokens; what simple "
+     "change would you try first and why?", "level": "intermediate"},
+    {"q": "Your chatbot gets many follow-up questions; how would you decide what "
+     "stays in the context window?", "level": "intermediate"},
+    {"q": "A 1M-token model is slow on video transcripts; why might you still "
+     "split the transcript?", "level": "intermediate"},
+]  # fmt: skip
+BASIC_Q = {
+    "q": "You paste 'unbelievable' into a tokenizer and get 3 tokens; why does "
+    "the model see pieces instead of one word?",
+    "level": "basic",
+}
+
+
+def _climb_day(*rewrites: str) -> tuple[list[dict[str, Any]], Script]:
+    # the one rewrite gives the first question back at intermediate
+    same = json.dumps({"questions": [DAY_12_10[0]]})
+    chat = Script(_outline("fundamentals", DAY_12_10), same, *rewrites)
+    pick = curriculum.Pick(ROLE, "Tokenization and context windows", "course")
+    return gen.outline(chat, "w", pick, 5)["questions"], chat
+
+
+def test_a_day_left_at_one_level_asks_the_writer_for_a_real_basic_question() -> None:
+    got, chat = _climb_day(json.dumps({"questions": [BASIC_Q]}))
+    assert "make this one basic" in chat.users[1]  # the rewrite, as before
+    assert len(chat.users) == 3 and "make this one basic" in chat.users[2]
+    assert got[0] == {**got[0], "q": BASIC_Q["q"], "level": "basic"}
+    assert [q["level"] for q in got] == ["basic"] + ["intermediate"] * 4
+
+
+def test_a_recall_or_same_level_reply_is_not_taken_and_nothing_is_relabelled() -> None:
+    recall = {"questions": [{"q": "What is a token?", "level": "basic"}]}
+    got, _ = _climb_day(json.dumps(recall))
+    assert {q["level"] for q in got} == {"intermediate"}
+    assert "What is a token?" not in [q["q"] for q in got]
+    same = {"questions": [dict(BASIC_Q, level="intermediate")]}
+    got, _ = _climb_day(json.dumps(same))
+    assert BASIC_Q["q"] not in [q["q"] for q in got]
+    got, _ = _climb_day("not json", "still not json")  # the model fails: as before
+    assert {q["level"] for q in got} == {"intermediate"} and len(got) == 5

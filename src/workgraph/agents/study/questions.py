@@ -180,6 +180,36 @@ def apply_rewrite(
     return out
 
 
+def climb(questions: list[dict[str, Any]], depth: str) -> tuple[int, str, str] | None:
+    """``(index, level, why)`` of the one question to ask again so the day
+    climbs (all questions at one level), else None. ``settle`` lowers every
+    too-hard question of a fundamentals day to intermediate, so all five
+    ended up there and the pack gate's ladder failed (2026-12-02, 12-10)."""
+    flat = problems(questions, depth, ladder=False)
+    for i, why in problems(questions, depth).items():
+        if flat.get(i) != why:
+            ok = allowed(depth)
+            at = ok.index(str(questions[i].get("level")))
+            return i, ok[0] if i == 0 else ok[min(at + 1, len(ok) - 1)], why
+    return None
+
+
+def take_climb(
+    questions: list[dict[str, Any]], step: tuple[int, str, str], reply: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """The writer's new question at ``step``'s level put in its place, ordered
+    simplest first; ``questions`` unchanged when the reply has none at that
+    level or only a recall one (never a relabel)."""
+    i, level, _ = step
+    for q in reply.get("questions") or []:
+        text = str(q.get("q") or "").strip() if isinstance(q, dict) else ""
+        if text and q.get("level") == level and not is_recall(text):
+            out = [dict(x) for x in questions]
+            out[i] = {**out[i], "q": text, "level": level}
+            return sorted(out, key=lambda x: LEVELS.index(x["level"]))
+    return questions
+
+
 def settle(questions: list[dict[str, Any]], depth: str) -> list[dict[str, Any]]:
     """Fix what the gate still finds without a model, then order by level."""
     ok = allowed(depth)
