@@ -1,0 +1,25 @@
+tests/test_agents_study_siteindex_ground.py
+  s_d83f4dd5710320::t_2c933ecaf93a82 213-219,221-222
+  s_d83f4dd5710320::t_64b341b22c936b 220
+src/workgraph/agents/study/refs.py
+  s_d83f4dd5710320::t_bfa0a0094c1bec 321-322
+  s_d83f4dd5710320::t_4ea240da21b667 306-309,315,319-320
+CHANGELOG.md
+  s_d83f4dd5710320::t_d1909dd8d7bb05 15-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1e9eb6f2adcd9a1b7e9be4733f8aad18566b6684",
+  "prompts": {},
+  "sessions": {
+    "s_d83f4dd5710320": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc1ce95f-4de9-482c-929c-febace6f2ca9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
