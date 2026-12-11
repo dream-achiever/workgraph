@@ -186,6 +186,88 @@ _READ_FIRST = {
 # exact: a prefix or word match would also let real writes through.
 _READ_TOOLS = {"diagnose_dag_run"}
 
+# Prod MCP servers are read-only: on an FMP server that is prod (fmp-<store>-prod*)
+# or shows prod (fmp-grafana-*), only these exact read tools pass and every other
+# tool is refused, whatever verb its name starts with. Same lists as the read-only
+# proxy in ~/.mcp/bin/fmp-prod / fmp-nonprod and campaign-ai-dlc
+# guardrails/fmp_query_guard/policy.py; keep them in step. Lower case.
+_PROD_READ_TOOLS: dict[str, frozenset[str]] = {
+    store: frozenset(t.lower() for t in tools.split())
+    for store, tools in {
+        "mongo": "find aggregate count list-databases list-collections collection-schema "
+        "collection-indexes collection-storage-size db-stats explain",
+        "redis": "get hget hexists type llen lrange zrange xrange json_get scan_keys dbsize info",
+        "kafka": "list-topics search-topics-by-name get-topic-config list-consumer-groups "
+        "describe-consumer-group get-consumer-group-lag get-partition-offsets",
+        "mysql": "mysql_query",  # SQL checked by the proxy and query guard
+        "opensearch": "ListIndexTool IndexMappingTool SearchIndexTool MsearchTool CountTool "
+        "ExplainTool ClusterHealthTool PPLQueryTool GetShardsTool GetClusterStateTool "
+        "GetIndexInfoTool GetIndexStatsTool CatNodesTool GetNodesTool GetAllocationTool "
+        "GetLongRunningTasksTool ListClustersTool",
+        "cloudwatch": "describe_log_groups analyze_log_group execute_log_insights_query "
+        "execute_cwl_insights_batch get_logs_insight_query_results get_metric_data "
+        "get_metric_metadata analyze_metric get_active_alarms get_alarm_history "
+        "get_recommended_metric_alarms execute_promql_query execute_promql_range_query "
+        "get_promql_labels get_promql_label_values get_promql_series "
+        "recommend_indexes_account recommend_indexes_loggroup",
+        "aws": "call_aws suggest_aws_commands",  # commands checked by the proxy and query guard
+        "airflow": "list_dags get_dag_details get_dag_source get_dag_stats list_dag_runs "
+        "get_dag_run list_tasks get_task get_task_instance get_task_logs list_assets "
+        "list_asset_events get_upstream_asset_events list_dag_warnings list_import_errors "
+        "explore_dag diagnose_dag_run get_system_health get_airflow_version list_pools "
+        "get_pool list_plugins list_providers",
+        "grafana": "alerting_manage_routing alerting_rules_read alerting_silences_read "
+        "analyze_loki_labels check_datasources_health generate_deeplink get_annotation_tags "
+        "get_annotations get_dashboard_by_uid get_dashboard_panel_queries "
+        "get_dashboard_property get_dashboard_summary get_datasource "
+        "list_cloudwatch_dimension_values list_cloudwatch_dimensions "
+        "list_cloudwatch_log_group_fields list_cloudwatch_log_groups list_cloudwatch_metrics "
+        "list_cloudwatch_namespaces list_dashboard_versions list_datasources "
+        "list_loki_label_names list_loki_label_values list_prometheus_label_names "
+        "list_prometheus_label_values list_prometheus_metric_metadata "
+        "list_prometheus_metric_names query_cloudwatch query_cloudwatch_logs "
+        "query_elasticsearch query_loki_logs query_loki_patterns query_loki_stats "
+        "query_prometheus query_prometheus_histogram search_dashboards search_folders",
+        "zenduty": "get_current_on_call get_incident list_incident_updates list_incidents "
+        "list_teams search_incidents",
+        "dynatrace": "adaptive-anomaly-detector ask-dynatrace-docs create-dql execute-dql "
+        "explain-dql find-documents find-troubleshooting-guides get-entity-id "
+        "get-entity-name get-events-for-kubernetes-cluster get-problem-by-id query-problems "
+        "seasonal-baseline-anomaly-detector static-threshold-analyzer timeseries-forecast "
+        "timeseries-novelty-detection",
+        "eks": "get_cloudwatch_logs get_cloudwatch_metrics get_eks_insights "
+        "get_eks_metrics_guidance get_eks_vpc_config get_k8s_events get_pod_logs "
+        "list_api_versions list_k8s_resources manage_k8s_resource "
+        "search_eks_troubleshoot_guide",
+    }.items()
+}  # fmt: skip
+# Any other prod server: only tools whose name starts with a read verb pass.
+# "resolve", "open" and "download" are left out (resolve_incident changes data).
+_PROD_READ_FIRST = _READ_FIRST - {"resolve", "open", "download"}
+
+
+def prod_read_only(
+    server: str, tool: str, prod_server: bool
+) -> tuple[bool, str] | None:
+    """``(is_read, why)`` when ``server`` is a prod (or prod-showing) MCP server, else None."""
+    m = re.match(r"fmp-([a-z0-9]+)-", server)
+    store = m.group(1) if m else ""
+    if store in _PROD_READ_TOOLS and (prod_server or store == "grafana"):
+        if tool.lower() in _PROD_READ_TOOLS[store]:
+            return True, ""
+        return (
+            False,
+            f"{tool!r} is not a read tool of prod {store} (read-only allow-list)",
+        )
+    if not prod_server:
+        return None
+    if re.split(r"[_\-.]+", tool.lower())[0] in _PROD_READ_FIRST:
+        return True, ""
+    return (
+        False,
+        f"{tool!r} does not start with a read verb (prod servers are read-only)",
+    )
+
 
 def _tokens(name: str) -> set[str]:
     return {t for t in re.split(r"[_\-.]+", name.lower()) if t}
@@ -1250,7 +1332,23 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
         server = parts[1].lower() if len(parts) >= 3 else ""
         prod_server = bool(server_risk.get("production") or prod_re.search(server))
         prod_args = bool(prod_re.search(json.dumps(args, default=str).lower()))
-        if found and (prod_server or prod_args):
+        ro = prod_read_only(server, parts[-1], prod_server) if len(parts) >= 3 else None
+        if ro is not None:
+            # Prod servers are read-only: exact read tools pass (even "execute_*"
+            # query tools), every other tool is refused.
+            decision = (
+                Decision()
+                if ro[0]
+                else Decision(
+                    DENY,
+                    "mcp-prod-mutation",  # same rule name: lessons/evolve group by it
+                    f"mcp-prod-mutation: {ro[1]}",
+                    "An agent called a tool of a production MCP server that is not a read tool.",
+                    "Use the server's read tools; give the developer the exact change instead.",
+                    strict=True,
+                )
+            )
+        elif found and (prod_server or prod_args):
             where = (
                 "a server labelled production" if prod_server else "a production target"
             )

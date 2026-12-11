@@ -399,6 +399,14 @@ def _generate(
     return 0
 
 
+def _models_closed(paths: HubPaths) -> str:
+    """Why a scheduled writer would have every model call refused (a WFH day,
+    outside the model hours), or ``""``."""
+    from workgraph.agents.localmodels import hours
+
+    return hours.closed_reason(paths)
+
+
 def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import heal
 
@@ -424,6 +432,10 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 paths, now, running, background.log_path(paths), log=_log
             ):
                 running = False  # stopped: started again on the next tick
+            elif not running and args.scheduled and (why := _models_closed(paths)):
+                # every model call would be refused: no 5 min of site work, no
+                # failed run counted (generate.log 2026-12-04, 12-07, 12-11)
+                _log(f"today's pack waits: {why}")
             elif not running and not can_write(cfg):
                 _log("on battery: today's pack is written when you plug in")
             elif running:

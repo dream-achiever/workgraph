@@ -147,8 +147,14 @@ def _cli(p: HubPaths, *argv: str) -> int:
 
 
 def test_cli_add_list_and_refuse(
-    paths: HubPaths, capsys: pytest.CaptureFixture[str]
+    paths: HubPaths, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # inside the model hours `office run` runs the queue: never a real
+    # `models install` (it exited 1 at 09:05 on 2026-12-11, failing the suite)
+    real_run_due = oq.run_due
+    monkeypatch.setattr(
+        oq, "run_due", lambda p, **k: real_run_due(p, runner=lambda a, t: (0, ""), **k)
+    )
     assert _cli(paths, "office", "add", "--why", "w", "--", *INSTALL) == 0
     out = capsys.readouterr().out
     assert "queued" in out and f"scheduled job {oq.JOB} added" in out

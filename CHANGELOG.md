@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.108.3] - 2026-12-11
+
+- fix(study): start no pack writer on a work-from-home day or outside model hours
+
 ## [0.108.2] - 2026-12-11
 
 - fix(study): keep reading pages on the concept, cap the site update inside the pack writer and ask once for a real basic question

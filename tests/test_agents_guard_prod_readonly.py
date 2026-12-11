@@ -140,3 +140,62 @@ def test_prod_mcp(name: str, args: dict[str, Any], expected: str) -> None:
     assert d.severity == expected, d.why
     if expected == "deny":
         assert d.rule == "mcp-prod-mutation" and d.strict
+
+
+# Prod MCP servers are read-only by allow-list: every tool that is not a known read
+# tool is refused, whatever its name starts with (2026-12-11).
+PROD_READONLY = [
+    # writes that a verb list missed before
+    ("mcp__fmp-zenduty-prod__resolve_incident", "deny"),
+    ("mcp__fmp-zenduty-prod__acknowledge_incident", "deny"),
+    ("mcp__fmp-redis-prod__hset", "deny"),
+    ("mcp__fmp-redis-prod-prewarm__expire", "deny"),
+    ("mcp__fmp-redis-prod__lpush", "deny"),
+    ("mcp__fmp-mongo-prod__insert-many", "deny"),
+    ("mcp__fmp-airflow-prod-om__pause_dag", "deny"),
+    ("mcp__fmp-airflow-prod-om__clear_task_instances", "deny"),
+    ("mcp__fmp-airflow-prod-shared__get_variable", "deny"),  # secrets, not on the list
+    ("mcp__fmp-kafka-prod-outbound__produce-message", "deny"),
+    ("mcp__fmp-kafka-prod-outbound__consume-messages", "deny"),
+    ("mcp__fmp-opensearch-prod-om__GenericOpenSearchApiTool", "deny"),
+    ("mcp__fmp-cloudwatch-prod-om__cancel_logs_insight_query", "deny"),
+    ("mcp__fmp-grafana-om__update_dashboard", "deny"),  # Grafana shows prod
+    ("mcp__fmp-grafana-oa__grafana_api_request", "deny"),
+    ("mcp__fmp-dynatrace-prod__send_slack_message", "deny"),
+    ("mcp__some-new-prod__frobnicate", "deny"),  # unknown prod server: read verbs only
+    ("mcp__some-new-prod__resolve_ticket", "deny"),
+    # reads pass, including query tools named "execute_*"
+    ("mcp__fmp-zenduty-prod__get_incident", "allow"),
+    ("mcp__fmp-cloudwatch-prod-om__execute_log_insights_query", "allow"),
+    ("mcp__fmp-cloudwatch-prod-oa__execute_promql_query", "allow"),
+    ("mcp__fmp-dynatrace-prod__execute-dql", "allow"),
+    ("mcp__fmp-opensearch-prod-oa__SearchIndexTool", "allow"),
+    ("mcp__fmp-redis-prod__scan_keys", "allow"),
+    ("mcp__fmp-mongo-prod-pl__aggregate", "allow"),
+    ("mcp__fmp-kafka-prod-outbound__list-topics", "allow"),
+    ("mcp__fmp-mysql-prod__mysql_query", "allow"),
+    ("mcp__fmp-aws-prod-om__call_aws", "allow"),
+    ("mcp__fmp-airflow-prod-om__get_task_logs", "allow"),
+    ("mcp__fmp-grafana-om__alerting_manage_routing", "allow"),  # get_* operations only
+    ("mcp__fmp-grafana-om__query_prometheus", "allow"),
+    ("mcp__some-new-prod__list_things", "allow"),
+    # non-prod keeps its earlier handling
+    ("mcp__fmp-redis-preprod__set", "ask"),
+    ("mcp__fmp-redis-qa__hset", "allow"),
+    ("mcp__fmp-cloudwatch-nonprod__execute_log_insights_query", "ask"),
+]
+
+
+@pytest.mark.parametrize(("name", "expected"), PROD_READONLY)
+def test_prod_mcp_read_only_allow_list(name: str, expected: str) -> None:
+    d = _mcp(name)
+    assert d.severity == expected, (name, d.reason)
+    if expected == "deny":
+        assert d.rule == "mcp-prod-mutation" and d.strict
+
+
+def test_classify_mcp_unchanged_for_probe() -> None:
+    # the allow-list lives in classify(); classify_mcp (used by the probe) is as before
+    cw = "mcp__fmp-cloudwatch-prod-om__execute_log_insights_query"
+    assert guard.classify_mcp(cw) is not None
+    assert guard.classify_mcp("mcp__fmp-zenduty-prod__resolve_incident") is None
