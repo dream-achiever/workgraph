@@ -18,6 +18,12 @@ follows YouTube channels and keeps the queue on your goals:
   comes back by itself when it fits again. Talks you added by hand are
   never touched.
 
+With ``talks_strict`` on, a goal word is not enough: one word in a title
+("AI agents" in an advert) scores as high as a real talk, so a video is
+kept only when the meaning check finds it close to a goal (queued in the
+model hours), and Shorts (feed link ``/shorts/``, ``#shorts``) are skipped.
+Talks queued before are checked again under the same rule.
+
 Without ``goal_only`` (or without goals) there is no judge: every new video
 of a followed channel is queued, the same rule as bookmarks.
 
@@ -61,6 +67,8 @@ FEED = "https://www.youtube.com/feeds/videos.xml?channel_id="
 RETRY_OFF = 30  # days before an off-goal video is judged again (goals change)
 RECHECK = 7  # days between goal checks of one queued or saved talk
 DESC_CHARS = 1500  # description text the judge reads
+SKIP_SHORT = 3650  # days: a Short is not looked at again (talks_strict)
+STRICT = "strict"  # a talk's ``rule`` once judged under talks_strict
 _CHANNEL_ID = re.compile(r'"externalId":"(UC[\w-]{22})"|/channel/(UC[\w-]{22})')
 _YT_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com")
 
@@ -176,9 +184,12 @@ def parse_videos(data: bytes) -> list[dict[str, str]]:
         if feeds._local(entry.tag) != "entry":
             continue
         row = {"url": "", "title": "", "description": "", "date": ""}
+        short = False
         for el in entry.iter():
             tag = feeds._local(el.tag)
-            if tag == "videoid" and not row["url"]:
+            if tag == "link" and "/shorts/" in str(el.get("href") or ""):
+                short = True
+            elif tag == "videoid" and not row["url"]:
                 vid = (el.text or "").strip()
                 row["url"] = f"https://www.youtube.com/watch?v={vid}"
             elif tag == "title" and not row["title"]:
@@ -189,8 +200,17 @@ def parse_videos(data: bytes) -> list[dict[str, str]]:
                 row["date"] = (el.text or "").strip()[:10]
         if row["url"].endswith("=") or not row["title"]:
             continue
+        if short:
+            row["short"] = "1"
         out.append(row)
     return out
+
+
+def is_short(video: dict[str, Any]) -> bool:
+    """A YouTube Short: its feed link is ``/shorts/ID`` or the title says
+    ``#shorts`` (a queued talk keeps only its title)."""
+    title = str(video.get("title") or "").lower()
+    return bool(video.get("short")) or "#shorts" in title
 
 
 def _later(today: dt.date, days: int) -> str:
@@ -204,14 +224,16 @@ def discover(
     log: Log = lambda m: None,
     today: dt.date | None = None,
     mode: str = "defaults",
+    strict: bool = False,
 ) -> dict[str, int]:
     """Queue the new videos of followed channels that fit your goals
-    (``PER_RUN`` channels per run, in turn)."""
+    (``PER_RUN`` channels per run, in turn). ``strict`` (``talks_strict``):
+    skip Shorts, and keep a video only when its meaning fits."""
     today = today or dt.date.today()
     data = _load(paths)
     queued = {r["url"] for r in talks.load(paths)}
     counts = {"channels": 0, "failed": 0, "new": 0, "queued": 0, "off-goal": 0,
-              "goal-check": 0}  # fmt: skip
+              "goal-check": 0, "shorts": 0}  # fmt: skip
     for ch in _turn(data, channels(paths, mode), PER_RUN):
         try:
             videos = parse_videos(get(FEED + _channel_id(ch, data, get)))
@@ -225,8 +247,19 @@ def discover(
             if v["url"] in queued or str(seen.get("retry") or "") > today.isoformat():
                 continue
             counts["new"] += 1
+            if strict and is_short(v):
+                data["seen"][v["url"]] = {
+                    "verdict": "short",
+                    "title": v["title"][:200],
+                    "day": today.isoformat(),
+                    "retry": _later(today, SKIP_SHORT),
+                }
+                counts["shorts"] += 1
+                continue
             verdict = (
-                judge.fit(v["url"], v["title"], v["description"], "video")
+                judge.fit(
+                    v["url"], v["title"], v["description"], "video", meaning_only=strict
+                )
                 if judge is not None
                 else {"verdict": "keep"}
             )
@@ -263,9 +296,12 @@ def prune(
     judge: Any,
     log: Log = lambda m: None,
     today: dt.date | None = None,
+    strict: bool = False,
 ) -> dict[str, int]:
     """Set aside the talks this module queued that no longer fit your goals;
-    bring back the ones that fit again. Without a judge nothing changes."""
+    bring back the ones that fit again. Without a judge nothing changes.
+    ``strict``: a Short is set aside, the rest need the meaning check; talks
+    checked before ``strict`` was on are checked again at once."""
     counts = {"checked": 0, "set-aside": 0, "back": 0}
     if judge is None:
         return counts
@@ -276,16 +312,25 @@ def prune(
     for row in rows:
         if row.get("source") != "channel" or row.get("state") == "failed":
             continue
-        if str(row.get("checked") or "") > _later(today, -RECHECK):
+        recent = str(row.get("checked") or "") > _later(today, -RECHECK)
+        if recent and (not strict or row.get("rule") == STRICT):
             continue
         f = Path(str(row.get("file") or ""))
         text = _transcript_text(f) if row.get("file") else ""
         text = text or str(about.get(row["url"]) or "")
-        verdict = judge.fit(row["url"], str(row.get("title") or ""), text, "video")
+        title = str(row.get("title") or "")
+        if strict and is_short(row):
+            verdict = {"verdict": "off-goal"}
+        else:
+            verdict = judge.fit(row["url"], title, text, "video", meaning_only=strict)
         if verdict["verdict"] == "goal-check":
             continue  # no model now: look again next run
         counts["checked"] += 1
         row["checked"], changed = today.isoformat(), True
+        if strict:
+            row["rule"] = STRICT
+        else:
+            row.pop("rule", None)
         off = verdict["verdict"] == "off-goal"
         if off and row.get("state") in ("queued", "done"):
             if row.get("file") and f.is_file():

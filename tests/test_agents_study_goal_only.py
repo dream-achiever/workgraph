@@ -256,3 +256,21 @@ def test_config_goal_only_flag_turns_it_on_and_off(tmp_path: Path) -> None:
     assert cfgmod.load(paths).goal_only
     assert _config(paths, "--goal-only", "off") == 0
     assert not cfgmod.load(paths).goal_only
+
+
+def test_meaning_only_does_not_keep_on_a_goal_word(tmp_path: Path) -> None:
+    """talks_strict: one goal word in a video title is not enough."""
+    paths = HubPaths(home=tmp_path)
+    none = goal_fit.Judge(
+        paths, _goals(), embedder=lambda p, m: (None, "", "outside the model hours")
+    )
+    title = "Consistent hashing explained"
+    assert none.verdict("u1", title, "") == "keep"  # default: as before
+    assert none.fit("u1", title, "", "video", meaning_only=True)["verdict"] == (
+        "goal-check"
+    )
+    near = {"consistent": [1.0, 0.0, 0.0], "how": [0.0, 0.0, 1.0]}
+    j = goal_fit.Judge(paths, _goals(), embedder=_embedder(near))
+    assert j.fit("u1", title, "", "video", meaning_only=True)["verdict"] == "keep"
+    far = j.fit("u2", "How consistent hashing ads pay", "", "video", meaning_only=True)
+    assert far["verdict"] == "off-goal"

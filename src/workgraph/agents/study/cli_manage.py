@@ -182,6 +182,13 @@ def add_parsers(s: Any) -> None:
         "goals (study talks review shows them first). Default off",
     )
     c.add_argument(
+        "--talks-strict",
+        choices=["on", "off"],
+        help="talks_auto keeps a video only when a local model finds its "
+        "meaning fits your goals (a goal word alone is not enough; queued in "
+        "the model hours) and skips YouTube Shorts. Default off",
+    )
+    c.add_argument(
         "--on-battery",
         dest="model_on_battery",
         choices=["on", "off"],
@@ -562,6 +569,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.talks_channels, changed = args.talks_channels, True
     if getattr(args, "talks_unsubscribe", None):
         cfg.talks_unsubscribe, changed = args.talks_unsubscribe == "on", True
+    if getattr(args, "talks_strict", None):
+        cfg.talks_strict, changed = args.talks_strict == "on", True
     if args.basics_every is not None:
         cfg.basics_every, changed = args.basics_every, True
     if getattr(args, "model_on_battery", None):

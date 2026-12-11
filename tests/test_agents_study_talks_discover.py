@@ -39,15 +39,23 @@ class FakeJudge:
     """keep when the title or text names 'sharding', off-goal otherwise;
     ``wait`` titles answer goal-check (no model now)."""
 
-    def __init__(self, word: str = "sharding") -> None:
+    def __init__(self, word: str = "sharding", model: bool = True) -> None:
         self.word = word
+        self.model = model  # meaning_only: False = no model may run now
         self.calls: list[str] = []
+        self.meaning_only: list[bool] = []
 
     def fit(
-        self, url: str, title: str, text: str, kind: str = "page"
+        self,
+        url: str,
+        title: str,
+        text: str,
+        kind: str = "page",
+        meaning_only: bool = False,
     ) -> dict[str, Any]:
         self.calls.append(title)
-        if "wait" in title:
+        self.meaning_only.append(meaning_only)
+        if "wait" in title or (meaning_only and not self.model):
             return {"verdict": "goal-check"}
         hit = self.word in f"{title} {text}".lower()
         return {"verdict": "keep" if hit else "off-goal"}
@@ -238,3 +246,85 @@ def test_talks_auto_round_trips_and_job_is_valid(tmp_path: Path) -> None:
     job.validate()
     assert job.requires == ["network"] and "network-change" in job.on
     assert "--scheduled" in job.steps[0].argv
+
+
+# ---------------------------------------------------------------- talks_strict
+def _short(feed: bytes, vid: str) -> bytes:
+    """Mark one video of a feed as a Short (its link is /shorts/ID)."""
+    tag = f"<yt:videoId>{vid}</yt:videoId>"
+    link = f'<link rel="alternate" href="https://www.youtube.com/shorts/{vid}"/>'
+    return feed.replace(tag.encode(), (tag + link).encode())
+
+
+def test_parse_videos_marks_shorts_only() -> None:
+    feed = _short(_feed(("s", "Sharding in 60s", ""), ("l", "Sharding", "")), "s")
+    rows = {r["url"][-1]: r for r in disc.parse_videos(feed)}
+    assert rows["s"]["short"] == "1" and "short" not in rows["l"]
+    assert disc.is_short({"title": "BFS trick #Shorts"})
+    assert not disc.is_short({"title": "Sharding at scale"})
+
+
+def test_strict_skips_shorts_and_waits_for_the_meaning_check(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    _only_one_channel(paths)
+    feed = _short(
+        _feed(
+            ("s", "Sharding in 60s", ""),
+            ("t", "Sharding #shorts", ""),
+            ("a", "Sharding at scale", ""),
+        ),
+        "s",
+    )
+    # no model now: a goal word is not enough, the video waits
+    j = FakeJudge(model=False)
+    got = disc.discover(paths, j, _get(feed), today=DAY, strict=True)
+    assert got["shorts"] == 2 and got["queued"] == 0 and got["goal-check"] == 1
+    assert j.calls == ["Sharding at scale"] and j.meaning_only == [True]
+    # the model hours: the meaning fits, it is queued; Shorts are not judged
+    j = FakeJudge()
+    got = disc.discover(paths, j, _get(feed), today=DAY, strict=True)
+    assert got["queued"] == 1 and got["shorts"] == 0
+    assert j.calls == ["Sharding at scale"]
+    assert [r["url"][-1] for r in talks.load(paths)] == ["a"]
+
+
+def test_without_strict_shorts_and_words_keep_as_before(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    _only_one_channel(paths)
+    feed = _short(_feed(("s", "Sharding in 60s", "")), "s")
+    j = FakeJudge(model=False)
+    got = disc.discover(paths, j, _get(feed), today=DAY)
+    assert got["queued"] == 1 and got["shorts"] == 0 and j.meaning_only == [False]
+
+
+def test_strict_prune_checks_old_talks_again_at_once(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    for vid, title in (("a", "Sharding at scale"), ("b", "Sharding #shorts"),
+                       ("c", "Cooking with sharding")):  # fmt: skip
+        talks.add(paths, f"https://www.youtube.com/watch?v={vid}", title,
+                  source="channel")  # fmt: skip
+    assert disc.prune(paths, FakeJudge(), today=DAY)["checked"] == 3
+    # checked today under the old rule: strict checks them again at once
+    got = disc.prune(paths, FakeJudge("scale"), today=DAY, strict=True)
+    assert got == {"checked": 3, "set-aside": 2, "back": 0}
+    state = {r["url"][-1]: (r["state"], r["rule"]) for r in talks.load(paths)}
+    assert state == {"a": ("queued", "strict"), "b": ("off-goal", "strict"),
+                     "c": ("off-goal", "strict")}  # fmt: skip
+    # then only every RECHECK days, as before
+    assert disc.prune(paths, FakeJudge(), today=DAY, strict=True)["checked"] == 0
+    # no model now: nothing changes
+    rows = talks.load(paths)
+    for r in rows:
+        r.pop("rule")
+    talks.save(paths, rows)
+    got = disc.prune(paths, FakeJudge(model=False), today=DAY, strict=True)
+    assert got["set-aside"] == 0 and got["back"] == 0
+
+
+def test_talks_strict_round_trips(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    cfg = cfgmod.load(paths)
+    assert cfg.talks_strict is False
+    cfg.talks_strict = True
+    cfgmod.save(paths, cfg)
+    assert cfgmod.load(paths).talks_strict is True

@@ -81,10 +81,20 @@ class Judge:
         return str(self.fit(url, title, text, kind)["verdict"])
 
     def fit(
-        self, url: str, title: str, text: str, kind: str = "page"
+        self,
+        url: str,
+        title: str,
+        text: str,
+        kind: str = "page",
+        meaning_only: bool = False,
     ) -> dict[str, Any]:
         """The verdict with its evidence: ``words`` (best word score),
-        ``meaning`` (mapped similarity, None when not measured), ``goal``."""
+        ``meaning`` (mapped similarity, None when not measured), ``goal``.
+
+        ``meaning_only``: a goal word is not enough to keep it; only the
+        meaning check does (``goal-check`` while no model may run). One word
+        in a video title ("AI agents" in an advert) scores as high as a real
+        talk on the topic (``talks_strict``)."""
         title = score.clean_title(title)
         row = {"url": url, "title": title, "text": text, "kind": kind}
         w = score.best(score.page(self.goals, row))
@@ -94,7 +104,7 @@ class Judge:
             "meaning": None,
             "goal": w.goal,
         }
-        if w.content >= score.RELEVANT:
+        if w.content >= score.RELEVANT and not meaning_only:
             return out
         if not self._meaning():
             return out | {"verdict": WAIT}

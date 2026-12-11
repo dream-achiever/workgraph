@@ -180,6 +180,10 @@ class StudyConfig:
     # unsubscribe from YouTube channels the review finds off your goals
     # (judged by meaning with a local model; study talks resubscribe ID)
     talks_unsubscribe: bool = False
+    # talks_auto keeps a channel's video only when its meaning fits your
+    # goals (local model, in the model hours; a goal word alone is not
+    # enough) and skips YouTube Shorts
+    talks_strict: bool = False
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -441,6 +445,7 @@ class StudyConfig:
             "talks_auto": self.talks_auto,
             "talks_channels": self.talks_channels,
             "talks_unsubscribe": self.talks_unsubscribe,
+            "talks_strict": self.talks_strict,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -644,6 +649,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
             else "defaults"
         ),
         talks_unsubscribe=_bool(raw, "talks_unsubscribe", False),
+        talks_strict=_bool(raw, "talks_strict", False),
         site_render_hosts=[
             str(x).strip().lower().removeprefix("www.")
             for x in _list(raw.get("site_render_hosts"), "site_render_hosts")

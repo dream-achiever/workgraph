@@ -126,8 +126,11 @@ def _discover(
         from workgraph.agents.study import cli_talks_subs
 
         out.update(cli_talks_subs.scheduled(paths, cfg, judge, log))
-    out["discover"] = disc.discover(paths, judge, log=log, mode=cfg.talks_channels)
-    out["prune"] = disc.prune(paths, judge, log=log)
+    strict = cfg.talks_strict
+    out["discover"] = disc.discover(
+        paths, judge, log=log, mode=cfg.talks_channels, strict=strict
+    )
+    out["prune"] = disc.prune(paths, judge, log=log, strict=strict)
     return out
 
 
