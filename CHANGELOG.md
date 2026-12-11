@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.111.0] - 2026-12-11
+
+- feat(study): let the website index read around the clock while online with a site_pages_per_day setting (0 = no daily limit)
+
 ## [0.110.1] - 2026-12-11
 
 - fix(study): keep sites you remove off the list instead of re-adding them from bookmarks

@@ -564,3 +564,24 @@ def test_cli_signin_choices_and_scheduled_index(
     _cli(
         ["site", "index", "--scheduled"], paths, capsys
     )  # network off in tests: no crash
+
+
+def test_job_daily_page_limit_is_a_setting_and_0_reads_around_the_clock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(tmp_path)
+    monkeypatch.setattr(run, "_read_today", lambda p, d: 5000)  # a busy day
+    monkeypatch.setattr(run, "run", lambda *a, **k: {"read": 1})
+    monkeypatch.setattr(run, "review_step", lambda *a: {})
+    monkeypatch.setattr(run, "remind", lambda *a: 0)
+    no_signin = {"signin_step": lambda *a: {}}
+    cfg = cfgmod.load(paths)
+    assert cfg.site_pages_per_day == run.PAGES_PER_DAY  # default: today's limit
+    assert run.job(paths, True, today=DAY, cfg=cfg, **no_signin)["stopped"] == (
+        "daily limit"
+    )
+    assert run.job(paths, True, today=DAY)["stopped"] == "daily limit"  # no cfg
+    cfg.site_pages_per_day = 0  # no daily limit
+    assert run.job(paths, True, today=DAY, cfg=cfg, **no_signin)["read"] == 1
+    cfgmod.save(paths, cfg)
+    assert cfgmod.load(paths).site_pages_per_day == 0  # kept in config.json

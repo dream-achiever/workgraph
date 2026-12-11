@@ -74,6 +74,13 @@ def add_parsers(s: Any) -> None:
         "repair or retire broken and unused ones on their own",
     )
     c.add_argument(
+        "--site-pages-per-day",
+        type=int,
+        metavar="N",
+        help="pages the website index reads per day (default 2000); "
+        "0 = no daily limit: it reads around the clock while you are online",
+    )
+    c.add_argument(
         "--bookmarks",
         choices=["on", "off"],
         help="read the study pages you bookmarked (and their sites' sections) "
@@ -490,6 +497,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.sites_catalog, changed = args.sites_catalog == "on", True
     if getattr(args, "sites_auto", None):
         cfg.sites_auto, changed = args.sites_auto == "on", True
+    if getattr(args, "site_pages_per_day", None) is not None:
+        cfg.site_pages_per_day, changed = max(0, args.site_pages_per_day), True
     if getattr(args, "bookmarks", None):
         cfg.bookmarks, changed = args.bookmarks == "on", True
     for role in ("writer", "reviewer", "judge", "embedder"):

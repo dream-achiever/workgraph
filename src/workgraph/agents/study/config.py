@@ -148,6 +148,9 @@ class StudyConfig:
     # read JavaScript-built pages (course platforms) in workgraph's study
     # Chrome, started hidden when needed (siteindex_render, ADR-0077 §39.2)
     site_render: bool = True
+    # pages the `study-sites` job reads per day; 0 = no daily limit (it then
+    # reads around the clock while the Mac is awake and online)
+    site_pages_per_day: int = 2000
     # daily answers also cite your indexed websites' public pages that fit
     # the concept (siteindex_ground, ADR-0077 §39.9)
     site_ground: bool = True
@@ -413,6 +416,7 @@ class StudyConfig:
             "site_review_remove": self.site_review_remove,
             "site_signin_job": self.site_signin_job,
             "site_render": self.site_render,
+            "site_pages_per_day": self.site_pages_per_day,
             "site_ground": self.site_ground,
             "site_render_hosts": self.site_render_hosts,
             "site_goal_crawl": self.site_goal_crawl,
@@ -608,6 +612,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_review_remove=_bool(raw, "site_review_remove", False),
         site_signin_job=_bool(raw, "site_signin_job", False),
         site_render=_bool(raw, "site_render", True),
+        site_pages_per_day=max(0, _int(raw, "site_pages_per_day", 2000)),
         site_ground=_bool(raw, "site_ground", True),
         site_goal_crawl=str(raw.get("site_goal_crawl") or "auto").strip().lower(),
         site_goal_model=_bool(raw, "site_goal_model", False),

@@ -533,7 +533,8 @@ def job(
     if not online:
         return {}
     out: dict[str, Any] = {}
-    if _read_today(paths, today.isoformat()) < PAGES_PER_DAY:
+    cap = PAGES_PER_DAY if cfg is None else int(cfg.site_pages_per_day)
+    if cap <= 0 or _read_today(paths, today.isoformat()) < cap:
         out = run(
             paths,
             account=account,
