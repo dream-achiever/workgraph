@@ -1,0 +1,23 @@
+src/workgraph/agents/study/talks_discover.py
+  s_7965f87b8b5bd5::t_495a6432cd9033 148-153,156,162
+tests/test_agents_study_talks_discover.py
+  s_7965f87b8b5bd5::t_3c1e3006e9a875 103-114
+src/workgraph/agents/study/cli_talks.py
+  s_7965f87b8b5bd5::t_f6830181bec0f9 145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "56c44735039f828664363cb71f9347077ff9dc16",
+  "prompts": {},
+  "sessions": {
+    "s_7965f87b8b5bd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38c7313d-ee28-4c19-aeea-ef68e0c55e29",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
