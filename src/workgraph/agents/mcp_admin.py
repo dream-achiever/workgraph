@@ -96,7 +96,8 @@ def client_scope(entry: Entry) -> str:
 def guarded_clients(paths: HubPaths) -> set[str]:
     from workgraph.agents.hooks import hook_clients
 
-    return {c.name for c in hook_clients(paths)}
+    # Guarded = has a tool-call hook (the guard); a prompt-only hook (Codex) is not.
+    return {c.name for c in hook_clients(paths) if "pre_tool" in c.events}
 
 
 def visible_to(entry: Entry, client: str, paths: HubPaths) -> bool:

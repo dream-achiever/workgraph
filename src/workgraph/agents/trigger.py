@@ -302,15 +302,38 @@ def cmd_trigger(args: Any, paths: Any) -> int:
     return 0
 
 
+# Clients that read only JSON from a prompt hook (VS Code agent hooks): the
+# messages go out as hookSpecificOutput.additionalContext, not plain text.
+JSON_CONTEXT_CLIENTS = {"vscode"}
+
+
+def _client(argv: list[str] | None) -> str:
+    args = list(argv or [])
+    if "--client" in args and args.index("--client") + 1 < len(args):
+        return args[args.index("--client") + 1]
+    return ""
+
+
 def main(argv: list[str] | None = None) -> int:
-    del argv  # --client is accepted for symmetry with the guard; unused
+    client = _client(argv)
     try:
         payload = json.loads(sys.stdin.read() or "{}")
         prompt = payload.get("prompt") or payload.get("user_prompt") or ""
         if isinstance(prompt, str) and prompt:
             triggers = load_triggers(_hub_home())
-            for message in match_triggers(prompt, triggers, prompt_cwd(payload)):
-                print(message)
+            messages = match_triggers(prompt, triggers, prompt_cwd(payload))
+            if messages and client in JSON_CONTEXT_CLIENTS:
+                context = "\n".join(messages)
+                out = {
+                    "hookSpecificOutput": {
+                        "hookEventName": "UserPromptSubmit",
+                        "additionalContext": context,
+                    }
+                }
+                print(json.dumps(out))
+            else:
+                for message in messages:
+                    print(message)
     except Exception:
         return 0
     return 0

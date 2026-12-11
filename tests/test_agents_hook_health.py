@@ -27,11 +27,55 @@ def test_client_table_has_verified_vscode_and_junie() -> None:
     clients = load_clients(HubPaths(Path("/nonexistent")))
     vscode, junie = clients["vscode"].hooks, clients["junie"].hooks
     assert vscode is not None and vscode.path == ".copilot/hooks/workgraph.json"
-    assert vscode.events == {"pre_tool": "PreToolUse", "post_tool": "PostToolUse"}
+    assert vscode.events == {
+        "prompt_submit": "UserPromptSubmit",
+        "pre_tool": "PreToolUse",
+        "post_tool": "PostToolUse",
+    }
     assert junie is not None and junie.path == ".junie/config.json"
     assert junie.events["pre_tool"] == "PreToolUse" and "post_tool" not in junie.events
-    for name in ("codex", "kiro", "copilot"):
+    codex = clients["codex"].hooks
+    assert codex is not None and codex.path == ".codex/hooks.json"
+    assert codex.events == {"prompt_submit": "UserPromptSubmit"}  # no guard
+    for name in ("kiro", "copilot"):
         assert clients[name].hooks is None  # not verified: no guard written
+
+
+def test_sync_writes_prompt_trigger_for_codex_and_vscode(tmp_path: Path) -> None:
+    from workgraph.agents.trigger import add_trigger
+
+    (tmp_path / ".copilot/hooks").mkdir(parents=True)
+    (tmp_path / ".codex").mkdir()
+    other = {"type": "command", "command": "other-tool hook"}
+    (tmp_path / ".codex/hooks.json").write_text(
+        json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [other]}]}})
+    )
+    add_trigger(tmp_path, "t", "msg", pattern="x")
+    ctx = SyncContext(HubPaths(tmp_path))
+    sync_hooks(ctx)
+    cx = json.loads((tmp_path / ".codex/hooks.json").read_text())["hooks"]
+    groups = cx["UserPromptSubmit"]
+    assert groups[0]["hooks"][0] == other  # other tools' hooks kept, first
+    inner = groups[1]["hooks"][0]
+    assert "workgraph.agents.trigger --client codex" in inner["command"]
+    assert "matcher" not in groups[1] and set(cx) == {"UserPromptSubmit"}
+    vs = json.loads((tmp_path / ".copilot/hooks/workgraph.json").read_text())
+    assert any(
+        "workgraph.agents.trigger --client vscode" in e["command"]
+        for e in vs["hooks"]["UserPromptSubmit"]
+    )
+
+
+def test_doctor_keeps_codex_a_warning_not_a_missing_guard_error(
+    tmp_path: Path,
+) -> None:
+    from workgraph.agents.doctor import check_hooks
+
+    (tmp_path / ".codex").mkdir()
+    (tmp_path / ".codex/hooks.json").write_text('{"hooks": {}}')
+    findings = check_hooks(HubPaths(tmp_path))
+    codex = [f for f in findings if f.message.startswith("codex")]
+    assert codex and all(f.level == "warn" for f in codex)
 
 
 def test_sync_writes_guard_for_vscode_and_junie(tmp_path: Path) -> None:
@@ -123,3 +167,11 @@ def test_rule_only_lists_hookless_clients(tmp_path: Path) -> None:
     assert "claude" not in rules
     assert "production guard" not in rules["vscode"]
     assert any("session block" in b for b in rules["vscode"])
+
+
+def test_prompt_only_hook_client_is_not_guarded(tmp_path: Path) -> None:
+    from workgraph.agents.mcp_admin import guarded_clients
+
+    guarded = guarded_clients(HubPaths(tmp_path))
+    assert "codex" not in guarded  # prompt hook only: label-only MCP stays out
+    assert {"claude", "vscode", "junie"} <= guarded

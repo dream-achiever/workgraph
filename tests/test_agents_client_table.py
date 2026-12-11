@@ -72,13 +72,14 @@ def test_builtin_table_matches_the_clients_workgraph_always_supported() -> None:
         "gemini",
         "codex",
     ]
-    # VS Code and Junie hook formats verified in ADR-0068.
+    # VS Code and Junie hook formats verified in ADR-0068; Codex prompt hook only.
     assert {c.name for c in HOOK_CLIENTS} == {
         "claude",
         "cursor",
         "gemini",
         "vscode",
         "junie",
+        "codex",
     }
     codex = builtin_clients()["codex"]
     assert codex.mcp is not None and codex.mcp.format == "toml"

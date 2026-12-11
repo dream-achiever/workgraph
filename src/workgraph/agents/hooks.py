@@ -11,9 +11,10 @@ entry shape. Sync is additive only: a command already present under the
 client's event is never touched, and hooks other tools wrote (git-ai,
 codegraph, gstack) are never removed or reordered.
 
-Clients without a verified hook file format (Codex, Kiro, Copilot CLI) are
-not written. VS Code (Copilot agent hooks) and Junie were verified for
-ADR-0068; ``clients.toml`` records each format and its source.
+Clients without a verified hook file format (Kiro, Copilot CLI) are not
+written. VS Code (Copilot agent hooks) and Junie were verified for ADR-0068;
+Codex only for its prompt event (``~/.codex/hooks.json``, so no guard there).
+``clients.toml`` records each format and its source.
 """
 
 from __future__ import annotations

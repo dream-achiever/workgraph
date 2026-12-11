@@ -295,7 +295,12 @@ def check_hooks(paths: HubPaths) -> list[Finding]:
                         "remove the hook or reinstall its tool",
                     )
                 )
-        if not policy_off and not any(GUARD_MODULE in c for c in commands):
+        has_tool_hook = "pre_tool" in client.events
+        if (
+            not policy_off
+            and has_tool_hook
+            and not any(GUARD_MODULE in c for c in commands)
+        ):
             out.append(
                 Finding(
                     "error",
@@ -305,8 +310,10 @@ def check_hooks(paths: HubPaths) -> list[Finding]:
                 )
             )
     for definition in load_clients(paths).values():
-        # A client that runs MCP tools but has no verified hook format.
-        if definition.hooks is not None or definition.mcp is None:
+        # A client that runs MCP tools but has no verified tool-call hook
+        # (Codex: prompt hook only, so still no guard).
+        guarded = definition.hooks is not None and "pre_tool" in definition.hooks.events
+        if guarded or definition.mcp is None:
             continue
         name = definition.name
         if enabled is not None and name not in enabled:
@@ -316,7 +323,7 @@ def check_hooks(paths: HubPaths) -> list[Finding]:
                 Finding(
                     "warn",
                     "guard",
-                    f"{name}: installed but has no guard (hook format not verified)",
+                    f"{name}: installed but has no guard (no verified tool-call hook)",
                     "relies on the AGENTS.md safety rules; avoid prod access from it",
                 )
             )

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.110.0] - 2026-12-11
+
+- feat(agents): add the prompt trigger hook to Codex and VS Code
+
 ## [0.109.0] - 2026-12-11
 
 - feat(study): add seed packs for the inference and agentic AI goal tracks

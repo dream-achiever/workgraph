@@ -269,3 +269,32 @@ def test_main_swallows_errors(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert _run_main(monkeypatch, "{broken", capsys) == (0, "")
+
+
+def test_main_vscode_gets_json_context_other_clients_plain_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(trigger, "_hub_home", lambda: tmp_path)
+    trigger.add_trigger(tmp_path, "a", "first {matches}", pattern=r"OPS-\d+")
+    trigger.add_trigger(tmp_path, "b", "second", pattern="OPS")
+    payload = json.dumps({"prompt": "look at OPS-7"})
+    for client, expected in (
+        ("codex", "first OPS-7\nsecond\n"),
+        ("claude", "first OPS-7\nsecond\n"),
+    ):
+        monkeypatch.setattr("sys.stdin", io.StringIO(payload))
+        assert trigger.main(["--client", client]) == 0
+        assert capsys.readouterr().out == expected
+    monkeypatch.setattr("sys.stdin", io.StringIO(payload))
+    assert trigger.main(["--client", "vscode"]) == 0
+    out = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
+    assert out == {
+        "hookEventName": "UserPromptSubmit",
+        "additionalContext": "first OPS-7\nsecond",
+    }
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"prompt": "nothing"})))
+    assert trigger.main(["--client", "vscode"]) == 0
+    assert capsys.readouterr().out == ""  # no match: no JSON at all
+    monkeypatch.setattr("sys.stdin", io.StringIO(payload))
+    assert trigger.main(["--client"]) == 0  # dangling flag: plain text
+    assert capsys.readouterr().out == "first OPS-7\nsecond\n"

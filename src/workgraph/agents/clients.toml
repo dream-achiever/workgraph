@@ -64,11 +64,11 @@ quirks = ["Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or
 [clients.vscode]
 installed = "Library/Application Support/Code/User"
 mcp = { path = "Library/Application Support/Code/User/mcp.json", key = "servers", template = "vscode-like" }
-hooks = { path = ".copilot/hooks/workgraph.json", style = "flat", events = { pre_tool = "PreToolUse", post_tool = "PostToolUse" } }
+hooks = { path = ".copilot/hooks/workgraph.json", style = "flat", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", post_tool = "PostToolUse" } }
 instructions = { kind = "vscode-prompt", path = "Library/Application Support/Code/User/prompts/central-agents.instructions.md" }
 quirks = [
   "Agent hooks are a preview: they run only with the chat.useHooks setting on.",
-  "Hooks verified for tool calls only; prompt and session events get the AGENTS.md rules.",
+  "Hooks verified for tool calls and prompts (prompt reminders go out as hookSpecificOutput.additionalContext); session events get the AGENTS.md rules.",
   "MongoDB for VS Code browses one connection at a time; use another tool for two at once.",
 ]
 
@@ -110,8 +110,9 @@ quirks = ["Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or
 installed = ".codex"
 mcp = { path = ".codex/config.toml", format = "toml", template = "toml-mcp_servers" }
 skills = ".codex/skills"
+hooks = { path = ".codex/hooks.json", style = "nested", events = { prompt_submit = "UserPromptSubmit" } }
 instructions = { kind = "block", path = ".codex/AGENTS.md" }
-quirks = ["Hook format not verified on this platform: no production guard (AGENTS.md rules only)."]
+quirks = ["Hooks verified for prompts only (UserPromptSubmit; plain stdout becomes context): no production guard (AGENTS.md rules only)."]
 
 [clients.opencode]
 installed = ".config/opencode"
