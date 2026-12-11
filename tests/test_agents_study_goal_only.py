@@ -234,3 +234,25 @@ def test_preview_judges_read_pages_and_unread_videos_without_changes(
     assert by[page]["meaning"] == 0.0
     assert out["counts"] == {"keep": 1, "off-goal": 1}
     assert bookmarks_read.load(paths) == before  # nothing changed
+
+
+# ---------------------------------------------------------------------- cli
+def _config(paths: HubPaths, *argv: str) -> int:
+    import argparse
+
+    from workgraph.agents.study import cli as study_cli
+
+    parser = argparse.ArgumentParser()
+    study_cli.add_study_parser(parser.add_subparsers(dest="cmd"))
+    return study_cli.cmd_study(parser.parse_args(["study", "config", *argv]), paths)
+
+
+def test_config_goal_only_flag_turns_it_on_and_off(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    assert not cfgmod.load(paths).goal_only  # default off
+    assert _config(paths, "--goal-only", "on") == 0
+    assert cfgmod.load(paths).goal_only
+    assert _config(paths, "--primer", "off") == 0  # other flags leave it alone
+    assert cfgmod.load(paths).goal_only
+    assert _config(paths, "--goal-only", "off") == 0
+    assert not cfgmod.load(paths).goal_only

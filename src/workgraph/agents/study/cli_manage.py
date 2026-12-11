@@ -157,6 +157,12 @@ def add_parsers(s: Any) -> None:
         "glossary, mental model",
     )
     c.add_argument(
+        "--goal-only",
+        choices=["on", "off"],
+        help="keep only site pages, bookmarks and videos that fit your goal "
+        "(preview first: study bookmarks fit). Default off",
+    )
+    c.add_argument(
         "--on-battery",
         dest="model_on_battery",
         choices=["on", "off"],
@@ -529,6 +535,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.fixes_auto, changed = args.fixes_auto == "on", True
     if args.primer:
         cfg.primer, changed = args.primer == "on", True
+    if getattr(args, "goal_only", None):
+        cfg.goal_only, changed = args.goal_only == "on", True
     if args.basics_every is not None:
         cfg.basics_every, changed = args.basics_every, True
     if getattr(args, "model_on_battery", None):
