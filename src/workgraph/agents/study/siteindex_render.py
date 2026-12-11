@@ -60,7 +60,16 @@ _SHELL = re.compile(
 )
 _BOT_CHECK = re.compile(
     r"just a moment\.\.\.|verify you are human|checking your browser|"
-    r"are you a robot|press (?:&amp;|&) hold",
+    r"are you a robot|press (?:&amp;|&) hold|"
+    # Cloudflare's block page (netflixtechblog.com, itnext.io, 2026-12-11)
+    r"attention required! \| cloudflare|sorry, you have been blocked",
+    re.I,
+)
+# the title of a bot-check or block page read by a plain download
+BLOCK_TITLE = re.compile(
+    r"^\s*(?:attention required!?(?: \| cloudflare)?|just a moment\.\.\.|"
+    r"access denied|are you a robot\??|verify you are human|"
+    r"sorry, you have been blocked)\s*$",
     re.I,
 )
 
@@ -86,6 +95,13 @@ TRANSCRIPT_JS = """(async () => {
 
 def host_of(url: str) -> str:
     return urllib.parse.urlsplit(url).netloc.lower().split(":")[0].removeprefix("www.")
+
+
+def refuse_block(url: str, title: str) -> None:
+    """Raise ``ReadError("blocked")`` when a downloaded page is a bot-check
+    or block page (its title says so): it must never be kept as content."""
+    if BLOCK_TITLE.match(title or ""):
+        raise ReadError("blocked", f"{url}: the site showed a block page")
 
 
 def known(host: str, extra: list[str] | tuple[str, ...] = ()) -> bool:

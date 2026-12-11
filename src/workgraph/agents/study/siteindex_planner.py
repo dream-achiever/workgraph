@@ -25,10 +25,18 @@ per run it was rarely reached (the high-scale pack: 6 of 7 sites never read,
 track at 19%). Until it has given ``YIELD_MIN_PAGES`` pages, a pack site is
 worth at least ``PACK_PULL`` x the gaps of the tracks its packs serve; after
 that its own yield decides, like any site.
+
+**No site starves** (2026-12-11): sorting by value alone sent each day's
+~140 site visits to the same top of the list; sites ranked lower
+(geeksforgeeks.org at 154 of 295, staffeng.com at 248) were never reached
+again. A site with unread pages whose last run is ``STALE_DAYS`` or more
+days old (``stale``) now goes before the others (by value among
+themselves), right after the daily sites.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import sqlite3
 from typing import Any
 
@@ -41,6 +49,7 @@ UNREAD_CAP = 25
 FACTOR_MIN, FACTOR_MAX = 0.5, 2.5  # pages per run x this, by the site's yield
 YIELD_MIN_PAGES = 5  # pages read before the yield is trusted
 PACK_PULL = 1.0  # share of its tracks' gaps a barely-read pack site is worth
+STALE_DAYS = 4  # a site with unread pages not run for this long goes first
 TOPIC_PULL = 1.0  # share of its tracks' gaps a site listing empty-topic links is worth
 TOPIC_STEP = 0.05  # added per extra empty topic the site can fill
 
@@ -106,6 +115,16 @@ def _read(con: sqlite3.Connection) -> int:
     )
 
 
+def _stale(con: sqlite3.Connection, today: dt.date) -> bool:
+    """Unread pages wait and the site's last run is ``STALE_DAYS`` old."""
+    day = str((store.get_meta(con, "last_run") or {}).get("day") or "")
+    try:
+        old = (today - dt.date.fromisoformat(day[:10])).days >= STALE_DAYS
+    except ValueError:
+        return False  # never run by the job: the NEW_SITE value decides
+    return old and con.execute("SELECT 1 FROM queue LIMIT 1").fetchone() is not None
+
+
 def _site_value(con: sqlite3.Connection, gaps: dict[str, float]) -> tuple[float, float]:
     """(the site's value for the gaps, its pages-per-run factor)."""
     ok = con.execute("SELECT COUNT(*) FROM pages WHERE status='ok'").fetchone()[0]
@@ -140,15 +159,17 @@ def order(
     sites: list[dict[str, Any]],
     gaps: dict[str, float],
     empty: list[dict[str, Any]] | None = None,
+    today: dt.date | None = None,
 ) -> list[dict[str, Any]]:
     """``sites`` best first for ``gaps`` (goal -> weighted gap); each site
     gets ``plan_value`` and ``page_factor`` (``pages_for``), and ``fills``
-    when its unread links name ``empty`` topics (§39.10). No gaps: the
-    order is unchanged."""
+    when its unread links name ``empty`` topics (§39.10); ``stale`` sites
+    go before the rest. No gaps: the order is unchanged."""
     if not gaps or not any(gaps.values()):
         return sorted(sites, key=lambda s: not s.get("daily"))  # stable
     have = set(store.hosts(paths))
     top = max(gaps.values())
+    today = today or dt.date.today()
     for i, s in enumerate(sites):
         v, f, ok = NEW_SITE * top, 1.0, 0
         if store.folder(paths, s["host"]).name in have:
@@ -156,6 +177,7 @@ def order(
                 with store.connect(paths, s["host"], create=False) as con:
                     v, f = _site_value(con, gaps)
                     ok = _read(con)
+                    s["stale"] = _stale(con, today)
                     tv, fills = topic_value(con, empty or [], gaps)
                     if fills:
                         v, s["fills"] = max(v, tv), fills
@@ -167,9 +189,16 @@ def order(
         s["plan_value"] = round(v, 4)
         s["page_factor"] = f
         s["_rank"] = i
-    # daily sites (new posts every day) first, then by value for the gaps
+    # daily sites (new posts every day) first, then sites waiting too long,
+    # then by value for the gaps
     out = sorted(
-        sites, key=lambda s: (not s.get("daily"), -s["plan_value"], s["_rank"])
+        sites,
+        key=lambda s: (
+            not s.get("daily"),
+            not s.get("stale"),
+            -s["plan_value"],
+            s["_rank"],
+        ),
     )
     for s in out:
         s.pop("_rank", None)

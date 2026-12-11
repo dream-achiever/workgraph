@@ -18,8 +18,9 @@ How (per site, continuing from the saved queue each run):
 3. your browser's sign-in for the site is sent to that site only when you
    are signed in (``siteindex_signin``); a page that only shows a sign-in
    wall is marked ``signin``, never kept as content;
-4. a bookmarked page that is gone (404/410) or whose host no longer exists
-   is read from its Internet Archive copy instead (``archived``);
+4. a bookmarked page that is gone (404/410) or whose host no longer exists,
+   and any page behind a bot block (403/451 or a block page), is read from
+   its Internet Archive copy instead (``archived``);
 5. 429 (too many requests) stops the site for this run; GET only, never a
    form, a click or a "mark complete"; a ``Crawl-delay`` in robots.txt
    lengthens the pause (at most ``CRAWL_DELAY_MAX`` seconds).
@@ -333,7 +334,11 @@ def _read(url: str, site: dict[str, Any], get: Fetch) -> tuple[Extract, bool]:
             ex.kind = "tutorial" if len(ex.text) > 4000 else "docs"
         return ex, False
     raw = get(url).decode("utf-8", errors="replace")
-    return extract(url, raw), False
+    ex = extract(url, raw)
+    from workgraph.agents.study.siteindex_render import refuse_block
+
+    refuse_block(url, ex.title)  # a block page is not the page
+    return ex, False
 
 
 def _wayback(url: str, get: Fetch) -> Extract:
@@ -505,11 +510,15 @@ def crawl(
                     store.enqueue(con, url, q["depth"], q["prio"], q["via"])
                     got["stopped"] = "the site asked to slow down (429)"
                     break
-                if why == "gone" and url in bookmarked:
+                # a bookmark that is gone, or any page behind a bot block
+                # (Cloudflare 403s: netflixtechblog.com), from the archive
+                if (why == "gone" and url in bookmarked) or why == "blocked":
                     try:
                         ex, archived = _wayback(url, get), True
-                    except Exception:
-                        store.mark(con, url, "gone", today.isoformat())
+                    except Exception as miss:
+                        if isinstance(miss, urllib.error.HTTPError):
+                            miss.close()  # the archive's answer: never left open
+                        store.mark(con, url, why, today.isoformat())
                         got["failed"] += 1
                         offline.clear()  # the server answered: online
                         continue

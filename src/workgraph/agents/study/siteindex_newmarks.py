@@ -13,6 +13,10 @@ day, so a new bookmark could wait days. Each run now:
   (``siteindex_run`` skips its one-slice-a-day rule for them). The crawl
   already queues a bookmark added since the site's first run at the highest
   priority (``siteindex_crawl``), so the new page is read first.
+
+A site you chose to skip (``siteindex_signin.choices``) is never put first:
+a shopping bookmark on flipkart.com was announced "new bookmarks first" in
+every run for days, then skipped by the run (2026-12-11).
 """
 
 from __future__ import annotations
@@ -63,8 +67,14 @@ def first(
     new = fresh_urls(paths, today)
     if not new:
         return chosen
+    from workgraph.agents.study import siteindex_signin as signin
+
+    picked = signin.choices(paths)
     front, rest = [], []
     for s in chosen:
+        if picked.get(s["host"]) == "skip":
+            rest.append(s)
+            continue
         mine = [u for u in (norm_url(x) for x in s.get("seeds") or []) if u in new]
         unread = _unread(paths, s["host"], mine) if mine else []
         if unread:

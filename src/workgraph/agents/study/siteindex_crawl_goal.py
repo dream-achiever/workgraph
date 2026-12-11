@@ -35,11 +35,11 @@ def read_cond(con: Any, url: str, cond: Conditional) -> tuple[Extract | None, st
     got = cond(url, tag, mod)
     if got.body is None:
         return None, got.etag, got.modified
-    return (
-        extract(url, got.body.decode("utf-8", errors="replace")),
-        got.etag,
-        got.modified,
-    )
+    from workgraph.agents.study.siteindex_render import refuse_block
+
+    ex = extract(url, got.body.decode("utf-8", errors="replace"))
+    refuse_block(url, ex.title)  # a block page is not the page
+    return ex, got.etag, got.modified
 
 
 def duplicate(con: Any, fr: Frontier, q: Any, ex: Extract, today: dt.date) -> bool:
