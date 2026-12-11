@@ -354,6 +354,16 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     mtest.add_argument("--timeout", type=float, default=30.0)
     mtest.add_argument("--call", default=None, help="Also call this tool (one server)")
     mtest.add_argument("--args", default="{}", help="JSON arguments for --call")
+    mauth = msub.add_parser(
+        "auth",
+        help="How remote servers authorize: OAuth metadata, PKCE, WAG (read-only)",
+    )
+    mauth.add_argument("names", nargs="*", help="Servers (default: all remote)")
+    mauth.add_argument("--timeout", type=float, default=10.0)
+    mauth.add_argument("--json", action="store_true")
+    mauth.add_argument(
+        "--strict", action="store_true", help="Exit 1 when any server has a fail"
+    )
     madd = msub.add_parser("add", help="Add a server (validated, backed up, synced)")
     _add_server_args(madd)
     madd.add_argument("--test", action="store_true", help="Test it after adding")
@@ -1342,6 +1352,10 @@ def _cmd_mcp(args: argparse.Namespace, paths: HubPaths) -> int:
         from workgraph.agents import result_shaping
 
         return result_shaping.cmd_result(args, paths)
+    if sub == "auth":
+        from workgraph.agents import mcp_auth
+
+        return mcp_auth.cmd_auth(args, paths)
     if sub == "list":
         servers = load_registry(paths).servers
         health = mcp_probe.load_health(paths)

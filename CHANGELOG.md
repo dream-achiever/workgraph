@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-11
+
+- feat(agents): audit remote MCP server sign-in with mcp auth (OAuth metadata, PKCE, WAG)
+
 ## [0.117.3] - 2026-12-11
 
 - fix(study): a Wikipedia or arXiv hit for a compound concept is kept when its title names one part of the

@@ -70,8 +70,19 @@ workgraph agents mcp add orders-db-qa \
 
 workgraph agents mcp list             # risk labels and last test result
 workgraph agents mcp test             # start each server and list its tools
+workgraph agents mcp auth             # how each remote server signs clients in (read-only)
 workgraph agents mcp remove orders-db-qa
 ```
+
+- **Remote sign-in is checked from the outside.** `mcp auth` sends unauthenticated GET requests only (the
+  registry's `headers` are never sent) and follows the discovery an MCP client does: the 401 challenge,
+  OAuth Protected Resource Metadata (RFC 9728), then the authorization server's metadata (RFC 8414 or
+  OpenID Connect). It reports whether the server accepts a **Workload Authorization Grant** (WAG: an agent
+  platform signs a short-lived token naming one agent, so no shared API key is needed;
+  `draft-carleton-workload-authz-grant`), how a client registers (client ID metadata document, dynamic
+  registration or an admin-issued `client_id`), and what breaks the standards: `resource` not naming
+  the server, `issuer` mismatch, no PKCE `S256`, plain http, implicit or password grants, or WAG without
+  the JWT bearer grant. `--json` for scripts, `--strict` to exit 1 on a fail.
 
 - **Secrets stay off disk.** `--env-from` takes a reference: `keychain:<service>/<account>` (built in) or
   `cmd:<provider>/<ref>` (a command you declare in `~/.agents/secret-providers.toml`, such as a cloud
