@@ -163,6 +163,25 @@ def add_parsers(s: Any) -> None:
         "(preview first: study bookmarks fit). Default off",
     )
     c.add_argument(
+        "--talks-auto",
+        choices=["on", "off"],
+        help="follow free YouTube talk channels: queue new videos that fit your "
+        "goals, set aside ones that no longer fit (then: study schedule). "
+        "Default off",
+    )
+    c.add_argument(
+        "--talks-channels",
+        choices=["defaults", "subscriptions"],
+        help="channels talks_auto follows: a built-in list (default) or your "
+        "YouTube subscriptions (read with your browser's sign-in)",
+    )
+    c.add_argument(
+        "--talks-unsubscribe",
+        choices=["on", "off"],
+        help="unsubscribe from YouTube channels a local model finds off your "
+        "goals (study talks review shows them first). Default off",
+    )
+    c.add_argument(
         "--on-battery",
         dest="model_on_battery",
         choices=["on", "off"],
@@ -537,6 +556,12 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.primer, changed = args.primer == "on", True
     if getattr(args, "goal_only", None):
         cfg.goal_only, changed = args.goal_only == "on", True
+    if getattr(args, "talks_auto", None):
+        cfg.talks_auto, changed = args.talks_auto == "on", True
+    if getattr(args, "talks_channels", None):
+        cfg.talks_channels, changed = args.talks_channels, True
+    if getattr(args, "talks_unsubscribe", None):
+        cfg.talks_unsubscribe, changed = args.talks_unsubscribe == "on", True
     if args.basics_every is not None:
         cfg.basics_every, changed = args.basics_every, True
     if getattr(args, "model_on_battery", None):

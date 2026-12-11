@@ -19,8 +19,9 @@ Per talk, the cheapest free way first:
    (``localmodels.hours``); otherwise the talk stays queued with the reason.
 
 Missing tools leave the talk queued with a ``brew install`` hint. The queue
-(``talks-queue.json``) is written atomically; states are ``queued``, ``done``
-and ``failed`` (after ``MAX_TRIES`` errors).
+(``talks-queue.json``) is written atomically; states are ``queued``, ``done``,
+``failed`` (after ``MAX_TRIES`` errors) and ``off-goal`` (set aside by
+``talks_discover``: found by it and no longer on your goals).
 """
 
 from __future__ import annotations
@@ -84,8 +85,14 @@ def _now() -> str:
     return dt.datetime.now().isoformat(timespec="seconds")
 
 
-def add(paths: HubPaths, url: str, title: str = "") -> tuple[dict[str, Any], bool]:
-    """Queue ``url``; (row, True) when new. A failed talk added again is retried."""
+def add(
+    paths: HubPaths, url: str, title: str = "", source: str = ""
+) -> tuple[dict[str, Any], bool]:
+    """Queue ``url``; (row, True) when new. A failed talk added again is retried.
+
+    ``source``: who queued it; ``"channel"`` marks a talk ``talks_discover``
+    found, the only kind it may set aside later (yours stay as you added them).
+    """
     url = url.strip()
     if not re.match(r"^https?://", url):
         raise ValueError(f"{url!r}: give the talk's http(s) URL")
@@ -106,6 +113,7 @@ def add(paths: HubPaths, url: str, title: str = "") -> tuple[dict[str, Any], boo
         "added": _now(),
         "updated": _now(),
         "file": "",
+        **({"source": source} if source else {}),
     }
     rows.append(row)
     save(paths, rows)

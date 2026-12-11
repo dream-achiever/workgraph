@@ -169,6 +169,17 @@ class StudyConfig:
     # goal-relevant pages, and bookmarked pages and videos are kept only when
     # they match a goal by words or meaning (goal_fit; off = keep everything)
     goal_only: bool = False
+    # follow free YouTube talk channels (talks_discover): new videos that fit
+    # your goals are queued as transcripts for the notes index, and videos it
+    # found that no longer fit are set aside (the `study-talks` job)
+    talks_auto: bool = False
+    # where talks_auto finds channels: "defaults" (a built-in list) or
+    # "subscriptions" (your YouTube subscriptions, read with your browser's
+    # sign-in; talks_review)
+    talks_channels: str = "defaults"
+    # unsubscribe from YouTube channels the review finds off your goals
+    # (judged by meaning with a local model; study talks resubscribe ID)
+    talks_unsubscribe: bool = False
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -427,6 +438,9 @@ class StudyConfig:
             "site_goal_model": self.site_goal_model,
             "site_goal_semantic": self.site_goal_semantic,
             "goal_only": self.goal_only,
+            "talks_auto": self.talks_auto,
+            "talks_channels": self.talks_channels,
+            "talks_unsubscribe": self.talks_unsubscribe,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -623,6 +637,13 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_goal_model=_bool(raw, "site_goal_model", False),
         site_goal_semantic=_bool(raw, "site_goal_semantic", False),
         goal_only=_bool(raw, "goal_only", False),
+        talks_auto=_bool(raw, "talks_auto", False),
+        talks_channels=(
+            "subscriptions"
+            if str(raw.get("talks_channels") or "").strip().lower() == "subscriptions"
+            else "defaults"
+        ),
+        talks_unsubscribe=_bool(raw, "talks_unsubscribe", False),
         site_render_hosts=[
             str(x).strip().lower().removeprefix("www.")
             for x in _list(raw.get("site_render_hosts"), "site_render_hosts")

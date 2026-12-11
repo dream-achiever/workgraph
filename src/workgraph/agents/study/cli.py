@@ -1202,7 +1202,7 @@ def _schedule(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
 ) -> int:
     from workgraph.agents.schedule.model import load_jobs, save_jobs
-    from workgraph.agents.study import siteindex_run
+    from workgraph.agents.study import siteindex_run, talks_discover
 
     job = study_job(cfg)
     repair = repair_job()
@@ -1214,6 +1214,7 @@ def _schedule(
             repair.to_json(),
             sites_job.to_json(),
             alive_job.to_json(),
+            *([talks_discover.schedule_job().to_json()] if cfg.talks_auto else []),
         ]
         print(json.dumps(both, indent=2))
         return 0
@@ -1224,6 +1225,7 @@ def _schedule(
         jobs.pop(LOCK_JOB, None)
         jobs.pop(siteindex_run.JOB, None)
         jobs.pop(siteindex_run.ALIVE_JOB, None)
+        jobs.pop(talks_discover.JOB, None)
         save_jobs(paths, jobs)
         state = runner.load_state(paths)
         state["unscheduled"] = True  # the watchdog leaves a removed job removed
@@ -1246,6 +1248,12 @@ def _schedule(
         jobs[siteindex_run.JOB] = sites_job
         alive_job.validate()
         jobs[siteindex_run.ALIVE_JOB] = alive_job
+    talks_job = talks_discover.schedule_job()
+    if cfg.talks_auto:
+        talks_job.validate()
+        jobs[talks_discover.JOB] = talks_job
+    else:
+        jobs.pop(talks_discover.JOB, None)  # talks_auto turned off
     if jobs.pop(LOCK_JOB, None) is not None:  # the old every-5-minutes job
         print(f"removed job {LOCK_JOB} (no polling; cards post at {JOB}'s times)")
     save_jobs(paths, jobs)
@@ -1272,5 +1280,11 @@ def _schedule(
             f"added job {siteindex_run.ALIVE_JOB}: every "
             f"{siteindex_run.ALIVE_EVERY_DAYS} days with network: leaves out "
             "websites that are gone, follows renamed ones"
+        )
+    if cfg.talks_auto:
+        print(
+            f"added job {talks_discover.JOB}: every {talks_discover.JOB_EVERY} min "
+            "with network: queues new talks on your goals from followed YouTube "
+            "channels, sets aside ones that no longer fit"
         )
     return 0

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.116.0] - 2026-12-11
+
+- feat(study): find goal-aligned talks from your YouTube subscriptions and unsubscribe off-goal channels
+
 ## [0.115.0] - 2026-12-11
 
 - feat(study): show indexing progress per website in site status

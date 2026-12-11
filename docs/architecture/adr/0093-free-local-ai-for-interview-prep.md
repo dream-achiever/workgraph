@@ -37,7 +37,19 @@ Shared rules for every section:
   Maelstrom and checks the efficiency targets. `career lab mit` runs and tracks the MIT 6.5840 labs (Raft,
   fault-tolerant and sharded key-value stores).
 - **§4 Conference talks.** `study talks` turns talk URLs into transcripts in the notes index. It uses free captions
-  through yt-dlp first and falls back to ffmpeg plus whisper.cpp (model hours apply).
+  through yt-dlp first and falls back to ffmpeg plus whisper.cpp (model hours apply). With `talks_auto` on
+  (default off), the hourly `study-talks` job also follows YouTube channels through their free public feed (no API
+  key). The `goal_only` judge (`goal_fit`) checks each new video's title and description. Videos that fit are queued.
+  Off-goal videos are judged again after 30 days. Videos the job found that stop fitting are moved out of the
+  index, never deleted, and come back when they fit again. Talks you add by hand are never touched
+  (`talks_discover`; `study talks follow|channels|discover`). With `talks_channels = subscriptions`, the channels
+  are your own YouTube subscriptions. They are read once a day from `youtube.com/feed/channels` with your browser's
+  sign-in cookies; there is no API key or OAuth app. The review (`talks_review`) judges each channel every 30
+  days, using its name, its description and its 10 latest videos. A channel is off-goal only when the embedding
+  model judges the channel and every one of those videos off-goal; word scores alone never do. An off-goal channel
+  leaves the talk finder. With `talks_unsubscribe` on, it is also unsubscribed through YouTube's own web call (the
+  same call the page makes), and `study talks resubscribe ID` undoes it. A channel you subscribe to again yourself
+  is kept from then on.
 - **§7 LLD graders.** AST metrics for Python (complexity, cohesion, type switches, fat interfaces, concrete
   construction of collaborators) give deterministic SOLID sub-scores, with ruff and PMD used when installed. The
   findings feed `kata check` and the new `career lld review`.

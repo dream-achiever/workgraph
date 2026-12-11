@@ -38,9 +38,41 @@ def add_parsers(s: Any) -> None:
     a.add_argument("--title", default="", help="title to use (default: the video's)")
     r = ts.add_parser("run", help="Transcribe queued talks (captions first)")
     r.add_argument("--limit", type=int, default=3, help="talks at most (default 3)")
+    r.add_argument(
+        "--scheduled",
+        action="store_true",
+        help="the study-talks job: with talks_auto on, find new talks on your "
+        "goals and set aside off-goal ones first",
+    )
     ls = ts.add_parser("list", help="Queued, done and failed talks")
     ls.add_argument("--json", action="store_true")
     ts.add_parser("sources", help="Free talk sources for your goal topics")
+    f = ts.add_parser("follow", help="Follow a YouTube channel for new talks")
+    f.add_argument("url", help="e.g. https://www.youtube.com/@usenix")
+    f.add_argument("--remove", action="store_true", help="stop following it")
+    ts.add_parser("channels", help="YouTube channels followed for new talks")
+    d = ts.add_parser(
+        "discover",
+        help="Queue new videos of followed channels that fit your goals; "
+        "set aside ones that no longer fit",
+    )
+    d.add_argument("--json", action="store_true")
+    sb = ts.add_parser(
+        "subscriptions", help="Your YouTube subscriptions and their goal verdicts"
+    )
+    sb.add_argument("--refresh", action="store_true", help="read them again now")
+    sb.add_argument("--json", action="store_true")
+    rv = ts.add_parser(
+        "review", help="Judge subscribed channels against your goals (local model)"
+    )
+    rv.add_argument("--limit", type=int, default=40, help="channels at most")
+    rv.add_argument(
+        "--apply",
+        action="store_true",
+        help="unsubscribe off-goal channels (needs talks_unsubscribe on)",
+    )
+    rs = ts.add_parser("resubscribe", help="Subscribe again to a channel")
+    rs.add_argument("channel_id")
 
 
 def _talks(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -52,9 +84,20 @@ def _talks(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
     if cmd == "run":
         from workgraph.agents.study import cli as base
 
+        if getattr(args, "scheduled", False) and not cfg.talks_auto:
+            print("talks_auto is off (study config --talks-auto on); nothing to do")
+            return 0
+        if getattr(args, "scheduled", False):
+            print(json.dumps(_discover(paths, cfg, base._log)))
         counts = talks.run(paths, args.limit, talks.default_tools(paths), base._log)
         print(json.dumps(counts))
         return 0
+    if cmd in ("follow", "channels", "discover"):
+        return _channels(args, paths, cfg)
+    if cmd in ("subscriptions", "review", "resubscribe"):
+        from workgraph.agents.study import cli_talks_subs
+
+        return cli_talks_subs.run(args, paths, cfg)
     if cmd == "list":
         rows = talks.load(paths)
         if args.json:
@@ -68,6 +111,51 @@ def _talks(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         return 0
     for name, url in SOURCES:
         print(f"{name}\n  {url}")
+    return 0
+
+
+def _discover(
+    paths: HubPaths, cfg: cfgmod.StudyConfig, log: Any
+) -> dict[str, dict[str, Any]]:
+    from workgraph.agents.study import goal_fit
+    from workgraph.agents.study import talks_discover as disc
+
+    judge = goal_fit.judge(paths, cfg)
+    out: dict[str, dict[str, Any]] = {}
+    if cfg.talks_channels == "subscriptions":
+        from workgraph.agents.study import cli_talks_subs
+
+        out.update(cli_talks_subs.scheduled(paths, cfg, judge, log))
+    out["discover"] = disc.discover(paths, judge, log=log, mode=cfg.talks_channels)
+    out["prune"] = disc.prune(paths, judge, log=log)
+    return out
+
+
+def _channels(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    from workgraph.agents.study import talks_discover as disc
+
+    cmd = args.talks_command
+    if cmd == "follow":
+        try:
+            url, changed = disc.follow(paths, args.url, args.remove)
+        except ValueError as exc:
+            print(f"error: {exc}")
+            return 2
+        word = "stopped following" if args.remove else "following"
+        print(f"{word}: {url}" if changed else f"no change: {url}")
+        return 0
+    if cmd == "channels":
+        for url in disc.channels(paths, cfg.talks_channels):
+            print(url)
+        if not cfg.talks_auto:
+            print("note: talks_auto is off (study config --talks-auto on)")
+        return 0
+    from workgraph.agents.study import cli as base
+
+    got = _discover(paths, cfg, base._log)
+    print(json.dumps(got, indent=2) if args.json else json.dumps(got))
     return 0
 
 
