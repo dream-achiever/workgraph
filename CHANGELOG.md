@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.109.0] - 2026-12-11
+
+- feat(study): add seed packs for the inference and agentic AI goal tracks
+
 ## [0.108.5] - 2026-12-11
 
 - fix(study): keep site pages queued through bursts of empty or blocked pages, retry blocked pages weekly from the archive, and rest sites that stay unreachable

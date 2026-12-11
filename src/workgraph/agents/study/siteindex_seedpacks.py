@@ -96,6 +96,30 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
             False,
         ),
     ],
+    # serving models fast and cheap: batching, KV cache, quantization,
+    # parallelism, GPU kernels (checked live 2026-12-11)
+    "inference": [
+        ("https://vllm.ai/blog", False),
+        ("https://www.lmsys.org/blog/", False),
+        ("https://jax-ml.github.io/scaling-book/", False),
+        ("https://kipp.ly/", True),  # transformer inference arithmetic
+        ("https://horace.io/", True),  # making deep learning go brrrr
+        ("https://huggingface.co/blog", False),
+        ("https://pytorch.org/blog/", False),
+        ("https://magazine.sebastianraschka.com/", True),
+    ],
+    # building agents: tool use, planning, memory, evals, MCP
+    # (checked live 2026-12-11)
+    "agentic-ai": [
+        ("https://www.anthropic.com/engineering", False),
+        ("https://www.anthropic.com/research/building-effective-agents", False),
+        ("https://lilianweng.github.io/posts/2023-06-23-agent/", False),
+        ("https://huggingface.co/learn/agents-course", False),
+        ("https://modelcontextprotocol.io/", True),
+        ("https://www.philschmid.de/", True),
+        ("https://www.langchain.com/blog", False),
+        ("https://cognition.com/blog", False),
+    ],
     "ai-era": [
         ("https://simonwillison.net/", True),
         ("https://addyosmani.com/blog/", False),

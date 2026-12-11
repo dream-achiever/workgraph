@@ -608,6 +608,34 @@ def test_inference_and_agentic_ai_are_tracks_of_their_own() -> None:
         assert len(g.topics) >= 10 and g.targets == {"learn": 1, "read": 2}
 
 
+def test_inference_and_agentic_ai_tracks_have_seed_packs(tmp_path: Path) -> None:
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study.siteindex_seedpacks import PACKS
+
+    # before, these tracks had no pack: only your bookmarks could fill them
+    assert sources.pack_of("offer/inference") == "inference"
+    assert sources.pack_of("offer/agentic-ai") == "agentic-ai"
+    inference = " ".join(u for u, _ in PACKS["inference"])
+    assert "vllm.ai" in inference and "scaling-book" in inference
+    assert "building-effective-agents" in " ".join(u for u, _ in PACKS["agentic-ai"])
+    grid = {"goals": [{"goal": "offer/inference", "completeness": 0.3}]}
+    paths = _paths(tmp_path)
+    assert [p["pack"] for p in sources.gap_packs(paths, grid)] == ["inference"]
+    sources.add_pack(paths, "inference")
+    sources.add_pack(paths, "agentic-ai")
+    hosts = {s["host"]: s for s in crawl.candidates(paths, alive=False)}
+    assert hosts["kipp.ly"]["whole"] and hosts["kipp.ly"]["packs"] == ["inference"]
+    book = hosts["jax-ml.github.io"]
+    assert not book["whole"] and book["seeds"] == [
+        "https://jax-ml.github.io/scaling-book/"
+    ]
+    assert hosts["philschmid.de"]["packs"] == ["agentic-ai"]
+    # a host in both packs is one row with both packs' seeds
+    hf = hosts["huggingface.co"]
+    assert hf["packs"] == ["inference", "agentic-ai"] and len(hf["seeds"]) == 2
+    assert H in hosts  # bookmarks stay
+
+
 def test_wide_offer_goal_keeps_every_area_under_the_cap() -> None:
     names = [t["preset"] for t in tree.tracks_from_text(WIDER)]
     assert {"inference", "agentic-ai", "behavioral", "career", "lld"} <= set(names)
