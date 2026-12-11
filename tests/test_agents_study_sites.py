@@ -69,6 +69,9 @@ def test_add_normalises_and_replaces_by_host(tmp_path: Path) -> None:
     sites.add(paths, "https://www.ex.com/x", [], "official")
     assert [s["tier"] for s in sites.load(paths)] == ["official"]
     assert sites.remove(paths, "ex.com") and sites.load(paths) == []
+    assert sites.removed(paths) == {"ex.com"}
+    assert not sites.remove(paths, "never-added.com")  # not on the list: not recorded
+    assert sites.removed(paths) == {"ex.com"}
     with pytest.raises(ValueError):
         sites.add(paths, "ftp://ex.com", [], "expert")
     with pytest.raises(ValueError):

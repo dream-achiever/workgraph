@@ -91,6 +91,18 @@ def test_apply_adds_widens_never_narrows_and_shrinks_unused(tmp_path: Path) -> N
     assert "blog.dev" not in done["shrunk"]
 
 
+def test_a_site_you_removed_is_not_added_back_from_bookmarks(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    _index(paths, {f"https://blog.dev/post-{n}-a": {} for n in range(5)})
+    assert bookmarks_sites.apply(paths, DAY)["added"] == ["blog.dev"]
+    assert sites.remove(paths, "blog.dev") and sites.removed(paths) == {"blog.dev"}
+    assert bookmarks_sites.apply(paths, DAY)["added"] == []  # stays removed
+    assert sites.load(paths) == []
+    sites.add(paths, "https://blog.dev/", [], "expert")  # you add it again
+    assert sites.removed(paths) == set()
+    assert {sites.host_of(s["url"]) for s in sites.load(paths)} == {"blog.dev"}
+
+
 def test_seeds_are_listed_and_budgets_used(tmp_path: Path) -> None:
     site = {"url": "https://blog.dev/", "paths": ["/guides/"], "tier": "expert",
             "kind": "sitemap", "seeds": ["https://blog.dev/guides/a-b",

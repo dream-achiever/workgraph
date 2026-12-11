@@ -212,6 +212,7 @@ def find(
         return []
     marks = [b for _, f in bm.files(home or HOME()) for b in bm.read(f)]
     skip = {sites.host_of(s["url"]) for s in sites.load(paths)}
+    skip |= sites.removed(paths)  # you removed them: never suggest them again
     skip |= {sites.host_of(r["url"]) for r in cat.load()}
     skip |= {h for h, row in data["hosts"].items() if _decided(row, today)}
     found = bm.suggest(marks, cat.fields(), skip)

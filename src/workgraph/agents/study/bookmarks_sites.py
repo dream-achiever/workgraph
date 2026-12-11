@@ -163,9 +163,12 @@ def apply(
     rows = sites.load(paths)
     by_host = {sites.host_of(s["url"]): s for s in rows}
     used = _used(paths)
+    gone = sites.removed(paths)  # you removed them: never add them back
     done: dict[str, list[str]] = {"added": [], "widened": [], "shrunk": []}
     for p in plan(paths):
         host = p["host"]
+        if host in gone and host not in by_host:
+            continue
         mine = reg["hosts"].setdefault(host, {"added": today.isoformat()})
         budget = p["budget"]
         if int(mine.get("budget_cap") or 0):

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.110.1] - 2026-12-11
+
+- fix(study): keep sites you remove off the list instead of re-adding them from bookmarks
+
 ## [0.110.0] - 2026-12-11
 
 - feat(agents): add the prompt trigger hook to Codex and VS Code

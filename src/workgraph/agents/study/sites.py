@@ -102,6 +102,19 @@ def save(paths: HubPaths, sites: list[dict[str, Any]]) -> None:
     write_json(config_path(paths), data)
 
 
+def removed(paths: HubPaths) -> set[str]:
+    """Hosts you removed: the automatic adders (bookmarks) never add them back."""
+    rows = read_obj(config_path(paths)).get("removed") or []
+    return {str(h) for h in rows if isinstance(h, str) and h}
+
+
+def _set_removed(paths: HubPaths, hosts: set[str]) -> None:
+    data = read_obj(config_path(paths))
+    if hosts or data.get("removed"):
+        data["removed"] = sorted(hosts)
+        write_json(config_path(paths), data)
+
+
 def add(
     paths: HubPaths,
     url: str,
@@ -132,6 +145,9 @@ def add(
     }
     rest = [s for s in load(paths) if host_of(s["url"]) != host_of(site["url"])]
     save(paths, [*rest, site])
+    gone = removed(paths)
+    if host_of(site["url"]) in gone:  # added again by you: no longer removed
+        _set_removed(paths, gone - {host_of(site["url"])})
     return site
 
 
@@ -140,6 +156,8 @@ def remove(paths: HubPaths, url: str) -> bool:
     sites = load(paths)
     kept = [s for s in sites if host_of(s["url"]) != host]
     save(paths, kept)
+    if len(kept) != len(sites):
+        _set_removed(paths, removed(paths) | {host})
     looked = lookup_hosts(paths)
     if host in looked:  # read on demand: stop that too
         del looked[host]
