@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.118.1] - 2026-12-12
+
+- fix(study): follow a built-in default channel when talks use subscriptions
+
 ## [0.118.0] - 2026-12-11
 
 - feat(agents): audit remote MCP server sign-in with mcp auth (OAuth metadata, PKCE, WAG)

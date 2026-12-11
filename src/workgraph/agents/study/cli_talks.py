@@ -142,7 +142,7 @@ def _channels(
     cmd = args.talks_command
     if cmd == "follow":
         try:
-            url, changed = disc.follow(paths, args.url, args.remove)
+            url, changed = disc.follow(paths, args.url, args.remove, cfg.talks_channels)
         except ValueError as exc:
             print(f"error: {exc}")
             return 2

@@ -100,6 +100,18 @@ def test_follow_and_unfollow_defaults_and_own(tmp_path: Path) -> None:
     assert disc.DEFAULTS[0] in disc.channels(paths)
 
 
+def test_follow_a_default_in_subscriptions_mode(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    url = disc.DEFAULTS[0]
+    assert url not in disc.channels(paths, "subscriptions")  # no subscriptions
+    assert disc.follow(paths, url, mode="subscriptions") == (url, True)
+    assert url in disc.channels(paths, "subscriptions")
+    assert disc.follow(paths, url, mode="subscriptions")[1] is False
+    assert disc.channels(paths).count(url) == 1  # defaults mode: no duplicate
+    assert disc.follow(paths, url, remove=True, mode="subscriptions")[1] is True
+    assert url not in disc.channels(paths, "subscriptions")
+
+
 def test_parse_videos_reads_id_title_description() -> None:
     rows = disc.parse_videos(_feed(("abc", "Sharding at scale", "how we shard")))
     assert rows == [

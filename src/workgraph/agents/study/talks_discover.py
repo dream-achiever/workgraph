@@ -145,17 +145,21 @@ def _turn(data: dict[str, Any], items: list[str], n: int) -> list[str]:
     return (items + items)[start : start + n]
 
 
-def follow(paths: HubPaths, url: str, remove: bool = False) -> tuple[str, bool]:
-    """Follow (or stop following) a channel; (url, changed)."""
+def follow(
+    paths: HubPaths, url: str, remove: bool = False, mode: str = "defaults"
+) -> tuple[str, bool]:
+    """Follow (or stop following) a channel; (url, changed). In
+    ``subscriptions`` mode ``DEFAULTS`` are not followed by themselves, so a
+    default you follow by hand is kept in ``follow`` like any other."""
     url = channel_url(url)
     data = _load(paths)
-    before = channels(paths)
+    before = channels(paths, mode)
     data["follow"] = [c for c in data["follow"] if c != url]
     data["unfollow"] = [c for c in data["unfollow"] if c != url]
     if remove:
         if url in DEFAULTS:
             data["unfollow"].append(url)
-    elif url not in DEFAULTS:
+    elif url not in DEFAULTS or mode != "defaults":
         data["follow"].append(url)
     _save(paths, data)
     return url, (url in before) == remove
