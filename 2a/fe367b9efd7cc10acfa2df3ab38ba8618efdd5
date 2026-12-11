@@ -1,0 +1,41 @@
+tests/test_agents_officequeue.py
+  s_12d706eaa3af34::t_321b4b1f1b3f07 150,152-157
+tests/test_agents_guard_prod_readonly.py
+  s_cb7b3ba2417e53::t_b4904a7a6adec8 193-200
+  s_12d706eaa3af34::t_54b8895b7f766f 143-192,201
+src/workgraph/agents/study/cli.py
+  s_12d706eaa3af34::t_7ec7cad2e4c910 402-409
+  s_12d706eaa3af34::t_b917faf2fab460 435-438
+tests/test_agents_study_tick_wfh.py
+  s_12d706eaa3af34::t_2546504680103f 1-103
+src/workgraph/agents/guard.py
+  s_cb7b3ba2417e53::t_adf072caae3141 1335-1343,1346-1351
+  s_cb7b3ba2417e53::t_d66e38666c14e5 1344-1345
+  s_cb7b3ba2417e53::t_c14432f35b3a17 195
+  s_cb7b3ba2417e53::t_3a690eed23fa4c 189-194,196-248,252-257,262-265,270
+  s_12d706eaa3af34::t_390aa3b88c2e35 249-251,258-261,266-269
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2afe367b9efd7cc10acfa2df3ab38ba8618efdd5",
+  "prompts": {},
+  "sessions": {
+    "s_12d706eaa3af34": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70e3e847-c2fd-46c2-a36e-b66a223765f1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_cb7b3ba2417e53": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06d45f0f-39e8-47a7-be33-d91f55da3e5b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
