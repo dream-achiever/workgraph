@@ -1,0 +1,36 @@
+tests/test_agents_study_goal_only.py
+  s_9aa0dc351bc09d::t_5a29110491cd8f 259-276
+src/workgraph/agents/study/config.py
+  s_9aa0dc351bc09d::t_82866d7dd80ada 183-186,448,652
+src/workgraph/agents/study/talks_discover.py
+  s_9aa0dc351bc09d::t_33d1d0ba552173 70-71,187,190-192,203-204,209-211,214-215,227,230-231,236,250-258,260,299,302-304,315-316,321-325,330-333
+  s_9aa0dc351bc09d::t_e97a54b970076c 212-213,261-262
+  s_9aa0dc351bc09d::t_8b93ba42a3d32c 21-26
+src/workgraph/agents/study/cli_manage.py
+  s_9aa0dc351bc09d::t_82866d7dd80ada 185-190,572-573
+  s_9aa0dc351bc09d::t_0da97e91a9acd8 184
+tests/test_agents_study_talks_discover.py
+  s_9aa0dc351bc09d::t_e97a54b970076c 286-287
+  s_9aa0dc351bc09d::t_5a29110491cd8f 42,44,46,54,57-58,249-285,288-330
+  s_9aa0dc351bc09d::t_c25048c987832f 49-53
+src/workgraph/agents/study/cli_talks.py
+  s_9aa0dc351bc09d::t_82866d7dd80ada 129-133
+src/workgraph/agents/study/goal_fit.py
+  s_9aa0dc351bc09d::t_82866d7dd80ada 84-89,92-97,107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "27ef73b3e24fc36349283d2d095f00f3d57abc46",
+  "prompts": {},
+  "sessions": {
+    "s_9aa0dc351bc09d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "204ab675-fa8d-453a-9c65-27cf3d6db7de",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
