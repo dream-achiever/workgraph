@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.115.0] - 2026-12-11
+
+- feat(study): show indexing progress per website in site status
+
 ## [0.114.0] - 2026-12-11
 
 - feat(study): add study config --goal-only on|off to turn goal_only on or off

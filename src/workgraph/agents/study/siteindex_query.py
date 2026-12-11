@@ -243,6 +243,13 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
     for h in store.hosts(paths):
         with store.connect(paths, h, create=False) as con:
             c = store.counts(con)
+            # Progress = pages handled / (handled + still waiting in the queue).
+            # A failed page put back in the queue counts as waiting, not handled.
+            done = con.execute(
+                "SELECT COUNT(*) FROM pages WHERE url NOT IN (SELECT url FROM queue)"
+            ).fetchone()[0]
+            tried = sum(c["pages"].values())
+            known = done + c["queued"]
             out.append(
                 {
                     "host": h,
@@ -255,6 +262,10 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "signed": c["signed"],
                     "kinds": c["kinds"],
                     "last": (store.get_meta(con, "last_run") or {}).get("day", ""),
+                    "tried": tried,
+                    "failed": tried
+                    - sum(c["pages"].get(s, 0) for s in ("ok", "signin", "gone")),
+                    "progress": round(done / known, 3) if known else 1.0,
                 }
             )
     out.sort(key=lambda r: -r["ok"])

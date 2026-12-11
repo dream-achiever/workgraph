@@ -55,7 +55,12 @@ def add_parsers(s: Any) -> None:
         action="store_true",
         help="public pages only, even where you are signed in",
     )
-    sub.add_parser("status", help="Every index: pages, queue, sign-in, graph size")
+    st = sub.add_parser(
+        "status", help="Every index: progress, pages, queue, sign-in, graph size"
+    )
+    st.add_argument(
+        "host", nargs="?", default="", help="only sites whose name contains this"
+    )
     of = sub.add_parser("offers", help="What one site offers (its map)")
     of.add_argument("host")
     of.add_argument("--json", action="store_true")
@@ -345,17 +350,44 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         print(f"! {warn}\n")
     else:
         print(f"goals: {', '.join(g.name for g in goals)}\n")
+    want = (getattr(args, "host", "") or "").lower()
+    if want:
+        rows = [r for r in rows if want in r["host"].lower()]
+        if not rows:
+            print(f"no indexed website matches {want!r}")
+            return 1
     print(
-        f"{'site':30} {'pages':>5} {'queue':>5} {'wall':>4} {'gone':>4} "
-        f"{'nodes':>6} {'edges':>6} {'signed':>6}  last"
+        f"{'site':30} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
+        f"{'wall':>4} {'gone':>4} {'nodes':>6} {'edges':>6} {'signed':>6}  last"
     )
     for r in rows:
         print(
-            f"{r['host'][:30]:30} {r['ok']:>5} {r['queued']:>5} {r['signin']:>4} "
+            f"{r['host'][:30]:30} {_bar(r['progress']):>15} {r['ok']:>5} "
+            f"{r['queued']:>5} {r['failed']:>4} {r['signin']:>4} "
             f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
             f"{r['signed']:>6}  {r['last']}"
         )
+    _status_total(rows)
     return 0
+
+
+def _bar(share: float, width: int = 10) -> str:
+    """'████░░░░░░  40%': how much of a site's known pages are handled."""
+    full = min(width, max(0, round(share * width)))
+    return "█" * full + "░" * (width - full) + f" {round(share * 100):>3}%"
+
+
+def _status_total(rows: list[dict[str, Any]]) -> None:
+    pages = sum(r["ok"] for r in rows)
+    queued = sum(r["queued"] for r in rows)
+    failed = sum(r["failed"] for r in rows)
+    finished = sum(1 for r in rows if r["queued"] == 0)
+    print(
+        f"\n{len(rows)} sites, {finished} with nothing left to read; "
+        f"{pages} pages indexed, {queued} waiting, {failed} failed\n"
+        "done = pages handled / (handled + waiting); "
+        "the queue grows as new links are found"
+    )
 
 
 def _offers(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
