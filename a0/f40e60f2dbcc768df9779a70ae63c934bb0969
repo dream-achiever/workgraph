@@ -1,0 +1,64 @@
+src/workgraph/agents/study/cli_manage.py
+  s_660c8777055f5f::t_ada8290c5e84dc 166-172,559-560
+  s_660c8777055f5f::t_1cf3d77640e3b5 165,173-183,561-564
+src/workgraph/agents/study/cli_talks.py
+  s_660c8777055f5f::t_9973654ec12550 41-46,50-59,87-91,95-96,117-118,120-123,132-149,151-158
+  s_660c8777055f5f::t_1cf3d77640e3b5 60-75,97-100,119,124-131,150
+  s_660c8777055f5f::t_e98c1525f4716e 159-161
+src/workgraph/agents/study/talks.py
+  s_660c8777055f5f::t_83fa0f38ccb4b0 116
+  s_660c8777055f5f::t_290d241b52c5d3 22-24
+  s_660c8777055f5f::t_672b2f0659bb83 88-95
+docs/architecture/adr/0093-free-local-ai-for-interview-prep.md
+  s_660c8777055f5f::t_895c2533357c92 45-52
+  s_660c8777055f5f::t_9e1d95af1960aa 40-44
+src/workgraph/agents/study/talks_review.py
+  s_660c8777055f5f::t_379b6860a594c5 1-60,69-150,152-162,165-179
+  s_660c8777055f5f::t_7ec2544fdeb6ed 151
+  s_660c8777055f5f::t_e52e03efccd096 65,67
+  s_660c8777055f5f::t_f54d2e03374b1b 61-64,66,68,163-164
+tests/test_agents_study_talks_discover.py
+  s_660c8777055f5f::t_5b7f668dc7b906 1-45,49-204,206-240
+  s_660c8777055f5f::t_eef8a1547db8b1 46-48,205
+src/workgraph/agents/study/talks_discover.py
+  s_660c8777055f5f::t_9654ced2bd76fb 312-328,333-341
+  s_660c8777055f5f::t_b5dfbd20b1ab69 1-78,80-81,83-108,118-119,128,138-181,184-205,207,210-214,216-236,238-273,275-282,284-311
+  s_660c8777055f5f::t_eef8a1547db8b1 182-183,329-332
+  s_660c8777055f5f::t_8b80f06c125c8b 79,82,109-117,120-122,124-127,129-137,206,208-209,215
+  s_660c8777055f5f::t_7ec2544fdeb6ed 123
+  s_660c8777055f5f::t_290d241b52c5d3 237,274,283
+src/workgraph/agents/study/cli.py
+  s_660c8777055f5f::t_fa60296f832aaf 1205
+  s_660c8777055f5f::t_9654ced2bd76fb 1228,1251-1256,1284-1288
+  s_660c8777055f5f::t_eef8a1547db8b1 1217
+  s_660c8777055f5f::t_946d9c2d95924e 1289
+src/workgraph/agents/study/cli_talks_subs.py
+  s_660c8777055f5f::t_3e3755c353922d 1-41,43-89
+  s_660c8777055f5f::t_6ecaae4c1c02e1 42
+src/workgraph/agents/study/youtube_subs.py
+  s_660c8777055f5f::t_7ec2544fdeb6ed 121
+  s_660c8777055f5f::t_2b2d4fe517772e 1-120,122-208
+tests/test_agents_study_talks_review.py
+  s_660c8777055f5f::t_e52e03efccd096 29-31,93-96
+  s_660c8777055f5f::t_7ec2544fdeb6ed 79-83
+  s_660c8777055f5f::t_337663bd82072a 1-28,32-78,84-92,97-195
+src/workgraph/agents/study/config.py
+  s_660c8777055f5f::t_ada8290c5e84dc 172-175,441,640
+  s_660c8777055f5f::t_1cf3d77640e3b5 176-182,442-443,641-646
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a0f40e60f2dbcc768df9779a70ae63c934bb0969",
+  "prompts": {},
+  "sessions": {
+    "s_660c8777055f5f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "95a65bed-9d03-46b1-acc2-109d6686af0d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
