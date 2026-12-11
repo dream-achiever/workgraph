@@ -184,6 +184,12 @@ class StudyConfig:
     # goals (local model, in the model hours; a goal word alone is not
     # enough) and skips YouTube Shorts
     talks_strict: bool = False
+    # follow a built-in list of goal channels (talks_catalog): distributed
+    # systems, inference, agentic AI, interviews; one you unfollow stays off
+    talks_catalog: bool = False
+    # approve or reject discovered websites by meaning (local model, model
+    # hours); news, social and file hosts are rejected (siteindex_sources)
+    site_sources_auto: bool = False
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -446,6 +452,8 @@ class StudyConfig:
             "talks_channels": self.talks_channels,
             "talks_unsubscribe": self.talks_unsubscribe,
             "talks_strict": self.talks_strict,
+            "talks_catalog": self.talks_catalog,
+            "site_sources_auto": self.site_sources_auto,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -650,6 +658,8 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         ),
         talks_unsubscribe=_bool(raw, "talks_unsubscribe", False),
         talks_strict=_bool(raw, "talks_strict", False),
+        talks_catalog=_bool(raw, "talks_catalog", False),
+        site_sources_auto=_bool(raw, "site_sources_auto", False),
         site_render_hosts=[
             str(x).strip().lower().removeprefix("www.")
             for x in _list(raw.get("site_render_hosts"), "site_render_hosts")

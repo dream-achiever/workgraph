@@ -126,6 +126,10 @@ def _discover(
         from workgraph.agents.study import cli_talks_subs
 
         out.update(cli_talks_subs.scheduled(paths, cfg, judge, log))
+    if cfg.talks_catalog:
+        from workgraph.agents.study import talks_catalog
+
+        out["catalog"] = {"followed": talks_catalog.sync(paths, cfg.talks_channels)}
     strict = cfg.talks_strict
     out["discover"] = disc.discover(
         paths, judge, log=log, mode=cfg.talks_channels, strict=strict

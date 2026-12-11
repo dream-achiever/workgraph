@@ -6,7 +6,8 @@
   your indexes: a site cited by ``MIN_SITES`` of your sites or
   ``MIN_PAGES`` relevant pages, whose link texts look relevant to a goal,
   and that you have not indexed, bookmarked or skipped, is *suggested*. It is
-  never crawled until you ``approve`` it.
+  never crawled until you ``approve`` it, or until ``auto_decide``
+  (``site_sources_auto``) approves it by meaning.
 - **Seed packs** (``siteindex_seedpacks``): added per preset with ``add_pack``.
 
 ``extra_sites`` gives the approved and pack sites in the shape of
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import sqlite3
 import urllib.parse
 from pathlib import Path
@@ -200,6 +202,120 @@ def decide(paths: HubPaths, host: str, status: str) -> bool:
     data["discovered"][host] = {**row, "status": status}
     _save(paths, data)
     return True
+
+
+AUTO_PER_RUN = 20  # suggested sites judged per job run
+# hosts that are never learning sources (the host itself, not its
+# subdomains: engineering.linkedin.com is a blog): social, news, shops,
+# link shorteners, identifiers ...
+NOT_SOURCE_HOSTS = frozenset(
+    [
+        "twitter.com",
+        "x.com",
+        "threads.net",
+        "facebook.com",
+        "instagram.com",
+        "linkedin.com",
+        "lnkd.in",
+        "reddit.com",
+        "tiktok.com",
+        "pinterest.com",
+        "t.co",
+        "bit.ly",
+        "goo.gl",
+        "tinyurl.com",
+        "techcrunch.com",
+        "theverge.com",
+        "wired.com",
+        "nytimes.com",
+        "venturebeat.com",
+        "bloomberg.com",
+        "reuters.com",
+        "cnbc.com",
+        "forbes.com",
+        "businessinsider.com",
+        "wsj.com",
+        "ft.com",
+        "zdnet.com",
+        "g2.com",
+        "capterra.com",
+        "amazon.com",
+        "amazon.in",
+        "unsplash.com",
+        "imgur.com",
+        "giphy.com",
+        "doi.org",
+        "web.archive.org",
+        "archive.org",
+        "patreon.com",
+        "buymeacoffee.com",
+        "ko-fi.com",
+        "eventbrite.com",
+        "meetup.com",
+        "lu.ma",
+    ]
+)
+# ... and file hosts, CDNs, status and sign-in pages, with any subdomain
+NOT_SOURCE = re.compile(
+    r"(^|\.)(gstatic\.com|googleusercontent\.com|substackcdn\.com|"
+    r"cloudfront\.net|amazonaws\.com|githubusercontent\.com)$|^status\.|^accounts\."
+)
+
+
+def not_source(host: str) -> bool:
+    """A host that is never a learning source."""
+    host = host.lower().removeprefix("www.")
+    return host in NOT_SOURCE_HOSTS or bool(NOT_SOURCE.search(host))
+
+
+def _evidence(row: dict[str, Any]) -> str:
+    """Link texts and the words of the linked paths ("pubs/paxos-simple")."""
+    words = [str(a) for a in row.get("anchors") or []]
+    for u in row.get("seeds") or []:
+        path = urllib.parse.urlsplit(str(u)).path
+        words.append(re.sub(r"[/_.\-]+", " ", path).strip())
+    return " ".join(w for w in words if w)[:600]
+
+
+def auto_decide(
+    paths: HubPaths,
+    judge: Any,
+    today: dt.date | None = None,
+    limit: int = AUTO_PER_RUN,
+) -> dict[str, int]:
+    """Approve or reject the best suggested sites by meaning (``judge.fit``
+    with ``meaning_only``); hosts matching ``NOT_SOURCE`` are rejected
+    without a model. Without a judge, or while no model may run, the rest
+    wait (``goal-check``). Decisions carry ``by: auto``."""
+    counts = {"approved": 0, "rejected": 0, "waiting": 0}
+    data = load(paths)
+    rows = sorted(
+        (r for r in data["discovered"].values() if r.get("status") == "suggested"),
+        key=lambda r: (-float(r.get("value") or 0), str(r.get("host"))),
+    )
+    day = (today or dt.date.today()).isoformat()
+    judged, wait = 0, False
+    for row in rows:
+        host = str(row.get("host") or "")
+        if not_source(host):
+            verdict = "off-goal"
+        elif judge is None or wait or judged >= limit:
+            continue
+        else:
+            judged += 1
+            text = _evidence(row)
+            seed = (row.get("seeds") or [f"https://{host}/"])[0]
+            verdict = judge.fit(seed, host, text, "page", meaning_only=True)["verdict"]
+        if verdict not in ("keep", "off-goal"):
+            counts["waiting"] += 1
+            wait = True  # no model now: the rest wait too (non-sources go on)
+            continue
+        status = "approved" if verdict == "keep" else "rejected"
+        data["discovered"][host] = {**row, "status": status, "by": "auto",
+                                    "decided": day}  # fmt: skip
+        counts[status] += 1
+    _save(paths, data)
+    return counts
 
 
 def add_pack(paths: HubPaths, name: str, remove: bool = False) -> list[str]:

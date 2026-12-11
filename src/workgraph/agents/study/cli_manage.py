@@ -189,6 +189,20 @@ def add_parsers(s: Any) -> None:
         "the model hours) and skips YouTube Shorts. Default off",
     )
     c.add_argument(
+        "--talks-catalog",
+        choices=["on", "off"],
+        help="follow a built-in list of goal channels (distributed systems, "
+        "inference, agentic AI, interviews); one you unfollow stays off. "
+        "Default off",
+    )
+    c.add_argument(
+        "--site-sources-auto",
+        choices=["on", "off"],
+        help="approve or reject websites your sites cite by meaning (local "
+        "model, model hours); news, social and file hosts are rejected. "
+        "Default off: study site sources --approve HOST",
+    )
+    c.add_argument(
         "--on-battery",
         dest="model_on_battery",
         choices=["on", "off"],
@@ -571,6 +585,10 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.talks_unsubscribe, changed = args.talks_unsubscribe == "on", True
     if getattr(args, "talks_strict", None):
         cfg.talks_strict, changed = args.talks_strict == "on", True
+    if getattr(args, "talks_catalog", None):
+        cfg.talks_catalog, changed = args.talks_catalog == "on", True
+    if getattr(args, "site_sources_auto", None):
+        cfg.site_sources_auto, changed = args.site_sources_auto == "on", True
     if args.basics_every is not None:
         cfg.basics_every, changed = args.basics_every, True
     if getattr(args, "model_on_battery", None):

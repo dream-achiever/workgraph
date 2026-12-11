@@ -32,7 +32,12 @@ def scheduled(
         log(f"talks: subscriptions not read: {exc}")
         out["subscriptions"] = {"error": str(exc)[:200]}
     out["review"] = tr.review(
-        paths, judge, _home(paths), log=log, unsubscribe=cfg.talks_unsubscribe
+        paths,
+        judge,
+        _home(paths),
+        log=log,
+        unsubscribe=cfg.talks_unsubscribe,
+        strict=cfg.talks_strict,
     )
     return out
 
@@ -56,7 +61,8 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
             tr.refresh(paths, _home(paths))
             judge = goal_fit.judge(paths, cfg, always=True)
             got = tr.review(paths, judge, _home(paths), log=base._log,
-                            limit=args.limit, unsubscribe=args.apply)  # fmt: skip
+                            limit=args.limit, unsubscribe=args.apply,
+                            strict=cfg.talks_strict)  # fmt: skip
             print(json.dumps(got))
             if judge is not None and judge.why_not:
                 print(f"note: judged by words only ({judge.why_not}); "

@@ -193,3 +193,52 @@ def test_config_defaults_keep_the_old_behaviour(tmp_path: Path) -> None:
     cfgmod.save(paths, cfg)
     cfg = cfgmod.load(paths)
     assert cfg.talks_channels == "subscriptions" and cfg.talks_unsubscribe is True
+
+
+class WordJudge(Judge):
+    """Words keep 'agents' (an advert's keyword); meaning keeps only 'sharding'."""
+
+    def __init__(self, model: bool = True) -> None:
+        self.model = model
+
+    def fit(self, url: str, title: str, text: str, kind: str = "",
+            meaning_only: bool = False) -> dict[str, Any]:  # fmt: skip
+        t = f"{title} {text}".lower()
+        if "agents" in t and not meaning_only:
+            return {"verdict": "keep"}
+        if meaning_only and not self.model:
+            return {"verdict": "goal-check"}
+        return {"verdict": "keep" if "sharding" in t else "off-goal"}
+
+
+def test_strict_review_needs_meaning_and_rejudges_word_keeps(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    _subs(paths)
+    FEEDS[B] = _feed("AI agents course ad", "pasta")
+    try:
+        loose = tr.review(paths, WordJudge(), Path("/x"), _get, today=DAY)
+        assert loose["off-goal"] == 0  # a keyword kept the cooking channel
+        # strict: word verdicts are due again at once; no model -> kept as is
+        wait = tr.review(paths, WordJudge(model=False), Path("/x"), _get, today=DAY,
+                         strict=True)  # fmt: skip
+        assert wait["goal-check"] == 3 and wait["off-goal"] == 0
+        assert disc._load(paths)["review"][B]["verdict"] == "keep"
+        got = tr.review(paths, WordJudge(), Path("/x"), _get, today=DAY, strict=True)
+    finally:
+        FEEDS[B] = _feed("pasta", "pizza")
+    data = disc._load(paths)
+    assert got["off-goal"] == 1 and data["review"][B]["rule"] == disc.STRICT
+    # judged under strict: not due again until REVIEW_DAYS
+    assert tr.review(paths, WordJudge(), Path("/x"), _get, today=DAY,
+                     strict=True)["judged"] == 0  # fmt: skip
+
+
+def test_strict_review_leaves_pinned_verdicts(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    _subs(paths)
+    data = disc._load(paths)
+    for cid in (A, B, C):
+        data["review"][cid] = {"verdict": "keep", "day": "9999-12-31", "by": "you"}
+    disc._save(paths, data)
+    assert tr.review(paths, WordJudge(), Path("/x"), _get, today=DAY,
+                     strict=True)["judged"] == 0  # fmt: skip

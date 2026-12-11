@@ -549,6 +549,8 @@ def job(
     else:
         out = {"stopped": "daily limit"}
     out["review"] = review_step(paths, log)
+    if cfg is not None and getattr(cfg, "site_sources_auto", False):
+        out["sources"] = sources_step(paths, cfg, today, log)
     if cfg is not None and out.get("stopped") != "offline":
         from workgraph.agents.study import siteindex_signin_job as sjob
 
@@ -558,6 +560,25 @@ def job(
             log(f"site sign-in skipped: {type(exc).__name__}: {exc}")
     out["remind"] = remind(paths, today, post, log)
     return out
+
+
+def sources_step(
+    paths: HubPaths, cfg: Any, today: dt.date, log: Log = lambda m: None
+) -> dict[str, Any]:
+    """``site_sources_auto``: approve or reject the next suggested sites by
+    meaning (``siteindex_sources.auto_decide``); approved ones are crawled
+    from the next run (``extra_sites``). Never fails the job."""
+    from workgraph.agents.study import goal_fit
+    from workgraph.agents.study import siteindex_sources as sources
+
+    try:
+        got = sources.auto_decide(paths, goal_fit.judge(paths, cfg), today)
+    except (OSError, ValueError) as exc:
+        log(f"site sources skipped: {type(exc).__name__}: {exc}")
+        return {"error": str(exc)[:200]}
+    if got["approved"] or got["rejected"]:
+        log(f"site sources: {got['approved']} approved, {got['rejected']} rejected")
+    return got
 
 
 JUDGE_PER_RUN = 45  # sites a local model judges per job run (3 batches)

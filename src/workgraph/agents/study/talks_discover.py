@@ -133,7 +133,13 @@ def channels(paths: HubPaths, mode: str = "defaults") -> list[str]:
     else:
         base = list(DEFAULTS)
     out = [c for c in base if c not in gone]
-    return out + [c for c in data["follow"] if c not in out and c not in gone]
+    # a followed @handle whose channel is already a subscription: read once
+    have = {c.rsplit("/", 1)[-1] for c in out}
+    return out + [
+        c
+        for c in data["follow"]
+        if c not in out and c not in gone and data["ids"].get(c) not in have
+    ]
 
 
 def _turn(data: dict[str, Any], items: list[str], n: int) -> list[str]:

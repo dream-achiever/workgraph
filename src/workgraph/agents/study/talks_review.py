@@ -72,14 +72,18 @@ def refresh(
 
 
 def judge_channel(judge: Any, sub: dict[str, Any], videos: list[dict[str, str]],
-                  url: str) -> dict[str, Any]:  # fmt: skip
-    """keep / off-goal / goal-check for one channel, with the evidence."""
+                  url: str, strict: bool = False) -> dict[str, Any]:  # fmt: skip
+    """keep / off-goal / goal-check for one channel, with the evidence.
+    ``strict`` (``talks_strict``): a goal word is not enough, only the
+    meaning check keeps the channel or a video (one keyword in a music or
+    finance channel's title kept it before)."""
+    kw: dict[str, Any] = {"meaning_only": True} if strict else {}
     first = judge.fit(url, str(sub.get("title") or ""),
-                      str(sub.get("description") or ""), "channel")  # fmt: skip
+                      str(sub.get("description") or ""), "channel", **kw)  # fmt: skip
     verdicts = [first["verdict"]]
     on = []
     for v in videos[:VIDEOS]:
-        f = judge.fit(v["url"], v["title"], v["description"], "video")
+        f = judge.fit(v["url"], v["title"], v["description"], "video", **kw)
         verdicts.append(f["verdict"])
         if f["verdict"] == "keep":
             on.append(v["title"][:100])
@@ -90,6 +94,16 @@ def judge_channel(judge: Any, sub: dict[str, Any], videos: list[dict[str, str]],
     else:
         verdict = "goal-check"
     return {"verdict": verdict, "videos": len(videos[:VIDEOS]), "on_goal": on[:5]}
+
+
+def _unstrict(row: dict[str, Any]) -> bool:
+    """A verdict from before ``talks_strict`` (words could keep it), not
+    pinned by you or a curation (day 9999-12-31)."""
+    return (
+        bool(row)
+        and row.get("rule") != disc.STRICT
+        and str(row.get("day") or "") < "9999"
+    )
 
 
 def review(
@@ -103,9 +117,13 @@ def review(
     unsubscribe: bool = False,
     profile: str = "",
     unsub: Callable[..., bool] | None = None,
+    strict: bool = False,
 ) -> dict[str, int]:
     """Judge up to ``limit`` channels due for review; unsubscribe the
-    off-goal ones when ``unsubscribe``. Without a judge nothing is judged."""
+    off-goal ones when ``unsubscribe``. Without a judge nothing is judged.
+    ``strict``: judged by meaning only; a verdict from before ``strict`` (no
+    ``rule``) is due again at once, a pinned one (day 9999-12-31) never, and
+    a channel the model cannot judge now keeps its last verdict."""
     counts = {"judged": 0, "keep": 0, "off-goal": 0, "goal-check": 0,
               "unsubscribed": 0, "failed": 0}  # fmt: skip
     if judge is None:
@@ -119,6 +137,7 @@ def review(
         i for i, _ in data["subs"].items()
         if str((data["review"].get(i) or {}).get("day") or "") <= due_before
         or (data["review"].get(i) or {}).get("verdict") == "goal-check"
+        or (strict and _unstrict(data["review"].get(i) or {}))
     ]  # fmt: skip
     for cid in due[: max(0, limit)]:
         sub = data["subs"][cid]
@@ -129,14 +148,17 @@ def review(
             counts["failed"] += 1
             log(f"talks review: {sub.get('title')}: {type(exc).__name__}")
             continue
-        got = judge_channel(judge, sub, videos, url)
+        got = judge_channel(judge, sub, videos, url, strict)
         counts["judged"] += 1
         counts[got["verdict"]] += 1
         if got["verdict"] == "goal-check":
-            data["review"][cid] = {"verdict": "goal-check", "day": ""}
+            if not (strict and cid in data["review"]):
+                data["review"][cid] = {"verdict": "goal-check", "day": ""}
             continue
         data["review"][cid] = {**got, "day": today.isoformat(),
                                "title": str(sub.get("title") or "")}  # fmt: skip
+        if strict:
+            data["review"][cid]["rule"] = disc.STRICT
         if got["verdict"] != "off-goal" or not unsubscribe:
             continue
         try:
