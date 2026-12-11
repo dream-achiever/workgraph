@@ -98,6 +98,21 @@ def test_repeated_concept_becomes_a_revisit_of_the_first_day() -> None:
     assert pick is not None and (pick.source, pick.of) == ("revisit", first)
 
 
+def test_a_repeat_the_next_day_gets_a_new_pick_not_a_revisit() -> None:
+    """12-01 and 12-02 had the same concept: a revisit one day later fails
+    the gate's ``fresh`` check, so the normal picker chooses instead."""
+    logs: list[str] = []
+    old = {"concept": "Incident command", "role": "backend-senior",
+           "source": "revisit"}  # fmt: skip
+    first = "2026-12-01-incident-command"
+    written = {"incident command": first}
+    assert rebuild.choose(old, _roles(), written, logs.append,
+                          dt.date(2026, 12, 2)) is None  # fmt: skip
+    assert "a new pick" in logs[-1]
+    later = rebuild.choose(old, _roles(), written, print, dt.date(2026, 12, 4))
+    assert later is not None and (later.source, later.of) == ("revisit", first)
+
+
 def test_a_revisit_without_its_first_day_is_written_in_full() -> None:
     old = {"concept": "Raft", "role": "backend-senior", "source": "revisit"}
     pick = rebuild.choose(old, _roles(), {}, print)
@@ -115,15 +130,17 @@ def test_every_earlier_day_is_rebuilt_oldest_first_and_old_packs_kept(
 ) -> None:
     a = _old(paths, "2026-12-01", "Incident command")
     _old(paths, "2026-12-02", "Incident command", source="revisit")
+    _old(paths, "2026-12-04", "Incident command", source="revisit")
     _old(paths, TODAY.isoformat(), "Today's pack")  # written by the daily job
     data = rebuild.begin(paths, TODAY)
-    assert data["days"] == ["2026-12-01", "2026-12-02"]
+    assert data["days"] == ["2026-12-01", "2026-12-02", "2026-12-04"]
     calls: list[tuple[str, Pick | None]] = []
     res = rebuild.run(paths, cfgmod.StudyConfig(), data, _writer(paths, calls), print)
-    assert res.rebuilt == ["2026-12-01", "2026-12-02"] and not res.left
-    assert [c[0] for c in calls] == ["2026-12-01", "2026-12-02"]
-    second = calls[1][1]
-    assert second is not None and (second.source, second.of) == ("revisit", a.name)
+    assert res.rebuilt == ["2026-12-01", "2026-12-02", "2026-12-04"] and not res.left
+    assert [c[0] for c in calls] == ["2026-12-01", "2026-12-02", "2026-12-04"]
+    assert calls[1][1] is None  # the next day: a new pick, never the same concept
+    third = calls[2][1]  # REVISIT_MIN_AGE days later: spaced recall of the first
+    assert third is not None and (third.source, third.of) == ("revisit", a.name)
     new = json.loads((a / "pack.json").read_text())
     assert new["new"] and not (a / "card-09.png").exists()  # from scratch
     kept = rebuild.backup_dir(paths, data) / a.name

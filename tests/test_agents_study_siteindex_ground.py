@@ -245,3 +245,75 @@ def test_a_compound_name_is_looked_up_by_its_main_ideas() -> None:
         "Distributed KV caching"
     ]
     assert g.parts_of("Bloom filters") == []
+
+
+# ------------------------------------------------------------------ meaning
+# Pages that teach a concept in other words: their stored vectors (page_vec)
+# back it when the word rules find too few pages. Toy 3-d vectors, no model.
+def _vec(paths: HubPaths, url: str, vec: list[float], model: str = "emb") -> None:
+    from workgraph.agents.study import siteindex_semantic as sem
+
+    host = url.split("/")[2]
+    with store.connect(paths, host) as con:
+        con.execute(
+            "INSERT OR REPLACE INTO page_vec(url, model, hash, vec) VALUES (?,?,?,?)",
+            (url, model, "h", sem._pack(vec)),
+        )
+        con.commit()
+
+
+def _meaning(vec: list[float]) -> ground.Meaning:
+    return (lambda texts: [vec for _ in texts], "emb")
+
+
+def test_meaning_fills_places_the_word_rules_leave_empty(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    # names "consensus" in a heading only: the title rule misses it
+    near = _page(paths, "a.example.com", "/raft", "Raft leader election", 0.9,
+                 headings=["How consensus is reached"])  # fmt: skip
+    far = _page(paths, "b.example.com", "/css", "Consensus on CSS naming", 0.9)
+    unnamed = _page(paths, "c.example.com", "/paxos", "Paxos made simple", 0.9)
+    off_goal = _page(paths, "d.example.com", "/r2", "Raft consensus notes", 0.1)
+    _vec(paths, near, [1.0, 0.1, 0.0])
+    _vec(paths, far, [0.0, 1.0, 0.0])  # names the word, other meaning
+    _vec(paths, unnamed, [1.0, 0.0, 0.0])  # close, but never names the concept
+    _vec(paths, off_goal, [1.0, 0.0, 0.0])
+    concept = "Consensus protocols"
+    words = ground.pages_for(paths, concept)
+    assert [p["url"] for p in words] == [far]  # words alone: the CSS page only
+    got = ground.pages_for(paths, concept, meaning=_meaning([1.0, 0.0, 0.0]))
+    assert [p["url"] for p in got] == [far, near]  # word page kept, meaning added
+    assert got[1]["meaning"] >= ground.MEANING_MIN
+
+
+def test_meaning_never_replaces_or_repeats_word_pages(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    word = _page(paths, "a.example.com", "/ch", "Consistent Hashing Explained", 0.9)
+    same_site = _page(paths, "a.example.com", "/ring", "Hashing rings deep", 0.9)
+    other = _page(paths, "b.example.com", "/r", "Hashing with virtual nodes", 0.9)
+    for u in (word, same_site, other):
+        _vec(paths, u, [1.0, 0.0, 0.0])
+    got = ground.pages_for(paths, "Consistent hashing",
+                           meaning=_meaning([1.0, 0.0, 0.0]))  # fmt: skip
+    urls = [p["url"] for p in got]
+    assert urls[0] == word and other in urls and same_site not in urls
+    assert len(urls) == len(set(urls))
+
+
+def test_meaning_failure_or_other_model_keeps_the_word_result(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    url = _page(paths, "a.example.com", "/raft", "Raft leader election", 0.9,
+                headings=["Consensus"])  # fmt: skip
+    _vec(paths, url, [1.0, 0.0, 0.0], model="old-model")
+
+    def boom(_texts: list[str]) -> list[list[float]]:
+        raise RuntimeError("model down")
+
+    assert ground.pages_for(paths, "Consensus protocols", meaning=(boom, "emb")) == []
+    other = _meaning([1.0, 0.0, 0.0])  # vectors of another model: never compared
+    assert ground.pages_for(paths, "Consensus protocols", meaning=other) == []
+
+
+def test_meaning_for_is_off_without_the_semantic_switch(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    assert ground.meaning_for(paths, cfgmod.StudyConfig()) is None

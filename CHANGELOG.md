@@ -12,6 +12,15 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.117.2] - 2026-12-11
+
+- fix(study): daily packs pass more of the gate. Index pages now back a concept by meaning as well as by title
+  words: in model hours, with `site_goal_semantic` on, the stored page vectors (`qwen3-embedding`) fill the places
+  the word rules leave empty; a page must still name a core word in its title or headings. A pack's two-minute
+  core is written, or its empty story fields refilled, before the pack is published (a revisit refills from the
+  primer, no model). `study rebuild` no longer turns a concept repeated the next day into a revisit (it failed
+  the `fresh` check); that day gets a new pick.
+
 ## [0.117.1] - 2026-12-11
 
 - fix(study): stop the scheduled study job hanging to its time limit on a slow site. A page body now gives up

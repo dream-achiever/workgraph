@@ -598,6 +598,7 @@ def _generate_locked(
     if old is not None:  # recall the checked pack, do not write it again
         log(f"revisit: recall first, then {pick.of} again (no model run)")
         pack = recall.revisit_pack(old, pick.of, pick.concept, list(pick.notes), day)
+        core_before_publish(pack, pick.role, roles, chat, log, model=False)
         return _finish(
             paths, cfg, all_roles, embed, pick, pack, day, now, log, rebuild=rebuild
         )
@@ -636,6 +637,7 @@ def _generate_locked(
             paths, pack_dir.name, q, roles.writer, "generate", pack.get("sources")
         )
     note_basics(paths, pack, pick, pack_dir.name, day, log)
+    core_before_publish(pack, pick.role, roles, chat, log)
     return _finish(
         paths, cfg, all_roles, embed, pick, pack, day, now, log, rebuild=rebuild
     )
@@ -1387,6 +1389,64 @@ def _needs_core(pack: dict[str, Any]) -> bool:
         "understand" not in pack
         or understand.stale(pack)
         or understand.needs_retry(pack)
+    )
+
+
+def core_before_publish(
+    pack: dict[str, Any],
+    role: curriculum.Role | None,
+    roles: Roles,
+    chat: gen.Chat,
+    log: Log,
+    model: bool = True,
+) -> None:
+    """Write the pack's two-minute core, or refill its empty story fields,
+    before the pack is published. Before 2026-12-11 only the background
+    ``understand_step`` wrote it, after publishing and only on mains power,
+    so packs went out with an empty scaffold (11-29, 12-02) and failed the
+    gate. A complete, current core is left as it is; a failure leaves the
+    pack as before (the background step still retries). ``model=False`` (a
+    revisit, which runs no model): empty fields are cut from the checked
+    primer only (``understand.fallback``)."""
+    from workgraph.agents.study import understand
+
+    have = pack.get("understand")
+    have = have if isinstance(have, dict) else {}
+    if have and not understand.missing(have) and not understand.stale(pack):
+        return
+    if not model:
+        spare = understand.fallback(pack)
+        filled = [
+            f
+            for f in understand.SCAFFOLD
+            if not str(have.get(f) or "").strip() and str(spare.get(f) or "").strip()
+        ]
+        if have and filled:
+            pack["understand"] = {**have, **{f: spare[f] for f in filled}}
+            log(f"understand: {', '.join(filled)} refilled from the primer")
+        return
+    try:
+        system = gen.SYSTEM.format(
+            title=role.title if role else pack.get("role_title", ""),
+            focus=role.focus if role else "",
+        )
+        helpers = [
+            m for m in (roles.judge, *roles.reviewers) if m and m != roles.writer
+        ]
+        core = understand.write(chat, roles.writer, system, pack, log, helpers)
+    except Exception as exc:  # never lose the pack over its core
+        log(f"understand: not written before publishing ({type(exc).__name__})")
+        return
+    if not core:
+        return
+    pack["understand"] = core
+    if not pack.get("one_liner"):
+        pack["one_liner"] = core.get("big_idea", "")
+    left = understand.missing(core)
+    log(
+        f"understand: core written before publishing ({core.get('from')}"
+        + (f"; still empty: {', '.join(left)}" if left else "")
+        + ")"
     )
 
 

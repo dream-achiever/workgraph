@@ -363,9 +363,12 @@ def index_pages(paths: HubPaths, concept: str, have: set[str]) -> list[Doc]:
     from workgraph.agents.study import config, siteindex_ground
 
     try:
-        if not config.load(paths).site_ground:
+        cfg = config.load(paths)
+        if not cfg.site_ground:
             return []
-        rows = siteindex_ground.pages_for(paths, concept, skip=have)
+        rows = siteindex_ground.pages_for(
+            paths, concept, skip=have, meaning=siteindex_ground.meaning_for(paths, cfg)
+        )
     except (OSError, ValueError):
         return []
     return [

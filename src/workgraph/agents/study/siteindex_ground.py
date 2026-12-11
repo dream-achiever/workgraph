@@ -33,6 +33,7 @@ from __future__ import annotations
 import math
 import re
 import sqlite3
+from collections.abc import Callable
 from typing import Any
 
 from workgraph.agents.context import HubPaths
@@ -226,25 +227,161 @@ def parts_of(concept: str) -> list[str]:
 
 
 def pages_for(
-    paths: HubPaths, concept: str, k: int = GROUND_K, skip: set[str] | None = None
+    paths: HubPaths,
+    concept: str,
+    k: int = GROUND_K,
+    skip: set[str] | None = None,
+    meaning: Meaning | None = None,
 ) -> list[dict[str, Any]]:
     """The ``k`` index pages that best back ``concept`` (url, title, text,
     host, goal), best first; urls in ``skip`` are left out. A compound name
     whose whole finds too few pages is looked up part by part (``parts_of``);
     a part's page names the part as a phrase in its title or headings: one
     rare word of it let "Windows TCP stack" and "Sliding Window" pages back
-    "Tokenization and context windows" (2026-12-10)."""
+    "Tokenization and context windows" (2026-12-10). With ``meaning`` (an
+    embedder and the model of the stored page vectors), pages that teach the
+    concept in other words fill the places the word rules left empty
+    (``by_meaning``); without it the result is the word result alone."""
     found = _pages_for(paths, concept, k, skip)
-    if len(found) >= MIN_PAGES:
-        return found
     seen = set(skip or ()) | {str(p["url"]) for p in found}
-    for part in parts_of(concept):
-        if len(found) >= k:
-            break
-        more = _pages_for(paths, part, k - len(found), seen, phrase=True)
-        found += more
-        seen |= {str(p["url"]) for p in more}
+    if len(found) < MIN_PAGES:
+        for part in parts_of(concept):
+            if len(found) >= k:
+                break
+            more = _pages_for(paths, part, k - len(found), seen, phrase=True)
+            found += more
+            seen |= {str(p["url"]) for p in more}
+    if meaning is not None and len(found) < k:
+        hosts = {str(p["host"]) for p in found}
+        found += by_meaning(paths, concept, k - len(found), seen, hosts, meaning)
     return found
+
+
+# ------------------------------------------------------------------ meaning
+# Title words find no page for 28 of 46 answers (2026-12-01): a page that
+# teaches "consensus" as "Raft leader election" shares no title word. Pages
+# with a stored vector (siteindex_semantic.page_vec) are ranked by cosine to
+# the concept; a page must still name one core word in its title or
+# headings, so a near-miss in meaning never backs a concept it never names.
+Embed = Callable[[list[str]], list[list[float]]]
+Meaning = tuple[Embed, str]  # (embed function, model of the page vectors)
+MEANING_MIN = 0.5  # cosine floor (qwen3-embedding); tune from model-hours runs
+MEANING_TOP = 40  # best vectors per site read in full before the rules
+
+
+def meaning_for(paths: HubPaths, cfg: Any) -> Meaning | None:
+    """The embedder of the stored page vectors, when ``site_goal_semantic``
+    is on and the model hours are open; None otherwise (words only)."""
+    if not getattr(cfg, "site_goal_semantic", False):
+        return None
+    from workgraph.agents.study import siteindex_semantic as semantic
+
+    models = getattr(cfg, "models", {}) or {}
+    last = semantic.Semantic.last(paths)
+    want = str(models.get("embedder") or "") or (last.model if last else "")
+    embed, model, _why = semantic.embedder(paths, want)
+    return (embed, model) if embed is not None and model else None
+
+
+def by_meaning(
+    paths: HubPaths,
+    concept: str,
+    k: int,
+    skip: set[str],
+    hosts_used: set[str],
+    meaning: Meaning,
+) -> list[dict[str, Any]]:
+    """Up to ``k`` public, goal-relevant pages closest in meaning to
+    ``concept`` (cosine >= ``MEANING_MIN``), one per site and none from
+    ``hosts_used``; [] when the embedder fails or no page has a vector."""
+    from workgraph.agents.study import siteindex_semantic as semantic
+
+    embed, model = meaning
+    core = core_words(concept)
+    if k <= 0 or not core:
+        return []
+    try:
+        qv = semantic._norm([float(x) for x in embed([concept])[0]])
+    except Exception:  # the model failed: the word result stands
+        return []
+    found: list[dict[str, Any]] = []
+    for host in store.hosts(paths):
+        if host in hosts_used:
+            continue
+        try:
+            with store.connect(paths, host, create=False) as con:
+                best = _closest(con, qv, model, skip)
+                rows = _rows(con, [u for u, _ in best])
+                scored = bool(rows) and (
+                    con.execute("SELECT 1 FROM page_goal LIMIT 1").fetchone()
+                    is not None
+                )
+        except (OSError, sqlite3.Error):
+            continue
+        sim = dict(best)
+        for url, title, text, kind, marked, heads, goal in rows:
+            named = f"{title or ''}\n{heads or ''}".lower()
+            if (kind or "") in LISTING or len(text or "") < MIN_TEXT:
+                continue
+            if scored and (goal is None or goal < RELEVANT):
+                continue
+            if not any(has_word(w, named) for w in core):
+                continue
+            found.append(
+                {
+                    "url": url,
+                    "title": title or url,
+                    "text": text,
+                    "host": host,
+                    "fit": 0.0,
+                    "meaning": round(sim[url], 3),
+                    "goal": float(goal or 0.0),
+                    "bookmarked": bool(marked),
+                    "rank": (round(sim[url], 3), float(goal or 0.0), bool(marked)),
+                }
+            )
+            break  # rows come best first: one page per site
+    found.sort(key=lambda r: r["rank"], reverse=True)
+    return found[:k]
+
+
+def _closest(
+    con: sqlite3.Connection, qv: list[float], model: str, skip: set[str]
+) -> list[tuple[str, float]]:
+    """(url, cosine) of the site's page vectors at or above ``MEANING_MIN``,
+    best first, at most ``MEANING_TOP``."""
+    from workgraph.agents.study import siteindex_semantic as semantic
+
+    out = []
+    for url, blob in con.execute(
+        "SELECT url, vec FROM page_vec WHERE model=?", (model,)
+    ):
+        if url in skip or blob is None:
+            continue
+        s = semantic.cosine(qv, semantic._norm(semantic._unpack(blob)))
+        if s >= MEANING_MIN:
+            out.append((str(url), s))
+    out.sort(key=lambda x: x[1], reverse=True)
+    return out[:MEANING_TOP]
+
+
+def _rows(con: sqlite3.Connection, urls: list[str]) -> list[tuple[Any, ...]]:
+    """Public, current pages of ``urls`` in that order, with headings and the
+    best goal score (None when the site has no goal scores)."""
+    if not urls:
+        return []
+    marks = ",".join("?" * len(urls))
+    got = {
+        r[0]: tuple(r)
+        for r in con.execute(
+            "SELECT p.url, p.title, p.text, p.kind, p.bookmarked, p.headings, "
+            "(SELECT MAX(content) FROM page_goal g WHERE g.url=p.url) "
+            f"FROM pages p WHERE p.url IN ({marks}) AND p.status='ok' "
+            "AND p.signed=0 AND p.archived=0",
+            urls,
+        )
+    }
+    return [got[u] for u in urls if u in got]
 
 
 def _pages_for(

@@ -13,7 +13,8 @@ Per day:
   concept (a beginner topic, a broad survey): then the normal picker chooses
   an on-goal concept for that day;
 * a concept already written on an earlier day of this rebuild becomes a
-  revisit of it (recall first, no model run), not a regenerated copy;
+  revisit of it (recall first, no model run), not a regenerated copy; one
+  fewer than ``learn.REVISIT_MIN_AGE`` days later gets a new pick instead;
 * the old pack folder (and, when the concept changed, its note and PDF in the
   notes repo) is moved to ``study/rebuilt/<run>/``, never deleted; a day whose
   rebuild fails, or is killed, gets its old pack back (a killed run's day is
@@ -176,11 +177,16 @@ def choose(
     roles: dict[str, curriculum.Role],
     written: dict[str, str],
     log: Log,
+    day: dt.date | None = None,
 ) -> curriculum.Pick | None:
     """The pick for an earlier day, from its old pack; None: let the normal
     picker choose (the concept fails today's beginner/survey rules or its
     role is gone). ``written``: concept (lower case) -> pack name rebuilt
-    earlier in this run."""
+    earlier in this run. With ``day``, a repeat of a pack fewer than
+    ``learn.REVISIT_MIN_AGE`` days older gets a new pick: a revisit the next
+    day fails the gate's ``fresh`` check (12-01 and 12-02, 2026-12-11)."""
+    from workgraph.agents.study.learn import REVISIT_MIN_AGE
+
     concept = str(old.get("concept") or "").strip()
     role = roles.get(str(old.get("role") or ""))
     if not concept or role is None:
@@ -191,6 +197,14 @@ def choose(
         log(f"{concept!r} is {why}: a new on-goal pick")
         return None
     if concept.lower() in written:  # repeated: spaced recall of the first one
+        first = written[concept.lower()]
+        try:
+            gap = (day - dt.date.fromisoformat(first[:10])).days if day else None
+        except ValueError:
+            gap = None
+        if gap is not None and gap < REVISIT_MIN_AGE:
+            log(f"{concept!r} was {first} {gap} day(s) before: a new pick")
+            return None
         return curriculum.Pick(
             role, concept, "revisit", (), (), of=written[concept.lower()]
         )
@@ -303,7 +317,7 @@ def run(
         day = dt.date.fromisoformat(day_s)
         old_dir = runner.pack_for(paths, day)
         old = read_obj(old_dir / "pack.json") if old_dir else {}
-        pick = choose(old, roles, written, log) if old else None
+        pick = choose(old, roles, written, log, day) if old else None
         moved = [_move(d, backup) for d in _day_dirs(paths, day)]
         began = clock()
         try:
