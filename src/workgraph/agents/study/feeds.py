@@ -17,6 +17,7 @@ import ipaddress
 import json
 import re
 import socket
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -27,9 +28,40 @@ from typing import Any
 
 MAX_BYTES = 3_000_000
 TIMEOUT_S = 20
+# one body, start to end: TIMEOUT_S is per read, so a server that sends a few
+# bytes every few seconds never trips it (the study job hung 45 min on one
+# page three runs in a row, 2026-12-11)
+BODY_TIMEOUT_S = 60.0
+_CHUNK = 65_536
 UA = "Mozilla/5.0 (Macintosh) workgraph-study/1.0"
 
 Fetch = Callable[[str], bytes]
+
+
+def read_body(
+    resp: Any,
+    limit: int,
+    total_s: float = BODY_TIMEOUT_S,
+    clock: Callable[[], float] = time.monotonic,
+) -> bytes:
+    """At most ``limit`` bytes of ``resp`` in at most ``total_s`` seconds,
+    else ``TimeoutError`` (an ``OSError``: "network, try again later"). A
+    response without ``read1`` (a test double) is read in one call, as before."""
+    read1 = getattr(resp, "read1", None)
+    if read1 is None:
+        return bytes(resp.read(limit))
+    end = clock() + total_s
+    parts: list[bytes] = []
+    size = 0
+    while size < limit:
+        chunk = read1(min(_CHUNK, limit - size))  # returns what has arrived
+        if not chunk:
+            break
+        parts.append(chunk)
+        size += len(chunk)
+        if clock() > end:
+            raise TimeoutError(f"response body took over {total_s:.0f} s")
+    return b"".join(parts)
 
 
 @dataclass
@@ -91,7 +123,7 @@ def fetch(url: str, private: dict[str, str] | None = None) -> bytes:
         req.add_unredirected_header(name, value)
     try:
         with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
-            data: bytes = resp.read(MAX_BYTES + 1)
+            data: bytes = read_body(resp, MAX_BYTES + 1)
             encoding = resp.headers.get("Content-Encoding", "")
     except http.client.HTTPException as exc:  # IncompleteRead, bad status line
         raise OSError(f"{url}: {type(exc).__name__}") from exc

@@ -12,6 +12,12 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.117.1] - 2026-12-11
+
+- fix(study): stop the scheduled study job hanging to its time limit on a slow site. A page body now gives up
+  after 60 s in total (the 20 s timeout was per read only), and the bookmark and site-index step of `study tick`
+  waits at most 15 min, then goes on. Before, one stuck request held the whole job for 45 min (exit 124).
+
 ## [0.117.0] - 2026-12-11
 
 - feat(study): add talks_strict to queue channel videos only on a meaning match and skip Shorts

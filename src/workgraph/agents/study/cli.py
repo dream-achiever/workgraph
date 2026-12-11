@@ -16,6 +16,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from typing import Any
@@ -638,12 +639,39 @@ def _history_sync(paths: HubPaths) -> None:
         _log(f"history skipped: {exc}")
 
 
-def _bookmarks_step(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
+# the bookmark + site-index slice is designed for ~8 min (90 s + 45 s + 90 s
+# + 240 s sign-in); one request that never ends held the whole scheduled tick
+# to its 45-min limit three runs in a row (2026-12-11), so the tick waits at
+# most this long and goes on (the stuck thread ends with the process)
+BOOKMARKS_STEP_SECONDS = 900.0
+
+
+def _bookmarks_step(
+    paths: HubPaths,
+    cfg: cfgmod.StudyConfig,
+    limit: float | None = None,
+    work: Callable[[HubPaths, cfgmod.StudyConfig], None] | None = None,
+) -> None:
     """Bookmarks on every scheduled run (``--bookmarks``): the daily scan
     and a small slice of reading (``bookmarks_daily.py``); the network parts
-    only with ``--refs`` on."""
+    only with ``--refs`` on. Never longer than ``BOOKMARKS_STEP_SECONDS``."""
     if not cfg.bookmarks:
         return
+    limit = BOOKMARKS_STEP_SECONDS if limit is None else limit
+    t = threading.Thread(
+        target=work or _bookmarks_work, args=(paths, cfg), daemon=True,
+        name="study-bookmarks",
+    )  # fmt: skip
+    t.start()
+    t.join(limit)
+    if t.is_alive():
+        _log(
+            f"bookmarks: still waiting on the network after {limit / 60:.0f} min; "
+            "going on (it tries again next run)"
+        )
+
+
+def _bookmarks_work(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
     from workgraph.agents.study import bookmarks_daily
 
     try:  # the scan is daily inside; reading is a slice per run
