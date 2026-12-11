@@ -131,6 +131,8 @@ def stem(word: str) -> str:
     w = word.lower()
     if len(w) <= 4 or not w.isalpha():
         return w
+    if w.endswith(("ancer", "encer")):
+        return w[:-2]  # "balancer" -> "balanc", like "balancing" and "balance"
     for suf in _SUFFIXES:
         if w.endswith(suf) and len(w) - len(suf) >= 4:
             w = w[: -len(suf)]

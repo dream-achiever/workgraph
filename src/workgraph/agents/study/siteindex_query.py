@@ -143,7 +143,23 @@ def path(paths: HubPaths, host: str, start: str, end: str) -> list[dict[str, Any
     return []
 
 
-def explain(paths: HubPaths, topic: str, k: int = 12) -> dict[str, Any]:
+def _off_goal(con: sqlite3.Connection, url: str, scored: bool) -> bool:
+    """A page of a goal-scored site that is relevant to none of the goals."""
+    if not scored:
+        return False
+    from workgraph.agents.study.siteindex_score import RELEVANT
+
+    got = con.execute(
+        "SELECT MAX(content) FROM page_goal WHERE url=?", (url,)
+    ).fetchone()
+    return not (got and got[0] is not None and got[0] >= RELEVANT)
+
+
+def explain(
+    paths: HubPaths, topic: str, k: int = 12, goal_only: bool = False
+) -> dict[str, Any]:
+    """Pages, questions and cheats on ``topic``; ``goal_only``: only from
+    pages relevant to a goal (in sites with goal scores)."""
     t = " ".join(topic.lower().split())
     try:
         data = json.loads(graph.topics_path(paths).read_text(encoding="utf-8"))
@@ -166,6 +182,10 @@ def explain(paths: HubPaths, topic: str, k: int = 12) -> dict[str, Any]:
                 "lower(title) LIKE ? LIMIT 20",
                 (f"%{t}%",),
             ).fetchall()
+            scored = goal_only and (
+                con.execute("SELECT 1 FROM page_goal LIMIT 1").fetchone() is not None
+            )
+            rows = [r for r in rows if not _off_goal(con, r["url"], scored)]
             for r in rows:
                 pages.append(dict(r) | {"host": h})
             if rows:
@@ -176,6 +196,8 @@ def explain(paths: HubPaths, topic: str, k: int = 12) -> dict[str, Any]:
                     "lower(title) LIKE ? LIMIT 10",
                     (kind, f"%{t}%"),
                 ):
+                    if _off_goal(con, n["url"], scored):
+                        continue
                     item = {"text": n["title"], "url": n["url"], "host": h}
                     if kind == "cheat":
                         item["back"] = json.loads(n["data"] or "{}").get("back", "")

@@ -1140,6 +1140,14 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   every run, and `study --scheduled` failures print the traceback. Precision is measured with marked pages
   (`site mark`, `site eval`): 28 labels from the audit give precision 0.54 / recall 1.0 for the page scorer,
   which still reads a long body where the right-meaning words appear somewhere (next step).
+- **Goal only** (`goal_only`, default off, 2026-12-11): keep only what serves a goal. Site search (CLI and
+  `workgraph_site_explore`) defaults to any goal (`*`), `site explain` drops pages under `RELEVANT`, and the
+  bookmark reader asks `goal_fit.Judge` about each read page or video (title and transcript): kept when the
+  word score is relevant or the meaning is close to a goal topic (`siteindex_semantic`, mapped similarity
+  `FIT_MIN`), else `off-goal` (looked at again in 30 days) or `goal-check` outside the model hours (next
+  day). The word score alone is not enough for bookmarks (it reads mostly the title: 243 of 286 read
+  bookmarks scored 0.1 or less). Link titles lose a tab's `(123)` count and ` - YouTube` (which matched the
+  topic "design YouTube"), and `-ancer`/`-encer` stem like `-ancing` ("load balancer").
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

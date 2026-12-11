@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.112.0] - 2026-12-11
+
+- feat(study): add goal_only to keep only goal-aligned site pages, bookmarks and videos
+
 ## [0.111.0] - 2026-12-11
 
 - feat(study): let the website index read around the clock while online with a site_pages_per_day setting (0 = no daily limit)

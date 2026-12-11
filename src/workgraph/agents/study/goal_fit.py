@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Keep only bookmarked pages and videos that serve your goals (``goal_only``).
+
+With ``goal_only`` on in the study config, the bookmark reader
+(``bookmarks_read``) asks ``Judge.verdict`` about each page or video it read:
+
+- ``keep``: the page names a goal topic (word score at least ``RELEVANT``),
+  or its meaning is close to a goal topic (``siteindex_semantic``: title and
+  start of the text or transcript, mapped similarity at least ``FIT_MIN``);
+- ``off-goal``: the meaning is far from every goal: not saved, looked at
+  again after ``bookmarks_readers.RETRY['off-goal']`` days (goals change);
+- ``goal-check``: the word score is low and no embedding model may run now
+  (outside the model hours, or none installed): not saved, tried again the
+  next day.
+
+The word score alone is not enough: it reads mostly the title, so "Word Break
+Editorial" scored 0.1 for a DSA goal (measured 2026-12-11, 243 of 286 read
+bookmarks under 0.1). Without goals, or with ``goal_only`` off, there is no
+judge and everything is kept as before.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_score as score
+
+KEEP, OFF, WAIT = "keep", "off-goal", "goal-check"
+# mapped similarity (0 = the median of your indexed pages, 1 = their 95th
+# percentile) a page must reach to count as on-goal by meaning
+FIT_MIN = 0.3
+
+Embed = Callable[[list[str]], list[list[float]]]
+
+
+class Judge:
+    """Decides one read page at a time; the embedding model starts lazily."""
+
+    def __init__(
+        self,
+        paths: HubPaths,
+        goals: list[Any],
+        model: str = "",
+        embedder: Callable[..., tuple[Embed | None, str, str]] | None = None,
+    ) -> None:
+        self.paths = paths
+        self.goals = goals
+        self.model = model
+        self._embedder = embedder
+        self._sem: Any = None
+        self._embed: Embed | None = None
+        self._tried = False
+        self.why_not = ""
+
+    def _meaning(self) -> bool:
+        if self._tried:
+            return self._embed is not None
+        self._tried = True
+        from workgraph.agents.study import siteindex_semantic as semantic
+
+        embed, model, why = (self._embedder or semantic.embedder)(
+            self.paths, self.model
+        )
+        if embed is None:
+            self.why_not = why
+            return False
+        try:
+            sem = semantic.Semantic.load(self.paths, model)
+            if sem.ensure_topics(self.goals, embed):
+                sem.save(self.paths)
+        except Exception as exc:  # the model failed: judge by words only
+            self.why_not = f"embedding failed: {type(exc).__name__}"
+            return False
+        self._sem, self._embed = sem, embed
+        return True
+
+    def verdict(self, url: str, title: str, text: str, kind: str = "page") -> str:
+        """``keep``, ``off-goal`` or ``goal-check`` for one read page."""
+        title = score.clean_title(title)
+        row = {"url": url, "title": title, "text": text, "kind": kind}
+        if score.best(score.page(self.goals, row)).content >= score.RELEVANT:
+            return KEEP
+        if not self._meaning():
+            return WAIT
+        from workgraph.agents.study import siteindex_semantic as semantic
+
+        assert self._embed is not None and self._sem is not None
+        try:
+            vec = semantic._norm(
+                list(self._embed([semantic.page_text(title, [], text)])[0])
+            )
+        except Exception as exc:
+            self.why_not = f"embedding failed: {type(exc).__name__}"
+            self._embed = None
+            return WAIT
+        sims = [self._sem.best_sim(g, vec) for g in self.goals]
+        best = max((s for s in sims if s is not None), default=None)
+        if best is None:
+            return WAIT  # no goal topic has a vector yet
+        return KEEP if self._sem.mapped(best) >= FIT_MIN else OFF
+
+
+def judge(paths: HubPaths, cfg: Any = None) -> Judge | None:
+    """The judge for this run, or None when ``goal_only`` is off or there
+    are no goals (then every page is kept)."""
+    from workgraph.agents.study import config as cfgmod
+    from workgraph.agents.study import siteindex_frontier as frontier
+
+    try:
+        cfg = cfg or cfgmod.load(paths)
+    except (OSError, ValueError):
+        return None
+    if not getattr(cfg, "goal_only", False):
+        return None
+    goals = frontier.for_run(paths, cfg)
+    if not goals:
+        return None
+    models = getattr(cfg, "models", {}) or {}
+    return Judge(paths, goals, str(models.get("embedder") or ""))

@@ -133,10 +133,23 @@ def _page_no(url: str) -> int:
     return int(m.group(1)) if m else 0
 
 
+# "(7936) Title - YouTube": an unread-notification count before a browser tab
+# title and the video site's name after it are not the link's words ("YouTube"
+# matched the topic "design YouTube", so every video link scored 0.3)
+_TAB_COUNT = re.compile(r"^\(\d+\)\s+")
+_VIDEO_TAIL = re.compile("\\s+[-|\u2013\u2014]\\s+YouTube\\s*$", re.I)
+
+
+def clean_title(title: str) -> str:
+    """A link or tab title without a notification count or " - YouTube"."""
+    return _VIDEO_TAIL.sub("", _TAB_COUNT.sub("", (title or "").strip()))
+
+
 def _link_one(
     goal: Goal, url: str, anchor: str, parent: float, child: bool, nxt: bool
 ) -> Score:
     s = Score(goal=goal.name)
+    anchor = clean_title(anchor)
     if url in goal.not_useful:
         s.why.append("marked not useful")
         return s

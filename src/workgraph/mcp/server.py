@@ -672,6 +672,8 @@ def build_site_explore(
     paths = paths or HubPaths.default()
     k = max(1, min(k, 25))
     cover = ""
+    if not goal:
+        goal = "*" if _goal_only(paths) else ""
     try:
         rows = siteindex_query.explore(paths, query, host, k * (4 if goal else 1))
         if goal:
@@ -700,6 +702,16 @@ def build_site_explore(
             out.append(f"next: {r['next']['title']} {r['next']['url']}")
         out.append(str(r["snip"]))
     return "\n".join(out) + "\n"
+
+
+def _goal_only(paths: HubPaths) -> bool:
+    """The study config's ``goal_only``: search shows only goal pages."""
+    from workgraph.agents.study import config as cfgmod
+
+    try:
+        return bool(cfgmod.load(paths).goal_only)
+    except (OSError, ValueError):
+        return False
 
 
 def _goal_cover(paths: HubPaths, goal: str, host: str) -> str:

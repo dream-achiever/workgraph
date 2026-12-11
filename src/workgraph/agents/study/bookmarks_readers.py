@@ -59,6 +59,8 @@ REASONS = {
     "video": "video: subtitles need yt-dlp (brew install yt-dlp)",
     "premium": "a paid (premium) problem",
     "skipped": "not read: an index or list page",
+    "off-goal": "read, but it serves none of your goals (goal_only)",
+    "goal-check": "read; its goal fit waits for the embedding model hours",
 }
 RETRY = {
     "network": 3,
@@ -71,6 +73,8 @@ RETRY = {
     "gone": 90,
     "premium": 120,
     "skipped": 365,
+    "off-goal": 30,  # goals change: look again
+    "goal-check": 1,
 }
 
 

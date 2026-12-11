@@ -224,8 +224,12 @@ def read(
     resolves: Callable[[str], bool] | None = None,
     only: str = "",
     online: Callable[[], bool] | None = None,
+    keep: Any = None,
 ) -> dict[str, Any]:
     """Read up to ``max_pages`` due bookmarks; counts and reasons.
+
+    ``keep``: a ``goal_fit.Judge`` (default: the config's, None unless
+    ``goal_only`` is on); a page it does not keep is not saved.
 
     A host that does not resolve while the internet works (another host
     resolved, or ``online`` answers) is a dead domain: it fails with reason
@@ -234,6 +238,10 @@ def read(
     from workgraph.agents.study import siteindex_outage as outage
 
     today = today or dt.date.today()
+    if keep is None:
+        from workgraph.agents.study import goal_fit
+
+        keep = goal_fit.judge(paths)
     resolves = resolves or sites._resolves
     online = online or outage.internet_up_settled
     data = load(paths)
@@ -290,7 +298,7 @@ def read(
             time.sleep(pause)
         last_host = host
         counts["tried"] += 1
-        s = _read_one(paths, url, row, get, today, listings, log)
+        s = _read_one(paths, url, row, get, today, listings, log, keep)
         state[url] = s
         counts[s["status"]] += 1
         if s["status"] != "ok":
@@ -314,8 +322,30 @@ def _read_one(
     today: dt.date,
     listings: _Listings,
     log: Log,
+    keep: Any = None,
 ) -> dict[str, Any]:
     base = {"at": today.isoformat(), "type": row.get("type")}
+
+    def off_goal(u: str, page: rd.Page) -> dict[str, Any] | None:
+        """The ledger row when ``keep`` does not keep the page, else None."""
+        if keep is None:
+            return None
+        title = page.title or str(row.get("title") or "")
+        v = keep.verdict(u, title, page.text, str(row.get("type") or "page"))
+        if v == "keep":
+            return None
+        log(f"bookmarks: {url[:90]}: {v}")
+        detail = title[:120]
+        if v == "goal-check" and keep.why_not:
+            detail += f" ({keep.why_not})"
+        return {
+            **base,
+            "status": "failed",
+            "reason": v,
+            "detail": detail,
+            "retry": _later(today, v),
+        }
+
     try:
         page = rd.read(url, get)
     except rd.ReadError as exc:
@@ -327,6 +357,8 @@ def _read_one(
                 except rd.ReadError:
                     pass
                 else:
+                    if (no := off_goal(new, page)) is not None:
+                        return no
                     save_page(paths, url, row, page, today)
                     log(f"bookmarks: {url} moved to {new}")
                     return {
@@ -345,6 +377,8 @@ def _read_one(
             "detail": exc.detail[:160],
             "retry": _later(today, exc.reason),
         }
+    if (no := off_goal(url, page)) is not None:
+        return no
     save_page(paths, url, row, page, today)
     moved = page.meta.get("moved_to")
     return {

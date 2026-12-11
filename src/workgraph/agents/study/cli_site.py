@@ -398,7 +398,7 @@ def _offers(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
 def _explore(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_query as q
 
-    goal = getattr(args, "goal", "")
+    goal = getattr(args, "goal", "") or ("*" if cfg.goal_only else "")
     rows = q.explore(paths, args.query, args.host, args.k * (4 if goal else 1))
     if goal:
         from workgraph.agents.study import siteindex_coverage as cov
@@ -441,7 +441,7 @@ def _path(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
 def _explain(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_query as q
 
-    o = q.explain(paths, args.topic)
+    o = q.explain(paths, args.topic, goal_only=cfg.goal_only)
     if not o["pages"] and not o["questions"] and not o["cheats"]:
         print(f"{args.topic!r} is not in your indexed websites yet")
         return 1
