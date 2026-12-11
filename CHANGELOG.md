@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.108.5] - 2026-12-11
+
+- fix(study): keep site pages queued through bursts of empty or blocked pages, retry blocked pages weekly from the archive, and rest sites that stay unreachable
+
 ## [0.108.4] - 2026-12-11
 
 - fix(study): visit every indexed site in turn, never lead with skipped sites, and read bot-blocked pages from the archive

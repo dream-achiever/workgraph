@@ -290,7 +290,14 @@ class Renderer:
                     return self.render(url)
                 except Exception as exc:  # the plain download may still work
                     self.log(f"site render: {url}: {exc}; trying a plain download")
-            raw = base(url)
+            try:
+                raw = base(url)
+            except OSError as exc:  # Chrome completes a chain Python refuses
+                from workgraph.agents.study.siteindex_http import cert_error
+
+                if first or not cert_error(exc) or not self.ready():
+                    raise
+                return self.render(url)
             if not first and needs_render(raw) and self.ready():
                 try:
                     return self.render(url)

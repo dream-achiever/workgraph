@@ -1,0 +1,291 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Site index resilience (2026-12-11): a burst of empty or blocked pages
+stops the site and keeps the pages queued, a refused TLS certificate is its
+own status (not "offline") and the study Chrome reads the page instead, and
+a site unreachable for days rests instead of costing every run."""
+
+from __future__ import annotations
+
+import datetime as dt
+import ssl
+import urllib.error
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from test_agents_study_siteindex import LONG, FakeWeb, _http, _page
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_crawl as crawl
+from workgraph.agents.study import siteindex_http as http
+from workgraph.agents.study import siteindex_outage as outage
+from workgraph.agents.study import siteindex_render as render
+from workgraph.agents.study import siteindex_run as run
+from workgraph.agents.study import siteindex_store as store
+
+DAY = dt.date(2026, 12, 11)
+H = "https://burst.example.org"
+SITEMAP = (
+    b'<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/'
+    b'sitemap/0.9"></urlset>'
+)
+EMPTY = b"<html><head><title>Post</title></head><body>wait</body></html>"
+
+
+class Web(FakeWeb):
+    """``FakeWeb`` whose missing pages raise a 404 with no open body."""
+
+    def __call__(self, url: str, private: dict[str, str] | None = None) -> bytes:
+        if url not in self.pages:
+            self.calls.append((url, dict(private or {})))
+            raise urllib.error.HTTPError(url, 404, "x", {}, None)  # type: ignore[arg-type]
+        return super().__call__(url, private)
+
+
+def _site(seeds: list[str]) -> dict[str, Any]:
+    host = seeds[0].split("/")[2]
+    return {
+        "host": host,
+        "url": f"https://{host}/",
+        "seeds": seeds,
+        "whole": True,
+        "home": False,
+        "bookmarks": 0,
+    }
+
+
+def _cert() -> urllib.error.URLError:
+    return urllib.error.URLError(
+        ssl.SSLCertVerificationError(
+            1, "[SSL: CERTIFICATE_VERIFY_FAILED] unable to get local issuer"
+        )
+    )
+
+
+# ------------------------------------------------------------------ burst
+def test_a_burst_of_empty_pages_stops_the_site_and_keeps_them_queued(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    urls = [f"{H}/post/{i}" for i in range(20)]
+    web = Web(
+        {f"{H}/robots.txt": b"User-agent: *\n", f"{H}/sitemap.xml": SITEMAP}
+        | {u: EMPTY for u in urls}
+    )
+    got = crawl.crawl(paths, _site(urls), max_pages=50, get=web, pause=0, today=DAY)
+    assert got["stopped"] == outage.BURST_STOPPED
+    with store.connect(paths, "burst.example.org", create=False) as con:
+        queued = {r[0] for r in con.execute("SELECT url FROM queue")}
+    # the 8 tried go back in the queue (like ``Outage``), the 12 never left it
+    assert set(urls) <= queued
+    assert sum(u.startswith(f"{H}/post/") for u, _ in web.calls) == outage.BURST
+
+
+def test_a_few_empty_pages_between_good_ones_do_not_stop_the_site(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    urls = [f"{H}/post/{i}" for i in range(12)]
+    pages: dict[str, Any] = {
+        f"{H}/robots.txt": b"User-agent: *\n",
+        f"{H}/sitemap.xml": SITEMAP,
+    }
+    for i, u in enumerate(urls):  # every 3rd page is real
+        pages[u] = (
+            _page(f"Raft {i}", f"<h1>Raft part {i}</h1><p>{LONG}</p>")
+            if i % 3 == 2
+            else EMPTY
+        )
+    got = crawl.crawl(
+        paths, _site(urls), max_pages=50, get=Web(pages), pause=0, today=DAY
+    )
+    assert got["stopped"] != outage.BURST_STOPPED
+    assert got["read"] == 4
+    with store.connect(paths, "burst.example.org", create=False) as con:
+        short = con.execute("SELECT COUNT(*) FROM pages WHERE status='short'")
+        assert short.fetchone()[0] == 8
+
+
+def test_blocked_pages_with_no_archive_copy_stop_as_a_burst(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    urls = [f"{H}/post/{i}" for i in range(outage.BURST)]
+    web = Web(
+        {f"{H}/robots.txt": b"User-agent: *\n", f"{H}/sitemap.xml": SITEMAP}
+        | {u: _http(u, 403) for u in urls}
+    )
+    got = crawl.crawl(paths, _site(urls), max_pages=50, get=web, pause=0, today=DAY)
+    assert got["stopped"] == outage.BURST_STOPPED
+    with store.connect(paths, "burst.example.org", create=False) as con:
+        queued = {r[0] for r in con.execute("SELECT url FROM queue")}
+    assert set(urls) <= queued
+
+
+# -------------------------------------------------------------------- tls
+def test_a_refused_certificate_is_tls_not_network() -> None:
+    assert http.cert_error(_cert())
+    assert crawl._status(_cert()) == "tls"
+    assert not http.cert_error(urllib.error.URLError("nodename nor servname"))
+    assert crawl._status(urllib.error.URLError("timed out")) == "network"
+    assert "tls" in outage.REREAD and "tls" not in crawl.RETRY
+
+
+def test_tls_failures_do_not_stop_the_run_as_offline(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    urls = [f"https://tls.example.org/p/{i}" for i in range(4)]
+    web = Web(
+        {
+            "https://tls.example.org/robots.txt": b"User-agent: *\n",
+            "https://tls.example.org/sitemap.xml": SITEMAP,
+        }
+        | {u: _cert() for u in urls}
+    )
+    got = crawl.crawl(paths, _site(urls), max_pages=10, get=web, pause=0, today=DAY)
+    assert got["stopped"] != outage.STOPPED
+    with store.connect(paths, "tls.example.org", create=False) as con:
+        st = {
+            r[0] for r in con.execute("SELECT status FROM pages WHERE url LIKE '%/p/%'")
+        }
+    assert st == {"tls"}
+
+
+class _Rend(render.Renderer):
+    def __init__(self) -> None:  # no Chrome: render() is stubbed
+        self.extra: tuple[str, ...] = ()
+        self.log = lambda m: None
+        self.done: list[str] = []
+
+    def ready(self) -> bool:
+        return True
+
+    def render(self, url: str) -> bytes:
+        self.done.append(url)
+        return b"<html>rendered</html>"
+
+
+def test_the_browser_reads_a_page_whose_certificate_python_refuses() -> None:
+    r = _Rend()
+
+    def base(url: str) -> bytes:
+        raise _cert()
+
+    get = r.wrap({"host": "tls.example.org"}, base)
+    assert get("https://tls.example.org/a") == b"<html>rendered</html>"
+    assert r.done == ["https://tls.example.org/a"]
+
+
+def test_other_download_errors_still_raise_through_the_renderer() -> None:
+    r = _Rend()
+
+    def base(url: str) -> bytes:
+        raise urllib.error.URLError("timed out")
+
+    with pytest.raises(urllib.error.URLError):
+        r.wrap({"host": "x.example.org"}, base)("https://x.example.org/a")
+    assert r.done == []
+
+
+# ------------------------------------------------------------ unreachable
+def test_a_site_unreachable_for_days_rests_and_comes_back(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    s = {"host": "dead.example.org"}
+    with store.connect(paths, "dead.example.org"):
+        pass
+    for i in range(run.UNREACHABLE_REST):
+        day = DAY + dt.timedelta(days=i)
+        assert not run._resting(paths, s, day)
+        run._mark_unreachable(paths, s, day)
+        run._mark_unreachable(paths, s, day)  # twice the same day counts once
+    last = DAY + dt.timedelta(days=run.UNREACHABLE_REST - 1)
+    with store.connect(paths, "dead.example.org", create=False) as con:
+        assert store.get_meta(con, "unreachable_days") == run.UNREACHABLE_REST
+    assert run._resting(paths, s, last)  # 1 day of rest
+    assert not run._resting(paths, s, last + dt.timedelta(days=1))
+    run._mark_unreachable(paths, s, last + dt.timedelta(days=1))  # fails again
+    assert run._resting(paths, s, last + dt.timedelta(days=2))  # now 2 days
+    assert not run._resting(paths, s, last + dt.timedelta(days=3))
+    run._reached(paths, s, {"read": 3})  # a page read: the run of failures ends
+    assert not run._resting(paths, s, last + dt.timedelta(days=1))
+
+
+def test_a_site_with_one_or_two_bad_days_never_rests(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    s = {"host": "flaky.example.org"}
+    with store.connect(paths, "flaky.example.org"):
+        pass
+    run._mark_unreachable(paths, s, DAY)
+    run._mark_unreachable(paths, s, DAY + dt.timedelta(days=1))
+    assert not run._resting(paths, s, DAY + dt.timedelta(days=1))
+    assert not run._resting(paths, {"host": "never.example.org"}, DAY)
+
+
+# ------------------------------------------------------ blocked come back
+def test_blocked_pages_are_queued_again_weekly_and_read_from_the_archive(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    art, tag = f"{H}/post/raft", f"{H}/tagged/raft"
+    old = (DAY - dt.timedelta(days=outage.BLOCKED_EVERY)).isoformat()
+    recent = (DAY - dt.timedelta(days=1)).isoformat()
+    with store.connect(paths, "burst.example.org") as con:
+        store.set_meta(con, "seeded", "2026-11-01")
+        con.execute(
+            "INSERT INTO pages(url, status, title, kind, section, fetched, depth) "
+            "VALUES (?, 'ok', 'Home', 'page', '', ?, 0)",
+            (f"{H}/", DAY.isoformat()),
+        )
+        for u, day in ((art, old), (tag, old), (f"{H}/post/new", recent)):
+            con.execute(
+                "INSERT INTO pages(url, status, fetched, depth) "
+                "VALUES (?, 'blocked', ?, 1)",
+                (u, day),
+            )
+        assert outage.retry_blocked(con, DAY) == 1  # not the listing, not recent
+        assert outage.retry_blocked(con, DAY) == 0  # already queued
+        con.execute("DELETE FROM queue")
+    web = Web(
+        {
+            f"{H}/robots.txt": b"User-agent: *\n",
+            f"{H}/sitemap.xml": SITEMAP,
+            art: _http(art, 403),
+            f"{crawl.WAYBACK}{art}": _page("Raft", f"<h1>Raft</h1><p>{LONG}</p>"),
+        }
+    )
+    site = _site([f"{H}/"])
+    got = crawl.crawl(paths, site, max_pages=10, get=web, pause=0, today=DAY)
+    assert got["archived"] == 1
+    with store.connect(paths, "burst.example.org", create=False) as con:
+        row = store.page(con, art)
+        assert row is not None and row["status"] == "ok" and row["archived"] == 1
+
+
+def test_retry_blocked_takes_at_most_its_share_per_run(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "many.example.org") as con:
+        for i in range(outage.BLOCKED_PER_RUN + 5):
+            con.execute(
+                "INSERT INTO pages(url, status, fetched, depth) "
+                "VALUES (?, 'blocked', '2026-11-01', 1)",
+                (f"https://many.example.org/p/{i}",),
+            )
+        assert outage.retry_blocked(con, DAY) == outage.BLOCKED_PER_RUN
+        assert outage.retry_blocked(con, DAY) == 5
+
+
+def test_an_empty_bookmarked_page_is_read_from_the_archive(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    mark = f"{H}/tagged/scalability"  # a seed is a bookmarked page
+    web = Web(
+        {
+            f"{H}/robots.txt": b"User-agent: *\n",
+            f"{H}/sitemap.xml": SITEMAP,
+            mark: EMPTY,  # "Redirecting..." placeholder
+            f"{crawl.WAYBACK}{mark}": _page(
+                "Scalability", f"<h1>Clones</h1><p>{LONG}</p>"
+            ),
+        }
+    )
+    got = crawl.crawl(paths, _site([mark]), max_pages=10, get=web, pause=0, today=DAY)
+    assert got["archived"] == 1
+    with store.connect(paths, "burst.example.org", create=False) as con:
+        row = store.page(con, mark)
+        assert row is not None and row["status"] == "ok" and row["archived"] == 1

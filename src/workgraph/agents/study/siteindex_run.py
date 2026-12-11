@@ -75,9 +75,46 @@ def _ran_today(paths: HubPaths, host: str, day: str) -> bool:
 
 
 def _mark_unreachable(paths: HubPaths, s: dict[str, Any], today: dt.date) -> None:
-    """Remember a site failed today, so a new bookmark stops leading runs."""
+    """Remember a site failed today, so a new bookmark stops leading runs,
+    and on how many days in a row (``_resting``)."""
     with contextlib.suppress(Exception), store.connect(paths, s["host"]) as con:
+        last = str(store.get_meta(con, "unreachable") or "")
+        run = store.get_meta(con, "unreachable_days") or 0
+        if last != today.isoformat():
+            run = int(run) + 1 if last else 1
         store.set_meta(con, "unreachable", today.isoformat())
+        store.set_meta(con, "unreachable_days", int(run))
+
+
+def _reached(paths: HubPaths, s: dict[str, Any], got: dict[str, Any]) -> None:
+    """A site that gave a page is reachable again: its run of failed days ends."""
+    if not got.get("read"):
+        return
+    with contextlib.suppress(Exception), store.connect(paths, s["host"]) as con:
+        if store.get_meta(con, "unreachable_days"):
+            store.set_meta(con, "unreachable_days", 0)
+
+
+UNREACHABLE_REST = 3  # failed days in a row before a site rests
+
+
+def _resting(paths: HubPaths, s: dict[str, Any], today: dt.date) -> bool:
+    """A site unreachable ``UNREACHABLE_REST`` or more days in a row (no DNS
+    name, a parked domain) waits 1, 2, 4 .. 16 days before the next try, so
+    it stops costing every day's run until the weekly alive check drops it
+    (tutorials.jenkov.com, 2026-12-11)."""
+    if store.folder(paths, s["host"]).name not in store.hosts(paths):
+        return False
+    try:
+        with store.connect(paths, s["host"], create=False) as con:
+            n = int(store.get_meta(con, "unreachable_days") or 0)
+            last = dt.date.fromisoformat(str(store.get_meta(con, "unreachable"))[:10])
+    except Exception:  # never run, or no failure recorded
+        return False
+    if n < UNREACHABLE_REST:
+        return False
+    wait: int = 2 ** min(n - UNREACHABLE_REST, 4)
+    return bool((today - last).days < wait)
 
 
 def _unreachable_today(paths: HubPaths, s: dict[str, Any], today: dt.date) -> bool:
@@ -196,6 +233,8 @@ def run(
                 break  # a site started now scores its queue and reads nothing
             if skip_done and s.get("fresh") and _unreachable_today(paths, s, today):
                 continue  # a new bookmark that failed today does not lead every run
+            if skip_done and _resting(paths, s, today):
+                continue  # unreachable for days: tried again after a rest
             try:
                 if picked.get(s["host"]) == "skip":  # as gate, before any session
                     out["skipped"].append(s["host"])  # read (that may need a browser)
@@ -268,6 +307,7 @@ def run(
                         sem=gctx.sem,
                     )
                     if out["sites"][s["host"]].get("stopped") != outage.STOPPED:
+                        _reached(paths, s, out["sites"][s["host"]])
                         break
                     probe = online or outage.internet_up
                     if probe():  # only this site is unreachable: on to the next
@@ -391,7 +431,12 @@ def _conditional(site: dict[str, Any], g: Fetch, renderer: Any) -> Any:
         return None  # always rendered: no plain download to compare
 
     def cond(url: str, etag: str, modified: str) -> http.Got:
-        got = http.get(url, etag, modified)
+        try:
+            got = http.get(url, etag, modified)
+        except OSError as exc:
+            if renderer is None or not http.cert_error(exc):
+                raise
+            return http.Got(g(url), "", "")  # the browser reads it
         if (
             got.body is not None
             and renderer is not None

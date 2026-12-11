@@ -18,9 +18,9 @@ How (per site, continuing from the saved queue each run):
 3. your browser's sign-in for the site is sent to that site only when you
    are signed in (``siteindex_signin``); a page that only shows a sign-in
    wall is marked ``signin``, never kept as content;
-4. a bookmarked page that is gone (404/410) or whose host no longer exists,
-   and any page behind a bot block (403/451 or a block page), is read from
-   its Internet Archive copy instead (``archived``);
+4. a bookmarked page that is gone (404/410), empty (a placeholder) or whose
+   host no longer exists, and any page behind a bot block (403/451 or a
+   block page), is read from its Internet Archive copy (``archived``);
 5. 429 (too many requests) stops the site for this run; GET only, never a
    form, a click or a "mark complete"; a ``Crawl-delay`` in robots.txt
    lengthens the pause (at most ``CRAWL_DELAY_MAX`` seconds).
@@ -362,6 +362,12 @@ def _status(exc: BaseException) -> str:
         return "network"
     if isinstance(exc, ValueError) and "cannot resolve" in str(exc):
         return "network"
+    from workgraph.agents.study.siteindex_http import cert_error
+
+    if cert_error(exc):
+        # the site answered with a certificate Python refuses: not offline,
+        # and not retried daily (``outage.REREAD`` backs off instead)
+        return "tls"
     return reason_of(exc)
 
 
@@ -436,6 +442,7 @@ def crawl(
             )
         else:  # pages added since (a new bookmark, a company's blog path)
             got["queued"] += outage.reseed(con, site, today, log)
+            got["queued"] += outage.retry_blocked(con, today)
             for u in bookmarked:
                 old = store.page(con, u)
                 if old is None or _retry(old, today) or _due(site, old, today):
@@ -448,6 +455,7 @@ def crawl(
         # with goals, the off-goal budget stops a site; the cap only a runaway
         cap = BUDGET_MAX if fr is not None else budget
         offline = outage.Outage()
+        burst = outage.Burst()
         while got["read"] < max_pages and time.monotonic() < deadline:
             if total >= cap:
                 got["stopped"] = f"budget {cap} reached"
@@ -521,6 +529,10 @@ def crawl(
                         store.mark(con, url, why, today.isoformat())
                         got["failed"] += 1
                         offline.clear()  # the server answered: online
+                        if why == "blocked" and burst.hit(q):
+                            got["failed"] -= burst.requeue(con)
+                            got["stopped"] = outage.BURST_STOPPED
+                            break
                         continue
                 else:
                     store.mark(con, url, why, today.isoformat())
@@ -537,10 +549,28 @@ def crawl(
                 store.mark(con, url, "signin", today.isoformat())
                 got["walls"] += 1
                 continue
+            if (
+                len(ex.text) < 200
+                and not ex.outline
+                and not ex.links
+                and url in bookmarked
+                and not archived
+            ):  # a bookmark that now shows a placeholder (lecloud.net
+                # "Redirecting..."): its archive copy, like a gone one
+                try:
+                    ex, archived = _wayback(url, get), True
+                except Exception as miss:  # no copy: it stays "short"
+                    if isinstance(miss, urllib.error.HTTPError):
+                        miss.close()
             if len(ex.text) < 200 and not ex.outline and not ex.links:
                 store.mark(con, url, "short", today.isoformat())
                 got["failed"] += 1
+                if burst.hit(q):
+                    got["failed"] -= burst.requeue(con)
+                    got["stopped"] = outage.BURST_STOPPED
+                    break
                 continue
+            burst.clear()
             if (
                 fr is not None
                 and url not in bookmarked

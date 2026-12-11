@@ -13,6 +13,7 @@ hosts over two rounds. Two guards, used by ``siteindex_crawl.crawl``:
 from __future__ import annotations
 
 import datetime as dt
+import re
 import sqlite3
 from collections.abc import Callable
 from typing import Any
@@ -21,9 +22,14 @@ from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_extract import norm_url
 
 STREAK = 3  # network failures in a row that mean "offline"
+# empty or blocked pages in a row that mean "the site is refusing us now":
+# dropbox.tech sent 133 near-empty answers in one run on 2026-12-09 and every
+# article left the queue as "short" for good (2026-12-11)
+BURST = 8
+BURST_STOPPED = "empty or blocked pages in a row: put back for the next run"
 RESEED_MAX_DAYS = 32
 # failed statuses worth one more try on an empty site ("robots" stays out)
-REREAD = ("gone", "network", "blocked", "short", "signin", "premium")
+REREAD = ("gone", "network", "blocked", "short", "signin", "premium", "tls")
 # one site's network errors, not yet a verdict on the internet: the run probes
 # it next and logs "unreachable" (this site) or "the internet is down"
 STOPPED = "network errors in a row: pages put back in the queue for the next run"
@@ -50,6 +56,47 @@ class Outage:
         n = len(self.rows)
         self.rows.clear()
         return n
+
+
+BLOCKED_PER_RUN = 40  # blocked pages of a site queued again per run
+BLOCKED_EVERY = 7  # days between tries of one blocked page
+# listings of a blocked site: their archive copies are empty (Medium /tagged/)
+_LISTING = re.compile(
+    r"/(?:tags?|tagged|topics?|category|categories|archive|search)(?:/|$)"
+)
+
+
+def retry_blocked(con: sqlite3.Connection, today: dt.date) -> int:
+    """Queue again up to ``BLOCKED_PER_RUN`` pages a bot block refused at
+    least ``BLOCKED_EVERY`` days ago (not listings); the crawl reads them
+    from the Internet Archive when the block holds. Before, a blocked page
+    left the queue for good: whole Medium-hosted engineering blogs
+    (tech.instacart.com 376 pages, blog.flipkart.tech 370) were lost after
+    one blocked run (2026-12-11). Returns pages queued."""
+    since = (today - dt.timedelta(days=BLOCKED_EVERY)).isoformat()
+    rows = con.execute(
+        "SELECT url, depth FROM pages WHERE status='blocked' AND fetched <= ? "
+        "AND url NOT IN (SELECT url FROM queue) ORDER BY fetched, url",
+        (since,),
+    ).fetchall()
+    n = 0
+    for url, depth in rows:
+        if n >= BLOCKED_PER_RUN:
+            break
+        if _LISTING.search(url.split("?")[0]):
+            continue
+        store.enqueue(con, url, int(depth or 1), 0.5, "retry")
+        n += 1
+    return n
+
+
+class Burst(Outage):
+    """Counts empty (``short``) or blocked pages in a row during one crawl:
+    at ``BURST`` the site stops for this run and those pages go back in the
+    queue (the site was refusing us, the pages are not empty)."""
+
+    def __init__(self, streak: int = BURST) -> None:
+        super().__init__(streak)
 
 
 def _day(value: Any) -> dt.date | None:

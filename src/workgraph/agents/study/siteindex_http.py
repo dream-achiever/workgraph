@@ -10,6 +10,7 @@ signed-in or browser-rendered read goes through its own fetch.
 from __future__ import annotations
 
 import http.client
+import ssl
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -57,3 +58,14 @@ def get(url: str, etag: str = "", modified: str = "") -> Got:
     if enc == "gzip" or data[:2] == b"\x1f\x8b":
         data = feeds.gunzip(data, feeds.MAX_BYTES * 4)
     return Got(data, tag[:200], mod[:100])
+
+
+def cert_error(exc: BaseException) -> bool:
+    """Did Python refuse the site's TLS certificate? Often the site leaves an
+    intermediate certificate out of its chain (lecloud.net): browsers and
+    curl fetch it, Python's ssl does not, so the site is up but unreadable
+    here."""
+    reason = getattr(exc, "reason", exc)
+    return isinstance(reason, ssl.SSLCertVerificationError) or (
+        "CERTIFICATE_VERIFY_FAILED" in str(reason)
+    )
