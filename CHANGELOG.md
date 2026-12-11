@@ -12,6 +12,12 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.117.3] - 2026-12-11
+
+- fix(study): a Wikipedia or arXiv hit for a compound concept is kept when its title names one part of the
+  concept as a phrase ("Incident Command System" for "Large-scale incident command and organisational
+  learning"); before, it needed half of all the concept's words and was dropped. Off-topic hits are still dropped.
+
 ## [0.117.2] - 2026-12-11
 
 - fix(study): daily packs pass more of the gate. Index pages now back a concept by meaning as well as by title

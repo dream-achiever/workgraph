@@ -303,17 +303,23 @@ def on_topic(concept: str, docs: list[Doc]) -> list[Doc]:
     only when its title has at least half of the concept's core words (the
     name before a ``:``), and two of them when the core has two or more
     (one shared word is how "Deep Learning" optimisers matched); curated
-    and indexed pages are kept as they are."""
+    and indexed pages are kept as they are. A compound name ("Large-scale
+    incident command and organisational learning") also keeps a page whose
+    title names one of its parts as a phrase (``siteindex_ground.parts_of``):
+    "Incident Command System" names 2 of its 5 core words and was dropped."""
     from workgraph.agents.study import siteindex_ground as ground
 
     core = ground.core_words(concept)
     if not core:
         return docs
+    parts = [ground.words_of(p) for p in ground.parts_of(concept)]
     out = []
     for d in docs:
         if any(s in d.url for s in _SEARCHED):
-            got = sum(ground.has_word(w, d.title.lower()) for w in core)
-            if got / len(core) < ON_TOPIC or got < min(2, len(core)):
+            title = d.title.lower()
+            got = sum(ground.has_word(w, title) for w in core)
+            few = got / len(core) < ON_TOPIC or got < min(2, len(core))
+            if few and not any(ground.has_phrase(p, title) for p in parts):
                 continue
         out.append(d)
     return out

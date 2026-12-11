@@ -210,6 +210,16 @@ def test_searched_references_off_topic_are_dropped_curated_kept() -> None:
     assert refs.on_topic("Design an ATM", [atm]) == []
     assert refs.on_topic("Consistent hashing and virtual nodes", [ch]) == [ch]
     assert refs.on_topic("Machine learning: Generative AI Deep Dive", [opt]) == []
+    # a compound name keeps a title that names one of its parts as a phrase
+    # (2 of 5 core words dropped "Incident Command System" before 2026-12-11)
+    long = "Large-scale incident command and organisational learning"
+    ics = doc("Wikipedia: Incident Command System",
+              "https://en.wikipedia.org/wiki/ICS", "basic", "x")  # fmt: skip
+    evac = doc("Wikipedia: Emergency evacuation",
+               "https://en.wikipedia.org/wiki/Evac", "basic", "x")  # fmt: skip
+    loose = doc("Wikipedia: Command line incident",
+                "https://en.wikipedia.org/wiki/C2", "basic", "x")  # fmt: skip
+    assert refs.on_topic(long, [ics, evac, loose]) == [ics]
 
 
 def test_a_part_backs_a_concept_only_when_a_page_names_the_part(tmp_path: Path) -> None:
