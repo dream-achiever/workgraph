@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.113.0] - 2026-12-11
+
+- feat(study): add goal_only to keep only goal-aligned site pages, bookmarks and videos
+
 ## [0.112.0] - 2026-12-11
 
 - feat(study): add goal_only to keep only goal-aligned site pages, bookmarks and videos

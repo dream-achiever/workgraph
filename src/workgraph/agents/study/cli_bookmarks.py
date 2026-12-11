@@ -64,6 +64,12 @@ def add_parsers(s: Any) -> None:
     sub.add_parser("today", help="Today's two pages and one problem")
     ca = sub.add_parser("cards", help="Write recall cards from read pages now")
     ca.add_argument("--max", type=int, default=2)
+    fi = sub.add_parser(
+        "fit", help="Preview what goal_only keeps and drops (changes nothing)"
+    )
+    fi.add_argument("--limit", type=int, default=0, help="items at most (0 = all)")
+    fi.add_argument("--show", type=int, default=30, help="dropped items listed")
+    fi.add_argument("--json", action="store_true")
 
 
 def _bookmarks(
@@ -82,6 +88,7 @@ def _bookmarks(
         "companies": _companies,
         "today": _today,
         "cards": _cards,
+        "fit": _fit,
     }[cmd]
     return int(handler(args, paths, cfg))
 
@@ -282,3 +289,33 @@ def _cards(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
 
 
 HANDLERS = {"bookmarks": _bookmarks}
+
+
+def _fit(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import goal_fit
+
+    j = goal_fit.judge(paths, cfg, always=True)
+    if j is None:
+        print("no goals: set one with `workgraph agents study site goal`")
+        return 1
+    out = goal_fit.preview(paths, j, max(0, args.limit))
+    if args.json:
+        print(json.dumps(out, indent=1, ensure_ascii=False))
+        return 0
+    c = out["counts"]
+    print(
+        f"goal_only {'on' if cfg.goal_only else 'off'}; {len(out['rows'])} items: "
+        f"keep {c.get('keep', 0)}, off-goal {c.get('off-goal', 0)}, "
+        f"goal-check {c.get('goal-check', 0)} (meaning cut-off {out['fit_min']})"
+    )
+    if out["why_not"]:
+        print(f"meaning not measured: {out['why_not']}")
+    drop = sorted(
+        (r for r in out["rows"] if r["verdict"] != "keep"),
+        key=lambda r: (r["meaning"] is None, r["meaning"] or 0, r["words"]),
+    )
+    for r in drop[: max(0, args.show)]:
+        m = "-" if r["meaning"] is None else f"{r['meaning']:.2f}"
+        print(f"  {r['verdict']:10} words {r['words']:.2f} meaning {m}  "
+              f"[{r['type']}] {r['title'][:70]}")  # fmt: skip
+    return 0

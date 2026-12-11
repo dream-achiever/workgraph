@@ -78,12 +78,26 @@ class Judge:
 
     def verdict(self, url: str, title: str, text: str, kind: str = "page") -> str:
         """``keep``, ``off-goal`` or ``goal-check`` for one read page."""
+        return str(self.fit(url, title, text, kind)["verdict"])
+
+    def fit(
+        self, url: str, title: str, text: str, kind: str = "page"
+    ) -> dict[str, Any]:
+        """The verdict with its evidence: ``words`` (best word score),
+        ``meaning`` (mapped similarity, None when not measured), ``goal``."""
         title = score.clean_title(title)
         row = {"url": url, "title": title, "text": text, "kind": kind}
-        if score.best(score.page(self.goals, row)).content >= score.RELEVANT:
-            return KEEP
+        w = score.best(score.page(self.goals, row))
+        out: dict[str, Any] = {
+            "verdict": KEEP,
+            "words": round(w.content, 2),
+            "meaning": None,
+            "goal": w.goal,
+        }
+        if w.content >= score.RELEVANT:
+            return out
         if not self._meaning():
-            return WAIT
+            return out | {"verdict": WAIT}
         from workgraph.agents.study import siteindex_semantic as semantic
 
         assert self._embed is not None and self._sem is not None
@@ -94,17 +108,20 @@ class Judge:
         except Exception as exc:
             self.why_not = f"embedding failed: {type(exc).__name__}"
             self._embed = None
-            return WAIT
-        sims = [self._sem.best_sim(g, vec) for g in self.goals]
-        best = max((s for s in sims if s is not None), default=None)
-        if best is None:
-            return WAIT  # no goal topic has a vector yet
-        return KEEP if self._sem.mapped(best) >= FIT_MIN else OFF
+            return out | {"verdict": WAIT}
+        sims = [(self._sem.best_sim(g, vec), g.name) for g in self.goals]
+        got = [(v, n) for v, n in sims if v is not None]
+        if not got:
+            return out | {"verdict": WAIT}  # no goal topic has a vector yet
+        sim, name = max(got)
+        m = round(self._sem.mapped(sim), 2)
+        return out | {"verdict": KEEP if m >= FIT_MIN else OFF, "meaning": m,
+                      "goal": name}  # fmt: skip
 
 
-def judge(paths: HubPaths, cfg: Any = None) -> Judge | None:
-    """The judge for this run, or None when ``goal_only`` is off or there
-    are no goals (then every page is kept)."""
+def judge(paths: HubPaths, cfg: Any = None, always: bool = False) -> Judge | None:
+    """The judge for this run, or None when ``goal_only`` is off (unless
+    ``always``: a preview) or there are no goals (every page is kept)."""
     from workgraph.agents.study import config as cfgmod
     from workgraph.agents.study import siteindex_frontier as frontier
 
@@ -112,10 +129,45 @@ def judge(paths: HubPaths, cfg: Any = None) -> Judge | None:
         cfg = cfg or cfgmod.load(paths)
     except (OSError, ValueError):
         return None
-    if not getattr(cfg, "goal_only", False):
+    if not (always or getattr(cfg, "goal_only", False)):
         return None
     goals = frontier.for_run(paths, cfg)
     if not goals:
         return None
     models = getattr(cfg, "models", {}) or {}
     return Judge(paths, goals, str(models.get("embedder") or ""))
+
+
+def preview(paths: HubPaths, j: Judge, limit: int = 0) -> dict[str, Any]:
+    """What ``goal_only`` would keep, without changing anything: every read
+    bookmark (title and saved text) and every unread bookmarked video (its
+    title only: no transcript yet). ``limit`` caps the items (0 = all)."""
+    import json as _json
+
+    from workgraph.agents.study import bookmarks, bookmarks_read, sites
+
+    state = bookmarks_read.load(paths)["pages"]
+    rows: list[dict[str, Any]] = []
+    for url, row in bookmarks.items(paths, "study"):
+        if row.get("type") not in bookmarks.READ_TYPES:
+            continue
+        s = state.get(url) or {}
+        title, text, src = str(row.get("title") or ""), "", "title"
+        if s.get("status") == "ok":
+            try:
+                saved = _json.loads(sites._file(paths, url).read_text())
+            except (OSError, ValueError):
+                continue
+            title = str(saved.get("title") or title)
+            text, src = str(saved.get("text") or ""), "text"
+        elif row.get("type") != "video":
+            continue  # an unread page is judged when it is read
+        f = j.fit(url, title, text, str(row.get("type") or "page"))
+        rows.append(f | {"url": url, "title": title[:100], "type": row.get("type"),
+                         "from": src})  # fmt: skip
+        if limit and len(rows) >= limit:
+            break
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
+    return {"counts": counts, "rows": rows, "why_not": j.why_not, "fit_min": FIT_MIN}

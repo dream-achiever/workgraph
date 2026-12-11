@@ -1148,6 +1148,9 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   day). The word score alone is not enough for bookmarks (it reads mostly the title: 243 of 286 read
   bookmarks scored 0.1 or less). Link titles lose a tab's `(123)` count and ` - YouTube` (which matched the
   topic "design YouTube"), and `-ancer`/`-encer` stem like `-ancing` ("load balancer").
+  `study bookmarks fit` previews it without changing anything: every read bookmark (title and saved text)
+  and every unread bookmarked video (title only) with its verdict, word score and meaning score, so the
+  cut-off is checked on your own bookmarks before `goal_only` is turned on.
 
 Backward compatible: additive tables and files; `site_index` defaults on and can be turned off; §38 routing is
 unchanged (home bookmarks stay `skip` there and are used here); `site_review_remove` defaults off, so nothing is

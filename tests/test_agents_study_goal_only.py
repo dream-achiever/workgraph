@@ -210,3 +210,27 @@ def test_site_search_defaults_to_any_goal_with_goal_only(tmp_path: Path) -> None
     _goal_only(paths)
     after = build_site_explore("sharding", paths=paths)
     assert on in after and off not in after
+
+
+def test_preview_judges_read_pages_and_unread_videos_without_changes(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(home=tmp_path)
+    page = "https://blog.dev/guides/ppf-returns-explained"
+    video = "https://www.youtube.com/watch?v=abc"
+    _index(paths, {page: "PPF", video: "Load balancer explained - YouTube"})
+    body = _page("PPF returns", "Tax saving with PPF.").encode()
+    bookmarks_read.read(
+        paths, lambda u, private=None: body, today=DAY, pause=0,
+        resolves=lambda h: True, only="blog.dev",
+    )  # fmt: skip
+    before = bookmarks_read.load(paths)
+    j = goal_fit.Judge(paths, _goals(), embedder=_embedder({"ppf": [0, 0, 1.0]}))
+    out = goal_fit.preview(paths, j)
+    by = {r["url"]: r for r in out["rows"]}
+    assert by[video]["verdict"] == "keep" and by[video]["from"] == "title"
+    assert by[video]["words"] >= score.RELEVANT and by[video]["meaning"] is None
+    assert by[page]["from"] == "text" and by[page]["verdict"] == "off-goal"
+    assert by[page]["meaning"] == 0.0
+    assert out["counts"] == {"keep": 1, "off-goal": 1}
+    assert bookmarks_read.load(paths) == before  # nothing changed
