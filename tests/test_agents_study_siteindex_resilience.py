@@ -341,6 +341,8 @@ def test_a_failed_page_backs_off_1_7_30_days_then_stops(tmp_path: Path) -> None:
             con.execute("DELETE FROM queue")
             store.mark(con, url, "short", day.isoformat())  # the try failed again
         assert outage.retry_failed(con, day + dt.timedelta(days=365)) == 0
+        page = store.page(con, url)
+        assert page is not None and page["status"] == "gaveup"  # not a failure
 
 
 def test_a_page_that_recovers_starts_its_back_off_again(tmp_path: Path) -> None:
@@ -444,8 +446,9 @@ def test_a_retried_page_keeps_its_goal_priority(tmp_path: Path) -> None:
         )
         assert outage.retry_failed(con, DAY) == 2
         prio = dict(con.execute("SELECT url, prio FROM queue").fetchall())
-        assert prio[f"{H}/p/wanted"] == 1.4
-        assert prio[f"{H}/p/plain"] == outage.RETRY_PRIO
+        # ahead of new links (goal 0.3-0.95), in goal order among retries
+        assert prio[f"{H}/p/wanted"] == 1.4 + outage.RETRY_BONUS
+        assert prio[f"{H}/p/plain"] == outage.RETRY_PRIO + outage.RETRY_BONUS
 
 
 def test_blocked_pages_no_retry_can_read_are_settled_as_gone(tmp_path: Path) -> None:

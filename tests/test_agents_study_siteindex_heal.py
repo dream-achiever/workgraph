@@ -137,3 +137,126 @@ def test_campus_news_is_out_of_scope_unless_bookmarked() -> None:
     assert not crawl._in_scope("https://www.cs.jhu.edu/hub_news/methane/", site)
     assert crawl._in_scope(mark, site)
     assert crawl._in_scope("https://www.cs.jhu.edu/~prof/os/notes.html", site)
+
+
+# ------------------------------------------- retries first, then a final state
+def _row(con: Any, url: str, status: str, day: dt.date) -> None:
+    con.execute(
+        "INSERT INTO pages(url, status, fetched, depth) VALUES (?, ?, ?, 1)",
+        (url, status, day.isoformat()),
+    )
+
+
+def test_retry_now_puts_passing_failures_first_and_blocked_pages_plain(
+    tmp_path: Path,
+) -> None:
+    from workgraph.agents.study import siteindex_outage as outage
+
+    h = "https://r.example.org"
+    with store.connect(HubPaths(tmp_path), "r.example.org") as con:
+        _row(con, f"{h}/", "ok", DAY)
+        _row(con, f"{h}/short", "short", DAY)
+        _row(con, f"{h}/blocked", "blocked", DAY)
+        assert outage.retry_now(con) == 2
+        prio = dict(con.execute("SELECT url, prio FROM queue").fetchall())
+    assert prio[f"{h}/short"] == outage.RETRY_PRIO + outage.RETRY_BONUS
+    assert prio[f"{h}/blocked"] == outage.RETRY_PRIO
+
+
+def test_a_retry_put_back_by_a_burst_no_longer_goes_first(tmp_path: Path) -> None:
+    from workgraph.agents.study import siteindex_outage as outage
+
+    with store.connect(HubPaths(tmp_path), "r.example.org") as con:
+        store.enqueue(con, "https://r.example.org/a", 1, 1.9, "retry")
+        store.enqueue(con, "https://r.example.org/b", 1, 0.8, "link")
+        burst = outage.Burst()
+        for q in store.pop(con, 2):
+            store.done(con, q["url"])
+            burst.hit(q)
+        assert burst.requeue(con) == 2
+        prio = dict(con.execute("SELECT url, prio FROM queue").fetchall())
+    assert prio["https://r.example.org/a"] == outage.RETRY_PRIO
+    assert prio["https://r.example.org/b"] == 0.8  # other pages as before
+
+
+def test_new_final_states_are_not_failures() -> None:
+    from workgraph.agents.study import siteindex_query as query
+
+    for s in ("empty", "gaveup"):
+        assert s in query.NOT_FAILED and s in query.OUTCOMES
+    for s in ("short", "network", "blocked"):
+        assert s not in query.NOT_FAILED
+
+
+# ----------------------------------------------------- forwarding pages
+def test_refresh_target() -> None:
+    meta = '<META http-equiv="refresh" content="0;https://amzn.to/3Ik">'
+    assert crawl.refresh_target("https://b.dk/ref/x", meta) == "https://amzn.to/3Ik"
+    rel = '<meta http-equiv=refresh content="5; url=/new/p">'
+    assert crawl.refresh_target("https://a.org/p", rel) == "https://a.org/new/p"
+    assert crawl.refresh_target("https://a.org/p", "<meta name=x content=y>") == ""
+
+
+def _crawl_one(tmp_path: Path, host: str, pages: dict[str, Any], whole: bool) -> Any:
+    seeds = [u for u in pages if "/robots.txt" not in u and "sitemap" not in u]
+    site = {
+        "host": host,
+        "url": f"https://{host}/",
+        "seeds": seeds[:1],
+        "whole": whole,
+        "home": False,
+        "bookmarks": 1,
+    }
+    web = Web(
+        {
+            f"https://{host}/robots.txt": b"User-agent: *\n",
+            f"https://{host}/sitemap.xml": b'<?xml version="1.0"?>'
+            b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
+            **pages,
+        }
+    )
+    crawl.crawl(HubPaths(tmp_path), site, max_pages=1, get=web, pause=0, today=DAY)
+    return store.connect(HubPaths(tmp_path), host)
+
+
+def test_a_forwarding_page_is_gone_and_its_new_address_on_site_is_read(
+    tmp_path: Path,
+) -> None:
+    old, new = "https://f.example.org/old", "https://f.example.org/new"
+    stub = (
+        b'<html><head><meta http-equiv="refresh" content="0; url=/new"></head></html>'
+    )
+    page = f"<html><head><title>New</title></head><body><p>{LONG}</p></body></html>"
+    with _crawl_one(
+        tmp_path, "f.example.org", {old: stub, new: page.encode()}, True
+    ) as con:
+        row = store.page(con, old)
+        assert row is not None and row["status"] == "gone"
+        moved = store.page(con, new)
+        assert moved is not None and moved["status"] == "ok" and moved["via"] == "moved"
+
+
+def test_a_reader_page_with_nothing_on_it_is_empty_not_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def nothing(url: str, get: Any) -> readers.Page:
+        raise readers.ReadError("short", "no LeetCode interview posts name acme")
+
+    monkeypatch.setattr(readers, "read", nothing)
+    url = "https://leetcode.com/discuss/topic/interview/acme/"
+    with _crawl_one(tmp_path, "leetcode.com", {url: b""}, False) as con:
+        row = store.page(con, url)
+        assert row is not None and row["status"] == "empty"
+
+
+def test_a_plain_page_reader_short_stays_a_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def nothing(url: str, get: Any) -> readers.Page:
+        raise readers.ReadError("short", "")
+
+    monkeypatch.setattr(readers, "read", nothing)
+    url = "https://js.example.org/notes/1"
+    with _crawl_one(tmp_path, "js.example.org", {url: b""}, False) as con:
+        row = store.page(con, url)
+        assert row is not None and row["status"] == "short"  # may need the browser

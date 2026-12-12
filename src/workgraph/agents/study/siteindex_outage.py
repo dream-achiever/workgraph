@@ -52,7 +52,10 @@ class Outage:
 
     def requeue(self, con: sqlite3.Connection) -> int:
         for q in self.rows:
-            store.enqueue(con, q["url"], q["depth"], q["prio"], q["via"])
+            prio = q["prio"]
+            if q["via"] == "retry":  # put back: no longer ahead of new links
+                prio = min(prio, RETRY_PRIO)
+            store.enqueue(con, q["url"], q["depth"], prio, q["via"])
         n = len(self.rows)
         self.rows.clear()
         return n
@@ -74,6 +77,12 @@ HEALING_MIN = 3  # retries read in that window before the share counts
 HEALING_SHARE = 0.6
 HEALING_PER_RUN = 200
 RETRY_PRIO = 0.5  # a retried page the goal inventory does not list
+# A page that failed in passing goes before the new links of its site (their
+# goal priority is 0.3-0.95), still after bookmarks (3.0) and home (2.5): at
+# its plain goal priority it waited behind every new link and never came back
+# (neetcode.io: 55 retries queued, 0 read in a run, 2026-12-12). Bot-blocked
+# pages keep their plain priority, so a blocked blog still reads new posts.
+RETRY_BONUS = 1.0
 
 
 def healing(con: sqlite3.Connection, today: dt.date) -> bool:
@@ -210,11 +219,14 @@ def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
             break
         done = tries.get(url, 0)
         last = _day(fetched)
-        if done >= FAILED_TRIES or last is None:
+        if done >= FAILED_TRIES:  # every try failed over 38 days: stop
+            con.execute("UPDATE pages SET status='gaveup' WHERE url=?", (url,))
+            continue
+        if last is None:
             continue
         if (today - last).days < FAILED_WAITS[min(done, len(FAILED_WAITS) - 1)]:
             continue
-        store.enqueue(con, url, int(depth or 1), _prio(con, url), "retry")
+        store.enqueue(con, url, int(depth or 1), _prio(con, url) + RETRY_BONUS, "retry")
         tries[url] = done + 1
         n += 1
     store.set_meta(con, FAILED_META, tries)
@@ -229,15 +241,16 @@ def retry_now(con: sqlite3.Connection) -> int:
     queued."""
     marks = ",".join("?" * (len(FAILED) + 1))
     rows = con.execute(
-        f"SELECT url, depth FROM pages WHERE status IN ({marks}) "
+        f"SELECT url, depth, status FROM pages WHERE status IN ({marks}) "
         "AND url NOT IN (SELECT url FROM queue) ORDER BY fetched, url",
         (*FAILED, "blocked"),
     ).fetchall()
     n = 0
-    for url, depth in rows:
+    for url, depth, status in rows:
         if _LISTING.search(url.split("?")[0]):
             continue  # a blocked listing has no archive copy (settle_blocked)
-        store.enqueue(con, url, int(depth or 1), _prio(con, url), "retry")
+        bonus = RETRY_BONUS if status in FAILED else 0.0
+        store.enqueue(con, url, int(depth or 1), _prio(con, url) + bonus, "retry")
         n += 1
     return n
 

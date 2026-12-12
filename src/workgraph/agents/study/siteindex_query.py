@@ -31,10 +31,26 @@ TIER_ORDER = {"foundation": 0, "intermediate": 1, "expert": 2}
 MAX_PATH = 12
 # page states that are not failures: read, behind a sign-in (the "wall"
 # column), gone, or an outcome that never comes back (duplicate, robots.txt,
-# offscope: a company-site or interview page outside what is read, by design)
+# offscope: a company-site or interview page outside what is read, by design;
+# empty: a site reader found nothing on it; gaveup: failed every retry, 1-38
+# days apart)
 NOT_FAILED = frozenset(
-    {"ok", "signin", "gone", "duplicate", "robots", "skipped", "offscope"}
+    {
+        "ok",
+        "signin",
+        "gone",
+        "duplicate",
+        "robots",
+        "skipped",
+        "offscope",
+        "empty",
+        "gaveup",
+    }
 )
+
+
+# outcomes shown under "not failures" in ``study site status``
+OUTCOMES = ("duplicate", "robots", "skipped", "offscope", "empty", "gaveup")
 
 
 def _fts_query(text: str) -> str:
@@ -285,9 +301,7 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "failed": sum(causes.values()),
                     "causes": causes,
                     "outcomes": {
-                        s: c["pages"][s]
-                        for s in ("duplicate", "robots", "skipped", "offscope")
-                        if c["pages"].get(s)
+                        s: c["pages"][s] for s in OUTCOMES if c["pages"].get(s)
                     },
                     "healed": healed,
                     "retrying": retrying,

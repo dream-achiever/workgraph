@@ -384,7 +384,45 @@ def _read(url: str, site: dict[str, Any], get: Fetch) -> tuple[Extract, bool]:
     from workgraph.agents.study.siteindex_render import refuse_block
 
     refuse_block(url, ex.title)  # a block page is not the page
+    if len(ex.text) < 200 and (target := refresh_target(url, raw)):
+        from workgraph.agents.study.bookmarks_readers import ReadError
+
+        err = ReadError("gone", f"moved to {target}")
+        err.target = target  # type: ignore[attr-defined]
+        raise err
     return ex, False
+
+
+_REFRESH = re.compile(
+    r"""<meta[^>]+http-equiv=["']?refresh["']?[^>]*content=["']?\s*\d+\s*;"""
+    r"""\s*(?:url\s*=\s*)?['"]?([^"'>\s]+)""",
+    re.I,
+)
+
+
+def refresh_target(url: str, raw: str) -> str:
+    """Where a page that only forwards the browser (``<meta http-equiv=
+    "refresh">``) sends it, or "": blog.ploeh.dk/ref/... pages forward to a
+    book shop and were 11 "short" failures (2026-12-12)."""
+    m = _REFRESH.search(raw[:20_000])
+    if not m:
+        return ""
+    target = norm_url(urllib.parse.urljoin(url, m.group(1)))
+    return "" if target == url else target
+
+
+# readers that ask the site's own data (API, GraphQL, raw files): their
+# "short" means the page has nothing (a company with no LeetCode interview
+# posts, a repository with a one-line README), not a failed read
+EMPTY_READERS = frozenset(
+    {"leetcode", "github", "stackexchange", "gfg-practice", "workat"}
+)
+
+
+def _reader_empty(url: str, site: dict[str, Any]) -> bool:
+    from workgraph.agents.study import bookmarks_readers as readers
+
+    return not site.get("whole", True) and readers.reader_for(url) in EMPTY_READERS
 
 
 API_READERS = ("stackexchange",)  # sites with an official public read API
@@ -592,6 +630,10 @@ def crawl(
                     ex, archived = _read(url, site, get)
             except Exception as exc:
                 why = _status(exc)
+                target = str(getattr(exc, "target", "") or "")
+                if target and _in_scope(target, site) and not store.page(con, target):
+                    # a page that forwards: its new address on this site
+                    store.enqueue(con, target, q["depth"], q["prio"], "moved")
                 if why == "blocked" and "429" in str(exc):
                     store.enqueue(con, url, q["depth"], q["prio"], q["via"])
                     got["stopped"] = "the site asked to slow down (429)"
@@ -621,6 +663,12 @@ def crawl(
                             got["stopped"] = outage.BURST_STOPPED
                             break
                         continue
+                elif why == "short" and _reader_empty(url, site):
+                    # the site's reader (LeetCode, GitHub ...) read the page
+                    # and found nothing: empty, not a failure to retry
+                    store.mark(con, url, "empty", today.isoformat())
+                    got["skipped"] += 1
+                    continue
                 else:
                     store.mark(con, url, why, today.isoformat())
                     got["failed"] += 1

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.12] - 2026-12-12
+
+- fix(study): retried pages go first; failures end as empty, gave up or moved
+
 ## [0.127.11] - 2026-12-12
 
 - fix(study): read oversized pages, blocked Stack Exchange questions via its API, skip university news in the site index
