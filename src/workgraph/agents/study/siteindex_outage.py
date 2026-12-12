@@ -90,6 +90,56 @@ def retry_blocked(con: sqlite3.Connection, today: dt.date) -> int:
     return n
 
 
+# Passing failures of an ordinary page (not a bookmark, which is tried daily;
+# not "gone"/"robots", which stay): before 2026-12-12 such a page on a site
+# with good pages was never tried again (1,530 "short", 585 "network" and 92
+# "signin" pages across 321 sites). Each page waits 1, 7, then 30 days after
+# its last try, at most ``FAILED_TRIES`` times; ``FAILED_PER_RUN`` per run so
+# new pages still lead.
+FAILED = ("short", "network", "tls", "signin")
+FAILED_WAITS = (1, 7, 30)
+FAILED_TRIES = 4
+FAILED_PER_RUN = 20
+FAILED_META = "retry_failed"  # {url: tries so far}
+
+
+def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
+    """Queue again up to ``FAILED_PER_RUN`` pages that failed in passing
+    (``FAILED``) on a site that has a readable page, backing off per page
+    (``FAILED_WAITS``). An empty site is left to ``reseed``. Returns pages
+    queued."""
+    if not con.execute("SELECT 1 FROM pages WHERE status='ok' LIMIT 1").fetchone():
+        return 0
+    marks = ",".join("?" * len(FAILED))
+    rows = con.execute(
+        f"SELECT url, depth, fetched FROM pages WHERE status IN ({marks}) "
+        "AND bookmarked=0 AND url NOT IN (SELECT url FROM queue) "
+        "ORDER BY fetched, url",
+        FAILED,
+    ).fetchall()
+    tries: dict[str, int] = {
+        str(k): int(v) for k, v in (store.get_meta(con, FAILED_META) or {}).items()
+    }
+    # a page that is no longer failing starts again from its first wait
+    still = {r[0] for r in rows}
+    tries = {u: n for u, n in tries.items() if u in still}
+    n = 0
+    for url, depth, fetched in rows:
+        if n >= FAILED_PER_RUN:
+            break
+        done = tries.get(url, 0)
+        last = _day(fetched)
+        if done >= FAILED_TRIES or last is None:
+            continue
+        if (today - last).days < FAILED_WAITS[min(done, len(FAILED_WAITS) - 1)]:
+            continue
+        store.enqueue(con, url, int(depth or 1), 0.5, "retry")
+        tries[url] = done + 1
+        n += 1
+    store.set_meta(con, FAILED_META, tries)
+    return n
+
+
 class Burst(Outage):
     """Counts empty (``short``) or blocked pages in a row during one crawl:
     at ``BURST`` the site stops for this run and those pages go back in the
