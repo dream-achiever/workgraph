@@ -289,3 +289,105 @@ def test_an_empty_bookmarked_page_is_read_from_the_archive(tmp_path: Path) -> No
     with store.connect(paths, "burst.example.org", create=False) as con:
         row = store.page(con, mark)
         assert row is not None and row["status"] == "ok" and row["archived"] == 1
+
+
+# --------------------------------------------------------- retry failed pages
+
+
+def _failed(con: Any, url: str, status: str, day: dt.date, bookmarked: int = 0) -> None:
+    con.execute(
+        "INSERT INTO pages(url, status, fetched, depth, bookmarked) "
+        "VALUES (?, ?, ?, 1, ?)",
+        (url, status, day.isoformat(), bookmarked),
+    )
+
+
+def _with_home(con: Any) -> None:
+    con.execute(
+        "INSERT INTO pages(url, status, title, kind, section, fetched, depth) "
+        "VALUES (?, 'ok', 'Home', 'page', '', ?, 0)",
+        (f"{H}/", DAY.isoformat()),
+    )
+
+
+def test_passing_failures_are_queued_again_and_gone_or_robots_stay(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    old = DAY - dt.timedelta(days=1)
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        for st in ("short", "network", "tls", "signin", "gone", "robots", "premium"):
+            _failed(con, f"{H}/p/{st}", st, old)
+        _failed(con, f"{H}/p/mark", "short", old, bookmarked=1)  # tried daily already
+        _failed(con, f"{H}/p/today", "network", DAY)  # failed today: waits a day
+        assert outage.retry_failed(con, DAY) == 4
+        queued = {r[0] for r in con.execute("SELECT url FROM queue")}
+        assert queued == {f"{H}/p/{s}" for s in ("short", "network", "tls", "signin")}
+        assert outage.retry_failed(con, DAY) == 0  # already queued
+
+
+def test_a_failed_page_backs_off_1_7_30_days_then_stops(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    url = f"{H}/p/flaky"
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        day = DAY
+        _failed(con, url, "short", day)
+        for wait in (*outage.FAILED_WAITS, outage.FAILED_WAITS[-1]):
+            assert outage.retry_failed(con, day + dt.timedelta(days=wait - 1)) == 0
+            day = day + dt.timedelta(days=wait)
+            assert outage.retry_failed(con, day) == 1
+            con.execute("DELETE FROM queue")
+            store.mark(con, url, "short", day.isoformat())  # the try failed again
+        assert outage.retry_failed(con, day + dt.timedelta(days=365)) == 0
+
+
+def test_a_page_that_recovers_starts_its_back_off_again(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    url = f"{H}/p/flaky"
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        _failed(con, url, "network", DAY - dt.timedelta(days=1))
+        assert outage.retry_failed(con, DAY) == 1
+        con.execute("DELETE FROM queue")
+        con.execute("UPDATE pages SET status='ok' WHERE url=?", (url,))
+        outage.retry_failed(con, DAY)
+        assert url not in (store.get_meta(con, outage.FAILED_META) or {})
+
+
+def test_retry_failed_takes_at_most_its_share_per_run(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        for i in range(outage.FAILED_PER_RUN + 3):
+            _failed(con, f"{H}/p/{i}", "short", DAY - dt.timedelta(days=2))
+        assert outage.retry_failed(con, DAY) == outage.FAILED_PER_RUN
+        assert outage.retry_failed(con, DAY) == 3
+
+
+def test_an_empty_site_is_left_to_reseed(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "burst.example.org") as con:
+        _failed(con, f"{H}/p/a", "short", DAY - dt.timedelta(days=5))
+        assert outage.retry_failed(con, DAY) == 0  # reseed's back-off owns it
+
+
+def test_the_crawl_reads_a_once_empty_page_again(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    art = f"{H}/post/raft"
+    with store.connect(paths, "burst.example.org") as con:
+        store.set_meta(con, "seeded", "2026-11-01")
+        _with_home(con)
+        _failed(con, art, "short", DAY - dt.timedelta(days=1))
+    web = Web(
+        {
+            f"{H}/robots.txt": b"User-agent: *\n",
+            f"{H}/sitemap.xml": SITEMAP,
+            art: _page("Raft", f"<h1>Raft</h1><p>{LONG}</p>"),
+        }
+    )
+    crawl.crawl(paths, _site([f"{H}/"]), max_pages=10, get=web, pause=0, today=DAY)
+    with store.connect(paths, "burst.example.org", create=False) as con:
+        row = store.page(con, art)
+        assert row is not None and row["status"] == "ok"
