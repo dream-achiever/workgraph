@@ -87,10 +87,11 @@ def leftovers(paths: HubPaths) -> list[str]:
     # malware/phishing (2026-12-12); their pages kept answering searches
     gone = [h for h, v in alive.load(paths).items() if v.get("state") in alive.GONE]
     bad = blocklist.load(paths)
-    from workgraph.agents.study.siteindex_service_cos import is_service
+    from workgraph.agents.study.siteindex_never import never
 
-    # malware/phishing, and service-based companies (never indexed)
-    flagged = [h for h in have if blocklist.listed(h, bad) or is_service(h)]
+    # malware/phishing, and kinds never indexed: news, ethical hacking,
+    # government, package repositories, service companies
+    flagged = [h for h in have if blocklist.listed(h, bad) or never(h)]
     return sorted(
         {h for h in [*skipped, *gone, *flagged] if store.folder(paths, h).name in have}
     )

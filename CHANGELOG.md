@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.7] - 2026-12-12
+
+- fix(study): never index news, ethical hacking, government or package repository sites
+
 ## [0.127.6] - 2026-12-12
 
 - fix(study): never index service-based company websites and drop existing ones

@@ -72,10 +72,10 @@ def _why(host: str, alive: dict[str, Any], bad: Any) -> str:
         return STATE_WHY[state]
     if siteindex_blocklist.listed(host, bad):
         return "blocked: on the malware/phishing blocklist"
-    from workgraph.agents.study.siteindex_service_cos import is_service
+    from workgraph.agents.study.siteindex_never import reason
 
-    if is_service(host):
-        return "service company: never indexed"
+    if why := reason(host):
+        return why
     return "company site: only its engineering blog or posts are read"
 
 

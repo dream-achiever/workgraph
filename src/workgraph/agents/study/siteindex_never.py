@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Kinds of websites never indexed, whatever brought them in (ADR-0077 §39).
+
+News sites, ethical-hacking companies and blogs, government sites, package
+and download repositories (Maven, npm, PyPI, ...) and service-based
+companies do not teach software/AI engineering for a product-company
+interview. A bookmark, a seed pack, an approved discovered source or a
+company-blog swap never puts them in the index, and the next index run drops
+pages already indexed (``siteindex_discard.leftovers``).
+
+Names match on the registrable name (``ndtv`` for doctor.ndtv.com), domains
+and hosts match exactly, so ``spring.io`` docs stay while ``repo.spring.io``
+goes and ``maven.apache.org`` stays while ``search.maven.org`` goes.
+"""
+
+from __future__ import annotations
+
+import re
+
+from workgraph.agents.study.siteindex_service_cos import (
+    is_service,
+    registrable,
+    registrable_domain,
+)
+
+NEWS_NAMES: frozenset[str] = frozenset(
+    {
+        "bloomberg", "reuters", "cnbc", "forbes", "businessinsider", "wsj",
+        "nytimes", "washingtonpost", "theguardian", "bbc", "cnn", "economist",
+        "techcrunch", "theverge", "wired", "venturebeat", "zdnet", "cnet",
+        "engadget", "gizmodo", "mashable", "arstechnica", "theregister",
+        "thenextweb", "siliconangle", "techradar", "axios", "fastcompany",
+        "theinformation", "betanews", "windowsreport", "qz", "hbr",
+        "prnewswire", "businesswire", "globenewswire", "channelnewsasia",
+        "thehackernews", "analyticsindiamag",
+        # India
+        "indiatimes", "timesnownews", "ndtv", "hindustantimes", "livemint",
+        "thehindu", "indianexpress", "business-standard", "financialexpress",
+        "moneycontrol", "news18", "firstpost", "indiatoday", "indiatvnews",
+        "dnaindia", "zeenews", "outlookindia", "deccanherald", "theprint",
+        "thequint", "tribuneindia", "telegraphindia", "yourstory", "inc42",
+        "entrackr", "medianama", "thebetterindia",
+    }
+)  # fmt: skip
+NEWS_DOMAINS: frozenset[str] = frozenset({"ft.com", "scroll.in"})
+
+HACKING_NAMES: frozenset[str] = frozenset(
+    {
+        "kali", "offsec", "offensive-security", "tryhackme", "hackthebox",
+        "eccouncil", "sans", "portswigger", "hackerone", "bugcrowd",
+        "intigriti", "yeswehack", "pentesterlab", "hacker101", "cybrary",
+        "exploit-db", "metasploit", "vulnhub", "overthewire", "root-me",
+        "picoctf", "elearnsecurity", "aircrack-ng", "wifislax", "0x00sec",
+        "gbhackers", "freedomhacker", "prophethacker", "wirelesshack",
+        "hackware", "onehack", "cybergeeksquad",
+    }
+)  # fmt: skip
+# ethical hacking, pentest and cyber-security training anywhere in the host,
+# blog-platform subdomains too (hackerrank, hackerearth, hackernoon and
+# hackathons are not matched)
+HACKING_WORDS = re.compile(
+    r"ethicalhack|hacking|pentest|cybersec|kali-?linux|kali4hackers"
+)
+
+GOVERNMENT = re.compile(
+    r"(^|\.)(gov|mil|gob|gouv|govt|nic)(\.[a-z]{2})?$|(^|\.)(gc\.ca|canada\.ca|europa\.eu)$"
+)
+
+REPO_NAMES: frozenset[str] = frozenset(
+    {
+        "npmjs", "mvnrepository", "pypi", "rubygems", "nuget", "packagist",
+        "jitpack", "clojars", "cocoapods", "sourceforge", "libhunt", "jsdelivr",
+        "unpkg", "cdnjs", "bitdownload", "worldfree4u",
+        "internetdownloadmanager",
+    }
+)  # fmt: skip
+REPO_DOMAINS: frozenset[str] = frozenset(
+    {"crates.io", "pub.dev", "hex.pm", "anaconda.org", "npm.anvaka.com"}
+)
+REPO_HOSTS: frozenset[str] = frozenset(
+    {
+        "search.maven.org", "repo.maven.apache.org", "repo1.maven.org",
+        "central.sonatype.com", "hub.docker.com", "pkg.go.dev",
+        "npm.anvaka.com",
+    }
+)  # fmt: skip
+# artifact, package and download servers of any project
+REPO_PREFIX = re.compile(
+    r"^(repo\d*|registry|packages|artifacts|mirrors?|downloads?)\."
+)
+
+WHY: dict[str, str] = {
+    "news": "news site",
+    "hacking": "ethical hacking site",
+    "government": "government site",
+    "repository": "package or download repository",
+    "service": "service company",
+}
+
+
+def kind(host: str) -> str:
+    """Why ``host`` is never indexed (a ``WHY`` key), or "" if it may be."""
+    host = (host or "").lower().strip(".").removeprefix("www.")
+    if "." not in host:
+        return ""
+    name, domain = registrable(host), registrable_domain(host)
+    if name in NEWS_NAMES or domain in NEWS_DOMAINS or host.startswith("news."):
+        return "news"
+    if name in HACKING_NAMES or HACKING_WORDS.search(host):
+        return "hacking"
+    if GOVERNMENT.search(host):
+        return "government"
+    if (name in REPO_NAMES or domain in REPO_DOMAINS or host in REPO_HOSTS
+            or REPO_PREFIX.match(host)):  # fmt: skip
+        return "repository"
+    if is_service(host):
+        return "service"
+    return ""
+
+
+def never(host: str) -> bool:
+    """A website of a kind that is never indexed."""
+    return bool(kind(host))
+
+
+def reason(host: str) -> str:
+    """ "<kind>: never indexed", or "" if the host may be indexed."""
+    k = kind(host)
+    return f"{WHY[k]}: never indexed" if k else ""
