@@ -1,0 +1,27 @@
+tests/test_agents_study_siteindex_resilience.py
+  s_fa6aeb0492f896::t_ee8e36f0df1e3c 534-535
+  s_fa6aeb0492f896::t_3c33b914f8b28f 530-533
+src/workgraph/agents/study/siteindex_companies.py
+  s_fa6aeb0492f896::t_1549928ddfb43c 51-54,58
+tests/test_agents_study_siteindex_companies.py
+  s_fa6aeb0492f896::t_17b83606d5fc3d 58-60,62-64
+  s_fa6aeb0492f896::t_3c33b914f8b28f 61
+CHANGELOG.md
+  s_fa6aeb0492f896::t_17b83606d5fc3d 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b39a42a0be98d8295b28e9ef77cd9a7bb9a4d9c6",
+  "prompts": {},
+  "sessions": {
+    "s_fa6aeb0492f896": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9ac25a6a-7309-49a0-b4aa-8430ad2b5369",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
