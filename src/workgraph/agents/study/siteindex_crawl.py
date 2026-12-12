@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING, Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, sites
 from workgraph.agents.study import siteindex_bookmark_rank as bmrank
+from workgraph.agents.study import siteindex_companies as companies
 from workgraph.agents.study import siteindex_crawl_goal as goalcrawl
 from workgraph.agents.study import siteindex_graph as graph
 from workgraph.agents.study import siteindex_interview_exp as interview
@@ -240,6 +241,10 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
         }
     if site.get("interview") and interview.in_scope(url):
         return True  # LeetCode: your pages, and interview posts besides
+    if companies.is_career_page(url) and url not in {
+        norm_url(u) for u in site.get("seeds") or []
+    }:  # job listings (levels.fyi/internships/..., 1,261 pages): off-goal
+        return False
     if site.get("whole", True):
         return True
     path = urllib.parse.urlsplit(url).path
@@ -476,6 +481,7 @@ def crawl(
             got["queued"] += outage.reseed(con, site, today, log)
             if site.get("whole", True):
                 outage.settle_blocked(con, site["url"], WELL_KNOWN)
+            outage.settle_offscope(con, lambda u: _in_scope(u, site))
             got["queued"] += outage.retry_blocked(con, today)
             got["queued"] += outage.retry_failed(con, today)
             for u in bookmarked:
@@ -604,7 +610,14 @@ def crawl(
                 except Exception as miss:  # no copy: it stays "short"
                     if isinstance(miss, urllib.error.HTTPError):
                         miss.close()
-            if len(ex.text) < 200 and not ex.outline and not ex.links:
+            if (
+                len(ex.text) < 200
+                and not ex.outline
+                and not ex.links
+                # a site reader (LeetCode, GitHub ...) already refused an empty
+                # page; a one-line interview question it kept is a page
+                and site.get("whole", True)
+            ):
                 store.mark(con, url, "short", today.isoformat())
                 got["failed"] += 1
                 if burst.hit(q):

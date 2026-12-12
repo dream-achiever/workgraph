@@ -208,3 +208,40 @@ def test_new_style_leetcode_post_reads_the_article_text(
     monkeypatch.setattr(readers, "_lc", old)
     assert readers.leetcode("https://leetcode.com/discuss/post/923588/x/").text
     assert len(calls) == 1
+
+
+def test_a_listing_with_two_posts_and_a_one_line_post_are_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """2026-12-12: 34 LeetCode company listings (two posts: 117 characters of
+    titles) and short interview questions (126 characters) were "short"."""
+
+    def fake(body: dict[str, Any]) -> dict[str, Any]:
+        if "ugcArticleDiscussionArticles(" in body["query"]:
+            nodes = [
+                {"topicId": 6259998, "title": "Hiring | Eleven Labs", "slug": "h"},
+                {"topicId": 8402870, "title": "Feeling underpaid", "slug": "f"},
+            ]
+            return {
+                "ugcArticleDiscussionArticles": {"edges": [{"node": n} for n in nodes]}
+            }
+        q = "How to make a query fast with a million rows? A MongoDB question."
+        return {
+            "topic": {"title": "DBMS | Interview Question", "post": {"content": q * 2}}
+        }
+
+    monkeypatch.setattr(readers, "_lc", fake)
+    listing = readers.read(
+        "https://leetcode.com/discuss/topic/interview/elevenlabs/", None
+    )  # type: ignore[arg-type]
+    assert listing.meta["links"] == 2 and len(listing.text) < readers.MIN_TEXT
+    post = readers.read(
+        "https://leetcode.com/discuss/interview-question/851211/dbms", None
+    )  # type: ignore[arg-type]
+    assert post.meta["post"] and readers.POST_TEXT <= len(post.text) < readers.MIN_TEXT
+    # an empty post is still refused
+    monkeypatch.setattr(
+        readers, "_lc", lambda b: {"topic": {"title": "x", "post": {"content": "hi"}}}
+    )
+    with pytest.raises(readers.ReadError, match="characters"):
+        readers.read("https://leetcode.com/discuss/post/123456/x/", None)  # type: ignore[arg-type]

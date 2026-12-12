@@ -49,6 +49,7 @@ from workgraph.agents.study import kb, sites
 from workgraph.agents.study.feeds import UA, Fetch
 
 MIN_TEXT = 400  # characters: shorter is a stub, a wall or an empty shell
+POST_TEXT = 120  # a problem statement or discussion post may be this short
 Post = Callable[[str, dict[str, Any], dict[str, str]], bytes]
 REASONS = {
     "gone": "the page is gone (404/410)",
@@ -184,7 +185,9 @@ def _lc_listing(company: str) -> Page:
             for u, t in links
         ),
     )
-    return Page(title, "\n".join(t for _, t in links), "leetcode", raw=raw)
+    # a listing's content is its links: two posts are a page, not "short"
+    meta = {"links": len(links)}
+    return Page(title, "\n".join(t for _, t in links), "leetcode", meta, raw=raw)
 
 
 def leetcode(url: str) -> Page:
@@ -209,6 +212,7 @@ def leetcode(url: str) -> Page:
             str(topic.get("title") or ""),
             _strip(content.replace("\n", "<br>")),
             "leetcode",
+            {"post": True},  # a short interview question is still a post
         )
     if m := _LC_PROBLEM.match(path):
         q = _lc({"query": _LC_Q, "variables": {"s": m.group(1)}}).get("question")
@@ -637,6 +641,10 @@ def read(url: str, get: Fetch) -> Page:
         raise ReadError(
             reason_of(exc), f"{type(exc).__name__}: {str(exc)[:100]}"
         ) from exc
-    if len(got.text) < (120 if got.meta.get("judge") else MIN_TEXT):
+    if got.meta.get("links"):  # a listing (LeetCode company posts): its links
+        return got
+    # a problem or a discussion post is short by nature (a one-line question)
+    floor = POST_TEXT if got.meta.get("judge") or got.meta.get("post") else MIN_TEXT
+    if len(got.text) < floor:
         raise ReadError("short", f"{len(got.text)} characters")
     return got

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.10] - 2026-12-12
+
+- fix(study): retry every failed site page now, read short LeetCode posts, skip job listings; sync removes output-hiding hooks
+
 ## [0.127.9] - 2026-12-12
 
 - fix(study): do not count out-of-scope pages as failures in site status

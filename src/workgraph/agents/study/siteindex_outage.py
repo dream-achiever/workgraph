@@ -120,6 +120,29 @@ def settle_blocked(con: sqlite3.Connection, base: str, probes: tuple[str, ...]) 
     return len(urls)
 
 
+def settle_offscope(con: sqlite3.Connection, in_scope: Callable[[str], bool]) -> int:
+    """Mark ``offscope`` (not a failure, never retried) the failed pages the
+    crawl no longer reads (a job listing: levels.fyi had 1,261 failed
+    internship pages, 2026-12-12); such links leave the queue too. A page
+    that was read stays as it is. Returns failed pages marked."""
+    marks = ",".join("?" * (len(FAILED) + 1))
+    urls = [
+        u
+        for (u,) in con.execute(
+            f"SELECT url FROM pages WHERE status IN ({marks}) AND bookmarked=0",
+            (*FAILED, "blocked"),
+        ).fetchall()
+        if not in_scope(u)
+    ]
+    for u in urls:
+        con.execute("UPDATE pages SET status='offscope' WHERE url=?", (u,))
+        con.execute("DELETE FROM queue WHERE url=?", (u,))
+    for (u,) in con.execute("SELECT url FROM queue").fetchall():
+        if not in_scope(u):  # a link queued before it went out of scope
+            store.done(con, u)
+    return len(urls)
+
+
 def retry_blocked(con: sqlite3.Connection, today: dt.date) -> int:
     """Queue again up to ``BLOCKED_PER_RUN`` pages a bot block refused at
     least ``BLOCKED_EVERY`` days ago (not listings); the crawl reads them
@@ -195,6 +218,27 @@ def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
         tries[url] = done + 1
         n += 1
     store.set_meta(con, FAILED_META, tries)
+    return n
+
+
+def retry_now(con: sqlite3.Connection) -> int:
+    """Queue every failed page again now (``study site retry``): passing
+    failures (``FAILED``) and bot blocks (not listings), with no wait or
+    per-run cap; the next crawl reads them through the same fallbacks
+    (study browser, the site's feed, the Internet Archive). Returns pages
+    queued."""
+    marks = ",".join("?" * (len(FAILED) + 1))
+    rows = con.execute(
+        f"SELECT url, depth FROM pages WHERE status IN ({marks}) "
+        "AND url NOT IN (SELECT url FROM queue) ORDER BY fetched, url",
+        (*FAILED, "blocked"),
+    ).fetchall()
+    n = 0
+    for url, depth in rows:
+        if _LISTING.search(url.split("?")[0]):
+            continue  # a blocked listing has no archive copy (settle_blocked)
+        store.enqueue(con, url, int(depth or 1), _prio(con, url), "retry")
+        n += 1
     return n
 
 

@@ -312,11 +312,24 @@ def sync_hook_client(
 
 
 def sync_hooks(ctx: SyncContext) -> None:
+    from workgraph.agents import hook_prune
+
     hooks = load_hooks(ctx)
-    if not hooks:
+    # hooks the developer listed to keep gone (hook_prune; none by default)
+    patterns, plugins = hook_prune.load_removals(hooks_registry_path(ctx.paths))
+    if not hooks and not (patterns or plugins):
         return
     for client in hook_clients(ctx.paths):
         # Only touch clients that are installed (their config dir exists)
         # and that the developer lets the hub manage (hub.json, plan E7).
         if client.path(ctx.paths).parent.is_dir() and ctx.manages(client.name):
-            sync_hook_client(ctx, hooks, client)
+            for path in hook_prune.hook_files(client.path(ctx.paths)):
+                hook_prune.prune_file(
+                    ctx,
+                    path,
+                    patterns,
+                    plugins if client.name == "claude" else [],
+                    label=client.name,
+                )
+            if hooks:
+                sync_hook_client(ctx, hooks, client)

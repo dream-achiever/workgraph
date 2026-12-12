@@ -468,3 +468,84 @@ def test_blocked_pages_no_retry_can_read_are_settled_as_gone(tmp_path: Path) -> 
         assert con.execute("SELECT COUNT(*) FROM queue").fetchone()[0] == 0
         assert outage.retry_blocked(con, DAY) == 1
         assert outage.settle_blocked(con, f"{H}/", crawl.WELL_KNOWN) == 0
+
+
+def test_retry_now_queues_every_failure_at_once(tmp_path: Path) -> None:
+    """``study site retry``: no wait, no cap; gone, robots and blocked
+    listings stay (2026-12-12: 2,663 failed pages across 110 sites)."""
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "burst.example.org") as con:
+        for st in ("short", "network", "tls", "signin", "blocked", "gone", "robots"):
+            _failed(con, f"{H}/p/{st}", st, DAY)  # failed today: still queued
+        _failed(con, f"{H}/tagged/java", "blocked", DAY)  # a listing
+        for i in range(outage.HEALING_PER_RUN + 5):
+            _failed(con, f"{H}/many/{i}", "short", DAY)
+        n = outage.retry_now(con)
+        assert n == 5 + outage.HEALING_PER_RUN + 5
+        queued = {r[0] for r in con.execute("SELECT url FROM queue WHERE via='retry'")}
+        assert f"{H}/p/blocked" in queued and f"{H}/p/gone" not in queued
+        assert f"{H}/p/robots" not in queued and f"{H}/tagged/java" not in queued
+        assert outage.retry_now(con) == 0  # already queued
+
+
+def test_a_retry_is_read_even_in_a_saturated_section() -> None:
+    from workgraph.agents.study import siteindex_frontier as frontier
+
+    assert "retry" in frontier.FIRST
+
+
+def test_a_short_post_a_site_reader_kept_is_not_short(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reader site (LeetCode) refuses empty pages itself; a 150-character
+    interview question it kept was marked "short" by the crawl (52 pages)."""
+    from workgraph.agents.study import bookmarks_readers as readers
+
+    q = "Design a rate limiter for an API gateway. Follow-up: make it distributed. " * 2
+    monkeypatch.setattr(
+        readers,
+        "_lc",
+        lambda b: {"topic": {"title": "Uber | LLD", "post": {"content": q}}},
+    )
+    url = "https://leetcode.com/discuss/post/8642325/uber-lld/"
+    site = {"host": "leetcode.com", "url": "https://leetcode.com/", "whole": False,
+            "seeds": [url], "bookmarks": 1}  # fmt: skip
+    paths = HubPaths(tmp_path)
+    crawl.crawl(paths, site, max_pages=5, get=FakeWeb({}), pause=0, today=DAY)
+    with store.connect(paths, "leetcode.com") as con:
+        row = store.page(con, url)
+    assert row is not None and row["status"] == "ok"
+
+
+def test_job_listings_are_out_of_scope_unless_bookmarked() -> None:
+    site = {"host": "levels.fyi", "url": "https://www.levels.fyi/", "whole": True,
+            "seeds": ["https://www.levels.fyi/jobs/mine"]}  # fmt: skip
+    assert not crawl._in_scope("https://www.levels.fyi/internships/AvidXChang/", site)
+    assert not crawl._in_scope("https://www.levels.fyi/careers/", site)
+    assert crawl._in_scope("https://www.levels.fyi/jobs/mine", site)  # your bookmark
+    assert crawl._in_scope("https://www.levels.fyi/blog/negotiation/", site)
+    assert crawl._in_scope("https://www.levels.fyi/h1b/software-engineer/", site)
+
+
+def test_failed_out_of_scope_pages_become_offscope_not_failures(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    site = {"host": "burst.example.org", "url": f"{H}/", "whole": True, "seeds": []}
+    with store.connect(paths, "burst.example.org") as con:
+        _failed(con, f"{H}/internships/acme", "short", DAY)
+        _failed(con, f"{H}/blog/post", "short", DAY)
+        con.execute(
+            "INSERT INTO pages(url, status, fetched, depth) VALUES (?, 'ok', ?, 1)",
+            (f"{H}/jobs/read-before", DAY.isoformat()),
+        )
+        store.enqueue(con, f"{H}/internships/other", 1, 1.0, "link")
+        store.enqueue(con, f"{H}/blog/next", 1, 1.0, "link")
+        n = outage.settle_offscope(con, lambda u: crawl._in_scope(u, site))
+        assert n == 1
+        status = dict(con.execute("SELECT url, status FROM pages").fetchall())
+        assert status[f"{H}/internships/acme"] == "offscope"
+        assert status[f"{H}/blog/post"] == "short"  # in scope: still retried
+        assert status[f"{H}/jobs/read-before"] == "ok"  # a read page stays
+        queued = {r[0] for r in con.execute("SELECT url FROM queue")}
+        assert queued == {f"{H}/blog/next"}
