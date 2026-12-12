@@ -55,6 +55,13 @@ def test_career_hosts_and_pages() -> None:
     assert co.is_career_page("https://www.tesla.com/careers/job/swe-123")
     assert co.is_career_page("https://geekyants.com/current-openings/internship")
     assert not co.is_career_page("https://365datascience.com/career-advice/tips/")
+    assert co.is_career_page(
+        "https://www.levels.fyi/h1b/software-engineer/dallas-tx.html"
+    )
+    assert co.is_career_page("https://h1bdata.info/h-1b/")
+    assert not co.is_career_page(
+        "https://www.levels.fyi/blog/h1b-salaries-accurate.html"
+    )
     assert not co.is_career_page(
         "https://posthog.com/newsletter/job-interview-questions"
     )

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.13] - 2026-12-12
+
+- fix(study): H-1B salary filing pages are job pages, out of the site index; levels.fyi failures 1,432 -> 68
+
 ## [0.127.12] - 2026-12-12
 
 - fix(study): retried pages go first; failures end as empty, gave up or moved

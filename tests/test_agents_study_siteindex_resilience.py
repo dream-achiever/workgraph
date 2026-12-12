@@ -527,7 +527,12 @@ def test_job_listings_are_out_of_scope_unless_bookmarked() -> None:
     assert not crawl._in_scope("https://www.levels.fyi/careers/", site)
     assert crawl._in_scope("https://www.levels.fyi/jobs/mine", site)  # your bookmark
     assert crawl._in_scope("https://www.levels.fyi/blog/negotiation/", site)
-    assert crawl._in_scope("https://www.levels.fyi/h1b/software-engineer/", site)
+    # H-1B salary filings are job-market tables too (they stopped every run)
+    assert not crawl._in_scope("https://www.levels.fyi/h1b/software-engineer/", site)
+    assert not crawl._in_scope("https://www.levels.fyi/h1b/", site)
+    # a blog post about H-1B salaries is still a post
+    post = "https://www.levels.fyi/blog/h1b-salaries-accurate.html"
+    assert crawl._in_scope(post, site)
 
 
 def test_failed_out_of_scope_pages_become_offscope_not_failures(

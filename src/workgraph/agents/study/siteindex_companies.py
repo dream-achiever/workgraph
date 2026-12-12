@@ -48,11 +48,14 @@ _CAREER_LABEL = re.compile(
     r"^(careers?|jobs)(-|$)|.careers?$|^(careers?at|workingat|lifeat)"
     r"|-workingat|^campus-|^recruit(ing|ment)?$"
 )
-# a page about jobs on any site
+# a page about jobs on any site; ``h1b``: visa salary filings by city or
+# employer (levels.fyi/h1b/..., h1bdata.info), job-market tables, not study
+# material: their retries led the queue, met a bot check and stopped every
+# levels.fyi run before its blog posts (2026-12-12)
 _CAREER_PATH = re.compile(
     r"/(careers?|jobs?|job-openings|current-openings|open-positions|hiring"
     r"|university(-recruiting)?|internships?|interns|students?|graduates?"
-    r"|virtualhiring|early-careers?|careers-at-[a-z-]+)(/|$|\?|\.html?)",
+    r"|virtualhiring|early-careers?|careers-at-[a-z-]+|h-?1b)(/|$|\?|\.html?)",
     re.I,
 )
 _ATS_NOT_JOBS = ("www.", "blog.", "resources.", "help.", "support.", "docs.")
