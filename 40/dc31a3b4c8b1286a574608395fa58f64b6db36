@@ -1,0 +1,22 @@
+tests/test_agents_health_status.py
+  s_92cb7da5809ce9::t_d4b2c93101e3bc 124-136
+src/workgraph/agents/health/status.py
+  s_92cb7da5809ce9::t_d4b2c93101e3bc 321-329,339-347,349-350,352-357
+  s_92cb7da5809ce9::t_ef4ee0db5f1146 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "40dc31a3b4c8b1286a574608395fa58f64b6db36",
+  "prompts": {},
+  "sessions": {
+    "s_92cb7da5809ce9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e2a24c9-2911-4f5e-97b2-cce49bb36479",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
