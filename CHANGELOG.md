@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.124.0] - 2026-12-12
+
+- feat(study): show talk progress per YouTube channel
+
 ## [0.123.2] - 2026-12-12
 
 - fix(study): give rendered Medium posts their real title and read product and AI company posts first on shared blog platforms

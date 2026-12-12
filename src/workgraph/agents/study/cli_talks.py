@@ -51,6 +51,15 @@ def add_parsers(s: Any) -> None:
     f.add_argument("url", help="e.g. https://www.youtube.com/@usenix")
     f.add_argument("--remove", action="store_true", help="stop following it")
     ts.add_parser("channels", help="YouTube channels followed for new talks")
+    pg = ts.add_parser(
+        "progress",
+        help="Per YouTube channel: videos done, queued, failed, set aside",
+    )
+    pg.add_argument("name", nargs="?", default="", help="only channels matching this")
+    pg.add_argument(
+        "--all", action="store_true", help="also followed channels with no video yet"
+    )
+    pg.add_argument("--json", action="store_true")
     d = ts.add_parser(
         "discover",
         help="Queue new videos of followed channels that fit your goals; "
@@ -94,6 +103,8 @@ def _talks(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         return 0
     if cmd in ("follow", "channels", "discover"):
         return _channels(args, paths, cfg)
+    if cmd == "progress":
+        return _progress(args, paths, cfg)
     if cmd in ("subscriptions", "review", "resubscribe"):
         from workgraph.agents.study import cli_talks_subs
 
@@ -163,6 +174,46 @@ def _channels(
 
     got = _discover(paths, cfg, base._log)
     print(json.dumps(got, indent=2) if args.json else json.dumps(got))
+    return 0
+
+
+def _progress(
+    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
+) -> int:
+    """``talks progress``: one row per channel, like ``site status``."""
+    from workgraph.agents.study import talks_discover as disc
+    from workgraph.agents.study import talks_progress as tp
+    from workgraph.agents.study.cli_site import _bar
+
+    rows = tp.progress(paths, cfg.talks_channels, args.name, args.all)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print("no channel videos yet: workgraph agents study talks discover")
+        return 0
+    print(f"{'channel':<32} {'done':>14} {'queued':>6} {'fail':>4} "
+          f"{'off-goal':>8} {'shorts':>6}")  # fmt: skip
+    for r in rows:
+        print(
+            f"{r['name'][:32]:<32} {_bar(r['share'])} {r['queued']:>6} "
+            f"{r['failed']:>4} {r['off-goal']:>8} {r['shorts']:>6}"
+        )
+    real = [
+        r for r in rows if r["videos"] and r["channel"] not in (tp.UNKNOWN, tp.BY_HAND)
+    ]
+    done = sum(r["done"] for r in rows)
+    print(
+        f"{len(real)} channels with videos (of "
+        f"{len(disc.channels(paths, cfg.talks_channels))} followed); "
+        f"{done} of {sum(r['videos'] for r in rows)} videos done"
+    )
+    unknown = next((r["videos"] for r in rows if r["channel"] == tp.UNKNOWN), 0)
+    if unknown:
+        print(
+            f"{unknown} videos were queued before channels were kept: "
+            "`talks discover` fills in their channel as it reads each feed again"
+        )
     return 0
 
 

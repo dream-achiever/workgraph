@@ -86,12 +86,13 @@ def _now() -> str:
 
 
 def add(
-    paths: HubPaths, url: str, title: str = "", source: str = ""
+    paths: HubPaths, url: str, title: str = "", source: str = "", channel: str = ""
 ) -> tuple[dict[str, Any], bool]:
     """Queue ``url``; (row, True) when new. A failed talk added again is retried.
 
     ``source``: who queued it; ``"channel"`` marks a talk ``talks_discover``
     found, the only kind it may set aside later (yours stay as you added them).
+    ``channel``: the followed channel it came from (``study talks progress``).
     """
     url = url.strip()
     if not re.match(r"^https?://", url):
@@ -99,8 +100,13 @@ def add(
     rows = load(paths)
     for row in rows:
         if row["url"] == url:
+            changed = False
             if row.get("state") == "failed":
                 row.update(state="queued", tries=0, reason="", updated=_now())
+                changed = True
+            if channel and not row.get("channel"):
+                row["channel"], changed = channel, True
+            if changed:
                 save(paths, rows)
             return row, False
     row = {
@@ -114,10 +120,28 @@ def add(
         "updated": _now(),
         "file": "",
         **({"source": source} if source else {}),
+        **({"channel": channel} if channel else {}),
     }
     rows.append(row)
     save(paths, rows)
     return row, True
+
+
+def set_channels(paths: HubPaths, by_url: dict[str, str]) -> int:
+    """Record the channel of queued talks that have none yet (talks queued
+    before channels were kept); one save. How many rows changed."""
+    if not by_url:
+        return 0
+    rows = load(paths)
+    n = 0
+    for row in rows:
+        ch = by_url.get(row["url"])
+        if ch and not row.get("channel"):
+            row["channel"] = ch
+            n += 1
+    if n:
+        save(paths, rows)
+    return n
 
 
 @dataclass

@@ -244,6 +244,7 @@ def discover(
     queued = {r["url"] for r in talks.load(paths)}
     counts = {"channels": 0, "failed": 0, "new": 0, "queued": 0, "off-goal": 0,
               "goal-check": 0, "shorts": 0}  # fmt: skip
+    backfill: dict[str, str] = {}  # queued before channels were kept
     for ch in _turn(data, channels(paths, mode), PER_RUN):
         try:
             videos = parse_videos(get(FEED + _channel_id(ch, data, get)))
@@ -254,7 +255,12 @@ def discover(
         counts["channels"] += 1
         for v in videos:
             seen = data["seen"].get(v["url"]) or {}
-            if v["url"] in queued or str(seen.get("retry") or "") > today.isoformat():
+            if seen and not seen.get("channel"):
+                seen["channel"] = ch
+            if v["url"] in queued:
+                backfill[v["url"]] = ch
+                continue
+            if str(seen.get("retry") or "") > today.isoformat():
                 continue
             counts["new"] += 1
             if strict and is_short(v):
@@ -263,6 +269,7 @@ def discover(
                     "title": v["title"][:200],
                     "day": today.isoformat(),
                     "retry": _later(today, SKIP_SHORT),
+                    "channel": ch,
                 }
                 counts["shorts"] += 1
                 continue
@@ -274,7 +281,7 @@ def discover(
                 else {"verdict": "keep"}
             )
             if verdict["verdict"] == "keep":
-                talks.add(paths, v["url"], v["title"], source="channel")
+                talks.add(paths, v["url"], v["title"], source="channel", channel=ch)
                 queued.add(v["url"])
                 data["seen"].pop(v["url"], None)
                 data["about"][v["url"]] = v["description"]
@@ -286,10 +293,12 @@ def discover(
                     "title": v["title"][:200],
                     "day": today.isoformat(),
                     "retry": _later(today, RETRY_OFF),
+                    "channel": ch,
                 }
                 counts["off-goal"] += 1
             else:  # goal-check: the embedding model may not run now
                 counts["goal-check"] += 1
+    talks.set_channels(paths, backfill)
     _save(paths, data)
     return counts
 
