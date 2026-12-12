@@ -33,11 +33,61 @@ def add_health_parser(asub: Any) -> None:
     fx.add_argument("--json", action="store_true")
     un = sub.add_parser("undo", help="Undo one automatic fix")
     un.add_argument("id")
+    st = sub.add_parser(
+        "status",
+        help="Every feature's state and its exact issues (read-only); "
+        "FEATURE for one feature in full",
+    )
+    st.add_argument("feature", nargs="?", default="")
+    st.add_argument("--days", type=int, default=14)
+    st.add_argument("--limit", type=int, default=20, help="issues listed")
+    st.add_argument("--json", action="store_true")
+    br = sub.add_parser(
+        "brief", help="A ready-to-paste prompt for an agent to fix one issue for good"
+    )
+    br.add_argument("id")
+    br.add_argument("--days", type=int, default=14)
+    fd = sub.add_parser(
+        "fixed",
+        help="Mark an issue fixed; the daily run reopens it if it comes back",
+    )
+    fd.add_argument("id")
+    fd.add_argument("--note", default="", help="the commit or change that fixed it")
+
+
+def _status(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.health import issues
+    from workgraph.agents.health import status as status_mod
+
+    if args.health_command == "fixed":
+        e = issues.mark_fixed(paths, args.id, args.note)
+        print(
+            f"issue {e.id} ({e.feature} {e.name}) marked fixed; "
+            "the daily health run reopens it if it is seen again"
+        )
+        return 0
+    st = status_mod.build(paths, days=max(1, args.days))
+    if args.health_command == "brief":
+        print(status_mod.brief(st, args.id))
+        return 0
+    if args.json:
+        print(json.dumps(status_mod.as_json(st), indent=1))
+    elif args.feature:
+        print(status_mod.render_feature(st, args.feature))
+    else:
+        print(status_mod.render_table(st, max(1, args.limit)))
+    return 0
 
 
 def cmd_health(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.health import fixes
 
+    if args.health_command in ("status", "brief", "fixed"):
+        try:
+            return _status(args, paths)
+        except ValueError as exc:
+            print(f"health: {exc}")
+            return 1
     if args.health_command == "undo":
         print(fixes.undo(paths, args.id))
         return 0

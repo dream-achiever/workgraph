@@ -184,6 +184,10 @@ def undo(paths: HubPaths, fid: str) -> str:
         cfg.sources[fix.target] = True
         lcfg.save(paths, cfg)
         return f"job-leads source {fix.target} is on again"
+    if fix.kind == "requeue-talks":
+        from workgraph.agents.health import playbook
+
+        return playbook.undo_requeue_talks(paths, fix)
     raise ValueError(f"fix {fid}: unknown kind {fix.kind!r}")
 
 

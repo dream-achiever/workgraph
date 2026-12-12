@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Every feature's status with exact issues, the issue ledger (open ->
+contained -> fixed -> reopened / quiet) and the auto-fix playbook."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+from pathlib import Path
+
+import pytest
+
+import health_hub
+from health_hub import NOW
+from workgraph.agents.health import cli as health_cli
+from workgraph.agents.health import fixes, issues, playbook, providers, status
+from workgraph.agents.health import run as health_run
+from workgraph.agents.health.issues import Found
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study import talks
+
+
+def _run(paths, **kw):  # type: ignore[no-untyped-def]
+    kw.setdefault("resolves", lambda h: False)
+    kw.setdefault("online", lambda: True)
+    kw.setdefault("notify", False)
+    return health_run.run(paths, now=NOW, **kw)
+
+
+def _found(
+    text: str = "boom 1", last: dt.datetime = NOW, name: str = "unknown"
+) -> Found:
+    return Found("study", name, text, 1, last, last)
+
+
+# ------------------------------------------------------------ issue ids
+def test_issue_id_ignores_numbers_quotes_urls_and_backticked_names() -> None:
+    a = issues.issue_id("s", "x", "said `site a.com: read 0` after 12 s at https://a/b")
+    b = issues.issue_id("s", "x", "said `site b.org: read 5` after 99 s at https://c/d")
+    assert a == b
+    assert a != issues.issue_id("s", "y", "said `site a.com: read 0` after 12 s")
+    assert issues.normalise("No module named 'mcp.x'") == "no module named '…'"
+
+
+# ------------------------------------------------------------- ledger
+def test_ledger_opens_then_reopens_after_a_fix_only_on_a_later_sighting() -> None:
+    led: dict[str, issues.Entry] = {}
+    f = _found()
+    [new] = issues.update(led, [f], NOW)
+    assert (new.state, new.id) == ("open", f.id)
+    led[f.id].state, led[f.id].fixed_at = "fixed", NOW.isoformat(timespec="seconds")
+    assert (
+        issues.update(led, [f], NOW + dt.timedelta(hours=1)) == []
+    )  # same old sighting
+    assert led[f.id].state == "fixed"
+    later = _found(last=NOW + dt.timedelta(hours=2))
+    [back] = issues.update(led, [later], NOW + dt.timedelta(hours=2))
+    assert back.state == "reopened" and "reopened" in back.history[-1]
+
+
+def test_ledger_contained_and_quiet() -> None:
+    led: dict[str, issues.Entry] = {}
+    f = _found()
+    issues.update(led, [f], NOW, {f.id: "fix1"})
+    assert (led[f.id].state, led[f.id].fix) == ("contained", "fix1")
+    issues.update(led, [], NOW + dt.timedelta(days=issues.QUIET_DAYS + 1))
+    assert led[f.id].state == "quiet"
+    [again] = issues.update(led, [_found(last=NOW + dt.timedelta(days=9))], NOW)
+    assert again.state == "open"
+
+
+def test_mark_fixed_unknown_id_and_roundtrip(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    with pytest.raises(ValueError):
+        issues.mark_fixed(paths, "nope00", "x")
+    led: dict[str, issues.Entry] = {}
+    f = _found()
+    issues.update(led, [f], NOW)
+    issues.save(paths, led)
+    e = issues.mark_fixed(paths, f.id, "abc123", NOW)
+    assert issues.load(paths)[f.id].state == "fixed" and e.note == "abc123"
+
+
+# ------------------------------------------------------------- status
+def test_status_has_a_row_per_job_and_names_the_exact_error(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    st = status.build(paths, now=NOW)
+    names = {r.feature for r in st.rows}
+    assert set(health_hub.jobs()) | {"scheduler"} <= names
+    leads = next(r for r in st.rows if r.feature == "career-leads")
+    [mid] = [f for f in leads.found if f.name == "updated-mid-run"]
+    assert "mcp.server.experimental.task_scope" in mid.text and mid.count == 1
+    assert leads.state == "FAIL"
+    table = status.render_table(st)
+    assert mid.id in table and "career-leads" in table
+    detail = status.render_feature(st, "career-leads")
+    assert f"[{mid.id}]" in detail and "error: ModuleNotFoundError" in detail
+    assert "fix:   automatic: the runner runs the step again once" in detail
+    with pytest.raises(ValueError):
+        status.render_feature(st, "no-such-feature")
+    out = status.as_json(st)
+    assert json.loads(json.dumps(out))["features"]
+
+
+def test_status_changes_nothing(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    before = sorted(p for p in tmp_path.rglob("*") if p.is_file())
+    status.build(paths, now=NOW)
+    assert sorted(p for p in tmp_path.rglob("*") if p.is_file()) == before
+
+
+def test_brief_is_a_ready_prompt_with_the_fixed_command(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    st = status.build(paths, now=NOW)
+    f = next(f for r in st.rows for f in r.found if f.name == "updated-mid-run")
+    text = status.brief(st, f.id)
+    assert "mcp.server.experimental.task_scope" in text
+    assert f"workgraph agents health fixed {f.id}" in text
+    with pytest.raises(ValueError):
+        status.brief(st, "zzzzzz")
+
+
+def test_site_pages_groups_failures_by_kind_and_skips_by_design(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    with store.connect(paths, "a.com") as con:
+        for i, st_ in enumerate(
+            ["short"] * 3 + ["duplicate", "robots", "ok", "blocked"]
+        ):
+            con.execute(
+                "INSERT INTO pages(url, status, fetched) VALUES (?, ?, ?)",
+                (f"https://a.com/{i}", st_, "2026-12-09"),
+            )
+    found = {f.name: f for f in providers.site_pages(paths, dt.date(2026, 12, 1))}
+    assert set(found) == {"pages-short", "pages-blocked"}
+    assert found["pages-short"].count == 3 and "a.com 3" in found["pages-short"].where
+    assert providers.site_pages(paths, dt.date(2026, 12, 10)) == []  # older
+
+
+def test_lead_source_error_is_an_issue(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    f = paths.agents_dir / "career" / "leads" / "2026-12-10.json"
+    f.write_text(json.dumps({"status": {"hn": "error: HTTP 500", "x": "3 leads"}}))
+    [one] = providers.lead_sources(paths, dt.date(2026, 12, 1))
+    assert (one.feature, one.name, one.count) == ("career-leads", "source-error", 1)
+    assert one.text == "hn: error: HTTP 500"
+
+
+# ----------------------------------------------------------- playbook
+def _talk(paths, reason: str, updated: dt.datetime, requeued: int = 0) -> str:  # type: ignore[no-untyped-def]
+    row, _ = talks.add(paths, f"https://youtu.be/{len(reason)}{requeued}{updated:%d}")
+    rows = talks.load(paths)
+    for r in rows:
+        if r["id"] == row["id"]:
+            r.update(state="failed", tries=3, reason=reason, requeued=requeued,
+                     updated=updated.isoformat(timespec="seconds"))  # fmt: skip
+    talks.save(paths, rows)
+    return str(row["id"])
+
+
+def test_transient_talk_failures_are_queued_again_with_backoff(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    old = NOW - dt.timedelta(days=2)
+    due = _talk(paths, "HTTP Error 429: Too Many Requests", old)
+    fresh = _talk(
+        paths, "HTTP Error 429: Too Many Requests x", NOW - dt.timedelta(hours=3)
+    )
+    hard = _talk(paths, "the transcript is empty", old)
+    spent = _talk(paths, "timed out", NOW - dt.timedelta(days=60), requeued=3)
+    [fix] = playbook.requeue_talks(paths, NOW)
+    assert fix.kind == "requeue-talks" and fix.target == due and fix.held
+    by = {r["id"]: r for r in talks.load(paths)}
+    assert (by[due]["state"], by[due]["requeued"], by[due]["tries"]) == ("queued", 1, 0)
+    assert all(by[i]["state"] == "failed" for i in (fresh, hard, spent))
+    assert playbook.requeue_talks(paths, NOW) == []  # nothing new
+    assert "1 talk(s)" in fixes.undo(paths, fix.id)
+    assert {r["id"]: r for r in talks.load(paths)}[due]["state"] == "failed"
+
+
+def test_auto_for_tells_handled_from_needs_a_change() -> None:
+    assert playbook.auto_for("talk-failed", "HTTP Error 429")
+    assert playbook.auto_for("talk-failed", "the transcript is empty") == ""
+    assert playbook.auto_for("unknown", "x") == ""
+
+
+# --------------------------------------------------- daily run + ledger
+def test_health_run_writes_the_ledger_and_an_issues_section(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    _run(paths, fix=False)
+    assert not issues.ledger_file(paths).exists()  # --no-fix changes nothing
+    res = _run(paths)
+    led = issues.load(paths)
+    assert led and all(e.state in issues.STATES for e in led.values())
+    text = res.path.read_text()
+    assert "## Issues (" in text and "workgraph agents health brief ID" in text
+    dead = [e for e in led.values() if e.name == "dead-domain"]
+    assert dead and all(e.state == "contained" for e in dead)  # the pause covers it
+
+
+def test_a_fixed_issue_that_comes_back_is_reopened_and_told_once(
+    tmp_path: Path,
+) -> None:
+    paths = health_hub.make(tmp_path)
+    _run(paths)
+    led = issues.load(paths)
+    mid = next(e for e in led.values() if e.name == "updated-mid-run")
+    issues.mark_fixed(paths, mid.id, "abc", dt.datetime(2026, 12, 10, 9, 0))  # before
+    told: list[str] = []
+    post = lambda t, m: told.append(m) or True  # noqa: E731
+    res = _run(paths, notify=True, post=post)
+    assert issues.load(paths)[mid.id].state == "reopened"
+    line = next(n for n in res.needs_you if n.startswith(f"issue {mid.id} reopened"))
+    assert "health brief" in line
+    res2 = _run(paths, notify=True, post=post)
+    assert line not in res2.told  # one banner per reopening
+
+
+# ---------------------------------------------------------------- CLI
+def _args(**kw):  # type: ignore[no-untyped-def]
+    base = {"days": 14, "limit": 20, "json": False, "feature": "", "note": ""}
+    return argparse.Namespace(**{**base, **kw})
+
+
+def test_cli_status_brief_fixed(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    paths = health_hub.make(tmp_path)
+    assert health_cli.cmd_health(_args(health_command="status"), paths) == 0
+    assert "feature" in capsys.readouterr().out
+    assert (
+        health_cli.cmd_health(_args(health_command="status", feature="nope"), paths)
+        == 1
+    )
+    assert "no feature 'nope'" in capsys.readouterr().out
+    assert health_cli.cmd_health(_args(health_command="fixed", id="zz"), paths) == 1
+    assert "no issue 'zz'" in capsys.readouterr().out
+    assert health_cli.cmd_health(_args(health_command="status", json=True), paths) == 0
+    assert json.loads(capsys.readouterr().out)["features"]

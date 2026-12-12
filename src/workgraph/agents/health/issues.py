@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Issues: one row per distinct failure, with a stable id and a lifecycle.
+
+A failure seen on many runs is one issue, keyed by feature + cause name +
+the error text with its numbers, quotes, URLs and hex ids taken out. The
+ledger (``~/.agents/health/issues.json``) remembers each issue across runs:
+
+* ``open``      seen, nothing done yet;
+* ``contained`` an automatic fix acted on it (``fix`` names the fix id);
+* ``fixed``     the developer or an agent fixed the cause
+                (``workgraph agents health fixed ID``);
+* ``reopened``  seen again after it was marked fixed: the fix did not hold;
+* ``quiet``     not seen for ``QUIET_DAYS`` days with no fix recorded.
+
+Only ``health run`` writes the ledger; ``health status`` reads it.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import re
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+
+QUIET_DAYS = 7
+STATES = ("open", "contained", "fixed", "reopened", "quiet")
+ACTIVE = ("open", "contained", "reopened")
+
+_URL = re.compile(r"https?://\S+")
+_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"|`[^`]*`?")
+_HEX = re.compile(r"\b[0-9a-f]{7,}\b", re.I)
+_NUM = re.compile(r"\d+")
+_SPACE = re.compile(r"\s+")
+
+
+def normalise(text: str) -> str:
+    """The error text with what changes between runs taken out."""
+    t = _URL.sub("URL", text)
+    t = _QUOTED.sub("'…'", t)
+    t = _HEX.sub("H", t)
+    t = _NUM.sub("N", t)
+    return _SPACE.sub(" ", t).strip().lower()[:160]
+
+
+def issue_id(feature: str, name: str, text: str) -> str:
+    key = f"{feature}|{name}|{normalise(text)}"
+    return hashlib.sha1(key.encode()).hexdigest()[:6]
+
+
+@dataclass
+class Found:
+    """One failure kind a provider found in the evidence window."""
+
+    feature: str
+    name: str  # cause name (remedies row) or a provider's kind
+    text: str  # the exact error line, as the feature wrote it
+    count: int
+    first: dt.datetime
+    last: dt.datetime
+    where: str = ""  # log file, hosts or sources to look at
+    advice: str = ""  # what to do (remedies text)
+    sig: str = ""  # text the id is made from (default: ``text``)
+
+    @property
+    def id(self) -> str:
+        return issue_id(self.feature, self.name, self.sig or self.text)
+
+
+@dataclass
+class Entry:
+    """What the ledger keeps about one issue."""
+
+    id: str
+    feature: str
+    name: str
+    text: str  # the first exact error line seen
+    state: str = "open"
+    first: str = ""
+    last: str = ""
+    seen: int = 0  # occurrences counted over the runs that saw it
+    fix: str = ""  # automatic fix id, when contained
+    fixed_at: str = ""
+    note: str = ""  # the developer's note on the fix (commit, change)
+    history: list[str] = field(default_factory=list)  # "stamp state"
+
+
+def ledger_file(paths: HubPaths) -> Path:
+    return paths.agents_dir / "health" / "issues.json"
+
+
+def load(paths: HubPaths) -> dict[str, Entry]:
+    try:
+        raw = json.loads(ledger_file(paths).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    out: dict[str, Entry] = {}
+    for row in raw.get("issues", []) if isinstance(raw, dict) else []:
+        try:
+            e = Entry(**{k: row[k] for k in Entry.__dataclass_fields__ if k in row})
+        except (TypeError, KeyError):
+            continue
+        out[e.id] = e
+    return out
+
+
+def save(paths: HubPaths, ledger: dict[str, Entry]) -> None:
+    path = ledger_file(paths)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = sorted(ledger.values(), key=lambda e: e.last, reverse=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(
+        json.dumps({"issues": [asdict(e) for e in rows]}, indent=1), encoding="utf-8"
+    )
+    tmp.replace(path)
+
+
+def _stamp(at: dt.datetime) -> str:
+    return at.isoformat(timespec="seconds")
+
+
+def _move(e: Entry, state: str, now: dt.datetime) -> None:
+    if e.state != state:
+        e.state = state
+        e.history = [*e.history, f"{_stamp(now)} {state}"][-20:]
+
+
+def update(
+    ledger: dict[str, Entry],
+    found: list[Found],
+    now: dt.datetime,
+    contained: dict[str, str] | None = None,
+) -> list[Entry]:
+    """Fold this run's findings into the ledger; returns issues that just
+    opened or reopened (what to tell the developer)."""
+    contained = contained or {}
+    changed: list[Entry] = []
+    for f in found:
+        last = _stamp(f.last)
+        e = ledger.get(f.id)
+        if e is None:
+            e = Entry(f.id, f.feature, f.name, f.text[:300], first=_stamp(f.first))
+            e.history = [f"{_stamp(now)} open"]
+            ledger[f.id] = e
+            changed.append(e)
+        is_new_sighting = last > e.last
+        e.seen = max(e.seen, f.count)
+        e.last = max(e.last, last)
+        if e.state == "fixed" and last > e.fixed_at:  # seen after the fix
+            _move(e, "reopened", now)
+            changed.append(e)
+        elif e.state == "quiet" and is_new_sighting:
+            _move(e, "open", now)
+            changed.append(e)
+        if f.id in contained and e.state in ("open", "reopened"):
+            e.fix = contained[f.id]
+            _move(e, "contained", now)
+    quiet_before = _stamp(now - dt.timedelta(days=QUIET_DAYS))
+    for e in ledger.values():
+        if e.state in ("open", "contained") and e.last < quiet_before:
+            _move(e, "quiet", now)
+    return changed
+
+
+def mark_fixed(
+    paths: HubPaths, iid: str, note: str, now: dt.datetime | None = None
+) -> Entry:
+    """The developer says the cause is fixed; a later sighting reopens it."""
+    now = now or dt.datetime.now()
+    ledger = load(paths)
+    e = ledger.get(iid)
+    if e is None:
+        raise ValueError(f"no issue {iid!r}; see `workgraph agents health status`")
+    e.fixed_at, e.note = _stamp(now), note.strip()[:300]
+    _move(e, "fixed", now)
+    save(paths, ledger)
+    return e
+
+
+def state_of(ledger: dict[str, Entry], f: Found) -> str:
+    e = ledger.get(f.id)
+    return e.state if e else "new"
+
+
+def as_json(e: Entry) -> dict[str, Any]:
+    return asdict(e)

@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What each feature found wrong, as :class:`issues.Found` rows.
+
+A feature is a scheduled job. Its findings come from:
+
+* its runs: failed runs and log-block causes, named by the remedies table;
+* the health grid: a day whose real result was missing;
+* deep checks inside the feature, where a job exits 0 but parts failed:
+  site-index pages by failure kind, talks that failed, job-leads sources
+  whose last list was an error.
+
+Adding a feature's deep check = one function in :data:`DEEP`.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import sqlite3
+from collections import Counter
+from collections.abc import Callable
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.health.causes import Cause
+from workgraph.agents.health.checks import Cell
+from workgraph.agents.health.issues import Found, normalise
+
+# health grid feature -> the job that makes its result
+CELL_JOB = {
+    "study-pack": "study",
+    "job-leads": "career-leads",
+    "site-index": "study-sites",
+    "career-coding": "career-coding",
+    "career-presence": "career-presence",
+    "scheduler": "scheduler",
+}
+# log names that are not job names
+LOG_JOB = {"generate": "study"}
+
+# site-index page states that are a failure (the crawl tries them again);
+# duplicate, robots, skipped, signin and gone are by design
+PAGE_FAILS = {
+    "blocked": "The site answered a bot check, 403 or 429. Pages are tried "
+    "again after 1, 7 and 30 days; a site that blocks every page needs a "
+    "reader (feed, headless) or removal.",
+    "short": "The page text was too short to index: a script-rendered page "
+    "the plain reader cannot see, or an index/teaser page. Many on one site "
+    "means its reader is wrong.",
+    "network": "The fetch failed (DNS, reset, timeout). Tried again after 1, 7 "
+    "and 30 days.",
+    "premium": "The page is behind a paywall for this account.",
+}
+
+
+def _dt(raw: object) -> dt.datetime | None:
+    try:
+        return dt.datetime.fromisoformat(str(raw))
+    except (TypeError, ValueError):
+        return None
+
+
+def job_of(name: str) -> str:
+    return LOG_JOB.get(name, name)
+
+
+def from_causes(causes: list[Cause]) -> list[Found]:
+    """Named causes (failed runs, 429 loops, lock waits, dead domains)."""
+    groups: dict[tuple[str, str, str], list[Cause]] = {}
+    for c in causes:
+        key = (job_of(c.job), c.name, normalise(c.evidence))
+        groups.setdefault(key, []).append(c)
+    out = []
+    for (job, name, _), cs in groups.items():
+        cs.sort(key=lambda c: c.at)
+        out.append(
+            Found(
+                job,
+                name,
+                cs[-1].evidence,
+                len(cs),
+                cs[0].at,
+                cs[-1].at,
+                f"~/Library/Logs/workgraph/jobs/{cs[-1].job}.log",
+                cs[-1].remedy,
+            )
+        )
+    return out
+
+
+def from_cells(cells: list[Cell]) -> list[Found]:
+    """Days whose real result was missing (the health grid's ❌)."""
+    groups: dict[tuple[str, str], list[Cell]] = {}
+    for c in cells:
+        if c.status == "fail":
+            groups.setdefault((c.feature, normalise(c.why)), []).append(c)
+    out = []
+    for (feature, _), cs in groups.items():
+        cs.sort(key=lambda c: c.day)
+        first = dt.datetime.combine(cs[0].day, dt.time())
+        last = dt.datetime.combine(cs[-1].day, dt.time(23, 59))
+        days = ", ".join(str(c.day)[5:] for c in cs[-5:])
+        out.append(
+            Found(
+                CELL_JOB.get(feature, feature),
+                f"{feature}-missing",
+                cs[-1].why,
+                len(cs),
+                first,
+                last,
+                f"days {days}; grid: ~/.agents/pending/health.md",
+            )
+        )
+    return out
+
+
+# ------------------------------------------------------------ deep checks
+def site_pages(paths: HubPaths, since: dt.date) -> list[Found]:
+    from workgraph.agents.study import siteindex_store as store
+
+    hosts: dict[str, Counter[str]] = {k: Counter() for k in PAGE_FAILS}
+    span: dict[str, list[str]] = {}
+    for host in store.hosts(paths):
+        try:
+            con = sqlite3.connect(
+                f"file:{store.db_path(paths, host)}?mode=ro", uri=True
+            )
+            marks = ",".join("?" * len(PAGE_FAILS))
+            rows = con.execute(
+                "SELECT status, COUNT(*), MIN(fetched), MAX(fetched) FROM pages "
+                f"WHERE status IN ({marks}) AND fetched >= ? GROUP BY status",
+                (*PAGE_FAILS, since.isoformat()),
+            ).fetchall()
+            con.close()
+        except sqlite3.Error:
+            continue
+        for status, n, lo, hi in rows:
+            hosts[status][host] += n
+            span.setdefault(status, []).extend([str(lo), str(hi)])
+    out = []
+    for status, per in hosts.items():
+        total = sum(per.values())
+        if not total:
+            continue
+        top = ", ".join(f"{h} {n}" for h, n in per.most_common(5))
+        first = _dt(min(span[status])) or dt.datetime.combine(since, dt.time())
+        last = _dt(max(span[status])) or first
+        out.append(
+            Found(
+                "study-sites",
+                f"pages-{status}",
+                f"{total} page(s) ended as `{status}` on {len(per)} site(s)",
+                total,
+                first,
+                last.replace(hour=23, minute=59),
+                f"top: {top}",
+                PAGE_FAILS[status],
+                sig=f"pages {status}",
+            )
+        )
+    return out
+
+
+def talks(paths: HubPaths, since: dt.date) -> list[Found]:
+    from workgraph.agents.study import talks as talks_mod
+
+    groups: dict[str, list[dict[str, object]]] = {}
+    for row in talks_mod.load(paths):
+        if row.get("state") != "failed":
+            continue
+        groups.setdefault(normalise(str(row.get("reason") or "")), []).append(row)
+    out = []
+    for rows in groups.values():
+        stamps = sorted(t for r in rows if (t := _dt(r.get("updated"))))
+        if not stamps or stamps[-1].date() < since:
+            continue
+        out.append(
+            Found(
+                "study-talks",
+                "talk-failed",
+                str(rows[-1].get("reason") or "(no reason kept)"),
+                len(rows),
+                stamps[0],
+                stamps[-1],
+                f"{len(rows)} talk(s), e.g. {rows[-1].get('url')}",
+                "A talk failed 3 times. Transient errors (HTTP 429, timeouts) are "
+                "queued again by the health check after 1, 7 and 30 days.",
+            )
+        )
+    return out
+
+
+def lead_sources(paths: HubPaths, since: dt.date) -> list[Found]:
+    from workgraph.agents.career.leads.config import leads_dir
+    from workgraph.agents.study.config import read_obj
+
+    folder = leads_dir(paths)
+    files = sorted(folder.glob("????-??-??.json")) if folder.is_dir() else []
+    files = [f for f in files if f.stem >= since.isoformat()]
+    if not files:
+        return []
+    latest = read_obj(files[-1]).get("status") or {}
+    out = []
+    for name, status in sorted(latest.items()):
+        if not str(status).startswith("error"):
+            continue
+        days = [
+            f.stem
+            for f in files
+            if str((read_obj(f).get("status") or {}).get(name, "")).startswith("error")
+        ]
+        out.append(
+            Found(
+                "career-leads",
+                "source-error",
+                f"{name}: {status}",
+                len(days),
+                dt.datetime.fromisoformat(days[0]),
+                dt.datetime.fromisoformat(days[-1]).replace(hour=23, minute=59),
+                f"lists {', '.join(d[5:] for d in days[-5:])}",
+                "The health check turns a source off after 5 failing lists "
+                f"(undo: `workgraph agents career leads sources --on {name}`).",
+                sig=f"{name}: {normalise(str(status))}",
+            )
+        )
+    return out
+
+
+DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [
+    site_pages,
+    talks,
+    lead_sources,
+]
+
+
+def deep(paths: HubPaths, since: dt.date) -> list[Found]:
+    out: list[Found] = []
+    for check in DEEP:
+        try:
+            out += check(paths, since)
+        except (OSError, ValueError, sqlite3.Error):
+            continue  # one broken store must not hide the others
+    return out

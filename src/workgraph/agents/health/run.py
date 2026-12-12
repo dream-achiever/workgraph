@@ -13,7 +13,8 @@ from pathlib import Path
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import causes as causes_mod
-from workgraph.agents.health import checks, evidence, fixes, report
+from workgraph.agents.health import checks, evidence, fixes, issues, playbook, report
+from workgraph.agents.health import status as status_mod
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import Cell
 from workgraph.agents.health.fixes import Fix
@@ -133,6 +134,64 @@ def _default_resolves(host: str) -> bool:
     return _resolves(host)
 
 
+@dataclass
+class Assessment:
+    """Phases 1-2 without side effects: what ``health status`` reads."""
+
+    window: list[dt.date]
+    runs: list[evidence.Run]
+    blocks: list[evidence.Block]
+    cells: list[Cell]
+    causes: list[Cause]
+
+
+def _window(now: dt.datetime, days: int) -> list[dt.date]:
+    return [now.date() - dt.timedelta(days=i) for i in range(days - 1, -1, -1)]
+
+
+def _check(
+    paths: HubPaths,
+    now: dt.datetime,
+    window: list[dt.date],
+    runs: list[evidence.Run],
+    blocks: list[evidence.Block],
+) -> tuple[list[Cell], list[Cause]]:
+    ctx = checks.Ctx(
+        paths,
+        now,
+        runs,
+        blocks,
+        _jobs(paths),
+        _office(paths, wfh_days_logged(blocks)),
+        _close(paths),
+        _gate(paths),
+    )
+    cells = checks.run_all(ctx, window)
+    in_window = [b for b in blocks if b.at.date() >= window[0]]
+    found = causes_mod.scan(
+        paths,
+        [r for r in runs if r.start.date() >= window[0]],
+        in_window,
+        [w for w in ctx.waits if w.started.date() >= window[0]],
+        fixes.DEAD_MIN_DAYS,
+    )
+    return cells, found
+
+
+def assess(
+    paths: HubPaths, *, now: dt.datetime | None = None, days: int = DAYS
+) -> Assessment:
+    """Read the evidence and run the checks; changes nothing."""
+    now = now or dt.datetime.now()
+    window = _window(now, days)
+    since = dt.datetime.combine(
+        window[0] - dt.timedelta(days=LOOKBACK_EXTRA), dt.time()
+    )
+    runs, blocks = evidence.evidence(paths, since)
+    cells, found = _check(paths, now, window, runs, blocks)
+    return Assessment(window, runs, blocks, cells, found)
+
+
 def run(
     paths: HubPaths,
     *,
@@ -145,41 +204,23 @@ def run(
     post: Callable[[str, str], bool] | None = None,
 ) -> Result:
     now = now or dt.datetime.now()
-    window = [now.date() - dt.timedelta(days=i) for i in range(days - 1, -1, -1)]
-    since = dt.datetime.combine(
-        window[0] - dt.timedelta(days=LOOKBACK_EXTRA), dt.time()
-    )
-    runs, blocks = evidence.evidence(paths, since)
+    a = assess(paths, now=now, days=days)
+    window, runs, blocks = a.window, a.runs, a.blocks
 
     def check() -> tuple[list[Cell], list[Cause]]:
-        ctx = checks.Ctx(
-            paths,
-            now,
-            runs,
-            blocks,
-            _jobs(paths),
-            _office(paths, wfh_days_logged(blocks)),
-            _close(paths),
-            _gate(paths),
-        )
-        cells = checks.run_all(ctx, window)
-        in_window = [b for b in blocks if b.at.date() >= window[0]]
-        found = causes_mod.scan(
-            paths,
-            [r for r in runs if r.start.date() >= window[0]],
-            in_window,
-            [w for w in ctx.waits if w.started.date() >= window[0]],
-            fixes.DEAD_MIN_DAYS,
-        )
-        return cells, found
+        return _check(paths, now, window, runs, blocks)
 
-    cells, found = check()
+    cells, found = a.cells, a.causes
+    # every feature's issues, read before the fixes change what they see
+    seen = [f for r in status_mod.build(paths, now=now, days=days, assessment=a).rows
+            for f in r.found]  # fmt: skip
     dead = causes_mod.dead_hosts([b for b in blocks if b.at.date() >= window[0]])
     done: list[Fix] = []
     if fix:
         done = fixes.run(
             paths, dead, now, resolves or _default_resolves, online or _default_online
         )
+        done += playbook.run(paths, now)
         if done:
             cells, found = check()  # phase 1 again after the fixes
     shown = fixes.recent(paths, dt.datetime.combine(window[0], dt.time()))
@@ -187,7 +228,32 @@ def run(
     held = {f.id: f.held for f in done}
     for f in shown:  # a fix made this run keeps its own check
         f.held = held.get(f.id, f.held)
-    need = report.needs_you(cells, found, shown, now)
-    path = report.write(paths, report.render(cells, found, shown, window, now))
+    ledger = issues.load(paths)
+    changed = issues.update(
+        ledger, seen, now, _contained(seen, [f for f in shown if f.held])
+    )
+    if fix:  # --no-fix changes nothing, the ledger included
+        issues.save(paths, ledger)
+    need = report.needs_you(cells, found, shown, now) + [
+        report.reopened_line(e) for e in changed if e.state == "reopened"
+    ]
+    text = report.render(cells, found, shown, window, now)
+    path = report.write(paths, text + report.issues_section(ledger))
     told = _tell(paths, need, post or _default_post) if notify else []
     return Result(cells, found, shown, need, path, told)
+
+
+def _contained(seen: list[issues.Found], done: list[Fix]) -> dict[str, str]:
+    """Issue id -> the automatic fix made for it this run."""
+    out: dict[str, str] = {}
+    for fx in done:
+        for f in seen:
+            if fx.kind == "requeue-talks":
+                hit = f.name == "talk-failed" and bool(
+                    playbook.TRANSIENT.search(f.text)
+                )
+            else:
+                hit = bool(fx.target) and fx.target in f.text
+            if hit:
+                out[f.id] = fx.id
+    return out

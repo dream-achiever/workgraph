@@ -12,6 +12,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import FEATURES, Cell
 from workgraph.agents.health.fixes import Fix
+from workgraph.agents.health.issues import ACTIVE, Entry
 
 MARK = {"pass": "✅", "fail": "❌", "skip": "-", "pending": "…"}
 NEEDS_YOU_DAYS = 3  # failures this recent are "needs you"; older ones are history
@@ -123,6 +124,43 @@ def render(
         "Undo any automatic fix: `workgraph agents health undo ID`; list them: "
         "`workgraph agents health fixes`.",
     ]
+    return "\n".join(out) + "\n"
+
+
+def reopened_line(e: Entry) -> str:
+    """Stable text (one banner per reopening): a fix that did not hold."""
+    return (
+        f"issue {e.id} reopened (fixed {e.fixed_at[:10]}): {e.feature} {e.name}: "
+        f"{e.text[:120]}; brief: `workgraph agents health brief {e.id}`"
+    )
+
+
+def issues_section(ledger: dict[str, Entry]) -> str:
+    """Active issues of every feature, from the issue ledger."""
+    rows = sorted(
+        (e for e in ledger.values() if e.state in ACTIVE),
+        key=lambda e: (e.state != "reopened", e.state == "contained", e.last),
+    )
+    out = [
+        "",
+        f"## Issues ({len(rows)} active)",
+        "",
+        "All features: `workgraph agents health status`; one issue's fix brief: "
+        "`workgraph agents health brief ID`; after the fix: "
+        "`workgraph agents health fixed ID --note '<commit>'`.",
+        "",
+    ]
+    if not rows:
+        return "\n".join([*out, "- nothing", ""])
+    out += [
+        "| id | state | feature | cause | last | exact error |",
+        "|---|---|---|---|---|---|",
+    ]
+    for e in rows:
+        text = e.text.replace("|", "\\|")[:140]
+        out.append(
+            f"| {e.id} | {e.state} | {e.feature} | {e.name} | {e.last[:16]} | {text} |"
+        )
     return "\n".join(out) + "\n"
 
 

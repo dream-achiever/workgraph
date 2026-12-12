@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.126.0] - 2026-12-12
+
+- feat(health): show every feature's exact issues and keep fixes from coming back
+
 ## [0.125.0] - 2026-12-12
 
 - feat(study): show talk progress per YouTube channel

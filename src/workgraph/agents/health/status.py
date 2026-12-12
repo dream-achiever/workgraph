@@ -1,0 +1,353 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``workgraph agents health status [FEATURE]``: every feature's state and
+its exact issues, read-only.
+
+One row per scheduled job (each workgraph feature that runs by itself) plus
+``scheduler``. Each issue carries its id, ledger state, count, first and
+last sighting, the exact error line, where to look, and whether something
+already repairs it or it needs a change (``health brief ID``).
+"""
+
+from __future__ import annotations
+
+import copy
+import datetime as dt
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.health import issues, playbook, providers
+from workgraph.agents.health.evidence import Run
+from workgraph.agents.health.issues import Entry, Found
+
+RECENT_DAYS = 3  # an active issue seen this recently makes a feature FAIL
+ORDER = {"reopened": 0, "new": 1, "open": 2, "contained": 3, "fixed": 4, "quiet": 5}
+
+
+@dataclass
+class Row:
+    feature: str
+    schedule: str = ""
+    enabled: bool = True
+    runs: Counter[str] = field(default_factory=Counter)
+    last_ok: dt.datetime | None = None
+    last_bad: dt.datetime | None = None
+    skip: str = ""  # most common reason a run was deferred
+    found: list[Found] = field(default_factory=list)
+    state: str = "ok"
+
+
+@dataclass
+class Status:
+    now: dt.datetime
+    days: int
+    rows: list[Row]
+    ledger: dict[str, Entry]  # with this window's findings folded in (a copy)
+
+    def state(self, f: Found) -> str:
+        e = self.ledger.get(f.id)
+        return e.state if e else "new"
+
+    def active(self) -> list[Found]:
+        out = [
+            f
+            for r in self.rows
+            for f in r.found
+            if self.state(f) in ("new", *issues.ACTIVE)
+        ]
+        return sorted(out, key=lambda f: (ORDER[self.state(f)], -f.last.timestamp()))
+
+
+def _schedule(job: Any) -> str:
+    if job.at:
+        when = "at " + ",".join(job.at)
+    elif job.every_minutes:
+        when = f"every {job.every_minutes} min"
+    else:
+        when = "on " + ",".join(job.on) if job.on else "by hand"
+    return when + (f"; requires {', '.join(job.requires)}" if job.requires else "")
+
+
+def _runs(row: Row, runs: list[Run]) -> None:
+    skips: Counter[str] = Counter()
+    for r in runs:
+        row.runs[r.status] += 1
+        if r.status == "ok":
+            row.last_ok = max(filter(None, [row.last_ok, r.start]))
+        elif r.status in ("failed", "review"):
+            row.last_bad = max(filter(None, [row.last_bad, r.start]))
+        elif r.status == "deferred":
+            skips[(r.deferred or [r.reason or "?"])[0].split(":")[0]] += 1
+    row.skip = skips.most_common(1)[0][0] if skips else ""
+
+
+def _never_ok(row: Row, runs: list[Run]) -> Found | None:
+    """A job that only ever deferred in the window never produced anything."""
+    if row.runs.get("ok") or not row.runs.get("deferred"):
+        return None
+    deferred = sorted(r.start for r in runs if r.status == "deferred")
+    why = Counter(
+        (r.deferred or [r.reason or "?"])[0] for r in runs if r.status == "deferred"
+    ).most_common(1)[0][0]
+    return Found(
+        row.feature,
+        "never-ok",
+        f"deferred {len(deferred)} time(s), never ran: {why[:160]}",
+        len(deferred),
+        deferred[0],
+        deferred[-1],
+        f"workgraph agents schedule logs {row.feature}",
+        "The job's precondition was never met in the window (network host, "
+        "power, model hours). Check the condition, or change it.",
+        sig=f"deferred: {why.split(':')[0]}",
+    )
+
+
+def build(
+    paths: HubPaths,
+    *,
+    now: dt.datetime | None = None,
+    days: int = 14,
+    assessment: Any = None,
+) -> Status:
+    from workgraph.agents.health import run as run_mod
+
+    now = now or dt.datetime.now()
+    a = assessment or run_mod.assess(paths, now=now, days=days)
+    since = a.window[0]
+    runs = [r for r in a.runs if r.start.date() >= since]
+    jobs = run_mod._jobs(paths)
+    names = sorted(set(jobs) | {r.job for r in runs} | {"scheduler"})
+    rows = {n: Row(n) for n in names}
+    for name, job in jobs.items():
+        rows[name].schedule, rows[name].enabled = _schedule(job), job.enabled
+    for name, row in rows.items():
+        mine = [r for r in runs if r.job == name]
+        _runs(row, mine)
+        if (never := _never_ok(row, mine)) is not None:
+            row.found.append(never)
+    found = collect(paths, _per_run(paths, runs, a.causes), a.cells, since)
+    for f in found:
+        rows.setdefault(f.feature, Row(f.feature)).found.append(f)
+    ledger = copy.deepcopy(issues.load(paths))
+    issues.update(ledger, [f for r in rows.values() for f in r.found], now)
+    st = Status(now, days, sorted(rows.values(), key=lambda r: r.feature), ledger)
+    for row in st.rows:
+        row.state = _row_state(st, row)
+    return st
+
+
+def _per_run(paths: HubPaths, runs: list[Run], causes: list[Any]) -> list[Any]:
+    """The causes with one row per failed run (the daily scan keeps one a
+    day), so an issue's count is the number of runs it broke."""
+    from workgraph.agents.health import causes as causes_mod
+    from workgraph.agents.health.issues import normalise
+
+    per_run = causes_mod.failed_runs(paths, runs)
+    keys = {(c.job, c.name, normalise(c.evidence)) for c in per_run}
+    return per_run + [
+        c for c in causes if (c.job, c.name, normalise(c.evidence)) not in keys
+    ]
+
+
+def collect(
+    paths: HubPaths, causes: list[Any], cells: list[Any], since: dt.date
+) -> list[Found]:
+    return (
+        providers.from_causes(causes)
+        + providers.from_cells(cells)
+        + providers.deep(paths, since)
+    )
+
+
+def _row_state(st: Status, row: Row) -> str:
+    live = [f for f in row.found if st.state(f) in ("new", *issues.ACTIVE)]
+    recent = st.now - dt.timedelta(days=RECENT_DAYS)
+    if any(st.state(f) == "reopened" for f in live):
+        return "REOPENED"
+    if any(f.last >= recent and st.state(f) != "contained" for f in live):
+        return "FAIL"
+    if live:
+        return "warn"
+    if not row.enabled:
+        return "off"
+    if not sum(row.runs.values()) and row.feature != "scheduler":
+        return "idle"
+    return "ok"
+
+
+# ------------------------------------------------------------------ render
+def _when(t: dt.datetime | None) -> str:
+    return f"{t:%Y-%m-%d %H:%M}" if t else "-"
+
+
+def _top(st: Status, row: Row) -> str:
+    live = [f for f in row.found if st.state(f) in ("new", *issues.ACTIVE)]
+    if not live:
+        return ""
+    f = max(live, key=lambda f: f.last)
+    more = f" (+{len(live) - 1})" if len(live) > 1 else ""
+    return f"{f.name} x{f.count}: {f.text}"[:70] + more
+
+
+def _handled(st: Status, f: Found) -> str:
+    e = st.ledger.get(f.id)
+    if e and e.state == "contained" and e.fix:
+        return f"auto-fixed (fix {e.fix}; undo: workgraph agents health undo {e.fix})"
+    auto = playbook.auto_for(f.name, f.text)
+    if auto:
+        return f"automatic: {auto}"
+    return f"needs a change: workgraph agents health brief {f.id}"
+
+
+def render_table(st: Status, limit: int = 20) -> str:
+    out = [
+        f"{'feature':24} {'state':8} {'runs':>5} {'ok':>4} {'fail':>4} "
+        f"{'defer':>5} {'issues':>6}  {'last ok':16}  top issue"
+    ]
+    for r in st.rows:
+        live = sum(1 for f in r.found if st.state(f) in ("new", *issues.ACTIVE))
+        bad = r.runs.get("failed", 0) + r.runs.get("review", 0)
+        out.append(
+            f"{r.feature[:24]:24} {r.state:8} {sum(r.runs.values()):>5} "
+            f"{r.runs.get('ok', 0):>4} {bad:>4} {r.runs.get('deferred', 0):>5} "
+            f"{live:>6}  {_when(r.last_ok):16}  {_top(st, r)}"
+        )
+    act = st.active()
+    states = Counter(st.state(f) for f in act)
+    out.append(
+        f"\n{len(st.rows)} features over {st.days} days; {len(act)} active issue(s): "
+        + (
+            ", ".join(
+                f"{n} {s}" for s, n in sorted(states.items(), key=lambda x: ORDER[x[0]])
+            )
+            or "none"
+        )
+    )
+    if act:
+        out.append(
+            f"\n{'id':6}  {'state':9} {'feature':16} {'cause':22} "
+            f"{'count':>5}  {'last':11}  exact error"
+        )
+        for f in act[:limit]:
+            out.append(
+                f"{f.id:6}  {st.state(f):9} {f.feature[:16]:16} {f.name[:22]:22} "
+                f"{f.count:>5}  {f.last:%m-%d %H:%M}  {f.text[:110]}"
+            )
+        if len(act) > limit:
+            out.append(f"... {len(act) - limit} more: --limit {len(act)}")
+    out.append(
+        "\ndetail: workgraph agents health status FEATURE"
+        "  |  fix brief: health brief ID"
+        "  |  after a fix: health fixed ID --note '<commit>'"
+    )
+    return "\n".join(out)
+
+
+def render_feature(st: Status, name: str) -> str:
+    row = next((r for r in st.rows if r.feature == name), None)
+    if row is None:
+        raise ValueError(
+            f"no feature {name!r}; one of: {', '.join(r.feature for r in st.rows)}"
+        )
+    bad = row.runs.get("failed", 0) + row.runs.get("review", 0)
+    out = [
+        f"{row.feature}  {row.state}"
+        + (f"  ({row.schedule})" if row.schedule else "")
+        + ("" if row.enabled else "  DISABLED"),
+        f"  runs in {st.days} days: {sum(row.runs.values())} "
+        f"(ok {row.runs.get('ok', 0)}, "
+        f"failed {bad}, deferred {row.runs.get('deferred', 0)}"
+        + (f", mostly {row.skip}" if row.skip else "")
+        + f"); last ok {_when(row.last_ok)}; last failure {_when(row.last_bad)}",
+    ]
+    found = sorted(row.found, key=lambda f: (ORDER[st.state(f)], -f.last.timestamp()))
+    if not found:
+        out.append("  no issues in the window")
+    for f in found:
+        e = st.ledger.get(f.id)
+        out += [
+            "",
+            f"  [{f.id}] {st.state(f).upper()}  {f.name}  x{f.count}  "
+            f"first {_when(f.first)}  last {_when(f.last)}",
+            f"    error: {f.text}",
+        ]
+        if f.where:
+            out.append(f"    where: {f.where}")
+        if f.advice:
+            out.append(f"    why:   {f.advice}")
+        if e and e.fixed_at:
+            out.append(f"    fixed: {e.fixed_at[:16]} {e.note}".rstrip())
+        out.append(f"    fix:   {_handled(st, f)}")
+    return "\n".join(out)
+
+
+def as_json(st: Status) -> dict[str, Any]:
+    return {
+        "now": st.now.isoformat(timespec="seconds"),
+        "days": st.days,
+        "features": [
+            {
+                "feature": r.feature,
+                "state": r.state,
+                "schedule": r.schedule,
+                "enabled": r.enabled,
+                "runs": dict(r.runs),
+                "last_ok": _when(r.last_ok),
+                "last_failure": _when(r.last_bad),
+                "issues": [
+                    {
+                        "id": f.id,
+                        "state": st.state(f),
+                        "name": f.name,
+                        "text": f.text,
+                        "count": f.count,
+                        "first": _when(f.first),
+                        "last": _when(f.last),
+                        "where": f.where,
+                        "advice": f.advice,
+                        "fix": _handled(st, f),
+                    }
+                    for f in r.found
+                ],
+            }
+            for r in st.rows
+        ],
+    }
+
+
+def brief(st: Status, iid: str) -> str:
+    """A ready-to-paste prompt for an agent to fix the cause for good."""
+    f = next((f for r in st.rows for f in r.found if f.id == iid), None)
+    e = st.ledger.get(iid)
+    if f is None and e is None:
+        raise ValueError(f"no issue {iid!r}; see `workgraph agents health status`")
+    feature = f.feature if f else e.feature  # type: ignore[union-attr]
+    name = f.name if f else e.name  # type: ignore[union-attr]
+    text = f.text if f else e.text  # type: ignore[union-attr]
+    lines: list[str | None] = [
+        f"Fix workgraph issue {iid} for good: feature `{feature}`, cause `{name}`.",
+        "",
+        f"Exact error: {text}",
+    ]
+    if f:
+        lines += [
+            f"Seen {f.count} time(s), first {_when(f.first)}, last {_when(f.last)}.",
+            f"Where: {f.where}" if f.where else None,
+            f"Known advice: {f.advice}" if f.advice else None,
+        ]
+    if e and e.state == "reopened":
+        lines.append(f"It came back after a fix on {e.fixed_at[:16]} ({e.note}).")
+    lines += [
+        "",
+        f"Reproduce first: `workgraph agents health status {feature}`, then the job's "
+        f"log (`workgraph agents schedule logs {feature}`).",
+        "Find the root cause in the code (not the symptom), fix it with the smallest "
+        "change, keep existing behaviour, add a test that fails before the fix.",
+        "Load the cmp-workgraph-* skill for the files you change; "
+        "run scripts/check.sh.",
+        f"When committed: `workgraph agents health fixed {iid} --note '<commit sha>'`. "
+        "The daily health run reopens the issue and tells you if it comes back.",
+    ]
+    return "\n".join(x for x in lines if x is not None)
