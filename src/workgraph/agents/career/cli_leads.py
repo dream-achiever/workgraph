@@ -194,6 +194,17 @@ def add_parsers(sub: Any) -> None:
         "--model", choices=["on", "off"], help="local model reads unclear hours"
     )
     c.add_argument(
+        "--any-hours",
+        choices=["on", "off"],
+        help="you work at any hour: posted hours never drop a lead",
+    )
+    c.add_argument(
+        "--goal-contracts",
+        choices=["on", "off"],
+        help="AI-company contract work on code (coding, SWE, AI evaluation of code) "
+        "passes the goal; non-tech gigs stay out",
+    )
+    c.add_argument(
         "--sort",
         choices=["goal", "pay"],
         help="goal: goal fit, AI, score (default); pay: best posted pay first",
@@ -802,6 +813,7 @@ def _config(
         ("notify", "notify"),
         ("model", "use_model"),
         ("tailor", "tailor"),
+        ("any_hours", "any_hours"),
     ):
         value = getattr(args, flag)
         if value:
@@ -828,6 +840,9 @@ def _config(
     edit("companies", args.add_company, args.remove_company)
     if args.goal is not None:
         cfg.goal.mode = args.goal
+        changed = True
+    if getattr(args, "goal_contracts", None):
+        cfg.goal.contracts = args.goal_contracts == "on"
         changed = True
     for flag, key in (("goal_roles", "roles"), ("goal_levels", "levels")):
         value = getattr(args, flag, None)

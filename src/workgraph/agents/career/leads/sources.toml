@@ -1,5 +1,6 @@
 # Lead sources for `workgraph agents career leads` (ADR-0083).
-# Public, documented endpoints only: no logins, no cookies, no scraping of pages.
+# Public, documented endpoints only, or a company's own public jobs page that its
+# robots.txt allows (kind odoo): no logins, no cookies, no LinkedIn.
 # Each board asks to be credited: the digest always shows "via <label>" and links the
 # board's own URL. Calls are cached for `refetch_hours` (default 6 h) per URL.
 # Turn one off with `career leads sources --off NAME`; add your own boards with
@@ -46,6 +47,34 @@ urls = [
   "https://himalayas.app/jobs/api/search?q=python&employment_type=Contractor",
   "https://himalayas.app/jobs/api/search?q=python&employment_type=Part%20Time",
 ]
+
+# AI-company contract work on code (AI training and evaluation of code, coding
+# experts): the companies that sell it post on Himalayas. Their non-tech gigs are
+# dropped by the goal filter; turn the code ones on with `--goal-contracts on`.
+[[source]]
+name = "himalayas-ai-contract"
+label = "Himalayas"
+kind = "himalayas"
+urls = [
+  "https://himalayas.app/jobs/api/search?q=turing",
+  "https://himalayas.app/jobs/api/search?q=mercor",
+  "https://himalayas.app/jobs/api/search?q=micro1",
+  "https://himalayas.app/jobs/api/search?q=code%20evaluation",
+  "https://himalayas.app/jobs/api/search?q=coding%20expert",
+  "https://himalayas.app/jobs/api/search?q=ai%20trainer%20coding",
+  "https://himalayas.app/jobs/api/search?q=software%20engineer%20ai%20training",
+  "https://himalayas.app/jobs/api/search?q=llm%20evaluation%20coding",
+  "https://himalayas.app/jobs/api/search?q=rlhf%20coding",
+]
+
+# A company's own Odoo jobs page (public HTML, robots.txt allows it). `ai = true`:
+# the company sells AI work, so its code roles count as AI contracts.
+[[source]]
+name = "aqusag"
+label = "Aqusag"
+kind = "odoo"
+url = "https://www.aqusag.com/jobs"
+ai = true
 
 [[source]]
 name = "jobicy-ai"
@@ -158,6 +187,31 @@ ai = true
 [[company]]
 board = "ashby:llamaindex"
 label = "LlamaIndex"
+ai = true
+
+[[company]]
+board = "greenhouse:turing"
+label = "Turing"
+ai = true
+
+[[company]]
+board = "greenhouse:invisibletech"
+label = "Invisible Technologies"
+ai = true
+
+[[company]]
+board = "greenhouse:snorkelai"
+label = "Snorkel AI"
+ai = true
+
+[[company]]
+board = "greenhouse:toloka"
+label = "Toloka"
+ai = true
+
+[[company]]
+board = "ashby:handshake"
+label = "Handshake"
 ai = true
 
 [[company]]

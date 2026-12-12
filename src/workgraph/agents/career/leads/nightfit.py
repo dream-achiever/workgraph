@@ -392,6 +392,8 @@ def night_fit(
             )
     if _ASYNC.search(text) and best_h < need:
         return "async", f"async, with {best_why}", round(best_h, 1)
+    if cfg.any_hours:  # available at any hour: posted hours always fit
+        return "fit", f"any hours: {best_why}", round(best_h, 1)
     if best_h >= need:
         verdict = "fit"
     elif best_h >= 1:

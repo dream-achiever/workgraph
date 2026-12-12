@@ -408,6 +408,8 @@ def family(lead: Lead) -> str:
     a company's posts of one family share one résumé."""
     from workgraph.agents.career.leads import goal
 
+    if lead.goal_why.startswith("goal: AI contract"):  # goal._contract_fit
+        return "ai-evaluation"
     fams = goal.roles_of(lead.title, [])
     return fams[0] if fams else "other"
 

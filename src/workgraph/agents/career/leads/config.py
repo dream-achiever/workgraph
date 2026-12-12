@@ -102,6 +102,7 @@ class LeadsConfig:
     window: str = "20:00-02:00"  # when the developer can work, in ``tz``
     tz: str = ""  # IANA zone; empty = this Mac's zone
     min_overlap_hours: float = 3.0
+    any_hours: bool = False  # available at any hour: the window never drops a post
     types: list[str] = field(default_factory=lambda: ["contract", "part-time"])
     keep_unknown_type: bool = True  # a post that names no type is kept, ranked lower
     country: str = ""  # where the developer may be hired from
@@ -199,6 +200,7 @@ class LeadsConfig:
             "window": self.window,
             "tz": self.tz,
             "min_overlap_hours": self.min_overlap_hours,
+            "any_hours": self.any_hours,
             "types": self.types,
             "keep_unknown_type": self.keep_unknown_type,
             "country": self.country,
@@ -270,7 +272,7 @@ def load(paths: HubPaths) -> LeadsConfig:
     for key in ("max_per_day", "max_age_days", "port"):
         with contextlib.suppress(TypeError, ValueError):
             setattr(cfg, key, int(raw.get(key, getattr(cfg, key))))
-    for key in ("keep_unknown_type", "notify", "use_model", "tailor"):
+    for key in ("keep_unknown_type", "notify", "use_model", "tailor", "any_hours"):
         if key in raw:
             setattr(cfg, key, bool(raw[key]))
     if isinstance(raw.get("sources"), dict):

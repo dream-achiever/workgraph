@@ -68,6 +68,13 @@ evaluation = '\b(llm|model|ai|response) (evaluation|evaluator|grader)\b|\breposi
 writing = '\b(prompt|content) writer\b'
 expert-gig = '\bcoding expert\b|\bfreelance ai\b|\bai (training|data) (project|specialist|expert)\b'
 
+# Code work in a gig's TITLE: with goal `contracts` on, such a gig (AI training or
+# evaluation of code, coding expert) is an AI contract on the goal; others stay out.
+[goal.code_work]
+coding = '(?<!medical )\b(coding|coder|code (evaluation|evaluator|review(er)?|generation)|programming|programmer)\b'
+software = '\b(software|swe|sde|full[- ]?stack|back[- ]?end|front[- ]?end|devops|ml|machine learning|ai/ml)\s*(engineer(ing)?|developer|specialist|expert)s?\b|\b(developer|software engineer)s?\b'
+language = '\b(python|java|javascript|typescript|golang|rust|c\+\+|c#|kotlin|swift|scala|ruby|php|sql|lua)\b'
+
 # Gig work the title hides, read from the start of the post text.
 [goal.gig_text]
 model-output-review = '\breview model-generated\b|\bcompare outputs from (multiple )?(frontier )?models\b|\b(evaluation|training) datasets to train\b|\btest ai capabilities\b'

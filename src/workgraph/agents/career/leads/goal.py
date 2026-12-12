@@ -10,7 +10,10 @@ the companies the developer wants. Each lead's **title** is read for:
 - its level (``[goal.levels]``); a level the goal does not want is off-goal,
   a title that names no level is kept with fewer points;
 - gig work (``[goal.gig]``: AI trainer, data labelling, evaluation gigs;
-  ``[goal.gig_text]`` in the post text), always off-goal;
+  ``[goal.gig_text]`` in the post text), off-goal; with ``contracts`` on, a
+  gig whose title is code work (``[goal.code_work]``: coding, software
+  engineering, a programming language) is an AI contract and kept, so
+  AI-company contracts on code pass while non-tech gigs stay out;
 - a staffing marketplace (``[goal.staffing]``, title or text), fewer points;
 - the company hiring directly (an ATS board source) or one the developer
   listed in ``goal.companies``, more points.
@@ -35,6 +38,8 @@ DEFAULT_LEVELS = ["senior", "staff", "principal"]
 GOAL_TIER = 0.5  # a role family in the title at a wanted level
 POINTS = 30.0  # weight of goal fit in the 0-100 score
 _DIRECT = ("greenhouse", "lever", "ashby")
+# Work on AI named in a title ("AI Code Evaluator"): with code work, an AI contract.
+_AI_WORK = re.compile(r"\b(ai|llm|genai|model|rlhf|agents?)\b", re.I)
 
 
 @dataclass
@@ -43,6 +48,7 @@ class GoalConfig:
     roles: list[str] = field(default_factory=list)  # empty = every family
     levels: list[str] = field(default_factory=lambda: list(DEFAULT_LEVELS))
     companies: list[str] = field(default_factory=list)  # preferred employers
+    contracts: bool = False  # AI contract work on code passes the goal
 
     @classmethod
     def from_json(cls, raw: Any) -> GoalConfig:
@@ -56,11 +62,12 @@ class GoalConfig:
                 if key != "companies":
                     items = [v.lower() for v in items]
                 setattr(out, key, items)
+        out.contracts = bool(raw.get("contracts", False))
         return out
 
     def to_json(self) -> dict[str, Any]:
         return {"mode": self.mode, "roles": self.roles, "levels": self.levels,
-                "companies": self.companies}  # fmt: skip
+                "companies": self.companies, "contracts": self.contracts}  # fmt: skip
 
     def validate(self) -> None:
         if self.mode not in MODES:
@@ -128,9 +135,16 @@ def fit(lead: Lead, goal: GoalConfig) -> tuple[float, str]:
     gig, hit = _first("gig", title)
     if not gig:
         gig, hit = _first("gig_text", lead.text[:3000])
+    roles = roles_of(title, goal.roles)
+    if goal.contracts and (gig or not roles):
+        code, _ = _first("code_work", title)
+        ai = _AI_WORK.search(title)
+        ai_company = "ai-company" in lead.tags  # sources.AI_COMPANY
+        if code and (gig or ai or ai_company):
+            why = hit or (ai.group(0) if ai else "AI company")
+            return _contract_fit(lead, goal, why)
     if gig:
         return 0.0, f"off-goal: gig work ({hit[:40]})"
-    roles = roles_of(title, goal.roles)
     if not roles:
         return 0.0, "off-goal: role not in your goal"
     level = level_of(title)
@@ -152,6 +166,19 @@ def fit(lead: Lead, goal: GoalConfig) -> tuple[float, str]:
         score += 0.1
         bits.append("a company you named")
     return round(max(0.0, min(1.0, score)), 2), "goal: " + ", ".join(bits)
+
+
+def _contract_fit(lead: Lead, goal: GoalConfig, hit: str) -> tuple[float, str]:
+    """An AI contract on code: on the goal below a role at a wanted level."""
+    level = level_of(lead.title)
+    if level and level not in goal.levels:
+        return 0.0, f"off-goal: {level} level"
+    score = 0.4 + (0.1 if level else 0.0)
+    bits = [f"AI contract on code ({hit[:30]})", level or "level not posted"]
+    if _preferred(lead, goal.companies):
+        score += 0.1
+        bits.append("a company you named")
+    return round(score, 2), "goal: " + ", ".join(bits)
 
 
 def apply(lead: Lead, goal: GoalConfig) -> str:

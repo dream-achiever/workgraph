@@ -133,12 +133,19 @@ def run(
             continue
         kept.append(rank.score(lead, cfg, fb, day, lead.source in ai_boards))
     kept.sort(key=lambda x: rank.order(x, cfg))
+    seen = read_obj(seen_path(paths))
+
+    def is_new(x: Lead) -> bool:  # first found today (or never): worth new work
+        return bool(seen.get(x.id, {}).get("first", res.day) >= res.day)
+
     if model and cfg.use_model:
         chat, name = model
         res.model = name
+        # the model only reads leads not found on an earlier day: no repeat work
         res.model_read = classify.classify(
-            chat, name, kept[: cfg.max_per_day * 2], cfg, day, log=log
-        )
+            chat, name, [x for x in kept if is_new(x)][: cfg.max_per_day * 2],
+            cfg, day, log=log,
+        )  # fmt: skip
         survivors = []
         for lead in kept:
             if lead.night == "no":
@@ -150,8 +157,7 @@ def run(
                 else lead
             )
         kept = sorted(survivors, key=lambda x: rank.order(x, cfg))
-    seen = read_obj(seen_path(paths))
-    fresh = [x for x in kept if seen.get(x.id, {}).get("first", res.day) >= res.day]
+    fresh = [x for x in kept if is_new(x)]
     if alive is not None and fresh:
         res.dead = _drop_dead(fresh[: cfg.max_per_day + 10], alive)
         if res.dead:

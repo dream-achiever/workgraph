@@ -267,6 +267,54 @@ def rss(src: Source, fetch: Fetch) -> list[Lead]:
     return out
 
 
+# ------------------------------------------------------------ Odoo job pages
+
+_ODOO_CARD = re.compile(r'<a href="(/jobs/detail/[^"#?]+)"[^>]*>(.*?)</a>', re.S)
+_ODOO_TITLE = re.compile(r"<h\d[^>]*>(.*?)</h\d>", re.S)
+_ODOO_DATE = re.compile(r"(\d{2})/(\d{2})/(\d{4})")
+AI_COMPANY = "ai-company"  # tag: the source is a company that sells AI work
+
+
+def odoo(src: Source, fetch: Fetch) -> list[Lead]:
+    """A company's public Odoo ``/jobs`` page: one card per open post.
+
+    Odoo is a common open-source website builder; its jobs page is plain HTML
+    meant for job seekers (read only when robots.txt allows it)."""
+    parts = urllib.parse.urlsplit(src.url)
+    base = f"{parts.scheme}://{parts.netloc}"
+    page = fetch(src.url).decode("utf-8", errors="replace")
+    out, seen = [], set()
+    for href, card in _ODOO_CARD.findall(page):
+        head = _ODOO_TITLE.search(card)
+        title = plain(head.group(1)) if head else ""
+        if not title or href in seen:
+            continue
+        seen.add(href)
+        addr = re.search(r'itemprop="streetAddress"[^>]*>(.*?)</span>', card, re.S)
+        place = (
+            ", ".join(
+                x.strip() for x in re.split(r"<br\s*/?>", addr.group(1)) if x.strip()
+            )
+            if addr
+            else ""
+        )
+        m = _ODOO_DATE.search(card)
+        posted = f"{m.group(3)}-{m.group(1)}-{m.group(2)}" if m else ""
+        out.append(
+            Lead(
+                source=src.name,
+                label=src.label,
+                url=base + href,
+                title=title,
+                company=src.label,
+                posted=posted,
+                location=plain(place),
+                tags=[AI_COMPANY] if src.ai else [],
+            )
+        )
+    return out
+
+
 # ------------------------------------------------------- Hacker News threads
 
 _HN_ITEM = "https://news.ycombinator.com/item?id="
@@ -474,6 +522,7 @@ KINDS: dict[str, Adapter] = {
     "greenhouse": greenhouse,
     "lever": lever,
     "ashby": ashby,
+    "odoo": odoo,
 }
 
 
@@ -496,6 +545,7 @@ def builtin() -> list[Source]:
             pages=int(s.get("pages", 1)),
             terms=str(s.get("terms") or ""),
             urls=[str(u) for u in s.get("urls", [])],
+            ai=bool(s.get("ai", False)),
         )
         for s in data.get("source", [])
     ]

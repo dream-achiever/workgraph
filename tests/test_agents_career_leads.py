@@ -743,6 +743,27 @@ def test_run_with_model_reads_unknown_hours(
     assert res.model == "m" and res.model_read == 0 and chat.prompts
 
 
+def test_leads_found_on_an_earlier_day_get_no_model_work_again(
+    paths: HubPaths, cfg: lcfg.LeadsConfig, fixed_sources: None
+) -> None:
+    chat = FakeChat('{"quote": "", "kind": "none"}')
+    runner.run(
+        paths, cfg, fetch=fake_fetch, now=_now(NOV), model=(chat, "m"), alive=None
+    )
+    assert chat.prompts  # day one: unknown hours are read
+    again = FakeChat('{"quote": "", "kind": "none"}')
+    runner.run(  # the same day again: still new, read again
+        paths, cfg, fetch=fake_fetch, now=_now(NOV), model=(again, "m"), alive=None
+    )
+    assert again.prompts
+    later = FakeChat('{"quote": "", "kind": "none"}')
+    res = runner.run(
+        paths, cfg, fetch=fake_fetch, now=_now(NOV + dt.timedelta(days=1)),
+        model=(later, "m"), alive=None,
+    )  # fmt: skip
+    assert res.new == [] and res.kept and later.prompts == []
+
+
 def test_votes_and_find(
     paths: HubPaths, cfg: lcfg.LeadsConfig, fixed_sources: None
 ) -> None:

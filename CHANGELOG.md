@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.122.0] - 2026-12-12
+
+- feat(career): AI-company contracts on code at any hour, Aqusag and Turing sources, no repeat work on earlier leads
+
 ## [0.121.0] - 2026-12-12
 
 - feat(career): one-page A4 ATS résumé per company and role family in a folder per company, and applied jobs teach lead ranking
