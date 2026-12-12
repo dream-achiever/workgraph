@@ -1,0 +1,21 @@
+tests/test_agents_career_leads_tailor.py
+  s_aa3b76620595ea::t_5e93f2a636d260 363-373
+src/workgraph/agents/career/leads/runner.py
+  s_aa3b76620595ea::t_5e93f2a636d260 10-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b52b57ace175b7cb300d7ee84391db7d710693af",
+  "prompts": {},
+  "sessions": {
+    "s_aa3b76620595ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f0ca25d-7661-4b8c-b8ef-bef50b3c5d47",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
