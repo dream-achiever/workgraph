@@ -1,0 +1,48 @@
+src/workgraph/agents/localmodels/hours.py
+  s_2cb7f9b54d43b0::t_a1f3de5370ed82 9-10,31,206,211-213,215-217,234
+tests/test_agents_guard_local_runner.py
+  s_f9850c40b8b156::t_9ec70b05ee7f40 1-14,16-38,40-49,54-62,65,67,71-72
+  s_f9850c40b8b156::t_4a98e9e228c1d2 50-52
+  s_f9850c40b8b156::t_6d67b0af13f8ff 15
+  s_f9850c40b8b156::t_238ca2fb47254a 39
+  s_f9850c40b8b156::t_ca515244433912 53
+  s_f9850c40b8b156::t_6b2aa6cb0c3dcf 63-64
+  s_f9850c40b8b156::t_172ab9e83026a1 66
+  s_f9850c40b8b156::t_f50fe1f8c50dd6 68-70
+  s_f9850c40b8b156::t_da96dc375f171b 73-74
+tests/test_agents_career_leads.py
+  s_f9850c40b8b156::t_53334d66128ac3 1044-1074
+  s_f9850c40b8b156::t_bf275649411224 10
+src/workgraph/agents/localmodels/holidays.py
+  s_2cb7f9b54d43b0::t_fbcee1914139e5 1-21,23-77,79-263
+  s_2cb7f9b54d43b0::t_f946b4c90d2383 22,78
+src/workgraph/agents/localmodels/cli.py
+  s_2cb7f9b54d43b0::t_f946b4c90d2383 90-107,241-242,384,389,398-400,402,416-417,460-511
+  s_2cb7f9b54d43b0::t_fc45dd263b190f 512-514
+src/workgraph/agents/career/cli_leads.py
+  s_f9850c40b8b156::t_d7882f5ccd0412 316-325,332-334,912-914
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4c9eccadcf25e382c676423c5279af51a64a5e98",
+  "prompts": {},
+  "sessions": {
+    "s_2cb7f9b54d43b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ea07b134-fd87-46a3-8373-3b3ad8496ea3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_f9850c40b8b156": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "42191d3f-b764-49a0-b997-0200ed11c216",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
