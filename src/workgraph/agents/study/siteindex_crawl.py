@@ -201,9 +201,12 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
     gone = {h for h, v in siteindex_alive.load(paths).items()
             if v.get("state") in siteindex_alive.GONE}  # fmt: skip
     bad = siteindex_blocklist.load(paths)  # malware/phishing, even unchecked
+    from workgraph.agents.study.siteindex_service_cos import is_service
+
     return [
         s for s in swapped
         if s["host"] not in gone and not siteindex_blocklist.listed(s["host"], bad)
+        and not is_service(s["host"])  # service-based companies: never
     ]  # fmt: skip
 
 

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.6] - 2026-12-12
+
+- fix(study): never index service-based company websites and drop existing ones
+
 ## [0.127.5] - 2026-12-12
 
 - fix(study): check websites daily and drop a working site only after two bad days

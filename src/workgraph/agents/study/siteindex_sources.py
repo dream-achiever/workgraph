@@ -264,8 +264,10 @@ NOT_SOURCE = re.compile(
 
 def not_source(host: str) -> bool:
     """A host that is never a learning source."""
+    from workgraph.agents.study.siteindex_service_cos import is_service
+
     host = host.lower().removeprefix("www.")
-    return host in NOT_SOURCE_HOSTS or bool(NOT_SOURCE.search(host))
+    return host in NOT_SOURCE_HOSTS or bool(NOT_SOURCE.search(host)) or is_service(host)
 
 
 def _evidence(row: dict[str, Any]) -> str:
