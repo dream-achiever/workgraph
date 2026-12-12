@@ -419,12 +419,14 @@ def _not_started(paths: HubPaths, indexed: set[str]) -> list[str]:
     """Websites the indexer will read that have no index yet, in its order.
     Status must not fail when the list cannot be built, so it is then empty."""
     from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_signin as si
 
     try:
         hosts = [str(s["host"]) for s in crawl.candidates(paths)]
     except Exception:  # status still shows the indexed sites
         return []
-    return [h for h in dict.fromkeys(hosts) if h not in indexed]
+    skip = {h for h, c in si.choices(paths).items() if c == "skip"}
+    return [h for h in dict.fromkeys(hosts) if h not in indexed and h not in skip]
 
 
 # what repairs each failure cause (siteindex_outage, siteindex_crawl)

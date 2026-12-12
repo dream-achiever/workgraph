@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.8] - 2026-12-12
+
+- fix(study): show sites you removed as left out in site status, not as not started
+
 ## [0.127.7] - 2026-12-12
 
 - fix(study): never index news, ethical hacking, government or package repository sites

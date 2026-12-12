@@ -21,6 +21,8 @@ STATE_WHY = {
     "notfound": "gone: the bookmarked pages are not there any more",
     "malicious": "gone: the site was flagged as malicious",
 }
+# a site you removed (study site signin --skip / --skip-from / review)
+REMOVED = "removed by you: never indexed (undo: study site signin --undo HOST)"
 
 
 def _skip_kind(host: str) -> str:
@@ -89,7 +91,14 @@ def left_out(paths: HubPaths, shown: set[str]) -> list[tuple[str, str]]:
         raw = [str(s["host"]) for s in crawl.candidates(paths, alive=False)]
         alive = siteindex_alive.load(paths)
         bad = siteindex_blocklist.load(paths)
-        out = {h: _why(h, alive, bad) for h in dict.fromkeys(raw) if h not in shown}
+        from workgraph.agents.study.siteindex_signin import choices
+
+        skip = {h for h, c in choices(paths).items() if c == "skip"}
+        out = {
+            h: REMOVED if h in skip else _why(h, alive, bad)
+            for h in dict.fromkeys(raw)
+            if h not in shown
+        }
         for h, why in _skipped(paths).items():
             if h not in shown:
                 out.setdefault(h, why)

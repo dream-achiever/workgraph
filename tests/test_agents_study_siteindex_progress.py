@@ -206,6 +206,39 @@ def test_cli_status_lists_every_website_with_why_left_out(
     assert "dead.example.org" in capsys.readouterr().out
 
 
+def test_cli_status_shows_sites_you_removed_as_left_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A skipped site (signin --skip/--skip-from) was listed as "not started"
+    and its company-site twin as "company site": it is "removed by you"."""
+    from workgraph.agents.study import bookmarks
+    from workgraph.agents.study import siteindex_alive as alive
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_frontier as frontier
+    from workgraph.agents.study import siteindex_goal as gm
+    from workgraph.agents.study import siteindex_signin as si
+
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    monkeypatch.setattr(frontier, "for_run", lambda *a: [])
+    monkeypatch.setattr(gm, "warning", lambda *a: "")
+    monkeypatch.setattr(
+        crawl,
+        "candidates",
+        lambda *a, **k: [{"host": h} for h in (H, "kept.example.org", "css.ex.org")],
+    )
+    monkeypatch.setattr(alive, "load", lambda p: {})
+    monkeypatch.setattr(bookmarks, "items", lambda p: [])
+    si.choose_many(paths, ["css.ex.org"], "skip")
+    assert cli_site._status(argparse.Namespace(), paths, cfgmod.StudyConfig()) == 0
+    lines = capsys.readouterr().out.splitlines()
+    (row,) = [x for x in lines if x.startswith("css.ex.org ")]
+    assert "removed by you: never indexed" in row
+    assert any(x.startswith("kept.example.org ") and x.endswith("not started")
+               for x in lines)  # fmt: skip
+    assert "3 websites in all: 1 indexed, 1 not started, 1 left out" in lines
+
+
 def test_left_out_never_breaks_status(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
