@@ -126,6 +126,8 @@ class LeadsConfig:
     search: SearchConfig = field(default_factory=SearchConfig)  # ADR-0086
     goal: GoalConfig = field(default_factory=GoalConfig)  # off = ranking as before
     sort: str = "goal"  # goal = goal fit, AI, score (as before); pay = best pay first
+    tailor: bool = False  # a one-page A4 résumé PDF per new lead (tailor.py)
+    tailor_dir: str = ""  # where they go, a folder per company; "" = leads/tailored
 
     # ------------------------------------------------------------------ checks
 
@@ -221,6 +223,8 @@ class LeadsConfig:
             "search": self.search.to_json(),
             "goal": self.goal.to_json(),
             "sort": self.sort,
+            "tailor": self.tailor,
+            "tailor_dir": self.tailor_dir,
         }
 
 
@@ -238,7 +242,15 @@ def load(paths: HubPaths) -> LeadsConfig:
     cfg = LeadsConfig()
     if not raw:
         return cfg
-    for key in ("window", "tz", "country", "at", "chrome_profile", "sort"):
+    for key in (
+        "window",
+        "tz",
+        "country",
+        "at",
+        "chrome_profile",
+        "sort",
+        "tailor_dir",
+    ):
         if isinstance(raw.get(key), str):
             setattr(cfg, key, raw[key].strip())
     for key in (
@@ -258,7 +270,7 @@ def load(paths: HubPaths) -> LeadsConfig:
     for key in ("max_per_day", "max_age_days", "port"):
         with contextlib.suppress(TypeError, ValueError):
             setattr(cfg, key, int(raw.get(key, getattr(cfg, key))))
-    for key in ("keep_unknown_type", "notify", "use_model"):
+    for key in ("keep_unknown_type", "notify", "use_model", "tailor"):
         if key in raw:
             setattr(cfg, key, bool(raw[key]))
     if isinstance(raw.get("sources"), dict):

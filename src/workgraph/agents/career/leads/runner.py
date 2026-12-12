@@ -5,7 +5,9 @@ Writes ``~/.agents/career/leads/<date>.json`` (every kept lead, scored, with
 the drop counts and each source's status) and ``<date>.md``; the browser view
 is the served board (ADR-0084).
 ``seen.json`` remembers when each job was first shown, so the digest lists
-new jobs once; ``votes.jsonl`` holds the developer's up/down votes.
+new jobs once; ``votes.jsonl`` holds the developer's up/down votes ("Not for
+me" is a down vote). A job marked applied in the pipeline counts as an up
+vote while it stays applied (``applied_votes``).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents.career import pipeline
 from workgraph.agents.career.leads import classify, nightfit, rank, sources
 from workgraph.agents.career.leads import config as cfgmod
 from workgraph.agents.career.leads import fetch as fetchmod
@@ -115,7 +118,9 @@ def run(
     res = RunResult(day=day.isoformat(), fetched=len(raw), status=status)
     leads = dedupe(raw, prefer=lambda x: nightfit.eligibility(x, cfg)[0])
     res.unique = len(leads)
-    fb = rank.Feedback.from_votes(read_rows(votes_path(paths)))
+    fb = rank.Feedback.from_votes(
+        [*read_rows(votes_path(paths)), *applied_votes(paths)]
+    )
     dropped: Counter[str] = Counter()
     kept: list[Lead] = []
     for lead in leads:
@@ -167,6 +172,28 @@ def run(
     write_obj(day_path(paths, day), res.to_json())
     fetchmod.prune(cache)
     return res
+
+
+APPLIED = ("applied", "screen", "loop", "offer", "closed")
+
+
+def applied_votes(paths: HubPaths) -> list[dict[str, Any]]:
+    """An up vote per job the developer applied to: what they apply for is
+    what they want more of. A job moved back to 'lead' (Undo) does not count;
+    a closed one counts only when it was applied to."""
+    out = []
+    for j in pipeline.load(paths)["jobs"]:
+        stage = j.get("stage")
+        went = {h.get("stage") for h in j.get("history") or [] if isinstance(h, dict)}
+        if stage in APPLIED and (stage != "closed" or went & set(APPLIED[:-1])):
+            out.append(
+                {
+                    "vote": 1,
+                    "company": j.get("company", ""),
+                    "title": j.get("title", ""),
+                }
+            )
+    return out
 
 
 def _drop_dead(leads: list[Lead], alive: Callable[[str], bool | None]) -> int:

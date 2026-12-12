@@ -150,8 +150,11 @@ def step(
     tabs: Callable[[], set[str]] = _tab_hosts,
     home_page: Callable[[str], str] = _home_page,
     window_open: Callable[[], bool] = _window_open,
+    closer: Callable[[HubPaths], Any] | None = None,
 ) -> dict[str, Any]:
-    """One job run's sign-in work; what it did."""
+    """One job run's sign-in work; what it did. After opening a page in the
+    study window, ``closer`` (default: the real watcher, unless ``opener`` is
+    a stand-in) closes that browser once you are signed in."""
     from workgraph.agents.study import siteindex_autosignin as auto
     from workgraph.agents.study import siteindex_signin as si
 
@@ -256,5 +259,12 @@ def step(
             out["opened"].append(h)
             opened_today += 1
             log(f"site {h}: opened {url} for you to sign in ({where} profile)")
+            if where == "study":
+                if closer is None and opener is None:
+                    from workgraph.agents.study import siteindex_signin_close as sc
+
+                    closer = sc.start
+                if closer is not None:
+                    closer(paths)
     _save(paths, state)
     return out

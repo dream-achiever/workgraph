@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.120.0] - 2026-12-12
+
+- feat(career): one-page A4 ATS résumé per company and role family in a folder per company, and applied jobs teach lead ranking
+
 ## [0.119.0] - 2026-12-12
 
 - feat(study): curate talks and websites by goal on their own: strict channel review, goal channel catalog, sources approved by meaning

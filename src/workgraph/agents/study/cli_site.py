@@ -164,6 +164,15 @@ def add_parsers(s: Any) -> None:
         action="store_true",
         help="once: sign in to Google in workgraph's study browser profile",
     )
+    si.add_argument(
+        "--done",
+        action="store_true",
+        help="close workgraph's study browser now (it also closes by itself "
+        "once you are signed in or close its tabs)",
+    )
+    si.add_argument(  # the background watcher started after a sign-in page opens
+        "--close-when-done", action="store_true", help=argparse.SUPPRESS
+    )
     ac = sub.add_parser("account", help="The account you use on learning sites")
     ac.add_argument("email", nargs="?", default="")
     ac.add_argument("--clear", action="store_true")
@@ -500,11 +509,31 @@ def _public_note(sign: dict[str, Any]) -> str:
     return f" ({v.get('walls', 0)} pages behind sign-in: sign in to read them)"
 
 
+_CLOSES = (
+    "the study browser closes by itself once you are signed in (or when you "
+    "close its tabs); close it now: `workgraph agents study site signin --done`"
+)
+
+
 def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_crawl as crawl
     from workgraph.agents.study import siteindex_run
     from workgraph.agents.study import siteindex_signin as si
 
+    if getattr(args, "close_when_done", False):
+        from workgraph.agents.study import siteindex_signin_close as sclose
+
+        print(f"study browser watcher: {sclose.serve(paths)}")
+        return 0
+    if getattr(args, "done", False):
+        from workgraph.agents.study import siteindex_signin_close as sclose
+
+        print(
+            "closed workgraph's study browser"
+            if sclose.quit_now()
+            else "workgraph's study browser is not open"
+        )
+        return 0
     if getattr(args, "in_job", None):
         cfg.site_signin_job = args.in_job == "on"
         cfgmod.save(paths, cfg)
@@ -579,6 +608,11 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         from workgraph.agents.study import siteindex_autosignin as auto
 
         ok = auto.setup(paths, cfg.site_browser, cfg.site_profile)
+        if ok:
+            from workgraph.agents.study import siteindex_signin_close as sclose
+
+            sclose.start(paths)
+            print(_CLOSES)
         print(
             "opened Google sign-in in workgraph's study browser profile; sign in as "
             f"{cfg.site_account or 'your site account'}, then run "
@@ -628,6 +662,7 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     rows = must + maybe
     from workgraph.agents.study import siteindex_autosignin as auto
 
+    in_study = False
     for r in rows[: max(0, args.open)]:
         where = auto.open_for_signin(
             paths,
@@ -637,11 +672,17 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             site_profile=cfg.site_profile,
             account=cfg.site_account,
         )
+        in_study = in_study or where == "study"
         print(
             f"opened {r['url']} ({where} profile)"
             if where
             else f"could not open {r['url']}"
         )
+    if in_study:
+        from workgraph.agents.study import siteindex_signin_close as sclose
+
+        sclose.start(paths)
+        print(_CLOSES)
     print(
         "no account on a site? `study site signin --public <host>`; "
         "not wanted: `--skip <host>`"

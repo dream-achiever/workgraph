@@ -24,6 +24,7 @@ from workgraph.agents.career.leads import (
     runner,
     serve,
     sources,
+    tailor,
 )
 from workgraph.agents.career.leads import config as lcfg
 from workgraph.agents.career.leads.normalize import Lead
@@ -100,6 +101,16 @@ def add_parsers(sub: Any) -> None:
     rr.add_argument("name")
     rg = rss.add_parser("suggest", help="Which résumé to send for one lead, and why")
     rg.add_argument("id")
+    tl = ls.add_parser(
+        "tailor",
+        help="One-page A4 résumé PDFs per company and role family (one lead or "
+        "the day's new leads)",
+    )
+    tl.add_argument("id", nargs="?", default="", help="lead id (default: all new)")
+    tl.add_argument("--day", default="", help="YYYY-MM-DD (default: latest run)")
+    tl.add_argument(
+        "--resume", default="", help="base résumé name (default: suggested)"
+    )
     sh = ls.add_parser("show", help="One lead in full")
     sh.add_argument("id")
     pr = ls.add_parser("promote", help="Add a lead to your pipeline at stage 'lead'")
@@ -170,6 +181,15 @@ def add_parsers(sub: Any) -> None:
     c.add_argument("--max-per-day", type=int)
     c.add_argument("--max-age-days", type=int)
     c.add_argument("--notify", choices=["on", "off"])
+    c.add_argument(
+        "--tailor-dir",
+        help="folder for tailored résumés, a folder per company ('' = the hub)",
+    )
+    c.add_argument(
+        "--tailor",
+        choices=["on", "off"],
+        help="the daily run keeps a one-page A4 résumé per company and role family",
+    )
     c.add_argument(
         "--model", choices=["on", "off"], help="local model reads unclear hours"
     )
@@ -251,6 +271,7 @@ def _leads(args: argparse.Namespace, paths: HubPaths, career_cfg: Any) -> int:
         "resolve": _resolve,
         "fill": _fill,
         "resume": _resume,
+        "tailor": _tailor,
         "show": _show,
         "promote": _promote,
         "vote": _vote,
@@ -306,6 +327,10 @@ def _run(
         found = applylink.resolve_many(paths, leads, get, searcher=searcher(paths, cfg))
         direct = sum(1 for x in found.values() if x.direct)
         _log(f"direct application forms: {direct} of {len(leads)}")
+    if cfg.tailor and leads:
+        made = tailor_leads(paths, cfg, leads)
+        out = tailored_dir(paths, cfg)
+        _log(f"tailored résumés: {len(made)} of {len(leads)} in {out}")
     errors = [k for k, v in res.status.items() if v.startswith("error")]
     ai = sum(1 for x in leads if digest.is_ai(x))
     summary = (
@@ -548,6 +573,64 @@ def _resume(
     return 0
 
 
+def tailored_dir(paths: HubPaths, cfg: lcfg.LeadsConfig | None = None) -> Path:
+    """The folder of tailored résumés (a folder per company in it): the
+    ``tailor_dir`` setting, else ``leads/tailored`` in the hub."""
+    if cfg is not None and cfg.tailor_dir:
+        return Path(cfg.tailor_dir).expanduser()
+    return lcfg.leads_dir(paths) / "tailored"
+
+
+def tailor_leads(
+    paths: HubPaths,
+    cfg: lcfg.LeadsConfig,
+    leads: list[Lead],
+    resume: str = "",
+) -> dict[str, Path]:
+    """Tailored one-page PDFs, one per company and role family, from the
+    résumé suggested for the first post (or the one named)."""
+    words = board.vocab(cfg)
+    terms = board.resume_terms(paths, cfg, words)
+    named = next((r for r in cfg.resumes if r.name == resume), None)
+    if resume and named is None:
+        raise ValueError(f"no résumé named {resume!r}")
+
+    def pick(lead: Lead) -> resumes.Suggestion | None:
+        if named is not None:
+            return resumes.Suggestion(named.name, named.path, [], [], [], 0, [])
+        return resumes.suggest(lead, cfg.resumes, terms, words)
+
+    if cfg.goal.on:  # no résumé for a post outside the goal
+        leads = [x for x in leads if not x.goal_why.startswith("off-goal")]
+    return tailor.make_many(leads, pick, words, tailored_dir(paths, cfg), _log)
+
+
+def _tailor(
+    args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
+) -> int:
+    if not cfg.resumes:
+        print("no résumés yet: `career leads resume add NAME FILE`")
+        return 1
+    if args.id:
+        leads = [runner.find_lead(paths, args.id)]
+        day = lcfg.today(cfg)
+    else:
+        found = (
+            dt.date.fromisoformat(args.day) if args.day else runner.latest_day(paths)
+        )
+        if found is None:
+            print("no leads yet: `career leads run`")
+            return 1
+        day = found
+        leads = _new_leads(runner.load_day(paths, day))
+    made = tailor_leads(paths, cfg, leads, args.resume)
+    for lead in leads:
+        f = made.get(lead.id)
+        print(f"{'ok  ' if f else 'skip'} {lead.title} — {lead.company}: {f or '-'}")
+    print(f"{len(made)} of {len(leads)} written to {tailored_dir(paths, cfg)}")
+    return 0 if made or not leads else 1
+
+
 def _show(
     args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
 ) -> int:
@@ -686,6 +769,7 @@ def _config(
     setv("min_hourly_usd", args.min_hourly_usd)
     setv("at", args.at)
     setv("sort", args.sort)
+    setv("tailor_dir", args.tailor_dir)
     if getattr(args, "days", None) is not None:
         from workgraph.agents.study.config import parse_days
 
@@ -717,6 +801,7 @@ def _config(
         ("keep_unknown_type", "keep_unknown_type"),
         ("notify", "notify"),
         ("model", "use_model"),
+        ("tailor", "tailor"),
     ):
         value = getattr(args, flag)
         if value:
