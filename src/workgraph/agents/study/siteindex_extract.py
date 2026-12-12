@@ -81,7 +81,9 @@ _SKIP_LINK = re.compile(
     # code-host app pages (issues, pull requests...): not lessons
     r"issues|pulls?|discussions|actions|projects|security|pulse|graphs|"
     r"stargazers|forks|watchers|network|commits?|branches|releases|compare|"
-    r"blame|raw|edit|subscription|notifications|sponsors)(?:/|$)",
+    r"blame|raw|edit|subscription|notifications|sponsors|"
+    # a script's empty value in a link (bugfree.ai /course/undefined)
+    r"undefined|null|NaN)(?:/|$)",
     re.I,
 )
 
@@ -184,11 +186,14 @@ def host_of(url: str) -> str:
 
 
 def norm_url(url: str) -> str:
-    """No fragment, no query (except a page number), no trailing slash noise."""
+    """No fragment, no query (except a page number), no trailing slash noise.
+    A backslash in the path is a slash, as browsers read it: escaped links in
+    a page's script (``.../\\\\\\``) were saved as failing pages (infoq.com,
+    2026-12-12)."""
     p = urllib.parse.urlsplit(url)
     q = urllib.parse.parse_qsl(p.query)
     keep = [(k, v) for k, v in q if k.lower() in ("page", "p")]
-    path = re.sub(r"/{2,}", "/", p.path or "/")
+    path = re.sub(r"/{2,}", "/", (p.path or "/").replace("\\", "/"))
     return urllib.parse.urlunsplit(
         (p.scheme.lower(), p.netloc.lower(), path, urllib.parse.urlencode(keep), "")
     )

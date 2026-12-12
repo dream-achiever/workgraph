@@ -98,6 +98,30 @@ def public_url(url: str) -> str:
     return url
 
 
+# characters a URL path or query may carry as they are; "%" keeps escapes
+_URL_SAFE = "/%:@!$&'()*+,;=-._~?#[]"
+
+
+def wire_url(url: str) -> str:
+    """``url`` with non-ASCII characters percent-encoded (UTF-8), as a browser
+    sends it. urllib refuses them with UnicodeEncodeError, saved as a
+    "network" failure: genai.owasp.org's translated pages (2026-12-12)."""
+    if url.isascii():
+        return url
+    p = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit(
+        (
+            p.scheme,
+            p.netloc.encode("idna").decode("ascii")
+            if not p.netloc.isascii()
+            else p.netloc,
+            urllib.parse.quote(p.path, safe=_URL_SAFE),
+            urllib.parse.quote(p.query, safe=_URL_SAFE),
+            urllib.parse.quote(p.fragment, safe=_URL_SAFE),
+        )
+    )
+
+
 class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
         public_url(newurl)  # every hop must be public too
@@ -142,7 +166,7 @@ def fetch(url: str, private: dict[str, str] | None = None, cut: bool = False) ->
     web page over ``MAX_BYTES`` is cut, not refused (``too_large``)."""
     public_url(url)
     req = urllib.request.Request(
-        url,
+        wire_url(url),
         headers={
             "User-Agent": UA,
             "Accept": "application/rss+xml, application/atom+xml, "

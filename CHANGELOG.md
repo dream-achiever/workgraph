@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.14] - 2026-12-12
+
+- fix(study): encode non-ASCII site URLs, read backslashes as slashes, skip undefined links, server errors no longer stop a site's run
+
 ## [0.127.13] - 2026-12-12
 
 - fix(study): H-1B salary filing pages are job pages, out of the site index; levels.fyi failures 1,432 -> 68

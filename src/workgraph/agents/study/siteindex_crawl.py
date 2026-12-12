@@ -450,6 +450,14 @@ def _wayback(url: str, get: Fetch) -> Extract:
     return ex
 
 
+def _answered(exc: BaseException) -> bool:
+    """Did the server answer (an HTTP status, also inside a reader's
+    ``ReadError``)? Then the Mac is online, whatever the status."""
+    return isinstance(exc, urllib.error.HTTPError) or isinstance(
+        exc.__cause__, urllib.error.HTTPError
+    )
+
+
 def _status(exc: BaseException) -> str:
     from workgraph.agents.study.bookmarks_readers import reason_of
 
@@ -555,6 +563,7 @@ def crawl(
             if site.get("whole", True):
                 outage.settle_blocked(con, site["url"], WELL_KNOWN)
             outage.settle_offscope(con, lambda u: _in_scope(u, site))
+            outage.settle_bad_urls(con)
             got["queued"] += outage.retry_blocked(con, today)
             got["queued"] += outage.retry_failed(con, today)
             for u in bookmarked:
@@ -672,7 +681,11 @@ def crawl(
                 else:
                     store.mark(con, url, why, today.isoformat())
                     got["failed"] += 1
-                    if why != "network":
+                    # a server error (HTTP 5xx) is an answer: the Mac is
+                    # online. Counted as offline, 3 broken pages in a row
+                    # (bugfree.ai, systemdesignschool.io) stopped every run
+                    # of the site before its readable pages (2026-12-12)
+                    if why != "network" or _answered(exc):
                         offline.clear()
                     elif offline.hit(q):
                         got["failed"] -= offline.requeue(con)

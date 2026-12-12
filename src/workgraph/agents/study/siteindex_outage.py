@@ -129,6 +129,45 @@ def settle_blocked(con: sqlite3.Connection, base: str, probes: tuple[str, ...]) 
     return len(urls)
 
 
+def settle_bad_urls(con: sqlite3.Connection) -> int:
+    """Failed or queued pages saved under an address ``norm_url`` now writes
+    differently (a backslash from a script: infoq.com ``.../\\\\\\``, 2026-12-12)
+    or that is a script's empty value (``/undefined``): the failed page is
+    marked ``duplicate`` (not a failure), its proper address queued when it is
+    new. Returns pages and queue rows repaired."""
+    marks = ",".join("?" * (len(FAILED) + 1))
+    n = 0
+    rows = con.execute(
+        f"SELECT url, depth FROM pages WHERE status IN ({marks}) AND bookmarked=0",
+        (*FAILED, "blocked"),
+    ).fetchall()
+    for url, depth in rows:
+        fixed = norm_url(url)
+        junk = bool(_JUNK.search(url.split("?")[0]))
+        if fixed == url and not junk:
+            continue
+        con.execute("UPDATE pages SET status='duplicate' WHERE url=?", (url,))
+        store.done(con, url)
+        if not junk and store.page(con, fixed) is None:
+            store.enqueue(con, fixed, int(depth or 1), RETRY_PRIO, "retry")
+        n += 1
+    queued = con.execute("SELECT url, depth, prio, via FROM queue").fetchall()
+    for url, depth, prio, via in queued:
+        fixed = norm_url(url)
+        junk = bool(_JUNK.search(url.split("?")[0]))
+        if fixed == url and not junk:
+            continue
+        store.done(con, url)
+        if not junk and store.page(con, fixed) is None:
+            store.enqueue(con, fixed, int(depth or 1), float(prio or 0), str(via))
+        n += 1
+    return n
+
+
+# a script's empty value in a link path (bugfree.ai /course/undefined)
+_JUNK = re.compile(r"/(?:undefined|null|NaN)(?:/|$)")
+
+
 def settle_offscope(con: sqlite3.Connection, in_scope: Callable[[str], bool]) -> int:
     """Mark ``offscope`` (not a failure, never retried) the failed pages the
     crawl no longer reads (a job listing: levels.fyi had 1,261 failed

@@ -40,7 +40,7 @@ def get(url: str, etag: str = "", modified: str = "") -> Got:
         headers["If-None-Match"] = etag
     if modified:
         headers["If-Modified-Since"] = modified
-    req = urllib.request.Request(url, headers=headers)
+    req = urllib.request.Request(feeds.wire_url(url), headers=headers)
     try:
         with feeds._OPENER.open(req, timeout=feeds.TIMEOUT_S) as resp:
             data: bytes = feeds.read_body(resp, feeds.MAX_BYTES + 1)
