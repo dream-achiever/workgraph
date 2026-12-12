@@ -149,3 +149,71 @@ def test_cli_status_for_one_host_names_causes_and_fixes(
     assert "2 failed (blocked 1, network 1)" in out
     assert "not failures: duplicate 1" in out
     assert f"{H}: 2 failed" in out and "Internet Archive" in out
+
+
+def test_cli_status_lists_every_website_with_why_left_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import bookmarks
+    from workgraph.agents.study import siteindex_alive as alive
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_frontier as frontier
+    from workgraph.agents.study import siteindex_goal as gm
+
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    long_host = "a-very-long-engineering-blog-host-name.example.org"
+    monkeypatch.setattr(frontier, "for_run", lambda *a: [])
+    monkeypatch.setattr(gm, "warning", lambda *a: "")
+
+    def cands(*a: object, alive: bool = True) -> list[dict[str, str]]:
+        live = [{"host": H}, {"host": long_host}]
+        gone = ["dead.example.org", "old.example.org", "corp.example.com"]
+        return live if alive else [*live, *({"host": h} for h in gone)]
+
+    monkeypatch.setattr(crawl, "candidates", cands)
+    monkeypatch.setattr(
+        alive,
+        "load",
+        lambda p: {
+            "dead.example.org": {"state": "dead"},
+            "old.example.org": {"state": "moved", "final": long_host},
+        },
+    )
+    monkeypatch.setattr(
+        bookmarks,
+        "items",
+        lambda p: [("https://www.youtube.com/watch?v=1", {"route": "study"})],
+    )
+    assert cli_site._status(argparse.Namespace(), paths, cfgmod.StudyConfig()) == 0
+    lines = capsys.readouterr().out.splitlines()
+
+    def row(host: str) -> str:
+        (r,) = [x for x in lines if x.startswith(host + " ")]
+        return r
+
+    assert row(long_host).endswith("not started")  # full name, not cut at 30
+    assert row("dead.example.org").endswith("gone: the site no longer answers")
+    assert row("old.example.org").endswith(f"moved: now read as {long_host}")
+    assert row("corp.example.com").endswith("engineering blog or posts are read")
+    assert "skipped: video site" in row("youtube.com")
+    assert row(H).split()[1].startswith("█")  # indexed rows unchanged
+    assert any("1 sites, 0 with nothing left to read" in x for x in lines)
+    assert "6 websites in all: 1 indexed, 1 not started, 4 left out" in lines
+    # the host filter reaches left-out sites too
+    cfg = cfgmod.StudyConfig()
+    assert cli_site._status(argparse.Namespace(host="dead."), paths, cfg) == 0
+    assert "dead.example.org" in capsys.readouterr().out
+
+
+def test_left_out_never_breaks_status(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_left_out as lo
+
+    def boom(*a: object, **k: object) -> list[dict[str, str]]:
+        raise RuntimeError("bookmarks unreadable")
+
+    monkeypatch.setattr(crawl, "candidates", boom)
+    assert lo.left_out(HubPaths(tmp_path), set()) == []

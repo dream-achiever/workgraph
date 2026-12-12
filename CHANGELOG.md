@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.4] - 2026-12-12
+
+- fix(study): list every website in site status, with why each is left out
+
 ## [0.127.3] - 2026-12-12
 
 - fix(study): list sites not started yet in site status

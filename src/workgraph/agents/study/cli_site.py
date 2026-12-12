@@ -347,11 +347,13 @@ def _index(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
 def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_frontier as frontier
     from workgraph.agents.study import siteindex_goal as gm
+    from workgraph.agents.study import siteindex_left_out as lo
     from workgraph.agents.study import siteindex_query as q
 
     rows = q.status(paths)
     pending = _not_started(paths, {r["host"] for r in rows})
-    if not rows and not pending:
+    left = lo.left_out(paths, {r["host"] for r in rows} | set(pending))
+    if not rows and not pending and not left:
         print("no website indexed yet: workgraph agents study site index")
         return 0
     goals = frontier.for_run(paths, cfg)
@@ -364,25 +366,30 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if want:
         rows = [r for r in rows if want in r["host"].lower()]
         pending = [h for h in pending if want in h.lower()]
-        if not rows and not pending:
+        left = [(h, why) for h, why in left if want in h.lower()]
+        if not rows and not pending and not left:
             print(f"no indexed website matches {want!r}")
             return 1
+    # full host names, never cut: the column fits the longest one (30 to 50
+    # wide); a rare longer name pushes only its own row to the right
+    w = max([30, *(len(r["host"]) for r in rows), *map(len, pending)])
+    w = min(50, max([w, *(len(h) for h, _ in left)]))
+    dash = f"{'-':>5} {'-':>5} {'-':>4} {'-':>4} {'-':>4} {'-':>6} {'-':>6} {'-':>6}"
     print(
-        f"{'site':30} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
+        f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
         f"{'wall':>4} {'gone':>4} {'nodes':>6} {'edges':>6} {'signed':>6}  last"
     )
     for r in rows:
         print(
-            f"{r['host'][:30]:30} {_bar(r['progress']):>15} {r['ok']:>5} "
+            f"{r['host']:{w}} {_bar(r['progress']):>15} {r['ok']:>5} "
             f"{r['queued']:>5} {r['failed']:>4} {r['signin']:>4} "
             f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
             f"{r['signed']:>6}  {r['last']}"
         )
     for h in pending:
-        print(
-            f"{h[:30]:30} {_bar(0.0):>15} {'-':>5} {'-':>5} {'-':>4} {'-':>4} "
-            f"{'-':>4} {'-':>6} {'-':>6} {'-':>6}  not started"
-        )
+        print(f"{h:{w}} {_bar(0.0):>15} {dash}  not started")
+    for h, why in left:
+        print(f"{h:{w}} {'-':>15} {dash}  {why}")
     _status_total(rows)
     if pending:
         print(
@@ -390,6 +397,18 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             "the indexer reaches them): workgraph agents study site index HOST "
             "starts one now"
         )
+    if left:
+        kinds: dict[str, int] = {}
+        for _, why in left:
+            k = why.split(":")[0]
+            kinds[k] = kinds.get(k, 0) + 1
+        top = sorted(kinds.items(), key=lambda x: -x[1])
+        why_all = ", ".join(f"{k} {n}" for k, n in top)
+        print(f"{len(left)} sites left out ({why_all}): the reason is on each row")
+    print(
+        f"{len(rows) + len(pending) + len(left)} websites in all: {len(rows)} "
+        f"indexed, {len(pending)} not started, {len(left)} left out"
+    )
     if want:
         for r in rows:
             _status_causes(r)
