@@ -60,6 +60,7 @@ def test_fetch_sends_a_non_ascii_url_encoded(monkeypatch: Any) -> None:
             return Resp(b"<html>ok</html>")
 
     checked: list[str] = []
+
     def check(u: str) -> str:
         checked.append(u)
         return u
