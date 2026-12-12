@@ -47,6 +47,7 @@ from workgraph.agents.study import bookmarks, sites
 from workgraph.agents.study import siteindex_bookmark_rank as bmrank
 from workgraph.agents.study import siteindex_crawl_goal as goalcrawl
 from workgraph.agents.study import siteindex_graph as graph
+from workgraph.agents.study import siteindex_interview_exp as interview
 from workgraph.agents.study import siteindex_outage as outage
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.feeds import UA, Fetch, fetch
@@ -133,8 +134,8 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
         if row.get("route") != "study" and kind != "home":
             continue
         host = str(row.get("host") or bookmarks.host_of(url))
-        if _skip_host(host):
-            continue
+        if _skip_host(host) and not interview.in_scope(url):
+            continue  # a job site, unless the page is an interview experience
         p = urllib.parse.urlsplit(url)
         s = by.setdefault(
             host,
@@ -195,6 +196,8 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
     swapped = companies.apply(out, mine)[0]
     # a product/AI company's own website: only its engineering posts
     swapped = company_posts.restrict(swapped, mine)[0]
+    # Glassdoor, AmbitionBox, LeetCode Discuss: interview experiences only
+    swapped = interview.apply(swapped)
     gone = {h for h, v in siteindex_alive.load(paths).items()
             if v.get("state") in siteindex_alive.GONE}  # fmt: skip
     bad = siteindex_blocklist.load(paths)  # malware/phishing, even unchecked
@@ -228,6 +231,12 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
     h = bookmarks.host_of(url)
     if h != host and not h.endswith("." + host):
         return False
+    if interview.owns(host):  # a job site: its interview experiences only
+        return interview.in_scope(url) or url in {
+            norm_url(s) for s in site.get("seeds") or []
+        }
+    if site.get("interview") and interview.in_scope(url):
+        return True  # LeetCode: your pages, and interview posts besides
     if site.get("whole", True):
         return True
     path = urllib.parse.urlsplit(url).path
@@ -303,10 +312,12 @@ def _retry(old: Any, today: dt.date) -> bool:
     return old["status"] in RETRY and str(old["fetched"] or "")[:10] < today.isoformat()
 
 
-def _due(site: dict[str, Any], old: Any, today: dt.date) -> bool:
-    """A start page of a daily site not read today: read it again, its new
-    posts (today's interview experiences) get listed."""
-    if not site.get("daily") or old is None:
+def _due(site: dict[str, Any], old: Any, today: dt.date, url: str = "") -> bool:
+    """A start page of a daily site (or a daily listing such as LeetCode's
+    interview posts) not read today: read it again, its new posts (today's
+    interview experiences) get listed."""
+    daily = site.get("daily") or (url and url in (site.get("daily_urls") or ()))
+    if not daily or old is None:
         return False
     return str(old["fetched"] or "")[:10] < today.isoformat()
 
@@ -466,7 +477,7 @@ def crawl(
             got["queued"] += outage.retry_failed(con, today)
             for u in bookmarked:
                 old = store.page(con, u)
-                if old is None or _retry(old, today) or _due(site, old, today):
+                if old is None or _retry(old, today) or _due(site, old, today, u):
                     store.enqueue(con, u, 0, 3.0, "bookmark")
         # the bookmarks that fit the goals best are read first, not URL order
         bmrank.rank(con, goals or [], bmrank.info_of(site))
@@ -504,7 +515,8 @@ def crawl(
                 got["skipped"] += 1
                 continue
             lastmod = (store.get_meta(con, "sitemap", {}) or {}).get(url, "")
-            if not (url in bookmarked and _due(site, store.page(con, url), today)) and (
+            due = url in bookmarked and _due(site, store.page(con, url), today, url)
+            if not due and (
                 fr.fresh(con, url, today, lastmod)
                 if fr is not None
                 else _fresh(con, url, today)
@@ -624,6 +636,9 @@ def crawl(
             total += 1
             if fr is not None:
                 goalcrawl.after_read(con, fr, q, ex, prev, etag, modified, get, log)
+                if site.get("interview") and url not in (site.get("marks") or {}):
+                    # an interview experience that fits no goal: out of search
+                    interview.drop_off_goal(con, url, RELEVANT, today.isoformat())
             elif q["depth"] < MAX_DEPTH and not archived:
                 kids = {u for u, _ in ex.outline}
                 for u, t in ex.links:

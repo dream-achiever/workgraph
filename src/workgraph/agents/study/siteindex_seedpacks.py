@@ -13,6 +13,7 @@ book or one blog on a bigger site). Your own additions go in
 from __future__ import annotations
 
 from workgraph.agents.study.siteindex_company_blogs import product_blogs
+from workgraph.agents.study.siteindex_interview_exp import pack as interview_pack
 
 PACKS: dict[str, list[tuple[str, bool]]] = {
     "dsa": [
@@ -144,6 +145,36 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
         # every product company's engineering blog (siteindex_company_blogs)
         *product_blogs(),
     ],
+    # personal blogs of engineers at product and AI companies; like
+    # eng-blogs, only the posts that fit a goal are read (checked live
+    # 2026-12-12)
+    "engineer-blogs": [
+        ("https://www.brendangregg.com/blog/", False),  # Netflix, Intel: performance
+        ("https://eugeneyan.com/writing/", False),  # Amazon: ML systems, RecSys
+        ("https://karpathy.github.io/", True),  # OpenAI, Tesla
+        ("https://lilianweng.github.io/", True),  # OpenAI
+        ("https://huyenchip.com/blog/", False),  # ML systems design
+        ("https://www.allthingsdistributed.com/", True),  # Amazon CTO
+        ("https://brooker.co.za/blog/", False),  # AWS: distributed systems
+        ("https://muratbuffalo.blogspot.com/", True),  # AWS: databases, papers
+        ("https://sirupsen.com/", True),  # Shopify: napkin math
+        ("https://jack-vanlightly.com/", True),  # Confluent: distributed logs
+        ("https://charity.wtf/", True),  # Honeycomb: observability
+        ("https://notes.eatonphil.com/", True),  # databases
+        ("https://mitchellh.com/writing", False),  # HashiCorp
+        ("https://arpitbhayani.me/blogs", False),  # Google: system design
+        ("https://danluu.com/", True),  # Microsoft, Twitter
+        ("https://jvns.ca/", True),  # Stripe
+        ("https://lethain.com/", True),  # Stripe, Carta: engineering leadership
+        ("https://blog.pragmaticengineer.com/", True),  # Uber
+        ("https://www.evanjones.ca/", True),  # Google, Bluecore
+        ("https://matklad.github.io/", True),  # TigerBeetle, JetBrains
+        ("https://samwho.dev/", True),  # visual explainers
+    ],
+    # how engineers at product and AI companies were interviewed:
+    # AmbitionBox company/role pages and LeetCode Discuss posts, engineering
+    # roles only (siteindex_interview_exp)
+    "interview-experiences": interview_pack(),
     "career": [
         ("https://www.techinterviewhandbook.org/negotiation/", False),
         ("https://haseebq.com/my-ten-rules-for-negotiating-a-job-offer/", False),

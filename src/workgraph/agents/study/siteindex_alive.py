@@ -46,6 +46,12 @@ STATES = (
 # has nothing of what you bookmarked, a broken certificate, a site whose
 # pages are all 404, or a known malware/phishing host
 GONE = ("dead", "parked", "repurposed", "insecure", "notfound", "malicious")
+# failures that can last a day (server, certificate renewal, this Mac's
+# network): a site that worked is left out only when two checks in a row
+# fail, so one bad day never throws its indexed pages away. Malware, parked
+# and repurposed are about what the site is, so they count at once.
+TRANSIENT = ("dead", "insecure", "notfound")
+LIVE = ("ok", "moved")
 NOT_FOUND = {404, 410}
 SEEDS_TRIED = 3  # bookmarked pages tried before a 404 home page means gone
 UA = (
@@ -446,7 +452,9 @@ def check(
 ) -> dict[str, Probe]:
     """Probe ``sites``; a failure is tried again, slower, after the rest.
     A host on the malware/phishing list ``bad`` is not visited at all.
-    Saves each state (unless ``dry_run``) and returns them by host."""
+    A working site that fails (``TRANSIENT``) keeps its state until a check
+    on a later day fails too. Saves each state (unless ``dry_run``) and
+    returns them by host, as saved."""
     from workgraph.agents.study import siteindex_blocklist as blocklist
 
     day = (today or dt.date.today()).isoformat()
@@ -486,12 +494,20 @@ def check(
             for h, moved in found:
                 if moved is not None:
                     out[h] = moved
+    data = load(paths)
+    for h, p in list(out.items()):
+        old = data.get(h) or {}
+        if old.get("state") == "kept":
+            continue  # your choice wins over the check
+        since = str(old.get("failing_since") or day)
+        if p.state in TRANSIENT and old.get("state") in LIVE and since == day:
+            # first bad check of a working site: it stays until the next one
+            data[h] = old | {"checked": day, "failing_since": day, "failing": p.state}
+            why = f"{p.detail}; failed once, left out if the next check fails too"
+            out[h] = Probe(str(old["state"]), str(old.get("final") or ""), why, p.code)
+            continue
+        data[h] = asdict(p) | {"checked": day}
     if not dry_run:
-        data = load(paths)
-        for h, p in out.items():
-            if (data.get(h) or {}).get("state") == "kept":
-                continue  # your choice wins over the check
-            data[h] = asdict(p) | {"checked": day}
         save(paths, data)
     return out
 

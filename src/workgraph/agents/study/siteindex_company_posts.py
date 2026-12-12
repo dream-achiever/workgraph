@@ -51,6 +51,8 @@ POST_SEGMENT = re.compile(
 )
 _BLOG_LABEL = re.compile(r"(^|[.-])(blog|blogs|engineering|eng|tech|techblog)([.-]|$)")
 MIN_BUDGET = 300
+# seed packs that are engineering blogs: read for goal posts only
+BLOG_PACKS = frozenset({"eng-blogs", "engineer-blogs"})
 
 
 def _blog_hosts() -> frozenset[str]:
@@ -121,8 +123,14 @@ def restrict(
     changed: list[str] = []
     for s in sites:
         h = s["host"]
-        if h in mine or not is_company_site(h):
+        if h in mine:
             out.append(s)
+            continue
+        if not is_company_site(h):
+            # an engineering blog (a company's or an engineer's own) that a
+            # seed pack brings: only the posts that fit a goal are read
+            blog = is_blog_host(h) or bool(set(s.get("packs") or ()) & BLOG_PACKS)
+            out.append(s | {"goal_only": True} if blog and s.get("packs") else s)
             continue
         if s.get("packs") and not s.get("bookmarks") and not s.get("whole", True):
             out.append(s | {"goal_only": True})  # a pack chose these pages
@@ -148,6 +156,14 @@ def restrict(
     return out, changed
 
 
+def drop(con: sqlite3.Connection, url: str, day: str) -> None:
+    """One page out of search: ``offscope``, no search text, no graph nodes,
+    no goal scores (the row stays, so it is not read again for nothing)."""
+    store.mark(con, url, "offscope", day)
+    store.clear_derived(con, url)
+    con.execute("DELETE FROM page_goal WHERE url=?", (url,))
+
+
 def prune(con: sqlite3.Connection, in_scope: Any, day: str) -> int:
     """Take pages outside the post sections out of search: status
     ``offscope`` (the row stays, so they are not read again), no search
@@ -158,9 +174,7 @@ def prune(con: sqlite3.Connection, in_scope: Any, day: str) -> int:
         if not in_scope(r[0])
     ]
     for u in urls:
-        store.mark(con, u, "offscope", day)
-        store.clear_derived(con, u)
-        con.execute("DELETE FROM page_goal WHERE url=?", (u,))
+        drop(con, u, day)
     for (u,) in con.execute("SELECT url FROM queue").fetchall():
         if not in_scope(u):
             store.done(con, u)

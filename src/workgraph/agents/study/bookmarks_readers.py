@@ -31,6 +31,7 @@ coverage`` says what went wrong instead of dropping the page.
 from __future__ import annotations
 
 import contextlib
+import html
 import json
 import re
 import shutil
@@ -137,6 +138,16 @@ _LC_Q = (
     "content topicTags{name} similarQuestions}}"
 )
 _LC_T = "query t($id:Int!){topic(id:$id){title post{content}}}"
+_LC_A = "query a($id:ID!){ugcArticleDiscussionArticle(topicId:$id){title content}}"
+_LC_ARTICLE = "article-topic"  # what `topic` gives for a new-style post
+# siteindex_interview_exp.LISTING: a workgraph page, answered from the API
+_LC_LIST = re.compile(r"^/discuss/topic/interview/([a-z0-9]+)/?$")
+_LC_LIST_Q = (
+    "query l($k:[String]!,$f:Int,$t:[String!]){ugcArticleDiscussionArticles("
+    "orderBy:MOST_RECENT,keywords:$k,skip:0,first:$f,tagSlugs:$t)"
+    "{edges{node{topicId title slug}}}}"
+)
+LC_LIST_MAX = 50
 
 
 def _lc(body: dict[str, Any]) -> dict[str, Any]:
@@ -145,13 +156,54 @@ def _lc(body: dict[str, Any]) -> dict[str, Any]:
     return data.get("data") or {} if isinstance(data, dict) else {}
 
 
+def _lc_listing(company: str) -> Page:
+    """Latest LeetCode Discuss posts tagged ``interview`` that name
+    ``company``, as a page of links (siteindex_interview_exp.LISTING)."""
+    found = (
+        _lc(
+            {
+                "query": _LC_LIST_Q,
+                "variables": {"k": [company], "f": LC_LIST_MAX, "t": ["interview"]},
+            }
+        ).get("ugcArticleDiscussionArticles")
+        or {}
+    )
+    rows = [e["node"] for e in found.get("edges") or [] if (e or {}).get("node")]
+    links = [
+        (f"https://leetcode.com/discuss/post/{n['topicId']}/{n.get('slug') or ''}/",
+         str(n.get("title") or "").strip())
+        for n in rows if n.get("topicId")
+    ]  # fmt: skip
+    if not links:
+        raise ReadError("short", f"no LeetCode interview posts name {company}")
+    title = f"LeetCode interview experiences: {company}"
+    raw = "<html><head><title>{}</title></head><body><ul>{}</ul></body></html>".format(
+        html.escape(title),
+        "".join(
+            f'<li><a href="{html.escape(u)}">{html.escape(t)}</a></li>'
+            for u, t in links
+        ),
+    )
+    return Page(title, "\n".join(t for _, t in links), "leetcode", raw=raw)
+
+
 def leetcode(url: str) -> Page:
     path = urllib.parse.urlsplit(url).path
+    if m := _LC_LIST.match(path):
+        return _lc_listing(m.group(1))
     if m := _LC_TOPIC.match(path):
         topic = _lc({"query": _LC_T, "variables": {"id": int(m.group(1))}}).get("topic")
         if not topic:
             raise ReadError("gone", "LeetCode has no such discussion post")
         content = str((topic.get("post") or {}).get("content") or "")
+        if content.strip() in ("", _LC_ARTICLE):  # a new-style post: its text
+            art = (
+                _lc(  # is in the article, not in the topic
+                    {"query": _LC_A, "variables": {"id": m.group(1)}}
+                ).get("ugcArticleDiscussionArticle")
+                or {}
+            )
+            content = str(art.get("content") or content)
         content = content.replace("\\n", "\n").replace('\\"', '"')  # escaped twice
         return Page(
             str(topic.get("title") or ""),

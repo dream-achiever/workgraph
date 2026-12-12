@@ -94,6 +94,8 @@ def classify(
     host = str(site["host"])
     if site.get("blog_for"):  # a company's engineering blog: always useful
         return ""
+    if site.get("interview"):  # read for interview experiences only
+        return ""
     text = " ".join(titles)
     for key, _h, known, host_pat, title_pat in rules.CATEGORIES:
         if _match(host, known, host_pat):

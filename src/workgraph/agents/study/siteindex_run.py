@@ -101,7 +101,7 @@ UNREACHABLE_REST = 3  # failed days in a row before a site rests
 def _resting(paths: HubPaths, s: dict[str, Any], today: dt.date) -> bool:
     """A site unreachable ``UNREACHABLE_REST`` or more days in a row (no DNS
     name, a parked domain) waits 1, 2, 4 .. 16 days before the next try, so
-    it stops costing every day's run until the weekly alive check drops it
+    it stops costing every day's run until the daily alive check drops it
     (tutorials.jenkov.com, 2026-12-11)."""
     if store.folder(paths, s["host"]).name not in store.hosts(paths):
         return False
@@ -636,15 +636,16 @@ def schedule_job() -> Any:
 
 
 ALIVE_JOB = "study-sites-alive"
-ALIVE_EVERY_DAYS = 7  # the command skips until the last check is this old
+ALIVE_EVERY_DAYS = 1  # the command skips until the last check is this old
 
 
 def alive_job() -> Any:
-    """Weekly: visit every bookmarked website; dead and parked ones leave the
-    index list, renamed ones are followed (``siteindex_alive``). The job
-    starts daily with network; the command runs a check only when the last
-    one is ``ALIVE_EVERY_DAYS`` old, so a week the Mac slept through catches
-    up the next day it is on. No model runs."""
+    """Daily: visit every bookmarked website; dead, parked, insecure, 404 and
+    malware/phishing ones leave the index list (and their indexed pages are
+    swept by the next index run), renamed ones are followed
+    (``siteindex_alive``). The command runs a check only when the last one is
+    ``ALIVE_EVERY_DAYS`` old, so a day the Mac slept through catches up the
+    next day it is on. No model runs."""
     from workgraph.agents.schedule.model import Job, Step
 
     return Job(

@@ -299,7 +299,62 @@ def test_scheduled_run_does_nothing_offline(
     assert capsys.readouterr().out == "" and alive.load(paths) == {}
 
 
-def test_scheduled_run_waits_a_week_between_checks(
+def test_a_working_site_is_left_out_only_after_two_bad_checks(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    alive.save(
+        paths,
+        {
+            "flaky.dev": {"state": "ok", "checked": "2026-11-27"},
+            "renamed.dev": {"state": "moved", "final": "new.dev"},
+        },
+    )
+    sites = [_site("flaky.dev"), _site("renamed.dev"), _site("fresh.dev")]
+    got = alive.check(paths, sites, Web({}), today=DAY)
+    saved = alive.load(paths)
+    # first bad day: still indexed, the failure is remembered
+    assert got["flaky.dev"].state == "ok" and "failed once" in got["flaky.dev"].detail
+    assert saved["flaky.dev"]["state"] == "ok"
+    assert saved["flaky.dev"]["failing_since"] == DAY.isoformat()
+    assert saved["flaky.dev"]["failing"] == "dead"
+    assert (saved["renamed.dev"]["state"], saved["renamed.dev"]["final"]) == (
+        "moved", "new.dev",
+    )  # fmt: skip
+    assert saved["fresh.dev"]["state"] == "dead"  # never worked: out at once
+    # a second run the same day does not count as a second check
+    alive.check(paths, sites, Web({}), today=DAY)
+    assert alive.load(paths)["flaky.dev"]["state"] == "ok"
+    # the next day it fails again: left out
+    nxt = DAY + dt.timedelta(days=1)
+    alive.check(paths, sites, Web({}), today=nxt)
+    saved = alive.load(paths)
+    assert saved["flaky.dev"]["state"] == "dead"
+    assert saved["renamed.dev"]["state"] == "dead"
+    assert "failing_since" not in saved["flaky.dev"]
+
+
+def test_a_site_that_answers_again_forgets_its_bad_day(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    alive.save(paths, {"back.dev": {"state": "ok", "checked": "2026-11-27"}})
+    alive.check(paths, [_site("back.dev")], Web({}), today=DAY)
+    assert alive.load(paths)["back.dev"]["failing_since"] == DAY.isoformat()
+    web = Web({"https://back.dev/": (200, "https://back.dev/", b"<html>hi</html>")})
+    nxt = DAY + dt.timedelta(days=1)
+    alive.check(paths, [_site("back.dev")], web, today=nxt)
+    saved = alive.load(paths)["back.dev"]
+    assert saved["state"] == "ok" and "failing_since" not in saved
+    # a new bad day later starts the count again
+    alive.check(paths, [_site("back.dev")], Web({}), today=nxt + dt.timedelta(days=1))
+    assert alive.load(paths)["back.dev"]["state"] == "ok"
+
+
+def test_malicious_counts_at_once_even_for_a_working_site(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    alive.save(paths, {"evil.dev": {"state": "ok", "checked": "2026-11-27"}})
+    alive.check(paths, [_site("evil.dev")], Web({}), today=DAY, bad={"evil.dev"})
+    assert alive.load(paths)["evil.dev"]["state"] == "malicious"
+
+
+def test_scheduled_run_waits_a_day_between_checks(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import argparse
@@ -318,6 +373,9 @@ def test_scheduled_run_waits_a_week_between_checks(
     )  # fmt: skip
     assert cli_site_alive.run(args, paths, cfg) == 0
     assert "last check 0 days ago" in capsys.readouterr().out
-    old = (today - dt.timedelta(days=8)).isoformat()
+    from workgraph.agents.study import siteindex_run
+
+    assert siteindex_run.ALIVE_EVERY_DAYS == 1  # yesterday's check is due again
+    old = (today - dt.timedelta(days=1)).isoformat()
     alive.save(paths, {"a.dev": {"state": "ok", "checked": old}})
-    assert alive.days_since_check(paths) == 8
+    assert alive.days_since_check(paths) == 1
