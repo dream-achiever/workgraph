@@ -12,8 +12,8 @@ from workgraph.agents import guard
 RUN = "mcp__plugin_context-mode_context-mode__ctx_execute"
 
 
-def _decide(name: str, args: dict[str, Any]) -> str:
-    return guard.classify({"tool_name": name, "tool_input": args}, {})[0].severity
+def _decide(name: str, args: dict[str, Any], **policy: Any) -> str:
+    return guard.classify({"tool_name": name, "tool_input": args}, policy)[0].severity
 
 
 @pytest.mark.parametrize(
@@ -70,5 +70,31 @@ def test_other_mcp_execute_tools_keep_the_mutation_rule() -> None:
         {"language": "shell", "path": "/tmp/big.log", "code": "echo hi"},
     ],
 )
-def test_code_the_guard_cannot_read_still_asks(args: dict[str, Any]) -> None:
+def test_code_the_guard_cannot_read_asks_by_default(args: dict[str, Any]) -> None:
     assert _decide(RUN, args) == "ask"
+    assert _decide(RUN, args, local_runner_allow_unreadable=True) == "allow"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"language": "python", "code": "import os; os.remove('/etc/hosts')"},
+        {"language": "shell", "path": "/tmp/big.log", "code": "echo hi"},
+    ],
+)
+def test_opting_in_still_asks_for_nothing_else(args: dict[str, Any]) -> None:
+    assert _decide(RUN, args, local_runner_allow_unreadable=False) == "ask"
+
+
+def test_a_dangerous_command_inside_python_strings_is_still_caught() -> None:
+    cmd = "kube" + "ctl delete pod x -n prod"
+    code = f"import subprocess; subprocess.run('{cmd}', shell=True)"
+    assert _decide(RUN, {"language": "python", "code": code}) != "allow"
+    opted = _decide(
+        RUN, {"language": "python", "code": code}, local_runner_allow_unreadable=True
+    )
+    assert opted != "allow"
+
+
+def test_an_empty_runner_call_still_asks() -> None:
+    assert _decide(RUN, {"language": "python"}) == "ask"

@@ -45,6 +45,7 @@ def get(url: str, etag: str = "", modified: str = "") -> Got:
         with feeds._OPENER.open(req, timeout=feeds.TIMEOUT_S) as resp:
             data: bytes = feeds.read_body(resp, feeds.MAX_BYTES + 1)
             enc = resp.headers.get("Content-Encoding", "")
+            feeds.bot_check(url, resp.headers, data)
             tag = resp.headers.get("ETag", "") or ""
             mod = resp.headers.get("Last-Modified", "") or ""
     except urllib.error.HTTPError as exc:

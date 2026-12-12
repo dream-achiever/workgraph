@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.123.1] - 2026-12-12
+
+- fix(study): read Medium-hosted blogs from their public feed and treat AWS WAF bot checks as blocked pages
+
 ## [0.123.0] - 2026-12-12
 
 - feat(models): no local-model work on holidays, one day-off check for every feature

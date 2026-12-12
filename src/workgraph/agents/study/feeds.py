@@ -18,6 +18,7 @@ import json
 import re
 import socket
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -106,6 +107,23 @@ class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_CheckedRedirect)
 
 
+class BotChallenge(urllib.error.HTTPError):
+    """A bot check instead of the page (AWS WAF ``x-amzn-waf-action:
+    challenge``: 202 with an empty body). A 403 to callers: the page is
+    blocked, not empty; a browser may still pass the check."""
+
+    def __init__(self, url: str, action: str) -> None:
+        super().__init__(url, 403, f"bot check ({action})", None, None)  # type: ignore[arg-type]
+        self.close()  # no body to read: never left open when it is caught
+
+
+def bot_check(url: str, headers: Any, data: bytes) -> None:
+    """Raise :class:`BotChallenge` when the answer is a bot check."""
+    action = str(headers.get("x-amzn-waf-action", "") or "").strip().lower()
+    if action in ("challenge", "captcha") or (action and not data):
+        raise BotChallenge(url, action)
+
+
 def fetch(url: str, private: dict[str, str] | None = None) -> bytes:
     """GET a public URL. ``private`` headers (a sign-in cookie) are sent to
     this URL only: a redirect never carries them to the next hop."""
@@ -125,6 +143,7 @@ def fetch(url: str, private: dict[str, str] | None = None) -> bytes:
         with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
             data: bytes = read_body(resp, MAX_BYTES + 1)
             encoding = resp.headers.get("Content-Encoding", "")
+            bot_check(url, resp.headers, data)
     except http.client.HTTPException as exc:  # IncompleteRead, bad status line
         raise OSError(f"{url}: {type(exc).__name__}") from exc
     if len(data) > MAX_BYTES:

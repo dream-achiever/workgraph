@@ -293,11 +293,19 @@ class Renderer:
             try:
                 raw = base(url)
             except OSError as exc:  # Chrome completes a chain Python refuses
+                from workgraph.agents.study.feeds import BotChallenge
                 from workgraph.agents.study.siteindex_http import cert_error
 
-                if first or not cert_error(exc) or not self.ready():
+                # and may pass a bot check (AWS WAF challenge: levels.fyi)
+                challenge = isinstance(exc, BotChallenge)
+                if first or not (cert_error(exc) or challenge) or not self.ready():
                     raise
-                return self.render(url)
+                if not challenge:
+                    return self.render(url)
+                try:
+                    return self.render(url)
+                except Exception:  # the browser did not pass it: still blocked
+                    raise exc from None
             if not first and needs_render(raw) and self.ready():
                 try:
                     return self.render(url)

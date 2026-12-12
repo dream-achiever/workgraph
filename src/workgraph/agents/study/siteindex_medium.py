@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Medium-hosted blogs read through their public RSS feed (ADR-0077 §39).
+
+Medium answers automated page reads with a Cloudflare 403, on medium.com and on
+its custom domains alike (netflixtechblog.com, tech.instacart.com,
+blog.flipkart.tech, itnext.io ...), so whole engineering blogs were stored as
+``blocked``. The same host serves ``/feed`` (and ``/feed/tagged/<tag>``) without
+a block: the latest ten posts with their full text. A blocked page of such a
+blog is read from that feed; a listing page becomes the feed's post links, so
+the crawl queues the posts. A post too old to be in the feed still goes to the
+Internet Archive, as before.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+import urllib.error
+import urllib.parse
+from collections.abc import Callable
+
+from workgraph.agents.study.siteindex_extract import Extract, extract
+
+Fetch = Callable[[str], bytes]
+
+_ITEM = re.compile(r"<item>(.*?)</item>", re.S)
+_TAG = re.compile(r"/tagged/([\w-]+)")
+# a Medium post URL ends in "-<hex id>" (8 to 12 hex digits)
+_POST_ID = re.compile(r"-([0-9a-f]{8,12})/?$")
+
+
+def _cdata(item: str, tag: str) -> str:
+    m = re.search(rf"<{tag}>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</{tag}>", item, re.S)
+    return m.group(1).strip() if m else ""
+
+
+def feed_url(url: str) -> str:
+    """The Medium feed that would list ``url`` ('' when there is none)."""
+    p = urllib.parse.urlsplit(url)
+    host = p.netloc.lower()
+    if not host:
+        return ""
+    segs = [s for s in p.path.split("/") if s]
+    tag = _TAG.search(p.path)
+    if host in ("medium.com", "www.medium.com"):
+        if not segs or segs[0] in ("feed", "tag", "m", "p", "search"):
+            return ""
+        base = f"https://medium.com/feed/{segs[0]}"
+        return f"{base}/tagged/{tag.group(1)}" if tag else base
+    base = f"https://{host}/feed"
+    return f"{base}/tagged/{tag.group(1)}" if tag else base
+
+
+def post_id(url: str) -> str:
+    path = urllib.parse.urlsplit(url).path
+    m = _POST_ID.search(path)
+    return m.group(1) if m else ""
+
+
+def _listing(url: str) -> bool:
+    """The blog's home (or a publication's on medium.com) or a tag page: the
+    pages its feed lists. Other paths (guessed /docs, /course) are not."""
+    p = urllib.parse.urlsplit(url)
+    segs = [s for s in p.path.split("/") if s]
+    if p.netloc.lower() in ("medium.com", "www.medium.com"):
+        segs = segs[1:]
+    return not segs or (len(segs) == 2 and segs[0] == "tagged")
+
+
+def _clean(link: str) -> str:
+    """A feed link without its ``?source=rss...`` tracking query."""
+    p = urllib.parse.urlsplit(link)
+    return urllib.parse.urlunsplit((p.scheme, p.netloc, p.path, "", ""))
+
+
+class Feeds:
+    """Medium feeds fetched once per crawl run (None = not a Medium feed)."""
+
+    def __init__(self, get: Fetch) -> None:
+        self.get = get
+        self.cache: dict[str, list[tuple[str, str, str, str]] | None] = {}
+        self.names: dict[str, str] = {}  # feed -> the blog's own name
+        self.read_ok = 0
+
+    def items(self, feed: str) -> list[tuple[str, str, str, str]] | None:
+        """(link, id, title, html) of each post, or None when ``feed`` is not
+        a Medium feed (not found, blocked, another platform)."""
+        if feed in self.cache:
+            return self.cache[feed]
+        out: list[tuple[str, str, str, str]] | None = None
+        try:
+            xml = self.get(feed).decode("utf-8", errors="replace")
+        except Exception as exc:  # no feed here: the caller tries the archive
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()  # never leave the answer's body open
+            xml = ""
+        if "<generator>Medium</generator>" in xml:
+            out = []
+            head = xml.split("<item>", 1)[0]
+            name = html.unescape(_cdata(head, "title"))
+            self.names[feed] = re.sub(r"\s+-\s+Medium$", "", name)
+            for item in _ITEM.findall(xml):
+                link = _clean(html.unescape(_cdata(item, "link")))
+                guid = _cdata(item, "guid")
+                pid = guid.rsplit("/", 1)[-1] if "/p/" in guid else post_id(link)
+                body = _cdata(item, "content:encoded")
+                if link and body:
+                    out.append((link, pid, _cdata(item, "title"), body))
+        self.cache[feed] = out
+        return out
+
+    def read(self, url: str) -> Extract | None:
+        """``url`` read from its blog's Medium feed, or None (not Medium, or a
+        post no longer in the latest posts)."""
+        feed = feed_url(url)
+        items = self.items(feed) if feed else None
+        if not items:
+            return None
+        pid = post_id(url)
+        if pid:
+            for _link, iid, title, body in items:
+                if iid == pid:
+                    page = (
+                        f"<html><head><title>{html.escape(title)}</title></head>"
+                        f"<body><article><h1>{html.escape(title)}</h1>{body}"
+                        "</article></body></html>"
+                    )
+                    ex = extract(url, page)
+                    self.read_ok += 1
+                    return ex
+            return None  # an older post: the archive may have it
+        if not _listing(url):
+            return None  # a page that is not a post (or a guessed path)
+        # the blog's home or a tag page: the feed's posts are its links
+        links = "".join(
+            f'<li><a href="{html.escape(link)}">{html.escape(title)}</a></li>'
+            for link, _, title, _ in items
+        )
+        name = html.escape(f"Latest posts: {self.names.get(feed) or feed}")
+        page = (
+            f"<html><head><title>{name}</title></head><body><main><ul>"
+            f"{links}</ul></main></body></html>"
+        )
+        ex = extract(url, page)
+        self.read_ok += 1
+        return ex

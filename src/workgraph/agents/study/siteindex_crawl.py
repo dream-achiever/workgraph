@@ -51,6 +51,7 @@ from workgraph.agents.study import siteindex_outage as outage
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.feeds import UA, Fetch, fetch
 from workgraph.agents.study.siteindex_extract import Extract, extract, norm_url
+from workgraph.agents.study.siteindex_medium import Feeds as MediumFeeds
 from workgraph.agents.study.siteindex_score import RELEVANT
 
 if TYPE_CHECKING:
@@ -456,6 +457,7 @@ def crawl(
         cap = BUDGET_MAX if fr is not None else budget
         offline = outage.Outage()
         burst = outage.Burst()
+        medium = MediumFeeds(get)  # Medium blogs' public feeds, once per run
         while got["read"] < max_pages and time.monotonic() < deadline:
             if total >= cap:
                 got["stopped"] = f"budget {cap} reached"
@@ -518,9 +520,14 @@ def crawl(
                     store.enqueue(con, url, q["depth"], q["prio"], q["via"])
                     got["stopped"] = "the site asked to slow down (429)"
                     break
-                # a bookmark that is gone, or any page behind a bot block
-                # (Cloudflare 403s: netflixtechblog.com), from the archive
-                if (why == "gone" and url in bookmarked) or why == "blocked":
+                # a page behind a bot block on a Medium-hosted blog
+                # (Cloudflare 403s: netflixtechblog.com): its public feed
+                fed = medium.read(url) if why == "blocked" else None
+                if fed is not None:
+                    ex = fed
+                # a bookmark that is gone, or any page behind a bot block,
+                # from the archive
+                elif (why == "gone" and url in bookmarked) or why == "blocked":
                     try:
                         ex, archived = _wayback(url, get), True
                     except Exception as miss:
@@ -633,6 +640,7 @@ def crawl(
     log(
         f"site {host}: read {got['read']}, skipped {got['skipped']}, failed "
         f"{got['failed']}, sign-in walls {got['walls']}, archived {got['archived']}"
+        + (f", from Medium feed {medium.read_ok}" if medium.read_ok else "")
         + (f" ({got['stopped']})" if got["stopped"] else "")
         + (
             f"; goal: {got['goal']['relevant_pages']} relevant pages, "

@@ -1291,16 +1291,20 @@ def local_runner(name: str) -> bool:
 
 
 def classify_code(args: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision, str]:
-    """A local runner's code. Only shell code can be read like a command, so only
-    shell code may pass without asking; other languages and files fail closed
-    (ask, as before), and their string literals can still raise it to deny."""
+    """A local runner's code. Shell code is read like a command. Other languages
+    and files cannot be read that way and the runner is no sandbox (full disk
+    and network), so they ask unless the policy opts in with
+    ``"local_runner_allow_unreadable": true``. Either way every string literal in
+    them is read like a command: a prod write or destructive command still asks
+    or is denied."""
     lang = str(args.get("language") or "shell").lower()
     pieces = [str(args[k]) for k in ("code", "command", "path") if args.get(k)]
     for item in args.get("commands") or []:
         if isinstance(item, dict) and item.get("command"):
             pieces.append(str(item["command"]))
     decision = Decision()
-    if lang not in ("shell", "bash", "sh", "zsh") or args.get("path") or not pieces:
+    unreadable = lang not in ("shell", "bash", "sh", "zsh") or bool(args.get("path"))
+    if not pieces or (unreadable and not policy.get("local_runner_allow_unreadable")):
         decision.raise_to(
             Decision(ASK, "local-runner", "local runner: code the guard cannot read")
         )
