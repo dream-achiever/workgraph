@@ -115,6 +115,18 @@ def test_duplicates_and_robots_are_not_failures(tmp_path: Path) -> None:
     assert row["signin"] == 1
 
 
+def test_offscope_pages_are_not_failures(tmp_path: Path) -> None:
+    """Pages outside what a company site or interview site is read for are
+    dropped by design (`offscope`); they were counted as failures."""
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    with store.connect(paths, H) as con:
+        store.mark(con, f"{B}/careers", "offscope", "2026-12-11")
+    (row,) = query.status(paths)
+    assert row["failed"] == 2 and "offscope" not in row["causes"]
+    assert row["outcomes"] == {"offscope": 1}
+
+
 def test_status_counts_healed_and_queued_retries(tmp_path: Path) -> None:
     import datetime as dt
 

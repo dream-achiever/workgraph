@@ -30,8 +30,11 @@ from workgraph.agents.study import siteindex_store as store
 TIER_ORDER = {"foundation": 0, "intermediate": 1, "expert": 2}
 MAX_PATH = 12
 # page states that are not failures: read, behind a sign-in (the "wall"
-# column), gone, or an outcome that never comes back (duplicate, robots.txt)
-NOT_FAILED = frozenset({"ok", "signin", "gone", "duplicate", "robots", "skipped"})
+# column), gone, or an outcome that never comes back (duplicate, robots.txt,
+# offscope: a company-site or interview page outside what is read, by design)
+NOT_FAILED = frozenset(
+    {"ok", "signin", "gone", "duplicate", "robots", "skipped", "offscope"}
+)
 
 
 def _fts_query(text: str) -> str:
@@ -283,7 +286,7 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "causes": causes,
                     "outcomes": {
                         s: c["pages"][s]
-                        for s in ("duplicate", "robots", "skipped")
+                        for s in ("duplicate", "robots", "skipped", "offscope")
                         if c["pages"].get(s)
                     },
                     "healed": healed,

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.9] - 2026-12-12
+
+- fix(study): do not count out-of-scope pages as failures in site status
+
 ## [0.127.8] - 2026-12-12
 
 - fix(study): show sites you removed as left out in site status, not as not started
