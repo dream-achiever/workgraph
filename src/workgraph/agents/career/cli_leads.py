@@ -314,11 +314,12 @@ def write_outputs(
 
 
 def models_open(paths: HubPaths, now: dt.datetime | None = None) -> bool:
-    """Local models may run now: inside the model hours, not a WFH day."""
-    from workgraph.agents.localmodels import hours, wfh
+    """Local models may run now: inside the model hours, not a WFH day or
+    a holiday."""
+    from workgraph.agents.localmodels import hours
 
     now = now or dt.datetime.now()
-    if wfh.load_safe(paths).on(now.date()):
+    if hours.day_off(paths, now.date()):
         return False
     return hours.load_safe(paths).open_at(now)
 

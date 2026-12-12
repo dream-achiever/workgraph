@@ -197,6 +197,14 @@ GRACE = dt.timedelta(minutes=30)
 _began_open: list[dt.datetime] = []  # this process's first allowed call
 
 
+def day_off(paths: HubPaths, day: dt.date) -> str:
+    """``""`` on a working day, else why local models are off all ``day``
+    (a work-from-home day or a holiday)."""
+    if wfh.load_safe(paths).on(day):
+        return wfh.reason(paths, day) or "a work-from-home day"
+    return holidays.reason(paths, day)
+
+
 def gated(paths: HubPaths) -> bool:
     """Does model work in this process need :func:`allowed` checks?"""
     return (
@@ -212,9 +220,7 @@ def allowed(paths: HubPaths, now: dt.datetime | None = None) -> bool:
     hours only the developer's own commands (unless the hours apply to all
     work)."""
     now = now or dt.datetime.now()
-    if wfh.load_safe(paths).on(now.date()) or holidays.load_safe(paths).on(
-        now.date()
-    ):
+    if day_off(paths, now.date()):
         return False
     hours = load_safe(paths)
     if not is_background() and hours.applies_to != "all":
@@ -231,7 +237,7 @@ def closed_reason(paths: HubPaths, now: dt.datetime | None = None) -> str:
     now = now or dt.datetime.now()
     if allowed(paths, now):
         return ""
-    why = wfh.reason(paths, now.date()) or holidays.reason(paths, now.date())
+    why = day_off(paths, now.date())
     if why:
         return why
     hours = load_safe(paths)

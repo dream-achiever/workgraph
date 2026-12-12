@@ -109,11 +109,12 @@ def configured(paths: HubPaths) -> bool:
 
 def may_run(paths: HubPaths, now: dt.datetime | None = None) -> str:
     """ "" inside the model hours of an office day, else why not."""
-    from workgraph.agents.localmodels import hours, wfh
+    from workgraph.agents.localmodels import hours
 
     now = now or dt.datetime.now()
-    if wfh.load_safe(paths).on(now.date()):
-        return wfh.reason(paths, now.date()) or "a work-from-home day"
+    why = hours.day_off(paths, now.date())
+    if why:
+        return why
     h = hours.load_safe(paths)
     if not h.open_at(now):
         return f"outside model hours ({h.label()})"

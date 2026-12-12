@@ -44,9 +44,10 @@ def wfh_days_logged(blocks: list[evidence.Block]) -> set[dt.date]:
 def _office(
     paths: HubPaths, logged_wfh: set[dt.date] | None = None
 ) -> Callable[[dt.date], str]:
-    from workgraph.agents.localmodels import hours, wfh
+    from workgraph.agents.localmodels import holidays, hours, wfh
 
     h, w = hours.load_safe(paths), wfh.load_safe(paths)
+    off = holidays.load_safe(paths)
     names = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
     logged = logged_wfh or set()
 
@@ -55,6 +56,8 @@ def _office(
             return "weekend"
         if w.on(day) or day in logged:
             return "work-from-home day"
+        if off.on(day):
+            return "holiday"
         if not h.any_time and names[day.weekday()] not in h.days:
             return "no model hours"
         return ""

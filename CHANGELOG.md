@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.123.0] - 2026-12-12
+
+- feat(models): no local-model work on holidays, one day-off check for every feature
+
 ## [0.122.1] - 2026-12-12
 
 - fix(agents): check context-mode code runners like shell commands, and run daily leads every day without waiting for model hours

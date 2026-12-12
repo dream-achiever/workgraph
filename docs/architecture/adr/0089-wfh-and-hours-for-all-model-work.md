@@ -33,3 +33,18 @@ are work-from-home days.
 - Absent keys change nothing: a developer who never sets them keeps ADR-0087 behaviour.
 - Declaring a WFH day is a manual step (`models wfh on`); workgraph does not guess location from the network.
 - Cheap reads (version, installed, loaded) still pass, so status commands keep working on a WFH day.
+
+## Amendment (2026-12-12): holidays are days off too
+
+- `"holidays"` in the same file: `{"country": "IN", "yearly": ["01-01"], "dates": ["2026-12-31"],
+  "work": ["2026-10-02"]}`. `country` picks a built-in calendar (IN: Republic Day, Independence Day,
+  Gandhi Jayanti, Christmas, Good Friday from the Easter date, Holi and Diwali listed per year to 2030); when
+  the optional `holidays` Python package is installed its calendar for that country is added, so any country
+  works. `yearly` are `MM-DD` days off every year, `dates` single days off, `work` overrides a holiday.
+- A holiday is treated like a WFH day: `hours.day_off` is the one check (WFH first, then holiday), used by
+  `hours.allowed`/`closed_reason`, the scheduler, the office queue, the reranker, career leads and health.
+  `make_runtime` gates when holidays are set.
+- `workgraph agents models holidays [off|work] [--date D] [--country CC|none] [--yearly MM-DD,..|none] [--json]`
+  shows the next holidays; `models hours --json` adds `holiday_today` and `open_now` is false on a holiday.
+- Weekends stay governed by `hours.days` with `"applies_to": "all"`, which already holds typed commands.
+- Absent key changes nothing. No new dependency: the package is optional (ADR-0090: no paid or hosted service).

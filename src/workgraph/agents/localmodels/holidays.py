@@ -37,10 +37,10 @@ def _easter(year: int) -> dt.date:
     g = (b - f + 1) // 3
     h = (19 * a + b - d - g + 15) % 30
     i, k = c // 4, c % 4
-    m = (32 + 2 * e + 2 * i - h - k) % 7
-    n = (a + 11 * h + 22 * m) // 451
-    month = (h + m - 114 * n + 28) // 31
-    day = (h + m - 114 * n + 28) % 31 + 1
+    l = (32 + 2 * e + 2 * i - h - k) % 7  # noqa: E741
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = (h + l - 7 * m + 114) % 31 + 1
     return dt.date(year, month, day)
 
 
@@ -90,12 +90,12 @@ def builtin_name(country: str, day: dt.date) -> str:
     country = country.upper()
     if not country:
         return ""
-    name = _MOVING.get(country, {}).get(day.isoformat()) or _FIXED.get(
-        country, {}
-    ).get(f"{day:%m-%d}")
-    if not name and country in _GOOD_FRIDAY:
-        if day == _easter(day.year) - dt.timedelta(days=2):
-            name = "Good Friday"
+    name = _MOVING.get(country, {}).get(day.isoformat()) or _FIXED.get(country, {}).get(
+        f"{day:%m-%d}"
+    )
+    good_friday = _easter(day.year) - dt.timedelta(days=2)
+    if not name and country in _GOOD_FRIDAY and day == good_friday:
+        name = "Good Friday"
     return name or _package_name(country, day)
 
 
@@ -145,9 +145,7 @@ class Holidays:
         iso = day.isoformat()
         dates = {d for d in self.dates if d != iso}
         work = {d for d in self.work if d != iso}
-        listed = bool(
-            f"{day:%m-%d}" in self.yearly or builtin_name(self.country, day)
-        )
+        listed = bool(f"{day:%m-%d}" in self.yearly or builtin_name(self.country, day))
         if off and not listed:
             dates.add(iso)
         if not off and listed:

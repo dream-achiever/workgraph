@@ -103,7 +103,9 @@ def add_models_parsers(asub: Any) -> None:
         help="Built-in calendar, e.g. IN (none clears); the optional holidays "
         "package adds other countries",
     )
-    hd.add_argument("--yearly", help="MM-DD days off every year, e.g. 01-01; none clears")
+    hd.add_argument(
+        "--yearly", help="MM-DD days off every year, e.g. 01-01; none clears"
+    )
     hd.add_argument("--json", action="store_true")
     cc = msub.add_parser(
         "client-config",
@@ -465,9 +467,9 @@ def _cmd_holidays(args: argparse.Namespace, paths: HubPaths) -> int:
     today = dt.date.today()
     try:
         current = holidays.load(paths)
-        day = (
-            dt.date.fromisoformat(holidays.parse_date(args.date)) if args.date else today
-        )
+        day = today
+        if args.date:
+            day = dt.date.fromisoformat(holidays.parse_date(args.date))
         new = current
         if args.country is not None:
             country = args.country.strip().upper()
@@ -505,7 +507,7 @@ def _cmd_holidays(args: argparse.Namespace, paths: HubPaths) -> int:
         return 0
     print(f"holidays: {current.label()}")
     name = current.name(shown)
-    state = f"holiday ({name}): local models are off" if name else "work day"
+    state = f"holiday ({name}): local models are off" if name else "not a holiday"
     print(f"{shown:%a %Y-%m-%d}: {state}")
     for d, n in current.upcoming(today, 90)[:8]:
         print(f"  next: {d} {n}")

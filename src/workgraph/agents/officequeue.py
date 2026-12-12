@@ -188,9 +188,9 @@ def from_todos(paths: HubPaths, now: dt.datetime | None = None) -> list[dict[str
 
 def office_open(paths: HubPaths, now: dt.datetime) -> str:
     """ "" when queued commands may run now, else why not."""
-    from workgraph.agents.localmodels import hours, wfh
+    from workgraph.agents.localmodels import hours
 
-    why = wfh.reason(paths, now.date()) if wfh.load_safe(paths).on(now.date()) else ""
+    why = hours.day_off(paths, now.date())
     if why:
         return why
     h = hours.load_safe(paths)

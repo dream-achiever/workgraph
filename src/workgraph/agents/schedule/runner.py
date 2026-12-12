@@ -447,10 +447,10 @@ def _quiet(paths: HubPaths, now: dt.datetime) -> bool:
 def _models_open(paths: HubPaths, now: dt.datetime) -> bool:
     """Inside the model hours on an office day. A WFH day is closed too: a
     model job started then had every model call refused yet used up its slot,
-    so it never caught up on the next office day (ADR-0089)."""
-    from workgraph.agents.localmodels import hours, wfh
+    so it never caught up on the next office day (ADR-0089). A holiday too."""
+    from workgraph.agents.localmodels import hours
 
-    if wfh.load_safe(paths).on(now.date()):
+    if hours.day_off(paths, now.date()):
         return False
     return hours.load_safe(paths).open_at(now)
 
