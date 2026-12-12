@@ -360,3 +360,14 @@ def test_an_applied_company_is_never_muted(paths: HubPaths) -> None:
     assert "acme" in rank.Feedback.from_votes(downs).muted
     up = [{"vote": 1, "company": "Acme", "title": "y"}]
     assert "acme" not in rank.Feedback.from_votes([*downs, *up]).muted
+
+
+def test_a_job_not_applied_to_is_neutral_not_a_down_vote(paths: HubPaths) -> None:
+    """No time to apply is not "not for me": seen, promoted or left alone,
+    the job writes no vote and similar jobs rank exactly as before."""
+    pipeline.add(paths, title="Kafka Platform Engineer", company="Acme", lead_id="a")
+    assert runner.applied_votes(paths) == []
+    fb = rank.Feedback.from_votes([*runner.applied_votes(paths)])
+    assert fb.adjust(lead("Senior Kafka Platform Engineer")) == 0
+    assert fb.muted == set()
+    assert not runner.votes_path(paths).exists()

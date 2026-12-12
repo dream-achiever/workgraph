@@ -7,7 +7,8 @@ is the served board (ADR-0084).
 ``seen.json`` remembers when each job was first shown, so the digest lists
 new jobs once; ``votes.jsonl`` holds the developer's up/down votes ("Not for
 me" is a down vote). A job marked applied in the pipeline counts as an up
-vote while it stays applied (``applied_votes``).
+vote while it stays applied (``applied_votes``). A job the developer did
+not get to apply to is neutral, never a down vote: only "Not for me" is.
 """
 
 from __future__ import annotations
