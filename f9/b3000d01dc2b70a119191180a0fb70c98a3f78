@@ -1,0 +1,40 @@
+src/workgraph/agents/guard.py
+  s_00f9c89bfcf377::t_24f5ddad4d7631 1315-1318
+src/workgraph/agents/capabilities.py
+  s_00f9c89bfcf377::t_b5b274bebd3a33 93,97-102
+tests/test_doctor_front_matter.py
+  s_00f9c89bfcf377::t_4d9be2af014e46 1-11,16-50
+  s_00f9c89bfcf377::t_436332bc67516e 12-15
+  s_00f9c89bfcf377::t_23200e332ecbd5 51-68
+tests/test_agents_guard_local_runner.py
+  s_00f9c89bfcf377::t_f60e147f7ca198 101-106,109-110
+  s_00f9c89bfcf377::t_436332bc67516e 107-108,111-112
+docs/architecture/adr/0097-feature-status-and-issue-ledger.md
+  s_00f9c89bfcf377::t_8c63c2f92dc0e9 77-90
+src/workgraph/agents/health/playbook.py
+  s_00f9c89bfcf377::t_b5b274bebd3a33 37
+src/workgraph/agents/doctor.py
+  s_00f9c89bfcf377::t_b5b274bebd3a33 78,82-85,89-94,547
+  s_00f9c89bfcf377::t_03ef74a19987a0 361-381
+  s_00f9c89bfcf377::t_5cd7a58c8a53c9 344-353
+src/workgraph/agents/health/status.py
+  s_00f9c89bfcf377::t_b5b274bebd3a33 126-127,135-137,213-214,241-242
+tests/test_agents_health_status.py
+  s_00f9c89bfcf377::t_4d9be2af014e46 328-359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f9b3000d01dc2b70a119191180a0fb70c98a3f78",
+  "prompts": {},
+  "sessions": {
+    "s_00f9c89bfcf377": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "20493815-cb32-4910-a100-7025becaf916",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
