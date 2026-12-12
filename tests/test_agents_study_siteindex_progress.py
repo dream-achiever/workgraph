@@ -66,6 +66,41 @@ def test_cli_status_filter_and_total(
     assert cli_site._status(argparse.Namespace(), paths, cfg) == 0
 
 
+def test_cli_status_lists_sites_not_started_yet(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_frontier as frontier
+    from workgraph.agents.study import siteindex_goal as gm
+
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    monkeypatch.setattr(frontier, "for_run", lambda *a: [])
+    monkeypatch.setattr(gm, "warning", lambda *a: "")
+    monkeypatch.setattr(
+        crawl,
+        "candidates",
+        lambda *a, **k: [{"host": "new.example.org"}, {"host": H}],
+    )
+    cfg = cfgmod.StudyConfig()
+    assert cli_site._status(argparse.Namespace(), paths, cfg) == 0
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    (row,) = [x for x in lines if x.startswith("new.example.org")]
+    assert "0%" in row and row.endswith("not started")
+    assert sum(1 for x in lines if x.startswith(H)) == 1  # indexed: not repeated
+    assert "1 sites, 0 with nothing left to read" in out  # totals stay indexed-only
+    assert "1 more sites not started yet" in out
+    # the host filter matches a not-started site too
+    assert cli_site._status(argparse.Namespace(host="new.example"), paths, cfg) == 0
+    assert "new.example.org" in capsys.readouterr().out
+
+    # an empty hub with nothing to read keeps the old message
+    monkeypatch.setattr(crawl, "candidates", lambda *a, **k: [])
+    assert cli_site._status(argparse.Namespace(), HubPaths(tmp_path / "e"), cfg) == 0
+    assert "no website indexed yet" in capsys.readouterr().out
+
+
 def test_duplicates_and_robots_are_not_failures(tmp_path: Path) -> None:
     paths = HubPaths(tmp_path)
     _site(paths)

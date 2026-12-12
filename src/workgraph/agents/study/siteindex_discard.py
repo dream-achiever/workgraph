@@ -17,6 +17,7 @@ import shutil
 import sqlite3
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
@@ -76,13 +77,36 @@ def leftovers(paths: HubPaths) -> list[str]:
     """Skipped hosts whose index is still on disk: skips made before skip
     dropped pages (2026-11-29) or written to choices.json by hand. Their
     folders kept answering searches and goal rescores kept rewriting them."""
+    from workgraph.agents.study import siteindex_alive as alive
+    from workgraph.agents.study import siteindex_blocklist as blocklist
     from workgraph.agents.study import siteindex_signin as signin
 
     have = set(store.hosts(paths))
-    skipped = (h for h, c in signin.choices(paths).items() if c == "skip")
-    return sorted({h for h in skipped if store.folder(paths, h).name in have})
+    skipped = [h for h, c in signin.choices(paths).items() if c == "skip"]
+    # left out by the alive check: dead, parked, broken certificate, 404,
+    # malware/phishing (2026-12-12); their pages kept answering searches
+    gone = [h for h, v in alive.load(paths).items() if v.get("state") in alive.GONE]
+    bad = blocklist.load(paths)
+    flagged = [h for h in have if blocklist.listed(h, bad)]
+    return sorted(
+        {h for h in [*skipped, *gone, *flagged] if store.folder(paths, h).name in have}
+    )
 
 
 def sweep(paths: HubPaths, now: dt.datetime | None = None) -> dict[str, int]:
     """Drop the index of every skipped host that still has one."""
     return discard(paths, leftovers(paths), now)
+
+
+def company_leftovers(
+    paths: HubPaths, sites: list[dict[str, Any]], now: dt.datetime | None = None
+) -> dict[str, int]:
+    """Drop the index of each product/AI company website that is no longer
+    in ``sites`` (no engineering post of it is left to read)."""
+    from workgraph.agents.study import siteindex_company_posts as cposts
+
+    keep = {store.folder(paths, s["host"]).name for s in sites}
+    drop = [
+        h for h in store.hosts(paths) if h not in keep and cposts.is_company_site(h)
+    ]
+    return discard(paths, drop, now)

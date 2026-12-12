@@ -8,6 +8,12 @@ get a second, slower round) and records one state per host in
 ``parked``. ``siteindex_crawl.candidates`` then leaves dead and parked sites
 out and indexes moved ones under their new host. A reachable site that
 refuses robots (403/429) or shows a login is alive, never removed.
+
+Also left out (2026-12-12): ``insecure`` (the certificate fails: expired,
+wrong host or an incomplete chain, so no page can be read safely),
+``notfound`` (the home page answers 404/410 and none of your bookmarked
+pages there answers either) and ``malicious`` (on a public malware or
+phishing list, ``siteindex_blocklist``).
 """
 
 from __future__ import annotations
@@ -32,10 +38,16 @@ from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.feeds import _OPENER, public_url
 
 Log = Callable[[str], None]
-STATES = ("ok", "moved", "dead", "parked", "repurposed", "kept")
-# left out: unreachable, a domain sale or spam page, or a new owner whose site
-# has nothing of what you bookmarked
-GONE = ("dead", "parked", "repurposed")
+STATES = (
+    "ok", "moved", "dead", "parked", "repurposed", "insecure", "notfound",
+    "malicious", "kept",
+)  # fmt: skip
+# left out: unreachable, a domain sale or spam page, a new owner whose site
+# has nothing of what you bookmarked, a broken certificate, a site whose
+# pages are all 404, or a known malware/phishing host
+GONE = ("dead", "parked", "repurposed", "insecure", "notfound", "malicious")
+NOT_FOUND = {404, 410}
+SEEDS_TRIED = 3  # bookmarked pages tried before a 404 home page means gone
 UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"
@@ -240,9 +252,9 @@ def probe(
             errors.append(str(exc)[:80])
             continue
         except OSError as exc:
-            if "CERTIFICATE_VERIFY_FAILED" in str(exc):  # answers, cert expired
-                why = "certificate problem (expired or wrong): the site answers"
-                return Probe("ok", bare(host), why)
+            if "CERTIFICATE_VERIFY_FAILED" in str(exc):  # answers, cert broken
+                why = "certificate problem (expired, wrong or incomplete): not safe"
+                return Probe("insecure", bare(host), why)
             errors.append(f"{urllib.parse.urlsplit(v).netloc}: {str(exc)[:80]}")
             continue
         if code in ORIGIN_DOWN:
@@ -270,8 +282,21 @@ def probe(
             if SALE_HOSTS.search(soft):
                 return Probe("parked", "", f"sends you to a domain sale ({soft})", code)
             return Probe("moved", soft, "page sends you to it", code)
+        if code in NOT_FOUND and not _a_seed_answers(seeds or [], timeout, open_):
+            why = f"HTTP {code} on the home page and on your bookmarked pages"
+            return Probe("notfound", bare(f.hostname or host), why, code)
         return Probe("ok", bare(f.hostname or host), f"HTTP {code}", code)
     return Probe("dead", "", "; ".join(errors)[:300])
+
+
+def _a_seed_answers(seeds: list[str], timeout: float, open_: Opener) -> bool:
+    """A bookmarked page still answers (a GitHub Pages user root is 404
+    while the project pages under it work)."""
+    for u in seeds[:SEEDS_TRIED]:
+        with contextlib.suppress(ValueError, OSError):
+            if open_(u, timeout)[0] < 400:
+                return True
+    return False
 
 
 ARCHIVE = "https://web.archive.org"
@@ -417,17 +442,25 @@ def check(
     today: dt.date | None = None,
     log: Log = lambda m: None,
     dry_run: bool = False,
+    bad: set[str] | None = None,
 ) -> dict[str, Probe]:
     """Probe ``sites``; a failure is tried again, slower, after the rest.
+    A host on the malware/phishing list ``bad`` is not visited at all.
     Saves each state (unless ``dry_run``) and returns them by host."""
+    from workgraph.agents.study import siteindex_blocklist as blocklist
+
     day = (today or dt.date.today()).isoformat()
-    todo = [(s["host"], s["url"]) for s in sites]
+    out: dict[str, Probe] = {}
+    for s in sites:
+        if entry := blocklist.listed(s["host"], bad or set()):
+            why = f"on a public malware/phishing list ({entry})"
+            out[s["host"]] = Probe("malicious", "", why)
+    todo = [(s["host"], s["url"]) for s in sites if s["host"] not in out]
     seeds = {s["host"]: list(s.get("seeds") or []) for s in sites}
 
     def one(item: tuple[str, str], timeout: float) -> tuple[str, Probe]:
         return item[0], probe(item[0], item[1], timeout, open_, seeds[item[0]])
 
-    out: dict[str, Probe] = {}
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
         for i, (h, p) in enumerate(pool.map(lambda t: one(t, FIRST_TIMEOUT_S), todo)):
             out[h] = p

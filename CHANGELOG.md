@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.3] - 2026-12-12
+
+- fix(study): list sites not started yet in site status
+
 ## [0.127.2] - 2026-12-12
 
 - fix(study): count only real site-index failures and retry recovering sites faster

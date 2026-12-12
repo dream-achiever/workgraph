@@ -184,16 +184,24 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
         s["daily"] = s["host"] in every_day
     if not alive:
         return out
-    from workgraph.agents.study import siteindex_alive
+    from workgraph.agents.study import siteindex_alive, siteindex_blocklist
     from workgraph.agents.study import siteindex_companies as companies
+    from workgraph.agents.study import siteindex_company_posts as company_posts
 
     out = siteindex_alive.apply(paths, out)  # dead sites out, moved ones renamed
     # company and career websites give way to the engineering blog; a blog
     # the alive check found gone is left out too (it is checked: blog_hosts)
-    swapped = companies.apply(out, companies.overrides(paths))[0]
+    mine = companies.overrides(paths)
+    swapped = companies.apply(out, mine)[0]
+    # a product/AI company's own website: only its engineering posts
+    swapped = company_posts.restrict(swapped, mine)[0]
     gone = {h for h, v in siteindex_alive.load(paths).items()
             if v.get("state") in siteindex_alive.GONE}  # fmt: skip
-    return [s for s in swapped if s["host"] not in gone]
+    bad = siteindex_blocklist.load(paths)  # malware/phishing, even unchecked
+    return [
+        s for s in swapped
+        if s["host"] not in gone and not siteindex_blocklist.listed(s["host"], bad)
+    ]  # fmt: skip
 
 
 def blog_hosts(paths: HubPaths, sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -420,10 +428,19 @@ def crawl(
             boost=boost,
             sem=sem,
             thin=thin,
-            take_all=not site.get("whole", True)
-            or str(site.get("source") or "").startswith("pack:"),
+            take_all=not site.get("goal_only")  # company posts: goal ones only
+            and (
+                not site.get("whole", True)
+                or str(site.get("source") or "").startswith("pack:")
+            ),
         )
     with store.connect(paths, host) as con:
+        if site.get("company_posts"):  # pages read before the site was cut
+            from workgraph.agents.study import siteindex_company_posts as cposts
+
+            cut = cposts.prune(con, lambda u: _in_scope(u, site), today.isoformat())
+            if cut:
+                log(f"{host}: {cut} product/marketing pages taken out of search")
         robots = sites._robots(site["url"], get) if site.get("whole", True) else None
         if robots and pause:  # the site's own Crawl-delay, within reason
             delay = robots[0].crawl_delay(UA)

@@ -215,12 +215,22 @@ def run(
         # JavaScript-built pages (course platforms) are read in that browser
         renderer = siteindex_render.for_run(paths, cfg, log, start=on.up)
     with browser:
-        from workgraph.agents.study import siteindex_discard
+        from workgraph.agents.study import siteindex_blocklist, siteindex_discard
 
-        # self-repair: a skipped site's old index must not keep answering
+        # malware/phishing hosts: lists re-read at most daily (cheap otherwise)
+        siteindex_blocklist.refresh(paths, log=log)
+        # self-repair: a skipped or left-out site's old index must not keep
+        # answering (dead, 404, broken certificate, malware/phishing)
         if line := siteindex_discard.summary(siteindex_discard.sweep(paths)):
-            log(f"skipped sites: {line}")
-        chosen = [s for s in crawl.candidates(paths) if only.lower() in s["host"]]
+            log(f"skipped or left-out sites: {line}")
+        every = crawl.candidates(paths)
+        # a product/AI company site with no engineering post left: its old
+        # index (product, pricing, docs pages) goes too
+        if line := siteindex_discard.summary(
+            siteindex_discard.company_leftovers(paths, every)
+        ):
+            log(f"company sites without posts: {line}")
+        chosen = [s for s in every if only.lower() in s["host"]]
         chosen, gctx = _plan(paths, goals, chosen, log)
         chosen = _new_bookmarks_first(paths, chosen, today, log)
         out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}

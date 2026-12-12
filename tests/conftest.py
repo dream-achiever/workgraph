@@ -54,6 +54,10 @@ def _site_index_never_reaches_the_web_or_real_cookies(
     monkeypatch.setattr(siteindex_signin, "cookie_names", lambda *a, **k: [])
     monkeypatch.setattr(siteindex_crawl, "fetch", _no_web)
     monkeypatch.setattr(siteindex_run, "fetch", _no_web)
+    # nor download the malware/phishing lists (siteindex_blocklist)
+    from workgraph.agents.study import siteindex_blocklist
+
+    monkeypatch.setattr(siteindex_blocklist, "_fetch", _no_web)
     # never reach a real study Chrome on this Mac (auto sign-in, ADR-0077 §39.1)
     from workgraph.agents.study import siteindex_autosignin
 

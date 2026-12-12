@@ -40,7 +40,7 @@ def _print(states: dict[str, dict[str, Any]], bkm: dict[str, int]) -> None:
     print(
         "  ".join(
             f"{k}: {len(by.get(k, []))}"
-            for k in ("ok", "moved", "dead", "parked", "repurposed")
+            for k in ("ok", "moved", *alive.GONE)
         )
         + (f"  kept: {len(by['kept'])}" if by.get("kept") else "")
     )
@@ -52,8 +52,8 @@ def _print(states: dict[str, dict[str, Any]], bkm: dict[str, int]) -> None:
     gone = [h for h in order if states[h].get("state") in alive.GONE]
     if gone:
         print(
-            "\nLeft out (unreachable twice, a domain-for-sale page, "
-            "or now a different website):"
+            "\nLeft out (unreachable twice, a domain-for-sale page, now a "
+            "different website, broken certificate, 404, or malware/phishing):"
         )
         for h in gone:
             st = states[h]
@@ -97,9 +97,12 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
         print("no websites match")
         return 0
     before = {h: str(v.get("state")) for h, v in alive.load(paths).items()}
+    from workgraph.agents.study import siteindex_blocklist as blocklist
+
+    bad = blocklist.refresh(paths, log=print)  # malware/phishing hosts
     print(f"visiting {len(sites)} websites ({args.workers} at once) ...")
     got = alive.check(
-        paths, sites, workers=args.workers, log=print, dry_run=args.dry_run
+        paths, sites, workers=args.workers, log=print, dry_run=args.dry_run, bad=bad
     )
     states = {
         h: {"state": p.state, "final": p.final, "detail": p.detail}

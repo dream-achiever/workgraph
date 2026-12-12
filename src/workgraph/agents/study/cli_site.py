@@ -350,7 +350,8 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import siteindex_query as q
 
     rows = q.status(paths)
-    if not rows:
+    pending = _not_started(paths, {r["host"] for r in rows})
+    if not rows and not pending:
         print("no website indexed yet: workgraph agents study site index")
         return 0
     goals = frontier.for_run(paths, cfg)
@@ -362,7 +363,8 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     want = (getattr(args, "host", "") or "").lower()
     if want:
         rows = [r for r in rows if want in r["host"].lower()]
-        if not rows:
+        pending = [h for h in pending if want in h.lower()]
+        if not rows and not pending:
             print(f"no indexed website matches {want!r}")
             return 1
     print(
@@ -376,11 +378,34 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
             f"{r['signed']:>6}  {r['last']}"
         )
+    for h in pending:
+        print(
+            f"{h[:30]:30} {_bar(0.0):>15} {'-':>5} {'-':>5} {'-':>4} {'-':>4} "
+            f"{'-':>4} {'-':>6} {'-':>6} {'-':>6}  not started"
+        )
     _status_total(rows)
+    if pending:
+        print(
+            f"{len(pending)} more sites not started yet (listed in the order "
+            "the indexer reaches them): workgraph agents study site index HOST "
+            "starts one now"
+        )
     if want:
         for r in rows:
             _status_causes(r)
     return 0
+
+
+def _not_started(paths: HubPaths, indexed: set[str]) -> list[str]:
+    """Websites the indexer will read that have no index yet, in its order.
+    Status must not fail when the list cannot be built, so it is then empty."""
+    from workgraph.agents.study import siteindex_crawl as crawl
+
+    try:
+        hosts = [str(s["host"]) for s in crawl.candidates(paths)]
+    except Exception:  # status still shows the indexed sites
+        return []
+    return [h for h in dict.fromkeys(hosts) if h not in indexed]
 
 
 # what repairs each failure cause (siteindex_outage, siteindex_crawl)

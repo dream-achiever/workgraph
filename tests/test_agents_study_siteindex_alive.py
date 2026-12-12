@@ -199,9 +199,47 @@ def test_repurposed_sites_are_left_out(tmp_path: Path) -> None:
     )
 
 
-def test_expired_certificate_is_alive() -> None:
+def test_broken_certificate_is_left_out_as_insecure() -> None:
+    # lecloud.net, tutorials.jenkov.com: no page can be read safely
     web = Web({"https://old.dev/": OSError("[SSL: CERTIFICATE_VERIFY_FAILED] expired")})
-    assert alive.probe("old.dev", "https://old.dev/", 5, web).state == "ok"
+    got = alive.probe("old.dev", "https://old.dev/", 5, web)
+    assert got.state == "insecure" and got.state in alive.GONE
+
+
+def test_home_404_is_notfound_unless_a_bookmarked_page_answers() -> None:
+    # yangshun.github.io: home 404, the bookmarked handbook moved away
+    web = Web(
+        {
+            "https://gone.github.io/": (404, "https://gone.github.io/", b"404"),
+            "https://gone.github.io/handbook/": (404, "", b"404"),
+            "https://user.github.io/": (404, "https://user.github.io/", b"404"),
+            "https://user.github.io/project/": (200, "", b"<html>ok</html>"),
+        }
+    )
+    gone = alive.probe(
+        "gone.github.io", "https://gone.github.io/", 5, web,
+        ["https://gone.github.io/handbook/"],
+    )  # fmt: skip
+    assert gone.state == "notfound" and gone.state in alive.GONE
+    kept = alive.probe(
+        "user.github.io", "https://user.github.io/", 5, web,
+        ["https://user.github.io/project/"],
+    )  # fmt: skip
+    assert kept.state == "ok"
+
+
+def test_blocklisted_host_is_malicious_and_never_visited(tmp_path: Path) -> None:
+    web = Web({"https://good.dev/": (200, "https://good.dev/", b"<html>hi</html>")})
+    got = alive.check(
+        HubPaths(home=tmp_path),
+        [_site("evil.example.com"), _site("good.dev")],
+        open_=web,
+        today=DAY,
+        bad={"example.com"},
+    )
+    assert got["evil.example.com"].state == "malicious"
+    assert got["good.dev"].state == "ok"
+    assert all("evil" not in u for u, _ in web.calls)
 
 
 CDX = "https://web.archive.org/cdx/search/cdx?url=gone.dev%2F&output=json"
