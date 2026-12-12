@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.15] - 2026-12-12
+
+- fix(study): check the exact URL a site page is fetched from and IDNA-encode only its host
+
 ## [0.127.14] - 2026-12-12
 
 - fix(study): encode non-ASCII site URLs, read backslashes as slashes, skip undefined links, server errors no longer stop a site's run

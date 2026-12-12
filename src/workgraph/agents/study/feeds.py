@@ -109,12 +109,22 @@ def wire_url(url: str) -> str:
     if url.isascii():
         return url
     p = urllib.parse.urlsplit(url)
+    netloc = p.netloc
+    if not netloc.isascii():
+        # encode the host name alone: IDNA over "user@host:port" could send
+        # the request to another host than public_url checked
+        user, _, hostport = netloc.rpartition("@")
+        host = p.hostname or ""
+        port = f":{p.port}" if p.port else ""
+        if not hostport.isascii():
+            hostport = host.encode("idna").decode("ascii") + port
+        if user:
+            hostport = urllib.parse.quote(user, safe=_URL_SAFE) + "@" + hostport
+        netloc = hostport
     return urllib.parse.urlunsplit(
         (
             p.scheme,
-            p.netloc.encode("idna").decode("ascii")
-            if not p.netloc.isascii()
-            else p.netloc,
+            netloc,
             urllib.parse.quote(p.path, safe=_URL_SAFE),
             urllib.parse.quote(p.query, safe=_URL_SAFE),
             urllib.parse.quote(p.fragment, safe=_URL_SAFE),
@@ -164,9 +174,9 @@ def fetch(url: str, private: dict[str, str] | None = None, cut: bool = False) ->
     """GET a public URL. ``private`` headers (a sign-in cookie) are sent to
     this URL only: a redirect never carries them to the next hop. ``cut``: a
     web page over ``MAX_BYTES`` is cut, not refused (``too_large``)."""
-    public_url(url)
+    wire = public_url(wire_url(url))  # check the URL that is sent
     req = urllib.request.Request(
-        wire_url(url),
+        wire,
         headers={
             "User-Agent": UA,
             "Accept": "application/rss+xml, application/atom+xml, "

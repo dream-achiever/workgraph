@@ -59,10 +59,28 @@ def test_fetch_sends_a_non_ascii_url_encoded(monkeypatch: Any) -> None:
             sent.append(req.full_url)
             return Resp(b"<html>ok</html>")
 
-    monkeypatch.setattr(feeds, "public_url", lambda u: u)
+    checked: list[str] = []
+    def check(u: str) -> str:
+        checked.append(u)
+        return u
+
+    monkeypatch.setattr(feeds, "public_url", check)
     monkeypatch.setattr(feeds, "_OPENER", Opener())
     assert feeds.fetch("https://a.example/é") == b"<html>ok</html>"
     assert sent == ["https://a.example/%C3%A9"]
+    assert checked == sent  # the guard checks the URL that is sent
+
+
+def test_wire_url_encodes_the_host_alone_never_the_user_part() -> None:
+    import urllib.parse
+
+    wire = feeds.wire_url("http://ü@127.0.0.1:8080/x")
+    assert wire.isascii()
+    assert urllib.parse.urlsplit(wire).hostname == "127.0.0.1"
+    assert urllib.parse.urlsplit(wire).port == 8080
+    wire = feeds.wire_url("https://user@bücher.example:8443/é")
+    assert urllib.parse.urlsplit(wire).hostname == "xn--bcher-kva.example"
+    assert wire == "https://user@xn--bcher-kva.example:8443/%C3%A9"
 
 
 # -------------------------------------------------------------- bad addresses
