@@ -325,3 +325,35 @@ def test_an_issue_with_an_automatic_repair_is_warn_not_fail(tmp_path: Path) -> N
     assert status._row_state(st, row) == "warn"
     row.found.append(Found("x", "unknown", "boom", 1, NOW, NOW))
     assert status._row_state(st, row) == "FAIL"
+
+
+# ---------------------------------------- removed jobs, hub fixes, short
+def test_a_job_removed_from_the_schedule_is_history_not_an_issue(
+    tmp_path: Path,
+) -> None:
+    paths = health_hub.make(tmp_path)
+    hist = paths.agents_dir / "schedule" / "history.jsonl"
+    probe = health_hub.row(
+        "zz-probe",
+        "2026-12-10T23:35:17",
+        0.6,
+        "failed",
+        tail="x: error: invalid choice",
+    )
+    hist.write_text(hist.read_text() + json.dumps(probe) + "\n")
+    st = status.build(paths, now=NOW)
+    row = next(r for r in st.rows if r.feature == "zz-probe")
+    assert (row.state, row.found) == ("removed", [])
+    assert all(f.feature != "zz-probe" for f in st.active())
+    assert next(r for r in st.rows if r.feature == "study").state != "removed"
+
+
+def test_hub_issue_names_doctors_fix_and_short_pages_are_automatic(
+    tmp_path: Path,
+) -> None:
+    paths = health_hub.make(tmp_path)
+    _doctor(paths, ("error", "skills", "x: no description", "add 'description:'"))
+    st = status.build(paths, now=NOW)
+    [f] = [f for r in st.rows for f in r.found if f.feature == "skills"]
+    assert status._handled(st, f) == "needs you: add 'description:'"
+    assert playbook.auto_for("pages-short", "9 page(s) ended as `short`")

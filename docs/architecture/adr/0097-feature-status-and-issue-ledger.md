@@ -74,3 +74,17 @@
 4. `check_skill_size` (near-duplicate skills) keeps each pair's ratio by the hashes of both bodies in
    `~/.agents/health/skill-duplicates.json`: doctor went from 84 s every run to 9 s (108 s once, cold), with
    the same 325 findings on the developer's hub.
+
+## Update 2026-12-12 (2): the open issues that needed a change
+
+- **Guard failed open on `""`.** In non-shell code run through a local runner, an empty double-quoted
+  literal made `m.group(1) or m.group(2)` `None`; `classify_shell(None)` raised and `guard.run` failed
+  open, so the whole snippet ran unchecked. The literal is now taken by `is not None`. `check_guard_log`
+  reports an error logged before the guard code now running as `info`, not `error`.
+- **Doctor false positives.** `_front_matter` (doctor and capabilities) reads a value folded over indented
+  lines (`description:` / `>` / `|`), so vercel skills no longer show "no description" (and `claude-api`'s
+  1068-character description is now measured). An instruction path with `…` is an example, not a path.
+- **Status.** A job no longer in the schedule shows `removed` with no issues (`zz-tail-probe`,
+  `campaign-types-weekly`). A doctor issue's fix is doctor's own advice (`needs you: ...`), not a code
+  brief. `pages-short` is automatic: the crawl retries short pages after 1, 7 and 30 days.
+- Office-queue lock waits (last 2026-12-10 15:06) were fixed by `abe96ce` and are recorded `fixed`.

@@ -1312,7 +1312,10 @@ def classify_code(args: dict[str, Any], policy: dict[str, Any]) -> tuple[Decisio
         decision.raise_to(classify_shell(text, policy))
         if lang not in ("shell", "bash", "sh", "zsh"):
             for m in _STRINGS.finditer(text):
-                decision.raise_to(classify_shell(m.group(1) or m.group(2), policy))
+                # an empty "" has group(1) == "" and group(2) None; `or` gave
+                # None, the guard crashed and failed open (2026-12-12)
+                lit = m.group(1) if m.group(1) is not None else m.group(2)
+                decision.raise_to(classify_shell(lit or "", policy))
     return decision, _redact(" ; ".join(pieces))[:80]
 
 

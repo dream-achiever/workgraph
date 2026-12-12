@@ -34,6 +34,7 @@ AUTO = {
     "source-error": "health run turns the source off after 5 failing lists",
     "pages-blocked": "the crawl tries each page again after 1, 7 and 30 days",
     "pages-network": "the crawl tries each page again after 1, 7 and 30 days",
+    "pages-short": "the crawl tries each page again after 1, 7 and 30 days",
     "updated-mid-run": "the runner runs the step again once",
     "local-model-runtime-down": "the runner starts the local model runtime",
     "http-429-loop": "site reads stop at the first 429 and pause the host",

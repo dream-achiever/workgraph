@@ -123,6 +123,8 @@ def build(
     rows = {n: Row(n) for n in names}
     for name, job in jobs.items():
         rows[name].schedule, rows[name].enabled = _schedule(job), job.enabled
+    # a job no longer in the schedule: its runs are history, not issues
+    removed = set(rows) - set(jobs) - {"scheduler"} if jobs else set()
     for name, row in rows.items():
         mine = [r for r in runs if r.job == name]
         _runs(row, mine)
@@ -130,6 +132,9 @@ def build(
             row.found.append(never)
     found = collect(paths, _per_run(paths, runs, a.causes), a.cells, since)
     hub, hub_at = providers.doctor(paths)
+    for name in removed:
+        rows[name].found, rows[name].schedule = [], "removed from the schedule"
+    found = [f for f in found if f.feature not in removed]
     for f in found + hub:
         rows.setdefault(f.feature, Row(f.feature)).found.append(f)
     ledger = copy.deepcopy(issues.load(paths))
@@ -205,6 +210,8 @@ def _row_state(st: Status, row: Row) -> str:
         return "off"
     if row.schedule == "agents doctor":
         return "ok"
+    if row.schedule == "removed from the schedule":
+        return "removed"
     if not sum(row.runs.values()) and row.feature != "scheduler":
         return "idle"
     return "ok"
@@ -231,6 +238,8 @@ def _handled(st: Status, f: Found) -> str:
     auto = playbook.auto_for(f.name, f.text)
     if auto:
         return f"automatic: {auto}"
+    if f.name in LIVE:  # a hub check: its own fix, then it clears by itself
+        return f"needs you: {f.advice or 'see `workgraph agents doctor`'}"
     return f"needs a change: workgraph agents health brief {f.id}"
 
 

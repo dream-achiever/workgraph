@@ -75,11 +75,21 @@ def write_stamp(paths: HubPaths) -> None:
 def _front_matter(text: str) -> dict[str, str]:
     match = re.match(r"\A---\n(.*?)\n---\n", text, re.S)
     out: dict[str, str] = {}
+    last = ""
     for line in (match.group(1) if match else "").splitlines():
         key, sep, value = line.partition(":")
         if sep and not line.startswith((" ", "\t")):
-            out[key.strip()] = value.strip().strip("\"'")
+            last = key.strip()
+            out[last] = value.strip().strip("\"'")
+        elif last and line.strip():  # a value folded over indented lines
+            out[last] = fold_value(out[last], line)
     return out
+
+
+def fold_value(value: str, line: str) -> str:
+    """YAML ``key:``, ``key: >`` or ``key: |`` then indented lines: one value."""
+    head = "" if value in (">", "|", ">-", "|-", ">+", "|+") else value
+    return f"{head} {line.strip()}".strip().strip("\"'")
 
 
 def load_rules(paths: HubPaths) -> dict[str, Any]:
@@ -331,6 +341,16 @@ def check_hooks(paths: HubPaths) -> list[Finding]:
     return out
 
 
+def _guard_built() -> float:
+    """When the guard code that runs now was written (install or edit time)."""
+    from workgraph.agents import guard
+
+    try:
+        return Path(guard.__file__).stat().st_mtime
+    except OSError:
+        return 0.0
+
+
 def check_guard_log(paths: HubPaths) -> list[Finding]:
     out: list[Finding] = []
     folder = paths.agents_dir / "guard"
@@ -338,14 +358,28 @@ def check_guard_log(paths: HubPaths) -> list[Finding]:
     errors = folder / "errors.log"
     if errors.is_file() and errors.stat().st_mtime > cutoff:
         last = errors.read_text(errors="replace").strip().splitlines()[-1][:160]
-        out.append(
-            Finding(
-                "error",
-                "guard",
-                f"guard failed open recently: {last}",
-                f"see {paths.display(errors)}",
+        try:  # lines start "YYYY-MM-DD HH:MM:SS"
+            when = time.mktime(time.strptime(last[:19], "%Y-%m-%d %H:%M:%S"))
+        except (ValueError, OverflowError):
+            when = errors.stat().st_mtime
+        if when > _guard_built():
+            out.append(
+                Finding(
+                    "error",
+                    "guard",
+                    f"guard failed open recently: {last}",
+                    f"see {paths.display(errors)}",
+                )
             )
-        )
+        else:  # the guard code running now is newer than the error
+            out.append(
+                Finding(
+                    "info",
+                    "guard",
+                    f"guard failed open before the current build: {last}",
+                    "an error again after this build is reported as an error",
+                )
+            )
     audit = folder / "audit.jsonl"
     if audit.is_file():
         counts: dict[str, int] = {}
@@ -510,7 +544,7 @@ def check_instruction_paths(paths: HubPaths) -> list[Finding]:
         )
         missing = []
         for raw in sorted(set(_BACKTICK_PATH_RE.findall(text))):
-            if any(ch in raw for ch in "<>*{}$"):
+            if any(ch in raw for ch in "<>*{}$…"):  # a pattern or `~/.claude/…`
                 continue  # a placeholder or glob, not a path
             if not Path(_expand(raw.rstrip(".,;:)"), paths.home)).exists():
                 missing.append(raw)

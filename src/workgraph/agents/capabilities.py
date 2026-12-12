@@ -90,10 +90,16 @@ def _front_matter(text: str) -> dict[str, str]:
     match = _FM_RE.match(text)
     out: dict[str, str] = {}
     if match:
+        last = ""
         for line in match.group(1).splitlines():
             key, sep, value = line.partition(":")
             if sep and not line.startswith((" ", "\t")):
-                out[key.strip()] = value.strip().strip("\"'")
+                last = key.strip()
+                out[last] = value.strip().strip("\"'")
+            elif last and line.strip():  # a value folded over indented lines
+                from workgraph.agents.doctor import fold_value
+
+                out[last] = fold_value(out[last], line)
     return out
 
 

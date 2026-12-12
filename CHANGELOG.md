@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.1] - 2026-12-12
+
+- fix(health): stop guard failing open on empty strings and clear doctor false positives
+
 ## [0.127.0] - 2026-12-12
 
 - feat(health): show hub checks as features and close issues by evidence

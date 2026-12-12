@@ -98,3 +98,15 @@ def test_a_dangerous_command_inside_python_strings_is_still_caught() -> None:
 
 def test_an_empty_runner_call_still_asks() -> None:
     assert _decide(RUN, {"language": "python"}) == "ask"
+
+
+def test_an_empty_string_literal_does_not_crash_the_guard_open() -> None:
+    """`x = ""` made group(1) == "" and `or` passed None on: the guard raised,
+    run() failed open and the whole snippet ran unchecked (2026-12-12)."""
+    kube = "kube" + "ctl"
+    run = f'subprocess.run("{kube} delete pod x", shell=True)'
+    code = f'sep = ""\nimport subprocess; {run}'
+    assert _decide(RUN, {"language": "python", "code": code}) != "allow"
+    assert _decide(RUN, {"language": "python", "code": 'x = ""'}) == "ask"
+    empty = {"language": "python", "code": 'x = ""'}
+    assert _decide(RUN, empty, local_runner_allow_unreadable=True) == "allow"
