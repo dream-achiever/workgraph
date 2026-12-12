@@ -38,6 +38,7 @@ from typing import Any
 from workgraph.agents.study import siteindex_dedup as dedup
 from workgraph.agents.study import siteindex_goal as goalmod
 from workgraph.agents.study import siteindex_inventory as inv
+from workgraph.agents.study import siteindex_publisher as publisher
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import siteindex_thin as thinmod
@@ -163,6 +164,11 @@ def rescore(
         "UPDATE queue SET prio=(SELECT est FROM inventory i WHERE i.url=queue.url) "
         "WHERE via NOT IN ('bookmark','home') AND url IN (SELECT url FROM inventory)"
     )
+    for (u,) in con.execute(  # a company's post on a shared platform: first
+        "SELECT url FROM queue WHERE via NOT IN ('bookmark','home')"
+    ).fetchall():
+        if extra := publisher.bonus(u):
+            con.execute("UPDATE queue SET prio=prio+? WHERE url=?", (extra, u))
     # a new goal judges every section afresh, counted from what is kept
     con.execute("DELETE FROM sections")
     con.execute(
@@ -179,7 +185,13 @@ def rescore(
     )
     for r in inv.unread(con):
         store.enqueue(
-            con, r["url"], r["depth"], r["est"], "inventory", r["anchor"], r["area"]
+            con,
+            r["url"],
+            r["depth"],
+            float(r["est"]) + publisher.bonus(r["url"]),
+            "inventory",
+            r["anchor"],
+            r["area"],
         )
     store.set_meta(con, "goal_ver", ver)
     return {"pages": len(urls), "relevant": relevant, "listed": listed}
@@ -200,8 +212,10 @@ def refill(
     queued = {r[0] for r in con.execute("SELECT url FROM queue")}
     rows = [r for r in inv.unread(con) if r["url"] not in queued]
     for r in rows:
-        r["want"] = float(r["est"]) + (
-            thinmod.BONUS if thinmod.hit(thin, r["anchor"] or "", r["url"]) else 0.0
+        r["want"] = (
+            float(r["est"])
+            + (thinmod.BONUS if thinmod.hit(thin, r["anchor"] or "", r["url"]) else 0.0)
+            + publisher.bonus(r["url"])
         )
     rows.sort(key=lambda r: -r["want"])
     for r in rows[: cap - have]:
@@ -323,6 +337,7 @@ class Frontier:
         prio = self.prio(con, s, url, depth)
         if thinmod.hit(self.thin, anchor, url):
             prio += thinmod.BONUS
+        prio += publisher.bonus(url)  # a product/AI company's post goes first
         store.enqueue(
             con,
             url,

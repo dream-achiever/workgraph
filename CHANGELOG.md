@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.123.2] - 2026-12-12
+
+- fix(study): give rendered Medium posts their real title and read product and AI company posts first on shared blog platforms
+
 ## [0.123.1] - 2026-12-12
 
 - fix(study): read Medium-hosted blogs from their public feed and treat AWS WAF bot checks as blocked pages

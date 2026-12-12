@@ -90,8 +90,7 @@ _KIND_URL: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "cheatsheet",
         re.compile(
-            r"cheat-?sheets?|last-minute|quick-?reference|"
-            r"/notes?/|revision",
+            r"cheat-?sheets?|last-minute|quick-?reference|" r"/notes?/|revision",
             re.I,
         ),
     ),
@@ -399,6 +398,9 @@ def extract(url: str, raw: str) -> Extract:
     ex = Extract(url=url)
     ex.title, ex.text = sites.page_text(raw)
     ex.headings = [t for _, h in _H.findall(raw[:3_000_000]) if (t := plain(h))][:300]
+    from workgraph.agents.study.siteindex_title import better
+
+    ex.title = better(url, ex.title, ex.headings, raw)  # not "Medium"
     path = urllib.parse.urlsplit(url).path
     segs = [s for s in path.split("/") if s]
     ex.section = f"/{segs[0]}/" if len(segs) > 1 else "/"

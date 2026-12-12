@@ -149,3 +149,53 @@ def test_start_spawns_once_detached(tmp_path: Any, monkeypatch: Any) -> None:
     monkeypatch.setattr(sc, "_running", lambda p: True)
     assert not sc.start(paths, popen=lambda a, **k: calls.append((a, k)))
     assert len(calls) == 1
+
+
+def _auto_args(**kw: Any) -> Any:
+    import argparse
+
+    base = {"auto": "example.com", "limit": 5, "allow_new": False, "wait": 1.0}
+    return argparse.Namespace(**(base | kw))
+
+
+def _auto_env(monkeypatch: Any, out: dict[str, Any]) -> list[str]:
+    from workgraph.agents.study import siteindex_autosignin as auto
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_signin as si
+    from workgraph.agents.study import siteindex_signin_queue as squeue
+
+    started: list[str] = []
+    site = {"host": "example.com", "url": "https://example.com/"}
+    monkeypatch.setattr(si, "waiting", lambda p: [])
+    monkeypatch.setattr(squeue, "worth", lambda p: [])
+    monkeypatch.setattr(crawl, "candidates", lambda p: [site])
+    monkeypatch.setattr(auto, "run_all", lambda *a, **k: out)
+    monkeypatch.setattr(sc, "start", lambda p: started.append("start") or True)
+    return started
+
+
+def test_auto_signin_starts_the_close_watcher(tmp_path: Any, monkeypatch: Any) -> None:
+    """--auto opens a visible study Chrome: it must close after, or every Dock
+    click on Chrome keeps opening the study profile."""
+    from workgraph.agents.context import HubPaths
+    from workgraph.agents.study import cli_site
+    from workgraph.agents.study import config as cfgmod
+
+    started = _auto_env(monkeypatch, {"sites": {"example.com": "signed"}})
+    cfg = cfgmod.StudyConfig()
+    assert cli_site._auto_signin(_auto_args(), HubPaths(home=tmp_path), cfg) == 0
+    assert started == ["start"]
+
+
+def test_auto_signin_blocked_still_closes_the_window(
+    tmp_path: Any, monkeypatch: Any
+) -> None:
+    """Google not signed in yet: the blank study window it opened still closes."""
+    from workgraph.agents.context import HubPaths
+    from workgraph.agents.study import cli_site
+    from workgraph.agents.study import config as cfgmod
+
+    started = _auto_env(monkeypatch, {"blocked": "needs --setup"})
+    cfg = cfgmod.StudyConfig()
+    assert cli_site._auto_signin(_auto_args(), HubPaths(home=tmp_path), cfg) == 2
+    assert started == ["start"]

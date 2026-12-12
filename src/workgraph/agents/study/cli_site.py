@@ -736,6 +736,12 @@ def _auto_signin(
         log=print,
         fetch_home=home_page,
     )
+    from workgraph.agents.study import siteindex_signin_close as sclose
+
+    # run_all may have opened a visible study Chrome: close it once you are done
+    # (it would otherwise catch every Dock click on Chrome); no-op when none runs
+    if sclose.start(paths):
+        print(_CLOSES)
     if out.get("blocked"):
         print(f"auto sign-in cannot start: {out['blocked']}")
         return 2
