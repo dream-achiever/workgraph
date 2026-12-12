@@ -13,7 +13,15 @@ from pathlib import Path
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import causes as causes_mod
-from workgraph.agents.health import checks, evidence, fixes, issues, playbook, report
+from workgraph.agents.health import (
+    checks,
+    evidence,
+    fixes,
+    issues,
+    playbook,
+    providers,
+    report,
+)
 from workgraph.agents.health import status as status_mod
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import Cell
@@ -211,6 +219,8 @@ def run(
         return _check(paths, now, window, runs, blocks)
 
     cells, found = a.cells, a.causes
+    if fix:  # the hub checks (MCP, hooks, skills, models) for health status
+        _snapshot_doctor(paths, now)
     # every feature's issues, read before the fixes change what they see
     seen = [f for r in status_mod.build(paths, now=now, days=days, assessment=a).rows
             for f in r.found]  # fmt: skip
@@ -230,7 +240,12 @@ def run(
         f.held = held.get(f.id, f.held)
     ledger = issues.load(paths)
     changed = issues.update(
-        ledger, seen, now, _contained(seen, [f for f in shown if f.held])
+        ledger,
+        seen,
+        now,
+        _contained(seen, [f for f in shown if f.held]),
+        ok_runs=status_mod.ok_runs(runs),
+        live=status_mod.LIVE if providers.doctor(paths)[1] else set(),
     )
     if fix:  # --no-fix changes nothing, the ledger included
         issues.save(paths, ledger)
@@ -241,6 +256,16 @@ def run(
     path = report.write(paths, text + report.issues_section(ledger))
     told = _tell(paths, need, post or _default_post) if notify else []
     return Result(cells, found, shown, need, path, told)
+
+
+def _snapshot_doctor(paths: HubPaths, now: dt.datetime) -> None:
+    """Save ``agents doctor`` findings; a failing check never stops the run."""
+    from workgraph.agents.doctor import run_doctor
+
+    try:
+        providers.save_doctor(paths, run_doctor(paths), now)
+    except Exception:  # health must report, not crash
+        return
 
 
 def _contained(seen: list[issues.Found], done: list[Fix]) -> dict[str, str]:

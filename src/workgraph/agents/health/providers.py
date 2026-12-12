@@ -15,9 +15,12 @@ Adding a feature's deep check = one function in :data:`DEEP`.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import sqlite3
 from collections import Counter
 from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health.causes import Cause
@@ -222,6 +225,68 @@ def lead_sources(paths: HubPaths, since: dt.date) -> list[Found]:
             )
         )
     return out
+
+
+# ------------------------------------------------- hub checks (agents doctor)
+DOCTOR_LEVELS = ("error", "warn")
+
+
+def doctor_file(paths: HubPaths) -> Path:
+    return paths.agents_dir / "health" / "doctor.json"
+
+
+def save_doctor(paths: HubPaths, findings: list[Any], now: dt.datetime) -> None:
+    """Keep the latest ``agents doctor`` findings, so ``health status`` can
+    show the features that are not scheduled jobs (MCP servers, hooks,
+    skills, models, guard) without the full check's run time."""
+    path = doctor_file(paths)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [
+        {"level": f.level, "area": f.area, "message": f.message, "fix": f.fix}
+        for f in findings
+    ]
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(
+        json.dumps({"at": now.isoformat(timespec="seconds"), "findings": rows}),
+        encoding="utf-8",
+    )
+    tmp.replace(path)
+
+
+def doctor(paths: HubPaths) -> tuple[list[Found], dt.datetime | None]:
+    """The latest doctor snapshot as one issue per area and level, and when
+    it was taken. Its issues are current state: one the snapshot no longer
+    has is gone (``issues.update(live=)``). No snapshot: nothing, as before."""
+    try:
+        raw = json.loads(doctor_file(paths).read_text(encoding="utf-8"))
+        at = dt.datetime.fromisoformat(str(raw["at"]))
+        rows = [r for r in raw["findings"] if isinstance(r, dict)]
+    except (OSError, ValueError, KeyError, TypeError):
+        return [], None
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for r in rows:
+        level, area = str(r.get("level")), str(r.get("area") or "hub")
+        if level in DOCTOR_LEVELS:
+            groups.setdefault((area, level), []).append(r)
+    out = []
+    for (area, level), rs in sorted(groups.items()):
+        more = f" (+{len(rs) - 1} more)" if len(rs) > 1 else ""
+        out.append(
+            Found(
+                area,
+                f"doctor-{level}",
+                f"{rs[0].get('message', '')}{more}",
+                len(rs),
+                at,
+                at,
+                f"agents doctor at {at:%Y-%m-%d %H:%M}: "
+                + "; ".join(str(r.get("message", ""))[:120] for r in rs[:5])
+                + ("; ... see `workgraph agents doctor`" if len(rs) > 5 else ""),
+                str(rs[0].get("fix") or ""),
+                sig=f"doctor {area} {level}",
+            )
+        )
+    return out, at
 
 
 DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [

@@ -129,14 +129,38 @@ def build(
         if (never := _never_ok(row, mine)) is not None:
             row.found.append(never)
     found = collect(paths, _per_run(paths, runs, a.causes), a.cells, since)
-    for f in found:
+    hub, hub_at = providers.doctor(paths)
+    for f in found + hub:
         rows.setdefault(f.feature, Row(f.feature)).found.append(f)
     ledger = copy.deepcopy(issues.load(paths))
-    issues.update(ledger, [f for r in rows.values() for f in r.found], now)
+    issues.update(
+        ledger,
+        [f for r in rows.values() for f in r.found],
+        now,
+        ok_runs=ok_runs(runs),
+        live=LIVE if hub_at else set(),
+    )
+    for e in ledger.values():  # a hub area whose findings are all gone
+        if hub_at and e.name in LIVE and e.feature not in rows:
+            rows[e.feature] = Row(e.feature, schedule="agents doctor")
+    for f in hub:
+        rows[f.feature].schedule = rows[f.feature].schedule or "agents doctor"
     st = Status(now, days, sorted(rows.values(), key=lambda r: r.feature), ledger)
     for row in st.rows:
         row.state = _row_state(st, row)
     return st
+
+
+LIVE = {f"doctor-{lv}" for lv in providers.DOCTOR_LEVELS}
+
+
+def ok_runs(runs: list[Run]) -> dict[str, list[dt.datetime]]:
+    """Feature -> start of each ok run (what closes an issue by evidence)."""
+    out: dict[str, list[dt.datetime]] = {}
+    for r in runs:
+        if r.status == "ok":
+            out.setdefault(r.job, []).append(r.start)
+    return out
 
 
 def _per_run(paths: HubPaths, runs: list[Run], causes: list[Any]) -> list[Any]:
@@ -167,12 +191,20 @@ def _row_state(st: Status, row: Row) -> str:
     recent = st.now - dt.timedelta(days=RECENT_DAYS)
     if any(st.state(f) == "reopened" for f in live):
         return "REOPENED"
-    if any(f.last >= recent and st.state(f) != "contained" for f in live):
+    if any(
+        f.last >= recent
+        and st.state(f) != "contained"
+        and not playbook.auto_for(f.name, f.text)  # FAIL = it needs you
+        and f.name != "doctor-warn"  # doctor's own level: advice, not broken
+        for f in live
+    ):
         return "FAIL"
     if live:
         return "warn"
     if not row.enabled:
         return "off"
+    if row.schedule == "agents doctor":
+        return "ok"
     if not sum(row.runs.values()) and row.feature != "scheduler":
         return "idle"
     return "ok"

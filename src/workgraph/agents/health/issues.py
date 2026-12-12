@@ -28,6 +28,8 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 
 QUIET_DAYS = 7
+VERIFY_RUNS = 3  # ok runs after the last sighting (or the fix) that close it
+VERIFIED = " [verified]"
 STATES = ("open", "contained", "fixed", "reopened", "quiet")
 ACTIVE = ("open", "contained", "reopened")
 
@@ -134,10 +136,19 @@ def update(
     found: list[Found],
     now: dt.datetime,
     contained: dict[str, str] | None = None,
+    ok_runs: dict[str, list[dt.datetime]] | None = None,
+    live: set[str] | None = None,
 ) -> list[Entry]:
     """Fold this run's findings into the ledger; returns issues that just
-    opened or reopened (what to tell the developer)."""
+    opened or reopened (what to tell the developer).
+
+    ``ok_runs`` (feature -> start of each ok run) lets the evidence close an
+    issue: ``VERIFY_RUNS`` ok runs after its last sighting make it ``quiet``,
+    and the same after ``fixed_at`` mark a fix ``verified``. ``live`` names
+    issue kinds whose check reads the current state (doctor): an issue of
+    such a kind that this run did not find is gone now."""
     contained = contained or {}
+    _verify(ledger, found, now, ok_runs or {}, live or set())
     changed: list[Entry] = []
     for f in found:
         last = _stamp(f.last)
@@ -164,6 +175,36 @@ def update(
         if e.state in ("open", "contained") and e.last < quiet_before:
             _move(e, "quiet", now)
     return changed
+
+
+def _verify(
+    ledger: dict[str, Entry],
+    found: list[Found],
+    now: dt.datetime,
+    ok_runs: dict[str, list[dt.datetime]],
+    live: set[str],
+) -> None:
+    """Close what the evidence shows is gone; runs before the sightings are
+    folded in, so a finding of this run still reopens or keeps its issue."""
+    here = {f.id: f for f in found}
+    for e in ledger.values():
+        f = here.get(e.id)
+        if e.name in live and f is None and e.state in ACTIVE:
+            e.history = [*e.history, f"{_stamp(now)} gone from the check"][-20:]
+            _move(e, "quiet", now)
+            continue
+        oks = ok_runs.get(e.feature) or []
+        last = max(e.last, _stamp(f.last)) if f else e.last
+        if e.state in ("open", "contained") and last:
+            after = sum(1 for t in oks if _stamp(t) > last)
+            if after >= VERIFY_RUNS:
+                e.history = [*e.history, f"{_stamp(now)} {after} ok runs since"][-20:]
+                _move(e, "quiet", now)
+        elif e.state == "fixed" and e.fixed_at and not e.note.endswith(VERIFIED):
+            after = sum(1 for t in oks if _stamp(t) > e.fixed_at)
+            if after >= VERIFY_RUNS and not (f and _stamp(f.last) > e.fixed_at):
+                e.note = (e.note + VERIFIED)[-300:]
+                e.history = [*e.history, f"{_stamp(now)} fix verified"][-20:]
 
 
 def mark_fixed(

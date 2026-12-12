@@ -55,5 +55,22 @@
   is reported.
 - `health run` behaves as before. It adds the ledger write (skipped with `--no-fix`), the playbook and the
   Issues section. `--json` output is unchanged.
-- Features that are not scheduled jobs (MCP servers, hooks) stay with `agents doctor`. Pausing a site that
-  blocks every page is not automatic yet: the site-index crawl does not read `sites-paused.json`.
+- Pausing a site that blocks every page is not automatic: most such hosts are Medium-hosted company blogs,
+  already read through their feed; the rest are old posts the crawl retries after 1, 7 and 30 days.
+
+## Update 2026-12-12: hub features, fixes closed by evidence, FAIL means "needs you"
+
+1. **Every feature, not only scheduled jobs.** `health run` (and every `agents doctor` run) saves the doctor
+   findings to `~/.agents/health/doctor.json`. `health status` shows each doctor area (`mcp`, `hooks`,
+   `skills`, `guard`, `secrets`, `models`, ...) as a feature with one issue per level (`doctor-error`,
+   `doctor-warn`), the exact first message and the rest under `where`. These issues are current state: one
+   the next snapshot no longer has goes `quiet` (`issues.update(live=...)`). No snapshot: as before.
+2. **The evidence closes an issue.** `VERIFY_RUNS` (3) ok runs of the feature after the last sighting move
+   an open or contained issue to `quiet`; the same after `health fixed` add ` [verified]` to the fix note.
+   A later sighting opens it again (`reopened` only after a developer's fix). Stale issues no longer wait
+   7 days or a manual `health fixed`.
+3. **FAIL = it needs you.** A recent issue that an automatic repair covers (`playbook.AUTO`) or a doctor
+   warning makes a feature `warn`, not `FAIL`.
+4. `check_skill_size` (near-duplicate skills) keeps each pair's ratio by the hashes of both bodies in
+   `~/.agents/health/skill-duplicates.json`: doctor went from 84 s every run to 9 s (108 s once, cold), with
+   the same 325 findings on the developer's hub.

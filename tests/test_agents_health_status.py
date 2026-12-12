@@ -247,3 +247,81 @@ def test_cli_status_brief_fixed(tmp_path: Path, capsys) -> None:  # type: ignore
     assert "no issue 'zz'" in capsys.readouterr().out
     assert health_cli.cmd_health(_args(health_command="status", json=True), paths) == 0
     assert json.loads(capsys.readouterr().out)["features"]
+
+
+# ------------------------------------------- fixes verified by evidence
+def test_three_ok_runs_after_the_last_sighting_make_an_issue_quiet() -> None:
+    led: dict[str, issues.Entry] = {}
+    f = _found()
+    issues.update(led, [f], NOW)
+    two = [NOW + dt.timedelta(hours=h) for h in (1, 2)]
+    issues.update(led, [f], NOW, ok_runs={"study": two})
+    assert led[f.id].state == "open"  # two ok runs are not enough
+    three = [*two, NOW + dt.timedelta(hours=3)]
+    issues.update(led, [f], NOW + dt.timedelta(hours=4), ok_runs={"study": three})
+    assert led[f.id].state == "quiet" and "3 ok runs since" in led[f.id].history[-2]
+    # ok runs of another feature, or before the sighting, close nothing
+    g = _found("other error")
+    issues.update(led, [g], NOW, ok_runs={"career-leads": three})
+    issues.update(led, [g], NOW, ok_runs={"study": [NOW - dt.timedelta(hours=1)] * 5})
+    assert led[g.id].state == "open"
+    # it comes back: open again (no developer fix to report as reopened)
+    [back] = issues.update(led, [_found(last=NOW + dt.timedelta(hours=5))], NOW)
+    assert back.state == "open"
+
+
+def test_a_fix_is_marked_verified_after_three_ok_runs() -> None:
+    led: dict[str, issues.Entry] = {}
+    f = _found()
+    issues.update(led, [f], NOW)
+    led[f.id].state, led[f.id].fixed_at = "fixed", NOW.isoformat(timespec="seconds")
+    led[f.id].note = "abc123"
+    oks = [NOW + dt.timedelta(hours=h) for h in (1, 2, 3)]
+    issues.update(led, [], NOW + dt.timedelta(hours=4), ok_runs={"study": oks})
+    issues.update(led, [], NOW + dt.timedelta(hours=5), ok_runs={"study": oks})
+    e = led[f.id]
+    assert e.state == "fixed" and e.note == "abc123" + issues.VERIFIED
+    assert sum("fix verified" in h for h in e.history) == 1  # marked once
+
+
+# ---------------------------------------------- hub checks (doctor)
+def _doctor(paths, *rows):  # type: ignore[no-untyped-def]
+    from workgraph.agents.doctor import Finding
+
+    providers.save_doctor(paths, [Finding(*r) for r in rows], NOW)
+
+
+def test_doctor_snapshot_shows_hub_features_and_clears_when_gone(
+    tmp_path: Path,
+) -> None:
+    paths = health_hub.make(tmp_path)
+    assert providers.doctor(paths) == ([], None)  # no snapshot: as before
+    _doctor(
+        paths,
+        ("error", "mcp", "github: server exited", "reconnect it"),
+        ("warn", "mcp", "idea: refused"),
+        ("info", "hooks", "fine"),
+    )
+    st = status.build(paths, now=NOW)
+    mcp = next(r for r in st.rows if r.feature == "mcp")
+    assert mcp.schedule == "agents doctor" and mcp.state == "FAIL"
+    [err] = [f for f in mcp.found if f.name == "doctor-error"]
+    assert err.text == "github: server exited" and err.advice == "reconnect it"
+    assert "hooks" not in {r.feature for r in st.rows}  # info is not an issue
+    led: dict[str, issues.Entry] = {}
+    issues.update(led, [f for r in st.rows for f in r.found], NOW)
+    issues.save(paths, led)
+    _doctor(paths, ("warn", "mcp", "idea: refused"))  # the error went away
+    st = status.build(paths, now=NOW)
+    assert st.state(err) == "quiet"
+    assert next(r for r in st.rows if r.feature == "mcp").state == "warn"
+
+
+def test_an_issue_with_an_automatic_repair_is_warn_not_fail(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    st = status.build(paths, now=NOW)
+    row = status.Row("x", runs=__import__("collections").Counter(ok=1))
+    row.found = [Found("x", "updated-mid-run", "ModuleNotFoundError", 1, NOW, NOW)]
+    assert status._row_state(st, row) == "warn"
+    row.found.append(Found("x", "unknown", "boom", 1, NOW, NOW))
+    assert status._row_state(st, row) == "FAIL"

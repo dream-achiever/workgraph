@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.0] - 2026-12-12
+
+- feat(health): show hub checks as features and close issues by evidence
+
 ## [0.126.1] - 2026-12-12
 
 - fix(health): quote log and web text in health brief as data, not instructions

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -979,14 +980,32 @@ def check_skill_size(paths: HubPaths) -> list[Finding]:
         body = text.split("---", 2)[-1].strip()[:6000]
         if len(body) > 400:
             bodies.append((folder.name, body))
+    # A full ratio() costs ~0.15 s a pair; ~550 pairs pass the quick bounds,
+    # so the scan took 80 s. A pair's ratio only changes with its bodies, so
+    # it is kept by the bodies' hashes and computed again only for edits.
+    cache_file = paths.agents_dir / "health" / "skill-duplicates.json"
+    try:
+        old = json.loads(cache_file.read_text(encoding="utf-8"))
+        old = old if isinstance(old, dict) else {}
+    except (OSError, ValueError):
+        old = {}
+    new: dict[str, float] = {}
+    digest = {
+        name: hashlib.sha1(body.encode()).hexdigest()[:16] for name, body in bodies
+    }
     for i, (name_a, a) in enumerate(bodies):
         for name_b, b in bodies[i + 1 :]:
-            matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
-            if matcher.real_quick_ratio() < SKILL_DUPLICATE_RATIO:
-                continue
-            if matcher.quick_ratio() < SKILL_DUPLICATE_RATIO:
-                continue
-            if matcher.ratio() >= SKILL_DUPLICATE_RATIO:
+            key = digest[name_a] + digest[name_b]
+            ratio = old.get(key)
+            if not isinstance(ratio, (int, float)):
+                matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+                if matcher.real_quick_ratio() < SKILL_DUPLICATE_RATIO:
+                    continue
+                if matcher.quick_ratio() < SKILL_DUPLICATE_RATIO:
+                    continue
+                ratio = matcher.ratio()
+            new[key] = float(ratio)
+            if ratio >= SKILL_DUPLICATE_RATIO:
                 out.append(
                     Finding(
                         "warn",
@@ -995,6 +1014,12 @@ def check_skill_size(paths: HubPaths) -> list[Finding]:
                         "merge them, or link one from the other",
                     )
                 )
+    if new != old:  # only pairs still present are kept
+        with contextlib.suppress(OSError):
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cache_file.with_name(cache_file.name + ".tmp")
+            tmp.write_text(json.dumps(new), encoding="utf-8")
+            tmp.replace(cache_file)
     return out
 
 
