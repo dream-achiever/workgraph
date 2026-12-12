@@ -377,7 +377,36 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             f"{r['signed']:>6}  {r['last']}"
         )
     _status_total(rows)
+    if want:
+        for r in rows:
+            _status_causes(r)
     return 0
+
+
+# what repairs each failure cause (siteindex_outage, siteindex_crawl)
+CAUSE_FIX = {
+    "blocked": "a bot block: read again from the site's feed or the Internet "
+    "Archive every 7 days",
+    "short": "an empty answer: read again after 1, 7, 30 days (through the "
+    "study browser when the page is built by JavaScript)",
+    "network": "offline or unreachable: read again after 1, 7, 30 days",
+    "tls": "a certificate Python refuses: read again through the study browser",
+    "premium": "behind a paywall: read again after you sign in",
+}
+
+
+def _status_causes(r: dict[str, Any]) -> None:
+    """One site's failures by cause, with what repairs each."""
+    print(f"\n{r['host']}: {r['failed']} failed")
+    for cause, n in sorted(r.get("causes", {}).items(), key=lambda kv: -kv[1]):
+        print(f"  {cause:9} {n:>5}  {CAUSE_FIX.get(cause, 'not retried')}")
+    print(
+        f"  healed by a retry in the last 7 days: {r.get('healed', 0)}; "
+        f"queued for a retry now: {r.get('retrying', 0)}"
+    )
+    out = r.get("outcomes") or {}
+    if out:
+        print("  not failures: " + ", ".join(f"{k} {v}" for k, v in out.items()))
 
 
 def _bar(share: float, width: int = 10) -> str:
@@ -391,11 +420,32 @@ def _status_total(rows: list[dict[str, Any]]) -> None:
     queued = sum(r["queued"] for r in rows)
     failed = sum(r["failed"] for r in rows)
     finished = sum(1 for r in rows if r["queued"] == 0)
+    causes: dict[str, int] = {}
+    outcomes: dict[str, int] = {}
+    for r in rows:
+        for k, v in (r.get("causes") or {}).items():
+            causes[k] = causes.get(k, 0) + v
+        for k, v in (r.get("outcomes") or {}).items():
+            outcomes[k] = outcomes.get(k, 0) + v
+    top = sorted(causes.items(), key=lambda kv: -kv[1])
+    why = ", ".join(f"{k} {v}" for k, v in top)
+    healed = sum(r.get("healed", 0) for r in rows)
+    retrying = sum(r.get("retrying", 0) for r in rows)
     print(
         f"\n{len(rows)} sites, {finished} with nothing left to read; "
-        f"{pages} pages indexed, {queued} waiting, {failed} failed\n"
-        "done = pages handled / (handled + waiting); "
-        "the queue grows as new links are found"
+        f"{pages} pages indexed, {queued} waiting, {failed} failed"
+        + (f" ({why})" if why else "")
+        + f"\nhealed by a retry in the last 7 days: {healed}"
+        f"; queued for a retry now: {retrying}"
+        + (
+            "; not failures: " + ", ".join(f"{k} {v}" for k, v in outcomes.items())
+            if outcomes
+            else ""
+        )
+        + "\ndone = pages handled / (handled + waiting); "
+        "the queue grows as new links are found\n"
+        "one site's failures and what repairs them: "
+        "workgraph agents study site status HOST"
     )
 
 

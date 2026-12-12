@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.127.2] - 2026-12-12
+
+- fix(study): count only real site-index failures and retry recovering sites faster
+
 ## [0.127.1] - 2026-12-12
 
 - fix(health): stop guard failing open on empty strings and clear doctor false positives

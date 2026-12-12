@@ -443,6 +443,8 @@ def crawl(
             )
         else:  # pages added since (a new bookmark, a company's blog path)
             got["queued"] += outage.reseed(con, site, today, log)
+            if site.get("whole", True):
+                outage.settle_blocked(con, site["url"], WELL_KNOWN)
             got["queued"] += outage.retry_blocked(con, today)
             got["queued"] += outage.retry_failed(con, today)
             for u in bookmarked:

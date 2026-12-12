@@ -391,3 +391,80 @@ def test_the_crawl_reads_a_once_empty_page_again(tmp_path: Path) -> None:
     with store.connect(paths, "burst.example.org", create=False) as con:
         row = store.page(con, art)
         assert row is not None and row["status"] == "ok"
+
+
+# ------------------------------------------------- a site that heals by retry
+
+
+def _retried(con: Any, n_ok: int, n_bad: int) -> None:
+    for i in range(n_ok + n_bad):
+        con.execute(
+            "INSERT INTO pages(url, status, fetched, depth, via) "
+            "VALUES (?, ?, ?, 1, 'retry')",
+            (f"{H}/r/{i}", "ok" if i < n_ok else "short", DAY.isoformat()),
+        )
+
+
+def test_a_site_whose_retries_read_queues_many_more(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    old = DAY - dt.timedelta(days=3)
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        for i in range(outage.FAILED_PER_RUN + 30):
+            _failed(con, f"{H}/f/{i}", "short", old)
+        assert not outage.healing(con, DAY)
+        assert outage.retry_failed(con, DAY) == outage.FAILED_PER_RUN
+        con.execute("DELETE FROM queue")
+        _retried(con, 4, 1)  # 4 of 5 retries read: the failures were passing
+        assert outage.healing(con, DAY)
+        # all 30 never-tried pages at once (over FAILED_PER_RUN); the first 20
+        # wait their 7-day back-off
+        assert outage.retry_failed(con, DAY) == 30
+
+
+def test_a_site_whose_retries_keep_failing_stays_slow(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        _retried(con, 1, 4)
+        assert not outage.healing(con, DAY)
+    with store.connect(HubPaths(tmp_path / "few"), "burst.example.org") as con:
+        _retried(con, 2, 0)  # too few retries to judge
+        assert not outage.healing(con, DAY)
+
+
+def test_a_retried_page_keeps_its_goal_priority(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        _failed(con, f"{H}/p/wanted", "short", DAY - dt.timedelta(days=2))
+        _failed(con, f"{H}/p/plain", "short", DAY - dt.timedelta(days=2))
+        con.execute(
+            "INSERT INTO inventory(url, est) VALUES (?, 1.4)", (f"{H}/p/wanted",)
+        )
+        assert outage.retry_failed(con, DAY) == 2
+        prio = dict(con.execute("SELECT url, prio FROM queue").fetchall())
+        assert prio[f"{H}/p/wanted"] == 1.4
+        assert prio[f"{H}/p/plain"] == outage.RETRY_PRIO
+
+
+def test_blocked_pages_no_retry_can_read_are_settled_as_gone(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    old = dt.date(2026, 11, 1)
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        _failed(con, f"{H}/course", "blocked", old)  # a guessed start page
+        _failed(con, f"{H}/tagged/kafka", "blocked", old)  # a listing
+        _failed(con, f"{H}/tagged/mine", "blocked", old, bookmarked=1)
+        _failed(con, f"{H}/blog/real-post", "blocked", old)
+        _failed(con, f"{H}/cheatsheet", "short", old)
+        store.enqueue(con, f"{H}/tagged/kafka", 1, 0.5, "retry")
+        assert outage.settle_blocked(con, f"{H}/", crawl.WELL_KNOWN) == 2
+        st = dict(con.execute("SELECT url, status FROM pages").fetchall())
+        assert st[f"{H}/course"] == "gone" and st[f"{H}/tagged/kafka"] == "gone"
+        assert st[f"{H}/tagged/mine"] == "blocked"  # a bookmark: tried daily
+        assert st[f"{H}/blog/real-post"] == "blocked"  # a real post: retried
+        assert st[f"{H}/cheatsheet"] == "short"  # the study browser may read it
+        assert con.execute("SELECT COUNT(*) FROM queue").fetchone()[0] == 0
+        assert outage.retry_blocked(con, DAY) == 1
+        assert outage.settle_blocked(con, f"{H}/", crawl.WELL_KNOWN) == 0

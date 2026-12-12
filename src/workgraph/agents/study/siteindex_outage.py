@@ -66,26 +66,82 @@ _LISTING = re.compile(
 )
 
 
+# A site whose recent retries mostly read again failed in passing (levels.fyi
+# 1,427 pages on one bad day, dropbox.tech 121): at 20 a run its pages took
+# months to come back (2026-12-12). Such a site queues ``HEALING_PER_RUN``.
+HEALING_DAYS = 7
+HEALING_MIN = 3  # retries read in that window before the share counts
+HEALING_SHARE = 0.6
+HEALING_PER_RUN = 200
+RETRY_PRIO = 0.5  # a retried page the goal inventory does not list
+
+
+def healing(con: sqlite3.Connection, today: dt.date) -> bool:
+    """Did most of this site's retries of the last ``HEALING_DAYS`` read?"""
+    since = (today - dt.timedelta(days=HEALING_DAYS)).isoformat()
+    ok, n = con.execute(
+        "SELECT SUM(status='ok'), COUNT(*) FROM pages WHERE via='retry' AND fetched>=?",
+        (since,),
+    ).fetchone()
+    return int(n or 0) >= HEALING_MIN and int(ok or 0) / int(n) >= HEALING_SHARE
+
+
+def _prio(con: sqlite3.Connection, url: str) -> float:
+    """A retried page keeps the goal priority its link was given, so a page
+    the goal wants is not read after every new link (``RETRY_PRIO`` else)."""
+    try:
+        r = con.execute("SELECT est FROM inventory WHERE url=?", (url,)).fetchone()
+    except sqlite3.OperationalError:  # an index from before the inventory
+        return RETRY_PRIO
+    return max(RETRY_PRIO, float(r[0])) if r and r[0] is not None else RETRY_PRIO
+
+
+def settle_blocked(con: sqlite3.Connection, base: str, probes: tuple[str, ...]) -> int:
+    """Mark ``gone`` the blocked pages no retry can read, so they stop
+    counting as failures for ever (2026-12-12: 220 guessed pages, 982
+    listings): a guessed start page (``/course``, ``/cheatsheet`` ...) that
+    mostly never existed (tech.instacart.com/course has no archive copy), and
+    a listing (``/tagged/...``), never retried because its archive copy is
+    empty; the site's feed and sitemap still list its posts. A bookmark stays
+    (it is tried daily). Returns pages marked."""
+    from urllib.parse import urljoin
+
+    guessed = {norm_url(urljoin(base, p)) for p in probes}
+    urls = [
+        u
+        for (u,) in con.execute(
+            "SELECT url FROM pages WHERE status='blocked' AND bookmarked=0"
+        ).fetchall()
+        if u in guessed or _LISTING.search(u.split("?")[0])
+    ]
+    for u in urls:
+        con.execute("UPDATE pages SET status='gone' WHERE url=?", (u,))
+        con.execute("DELETE FROM queue WHERE via='retry' AND url=?", (u,))
+    return len(urls)
+
+
 def retry_blocked(con: sqlite3.Connection, today: dt.date) -> int:
     """Queue again up to ``BLOCKED_PER_RUN`` pages a bot block refused at
     least ``BLOCKED_EVERY`` days ago (not listings); the crawl reads them
     from the Internet Archive when the block holds. Before, a blocked page
     left the queue for good: whole Medium-hosted engineering blogs
     (tech.instacart.com 376 pages, blog.flipkart.tech 370) were lost after
-    one blocked run (2026-12-11). Returns pages queued."""
+    one blocked run (2026-12-11). A site whose retries read (``healing``)
+    queues ``HEALING_PER_RUN``. Returns pages queued."""
     since = (today - dt.timedelta(days=BLOCKED_EVERY)).isoformat()
     rows = con.execute(
         "SELECT url, depth FROM pages WHERE status='blocked' AND fetched <= ? "
         "AND url NOT IN (SELECT url FROM queue) ORDER BY fetched, url",
         (since,),
     ).fetchall()
+    cap = HEALING_PER_RUN if rows and healing(con, today) else BLOCKED_PER_RUN
     n = 0
     for url, depth in rows:
-        if n >= BLOCKED_PER_RUN:
+        if n >= cap:
             break
         if _LISTING.search(url.split("?")[0]):
             continue
-        store.enqueue(con, url, int(depth or 1), 0.5, "retry")
+        store.enqueue(con, url, int(depth or 1), _prio(con, url), "retry")
         n += 1
     return n
 
@@ -106,7 +162,8 @@ FAILED_META = "retry_failed"  # {url: tries so far}
 def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
     """Queue again up to ``FAILED_PER_RUN`` pages that failed in passing
     (``FAILED``) on a site that has a readable page, backing off per page
-    (``FAILED_WAITS``). An empty site is left to ``reseed``. Returns pages
+    (``FAILED_WAITS``); ``HEALING_PER_RUN`` when the site's retries read
+    (``healing``). An empty site is left to ``reseed``. Returns pages
     queued."""
     if not con.execute("SELECT 1 FROM pages WHERE status='ok' LIMIT 1").fetchone():
         return 0
@@ -123,9 +180,10 @@ def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
     # a page that is no longer failing starts again from its first wait
     still = {r[0] for r in rows}
     tries = {u: n for u, n in tries.items() if u in still}
+    cap = HEALING_PER_RUN if rows and healing(con, today) else FAILED_PER_RUN
     n = 0
     for url, depth, fetched in rows:
-        if n >= FAILED_PER_RUN:
+        if n >= cap:
             break
         done = tries.get(url, 0)
         last = _day(fetched)
@@ -133,7 +191,7 @@ def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
             continue
         if (today - last).days < FAILED_WAITS[min(done, len(FAILED_WAITS) - 1)]:
             continue
-        store.enqueue(con, url, int(depth or 1), 0.5, "retry")
+        store.enqueue(con, url, int(depth or 1), _prio(con, url), "retry")
         tries[url] = done + 1
         n += 1
     store.set_meta(con, FAILED_META, tries)

@@ -64,3 +64,53 @@ def test_cli_status_filter_and_total(
     assert cli_site._status(argparse.Namespace(host="nope"), paths, cfg) == 1
     # old callers without a host argument still list every site
     assert cli_site._status(argparse.Namespace(), paths, cfg) == 0
+
+
+def test_duplicates_and_robots_are_not_failures(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    with store.connect(paths, H) as con:
+        store.mark(con, f"{B}/dup", "duplicate", "2026-12-11")
+        store.mark(con, f"{B}/rob", "robots", "2026-12-11")
+        store.mark(con, f"{B}/wall", "signin", "2026-12-11")
+    (row,) = query.status(paths)
+    assert row["failed"] == 2  # blocked + network, as before
+    assert row["causes"] == {"blocked": 1, "network": 1}
+    assert row["outcomes"] == {"duplicate": 1, "robots": 1}
+    assert row["signin"] == 1
+
+
+def test_status_counts_healed_and_queued_retries(tmp_path: Path) -> None:
+    import datetime as dt
+
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    today = dt.date.today().isoformat()
+    with store.connect(paths, H) as con:
+        con.execute(
+            "INSERT INTO pages(url, status, fetched, via) VALUES (?, 'ok', ?, 'retry')",
+            (f"{B}/healed", today),
+        )
+        store.enqueue(con, f"{B}/c", 1, 0.5, "retry")
+    (row,) = query.status(paths)
+    assert row["healed"] == 1 and row["retrying"] == 1
+
+
+def test_cli_status_for_one_host_names_causes_and_fixes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import siteindex_frontier as frontier
+    from workgraph.agents.study import siteindex_goal as gm
+
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    with store.connect(paths, H) as con:
+        store.mark(con, f"{B}/dup", "duplicate", "2026-12-11")
+    monkeypatch.setattr(frontier, "for_run", lambda *a: [])
+    monkeypatch.setattr(gm, "warning", lambda *a: "")
+    cfg = cfgmod.StudyConfig()
+    assert cli_site._status(argparse.Namespace(host=H), paths, cfg) == 0
+    out = capsys.readouterr().out
+    assert "2 failed (blocked 1, network 1)" in out
+    assert "not failures: duplicate 1" in out
+    assert f"{H}: 2 failed" in out and "Internet Archive" in out

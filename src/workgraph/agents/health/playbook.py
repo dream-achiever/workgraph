@@ -32,9 +32,12 @@ MAX_TALKS = 20  # per run
 AUTO = {
     "dead-domain": "health run pauses the domain for 7 days",
     "source-error": "health run turns the source off after 5 failing lists",
-    "pages-blocked": "the crawl tries each page again after 1, 7 and 30 days",
-    "pages-network": "the crawl tries each page again after 1, 7 and 30 days",
-    "pages-short": "the crawl tries each page again after 1, 7 and 30 days",
+    "pages-blocked": "the crawl reads each page again from the feed or the "
+    "archive every 7 days; guessed pages and listings it cannot read turn gone",
+    "pages-network": "the crawl tries each page again after 1, 7 and 30 days "
+    "(200 a run once a site's retries read)",
+    "pages-short": "the crawl tries each page again after 1, 7 and 30 days "
+    "(200 a run once a site's retries read)",
     "updated-mid-run": "the runner runs the step again once",
     "local-model-runtime-down": "the runner starts the local model runtime",
     "http-429-loop": "site reads stop at the first 429 and pause the host",

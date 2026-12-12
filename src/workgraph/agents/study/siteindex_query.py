@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import sqlite3
@@ -28,6 +29,9 @@ from workgraph.agents.study import siteindex_store as store
 
 TIER_ORDER = {"foundation": 0, "intermediate": 1, "expert": 2}
 MAX_PATH = 12
+# page states that are not failures: read, behind a sign-in (the "wall"
+# column), gone, or an outcome that never comes back (duplicate, robots.txt)
+NOT_FAILED = frozenset({"ok", "signin", "gone", "duplicate", "robots", "skipped"})
 
 
 def _fts_query(text: str) -> str:
@@ -250,6 +254,18 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
             ).fetchone()[0]
             tried = sum(c["pages"].values())
             known = done + c["queued"]
+            # failures by cause; duplicates, robots.txt refusals and skipped
+            # pages are outcomes, not failures (they never come back)
+            causes = {s: n for s, n in c["pages"].items() if s not in NOT_FAILED and n}
+            since = (dt.date.today() - dt.timedelta(days=7)).isoformat()
+            healed = con.execute(
+                "SELECT COUNT(*) FROM pages WHERE via='retry' AND status='ok' "
+                "AND fetched>=?",
+                (since,),
+            ).fetchone()[0]
+            retrying = con.execute(
+                "SELECT COUNT(*) FROM queue WHERE via='retry'"
+            ).fetchone()[0]
             out.append(
                 {
                     "host": h,
@@ -263,8 +279,15 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "kinds": c["kinds"],
                     "last": (store.get_meta(con, "last_run") or {}).get("day", ""),
                     "tried": tried,
-                    "failed": tried
-                    - sum(c["pages"].get(s, 0) for s in ("ok", "signin", "gone")),
+                    "failed": sum(causes.values()),
+                    "causes": causes,
+                    "outcomes": {
+                        s: c["pages"][s]
+                        for s in ("duplicate", "robots", "skipped")
+                        if c["pages"].get(s)
+                    },
+                    "healed": healed,
+                    "retrying": retrying,
                     "progress": round(done / known, 3) if known else 1.0,
                 }
             )
