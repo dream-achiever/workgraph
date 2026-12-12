@@ -1,0 +1,61 @@
+src/workgraph/agents/health/issues.py
+  s_92cb7da5809ce9::t_ce46f05ad5341d 1-34,36-128,130-152,154-190
+  s_92cb7da5809ce9::t_2172c6c2574a41 35
+  s_92cb7da5809ce9::t_bd53ee77b1c6bf 153
+  s_92cb7da5809ce9::t_213ffe77315be5 129
+src/workgraph/agents/health/run.py
+  s_92cb7da5809ce9::t_9ef85627aaf70a 137-194,207-208,211,213
+  s_92cb7da5809ce9::t_ad61dc8785cd90 214-216,223,231,235-241,244-259
+  s_92cb7da5809ce9::t_808f3a5e2c4ea6 16-17
+  s_92cb7da5809ce9::t_0a596d10fae704 232-234
+src/workgraph/agents/health/providers.py
+  s_92cb7da5809ce9::t_213ffe77315be5 126,129
+  s_92cb7da5809ce9::t_4ec46531885ddf 1-125,127-128,130-241
+src/workgraph/agents/health/status.py
+  s_92cb7da5809ce9::t_662b303f7dc6af 108-112,117
+  s_92cb7da5809ce9::t_c9e06be447239b 1-107,113-116,118-129,131-140,154-229,232-240,244-258,261-328,330-336,339-347,350-353
+  s_92cb7da5809ce9::t_8dfc41cc357c3b 130
+  s_92cb7da5809ce9::t_e7665b863d2c31 141-153
+  s_92cb7da5809ce9::t_213ffe77315be5 230-231,241,259-260,348-349
+  s_92cb7da5809ce9::t_31d6ab5bd7b9c5 242-243
+  s_92cb7da5809ce9::t_88afd3a0394ad8 329,337-338
+src/workgraph/agents/health/cli.py
+  s_92cb7da5809ce9::t_038a3ef98309c3 36-79,85-90
+docs/architecture/adr/README.md
+  s_92cb7da5809ce9::t_4d83ab5567325f 114
+docs/architecture/adr/0097-feature-status-and-issue-ledger.md
+  s_92cb7da5809ce9::t_97afd1c2ff5785 1-59
+tests/test_agents_health_status.py
+  s_92cb7da5809ce9::t_51bc67c3fcb69f 1-52,54,56-200,202-227,229-233,235-236
+  s_92cb7da5809ce9::t_bcb6cfdfc96539 234
+  s_92cb7da5809ce9::t_71455b3f073975 53
+  s_92cb7da5809ce9::t_267a063fccba25 55
+  s_92cb7da5809ce9::t_93ee07fa9a39da 201
+  s_92cb7da5809ce9::t_567c62d5514b68 228
+src/workgraph/agents/health/report.py
+  s_92cb7da5809ce9::t_7a75704edfec02 130-153,155-156,158-166
+  s_92cb7da5809ce9::t_213ffe77315be5 154
+  s_92cb7da5809ce9::t_fcfbece6ea3a9d 15
+  s_92cb7da5809ce9::t_a8d972468693b2 157
+src/workgraph/agents/health/fixes.py
+  s_92cb7da5809ce9::t_2d19315b9e9a4b 187-190
+src/workgraph/agents/health/playbook.py
+  s_92cb7da5809ce9::t_3e96deabdc0900 1-82,84-118
+  s_92cb7da5809ce9::t_aef1dc6fb7140e 83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e2a0e70a5acae2845c3b426a050b899155475321",
+  "prompts": {},
+  "sessions": {
+    "s_92cb7da5809ce9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e2a24c9-2911-4f5e-97b2-cce49bb36479",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
