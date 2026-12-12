@@ -36,6 +36,7 @@ relevant page it lists is read. Without goals the crawl is unchanged.
 from __future__ import annotations
 
 import datetime as dt
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -51,8 +52,9 @@ from workgraph.agents.study import siteindex_graph as graph
 from workgraph.agents.study import siteindex_interview_exp as interview
 from workgraph.agents.study import siteindex_outage as outage
 from workgraph.agents.study import siteindex_store as store
-from workgraph.agents.study.feeds import UA, Fetch, fetch
+from workgraph.agents.study.feeds import UA, Fetch
 from workgraph.agents.study.siteindex_extract import Extract, extract, norm_url
+from workgraph.agents.study.siteindex_http import page as fetch
 from workgraph.agents.study.siteindex_medium import Feeds as MediumFeeds
 from workgraph.agents.study.siteindex_score import RELEVANT
 
@@ -230,6 +232,20 @@ def _prio(url: str, text: str = "") -> float:
     )
 
 
+_CAMPUS = re.compile(r"(?:^|\.)(?:edu|ac\.[a-z]{2}|edu\.[a-z]{2})$")
+_CAMPUS_NEWS = frozenset({"news", "hub_news", "events", "press", "calendar"})
+
+
+def campus_news(url: str) -> bool:
+    """A university site's news, press or events page (``/hub_news/...``):
+    campus news, not study material (cs.jhu.edu: 40 failed pages on cycling,
+    methane and septic shock, 2026-12-12)."""
+    parts = urllib.parse.urlsplit(url)
+    first = parts.path.strip("/").split("/", 1)[0].lower()
+    host = parts.netloc.lower().split(":")[0]
+    return first in _CAMPUS_NEWS and bool(_CAMPUS.search(host))
+
+
 def _in_scope(url: str, site: dict[str, Any]) -> bool:
     host = site["host"]
     h = bookmarks.host_of(url)
@@ -245,6 +261,8 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
         norm_url(u) for u in site.get("seeds") or []
     }:  # job listings (levels.fyi/internships/..., 1,261 pages): off-goal
         return False
+    if campus_news(url) and url not in {norm_url(u) for u in site.get("seeds") or []}:
+        return False  # a university's news and events: off-goal (cs.jhu.edu)
     if site.get("whole", True):
         return True
     path = urllib.parse.urlsplit(url).path
@@ -367,6 +385,23 @@ def _read(url: str, site: dict[str, Any], get: Fetch) -> tuple[Extract, bool]:
 
     refuse_block(url, ex.title)  # a block page is not the page
     return ex, False
+
+
+API_READERS = ("stackexchange",)  # sites with an official public read API
+
+
+def _api_read(url: str, get: Fetch) -> Extract | None:
+    """A page a bot block refused, read through its site's official public
+    API (``API_READERS``; cs.stackexchange.com answered 403 to 18 question
+    pages, 2026-12-12); None when the site has none or the API fails."""
+    from workgraph.agents.study import bookmarks_readers as readers
+
+    if readers.reader_for(url) not in API_READERS:
+        return None
+    try:
+        return _read(url, {"whole": False}, get)[0]
+    except Exception:
+        return None
 
 
 def _wayback(url: str, get: Fetch) -> Extract:
@@ -564,6 +599,10 @@ def crawl(
                 # a page behind a bot block on a Medium-hosted blog
                 # (Cloudflare 403s: netflixtechblog.com): its public feed
                 fed = medium.read(url) if why == "blocked" else None
+                if fed is None and why == "blocked":
+                    fed = _api_read(url, get)  # Stack Exchange: its public API
+                    if fed is not None and isinstance(exc, urllib.error.HTTPError):
+                        exc.close()  # the refusal's body: never left open
                 if fed is not None:
                     ex = fed
                 # a bookmark that is gone, or any page behind a bot block,

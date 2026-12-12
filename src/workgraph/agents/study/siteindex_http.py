@@ -45,6 +45,7 @@ def get(url: str, etag: str = "", modified: str = "") -> Got:
         with feeds._OPENER.open(req, timeout=feeds.TIMEOUT_S) as resp:
             data: bytes = feeds.read_body(resp, feeds.MAX_BYTES + 1)
             enc = resp.headers.get("Content-Encoding", "")
+            ctype = str(resp.headers.get("Content-Type", "") or "")
             feeds.bot_check(url, resp.headers, data)
             tag = resp.headers.get("ETag", "") or ""
             mod = resp.headers.get("Last-Modified", "") or ""
@@ -54,11 +55,16 @@ def get(url: str, etag: str = "", modified: str = "") -> Got:
         raise
     except http.client.HTTPException as exc:
         raise OSError(f"{url}: {type(exc).__name__}") from exc
-    if len(data) > feeds.MAX_BYTES:
-        raise ValueError("response too large")
+    data = feeds.too_large(data, ctype, cut=True)  # a page, not a feed
     if enc == "gzip" or data[:2] == b"\x1f\x8b":
         data = feeds.gunzip(data, feeds.MAX_BYTES * 4)
     return Got(data, tag[:200], mod[:100])
+
+
+def page(url: str, private: dict[str, str] | None = None) -> bytes:
+    """A site page for the index: ``feeds.fetch`` that cuts a web page over
+    ``feeds.MAX_BYTES`` instead of refusing it."""
+    return feeds.fetch(url, private, cut=True)
 
 
 def cert_error(exc: BaseException) -> bool:

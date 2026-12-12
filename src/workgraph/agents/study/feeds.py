@@ -124,9 +124,22 @@ def bot_check(url: str, headers: Any, data: bytes) -> None:
         raise BotChallenge(url, action)
 
 
-def fetch(url: str, private: dict[str, str] | None = None) -> bytes:
+def too_large(data: bytes, content_type: str, cut: bool) -> bytes:
+    """``data`` read with a limit of ``MAX_BYTES + 1``: over the limit, a web
+    page is cut to ``MAX_BYTES`` when ``cut`` (its text comes first; the rest
+    is mostly inlined pictures: transformer-circuits.pub papers are 3-42 MB,
+    2026-12-12), anything else raises ``ValueError`` as before."""
+    if len(data) <= MAX_BYTES:
+        return data
+    if cut and "html" in content_type.lower():
+        return data[:MAX_BYTES]
+    raise ValueError("response too large")
+
+
+def fetch(url: str, private: dict[str, str] | None = None, cut: bool = False) -> bytes:
     """GET a public URL. ``private`` headers (a sign-in cookie) are sent to
-    this URL only: a redirect never carries them to the next hop."""
+    this URL only: a redirect never carries them to the next hop. ``cut``: a
+    web page over ``MAX_BYTES`` is cut, not refused (``too_large``)."""
     public_url(url)
     req = urllib.request.Request(
         url,
@@ -143,11 +156,11 @@ def fetch(url: str, private: dict[str, str] | None = None) -> bytes:
         with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
             data: bytes = read_body(resp, MAX_BYTES + 1)
             encoding = resp.headers.get("Content-Encoding", "")
+            ctype = str(resp.headers.get("Content-Type", "") or "")
             bot_check(url, resp.headers, data)
     except http.client.HTTPException as exc:  # IncompleteRead, bad status line
         raise OSError(f"{url}: {type(exc).__name__}") from exc
-    if len(data) > MAX_BYTES:
-        raise ValueError("response too large")
+    data = too_large(data, ctype, cut)
     if encoding == "gzip" or data[:2] == b"\x1f\x8b":
         data = gunzip(data, MAX_BYTES * 4)
     return data

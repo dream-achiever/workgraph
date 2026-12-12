@@ -29,7 +29,8 @@ from workgraph.agents.study import siteindex_signin as signin
 from workgraph.agents.study import siteindex_signin_queue as squeue
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import sites
-from workgraph.agents.study.feeds import Fetch, fetch
+from workgraph.agents.study.feeds import Fetch
+from workgraph.agents.study.siteindex_http import page as fetch
 
 Log = Callable[[str], None]
 SITES_PER_TICK = 2
