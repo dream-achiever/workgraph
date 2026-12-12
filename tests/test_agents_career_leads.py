@@ -7,6 +7,7 @@ API; nothing here touches the network.
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import datetime as dt
 import io
@@ -1040,3 +1041,34 @@ def test_leads_job_runs_on_its_days_and_respects_quiet_hours(tmp_path: Path) -> 
     assert job.quiet_hours
     with pytest.raises(ValueError, match="days"):
         lcfg.LeadsConfig(days=["funday"]).validate()
+
+
+def test_leads_job_waits_for_model_hours_unless_any_hours() -> None:
+    from workgraph.agents.career import cli_leads
+
+    assert cli_leads.leads_job(lcfg.LeadsConfig()).models is True  # as before
+    assert cli_leads.leads_job(lcfg.LeadsConfig(any_hours=True)).models is False
+
+
+def test_leads_run_asks_no_model_when_model_hours_are_closed(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.career import cli as career_cli
+    from workgraph.agents.career import cli_leads
+
+    asked: list[str] = []
+    monkeypatch.setattr(cli_leads, "models_open", lambda _p: False)
+    monkeypatch.setattr(
+        career_cli, "try_models", lambda *_a: asked.append("model") or None
+    )
+    monkeypatch.setattr(
+        cli_leads.runner, "run", lambda *_a, **_k: (_ for _ in ()).throw(StopIteration)
+    )
+    args = argparse.Namespace(no_model=False, no_links=True, quiet=True)
+    with pytest.raises(StopIteration):
+        cli_leads._run(args, paths, lcfg.LeadsConfig(), None)
+    assert asked == []
+    monkeypatch.setattr(cli_leads, "models_open", lambda _p: True)
+    with pytest.raises(StopIteration):
+        cli_leads._run(args, paths, lcfg.LeadsConfig(), None)
+    assert asked == ["model"]

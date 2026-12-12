@@ -6,7 +6,8 @@ office hours; outside them it is on battery, in a bag or in use for other
 things. Every automated feature that runs a local model (scheduled study
 packs, evolve, career, brief summaries, job advice) waits for these hours.
 Commands the developer types are not blocked unless ``applies_to`` is
-``"all"`` (ADR-0089); on a work-from-home day (:mod:`.wfh`) nothing runs.
+``"all"`` (ADR-0089); on a work-from-home day (:mod:`.wfh`) or a holiday
+(:mod:`.holidays`) nothing runs.
 
 Set in ``~/.agents/models.json`` (absent = any time)::
 
@@ -27,7 +28,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.localmodels import wfh
+from workgraph.agents.localmodels import holidays, wfh
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 BACKGROUND_ENV = "WORKGRAPH_BACKGROUND"
@@ -202,14 +203,18 @@ def gated(paths: HubPaths) -> bool:
         is_background()
         or load_safe(paths).applies_to == "all"
         or wfh.load_safe(paths).configured
+        or holidays.load_safe(paths).configured
     )
 
 
 def allowed(paths: HubPaths, now: dt.datetime | None = None) -> bool:
-    """May model work run now? Never on a WFH day; outside the hours only the
-    developer's own commands (unless the hours apply to all work)."""
+    """May model work run now? Never on a WFH day or a holiday; outside the
+    hours only the developer's own commands (unless the hours apply to all
+    work)."""
     now = now or dt.datetime.now()
-    if wfh.load_safe(paths).on(now.date()):
+    if wfh.load_safe(paths).on(now.date()) or holidays.load_safe(paths).on(
+        now.date()
+    ):
         return False
     hours = load_safe(paths)
     if not is_background() and hours.applies_to != "all":
@@ -226,7 +231,7 @@ def closed_reason(paths: HubPaths, now: dt.datetime | None = None) -> str:
     now = now or dt.datetime.now()
     if allowed(paths, now):
         return ""
-    why = wfh.reason(paths, now.date())
+    why = wfh.reason(paths, now.date()) or holidays.reason(paths, now.date())
     if why:
         return why
     hours = load_safe(paths)

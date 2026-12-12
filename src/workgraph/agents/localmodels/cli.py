@@ -87,6 +87,24 @@ def add_models_parsers(asub: Any) -> None:
     wf.add_argument("--date", help="YYYY-MM-DD (default: today, laptop clock)")
     wf.add_argument("--days", help="Repeating WFH weekdays, e.g. mon,fri; none clears")
     wf.add_argument("--json", action="store_true")
+    hd = msub.add_parser(
+        "holidays",
+        help="Holidays: no local-model work at all on them (like a WFH day)",
+    )
+    hd.add_argument(
+        "action",
+        nargs="?",
+        choices=("off", "work"),
+        help="off: mark the day a holiday; work: you work that day",
+    )
+    hd.add_argument("--date", help="YYYY-MM-DD (default: today, laptop clock)")
+    hd.add_argument(
+        "--country",
+        help="Built-in calendar, e.g. IN (none clears); the optional holidays "
+        "package adds other countries",
+    )
+    hd.add_argument("--yearly", help="MM-DD days off every year, e.g. 01-01; none clears")
+    hd.add_argument("--json", action="store_true")
     cc = msub.add_parser(
         "client-config",
         help="Write a front end's model config from the router's picks "
@@ -220,6 +238,8 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
         return _cmd_hours(args, paths)
     if sub == "wfh":
         return _cmd_wfh(args, paths)
+    if sub == "holidays":
+        return _cmd_holidays(args, paths)
     if sub == "reranker":
         from workgraph.agents.localmodels import reranker
 
@@ -361,11 +381,12 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 2
-    from workgraph.agents.localmodels import wfh
+    from workgraph.agents.localmodels import holidays, wfh
 
     now = dt.datetime.now()
     nxt = current.next_open(now)
     wfh_today = wfh.load_safe(paths).on(now.date())
+    holiday_today = holidays.load_safe(paths).name(now.date())
     if args.json:
         print(
             json.dumps(
@@ -374,8 +395,11 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
                     "label": current.label(),
                     "applies_to": current.applies_to,
                     # scripts outside workgraph read this: false on a WFH day too
-                    "open_now": current.open_at(now) and not wfh_today,
+                    "open_now": current.open_at(now)
+                    and not wfh_today
+                    and not holiday_today,
                     "wfh_today": wfh_today,
+                    "holiday_today": holiday_today,
                     "next_open": nxt.isoformat(timespec="minutes") if nxt else None,
                 }
             )
@@ -389,6 +413,8 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
     print(f"model hours: {current.label()} ({state})")
     if wfh_today:
         print("today is a work-from-home day: no local-model work at all")
+    if holiday_today:
+        print(f"today is a holiday ({holiday_today}): no local-model work at all")
     if not current.any_time and current.applies_to == "all":
         print(
             "all local-model work (jobs, your commands, MCP tools, delegate) "
@@ -428,6 +454,61 @@ def _cmd_wfh(args: argparse.Namespace, paths: HubPaths) -> int:
     shown = day if args.date else today
     state = "WFH: local models are off" if current.on(shown) else "office"
     print(f"{shown:%a %Y-%m-%d}: {state}")
+    return 0
+
+
+def _cmd_holidays(args: argparse.Namespace, paths: HubPaths) -> int:
+    import datetime as dt
+
+    from workgraph.agents.localmodels import holidays
+
+    today = dt.date.today()
+    try:
+        current = holidays.load(paths)
+        day = (
+            dt.date.fromisoformat(holidays.parse_date(args.date)) if args.date else today
+        )
+        new = current
+        if args.country is not None:
+            country = args.country.strip().upper()
+            new = holidays.Holidays(
+                "" if country == "NONE" else country, new.yearly, new.dates, new.work
+            )
+        if args.yearly is not None:
+            raw = args.yearly.strip().lower()
+            yearly = (
+                ()
+                if raw in ("", "none")
+                else tuple(sorted({holidays.parse_yearly(d) for d in _split(raw)}))
+            )
+            new = holidays.Holidays(new.country, yearly, new.dates, new.work)
+        if args.action:
+            new = new.mark(day, args.action == "off")
+        if new != current:
+            current = holidays.save(paths, new, today)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    shown = day if args.date else today
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    **current.to_json(),
+                    "holiday_today": current.name(today),
+                    "upcoming": [
+                        {"date": d, "name": n} for d, n in current.upcoming(today, 90)
+                    ],
+                }
+            )
+        )
+        return 0
+    print(f"holidays: {current.label()}")
+    name = current.name(shown)
+    state = f"holiday ({name}): local models are off" if name else "work day"
+    print(f"{shown:%a %Y-%m-%d}: {state}")
+    for d, n in current.upcoming(today, 90)[:8]:
+        print(f"  next: {d} {n}")
     return 0
 
 

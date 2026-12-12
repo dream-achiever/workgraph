@@ -48,6 +48,10 @@ SHELL_TOOLS = {
     "bash", "shell", "run_shell_command", "execute_bash", "run_terminal_cmd",
     "terminal", "execute_command", "run_in_terminal",
 }  # fmt: skip
+# MCP tools that run code in a local subprocess on this Mac (context-mode's
+# sandbox). Their code is checked like a shell command, not as an MCP mutation.
+LOCAL_RUNNERS = {"ctx_execute", "ctx_execute_file", "ctx_batch_execute"}
+_STRINGS = re.compile(r"\"((?:[^\"\\\n]|\\.)*)\"|'((?:[^'\\\n]|\\.)*)'")
 FILE_TOOLS = {
     "write", "edit", "multiedit", "notebookedit", "write_file", "replace",
     "create_file", "edit_file", "str_replace_editor",
@@ -1280,6 +1284,34 @@ def classify_file(path: str) -> Decision:
     return Decision()
 
 
+def local_runner(name: str) -> bool:
+    """A context-mode sandbox tool: runs code locally, it is not a data API."""
+    parts = name.lower().split("__")
+    return len(parts) >= 3 and "context-mode" in parts[1] and parts[-1] in LOCAL_RUNNERS
+
+
+def classify_code(args: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision, str]:
+    """A local runner's code. Only shell code can be read like a command, so only
+    shell code may pass without asking; other languages and files fail closed
+    (ask, as before), and their string literals can still raise it to deny."""
+    lang = str(args.get("language") or "shell").lower()
+    pieces = [str(args[k]) for k in ("code", "command", "path") if args.get(k)]
+    for item in args.get("commands") or []:
+        if isinstance(item, dict) and item.get("command"):
+            pieces.append(str(item["command"]))
+    decision = Decision()
+    if lang not in ("shell", "bash", "sh", "zsh") or args.get("path") or not pieces:
+        decision.raise_to(
+            Decision(ASK, "local-runner", "local runner: code the guard cannot read")
+        )
+    for text in pieces:
+        decision.raise_to(classify_shell(text, policy))
+        if lang not in ("shell", "bash", "sh", "zsh"):
+            for m in _STRINGS.finditer(text):
+                decision.raise_to(classify_shell(m.group(1) or m.group(2), policy))
+    return decision, _redact(" ; ".join(pieces))[:80]
+
+
 def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision, str]:
     """Return the decision and a short, secret-free label for the audit log."""
     name = str(payload.get("tool_name") or payload.get("toolName") or "")
@@ -1296,6 +1328,8 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
         cmd = str(args.get("command") or args.get("cmd") or "")
         decision = classify_shell(cmd, policy)
         label = _redact(cmd)[:80]
+    elif local_runner(name):
+        decision, label = classify_code(args, policy)
     elif low in FILE_TOOLS:
         target = str(
             args.get("file_path")

@@ -313,13 +313,25 @@ def write_outputs(
     return md, leads
 
 
+def models_open(paths: HubPaths, now: dt.datetime | None = None) -> bool:
+    """Local models may run now: inside the model hours, not a WFH day."""
+    from workgraph.agents.localmodels import hours, wfh
+
+    now = now or dt.datetime.now()
+    if wfh.load_safe(paths).on(now.date()):
+        return False
+    return hours.load_safe(paths).open_at(now)
+
+
 def _run(
     args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
 ) -> int:
     from workgraph.agents.career import cli as career_cli
 
     model = None
-    if cfg.use_model and not args.no_model:
+    if cfg.use_model and not args.no_model and not models_open(paths):
+        _log("model hours closed: rules only (no local model is asked)")
+    elif cfg.use_model and not args.no_model:
         m = career_cli.try_models(paths, career_cfg)
         model = (m[0], m[1]) if m else None
     # boards found while looking up direct forms join today's sources
@@ -897,7 +909,9 @@ def leads_job(cfg: lcfg.LeadsConfig) -> Any:
         quiet_hours=True,  # never a catch-up run in work hours
         notify="failure",
         writes=["~/.agents/career"],
-        models=True,  # ranks with local models: waits for the model hours
+        # ranks with local models: waits for the model hours, unless you work at
+        # any hour; then it runs on time, rules only while the hours are closed
+        models=not cfg.any_hours,
     )
 
 
