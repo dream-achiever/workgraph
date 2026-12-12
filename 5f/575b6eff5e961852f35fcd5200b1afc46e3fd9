@@ -1,0 +1,72 @@
+src/workgraph/agents/study/siteindex_discard.py
+  s_209e1787626ff0::t_4fa6a0e7bd772f 20
+  s_209e1787626ff0::t_b8033b75655aad 80-81,85-93
+  s_209e1787626ff0::t_71168cbe400df7 99-112
+src/workgraph/agents/study/siteindex_alive.py
+  s_209e1787626ff0::t_534058ce968be7 41-50
+  s_209e1787626ff0::t_17b7d4e761a99b 11-16
+  s_209e1787626ff0::t_c1165e117a1ed1 445,448,450-451,453-458
+  s_209e1787626ff0::t_c0045857ae3981 255-257
+  s_209e1787626ff0::t_ba222defcbc750 285-287,292-299
+  s_0dcdd96f07e7ee::t_24b04c500d43f0 300-301
+src/workgraph/agents/study/siteindex_company_posts.py
+  s_209e1787626ff0::t_e1450a7184adb1 113-117
+  s_209e1787626ff0::t_84711c501943b9 42-46,48-49
+  s_209e1787626ff0::t_c8e07329919793 133-136
+  s_209e1787626ff0::t_322f7e157ddc3b 1-41,47,50-112,118-132,137-167
+tests/test_agents_study_siteindex_progress.py
+  s_0dcdd96f07e7ee::t_eb97ddb41e4d41 69-103
+src/workgraph/agents/study/siteindex_crawl.py
+  s_209e1787626ff0::t_23659aea97335e 187,189
+  s_209e1787626ff0::t_d8589cd666e3d8 194-197,200-204
+  s_209e1787626ff0::t_7c1c83b0c7fc15 431-435
+  s_209e1787626ff0::t_c000cd9d3547c9 438-443
+src/workgraph/agents/study/cli_site_alive.py
+  s_209e1787626ff0::t_a4e9f872ab26e6 43
+  s_209e1787626ff0::t_9f763ac097ec04 55-56
+  s_209e1787626ff0::t_23fe4da6194a9d 100-102,105
+tests/conftest.py
+  s_209e1787626ff0::t_6414bd00579ee3 57-60
+tests/test_agents_study_siteindex_company_posts.py
+  s_209e1787626ff0::t_4fa6a0e7bd772f 131-154
+  s_209e1787626ff0::t_5829d6b52eb024 1-130
+src/workgraph/agents/study/siteindex_run.py
+  s_209e1787626ff0::t_dcd7d55bfe4206 226-233
+  s_209e1787626ff0::t_e86d972f13f16a 218,220-223,225
+src/workgraph/agents/study/cli_site.py
+  s_0dcdd96f07e7ee::t_14bde9977c7f0e 382-385
+  s_0dcdd96f07e7ee::t_5e8ab33b2df950 353-354,366-367
+  s_0dcdd96f07e7ee::t_66dfeed8d32d53 381,387-392,399-405,407-408
+  s_0dcdd96f07e7ee::t_1ab58ed14487ad 406
+  s_0dcdd96f07e7ee::t_5c8faa136bbc55 409-410
+tests/test_agents_study_siteindex_alive.py
+  s_209e1787626ff0::t_1ea1721a18afea 202-203,205-242
+src/workgraph/agents/study/siteindex_blocklist.py
+  s_209e1787626ff0::t_1675983996c778 81,87
+  s_209e1787626ff0::t_90671bfc1ee398 1-49,51-80,82-86,88-130
+  s_209e1787626ff0::t_296522f59d29cc 50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5f575b6eff5e961852f35fcd5200b1afc46e3fd9",
+  "prompts": {},
+  "sessions": {
+    "s_0dcdd96f07e7ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80c2fd70-b450-4296-a763-8ed0755e2aaa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_209e1787626ff0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b64ea373-ba5b-4ac0-8159-5dd95a874468",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
