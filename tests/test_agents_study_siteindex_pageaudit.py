@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The site doctor audits every goal page of every site daily and fixes
+what it finds (siteindex_pageaudit)."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_doctor as doctor
+from workgraph.agents.study import siteindex_frontier as frontier
+from workgraph.agents.study import siteindex_pageaudit as pa
+from workgraph.agents.study import siteindex_planner as planner
+from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study.siteindex_refresh import VIA as REREAD
+
+H = "blog.example.com"
+B = f"https://{H}"
+DAY = dt.date(2026, 12, 14)
+LONG = "Paged attention stores the KV cache in fixed-size blocks. " * 20
+EMOJI = "\\uD83D\\uDD25"  # an escaped fire emoji, as LeetCode's JSON holds it
+
+
+def _page(con: Any, path: str, text: str, goal: float = 0.8, **kw: Any) -> str:
+    url = f"{B}{path}"
+    store.save_page(
+        con,
+        {"url": url, "title": path, "text": text, "status": "ok", "depth": 2,
+         "fetched": "2026-12-01", "kind": "page"} | kw,
+    )  # fmt: skip
+    con.execute(
+        "INSERT INTO page_goal(url, goal, content, hub, why) VALUES (?, 'g', ?, 0, '')",
+        (url, goal),
+    )
+    return url
+
+
+def _site(paths: HubPaths) -> dict[str, str]:
+    with store.connect(paths, H) as con:
+        u = {
+            "good": _page(con, "/kv-cache", LONG),
+            "thin": _page(con, "/problems/rate-limiter", "Get Pro Access Sign In"),
+            "pdf": _page(con, "/paxos.pdf", "%PDF-1.4 " + "x" * 900),
+            "nosearch": _page(con, "/raft", LONG),
+            "untitled": _page(con, "/notes", "# Consistent hashing\n" + LONG, title=""),
+            "emoji": _page(con, "/hot-take", f"Great post {EMOJI} " + LONG),
+            "code": _page(con, "/go-tests", 'fmt.Println("a\\nb")\n' + LONG),
+            "offgoal": _page(con, "/careers", "x", goal=0.2),
+            "dup": _page(con, "/kv-cache-copy", "x"),
+        }
+        con.execute("DELETE FROM fts WHERE url=?", (u["nosearch"],))
+        con.execute("UPDATE pages SET xcanon=? WHERE url=?", (u["good"], u["dup"]))
+        con.execute(
+            "UPDATE pages SET etag='abc', modified='m' WHERE url=?", (u["thin"],)
+        )
+    return u
+
+
+def test_issues_are_precise() -> None:
+    assert pa.issues_of(f"{B}/a", "T", LONG, True) == []
+    assert pa.issues_of(f"{B}/a", "T", "short", True) == ["thin"]
+    assert pa.issues_of(f"{B}/a", "", LONG, False) == ["search", "untitled"]
+    assert pa.issues_of(f"{B}/a", "T", "%PDF-1.4 " + "x" * 900, True) == ["pdf"]
+    assert pa.issues_of(f"{B}/a", "T", EMOJI + LONG, True) == ["escaped"]
+    # a code sample's \n on a normal page is the post as written
+    assert pa.issues_of(f"{B}/a", "T", "a\\nb\\nc\\nd\\ne\\nf " + LONG, True) == []
+    # an empty page has nothing to put in search: only "thin"
+    assert pa.issues_of(f"{B}/a", "T", "", False) == ["thin"]
+
+
+def test_short_post_from_the_site_api_is_not_thin() -> None:
+    url = "https://leetcode.com/discuss/post/6287118/stripe-staff-round/"
+    assert pa.issues_of(url, "T", "A complete 170-character post.", True) == []
+    lit = "line\\n" * 6
+    assert pa.issues_of(url, "T", lit + LONG, True) == ["escaped"]
+    assert "\\n" not in pa.unescape(url, lit)
+
+
+def test_audit_fixes_offline_and_queues_rereads(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    u = _site(paths)
+    with store.connect(paths, H) as con:
+        got = pa.audit(con, DAY)
+        assert got["pages"] == 7  # off-goal and duplicate pages are not goal pages
+        assert got["fixed"] == {"search": 1, "untitled": 1, "escaped": 1}
+        assert got["queued"] == {"thin": 1, "pdf": 1}
+        q = dict(con.execute("SELECT url, via FROM queue").fetchall())
+        assert q == {u["thin"]: REREAD, u["pdf"]: REREAD}
+        prio = con.execute("SELECT prio FROM queue WHERE url=?", (u["thin"],))
+        assert prio.fetchone()[0] == pa.PRIO
+        # the whole page is asked for again, never a "not modified"
+        row = store.page(con, u["thin"])
+        assert row is not None and row["etag"] == "" and row["modified"] == ""
+        assert con.execute("SELECT 1 FROM fts WHERE url=?", (u["nosearch"],)).fetchone()
+        title = con.execute("SELECT title FROM pages WHERE url=?", (u["untitled"],))
+        assert title.fetchone()[0] == "Consistent hashing"
+        text = con.execute("SELECT text FROM pages WHERE url=?", (u["emoji"],))
+        assert text.fetchone()[0].startswith("Great post \U0001f525 ")
+        hit = con.execute("SELECT url FROM fts WHERE fts MATCH 'hashing'").fetchall()
+        assert u["untitled"] in [r[0] for r in hit]
+        code = con.execute("SELECT text FROM pages WHERE url=?", (u["code"],))
+        assert code.fetchone()[0].startswith('fmt.Println("a\\nb")')
+        assert pa.waiting(con)
+        # a second audit the same day changes nothing more
+        again = pa.audit(con, DAY)
+        assert again["fixed"] == {} and again["queued"] == {}
+        assert again["waiting"] == 2
+
+
+def test_still_wrong_after_max_tries_is_listed_and_retried_weekly(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(home=tmp_path)
+    u = _site(paths)
+    day = DAY
+    got: dict[str, Any] = {}
+    with store.connect(paths, H) as con:
+        for _ in range(pa.MAX_TRIES):
+            got = pa.audit(con, day)
+            con.execute("DELETE FROM queue")  # the crawl read it: still thin
+            day += dt.timedelta(days=1)
+        wrong = {w["url"]: w for w in got["wrong"]}
+        assert set(wrong) == {u["thin"], u["pdf"]}
+        assert wrong[u["thin"]]["cause"] == "script"
+        assert wrong[u["pdf"]]["cause"] == "pdf"
+        assert pa.audit(con, day)["queued"] == {}  # not every day any more
+        later = pa.audit(con, day + dt.timedelta(days=pa.RETRY_DAYS))
+        assert later["queued"] == {"thin": 1, "pdf": 1}
+        assert len(later["wrong"]) == 2  # listed until it heals
+
+
+def test_healed_pages_are_counted(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    u = _site(paths)
+    with store.connect(paths, H) as con:
+        pa.audit(con, DAY)
+        con.execute("DELETE FROM queue")
+        con.execute("UPDATE pages SET text=? WHERE url=?", (LONG, u["thin"]))
+        got = pa.audit(con, DAY + dt.timedelta(days=1))
+    assert got["healed"] == 1 and got["open"] == 1  # the PDF is still raw
+
+
+def test_site_scored_for_an_older_goal_is_scored_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(home=tmp_path)
+    _site(paths)
+    calls: list[int] = []
+    monkeypatch.setattr(frontier, "rescore", lambda con, g, sem=None: calls.append(1))
+    with store.connect(paths, H) as con:
+        store.set_meta(con, "goal_ver", "old")
+        assert pa.realign(con, ["goal"], "new", None)
+        store.set_meta(con, "goal_ver", "new")
+        assert not pa.realign(con, ["goal"], "new", None)
+        assert not pa.realign(con, [], "", None)  # no goals: the classic crawl
+        con.execute("DELETE FROM meta WHERE key='goal_ver'")
+        assert not pa.realign(con, ["goal"], "new", None)  # its goal crawl scores it
+    assert calls == [1]
+
+
+def test_run_covers_every_site_and_names_the_ones_it_cannot_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(home=tmp_path)
+    _site(paths)
+    with store.connect(paths, "other.example.org") as con:
+        _page(con, "/x", LONG)
+    monkeypatch.setattr(frontier, "for_run", lambda paths, cfg, today=None: [])
+    got = pa.run(paths, SimpleNamespace(), DAY, lambda m: None)
+    assert got["sites"] == 2 and got["audited"] == 2 and got["failed"] == []
+    assert got["pages"] == 8
+    text = "\n".join(pa.lines(got))
+    assert "audited 8 goal pages on 2 of 2 sites (100%)" in text
+    assert "fixed now: " in text and "queued to be read again now" in text
+
+
+def test_planner_visits_a_site_with_audit_rereads_first(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    _site(paths)
+    with store.connect(paths, H) as con:
+        store.set_meta(con, "last_run", {"day": DAY.isoformat()})
+        assert not planner._stale(con, DAY)
+        pa.audit(con, DAY)
+        assert planner._stale(con, DAY)
+
+
+def test_doctor_runs_the_audit_once_a_day_and_reports_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(home=tmp_path)
+    u = _site(paths)
+    monkeypatch.setattr(frontier, "for_run", lambda paths, cfg, today=None: [])
+    cfg = SimpleNamespace(site_goal_semantic=True, models={})
+    no_model = lambda paths, m: (None, "", "outside the model hours")  # noqa: E731
+    logs: list[str] = []
+    state = doctor.run(paths, cfg, DAY, logs.append, embedder=no_model)
+    assert state["page_audit"]["pages"] == 7
+    saved = json.loads((doctor.folder(paths) / "page_audit.json").read_text())
+    assert saved["day"] == DAY.isoformat() and saved["queued"] == {"thin": 1, "pdf": 1}
+    report = (doctor.folder(paths) / "latest.md").read_text()
+    assert "## Goal pages audit (every page that fits your goal)" in report
+    assert "audited 7 goal pages on 1 of 1 sites (100%)" in report
+    assert any(m.startswith("goal page audit: 7 goal pages") for m in logs)
+    # nothing removed: every page keeps its status
+    with store.connect(paths, H) as con:
+        st = dict(con.execute("SELECT url, status FROM pages").fetchall())
+    assert set(st.values()) == {"ok"} and u["thin"] in st

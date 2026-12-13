@@ -17,7 +17,11 @@ The ``study-sites`` job calls ``run`` after each crawl run. Once a day it
   coach profiles, event pages, privacy/terms/sitemap pages;
 - lists the pages that matter but were read as almost nothing (a roadmap
   drawn by JavaScript, a PDF read as a few words: ``siteindex_unread``),
-  with the likely cause, in the report and ``doctor/unread.json``.
+  with the likely cause, in the report and ``doctor/unread.json``;
+- audits every goal page of every site and fixes what it finds: scored for
+  the latest goal, missing from search, no title, escaped text fixed at
+  once; thin pages and raw PDFs read again first (``siteindex_pageaudit``,
+  ``doctor/page_audit.json``).
 
 Each run, while a local embedding model may run (model hours), it also
 measures the meaning of indexed pages whose word score is under the goal bar
@@ -414,6 +418,20 @@ def meaning(
         )
 
 
+def goal_audit(
+    paths: HubPaths, cfg: Any, state: dict[str, Any], today: dt.date, log: Log
+) -> None:
+    """Every goal page audited and fixed (``siteindex_pageaudit``)."""
+    from workgraph.agents.study import siteindex_pageaudit as pageaudit
+
+    got = pageaudit.run(paths, cfg, today, log)
+    _write(folder(paths) / "page_audit.json", got)
+    state["page_audit"] = {
+        k: got[k]
+        for k in ("pages", "audited", "sites", "fixed", "queued", "healed", "open")
+    }
+
+
 def run(
     paths: HubPaths,
     cfg: Any,
@@ -428,6 +446,7 @@ def run(
     p = folder(paths) / "state.json"
     state: dict[str, Any] = dict(_read(p, {}))
     if force or state.get("day") != today.isoformat():
+        goal_audit(paths, cfg, state, today, log)
         daily(paths, state, today, log)
     meaning(paths, cfg, state, log, embedder)
     _write(p, state)
@@ -521,6 +540,11 @@ def report(paths: HubPaths, state: dict[str, Any]) -> Path:
     seen = _read(folder(paths) / "unread.json", {})
     if seen.get("day") == day:
         lines += unread.lines(dict(seen.get("hosts") or {}))
+    from workgraph.agents.study import siteindex_pageaudit as pageaudit
+
+    audited = _read(folder(paths) / "page_audit.json", {})
+    if audited.get("day") == day:
+        lines += pageaudit.lines(audited)
     removed = state.get("shape") or {}
     if removed:
         lines += ["", "## Pages taken out of search today", ""]

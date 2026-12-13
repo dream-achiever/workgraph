@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.142.0] - 2026-12-13
+
+- feat(study): audit and fix every goal page of every site daily in the site doctor
+
 ## [0.141.2] - 2026-12-13
 
 - fix(study): read LeetCode solution posts and emoji right, and stop flagging short API posts as JavaScript pages

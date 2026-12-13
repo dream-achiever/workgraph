@@ -116,7 +116,12 @@ def _read(con: sqlite3.Connection) -> int:
 
 
 def _stale(con: sqlite3.Connection, today: dt.date) -> bool:
-    """Unread pages wait and the site's last run is ``STALE_DAYS`` old."""
+    """Unread pages wait and the site's last run is ``STALE_DAYS`` old, or
+    goal pages the daily audit queued to read again wait (``pageaudit``)."""
+    from workgraph.agents.study import siteindex_pageaudit as pageaudit
+
+    if pageaudit.waiting(con):
+        return True
     day = str((store.get_meta(con, "last_run") or {}).get("day") or "")
     try:
         old = (today - dt.date.fromisoformat(day[:10])).days >= STALE_DAYS

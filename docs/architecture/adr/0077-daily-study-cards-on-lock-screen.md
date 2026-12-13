@@ -1140,6 +1140,15 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   every run, and `study --scheduled` failures print the traceback. Precision is measured with marked pages
   (`site mark`, `site eval`): 28 labels from the audit give precision 0.54 / recall 1.0 for the page scorer,
   which still reads a long body where the right-meaning words appear somewhere (next step).
+- **Every goal page audited and fixed daily (§39.17, 2026-12-13)**: the site doctor runs
+  `siteindex_pageaudit` once a day over every goal page (`content` >= `RELEVANT`, read, not a duplicate) of
+  every site. A site scored for an older goal is scored again offline (stored meaning vectors, no model).
+  Fixed at once: a page missing from search, without a title, or with escaped emoji (`\uD83D`). Read again
+  first on its site: a page under 400 characters (not read from the site's own data) or a PDF stored as raw
+  bytes, with its ETag cleared so the site cannot answer "not modified"; the planner visits such a site
+  first. After 3 re-reads a page is listed with its cause and read again weekly; nothing is removed. The
+  report shows coverage (goal pages and sites audited out of all). First run: 15,469 goal pages on 334 of
+  334 sites, 8 fixed at once, 266 thin pages queued.
 - **Goal only** (`goal_only`, default off, 2026-12-11): keep only what serves a goal. Site search (CLI and
   `workgraph_site_explore`) defaults to any goal (`*`), `site explain` drops pages under `RELEVANT`, and the
   bookmark reader asks `goal_fit.Judge` about each read page or video (title and transcript): kept when the
