@@ -25,6 +25,8 @@ from workgraph.agents.career.leads.config import LeadsConfig
 from workgraph.agents.career.leads.normalize import Lead
 
 AI_TIER = 0.45  # needs an AI word in the title; these leads always rank first
+# a company's own job board (source name '<kind>:<board>'): it lists open roles only
+COMPANY_BOARD_KINDS = ("greenhouse", "lever", "ashby")
 NIGHT_POINTS = {"async": 25.0, "fit": 25.0, "partial": 10.0, "unknown": 8.0, "no": 0.0}
 
 
@@ -204,7 +206,8 @@ def drop_reason(lead: Lead, cfg: LeadsConfig, fb: Feedback, today: dt.date) -> s
     why = goalmod.apply(lead, cfg.goal)
     if why:
         return why
-    if lead.posted:
+    on_board = lead.source.partition(":")[0] in COMPANY_BOARD_KINDS
+    if lead.posted and not (cfg.company_boards_any_age and on_board):
         try:
             age = (today - dt.date.fromisoformat(lead.posted)).days
         except ValueError:

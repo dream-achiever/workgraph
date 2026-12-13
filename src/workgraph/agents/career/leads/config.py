@@ -117,6 +117,9 @@ class LeadsConfig:
     days: list[str] = field(default_factory=list)  # run days; empty = every day
     max_per_day: int = 25
     max_age_days: int = 14
+    # a post still on a company's own board (greenhouse/lever/ashby) is open:
+    # no age limit
+    company_boards_any_age: bool = False
     refetch_hours: float = 6.0  # never ask a source twice inside this gap
     notify: bool = True
     use_model: bool = True
@@ -215,6 +218,7 @@ class LeadsConfig:
             "days": self.days,
             "max_per_day": self.max_per_day,
             "max_age_days": self.max_age_days,
+            "company_boards_any_age": self.company_boards_any_age,
             "refetch_hours": self.refetch_hours,
             "notify": self.notify,
             "use_model": self.use_model,
@@ -272,7 +276,14 @@ def load(paths: HubPaths) -> LeadsConfig:
     for key in ("max_per_day", "max_age_days", "port"):
         with contextlib.suppress(TypeError, ValueError):
             setattr(cfg, key, int(raw.get(key, getattr(cfg, key))))
-    for key in ("keep_unknown_type", "notify", "use_model", "tailor", "any_hours"):
+    for key in (
+        "keep_unknown_type",
+        "notify",
+        "use_model",
+        "tailor",
+        "any_hours",
+        "company_boards_any_age",
+    ):
         if key in raw:
             setattr(cfg, key, bool(raw[key]))
     if isinstance(raw.get("sources"), dict):

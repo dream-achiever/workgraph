@@ -199,6 +199,12 @@ def add_parsers(sub: Any) -> None:
         help="you work at any hour: posted hours never drop a lead",
     )
     c.add_argument(
+        "--company-boards-any-age",
+        choices=["on", "off"],
+        help="a post still listed on a company's own board (Greenhouse, Lever, Ashby) "
+        "is kept however old: the board lists open roles only",
+    )
+    c.add_argument(
         "--goal-contracts",
         choices=["on", "off"],
         help="AI-company contract work on code (coding, SWE, AI evaluation of code) "
@@ -827,6 +833,7 @@ def _config(
         ("model", "use_model"),
         ("tailor", "tailor"),
         ("any_hours", "any_hours"),
+        ("company_boards_any_age", "company_boards_any_age"),
     ):
         value = getattr(args, flag)
         if value:

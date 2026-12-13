@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.140.0] - 2026-12-13
+
+- feat(career): find inference and forward deployed roles, and keep open company-board posts however old
+
 ## [0.139.2] - 2026-12-13
 
 - fix(agents): skills park sees copied-in vendor packs and ignores skill lists in transcripts

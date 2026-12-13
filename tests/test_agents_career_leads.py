@@ -1072,3 +1072,42 @@ def test_leads_run_asks_no_model_when_model_hours_are_closed(
     with pytest.raises(StopIteration):
         cli_leads._run(args, paths, lcfg.LeadsConfig(), None)
     assert asked == ["model"]
+
+
+def test_builtin_sources_search_inference_and_forward_deployed_roles() -> None:
+    from workgraph.agents.career.leads import sources as _sources
+
+    names = {s.name: s for s in _sources.builtin()}
+    search = names["himalayas-inference-fde"]
+    assert search.kind == "himalayas"
+    urls = " ".join(search.urls)
+    assert "q=inference" in urls and "q=forward%20deployed" in urls
+    for b in ("ashby:baseten", "ashby:cerebras", "lever:palantir", "ashby:cognition"):
+        assert names[b].ai
+
+
+def test_company_board_post_kept_however_old_only_when_the_setting_is_on() -> None:
+    import datetime as _dt
+
+    from workgraph.agents.career.leads import config as _cfg
+    from workgraph.agents.career.leads import rank as _rank
+    from workgraph.agents.career.leads.normalize import Lead as _Lead
+
+    today = _dt.date(2026, 12, 13)
+    fb = _rank.Feedback.from_votes([])
+
+    def lead(source: str) -> _Lead:
+        return _Lead(
+            source=source, label="X", url=f"https://x/{source}", title="Engineer",
+            company="Acme", posted="2026-10-01",
+        )  # fmt: skip
+
+    off = _cfg.LeadsConfig()
+    assert off.company_boards_any_age is False
+    for src in ("greenhouse:acme", "himalayas"):  # default: age rule as before
+        assert _rank.drop_reason(lead(src), off, fb, today) == "older than 14 days"
+    on = _cfg.LeadsConfig(company_boards_any_age=True)
+    for src in ("greenhouse:acme", "lever:acme", "ashby:acme"):
+        assert _rank.drop_reason(lead(src), on, fb, today) == ""
+    assert _rank.drop_reason(lead("himalayas"), on, fb, today) == "older than 14 days"
+    assert on.to_json()["company_boards_any_age"] is True

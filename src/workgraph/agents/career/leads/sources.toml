@@ -67,6 +67,23 @@ urls = [
   "https://himalayas.app/jobs/api/search?q=rlhf%20coding",
 ]
 
+# Inference and forward deployed engineering roles are rare in the plain feeds: search
+# for them by title (20 newest per search). The goal filter still drops off-goal posts.
+[[source]]
+name = "himalayas-inference-fde"
+label = "Himalayas"
+kind = "himalayas"
+urls = [
+  "https://himalayas.app/jobs/api/search?q=inference%20engineer",
+  "https://himalayas.app/jobs/api/search?q=inference",
+  "https://himalayas.app/jobs/api/search?q=model%20serving",
+  "https://himalayas.app/jobs/api/search?q=vllm",
+  "https://himalayas.app/jobs/api/search?q=forward%20deployed",
+  "https://himalayas.app/jobs/api/search?q=deployed%20engineer",
+  "https://himalayas.app/jobs/api/search?q=ai%20platform%20engineer",
+  "https://himalayas.app/jobs/api/search?q=distributed%20systems",
+]
+
 # A company's own Odoo jobs page (public HTML, robots.txt allows it). `ai = true`:
 # the company sells AI work, so its code roles count as AI contracts.
 [[source]]
@@ -218,3 +235,81 @@ ai = true
 board = "lever:toptal"
 label = "Toptal"
 ai = false
+
+# Companies that hire inference engineers (model serving, inference chips and clouds).
+[[company]]
+board = "ashby:baseten"
+label = "Baseten"
+ai = true
+
+[[company]]
+board = "ashby:fireworks"
+label = "Fireworks AI"
+ai = true
+
+[[company]]
+board = "ashby:cerebras"
+label = "Cerebras"
+ai = true
+
+[[company]]
+board = "greenhouse:coreweave"
+label = "CoreWeave"
+ai = true
+
+[[company]]
+board = "greenhouse:sambanovasystems"
+label = "SambaNova"
+ai = true
+
+[[company]]
+board = "ashby:anyscale"
+label = "Anyscale"
+ai = true
+
+[[company]]
+board = "ashby:runpod"
+label = "RunPod"
+ai = true
+
+# Companies that hire forward deployed engineers (AI agents and AI products placed
+# in customer environments).
+[[company]]
+board = "lever:palantir"
+label = "Palantir"
+ai = true
+
+[[company]]
+board = "greenhouse:databricks"
+label = "Databricks"
+ai = true
+
+[[company]]
+board = "ashby:cognition"
+label = "Cognition"
+ai = true
+
+[[company]]
+board = "greenhouse:gleanwork"
+label = "Glean"
+ai = true
+
+[[company]]
+board = "ashby:harvey"
+label = "Harvey"
+ai = true
+
+[[company]]
+board = "ashby:sierra"
+label = "Sierra"
+ai = true
+
+[[company]]
+board = "ashby:decagon"
+label = "Decagon"
+ai = true
+
+[[company]]
+board = "ashby:tennr"
+label = "Tennr"
+ai = true
