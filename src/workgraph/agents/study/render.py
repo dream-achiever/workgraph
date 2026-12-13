@@ -69,6 +69,16 @@ def reading_html(pack: dict[str, Any], heading: str = "h2") -> str:
     )
 
 
+def asked_html(q: dict[str, Any]) -> str:
+    """Where an indexed page asked ``q`` (``index_questions.attach``); ""."""
+    a = q.get("asked")
+    url = str(a.get("url") or "") if isinstance(a, dict) else ""
+    if not url.startswith("https://"):
+        return ""
+    title = (a or {}).get("title") or url
+    return f'<p class="foot">Asked on: <a href="{_e(url)}">{_e(title)}</a></p>'
+
+
 def _e(text: object) -> str:
     return html.escape(str(text), quote=True)
 
@@ -214,7 +224,7 @@ def page(pack: dict[str, Any], day: str) -> str:
             )
         blocks.append(
             f'<details id="q{i}"><summary>{_level(q["level"])}Q{i}. '
-            f"{_e(q['q'])}</summary><div>"
+            f"{_e(q['q'])}</summary><div>{asked_html(q)}"
             f"{tldr}{body}"
             f"{f'<div class=fig>{fig}</div>' if fig else ''}{trust_box(q)}"
             f"{notes}{fig_rate}</div></details>"

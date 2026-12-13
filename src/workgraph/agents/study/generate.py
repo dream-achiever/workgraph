@@ -519,6 +519,8 @@ def answer(
     )
     body, spec = split_answer(text)
     out: dict[str, Any] = {"q": q["q"], "level": q["level"]}
+    if isinstance(q.get("asked"), dict):  # the indexed page that asked it
+        out["asked"] = q["asked"]
     out.update(
         check_answer(
             chat, writer, reviewer, system, q["q"], text, log, context,
@@ -695,8 +697,12 @@ def build_pack(
     clock: Callable[[], float] = time.monotonic,
     evidence: Callable[[str], list[dict[str, str]]] | None = None,
     known: str = "",
+    asked: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Write the pack; ``saved``/``save`` let a killed run resume.
+
+    ``asked``: questions your indexed pages ask (``index_questions.asked``);
+    the outline uses them and each pack question that keeps one links its page.
 
     ``known``: what earlier packs already explained (``explained.prompt_block``);
     the outline, primer and answers build on it instead of explaining it again.
@@ -735,10 +741,15 @@ def build_pack(
             f"outline: {pick.concept} ({pick.role.id}) with {writer}; "
             f"{len(notes)} note(s)"
         )
+        from workgraph.agents.study import index_questions
+
         data = outline(
-            chat, writer, pick, n, outline_extra,
+            chat, writer, pick, n, outline_extra + index_questions.block(asked or []),
             evidence(pick.concept) if evidence else None,
         )  # fmt: skip
+        if asked:
+            linked = index_questions.attach(data["questions"], asked)
+            log(f"questions from your pages: {linked}/{len(data['questions'])}")
         progress = {"outline": data, "answers": []}
         if save:
             save(progress)

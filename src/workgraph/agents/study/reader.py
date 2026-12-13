@@ -29,6 +29,7 @@ from workgraph.agents.study.render import (
     _e,
     _gaps_html,
     _level,
+    asked_html,
     feedback_links,
     open_box,
     overview_html,
@@ -71,7 +72,10 @@ def _question(q: dict[str, Any], think_first: bool = False) -> str:
     the learner has to try before seeing it (a PDF cannot hide text)."""
     label = gen.check_label(q)
     foot = f'<p class="foot">{_e(label[:1].upper() + label[1:])}.</p>' if label else ""
-    head = f'{_level(str(q.get("level", "")))}<p class="q">{_e(q.get("q", ""))}</p>'
+    head = (
+        f'{_level(str(q.get("level", "")))}<p class="q">{_e(q.get("q", ""))}</p>'
+        + asked_html(q)
+    )
     if failed(q):  # a draft that failed checking is never shown as an answer
         return f'{head}{open_box(q)}<p class="foot">{_e(FAILED_NOTE)}</p>{foot}'
     tldr = open_box(q) + (

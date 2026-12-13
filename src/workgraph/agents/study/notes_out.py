@@ -20,7 +20,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.study import gate, mermaid, recall, star, understand
+from workgraph.agents.study import (
+    gate,
+    index_questions,
+    mermaid,
+    recall,
+    star,
+    understand,
+)
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.check import DRAFT_LABEL, FAILED_NOTE, failed, open_points
 
@@ -158,6 +165,8 @@ def note_markdown(pack: dict[str, Any], day: str, out_dir: Path) -> str:
             + (f" · {gen.check_label(q)}" if gen.check_label(q) else ""),
             "",
         ]
+        if index_questions.where_md(q):  # the indexed page that asked it
+            lines += [index_questions.where_md(q), ""]
         bad = failed(q)
         if bad:  # the draft is wrong: what the check found comes first
             lines += [

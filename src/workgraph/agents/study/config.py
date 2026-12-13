@@ -154,6 +154,10 @@ class StudyConfig:
     # daily answers also cite your indexed websites' public pages that fit
     # the concept (siteindex_ground, ADR-0077 §39.9)
     site_ground: bool = True
+    # indexed pages are the pack's source: the concept your index backs comes
+    # first, search hits (Wikipedia, arXiv) are left out when the index backs
+    # it, and questions asked on those pages seed the pack's questions
+    index_first: bool = True
     # more hosts to always read in the study Chrome (besides RENDER_HOSTS)
     site_render_hosts: list[str] = field(default_factory=list)
     # crawl websites for your goals (siteindex_goal, siteindex_frontier):
@@ -446,6 +450,7 @@ class StudyConfig:
             "site_render": self.site_render,
             "site_pages_per_day": self.site_pages_per_day,
             "site_ground": self.site_ground,
+            "index_first": self.index_first,
             "site_render_hosts": self.site_render_hosts,
             "site_goal_crawl": self.site_goal_crawl,
             "site_goal_model": self.site_goal_model,
@@ -650,6 +655,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_render=_bool(raw, "site_render", True),
         site_pages_per_day=max(0, _int(raw, "site_pages_per_day", 2000)),
         site_ground=_bool(raw, "site_ground", True),
+        index_first=_bool(raw, "index_first", True),
         site_goal_crawl=str(raw.get("site_goal_crawl") or "auto").strip().lower(),
         site_goal_model=_bool(raw, "site_goal_model", False),
         site_goal_semantic=_bool(raw, "site_goal_semantic", False),

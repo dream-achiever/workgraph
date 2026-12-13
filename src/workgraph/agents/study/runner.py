@@ -603,7 +603,8 @@ def _generate_locked(
             paths, cfg, all_roles, embed, pick, pack, day, now, log, rebuild=rebuild
         )
     reading: list[dict[str, str]] = []
-    evidence = reference_passages(paths, cfg, pick, log, reading)
+    asked: list[dict[str, str]] = []
+    evidence = reference_passages(paths, cfg, pick, log, reading, asked)
     from workgraph.agents.study import explained
 
     seen = explained.known_for(
@@ -623,6 +624,7 @@ def _generate_locked(
         budget_s=cfg.budget_minutes * 60,
         evidence=evidence,
         known=explained.prompt_block(seen),
+        asked=asked,
     )
     primer = pack.get("primer")
     if isinstance(primer, dict) and primer.get("answer_md"):
@@ -757,9 +759,12 @@ def reference_passages(
     pick: curriculum.Pick,
     log: Log,
     reading: list[dict[str, str]] | None = None,
+    asked: list[dict[str, str]] | None = None,
 ) -> Callable[[str], list[dict[str, str]]] | None:
     """Per-question reference passages for ``pick`` (None without sources);
-    ``reading`` gets the pages you chose that back it (``refs.reading``)."""
+    ``reading`` gets the pages you chose that back it (``refs.reading``),
+    ``asked`` the questions those pages ask (``index_questions.asked``, with
+    ``index_first`` on)."""
     from workgraph.agents.study import refs, sites
 
     if cfg.refs_online:
@@ -798,6 +803,11 @@ def reference_passages(
             f"reading: {len(reading)} page(s) from your sites"
             + (": " + "; ".join(r["title"][:50] for r in reading) if reading else "")
         )
+    if asked is not None and cfg.index_first:
+        from workgraph.agents.study import index_questions
+
+        asked[:] = index_questions.asked(docs, pick.concept)
+        log(f"questions asked on your pages: {len(asked)}")
     rerank = None
     if cfg.kb_rerank == "server":  # the same local cross-encoder as notes search
         from workgraph.agents.study import kb_rerank
@@ -992,6 +1002,9 @@ def _round_bonus(
 
 
 BACKED_BONUS = 0.3  # a concept your bookmarks cover comes before one they miss
+# index_first: more than any weak-notes or goal-gap score can make up, so a
+# concept your indexed pages back always comes before one they miss
+INDEX_FIRST_BONUS = 1.0
 
 
 def _backed_bonus(paths: HubPaths, cfg: Any, log: Any) -> Any:
@@ -1011,9 +1024,11 @@ def _backed_bonus(paths: HubPaths, cfg: Any, log: Any) -> Any:
                 n = len(siteindex_ground.pages_for(paths, concept, k=2))
             except Exception:  # the index is optional for the daily pack
                 n = 0
-            cache[key] = BACKED_BONUS if n >= siteindex_ground.MIN_PAGES else 0.0
+            cache[key] = bonus_size if n >= siteindex_ground.MIN_PAGES else 0.0
         return cache[key]
 
+    first = getattr(cfg, "index_first", False)
+    bonus_size = INDEX_FIRST_BONUS if first else BACKED_BONUS
     log("bookmarks: concepts your sites cover come first")
     return bonus
 

@@ -359,7 +359,24 @@ def with_sites(paths: HubPaths, concept: str, docs: list[Doc]) -> list[Doc]:
     have |= {d.url for d in indexed}
     # pages you read pass read_pages' own rule (every word in the text)
     mine = [d for d in read_pages(paths, concept) if d.url not in have]
+    if _index_first(paths) and len(indexed) >= MIN_INDEXED:
+        # your indexed pages back the concept: they are the source, not a
+        # title search (Wikipedia, arXiv); pages you listed in references.toml
+        # and your learning sites stay
+        docs = [d for d in docs if not any(s in d.url for s in _SEARCHED)]
     return docs + extra + indexed + mine
+
+
+MIN_INDEXED = 2  # index pages that make the index the concept's source
+
+
+def _index_first(paths: HubPaths) -> bool:
+    from workgraph.agents.study import config
+
+    try:
+        return bool(config.load(paths).index_first)
+    except (OSError, ValueError):
+        return False
 
 
 def index_pages(paths: HubPaths, concept: str, have: set[str]) -> list[Doc]:
