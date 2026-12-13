@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.140.3] - 2026-12-13
+
+- fix(study): show which blog a company site is read through and its progress in site status
+
 ## [0.140.2] - 2026-12-13
 
 - fix(study): show progress of AI and engineering blogs in site status

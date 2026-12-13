@@ -87,16 +87,32 @@ def is_shell(url: str, ex: Extract) -> bool:
         return False
     if not feed_url(url) or not _listing(url):
         return False
-    return not any(post_id(u) for u, _ in [*ex.links, *ex.outline])
+    # Medium's own footer links its posts (press kit, jobs): only a post of
+    # this blog (same publication, or same custom domain) counts
+    blog = _blog_key(url)
+    return not any(
+        post_id(u) and _blog_key(u) == blog for u, _ in [*ex.links, *ex.outline]
+    )
 
 
-SHELLS_META = "medium_shells"  # day the shells stored before were queued again
+def _blog_key(url: str) -> str:
+    """The blog a page belongs to: ``medium.com/<publication>`` or the host."""
+    p = urllib.parse.urlsplit(url)
+    host = p.netloc.lower().removeprefix("www.")
+    if host == "medium.com":
+        segs = [s for s in p.path.split("/") if s]
+        return f"{host}/{segs[0].lower()}" if segs else host
+    return host
+
+
+SHELLS_META = "medium_shell_reread"  # day the stored shells were queued again
 
 
 def requeue_shells(con: sqlite3.Connection, day: str) -> int:
-    """Once per index: medium.com front and tag pages stored as the empty
-    shell are read again (as a re-read, so the 30-day freshness does not
-    skip them), now through the feed. Returns pages queued."""
+    """Once per index: medium.com front and tag pages stored without a link
+    to any post of their own blog (the empty shell, whatever its title) are
+    read again (as a re-read, so the 30-day freshness does not skip them),
+    now through the feed. Returns pages queued."""
     from workgraph.agents.study import siteindex_store as store
 
     if store.get_meta(con, SHELLS_META):
@@ -106,8 +122,13 @@ def requeue_shells(con: sqlite3.Connection, day: str) -> int:
         "SELECT url, title FROM pages WHERE status='ok' AND url LIKE '%medium.com/%'"
     ).fetchall()
     for url, title in rows:
-        shell = (title or "").strip() in ("", "Medium")
-        if shell and _on_medium(url) and _listing(url) and feed_url(url):
+        if not (_on_medium(url) and _listing(url)):
+            continue
+        links = [
+            (str(d)[2:], "")
+            for (d,) in con.execute("SELECT dst FROM edges WHERE src=?", (f"p:{url}",))
+        ]
+        if is_shell(url, Extract(url=url, title=title or "", links=links)):
             store.enqueue(con, url, 0, 2.5, REREAD)
             n += 1
     store.set_meta(con, SHELLS_META, day)

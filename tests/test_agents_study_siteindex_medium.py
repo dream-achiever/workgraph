@@ -132,7 +132,10 @@ POST = f"{PUB}/sharding-the-ledger-1a2b3c4d5e6f"
 SHELL = (
     b"<html><head><title>Medium</title></head><body>"
     b'<a href="/acme-engineering/followers">Followers</a>'
-    b'<a href="/acme-engineering/subpage/23a094f20d66">About</a></body></html>'
+    b'<a href="/acme-engineering/subpage/23a094f20d66">About</a>'
+    # Medium's footer: its own posts, not this publication's
+    b'<a href="/@MediumStaff/medium-press-kit-ebf013f55256">Press</a>'
+    b'<a href="/jobs-at-medium/work-at-medium-959d1a85284e">Jobs</a></body></html>'
 )
 
 
@@ -149,7 +152,8 @@ def test_a_medium_front_page_without_posts_is_a_shell() -> None:
     other = b"<html><head><title>Acme docs</title></head><body>hi</body></html>"
     assert not medium.is_shell(f"{H}/", _ex(f"{H}/", other))
     # a custom domain that calls itself just "Medium" is
-    assert medium.is_shell(f"{H}/", _ex(f"{H}/", SHELL))
+    bare = b"<html><head><title>Medium</title></head><body>Sign in</body></html>"
+    assert medium.is_shell(f"{H}/", _ex(f"{H}/", bare))
 
 
 def _medium_site(seeds: list[str]) -> dict[str, object]:
@@ -195,7 +199,14 @@ def test_a_medium_publication_shell_is_read_from_its_feed(tmp_path: Path) -> Non
 def test_shells_stored_before_are_read_again_once(tmp_path: Path) -> None:
     paths = HubPaths(tmp_path)
     with store.connect(paths, "medium.com") as con:
-        store.save_page(con, {"url": PUB, "title": "Medium", "status": "ok"})
+        # a shell titled after a featured post still has no post links
+        store.save_page(con, {"url": PUB, "title": "Featured post", "status": "ok"})
+        read = f"{M}/other-tech"  # a front page that lists its posts
+        store.save_page(con, {"url": read, "title": "Other", "status": "ok"})
+        con.execute(
+            "INSERT INTO edges(src, dst, rel) VALUES (?, ?, 'links')",
+            (f"p:{read}", f"p:{read}/a-post-0a1b2c3d4e5f"),
+        )
         store.save_page(con, {"url": POST, "title": "Sharding", "status": "ok"})
         assert medium.requeue_shells(con, "2026-12-13") == 1
         (row,) = con.execute("SELECT url, via FROM queue").fetchall()

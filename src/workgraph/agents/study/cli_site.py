@@ -394,7 +394,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if getattr(args, "blogs", False):
         return _status_blogs(rows, (getattr(args, "host", "") or "").lower(), paths)
     pending = _not_started(paths, {r["host"] for r in rows})
-    left = lo.left_out(paths, {r["host"] for r in rows} | set(pending))
+    left = lo.left_out(paths, {r["host"] for r in rows} | set(pending), rows)
     if not rows and not pending and not left:
         print("no website indexed yet: workgraph agents study site index")
         return 0

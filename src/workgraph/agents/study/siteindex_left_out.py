@@ -63,6 +63,46 @@ def _skipped(paths: HubPaths) -> dict[str, str]:
     return out
 
 
+# a company/career site the indexer drops: every page you bookmarked is a job
+JOBS_ONLY = "jobs pages only: nothing to study bookmarked here, no known blog"
+COMPANY = "company site: only its engineering blog or posts are read"
+
+
+def _blog_progress(blog: str, rows: dict[str, dict[str, Any]]) -> str:
+    """'eng.lyft.com, 62% done, 213 pages read' or 'not indexed yet'."""
+    r = rows.get(blog)
+    if not r:
+        return f"{blog}, not indexed yet"
+    done = round(float(r.get("progress") or 0) * 100)
+    ok = int(r.get("ok") or 0)
+    return f"{blog}, {done}% done, {ok} page{'' if ok == 1 else 's'} read"
+
+
+def _company_why(
+    host: str, site: dict[str, Any], mine: dict[str, str], rows: dict[str, Any]
+) -> str:
+    """Which blog a company site is read through and how far it got, or
+    that only job pages were bookmarked there (siteindex_companies.apply,
+    siteindex_company_posts.restrict)."""
+    import urllib.parse
+
+    from workgraph.agents.study import siteindex_companies as companies
+    from workgraph.agents.study.siteindex_company_blogs import BLOGS
+
+    blog = companies.blog_for(host, mine)
+    if blog is None and (brand := companies.brand_of(host)):
+        blog = BLOGS[brand][1]  # a docs/product subdomain: its company's blog
+    if blog:
+        u = urllib.parse.urlsplit(blog)
+        bhost = u.netloc.lower().removeprefix("www.")
+        if bhost == "medium.com" and (slug := u.path.strip("/").split("/")[0]):
+            bhost = f"{bhost}/{slug.lower()}"  # one publication, not all Medium
+        return f"company site: read through its blog {_blog_progress(bhost, rows)}"
+    if blog == "" or companies.jobs_only(list(site.get("seeds") or [])):
+        return JOBS_ONLY
+    return COMPANY
+
+
 def _why(host: str, alive: dict[str, Any], bad: Any) -> str:
     from workgraph.agents.study import siteindex_blocklist
 
@@ -78,27 +118,42 @@ def _why(host: str, alive: dict[str, Any], bad: Any) -> str:
 
     if why := reason(host):
         return why
-    return "company site: only its engineering blog or posts are read"
+    return COMPANY
 
 
-def left_out(paths: HubPaths, shown: set[str]) -> list[tuple[str, str]]:
+def left_out(
+    paths: HubPaths, shown: set[str], rows: list[dict[str, Any]] | None = None
+) -> list[tuple[str, str]]:
     """(host, reason) for every study website not in ``shown``, sorted by
-    reason then host. Status must not fail, so on any error it is empty."""
+    reason then host. ``rows`` (status rows) give a company site's blog
+    progress. Status must not fail, so on any error it is empty."""
     from workgraph.agents.study import siteindex_alive, siteindex_blocklist
     from workgraph.agents.study import siteindex_crawl as crawl
 
     try:
-        raw = [str(s["host"]) for s in crawl.candidates(paths, alive=False)]
+        sites = {str(s["host"]): s for s in crawl.candidates(paths, alive=False)}
+        raw = list(sites)
         alive = siteindex_alive.load(paths)
         bad = siteindex_blocklist.load(paths)
         from workgraph.agents.study.siteindex_signin import choices
 
         skip = {h for h, c in choices(paths).items() if c == "skip"}
+        from workgraph.agents.study import siteindex_companies as companies
+
+        mine = companies.overrides(paths)
+        by_host = {str(r["host"]): r for r in rows or ()}
+        if rows:
+            from workgraph.agents.study import siteindex_blog_status as bs
+
+            by_host |= {str(r["host"]): r for r in bs.publications(paths)}
         out = {
             h: REMOVED if h in skip else _why(h, alive, bad)
             for h in dict.fromkeys(raw)
             if h not in shown
         }
+        for h, why in out.items():
+            if why == COMPANY:
+                out[h] = _company_why(h, sites[h], mine, by_host)
         for h, why in _skipped(paths).items():
             if h not in shown:
                 out.setdefault(h, why)
