@@ -55,9 +55,15 @@ _CAREER_LABEL = re.compile(
 _CAREER_PATH = re.compile(
     r"/(careers?|jobs?|job-openings|current-openings|open-positions|hiring"
     r"|university(-recruiting)?|internships?|interns|students?|graduates?"
-    r"|virtualhiring|early-careers?|careers-at-[a-z-]+|h-?1b)(/|$|\?|\.html?)",
+    r"|virtualhiring|early-careers?|careers-at-[a-z-]+|h-?1b"
+    # a job post or job board by any name (``/positions/123``, ``/vacancies``)
+    r"|positions|vacanc(?:y|ies)|openings|job-?(?:posts?|postings?|listings?"
+    r"|boards?|search|details?)|join-us|work-with-us)(/|$|\?|\.html?)",
     re.I,
 )
+# a blog's topic page about careers or hiring (``/tag/hiring``) lists
+# articles, not job openings
+_TOPIC = re.compile(r"/(tags?|tagged|category|categories|topics?)/[^/]+/?$", re.I)
 _ATS_NOT_JOBS = ("www.", "blog.", "resources.", "help.", "support.", "docs.")
 
 
@@ -73,7 +79,9 @@ def is_career(host: str) -> bool:
 
 
 def is_career_page(url: str) -> bool:
-    return bool(_CAREER_PATH.search(urllib.parse.urlsplit(url).path + "/"))
+    """A job opening, job post, job board or career section on any site."""
+    path = urllib.parse.urlsplit(url).path
+    return bool(_CAREER_PATH.search(path + "/")) and not _TOPIC.search(path)
 
 
 def jobs_only(seeds: list[str]) -> bool:

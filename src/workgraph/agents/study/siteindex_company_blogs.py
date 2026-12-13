@@ -50,7 +50,7 @@ BLOGS: dict[str, tuple[tuple[str, ...], str]] = {
     "google": (("google.com", "about.google"), "https://developers.googleblog.com/"),
     "grab": (("grab.com",), "https://engineering.grab.com/"),
     "grammarly": (("grammarly.com",), "https://www.grammarly.com/blog/engineering/"),
-    "groww": (("groww.in",), "https://medium.com/groww-engineering"),
+    "groww": (("groww.in",), "https://tech.groww.in/"),  # left medium.com
     "hotstar": (("hotstar.com",), "https://blog.hotstar.com/"),
     "ibm": (("ibm.com",), "https://research.ibm.com/blog"),
     "linkedin": (("linkedin.com",), "https://www.linkedin.com/blog/engineering"),

@@ -578,12 +578,13 @@ def test_a_short_post_a_site_reader_kept_is_not_short(
     assert row is not None and row["status"] == "ok"
 
 
-def test_job_listings_are_out_of_scope_unless_bookmarked() -> None:
+def test_job_listings_are_out_of_scope_even_bookmarked() -> None:
     site = {"host": "levels.fyi", "url": "https://www.levels.fyi/", "whole": True,
             "seeds": ["https://www.levels.fyi/jobs/mine"]}  # fmt: skip
     assert not crawl._in_scope("https://www.levels.fyi/internships/AvidXChang/", site)
     assert not crawl._in_scope("https://www.levels.fyi/careers/", site)
-    assert crawl._in_scope("https://www.levels.fyi/jobs/mine", site)  # your bookmark
+    # a job page you bookmarked is never indexed either
+    assert not crawl._in_scope("https://www.levels.fyi/jobs/mine", site)
     assert crawl._in_scope("https://www.levels.fyi/blog/negotiation/", site)
     # H-1B salary filings are job-market tables too (they stopped every run)
     assert not crawl._in_scope("https://www.levels.fyi/h1b/software-engineer/", site)
@@ -615,3 +616,39 @@ def test_failed_out_of_scope_pages_become_offscope_not_failures(
         assert status[f"{H}/jobs/read-before"] == "ok"  # a read page stays
         queued = {r[0] for r in con.execute("SELECT url FROM queue")}
         assert queued == {f"{H}/blog/next"}
+
+
+def test_job_posts_by_any_name_are_job_pages_but_topic_pages_are_not() -> None:
+    from workgraph.agents.study import siteindex_companies as co
+
+    for u in (
+        "https://acme.dev/positions/123",
+        "https://acme.dev/about/vacancies",
+        "https://acme.dev/openings/backend",
+        "https://acme.dev/job-postings/42",
+        "https://acme.dev/join-us",
+        "https://scale.com/careers/4597399005",
+    ):
+        assert crawl.job_page(u), u
+    # a blog's topic page about hiring lists articles, not openings
+    assert not co.is_career_page("https://www.scarletink.com/tag/hiring/")
+    assert not co.is_career_page("https://gayle.com/blog/category/careers")
+    assert not co.is_career_page("https://tech.instacart.com/tagged/hiring")
+    # an interview experience is read, not a job page
+    assert not crawl.job_page(
+        "https://www.glassdoor.com/Interview/Google-Software-Engineer-Interview-Questions-EI_IE9079.0,6_KO7,24.htm"
+    )
+
+
+def test_drop_job_pages_takes_read_and_queued_job_pages_out(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "acme.dev") as con:
+        for u in ("https://acme.dev/careers/swe-1", "https://acme.dev/blog/raft"):
+            store.enqueue(con, u, 0, 1.0, "link")
+            store.mark(con, u, "ok", "2026-12-13")
+        store.enqueue(con, "https://acme.dev/jobs/2", 0, 1.0, "link")
+        assert crawl.drop_job_pages(con, "2026-12-13") == 1
+        assert store.page(con, "https://acme.dev/careers/swe-1")["status"] == "offscope"
+        assert store.page(con, "https://acme.dev/blog/raft")["status"] == "ok"
+        queued = {u for (u,) in con.execute("SELECT url FROM queue")}
+        assert "https://acme.dev/jobs/2" not in queued

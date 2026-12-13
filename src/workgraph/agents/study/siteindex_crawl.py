@@ -252,6 +252,31 @@ def campus_news(url: str) -> bool:
     return first in _CAMPUS_NEWS and bool(_CAMPUS.search(host))
 
 
+def job_page(url: str) -> bool:
+    """A job opening, job post or career page: never indexed, even when you
+    bookmarked it. An interview experience (Glassdoor, LeetCode) is not one."""
+    return companies.is_career_page(url) and not interview.in_scope(url)
+
+
+def drop_job_pages(con: Any, day: str) -> int:
+    """Job pages read or queued before they were refused: out of search
+    (``offscope``, the row stays so they are not read again) and out of the
+    queue. Returns pages taken out of search."""
+    from workgraph.agents.study import siteindex_company_posts as cposts
+
+    urls = [
+        u
+        for (u,) in con.execute("SELECT url FROM pages WHERE status != 'offscope'")
+        if job_page(u)
+    ]
+    for u in urls:
+        cposts.drop(con, u, day)
+    for (u,) in con.execute("SELECT url FROM queue").fetchall():
+        if job_page(u):
+            store.done(con, u)
+    return len(urls)
+
+
 def _in_scope(url: str, site: dict[str, Any]) -> bool:
     host = site["host"]
     h = bookmarks.host_of(url)
@@ -263,9 +288,7 @@ def _in_scope(url: str, site: dict[str, Any]) -> bool:
         }
     if site.get("interview") and interview.in_scope(url):
         return True  # LeetCode: your pages, and interview posts besides
-    if companies.is_career_page(url) and url not in {
-        norm_url(u) for u in site.get("seeds") or []
-    }:  # job listings (levels.fyi/internships/..., 1,261 pages): off-goal
+    if job_page(url):  # never, bookmarked or not (levels.fyi/internships/...)
         return False
     if campus_news(url) and url not in {norm_url(u) for u in site.get("seeds") or []}:
         return False  # a university's news and events: off-goal (cs.jhu.edu)
@@ -549,6 +572,8 @@ def crawl(
         "refresh": 0,
         "stopped": "",
     }
+    # job pages you bookmarked are never read
+    site = site | {"seeds": [u for u in site.get("seeds") or [] if not job_page(u)]}
     bookmarked = {norm_url(u) for u in site.get("seeds") or []}
     budget = int(site.get("budget") or budget_for(site.get("bookmarks", 1)))
     fr: Frontier | None = None
@@ -570,6 +595,8 @@ def crawl(
             ),
         )
     with store.connect(paths, host) as con:
+        if jobs := drop_job_pages(con, today.isoformat()):
+            log(f"{host}: {jobs} job pages taken out of search")
         if site.get("company_posts"):  # pages read before the site was cut
             from workgraph.agents.study import siteindex_company_posts as cposts
 
