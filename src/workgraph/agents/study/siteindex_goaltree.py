@@ -28,8 +28,9 @@ from workgraph.agents.study import siteindex_terms as terms
 
 # 16, not 12: a wide offer goal (SWE, AI, agentic AI, inference, FDE, high
 # scale, case studies, CS, blogs, STAR...) names 14 areas; every track is
-# scored by fixed rules, so more tracks cost little
-MAX_TRACKS = 16
+# scored by fixed rules, so more tracks cost little; 18 since languages
+# (Python, Java, Go, Rust, SQL) became an area of its own
+MAX_TRACKS = 18
 JD_MIN_HITS = 2  # a preset needs this many signal hits in a job description
 # a goal piece made only of these words names no area, so it is never
 # reported as "matches no track" ("My goal", "Senior ... roles")
@@ -58,6 +59,10 @@ _FILLER = frozenset(
         "practic",
         "improv",
         "topic",
+        "tool",  # a "Tools:" heading names no area; the tools after it do
+        "main",  # "Main role:", "Backup:", "Stretch:" headings name no area
+        "backup",
+        "stretch",
         "area",
         "remot",
         "top",

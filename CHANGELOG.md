@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.131.0] - 2026-12-13
+
+- feat(study): goal tracks and curriculum roles for languages, inference, FDE and AI platform
+
 ## [0.130.1] - 2026-12-13
 
 - fix(career): a perk amount named before the number is not read as pay

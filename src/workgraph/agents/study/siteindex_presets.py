@@ -155,7 +155,7 @@ EXTRA: dict[str, dict[str, Any]] = {
         "text": "AI assisted coding, coding agents, agentic workflows, "
         "AI pair programming, reviewing AI generated code, evaluating LLM "
         "tools, developer productivity with AI, model context protocol, "
-        "spec driven development, engineering with LLMs",
+        "spec driven development, engineering with LLMs, context engineering",
         "kinds": ["blog", "post", "tutorial", "lesson", "course", "docs", "paper"],
         "targets": {"read": 2, "learn": 1},
         "half_life": 365,
@@ -267,6 +267,29 @@ EXTRA: dict[str, dict[str, Any]] = {
         "quantization, KV cache, latency, throughput, tokens per second",
         "weight": 0.9,
     },
+    # Languages at senior depth: runtime internals, concurrency and memory
+    # models, query planning; never "hello world" syntax. Bare "go" is not a
+    # topic (a common word): Golang and goroutines name it.
+    "languages": {
+        "text": "Python internals, Python GIL, asyncio, Java JVM, JVM garbage "
+        "collection, Java concurrency, Golang, goroutines, Go channels, "
+        "Rust ownership, borrow checker, Rust async, SQL query optimization, "
+        "SQL window functions, query execution plan, database indexes",
+        "kinds": [
+            "blog",
+            "post",
+            "course",
+            "lesson",
+            "tutorial",
+            "docs",
+            "interview",
+            "question",
+            "cheatsheet",
+        ],
+        "signals": "python, java, jvm, golang, goroutine, rust, borrow checker, "
+        "sql, query plan, concurrency, garbage collection",
+        "weight": 0.8,
+    },
     # Building agents (agentic AI roles): tools, memory, planning,
     # orchestration and their evaluation; ``ai-era`` is engineering *with*
     # coding agents.
@@ -274,7 +297,8 @@ EXTRA: dict[str, dict[str, Any]] = {
         "text": "agentic AI, AI agents, multi agent systems, tool calling, "
         "function calling, agent memory, agent planning, ReAct agents, "
         "agent orchestration, LangGraph, agent evaluation, agent guardrails, "
-        "human in the loop, agent observability, model context protocol",
+        "human in the loop, agent observability, model context protocol, "
+        "prompt injection",
         "kinds": [
             "blog",
             "post",
@@ -305,6 +329,42 @@ EXTRA: dict[str, dict[str, Any]] = {
 
 # extra words that name a preset in a goal's text
 EXTRA_ALIASES = {
+    "programming language": "languages",
+    "languages": "languages",
+    "golang": "languages",
+    "rust": "languages",
+    "jvm": "languages",
+    "python": "languages",
+    "java": "languages",
+    "sql": "languages",
+    # tools a goal names on their own map to the preset that holds them
+    "kafka": "backend",
+    "redis": "backend",
+    "mongo": "backend",
+    "mongodb": "backend",
+    "mysql": "backend",
+    "docker": "devops",
+    "langchain": "ai-engineer",
+    "knowledge base": "ai-engineer",
+    "mcp": "agentic-ai",
+    "mcps": "agentic-ai",
+    # goal v4 words (FDE, AI platform): map to the preset that holds them
+    "guardrail": "agentic-ai",
+    "prompt injection": "agentic-ai",
+    "transformer": "ai-engineer",
+    "embeddings": "ai-engineer",
+    "fine tuning": "ai-engineer",
+    "vector database": "ai-engineer",
+    "ml basics": "ai-engineer",
+    "observability": "backend",
+    "opentelemetry": "backend",
+    "postgresql": "backend",
+    "aws": "devops",
+    "context engineering": "ai-era",
+    "customer discovery": "fde",
+    "demo": "fde",
+    "integration": "fde",
+    "design docs": "system-design",
     # aliases are compared as stems (``terms.words``): "studies" -> "study",
     # so a cut word like "stud" never matches
     "system design case study": "system-design-cases",

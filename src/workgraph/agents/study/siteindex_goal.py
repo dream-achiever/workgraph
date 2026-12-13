@@ -56,7 +56,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         "text": "system design, distributed systems, scalability, caching, "
         "sharding, partitioning, replication, consistent hashing, load "
         "balancing, message queues, rate limiting, database indexing, CAP "
-        "theorem, consensus, high availability",
+        "theorem, consensus, high availability, design docs",
         "kinds": [
             "course",
             "lesson",
@@ -101,13 +101,13 @@ PRESETS: dict[str, dict[str, Any]] = {
     "backend": {
         "text": "backend engineering, API design, REST, gRPC, SQL databases, "
         "transactions, concurrency, microservices, kafka, redis, caching, "
-        "observability, performance",
+        "MongoDB, MySQL, PostgreSQL, observability, OpenTelemetry, performance",
         "kinds": list(LEARN_KINDS),
     },
     "ai-engineer": {
         "text": "large language models, LLM, retrieval augmented generation, "
         "RAG, embeddings, vector database, prompt engineering, fine tuning, "
-        "LLM evaluation, AI agents, transformers",
+        "LLM evaluation, AI agents, transformers, LangChain, knowledge base",
         "kinds": list(LEARN_KINDS),
     },
     "frontend": {
@@ -117,7 +117,7 @@ PRESETS: dict[str, dict[str, Any]] = {
     },
     "devops": {
         "text": "kubernetes, docker, terraform, CI/CD, linux, networking, "
-        "monitoring, cloud infrastructure",
+        "monitoring, cloud infrastructure, AWS",
         "kinds": list(LEARN_KINDS),
     },
 }

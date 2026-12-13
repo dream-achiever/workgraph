@@ -300,3 +300,41 @@ concepts = [
   "A customer escalation about data they say is missing",
   "Inheriting a legacy system with no tests and no owner",
 ]
+
+[roles.inference-engineer]
+title = "Senior Inference Engineer (serving models fast and cheap)"
+topics = ["ai"]
+focus = "how an LLM request is served: prefill and decode, memory bandwidth vs compute, batching and scheduling, KV cache, quantisation, parallelism across GPUs, and the latency, throughput and cost trade-offs an inference team is measured on"
+concepts = [
+  "Prefill vs decode: why decode is memory-bandwidth bound",
+  "KV cache: size per token, paged attention and eviction",
+  "Continuous batching vs static batching: throughput and tail latency",
+  "Speculative decoding: draft models, acceptance rate and when it pays off",
+  "Quantisation (INT8, FP8, INT4, AWQ, GPTQ): accuracy vs memory vs speed",
+  "Tensor, pipeline and expert parallelism for serving large models",
+  "FlashAttention: why IO-aware attention is faster",
+  "Time to first token vs tokens per second: what to optimise for which product",
+  "Designing an LLM serving platform for millions of requests a day",
+  "Autoscaling GPU inference: cold starts, queueing and cost per token",
+  "Prefix caching and prompt caching across requests",
+  "Serving engines compared: vLLM, TensorRT-LLM, SGLang and their trade-offs",
+]
+
+[roles.languages-senior]
+title = "Languages at senior depth (Python, Java, Go, Rust, SQL)"
+topics = ["backend"]
+focus = "the runtime and memory model under each language and when to choose which: concurrency models, garbage collection vs ownership, performance traps an interviewer probes, and SQL query planning; never syntax basics"
+concepts = [
+  "Python GIL, free-threaded Python and when to use processes, threads or asyncio",
+  "Python asyncio internals: the event loop, tasks and blocking calls",
+  "JVM memory model and garbage collectors: G1 vs ZGC pause times",
+  "Java concurrency: virtual threads vs thread pools vs CompletableFuture",
+  "Go goroutines and the scheduler: M:N threading and GOMAXPROCS",
+  "Go channels vs mutexes: patterns and goroutine leaks",
+  "Rust ownership and the borrow checker: what problems they remove",
+  "Rust async: futures, Tokio and why async Rust is hard",
+  "Choosing Python, Java, Go or Rust for a high-scale service",
+  "SQL query plans: reading EXPLAIN and fixing a slow query",
+  "SQL window functions and joins at scale: what the database actually does",
+  "Indexes in SQL databases: B-tree, composite order and covering indexes",
+]

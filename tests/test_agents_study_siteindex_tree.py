@@ -649,10 +649,30 @@ def test_oop_and_solid_mean_lld() -> None:
 
 def test_goal_pieces_that_name_no_track_are_reported() -> None:
     assert tree.unmatched(WIDER) == []
-    assert tree.unmatched("system design, Rust, quantum computing") == [
-        "Rust",
+    assert tree.unmatched("system design, Haskell, quantum computing") == [
+        "Haskell",
         "quantum computing",
     ]
+
+
+def test_languages_and_tools_of_the_goal_get_tracks() -> None:
+    goal = (
+        "Languages: Python, Java, Go, Rust, SQL; Tools: Kafka, Redis, "
+        "Kubernetes, Mongo, MySQL, Docker, LangChain, MCPs, AI Knowledge Base"
+    )
+    names = tree.named_in(goal)
+    assert "languages" in names and "devops" in names
+    # every piece but bare "Go" (a common word; "Golang" names it) has a track
+    assert tree.unmatched(goal) == ["Go"]
+    lang = " ".join(
+        t["label"] for t in gm.from_text("a", "", preset="languages").topics
+    )
+    assert all(w in lang for w in ("python", "jvm", "golang", "rust", "sql"))
+    assert "hello" not in lang  # senior depth, not syntax basics
+    backend = [t["label"] for t in gm.from_text("b", "", preset="backend").topics]
+    ai = [t["label"] for t in gm.from_text("c", "", preset="ai-engineer").topics]
+    assert any("mongodb" in x for x in backend) and any("mysql" in x for x in backend)
+    assert any("langchain" in x for x in ai) and any("knowledg" in x for x in ai)
     # filler pieces ("My goal", "Senior ... roles") are not areas
     assert tree.unmatched("My goal: senior roles") == []
     assert tree.unmatched("") == []
@@ -662,3 +682,23 @@ def test_agentic_react_never_matches_the_react_framework() -> None:
     g = gm.from_text("a", "", preset="agentic-ai")
     labels = [t["label"] for t in g.topics]
     assert "react" not in labels and "react agent" in labels
+
+
+def test_fde_and_ai_platform_goal_words_get_tracks() -> None:
+    goal = (
+        "Main role: Senior Forward Deployed Engineer. Backup: Senior Backend. "
+        "Stretch: Principal SDE. customer discovery, integration, demos; "
+        "guardrails, prompt injection, observability; context engineering; "
+        "transformers, embeddings, fine tuning; PostgreSQL, vector database, "
+        "AWS, OpenTelemetry; design docs and communication"
+    )
+    assert tree.unmatched(goal) == []
+    topics = {
+        name: " ".join(t["label"] for t in gm.from_text("x", "", preset=name).topics)
+        for name in ("backend", "devops", "agentic-ai", "ai-era", "system-design")
+    }
+    assert "postgresql" in topics["backend"] and "opentelemetry" in topics["backend"]
+    assert "aw" in topics["devops"].split() or "aws" in topics["devops"]
+    assert "prompt inject" in topics["agentic-ai"]
+    assert "context engineer" in topics["ai-era"]
+    assert "design doc" in topics["system-design"]
