@@ -178,8 +178,7 @@ paths:
     summary = correlate_group(groups, edges, "g", codegraph_client=client)
     assert summary["contract_match"] == 1
     assert summary["errors"] == [] or all(
-        "skipped" not in str(e)
-        for e in summary["errors"]  # type: ignore[operator]
+        "skipped" not in str(e) for e in summary["errors"]  # type: ignore[operator]
     )
     rows = [
         e

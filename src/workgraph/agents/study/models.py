@@ -272,9 +272,11 @@ def pick(
             judge,
             [n for n in others if n not in (judge, writer)],
             pairs,
-            ""
-            if configured.get("judge2") in (judge, writer)
-            else configured.get("judge2") or "",
+            (
+                ""
+                if configured.get("judge2") in (judge, writer)
+                else configured.get("judge2") or ""
+            ),
         )
     return Roles(
         writer,

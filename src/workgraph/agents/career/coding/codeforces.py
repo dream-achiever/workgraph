@@ -107,9 +107,11 @@ class Codeforces:
                     "lang": str(r.get("programmingLanguage") or ""),
                     "ts": int(r.get("creationTimeSeconds") or 0),
                     "runtime": f"{r.get('timeConsumedMillis', '')} ms",
-                    "failed_test": (r.get("passedTestCount") or 0) + 1
-                    if r["verdict"] != "OK"
-                    else None,
+                    "failed_test": (
+                        (r.get("passedTestCount") or 0) + 1
+                        if r["verdict"] != "OK"
+                        else None
+                    ),
                 }
             )
         return subs, catalog

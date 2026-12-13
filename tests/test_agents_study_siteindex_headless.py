@@ -207,8 +207,7 @@ def test_start_works_when_fds_3_and_4_are_closed(tmp_path: Path) -> None:
     import sys
     import textwrap
 
-    code = textwrap.dedent(
-        f"""
+    code = textwrap.dedent(f"""
         import os, subprocess
         from pathlib import Path
         for fd in (3, 4):
@@ -223,8 +222,7 @@ def test_start_works_when_fds_3_and_4_are_closed(tmp_path: Path) -> None:
             "/bin/sh", "-c", "test -e /dev/fd/3 && test -e /dev/fd/4"]
         proc = h.start(HubPaths(Path({str(tmp_path)!r})), "Google Chrome", "Default")
         raise SystemExit(proc.wait())
-        """
-    )
+        """)
     done = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
     )

@@ -137,9 +137,12 @@ def checks(
             "ok" if fits else "warn",
             f"{ram} GB RAM; largest model {biggest:.1f} GB; recommended for this "
             f"Mac: {', '.join(want)}",
-            ""
-            if fits
-            else "a smaller writer: workgraph agents study config --writer " + want[0],
+            (
+                ""
+                if fits
+                else "a smaller writer: workgraph agents study config --writer "
+                + want[0]
+            ),
         )
     )
     out.append(
@@ -171,26 +174,34 @@ def checks(
             "power",
             "warn" if constrained_power and not battery_ok else "ok",
             (
-                "on battery: models run anyway (study config --on-battery on); "
-                "Low Power Mode still pauses them"
-            )
-            if constrained_power and battery_ok
-            else "on battery or Low Power Mode: models wait for mains power "
-            "(run on battery: workgraph agents study config --on-battery on)"
-            if constrained_power
-            else "mains power",
+                (
+                    "on battery: models run anyway (study config --on-battery on); "
+                    "Low Power Mode still pauses them"
+                )
+                if constrained_power and battery_ok
+                else (
+                    "on battery or Low Power Mode: models wait for mains power "
+                    "(run on battery: workgraph agents study config --on-battery on)"
+                    if constrained_power
+                    else "mains power"
+                )
+            ),
         )
     )
     out.append(
         Check(
             "model eval",
             "ok" if eval_left == 0 else "warn",
-            "every model measured"
-            if eval_left == 0
-            else "unknown: no local chat model answered"
-            if eval_left < 0
-            else f"{eval_left} measurement(s) left; the judge falls back to "
-            "family and size until done",
+            (
+                "every model measured"
+                if eval_left == 0
+                else (
+                    "unknown: no local chat model answered"
+                    if eval_left < 0
+                    else f"{eval_left} measurement(s) left; the judge falls back to "
+                    "family and size until done"
+                )
+            ),
             "workgraph agents study eval run",
         )
     )
@@ -198,9 +209,11 @@ def checks(
         Check(
             "references",
             "ok" if refs_online else "warn",
-            f"on; {refs_cached} concept(s) cached"
-            if refs_online
-            else "off: answers are model-checked only, never source-backed",
+            (
+                f"on; {refs_cached} concept(s) cached"
+                if refs_online
+                else "off: answers are model-checked only, never source-backed"
+            ),
             "" if refs_online else "workgraph agents study config --refs on",
         )
     )
@@ -209,10 +222,12 @@ def checks(
             Check(
                 "judge",
                 "ok" if judge_proven else "warn",
-                f"{judge} proven by the eval"
-                if judge_proven
-                else f"{judge} not proven yet: labels say so and no answer is "
-                "called source-backed",
+                (
+                    f"{judge} proven by the eval"
+                    if judge_proven
+                    else f"{judge} not proven yet: labels say so and no answer is "
+                    "called source-backed"
+                ),
                 "" if judge_proven else "workgraph agents study eval run",
             )
         )
@@ -225,9 +240,11 @@ def checks(
                 state,
                 f"about {minutes:.0f} min ({per_answer_s / 60:.1f} min per answer x "
                 f"{questions + 1} incl. primer); budget {budget_minutes or '-'} min",
-                ""
-                if state == "ok"
-                else "fewer questions: workgraph agents study config --questions 4",
+                (
+                    ""
+                    if state == "ok"
+                    else "fewer questions: workgraph agents study config --questions 4"
+                ),
             )
         )
     return out

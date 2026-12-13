@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.141.1] - 2026-12-13
+
+- fix(study): give up bot-blocked pages after four weekly tries and show refused pages in their own column
+
 ## [0.141.0] - 2026-12-13
 
 - feat(study): read Blind interview experiences, and never use a company blog hosted on a career website

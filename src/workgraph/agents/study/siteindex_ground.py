@@ -123,9 +123,11 @@ def has_phrase(words: list[str], text: str) -> bool:
     if not words:
         return False
     parts = [
-        rf"{re.escape(w[:-1])}[a-z0-9]*"
-        if w.endswith("*")
-        else rf"{re.escape(w)}(?:e?s)?"
+        (
+            rf"{re.escape(w[:-1])}[a-z0-9]*"
+            if w.endswith("*")
+            else rf"{re.escape(w)}(?:e?s)?"
+        )
         for w in words
     ]
     pat = r"(?<![a-z0-9])" + r"[\s/_-]+".join(parts) + r"(?![a-z0-9])"

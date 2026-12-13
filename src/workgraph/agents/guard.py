@@ -581,9 +581,9 @@ class _Lexer:
         word: list[str] = []
         started = quoted = False
         target: str | None = None  # redirection operator waiting for its word
-        pending: list[
-            tuple[str, bool, bool, _Seg]
-        ] = []  # delimiter, strip tabs, quoted, owner
+        pending: list[tuple[str, bool, bool, _Seg]] = (
+            []
+        )  # delimiter, strip tabs, quoted, owner
         depth = 0
 
         def finish_word() -> None:

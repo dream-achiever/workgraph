@@ -708,3 +708,105 @@ def test_interview_pages_in_a_careers_section_stay_refused() -> None:
         "https://blog.dayone.careers/amazon-interview-questions/",
     ):
         assert not crawl.job_page(u), u
+
+
+def _blocked(con: Any, url: str, day: dt.date, bookmarked: int = 0) -> None:
+    con.execute(
+        "INSERT INTO pages(url, status, fetched, depth, bookmarked) "
+        "VALUES (?, 'blocked', ?, 1, ?)",
+        (url, day.isoformat(), bookmarked),
+    )
+
+
+def _weekly(con: Any, start: dt.date, weeks: int) -> dt.date:
+    """Run ``retry_blocked`` once a week; each retry is blocked again."""
+    day = start
+    for _ in range(weeks):
+        day += dt.timedelta(days=outage.BLOCKED_EVERY)
+        outage.retry_blocked(con, day)
+        con.execute(
+            "UPDATE pages SET fetched=? WHERE url IN (SELECT url FROM queue)",
+            (day.isoformat(),),
+        )
+        con.execute("DELETE FROM queue")
+    return day
+
+
+def test_a_blocked_page_no_goal_wants_is_given_up_after_its_weekly_tries(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    url = f"{H}/post/off-goal"
+    with store.connect(paths, "burst.example.org") as con:
+        _blocked(con, url, DAY)
+        day = _weekly(con, DAY, outage.BLOCKED_TRIES)
+        assert store.page(con, url)["status"] == "blocked"  # 4 tries, all blocked
+        assert outage.retry_blocked(con, day + dt.timedelta(days=7)) == 0
+        assert store.page(con, url)["status"] == "gaveup"  # not a failure now
+        assert url not in (store.get_meta(con, outage.BLOCKED_META) or {})
+
+
+def test_a_blocked_goal_page_is_tried_monthly_not_given_up(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    url = f"{H}/post/wanted"
+    with store.connect(paths, "burst.example.org") as con:
+        con.execute("INSERT INTO inventory(url, est) VALUES (?, 0.8)", (url,))
+        _blocked(con, url, DAY)
+        day = _weekly(con, DAY, outage.BLOCKED_TRIES)
+        assert outage.retry_blocked(con, day + dt.timedelta(days=7)) == 0  # waits
+        assert store.page(con, url)["status"] == "blocked"
+        month = day + dt.timedelta(days=outage.BLOCKED_GOAL_EVERY)
+        assert outage.retry_blocked(con, month) == 1
+
+
+def test_a_blocked_bookmark_is_never_given_up(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    url = f"{H}/post/mine"
+    with store.connect(paths, "burst.example.org") as con:
+        _blocked(con, url, DAY, bookmarked=1)
+        day = _weekly(con, DAY, outage.BLOCKED_TRIES + 2)
+        assert store.page(con, url)["status"] == "blocked"
+        assert outage.retry_blocked(con, day + dt.timedelta(days=7)) == 1
+
+
+def test_a_page_read_again_starts_its_blocked_tries_from_zero(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    url = f"{H}/post/back"
+    with store.connect(paths, "burst.example.org") as con:
+        _blocked(con, url, DAY)
+        day = _weekly(con, DAY, 2)
+        con.execute("UPDATE pages SET status='ok' WHERE url=?", (url,))
+        outage.retry_blocked(con, day + dt.timedelta(days=7))
+        assert url not in (store.get_meta(con, outage.BLOCKED_META) or {})
+
+
+def test_a_blog_read_post_by_post_settles_its_guessed_start_pages(
+    tmp_path: Path,
+) -> None:
+    """blog.palantir.com (a company blog, not read whole) kept 12 blocked
+    guessed pages (/practice, /handbook ...) as failures for ever."""
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "burst.example.org") as con:
+        store.set_meta(con, "seeded", "2026-11-01")
+        _with_home(con)
+        _failed(con, f"{H}/practice", "blocked", dt.date(2026, 11, 1))
+    # the site still refuses it, and the archive has no copy (404)
+    refusal = _http(f"{H}/practice", 403)
+    web = Web({f"{H}/robots.txt": b"User-agent: *\n", f"{H}/practice": refusal})
+    site = _site([f"{H}/"]) | {"whole": False}
+    crawl.crawl(paths, site, max_pages=1, get=web, pause=0, today=DAY)
+    refusal.close()  # not read: settled before the crawl
+    with store.connect(paths, "burst.example.org", create=False) as con:
+        assert store.page(con, f"{H}/practice")["status"] == "gone"
+
+
+def test_a_guessed_page_put_back_by_a_burst_leaves_the_queue_when_settled(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        _failed(con, f"{H}/handbook", "blocked", DAY)
+        store.enqueue(con, f"{H}/handbook", 1, 0.35, "well-known")  # put back
+        assert outage.settle_blocked(con, f"{H}/", crawl.WELL_KNOWN) == 1
+        assert con.execute("SELECT COUNT(*) FROM queue").fetchone()[0] == 0

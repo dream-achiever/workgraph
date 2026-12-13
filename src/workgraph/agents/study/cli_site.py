@@ -416,15 +416,20 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     # wide); a rare longer name pushes only its own row to the right
     w = max([30, *(len(r["host"]) for r in rows), *map(len, pending)])
     w = min(50, max([w, *(len(h) for h, _ in left)]))
-    dash = f"{'-':>5} {'-':>5} {'-':>4} {'-':>4} {'-':>4} {'-':>6} {'-':>6} {'-':>6}"
+    dash = (
+        f"{'-':>5} {'-':>5} {'-':>4} {'-':>7} {'-':>4} {'-':>4} {'-':>6} "
+        f"{'-':>6} {'-':>6}"
+    )
     print(
         f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
-        f"{'wall':>4} {'gone':>4} {'nodes':>6} {'edges':>6} {'signed':>6}  last"
+        f"{'refused':>7} {'wall':>4} {'gone':>4} {'nodes':>6} {'edges':>6} "
+        f"{'signed':>6}  last"
     )
     for r in rows:
         print(
             f"{r['host']:{w}} {_bar(r['progress']):>15} {r['ok']:>5} "
-            f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} {r['signin']:>4} "
+            f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
+            f"{r.get('refused', 0):>7} {r['signin']:>4} "
             f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
             f"{r['signed']:>6}  {r['last']}"
         )
@@ -504,7 +509,10 @@ def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int
         return 1 if want else 0
     every = [r for v in groups.values() for r in v] + pubs
     w = min(50, max([30, *(len(r["host"]) for r in every)]))
-    head = f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4}  last"
+    head = (
+        f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
+        f"{'refused':>7}  last"
+    )
     sections = [
         (bs.GROUPS["ai"], groups["ai"]),
         (bs.GROUPS["engineering"], groups["engineering"]),
@@ -518,7 +526,8 @@ def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int
         for r in sorted(rs, key=lambda r: (r["progress"], -r["ok"])):
             print(
                 f"{r['host']:{w}} {_bar(r['progress']):>15} {r['ok']:>5} "
-                f"{r['queued']:>5} {r.get('fixable', r['failed']):>4}  "
+                f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
+                f"{r.get('refused', 0):>7}  "
                 f"{r.get('last', '') or ('not read yet' if not r['ok'] else '')}"
             )
         print()
@@ -547,7 +556,7 @@ def _not_started(paths: HubPaths, indexed: set[str]) -> list[str]:
 # what repairs each failure cause (siteindex_outage, siteindex_crawl)
 CAUSE_FIX = {
     "blocked": "a bot block: read again from the site's feed or the Internet "
-    "Archive every 7 days",
+    "Archive every 7 days (4 times, then monthly for goal pages)",
     "short": "an empty answer: read again after 1, 7, 30 days (through the "
     "study browser when the page is built by JavaScript)",
     "network": "offline or unreachable: read again after 1, 7, 30 days",
@@ -559,8 +568,8 @@ CAUSE_FIX = {
 # pages a site refuses after every fix (``siteindex_query.refused``)
 REFUSED_NOTE = (
     "still read again (blocked: weekly from the feed or the Internet Archive, "
-    "never dropped; short/network: after 7 and 30 days, then monthly for "
-    "goal pages, other pages given up)"
+    "4 times, then monthly for goal pages; short/network: after 7 and 30 "
+    "days, then monthly for goal pages; other pages given up)"
 )
 
 

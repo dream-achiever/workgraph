@@ -313,9 +313,11 @@ def test_eval_scores_reviewers_and_judges_and_caches(paths: HubPaths) -> None:
                 rows = [
                     {
                         "n": n,
-                        "verdict": "contradicted"
-                        if evals._is_wrong(c, s) >= 0
-                        else "supported",
+                        "verdict": (
+                            "contradicted"
+                            if evals._is_wrong(c, s) >= 0
+                            else "supported"
+                        ),
                         "evidence": "knowledge",
                         "why": ".",
                     }

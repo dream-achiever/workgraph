@@ -291,9 +291,11 @@ def plan(
         rows.append(
             {
                 "day": day.isoformat(),
-                "focus": "review only"
-                if taper
-                else (study[i % len(study)] if study else "-"),
+                "focus": (
+                    "review only"
+                    if taper
+                    else (study[i % len(study)] if study else "-")
+                ),
                 "practice": practice,
             }
         )

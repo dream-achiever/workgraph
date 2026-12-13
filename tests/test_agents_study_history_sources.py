@@ -129,9 +129,8 @@ def test_sync_keeps_pages_without_visits_and_chat_questions(tmp_path: Path) -> N
     out = history.sync(paths, home=tmp_path)
     assert out == {"read": 2}
     data = history.load(paths)
-    assert (
-        "https://www.geeksforgeeks.org/operating-systems-need-and-functions/"
-        in (data["pages"])
+    assert "https://www.geeksforgeeks.org/operating-systems-need-and-functions/" in (
+        data["pages"]
     )
     q = data["searches"]["kafka consumer lag interview question"]
     assert q["source"] == "chat" and q["n"] == 1

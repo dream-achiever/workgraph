@@ -109,9 +109,11 @@ def _cmd_status(args: argparse.Namespace, paths: HubPaths) -> int:
     data: dict[str, Any] = {
         "config": config.to_json(paths),
         "due_now": slots.due_slots(config, state, now),
-        "next_slot": {"name": nxt[0], "at": nxt[1].isoformat(timespec="minutes")}
-        if nxt
-        else None,
+        "next_slot": (
+            {"name": nxt[0], "at": nxt[1].isoformat(timespec="minutes")}
+            if nxt
+            else None
+        ),
         "state": state,
         "schedule": schedule.status(paths),
         "output": paths.display(runner.output_path(paths)),

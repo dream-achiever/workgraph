@@ -266,10 +266,42 @@ def settled(row: dict[str, Any], part: str) -> bool:
 
 
 def pending(
-    data: dict[str, Any], cases: list[Case], names: list[str]
+    data: dict[str, Any], cases: list[Case], names: list[str], first: str = ""
 ) -> list[tuple[str, Case, str]]:
     """(model, case, part) not measured yet, measured on an older case text, or
-    left without a usable reply fewer than ``MISS_LIMIT`` times."""
+    left without a usable reply fewer than ``MISS_LIMIT`` times.
+
+    ``first`` (the judge in use) puts what decides whether it is proven first:
+    its own items, then the other models one case at a time, the cases the
+    judge already has first, so a two-judge pair (``pair_summary``) gets shared
+    cases after a few calls instead of after every other model's whole set."""
+    out = _pending(data, cases, names)
+    if not first or first not in names:
+        return out
+    order = {c.id: i for i, c in enumerate(cases)}
+    have = {
+        c.id
+        for c in cases
+        if "flagged"
+        in (((data["models"].get(first) or {}).get(c.id) or {}).get("claims") or {})
+    }
+    rank = {n: i for i, n in enumerate(names)}
+
+    def key(item: tuple[str, Case, str]) -> tuple[int, int, int, int]:
+        name, case, _part = item
+        return (
+            0 if name == first else 1,
+            0 if case.id in have else 1,
+            order.get(case.id, 0),
+            rank.get(name, 0),
+        )
+
+    return sorted(out, key=key)  # stable: parts keep their order
+
+
+def _pending(
+    data: dict[str, Any], cases: list[Case], names: list[str]
+) -> list[tuple[str, Case, str]]:
     out = []
     for name in names:
         mine = data["models"].get(name) or {}
@@ -316,16 +348,18 @@ def step(
     calls: int,
     log: Log,
     stop: Callable[[], bool] | None = None,
+    first: str = "",
 ) -> int:
     """Measure up to ``calls`` (model, case, part) items; returns how many ran.
 
-    Saved after each item, so a kill loses at most one model call.
+    Saved after each item, so a kill loses at most one model call. ``first``:
+    see :func:`pending`.
     """
     from workgraph.agents.localmodels import hours
 
     cases = load_cases(paths)
     data = load(paths)
-    todo = pending(data, cases, names)
+    todo = pending(data, cases, names, first)
     done = 0
     for name, case, part in todo[: max(0, calls)]:
         if stop is not None and stop():

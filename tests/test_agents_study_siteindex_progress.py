@@ -84,6 +84,11 @@ def test_cli_status_filter_and_total(
     # the bot block (feed and archive already missed) is shown apart
     assert "2 pages indexed, 3 waiting, 1 failed (network 1)" in out
     assert "site refuses after every fix: 1 (blocked 1)" in out
+    # its own column: fail = can still be fixed, refused = every fix missed
+    head = next(line for line in out.splitlines() if line.startswith("site"))
+    assert head.split()[4:6] == ["fail", "refused"]
+    row = next(line for line in out.splitlines() if line.startswith(H))
+    assert row.split()[5:7] == ["1", "1"]  # after the bar's two parts
     assert cli_site._status(argparse.Namespace(host="nope"), paths, cfg) == 1
     # old callers without a host argument still list every site
     assert cli_site._status(argparse.Namespace(), paths, cfg) == 0

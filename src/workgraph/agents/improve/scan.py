@@ -63,9 +63,7 @@ def _type_checking_nodes(tree: ast.AST) -> set[int]:
             name = (
                 t.id
                 if isinstance(t, ast.Name)
-                else t.attr
-                if isinstance(t, ast.Attribute)
-                else ""
+                else t.attr if isinstance(t, ast.Attribute) else ""
             )
             if name == "TYPE_CHECKING":
                 for child in node.body:

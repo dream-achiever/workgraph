@@ -82,9 +82,7 @@ def build_files(request: FilesRequest) -> str:
                 max_matches=request.max_matches_per_repo,
                 max_file_bytes=request.max_file_bytes,
             ),
-            timed_out_factory=lambda name: _RepoFilesResult(
-                repo=name, timed_out=True
-            ),
+            timed_out_factory=lambda name: _RepoFilesResult(repo=name, timed_out=True),
             error_factory=lambda name, msg: _RepoFilesResult(repo=name, error=msg),
             per_repo_timeout=per_repo_timeout,
             overall_timeout=request.timeout_seconds,

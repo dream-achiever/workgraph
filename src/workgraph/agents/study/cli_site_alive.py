@@ -38,10 +38,7 @@ def _print(states: dict[str, dict[str, Any]], bkm: dict[str, int]) -> None:
         by.setdefault(str(st.get("state")), []).append(h)
     order = sorted(states, key=lambda h: (-bkm.get(h, 0), h))
     print(
-        "  ".join(
-            f"{k}: {len(by.get(k, []))}"
-            for k in ("ok", "moved", *alive.GONE)
-        )
+        "  ".join(f"{k}: {len(by.get(k, []))}" for k in ("ok", "moved", *alive.GONE))
         + (f"  kept: {len(by['kept'])}" if by.get("kept") else "")
     )
     moved = [h for h in order if states[h].get("state") == "moved"]

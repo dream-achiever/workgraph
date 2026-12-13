@@ -202,7 +202,12 @@ def office_open(paths: HubPaths, now: dt.datetime) -> str:
 STOP_AT_ENV = "WORKGRAPH_STOP_AT"  # epoch seconds when the queue stops the command
 # commands that plan their own time from STOP_AT_ENV (start no step they
 # cannot finish): they get the whole budget left, not RUN_TIMEOUT
-SELF_TIMED = (("agents", "study", "rebuild"),)
+SELF_TIMED = (
+    ("agents", "study", "rebuild"),
+    # stops before STOP_AT_ENV and exits RETRY_LATER with work left: a 275-call
+    # eval with a plain 2 h limit would hold the next daily job back
+    ("agents", "study", "eval", "run"),
+)
 
 
 def stop_at_env() -> float | None:

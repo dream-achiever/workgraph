@@ -33,9 +33,7 @@ def run_check(
         rel = (
             arg
             if kind == "path"
-            else (arg or {}).get("path")
-            if isinstance(arg, dict)
-            else None
+            else (arg or {}).get("path") if isinstance(arg, dict) else None
         )
         if not isinstance(rel, str) or not rel:
             return "fail", f"{kind}: missing path"

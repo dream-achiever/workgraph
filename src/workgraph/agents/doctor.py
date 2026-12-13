@@ -1330,9 +1330,11 @@ def check_secret_modes(paths: HubPaths) -> list[Finding]:
             "warn",
             "secrets",
             f"{paths.display(i.path)} ({i.why}) is {i.actual:o}, expected {i.expected:o}",
-            "the watch daemon restores it"
-            if on
-            else f"chmod {i.expected:o} '{i.path}', or workgraph agents doctor --watch-modes on",
+            (
+                "the watch daemon restores it"
+                if on
+                else f"chmod {i.expected:o} '{i.path}', or workgraph agents doctor --watch-modes on"
+            ),
         )
         for i in mode_watch.check(paths)
     ]

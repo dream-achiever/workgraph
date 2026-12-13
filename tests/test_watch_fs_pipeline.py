@@ -146,9 +146,9 @@ def test_watchdog_commit_triggers_plugin_sync(tmp_path: Path) -> None:
             for j in app.jobs.list_jobs(status=JobStatus.PENDING)
             if j.kind == JOB_KIND_REPO_SYNC
         ]
-        assert pending_after_add == [], (
-            "git add (index) must not enqueue repo.sync (ADR-0017)"
-        )
+        assert (
+            pending_after_add == []
+        ), "git add (index) must not enqueue repo.sync (ADR-0017)"
 
         # Commit updates HEAD/refs — primary trigger.
         _git(repo, "commit", "-m", "bump")

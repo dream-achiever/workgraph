@@ -63,6 +63,13 @@ class Outage:
 
 BLOCKED_PER_RUN = 40  # blocked pages of a site queued again per run
 BLOCKED_EVERY = 7  # days between tries of one blocked page
+# After ``BLOCKED_TRIES`` weekly tries (feed, API and archive all missed every
+# time) a page the goal does not want is given up (``gaveup``, not a
+# failure); a goal page is tried monthly. Before 2026-12-13 a blocked page
+# was retried weekly for ever and counted as a failure for ever (374 pages).
+BLOCKED_TRIES = 4
+BLOCKED_GOAL_EVERY = 30
+BLOCKED_META = "retry_blocked"  # {url: weekly tries so far}
 # listings of a blocked site: their archive copies are empty (Medium /tagged/)
 _LISTING = re.compile(
     r"/(?:tags?|tagged|topics?|category|categories|archive|search)(?:/|$)"
@@ -125,7 +132,10 @@ def settle_blocked(con: sqlite3.Connection, base: str, probes: tuple[str, ...]) 
     ]
     for u in urls:
         con.execute("UPDATE pages SET status='gone' WHERE url=?", (u,))
-        con.execute("DELETE FROM queue WHERE via='retry' AND url=?", (u,))
+        # any queue row: a guessed page put back by a blocked burst keeps its
+        # ``well-known`` via, so it was read (and blocked) again every run and
+        # used up the burst before any real post (blog.palantir.com, 2026-12-13)
+        con.execute("DELETE FROM queue WHERE url=?", (u,))
     return len(urls)
 
 
@@ -198,22 +208,47 @@ def retry_blocked(con: sqlite3.Connection, today: dt.date) -> int:
     left the queue for good: whole Medium-hosted engineering blogs
     (tech.instacart.com 376 pages, blog.flipkart.tech 370) were lost after
     one blocked run (2026-12-11). A site whose retries read (``healing``)
-    queues ``HEALING_PER_RUN``. Returns pages queued."""
+    queues ``HEALING_PER_RUN``. After ``BLOCKED_TRIES`` weekly tries a page
+    the goal does not want becomes ``gaveup``; a goal page (and a bookmark)
+    keeps being tried, goal pages every ``BLOCKED_GOAL_EVERY`` days. Returns
+    pages queued."""
     since = (today - dt.timedelta(days=BLOCKED_EVERY)).isoformat()
     rows = con.execute(
-        "SELECT url, depth FROM pages WHERE status='blocked' AND fetched <= ? "
-        "AND url NOT IN (SELECT url FROM queue) ORDER BY fetched, url",
+        "SELECT url, depth, bookmarked, fetched FROM pages WHERE status='blocked' "
+        "AND fetched <= ? AND url NOT IN (SELECT url FROM queue) "
+        "ORDER BY fetched, url",
         (since,),
     ).fetchall()
+    # a page that is no longer blocked starts again from its first try; one
+    # still waiting in the queue keeps its count (as in ``retry_failed``)
+    still = {r[0] for r in con.execute("SELECT url FROM pages WHERE status='blocked'")}
+    tries = {
+        str(k): int(v)
+        for k, v in (store.get_meta(con, BLOCKED_META) or {}).items()
+        if str(k) in still
+    }
     cap = HEALING_PER_RUN if rows and healing(con, today) else BLOCKED_PER_RUN
     n = 0
-    for url, depth in rows:
+    for url, depth, bookmarked, fetched in rows:
         if n >= cap:
             break
         if _LISTING.search(url.split("?")[0]):
             continue
+        done = tries.get(url, 0)
+        if done >= BLOCKED_TRIES and not bookmarked:
+            if not goal_page(con, url):
+                # blocked every week for a month, and the goal does not want
+                # it: stop (it comes back monthly once a later goal wants it)
+                con.execute("UPDATE pages SET status='gaveup' WHERE url=?", (url,))
+                tries.pop(url, None)
+                continue
+            last = _day(fetched)
+            if last is not None and (today - last).days < BLOCKED_GOAL_EVERY:
+                continue  # a goal page: monthly after its weekly tries
         store.enqueue(con, url, int(depth or 1), _prio(con, url), "retry")
+        tries[url] = done + 1
         n += 1
+    store.set_meta(con, BLOCKED_META, tries)
     return n
 
 

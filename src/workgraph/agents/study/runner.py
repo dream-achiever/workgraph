@@ -529,9 +529,11 @@ def _generate_locked(
             basics=basics_picker(paths, cfg, history),
             fits=topic_gate.for_run(paths, cfg, log),
             best=cfg.best_concept,
-            role_bonus=_round_bonus(paths, set(all_roles), day, log)
-            if cfg.best_concept
-            else None,
+            role_bonus=(
+                _round_bonus(paths, set(all_roles), day, log)
+                if cfg.best_concept
+                else None
+            ),
         )
         if pick.why:
             log(f"best for your goal: {pick.concept} ({pick.role.id}); {pick.why}")

@@ -340,3 +340,21 @@ def test_next_slot_skips_a_once_a_day_job_done_today(paths: HubPaths) -> None:
     state["jobs"]["study"] = {"last_success": "2026-12-10T09:05:00"}
     save_state(paths, state)
     assert oq.next_slot(paths, now) is None
+
+
+def test_an_eval_run_stops_before_the_next_daily_slot(paths: HubPaths) -> None:
+    """Real queue 2026-12-13: `study eval run` (275 calls left) came first, with
+    a plain 2 h limit; started at 09:31 it would have held the 10:00 and 11:00
+    jobs back. It plans its own time now, like a rebuild."""
+    _study_job(paths, ["09:00", "11:00"])
+    oq.add(paths, ["workgraph", "agents", "study", "eval", "run"], now=WFH_DAY)
+    limits: list[int] = []
+
+    def runner(argv: list[str], timeout: int) -> tuple[int, str]:
+        limits.append(timeout)
+        return oq.RETRY_LATER, "measurements left"
+
+    oq.run_due(paths, dt.datetime(2026, 12, 14, 9, 31), runner)
+    assert limits == [89 * 60]  # up to 11:00, not RUN_TIMEOUT (2 h)
+    (item,) = oq.items(paths)
+    assert item["status"] == "pending" and item.get("tries", 0) == 0

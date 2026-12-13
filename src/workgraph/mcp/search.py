@@ -102,9 +102,7 @@ def build_search(request: SearchRequest) -> str:
                 context_lines=request.context_lines,
                 max_file_bytes=request.max_file_bytes,
             ),
-            timed_out_factory=lambda name: _RepoSearchResult(
-                repo=name, timed_out=True
-            ),
+            timed_out_factory=lambda name: _RepoSearchResult(repo=name, timed_out=True),
             error_factory=lambda name, msg: _RepoSearchResult(repo=name, error=msg),
             per_repo_timeout=per_repo_timeout,
             overall_timeout=request.timeout_seconds,

@@ -622,8 +622,9 @@ def crawl(
             )
         else:  # pages added since (a new bookmark, a company's blog path)
             got["queued"] += outage.reseed(con, site, today, log)
-            if site.get("whole", True):
-                outage.settle_blocked(con, site["url"], WELL_KNOWN)
+            # every site: a company blog read post by post once had its
+            # guessed start pages too (blog.palantir.com /practice, 12 pages)
+            outage.settle_blocked(con, site["url"], WELL_KNOWN)
             outage.settle_offscope(con, lambda u: _in_scope(u, site))
             outage.settle_bad_urls(con)
             # Medium front pages stored as the app's empty shell: via the feed

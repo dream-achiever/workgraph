@@ -397,9 +397,11 @@ def lint_paths(targets: list[Path], budgets: Budgets, report: Report) -> None:
         skill_dirs = (
             [target]
             if (target / "SKILL.md").is_file()
-            else sorted(p.parent for p in target.rglob("SKILL.md"))
-            if target.is_dir()
-            else []
+            else (
+                sorted(p.parent for p in target.rglob("SKILL.md"))
+                if target.is_dir()
+                else []
+            )
         )
         for folder in skill_dirs:
             report.results += lint_skill(folder, budgets)

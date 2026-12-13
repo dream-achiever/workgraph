@@ -294,9 +294,11 @@ def spans(lead: Lead, user_offset: float | None = None) -> list[Span]:
                     seen.add(z)
                     out.append(
                         Span(
-                            label
-                            if len(zones) == 1
-                            else f"{label} ({z.split('/')[-1].replace('_', ' ')})",
+                            (
+                                label
+                                if len(zones) == 1
+                                else f"{label} ({z.split('/')[-1].replace('_', ' ')})"
+                            ),
                             ZoneInfo(z),
                         )
                     )

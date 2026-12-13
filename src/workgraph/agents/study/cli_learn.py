@@ -33,6 +33,7 @@ GROUPS = (
     "generate, render, improve, tick, lockscreen, pause, resume, schedule"
 )
 EVAL_CALLS_PER_TICK = 12  # ~5-10 min of model time; the eval set is large
+EVAL_MARGIN = 5 * 60  # in the office queue: no eval call starts this close to its stop
 
 
 def add_parsers(s: Any) -> None:
@@ -354,36 +355,54 @@ def eval_names(rt: Any, given: str | None) -> list[str]:
 
 
 def _eval(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents import officequeue
     from workgraph.agents.localmodels.backend import make_runtime
     from workgraph.agents.study import evals
 
     base = _base()
     rt = make_runtime(paths)
     names = eval_names(rt, args.models)
+    _, roles = base._models(paths, cfg)
+    retry_later = False
     if args.action == "run":
         if not args.on_battery and not base.on_mains(cfg):
             raise ValueError(
                 "on battery: eval waits for mains power (--on-battery, or "
                 "study config --on-battery on)"
             )
+        queue_stop = officequeue.stop_at_env()
+
+        def stop() -> bool:
+            if not args.on_battery and not base.on_mains(cfg):
+                return True
+            return queue_stop is not None and time.time() >= queue_stop - EVAL_MARGIN
+
         n = evals.step(
             paths,
             base._chat(rt),
             names,
             args.calls or 10**6,
             base._log,
-            stop=None if args.on_battery else (lambda: not base.on_mains(cfg)),
+            stop=stop,
+            first=roles.judge,
         )
         print(f"{n} measurement(s) run")
+        if queue_stop is not None and not args.calls:
+            left = evals.pending(evals.load(paths), evals.load_cases(paths), names)
+            if left:  # the office queue runs it again later, no try used
+                print(
+                    f"{len(left)} measurement(s) left: the office queue goes on later"
+                )
+                retry_later = True
     for line in evals.report(paths, names):
         print(line)
-    _, roles = base._models(paths, cfg)
+    _, roles = base._models(paths, cfg)  # after the run: the judge may have changed
     print(
         f"in use: writer {roles.writer}, judge {roles.judge}, reviewers "
         f"{', '.join(roles.reviewers)}"
         + (f"; benched {', '.join(roles.benched)}" if roles.benched else "")
     )
-    return 0
+    return officequeue.RETRY_LATER if retry_later else 0
 
 
 def eval_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> bool:
@@ -406,8 +425,17 @@ def eval_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> bool:
         EVAL_CALLS_PER_TICK,
         base._log,
         stop=lambda: not base.on_mains(cfg),
+        first=_judge(paths, cfg),
     )
     return ran > 0
+
+
+def _judge(paths: HubPaths, cfg: cfgmod.StudyConfig) -> str:
+    """The judge in use, or "" (the eval then keeps its plain order)."""
+    try:
+        return str(_base()._models(paths, cfg)[1].judge or "")
+    except (ValueError, RuntimeError, OSError):
+        return ""
 
 
 def _export(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:

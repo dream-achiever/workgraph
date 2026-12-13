@@ -718,17 +718,17 @@ def scorecard(paths: HubPaths, now: dt.datetime | None = None) -> dict[str, Any]
         "applied_watched": len(watches),
         "kept": sum(1 for w in judged if w["verdict"] == "keep"),
         "recurred": sum(1 for w in judged if w["verdict"] != "keep"),
-        "recurrence_rate": round(
-            sum(1 for w in judged if w["verdict"] != "keep") / len(judged), 2
-        )
-        if judged
-        else None,
+        "recurrence_rate": (
+            round(sum(1 for w in judged if w["verdict"] != "keep") / len(judged), 2)
+            if judged
+            else None
+        ),
         "signal_to_apply_days_median": sorted(lags)[len(lags) // 2] if lags else None,
-        "check_coverage_t0_t1": round(
-            sum(1 for c in cands if c["check"]) / len(cands), 2
-        )
-        if cands
-        else None,
+        "check_coverage_t0_t1": (
+            round(sum(1 for c in cands if c["check"]) / len(cands), 2)
+            if cands
+            else None
+        ),
         "harvest_coverage": "{}/{}".format(
             harvest.get("closed_harvested", 0), harvest.get("closed_with_files", 0)
         ),
