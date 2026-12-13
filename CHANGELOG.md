@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.145.0] - 2026-12-13
+
+- feat(study): read template and paid-preview goal pages again and name pages titled with their site in the daily goal page audit
+
 ## [0.144.0] - 2026-12-13
 
 - feat(study): visit the least complete indexed sites first in the site planner

@@ -1164,6 +1164,18 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   daily sites and sites waiting too long (incl. audit re-reads) still lead; within each of those groups the
   indexed sites trade slots by completeness (value breaks ties). A never-indexed site has no completeness and
   keeps the slot its value gave it, so new sites are tried as often as before (1,263 of 1,589 candidates).
+  Third pass (2026-12-13, what the first two missed, measured over all 15,537 goal pages): (1) `shared`:
+  the same text (400+ characters) on 3 or more goal pages of one site is a template, not the page; dedup
+  keeps such pages on purpose because their titles differ (deeplearning.ai lessons stored the notebook help
+  note, neetcode lessons the "Get Pro" upsell). Read again first; after 3 tries cause `shared` (sign in,
+  render, or a site reader). (2) `wall` also when a paid-post line ("This post is for paid subscribers",
+  "Keep reading with a 7-day free trial", "Continue reading this post for free") is in the first 1,500 or
+  the last 800 characters, at any length: Substack previews run to 33,000 characters and passed the 3,000
+  limit. (3) `sitetitle`, fixed offline: a title shared by 3 or more goal pages that is none of the page's
+  own headings ("ByteByteGo | Technical Interview Prep", "Medium") becomes the heading the text starts with
+  (when it shares a word with the address's last part) or the heading matching 60% of that part's words;
+  home pages and pages with no clear name keep their title. Live run: 133 pages renamed, 193 paid previews
+  and 41 template pages queued; a second run the same day changes nothing.
 - **Goal only** (`goal_only`, default off, 2026-12-11): keep only what serves a goal. Site search (CLI and
   `workgraph_site_explore`) defaults to any goal (`*`), `site explain` drops pages under `RELEVANT`, and the
   bookmark reader asks `goal_fit.Judge` about each read page or video (title and transcript): kept when the

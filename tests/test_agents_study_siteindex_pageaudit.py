@@ -141,7 +141,8 @@ def test_healed_pages_are_counted(tmp_path: Path) -> None:
     with store.connect(paths, H) as con:
         pa.audit(con, DAY)
         con.execute("DELETE FROM queue")
-        con.execute("UPDATE pages SET text=? WHERE url=?", (LONG, u["thin"]))
+        healed = "Token bucket rate limiters refill at a fixed rate. " * 20
+        con.execute("UPDATE pages SET text=? WHERE url=?", (healed, u["thin"]))
         got = pa.audit(con, DAY + dt.timedelta(days=1))
     assert got["healed"] == 1 and got["open"] == 1  # the PDF is still raw
 
@@ -357,3 +358,83 @@ def test_planner_visits_the_least_complete_sites_first(tmp_path: Path) -> None:
         store.enqueue(con, "https://full.example.com/post-0", 1, pa.PRIO, REREAD)
     got = planner.order(paths, [dict(s) for s in sites], {"g": 1.0}, today=DAY)
     assert [s["host"] for s in got][:2] == ["daily.example.com", "full.example.com"]
+
+
+PAID = "## Keep reading with a 7-day free trial\n\nSubscribe to keep reading."
+SHELL = "Accessing Utils File and Helper Functions. Open the notebook menu. " * 8
+
+
+def test_shared_text_paid_tail_and_site_title_are_precise() -> None:
+    url = f"{B}/p/kubernetes-architecture"
+    # a paid post cut at its end is a preview however long the preview is
+    assert pa.issues_of(url, "T", LONG * 4 + PAID, True) == ["wall"]
+    top = "This post is for paid subscribers " + LONG
+    assert pa.issues_of(url, "T", top, True) == ["wall"]
+    # a post that only mentions paid plans further in is the whole post
+    mid = LONG * 4 + "Keep reading with a 7-day free trial. " + LONG * 4
+    assert pa.issues_of(url, "T", mid, True) == []
+    assert pa.issues_of(url, "T", LONG, True, shared=True) == ["shared"]
+    assert pa.issues_of(url, "T", "short", True, shared=True) == ["thin"]
+    assert pa.issues_of(url, "Site", LONG, True, sitetitle=True) == ["sitetitle"]
+    assert pa.issues_of(url, "", LONG, True, sitetitle=True) == ["untitled"]
+
+
+def test_better_title_names_the_page_not_the_site() -> None:
+    heads = json.dumps(["System Design Interview", "Design A Web Crawler", "Step 1"])
+    url = "https://bytebytego.com/courses/system-design-interview/design-a-web-crawler"
+    assert pa.better_title(url, heads, LONG) == "Design A Web Crawler"
+    medium = "https://medium.com/pub/ray-batch-inference-part-3-4faeb652e385"
+    heads = json.dumps(["Pinterest Engineering Blog", "Ray Batch Inference (Part 3)"])
+    assert pa.better_title(medium, heads, LONG) == "Ray Batch Inference (Part 3)"
+    lesson = "https://neetcode.io/courses/advanced-algorithms/0"
+    assert pa.better_title(lesson, "[]", "# Kadane's Algorithm\n" + LONG) == (
+        "Kadane's Algorithm"
+    )
+    # a course index opens with its first lesson: not that lesson's name
+    index = "https://neetcode.io/courses/advanced-algorithms"
+    assert pa.better_title(index, "[]", "# Kadane's Algorithm\n" + LONG) == ""
+    # a nav list of every chapter names no one page
+    nav = json.dumps(["Caching", "CDNs", "Proxies"])
+    assert pa.better_title("https://x.io/c/system-design/12", nav, LONG) == ""
+    # the title is one of the page's own headings: it is the page's name
+    docs = json.dumps(["Travis CI", "Overview"])
+    url = "https://docs.semaphoreci.com/getting-started/migration/travis"
+    assert not pa.site_titled(url, "Travis CI | Semaphore", docs, LONG)
+    # a home page is rightly named after its site
+    assert not pa.site_titled("https://praxistao.com/", "Praxis", "[]", "# Hi\n" + LONG)
+
+
+def test_audit_reads_shared_text_again_and_renames_site_titled_pages(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(home=tmp_path)
+    with store.connect(paths, H) as con:
+        shells = [_page(con, f"/lesson/{i}", SHELL) for i in range(pa.SHARED_MIN)]
+        named = [
+            _page(con, f"/courses/{slug}", f"Intro to {slug}. " + LONG, title="Site",
+                  headings=["Course", slug.replace("-", " ").title()])
+            for slug in ("design-a-web-crawler", "design-a-chat-system",
+                         "design-a-rate-limiter")
+        ]  # fmt: skip
+        paid = _page(con, "/p/dns", LONG * 4 + PAID)
+        got = pa.audit(con, DAY)
+        assert got["queued"] == {"shared": pa.SHARED_MIN, "wall": 1}
+        assert got["fixed"] == {"sitetitle": 3}
+        q = {r[0] for r in con.execute("SELECT url FROM queue")}
+        assert q == {*shells, paid}
+        titles = [
+            con.execute("SELECT title FROM pages WHERE url=?", (u,)).fetchone()[0]
+            for u in named
+        ]
+        assert titles == ["Design A Web Crawler", "Design A Chat System",
+                          "Design A Rate Limiter"]  # fmt: skip
+        hit = con.execute("SELECT url FROM fts WHERE fts MATCH 'crawler'").fetchall()
+        assert named[0] in [r[0] for r in hit]
+        # renamed pages no longer share a title: nothing more to fix
+        assert pa.audit(con, DAY)["fixed"] == {}
+        for _ in range(pa.MAX_TRIES):
+            con.execute("DELETE FROM queue")
+            got = pa.audit(con, DAY + dt.timedelta(days=1 + _))
+        causes = {w["url"]: w["cause"] for w in got["wrong"]}
+        assert causes == {**dict.fromkeys(shells, "shared"), paid: "paid"}
+    assert "sign in, render it" in pa.causes()["shared"]

@@ -43,6 +43,14 @@ Measured on 2026-12-13 after the first audit: 88 goal pages still held HTML
 entities, 1 mojibake, 91 only a paywall or sign-in preview (Medium
 member-only stories, paid newsletter posts), 1 a stored "404 Page Not Found"
 page; about 50,000 links predicted to fit the goal waited unread.
+Third pass (2026-12-13, all 15,496 goal pages): 41 pages held the same text
+as at least two other goal pages of their site (``shared``: deeplearning.ai
+lessons stored the notebook help note, neetcode lessons the "Get Pro"
+upsell); 222 held a paid-post line (Substack "This post is for paid
+subscribers", "Continue reading this post for free") that the 3,000
+character limit of ``wall`` let through; pages titled with the site's name
+(``sitetitle``: "ByteByteGo | Technical Interview Prep" on every chapter,
+"Medium" on Medium posts) are named from their own heading.
 """
 
 from __future__ import annotations
@@ -80,15 +88,22 @@ ISSUES: dict[str, str] = {
     "error": "the site's error page (404, page not found) stored: read again",
     "wall": "only the preview before a paywall, sign-in or bot check: read "
     "again (signed in, through the browser)",
+    "shared": "the same text as other goal pages of the site (an upsell, "
+    "notice or app shell, not the page): read again",
+    "sitetitle": "titled with the site's name: named from its own heading",
 }
-OFFLINE = ("search", "untitled", "escaped", "entities", "mojibake")
-REREAD_ISSUES = ("pdf", "error", "thin", "wall")
+OFFLINE = ("search", "untitled", "sitetitle", "escaped", "entities", "mojibake")
+REREAD_ISSUES = ("pdf", "error", "thin", "shared", "wall")
+SHARED_MIN = 3  # goal pages of one site with the same text: not their own text
+TITLE_SHARED_MIN = 3  # goal pages of one site with the same title
 # causes of a page still wrong after every re-read (with siteindex_unread's)
 CAUSES: dict[str, str] = {
     "paid": "a paid or members-only post: only its preview is public; sign in "
     "(`study site signin <host>`) or keep the preview",
     "broken": "the site answers this address with its error page: the link is "
     "likely broken or the page moved",
+    "shared": "the site sends the same text for each of these addresses: "
+    "sign in, render it (`study site render <host>`) or add a site reader",
 }
 # a UTF-16 pair left escaped (an emoji): never meant as reading text
 _PAIR = re.compile(r"\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}")
@@ -121,6 +136,16 @@ _WALL = re.compile(
     r"|attention required! \| cloudflare|enable javascript and cookies to continue",
     re.I,
 )
+# lines only a cut paid post shows: checked at the top and the end of a page
+# of any length (a Substack preview runs to 8,000 characters)
+_WALL_PAID = re.compile(
+    r"this (?:post|article|story) is for paid (?:subscribers|members)"
+    r"|continue reading this post for free|claim my free post"
+    r"|purchase a paid subscription|keep reading with a \d+-day free trial"
+    r"|upgrade to paid to (?:read|continue)",
+    re.I,
+)
+WALL_TAIL = 800  # a paid post is cut with the wall at its end
 WALL_HEAD = 1500  # the wall shows near the top
 WALL_CHARS = 3000  # a longer page is the whole post even with a wall line
 # a site's error page stored as a page ("404. In-Memory File System" is not)
@@ -204,6 +229,8 @@ def unmojibake(text: str) -> str:
 def walled(text: str) -> bool:
     """Only the preview before a paywall, sign-in or bot check."""
     body = text.strip()
+    if _WALL_PAID.search(body[:WALL_HEAD]) or _WALL_PAID.search(body[-WALL_TAIL:]):
+        return True
     return len(body) < WALL_CHARS and bool(_WALL.search(body[:WALL_HEAD]))
 
 
@@ -223,14 +250,76 @@ def unescape(url: str, text: str) -> str:
     return _PAIR.sub(lambda m: _lc_unescape(m.group(0)), text)
 
 
-def issues_of(url: str, title: str, text: str, in_search: bool) -> list[str]:
-    """What is wrong with one goal page (``ISSUES`` keys, offline ones first)."""
+def _heads(headings: str) -> list[str]:
+    try:
+        return [str(h).strip().lstrip("# ") for h in json.loads(headings or "[]")]
+    except ValueError:
+        return []
+
+
+_WORD = re.compile(r"[a-z0-9]+")
+_SLUG_ID = re.compile(r"^(?:\d+|[0-9a-f]{8,})$")  # 12, 793635e60aac: not words
+
+
+def _words(s: str) -> set[str]:
+    return {w for w in _WORD.findall(s.lower()) if not _SLUG_ID.match(w)}
+
+
+def better_title(url: str, headings: str, text: str) -> str:
+    """The page's own name when its title is the site's: the heading the text
+    starts with, else the heading that best matches the address's last part
+    (``/design-a-web-crawler`` -> "Design A Web Crawler"). Empty when neither
+    is clear (a nav list of every chapter names no one page)."""
+    seg = urllib.parse.unquote(urllib.parse.urlsplit(url).path.rstrip("/"))
+    slug = _words(seg.rsplit("/", 1)[-1])
+    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    # a course index opens with its first lesson: the heading must share a
+    # word with an address that has words (``/advanced-algorithms``)
+    if first.startswith("# ") and (len(slug) < 2 or slug & _words(first)):
+        return first.lstrip("# ").strip()[:TITLE_MAX]
+    if len(slug) < 2:
+        return ""
+    best, score = "", 0.0
+    for h in _heads(headings):
+        got = len(slug & _words(h)) / len(slug)
+        if got > score:
+            best, score = h, got
+    return best[:TITLE_MAX] if score >= 0.6 else ""
+
+
+def site_titled(url: str, title: str, headings: str, text: str) -> bool:
+    """A title shared with other goal pages (``audit`` counts them) that is
+    the site's name, not the page's: none of the page's headings carry it,
+    and the page names itself (``better_title``)."""
+    if not urllib.parse.urlsplit(url).path.strip("/"):
+        return False  # a home page is rightly named after its site
+    own = re.split(r"\s+[|\u2014\u2013-]\s+", (title or "").strip())[0].lower()
+    if not own or any(h.lower() == own for h in _heads(headings)):
+        return False
+    better = better_title(url, headings, text)
+    return bool(better) and better.lower() != (title or "").strip().lower()
+
+
+def issues_of(
+    url: str,
+    title: str,
+    text: str,
+    in_search: bool,
+    *,
+    shared: bool = False,
+    sitetitle: bool = False,
+) -> list[str]:
+    """What is wrong with one goal page (``ISSUES`` keys, offline ones first).
+    ``shared``: its text is the same as ``SHARED_MIN`` goal pages of its site;
+    ``sitetitle``: ``site_titled`` holds for it (both counted by ``audit``)."""
     out: list[str] = []
     body = text.strip()
     if body and not in_search:
         out.append("search")
     if not (title or "").strip():
         out.append("untitled")
+    elif sitetitle:
+        out.append("sitetitle")
     if escaped(url, text):
         out.append("escaped")
     if entities(text) or entities(title or ""):
@@ -243,6 +332,8 @@ def issues_of(url: str, title: str, text: str, in_search: bool) -> list[str]:
         out.append("error")
     elif len(body) < THIN_CHARS and not _from_api(url):
         out.append("thin")
+    elif shared:
+        out.append("shared")
     elif walled(body):
         out.append("wall")
     return out
@@ -296,6 +387,12 @@ def fix_offline(
             "UPDATE pages SET title=? WHERE url=?", (_title(url, headings, text), url)
         )
         done.append("untitled")
+    elif "sitetitle" in found:
+        better = better_title(url, headings, text)
+        if better:
+            con.execute("UPDATE pages SET title=? WHERE url=?", (better, url))
+            title = better
+            done.append("sitetitle")
     new = text
     if "escaped" in found:
         new = unescape(url, new)
@@ -303,7 +400,7 @@ def fix_offline(
     for key, fix in (("entities", unentity), ("mojibake", unmojibake)):
         if key in found:
             new = fix(new)
-            if title and "untitled" not in found:
+            if title and "untitled" not in found and "sitetitle" not in done:
                 con.execute("UPDATE pages SET title=? WHERE url=?", (fix(title), url))
                 title = fix(title)
             done.append(key)
@@ -355,8 +452,18 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
     queued: Counter[str] = Counter()
     waiting = 0
     wrong: list[dict[str, Any]] = []
+    bodies = Counter(r[3].strip() for r in rows if len(r[3].strip()) >= THIN_CHARS)
+    titles = Counter(r[1].strip().lower() for r in rows if r[1].strip())
     for url, title, headings, text, in_search, depth in rows:
-        found = issues_of(url, title, text, bool(in_search))
+        found = issues_of(
+            url,
+            title,
+            text,
+            bool(in_search),
+            shared=bodies.get(text.strip(), 0) >= SHARED_MIN,
+            sitetitle=titles.get(title.strip().lower(), 0) >= TITLE_SHARED_MIN
+            and site_titled(url, title, headings, text),
+        )
         if not found:
             continue
         fixed.update(fix_offline(con, url, found, headings, text, title))
@@ -405,7 +512,7 @@ def _cause(url: str, issue: str) -> str:
     """Likely cause of a page still wrong (a ``causes()`` key)."""
     from workgraph.agents.study import siteindex_unread as unread
 
-    return {"pdf": "pdf", "wall": "paid", "error": "broken"}.get(
+    return {"pdf": "pdf", "wall": "paid", "error": "broken", "shared": "shared"}.get(
         issue, unread.cause(url)
     )
 
