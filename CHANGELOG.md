@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.137.0] - 2026-12-13
+
+- feat(schedule): run model jobs on battery, ask for VPN, keep metrics in model hours
+
 ## [0.136.0] - 2026-12-13
 
 - feat(study): FDE seed pack adds field-work sites for SSO, webhooks, on-prem and design docs

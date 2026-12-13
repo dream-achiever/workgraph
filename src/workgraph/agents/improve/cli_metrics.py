@@ -14,6 +14,9 @@ from workgraph.agents.improve import metrics as mx
 
 JOB = "improve-metrics"
 AT = "18:45"  # before evolve (19:30) so its ideas can read the results
+# It runs local models (--models), so it waits for the model hours (ADR-0087):
+# a slot outside them catches up when they open; `schedule install --at HH:MM`
+# puts it inside them (before the evolve time).
 
 
 def add_parsers(s: Any) -> None:
@@ -30,6 +33,9 @@ def add_parsers(s: Any) -> None:
     st.add_argument("--json", action="store_true")
     sc = s.add_parser("schedule", help="Add or remove the daily metrics job")
     sc.add_argument("action", choices=["install", "remove", "print"])
+    sc.add_argument(
+        "--at", default="", help=f"daily time HH:MM (default: kept, else {AT})"
+    )
 
 
 def _load_models(paths: HubPaths) -> Any:
@@ -151,29 +157,31 @@ def _status(args: argparse.Namespace, paths: HubPaths) -> int:
     return 0
 
 
-def metrics_job() -> Any:
+def metrics_job(at: str = AT) -> Any:
     from workgraph.agents.schedule.model import Job, Step
 
     return Job(
         name=JOB,
         steps=[Step(["workgraph", "agents", "improve", "metrics", "--models"], 3600)],
-        at=[AT],
+        at=[at],
         on=["wake", "login"],
         requires=["ac-power"],
         once_per_day_after_success=True,
         notify="failure",
         writes=["~/.agents/improve"],
+        models=True,  # waits for the model hours (ADR-0087)
     )
 
 
 def _schedule(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.schedule.model import load_jobs, save_jobs
 
-    job = metrics_job()
+    jobs = load_jobs(paths)
+    kept = jobs[JOB].at[0] if JOB in jobs and jobs[JOB].at else AT
+    job = metrics_job(getattr(args, "at", "") or kept)
     if args.action == "print":
         print(json.dumps(job.to_json(), indent=2))
         return 0
-    jobs = load_jobs(paths)
     if args.action == "remove":
         jobs.pop(JOB, None)
         save_jobs(paths, jobs)
@@ -182,5 +190,8 @@ def _schedule(args: argparse.Namespace, paths: HubPaths) -> int:
     job.validate()
     jobs[JOB] = job
     save_jobs(paths, jobs)
-    print(f"added job {JOB}: daily at {AT} (or the next wake/login), on mains power")
+    print(
+        f"added job {JOB}: daily at {job.at[0]} (or the next wake/login), "
+        "in the model hours, on mains power (or battery: models.json battery=normal)"
+    )
     return 0

@@ -45,6 +45,7 @@ REPORT_TAIL_LINES = 12  # of a failed step's output, in the job's report file
 WAKE_GAP_MINUTES = 20
 ENSURE_POLL_S = 30
 HISTORY_KEEP_BYTES = 512_000
+VPN_ASK_MINUTES = 60  # at most one "turn on VPN" banner per hour
 
 
 # ---- environment (injectable) -----------------------------------------------------
@@ -161,6 +162,9 @@ class Env:
     boot_time: Callable[[], str] = _boot_time
     net_fingerprint: Callable[[], str] = _net_fingerprint
     installing: Callable[[], bool] = remedies.self_install_running
+    office_open: Callable[[HubPaths, dt.datetime], bool] = lambda paths, now: (
+        _models_open(paths, now)
+    )
 
 
 # ---- report -----------------------------------------------------------------------
@@ -266,15 +270,38 @@ def gaps(job: Job) -> list[str]:
     return out
 
 
-def _wait_for(job: Job, env: Env) -> list[str]:
+def _models_on_battery(paths: HubPaths) -> bool:
+    """``models.json`` ``"battery": "normal"``: the developer lets local models
+    run at full size on battery (ADR-0061), so a model job need not wait for
+    mains power. The default (``small``) and ``off`` keep waiting."""
+    from workgraph.agents.localmodels.policy import load_settings
+
+    try:
+        return load_settings(paths, ram_bytes=0).battery == "normal"
+    except (OSError, ValueError):
+        return False
+
+
+def requires_for(paths: HubPaths, job: Job) -> list[str]:
+    """``job.requires`` with ``ac-power`` relaxed to ``not-low-power`` for a
+    model job when local models may run on battery (Low Power Mode still
+    holds the job back)."""
+    if not (job.models and "ac-power" in job.requires and _models_on_battery(paths)):
+        return list(job.requires)
+    out = [r for r in job.requires if r != "ac-power"]
+    return out if "not-low-power" in out else [*out, "not-low-power"]
+
+
+def _wait_for(job: Job, env: Env, requires: list[str] | None = None) -> list[str]:
     """Run ``ensure`` and poll until the preconditions hold or time runs out."""
-    blockers = conditions.failing(job.requires, env.probes)
+    requires = list(job.requires) if requires is None else requires
+    blockers = conditions.failing(requires, env.probes)
     if not blockers or not job.ensure:
         return blockers
     env.probes.command(list(job.ensure))
     deadline = env.now() + dt.timedelta(minutes=job.ensure_wait_minutes)
     while True:
-        blockers = conditions.failing(job.requires, env.probes)
+        blockers = conditions.failing(requires, env.probes)
         if not blockers or env.now() >= deadline:
             return blockers
         env.sleep(ENSURE_POLL_S)
@@ -293,7 +320,7 @@ def run_job(
     started_mono = time.monotonic()
     report = RunReport(job.name, "ok", began.isoformat(timespec="seconds"), reason)
     if not force and job.requires:
-        blockers = _wait_for(job, env)
+        blockers = _wait_for(job, env, requires_for(paths, job))
         if blockers:
             report.status, report.deferred = "deferred", blockers
     if report.status != "deferred":
@@ -335,7 +362,45 @@ def run_job(
     _update_state(paths, job, report, began)
     _record(paths, report)
     _maybe_notify(job, report, env)
+    if report.status == "deferred":
+        _maybe_ask_vpn(paths, job, report, env)
     return report
+
+
+def vpn_hosts(blockers: list[str]) -> list[str]:
+    """Hosts a deferred job could not reach (``host:H:P: unreachable|dns``)."""
+    out = []
+    for b in blockers:
+        if b.startswith("host:") and b.endswith((": unreachable", ": dns")):
+            out.append(b.split(":", 2)[1])
+    return out
+
+
+def _maybe_ask_vpn(paths: HubPaths, job: Job, r: RunReport, env: Env) -> None:
+    """Network up but a job's host unreachable: almost always a VPN (or
+    private network) that is off. Ask the developer to turn it on, in the
+    model hours on an office day only, at most once per ``VPN_ASK_MINUTES``."""
+    hosts = vpn_hosts(r.deferred)
+    if not hosts or any(b.startswith("network:") for b in r.deferred):
+        return
+    if conditions.check("network", env.probes):  # no network at all: not VPN
+        return
+    now = env.now()
+    if not env.office_open(paths, now):
+        return
+    state = load_state(paths)
+    last = state.get("vpn_ask", {}).get("at")
+    if last and now - dt.datetime.fromisoformat(last) < dt.timedelta(
+        minutes=VPN_ASK_MINUTES
+    ):
+        return
+    env.notify(
+        "workgraph: turn on VPN",
+        f"job {job.name} cannot reach {', '.join(hosts)} although the network "
+        "is up; it runs once the VPN is on",
+    )
+    state["vpn_ask"] = {"at": now.isoformat(timespec="seconds"), "job": job.name}
+    save_state(paths, state)
 
 
 INSTALL_WAIT_S = 600
