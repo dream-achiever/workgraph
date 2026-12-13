@@ -146,6 +146,17 @@ nav:
           - Overview: architecture/product-plan-v4/README.md
           - Findings: architecture/product-plan-v4/findings.md
           - Items: architecture/product-plan-v4/items.md
+      - Product plan v5:
+          - "Overview": architecture/product-plan-v5/README.md
+          - "Findings": architecture/product-plan-v5/findings.md
+          - "Items: stay skilled": architecture/product-plan-v5/items-practice.md
+          - "Items: get hired": architecture/product-plan-v5/items-hiring.md
+          - "Items: every feature improves itself": architecture/product-plan-v5/items-improve.md
+          - "Priorities": architecture/product-plan-v5/priorities.md
+      - Local-model guardrails:
+          - "Overview": architecture/local-model-guardrails/README.md
+          - "Findings": architecture/local-model-guardrails/findings.md
+          - "Items": architecture/local-model-guardrails/items.md
       - Layout: architecture/LAYOUT.md
       - Worktree: architecture/WORKTREE.md
       - Tech: architecture/TECH.md
@@ -228,6 +239,32 @@ nav:
           - "0069 Pinned-ref drift and patch staging": architecture/adr/0069-pinned-ref-drift-and-patch-staging.md
           - "0070 Local-model clients and adopt": architecture/adr/0070-local-model-clients-and-adopt.md
           - "0071 LM Studio and llama.cpp runtimes": architecture/adr/0071-openai-compatible-model-runtimes.md
+          - "0072 Query-cost guard for production data servers": architecture/adr/0072-query-cost-guard.md
+          - "0073 Plan status checked against evidence (`agents plan check`)": architecture/adr/0073-plan-status-checked-against-evidence.md
+          - "0074 Pre-commit secret and data-dump guard (`agents precommit`)": architecture/adr/0074-precommit-secret-and-dump-guard.md
+          - "0075 Scored replay bench for prompts, skills and models (`agents bench`)": architecture/adr/0075-scored-replay-bench.md
+          - "0076 Adopt personal LaunchAgents into `agents schedule`": architecture/adr/0076-adopt-launchagents-into-schedule.md
+          - "0077 Daily study cards on the lock screen, written by local models": architecture/adr/0077-daily-study-cards-on-lock-screen.md
+          - "0078 The computer's clock is \"now\" for every local-model chat": architecture/adr/0078-computer-clock-is-now-for-local-models.md
+          - "0079 A daily evolve loop - health probes, grounded ideas, evidence-derived progress": architecture/adr/0079-daily-evolve-loop.md
+          - "0080 A feature graph found from the code, so every feature and every link improves": architecture/adr/0080-feature-graph-for-self-improvement.md
+          - "0081 Career data first: brag log, debrief bank and text mocks graded by two judges": architecture/adr/0081-career-evidence-debriefs-and-text-mocks.md
+          - "0082 Per-feature quality metrics with a trend and a regression work item": architecture/adr/0082-per-feature-quality-metrics-with-trend.md
+          - "0083 Daily remote job leads that fit the developer's own hours, AI roles first": architecture/adr/0083-career-job-leads-in-your-hours.md
+          - "0084 One pinned leads board with an \"I applied\" button and a résumé per lead": architecture/adr/0084-career-leads-board-and-resume-choice.md
+          - "0085 Direct application forms and what to type in each field": architecture/adr/0085-career-direct-apply-and-form-answers.md
+          - "0086 Web search finds the application page when nothing else does": architecture/adr/0086-career-web-search-for-application-links.md
+          - "0087 Model hours: background model work waits for the developer's hours": architecture/adr/0087-model-hours.md
+          - "0088 Coding practice analysis: your submissions, synced monthly or weekly": architecture/adr/0088-career-coding-practice-analysis.md
+          - "0089 Work-from-home days and model hours for all model work": architecture/adr/0089-wfh-and-hours-for-all-model-work.md
+          - "0090 workgraph uses nothing that costs money": architecture/adr/0090-no-paid-services.md
+          - "0091 Career presence: LinkedIn and GitHub profiles kept in step": architecture/adr/0091-career-presence-linkedin-github-sync.md
+          - "0092 workgraph never uses a cloud model": architecture/adr/0092-no-cloud-models.md
+          - "0093 Free, local AI capabilities for senior interview preparation": architecture/adr/0093-free-local-ai-for-interview-prep.md
+          - "0094 Learning first, starting with a Socratic tutor": architecture/adr/0094-socratic-tutor-learning-first.md
+          - "0095 Fact-check every local model answer with a proxy in front of Ollama": architecture/adr/0095-fact-check-local-model-answers.md
+          - "0096 Daily health check of what each feature really produced": architecture/adr/0096-daily-health-check.md
+          - "0097 Every feature's status, an issue ledger, and fixes that stay fixed": architecture/adr/0097-feature-status-and-issue-ledger.md
 
 plugins:
   - search
