@@ -92,6 +92,8 @@ PAGE = (
     "Ready to learn more about hashing?\n"
     "What is a bloom filter and when would you use it?\n"
     "Why consistent hashing?\n"
+    "## What are virtual nodes in consistent hashing?\n"
+    "Before we dive in, since we talk about consistent hashing, is it done?\n"
 )
 
 
@@ -101,6 +103,7 @@ def test_asked_takes_real_questions_about_the_concept() -> None:
     assert [g["q"] for g in got] == [
         "How do you add a node to a consistent hashing ring without moving every key?",
         "Why does consistent hashing need virtual nodes for balance?",
+        "What are virtual nodes in consistent hashing?",
     ]
     assert got[0]["url"] == page.url and got[0]["title"] == "Interview at X"
 
@@ -110,7 +113,7 @@ def test_asked_skips_search_hits_and_repeats() -> None:
     assert index_questions.asked([wiki], "Consistent hashing") == []
     page = refs.Doc("p", "https://a.example.com/p", "expert", PAGE)
     twice = index_questions.asked([page, page], "Consistent hashing")
-    assert len(twice) == 2
+    assert len(twice) == 3
 
 
 def test_attach_links_only_kept_questions_each_once() -> None:

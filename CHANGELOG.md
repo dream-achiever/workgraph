@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.130.0] - 2026-12-13
+
+- feat(study): daily pack takes its questions from indexed pages, skipping headings and blog prose
+
 ## [0.129.1] - 2026-12-13
 
 - fix(study): read blocked pages from the closest readable archive copy, not the oldest

@@ -25,7 +25,15 @@ _SEARCHED = ("wikipedia.org/", "arxiv.org/")
 # sentences end at ".", "!", "?" or a line break: "... cache. How do you
 # evict?" gives "How do you evict?"
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
-_LEAD = re.compile(r"^(?:[-*•\d.)\s]+|q\d*[:.)]\s*|question\s*\d*[:.)]\s*)", re.I)
+_LEAD = re.compile(r"^(?:[-*•#>\d.)\s]+|q\d*[:.)]\s*|question\s*\d*[:.)]\s*)+", re.I)
+# how a question starts: blog prose that ends in "?" ("Before we dive in,
+# since we talk about memory, ...?") does not (live index, 2026-12-13)
+_ASKS = re.compile(
+    r"^(?:what|why|how|when|which|who|where|can|could|should|would|will|is|are|"
+    r"do|does|did|design|explain|describe|walk|compare|given|suppose|imagine|"
+    r"if|in what|tell)\b",
+    re.I,
+)
 # asked of the reader of a blog, not in an interview
 _RHETORICAL = re.compile(
     r"^(?:so |but |and |or )?(?:what if|why not|guess what|sounds? |right\b|"
@@ -59,6 +67,8 @@ def asked(docs: list[Any], concept: str, k: int = ASKED_K) -> list[dict[str, str
             q = _clean(part)
             low = q.lower()
             if not MIN_CHARS <= len(q) <= MAX_CHARS or _RHETORICAL.match(low):
+                continue
+            if not _ASKS.match(low):
                 continue
             if not any(ground.has_word(w, low) for w in core):
                 continue
