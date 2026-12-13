@@ -1,0 +1,27 @@
+src/workgraph/agents/schedule/runner.py
+  s_2a9fb77735bc60::t_59b1b3857926c1 165-166
+  s_2a9fb77735bc60::t_ad150a4274515e 48,167,273-295,297-298,304,323,365-366,370-403
+  s_2a9fb77735bc60::t_b49b9e56fdd3a8 404-405
+tests/test_agents_schedule_battery_vpn.py
+  s_2a9fb77735bc60::t_59b1b3857926c1 103,196-198
+  s_2a9fb77735bc60::t_41d1ca3f38f080 1-102,104-195,199-209
+src/workgraph/agents/improve/cli_metrics.py
+  s_2a9fb77735bc60::t_3788f2f59333e7 195
+  s_2a9fb77735bc60::t_ad150a4274515e 17-19,36-38,160,166,172,179-181,193-194,196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c7f3017833853b6fe5c7ab98da5b90c20d23919b",
+  "prompts": {},
+  "sessions": {
+    "s_2a9fb77735bc60": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98320a0d-4bac-4cc9-96e4-1fcabf7d189b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
