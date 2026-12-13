@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.128.0] - 2026-12-13
+
+- feat(study): daily site doctor reports failures, re-queues stuck sites and drops junk pages
+
 ## [0.127.15] - 2026-12-12
 
 - fix(study): check the exact URL a site page is fetched from and IDNA-encode only its host

@@ -190,6 +190,9 @@ class StudyConfig:
     # approve or reject discovered websites by meaning (local model, model
     # hours); news, social and file hosts are rejected (siteindex_sources)
     site_sources_auto: bool = False
+    # daily site doctor (siteindex_doctor): status report, failures that do
+    # not heal queued again, junk and off-goal indexed pages out of search
+    site_doctor: bool = True
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -454,6 +457,7 @@ class StudyConfig:
             "talks_strict": self.talks_strict,
             "talks_catalog": self.talks_catalog,
             "site_sources_auto": self.site_sources_auto,
+            "site_doctor": self.site_doctor,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -660,6 +664,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         talks_strict=_bool(raw, "talks_strict", False),
         talks_catalog=_bool(raw, "talks_catalog", False),
         site_sources_auto=_bool(raw, "site_sources_auto", False),
+        site_doctor=_bool(raw, "site_doctor", True),
         site_render_hosts=[
             str(x).strip().lower().removeprefix("www.")
             for x in _list(raw.get("site_render_hosts"), "site_render_hosts")

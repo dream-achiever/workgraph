@@ -34,6 +34,9 @@ def add_parsers(s: Any) -> None:
     from workgraph.agents.study import cli_site_retry
 
     cli_site_retry.add_parser(sub)
+    from workgraph.agents.study import cli_site_doctor
+
+    cli_site_doctor.add_parser(sub)
     from workgraph.agents.study import cli_site_goal
 
     cli_site_goal.add_parser(sub)
@@ -229,6 +232,7 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         "review": _review,
         "render": _render,
         "retry": _retry,
+        "doctor": _doctor,
         "incidents": _incidents,
         **dict.fromkeys(_goal_cmds(), _goal),
     }[cmd](args, paths, cfg)
@@ -283,6 +287,12 @@ def _retry(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
     from workgraph.agents.study import cli_site_retry
 
     return cli_site_retry.run(args, paths, cfg)
+
+
+def _doctor(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import cli_site_doctor
+
+    return cli_site_doctor.run(args, paths, cfg)
 
 
 def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:

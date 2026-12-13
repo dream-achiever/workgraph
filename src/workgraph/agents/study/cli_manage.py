@@ -203,6 +203,13 @@ def add_parsers(s: Any) -> None:
         "Default off: study site sources --approve HOST",
     )
     c.add_argument(
+        "--site-doctor",
+        choices=["on", "off"],
+        help="daily site doctor: status report, failures that do not heal "
+        "queued again, junk and off-goal indexed pages out of search "
+        "(study site doctor). Default on",
+    )
+    c.add_argument(
         "--on-battery",
         dest="model_on_battery",
         choices=["on", "off"],
@@ -589,6 +596,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.talks_catalog, changed = args.talks_catalog == "on", True
     if getattr(args, "site_sources_auto", None):
         cfg.site_sources_auto, changed = args.site_sources_auto == "on", True
+    if getattr(args, "site_doctor", None):
+        cfg.site_doctor, changed = args.site_doctor == "on", True
     if args.basics_every is not None:
         cfg.basics_every, changed = args.basics_every, True
     if getattr(args, "model_on_battery", None):

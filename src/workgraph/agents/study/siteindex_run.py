@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import sqlite3
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -562,6 +563,8 @@ def job(
     out["review"] = review_step(paths, log)
     if cfg is not None and getattr(cfg, "site_sources_auto", False):
         out["sources"] = sources_step(paths, cfg, today, log)
+    if cfg is not None and getattr(cfg, "site_doctor", True):
+        out["doctor"] = doctor_step(paths, cfg, today, log)
     if cfg is not None and out.get("stopped") != "offline":
         from workgraph.agents.study import siteindex_signin_job as sjob
 
@@ -590,6 +593,22 @@ def sources_step(
     if got["approved"] or got["rejected"]:
         log(f"site sources: {got['approved']} approved, {got['rejected']} rejected")
     return got
+
+
+def doctor_step(
+    paths: HubPaths, cfg: Any, today: dt.date, log: Log = lambda m: None
+) -> dict[str, Any]:
+    """``site_doctor``: the daily site doctor (``siteindex_doctor``): status
+    report, failures that do not heal queued again, junk and off-goal pages
+    out of search. Never fails the job."""
+    from workgraph.agents.study import siteindex_doctor as doctor
+
+    try:
+        state = doctor.run(paths, cfg, today, log)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        log(f"site doctor skipped: {type(exc).__name__}: {exc}")
+        return {"error": str(exc)[:200]}
+    return {"day": state.get("day"), "stuck": len(state.get("stuck") or [])}
 
 
 JUDGE_PER_RUN = 45  # sites a local model judges per job run (3 batches)
