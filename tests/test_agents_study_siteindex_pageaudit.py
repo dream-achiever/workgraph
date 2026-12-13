@@ -304,3 +304,56 @@ def test_completeness_counts_found_goal_links_not_read_yet(tmp_path: Path) -> No
     assert "not read yet: 1, about 1 days at 2000 pages a day" in text
     assert f"  - {H}: 87.5% (7 indexed, 1 to read)" in text
     assert pa.complete_pct(0, 0) == 100.0
+
+
+def _goal_site(paths: HubPaths, host: str, indexed: int, unread: int) -> None:
+    with store.connect(paths, host) as con:
+        for i in range(indexed):
+            url = f"https://{host}/post-{i}"
+            store.save_page(
+                con,
+                {"url": url, "title": "t", "text": LONG, "status": "ok", "depth": 1,
+                 "fetched": "2026-12-01", "kind": "page"},
+            )  # fmt: skip
+            con.execute(
+                "INSERT INTO page_goal(url, goal, content, hub, why) "
+                "VALUES (?, 'g', 0.9, 0, '')",
+                (url,),
+            )
+        for i in range(unread):
+            store.enqueue(con, f"https://{host}/new-{i}", 2, 0.9, "link")
+        store.set_meta(con, "last_run", {"day": DAY.isoformat()})
+
+
+def test_planner_visits_the_least_complete_sites_first(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    _goal_site(paths, "full.example.com", 4, 0)  # 100%
+    _goal_site(paths, "most.example.com", 9, 1)  # 90%
+    _goal_site(paths, "least.example.com", 1, 9)  # 10%
+    with store.connect(paths, "most.example.com") as con:
+        assert pa.completeness(con) == 90.0
+    sites: list[dict[str, Any]] = [
+        {"host": "full.example.com"},
+        {"host": "most.example.com"},
+        {"host": "least.example.com"},
+        {"host": "new.example.com"},  # never indexed: keeps its value place
+        {"host": "daily.example.com", "daily": True},
+    ]
+    got = planner.order(paths, sites, {"g": 1.0}, today=DAY)
+    hosts = [s["host"] for s in got]
+    assert hosts[0] == "daily.example.com"  # daily sites still go first
+    indexed = [h for h in hosts if h.split(".")[0] in ("full", "most", "least")]
+    assert indexed == ["least.example.com", "most.example.com", "full.example.com"]
+    done = {s["host"]: s["complete"] for s in got}
+    assert done["new.example.com"] is None
+    assert [done[h] for h in indexed] == [10.0, 90.0, 100.0]
+    # the new site keeps the slot its value gave it before this ordering
+    before = sorted((dict(s) for s in got[1:]), key=lambda s: -s["plan_value"])
+    new_at = [s["host"] for s in before].index("new.example.com") + 1
+    assert hosts[new_at] == "new.example.com"
+    # a site with audit re-reads waiting still goes before the incomplete ones
+    with store.connect(paths, "full.example.com") as con:
+        store.set_meta(con, pa.META, {"https://full.example.com/post-0": {}})
+        store.enqueue(con, "https://full.example.com/post-0", 1, pa.PRIO, REREAD)
+    got = planner.order(paths, [dict(s) for s in sites], {"g": 1.0}, today=DAY)
+    assert [s["host"] for s in got][:2] == ["daily.example.com", "full.example.com"]

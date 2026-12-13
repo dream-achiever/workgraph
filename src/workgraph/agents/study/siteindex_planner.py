@@ -169,7 +169,15 @@ def order(
     """``sites`` best first for ``gaps`` (goal -> weighted gap); each site
     gets ``plan_value`` and ``page_factor`` (``pages_for``), and ``fills``
     when its unread links name ``empty`` topics (§39.10); ``stale`` sites
-    go before the rest. No gaps: the order is unchanged."""
+    go before the rest, then by value. Indexed sites then trade places among
+    themselves so the least complete goes first (``complete``: the share of
+    the goal pages a site's crawl knows of that are indexed,
+    ``siteindex_pageaudit.completeness``). A site never indexed has no
+    ``complete`` (None) and keeps its place by value, so new sites are tried
+    as often as before (1,263 of 1,589 candidates on 2026-12-13). No gaps:
+    the order is unchanged."""
+    from workgraph.agents.study import siteindex_pageaudit as pageaudit
+
     if not gaps or not any(gaps.values()):
         return sorted(sites, key=lambda s: not s.get("daily"))  # stable
     have = set(store.hosts(paths))
@@ -177,12 +185,14 @@ def order(
     today = today or dt.date.today()
     for i, s in enumerate(sites):
         v, f, ok = NEW_SITE * top, 1.0, 0
+        s["complete"] = None  # never indexed: unknown, keeps its value place
         if store.folder(paths, s["host"]).name in have:
             try:
                 with store.connect(paths, s["host"], create=False) as con:
                     v, f = _site_value(con, gaps)
                     ok = _read(con)
                     s["stale"] = _stale(con, today)
+                    s["complete"] = pageaudit.completeness(con)
                     tv, fills = topic_value(con, empty or [], gaps)
                     if fills:
                         v, s["fills"] = max(v, tv), fills
@@ -205,8 +215,30 @@ def order(
             s["_rank"],
         ),
     )
+    out = least_complete_first(out)
     for s in out:
         s.pop("_rank", None)
+    return out
+
+
+def least_complete_first(out: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Within each group (daily, stale, the rest) the indexed sites take the
+    group's indexed slots least complete first, by value on a tie; sites
+    never indexed (``complete`` None) stay where they are."""
+    out = list(out)
+    groups: dict[tuple[bool, bool], list[int]] = {}
+    for i, s in enumerate(out):
+        if s.get("complete") is not None:
+            groups.setdefault((bool(s.get("daily")), bool(s.get("stale"))), []).append(
+                i
+            )
+    for slots in groups.values():
+        ranked = sorted(
+            (out[i] for i in slots),
+            key=lambda s: (float(s["complete"]), -s["plan_value"], s["_rank"]),
+        )
+        for i, s in zip(slots, ranked, strict=True):
+            out[i] = s
     return out
 
 

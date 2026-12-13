@@ -428,6 +428,22 @@ def unread_goal(con: sqlite3.Connection) -> int:
     return int(row[0] or 0)
 
 
+def goal_count(con: sqlite3.Connection) -> int:
+    """Goal pages of one index (the ``goal_pages`` rows, counted)."""
+    row = con.execute(
+        "SELECT count(*) FROM pages p WHERE p.status = 'ok' "
+        "AND coalesce(p.xcanon, '') = '' AND EXISTS (SELECT 1 FROM page_goal g "
+        "WHERE g.url = p.url AND g.content >= ?)",
+        (RELEVANT,),
+    ).fetchone()
+    return int(row[0] or 0)
+
+
+def completeness(con: sqlite3.Connection) -> float:
+    """Share of the site's known goal pages that are indexed (0-100)."""
+    return complete_pct(goal_count(con), unread_goal(con))
+
+
 def complete_pct(indexed: int, left: int) -> float:
     """Share of a site's known goal pages that are indexed (0-100)."""
     total = indexed + left

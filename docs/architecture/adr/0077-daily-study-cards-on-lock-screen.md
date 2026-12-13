@@ -1160,6 +1160,10 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   links the crawl found and predicts fit the goal (queued at `RELEVANT` or over, not read yet), with the
   days left at `site_pages_per_day`. Measured on the real index: 57 entity, 27 mojibake, 28 wall and 1
   error pages; about 50,000 predicted goal links waiting.
+  The planner then visits the least complete indexed sites first (`siteindex_planner.least_complete_first`):
+  daily sites and sites waiting too long (incl. audit re-reads) still lead; within each of those groups the
+  indexed sites trade slots by completeness (value breaks ties). A never-indexed site has no completeness and
+  keeps the slot its value gave it, so new sites are tried as often as before (1,263 of 1,589 candidates).
 - **Goal only** (`goal_only`, default off, 2026-12-11): keep only what serves a goal. Site search (CLI and
   `workgraph_site_explore`) defaults to any goal (`*`), `site explain` drops pages under `RELEVANT`, and the
   bookmark reader asks `goal_fit.Judge` about each read page or video (title and transcript): kept when the
