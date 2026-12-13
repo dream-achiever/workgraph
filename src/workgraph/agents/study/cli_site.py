@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 from pathlib import Path
 from typing import Any
@@ -89,6 +90,11 @@ def add_parsers(s: Any) -> None:
         "--open", type=int, default=0, help="open the top N in your browser to sign in"
     )
     si.add_argument("--limit", type=int, default=20)
+    si.add_argument(
+        "--reopen",
+        action="store_true",
+        help="with --open: also open sites opened in the last 14 days",
+    )
     si.add_argument(
         "--queue",
         action="store_true",
@@ -765,20 +771,45 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         "a password). Public first: a site waits for sign-in only when its public "
         "pages miss content behind sign-in."
     )
+    import datetime as dt
+
+    today = dt.date.today().isoformat()
+    recent = si.opened_recently(paths, today)
+
+    def seen(r: dict[str, Any]) -> str:
+        return f"  (opened {recent[r['host']]})" if r["host"] in recent else ""
+
     must = [r for r in rows if r["host"] in waiting]
-    maybe = [r for r in rows if r["host"] not in waiting]
+    maybe = [
+        r for r in rows if r["host"] not in waiting and si.worth_opening(r, waiting)
+    ]
+    nowall = [r for r in rows if r not in must and r not in maybe]
     if must:
         print(f"Wait for your sign-in ({len(waiting)}; not indexed until you sign in):")
         for r in must:
-            print(f"  {r['host']:32} <{r['url']}>")
+            print(f"  {r['host']:32} <{r['url']}>{seen(r)}")
     if maybe:
         print("Indexed from public pages; signing in may unlock more:")
         for r in maybe:
-            print(f"  {r['host']:32} {r['why']}  <{r['url']}>")
+            print(f"  {r['host']:32} {r['why']}  <{r['url']}>{seen(r)}")
+    if nowall:
+        print(
+            f"No page behind a sign-in seen ({len(nowall)}; --open leaves them, "
+            "sign in yourself if you like): " + ", ".join(r["host"] for r in nowall)
+        )
     rows = must + maybe
     from workgraph.agents.study import siteindex_autosignin as auto
 
+    if args.open and not getattr(args, "reopen", False):
+        again = [r["host"] for r in rows if r["host"] in recent]
+        rows = [r for r in rows if r["host"] not in recent]
+        if again:
+            print(
+                f"not opened again, opened in the last {si.OPENED_DAYS} days "
+                f"({len(again)}): {', '.join(again)} (open them anyway: --reopen)"
+            )
     in_study = False
+    done: list[str] = []
     for r in rows[: max(0, args.open)]:
         where = auto.open_for_signin(
             paths,
@@ -789,11 +820,14 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             account=cfg.site_account,
         )
         in_study = in_study or where == "study"
+        if where:
+            done.append(r["host"])
         print(
             f"opened {r['url']} ({where} profile)"
             if where
             else f"could not open {r['url']}"
         )
+    si.mark_opened(paths, done, today)
     if in_study:
         from workgraph.agents.study import siteindex_signin_close as sclose
 
@@ -806,6 +840,33 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if not cfg.site_account:
         print("tip: `study site account <email>` checks each site shows your account")
     return 0
+
+
+def open_from_link(paths: HubPaths, cfg: cfgmod.StudyConfig, n: int) -> int:
+    """The sign-in reminder was clicked: exactly `study site signin --open N`,
+    summed up in one line (the notifier app shows it as a banner)."""
+    import io
+    import urllib.parse
+
+    p = argparse.ArgumentParser()
+    add_parsers(p.add_subparsers(dest="command"))
+    args = p.parse_args(["site", "signin", "--open", str(max(0, n))])
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = _signin(args, paths, cfg)
+    text = buf.getvalue()
+    hosts = [
+        urllib.parse.urlsplit(line.split()[1]).hostname or line.split()[1]
+        for line in text.splitlines()
+        if line.startswith("opened ") and len(line.split()) > 1
+    ]
+    if hosts:
+        print(f"{len(hosts)} opened: {', '.join(hosts)}. Sign in there.")
+    elif "signed in to every site" in text:
+        print("you are signed in to every site where it matters")
+    else:
+        print("nothing opened: run `workgraph agents study site signin --open 3`")
+    return code
 
 
 def _auto_signin(

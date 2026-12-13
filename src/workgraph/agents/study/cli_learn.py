@@ -581,11 +581,17 @@ def _init(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
 def _rate_url(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
 ) -> int:
-    """A rating or flag link clicked in the PDF or page: record it. The app
+    """A rating or flag link clicked in the PDF or page: record it (or the
+    sign-in reminder clicked: open the next sign-in pages). The app
     shows the printed line as a notification (posting through the app from
     here would wait on the app that is running this command)."""
     from workgraph.agents.study import flags
+    from workgraph.agents.study import siteindex_signin_queue as squeue
 
+    if args.url.strip() == squeue.OPEN_LINK:  # the sign-in reminder was clicked
+        from workgraph.agents.study import cli_site
+
+        return cli_site.open_from_link(paths, cfg, squeue.OPEN_N)
     if args.url.strip().startswith(f"{flags.SCHEME}://flag/"):
         key = flags.parse_flag_url(args.url)
         return _flag_key(paths, key, "", False)

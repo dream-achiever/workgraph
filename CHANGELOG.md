@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.133.1] - 2026-12-13
+
+- fix(study): signin --open skips sites already opened and sites with no sign-in wall
+
 ## [0.133.0] - 2026-12-13
 
 - feat(career): presence auto_force lets the daily auto-publish use --force

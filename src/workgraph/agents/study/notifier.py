@@ -47,7 +47,7 @@ from workgraph.agents.study.config import study_dir
 
 APP_NAME = "Workgraph Study"
 BUNDLE_ID = "dev.workgraph.study-notifier"
-APP_VERSION = "4"  # 4: native Swift app (was AppleScript)
+APP_VERSION = "5"  # 4: native Swift app (was AppleScript); 5: per-banner click link
 URL_SCHEME = "workgraph-study"  # rating links in the PDF and page (learn.rate_url)
 LSREGISTER = (
     "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
@@ -190,7 +190,21 @@ def _clean(text: str) -> str:
     return " ".join(text.replace("\t", " ").split())
 
 
-def _load_held(paths: HubPaths) -> tuple[list[tuple[str, str]], list[Path]]:
+Item = tuple[str, str, str]  # title, body, click link ('' = open the target files)
+
+
+def _link(click: str) -> str:
+    """``click`` when it is one of the app's own links, else ''."""
+    c = _clean(click)
+    return c if c.startswith(f"{URL_SCHEME}://") else ""
+
+
+def _with(items: list[tuple[str, str]], click: str) -> list[Item]:
+    link = _link(click)
+    return [(t, b, link) for t, b in items]
+
+
+def _load_held(paths: HubPaths) -> tuple[list[Item], list[Path]]:
     try:
         raw = json.loads(held_file(paths).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -198,9 +212,9 @@ def _load_held(paths: HubPaths) -> tuple[list[tuple[str, str]], list[Path]]:
     if not isinstance(raw, dict):
         return [], []
     items = [
-        (str(x[0]), str(x[1]))
+        (str(x[0]), str(x[1]), _link(str(x[2])) if len(x) == 3 else "")
         for x in raw.get("items") or []
-        if isinstance(x, list) and len(x) == 2
+        if isinstance(x, list) and len(x) in (2, 3)
     ]
     return items, [Path(str(p)) for p in raw.get("target") or []]
 
@@ -211,15 +225,18 @@ def _kind(title: str) -> str:
 
 
 def hold(
-    paths: HubPaths, items: list[tuple[str, str]], open_target: list[Path] | None
+    paths: HubPaths,
+    items: list[tuple[str, str]],
+    open_target: list[Path] | None,
+    click: str = "",
 ) -> None:
     """Keep notifications for after quiet hours; a newer one with the same
     kind replaces the older (one "Job leads: ..." note, not one per run)."""
     held, target = _load_held(paths)
     kinds = {_kind(t) for t, _ in items}
-    merged = [x for x in held if _kind(x[0]) not in kinds] + list(items)
+    merged = [x for x in held if _kind(x[0]) not in kinds] + _with(items, click)
     data = {
-        "items": [list(x) for x in merged[-HOLD_MAX:]],
+        "items": [list(x) if x[2] else list(x[:2]) for x in merged[-HOLD_MAX:]],
         "target": [str(p) for p in (open_target or target)],
     }
     file = held_file(paths)
@@ -240,21 +257,24 @@ def post(
     run: Run | None = None,
     now: dt.datetime | None = None,
     respect_quiet: bool = True,
+    click: str = "",
 ) -> int:
     """Post notifications in order (the last one ends on top); returns how many.
 
     In quiet hours nothing is posted: the items are held (0 is returned) and
     go out with the first post after quiet hours. ``respect_quiet`` False is
-    for a command the developer typed (``study lockscreen --now``)."""
+    for a command the developer typed (``study lockscreen --now``). ``click``
+    (a ``workgraph-study://`` link) is what a click on these banners runs;
+    without one a click opens ``open_target`` as before."""
     run = run or _run  # looked up per call, so tests can replace the real one
     if sys.platform != "darwin" or not items:
         return 0
     if respect_quiet and in_quiet(paths, now):
         with contextlib.suppress(OSError):  # never post instead, in quiet hours
-            hold(paths, items, open_target)
+            hold(paths, items, open_target, click)
         return 0
     held, held_target = _load_held(paths)
-    sent = _send(paths, held + list(items), open_target or held_target, run)
+    sent = _send(paths, held + _with(items, click), open_target or held_target, run)
     if held:
         held_file(paths).unlink(missing_ok=True)
     return sent
@@ -278,20 +298,23 @@ def flush_held(
 
 def _send(
     paths: HubPaths,
-    items: list[tuple[str, str]],
+    items: list[Item],
     open_target: list[Path] | None,
     run: Run,
 ) -> int:
     try:
         app = ensure_app(paths, run)
     except NoNativeApp:
-        return _fallback(paths, items, run)
+        return _fallback(paths, [(t, b) for t, b, _ in items], run)
     queue_file(paths).parent.mkdir(parents=True, exist_ok=True)  # may be deleted
     if open_target:
         target_file(paths).write_text(
             "\n".join(str(p) for p in open_target) + "\n", encoding="utf-8"
         )
-    lines = [f"{_clean(t)[:120]}\t{_clean(b)[:400]}" for t, b in items]
+    lines = [
+        f"{_clean(t)[:120]}\t{_clean(b)[:400]}" + (f"\t{link}" if link else "")
+        for t, b, link in items
+    ]
     q = queue_file(paths)
     tmp = q.with_suffix(".tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -26,6 +26,10 @@ from workgraph.agents.study import siteindex_signin as si
 from workgraph.agents.study import siteindex_store as store
 
 COMMAND = "workgraph agents study site signin --auto"
+# a click on the sign-in reminder runs this link (notifier app -> `study
+# rate-url`): `study site signin --open 3`; only this exact link is accepted
+OPEN_LINK = "workgraph-study://signin/open"
+OPEN_N = 3
 
 
 def _worth(con: Any) -> tuple[int, int]:

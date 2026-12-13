@@ -496,13 +496,19 @@ def remind(
     today: dt.date,
     post: Callable[..., int] | None = None,
     log: Log = lambda m: None,
+    waiting: list[str] | None = None,
 ) -> int:
     """Once a day: a notification naming how many sites wait for your
-    sign-in, and the command that opens them. Returns how many wait."""
+    sign-in, and the command that opens them; clicking it opens the first
+    sign-in pages (``squeue.OPEN_LINK``). ``waiting``: more sites the sign-in
+    job could not sign in to (it never opens a window by itself). Returns how
+    many wait."""
     import json
 
     rows = squeue.queue(paths)  # the sign-in queue, most worth it first
     hosts = [r["host"] for r in rows]
+    extra = [h for h in dict.fromkeys(waiting or []) if h not in hosts]
+    hosts += extra
     if not hosts:
         return 0
     p = reminder_path(paths)
@@ -516,10 +522,16 @@ def remind(
         from workgraph.agents.study import notifier
 
         def post(items: list[tuple[str, str]]) -> int:
-            return notifier.post(paths, items)
+            return notifier.post(paths, items, click=squeue.OPEN_LINK)
 
     shown = ", ".join(hosts[:4]) + (" ..." if len(hosts) > 4 else "")
-    post([squeue.message(rows)])
+    if extra:
+        n = len(hosts)
+        title = f"{n} site{'s wait' if n != 1 else ' waits'} for your sign-in"
+        body = f"{shown}. Run: {squeue.COMMAND}"
+    else:
+        title, body = squeue.message(rows)
+    post([(title, f"{body} (click to open the first {squeue.OPEN_N} sign-in pages)")])
     log(f"site index: {len(hosts)} sites wait for your sign-in ({shown})")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"day": today.isoformat(), "waiting": len(hosts)}), "utf-8")
@@ -572,7 +584,8 @@ def job(
             out["signin"] = (signin_step or sjob.step)(paths, cfg, today, log)
         except (OSError, ValueError) as exc:
             log(f"site sign-in skipped: {type(exc).__name__}: {exc}")
-    out["remind"] = remind(paths, today, post, log)
+    waiting = (out.get("signin") or {}).get("waiting") or []
+    out["remind"] = remind(paths, today, post, log, list(waiting))
     return out
 
 

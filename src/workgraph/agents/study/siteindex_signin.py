@@ -251,6 +251,55 @@ def logged_in(raw: str, account: str = "") -> bool | None:
     return None
 
 
+OPENED_DAYS = 14  # a site opened for your sign-in is not opened again this long
+
+
+def opened_path(paths: HubPaths) -> Path:
+    return store.root(paths) / "signin_opened.json"
+
+
+def opened(paths: HubPaths) -> dict[str, str]:
+    """host -> the day (ISO) ``study site signin --open`` last opened it."""
+    from workgraph.agents.study.config import read_obj
+
+    return {str(k): str(v) for k, v in read_obj(opened_path(paths)).items()}
+
+
+def mark_opened(paths: HubPaths, hosts: list[str], today: str) -> None:
+    from workgraph.agents.study.config import write_json
+
+    if hosts:
+        write_json(opened_path(paths), {**opened(paths), **dict.fromkeys(hosts, today)})
+
+
+def opened_recently(
+    paths: HubPaths, today: str, days: int = OPENED_DAYS
+) -> dict[str, str]:
+    """Hosts opened for sign-in in the last ``days`` days (host -> day): you
+    signed in there, or it needs no sign-in, so ``--open`` leaves them alone."""
+    import datetime as dt
+
+    now = dt.date.fromisoformat(today)
+    out = {}
+    for host, day in opened(paths).items():
+        with contextlib.suppress(ValueError):
+            if 0 <= (now - dt.date.fromisoformat(day)).days < days:
+                out[host] = day
+    return out
+
+
+def worth_opening(row: dict[str, Any], waiting: set[str] | list[str]) -> bool:
+    """Open this ``todo`` row for sign-in? Only with a reason seen in the
+    index: it waits for you, pages showed a sign-in wall, or another account
+    is signed in. A course site with no wall needs no sign-in (its cookies just
+    hold no session), so opening it again and again unlocked nothing."""
+    return (
+        row["host"] in waiting
+        or int(row.get("walls") or 0) > 0
+        or row.get("account") == "other"
+    )
+
+
 def choices_path(paths: HubPaths) -> Path:
     return store.root(paths) / "choices.json"
 

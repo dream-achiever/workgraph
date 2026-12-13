@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``study site signin --open N`` opens only sites with a reason to sign in
+and never the same sites again within 14 days: you signed in there, or the
+site needs no sign-in (its cookies hold no session, so it looked "not signed
+in" forever and was opened on every run)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_autosignin as auto
+from workgraph.agents.study import siteindex_crawl as crawl
+from workgraph.agents.study import siteindex_signin as si
+
+
+def _row(host: str, walls: int = 0, account: str = "") -> dict[str, Any]:
+    return {
+        "host": host,
+        "url": f"https://{host}/",
+        "signed": False,
+        "walls": walls,
+        "courses": 5,
+        "bookmarks": 0,
+        "account": account,
+        "value": 10 + walls,
+        "why": "x",
+    }
+
+
+ROWS = [
+    _row("wall.example", walls=3),
+    _row("other.example", account="other"),
+    _row("public.example"),  # a course site with no wall: needs no sign-in
+]
+
+
+@pytest.fixture
+def opened(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    seen: list[str] = []
+    monkeypatch.setattr(si, "waiting", lambda paths: ["wait.example"])
+    monkeypatch.setattr(
+        si, "todo", lambda *a, **k: [_row("wait.example"), *[dict(r) for r in ROWS]]
+    )
+    monkeypatch.setattr(crawl, "candidates", lambda paths: [])
+
+    def fake_open(paths: HubPaths, url: str, **kw: Any) -> str:
+        seen.append(url.split("/")[2])
+        return "everyday"
+
+    monkeypatch.setattr(auto, "open_for_signin", fake_open)
+    return seen
+
+
+def _cli(argv: list[str], paths: HubPaths, capsys: pytest.CaptureFixture[str]) -> str:
+    from workgraph.agents.study import cli
+    from workgraph.agents.study import config as cfgmod
+
+    parser = cli.argparse.ArgumentParser()
+    cli.cli_site.add_parsers(parser.add_subparsers(dest="study_command"))
+    args = parser.parse_args(argv)
+    assert cli.cli_site.HANDLERS["site"](args, paths, cfgmod.load(paths)) == 0
+    return capsys.readouterr().out
+
+
+def test_open_skips_sites_without_a_wall(
+    tmp_path: Path, opened: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = _cli(["site", "signin", "--open", "50"], HubPaths(tmp_path), capsys)
+    assert opened == ["wait.example", "wall.example", "other.example"]
+    assert "No page behind a sign-in seen (1" in out and "public.example" in out
+
+
+def test_open_does_not_reopen_the_same_sites(
+    tmp_path: Path, opened: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = HubPaths(tmp_path)
+    _cli(["site", "signin", "--open", "2"], paths, capsys)
+    assert opened == ["wait.example", "wall.example"]
+    out = _cli(["site", "signin", "--open", "2"], paths, capsys)
+    assert opened[2:] == ["other.example"]  # the next one, not the same two
+    assert "not opened again" in out and "--reopen" in out
+    assert "(opened " in out  # the list shows when each was opened
+    _cli(["site", "signin", "--open", "1", "--reopen"], paths, capsys)
+    assert opened[3:] == ["wait.example"]
+
+
+def test_listing_without_open_changes_nothing(
+    tmp_path: Path, opened: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = HubPaths(tmp_path)
+    out = _cli(["site", "signin"], paths, capsys)
+    assert opened == [] and si.opened(paths) == {}
+    assert "wall.example" in out and "not opened again" not in out
+
+
+def test_opened_recently_expires_and_ignores_bad_dates(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    si.mark_opened(paths, ["a.example"], "2026-12-01")
+    si.mark_opened(paths, ["b.example"], "2026-11-01")
+    si.opened_path(paths).write_text(
+        si.opened_path(paths).read_text().replace("}", ', "c.example": "x"}')
+    )
+    assert si.opened_recently(paths, "2026-12-13") == {"a.example": "2026-12-01"}
+    assert si.opened_recently(paths, "2026-12-16") == {}
