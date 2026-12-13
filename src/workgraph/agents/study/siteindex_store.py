@@ -128,11 +128,15 @@ def db_path(paths: HubPaths, host: str) -> Path:
 
 
 def hosts(paths: HubPaths) -> list[str]:
-    """Hosts that already have an index."""
+    """Hosts that already have an index. A folder without a dot in its name
+    is not a host: the study browser's profile (``browser/``) and ``logs/``
+    held empty ``graph.db`` files and were counted as sites (2026-12-13)."""
     base = root(paths)
     if not base.is_dir():
         return []
-    return sorted(p.name for p in base.iterdir() if (p / "graph.db").is_file())
+    return sorted(
+        p.name for p in base.iterdir() if "." in p.name and (p / "graph.db").is_file()
+    )
 
 
 @contextlib.contextmanager

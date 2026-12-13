@@ -36,6 +36,7 @@ relevant page it lists is read. Without goals the crawl is unchanged.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 import time
 import urllib.error
@@ -75,6 +76,9 @@ BUDGET_MAX = 3000
 CRAWL_DELAY_MAX = 30.0
 OUT_OF_TIME = "out of time for this run"
 WAYBACK = "https://web.archive.org/web/2id_/"
+# the closest readable copy (archive.org, not web.archive.org: lighter, and it
+# kept answering while web.archive.org refused connections, 2026-12-13)
+AVAILABLE = "https://archive.org/wayback/available?url="
 WELL_KNOWN = (
     "/courses",
     "/course",
@@ -443,8 +447,36 @@ def _api_read(url: str, get: Fetch) -> Extract | None:
         return None
 
 
+class NoArchiveCopy(ValueError):
+    """The Internet Archive has no readable (HTTP 200) copy of the page."""
+
+
+def _capture(url: str, get: Fetch) -> str | None:
+    """The archive address of the closest readable (HTTP 200) copy of
+    ``url``; "" when the archive has none; None when the lookup failed."""
+    try:
+        got = json.loads(get(AVAILABLE + urllib.parse.quote(url, safe=":/")))
+        best = (got.get("archived_snapshots") or {}).get("closest") or {}
+    except Exception as exc:
+        if isinstance(exc, urllib.error.HTTPError):
+            exc.close()
+        return None
+    ts = str(best.get("timestamp") or "")
+    if not best.get("available") or str(best.get("status")) != "200" or not ts:
+        return ""
+    return f"https://web.archive.org/web/{ts}id_/{url}"
+
+
 def _wayback(url: str, get: Fetch) -> Extract:
-    raw = get(WAYBACK + url).decode("utf-8", errors="replace")
+    """``url`` from its closest readable Internet Archive copy. ``WAYBACK``
+    (the oldest copy) is asked only when the lookup fails: for Medium posts
+    the oldest copy is Medium's sign-in redirect (``/m/global-identity``),
+    so archive reads of blocked Netflix, Instacart and ACM Queue articles
+    failed although a readable copy existed (2026-12-13)."""
+    at = _capture(url, get)
+    if at == "":
+        raise NoArchiveCopy("no archive copy")
+    raw = get(at or WAYBACK + url).decode("utf-8", errors="replace")
     ex = extract(url, raw)
     if len(ex.text) < 400:
         raise ValueError("archive copy is empty")
@@ -764,9 +796,11 @@ def crawl(
                     "lastmod": lastmod or today.isoformat(),
                     "signed": signed,
                     "depth": q["depth"],
-                    "via": ((prev["via"] or "") if prev is not None else "")
-                    if q["via"] == refresh.VIA
-                    else q["via"],
+                    "via": (
+                        ((prev["via"] or "") if prev is not None else "")
+                        if q["via"] == refresh.VIA
+                        else q["via"]
+                    ),
                     "archived": archived,
                     "bookmarked": url in bookmarked,
                 },

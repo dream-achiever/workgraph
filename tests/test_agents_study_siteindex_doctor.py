@@ -37,9 +37,11 @@ def _page(con: Any, path: str, title: str, text: str, **kw: Any) -> str:
 def _fake_embed(texts: list[str]) -> list[list[float]]:
     """Two meanings: clocks/consensus (the goal) and anything else."""
     return [
-        [1.0, 0.0]
-        if any(w in t.lower() for w in ("consensu", "lamport"))
-        else [0.0, 1.0]
+        (
+            [1.0, 0.0]
+            if any(w in t.lower() for w in ("consensu", "lamport"))
+            else [0.0, 1.0]
+        )
         for t in texts
     ]
 
@@ -251,3 +253,20 @@ def test_undo_restores_from_stored_text_and_keeps_for_good(tmp_path: Path) -> No
     doctor.run(paths, _cfg(), DAY, force=True, embedder=lambda p, m: (None, "", ""))
     with store.connect(paths, H) as con:
         assert store.page(con, a)["status"] == "ok"  # not taken again
+
+
+def test_a_second_run_the_same_day_keeps_the_days_counts(tmp_path: Path) -> None:
+    # ``site doctor`` forced after the job's run read "junk pages out of
+    # search today: 0" although 211 were removed that morning (2026-12-13)
+    paths = HubPaths(home=tmp_path)
+    with store.connect(paths, H) as con:
+        _page(con, "/x/attachment/diagram/", "Raft diagram", "consensus diagram")
+    none = lambda p, m: (None, "", "")  # noqa: E731
+    assert doctor.run(paths, _cfg(), DAY, embedder=none)["shape"] == {H: 1}
+    again = doctor.run(paths, _cfg(), DAY, force=True, embedder=none)
+    assert again["shape"] == {H: 1}  # nothing new removed, the day's 1 stays
+    assert "junk pages out of search today: 1" in (
+        doctor.folder(paths) / "latest.md"
+    ).read_text(encoding="utf-8")
+    nxt = doctor.run(paths, _cfg(), DAY + dt.timedelta(days=1), embedder=none)
+    assert nxt["shape"] == {}  # a new day starts from zero

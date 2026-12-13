@@ -314,13 +314,16 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
     for _host, got in _each(paths, log, lambda c, h: tidy_shape(c, h, day, keep)):
         removed += got
     _log_removed(paths, removed)
+    # a second run the same day (``site doctor``) adds to the day's counts
+    same = state.get("day") == day
     state.update(
         day=day,
         stuck=hosts,
-        pushed_today=pushed,
-        shape={},
-        meaning={"embedded": 0, "lifted": 0},
+        pushed_today=(dict(state.get("pushed_today") or {}) if same else {}) | pushed,
+        shape=dict(state.get("shape") or {}) if same else {},
+        meaning=dict(state.get("meaning") or {}) if same else {},
     )
+    state["meaning"] = {"embedded": 0, "lifted": 0} | state["meaning"]
     for r in removed:
         state["shape"][r["host"]] = state["shape"].get(r["host"], 0) + 1
     log(
