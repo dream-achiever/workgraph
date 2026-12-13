@@ -37,6 +37,19 @@ from workgraph.agents.career.leads.pay import best_hourly
         ("$25,000 signing bonus", None),
         ("$150k base + $20k signing bonus", 75.0),
         ("$5k relocation support", None),
+        # a perk named before the amount is not pay (Canonical on Jobicy,
+        # 2026-12-13: shown as ~$1/h)
+        ("Personal learning and development budget of USD 2,000 per year", None),
+        ("Home office allowance: $1,500 per year", None),
+        ("Learning budget; salary $150,000 per year", 75.0),
+        ("Salary $120k per year plus $2,000 learning budget", 60.0),
+        # words beside a real range stay pay (SpaceX, MetaMask posts)
+        ("COMPENSATION AND BENEFITS: $45 - $75/hour Your actual level", 75.0),
+        (
+            "US pay range (not including bonus, equity or other benefits) "
+            "$185,000 — $261,000 USD",
+            130.5,
+        ),
         ("", None),
     ],
 )

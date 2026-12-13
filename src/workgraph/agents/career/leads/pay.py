@@ -33,6 +33,15 @@ _ONE_OFF = re.compile(
     r"(?i)^\s*(\w+\s+)?(sign(ing|-on)|joining|relocation|referral|bonus|equity|"
     r"stipend|grant|in funding|funding|raised)"
 )
+# a perk named before the amount, not pay: "learning budget of USD 2,000 per
+# year", "home office allowance: $500"; a pay word after it ("budget; salary
+# $150k") makes the amount pay again
+_PERK = re.compile(
+    r"(?i)\b(budget|allowance|stipend|reimburse\w*)\b"
+)  # not "benefits", "bonus", "equity": they sit beside real pay ranges
+_PAY_WORD = re.compile(
+    r"(?i)\b(salary|pay|compensation|base|rate|ctc|wage|earn\w*|ote)\b"
+)
 # "30-45 LPA", "CTC 40 LPA", "35 to 50 lakhs per annum": lakh is rupees
 _LAKH = re.compile(
     r"(?i)(?<![\w₹$€£.])(?P<a>\d{1,3}(?:\.\d+)?)"
@@ -80,9 +89,19 @@ def _amount(raw: str) -> float:
         return 0.0
 
 
+def _perk_before(m: re.Match[str]) -> bool:
+    """A perk word just before the amount, in the same sentence, with no pay
+    word after it."""
+    before = re.split(r"[.;\n]", m.string[max(0, m.start() - 50) : m.start()])[-1]
+    perk = list(_PERK.finditer(before))
+    if not perk:
+        return False
+    return not _PAY_WORD.search(before, perk[-1].end())
+
+
 def _hourly(m: re.Match[str], fx: dict[str, float]) -> float | None:
     tail = m.group("tail") or ""
-    if _BIG.match(tail) or _ONE_OFF.match(tail):
+    if _BIG.match(tail) or _ONE_OFF.match(tail) or _perk_before(m):
         return None
     top = _amount(m.group("b") or m.group("a"))
     rate = fx.get(_CODE.get(m.group("cur"), "usd"), 0.0)

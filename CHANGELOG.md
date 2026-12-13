@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.130.1] - 2026-12-13
+
+- fix(career): a perk amount named before the number is not read as pay
+
 ## [0.130.0] - 2026-12-13
 
 - feat(study): daily pack takes its questions from indexed pages, skipping headings and blog prose
