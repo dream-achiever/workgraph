@@ -639,7 +639,7 @@ _CLOSES = (
 
 def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_crawl as crawl
-    from workgraph.agents.study import siteindex_run
+    from workgraph.agents.study import siteindex_run, sites
     from workgraph.agents.study import siteindex_signin as si
 
     if getattr(args, "close_when_done", False):
@@ -761,7 +761,17 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             f"{len(out['waiting'])} wait for your sign-in"
         )
     waiting = si.waiting(paths)
-    rows = si.todo(paths, crawl.candidates(paths), Path.home(), args.limit)
+    candidates = crawl.candidates(paths)
+    for host, got in si.recheck_other(
+        paths,
+        candidates,
+        cfg.site_account,
+        Path.home(),
+        lambda s: sites.signed_fetch({"url": s["url"]}, lambda m: None),
+    ).items():
+        if got != "other":
+            print(f"{host}: your sign-in is seen now (account check: {got})")
+    rows = si.todo(paths, candidates, Path.home(), args.limit)
     rows.sort(key=lambda r: (r["host"] not in waiting, -r["value"]))
     if not rows and not waiting:
         print("you are signed in to every site where it matters")

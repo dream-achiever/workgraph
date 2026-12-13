@@ -267,7 +267,7 @@ def run(
                 if signed and account:
                     with store.connect(paths, s["host"]) as con:
                         checked = store.get_meta(con, "account")
-                    if not checked:
+                    if not checked or checked == "other":  # signed in again?
                         got = signin.check(paths, s, account, g, log)
                         log(f"site {s['host']}: account check: {got}")
                 if signin_first:

@@ -109,6 +109,36 @@ def check(
     return got
 
 
+def recheck_other(
+    paths: HubPaths,
+    sites: list[dict[str, Any]],
+    account: str,
+    home: Path,
+    fetch_for: Callable[[dict[str, Any]], Fetch],
+    is_signed: Callable[[Path, str], bool] | None = None,
+    log: Log = lambda m: None,
+) -> dict[str, str]:
+    """Check again each signed-in site whose saved account check says
+    ``other``: you may have signed in again with your own account since, and
+    the saved answer would list it as "signed in with another account"
+    forever. Returns host -> the new answer."""
+    is_signed = is_signed or (lambda h, host: signed_in(h, host))
+    known = set(store.hosts(paths))
+    out: dict[str, str] = {}
+    if not account:
+        return out
+    for s in sites:
+        host = s["host"]
+        if store.folder(paths, host).name not in known:
+            continue
+        with store.connect(paths, host) as con:
+            if store.get_meta(con, "account") != "other":
+                continue
+        if is_signed(home, host):
+            out[host] = check(paths, s, account, fetch_for(s), log)
+    return out
+
+
 def todo(
     paths: HubPaths,
     sites: list[dict[str, Any]],
