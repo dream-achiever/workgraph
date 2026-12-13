@@ -1,0 +1,38 @@
+src/workgraph/agents/study/curriculum.toml
+  s_91059069917496::t_232c4fa19ef96c 303-340
+src/workgraph/agents/study/siteindex_goaltree.py
+  s_91059069917496::t_4b028c3cd8e19c 31-33
+  s_91059069917496::t_bf8d73bce63c07 62
+  s_91059069917496::t_a1ea186d109e02 63-65
+src/workgraph/agents/study/siteindex_goal.py
+  s_91059069917496::t_a1ea186d109e02 59,104,120
+  s_91059069917496::t_4b028c3cd8e19c 110
+src/workgraph/agents/study/siteindex_presets.py
+  s_91059069917496::t_4b028c3cd8e19c 270-292,332-336
+  s_91059069917496::t_9ba076caaa49a2 337-349
+  s_91059069917496::t_bf8d73bce63c07 350
+  s_91059069917496::t_760bd97f1236d1 355,367
+  s_91059069917496::t_a1ea186d109e02 158,300-301,351-354,356-366
+tests/test_agents_study_siteindex_tree.py
+  s_91059069917496::t_92032b9a302e0c 652-653,656-664,670-675
+  s_91059069917496::t_afbcbc6920fbca 685-699,701-704
+  s_91059069917496::t_e453f780644c84 700
+  s_91059069917496::t_415a9b1c2e3a84 667-669
+  s_91059069917496::t_9ba076caaa49a2 665-666
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "877bb4ad687a05e7ad8c4c3a4cac31e6091796ca",
+  "prompts": {},
+  "sessions": {
+    "s_91059069917496": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "92423df1-8611-4feb-b95e-a35039f44103",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
