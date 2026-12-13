@@ -285,6 +285,12 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
             retrying = con.execute(
                 "SELECT COUNT(*) FROM queue WHERE via='retry'"
             ).fetchone()[0]
+            # a good page queued for its weekly re-read (siteindex_refresh) is
+            # handled already: it must not lower the progress bar every week
+            refreshing = con.execute(
+                "SELECT COUNT(*) FROM queue WHERE via='refresh'"
+            ).fetchone()[0]
+            done += refreshing
             out.append(
                 {
                     "host": h,
@@ -305,6 +311,10 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     },
                     "healed": healed,
                     "retrying": retrying,
+                    "refreshing": refreshing,
+                    "refreshed": str(
+                        (store.get_meta(con, "refresh") or {}).get("last") or ""
+                    ),
                     "progress": round(done / known, 3) if known else 1.0,
                 }
             )

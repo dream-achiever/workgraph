@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.129.0] - 2026-12-13
+
+- feat(study): re-read indexed start and goal pages weekly, keeping the good copy when a re-read fails
+
 ## [0.128.0] - 2026-12-13
 
 - feat(study): daily site doctor reports failures, re-queues stuck sites and drops junk pages

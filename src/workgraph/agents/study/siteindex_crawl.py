@@ -51,6 +51,7 @@ from workgraph.agents.study import siteindex_crawl_goal as goalcrawl
 from workgraph.agents.study import siteindex_graph as graph
 from workgraph.agents.study import siteindex_interview_exp as interview
 from workgraph.agents.study import siteindex_outage as outage
+from workgraph.agents.study import siteindex_refresh as refresh
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.feeds import UA, Fetch
 from workgraph.agents.study.siteindex_extract import Extract, extract, norm_url
@@ -512,6 +513,7 @@ def crawl(
         "archived": 0,
         "walls": 0,
         "queued": 0,
+        "refresh": 0,
         "stopped": "",
     }
     bookmarked = {norm_url(u) for u in site.get("seeds") or []}
@@ -566,6 +568,10 @@ def crawl(
             outage.settle_bad_urls(con)
             got["queued"] += outage.retry_blocked(con, today)
             got["queued"] += outage.retry_failed(con, today)
+            # once a week: start pages and goal pages read again (new posts,
+            # edited articles); a failed re-read keeps the good copy
+            got["refresh"] = refresh.queue(con, host, today)
+            got["queued"] += got["refresh"]
             for u in bookmarked:
                 old = store.page(con, u)
                 if old is None or _retry(old, today) or _due(site, old, today, u):
@@ -606,7 +612,9 @@ def crawl(
                 got["skipped"] += 1
                 continue
             lastmod = (store.get_meta(con, "sitemap", {}) or {}).get(url, "")
-            due = url in bookmarked and _due(site, store.page(con, url), today, url)
+            due = (
+                url in bookmarked and _due(site, store.page(con, url), today, url)
+            ) or q["via"] == refresh.VIA
             if not due and (
                 fr.fresh(con, url, today, lastmod)
                 if fr is not None
@@ -647,6 +655,14 @@ def crawl(
                     store.enqueue(con, url, q["depth"], q["prio"], q["via"])
                     got["stopped"] = "the site asked to slow down (429)"
                     break
+                if why != "network" and refresh.keeps_copy(q, store.page(con, url)):
+                    # a weekly re-read the site refused (block, 404, sign-in):
+                    # the copy read before stays, no archive copy over it
+                    if isinstance(exc, urllib.error.HTTPError):
+                        exc.close()
+                    got["skipped"] += 1
+                    offline.clear()
+                    continue
                 # a page behind a bot block on a Medium-hosted blog
                 # (Cloudflare 403s: netflixtechblog.com): its public feed
                 fed = medium.read(url) if why == "blocked" else None
@@ -693,6 +709,12 @@ def crawl(
                         break
                     continue
             offline.clear()
+            if (
+                ex.wall or (len(ex.text) < 200 and not ex.outline and not ex.links)
+            ) and refresh.keeps_copy(q, store.page(con, url)):
+                # the re-read shows a wall or nothing: keep the good copy
+                got["skipped"] += 1
+                continue
             if ex.wall:
                 store.mark(con, url, "signin", today.isoformat())
                 got["walls"] += 1
@@ -742,7 +764,9 @@ def crawl(
                     "lastmod": lastmod or today.isoformat(),
                     "signed": signed,
                     "depth": q["depth"],
-                    "via": q["via"],
+                    "via": ((prev["via"] or "") if prev is not None else "")
+                    if q["via"] == refresh.VIA
+                    else q["via"],
                     "archived": archived,
                     "bookmarked": url in bookmarked,
                 },

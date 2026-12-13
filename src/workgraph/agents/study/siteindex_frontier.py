@@ -51,7 +51,7 @@ REVISIT_OTHER = 90
 REVISIT_MAX = 180
 REVISIT_MIN = 7
 # read even in a saturated section: a retry is a page the goal already chose
-FIRST = ("bookmark", "home", "retry")
+FIRST = ("bookmark", "home", "retry", "refresh")  # never cut by a saturated section
 QUEUE_CAP = 300  # queued URLs kept per site; the rest wait in the inventory
 Log = Callable[[str], None]
 

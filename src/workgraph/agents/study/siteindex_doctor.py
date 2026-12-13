@@ -111,7 +111,17 @@ def _log_removed(paths: HubPaths, rows: list[dict[str, Any]]) -> None:
 
 
 # --------------------------------------------------------------- snapshots
-_KEYS = ("ok", "queued", "failed", "causes", "healed", "retrying", "progress")
+_KEYS = (
+    "ok",
+    "queued",
+    "failed",
+    "causes",
+    "healed",
+    "retrying",
+    "progress",
+    "refreshing",
+    "refreshed",
+)
 
 
 def snapshot(paths: HubPaths, day: str) -> dict[str, dict[str, Any]]:
@@ -386,6 +396,20 @@ def run(
 
 
 # ------------------------------------------------------------------ report
+def _refresh_line(now: dict[str, Any], day: str) -> str:
+    """The weekly re-read of indexed pages (``siteindex_refresh``)."""
+    try:
+        since = (dt.date.fromisoformat(day) - dt.timedelta(days=7)).isoformat()
+    except ValueError:
+        since = ""
+    done = sum(1 for r in now.values() if str(r.get("refreshed") or "") > since)
+    waiting = sum(int(r.get("refreshing") or 0) for r in now.values())
+    return (
+        f"- weekly re-read: {done} of {len(now)} sites refreshed in the last "
+        f"7 days; pages waiting to be re-read: {waiting}"
+    )
+
+
 def report(paths: HubPaths, state: dict[str, Any]) -> Path:
     """``doctor/latest.md`` (and ``<day>.md``): today against yesterday."""
     day = str(state.get("day") or "")
@@ -402,6 +426,7 @@ def report(paths: HubPaths, state: dict[str, Any]) -> Path:
         f"- healed by a retry in the last 7 days: {healed}; "
         f"queued for a retry now: {sum(int(r['retrying']) for r in now.values())}",
         f"- junk pages out of search today: {sum(state.get('shape', {}).values())}",
+        _refresh_line(now, day),
     ]
     m = state.get("meaning") or {}
     lines.append(
