@@ -1365,14 +1365,18 @@ def improve_step(
         return r.focus if r else ""
 
     if not only_failed:
-        try:  # new AI developments mark the studied packs they change (news.py)
-            from workgraph.agents.study import news
+        from workgraph.agents.study import news
 
+        try:  # new AI developments mark the studied packs they change (news.py)
             news.refresh(
                 paths, cfg, packs_dir(paths), chat, roles.writer, dt.datetime.now(), log
             )
         except Exception as exc:  # news must never stop improvement
             log(f"news: skipped ({exc})")
+        try:  # goal pages of the website index re-check the packs too
+            news.refresh_index(paths, cfg, packs_dir(paths), dt.datetime.now(), log)
+        except Exception as exc:
+            log(f"news from your indexed pages: skipped ({exc})")
     from workgraph.agents.localmodels import hours
 
     if why := hours.closed_reason(paths):

@@ -19,6 +19,8 @@ from typing import Any
 
 DAY_SECONDS = 86_400
 TOLERANCE = 3.0
+# goal pages of your website index shown after the numbers (study.index_source)
+READ_TOPICS = ("Back-of-the-envelope estimation", "Capacity planning")
 _UNITS = ("B", "KB", "MB", "GB", "TB", "PB", "EB")
 _MULT = {
     "": 1.0,

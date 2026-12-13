@@ -243,6 +243,13 @@ def _drill(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
             f"{row['outcome']} in {row['minutes']} min; `career coding sync` confirms"
         )
     drill.record(paths, row)
+    from workgraph.agents.career.coding import store as cstore
+
+    catalog = cstore.load(paths, "leetcode", "catalog").get("items") or {}
+    got_page = report.problem_page(paths, (catalog.get(p.key) or {}).get("tags") or [])
+    if got_page:  # after the attempt: before it, the topic would give the idea away
+        topic, page = got_page
+        print(f"Read after (pattern: {topic}, your indexed page): {page['url']}")
     line = drill.oa_line(a["profiles"])
     if line:
         print(line)

@@ -5,8 +5,10 @@
 The daily pack already takes its sources from the pages your website index
 scored against your goal (``refs.index_pages``). The other study and career
 features did not: notes search, the tutor, readiness, the ladder, company
-research, coding practice and the incident story bank. This is the one place
-they ask, so every feature uses the same rules:
+research, coding practice (report, drill, explain), the incident story bank
+and story drafting, mock rounds, the FDE simulator, estimate, and pack
+refresh (``news.refresh_index``). This is the one place they ask, so every
+feature uses the same rules:
 
 - ``pages``: public, goal-relevant pages that are *about* a topic, best
   first (``siteindex_ground.pages_for``, words only: no model is started, so
@@ -77,10 +79,14 @@ def _tiers(paths: HubPaths, rows: list[dict[str, Any]]) -> None:
 
 
 def pages(
-    paths: HubPaths, topic: str, k: int = PAGES_K, skip: set[str] | None = None
+    paths: HubPaths,
+    topic: str,
+    k: int = PAGES_K,
+    skip: set[str] | None = None,
+    chars: int = TEXT_CHARS,
 ) -> list[dict[str, Any]]:
     """Up to ``k`` public goal pages about ``topic``: url, title, host, goal,
-    tier and text (cut to ``TEXT_CHARS``); [] when off or nothing fits."""
+    tier and text (cut to ``chars``); [] when off or nothing fits."""
     from workgraph.agents.study import siteindex_ground as ground
 
     if not topic.strip() or k <= 0 or not enabled(paths):
@@ -95,12 +101,38 @@ def pages(
             "title": str(r.get("title") or r["url"]),
             "host": str(r["host"]),
             "goal": float(r.get("goal") or 0.0),
-            "text": str(r.get("text") or "")[:TEXT_CHARS],
+            "text": str(r.get("text") or "")[:chars],
         }
         for r in rows
     ]
     _tiers(paths, out)
     return out
+
+
+def for_topics(
+    paths: HubPaths, topics: list[str], k: int = PAGES_K, skip: set[str] | None = None
+) -> list[dict[str, Any]]:
+    """Up to ``k`` goal pages over ``topics``, the first topic's first; no
+    page twice. [] when off or nothing fits."""
+    seen = set(skip or ())
+    out: list[dict[str, Any]] = []
+    for topic in dict.fromkeys(t for t in topics if t.strip()):
+        if len(out) >= k:
+            break
+        got = pages(paths, topic, k - len(out), skip=seen)
+        out += got
+        seen |= {p["url"] for p in got}
+    return out
+
+
+HEADING = "From your indexed pages (goal):"
+READ_NEXT = "Read next, from your indexed pages (goal):"  # after a practice round
+
+
+def block(found: list[dict[str, Any]], heading: str = HEADING) -> list[str]:
+    """Terminal lines: ``heading`` then one indented ``line`` per page; []
+    when there is none, so a feature prints nothing new without an index."""
+    return [heading, *(f"  {line(p)}" for p in found)] if found else []
 
 
 def at_tier(paths: HubPaths, topic: str, tier: str, k: int = 1) -> list[dict[str, Any]]:

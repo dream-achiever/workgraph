@@ -329,6 +329,20 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     )
     sarch.add_argument("--yes", action="store_true", help="Move them (default: list)")
     sarch.add_argument("--json", action="store_true", help="Print JSON")
+    spark = ssub.add_parser(
+        "park",
+        help="Park unused third-party skills (they cost tokens on every prompt)",
+    )
+    spark.add_argument("--days", type=int, default=30, help="Unused for N days (30)")
+    spark.add_argument(
+        "--min-age", type=int, default=7, help="Installed at least N days ago (7)"
+    )
+    spark.add_argument("--yes", action="store_true", help="Park them (default: list)")
+    spark.add_argument("--json", action="store_true", help="Print JSON")
+    sunpark = ssub.add_parser("unpark", help="Bring parked skills back")
+    sunpark.add_argument("names", nargs="*", help="Skill names")
+    sunpark.add_argument("--all", action="store_true", help="Every parked skill")
+    sunpark.add_argument("--list", action="store_true", help="List parked skills")
 
     doctor = asub.add_parser(
         "doctor", help="Find what would confuse an agent (exit 1 on errors)"
@@ -1276,6 +1290,11 @@ def _cmd_todo_age(args: argparse.Namespace, paths: HubPaths) -> int:
 
 def _cmd_skills(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.skill_archive import archive, finished_skills
+
+    if args.skills_command in ("park", "unpark"):
+        from workgraph.agents.skill_park_cli import cmd
+
+        return cmd(args, paths)
 
     found = finished_skills(paths)
     if args.json:

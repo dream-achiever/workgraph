@@ -43,6 +43,9 @@ Collect = Callable[[HubPaths, set[str], dt.date, int, Log], list[Item]]
 PER_DAY = 2  # packs updated per day (each costs a re-check of every answer)
 CONCEPTS = 80  # newest studied concepts shown to the writer
 MAX_NEWS = 4  # evidence items kept per pack (the oldest goes first)
+INDEX_PER_DAY = 1  # packs a goal page of the website index updates per day
+INDEX_MAX = 2  # goal pages one pack takes this way (its best ones stay)
+INDEX_CHARS = 20_000  # page text the reviewers and the judge may read
 SEEN = 500  # item URLs remembered as already considered
 MAX_TRIES = 2  # re-checks of one news mark before it is given up
 
@@ -80,6 +83,12 @@ def claim(q: dict[str, Any]) -> str:
     if not is_open(q):
         return ""
     n = q["news"]
+    if n.get("index"):
+        return (
+            f'A goal page of your website index, "{n.get("title", "")}", that this '
+            "answer did not use may show it misses or misstates an important "
+            "point; check the answer against that page."
+        )
     return (
         f'A source newer than this answer, "{n.get("title", "")}" '
         f"({n.get('date', '')}), may show the answer is out of date or misses "
@@ -181,6 +190,7 @@ def attach(pack_dir: Path, source: dict[str, Any], today: dt.date) -> int:
         "url": source["url"],
         "added": today.isoformat(),
         "status": "open",
+        **({"index": True} if source.get("index") else {}),
     }
     marked = 0
     for q in pack.get("questions") or []:
@@ -258,4 +268,67 @@ def refresh(
     write_json(state_path(paths), state)
     if not updated:
         log(f"news: nothing in {len(top)} item(s) changes a studied concept")
+    return updated
+
+
+def index_state_path(paths: HubPaths) -> Path:
+    return study_dir(paths) / "news_index.json"
+
+
+def refresh_index(
+    paths: HubPaths, cfg: StudyConfig, packs: Path, now: dt.datetime, log: Log
+) -> list[str]:
+    """Once a study day: a goal page of your website index that a studied
+    pack does not use yet becomes that pack's news, so ``improve`` re-checks
+    its answers against it (the index is the pack source).
+
+    No model runs here (``index_source.pages``: words only), so it works
+    outside model hours; the re-check itself waits for them. Every role's
+    packs, newest first; at most ``INDEX_PER_DAY`` packs a day and
+    ``INDEX_MAX`` pages per pack; a pack with an open news mark is left
+    alone. Returns the pack names updated; [] when ``site_ground`` is off or
+    nothing is indexed.
+    """
+    from workgraph.agents.study import curriculum, index_source
+
+    day = cfg.study_day(now).isoformat()
+    if read_obj(index_state_path(paths)).get("day") == day:
+        return []
+    if not index_source.enabled(paths):
+        return []
+    updated: list[str] = []
+    for d, concept in studied(packs, set(curriculum.load_roles(paths)))[:CONCEPTS]:
+        if len(updated) >= INDEX_PER_DAY:
+            break
+        try:
+            pack = load_pack(d)
+        except (OSError, ValueError):
+            continue
+        qs = [q for q in pack.get("questions") or [] if isinstance(q, dict)]
+        if any(is_open(q) for q in qs):
+            continue  # an open mark is not overwritten before its re-check
+        ev = [s for s in pack.get("evidence") or [] if isinstance(s, dict)]
+        if sum(bool(s.get("index")) for s in ev) >= INDEX_MAX:
+            continue
+        have = {str(s.get("url")) for s in [*(pack.get("sources") or []), *ev]
+                if isinstance(s, dict)}  # fmt: skip
+        got = index_source.pages(paths, concept, 1, skip=have, chars=INDEX_CHARS)
+        if not got:
+            continue
+        p = got[0]
+        src = {
+            "title": p["title"],
+            "date": now.date().isoformat(),
+            "url": p["url"],
+            "source": p["host"],
+            "tier": "expert",
+            "abstract": p["text"],
+            "index": True,
+        }
+        n = attach(d, src, now.date())
+        if n:
+            updated.append(d.name)
+            log(f"news: your indexed page '{p['title']}' re-checks {concept} "
+                f"({n} answer(s))")  # fmt: skip
+    write_json(index_state_path(paths), {"day": day, "updated": updated})
     return updated

@@ -237,6 +237,31 @@ _LEAD = re.compile(
 RARE_SHARE = 0.04  # a one-word part: in at most this share of indexed pages
 
 
+_GLUE = {"a", "an", "the", "and", "or", "of", "to", "vs", "for", "in", "on"}
+
+
+def plain_words(text: str) -> list[str]:
+    """Words of a short part as a title writes them: like ``words_of`` but
+    only glue words dropped, so "design doc" keeps "design" (a ``kb`` stop
+    word that left "doc" alone, which names no idea, 2026-12-13)."""
+    out: list[str] = []
+    for tok in _TOKEN.findall(text):
+        w = tok.lower().strip(".-")
+        if len(w) < 2 or w in _GLUE or re.search(r"[+#.][a-z0-9]", w):
+            continue
+        s = _stem(w)
+        if s not in out:
+            out.append(s)
+    return out
+
+
+def head_words(concept: str) -> list[str]:
+    """Words of the name before ``:``/``(``/dash, even one ("Heaps" of
+    "Heaps: top-k, ..."); [] when the name has no such head."""
+    parts = _HEAD.split(concept, maxsplit=1)
+    return words_of(parts[0]) if len(parts) > 1 else []
+
+
 def short_parts(concept: str) -> list[str]:
     """Shorter phrases of the name's parts, after every ``parts_of`` part,
     each of two words or more; [] when they add nothing."""
@@ -248,7 +273,8 @@ def short_parts(concept: str) -> list[str]:
         bare = _LEAD.sub("", _GENERIC.sub("", piece.strip())).strip()
         toks = bare.split()
         for cand in (bare, " ".join(toks[-2:])):
-            if len(words_of(cand)) >= 2 and cand not in have and cand not in out:
+            ok = len(plain_words(cand)) >= 2 and words_of(cand)
+            if ok and cand not in have and cand not in out:
                 out.append(cand)
     return out
 
@@ -293,13 +319,16 @@ def pages_for(
         for part, share, short in tries:
             if len(found) >= k:
                 break
-            # a short part must not stand alone: the page also names another
-            # word of the whole name ("bias" of "Model-as-judge: rubrics,
-            # bias" found performance-review posts, 2026-12-13)
-            also = [w for w in words_of(concept) if w not in words_of(part)]
+            # a short part must not stand alone: the page also names a word
+            # of the name's head ("Heaps" for "top-k", "Synchronisation" for
+            # "semaphores": a RAG top-k post and a semaphore.io post backed
+            # them, 2026-12-13), else another word of the whole name
+            own = set(plain_words(part)) | set(words_of(part))
+            head = [w for w in head_words(concept) if w not in own]
+            also = head or [w for w in words_of(concept) if w not in own]
             more = _pages_for(
                 paths, part, k - len(found), seen, phrase=True, max_share=share,
-                also=also if short else None,
+                also=also if short else None, plain=short,
             )  # fmt: skip
             found += more
             seen |= {str(p["url"]) for p in more}
@@ -444,12 +473,14 @@ def _pages_for(
     phrase: bool = False,
     max_share: float = 1.0,
     also: list[str] | None = None,
+    plain: bool = False,
 ) -> list[dict[str, Any]]:
     """``max_share`` < 1: none when a one-word ``concept`` is in more than
     that share of indexed pages (a common word names no idea of its own).
-    ``also``: the title or headings must name one of these words too."""
-    words = words_of(concept)
-    core = core_words(concept)
+    ``also``: the title or headings must name one of these words too.
+    ``plain``: the concept's words are ``plain_words`` (a short part)."""
+    words = plain_words(concept) if plain else words_of(concept)
+    core = words if plain else core_words(concept)
     named = words  # ``phrase``: these words, side by side, in title or headings
     q = _query(words)
     if not q or k <= 0:

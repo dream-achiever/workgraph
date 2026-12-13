@@ -107,8 +107,15 @@ def _sim(
             score = "-" if ln["score"] is None else f"{ln['score']:.1f}"
             print(f"  {ln['name']:20} {score:>5}  {ln['status']}")
     row = fde_grade.row(sc, meta, dest, res, cov, graded, dt.datetime.now())
+    from workgraph.agents.study import index_source
+
+    found = index_source.for_topics(paths, fde_sim.read_topics(sc, cov))
+    if found:
+        row["pages"] = [p["url"] for p in found]
     fde_grade.save(paths, row)
     print(f"saved FDE session {row['id']} to fde_sims.jsonl")
+    for text in index_source.block(found, index_source.READ_NEXT):
+        print(text)
     return 0
 
 

@@ -228,6 +228,32 @@ def model_reply(model: mock.Model) -> Reply:
 # ------------------------------------------------------------------ folder
 
 
+# what to read after a session (the built-in forward-deployed curriculum's
+# concepts): a missed hidden requirement by its id, else customer discovery
+DISCOVERY = "Customer discovery: turning a vague problem into a scoped deliverable"
+MESSY_DATA = "Data pipelines for messy customer data"
+READ_TOPICS = {
+    "privacy": "Security reviews, compliance and data residency",
+    "pii": "Security reviews, compliance and data residency",
+    "success": "Measuring business impact and ROI of an AI deployment",
+    "impact": "Measuring business impact and ROI of an AI deployment",
+    "rate-limit": "Webhooks, polling and event-driven integration",
+    "idempotency": "Webhooks, polling and event-driven integration",
+    "pagination": "Webhooks, polling and event-driven integration",
+}
+
+
+def read_topics(sc: Scenario, cov: dict[str, Any]) -> list[str]:
+    """Topics to read after a session, what you missed first: each missed
+    requirement's topic, messy data when a planted issue went unnamed, then
+    the scenario itself."""
+    missed = cov["requirements"]["missed"]
+    out = [READ_TOPICS.get(r, DISCOVERY) for r in missed]
+    if cov["data_issues"]["missed"]:
+        out.append(MESSY_DATA)
+    return list(dict.fromkeys([*out, sc.title]))
+
+
 def default_dir(paths: HubPaths, sid: str, day: dt.date) -> Path:
     base = store.career_dir(paths) / "fde" / f"{sid}-{day.isoformat()}"
     out, n = base, 2

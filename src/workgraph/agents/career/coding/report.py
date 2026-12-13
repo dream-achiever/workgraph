@@ -231,6 +231,25 @@ def write(paths: HubPaths, cfg: cstore.CodingConfig, now: int) -> Path:
 PATTERN_TOPICS = 3  # weakest topics that get a page to learn the pattern from
 
 
+def problem_page(
+    paths: HubPaths, tags: list[str], skip: set[str] | None = None
+) -> tuple[str, dict[str, Any]] | None:
+    """(topic name, page): a goal page of your website index for the
+    problem's most-asked core topic (``mastery.CORE``), trying its two
+    most-asked; None when the index is off or has none."""
+    from workgraph.agents.study import index_source
+
+    core = sorted(
+        (t for t in tags if t in mastery.CORE), key=lambda t: -mastery.CORE[t]
+    )
+    for tag in core[:2]:
+        name = mastery.Topic(tag, mastery.CORE[tag]).name()
+        got = index_source.pages(paths, name, 1, skip=skip)
+        if got:
+            return name, got[0]
+    return None
+
+
 def pattern_pages(
     paths: HubPaths, table: list[mastery.Topic], now: int, n: int = PATTERN_TOPICS
 ) -> list[tuple[str, dict[str, Any]]]:

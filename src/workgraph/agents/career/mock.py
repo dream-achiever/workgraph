@@ -558,8 +558,11 @@ def save(
     verdicts: list[dict[str, Any]],
     interviewer: str,
     now: dt.datetime,
+    pages: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Append the mock to ``mocks.jsonl`` and schedule weak lines for review."""
+    """Append the mock to ``mocks.jsonl`` and schedule weak lines for review.
+    ``pages``: URLs of goal pages to read next (``study.index_source``);
+    kept only when there are some."""
     stamp = store.now_iso(now)
     mid = store.short_id(s.kind, s.question.text, stamp)
     summ = summary(lines)
@@ -580,6 +583,7 @@ def save(
         "strong": [x for v in verdicts for x in v["strong"]][:6],
         "fix": [x for v in verdicts for x in v["fix"]][:6],
         **summ,
+        **({"pages": list(pages)} if pages else {}),
     }
     store.append_row(mocks_path(paths), row)
     day = now.date()

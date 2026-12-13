@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.139.0] - 2026-12-13
+
+- feat(study): goal pages of the website index feed pack refresh, mock rounds, FDE simulator, estimate, coding drill and explain, and story drafting
+
 ## [0.138.1] - 2026-12-13
 
 - fix(study): long concept names find goal pages by shorter phrases and rare single words

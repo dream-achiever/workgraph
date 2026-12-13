@@ -10,6 +10,8 @@ The ``study-sites`` job calls ``run`` after each crawl run. Once a day it
   their failed pages again now (``outage.retry_now``), at most once a week
   per site: the crawl then reads them through every fallback (study browser,
   the site's feed, the Internet Archive) instead of waiting 7 or 30 days;
+- retires failed pages that moved without a redirect and queues their new
+  address (``siteindex_moved.settle``);
 - takes junk pages out of search by their shape, whatever the goal
   (``shape_why``): image attachment pages (engineering.fb.com had 80),
   coach profiles, event pages, privacy/terms/sitemap pages.
@@ -309,6 +311,12 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
     past = history(paths, day, STUCK_DAYS - 1)
     hosts = stuck(rows, past)
     pushed = push_stuck(paths, hosts, state, today)
+    from workgraph.agents.study import siteindex_moved as moved_pages
+
+    moves: dict[str, int] = {}
+    for host, got in _each(paths, log, lambda c, h: moved_pages.settle(c, day)):
+        if got:
+            moves[host] = len(got)
     removed: list[dict[str, Any]] = []
     keep = frozenset(kept(paths))
     for _host, got in _each(paths, log, lambda c, h: tidy_shape(c, h, day, keep)):
@@ -322,7 +330,10 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
         pushed_today=(dict(state.get("pushed_today") or {}) if same else {}) | pushed,
         shape=dict(state.get("shape") or {}) if same else {},
         meaning=dict(state.get("meaning") or {}) if same else {},
+        moved=dict(state.get("moved") or {}) if same else {},
     )
+    for host, n in moves.items():
+        state["moved"][host] = state["moved"].get(host, 0) + n
     state["meaning"] = {"embedded": 0, "lifted": 0} | state["meaning"]
     for r in removed:
         state["shape"][r["host"]] = state["shape"].get(r["host"], 0) + 1
@@ -330,7 +341,8 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
         f"site doctor: {sum(r['failed'] for r in rows.values())} failed pages on "
         f"{sum(1 for r in rows.values() if r['failed'])} sites; "
         f"{len(hosts)} not healing ({sum(pushed.values())} pages queued again); "
-        f"{len(removed)} junk pages out of search"
+        f"{len(removed)} junk pages out of search; "
+        f"{sum(moves.values())} moved pages settled"
     )
 
 
@@ -413,6 +425,13 @@ def _refresh_line(now: dict[str, Any], day: str) -> str:
     )
 
 
+def _hosts_line(counts: dict[str, int]) -> str:
+    top = sorted(counts.items(), key=lambda x: -x[1])
+    return f"{sum(counts.values())}" + (
+        " (" + ", ".join(f"{h} {n}" for h, n in top[:5]) + ")" if top else ""
+    )
+
+
 def report(paths: HubPaths, state: dict[str, Any]) -> Path:
     """``doctor/latest.md`` (and ``<day>.md``): today against yesterday."""
     day = str(state.get("day") or "")
@@ -429,6 +448,8 @@ def report(paths: HubPaths, state: dict[str, Any]) -> Path:
         f"- healed by a retry in the last 7 days: {healed}; "
         f"queued for a retry now: {sum(int(r['retrying']) for r in now.values())}",
         f"- junk pages out of search today: {sum(state.get('shape', {}).values())}",
+        "- pages moved without a redirect, settled today: "
+        + _hosts_line(state.get("moved") or {}),
         _refresh_line(now, day),
     ]
     m = state.get("meaning") or {}

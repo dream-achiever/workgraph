@@ -110,6 +110,8 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
         # design docs, buy-in, owning production
         ("https://www.industrialempathy.com/", True),
         ("https://increment.com/", True),
+        # customer discovery, stakeholders, presenting to executives
+        ("https://review.firstround.com/", True),
     ],
     # serving models fast and cheap: batching, KV cache, quantization,
     # parallelism, GPU kernels (checked live 2026-12-11)

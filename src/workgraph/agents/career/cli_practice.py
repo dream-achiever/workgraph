@@ -256,9 +256,25 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
         lines, verdicts, errors = mock.grade(rubric, s, [(m[0], n) for n in names])
         for e in errors:
             print(f"  judge failed: {e}")
-    row = mock.save(paths, s, lines, verdicts, m[1] if m else "", dt.datetime.now())
+    found = read_next(paths, q.text)
+    row = mock.save(
+        paths, s, lines, verdicts, m[1] if m else "", dt.datetime.now(),
+        [p["url"] for p in found],
+    )  # fmt: skip
     _print_result(row)
+    from workgraph.agents.study import index_source
+
+    for text in index_source.block(found, index_source.READ_NEXT):
+        print(text)
     return 0
+
+
+def read_next(paths: HubPaths, question: str) -> list[dict[str, Any]]:
+    """Goal pages of your website index about the question, shown after the
+    grade (never before: they would answer it for you)."""
+    from workgraph.agents.study import index_source
+
+    return index_source.pages(paths, question)
 
 
 def _print_result(row: dict[str, Any]) -> None:

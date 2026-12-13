@@ -333,7 +333,8 @@ def test_short_parts_drop_the_leading_verb_and_never_repeat_parts_of() -> None:
     concept = "Writing a technical design doc and getting buy-in"
     assert ground.parts_of(concept) == ["Writing a technical design doc",
                                         "getting buy-in"]  # fmt: skip
-    assert ground.short_parts(concept) == ["technical design doc"]
+    # "design" is a kb stop word, but a title writes "Design Docs"
+    assert ground.short_parts(concept) == ["technical design doc", "design doc"]
     # a setting ("for LLM apps") is never looked up alone
     assert ground.short_parts("Deploying into customer VPCs for LLM apps") == [
         "customer VPCs"
@@ -362,3 +363,31 @@ def test_short_part_needs_another_word_of_the_whole_name(tmp_path: Path) -> None
     _page(paths, "b.example.com", "/r", "Bias in performance reviews", 0.9)
     got = ground._pages_for(paths, "bias", phrase=True, also=["model", "judge"])
     assert [r["url"] for r in got] == [judge]
+
+
+def test_head_words_even_when_the_head_is_one_word() -> None:
+    assert ground.head_words("Heaps: top-k, k-way merge") == ["heap"]
+    assert ground.head_words("Webhooks, polling and integration") == []
+    assert ground.plain_words("a technical design doc") == [
+        "technical",
+        "design",
+        "doc",
+    ]
+
+
+def test_list_word_after_the_colon_needs_the_head_word(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    for i in range(30):  # "top-k" stays rare among the indexed pages
+        _page(paths, f"f{i}.example.com", "/f", f"Filler page about caching {i}", 0.9)
+    heap = _page(paths, "a.example.com", "/h", "Top-k with heaps", 0.9)
+    _page(paths, "b.example.com", "/r", "Top-k retrieval in RAG", 0.9)
+    got = ground.pages_for(paths, "Heaps: top-k, k-way merge and two heaps", k=4)
+    assert heap in [r["url"] for r in got]
+    assert all("RAG" not in r["title"] for r in got)
+
+
+def test_design_doc_phrase_finds_the_page(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    doc = _page(paths, "a.example.com", "/d", "Design Docs at Google", 0.9)
+    got = ground.pages_for(paths, "Writing a technical design doc and getting buy-in")
+    assert doc in [r["url"] for r in got]

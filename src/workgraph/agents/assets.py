@@ -57,6 +57,7 @@ def sync_skills(ctx: SyncContext) -> None:
     central = ctx.paths.skills_dir
     if not ctx.dry_run:
         central.mkdir(parents=True, exist_ok=True)
+    _repark(ctx)
     for rel, client in skill_links(ctx.paths):
         if not ctx.manages(client):
             continue
@@ -92,6 +93,22 @@ def sync_skills(ctx: SyncContext) -> None:
             if link.is_symlink():
                 link.unlink()
             link.symlink_to(central)
+
+
+def _repark(ctx: SyncContext) -> None:
+    """Park again the skills ``agents skills park`` parked and an installer
+    put back (``npx skills update``, gstack setup); no-op without a list."""
+    from workgraph.agents import skill_park
+
+    try:
+        back = skill_park.enforce(ctx.paths, dry_run=ctx.dry_run)
+    except OSError as exc:
+        ctx.warn(f"skills: parked skills not re-parked: {exc}")
+        return
+    if back:
+        verb = "would park again" if ctx.dry_run else "parked again"
+        ctx.change(f"skills: {verb} {len(back)} reinstalled skill(s)")
+        ctx.log(f"{'skills':10} {verb}: {', '.join(back)}")
 
 
 def _managed_block(ctx: SyncContext, path: Path, body: str) -> bool:

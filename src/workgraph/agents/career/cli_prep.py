@@ -211,14 +211,28 @@ def _estimate(
     )
     words = list(args.words)
     if words and words[0] == "check":
-        return _estimate_check(" ".join(words[1:]), figures, args.json)
+        code = _estimate_check(" ".join(words[1:]), figures, args.json)
+        if not args.json:
+            _estimate_pages(paths)
+        return code
     if words:
         raise ValueError(f"unknown estimate word {words[0]!r}; did you mean `check`?")
     if args.json:
         print(json.dumps([f.__dict__ for f in figures], indent=2))
         return 0
     print("\n".join(estimate.report(figures)))
+    _estimate_pages(paths)
     return 0
+
+
+def _estimate_pages(paths: HubPaths) -> None:
+    """How to estimate, from your website index's goal pages; nothing
+    without an index."""
+    from workgraph.agents.study import index_source
+
+    found = index_source.for_topics(paths, list(estimate.READ_TOPICS), 2)
+    for text in index_source.block(found):
+        print(text)
 
 
 def _estimate_check(text: str, figures: list[estimate.Figure], as_json: bool) -> int:

@@ -114,6 +114,8 @@ def _draft(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
             flags.append(f"{len(s['ungrounded'])} sentence(s) not in the report")
         print(f"  {s['id']}  {s['title'][:70]}  [{s['drafted_by']}]")
         print(f"  themes {', '.join(s['themes'])}; {'; '.join(flags) or 'clean'}")
+        for ex in _told(paths, s["themes"]):
+            print(f"    see how others told it: {ex['title']}  {ex['url']}")
     print("Next: `career stories show ID`, then `career stories interview ID`")
     return 0
 
@@ -302,6 +304,16 @@ def _examples(paths: HubPaths, gaps: list[str]) -> dict[str, list[dict[str, str]
     from workgraph.agents.study import index_source
 
     return index_source.incidents_for(paths, gaps) if gaps else {}
+
+
+def _told(paths: HubPaths, themes: list[str], k: int = 2) -> list[dict[str, str]]:
+    """Up to ``k`` incident write-ups from your website index whose story
+    answers one of the draft's ``themes``: the STAR shape, never a story to
+    claim; [] without an index."""
+    out: list[dict[str, str]] = []
+    for rows in _examples(paths, list(themes)).values():
+        out += [r for r in rows if r["url"] not in {x["url"] for x in out}]
+    return out[:k]
 
 
 def _drill(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -> int:

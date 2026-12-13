@@ -207,6 +207,9 @@ def run(
             day=today.isoformat(),
             n=len(notes) + 1,  # its card number in the study deck
         )
+        read = report_page(paths, meta)
+        if read:
+            note["read"] = read
         notes[pair.key] = note
         made.append(note)
         log(f"coding: note {note['n']}: {pair.title}: {note['lesson']}")
@@ -215,6 +218,18 @@ def run(
     if made:
         to_study(paths, notes, today)
     return made
+
+
+def report_page(paths: HubPaths, meta: dict[str, Any]) -> dict[str, str] | None:
+    """{topic, title, url}: a goal page for the problem's pattern from your
+    website index (``report.problem_page``); None without one."""
+    from workgraph.agents.career.coding import report
+
+    got = report.problem_page(paths, list(meta.get("tags") or []))
+    if got is None:
+        return None
+    topic, page = got
+    return {"topic": topic, "title": str(page["title"]), "url": str(page["url"])}
 
 
 # ------------------------------------------------------------------- study deck
@@ -230,6 +245,8 @@ def card(note: dict[str, Any]) -> dict[str, Any]:
         f"{note['answer']}\n\n**Your mistake on [{note['title']}]({note['url']})** "
         f"({note['verdict']}): {note['why_failed']}\n\n**Fix:** {note['fix']}"
     )
+    if read := note.get("read"):
+        answer += f"\n\n**Read:** [{read['title']}]({read['url']}) ({read['topic']})"
     return {
         "q": note["question"],
         "level": "basic",
@@ -274,4 +291,7 @@ def markdown(notes: dict[str, Any], limit: int = 0) -> list[str]:
             f"  Fix: {n['fix']}  ",
             f"  Remember: *{n['lesson']}*",
         ]
+        if read := n.get("read"):
+            out[-1] += "  "
+            out.append(f"  Read: [{read['title']}]({read['url']}) ({read['topic']})")
     return out

@@ -1539,7 +1539,7 @@ wheels = [
 
 [[package]]
 name = "workgraph"
-version = "0.138.1"
+version = "0.139.0"
 source = { editable = "." }
 dependencies = [
     { name = "mcp" },
