@@ -544,3 +544,25 @@ def test_github_field_edits_are_never_reverted(
     assert gh.user["bio"] == "My own words"
     assert _run(paths, gh, apply=True, force=True) == 0
     assert gh.user["bio"].startswith("Senior Backend Engineer")
+
+
+def test_auto_force_lets_the_daily_job_replace_github_edits(
+    paths: HubPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _export(tmp_path / "dl")
+    monkeypatch.setattr(cli_presence, "_notify", lambda p, c, t: None)
+    gh = FakeGh()
+    assert _run(paths, gh, apply=True) == 0  # reviewed by hand: confirmed
+    assert settings.load(paths)["auto_force"] is False  # default: edits kept
+    settings.set_value(paths, "auto_apply", "on")
+    gh.user["bio"] = "My own words"  # edited on github.com
+    assert _run(paths, gh, auto=True) == 0
+    assert gh.user["bio"] == "My own words"
+    settings.set_value(paths, "auto_force", "on")
+    assert _run(paths, gh, auto=True) == 0
+    assert gh.user["bio"].startswith("Senior Backend Engineer")
+    # auto_force alone never publishes: auto_apply still decides
+    gh.user["bio"] = "Edited again"
+    settings.set_value(paths, "auto_apply", "off")
+    assert _run(paths, gh, auto=True) == 0
+    assert gh.user["bio"] == "Edited again"

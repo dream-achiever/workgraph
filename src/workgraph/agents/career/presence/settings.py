@@ -20,6 +20,9 @@ Every value is the developer's own; defaults publish nothing extra:
 - ``hireable``: GitHub's "Available for hire" flag (default on).
 - ``auto_apply``: the daily job publishes changes without asking (default
   off: it only tells you what changed).
+- ``auto_force``: with ``auto_apply`` on, the daily job publishes as
+  ``sync --apply --force`` does: a README or fields edited on GitHub are
+  replaced by the settings (default off: GitHub edits are kept).
 - ``roles``: jobs LinkedIn does not show yet, or corrections (same company
   and title replace LinkedIn's), set with ``career presence role add``.
 - ``projects``: work to feature that is not a public repo (a private repo,
@@ -69,6 +72,7 @@ DEFAULTS: dict[str, Any] = {
     "show_email": False,
     "hireable": True,
     "auto_apply": False,
+    "auto_force": False,
     "linkedin_dir": "~/Downloads",
     "roles": [],
     "projects": [],
@@ -90,7 +94,7 @@ LISTS = (
 SEMICOLON_LISTS = ("journey", "counters")  # entries may hold commas
 ROLE_KEYS = ("company", "title", "start", "end", "location", "description")
 PROJECT_KEYS = ("name", "description", "stack", "link")
-FLAGS = ("show_email", "hireable", "auto_apply", "graphics")
+FLAGS = ("show_email", "hireable", "auto_apply", "auto_force", "graphics")
 MAX_FEATURED = 6
 
 

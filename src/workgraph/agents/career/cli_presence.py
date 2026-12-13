@@ -3,7 +3,7 @@
 
 Handlers are ``(args, paths, cfg) -> int`` like the other career CLIs.
 Nothing is published to GitHub without ``--apply``, or ``--auto`` with the
-``auto_apply`` setting on.
+``auto_apply`` setting on (``auto_force`` makes that publish use ``--force``).
 """
 
 from __future__ import annotations
@@ -127,8 +127,9 @@ def _sync(
     command: str,
 ) -> int:
     auto = bool(getattr(args, "auto", False))
-    force = bool(getattr(args, "force", False))
     conf = settings.load(paths)
+    # the daily job may force too, when you said so (``auto_force``)
+    force = bool(getattr(args, "force", False)) or (auto and conf["auto_force"])
     li, note = sync.refresh_linkedin(paths, conf)
     if note:
         print(note)
@@ -181,7 +182,7 @@ def _sync(
     print(f"previews: {out / 'README.preview.md'} and {out / 'linkedin-kit.md'}")
     if plan.kit:
         print(f"LinkedIn: {_count(plan.kit)} item(s) to paste; see linkedin-kit.md")
-    if auto and plan.hand_edited and plan.readme_changed:
+    if auto and plan.hand_edited and plan.readme_changed and not force:
         _tell_once(
             paths,
             cfg,
