@@ -1,0 +1,25 @@
+src/workgraph/agents/career/leads/pay.py
+  s_91059069917496::t_b04079785bb710 36-39,42-44,92-101,104
+  s_91059069917496::t_e63a04020b21d9 40-41
+tests/test_agents_career_leads_pay.py
+  s_91059069917496::t_1efe6d8060b507 48-51
+  s_91059069917496::t_b04079785bb710 40-45
+  s_91059069917496::t_4c1efd30f1a44d 52
+  s_91059069917496::t_e63a04020b21d9 46-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1d1b80014b56ef670a9c85ae867daccac27471c9",
+  "prompts": {},
+  "sessions": {
+    "s_91059069917496": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "92423df1-8611-4feb-b95e-a35039f44103",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
