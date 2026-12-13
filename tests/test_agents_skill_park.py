@@ -132,6 +132,44 @@ def test_sync_without_parked_list_changes_nothing(hub: HubPaths) -> None:
     assert not sp.parked_file(hub).exists()
 
 
+def _front(root: Path, name: str, extra: str) -> Path:
+    d = root / name
+    d.mkdir(parents=True)
+    text = f"---\nname: {name}\ndescription: x\n{extra}---\nbody\n"
+    (d / "SKILL.md").write_text(text)
+    old = time.time() - 30 * 86400
+    os.utime(d, (old, old))
+    return d
+
+
+def test_copied_in_pack_with_vendor_front_matter_is_third_party(hub: HubPaths) -> None:
+    root = hub.skills_dir
+    _front(root, "ecc", "metadata:\n  origin: ECC\n")
+    _front(root, "vercel", "metadata:\n  author: vercel\n")
+    _front(root, "anthropic", "license: Complete terms in LICENSE.txt\n")
+    _front(root, "mine-local", "metadata:\n  origin: local\n")
+    _front(root, "mine", "")
+    found = {c.name: c.owner for c in sp.candidates(hub)}
+    assert found == {"ecc": "ECC", "vercel": "vercel",
+                     "anthropic": "license: Complete terms in LICENSE.txt"}  # fmt: skip
+
+
+def test_skill_list_request_copy_and_tool_output_are_not_use(hub: HubPaths) -> None:
+    root = hub.skills_dir
+    for n in ("listed", "blob", "output", "called"):
+        _front(root, n, "metadata:\n  origin: ECC\n")
+    names = "skills/listed/SKILL.md skills/blob/SKILL.md skills/output/SKILL.md"
+    _transcript(hub, {"attachment": {"type": "skill_listing", "content": names},
+                      "note": "tool_use"})  # fmt: skip
+    _transcript(hub, {"type": "api-request-blob", "body": f"tool_use {names}"})
+    _transcript(hub, {"type": "user", "content": [{"type": "tool_result",
+                "tool_use_id": "1", "content": names}]})  # fmt: skip
+    read = {"file_path": "skills/called/SKILL.md"}
+    _transcript(hub, {"type": "assistant", "content": [{"type": "tool_use",
+                "name": "Read", "input": read}]})  # fmt: skip
+    assert {c.name for c in sp.candidates(hub)} == {"listed", "blob", "output"}
+
+
 def _run(hub: HubPaths, *argv: str) -> int:
     args = build_parser().parse_args(["agents", "--home", str(hub.home), *argv])
     return cmd_agents(args)

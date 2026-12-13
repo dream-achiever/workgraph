@@ -9,8 +9,10 @@ descriptions out of clients that cap the list (Claude Code).
 
 A skill is **parkable** when all of these hold:
 
-1. a third party owns it: a ``.skill-lock.json`` entry, gstack's marker
-   or a link into gstack's checkout (installer roots such as ``gstack``
+1. a third party owns it: a ``.skill-lock.json`` entry, gstack's marker,
+   a link into gstack's checkout, or a copied-in pack that names its
+   vendor in front matter (``origin``, ``author``, ``license``,
+   ``homepage``) (installer roots such as ``gstack``
    and ``graphify``, and links to your own repos, are never parked);
 2. no transcript of any client used it in the last ``days`` days
    (a tool call that opens its ``SKILL.md`` or the Skill tool, or a
@@ -54,6 +56,11 @@ TRANSCRIPTS = (
 # one of these markers; only such lines count as "used".
 _CALL_MARKERS = ("tool_use", "function_call", "functionCall", "toolRequests",
                  "tool_call", "<command-name>")  # fmt: skip
+# ...unless the line is the skill list a client attaches to a prompt, a copy
+# of a whole API request, or a tool's output (e.g. a lint listing paths):
+# those name every skill, so counting them makes every skill look used.
+_NOT_A_CALL = ('"skill_listing"', '"api-request-blob"', '"tool_result"',
+               "function_call_output")  # fmt: skip
 _USE_RE = re.compile(
     r"skills/([\w.-]+)/SKILL\.md"
     r"|\"skill\"\s*:\s*\"(?:[\w-]+:)?([\w.-]+)\""
@@ -121,7 +128,26 @@ def owner(folder: Path, lock: dict[str, Any]) -> str | None:
         return "gstack"
     if folder.is_symlink() and "gstack" in folder.resolve().parts:
         return "gstack"  # a link into gstack's checkout (no marker in some skills)
-    return None  # your own skill, or a link to your own repo
+    if not folder.is_symlink():
+        return vendor(_head(folder))  # a pack copied in by hand
+    return None  # a link to your own repo
+
+
+_VENDOR_RE = re.compile(r"^\s*(origin|author|license|homepage):\s*(\S.*)$", re.M)
+_OWN = frozenset({"local", "own", "self", "workgraph"})
+
+
+def vendor(head: str) -> str | None:
+    """The pack a copied-in skill names in its front matter (``origin: ECC``,
+    ``author: vercel``, ``license: MIT``, ``homepage: …``), or None for one
+    of your own (no such field, or ``origin: local``)."""
+    front = head.split("---", 2)[1] if head.startswith("---") else ""
+    found: dict[str, str] = {m[1]: m[2] for m in _VENDOR_RE.finditer(front)}
+    for key in ("origin", "author", "homepage", "license"):
+        value = found.get(key, "").strip().strip("'\"")
+        if value and value.lower() not in _OWN:
+            return value if key in ("origin", "author") else f"{key}: {value}"[:60]
+    return None
 
 
 def listing_chars(folder: Path) -> int:
@@ -168,6 +194,8 @@ def used_skills(home: Path, days: int) -> set[str]:
                     if "SKILL.md" not in line and "skill" not in line:
                         continue
                     if not any(m in line for m in _CALL_MARKERS):
+                        continue
+                    if any(m in line for m in _NOT_A_CALL):
                         continue
                     for groups in _USE_RE.findall(line):
                         used.update(g for g in groups if g)

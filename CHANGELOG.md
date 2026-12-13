@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.139.2] - 2026-12-13
+
+- fix(agents): skills park sees copied-in vendor packs and ignores skill lists in transcripts
+
 ## [0.139.1] - 2026-12-13
 
 - fix(study): settle pages moved without a redirect only when a whole section moved
