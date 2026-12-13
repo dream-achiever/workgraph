@@ -157,6 +157,14 @@ def add_parsers(s: Any) -> None:
         "opens the sign-in page of the rest for you (outside quiet hours)",
     )
     si.add_argument(
+        "--window",
+        choices=["never", "off-hours"],
+        help="off-hours: that run may also start the study Chrome to open "
+        "sign-in pages: outside office hours on working days (office or "
+        "WFH), any time on weekends and holidays (never: only into a study "
+        "window you opened, the default)",
+    )
+    si.add_argument(
         "--no-auto",
         default="",
         metavar="SITE",
@@ -660,6 +668,19 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.site_signin_job = args.in_job == "on"
         cfgmod.save(paths, cfg)
         print(f"sign in from the scheduled index run: {args.in_job}")
+        return 0
+    if getattr(args, "window", None):
+        from workgraph.agents.study import siteindex_signin_job as sjob
+
+        cfg.site_signin_window = args.window
+        cfgmod.save(paths, cfg)
+        print(f"start the study browser for sign-in: {args.window}")
+        if not cfg.site_signin_job:
+            print("note: the scheduled run signs in only with `--in-job on`")
+        import datetime as dt
+
+        why = sjob.start_window(paths, cfg, dt.datetime.now())
+        print("now: " + ("allowed" if not why else f"not now ({why})"))
         return 0
     if getattr(args, "queue", False):
         from workgraph.agents.study import siteindex_signin_queue as squeue

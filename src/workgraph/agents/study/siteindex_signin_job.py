@@ -15,11 +15,15 @@ With this on, each `study-sites` run outside quiet hours:
   never while a tab of that site is still open. The next run's sign-in gate
   sees your session and indexes the site signed in.
 
-A job never starts a visible study Chrome: while one runs, macOS sends every
-launch of "Google Chrome" (Dock, Spotlight, links) to it and your own profiles
-stay hidden. Auto sign-in runs in the headless study browser (closed after),
-and sign-in pages open only in a study window you already have open; else the
-log names the waiting sites and `study site signin --open N`.
+A job starts a visible study Chrome only when ``site_signin_window`` is
+``off-hours`` and it is now off hours (``start_window``: outside office hours
+on a working day, office or work-from-home, any time on a weekend or
+holiday): while one runs, macOS sends every launch of "Google Chrome" (Dock,
+Spotlight, links) to it and your own profiles stay hidden; it closes itself
+once you are signed in. Auto sign-in runs in the headless study browser
+(closed after). Otherwise sign-in pages open only in a study window you
+already have open; else the log names the waiting sites and `study site
+signin --open N`.
 
 Never types a password; a site that asks to subscribe, start a trial or pay is
 indexed from public pages instead (``public``), as ``study site signin --auto``.
@@ -96,6 +100,28 @@ def _window_open() -> bool:
         return False
 
 
+def start_window(paths: HubPaths, cfg: Any, now: dt.datetime) -> str:
+    """ "" when the job may start the study Chrome now to open sign-in pages,
+    else why not (config ``site_signin_window``). ``off-hours``: any time on a
+    holiday or a day without office hours (weekends); on a working day, in the
+    office or working from home, only outside the office hours (``models
+    hours``), when you are not at work."""
+    from workgraph.agents.localmodels import holidays
+    from workgraph.agents.localmodels import hours as mhours
+
+    if getattr(cfg, "site_signin_window", "never") != "off-hours":
+        return "starting it is off (`study site signin --window off-hours`)"
+    day = now.date()
+    if holidays.reason(paths, day):
+        return ""
+    office = mhours.load_safe(paths)
+    if office.any_time or mhours.WEEKDAYS[day.weekday()] not in office.days:
+        return ""
+    if office.open_at(now):
+        return f"office hours ({office.label()})"
+    return ""
+
+
 def _run_all_quietly(
     paths: HubPaths, sites: list[dict[str, Any]], account: str, **kw: Any
 ) -> dict[str, Any]:
@@ -151,6 +177,7 @@ def step(
     home_page: Callable[[str], str] = _home_page,
     window_open: Callable[[], bool] = _window_open,
     closer: Callable[[HubPaths], Any] | None = None,
+    now: dt.datetime | None = None,
 ) -> dict[str, Any]:
     """One job run's sign-in work; what it did. After opening a page in the
     study window, ``closer`` (default: the real watcher, unless ``opener`` is
@@ -224,9 +251,11 @@ def step(
     done |= {h for h, v in state.items() if v.get("signed") == day}
     open_now = tabs()
     opened_today = sum(1 for v in state.values() if v.get("opened") == day)
-    if not window_open():
-        # never start a visible study Chrome from a job: while it runs, every
-        # launch of Chrome goes to it and your own profiles stay hidden
+    why_not = start_window(paths, cfg, now or dt.datetime.now())
+    if not window_open() and why_not:
+        # start a visible study Chrome only when you allowed it for now: while
+        # it runs, every launch of Chrome goes to it and your own profiles stay
+        # hidden (it closes itself once you are signed in)
         waiting = [s["host"] for s in todo if s["host"] not in done]
         if waiting:
             out["waiting"] = waiting

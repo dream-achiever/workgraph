@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.134.0] - 2026-12-13
+
+- feat(study): scheduled sign-in may start the study Chrome outside office hours
+
 ## [0.133.4] - 2026-12-13
 
 - fix(study): say a sign-in is seen only when the account re-check really changed
