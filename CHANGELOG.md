@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.133.2] - 2026-12-13
+
+- fix(study): signin --open reopens sites still not signed in after new ones
+
 ## [0.133.1] - 2026-12-13
 
 - fix(study): signin --open skips sites already opened and sites with no sign-in wall

@@ -93,7 +93,7 @@ def add_parsers(s: Any) -> None:
     si.add_argument(
         "--reopen",
         action="store_true",
-        help="with --open: also open sites opened in the last 14 days",
+        help="with --open: sites opened in the last 14 days keep their place",
     )
     si.add_argument(
         "--queue",
@@ -801,12 +801,22 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import siteindex_autosignin as auto
 
     if args.open and not getattr(args, "reopen", False):
-        again = [r["host"] for r in rows if r["host"] in recent]
-        rows = [r for r in rows if r["host"] not in recent]
-        if again:
+        # sites not opened lately go first; one opened lately is still on the
+        # list only because you are still not signed in, so it opens after them
+        fresh = [r for r in rows if r["host"] not in recent]
+        again = [r for r in rows if r["host"] in recent]
+        rows = fresh + again
+        left = max(0, args.open - len(fresh))
+        if again and left:
             print(
-                f"not opened again, opened in the last {si.OPENED_DAYS} days "
-                f"({len(again)}): {', '.join(again)} (open them anyway: --reopen)"
+                f"still not signed in, opened again ({min(left, len(again))}): "
+                + ", ".join(r["host"] for r in again[:left])
+            )
+        elif again:
+            print(
+                f"opened in the last {si.OPENED_DAYS} days, after these "
+                f"({len(again)}): {', '.join(r['host'] for r in again)} "
+                "(first: --reopen)"
             )
     in_study = False
     done: list[str] = []

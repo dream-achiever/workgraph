@@ -251,7 +251,7 @@ def logged_in(raw: str, account: str = "") -> bool | None:
     return None
 
 
-OPENED_DAYS = 14  # a site opened for your sign-in is not opened again this long
+OPENED_DAYS = 14  # a site opened for your sign-in opens after new ones this long
 
 
 def opened_path(paths: HubPaths) -> Path:
@@ -276,7 +276,8 @@ def opened_recently(
     paths: HubPaths, today: str, days: int = OPENED_DAYS
 ) -> dict[str, str]:
     """Hosts opened for sign-in in the last ``days`` days (host -> day): you
-    signed in there, or it needs no sign-in, so ``--open`` leaves them alone."""
+    ``--open`` opens them after the sites not opened lately (still on the
+    list means still not signed in)."""
     import datetime as dt
 
     now = dt.date.fromisoformat(today)

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """``study site signin --open N`` opens only sites with a reason to sign in
-and never the same sites again within 14 days: you signed in there, or the
-site needs no sign-in (its cookies hold no session, so it looked "not signed
-in" forever and was opened on every run)."""
+(a sign-in wall, another account, or waiting for you). A site opened in the
+last 14 days opens after the ones not opened lately, but still opens: it is
+on the list only because you are still not signed in there."""
 
 from __future__ import annotations
 
@@ -74,18 +74,31 @@ def test_open_skips_sites_without_a_wall(
     assert "No page behind a sign-in seen (1" in out and "public.example" in out
 
 
-def test_open_does_not_reopen_the_same_sites(
+def test_open_puts_recently_opened_sites_last(
     tmp_path: Path, opened: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
     paths = HubPaths(tmp_path)
     _cli(["site", "signin", "--open", "2"], paths, capsys)
     assert opened == ["wait.example", "wall.example"]
-    out = _cli(["site", "signin", "--open", "2"], paths, capsys)
+    out = _cli(["site", "signin", "--open", "1"], paths, capsys)
     assert opened[2:] == ["other.example"]  # the next one, not the same two
-    assert "not opened again" in out and "--reopen" in out
+    assert "after these" in out and "--reopen" in out
     assert "(opened " in out  # the list shows when each was opened
     _cli(["site", "signin", "--open", "1", "--reopen"], paths, capsys)
     assert opened[3:] == ["wait.example"]
+
+
+def test_open_still_opens_sites_that_need_signin_when_all_were_opened(
+    tmp_path: Path, opened: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Every site needing sign-in was opened today and you did not sign in:
+    `--open 3` opens them again instead of nothing."""
+    paths = HubPaths(tmp_path)
+    _cli(["site", "signin", "--open", "50"], paths, capsys)
+    out = _cli(["site", "signin", "--open", "3"], paths, capsys)
+    assert opened[3:] == ["wait.example", "wall.example", "other.example"]
+    assert "still not signed in, opened again (3)" in out
+    assert "public.example" not in opened  # no wall: still left alone
 
 
 def test_listing_without_open_changes_nothing(
