@@ -198,6 +198,8 @@ def _next(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
     for kind, picks in a["next"].items():
         for p in picks:
             print(f"{kind:7} {p.difficulty:6} {mastery.url(p.key)}  ({p.why})")
+    for topic, pg in report.pattern_pages(paths, a["topics"], int(time.time())):
+        print(f"{'read':7} {'':6} {pg['url']}  (pattern: {topic}, your indexed page)")
     return 0
 
 

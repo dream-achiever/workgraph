@@ -185,6 +185,8 @@ class Topic:
     core: dict[str, Any]
     primer: str = ""
     notes: list[dict[str, Any]] = field(default_factory=list)
+    # goal pages of your website index (index_source.pages), after the notes
+    pages: list[dict[str, Any]] = field(default_factory=list)
 
     def target(self, stage: str) -> str:
         """The checked text a stage's answer must reach."""
@@ -201,6 +203,9 @@ class Topic:
         for n in self.notes:
             parts.append(f"Your note {n.get('name', '')} > {n.get('heading', '')}:\n"
                          + str(n.get("text", "")))  # fmt: skip
+        for pg in self.pages:
+            head = f"Your indexed page {pg.get('title', '')} ({pg.get('url', '')})"
+            parts.append(f"{head}:\n{pg.get('text', '')}")
         return "\n\n".join(p for p in parts if p.strip())[:limit]
 
 

@@ -971,6 +971,29 @@ def test_notes_index_and_search(
     assert "0.812  n.md > Raft" in capsys.readouterr().out
 
 
+def test_notes_search_adds_indexed_goal_pages(
+    paths: HubPaths,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from workgraph.agents.study import index_source
+
+    _save_cfg(paths, notes_paths=[str(tmp_path)])
+    _fake_models(monkeypatch)
+    monkeypatch.setattr(
+        kb, "search", lambda *a, **kw: [kb.Hit("n.md", "Raft", "t", 0.8)]
+    )
+    page = {"title": "Raft explained", "url": "https://a/r", "host": "a", "tier": ""}
+    monkeypatch.setattr(index_source, "pages", lambda p, q, k=3, skip=None: [page])
+    assert _cli(paths, "notes", "search", "raft") == 0
+    out = capsys.readouterr().out
+    assert out.index("0.800  n.md > Raft") < out.index("From your indexed pages")
+    assert "  Raft explained  https://a/r" in out
+    assert _cli(paths, "notes", "search", "raft", "--no-pages") == 0
+    assert "indexed pages" not in capsys.readouterr().out
+
+
 # ------------------------------------------------------------------ roles
 def test_roles_marks_rotation_and_counts_left(
     paths: HubPaths, capsys: pytest.CaptureFixture[str]

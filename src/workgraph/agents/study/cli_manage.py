@@ -323,6 +323,10 @@ def add_parsers(s: Any) -> None:
     nsearch = nsub.add_parser("search", help="Search your notes by meaning")
     nsearch.add_argument("query")
     nsearch.add_argument("-k", type=int, default=6)
+    nsearch.add_argument(
+        "--no-pages", action="store_true",
+        help="do not add the goal pages of your website index",
+    )  # fmt: skip
     fx = s.add_parser(
         "fixes", help="Fixes for your notes found by the reviewer: review and apply"
     )
@@ -734,6 +738,14 @@ def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
     hits = kb.search(paths, args.query, embed, k=args.k, **extra)
     for h in hits:
         print(f"{h.score:.3f}  {h.file} > {h.heading}")
+    if not getattr(args, "no_pages", False):
+        from workgraph.agents.study import index_source
+
+        found = index_source.pages(paths, args.query)
+        if found:
+            print("From your indexed pages (goal):")
+            for pg in found:
+                print(f"  {index_source.line(pg)}")
     return 0
 
 

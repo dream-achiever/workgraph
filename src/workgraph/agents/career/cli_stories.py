@@ -285,11 +285,23 @@ def _coverage(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig
 ) -> int:
     cov = coverage(stories.load(paths))
+    gaps = [t for t, ids in cov.items() if not any(not i.endswith("*") for i in ids)]
+    examples = _examples(paths, gaps)
     for t, ids in cov.items():
-        mark = "ok " if any(not i.endswith("*") for i in ids) else "GAP"
+        mark = "ok " if t not in gaps else "GAP"
         print(f"{mark} {t:12} {', '.join(ids) or '-':30}  {stories.THEMES[t]}")
+        for ex in examples.get(t, []):
+            print(f"    see how others told it: {ex['title']}  {ex['url']}")
     print("(* = draft, not confirmed yet)")
     return 0
+
+
+def _examples(paths: HubPaths, gaps: list[str]) -> dict[str, list[dict[str, str]]]:
+    """GAP theme -> an incident write-up from your website index whose story
+    answers it (a model for the STAR shape, never a story to claim)."""
+    from workgraph.agents.study import index_source
+
+    return index_source.incidents_for(paths, gaps) if gaps else {}
 
 
 def _drill(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -> int:

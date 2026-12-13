@@ -15,6 +15,7 @@ from workgraph.agents.study import learn, mastery, tutor
 from workgraph.agents.study.llm import Chat
 
 NOTES_K = 3
+PAGES_K = 2  # goal pages of the website index the tutor may draw on
 REVISIT_KEY = "tutor"  # ``<pack>#tutor``: learn.note_weak only reads the pack
 
 
@@ -33,6 +34,10 @@ def add_parsers(s: Any) -> None:
         help=f"stages to walk (1-{len(tutor.STAGES)}, default all)",
     )  # fmt: skip
     t.add_argument("--no-notes", action="store_true", help="do not use your notes")
+    t.add_argument(
+        "--no-pages", action="store_true",
+        help="do not use the goal pages of your website index",
+    )  # fmt: skip
 
 
 def pick_model(roles: Any) -> str:
@@ -120,12 +125,15 @@ def run(
         "misconceptions": wrong[-5:],
         "notes": [n["name"] for n in topic.notes],
     }
+    if topic.pages:  # only when used: older log rows keep their shape
+        row["pages"] = [str(p["url"]) for p in topic.pages]
     first = sum(d["result"] == "first" for d in scored)
     said(f"\nTutor score {total:.1f}/10 · first try on {first}/{len(scored)} stages")
     if wrong:
         said("A revisit pack aimed at these beliefs follows: " + "; ".join(wrong[-3:]))
     used = [f"the checked pack {topic.pack}"]
     used += [f"your note {n['name']}" for n in topic.notes]
+    used += [f"your indexed page {p['url']}" for p in topic.pages]
     said("Taught from: " + ", ".join(used))
     out = tutor.record(paths, row, transcript)
     say(f"Transcript: {out}")
@@ -155,6 +163,10 @@ def _tutor(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
         )
     if not args.no_notes:
         topic.notes = _notes(paths, rt, roles, topic.concept)
+    if not getattr(args, "no_pages", False):
+        from workgraph.agents.study import index_source
+
+        topic.pages = index_source.pages(paths, topic.concept, PAGES_K)
     run(paths, base._chat(rt), model, topic, _ask, print, now.date(), args.stages)
     return 0
 

@@ -377,7 +377,12 @@ def _research(
             print(f"model failed ({str(exc)[:100]}); writing without talking points")
     confirmed = stories.of_status(stories.load(paths), "confirmed")
     fit = research.story_fit(row.get("skills") or {}, confirmed)
-    text = research.render(args.company, role, row, args.url, kept, dropped, fit)
+    from workgraph.agents.study import index_source
+
+    found = index_source.company(paths, args.company)
+    text = research.render(
+        args.company, role, row, args.url, kept, dropped, fit, index=found
+    )
     f = research.write(paths, args.company, text)
     print(text)
     print(f"wrote {f}")

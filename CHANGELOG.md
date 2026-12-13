@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.138.0] - 2026-12-13
+
+- feat(study): goal pages of the website index feed notes search, tutor, research, readiness, ladder, coding and stories
+
 ## [0.137.1] - 2026-12-13
 
 - fix(study): site signin sees a sign-in kept in browser storage, not only cookies

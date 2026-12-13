@@ -196,6 +196,11 @@ def render(
             for p in picks
         ]
         out.append("")
+    if a.get("pages"):
+        out += ["## Learn the pattern (your indexed pages)", ""]
+        out += [f"- {topic}: [{pg['title']}]({pg['url']}) ({pg['host']})"
+                for topic, pg in a["pages"]]  # fmt: skip
+        out.append("")
     nxt = cadence.decide(state, cfg, now)
     out += [
         "## Sync",
@@ -212,10 +217,36 @@ def render(
 
 def write(paths: HubPaths, cfg: cstore.CodingConfig, now: int) -> Path:
     path = cstore.report_path(paths)
-    text = render(analyse(paths, now), cfg, cstore.load_state(paths), now)
+    a = analyse(paths, now)
+    a["pages"] = pattern_pages(paths, a["topics"], now)
+    text = render(a, cfg, cstore.load_state(paths), now)
     store._private(path)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(text, encoding="utf-8")
     tmp.chmod(0o600)
     tmp.replace(path)
     return path
+
+
+PATTERN_TOPICS = 3  # weakest topics that get a page to learn the pattern from
+
+
+def pattern_pages(
+    paths: HubPaths, table: list[mastery.Topic], now: int, n: int = PATTERN_TOPICS
+) -> list[tuple[str, dict[str, Any]]]:
+    """(topic name, page) for your ``n`` weakest topics: a goal page of your
+    website index that teaches the topic (``study.index_source``); [] when
+    the index is off or empty."""
+    from workgraph.agents.study import index_source
+
+    if not table or not index_source.enabled(paths):
+        return []
+    weakest = sorted(table, key=lambda t: -mastery.weakness(t, now))[:n]
+    out: list[tuple[str, dict[str, Any]]] = []
+    seen: set[str] = set()
+    for t in weakest:
+        got = index_source.pages(paths, t.name(), 1, skip=seen)
+        if got:
+            seen.add(got[0]["url"])
+            out.append((t.name(), got[0]))
+    return out

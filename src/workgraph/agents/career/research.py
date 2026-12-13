@@ -156,6 +156,7 @@ def render(
     kept: list[str],
     dropped: list[str],
     stories: tuple[list[str], list[str]],
+    index: dict[str, list[dict[str, str]]] | None = None,
 ) -> str:
     skills: dict[str, int] = jd_row.get("skills") or {}
     out = [f"# {company}" + (f": {role}" if role else ""), ""]
@@ -180,7 +181,24 @@ def render(
     out += [f"- {x}" for x in lines] or ["- no confirmed story fits yet"]
     if gaps:
         out += [f"- gaps: {', '.join(gaps)} (`career stories coverage`)"]
+    out += _indexed(index)
     return "\n".join(out) + "\n"
+
+
+def _indexed(index: dict[str, list[dict[str, str]]] | None) -> list[str]:
+    """``From your indexed pages``: how they interviewed others and what their
+    engineers wrote (``study.index_source.company``); nothing when empty."""
+    if not index or not any(index.values()):
+        return []
+    out = ["", "## From your indexed pages", ""]
+    heads = (("interviews", "How they interviewed others"),
+             ("posts", "What their engineers wrote (talk about it)"))  # fmt: skip
+    for key, head in heads:
+        if index.get(key):
+            out += [f"{head}:", ""]
+            out += [f"- [{p['title']}]({p['url']})" for p in index[key]]
+            out.append("")
+    return out[:-1] if out[-1] == "" else out
 
 
 def write(paths: HubPaths, company: str, text: str) -> Path:

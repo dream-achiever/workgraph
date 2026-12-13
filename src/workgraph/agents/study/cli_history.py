@@ -330,7 +330,11 @@ def _readiness(
                 raise
             rounds, label = list(targets.ROUNDS[:7]), "every round (no target)"
     rows = readiness.rows(paths, rounds, today)
+    pages = _round_pages(paths, rows)
     if args.json:
+        for r in rows:  # additive key, only when a page fits
+            if r["round"] in pages:
+                r["page"] = pages[r["round"]]  # type: ignore[assignment]
         print(json.dumps(rows, indent=1))
         return 0
     print(f"Readiness for {label}:")
@@ -338,12 +342,40 @@ def _readiness(
         print(
             f"  {r['round']:12} {r['level']:12} {r['why']}\n  {'':12} next: {r['next']}"
         )
+        if r["round"] in pages:  # reading never counts: after the practice
+            print(f"  {'':12} then read: {_page_line(pages[r['round']])}")
     done = readiness.practice_days(paths, today)
     print(f"Practised (a graded answer) on {len(done)} of the last 14 days.")
     task = readiness.next_task(rows)
     if task:
         print(f"Today, before any reading: {task['round']}: {task['next']}")
     return 0
+
+
+def _round_pages(
+    paths: HubPaths, rows: list[dict[str, str]]
+) -> dict[str, dict[str, Any]]:
+    """round -> one goal page of your website index for the round's role at
+    its ladder tier (``index_source.for_role``); readiness itself never counts
+    reading, so the level and the next task stay as they were."""
+    from workgraph.agents.study import index_source
+
+    want = {
+        r["round"]: (targets.ROLE_OF.get(r["round"], ""), r.get("tier", ""))
+        for r in rows
+    }
+    found = index_source.for_roles(paths, list(want.values()))
+    return {
+        rnd: {k: found[w][k] for k in ("title", "url", "host", "tier")}
+        for rnd, w in want.items()
+        if w in found
+    }
+
+
+def _page_line(p: dict[str, Any]) -> str:
+    from workgraph.agents.study import index_source
+
+    return index_source.line(p)
 
 
 def _jd(args: argparse.Namespace, paths: HubPaths, today: dt.date) -> int:
@@ -447,7 +479,11 @@ def _ladder(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import ladder
 
     rows = ladder.report(paths, list(cfg.roles))
+    pages = _ladder_pages(paths, rows)
     if args.json:
+        for r in rows:  # additive key, only when a page fits
+            if r["role"] in pages:
+                r["page"] = pages[r["role"]]  # type: ignore[assignment]
         print(json.dumps(rows, indent=1))
         return 0
     print(
@@ -462,7 +498,24 @@ def _ladder(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     for r in rows:
         print(f"  {r['role']:20} at {r['tier']:12} {r['line']}")
         print(f"  {'':20} next: {r['next']}")
+        if r["role"] in pages:
+            print(f"  {'':20} read at your tier: {_page_line(pages[r['role']])}")
     return 0
+
+
+def _ladder_pages(
+    paths: HubPaths, rows: list[dict[str, str]]
+) -> dict[str, dict[str, Any]]:
+    """role -> one goal page for its next concept at its tier, if any."""
+    from workgraph.agents.study import index_source
+
+    want = {r["role"]: (r["role"], r["tier"]) for r in rows}
+    found = index_source.for_roles(paths, list(want.values()))
+    return {
+        role: {k: found[w][k] for k in ("title", "url", "host", "tier")}
+        for role, w in want.items()
+        if w in found
+    }
 
 
 def _gate(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
