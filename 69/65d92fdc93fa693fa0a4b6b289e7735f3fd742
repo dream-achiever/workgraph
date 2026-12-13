@@ -1,0 +1,19 @@
+src/workgraph/agents/study/siteindex_seedpacks.py
+  s_c8321dbde0c977::t_3cb535a33b34ea 99-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6965d92fdc93fa693fa0a4b6b289e7735f3fd742",
+  "prompts": {},
+  "sessions": {
+    "s_c8321dbde0c977": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb22c36e-a405-43fa-ac85-9c7ee7eb28cd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
