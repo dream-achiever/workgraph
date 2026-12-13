@@ -14,7 +14,10 @@ The ``study-sites`` job calls ``run`` after each crawl run. Once a day it
   address (``siteindex_moved.settle``);
 - takes junk pages out of search by their shape, whatever the goal
   (``shape_why``): image attachment pages (engineering.fb.com had 80),
-  coach profiles, event pages, privacy/terms/sitemap pages.
+  coach profiles, event pages, privacy/terms/sitemap pages;
+- lists the pages that matter but were read as almost nothing (a roadmap
+  drawn by JavaScript, a PDF read as a few words: ``siteindex_unread``),
+  with the likely cause, in the report and ``doctor/unread.json``.
 
 Each run, while a local embedding model may run (model hours), it also
 measures the meaning of indexed pages whose word score is under the goal bar
@@ -331,6 +334,12 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
     for _host, got in _each(paths, log, lambda c, h: tidy_shape(c, h, day, keep)):
         removed += got
     _log_removed(paths, removed)
+    from workgraph.agents.study import siteindex_unread as unread
+
+    found = {
+        h: got for h, got in _each(paths, log, lambda c, h: unread.pages(c)) if got
+    }
+    _write(folder(paths) / "unread.json", {"day": day, "hosts": found})
     # a second run the same day (``site doctor``) adds to the day's counts
     same = state.get("day") == day
     state.update(
@@ -340,6 +349,10 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
         shape=dict(state.get("shape") or {}) if same else {},
         meaning=dict(state.get("meaning") or {}) if same else {},
         moved=dict(state.get("moved") or {}) if same else {},
+        unread_before=(
+            state.get("unread_before") if same else state.get("unread_total")
+        ),
+        unread_total=sum(len(v) for v in found.values()),
     )
     for host, n in moves.items():
         state["moved"][host] = state["moved"].get(host, 0) + n
@@ -353,7 +366,8 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
         "refuses after every fix); "
         f"{len(hosts)} not healing ({sum(pushed.values())} pages queued again); "
         f"{len(removed)} junk pages out of search; "
-        f"{sum(moves.values())} moved pages settled"
+        f"{sum(moves.values())} moved pages settled; "
+        f"{state['unread_total']} pages read as almost nothing"
     )
 
 
@@ -465,6 +479,12 @@ def report(paths: HubPaths, state: dict[str, Any]) -> Path:
         + _hosts_line(state.get("moved") or {}),
         _refresh_line(now, day),
     ]
+    if state.get("unread_total") is not None:
+        was = state.get("unread_before")
+        lines.append(
+            f"- pages that matter read as almost nothing: {state['unread_total']}"
+            + (f" (yesterday {was})" if was is not None else "")
+        )
     m = state.get("meaning") or {}
     lines.append(
         f"- low pages scored by meaning today: {m.get('embedded', 0)}; "
@@ -496,6 +516,11 @@ def report(paths: HubPaths, state: dict[str, Any]) -> Path:
             if v - gave.get(k, 0)
         )
         lines.append(f"- {h}: {_fixable(r)}{change} {causes}".rstrip())
+    from workgraph.agents.study import siteindex_unread as unread
+
+    seen = _read(folder(paths) / "unread.json", {})
+    if seen.get("day") == day:
+        lines += unread.lines(dict(seen.get("hosts") or {}))
     removed = state.get("shape") or {}
     if removed:
         lines += ["", "## Pages taken out of search today", ""]

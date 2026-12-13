@@ -130,9 +130,20 @@ def _strip(html: str) -> str:
 
 # ------------------------------------------------------------------ leetcode
 _LC_PROBLEM = re.compile(r"^/(?:contest/[\w-]+/)?problems/([\w-]+)")
-_LC_TOPIC = re.compile(
-    r"^/(?:discuss|problems/[\w-]+/discuss)/(?:[\w-]+/)*?(\d{3,})(?:/|$)"
+_LC_TOPIC = re.compile(  # a post: discuss, or a problem's discuss/solutions
+    r"^/(?:discuss|problems/[\w-]+/(?:discuss|solutions))/(?:[\w-]+/)*?(\d{3,})(?:/|$)"
 )
+_LC_U = re.compile(r"\\u([0-9a-fA-F]{4})")
+
+
+def _lc_unescape(text: str) -> str:
+    """A post's text as LeetCode escapes it twice: ``\\n``, ``\\"`` and
+    emoji as ``\\uD83D\\uDD25`` (a UTF-16 pair), decoded."""
+    text = text.replace("\\n", "\n").replace('\\"', '"').replace("\\t", "\t")
+    text = _LC_U.sub(lambda m: chr(int(m.group(1), 16)), text)
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
 LC_API = "https://leetcode.com/graphql"
 _LC_Q = (
     "query q($s:String!){question(titleSlug:$s){title difficulty isPaidOnly "
@@ -207,7 +218,7 @@ def leetcode(url: str) -> Page:
                 or {}
             )
             content = str(art.get("content") or content)
-        content = content.replace("\\n", "\n").replace('\\"', '"')  # escaped twice
+        content = _lc_unescape(content)
         return Page(
             str(topic.get("title") or ""),
             _strip(content.replace("\n", "<br>")),

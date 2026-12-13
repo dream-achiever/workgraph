@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.141.2] - 2026-12-13
+
+- fix(study): read LeetCode solution posts and emoji right, and stop flagging short API posts as JavaScript pages
+
 ## [0.141.1] - 2026-12-13
 
 - fix(study): give up bot-blocked pages after four weekly tries and show refused pages in their own column

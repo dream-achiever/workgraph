@@ -58,6 +58,49 @@ _LOCALE = re.compile(
     r"zh-cn|zh-tw|pt-br|es-es|es-419|fr-fr|de-de|ja-jp|ko-kr)(?:/|$)",
     re.I,
 )
+# A listing of other posts read as an article (random audit, 2026-12-13):
+# "Engineering | Heroku" (/blog/category/engineering/), "Discord Blog",
+# "60 posts tagged with engineering | Weaviate", "Robinhood Engineering
+# Blog" (an aggregator's feed page) scored 0.5-0.9 from the topic words of
+# the posts they list. Such a page is a hub, never an article.
+LISTING_CAP = 0.3
+_LISTING_TITLE = re.compile(
+    r"^\d+\s+(?:posts|articles|stories)\b|"
+    r"\b(?:posts|articles|stories)\s+(?:tagged|filed under)\b|"
+    r"^(?:latest|recent|all|newest|popular)\s+(?:posts|articles|stories)\b|"
+    r"\barchives?$|"
+    r"^(?:engineering|tech|technology|developers?)(?:\s+blog)?$",
+    re.I,
+)
+_BLOG_NAME = re.compile(r"\bblog$", re.I)  # "Discord Blog", "X Engineering Blog"
+_DATED_POST = re.compile(r"/(?:19|20)\d\d/[01]?\d/.+")
+_ARTICLE_START = re.compile(r"^(?:how|why|what|when|where|i|we|my|our)\b", re.I)
+
+
+def listing_page(url: str, title: str) -> str:
+    """Why ``url`` is a list of other posts, or "" (an article)."""
+    path = urllib.parse.urlsplit(url).path
+    if _TAXONOMY.search(path):
+        return "topic or tag page"
+    if _page_no(url) > 1:
+        return "listing page"
+    if _DATE_ARCHIVE.search(path):
+        return "date archive"
+    t = (title or "").strip()
+    if _LISTING_TITLE.search(t):
+        return "list of posts"
+    if (
+        _BLOG_NAME.search(t)
+        and len(t.split()) <= 4
+        and not _ARTICLE_START.search(t)
+        # a dated address is a post on a blog that titles every post with
+        # its own name (blog.cleancoder.com/uncle-bob/2012/05/15/NODB.html)
+        and not _DATED_POST.search(path)
+    ):
+        return "blog home page"
+    return ""
+
+
 _HUB_URL = re.compile(
     r"/(?:courses?|learn|tracks?|paths?|tutorials?|guides?|roadmaps?|"
     r"problems?|problemset|problem-list|practice|cheat-?sheets?|"
@@ -279,9 +322,21 @@ def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
         s.hub = (0.3 + 0.7 * share) if listing else 0.8 * share
         if good:
             s.why.append(f"leads to {good} goal pages")
+    _not_an_article(url, title, s)
     _off_track(goal, own_title(str(row.get("title") or "")), url, s)
     s.content, s.hub = _clip(s.content), _clip(s.hub)
     return s
+
+
+def _not_an_article(url: str, title: str, s: Score) -> None:
+    """A list of other posts is not read as a lesson: its content score is
+    capped at ``LISTING_CAP``; its hub score (it leads to lessons) stays.
+    A page whose text was not captured is left alone: that is a reading
+    failure (``siteindex_unread``), not a page that is off the goal."""
+    why = listing_page(url, title)
+    if why and s.content > LISTING_CAP:
+        s.content = LISTING_CAP
+        s.why.append(f"{why}, not an article")
 
 
 def _quality_and_age(goal: Goal, row: dict[str, Any], s: Score) -> None:

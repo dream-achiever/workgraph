@@ -13,6 +13,11 @@ Seen in the real coverage grid:
   *Postmortem software security: SOC 2, GDPR guide* (a tool vendor's buyer
   guides) filled the blog topics "incident review" and "postmortem" (marked
   not useful, 2026-12-09).
+- **release notes**: *Release: llm-mistral 0.16* (simonwillison.net, 19
+  such pages) and *Svix Changelog February 2026* counted for the AI and
+  backend tracks (random audit, 2026-12-13);
+- **another language**: *Abstract Factory in Swift / Design Patterns*
+  counted for LLD, though the goal studies Python and Java or Go.
 
 ``penalty`` gives a factor for a page's (or link's) own title and URL: a
 title naming a role the goal does not name, or a salary page for a goal that
@@ -59,6 +64,35 @@ _VENDOR = re.compile(
 # "Design a Parking Lot Pricing System" is an LLD problem, not a price list
 _DESIGN_PROBLEM = re.compile(r"\bdesign\b", re.I)
 _VENDOR_GOAL = re.compile(r"\bvendor|\bcomplian|\bpricing|\bgdpr|\bsoc 2", re.I)
+# a package's release note or a product changelog ("Release: llm-mistral
+# 0.16", "Svix Changelog February 2026"): a version list, not a lesson.
+# "Release Management for Microservices" is an article (no colon after it).
+_RELEASE = re.compile(
+    r"^release:\s|^(?!.*\bannotated\b).*\brelease notes?\b|\bchange-?log\b", re.I
+)
+_RELEASE_GOAL = re.compile(r"release note|changelog", re.I)
+# the same lesson for a language the goal does not study, as a catalogue's
+# variant page: refactoring.guru/.../abstract-factory/swift/example,
+# sourcemaking.com/design_patterns/decorator/php (random audit,
+# 2026-12-13). Only the address decides: a title "Monitors in C#
+# Concurrency" teaches a concept any language uses, so it stays. C++, Scala,
+# Rust, Go, Java and Python are never listed (CUDA kernels, Spark, the goal).
+_LANG_SEGMENT = {
+    "swift": "swift", "php": "php", "ruby": "ruby", "kotlin": "kotlin",
+    "dart": "dart", "perl": "perl", "objective-c": "objective-c",
+    "delphi": "delphi", "elixir": "elixir", "haskell": "haskell",
+    "csharp": "c#", "c-sharp": "c#", "c-sharp-dot-net": "c#",
+    "typescript": "typescript", "javascript": "javascript",
+}  # fmt: skip
+
+
+def _other_language(words: str, path: str) -> str:
+    segs = [s.lower() for s in path.split("/") if s]
+    lang = next((_LANG_SEGMENT[s] for s in segs if s in _LANG_SEGMENT), "")
+    if not lang:
+        return ""
+    known = re.search(r"(?<![\w#+])" + re.escape(lang) + r"(?![\w#+])", words)
+    return "" if known else lang
 
 
 def _goal_words(goal: Goal) -> str:
@@ -86,4 +120,9 @@ def penalty(goal: Goal, title: str, url: str = "") -> tuple[float, str]:
         and not _VENDOR_GOAL.search(words)
     ):
         return OFF, "vendor review or buyer's guide"
+    if _RELEASE.search(t) and not _RELEASE_GOAL.search(words):
+        return OFF, "release note or changelog"
+    lang = _other_language(words, path)
+    if lang:
+        return OFF, f"written for another language: {lang}"
     return 1.0, ""

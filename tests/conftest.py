@@ -58,6 +58,11 @@ def _site_index_never_reaches_the_web_or_real_cookies(
     from workgraph.agents.study import siteindex_blocklist
 
     monkeypatch.setattr(siteindex_blocklist, "_fetch", _no_web)
+    # nor read a Common Crawl archive record; no pause left by another test
+    from workgraph.agents.study import siteindex_commoncrawl
+
+    monkeypatch.setattr(siteindex_commoncrawl, "_range", _no_web)
+    siteindex_commoncrawl.reset()
     # never reach a real study Chrome on this Mac (auto sign-in, ADR-0077 §39.1)
     from workgraph.agents.study import siteindex_autosignin
 

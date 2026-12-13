@@ -9,10 +9,13 @@ import json
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study import cli_site_audit as audit
 from workgraph.agents.study import cli_site_plan as plan
 from workgraph.agents.study import config as cfgmod
 
-COMMANDS = ("goal", "why", "coverage", "rescore", "mark", *plan.COMMANDS)
+COMMANDS = (
+    "goal", "why", "coverage", "rescore", "mark", *plan.COMMANDS, *audit.COMMANDS
+)  # fmt: skip
 
 
 def add_parser(sub: Any) -> None:
@@ -59,11 +62,14 @@ def add_parser(sub: Any) -> None:
     m.add_argument("verdict", choices=["useful", "not-useful", "clear"])
     m.add_argument("--goal", default="*", help="goal name (default: every goal)")
     plan.add_parser(sub)
+    audit.add_parser(sub)
 
 
 def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     if args.site_command in plan.COMMANDS:
         return plan.run(args, paths, cfg)
+    if args.site_command in audit.COMMANDS:
+        return audit.run(args, paths, cfg)
     return {
         "goal": _goal,
         "why": _why,

@@ -30,11 +30,15 @@ def read_cond(con: Any, url: str, cond: Conditional) -> tuple[Extract | None, st
     old = store.page(con, url)
     tag = (old["etag"] if old is not None else "") or ""
     mod = (old["modified"] if old is not None else "") or ""
-    if old is None or old["status"] != "ok":
-        tag = mod = ""
+    from workgraph.agents.study import siteindex_pdf as pdf
+
+    if old is None or old["status"] != "ok" or pdf.stored_raw(old["text"]):
+        tag = mod = ""  # a copy stored as a PDF's raw bytes: the file again
     got = cond(url, tag, mod)
     if got.body is None:
         return None, got.etag, got.modified
+    if pdf.is_pdf(got.body):  # a paper: its text, never the file's raw bytes
+        return pdf.read(url, got.body), got.etag, got.modified
     from workgraph.agents.study.siteindex_render import refuse_block
 
     ex = extract(url, got.body.decode("utf-8", errors="replace"))

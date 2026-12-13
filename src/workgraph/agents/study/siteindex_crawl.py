@@ -20,7 +20,8 @@ How (per site, continuing from the saved queue each run):
    wall is marked ``signin``, never kept as content;
 4. a bookmarked page that is gone (404/410), empty (a placeholder) or whose
    host no longer exists, and any page behind a bot block (403/451 or a
-   block page), is read from its Internet Archive copy (``archived``);
+   block page), is read from its Internet Archive copy (``archived``), else
+   from its Common Crawl copy (``siteindex_commoncrawl``);
 5. 429 (too many requests) stops the site for this run; GET only, never a
    form, a click or a "mark complete"; a ``Crawl-delay`` in robots.txt
    lengthens the pause (at most ``CRAWL_DELAY_MAX`` seconds).
@@ -51,8 +52,11 @@ from workgraph.agents.study import siteindex_companies as companies
 from workgraph.agents.study import siteindex_crawl_goal as goalcrawl
 from workgraph.agents.study import siteindex_graph as graph
 from workgraph.agents.study import siteindex_interview_exp as interview
+from workgraph.agents.study import siteindex_leetcode as leetcode
 from workgraph.agents.study import siteindex_outage as outage
+from workgraph.agents.study import siteindex_pdf as pdf
 from workgraph.agents.study import siteindex_refresh as refresh
+from workgraph.agents.study import siteindex_roadmapsh as roadmapsh
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.feeds import UA, Fetch
 from workgraph.agents.study.siteindex_extract import Extract, extract, norm_url
@@ -408,7 +412,10 @@ def _read(url: str, site: dict[str, Any], get: Fetch) -> tuple[Extract, bool]:
         if ex.kind == "page" and readers.reader_for(url) == "github":
             ex.kind = "tutorial" if len(ex.text) > 4000 else "docs"
         return ex, False
-    raw = get(url).decode("utf-8", errors="replace")
+    data = get(url)
+    if pdf.is_pdf(data):  # a paper: its text, never the file's raw bytes
+        return pdf.read(url, data), False
+    raw = data.decode("utf-8", errors="replace")
     ex = extract(url, raw)
     from workgraph.agents.study.siteindex_render import refuse_block
 
@@ -505,6 +512,27 @@ def _wayback(url: str, get: Fetch) -> Extract:
     if len(ex.text) < 400:
         raise ValueError("archive copy is empty")
     return ex
+
+
+def _archive(url: str, get: Fetch) -> Extract:
+    """``url`` from an archive: the Internet Archive first, then Common
+    Crawl (``siteindex_commoncrawl``) when the Internet Archive has no
+    readable copy or cannot be read. Many blocked goal articles (Medium-hosted
+    engineering blogs, ACM, DZone) have no Internet Archive copy (2026-12-13).
+    Raises the Internet Archive's error when neither archive has the page."""
+    from workgraph.agents.study import siteindex_commoncrawl as commoncrawl
+
+    try:
+        return _wayback(url, get)
+    except Exception as miss:
+        if isinstance(miss, urllib.error.HTTPError):
+            miss.close()  # the archive's answer: never left open
+        try:
+            return commoncrawl.read(url, get)
+        except Exception as cc_miss:
+            if isinstance(cc_miss, urllib.error.HTTPError):
+                cc_miss.close()
+            raise miss from None
 
 
 def _answered(exc: BaseException) -> bool:
@@ -629,6 +657,12 @@ def crawl(
             outage.settle_bad_urls(con)
             # Medium front pages stored as the app's empty shell: via the feed
             got["queued"] += medium_shells(con, today.isoformat())
+            # roadmap.sh roadmaps stored without their topics: via their JSON
+            got["queued"] += roadmapsh.requeue_shells(con, today.isoformat())
+            # PDF papers stored as the file's raw bytes: read as text now
+            got["queued"] += pdf.requeue_raw(con, today.isoformat())
+            # LeetCode solution posts read as the problem, escaped emoji
+            got["queued"] += leetcode.requeue_misread(con, today.isoformat())
             got["queued"] += outage.retry_blocked(con, today)
             got["queued"] += outage.retry_failed(con, today)
             # once a week: start pages and goal pages read again (new posts,
@@ -739,7 +773,7 @@ def crawl(
                 # from the archive
                 elif (why == "gone" and url in bookmarked) or why == "blocked":
                     try:
-                        ex, archived = _wayback(url, get), True
+                        ex, archived = _archive(url, get), True
                     except Exception as miss:
                         if isinstance(miss, urllib.error.HTTPError):
                             miss.close()  # the archive's answer: never left open
@@ -774,7 +808,12 @@ def crawl(
             offline.clear()
             # a Medium front page answers with the app's empty shell: no post
             # links, so nothing was queued; its feed lists the latest posts
-            if not archived and (fed := medium.instead_of_shell(url, ex)):
+            # (Medium); a roadmap.sh roadmap draws its topics with JavaScript,
+            # its public JSON lists them (2026-12-13)
+            fed = None if archived else medium.instead_of_shell(url, ex)
+            if fed is None and not archived:
+                fed = roadmapsh.instead_of_shell(url, ex, get)
+            if fed is not None:
                 ex = fed
             if (
                 ex.wall or (len(ex.text) < 200 and not ex.outline and not ex.links)
@@ -795,7 +834,7 @@ def crawl(
             ):  # a bookmark that now shows a placeholder (lecloud.net
                 # "Redirecting..."): its archive copy, like a gone one
                 try:
-                    ex, archived = _wayback(url, get), True
+                    ex, archived = _archive(url, get), True
                 except Exception as miss:  # no copy: it stays "short"
                     if isinstance(miss, urllib.error.HTTPError):
                         miss.close()

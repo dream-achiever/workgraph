@@ -464,8 +464,15 @@ def _feedback(paths: HubPaths, goals: list[Goal]) -> None:
 
 
 def mark(
-    paths: HubPaths, url: str, verdict: str, goal: str = "*", title: str = ""
+    paths: HubPaths,
+    url: str,
+    verdict: str,
+    goal: str = "*",
+    title: str = "",
+    via: str = "",
 ) -> None:
+    """``via``: where the mark came from ("audit" = a page the random audit
+    picked, so it counts toward fair per-site precision; "" = by hand)."""
     if verdict not in ("useful", "not-useful", "clear"):
         raise ValueError("mark is useful, not-useful or clear")
     data = _read(feedback_path(paths))
@@ -474,6 +481,8 @@ def mark(
         marks.pop(url, None)
     else:
         marks[url] = {"mark": verdict, "goal": goal, "title": title[:200]}
+        if via:
+            marks[url]["via"] = via
     _write(feedback_path(paths), data)
 
 
