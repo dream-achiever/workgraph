@@ -201,7 +201,9 @@ def test_incomplete_read_becomes_an_oserror(monkeypatch: pytest.MonkeyPatch) -> 
             raise http.client.IncompleteRead(b"partial")
 
     monkeypatch.setattr(feeds, "_OPENER", Opener())
-    monkeypatch.setattr(feeds, "public_url", lambda url: None)
+    monkeypatch.setattr(
+        feeds, "public_url", lambda url: url
+    )  # the checked URL is the one sent
     with pytest.raises(OSError):
         feeds.fetch("https://example.org/feed")
 
