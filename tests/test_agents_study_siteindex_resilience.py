@@ -345,6 +345,50 @@ def test_a_failed_page_backs_off_1_7_30_days_then_stops(tmp_path: Path) -> None:
         assert page is not None and page["status"] == "gaveup"  # not a failure
 
 
+def _fail_every_try(con: Any, url: str, start: dt.date) -> dt.date:
+    """Run the 1-7-30 back-off with every retry failing; the day after."""
+    day = start
+    for wait in (*outage.FAILED_WAITS, outage.FAILED_WAITS[-1]):
+        day = day + dt.timedelta(days=wait)
+        assert outage.retry_failed(con, day) == 1
+        con.execute("DELETE FROM queue")
+        store.mark(con, url, "short", day.isoformat())
+    return day
+
+
+def test_a_goal_page_is_retried_monthly_instead_of_given_up(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    url = f"{H}/p/wanted"
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        _failed(con, url, "short", DAY)
+        con.execute("INSERT INTO inventory(url, est) VALUES (?, 0.8)", (url,))
+        day = _fail_every_try(con, url, DAY)
+        last = outage.FAILED_WAITS[-1]
+        assert outage.retry_failed(con, day + dt.timedelta(days=last - 1)) == 0
+        assert outage.retry_failed(con, day + dt.timedelta(days=last)) == 1
+        page = store.page(con, url)
+        assert page is not None and page["status"] == "short"  # never gaveup
+
+
+def test_a_given_up_page_the_new_goal_wants_is_retried_monthly(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    url = f"{H}/p/later"
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        _failed(con, url, "short", DAY)
+        day = _fail_every_try(con, url, DAY)
+        outage.retry_failed(con, day + dt.timedelta(days=365))
+        page = store.page(con, url)
+        assert page is not None and page["status"] == "gaveup"  # off-goal: stops
+        # a goal change scores its link as a goal page: back in, monthly
+        con.execute("INSERT INTO inventory(url, est) VALUES (?, 0.8)", (url,))
+        later = day + dt.timedelta(days=365 + outage.FAILED_WAITS[-1])
+        assert outage.retry_failed(con, later) == 1
+
+
 def test_a_queued_retry_keeps_its_try_count_until_it_is_read(tmp_path: Path) -> None:
     # the job runs every 10 minutes: retry_failed runs again while the page
     # still waits in the queue; its count must survive, else the back-off

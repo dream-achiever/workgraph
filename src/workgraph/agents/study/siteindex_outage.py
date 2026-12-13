@@ -230,20 +230,39 @@ FAILED_PER_RUN = 20
 FAILED_META = "retry_failed"  # {url: tries so far}
 
 
+def goal_page(con: sqlite3.Connection, url: str) -> bool:
+    """Does the latest goal want ``url``? Its link's goal estimate (scored
+    again on every goal change, ``siteindex_frontier.rescore``) is at the bar
+    that keeps a link in the queue."""
+    from workgraph.agents.study.siteindex_score import QUEUE_MIN
+
+    try:
+        r = con.execute("SELECT est FROM inventory WHERE url=?", (url,)).fetchone()
+    except sqlite3.OperationalError:  # an index from before the inventory
+        return False
+    return bool(r and r[0] is not None and float(r[0]) >= QUEUE_MIN)
+
+
 def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
     """Queue again up to ``FAILED_PER_RUN`` pages that failed in passing
     (``FAILED``) on a site that has a readable page, backing off per page
     (``FAILED_WAITS``); ``HEALING_PER_RUN`` when the site's retries read
-    (``healing``). An empty site is left to ``reseed``. Returns pages
-    queued."""
+    (``healing``). After ``FAILED_TRIES`` a goal page (``goal_page``) is
+    tried again every ``FAILED_WAITS[-1]`` days; any other page is given up
+    (``gaveup``), and comes back monthly once a later goal wants it. An empty
+    site is left to ``reseed``. Returns pages queued."""
+    from workgraph.agents.study.siteindex_score import QUEUE_MIN
+
     if not con.execute("SELECT 1 FROM pages WHERE status='ok' LIMIT 1").fetchone():
         return 0
     marks = ",".join("?" * len(FAILED))
+    goal_sql = "SELECT url FROM inventory WHERE est>=?"
     rows = con.execute(
-        f"SELECT url, depth, fetched FROM pages WHERE status IN ({marks}) "
+        f"SELECT url, depth, fetched, status FROM pages WHERE (status IN ({marks}) "
+        f"OR (status='gaveup' AND url IN ({goal_sql}))) "
         "AND bookmarked=0 AND url NOT IN (SELECT url FROM queue) "
         "ORDER BY fetched, url",
-        FAILED,
+        (*FAILED, QUEUE_MIN),
     ).fetchall()
     tries: dict[str, int] = {
         str(k): int(v) for k, v in (store.get_meta(con, FAILED_META) or {}).items()
@@ -254,19 +273,21 @@ def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
     still = {
         r[0]
         for r in con.execute(
-            f"SELECT url FROM pages WHERE status IN ({marks}) AND bookmarked=0",
+            f"SELECT url FROM pages WHERE (status IN ({marks}) OR status='gaveup') "
+            "AND bookmarked=0",
             FAILED,
         )
     }
     tries = {u: n for u, n in tries.items() if u in still}
     cap = HEALING_PER_RUN if rows and healing(con, today) else FAILED_PER_RUN
     n = 0
-    for url, depth, fetched in rows:
+    for url, depth, fetched, status in rows:
         if n >= cap:
             break
-        done = tries.get(url, 0)
+        done = max(tries.get(url, 0), FAILED_TRIES if status == "gaveup" else 0)
         last = _day(fetched)
-        if done >= FAILED_TRIES:  # every try failed over 38 days: stop
+        if done >= FAILED_TRIES and not goal_page(con, url):
+            # every try failed over 38 days and the goal does not want it: stop
             con.execute("UPDATE pages SET status='gaveup' WHERE url=?", (url,))
             continue
         if last is None:

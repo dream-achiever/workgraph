@@ -58,6 +58,7 @@ from workgraph.agents.study.feeds import UA, Fetch
 from workgraph.agents.study.siteindex_extract import Extract, extract, norm_url
 from workgraph.agents.study.siteindex_http import page as fetch
 from workgraph.agents.study.siteindex_medium import Feeds as MediumFeeds
+from workgraph.agents.study.siteindex_medium import requeue_shells as medium_shells
 from workgraph.agents.study.siteindex_score import RELEVANT
 
 if TYPE_CHECKING:
@@ -598,6 +599,8 @@ def crawl(
                 outage.settle_blocked(con, site["url"], WELL_KNOWN)
             outage.settle_offscope(con, lambda u: _in_scope(u, site))
             outage.settle_bad_urls(con)
+            # Medium front pages stored as the app's empty shell: via the feed
+            got["queued"] += medium_shells(con, today.isoformat())
             got["queued"] += outage.retry_blocked(con, today)
             got["queued"] += outage.retry_failed(con, today)
             # once a week: start pages and goal pages read again (new posts,
@@ -741,6 +744,10 @@ def crawl(
                         break
                     continue
             offline.clear()
+            # a Medium front page answers with the app's empty shell: no post
+            # links, so nothing was queued; its feed lists the latest posts
+            if not archived and (fed := medium.instead_of_shell(url, ex)):
+                ex = fed
             if (
                 ex.wall or (len(ex.text) < 200 and not ex.outline and not ex.links)
             ) and refresh.keeps_copy(q, store.page(con, url)):

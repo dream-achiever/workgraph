@@ -9,17 +9,25 @@ a block: the latest ten posts with their full text. A blocked page of such a
 blog is read from that feed; a listing page becomes the feed's post links, so
 the crawl queues the posts. A post too old to be in the feed still goes to the
 Internet Archive, as before.
+
+A publication's front page on medium.com is not blocked: it answers with the
+app's empty shell (title "Medium", links only to ``/followers`` and
+``/subpage/...``), so it was stored as read and no post was ever queued
+(2026-12-13). ``instead_of_shell`` reads such a page from the feed too, and
+``requeue_shells`` reads the shells stored before that once more.
 """
 
 from __future__ import annotations
 
 import html
 import re
+import sqlite3
 import urllib.error
 import urllib.parse
 from collections.abc import Callable
 
 from workgraph.agents.study.siteindex_extract import Extract, extract
+from workgraph.agents.study.siteindex_refresh import VIA as REREAD
 
 Fetch = Callable[[str], bytes]
 
@@ -67,6 +75,45 @@ def _listing(url: str) -> bool:
     return not segs or (len(segs) == 2 and segs[0] == "tagged")
 
 
+def _on_medium(url: str) -> bool:
+    return urllib.parse.urlsplit(url).netloc.lower() in ("medium.com", "www.medium.com")
+
+
+def is_shell(url: str, ex: Extract) -> bool:
+    """A Medium blog's front or tag page read as the app's empty shell: no
+    link to any post. On medium.com always checked; on a custom domain only
+    when the page calls itself just "Medium"."""
+    if not (_on_medium(url) or ex.title.strip() == "Medium"):
+        return False
+    if not feed_url(url) or not _listing(url):
+        return False
+    return not any(post_id(u) for u, _ in [*ex.links, *ex.outline])
+
+
+SHELLS_META = "medium_shells"  # day the shells stored before were queued again
+
+
+def requeue_shells(con: sqlite3.Connection, day: str) -> int:
+    """Once per index: medium.com front and tag pages stored as the empty
+    shell are read again (as a re-read, so the 30-day freshness does not
+    skip them), now through the feed. Returns pages queued."""
+    from workgraph.agents.study import siteindex_store as store
+
+    if store.get_meta(con, SHELLS_META):
+        return 0
+    n = 0
+    rows = con.execute(
+        "SELECT url, title FROM pages WHERE status='ok' AND url LIKE '%medium.com/%'"
+    ).fetchall()
+    for url, title in rows:
+        shell = (title or "").strip() in ("", "Medium")
+        if shell and _on_medium(url) and _listing(url) and feed_url(url):
+            store.enqueue(con, url, 0, 2.5, REREAD)
+            n += 1
+    store.set_meta(con, SHELLS_META, day)
+    return n
+
+
 def _clean(link: str) -> str:
     """A feed link without its ``?source=rss...`` tracking query."""
     p = urllib.parse.urlsplit(link)
@@ -108,6 +155,11 @@ class Feeds:
                     out.append((link, pid, _cdata(item, "title"), body))
         self.cache[feed] = out
         return out
+
+    def instead_of_shell(self, url: str, ex: Extract) -> Extract | None:
+        """The feed's post list for a page read as Medium's empty shell, or
+        None (a real page, or no feed: the shell stays as read)."""
+        return self.read(url) if is_shell(url, ex) else None
 
     def read(self, url: str) -> Extract | None:
         """``url`` read from its blog's Medium feed, or None (not Medium, or a

@@ -68,6 +68,12 @@ def add_parsers(s: Any) -> None:
     st.add_argument(
         "host", nargs="?", default="", help="only sites whose name contains this"
     )
+    st.add_argument(
+        "--blogs",
+        action="store_true",
+        help="only AI blogs and engineering blogs, with each group's progress "
+        "and Medium company blogs one by one",
+    )
     of = sub.add_parser("offers", help="What one site offers (its map)")
     of.add_argument("host")
     of.add_argument("--json", action="store_true")
@@ -385,6 +391,8 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import siteindex_query as q
 
     rows = q.status(paths)
+    if getattr(args, "blogs", False):
+        return _status_blogs(rows, (getattr(args, "host", "") or "").lower(), paths)
     pending = _not_started(paths, {r["host"] for r in rows})
     left = lo.left_out(paths, {r["host"] for r in rows} | set(pending))
     if not rows and not pending and not left:
@@ -425,6 +433,8 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     for h, why in left:
         print(f"{h:{w}} {'-':>15} {dash}  {why}")
     _status_total(rows)
+    if not want:
+        _blog_summary(rows, paths)
     if pending:
         print(
             f"{len(pending)} more sites not started yet (listed in the order "
@@ -446,6 +456,77 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if want:
         for r in rows:
             _status_causes(r)
+    return 0
+
+
+def _blog_line(name: str, t: dict[str, Any]) -> str:
+    return (
+        f"{name}: {_bar(t['progress'])}  {t['sites']} sites "
+        f"({t['finished']} with nothing left), {t['ok']} pages read, "
+        f"{t['queued']} waiting, {t['failed']} failed"
+    )
+
+
+def _blog_groups(
+    rows: list[dict[str, Any]], paths: HubPaths
+) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
+    from workgraph.agents.study import siteindex_blog_status as bs
+
+    try:
+        pubs = bs.publications(paths)
+    except Exception:  # status still shows the sites themselves
+        pubs = []
+    return bs.split(rows), pubs
+
+
+def _blog_summary(rows: list[dict[str, Any]], paths: HubPaths) -> None:
+    """Two lines under the totals: AI and engineering blogs as groups."""
+    from workgraph.agents.study import siteindex_blog_status as bs
+
+    groups, pubs = _blog_groups(rows, paths)
+    groups["engineering"] = groups["engineering"] + pubs
+    print()
+    for g, name in bs.GROUPS.items():
+        print(_blog_line(name, bs.total(groups[g])))
+    print("each blog: workgraph agents study site status --blogs")
+
+
+def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int:
+    """Only the blogs: AI blogs, engineering blogs, Medium company blogs."""
+    from workgraph.agents.study import siteindex_blog_status as bs
+
+    groups, pubs = _blog_groups(rows, paths)
+    if want:
+        groups = {g: [r for r in v if want in r["host"]] for g, v in groups.items()}
+        pubs = [r for r in pubs if want in r["host"]]
+    if not any(groups.values()) and not pubs:
+        print("no blog indexed yet" + (f" matches {want!r}" if want else ""))
+        return 1 if want else 0
+    every = [r for v in groups.values() for r in v] + pubs
+    w = min(50, max([30, *(len(r["host"]) for r in every)]))
+    head = f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4}  last"
+    sections = [
+        (bs.GROUPS["ai"], groups["ai"]),
+        (bs.GROUPS["engineering"], groups["engineering"]),
+    ]
+    if pubs:
+        sections.append(("Company blogs on Medium", pubs))
+    for name, rs in sections:
+        if not rs:
+            continue
+        print(f"{_blog_line(name, bs.total(rs))}\n{head}")
+        for r in sorted(rs, key=lambda r: (r["progress"], -r["ok"])):
+            print(
+                f"{r['host']:{w}} {_bar(r['progress']):>15} {r['ok']:>5} "
+                f"{r['queued']:>5} {r.get('fixable', r['failed']):>4}  "
+                f"{r.get('last', '') or ('not read yet' if not r['ok'] else '')}"
+            )
+        print()
+    eng = bs.total(groups["engineering"] + pubs)
+    print(_blog_line("All engineering blogs (incl. Medium)", eng))
+    print(
+        "least done first; one blog's failures: workgraph agents study site status HOST"
+    )
     return 0
 
 
@@ -478,7 +559,8 @@ CAUSE_FIX = {
 # pages a site refuses after every fix (``siteindex_query.refused``)
 REFUSED_NOTE = (
     "still read again (blocked: weekly from the feed or the Internet Archive, "
-    "never dropped; short/network: after 7 and 30 days, then given up)"
+    "never dropped; short/network: after 7 and 30 days, then monthly for "
+    "goal pages, other pages given up)"
 )
 
 

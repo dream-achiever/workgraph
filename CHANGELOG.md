@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.140.2] - 2026-12-13
+
+- fix(study): show progress of AI and engineering blogs in site status
+
 ## [0.140.1] - 2026-12-13
 
 - fix(study): keep a failed page's retry count and show pages the site refuses apart from failures

@@ -266,7 +266,8 @@ def refused(con: sqlite3.Connection) -> dict[str, int]:
     block (stored only after the site's feed, API and the Internet Archive all
     missed) or a passing failure whose retry was read and failed again
     (``siteindex_outage`` try count, not waiting in the queue). Bot blocks are
-    read again weekly; passing failures after 7 and 30 days, then given up.
+    read again weekly; passing failures after 7 and 30 days, then monthly
+    for goal pages (``siteindex_outage.goal_page``), others given up.
     ``status`` shows them apart from failures workgraph can still fix.
     """
     from workgraph.agents.study import siteindex_outage as outage
@@ -348,6 +349,9 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                         (store.get_meta(con, "refresh") or {}).get("last") or ""
                     ),
                     "progress": round(done / known, 3) if known else 1.0,
+                    # the two counts behind progress, so groups add up exactly
+                    "done": done,
+                    "known": known,
                 }
             )
     out.sort(key=lambda r: -r["ok"])
