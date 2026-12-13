@@ -416,7 +416,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     for r in rows:
         print(
             f"{r['host']:{w}} {_bar(r['progress']):>15} {r['ok']:>5} "
-            f"{r['queued']:>5} {r['failed']:>4} {r['signin']:>4} "
+            f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} {r['signin']:>4} "
             f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
             f"{r['signed']:>6}  {r['last']}"
         )
@@ -475,11 +475,32 @@ CAUSE_FIX = {
 }
 
 
+# pages a site refuses after every fix (``siteindex_query.refused``)
+REFUSED_NOTE = (
+    "still read again (blocked: weekly from the feed or the Internet Archive, "
+    "never dropped; short/network: after 7 and 30 days, then given up)"
+)
+
+
+def _joined(counts: dict[str, int]) -> str:
+    return ", ".join(
+        f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])
+    )
+
+
 def _status_causes(r: dict[str, Any]) -> None:
     """One site's failures by cause, with what repairs each."""
-    print(f"\n{r['host']}: {r['failed']} failed")
+    gave = r.get("refused_causes") or {}
+    print(f"\n{r['host']}: {r.get('fixable', r['failed'])} failed")
     for cause, n in sorted(r.get("causes", {}).items(), key=lambda kv: -kv[1]):
-        print(f"  {cause:9} {n:>5}  {CAUSE_FIX.get(cause, 'not retried')}")
+        if n - gave.get(cause, 0):
+            fix = CAUSE_FIX.get(cause, "not retried")
+            print(f"  {cause:9} {n - gave.get(cause, 0):>5}  {fix}")
+    if gave:
+        print(
+            f"  site refuses after every fix: {r.get('refused', 0)} ({_joined(gave)})"
+        )
+        print(f"    {REFUSED_NOTE}")
     print(
         f"  healed by a retry in the last 7 days: {r.get('healed', 0)}; "
         f"queued for a retry now: {r.get('retrying', 0)}"
@@ -498,13 +519,18 @@ def _bar(share: float, width: int = 10) -> str:
 def _status_total(rows: list[dict[str, Any]]) -> None:
     pages = sum(r["ok"] for r in rows)
     queued = sum(r["queued"] for r in rows)
-    failed = sum(r["failed"] for r in rows)
+    failed = sum(r.get("fixable", r["failed"]) for r in rows)
     finished = sum(1 for r in rows if r["queued"] == 0)
     causes: dict[str, int] = {}
+    gave: dict[str, int] = {}
     outcomes: dict[str, int] = {}
     for r in rows:
+        refused = r.get("refused_causes") or {}
+        for k, v in refused.items():
+            gave[k] = gave.get(k, 0) + v
         for k, v in (r.get("causes") or {}).items():
-            causes[k] = causes.get(k, 0) + v
+            if v - refused.get(k, 0):
+                causes[k] = causes.get(k, 0) + v - refused.get(k, 0)
         for k, v in (r.get("outcomes") or {}).items():
             outcomes[k] = outcomes.get(k, 0) + v
     top = sorted(causes.items(), key=lambda kv: -kv[1])
@@ -515,6 +541,12 @@ def _status_total(rows: list[dict[str, Any]]) -> None:
         f"\n{len(rows)} sites, {finished} with nothing left to read; "
         f"{pages} pages indexed, {queued} waiting, {failed} failed"
         + (f" ({why})" if why else "")
+        + (
+            f"\nsite refuses after every fix: {sum(gave.values())} ({_joined(gave)}); "
+            + REFUSED_NOTE
+            if gave
+            else ""
+        )
         + f"\nhealed by a retry in the last 7 days: {healed}"
         f"; queued for a retry now: {retrying}"
         + (

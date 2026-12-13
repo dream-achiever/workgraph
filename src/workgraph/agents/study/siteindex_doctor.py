@@ -118,6 +118,9 @@ _KEYS = (
     "queued",
     "failed",
     "causes",
+    "fixable",
+    "refused",
+    "refused_causes",
     "healed",
     "retrying",
     "progress",
@@ -144,6 +147,12 @@ def history(paths: HubPaths, before: str, n: int) -> list[dict[str, Any]]:
     return [_read(p, {}) for p in days[-n:]]
 
 
+def _fixable(row: dict[str, Any]) -> int:
+    """Failed pages workgraph can still fix (snapshots before 2026-12-13 have
+    only ``failed``)."""
+    return int(row.get("fixable", row.get("failed", 0)) or 0)
+
+
 def stuck(today: dict[str, Any], past: list[dict[str, Any]]) -> list[str]:
     """Sites with failed pages on each of the last ``STUCK_DAYS`` snapshots
     (today included), never fewer than the day before, none healed."""
@@ -151,8 +160,8 @@ def stuck(today: dict[str, Any], past: list[dict[str, Any]]) -> list[str]:
         return []
     out = []
     for host, row in today.items():
-        counts = [int((d.get(host) or {}).get("failed", 0)) for d in past]
-        counts.append(int(row["failed"]))
+        counts = [_fixable(d.get(host) or {}) for d in past]
+        counts.append(_fixable(row))
         counts = counts[-STUCK_DAYS:]
         rising = all(b >= a for a, b in itertools.pairwise(counts))
         if min(counts) > 0 and rising and not row["healed"]:
@@ -338,8 +347,10 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
     for r in removed:
         state["shape"][r["host"]] = state["shape"].get(r["host"], 0) + 1
     log(
-        f"site doctor: {sum(r['failed'] for r in rows.values())} failed pages on "
-        f"{sum(1 for r in rows.values() if r['failed'])} sites; "
+        f"site doctor: {sum(_fixable(r) for r in rows.values())} failed pages on "
+        f"{sum(1 for r in rows.values() if _fixable(r))} sites "
+        f"({sum(int(r.get('refused', 0)) for r in rows.values())} the site "
+        "refuses after every fix); "
         f"{len(hosts)} not healing ({sum(pushed.values())} pages queued again); "
         f"{len(removed)} junk pages out of search; "
         f"{sum(moves.values())} moved pages settled"
@@ -438,13 +449,15 @@ def report(paths: HubPaths, state: dict[str, Any]) -> Path:
     now = _read(folder(paths) / "days" / f"{day}.json", {})
     prev = (history(paths, day, 1) or [{}])[-1]
     lines = [f"# Site doctor {day}", ""]
-    failed = sum(int(r["failed"]) for r in now.values())
-    before = sum(int(r.get("failed", 0)) for r in prev.values())
+    failed = sum(_fixable(r) for r in now.values())
+    before = sum(_fixable(r) for r in prev.values())
+    refused = sum(int(r.get("refused", 0) or 0) for r in now.values())
     healed = sum(int(r["healed"]) for r in now.values())
     lines += [
         f"- sites: {len(now)}; pages indexed: "
         f"{sum(int(r['ok']) for r in now.values())}",
         f"- failed pages: {failed}" + (f" (yesterday {before})" if prev else ""),
+        f"- pages the site refuses after every fix (still read again): {refused}",
         f"- healed by a retry in the last 7 days: {healed}; "
         f"queued for a retry now: {sum(int(r['retrying']) for r in now.values())}",
         f"- junk pages out of search today: {sum(state.get('shape', {}).values())}",
@@ -469,15 +482,20 @@ def report(paths: HubPaths, state: dict[str, Any]) -> Path:
             if h in pushed
             else "queued again this week already: needs a code fix"
         )
-        lines.append(f"- {h}: {now[h]['failed']} failed ({causes}); {act}")
+        lines.append(f"- {h}: {_fixable(now[h])} failed ({causes}); {act}")
     lines += ["", "## Failed pages by site (change since yesterday)", ""]
-    for h, r in sorted(now.items(), key=lambda kv: -int(kv[1]["failed"])):
-        if not r["failed"] and not (prev.get(h) or {}).get("failed"):
+    for h, r in sorted(now.items(), key=lambda kv: -_fixable(kv[1])):
+        if not _fixable(r) and not _fixable(prev.get(h) or {}):
             continue
-        d = int(r["failed"]) - int((prev.get(h) or {}).get("failed", 0))
+        d = _fixable(r) - _fixable(prev.get(h) or {})
         change = f" ({'+' if d > 0 else ''}{d})" if prev else ""
-        causes = ", ".join(f"{k} {v}" for k, v in (r.get("causes") or {}).items())
-        lines.append(f"- {h}: {r['failed']}{change} {causes}".rstrip())
+        gave = r.get("refused_causes") or {}
+        causes = ", ".join(
+            f"{k} {v - gave.get(k, 0)}"
+            for k, v in (r.get("causes") or {}).items()
+            if v - gave.get(k, 0)
+        )
+        lines.append(f"- {h}: {_fixable(r)}{change} {causes}".rstrip())
     removed = state.get("shape") or {}
     if removed:
         lines += ["", "## Pages taken out of search today", ""]

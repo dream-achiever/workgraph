@@ -345,6 +345,20 @@ def test_a_failed_page_backs_off_1_7_30_days_then_stops(tmp_path: Path) -> None:
         assert page is not None and page["status"] == "gaveup"  # not a failure
 
 
+def test_a_queued_retry_keeps_its_try_count_until_it_is_read(tmp_path: Path) -> None:
+    # the job runs every 10 minutes: retry_failed runs again while the page
+    # still waits in the queue; its count must survive, else the back-off
+    # never moves past the first wait and the page is never given up
+    paths = HubPaths(tmp_path)
+    url = f"{H}/p/flaky"
+    with store.connect(paths, "burst.example.org") as con:
+        _with_home(con)
+        _failed(con, url, "short", DAY - dt.timedelta(days=1))
+        assert outage.retry_failed(con, DAY) == 1
+        outage.retry_failed(con, DAY)  # next run, the page still queued
+        assert (store.get_meta(con, outage.FAILED_META) or {}).get(url) == 1
+
+
 def test_a_page_that_recovers_starts_its_back_off_again(tmp_path: Path) -> None:
     paths = HubPaths(tmp_path)
     url = f"{H}/p/flaky"

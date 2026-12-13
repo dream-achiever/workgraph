@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.140.1] - 2026-12-13
+
+- fix(study): keep a failed page's retry count and show pages the site refuses apart from failures
+
 ## [0.140.0] - 2026-12-13
 
 - feat(career): find inference and forward deployed roles, and keep open company-board posts however old

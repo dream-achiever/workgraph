@@ -248,8 +248,16 @@ def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
     tries: dict[str, int] = {
         str(k): int(v) for k, v in (store.get_meta(con, FAILED_META) or {}).items()
     }
-    # a page that is no longer failing starts again from its first wait
-    still = {r[0] for r in rows}
+    # a page that is no longer failing starts again from its first wait; a
+    # page still waiting in the queue for its retry keeps its count (before
+    # 2026-12-13 the 10-minute job reset it, so no page ever passed try 1)
+    still = {
+        r[0]
+        for r in con.execute(
+            f"SELECT url FROM pages WHERE status IN ({marks}) AND bookmarked=0",
+            FAILED,
+        )
+    }
     tries = {u: n for u, n in tries.items() if u in still}
     cap = HEALING_PER_RUN if rows and healing(con, today) else FAILED_PER_RUN
     n = 0

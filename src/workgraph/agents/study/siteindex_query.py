@@ -261,6 +261,32 @@ def offers(paths: HubPaths, host: str) -> dict[str, Any]:
     raise FileNotFoundError(f"no index for {host} (run `study site index {host}`)")
 
 
+def refused(con: sqlite3.Connection) -> dict[str, int]:
+    """Failed pages every fix of workgraph already tried, by cause: a bot
+    block (stored only after the site's feed, API and the Internet Archive all
+    missed) or a passing failure whose retry was read and failed again
+    (``siteindex_outage`` try count, not waiting in the queue). Bot blocks are
+    read again weekly; passing failures after 7 and 30 days, then given up.
+    ``status`` shows them apart from failures workgraph can still fix.
+    """
+    from workgraph.agents.study import siteindex_outage as outage
+
+    tries = store.get_meta(con, outage.FAILED_META) or {}
+    out: dict[str, int] = {}
+    marks = ",".join("?" * len(outage.FAILED))
+    for url, st in con.execute(
+        f"SELECT url, status FROM pages WHERE (status='blocked' "
+        f"OR (status IN ({marks}) AND bookmarked=0)) "
+        "AND url NOT IN (SELECT url FROM queue WHERE via='retry')",
+        outage.FAILED,
+    ):
+        if st in NOT_FAILED:
+            continue  # "signin" is a wall, not a failure
+        if st == "blocked" or int(tries.get(url, 0) or 0) >= 1:
+            out[st] = out.get(st, 0) + 1
+    return out
+
+
 def status(paths: HubPaths) -> list[dict[str, Any]]:
     out = []
     for h in store.hosts(paths):
@@ -291,6 +317,7 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                 "SELECT COUNT(*) FROM queue WHERE via='refresh'"
             ).fetchone()[0]
             done += refreshing
+            gave = refused(con)
             out.append(
                 {
                     "host": h,
@@ -306,6 +333,11 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                     "tried": tried,
                     "failed": sum(causes.values()),
                     "causes": causes,
+                    # failures workgraph can still fix, and those the site
+                    # refuses after every fix ("failed" stays the sum of both)
+                    "fixable": sum(causes.values()) - sum(gave.values()),
+                    "refused": sum(gave.values()),
+                    "refused_causes": gave,
                     "outcomes": {
                         s: c["pages"][s] for s in OUTCOMES if c["pages"].get(s)
                     },

@@ -37,6 +37,27 @@ def test_status_reports_progress_and_failed(tmp_path: Path) -> None:
     assert row["tried"] == 4 and row["failed"] == 2
     # handled a, b, c (d is back in the queue): 3 / (3 + 3)
     assert row["progress"] == 0.5
+    # new keys: the bot block is refused, the network page can still heal
+    assert row["fixable"] == 1 and row["refused"] == 1
+    assert row["refused_causes"] == {"blocked": 1}
+
+
+def test_a_failure_whose_retry_failed_again_is_refused(tmp_path: Path) -> None:
+    from workgraph.agents.study import siteindex_outage as outage
+
+    paths = HubPaths(tmp_path)
+    _site(paths)
+    with store.connect(paths, H) as con:
+        store.mark(con, f"{B}/g", "short", "2026-12-11")
+        store.set_meta(con, outage.FAILED_META, {f"{B}/d": 1})  # d retried once
+    (row,) = query.status(paths)
+    assert row["failed"] == 3  # old meaning: every failure
+    assert row["refused_causes"] == {"blocked": 1, "network": 1}
+    assert row["fixable"] == 1  # g: its first retry is still to come
+    with store.connect(paths, H) as con:
+        store.enqueue(con, f"{B}/c", 1, 0.5, "retry")  # the weekly retry waits
+    (row,) = query.status(paths)
+    assert row["refused_causes"] == {"network": 1} and row["fixable"] == 2
 
 
 def test_bar() -> None:
@@ -60,7 +81,9 @@ def test_cli_status_filter_and_total(
     out = capsys.readouterr().out
     assert "█████░░░░░  50%" in out and H in out
     assert "1 sites, 0 with nothing left to read" in out
-    assert "2 pages indexed, 3 waiting, 2 failed" in out
+    # the bot block (feed and archive already missed) is shown apart
+    assert "2 pages indexed, 3 waiting, 1 failed (network 1)" in out
+    assert "site refuses after every fix: 1 (blocked 1)" in out
     assert cli_site._status(argparse.Namespace(host="nope"), paths, cfg) == 1
     # old callers without a host argument still list every site
     assert cli_site._status(argparse.Namespace(), paths, cfg) == 0
@@ -158,9 +181,10 @@ def test_cli_status_for_one_host_names_causes_and_fixes(
     cfg = cfgmod.StudyConfig()
     assert cli_site._status(argparse.Namespace(host=H), paths, cfg) == 0
     out = capsys.readouterr().out
-    assert "2 failed (blocked 1, network 1)" in out
+    assert "1 failed (network 1)" in out
     assert "not failures: duplicate 1" in out
-    assert f"{H}: 2 failed" in out and "Internet Archive" in out
+    assert f"{H}: 1 failed" in out and "site refuses after every fix: 1" in out
+    assert "Internet Archive" in out
 
 
 def test_cli_status_lists_every_website_with_why_left_out(
