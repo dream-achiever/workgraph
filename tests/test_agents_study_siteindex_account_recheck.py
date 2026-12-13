@@ -112,3 +112,21 @@ def test_index_run_checks_a_saved_other_again(tmp_path: Path, monkeypatch: Any) 
         is_signed=lambda h, host: True,
     )
     assert _saved(paths) == "match"
+
+
+def test_a_failed_fetch_keeps_other_and_says_so(tmp_path: Path) -> None:
+    """The page could not be fetched: nothing changed, so it is not reported
+    as "your sign-in is seen now"."""
+    paths = HubPaths(tmp_path)
+    sites = _indexed(paths, "other")
+
+    def down(s: dict[str, Any]) -> Any:
+        def get(url: str) -> bytes:
+            raise OSError("offline")
+
+        return get
+
+    got = signin.recheck_other(
+        paths, sites, ACCOUNT, tmp_path, down, is_signed=lambda h, host: True
+    )
+    assert got == {HOST: "other"} and _saved(paths) == "other"

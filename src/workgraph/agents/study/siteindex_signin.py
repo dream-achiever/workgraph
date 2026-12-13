@@ -121,7 +121,8 @@ def recheck_other(
     """Check again each signed-in site whose saved account check says
     ``other``: you may have signed in again with your own account since, and
     the saved answer would list it as "signed in with another account"
-    forever. Returns host -> the new answer."""
+    forever. Returns host -> the answer saved now (still ``other`` when the
+    page could not be fetched: nothing is saved then)."""
     is_signed = is_signed or (lambda h, host: signed_in(h, host))
     known = set(store.hosts(paths))
     out: dict[str, str] = {}
@@ -135,7 +136,9 @@ def recheck_other(
             if store.get_meta(con, "account") != "other":
                 continue
         if is_signed(home, host):
-            out[host] = check(paths, s, account, fetch_for(s), log)
+            check(paths, s, account, fetch_for(s), log)
+            with store.connect(paths, host) as con:
+                out[host] = str(store.get_meta(con, "account") or "")
     return out
 
 

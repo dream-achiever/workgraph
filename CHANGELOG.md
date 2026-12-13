@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.133.4] - 2026-12-13
+
+- fix(study): say a sign-in is seen only when the account re-check really changed
+
 ## [0.133.3] - 2026-12-13
 
 - fix(study): check a saved other-account result again so signed-in sites leave the sign-in list
