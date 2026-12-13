@@ -1,0 +1,118 @@
+tests/test_agents_study_siteindex_ground.py
+  s_c8321dbde0c977::t_61097b8dec5df4 336-337,366-393
+tests/test_agents_study_index_consumers.py
+  s_c87561fc08ed81::t_e4b3cfcfa5f9e3 1-88,91-114,119-132,135-143,146-151,154-161,166-226,228,230-232,244-257
+  s_c87561fc08ed81::t_3f53edc38b7701 115-118,233,239-240
+  s_c87561fc08ed81::t_824ddf3376c2df 227,229,234-238,241-243
+  s_c87561fc08ed81::t_e21693f05987fa 89-90,133-134,152-153,162-165
+  s_c87561fc08ed81::t_df8a391c83aca1 144-145
+tests/test_agents_skill_park.py
+  s_a290f2ff9a2b39::t_5ee70d4b1a715b 1-30,34-54,58-160,164-165
+  s_a290f2ff9a2b39::t_3e208a6e7b47da 31-33,161-163
+  s_a290f2ff9a2b39::t_228c6d57e00a38 55-57
+src/workgraph/agents/career/fde_sim.py
+  s_c87561fc08ed81::t_49fd0f0b64bb7b 231-256
+src/workgraph/agents/career/cli_stories.py
+  s_c87561fc08ed81::t_89bedacead15e3 117-118,309-316
+  s_c87561fc08ed81::t_67f4483381d57a 317-318
+src/workgraph/agents/cli.py
+  s_a290f2ff9a2b39::t_c81ea25b39ce69 332-337,339-345
+  s_a290f2ff9a2b39::t_e3a4c60b443f28 1294-1298
+  s_81d35040b7c763::t_fb042ef8b3a883 338
+src/workgraph/agents/career/cli_practice.py
+  s_c87561fc08ed81::t_c7f9279f075e77 265-266
+  s_c87561fc08ed81::t_299dd554757a42 267
+  s_c87561fc08ed81::t_1943b5a0e37ad9 259-263,268,272-277
+  s_c87561fc08ed81::t_c5c3646d892d65 278-279
+src/workgraph/agents/skill_park_cli.py
+  s_a290f2ff9a2b39::t_d6d61dc84ae4c5 49-50
+  s_a290f2ff9a2b39::t_aed4d3de8ef72f 1-48,51-66
+src/workgraph/agents/study/index_source.py
+  s_c87561fc08ed81::t_299dd554757a42 129
+  s_c87561fc08ed81::t_b0c7917f6e5302 8-11
+  s_c87561fc08ed81::t_fe914338235a69 82-86,89,104,112-128,130-135
+  s_c87561fc08ed81::t_6ec87062d3d5bd 136-137
+src/workgraph/agents/career/cli_coding.py
+  s_c87561fc08ed81::t_0bf9597de40002 246-252
+src/workgraph/agents/career/coding/explain.py
+  s_c87561fc08ed81::t_0bf9597de40002 210-212,223-234,248-249,294-296
+src/workgraph/agents/career/cli_prep.py
+  s_c87561fc08ed81::t_2d95ef6926330c 214-217,224,228-235
+  s_c87561fc08ed81::t_e87beab55fbd88 236-237
+src/workgraph/agents/career/estimate.py
+  s_c87561fc08ed81::t_2d95ef6926330c 22-23
+src/workgraph/agents/assets.py
+  s_a290f2ff9a2b39::t_95671ac176c647 98-113
+  s_a290f2ff9a2b39::t_35f7a80d31bea8 60
+src/workgraph/agents/study/siteindex_seedpacks.py
+  s_c8321dbde0c977::t_34175a7ea2ef6d 113-114
+tests/test_agents_study_siteindex_moved.py
+  s_81d35040b7c763::t_5a5021d3ac5243 1-127
+src/workgraph/agents/study/siteindex_moved.py
+  s_81d35040b7c763::t_cedf5862f0b4fa 1-95,98-110
+  s_81d35040b7c763::t_0177570e8049a4 96-97
+src/workgraph/agents/skill_park.py
+  s_a290f2ff9a2b39::t_246e39af42077f 1-11,15-30,32-119,125-182,184-188,190-193,199-214,222-227,229-253,258-266,269-271,273-274
+  s_a290f2ff9a2b39::t_3e208a6e7b47da 189,254-256
+  s_a290f2ff9a2b39::t_c4ef5c8c35cd17 215-221,228,257
+  s_81d35040b7c763::t_fb042ef8b3a883 12-14,120-124
+  s_a290f2ff9a2b39::t_d6d61dc84ae4c5 31,183,194-198,267-268,272
+src/workgraph/agents/study/runner.py
+  s_c87561fc08ed81::t_2bf3eddbab2a58 1376-1379
+  s_c87561fc08ed81::t_3d31441c702ad4 1368,1370
+src/workgraph/agents/study/siteindex_ground.py
+  s_c8321dbde0c977::t_7eb6ea5f8955da 240-264,276-277,322-328,331,476,480-483
+src/workgraph/agents/career/coding/report.py
+  s_c87561fc08ed81::t_b11094bed14880 242-244
+  s_c87561fc08ed81::t_0bf9597de40002 234-241,245-252
+src/workgraph/agents/study/news.py
+  s_c87561fc08ed81::t_2bf3eddbab2a58 46-48,86-91,193,272-333
+  s_c87561fc08ed81::t_a18f3e779af433 334
+src/workgraph/agents/career/cli_fde.py
+  s_c87561fc08ed81::t_49fd0f0b64bb7b 110-114,118
+  s_c87561fc08ed81::t_299dd554757a42 117
+src/workgraph/agents/study/siteindex_doctor.py
+  s_81d35040b7c763::t_0177570e8049a4 13-14,314-319,333,335-336,344-345,428-434,451-452
+src/workgraph/agents/career/mock.py
+  s_c87561fc08ed81::t_1943b5a0e37ad9 561,563-565,586
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a360357149e23c316d9fce8f52374c7453030a16",
+  "prompts": {},
+  "sessions": {
+    "s_81d35040b7c763": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34541fc6-c641-44f0-b15f-5bcce8b59c4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_a290f2ff9a2b39": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b36a5593-5217-4688-bab2-0975a6f32e04",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_c8321dbde0c977": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb22c36e-a405-43fa-ac85-9c7ee7eb28cd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_c87561fc08ed81": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "de1ecbaf-4b74-4d25-932c-bdd95052b062",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
