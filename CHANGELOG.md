@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.136.0] - 2026-12-13
+
+- feat(study): FDE seed pack adds field-work sites for SSO, webhooks, on-prem and design docs
+
 ## [0.135.0] - 2026-12-13
 
 - feat(study): gate fails an index-first pack that cites more Wikipedia/arXiv than your pages

@@ -96,6 +96,20 @@ PACKS: dict[str, list[tuple[str, bool]]] = {
             "https://newsletter.pragmaticengineer.com/p/forward-deployed-engineers",
             False,
         ),
+        # the field work FDE rounds ask about, which the sites above never
+        # teach (3 of 19 FDE curriculum concepts had index pages, 2026-12-13):
+        # enterprise SSO/SAML/SCIM and security reviews
+        ("https://www.enterpriseready.io/", True),
+        ("https://workos.com/blog", False),
+        ("https://developer.okta.com/blog/", False),  # OAuth 2.0, OIDC
+        # event-driven integration with customer systems
+        ("https://webhooks.fyi/", True),
+        ("https://www.svix.com/blog/", False),
+        # shipping into customer VPCs and on-prem
+        ("https://www.replicated.com/blog", False),
+        # design docs, buy-in, owning production
+        ("https://www.industrialempathy.com/", True),
+        ("https://increment.com/", True),
     ],
     # serving models fast and cheap: batching, KV cache, quantization,
     # parallelism, GPU kernels (checked live 2026-12-11)
