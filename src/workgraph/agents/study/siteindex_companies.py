@@ -84,9 +84,28 @@ def is_career_page(url: str) -> bool:
     return bool(_CAREER_PATH.search(path + "/")) and not _TOPIC.search(path)
 
 
+def job_host(host: str) -> bool:
+    """A company's career website or its job-platform board: every page on
+    it is about jobs (``careers.google.com/teams/ai``,
+    ``jobs.lever.co/acme/3f2a...``). Its blog subdomain is not one."""
+    h = host.lower().split(":")[0].removeprefix("www.")
+    return is_career(h) and not h.startswith(_ATS_NOT_JOBS)
+
+
+def job_page(url: str) -> bool:
+    """A job opening, job post or career page (any page of a career website,
+    an interview page in a careers section too): never indexed or searched,
+    even when you bookmarked it. An interview experience on Glassdoor,
+    AmbitionBox or LeetCode is not one."""
+    from workgraph.agents.study import siteindex_interview_exp as interview
+
+    host = urllib.parse.urlsplit(url).netloc
+    return (is_career_page(url) or job_host(host)) and not interview.in_scope(url)
+
+
 def jobs_only(seeds: list[str]) -> bool:
     """You bookmarked only job pages of this site (its career section)."""
-    return bool(seeds) and all(is_career_page(u) for u in seeds)
+    return bool(seeds) and all(job_page(u) for u in seeds)
 
 
 def brand_of(host: str) -> str:
@@ -178,7 +197,7 @@ def apply(
         # bookmarked that are not about jobs stay (LinkedIn Learning, a blog
         # post on dayone.careers)
         whole_swap = bool(blog) and is_career(s["host"])
-        keep = [] if whole_swap else [u for u in seeds if not is_career_page(u)]
+        keep = [] if whole_swap else [u for u in seeds if not job_page(u)]
         if keep:
             pieces.append(
                 s | {"seeds": keep, "whole": False, "budget": len(keep) * 6 + 20,

@@ -652,3 +652,59 @@ def test_drop_job_pages_takes_read_and_queued_job_pages_out(tmp_path: Path) -> N
         assert store.page(con, "https://acme.dev/blog/raft")["status"] == "ok"
         queued = {u for (u,) in con.execute("SELECT url FROM queue")}
         assert "https://acme.dev/jobs/2" not in queued
+
+
+def test_every_page_of_a_career_website_is_a_job_page() -> None:
+    for u in (
+        "https://careers.google.com/teams/ai/",
+        "https://jobs.lever.co/acme/3f2a9c1e-0000",
+        "https://boards.greenhouse.io/acme",
+        "https://acme.wd5.myworkdayjobs.com/en-US/External",
+        "https://www.flipkartcareers.com/",
+        "https://grab.careers/life-at-grab/",
+    ):
+        assert crawl.job_page(u), u
+    # a career site's blog, a job platform's own site, a normal blog: read
+    for u in (
+        "https://blog.dayone.careers/amazon-interview-questions/",
+        "https://resources.workable.com/hr-terms/what-is-raft",
+        "https://www.greenhouse.io/blog/engineering",
+        "https://netflixtechblog.com/raft-in-practice",
+    ):
+        assert not crawl.job_page(u), u
+
+
+def test_job_pages_in_an_index_never_back_an_answer(tmp_path: Path) -> None:
+    from workgraph.agents.study import siteindex_ground as ground
+
+    paths = HubPaths(tmp_path)
+    text = "Consistent hashing spreads keys over nodes. " * 40
+    for host, url in (
+        ("careers.acme.dev", "https://careers.acme.dev/teams/consistent-hashing"),
+        ("acme.dev", "https://acme.dev/jobs/consistent-hashing-engineer"),
+        ("blog.acme.dev", "https://blog.acme.dev/consistent-hashing"),
+    ):
+        with store.connect(paths, host) as con:
+            store.save_page(con, {"url": url, "title": "Consistent hashing",
+                                  "headings": ["Consistent hashing"],
+                                  "text": text, "status": "ok"})  # fmt: skip
+    got = {p["url"] for p in ground.pages_for(paths, "Consistent hashing")}
+    assert got == {"https://blog.acme.dev/consistent-hashing"}
+
+
+def test_interview_pages_in_a_careers_section_stay_refused() -> None:
+    for u in (
+        "https://acme.dev/careers/interview-process",
+        "https://careers.google.com/how-we-hire/interview/",
+        "https://acme.dev/jobs/interviewing-at-acme",
+        "https://jobs.lever.co/acme/3f2a9c1e-0000",
+    ):
+        assert crawl.job_page(u), u
+    # interview experiences outside a careers section are read
+    for u in (
+        "https://medium.com/acme-eng/my-acme-interview-experience-3f2a",
+        "https://www.ambitionbox.com/interviews/google-interview-questions",
+        "https://leetcode.com/discuss/interview-experience/123456/google-l4",
+        "https://blog.dayone.careers/amazon-interview-questions/",
+    ):
+        assert not crawl.job_page(u), u

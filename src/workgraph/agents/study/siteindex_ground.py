@@ -38,6 +38,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
+from workgraph.agents.study import siteindex_companies as companies
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_extract import LISTING
 
@@ -462,7 +463,8 @@ def _rows(con: sqlite3.Connection, urls: list[str]) -> list[tuple[Any, ...]]:
             urls,
         )
     }
-    return [got[u] for u in urls if u in got]
+    # a job page read before it was refused never backs an answer
+    return [got[u] for u in urls if u in got and not companies.job_page(u)]
 
 
 def _pages_for(
@@ -511,8 +513,8 @@ def _pages_for(
     for host, rows in per_host:
         best: list[dict[str, Any]] = []
         for url, title, text, _kind, marked, heads, goal in rows:
-            if url in skip:
-                continue
+            if url in skip or companies.job_page(str(url)):
+                continue  # a job page read before it was refused: never
             head = f"{title or ''}\n{heads or ''}"
             if phrase and not has_phrase(named, head):
                 continue

@@ -253,9 +253,9 @@ def campus_news(url: str) -> bool:
 
 
 def job_page(url: str) -> bool:
-    """A job opening, job post or career page: never indexed, even when you
-    bookmarked it. An interview experience (Glassdoor, LeetCode) is not one."""
-    return companies.is_career_page(url) and not interview.in_scope(url)
+    """A job opening, job post or career page (or any page of a career
+    website): never indexed, even when you bookmarked it."""
+    return companies.job_page(url)
 
 
 def drop_job_pages(con: Any, day: str) -> int:

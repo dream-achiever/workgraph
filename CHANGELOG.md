@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.140.5] - 2026-12-13
+
+- fix(study): never index any page of a career website, and keep job pages out of answers
+
 ## [0.140.4] - 2026-12-13
 
 - fix(study): never index job openings or job posts, even bookmarked ones
