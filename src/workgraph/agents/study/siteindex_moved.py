@@ -17,7 +17,9 @@ path, is also the name of another address of the same site:
 - that address is only known (a link, the sitemap, the queue): it is queued
   at the failed page's priority, and the failed address retired.
 
-Guards against a false twin: the name must look like an article
+Only whole sections count (``_sections_moved``): ``MIN_GROUP`` failed pages
+of one section, none of it readable any more, most twins in one new section.
+Further guards against a false twin: the name must look like an article
 (``MIN_SLUG`` characters, not a generic name like ``introduction``), and a
 name found in more than ``MAX_PLACES`` sections of the site is ambiguous
 (``/java/basics`` vs ``/python/basics``) and left alone. Bookmarked pages are
@@ -28,7 +30,7 @@ from __future__ import annotations
 
 import sqlite3
 import urllib.parse
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from workgraph.agents.study import siteindex_store as store
 
@@ -43,6 +45,8 @@ GENERIC = frozenset(
         "exercises", "solutions", "solution", "practice", "resources",
     }
 )  # fmt: skip
+MIN_GROUP = 3  # failed pages of one section with a twin: a section move
+SAME_PLACE = 2 / 3  # share of those twins in one new section
 META = "moved"
 PRIO = 2.0
 
@@ -63,7 +67,7 @@ def _known(con: sqlite3.Connection) -> dict[str, dict[str, str]]:
         if s := slug(url):
             out[s][url] = str(status or "")
     for table in ("inventory", "queue"):
-        for (url,) in con.execute(f"SELECT url FROM {table}"):  # noqa: S608
+        for (url,) in con.execute(f"SELECT url FROM {table}"):
             if (s := slug(url)) and url not in out[s]:
                 out[s][url] = table
     return out
@@ -81,26 +85,61 @@ def _twin(url: str, places: dict[str, str]) -> tuple[str, str]:
     return "", ""
 
 
+def _parent(url: str) -> str:
+    return url.rstrip("/").rsplit("/", 1)[0] + "/"
+
+
+def _sections_moved(
+    con: sqlite3.Connection, found: list[tuple[str, int, str, str]]
+) -> list[tuple[str, int, str, str]]:
+    """The moves of whole sections: ``MIN_GROUP`` or more failed pages of one
+    section with a twin, no page of that section readable any more, and most
+    twins (``SAME_PLACE``) in one new section. A lone name match is not a
+    move: two courses of one site often have a lesson of the same name."""
+    groups: dict[str, list[tuple[str, int, str, str]]] = defaultdict(list)
+    for row in found:
+        groups[_parent(row[0])].append(row)
+    out: list[tuple[str, int, str, str]] = []
+    for parent, rows in groups.items():
+        if len(rows) < MIN_GROUP:
+            continue
+        alive = con.execute(
+            "SELECT 1 FROM pages WHERE status='ok' AND url LIKE ? LIMIT 1",
+            (parent.replace("%", "") + "%",),
+        ).fetchone()
+        if alive:
+            continue
+        places = Counter(_parent(r[2]) for r in rows)
+        place, n = places.most_common(1)[0]
+        if n < SAME_PLACE * len(rows):
+            continue
+        out += [r for r in rows if _parent(r[2]) == place]
+    return out
+
+
 def settle(con: sqlite3.Connection, day: str) -> list[dict[str, str]]:
-    """Retire failed pages whose article lives at another address of the
-    site; queue that address when it was not read yet. Returns the moves."""
+    """Retire failed pages of a section that moved without a redirect;
+    queue each article's new address when it was not read yet. Returns the
+    moves."""
     known = _known(con)
     marks = ",".join("?" * len(FAILED))
     rows = con.execute(
-        f"SELECT url, depth FROM pages WHERE status IN ({marks}) AND bookmarked=0",  # noqa: S608
+        f"SELECT url, depth FROM pages WHERE status IN ({marks}) AND bookmarked=0",
         FAILED,
     ).fetchall()
     moved = dict(store.get_meta(con, META) or {})
-    out: list[dict[str, str]] = []
+    found: list[tuple[str, int, str, str]] = []
     for url, depth in rows:
         if url in moved:  # settled on an earlier day
             continue
         s = slug(url)
         new, how = _twin(url, known.get(s, {})) if s else ("", "")
-        if not new:
-            continue
+        if new:
+            found.append((url, int(depth or 1), new, how))
+    out: list[dict[str, str]] = []
+    for url, depth, new, how in _sections_moved(con, found):
         if how not in READ:
-            store.enqueue(con, new, int(depth or 1), PRIO, "moved")
+            store.enqueue(con, new, depth, PRIO, "moved")
         con.execute("DELETE FROM queue WHERE url=?", (url,))
         store.mark(con, url, "gone", day)
         moved[url] = new

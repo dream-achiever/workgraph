@@ -31,7 +31,7 @@ def _failed(con: Any, path: str, status: str = "network", **kw: Any) -> str:
     url = f"{B}{path}"
     store.mark(con, url, status, "2026-12-10")
     for k, v in kw.items():
-        con.execute(f"UPDATE pages SET {k}=? WHERE url=?", (v, url))  # noqa: S608
+        con.execute(f"UPDATE pages SET {k}=? WHERE url=?", (v, url))
     return url
 
 
@@ -54,33 +54,49 @@ def test_slug_needs_an_article_name_below_a_section() -> None:
     assert moved.slug(f"{B}/java/introduction") == ""  # generic
 
 
-def test_failed_page_with_a_read_twin_is_retired(tmp_path: Path) -> None:
+NAMES = ("consensus-algorithms", "distributed-locks", "isolation-levels")
+
+
+def test_a_moved_section_is_retired_or_queued(tmp_path: Path) -> None:
     paths = HubPaths(home=tmp_path)
     with store.connect(paths, H) as con:
-        new = _ok(con, "/domain-knowledge/consensus-algorithms")
-        old = _failed(con, "/distributed-systems/consensus-algorithms")
-        store.enqueue(con, old, 1, 1.0, "retry")
+        read = _ok(con, f"/fundamentals/{NAMES[0]}")
+        dup = f"{B}/fundamentals/{NAMES[1]}"
+        store.mark(con, dup, "duplicate", "2026-12-10")
+        link = f"{B}/fundamentals/{NAMES[2]}"
+        con.execute("INSERT INTO inventory(url, source) VALUES (?, 'link')", (link,))
+        old = [_failed(con, f"/distributed-systems/{n}") for n in NAMES]
+        store.enqueue(con, old[0], 1, 1.0, "retry")
         got = moved.settle(con, DAY)
-        assert got == [{"url": old, "to": new, "read": "yes"}]
-        assert _status(con, old) == "gone"
-        assert _status(con, new) == "ok"
-        assert old not in _queued(con)
-        assert new not in _queued(con)  # already read: nothing to queue
-        assert store.get_meta(con, moved.META) == {old: new}
+        assert got == [
+            {"url": old[0], "to": read, "read": "yes"},
+            {"url": old[1], "to": dup, "read": "yes"},
+            {"url": old[2], "to": link, "read": "queued"},
+        ]
+        assert [_status(con, u) for u in old] == ["gone"] * 3
+        assert _queued(con) == {link}  # read twins are not queued again
+        assert store.get_meta(con, moved.META) == {
+            old[0]: read, old[1]: dup, old[2]: link,
+        }  # fmt: skip
         assert moved.settle(con, DAY) == []  # settled once
 
 
-def test_failed_page_with_a_known_link_queues_it(tmp_path: Path) -> None:
+def test_lone_name_matches_and_living_sections_are_not_moves(tmp_path: Path) -> None:
+    """educative.io 2026-12-13: two courses with a lesson of the same name."""
     paths = HubPaths(home=tmp_path)
     with store.connect(paths, H) as con:
-        _ok(con, "/home-page/start-here-now")
-        old = _failed(con, "/concurrency-and-transactions/distributed-locks")
-        new = f"{B}/fundamentals/distributed-locks"
-        con.execute("INSERT INTO inventory(url, source) VALUES (?, 'link')", (new,))
-        got = moved.settle(con, DAY)
-        assert got == [{"url": old, "to": new, "read": "queued"}]
-        assert new in _queued(con)
-        assert _status(con, old) == "gone"
+        _ok(con, "/courses/openai-fde/single-agent-workflow")
+        lone = _failed(con, "/courses/anthropic-fde/single-agent-workflow")
+        for n in NAMES:  # a section that still has a readable page
+            _ok(con, f"/new/{n}")
+            _failed(con, f"/old/{n}")
+        _ok(con, "/old/still-readable-page")
+        scattered = [_failed(con, f"/gone-sec/{n}") for n in NAMES]
+        for i, n in enumerate(NAMES):  # twins in three different sections
+            _ok(con, f"/s{i}/{n}")
+        assert moved.settle(con, DAY) == []
+        assert _status(con, lone) == "network"
+        assert {_status(con, u) for u in scattered} == {"network"}
 
 
 def test_no_twin_blocks_bookmarks_and_common_names_stay(tmp_path: Path) -> None:
@@ -113,15 +129,16 @@ def test_two_failed_copies_are_not_twins_of_each_other(tmp_path: Path) -> None:
 def test_doctor_settles_moves_daily_and_reports_them(tmp_path: Path) -> None:
     paths = HubPaths(home=tmp_path)
     with store.connect(paths, H) as con:
-        _ok(con, "/domain-knowledge/consensus-algorithms")
-        old = _failed(con, "/distributed-systems/consensus-algorithms")
+        for n in NAMES:
+            _ok(con, f"/domain-knowledge/{n}")
+        old = [_failed(con, f"/distributed-systems/{n}") for n in NAMES]
     state: dict[str, Any] = {}
-    doctor.daily(paths, state, dt.date(2026, 12, 14), lambda m: None)
-    assert state["moved"] == {H: 1}
+    doctor.daily(paths, state, dt.date(2026, 12, 14), lambda _m: None)
+    assert state["moved"] == {H: 3}
     doctor.report(paths, state)
     text = (doctor.folder(paths) / "latest.md").read_text(encoding="utf-8")
-    assert f"settled today: 1 ({H} 1)" in text
+    assert f"settled today: 3 ({H} 3)" in text
     with store.connect(paths, H, create=False) as con:
-        assert _status(con, old) == "gone"
-    doctor.daily(paths, state, dt.date(2026, 12, 14), lambda m: None)
-    assert state["moved"] == {H: 1}  # same day: nothing new to add
+        assert {_status(con, u) for u in old} == {"gone"}
+    doctor.daily(paths, state, dt.date(2026, 12, 14), lambda _m: None)
+    assert state["moved"] == {H: 3}  # same day: nothing new to add

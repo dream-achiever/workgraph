@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.139.1] - 2026-12-13
+
+- fix(study): settle pages moved without a redirect only when a whole section moved
+
 ## [0.139.0] - 2026-12-13
 
 - feat(study): goal pages of the website index feed pack refresh, mock rounds, FDE simulator, estimate, coding drill and explain, and story drafting
