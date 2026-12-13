@@ -327,3 +327,38 @@ def test_meaning_failure_or_other_model_keeps_the_word_result(tmp_path: Path) ->
 def test_meaning_for_is_off_without_the_semantic_switch(tmp_path: Path) -> None:
     paths = HubPaths(home=tmp_path)
     assert ground.meaning_for(paths, cfgmod.StudyConfig()) is None
+
+
+def test_short_parts_drop_the_leading_verb_and_never_repeat_parts_of() -> None:
+    concept = "Writing a technical design doc and getting buy-in"
+    assert ground.parts_of(concept) == ["Writing a technical design doc",
+                                        "getting buy-in"]  # fmt: skip
+    assert ground.short_parts(concept) == ["technical design doc"]
+    # a setting ("for LLM apps") is never looked up alone
+    assert ground.short_parts("Deploying into customer VPCs for LLM apps") == [
+        "customer VPCs"
+    ]
+    assert ground.short_parts("Customer discovery") == []
+
+
+def test_word_parts_are_only_pieces_that_are_one_word() -> None:
+    assert ground.word_parts("Webhooks, SSO and customer VPCs") == ["Webhooks", "SSO"]
+    # "discovery" is part of a longer piece, so it names only part of it
+    assert ground.word_parts("Customer discovery") == []
+
+
+def test_one_word_part_found_only_when_rare(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    for i in range(3):
+        _page(paths, f"h{i}.example.com", "/w", f"Webhooks for customers {i}", 0.9)
+    # in every indexed page: a common word names no idea of its own
+    assert ground._pages_for(paths, "Webhooks", phrase=True, max_share=0.04) == []
+    assert ground._pages_for(paths, "Webhooks", phrase=True)  # default: unchanged
+
+
+def test_short_part_needs_another_word_of_the_whole_name(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    judge = _page(paths, "a.example.com", "/j", "Bias in model judges", 0.9)
+    _page(paths, "b.example.com", "/r", "Bias in performance reviews", 0.9)
+    got = ground._pages_for(paths, "bias", phrase=True, also=["model", "judge"])
+    assert [r["url"] for r in got] == [judge]

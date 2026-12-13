@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.138.1] - 2026-12-13
+
+- fix(study): long concept names find goal pages by shorter phrases and rare single words
+
 ## [0.138.0] - 2026-12-13
 
 - feat(study): goal pages of the website index feed notes search, tutor, research, readiness, ladder, coding and stories

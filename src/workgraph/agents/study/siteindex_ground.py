@@ -226,6 +226,46 @@ def parts_of(concept: str) -> list[str]:
     return out
 
 
+# A sentence-long name ("Writing a technical design doc and getting buy-in",
+# 2026-12-13: 16 of 19 FDE concepts found < 2 pages) has parts no title holds
+# word for word. Shorter phrases come after ``parts_of``'s: the part without
+# its leading verb, articles and prepositions, then its last two words
+# ("design doc", "customer VPCs"), each still a phrase in title or headings.
+_LEAD = re.compile(
+    r"^(?:\w+ing\s+)?(?:(?:a|an|the|into|from|to|with|your|their)\s+)*", re.I
+)
+RARE_SHARE = 0.04  # a one-word part: in at most this share of indexed pages
+
+
+def short_parts(concept: str) -> list[str]:
+    """Shorter phrases of the name's parts, after every ``parts_of`` part,
+    each of two words or more; [] when they add nothing."""
+    have = set(parts_of(concept)) | {concept}
+    out: list[str] = []
+    # never the whole name: its setting ("for LLM apps") is not looked up alone
+    pieces = [_SETTING.split(p.strip(), maxsplit=1)[0] for p in _PARTS.split(concept)]
+    for piece in pieces:
+        bare = _LEAD.sub("", _GENERIC.sub("", piece.strip())).strip()
+        toks = bare.split()
+        for cand in (bare, " ".join(toks[-2:])):
+            if len(words_of(cand)) >= 2 and cand not in have and cand not in out:
+                out.append(cand)
+    return out
+
+
+def word_parts(concept: str) -> list[str]:
+    """The one-word parts ("Webhooks", "VPCs") that ``parts_of`` leaves out;
+    ``pages_for`` keeps one only when it is rare (``RARE_SHARE``)."""
+    out: list[str] = []
+    for p in _PARTS.split(concept):
+        # a piece that is one word by itself: a word inside a longer piece
+        # names only part of it ("discovery" of "Customer discovery")
+        piece = _SETTING.split(p.strip(), maxsplit=1)[0].strip()
+        if len(piece.split()) == 1 and len(words_of(piece)) == 1 and piece not in out:
+            out.append(piece)
+    return out
+
+
 def pages_for(
     paths: HubPaths,
     concept: str,
@@ -245,10 +285,22 @@ def pages_for(
     found = _pages_for(paths, concept, k, skip)
     seen = set(skip or ()) | {str(p["url"]) for p in found}
     if len(found) < MIN_PAGES:
-        for part in parts_of(concept):
+        # today's parts first, so their pages never move; the shorter
+        # phrases and rare single words only fill the places left empty
+        tries = [(p, 1.0, False) for p in parts_of(concept)]
+        tries += [(p, 1.0, True) for p in short_parts(concept)]
+        tries += [(w, RARE_SHARE, True) for w in word_parts(concept)]
+        for part, share, short in tries:
             if len(found) >= k:
                 break
-            more = _pages_for(paths, part, k - len(found), seen, phrase=True)
+            # a short part must not stand alone: the page also names another
+            # word of the whole name ("bias" of "Model-as-judge: rubrics,
+            # bias" found performance-review posts, 2026-12-13)
+            also = [w for w in words_of(concept) if w not in words_of(part)]
+            more = _pages_for(
+                paths, part, k - len(found), seen, phrase=True, max_share=share,
+                also=also if short else None,
+            )  # fmt: skip
             found += more
             seen |= {str(p["url"]) for p in more}
     if meaning is not None and len(found) < k:
@@ -390,7 +442,12 @@ def _pages_for(
     k: int = GROUND_K,
     skip: set[str] | None = None,
     phrase: bool = False,
+    max_share: float = 1.0,
+    also: list[str] | None = None,
 ) -> list[dict[str, Any]]:
+    """``max_share`` < 1: none when a one-word ``concept`` is in more than
+    that share of indexed pages (a common word names no idea of its own).
+    ``also``: the title or headings must name one of these words too."""
     words = words_of(concept)
     core = core_words(concept)
     named = words  # ``phrase``: these words, side by side, in title or headings
@@ -415,6 +472,8 @@ def _pages_for(
     core = [w for w in core if df.get(w, 0) > 0] or words
     if not words:
         return []
+    if len(words) == 1 and df[words[0]] > max_share * max(total, 1):
+        return []
     # rarer words say more about what a page is about (inverse document frequency)
     weight = {w: math.log((total + 1) / (df[w] + 1)) + 1.0 for w in words}
     found: list[dict[str, Any]] = []
@@ -423,7 +482,10 @@ def _pages_for(
         for url, title, text, _kind, marked, heads, goal in rows:
             if url in skip:
                 continue
-            if phrase and not has_phrase(named, f"{title or ''}\n{heads or ''}"):
+            head = f"{title or ''}\n{heads or ''}"
+            if phrase and not has_phrase(named, head):
+                continue
+            if also is not None and not any(has_word(w, head.lower()) for w in also):
                 continue
             f = fit(core, words, weight, str(title or ""), str(heads or ""),
                     str(text or ""))  # fmt: skip
