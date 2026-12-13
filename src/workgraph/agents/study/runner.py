@@ -633,6 +633,8 @@ def _generate_locked(
             primer["reused"] = cut
             log(f"{len(cut)} building block(s) explained before: {', '.join(cut)}")
     pack["reading"] = reading  # the pages from your bookmarks behind it
+    if cfg.index_first:  # the gate then checks your pages are the main source
+        pack["index_first"] = True
     pack_dir = packs_dir(paths) / f"{day.isoformat()}-{slug(pick.concept)}"
     for q in pack["questions"]:
         improve.record(

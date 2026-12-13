@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.135.0] - 2026-12-13
+
+- feat(study): gate fails an index-first pack that cites more Wikipedia/arXiv than your pages
+
 ## [0.134.0] - 2026-12-13
 
 - feat(study): scheduled sign-in may start the study Chrome outside office hours

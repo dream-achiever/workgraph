@@ -89,7 +89,30 @@ def grounded(pack: dict[str, Any]) -> Result:
             + ("" if c.get("judge_proven") else "; judge not proven")
             + ")"
         )
+    if pack.get("index_first"):
+        yours, searched = source_mix(pack)
+        if searched > yours:
+            why.append(
+                f"mostly title-search sources ({searched} Wikipedia/arXiv vs "
+                f"{yours} of your pages): your index barely covers this concept"
+            )
     return Result("grounded", not why, "; ".join(why))
+
+
+SEARCHED = ("wikipedia.org/", "arxiv.org/")  # = refs._SEARCHED: not pages you chose
+
+
+def source_mix(pack: dict[str, Any]) -> tuple[int, int]:
+    """(your pages, title-search pages) among the distinct sources the primer
+    and the answers cite (``check.evidence``)."""
+    urls: set[str] = set()
+    for item in [pack.get("primer"), *(pack.get("questions") or [])]:
+        c = item.get("check") if isinstance(item, dict) else None
+        for e in (c.get("evidence") or []) if isinstance(c, dict) else []:
+            if isinstance(e, dict) and e.get("url"):
+                urls.add(str(e["url"]))
+    searched = sum(1 for u in urls if any(s in u for s in SEARCHED))
+    return len(urls) - searched, searched
 
 
 def scaffold(pack: dict[str, Any]) -> Result:

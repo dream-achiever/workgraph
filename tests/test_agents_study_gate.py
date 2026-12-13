@@ -86,3 +86,38 @@ def test_report_counts_the_passing_streak(tmp_path: Path) -> None:
     rows, streak = gate.report(tmp_path)
     assert [r["ok"] for r in rows] == [False, True, True] and streak == 2
     assert not gate.unlocked(tmp_path)
+
+
+def _cite(*urls: str) -> dict[str, Any]:
+    ev = [{"id": f"R{i}", "url": u} for i, u in enumerate(urls)]
+    return {**CHECK, "evidence": ev}
+
+
+WIKI = "https://en.wikipedia.org/wiki/Consistent_hashing"
+ARXIV = "https://arxiv.org/abs/1234.5678"
+MINE = "https://blog.example/consistent-hashing"
+
+
+def test_index_first_pack_mostly_title_search_not_grounded(tmp_path: Path) -> None:
+    pack = _good(tmp_path)
+    pack["index_first"] = True
+    pack["primer"]["check"] = _cite(WIKI, MINE)
+    pack["questions"][0]["check"] = _cite(ARXIV)
+    r = gate.grounded(pack)
+    assert not r.ok and "2 Wikipedia/arXiv vs 1 of your pages" in r.detail
+    assert gate.source_mix(pack) == (1, 2)
+
+
+def test_index_first_pack_from_your_pages_stays_grounded(tmp_path: Path) -> None:
+    pack = _good(tmp_path)
+    pack["index_first"] = True
+    pack["primer"]["check"] = _cite(MINE, "https://other.example/ring")
+    pack["questions"][1]["check"] = _cite(WIKI, MINE)  # one search hit, same page twice
+    assert gate.grounded(pack).ok
+
+
+def test_pack_without_index_first_keeps_the_old_rule(tmp_path: Path) -> None:
+    # packs written before index_first (or with it off) are judged as before
+    pack = _good(tmp_path)
+    pack["primer"]["check"] = _cite(WIKI, ARXIV)
+    assert gate.grounded(pack).ok
