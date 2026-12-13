@@ -1,0 +1,36 @@
+tests/test_agents_goalsync.py
+  s_bd6e02461e881b::t_3122a13a0a398c 21-22
+  s_bd6e02461e881b::t_daa3cf26d5372d 67
+  s_bd6e02461e881b::t_7e6b3fd8d07ebd 54-59,72-74,91-96,98-101,104-106,115-118,128-130
+  s_bd6e02461e881b::t_e99511f265640b 1-20,23-53,60-66,68-71,75-90,97,102-103,107-114,119-127,131-135
+tests/test_agents_career.py
+  s_bd6e02461e881b::t_1f461d96cc1eeb 293-301
+CHANGELOG.md
+  s_bd6e02461e881b::t_811edf1ce03088 15-24
+src/workgraph/agents/career/rubrics.toml
+  s_bd6e02461e881b::t_e0ad28882ea6c2 183-185,237-239
+src/workgraph/agents/cli.py
+  s_bd6e02461e881b::t_ff213ffb671076 272-274,639-646
+src/workgraph/agents/goalsync.py
+  s_bd6e02461e881b::t_3122a13a0a398c 54-55,57,196,299-300,306-307
+  s_bd6e02461e881b::t_47d08d67e254bf 1-42,49-52,56,58-195,197-237,239-252,256-279,283-286,289-290,297,302-304,309
+  s_bd6e02461e881b::t_0a09a189cd839b 53
+  s_bd6e02461e881b::t_8595bb77f1f8f6 287-288,292-293,296
+  s_bd6e02461e881b::t_7e6b3fd8d07ebd 43-48,238,253-255,280-282,291,294-295,298,301,305,308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0e2e68ecda1f5e78ccc7de9b48b2de7c7b496e64",
+  "prompts": {},
+  "sessions": {
+    "s_bd6e02461e881b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06b8228f-0882-4318-b29d-05028a1f1698",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
