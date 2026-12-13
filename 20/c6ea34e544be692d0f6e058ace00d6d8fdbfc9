@@ -1,0 +1,22 @@
+src/workgraph/agents/study/index_questions.py
+  s_e7517e26b81fad::t_0bc819c1407056 28-36,71
+  s_e7517e26b81fad::t_3ff2de1afe27b2 72
+tests/test_agents_study_index_first.py
+  s_e7517e26b81fad::t_0bc819c1407056 95-96,106,116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "20c6ea34e544be692d0f6e058ace00d6d8fdbfc9",
+  "prompts": {},
+  "sessions": {
+    "s_e7517e26b81fad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9e1f02c-4a11-47b9-b5f9-75ecd55fc916",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
