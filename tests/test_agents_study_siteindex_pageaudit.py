@@ -211,3 +211,96 @@ def test_doctor_runs_the_audit_once_a_day_and_reports_it(
     with store.connect(paths, H) as con:
         st = dict(con.execute("SELECT url, status FROM pages").fetchall())
     assert set(st.values()) == {"ok"} and u["thin"] in st
+
+
+# ---------------------------------------------------------- 2026-12-13 (2)
+WALL = "Member-only story\n\n# Dual boot is dead\n\nI used to have a laptop. " * 3
+
+
+def test_new_issues_are_precise() -> None:
+    url = f"{B}/a"
+    ent = "if a &gt; b &amp;&amp; c: pass\n" + LONG
+    assert pa.issues_of(url, "T", ent, True) == ["entities"]
+    # a post about HTML escaping shows entities on purpose
+    about = "HTML entities like &amp; and &lt; stop XSS. " + LONG
+    assert pa.issues_of(url, "T", about, True) == []
+    assert pa.issues_of(url, "T", "one &amp; only " + LONG, True) == []
+    assert pa.issues_of(url, "T", "Itâ€™s " + LONG, True) == ["mojibake"]
+    # a times sign then a dash, a real e-acute: never mojibake
+    assert pa.issues_of(url, "T", "2×–3× café " + LONG, True) == []  # noqa: RUF001
+    assert pa.issues_of(url, "T", WALL + "x" * 300, True) == ["wall"]
+    # the whole post with a wall line further down is the post
+    assert pa.issues_of(url, "T", LONG * 3 + "Member-only story", True) == []
+    assert pa.issues_of(url, "404 Page Not Found | Okta", LONG, True) == ["error"]
+    # a problem numbered 404 is a real page
+    assert pa.issues_of(url, "404. In-Memory File System", LONG, True) == []
+
+
+def test_entities_and_mojibake_are_fixed_in_text_and_title(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    with store.connect(paths, H) as con:
+        u = _page(
+            con,
+            "/rust",
+            "fn f(a: &amp;str) -&gt; bool\nItâ€™s fine. " + LONG,
+            title="Rust &amp; Itâ€™s",
+        )
+        got = pa.audit(con, DAY)
+        assert got["fixed"] == {"entities": 1, "mojibake": 1}
+        title, text = con.execute(
+            "SELECT title, text FROM pages WHERE url=?", (u,)
+        ).fetchone()
+        assert title == "Rust & It’s"  # noqa: RUF001
+        assert text.startswith("fn f(a: &str) -> bool\nIt’s fine.")  # noqa: RUF001
+        hit = con.execute("SELECT url FROM fts WHERE fts MATCH 'fine'").fetchall()
+        assert [r[0] for r in hit] == [u]  # search holds the fixed text
+        assert pa.audit(con, DAY)["fixed"] == {}
+
+
+def test_wall_and_error_pages_are_read_again_and_listed_with_their_cause(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(home=tmp_path)
+    day = DAY
+    got: dict[str, Any] = {}
+    with store.connect(paths, H) as con:
+        wall = _page(con, "/p/migrations", WALL + "x" * 300)
+        err = _page(con, "/blog/x/developer.okta.com", LONG, title="404 Page Not Found")
+        for _ in range(pa.MAX_TRIES):
+            got = pa.audit(con, day)
+            con.execute("DELETE FROM queue")
+            day += dt.timedelta(days=1)
+        wrong = {w["url"]: w["cause"] for w in got["wrong"]}
+        assert wrong == {wall: "paid", err: "broken"}
+    text = "\n".join(pa.lines(pa.run(paths, None, day, lambda m: None)))
+    assert "a paid or members-only post" in text
+    assert "the link is likely broken" in text
+
+
+def test_a_reread_refused_with_404_replaces_a_stored_error_page() -> None:
+    from workgraph.agents.study import siteindex_refresh as refresh
+
+    q = {"via": REREAD}
+    good = {"status": "ok", "title": "Paged attention"}
+    bad = {"status": "ok", "title": "404 Page Not Found | Okta Developer"}
+    assert refresh.keeps_copy(q, good)  # type: ignore[arg-type]
+    assert not refresh.keeps_copy(q, bad)  # type: ignore[arg-type]
+    assert not refresh.keeps_copy({"via": "link"}, good)  # type: ignore[arg-type]
+
+
+def test_completeness_counts_found_goal_links_not_read_yet(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    u = _site(paths)
+    with store.connect(paths, H) as con:
+        store.enqueue(con, f"{B}/new-goal-post", 2, 0.9, "link")
+        store.enqueue(con, f"{B}/careers/2", 2, 0.2, "link")  # predicted off-goal
+        store.enqueue(con, u["good"], 2, 2.0, REREAD)  # indexed: a re-read
+    got = pa.run(paths, SimpleNamespace(site_pages_per_day=2000), DAY, lambda m: None)
+    assert got["unread"] == 1
+    assert got["complete"] == {H: {"indexed": 7, "unread": 1, "pct": 87.5}}
+    text = "\n".join(pa.lines(got))
+    assert "complete: 87.5% of known goal pages indexed" in text
+    assert "0 of 1 sites have every goal page they found indexed" in text
+    assert "not read yet: 1, about 1 days at 2000 pages a day" in text
+    assert f"  - {H}: 87.5% (7 indexed, 1 to read)" in text
+    assert pa.complete_pct(0, 0) == 100.0

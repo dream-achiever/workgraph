@@ -1149,6 +1149,17 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   first. After 3 re-reads a page is listed with its cause and read again weekly; nothing is removed. The
   report shows coverage (goal pages and sites audited out of all). First run: 15,469 goal pages on 334 of
   334 sites, 8 fixed at once, 266 thin pages queued.
+  Second pass (2026-12-13, correct and complete): the audit also fixes at once HTML entities left in text
+  or title (`&amp;gt;`; skipped on a page about HTML escaping) and mojibake (`â€™`, only the C2/C3/E2/F0
+  leads and only when the decoded character is in that lead's range: a times sign and a dash stay). It
+  reads again a site's error page stored as the page (title "404 / page not found"; "404. In-Memory File
+  System" is a problem, not an error) and the preview before a paywall, sign-in or bot check (wall line in
+  the first 1,500 characters of a page under 3,000). A weekly re-read refused with a 404 no longer keeps a
+  stored error page as "the good copy" (`siteindex_refresh.keeps_copy`), so a broken link leaves search.
+  Still wrong after 3 re-reads: cause `paid` or `broken`. Completeness per site: goal pages indexed against
+  links the crawl found and predicts fit the goal (queued at `RELEVANT` or over, not read yet), with the
+  days left at `site_pages_per_day`. Measured on the real index: 57 entity, 27 mojibake, 28 wall and 1
+  error pages; about 50,000 predicted goal links waiting.
 - **Goal only** (`goal_only`, default off, 2026-12-11): keep only what serves a goal. Site search (CLI and
   `workgraph_site_explore`) defaults to any goal (`*`), `site explain` drops pages under `RELEVANT`, and the
   bookmark reader asks `goal_fit.Judge` about each read page or video (title and transcript): kept when the

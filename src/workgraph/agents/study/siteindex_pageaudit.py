@@ -16,10 +16,15 @@ of every site, and fixes what it finds:
   offline (stored meaning vectors only, no model runs);
 - fixed at once, offline: a page missing from search (``search``: its
   full-text row is put back), a page without a title (``untitled``: named
-  from its first heading or line), escaped characters (``escaped``: decoded);
+  from its first heading or line), escaped characters (``escaped``: decoded),
+  HTML entities left in the text or title (``entities``: ``&amp;gt;`` read as
+  ``>``), text decoded with the wrong character set (``mojibake``: ``â€™``
+  read as a right quote);
 - read again by the next crawl, first on the site (``thin``: under
   ``THIN_CHARS`` characters and not read from the site's own data; ``pdf``:
-  a PDF stored as the file's raw bytes). The stored ETag is cleared first,
+  a PDF stored as the file's raw bytes; ``error``: the site's "404 / page
+  not found" page stored as the page; ``wall``: only the preview before a
+  paywall, sign-in or bot check). The stored ETag is cleared first,
   so the site cannot answer "not modified" and keep the bad copy. The re-read
   goes through the browser for JavaScript pages and keeps the good copy when
   it fails (``siteindex_refresh.VIA``), and the planner visits such a site
@@ -29,12 +34,21 @@ of every site, and fixes what it finds:
 
 Nothing is removed. Coverage is reported: goal pages audited out of all goal
 pages, and sites audited out of all indexed sites, naming any site whose
-index could not be opened. Full list: ``doctor/page_audit.json``.
+index could not be opened. Completeness is reported per site too: goal pages
+indexed against the pages its crawl already found and expects to fit the
+goal (queued with a predicted score at or over ``RELEVANT``) but has not read
+yet, with the days left at the daily page cap. Full list:
+``doctor/page_audit.json``.
+Measured on 2026-12-13 after the first audit: 88 goal pages still held HTML
+entities, 1 mojibake, 91 only a paywall or sign-in preview (Medium
+member-only stories, paid newsletter posts), 1 a stored "404 Page Not Found"
+page; about 50,000 links predicted to fit the goal waited unread.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import html
 import json
 import re
 import sqlite3
@@ -61,11 +75,60 @@ ISSUES: dict[str, str] = {
     "pdf": "a PDF stored as raw bytes: read again as text",
     "thin": f"under {THIN_CHARS} characters: read again (the browser draws "
     "JavaScript pages)",
+    "entities": "HTML entities (&amp;, &gt;, &#39;) in its text: decoded",
+    "mojibake": "text decoded with the wrong character set (â€™): repaired",
+    "error": "the site's error page (404, page not found) stored: read again",
+    "wall": "only the preview before a paywall, sign-in or bot check: read "
+    "again (signed in, through the browser)",
 }
-OFFLINE = ("search", "untitled", "escaped")
-REREAD_ISSUES = ("pdf", "thin")
+OFFLINE = ("search", "untitled", "escaped", "entities", "mojibake")
+REREAD_ISSUES = ("pdf", "error", "thin", "wall")
+# causes of a page still wrong after every re-read (with siteindex_unread's)
+CAUSES: dict[str, str] = {
+    "paid": "a paid or members-only post: only its preview is public; sign in "
+    "(`study site signin <host>`) or keep the preview",
+    "broken": "the site answers this address with its error page: the link is "
+    "likely broken or the page moved",
+}
 # a UTF-16 pair left escaped (an emoji): never meant as reading text
 _PAIR = re.compile(r"\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}")
+
+
+# HTML entities a page reader should have decoded (double-escaped HTML)
+_ENTITY = re.compile(r"&(?:amp|lt|gt|quot|apos|nbsp|#\d{2,6}|#x[0-9a-fA-F]{2,5});")
+# a page whose subject is HTML escaping shows entities on purpose
+_ABOUT_ESCAPING = re.compile(
+    r"\bhtml entit|\bxss\b|\bhtml[- ]escap|\bescap\w* html", re.I
+)
+ENTITY_MIN = 2
+# a UTF-8 sequence read as cp1252/latin-1: a lead char then its continuations
+_CONT = "".join(
+    sorted({bytes([b]).decode("cp1252", "ignore") or chr(b) for b in range(0x80, 0xC0)})
+)
+# only the leads real mojibake shows: C2 and C3 (latin-1 letters), E2
+# (quotes, dashes), F0 (emoji). A times sign then a dash is not a letter.
+_MOJI = re.compile("[\u00c2\u00c3\u00e2\u00f0][" + re.escape(_CONT) + "]{1,3}")
+# what each lead decodes to when it is mojibake (lowest, highest code point)
+_MOJI_RANGE = {0xC2: (0x80, 0xBF), 0xC3: (0xC0, 0xFF), 0xE2: (0x2000, 0x2BFF)}
+# the preview a site shows before a paywall, sign-in or bot check
+_WALL = re.compile(
+    r"member-only story|this post is for (?:paid )?subscribers"
+    r"|(?:sign|log) ?in to (?:continue|keep) reading"
+    r"|subscribe to (?:continue|keep) reading"
+    r"|create a free account to (?:continue|read)"
+    r"|upgrade to (?:pro|premium) to (?:read|unlock|view)"
+    r"|just a moment\.\.\.|checking your browser before|verify you are (?:a )?human"
+    r"|attention required! \| cloudflare|enable javascript and cookies to continue",
+    re.I,
+)
+WALL_HEAD = 1500  # the wall shows near the top
+WALL_CHARS = 3000  # a longer page is the whole post even with a wall line
+# a site's error page stored as a page ("404. In-Memory File System" is not)
+_ERROR_TITLE = re.compile(
+    r"^\s*(?:40[34]|410)\b(?![.\d])|^\s*(?:page|file) not found\b|^\s*not found\b"
+    r"|\b404\b[^|]*\bnot found\b",
+    re.I,
+)
 
 
 def _from_api(url: str) -> bool:
@@ -81,6 +144,72 @@ def escaped(url: str, text: str) -> bool:
         return True
     lit = text.count("\\n")
     return lit >= 5 and lit > text.count("\n") and _from_api(url)
+
+
+def entities(text: str) -> bool:
+    """HTML entities left in reading text (the page was escaped twice)."""
+    if len(_ENTITY.findall(text)) < ENTITY_MIN:
+        return False
+    return not _ABOUT_ESCAPING.search(text)
+
+
+def unentity(text: str) -> str:
+    """``text`` with its HTML entities decoded (twice-escaped ones too)."""
+    for _ in range(3):
+        new = _ENTITY.sub(lambda m: html.unescape(m.group(0)), text)
+        if new == text:
+            break
+        text = new
+    return text.replace("\u00a0", " ")
+
+
+def _byte(ch: str) -> int | None:
+    """The byte a wrong-charset reader turned into ``ch`` (cp1252, else
+    latin-1 for the five bytes cp1252 leaves undefined)."""
+    try:
+        raw = ch.encode("cp1252")
+    except UnicodeEncodeError:
+        return ord(ch) if ord(ch) <= 0xFF else None
+    return raw[0] if len(raw) == 1 else None
+
+
+def _moji_one(seq: str) -> str:
+    """One mojibake sequence decoded back, or itself when it is real text."""
+    raw = [_byte(ch) for ch in seq]
+    if raw[0] is None:
+        return seq
+    need = 2 if raw[0] < 0xE0 else 3 if raw[0] < 0xF0 else 4
+    if len(raw) < need or any(b is None for b in raw[:need]):
+        return seq
+    try:
+        fixed = bytes(b for b in raw[:need] if b is not None).decode("utf-8")
+    except UnicodeDecodeError:
+        return seq
+    lo, hi = _MOJI_RANGE.get(raw[0] or 0, (0x1F000, 0x1FAFF))
+    if not lo <= ord(fixed) <= hi:
+        return seq
+    return fixed + seq[need:]
+
+
+def mojibake(text: str) -> bool:
+    """Text holding a UTF-8 sequence decoded with the wrong character set."""
+    return any(_moji_one(m.group(0)) != m.group(0) for m in _MOJI.finditer(text))
+
+
+def unmojibake(text: str) -> str:
+    """``text`` with every mojibake sequence decoded back."""
+    return _MOJI.sub(lambda m: _moji_one(m.group(0)), text)
+
+
+def walled(text: str) -> bool:
+    """Only the preview before a paywall, sign-in or bot check."""
+    body = text.strip()
+    return len(body) < WALL_CHARS and bool(_WALL.search(body[:WALL_HEAD]))
+
+
+def error_page(title: str) -> bool:
+    """The site's error page stored as the page (from its title)."""
+    return bool(_ERROR_TITLE.search(title or ""))
 
 
 def unescape(url: str, text: str) -> str:
@@ -104,10 +233,18 @@ def issues_of(url: str, title: str, text: str, in_search: bool) -> list[str]:
         out.append("untitled")
     if escaped(url, text):
         out.append("escaped")
+    if entities(text) or entities(title or ""):
+        out.append("entities")
+    if mojibake(text) or mojibake(title or ""):
+        out.append("mojibake")
     if body.startswith("%PDF-"):
         out.append("pdf")
+    elif error_page(title):
+        out.append("error")
     elif len(body) < THIN_CHARS and not _from_api(url):
         out.append("thin")
+    elif walled(body):
+        out.append("wall")
     return out
 
 
@@ -145,7 +282,12 @@ def _reindex(con: sqlite3.Connection, url: str) -> None:
 
 
 def fix_offline(
-    con: sqlite3.Connection, url: str, found: list[str], headings: str, text: str
+    con: sqlite3.Connection,
+    url: str,
+    found: list[str],
+    headings: str,
+    text: str,
+    title: str = "",
 ) -> list[str]:
     """Fix ``found``'s offline issues now; returns the ones fixed."""
     done = []
@@ -154,9 +296,19 @@ def fix_offline(
             "UPDATE pages SET title=? WHERE url=?", (_title(url, headings, text), url)
         )
         done.append("untitled")
+    new = text
     if "escaped" in found:
-        con.execute("UPDATE pages SET text=? WHERE url=?", (unescape(url, text), url))
+        new = unescape(url, new)
         done.append("escaped")
+    for key, fix in (("entities", unentity), ("mojibake", unmojibake)):
+        if key in found:
+            new = fix(new)
+            if title and "untitled" not in found:
+                con.execute("UPDATE pages SET title=? WHERE url=?", (fix(title), url))
+                title = fix(title)
+            done.append(key)
+    if new != text:
+        con.execute("UPDATE pages SET text=? WHERE url=?", (new, url))
     if done or "search" in found:
         _reindex(con, url)
         if "search" in found:
@@ -192,10 +344,8 @@ def _due(e: dict[str, Any], today: dt.date) -> bool:
 
 
 def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
-    """Audit and fix every goal page of one index. Returns the counts and
-    the pages still wrong."""
-    from workgraph.agents.study import siteindex_unread as unread
-
+    """Audit and fix every goal page of one index. Returns the counts, the
+    pages still wrong and how complete the site's goal pages are."""
     day = today.isoformat()
     old: dict[str, dict[str, Any]] = dict(store.get_meta(con, META) or {})
     rows = goal_pages(con)
@@ -209,7 +359,7 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
         found = issues_of(url, title, text, bool(in_search))
         if not found:
             continue
-        fixed.update(fix_offline(con, url, found, headings, text))
+        fixed.update(fix_offline(con, url, found, headings, text, title))
         net = next((k for k in found if k in REREAD_ISSUES), "")
         if not net:
             continue
@@ -233,7 +383,7 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
                     "issue": net,
                     "tries": int(e["tries"]),
                     "chars": len(text.strip()),
-                    "cause": "pdf" if net == "pdf" else unread.cause(url),
+                    "cause": _cause(url, net),
                 }
             )
     goal = {r[0] for r in rows}
@@ -247,7 +397,41 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
         "healed": healed,
         "open": len(new),
         "wrong": wrong,
+        "unread": unread_goal(con),
     }
+
+
+def _cause(url: str, issue: str) -> str:
+    """Likely cause of a page still wrong (a ``causes()`` key)."""
+    from workgraph.agents.study import siteindex_unread as unread
+
+    return {"pdf": "pdf", "wall": "paid", "error": "broken"}.get(
+        issue, unread.cause(url)
+    )
+
+
+def causes() -> dict[str, str]:
+    """Every cause a page still wrong can be listed with."""
+    from workgraph.agents.study import siteindex_unread as unread
+
+    return {**unread.CAUSES, **CAUSES}
+
+
+def unread_goal(con: sqlite3.Connection) -> int:
+    """Links the crawl found and predicts fit the goal, not read yet: queued
+    with a score at or over ``RELEVANT`` and not stored as a good page."""
+    row = con.execute(
+        "SELECT count(*) FROM queue q WHERE q.prio >= ? AND NOT EXISTS "
+        "(SELECT 1 FROM pages p WHERE p.url = q.url AND p.status = 'ok')",
+        (RELEVANT,),
+    ).fetchone()
+    return int(row[0] or 0)
+
+
+def complete_pct(indexed: int, left: int) -> float:
+    """Share of a site's known goal pages that are indexed (0-100)."""
+    total = indexed + left
+    return 100.0 if not total else round(100.0 * indexed / total, 1)
 
 
 def waiting(con: sqlite3.Connection) -> bool:
@@ -309,7 +493,10 @@ def run(paths: Any, cfg: Any, today: dt.date, log: Any) -> dict[str, Any]:
         "waiting": 0,
         "healed": 0,
         "open": 0,
+        "unread": 0,
+        "per_day": int(getattr(cfg, "site_pages_per_day", 0) or 0),
         "hosts": {},
+        "complete": {},
     }
     fixed: Counter[str] = Counter()
     queued: Counter[str] = Counter()
@@ -327,6 +514,13 @@ def run(paths: Any, cfg: Any, today: dt.date, log: Any) -> dict[str, Any]:
         out["waiting"] += got["waiting"]
         out["healed"] += got["healed"]
         out["open"] += got["open"]
+        out["unread"] += got["unread"]
+        if got["unread"]:
+            out["complete"][host] = {
+                "indexed": got["pages"],
+                "unread": got["unread"],
+                "pct": complete_pct(got["pages"], got["unread"]),
+            }
         fixed.update(got["fixed"])
         queued.update(got["queued"])
         if got["wrong"] or got["fixed"] or got["queued"]:
@@ -338,7 +532,9 @@ def run(paths: Any, cfg: Any, today: dt.date, log: Any) -> dict[str, Any]:
         f"goal page audit: {out['pages']} goal pages on {out['audited']} of "
         f"{out['sites']} sites; fixed {sum(fixed.values())}, "
         f"{sum(queued.values())} queued to read again, {out['healed']} healed, "
-        f"{len(out['realigned'])} sites scored again for the latest goal"
+        f"{len(out['realigned'])} sites scored again for the latest goal; "
+        f"{complete_pct(out['pages'], out['unread'])}% of known goal pages "
+        f"indexed ({out['unread']} found, not read yet)"
     )
     return out
 
@@ -347,10 +543,42 @@ def _counts(d: dict[str, int]) -> str:
     return ", ".join(f"{k} {v}" for k, v in sorted(d.items(), key=lambda x: -x[1]))
 
 
+def _complete_lines(got: dict[str, Any]) -> list[str]:
+    """How complete each site's goal pages are (found but not read yet)."""
+    pages, left = int(got.get("pages", 0)), int(got.get("unread", 0))
+    sites, done = int(got.get("sites", 0)), int(got.get("audited", 0))
+    full = done - len(got.get("complete") or {})
+    out = [
+        f"- complete: {complete_pct(pages, left)}% of known goal pages indexed; "
+        f"{full} of {sites} sites have every goal page they found indexed"
+    ]
+    if not left:
+        return out
+    per_day = int(got.get("per_day", 0) or 0)
+    eta = (
+        f", about {-(-left // per_day)} days at {per_day} pages a day"
+        if per_day
+        else ""
+    )
+    out.append(
+        f"- found and predicted to fit your goal, not read yet: {left}{eta} "
+        "(the crawl reads them first by predicted fit)"
+    )
+    rows = sorted(
+        (got.get("complete") or {}).items(), key=lambda x: (-x[1]["unread"], x[0])
+    )
+    for host, r in rows[: SHOWN // 2]:
+        out.append(
+            f"  - {host}: {r['pct']}% ({r['indexed']} indexed, {r['unread']} to read)"
+        )
+    if len(rows) > SHOWN // 2:
+        out.append(f"  - ... and {len(rows) - SHOWN // 2} more sites (page_audit.json)")
+    return out
+
+
 def lines(got: dict[str, Any]) -> list[str]:
     """The report section for one day's ``run`` summary."""
-    from workgraph.agents.study import siteindex_unread as unread
-
+    why = causes()
     out = ["", "## Goal pages audit (every page that fits your goal)", ""]
     sites, done = int(got.get("sites", 0)), int(got.get("audited", 0))
     pct = f"{100 * done / sites:.0f}%" if sites else "100%"
@@ -369,6 +597,7 @@ def lines(got: dict[str, Any]) -> list[str]:
         + f"; already waiting a re-read: {got.get('waiting', 0)}"
     )
     out.append(f"- healed since the last audit: {got.get('healed', 0)}")
+    out += _complete_lines(got)
     wrong = [
         (h, w) for h, r in (got.get("hosts") or {}).items() for w in r.get("wrong", [])
     ]
@@ -378,7 +607,7 @@ def lines(got: dict[str, Any]) -> list[str]:
     for _h, w in sorted(wrong, key=lambda x: x[1]["url"])[:SHOWN]:
         out.append(
             f"  - {w['url']} ({w['issue']}, {w['chars']} chars, "
-            f"{w['tries']} tries; {unread.CAUSES[w['cause']]})"
+            f"{w['tries']} tries; {why.get(w['cause'], w['cause'])})"
         )
     if len(wrong) > SHOWN:
         out.append(f"  - ... and {len(wrong) - SHOWN} more (page_audit.json)")

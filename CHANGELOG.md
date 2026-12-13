@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.143.0] - 2026-12-13
+
+- feat(study): fix entities, mojibake, paywall previews and stored 404 pages in the daily goal page audit, and report per-site completeness
+
 ## [0.142.0] - 2026-12-13
 
 - feat(study): audit and fix every goal page of every site daily in the site doctor

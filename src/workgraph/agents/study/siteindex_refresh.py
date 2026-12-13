@@ -101,5 +101,15 @@ def queue(con: sqlite3.Connection, host: str, today: dt.date) -> int:
 
 
 def keeps_copy(q: sqlite3.Row | dict[str, object], old: sqlite3.Row | None) -> bool:
-    """A failed or empty re-read of a good page: keep the page as it was."""
-    return q["via"] == VIA and old is not None and old["status"] == "ok"
+    """A failed or empty re-read of a good page: keep the page as it was.
+    A stored error page ("404 Page Not Found" as the title) is no good copy:
+    the site's refusal replaces it (``siteindex_pageaudit``, 2026-12-13)."""
+    if q["via"] != VIA or old is None or old["status"] != "ok":
+        return False
+    from workgraph.agents.study.siteindex_pageaudit import error_page
+
+    try:
+        title = str(old["title"] or "")
+    except (IndexError, KeyError):
+        title = ""
+    return not error_page(title)
