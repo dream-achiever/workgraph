@@ -51,6 +51,11 @@ subscribers", "Continue reading this post for free") that the 3,000
 character limit of ``wall`` let through; pages titled with the site's name
 (``sitetitle``: "ByteByteGo | Technical Interview Prep" on every chapter,
 "Medium" on Medium posts) are named from their own heading.
+Each pass found kinds no check knew, so the audit also learns faults from
+each site's own pages (``siteindex_pagefaults``): the line a site cuts its
+short pages at (``cut``: read again), lines on most of its pages
+(``boiler``: taken out) and invisible characters (``junk``: removed); short
+pages nothing explains are reported grouped by how they end.
 """
 
 from __future__ import annotations
@@ -64,6 +69,7 @@ import urllib.parse
 from collections import Counter
 from typing import Any
 
+from workgraph.agents.study import siteindex_pagefaults as faults
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_refresh import VIA as REREAD
 from workgraph.agents.study.siteindex_score import RELEVANT
@@ -91,9 +97,21 @@ ISSUES: dict[str, str] = {
     "shared": "the same text as other goal pages of the site (an upsell, "
     "notice or app shell, not the page): read again",
     "sitetitle": "titled with the site's name: named from its own heading",
+    "junk": "invisible characters (zero-width space, control characters): removed",
+    "boiler": "lines on most pages of its site (ads, promos, menus): taken out",
+    "cut": "ends where its site cuts short pages (a learned marker line): read again",
 }
-OFFLINE = ("search", "untitled", "sitetitle", "escaped", "entities", "mojibake")
-REREAD_ISSUES = ("pdf", "error", "thin", "shared", "wall")
+OFFLINE = (
+    "search",
+    "untitled",
+    "sitetitle",
+    "escaped",
+    "entities",
+    "mojibake",
+    "junk",
+    "boiler",
+)
+REREAD_ISSUES = ("pdf", "error", "thin", "shared", "wall", "cut")
 SHARED_MIN = 3  # goal pages of one site with the same text: not their own text
 TITLE_SHARED_MIN = 3  # goal pages of one site with the same title
 # causes of a page still wrong after every re-read (with siteindex_unread's)
@@ -104,6 +122,9 @@ CAUSES: dict[str, str] = {
     "likely broken or the page moved",
     "shared": "the site sends the same text for each of these addresses: "
     "sign in, render it (`study site render <host>`) or add a site reader",
+    "cut": "the site cuts this page at a line it ends its short pages with "
+    "(a paywall or sign-in box): sign in (`study site signin <host>`) or keep "
+    "the preview",
 }
 # a UTF-16 pair left escaped (an emoji): never meant as reading text
 _PAIR = re.compile(r"\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}")
@@ -308,10 +329,14 @@ def issues_of(
     *,
     shared: bool = False,
     sitetitle: bool = False,
+    boiler: bool = False,
+    cut: bool = False,
 ) -> list[str]:
     """What is wrong with one goal page (``ISSUES`` keys, offline ones first).
     ``shared``: its text is the same as ``SHARED_MIN`` goal pages of its site;
-    ``sitetitle``: ``site_titled`` holds for it (both counted by ``audit``)."""
+    ``sitetitle``: ``site_titled`` holds for it; ``boiler``: it holds its
+    site's boilerplate lines; ``cut``: it ends with its site's cut marker
+    (all four found by ``audit``)."""
     out: list[str] = []
     body = text.strip()
     if body and not in_search:
@@ -326,6 +351,10 @@ def issues_of(
         out.append("entities")
     if mojibake(text) or mojibake(title or ""):
         out.append("mojibake")
+    if faults.junk(text) or faults.junk(title or ""):
+        out.append("junk")
+    if boiler:
+        out.append("boiler")
     if body.startswith("%PDF-"):
         out.append("pdf")
     elif error_page(title):
@@ -336,6 +365,8 @@ def issues_of(
         out.append("shared")
     elif walled(body):
         out.append("wall")
+    elif cut:
+        out.append("cut")
     return out
 
 
@@ -379,8 +410,10 @@ def fix_offline(
     headings: str,
     text: str,
     title: str = "",
+    boiler: set[str] | None = None,
 ) -> list[str]:
-    """Fix ``found``'s offline issues now; returns the ones fixed."""
+    """Fix ``found``'s offline issues now; returns the ones fixed.
+    ``boiler``: the site's boilerplate lines (``siteindex_pagefaults``)."""
     done = []
     if "untitled" in found:
         con.execute(
@@ -397,13 +430,22 @@ def fix_offline(
     if "escaped" in found:
         new = unescape(url, new)
         done.append("escaped")
-    for key, fix in (("entities", unentity), ("mojibake", unmojibake)):
+    for key, fix in (
+        ("entities", unentity),
+        ("mojibake", unmojibake),
+        ("junk", faults.unjunk),
+    ):
         if key in found:
             new = fix(new)
             if title and "untitled" not in found and "sitetitle" not in done:
                 con.execute("UPDATE pages SET title=? WHERE url=?", (fix(title), url))
                 title = fix(title)
             done.append(key)
+    if "boiler" in found and boiler:
+        stripped = faults.unboiler(new, boiler)
+        if stripped != new:
+            new = stripped
+            done.append("boiler")
     if new != text:
         con.execute("UPDATE pages SET text=? WHERE url=?", (new, url))
     if done or "search" in found:
@@ -454,6 +496,9 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
     wrong: list[dict[str, Any]] = []
     bodies = Counter(r[3].strip() for r in rows if len(r[3].strip()) >= THIN_CHARS)
     titles = Counter(r[1].strip().lower() for r in rows if r[1].strip())
+    learned = faults.learn([r[3] for r in rows], store.get_meta(con, faults.META), day)
+    store.set_meta(con, faults.META, learned.stored)
+    explained: set[str] = set()
     for url, title, headings, text, in_search, depth in rows:
         found = issues_of(
             url,
@@ -463,10 +508,16 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
             shared=bodies.get(text.strip(), 0) >= SHARED_MIN,
             sitetitle=titles.get(title.strip().lower(), 0) >= TITLE_SHARED_MIN
             and site_titled(url, title, headings, text),
+            boiler=faults.unboiler(text, learned.boiler) != text,
+            cut=faults.is_cut(text, learned.cut),
         )
         if not found:
             continue
-        fixed.update(fix_offline(con, url, found, headings, text, title))
+        if any(k in REREAD_ISSUES for k in found):
+            explained.add(url)
+        fixed.update(
+            fix_offline(con, url, found, headings, text, title, learned.boiler)
+        )
         net = next((k for k in found if k in REREAD_ISSUES), "")
         if not net:
             continue
@@ -505,6 +556,9 @@ def audit(con: sqlite3.Connection, today: dt.date) -> dict[str, Any]:
         "open": len(new),
         "wrong": wrong,
         "unread": unread_goal(con),
+        "learned": {"cut": len(learned.cut), "boiler": len(learned.boiler)},
+        "learned_today": learned.new,
+        "unexplained": faults.unexplained([(r[0], r[3]) for r in rows], explained),
     }
 
 
@@ -512,9 +566,8 @@ def _cause(url: str, issue: str) -> str:
     """Likely cause of a page still wrong (a ``causes()`` key)."""
     from workgraph.agents.study import siteindex_unread as unread
 
-    return {"pdf": "pdf", "wall": "paid", "error": "broken", "shared": "shared"}.get(
-        issue, unread.cause(url)
-    )
+    known = {"pdf": "pdf", "wall": "paid", "error": "broken", "shared": "shared"}
+    return {**known, "cut": "cut"}.get(issue, unread.cause(url))
 
 
 def causes() -> dict[str, str]:
@@ -620,6 +673,9 @@ def run(paths: Any, cfg: Any, today: dt.date, log: Any) -> dict[str, Any]:
         "per_day": int(getattr(cfg, "site_pages_per_day", 0) or 0),
         "hosts": {},
         "complete": {},
+        "learned": {"cut": 0, "boiler": 0, "sites": 0},
+        "learned_today": {},
+        "unexplained": [],
     }
     fixed: Counter[str] = Counter()
     queued: Counter[str] = Counter()
@@ -646,6 +702,7 @@ def run(paths: Any, cfg: Any, today: dt.date, log: Any) -> dict[str, Any]:
             }
         fixed.update(got["fixed"])
         queued.update(got["queued"])
+        _add_learned(out, host, got)
         if got["wrong"] or got["fixed"] or got["queued"]:
             out["hosts"][host] = {
                 k: got[k] for k in ("pages", "fixed", "queued", "wrong")
@@ -660,6 +717,18 @@ def run(paths: Any, cfg: Any, today: dt.date, log: Any) -> dict[str, Any]:
         f"indexed ({out['unread']} found, not read yet)"
     )
     return out
+
+
+def _add_learned(out: dict[str, Any], host: str, got: dict[str, Any]) -> None:
+    """One site's learned fault kinds added to the day's summary."""
+    have = got.get("learned") or {}
+    if have.get("cut") or have.get("boiler"):
+        out["learned"]["sites"] += 1
+    for k in ("cut", "boiler"):
+        out["learned"][k] += int(have.get(k, 0))
+    if got.get("learned_today"):
+        out["learned_today"][host] = got["learned_today"]
+    out["unexplained"] += got.get("unexplained") or []
 
 
 def _counts(d: dict[str, int]) -> str:
@@ -734,4 +803,4 @@ def lines(got: dict[str, Any]) -> list[str]:
         )
     if len(wrong) > SHOWN:
         out.append(f"  - ... and {len(wrong) - SHOWN} more (page_audit.json)")
-    return out
+    return out + faults.lines(got)

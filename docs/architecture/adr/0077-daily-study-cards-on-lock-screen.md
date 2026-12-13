@@ -1176,6 +1176,20 @@ everything once into a graph, keep it fresh incrementally, and answer questions 
   (when it shares a word with the address's last part) or the heading matching 60% of that part's words;
   home pages and pages with no clear name keep their title. Live run: 133 pages renamed, 193 paid previews
   and 41 template pages queued; a second run the same day changes nothing.
+  Learned kinds (2026-12-13, `siteindex_pagefaults`): every hand pass found kinds no check knew, so the
+  audit also finds faults by how a page differs from the other goal pages of its own site and keeps what it
+  learns per site (meta `page_learned`), with no model: (1) `cut`, read again: a line ending 3+ of the
+  site's short pages (under a quarter of its median, median 2,000+, 8+ goal pages), when pages ending with
+  it are under half the length of its pages without it and the line speaks of access (subscribe, sign in,
+  member, premium, paid, unlock, ...), marks where the site cuts pages; every page ending with it, of any
+  length, is read again (cause `cut`). (2) `boiler`, offline: a 30+ character line on 30% (and 5+) of the
+  site's goal pages (ad, promo, menu, newsletter box) is taken out of each page outside code blocks, unless
+  that takes half the page. (3) `junk`, offline: zero-width spaces, byte order marks, soft hyphens and
+  control characters removed (the emoji joiner stays). Short pages nothing explains are reported grouped by
+  their last line, so the next kind shows up in the daily report without a hand scan. Run on a copy of the
+  live index: 7 cut markers learned (6 real paywalls, 1 call to action), 124 pages queued, 986 boilerplate
+  lines on 143 sites taken out of 8,819 pages, 625 pages cleaned of invisible characters; the next day
+  changed nothing.
 - **Goal only** (`goal_only`, default off, 2026-12-11): keep only what serves a goal. Site search (CLI and
   `workgraph_site_explore`) defaults to any goal (`*`), `site explain` drops pages under `RELEVANT`, and the
   bookmark reader asks `goal_fit.Judge` about each read page or video (title and transcript): kept when the

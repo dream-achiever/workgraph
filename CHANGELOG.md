@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.146.0] - 2026-12-13
+
+- feat(study): learn new page fault kinds from each site's own pages in the daily goal page audit
+
 ## [0.145.0] - 2026-12-13
 
 - feat(study): read template and paid-preview goal pages again and name pages titled with their site in the daily goal page audit
