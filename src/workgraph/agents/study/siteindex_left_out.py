@@ -87,11 +87,10 @@ def _company_why(
     import urllib.parse
 
     from workgraph.agents.study import siteindex_companies as companies
-    from workgraph.agents.study.siteindex_company_blogs import BLOGS
 
     blog = companies.blog_for(host, mine)
     if blog is None and (brand := companies.brand_of(host)):
-        blog = BLOGS[brand][1]  # a docs/product subdomain: its company's blog
+        blog = companies.readable_blog(brand)  # a docs/product subdomain
     if blog:
         u = urllib.parse.urlsplit(blog)
         bhost = u.netloc.lower().removeprefix("www.")

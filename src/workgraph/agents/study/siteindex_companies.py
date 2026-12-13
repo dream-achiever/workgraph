@@ -121,6 +121,14 @@ def brand_of(host: str) -> str:
     return ""
 
 
+def readable_blog(brand: str) -> str:
+    """The brand's engineering blog URL; "" when it sits on a career website
+    (``careersatdoordash.com/engineering-blog``): every page there is a job
+    page, never read."""
+    url = BLOGS[brand][1]
+    return "" if job_host(urllib.parse.urlsplit(url).netloc) else url
+
+
 def _is_company_site(host: str, brand: str) -> bool:
     """The company's own website or a corporate subdomain of it, not a
     product or docs subdomain (``developers.google.com`` stays)."""
@@ -154,7 +162,7 @@ def blog_for(host: str, mine: dict[str, str] | None = None) -> str | None:
         return mine[h] or None
     brand = brand_of(h)
     if brand and (is_career(h) or _is_company_site(h, brand)):
-        return BLOGS[brand][1]
+        return readable_blog(brand)
     if is_career(h):
         return ""
     return None

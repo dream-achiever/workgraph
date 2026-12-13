@@ -136,10 +136,12 @@ NOT_PRODUCT = frozenset({"thoughtworks", "goldmansachs", "ibm"})
 def product_blogs() -> list[tuple[str, bool]]:
     """(blog URL, whole site) of every product company, one per host+path; a
     blog on its own host is read whole, one under a path page by page."""
+    from workgraph.agents.study.siteindex_companies import readable_blog
+
     out: dict[str, tuple[str, bool]] = {}
     for brand, (_, url) in sorted(BLOGS.items()):
-        if brand in NOT_PRODUCT:
-            continue
+        if brand in NOT_PRODUCT or not readable_blog(brand):
+            continue  # a blog on a career website is never read
         p = urllib.parse.urlsplit(url)
         whole = p.path in ("", "/")
         out.setdefault(url.rstrip("/").lower(), (url, whole))

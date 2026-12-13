@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Interview experiences from Glassdoor, AmbitionBox and LeetCode Discuss
-(ADR-0077 §39).
+"""Interview experiences from Glassdoor, AmbitionBox, LeetCode Discuss and
+Blind (ADR-0077 §39).
 
 These sites are mostly job ads, salaries and reviews; what helps the study
 goal is how engineers at product and AI companies were interviewed. Only
@@ -19,7 +19,10 @@ Discuss is a script app: ``LISTING`` is a workgraph page that
 ``bookmarks_readers.leetcode`` answers from LeetCode's public API (latest
 posts tagged ``interview`` that name the company). Glassdoor answers bots
 with a check page, so only your bookmarked Glassdoor interview pages are
-tried (the archive copy when blocked).
+tried (the archive copy when blocked). Blind (``teamblind.com``) serves
+plain HTML: its Interview Experiences topic is read every day, and a post
+only when its title names a target company and an interview step (onsite,
+phone screen, final round, offer...); salaries, jobs and gossip never.
 """
 
 from __future__ import annotations
@@ -35,8 +38,10 @@ from workgraph.agents.study.siteindex_publisher import AI_COMPANIES
 AMBITIONBOX = "ambitionbox.com"
 GLASSDOOR = ("glassdoor.com", "glassdoor.co.in")
 LEETCODE = "leetcode.com"
+BLIND = "teamblind.com"
+BLIND_TOPIC = "https://www.teamblind.com/topics/Interview-Experiences"
 # sites where only interview experiences are read
-OWNED = frozenset({AMBITIONBOX, *GLASSDOOR})
+OWNED = frozenset({AMBITIONBOX, *GLASSDOOR, BLIND})
 LISTING = "https://leetcode.com/discuss/topic/interview/{company}/"
 BUDGET = 600
 # a brand's AmbitionBox company slug when it differs (checked live 2026-12-12)
@@ -50,6 +55,8 @@ AMBITIONBOX_SLUG = {
 NO_AMBITIONBOX = frozenset(
     {"anthropic", "booking", "grab", "heroku", "googleresearch", "line"}
 )
+# the name a post title uses for a brand in the company list
+ALIASES = {"meta": "facebook"}
 # brand names that are everyday words in a LeetCode post title
 AMBIGUOUS = frozenset(
     {"booking", "line", "square", "notion", "modal", "runway", "grab", "cred",
@@ -69,6 +76,13 @@ _OFF_ROLE = re.compile(
     r"|executive|telecaller|business)(-|$)"
 )
 _AB = re.compile(r"^/interviews/([a-z0-9-]+)-interview-questions(?:/([a-z0-9-]+))?/?$")
+_BLIND_POST = re.compile(r"^/post/([a-z0-9-]+)-[a-z0-9]{8}/?$", re.I)
+# a step of an interview or offer in a Blind post title
+_STEP = re.compile(
+    r"(^|-)(interviews?|interviewing|onsite|on-site|phone-screen|screening"
+    r"|final-round|round-\d|loop|offers?|system-design|coding-round"
+    r"|hiring-manager|team-match(ing)?)(-|$)"
+)
 _GD = re.compile(r"^/Interview/([A-Za-z0-9-]+?)-Interview-(?:Questions|RVW)", re.I)
 _LC_POST = re.compile(
     r"^/discuss/(?:post|interview-experience|interview-question)/(\d{3,})/([\w-]*)"
@@ -127,6 +141,23 @@ def _glassdoor(path: str) -> bool:
     return not rest or not _OFF_ROLE.search(rest)
 
 
+def _named(words: list[str]) -> bool:
+    """A post title's words name a target company (not an everyday word)."""
+    cos = companies()
+    return any(ALIASES.get(w, w) in cos and w not in AMBIGUOUS for w in words)
+
+
+def _blind(path: str) -> bool:
+    if path.rstrip("/").lower() == urllib.parse.urlsplit(BLIND_TOPIC).path.lower():
+        return True
+    m = _BLIND_POST.match(path)
+    if not m:
+        return False
+    slug = m.group(1).lower()
+    return _named(slug.split("-")) and bool(_STEP.search(slug)) and not (
+        _OFF_ROLE.search(slug))  # fmt: skip
+
+
 def _leetcode(url: str) -> bool:
     p = urllib.parse.urlsplit(url)
     if m := _LC_LIST.match(p.path):
@@ -135,8 +166,7 @@ def _leetcode(url: str) -> bool:
     if not m:
         return False
     words = [w for w in m.group(2).lower().split("-") if w]
-    named = {w for w in words if w in companies() and w not in AMBIGUOUS}
-    return bool(named) and not _OFF_ROLE.search("-".join(words))
+    return _named(words) and not _OFF_ROLE.search("-".join(words))
 
 
 def in_scope(url: str) -> bool:
@@ -150,6 +180,8 @@ def in_scope(url: str) -> bool:
         return _glassdoor(path)
     if host == LEETCODE:
         return _leetcode(url)
+    if host == BLIND:
+        return _blind(path)
     return False
 
 
@@ -181,6 +213,9 @@ def apply(sites: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "interview": True,
                 "budget": max(int(s.get("budget") or 0), BUDGET),
             }
+            if h.removeprefix("www.") == BLIND:  # new experiences daily
+                seeds = list(dict.fromkeys([*(s.get("seeds") or []), BLIND_TOPIC]))
+                s = s | {"seeds": seeds, "daily_urls": [BLIND_TOPIC]}
         elif h == LEETCODE:
             daily = [u for u in s.get("seeds") or [] if _LC_LIST.match(
                 urllib.parse.urlsplit(u).path)]  # fmt: skip

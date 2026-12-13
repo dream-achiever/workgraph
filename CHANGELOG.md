@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.141.0] - 2026-12-13
+
+- feat(study): read Blind interview experiences, and never use a company blog hosted on a career website
+
 ## [0.140.5] - 2026-12-13
 
 - fix(study): never index any page of a career website, and keep job pages out of answers

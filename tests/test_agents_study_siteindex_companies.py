@@ -145,3 +145,17 @@ def test_your_overrides_win(tmp_path: Path) -> None:
     assert next(s for s in out if s["host"] == "example.dev")["seeds"] == [
         "https://example.dev/eng/"
     ]
+
+
+def test_a_blog_on_a_career_website_is_never_used() -> None:
+    from workgraph.agents.study import siteindex_company_blogs as cb
+    from workgraph.agents.study import siteindex_interview_exp as interview
+
+    # DoorDash's blog sits on careersatdoordash.com: every page a job page
+    assert co.readable_blog("doordash") == ""
+    assert co.blog_for("doordash.com") == ""
+    assert co.blog_for("careersatdoordash.com") == ""
+    assert not any("careersatdoordash" in u for u, _ in cb.product_blogs())
+    assert co.readable_blog("uber").startswith("https://")
+    # its interview experiences are still wanted
+    assert "doordash" in interview.companies()

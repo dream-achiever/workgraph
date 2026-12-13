@@ -245,3 +245,33 @@ def test_a_listing_with_two_posts_and_a_one_line_post_are_read(
     )
     with pytest.raises(readers.ReadError, match="characters"):
         readers.read("https://leetcode.com/discuss/post/123456/x/", None)  # type: ignore[arg-type]
+
+
+def test_blind_reads_interview_posts_of_target_companies_only() -> None:
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_interview_exp as ie
+
+    b = "https://www.teamblind.com"
+    for path in (
+        "/topics/Interview-Experiences",
+        "/post/databricks-final-round-l4eotoo1",
+        "/post/meta-e6-phone-screen-no-feedback-after-almost-a-week-evaavex4",
+        "/post/new-interview-process-at-google-wegovb2j",
+        "/post/anthropic-inference-engineer-onsite-8rqba7cn",
+    ):
+        assert ie.in_scope(b + path), path
+        assert not crawl.job_page(b + path), path
+    for path in (
+        "/post/thrifty-bf-and-i-broke-up-today-5ki8b6dp",  # gossip
+        "/post/amazon-is-the-best-habys8mt",  # no interview step
+        "/post/getting-laid-off-was-like-winning-the-lottery-dnzpprly",
+        "/post/google-sales-interview-tips-ab12cd34",  # off role
+        "/post/google-recruiter-call-after-onsite-8rqba7cn",  # strict: recruiter
+        "/company/Airbnb/salaries/solutions-architecture/austin",
+        "/jobs",
+    ):
+        assert not ie.in_scope(b + path), path
+    assert ie.owns("teamblind.com")
+    site = ie.apply([{"host": "teamblind.com", "url": b + "/", "seeds": []}])[0]
+    assert site["interview"] and not site["whole"]
+    assert site["daily_urls"] == [ie.BLIND_TOPIC] and ie.BLIND_TOPIC in site["seeds"]

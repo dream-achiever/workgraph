@@ -23,7 +23,9 @@ def test_product_blogs_skip_consulting_and_split_whole_from_path() -> None:
     assert got["https://medium.com/airbnb-engineering"] is False
     for brand in NOT_PRODUCT:
         assert BLOGS[brand][1] not in got
-    assert len(got) == len(BLOGS) - len(NOT_PRODUCT)
+    # a blog on a career website (careersatdoordash.com) is never read
+    assert "https://careersatdoordash.com/engineering-blog/" not in got
+    assert len(got) == len(BLOGS) - len(NOT_PRODUCT) - 1
 
 
 def test_eng_blogs_pack_carries_every_product_blog_and_its_old_entries() -> None:
