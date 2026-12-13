@@ -269,6 +269,9 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
     from workgraph.agents.career.cli import add_career_parser
 
     add_career_parser(asub)
+    from workgraph.agents.goalsync import add_goal_parser
+
+    add_goal_parser(asub)
     from workgraph.agents.evolve.cli import add_evolve_parser
 
     add_evolve_parser(asub)
@@ -633,6 +636,14 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents.brief import cli as brief_cli
 
             return brief_cli.cmd_brief(args, paths)
+        if command == "goal":
+            from workgraph.agents import goalsync
+
+            return goalsync.cmd_goal(args, paths)
+        if command in ("study", "career"):
+            from workgraph.agents import goalsync
+
+            goalsync.ensure(paths)  # follow the latest goal file first
         if command == "study":
             from workgraph.agents.study import cli as study_cli
 

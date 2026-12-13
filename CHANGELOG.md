@@ -12,6 +12,18 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.132.0] - 2026-12-13
+
+### Added
+
+- `workgraph agents goal file|sync|status`: one goal file that study, career and jobs
+  follow. Before every `study` and `career` command (scheduled jobs too), a changed goal
+  file updates the study priority roles and rotation (and so the daily pack and mocks),
+  job-lead boost words, and the site index goal tree (and so site, bookmark and YouTube
+  goal filtering). Settings added by hand are kept; with no goal file nothing changes.
+- Mock question banks: FDE security review, executive demo and hand-off; AI design with
+  MCP agents and evals, LLM serving (batching, KV cache) and working with coding agents.
+
 ## [0.131.0] - 2026-12-13
 
 - feat(study): goal tracks and curriculum roles for languages, inference, FDE and AI platform

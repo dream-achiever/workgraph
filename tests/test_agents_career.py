@@ -290,6 +290,15 @@ def test_missing_debriefs_match_by_round_then_by_count(paths: HubPaths) -> None:
 # --------------------------------------------------------------------- mock
 
 
+def test_builtin_banks_cover_fde_ai_platform_and_inference(paths: HubPaths) -> None:
+    fde = " ".join(mock.load_rubric(paths, "fde").questions).lower()
+    ai = " ".join(mock.load_rubric(paths, "ai").questions).lower()
+    for word in ("security", "demo", "hand"):
+        assert word in fde, word
+    for word in ("mcp", "kv cache", "coding agents", "eval"):
+        assert word in ai, word
+
+
 def test_rubric_builtin_and_hub_override(paths: HubPaths) -> None:
     r = mock.load_rubric(paths, "design")
     assert [ln.id for ln in r.lines][:2] == ["requirements", "api"]

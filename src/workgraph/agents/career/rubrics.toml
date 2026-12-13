@@ -180,6 +180,9 @@ questions = [
   "Design a code-review assistant that comments on pull requests.",
   "Design semantic search for an e-commerce catalogue of 50 million products.",
   "Design a system that extracts fields from scanned invoices with an LLM.",
+  "Design an agent that uses MCP tools to act in a company's systems, with an eval set and cost and latency budgets.",
+  "Design an LLM serving layer for 5,000 requests a second: batching, KV cache, quantisation and autoscaling on GPUs.",
+  "Your team now writes most code with coding agents. Design the specs, context, review and checks so quality does not drop.",
 ]
 
 [kinds.ai.lines.problem]
@@ -231,6 +234,9 @@ questions = [
   "A hospital wants to summarise patient notes with an LLM. How do you scope, build and roll it out?",
   "Your deployment at a customer is live but adoption is low. What do you do?",
   "A customer's production integration with your product fails every night at 2 am. How do you handle it?",
+  "The customer's security team must approve your deployment before go-live. How do you prepare and pass the review?",
+  "You demo to the customer's executives on Friday and the pilot data is still messy. How do you plan the demo?",
+  "After three months on site you hand the system over to the customer's team. What do you deliver so they can run it?",
 ]
 
 [kinds.fde.lines.discovery]
