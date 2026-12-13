@@ -1,0 +1,26 @@
+src/workgraph/agents/skill_park.py
+  s_08963dfac61977::t_c8b517db2ece03 131-144,146-150
+  s_08963dfac61977::t_1c1c0c631bb9d0 145
+  s_08963dfac61977::t_e5588d34a3c759 198-199
+  s_08963dfac61977::t_f2dc9af9485e9f 12-15
+  s_08963dfac61977::t_5fc187c785de03 59-63
+tests/test_agents_skill_park.py
+  s_08963dfac61977::t_09c9970867128a 135-137,140-168,170-172
+  s_08963dfac61977::t_f27bc8cc28adea 138-139,169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "55db165ee8c18f97bdac75e55a1809af559afd4c",
+  "prompts": {},
+  "sessions": {
+    "s_08963dfac61977": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b645410a-2561-434a-a486-89d0c4518332",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
