@@ -4,7 +4,10 @@
 
 - **Are you signed in?** ``signed_in`` looks only at the *names* of the
   site's cookies in your Chromium browsers (a session, auth or token cookie);
-  no value is decrypted for this.
+  no value is decrypted for this. ``storage_signed_in`` also sees a site
+  that keeps you signed in in the browser's storage (a Firebase Auth user in
+  its IndexedDB) and sets its server cookie only while Chrome is open
+  (bytebytego.com): ``todo`` counts either.
 - **Which sites to sign in to?** ``todo`` ranks indexed sites where signing
   in unlocks more: pages that showed a sign-in or premium wall, course sites,
   and the sites you bookmarked most, not yet signed in.
@@ -67,6 +70,47 @@ def signed_in(home: Path, host: str, profile: str = "") -> bool:
         _SESSION.search(n) and not _NOT_SESSION.search(n)
         for n in cookie_names(home, host, profile)
     )
+
+
+_FIREBASE_USER = "firebase:authUser:".encode("utf-16-be")  # IndexedDB key text
+
+
+def idb_dirs(home: Path, host: str) -> list[Path]:
+    """The site's IndexedDB folders in every Chromium profile and in
+    workgraph's study profile (``<study>/siteindex/browser``)."""
+    from workgraph.agents.study import signin as browsers
+
+    profiles = [
+        root / folder
+        for rel in browsers.BROWSERS.values()
+        if (root := home / rel).is_dir()
+        for folder in browsers._profiles(root)
+    ]
+    profiles.append(store.root(HubPaths(home)) / "browser" / "Default")
+    bare = host.removeprefix("www.")
+    return [
+        d
+        for prof in profiles
+        for h in dict.fromkeys((host, bare, f"www.{bare}"))
+        if (d := prof / "IndexedDB" / f"https_{h}_0.indexeddb.leveldb").is_dir()
+    ]
+
+
+def storage_signed_in(home: Path, host: str) -> bool:
+    """Signed in where the site keeps the session in the browser, not in a
+    lasting cookie: a Firebase Auth user in its IndexedDB. Signing out deletes
+    that record, so the newest write per key decides. Names only, no value
+    is read."""
+    from workgraph.agents.study import leveldb
+
+    for d in idb_dirs(home, host):
+        newest: dict[bytes, tuple[int, bool]] = {}
+        for key, value, seq in leveldb.ops(d):
+            if _FIREBASE_USER in key and seq >= newest.get(key, (-1, False))[0]:
+                newest[key] = (seq, bool(value))
+        if any(put for _, put in newest.values()):
+            return True
+    return False
 
 
 def account_check(raw: str, account: str) -> str:
@@ -151,7 +195,9 @@ def todo(
 ) -> list[dict[str, Any]]:
     """Sites where signing in unlocks the most, best first. Sites you chose
     to skip or to read from public pages only are left out."""
-    is_signed = is_signed or (lambda h, host: signed_in(h, host))
+    is_signed = is_signed or (
+        lambda h, host: signed_in(h, host) or storage_signed_in(h, host)
+    )
     known = set(store.hosts(paths))
     picked = choices(paths)
     out = []

@@ -108,7 +108,8 @@ def _handle(data: bytes, pos: int) -> tuple[int, int, int]:
     return off, size, pos
 
 
-def table(path: Path) -> Iterator[Entry]:
+def table(path: Path, deletes: bool = False) -> Iterator[Entry]:
+    """Puts in a table; with ``deletes``, deletions too (value ``None``)."""
     data = path.read_bytes()
     if (
         len(data) < 48
@@ -130,9 +131,11 @@ def table(path: Path) -> Iterator[Entry]:
             tag = struct.unpack_from("<Q", ikey, len(ikey) - 8)[0]
             if tag & 0xFF == 1:  # a value (0 = a deletion)
                 yield ikey[:-8], value, tag >> 8
+            elif deletes and tag & 0xFF == 0:
+                yield ikey[:-8], None, tag >> 8  # type: ignore[misc]
 
 
-def log(path: Path) -> Iterator[Entry]:
+def log(path: Path, deletes: bool = False) -> Iterator[Entry]:
     """Puts in a write-ahead log: 32 KB blocks of checksummed records holding
     write batches (sequence, count, then put/delete records)."""
     data = path.read_bytes()
@@ -172,6 +175,8 @@ def log(path: Path) -> Iterator[Entry]:
                     vlen, p = varint(batch, p)
                     yield key, batch[p : p + vlen], seq + i
                     p += vlen
+                elif deletes:
+                    yield key, None, seq + i  # type: ignore[misc]
         except (IndexError, ValueError):
             continue
 
@@ -182,5 +187,16 @@ def entries(folder: Path) -> Iterator[Entry]:
         reader = table if f.suffix == ".ldb" else log
         try:
             yield from reader(f)
+        except (OSError, ValueError, struct.error, IndexError):
+            continue
+
+
+def ops(folder: Path) -> Iterator[tuple[bytes, bytes | None, int]]:
+    """Every put and deletion (value ``None``) in a LevelDB folder: the
+    highest sequence per key says whether the key still exists."""
+    for f in sorted(folder.glob("*.ldb")) + sorted(folder.glob("*.log")):
+        reader = table if f.suffix == ".ldb" else log
+        try:
+            yield from reader(f, deletes=True)
         except (OSError, ValueError, struct.error, IndexError):
             continue

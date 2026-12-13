@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.137.1] - 2026-12-13
+
+- fix(study): site signin sees a sign-in kept in browser storage, not only cookies
+
 ## [0.137.0] - 2026-12-13
 
 - feat(schedule): run model jobs on battery, ask for VPN, keep metrics in model hours
