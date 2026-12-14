@@ -202,13 +202,15 @@ def test_describe_every_part() -> None:
 def test_print_table(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     paths = _hub(tmp_path)
     _plist(paths, "com.me.ok", StartInterval=600)
-    _plist(paths, "com.me.blk", StartInterval=600, WatchPaths=["/tmp/f"])
+    _plist(paths, "com.me.blk", StartInterval=600, QueueDirectories=["/tmp/f"])
+    _plist(paths, "com.me.w", StartInterval=600, WatchPaths=["/tmp/f"])
     _plist(paths, "com.workgraph.x", StartInterval=600)
     al.print_table(al.scan(paths))
     lines = capsys.readouterr().out.splitlines()
     by_label = {line.split()[0]: line for line in lines}
     assert "-> schedule job me.ok (every 10 min)" in by_label["com.me.ok"]
-    assert "watches 1 file path(s)" in by_label["com.me.blk"]
+    assert "QueueDirectories" in by_label["com.me.blk"]
+    assert "adoptable" in by_label["com.me.w"]  # file watch: the watch trigger
     assert by_label["com.workgraph.x"].split()[1] == "workgraph"
 
 

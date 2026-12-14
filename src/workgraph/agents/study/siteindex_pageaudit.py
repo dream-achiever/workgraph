@@ -70,6 +70,7 @@ import urllib.parse
 from collections import Counter
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.study import siteindex_pagefaults as faults
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_refresh import VIA as REREAD
@@ -662,6 +663,7 @@ def _resumed(resume: dict[str, Any] | None, today: dt.date) -> dict[str, Any] | 
     return resume
 
 
+@featurelog.feature("page-audit")
 def run(
     paths: Any,
     cfg: Any,

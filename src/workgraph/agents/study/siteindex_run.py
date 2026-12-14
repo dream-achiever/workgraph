@@ -21,6 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_crawl as crawl
 from workgraph.agents.study import siteindex_planner as planner
@@ -164,6 +165,7 @@ def rebuild(paths: HubPaths, only: str) -> list[str]:
     return gone
 
 
+@featurelog.feature("crawl")
 def run(
     paths: HubPaths,
     account: str = "",
@@ -239,7 +241,16 @@ def run(
         chosen = _new_bookmarks_first(paths, chosen, today, log)
         out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}
         picked = signin.choices(paths) if signin_first else {}
+        from workgraph.agents.study import site_pause
+
+        # paused today (HTTP 429, or the daily health check found it down):
+        # the daily pack's site sync already waits; the index waits too
+        held = site_pause.paused(paths, today) if skip_done else set()
+        if paused_now := [s["host"] for s in chosen if s["host"] in held]:
+            log(f"site index: {len(paused_now)} paused site(s) wait: {paused_now[:5]}")
         for s in chosen:
+            if s["host"] in held:
+                continue
             if len(out["sites"]) >= max_sites or time.monotonic() >= deadline:
                 break
             if out["sites"] and deadline - time.monotonic() < MIN_SITE_S:

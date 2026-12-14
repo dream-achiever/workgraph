@@ -84,3 +84,56 @@ def test_seed_passes_the_cap_and_deadline(monkeypatch: Any) -> None:
     logs: list[str] = []
     crawl.seed(late, site, get, robots, logs.append, deadline=time.monotonic() - 1)
     assert calls == [] and any("cut short" in m for m in logs)
+
+
+def _site_get(calls: list[str]) -> Any:
+    def get(url: str) -> bytes:
+        calls.append(url)
+        if url.endswith("robots.txt"):
+            return b"Sitemap: https://big.example.org/sitemap.xml\n"
+        if url.endswith("sitemap.xml"):
+            return _index(300)
+        return _child(len(calls))
+
+    return get
+
+
+SITE = {"url": "https://big.example.org/", "paths": []}
+
+
+def test_listing_without_deadline_reads_every_child_map() -> None:
+    calls: list[str] = []
+    _, urls, _ = sites.listing(SITE, _site_get(calls))
+    assert len(calls) == 302 and len(urls) == 3000  # the old behaviour stays
+
+
+def test_listing_deadline_stops_the_sitemaps() -> None:
+    """The daily pack's site sync once sat silent for hours in one site's
+    sitemap index (2026-12-11, 2026-12-14): past the deadline no sitemap is
+    fetched, and the log says why."""
+    calls: list[str] = []
+    logs: list[str] = []
+    late = time.monotonic() - 1
+    sites.listing(SITE, _site_get(calls), logs.append, deadline=late)
+    assert calls == ["https://big.example.org/robots.txt"]
+    assert any("time limit reached in its sitemaps" in m for m in logs)
+
+
+def test_sync_site_passes_its_deadline_to_the_listing(
+    tmp_path: Any, monkeypatch: Any
+) -> None:
+    from workgraph.agents.context import HubPaths
+
+    paths = HubPaths(home=tmp_path)
+    seen: list[float] = []
+
+    def fake_listing(site: Any, get: Any, log: Any, deadline: float = 0.0) -> Any:
+        seen.append(deadline)
+        return sites.urllib.robotparser.RobotFileParser(), {}, 0
+
+    monkeypatch.setattr(sites, "listing", fake_listing)
+    end = time.monotonic() + 60
+    sites.sync_site(paths, dict(SITE), lambda u: b"", deadline=end, pause=0)
+    fake = lambda: 0.0  # noqa: E731  a test clock: its deadline is not monotonic
+    sites.sync_site(paths, dict(SITE), lambda u: b"", deadline=5, pause=0, clock=fake)
+    assert seen == [end, 0.0]

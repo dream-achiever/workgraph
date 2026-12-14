@@ -60,6 +60,8 @@ class Lead:
     @classmethod
     def from_json(cls, raw: dict[str, Any]) -> Lead:
         known = {k: v for k, v in raw.items() if k in cls.__dataclass_fields__}
+        if isinstance(known.get("title"), str):  # leads saved before dedupe trimmed it
+            known["title"] = " ".join(known["title"].split())
         return cls(**known)
 
 
@@ -146,6 +148,7 @@ def dedupe(
     out: list[Lead] = []
     for lead in leads:
         lead.url = canonical_url(lead.url)
+        lead.title = " ".join(lead.title.split())  # same key: _norm drops spaces
         k = key(lead)
         if lead.url in seen_urls:
             continue

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.career import brag, store
 from workgraph.agents.career import profile as facts_mod
 from workgraph.agents.career.presence import (
@@ -98,6 +99,7 @@ def import_export(paths: HubPaths, source: Path) -> dict[str, Any]:
     return data
 
 
+@featurelog.feature("linkedin")
 def refresh_linkedin(
     paths: HubPaths, conf: dict[str, Any]
 ) -> tuple[dict[str, Any], str]:
@@ -117,6 +119,7 @@ def refresh_linkedin(
     return cached, ""
 
 
+@featurelog.feature("plan")
 def plan(
     paths: HubPaths, gh: GitHub, private_terms: list[str], li: dict[str, Any]
 ) -> Plan:
@@ -205,6 +208,7 @@ def plan(
     return p
 
 
+@featurelog.feature("previews")
 def write_previews(
     paths: HubPaths, p: Plan, files: dict[str, str] | None = None
 ) -> None:
@@ -279,6 +283,7 @@ def hand_edited(paths: HubPaths, live_readme: str | None) -> bool:
     return bool(last and live_readme is not None and _digest(live_readme) != last)
 
 
+@featurelog.feature("apply")
 def apply(paths: HubPaths, gh: GitHub, p: Plan, force: bool = False) -> list[str]:
     done: list[str] = []
     fields = {**p.user_changes, **(p.kept_fields if force else {})}
@@ -319,6 +324,7 @@ def apply(paths: HubPaths, gh: GitHub, p: Plan, force: bool = False) -> list[str
     return done
 
 
+@featurelog.feature("verify")
 def verify(gh: GitHub, p: Plan, force: bool = False) -> list[str]:
     """After ``apply``: what GitHub serves now against what was written."""
     live = gh.fetch()

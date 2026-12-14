@@ -77,6 +77,15 @@ def engagement(lead: Lead) -> list[str]:
     return [k for k, rx in words()["engagement"].items() if re.search(rx, text, re.I)]
 
 
+def skill_label(skill: str) -> str:
+    """A skill pattern as a word to show: "rest(ful)? apis?" -> "rest api"."""
+    t = skill.split("|")[0].replace("\\b", "")
+    t = re.sub(r"\([^()]*\)\?", "", t)  # optional groups
+    t = re.sub(r"\[(.)[^\]]*\]", r"\1", t)  # [- ] -> -
+    t = re.sub(r"[A-Za-z]\?", "", t).replace("?", "").replace("\\", "")
+    return " ".join(t.split()) or skill
+
+
 def skill_hits(lead: Lead, skills: list[str]) -> list[str]:
     text = f"{lead.title} {' '.join(lead.tags)} {lead.text[:6000]}".lower()
     out = []
@@ -84,7 +93,7 @@ def skill_hits(lead: Lead, skills: list[str]) -> list[str]:
         rx = s if any(c in s for c in "\\|()[]?+*") else rf"\b{re.escape(s.lower())}\b"
         try:
             if re.search(rx, text, re.I):
-                out.append(s.split("|")[0].replace("\\b", "").replace("\\", ""))
+                out.append(skill_label(s))
         except re.error:
             continue
     return out
@@ -201,6 +210,35 @@ def order(lead: Lead, cfg: LeadsConfig | None = None) -> tuple[Any, ...]:
     )
 
 
+def _excluded(lead: Lead, cfg: LeadsConfig) -> str:
+    text = f"{lead.title} {lead.company} {lead.text[:4000]}".lower()
+    for w in cfg.exclude:
+        if w and re.search(rf"\b{re.escape(w.lower())}\b", text):
+            return f"excluded word: {w}"
+    return ""
+
+
+def off_now(lead: Lead, cfg: LeadsConfig, where: str = "") -> str:
+    """Why a lead kept on an earlier day fails today's rules, or ''.
+
+    Rules only (no fetch, no model): excluded words and the goal as set now,
+    and ``where``, the location the employer's own board gives the job (a
+    job board may say "anywhere" for a role the employer limits to one
+    country). Earlier leads get no new expensive work; these are free."""
+    from dataclasses import replace
+
+    from workgraph.agents.career.leads import nightfit
+
+    why = _excluded(lead, cfg) or goalmod.apply(replace(lead), cfg.goal)
+    if why:
+        return why
+    if where.strip() and where.strip() != lead.location.strip():
+        ok, place = nightfit.eligibility(replace(lead, location=where), cfg)
+        if not ok:
+            return f"employer's board: {place}"
+    return ""
+
+
 def drop_reason(lead: Lead, cfg: LeadsConfig, fb: Feedback, today: dt.date) -> str:
     """Why the lead is filtered out, or '' to keep it."""
     if not lead.eligible:
@@ -211,10 +249,9 @@ def drop_reason(lead: Lead, cfg: LeadsConfig, fb: Feedback, today: dt.date) -> s
         return "type: " + "/".join(lead.engagement)
     if not lead.engagement and not cfg.keep_unknown_type:
         return "type not posted"
-    text = f"{lead.title} {lead.company} {lead.text[:4000]}".lower()
-    for w in cfg.exclude:
-        if w and re.search(rf"\b{re.escape(w.lower())}\b", text):
-            return f"excluded word: {w}"
+    why = _excluded(lead, cfg)
+    if why:
+        return why
     if lead.id in fb.rejected:
         return "not for me"
     if lead.company.strip().lower() in fb.muted:

@@ -5,8 +5,10 @@ Job boards link to their own page, which links to the employer, which links
 to the form. This module skips the middle pages, in this order:
 
 1. the lead's URL is already an application form (an ATS such as Greenhouse,
-   Lever, Ashby, Workable, or a Google Form);
-2. the post's text links one (``plain`` keeps link targets visible);
+   Lever, Ashby, Workable, or a Google Form), or the lead came from the
+   company's own board (``greenhouse:okta``): its page is the form;
+2. the post's text links one (``plain`` keeps link targets visible), except
+   a request form for interview accommodations;
 3. the company has a public Greenhouse, Lever or Ashby board (their
    documented public APIs) with a job of the same title;
 4. the board's own redirect link (``/go/``, ``/apply``) ends on the employer.
@@ -120,6 +122,7 @@ class ApplyLink:
     slug: str = ""
     job: str = ""
     checked: str = ""
+    where: str = ""  # the location the employer's own board gives the job
 
     @property
     def direct(self) -> bool:
@@ -185,14 +188,40 @@ def match_form(url: str) -> ApplyLink | None:
     return None
 
 
+# Words just before a form link that make it something other than the
+# application (Okta links an accommodation request form in every post).
+_NOT_APPLY = re.compile(r"(?i)accommodat\w*|disabilit\w*|reasonable adjust\w*")
+_GH_JID = re.compile(r"[?&]gh_jid=(\d+)")
+OWN_BOARDS = ("greenhouse", "lever", "ashby")  # sources.py kinds with a form
+
+
 def from_text(text: str) -> ApplyLink | None:
-    """The first application-form link in the post (forms before job pages)."""
-    for raw in _URL.findall(text or ""):
-        hit = match_form(raw)
-        if hit:
+    """The first application-form link in the post (forms before job pages),
+    skipping a form the sentence before it names as something else."""
+    text = text or ""
+    for m in _URL.finditer(text):
+        hit = match_form(m.group(0))
+        if hit and not _NOT_APPLY.search(text[max(0, m.start() - 200) : m.start()]):
             hit.how = "linked in the post"
             return hit
     return None
+
+
+def from_own_board(lead: Lead) -> ApplyLink | None:
+    """A lead read from the company's own board (source ``greenhouse:okta``):
+    its page is the application (Greenhouse sends its form to that page)."""
+    kind, _, slug = lead.source.partition(":")
+    if kind not in OWN_BOARDS or not slug or not lead.url:
+        return None
+    m = _GH_JID.search(lead.url)
+    return ApplyLink(
+        lead.url,
+        kind,
+        f"the job's page on {lead.company or slug}'s own board",
+        slug,
+        m.group(1) if m else "",
+        where=lead.location,
+    )
 
 
 # --------------------------------------------------------- company boards
@@ -245,10 +274,19 @@ def _norm_title(title: str) -> str:
     return " ".join(re.findall(r"[a-z0-9+#]+", t))
 
 
+def _brackets(title: str) -> set[str]:
+    return set(
+        re.findall(r"[a-z0-9+#]+", " ".join(re.findall(r"\((.*?)\)", title.lower())))
+    )
+
+
 def same_title(a: str, b: str) -> bool:
     x, y = _norm_title(a), _norm_title(b)
     if not x or not y:
         return False
+    ba, bb = _brackets(a), _brackets(b)
+    if ba and bb and not ba & bb:
+        return False  # "Software Engineer (L2)" is not "... (DevOps Observability)"
     if x == y:
         return True
     sx, sy = set(x.split()), set(y.split())
@@ -263,14 +301,15 @@ def board_jobs(kind: str, slug: str, fetch: Fetch) -> list[dict[str, str]]:
         )
         return [
             {"title": str(j.get("title", "")), "url": str(j.get("absolute_url", "")),
-             "job": str(j.get("id", ""))}
+             "job": str(j.get("id", "")),
+             "where": str((j.get("location") or {}).get("name") or "")}
             for j in data.get("jobs") or []
         ]  # fmt: skip
     if kind == "lever":
         data = json.loads(fetch(f"https://api.lever.co/v0/postings/{slug}?mode=json"))
         return [
             {"title": str(j.get("text", "")), "url": str(j.get("hostedUrl", "")),
-             "job": str(j.get("id", ""))}
+             "job": str(j.get("id", "")), "where": _lever_where(j)}
             for j in data if isinstance(j, dict)
         ]  # fmt: skip
     if kind == "ashby":
@@ -279,10 +318,29 @@ def board_jobs(kind: str, slug: str, fetch: Fetch) -> list[dict[str, str]]:
         )
         return [
             {"title": str(j.get("title", "")), "url": str(j.get("jobUrl", "")),
-             "job": str(j.get("id", ""))}
+             "job": str(j.get("id", "")), "where": _ashby_where(j)}
             for j in data.get("jobs") or []
         ]  # fmt: skip
     raise ValueError(kind)
+
+
+def _lever_where(j: dict[str, Any]) -> str:
+    cats = j.get("categories") or {}
+    places = cats.get("allLocations") or [cats.get("location") or ""]
+    loc = ", ".join(str(p) for p in places if p)
+    wp = str(j.get("workplaceType") or "")
+    return f"{loc} ({wp})" if wp and loc else loc or wp
+
+
+def _ashby_where(j: dict[str, Any]) -> str:
+    locs = [str(j.get("location") or "")] + [
+        str(x.get("location") or "")
+        for x in j.get("secondaryLocations") or []
+        if isinstance(x, dict)
+    ]
+    loc = ", ".join(x for x in locs if x)
+    wp = str(j.get("workplaceType") or ("Remote" if j.get("isRemote") else ""))
+    return f"{loc} ({wp})" if wp and loc else loc or wp
 
 
 def company_board(
@@ -348,19 +406,28 @@ def from_company(lead: Lead, fetch: Fetch, known: dict[str, Any]) -> ApplyLink |
         jobs = board_jobs(kind, slug, fetch)
     except (OSError, ValueError):
         return None
-    for j in jobs:
-        if same_title(lead.title, j["title"]) and j["url"]:
-            entry = known.get(lead.company.strip().lower())
-            if isinstance(entry, dict):
-                entry["verified"] = True  # a real match proves the board
-            return ApplyLink(
-                form_url(kind, _clean(j["url"]), slug, j["job"]),
-                kind,
-                f"same title on {lead.company}'s {LABEL[kind]} board",
-                slug,
-                j["job"],
-            )
-    return None
+    hits = [j for j in jobs if same_title(lead.title, j["title"]) and j["url"]]
+    if not hits:
+        return None
+    entry = known.get(lead.company.strip().lower())
+    if isinstance(entry, dict):
+        entry["verified"] = True  # a real match proves the board
+    # the same title in several places: the one where the job board said
+    words = set(re.findall(r"[a-z]{3,}", lead.location.lower())) - {"remote"}
+    j = max(
+        hits,
+        key=lambda h: len(
+            words & set(re.findall(r"[a-z]{3,}", h.get("where", "").lower()))
+        ),
+    )
+    return ApplyLink(
+        form_url(kind, _clean(j["url"]), slug, j["job"]),
+        kind,
+        f"same title on {lead.company}'s {LABEL[kind]} board",
+        slug,
+        j["job"],
+        where=j.get("where", ""),
+    )
 
 
 # ---------------------------------------------------------------- redirects
@@ -416,8 +483,10 @@ def _free(lead: Lead) -> ApplyLink | None:
     own = match_form(lead.url)
     if own:
         own.how = "the job board links the form"
+        if lead.source.partition(":")[0] in OWN_BOARDS:
+            own.where = lead.location
         return own
-    return from_text(lead.text)
+    return from_own_board(lead) or from_text(lead.text)
 
 
 def _board(lead: Lead) -> ApplyLink:

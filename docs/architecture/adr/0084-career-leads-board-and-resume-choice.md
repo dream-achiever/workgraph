@@ -18,12 +18,22 @@
   It renders the board from disk on every request: *New today* (the latest run's new leads), *Still open*
   (new leads of the last 7 runs you have not acted on) and *Applied* (from the pipeline). A LaunchAgent
   (`career leads board install`, `com.workgraph.career-board`, KeepAlive) keeps it up. The page polls
-  `/api/state` every 10 minutes and on tab focus and reloads when a run lands or the date changes, so a
-  pinned tab is enough. The per-day HTML file is gone; the Markdown digest stays for the CLI.
+  `/api/state` every 10 minutes and on tab focus and redraws the board in place when a run lands or the date
+  changes, so a pinned tab is enough. Buttons redraw in place too (never a full reload): open sections,
+  loaded form answers, résumé picks and the scroll position stay. After a server restart a click picks up
+  the new token and retries once. The per-day HTML file is gone; the Markdown digest stays for the CLI.
 - **Buttons.** *I applied* adds the lead to the pipeline at `applied` (or moves it there from `lead`), with
-  the résumé sent and a follow-up due in 7 days; *Undo* puts it back to `lead`; *Not for me* is a down vote,
-  which hides it and teaches the ranking; *Show file* reveals the chosen résumé in Finder to attach it.
+  the résumé sent and a follow-up due in 7 days; *Undo* puts it back to `lead`; *Not for me* is a down vote on
+  that job only, never its company: it hides the job and lowers similar titles in the ranking, while the
+  company's other jobs still show; the collapsed *Not for me* section lists them with *Bring back*
+  (`career leads vote ID clear`), which removes the down vote; *Show file* reveals the chosen résumé in Finder to attach it.
   `career leads applied <id> --resume NAME` does the same from a terminal or another agent.
+- **Deleted openings never show** (2026-12-14). The daily run checks every job still open on the board
+  (new leads of the last 7 runs not applied to or hidden) once a day: the job board's page and the
+  employer's form. Gone = 404/410, a page saying the job is closed ("no longer accepting applications",
+  "position has been filled", ...) or a redirect from the posting to the jobs list or an error page
+  (`fetch.alive`). Gone jobs go to `gone.json` for good; the board and later runs skip them. A bot wall,
+  rate limit or outage is "unsure" and keeps the job (`leads/gone.py`).
 - **Safety.** The server binds 127.0.0.1 only, refuses any `Host` but `127.0.0.1:<port>`/`localhost:<port>`
   (DNS rebinding) and any foreign `Origin`, and every POST needs a token made at server start and embedded in
   the page. Post text is escaped. *Show file* only reveals a résumé listed in the config.

@@ -106,6 +106,22 @@ def test_a_new_client_is_one_table_entry(hub: HubPaths) -> None:
     assert not skills.exists() and not rules.exists()
 
 
+def test_continue_and_windsurf_get_the_global_rules(hub: HubPaths) -> None:
+    (hub.home / ".continue").mkdir(parents=True)
+    (hub.home / ".codeium/windsurf").mkdir(parents=True)
+    own = hub.home / ".devin/global_rules.md"  # never replace a developer's own file
+    run_sync(hub, projects=False, run=_runner, claude_bin="claude")
+
+    for rel in (".continue/rules/central-agents.md", ".devin/global_rules.md"):
+        rules = hub.home / rel
+        assert rules.is_symlink() and rules.resolve() == hub.instructions.resolve()
+
+    own.unlink()
+    own.write_text("mine\n")
+    run_sync(hub, projects=False, run=_runner, claude_bin="claude")
+    assert own.read_text() == "mine\n"
+
+
 def test_user_entry_overrides_one_key_of_a_builtin(hub: HubPaths) -> None:
     user_table_path(hub).parent.mkdir(parents=True, exist_ok=True)
     user_table_path(hub).write_text(

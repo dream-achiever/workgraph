@@ -39,6 +39,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import StudyConfig, read_obj, study_dir, write_json
 
@@ -220,6 +221,7 @@ def _started_pid(log_file: Path) -> int:
         return 0
 
 
+@featurelog.feature("stuck-check")
 def stuck(
     paths: HubPaths,
     now: dt.datetime,
@@ -287,6 +289,7 @@ WAIT_S = 5.0  # between checks while a started runtime begins to listen
 WAIT_TRIES = 6
 
 
+@featurelog.feature("runtime-check")
 def before_write(
     paths: HubPaths,
     now: dt.datetime,

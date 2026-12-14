@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import kb, talks_text
@@ -285,6 +286,7 @@ def transcribe(paths: HubPaths, row: dict[str, Any], t: Tools) -> Path:
     return path
 
 
+@featurelog.feature("talks")
 def run(paths: HubPaths, limit: int, tools: Tools, log: Log) -> dict[str, int]:
     """Process up to ``limit`` queued talks; counts per outcome."""
     rows = load(paths)

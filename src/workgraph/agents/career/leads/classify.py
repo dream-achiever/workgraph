@@ -15,6 +15,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.career.leads import nightfit
 from workgraph.agents.career.leads.config import LeadsConfig
 from workgraph.agents.career.leads.normalize import Lead
@@ -105,6 +106,7 @@ def read_hours(chat: Any, model: str, lead: Lead, cfg: LeadsConfig, day: Any) ->
     return True
 
 
+@featurelog.feature("model-classify")
 def classify(
     chat: Any,
     model: str,

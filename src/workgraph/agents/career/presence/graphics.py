@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
+from workgraph import featurelog
 from workgraph.agents.career.presence import badges, icons
 from workgraph.agents.career.presence.model import Profile
 
@@ -475,6 +476,7 @@ def _yr(text: str) -> str:
 # ------------------------------------------------------------------ build
 
 
+@featurelog.feature("graphics")
 def build(
     prof: Profile,
     repos: list[dict[str, Any]],

@@ -21,16 +21,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.career import pipeline
 from workgraph.agents.career.leads import classify, nightfit, rank, sources
 from workgraph.agents.career.leads import config as cfgmod
 from workgraph.agents.career.leads import fetch as fetchmod
+from workgraph.agents.career.leads import gone as gonemod
 from workgraph.agents.career.leads.normalize import Lead, dedupe
 from workgraph.agents.career.store import (
     append_row,
     now_iso,
     read_obj,
     read_rows,
+    rewrite_rows,
     write_obj,
 )
 from workgraph.agents.context import HubPaths
@@ -123,17 +126,21 @@ def run(
     fb = rank.Feedback.from_votes(
         [*read_rows(votes_path(paths)), *applied_votes(paths)]
     )
+    known_gone = gonemod.load(paths)  # deleted openings never come back
     dropped: Counter[str] = Counter()
     kept: list[Lead] = []
-    for lead in leads:
-        lead.engagement = rank.engagement(lead)
-        nightfit.apply(lead, cfg, day)
-        why = rank.drop_reason(lead, cfg, fb, day)
-        if why:
-            dropped[_drop_bucket(why)] += 1
-            continue
-        kept.append(rank.score(lead, cfg, fb, day, lead.source in ai_boards))
-    kept.sort(key=lambda x: rank.order(x, cfg))
+    with featurelog.span("rank") as span:
+        for lead in leads:
+            lead.engagement = rank.engagement(lead)
+            nightfit.apply(lead, cfg, day)
+            why = "dead link" if lead.id in known_gone else ""
+            why = why or rank.drop_reason(lead, cfg, fb, day)
+            if why:
+                dropped[_drop_bucket(why)] += 1
+                continue
+            kept.append(rank.score(lead, cfg, fb, day, lead.source in ai_boards))
+        kept.sort(key=lambda x: rank.order(x, cfg))
+        span.note(unique=len(leads), kept=len(kept), dropped=sum(dropped.values()))
     seen = read_obj(seen_path(paths))
 
     def is_new(x: Lead) -> bool:  # first found today (or never): worth new work
@@ -162,10 +169,20 @@ def run(
     if alive is not None and fresh:
         res.dead = _drop_dead(fresh[: cfg.max_per_day + 10], alive)
         if res.dead:
-            gone = {x.id for x in fresh if x.night == "gone"}
+            gone = {x.id: x.url for x in fresh if x.night == "gone"}
             kept = [x for x in kept if x.id not in gone]
             fresh = [x for x in fresh if x.id not in gone]
             dropped["dead link"] += res.dead
+            gonemod.mark(paths, gone, res.day)
+    if alive is not None:  # jobs listed on earlier days, still on the board
+        later = gonemod.recheck(
+            paths, alive, res.day, skip=rejected_ids(paths), log=log
+        )
+        if later:
+            kept = [x for x in kept if x.id not in later]
+            fresh = [x for x in fresh if x.id not in later]
+            res.dead += len(later)
+            dropped["dead link"] += len(later)
     res.kept, res.new, res.dropped = kept, fresh[: cfg.max_per_day], dict(dropped)
     for x in res.new:
         seen.setdefault(x.id, {"first": res.day, "url": x.url})
@@ -204,6 +221,7 @@ def applied_votes(paths: HubPaths) -> list[dict[str, Any]]:
     return out
 
 
+@featurelog.feature("link-check")
 def _drop_dead(leads: list[Lead], alive: Callable[[str], bool | None]) -> int:
     with ThreadPoolExecutor(max_workers=8) as pool:
         answers = list(pool.map(alive, [x.url for x in leads]))
@@ -248,6 +266,28 @@ def find_lead(paths: HubPaths, lead_id: str, days: int = 30) -> Lead:
     raise ValueError(
         f"no lead {lead_id!r} in the last {days} runs (`career leads list`)"
     )
+
+
+def rejected_ids(paths: HubPaths) -> set[str]:
+    """Jobs hidden by "Not for me": the same rule the ranking uses, so a job
+    voted up again later shows again on the board too."""
+    return rank.Feedback.from_votes(read_rows(votes_path(paths))).rejected
+
+
+def unvote(paths: HubPaths, lead_id: str) -> int:
+    """Take back "Not for me" on one job: drop its down votes, so the job
+    shows again and its title words stop counting against similar jobs.
+    Returns how many votes were removed."""
+    path = votes_path(paths)
+    rows = read_rows(path)
+    keep = [
+        r
+        for r in rows
+        if not (str(r.get("id")) == lead_id and int(r.get("vote") or 0) < 0)
+    ]
+    if len(keep) != len(rows):
+        rewrite_rows(path, keep)
+    return len(rows) - len(keep)
 
 
 def vote(paths: HubPaths, lead_id: str, up: bool) -> Lead:

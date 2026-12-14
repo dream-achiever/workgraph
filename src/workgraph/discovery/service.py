@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from workgraph.config import DiscoveryConfig, effective_discovery_roots
 from workgraph.discovery.models import RepoStatus, fingerprint_git_dir, resolve_git_dir
@@ -15,8 +16,11 @@ from workgraph.discovery.watcher import GitStateWatch, ManualGitStateWatch
 from workgraph.events import Event, EventBus
 from workgraph.log import get_logger
 from workgraph.platform import Clock, SystemClock
-from workgraph.scheduler import Scheduler
-from workgraph.scheduler.repo_work import RepoWorkScheduler
+
+if TYPE_CHECKING:  # annotations only: a runtime import made a cycle
+    # (workgraph.scheduler -> repo_work -> discovery -> service -> scheduler)
+    from workgraph.scheduler import Scheduler
+    from workgraph.scheduler.repo_work import RepoWorkScheduler
 
 logger = get_logger(__name__)
 

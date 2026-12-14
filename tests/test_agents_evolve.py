@@ -107,6 +107,40 @@ def test_discover_prefers_the_local_check_script_over_ci(
     assert by["r:pytest"][-1] == "no:cacheprovider"  # unsafe line ignored
 
 
+def test_pytest_probe_drops_coverage_flags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A coverage run can pass the probe's time limit; the probe needs pass/fail."""
+    repo = tmp_path / "r"
+    (repo / "tests").mkdir(parents=True)
+    (repo / "scripts").mkdir()
+    (repo / "uv.lock").write_text("")
+    (repo / "pyproject.toml").write_text("[tool.ruff]\n")
+    (repo / "scripts" / "check.sh").write_text(
+        "uv run pytest --cov --cov-report=term-missing -q\n"
+    )
+    monkeypatch.setattr(probes.shutil, "which", lambda n: f"/bin/{n}")
+    by = {p.name: p.argv for p in probes.discover(repo)}
+    assert by["r:pytest"][-2:] == ["pytest", "-q"]
+
+
+@pytest.mark.parametrize(
+    ("argv", "want"),
+    [
+        (["pytest", "--cov", "-q"], ["pytest", "-q"]),
+        (["pytest", "--cov", "src", "tests/a.py"], ["pytest", "tests/a.py"]),
+        (["pytest", "--cov=src", "--cov-report", "xml", "-x"], ["pytest", "-x"]),
+        (["pytest", "--cov-fail-under=90", "--no-cov-on-fail"], ["pytest"]),
+        (
+            ["pytest", "-q", "-p", "no:cacheprovider"],
+            ["pytest", "-q", "-p", "no:cacheprovider"],
+        ),
+    ],
+)
+def test_without_coverage(argv: list[str], want: list[str]) -> None:
+    assert probes.without_coverage(argv) == want
+
+
 def test_discover_reads_a_makefile(tmp_path: Path) -> None:
     (tmp_path / "Makefile").write_text("check:\n\tuv run mypy src/pkg\n")
     assert probes.ci_commands(tmp_path) == {"mypy": ["mypy", "src/pkg"]}

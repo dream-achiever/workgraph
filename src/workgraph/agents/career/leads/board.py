@@ -20,14 +20,21 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from workgraph.agents.career import pipeline
-from workgraph.agents.career.leads import applylink, rank, resumes, runner, websearch
+from workgraph.agents.career.leads import (
+    applylink,
+    rank,
+    resumes,
+    runner,
+    websearch,
+)
 from workgraph.agents.career.leads import config as cfgmod
+from workgraph.agents.career.leads import gone as gonemod
 from workgraph.agents.career.leads.digest import is_ai, line
 from workgraph.agents.career.leads.normalize import Lead
-from workgraph.agents.career.store import career_dir, read_obj, read_rows
+from workgraph.agents.career.store import career_dir, read_obj
 from workgraph.agents.context import HubPaths
 
-EARLIER_DAYS = 7
+EARLIER_DAYS = gonemod.DAYS  # 7: the runs whose open leads the board shows
 APPLIED_SHOWN = 30
 
 
@@ -38,6 +45,7 @@ class Card:
     suggestion: resumes.Suggestion | None = None
     job: dict[str, Any] | None = None
     link: applylink.ApplyLink | None = None  # the employer's form, when found
+    skipped: bool = False  # marked "Not for me"; shown only to bring it back
 
 
 @dataclass
@@ -49,6 +57,7 @@ class Board:
     earlier: list[Card] = field(default_factory=list)
     applied: list[Card] = field(default_factory=list)
     board_only: list[Card] = field(default_factory=list)  # no direct form found
+    skipped: list[Card] = field(default_factory=list)  # "Not for me", can come back
     resumes: list[resumes.Resume] = field(default_factory=list)
     search_problem: str = ""  # why web search stopped early in the last run
 
@@ -85,11 +94,8 @@ def build(
         return board
     latest = read_obj(files[0])
     board.day, board.generated = files[0].stem, str(latest.get("generated", ""))
-    hidden = {
-        str(v.get("id"))
-        for v in read_rows(runner.votes_path(paths))
-        if int(v.get("vote") or 0) < 0
-    }
+    hidden = runner.rejected_ids(paths)
+    deleted = gonemod.load(paths)  # deleted openings are never shown
     jobs = pipeline.by_lead(paths)
     links = applylink.load(paths)
     words = vocab(cfg)
@@ -100,9 +106,15 @@ def build(
         new_ids = set(data.get("new_ids") or [])
         for raw in data.get("leads") or []:
             lead = Lead.from_json(raw)
-            if lead.id not in new_ids or lead.id in shown or lead.id in hidden:
+            if lead.id not in new_ids or lead.id in shown or lead.id in deleted:
                 continue
             shown.add(lead.id)
+            if lead.id in hidden:
+                board.skipped.append(Card(lead, f.stem, skipped=True))
+                continue
+            link = links.get(lead.id)
+            if rank.off_now(lead, cfg, link.where if link else ""):
+                continue  # today's rules (goal, words, employer's location) drop it
             job = jobs.get(lead.id)
             if job and job.get("stage") != "lead":
                 continue  # listed under Applied, from the pipeline
@@ -160,8 +172,9 @@ button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:6
 button:disabled{opacity:.5;cursor:default}
 .done{color:var(--ok);font-weight:600}.empty{color:var(--mut)}
 a.apply{color:var(--acc);font-weight:600}
-details.fill{margin-top:8px;font-size:13px}details.fill summary,details.later summary
-{cursor:pointer;color:var(--acc)}details.later{margin-top:28px}
+details.fill{margin-top:8px;font-size:13px}details.fill summary,details.later summary,
+details.skipped summary{cursor:pointer;color:var(--acc)}
+details.later,details.skipped{margin-top:28px}
 table.ff{border-collapse:collapse;width:100%;margin-top:6px}
 table.ff td{border-top:1px solid var(--line);padding:6px 4px;vertical-align:top}
 table.ff td.l{width:32%;color:var(--mut)}table.ff .a{white-space:pre-wrap}
@@ -200,10 +213,11 @@ async function refresh(){
   const t=doc.querySelector('meta[name=board-token]');if(t)TOKEN=t.content;
   window.scrollTo(0,y);
 }
-async function post(path,body){
+async function post(path,body,again){
   const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',
     'X-Board-Token':TOKEN},body:JSON.stringify(body)});
-  if(r.status===403){location.reload();return null}
+  // the server restarted with a new token: take it from a fresh page, retry once
+  if(r.status===403&&!again){await refresh();return post(path,body,true)}
   const j=await r.json().catch(()=>({error:r.statusText}));
   if(!r.ok){alert(j.error||r.statusText);return null}
   return j;
@@ -312,6 +326,12 @@ def _card(card: Card, rs: list[resumes.Resume]) -> str:
         f'<a class="t" href="{e(target, quote=True)}" rel="noopener noreferrer" '
         f'target="_blank">{e(x.title)}</a> <span class="co">— {e(x.company)}</span>{ai}'
     )
+    if card.skipped:
+        return (
+            f'<div class="card" data-id="{e(x.id, quote=True)}">{head}'
+            f'<div class="row"><span class=meta>listed {e(card.day)}</span>'
+            '<button data-act="unskip">Bring back</button></div></div>'
+        )
     if card.job is not None:
         j = card.job
         used = f" with {e(str(j['resume']))}" if j.get("resume") else ""
@@ -410,6 +430,15 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
                 + "".join(_card(c, rs) for c in board.board_only)
                 + "</details>"
                 if board.board_only
+                else ""
+            )
+            + (
+                f'<details class="skipped"><summary>Not for me '
+                f"({len(board.skipped)}): only these jobs are hidden, never their "
+                "company</summary>"
+                + "".join(_card(c, rs) for c in board.skipped)
+                + "</details>"
+                if board.skipped
                 else ""
             )
         )

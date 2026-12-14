@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import study_dir
 
@@ -182,6 +183,7 @@ def best_pick(
     return Pick(role, concept, "best", why=why)
 
 
+@featurelog.feature("pick-concept")
 def next_concept(
     roles: dict[str, Role],
     order: list[str],

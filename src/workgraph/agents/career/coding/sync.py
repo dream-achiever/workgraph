@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.career.coding import cadence, explain, report
 from workgraph.agents.career.coding import store as cstore
 from workgraph.agents.career.coding.atcoder import AtCoder
@@ -130,6 +131,7 @@ def _probe(
     return best
 
 
+@featurelog.feature("leetcode")
 def _leetcode(
     paths: HubPaths,
     cfg: cstore.CodingConfig,
@@ -218,6 +220,7 @@ def _code_pairs(
     cstore.save(paths, "leetcode", "code", {"items": code, "statements": statements})
 
 
+@featurelog.feature("atcoder")
 def _atcoder(paths: HubPaths, cfg: cstore.CodingConfig, client: Client) -> int:
     ac = AtCoder(client, cfg.atcoder_user)
     doc = cstore.load(paths, "atcoder", "submissions")
@@ -241,6 +244,7 @@ def _atcoder(paths: HubPaths, cfg: cstore.CodingConfig, client: Client) -> int:
     return len(new)
 
 
+@featurelog.feature("codeforces")
 def _codeforces(
     paths: HubPaths, cfg: cstore.CodingConfig, client: Client, state: dict[str, Any]
 ) -> int:

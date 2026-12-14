@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.career.coding import mastery, mistakes
 from workgraph.agents.career.coding import store as cstore
 from workgraph.agents.context import HubPaths
@@ -156,6 +157,7 @@ def ready(paths: HubPaths) -> list[Pair]:
     ]
 
 
+@featurelog.feature("explain")
 def run(
     paths: HubPaths,
     chat: Any,

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import study_dir
 
@@ -58,6 +59,7 @@ def worker_argv(
     return argv
 
 
+@featurelog.feature("writer-start")
 def start(
     paths: HubPaths,
     force: bool = False,

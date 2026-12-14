@@ -34,6 +34,9 @@ _NOT_REMOTE = re.compile(
     r"(?i)\b(on-?site|in[- ]office|hybrid|office[- ]based|relocat\w+)\b"
 )
 _REMOTE = re.compile(r"(?i)\bremote\b")
+_ANY_IN = re.compile(
+    r"(?i)^\s*any\s*(?:where|location)\s*(?:in\b)?\s*[,:(\u2013-]?\s*(?P<place>.+?)\)?\s*$"
+)
 _NOT_REMOTE_TAG = re.compile(r"(?i)\((on-?site|hybrid|in[- ]office)\)|\bonsite only\b")
 _RESTRICT = re.compile(
     r"(?i)\b(?:(?P<a>us|u\.s\.|usa|united states|canada|uk|eu|europe|emea|"
@@ -100,6 +103,12 @@ def eligibility(lead: Lead, cfg: LeadsConfig) -> tuple[bool, str]:
         and not any(_mentions(p, words) for p in named)
     ):
         return False, f"limited: {', '.join(named[:3])} (in the title)"
+    m = _ANY_IN.match(loc)  # "Any location, United States" = anywhere in the US
+    place = _place_words(m.group("place")) if m else ""
+    if place and not re.search(r"(?i)\b(world|globe|earth)\b", place):
+        if words and _mentions(place, words):
+            return True, f"open to {loc[:60]}"
+        return False, f"limited to {loc[:60]}"
     if not loc or _WORLD.search(loc):
         return True, "worldwide" if loc else "no location limit posted"
     if not _place_words(_NOT_REMOTE.sub(" ", loc)):

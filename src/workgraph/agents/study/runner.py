@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
     basics,
@@ -128,6 +129,7 @@ def _remember(paths: HubPaths, entry: dict[str, Any]) -> None:
 
 
 # --------------------------------------------------------------------- render
+@featurelog.feature("render-cards")
 def render_pack(
     pack_dir: Path, paths: HubPaths, log: Log, publish: bool = True
 ) -> list[Path]:
@@ -649,6 +651,7 @@ def _generate_locked(
     )
 
 
+@featurelog.feature("finish")
 def _finish(
     paths: HubPaths,
     cfg: StudyConfig,
@@ -666,9 +669,12 @@ def _finish(
     ``rebuild``: an earlier day written again; its new questions join the
     review schedule, but no older card is marked seen on that past day (that
     would move real due dates back) and other days' partials are kept."""
-    from workgraph.agents.study import star
+    from workgraph.agents.study import gate, star
 
     pack["generated_at"] = now.isoformat(timespec="seconds")
+    if cut := gate.drop_unsourced(pack):  # no number the pack cannot back
+        pack["unsourced_cut"] = cut
+        log(f"outline: {len(cut)} line(s) with an unsourced number cut")
     story = star.own_story(paths, pick.concept)
     if story:  # an incident topic: the STAR answer from your own story
         pack["star_story"] = story
@@ -757,6 +763,7 @@ SITES_PER_RUN = 8  # sites one daily run syncs (the longest-unsynced first)
 SITES_MAX_SECONDS = 300  # the pack, not the library, is what the day needs
 
 
+@featurelog.feature("references")
 def reference_passages(
     paths: HubPaths,
     cfg: StudyConfig,
@@ -830,6 +837,7 @@ _AI_COURSE = re.compile(
 )
 
 
+@featurelog.feature("course-pick")
 def course_pick(
     paths: HubPaths,
     cfg: StudyConfig,
@@ -897,6 +905,7 @@ def course_pick(
 
 
 # -------------------------------------------------------------------- basics
+@featurelog.feature("revisit-pick")
 def revisit_pick(
     paths: HubPaths,
     all_roles: dict[str, curriculum.Role],
@@ -929,6 +938,7 @@ def basics_picker(
     return lambda done: basics.next_gap(basics.load(paths), done)
 
 
+@featurelog.feature("note-basics")
 def note_basics(
     paths: HubPaths,
     pack: dict[str, Any],
@@ -1051,6 +1061,7 @@ def _reranker(
         return None
 
 
+@featurelog.feature("notes")
 def related_notes(
     paths: HubPaths,
     cfg: StudyConfig,
@@ -1155,6 +1166,7 @@ def republish(
         log(f"study PDF not saved to the notes ({exc})")
 
 
+@featurelog.feature("publish-pdfs")
 def publish_pdfs(
     paths: HubPaths, cfg: StudyConfig, log: Log, packs: list[Path] | None = None
 ) -> dict[str, Any]:
@@ -1209,6 +1221,7 @@ def schedule_reviews(
     return picked
 
 
+@featurelog.feature("side-files")
 def side_files(
     paths: HubPaths,
     cfg: StudyConfig,
@@ -1353,6 +1366,7 @@ def apply_fixes(
 
 
 # --------------------------------------------------------------------- improve
+@featurelog.feature("improve")
 def improve_step(
     paths: HubPaths,
     cfg: StudyConfig,
@@ -1420,6 +1434,7 @@ def _needs_core(pack: dict[str, Any]) -> bool:
     )
 
 
+@featurelog.feature("core-check")
 def core_before_publish(
     pack: dict[str, Any],
     role: curriculum.Role | None,
@@ -1478,6 +1493,7 @@ def core_before_publish(
     )
 
 
+@featurelog.feature("understand")
 def understand_step(
     paths: HubPaths,
     cfg: StudyConfig,

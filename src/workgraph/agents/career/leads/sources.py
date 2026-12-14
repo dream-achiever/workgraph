@@ -587,6 +587,7 @@ def enabled(cfg: Any) -> list[Source]:
     return [s for s in all_sources(cfg) if cfg.sources.get(s.name, True)]
 
 
+@featurelog.feature("sources")
 def collect(
     sources: list[Source], fetch: Fetch, log: Callable[[str], None] = lambda _m: None
 ) -> tuple[list[Lead], dict[str, str]]:

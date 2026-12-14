@@ -198,6 +198,39 @@ def outline_numbers(pack: dict[str, Any]) -> list[str]:
     return sorted(understand._numbers(outline) - known)
 
 
+MIN_OUTLINE_ITEMS = 2  # a key point list cut below this is left as it was
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+
+
+def drop_unsourced(pack: dict[str, Any]) -> list[str]:
+    """Cut outline text with a number no checked text or source gives, before
+    the pack is published (no model: the same test as ``numbers``). A key
+    point or pitfall goes whole while ``MIN_OUTLINE_ITEMS`` stay; in the
+    one-liner and why-it-matters only the sentence goes, and only when another
+    is left. Returns what was cut. Packs went out with "70-80%" in their key
+    points that nothing behind them said (2026-12-03)."""
+    known = understand._numbers(_checked_text(pack)) | _SMALL
+
+    def bad(text: str) -> bool:
+        return bool(understand._numbers(text) - known)
+
+    cut: list[str] = []
+    for field in ("key_points", "pitfalls"):
+        items = strs(pack.get(field))
+        keep = [i for i in items if not bad(i)]
+        if len(keep) < len(items) and len(keep) >= MIN_OUTLINE_ITEMS:
+            cut += [i for i in items if bad(i)]
+            pack[field] = keep
+    for field in ("one_liner", "why_it_matters"):
+        text = str(pack.get(field) or "")
+        parts = [p for p in _SENTENCE.split(text.strip()) if p]
+        keep = [p for p in parts if not bad(p)]
+        if keep and len(keep) < len(parts):
+            cut += [p for p in parts if bad(p)]
+            pack[field] = " ".join(keep)
+    return cut
+
+
 def numbers(pack: dict[str, Any]) -> Result:
     bad = outline_numbers(pack)
     return Result("numbers", not bad, ("unsourced: " + ", ".join(bad)) if bad else "")

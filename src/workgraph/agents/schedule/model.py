@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import glob
+import hashlib
 import json
 import os
 import re
@@ -66,6 +68,9 @@ class Job:
     at: list[str] = field(default_factory=list)  # "HH:MM" local times
     every_minutes: int = 0  # interval, also the fallback for event triggers
     on: list[str] = field(default_factory=list)  # network-change | wake | login
+    # files, folders or globs (``~`` allowed): a change runs the job at the
+    # next tick, like launchd's WatchPaths (a folder: an entry added/removed)
+    watch: list[str] = field(default_factory=list)
     days: list[str] = field(default_factory=list)  # empty = every day
     requires: list[str] = field(default_factory=list)
     ensure: list[str] = field(default_factory=list)  # argv
@@ -113,9 +118,10 @@ class Job:
             )
         if self.every_minutes < 0 or self.ensure_wait_minutes < 0:
             raise ValueError(f"job {self.name}: minutes must not be negative")
-        if not (self.at or self.every_minutes or self.on):
+        if not (self.at or self.every_minutes or self.on or self.watch):
             raise ValueError(
-                f"job {self.name}: give --at, --every or --on (when should it run?)"
+                f"job {self.name}: give --at, --every, --on or --watch "
+                "(when should it run?)"
             )
 
     def to_json(self) -> dict[str, Any]:
@@ -295,6 +301,29 @@ def _failures_on(jstate: dict[str, Any], day: dt.date) -> int:
     return int(rec.get("count", 0)) if rec.get("day") == day.isoformat() else 0
 
 
+def watch_signature(patterns: list[str], home: Path | None = None) -> str:
+    """A short hash of what ``patterns`` name now: each file's time and size,
+    each folder's own time (an entry added or removed), a missing path as
+    missing. Equal hashes: nothing watched changed."""
+    rows = []
+    for pat in patterns:
+        expanded = (
+            str(home / pat[2:]) if home is not None and pat.startswith("~/") else pat
+        )
+        expanded = os.path.expanduser(expanded)
+        hits = sorted(glob.glob(expanded)) if glob.has_magic(expanded) else [expanded]
+        if not hits:
+            rows.append(f"{pat}\tmissing")
+        for h in hits:
+            try:
+                st = os.stat(h)
+            except OSError:
+                rows.append(f"{h}\tmissing")
+                continue
+            rows.append(f"{h}\t{st.st_mtime_ns}\t{st.st_size}")
+    return hashlib.sha1("\n".join(rows).encode()).hexdigest()[:16]
+
+
 def due_reason(
     job: Job,
     jstate: dict[str, Any],
@@ -302,12 +331,14 @@ def due_reason(
     events: set[str],
     quiet: bool = False,
     models_open: bool = True,
+    changed: bool = False,
 ) -> str:
     """Why ``job`` should run now (``""`` when it should not).
 
     ``jstate`` keys: ``last_attempt`` (a run that was not deferred),
     ``last_success``, ``last_deferred``. A deferred run does not use up its
     slot: the job stays due and is retried every ``retry_minutes``.
+    ``changed``: a ``watch`` path changed since the job's last run.
     """
     if not job.enabled:
         return ""
@@ -345,6 +376,8 @@ def due_reason(
     hit = sorted(set(job.on) & events)
     if hit:
         return "event " + ",".join(hit)
+    if changed and job.watch:
+        return "files changed"
     slot = _slot(job, now, last_attempt)
     if not slot and job.models:
         slot = _missed_slot(job, now, last_attempt, last_success)

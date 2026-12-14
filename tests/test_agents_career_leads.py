@@ -974,6 +974,11 @@ def test_cli_config_run_list_promote_vote_jobs(
     rc, out = _cli(paths, "leads", "promote", rows[0]["id"])
     assert "already in pipeline" in out
     assert _cli(paths, "leads", "vote", rows[0]["id"], "up")[0] == 0
+    assert _cli(paths, "leads", "vote", rows[1]["id"], "down")[0] == 0
+    assert runner.rejected_ids(paths) == {rows[1]["id"]}
+    rc, out = _cli(paths, "leads", "vote", rows[1]["id"], "clear")
+    assert rc == 0 and "cleared 1 down vote" in out
+    assert runner.rejected_ids(paths) == set()
     rc, out = _cli(paths, "jobs", "list")
     assert rows[0]["title"] in out and "next: apply" in out
     jid = out.split()[0]

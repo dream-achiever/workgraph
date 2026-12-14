@@ -294,7 +294,8 @@ def sync_site(
     if site.get("signin") == "cookies" and get is fetch:
         get = signed_fetch(site, log)
     counts = {"listed": 0, "fetched": 0, "kept": 0, "unchanged": 0, "skipped": 0}
-    rp, urls, unreadable = listing(site, get, log)
+    on_clock = bool(deadline) and clock is time.monotonic  # listing: monotonic
+    rp, urls, unreadable = listing(site, get, log, deadline if on_clock else 0.0)
     todo = sorted(urls)
     counts["listed"] = len(todo)
     in_row = 0  # network failures in a row on this site
@@ -350,22 +351,33 @@ def sync_site(
 
 
 def listing(
-    site: dict[str, Any], get: Fetch, log: Log = lambda m: None
+    site: dict[str, Any],
+    get: Fetch,
+    log: Log = lambda m: None,
+    deadline: float = 0.0,
 ) -> tuple[Robots, dict[str, str], int]:
     """robots.txt, the site's wanted pages (``url -> lastmod``) from its
     sitemaps (or its feed and index links when the sitemap is thin), and how
-    many sitemaps could not be read."""
+    many sitemaps could not be read.
+
+    ``deadline`` (a ``time.monotonic()`` value, 0 = none): no further sitemap
+    is fetched after it. A sitemap index of hundreds of children read in full
+    held the daily pack run silent for hours (2026-12-11, 2026-12-14)."""
     rp, maps = _robots(site["url"], get)
     urls: dict[str, str] = {}
     unreadable = 0
     for m in maps:
+        if deadline and time.monotonic() >= deadline:
+            log(f"sites: {host_of(site['url'])}: time limit reached in its sitemaps")
+            break
         try:
-            urls.update(sitemap_urls(get(m), get))
+            urls.update(sitemap_urls(get(m), get, deadline=deadline))
         except Exception as exc:
             unreadable += 1
             log(f"sites: {host_of(site['url'])}: sitemap {m} unreadable ({exc})")
     urls = {u: d for u, d in urls.items() if wanted(u, site)}
-    if len(urls) < THIN_SITEMAP:  # none or a stub: the feed and index links too
+    late = bool(deadline) and time.monotonic() >= deadline
+    if len(urls) < THIN_SITEMAP and not late:  # a stub: the feed and index links
         from workgraph.agents.study import sites_discover
 
         found = sites_discover.discover(site, get)

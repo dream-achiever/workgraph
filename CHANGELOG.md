@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.147.3] - 2026-12-14
+
+- fix(study): stop the daily pack's site sync at its time limit and cut unsourced numbers from the outline
+
 ## [0.147.2] - 2026-12-14
 
 - fix(career): hide only the job on "Not for me" and update the leads board without reloading

@@ -3,7 +3,7 @@
 
 ``GET /`` renders the board from disk on every request, so the tab shows a
 new run as soon as it lands (the page also polls ``/api/state``). The
-buttons ``POST /api/applied|undo|skip|reveal`` with a token made at server
+buttons ``POST /api/applied|undo|skip|unskip|reveal`` with a token made at server
 start; requests with another ``Host`` (DNS rebinding) or ``Origin``
 (another site) are refused. ``reveal`` only shows a résumé listed in the
 config. A LaunchAgent keeps the server running; ``open_in_browser`` opens
@@ -147,6 +147,8 @@ def act(paths: HubPaths, action: str, body: dict[str, Any]) -> dict[str, Any]:
     if action == "skip":
         runner.vote(paths, lead.id, up=False)
         return {"ok": True}
+    if action == "unskip":
+        return {"ok": True, "removed": runner.unvote(paths, lead.id)}
     raise ValueError(f"unknown action {action!r}")
 
 

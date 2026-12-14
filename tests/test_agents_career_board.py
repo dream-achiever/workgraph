@@ -209,6 +209,30 @@ def test_not_for_me_hides_only_that_job(
     b = board.build(paths, seeded, NOW)
     assert [c.lead.id for c in b.new] == ["b"]
     assert [c.lead.id for c in b.earlier] == ["old"]
+    assert [c.lead.id for c in b.skipped] == ["a"]
+    page = board.render(b, seeded, "t")
+    assert '<details class="skipped">' in page and 'data-act="unskip"' in page
+    assert serve.act(paths, "unskip", {"id": "a"}) == {"ok": True, "removed": 2}
+    b = board.build(paths, seeded, NOW)
+    assert [c.lead.id for c in b.new] == ["a", "b"] and b.skipped == []
+    assert 'details class="skipped"' not in board.render(b, seeded, "t")
+    assert serve.act(paths, "unskip", {"id": "a"})["removed"] == 0
+
+
+def test_a_job_voted_up_again_shows_again(
+    paths: HubPaths, seeded: lcfg.LeadsConfig
+) -> None:
+    runner.vote(paths, "a", up=False)
+    assert runner.rejected_ids(paths) == {"a"}
+    runner.vote(paths, "a", up=True)
+    assert runner.rejected_ids(paths) == set()
+    assert [c.lead.id for c in board.build(paths, seeded, NOW).new] == ["a", "b"]
+
+
+def test_a_click_after_a_server_restart_retries_with_the_new_token() -> None:
+    js = board._JS
+    assert "r.status===403&&!again" in js and "return post(path,body,true)" in js
+    assert "TOKEN=t.content" in js
 
 
 def test_applied_moves_the_card_and_undo_brings_it_back(

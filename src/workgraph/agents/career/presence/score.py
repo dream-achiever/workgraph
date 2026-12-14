@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.career.presence.github import Live
 from workgraph.agents.career.presence.model import recent_push_days
 from workgraph.agents.career.presence.render import END, START
@@ -28,6 +29,7 @@ class Check:
     fix: str
 
 
+@featurelog.feature("score")
 def checks(
     live: Live,
     repos: list[dict[str, Any]],

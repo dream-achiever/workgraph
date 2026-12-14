@@ -40,6 +40,7 @@ from workgraph.agents.schedule.model import (
     load_state,
     save_state,
     state_dir,
+    watch_signature,
 )
 
 TAIL_CHARS = 4000
@@ -550,6 +551,24 @@ def _models_open(paths: HubPaths, now: dt.datetime) -> bool:
     return hours.load_safe(paths).open_at(now)
 
 
+def _watch_seen(paths: HubPaths, job: Job) -> str:
+    sig = watch_signature(job.watch, paths.home)
+    state = load_state(paths)
+    state["jobs"].setdefault(job.name, {})["watch_sig"] = sig
+    save_state(paths, state)
+    return sig
+
+
+def _watch_changed(paths: HubPaths, job: Job) -> bool:
+    """A ``watch`` path changed since the job last ran. The first look only
+    records what is there: adding a watch does not start a run by itself."""
+    old = load_state(paths)["jobs"].get(job.name, {}).get("watch_sig")
+    if not old:
+        _watch_seen(paths, job)
+        return False
+    return bool(watch_signature(job.watch, paths.home) != old)
+
+
 def _run_order(item: tuple[str, Job]) -> tuple[int, str]:
     name, job = item
     return sum(s.timeout_s for s in job.steps), name
@@ -582,6 +601,7 @@ def dispatch(
         for name, job in sorted(jobs.items(), key=_run_order):
             if only and name != only:
                 continue
+            changed = _watch_changed(paths, job) if job.watch else False
             why = due_reason(
                 job,
                 load_state(paths)["jobs"].get(name, {}),
@@ -589,11 +609,15 @@ def dispatch(
                 events,
                 quiet,
                 models_open,
+                changed,
             )
             if not why:
                 continue
             try:
-                runs.append(run_job(paths, job, env=env, reason=why).to_json())
+                report = run_job(paths, job, env=env, reason=why)
+                if job.watch and report.status != "deferred":
+                    _watch_seen(paths, job)  # after the run: its own writes too
+                runs.append(report.to_json())
             except Exception as exc:  # one broken job must not stop the others
                 runs.append(
                     {

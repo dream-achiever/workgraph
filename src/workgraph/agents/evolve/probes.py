@@ -92,6 +92,33 @@ def ci_commands(repo: Path) -> dict[str, list[str]]:
     return found
 
 
+_COV_VALUE_FLAGS = ("--cov", "--cov-report", "--cov-config", "--cov-fail-under")
+
+
+def without_coverage(argv: list[str]) -> list[str]:
+    """``argv`` minus pytest-cov flags: a probe needs pass/fail, not a report.
+
+    Coverage slows a big suite by about a third, enough to push it past the
+    probe's time limit (a timeout then reads as a regression); a coverage
+    floor is the repo's own check script's job. ``--cov=X`` and ``--cov X``
+    (pytest-cov reads the next word as the source, as it does for
+    ``--cov-report X``) are both dropped; a bare ``--cov`` before a flag too.
+    """
+    out: list[str] = []
+    skip_value = False
+    for arg in argv:
+        if skip_value:
+            skip_value = False
+            if not arg.startswith("-"):
+                continue
+        name = arg.split("=", 1)[0]
+        if name in _COV_VALUE_FLAGS or name == "--no-cov-on-fail":
+            skip_value = "=" not in arg and name in _COV_VALUE_FLAGS
+            continue
+        out.append(arg)
+    return out
+
+
 def discover(repo: Path, timeout_s: int = 1800) -> list[Probe]:
     """The checks a repo declares for itself (none when it declares none)."""
     out: list[Probe] = []
@@ -105,6 +132,7 @@ def discover(repo: Path, timeout_s: int = 1800) -> list[Probe]:
         if prefix is not None:
             if (repo / "tests").is_dir() or "[tool.pytest" in text:
                 argv = ci.get("pytest") or ["pytest", "-q", "-p", "no:cacheprovider"]
+                argv = without_coverage(argv)
                 out.append(
                     Probe(f"{label}:pytest", [*prefix, *argv], str(repo), timeout_s)
                 )

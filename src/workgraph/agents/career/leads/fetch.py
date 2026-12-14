@@ -14,6 +14,7 @@ import hashlib
 import http.client
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -81,19 +82,70 @@ def prune(cache: Path, keep_s: float = 3 * 86400) -> None:
                 p.unlink()
 
 
+ALIVE_BYTES = 512_000  # enough for the notice near the top of a job page
+
+# What job sites show on a deleted or filled posting that still answers 200.
+CLOSED_PHRASES = (
+    "no longer accepting applications",
+    "no longer accepting candidates",
+    "job is no longer available",
+    "job is no longer open",
+    "job is no longer active",
+    "job has expired",
+    "job posting has expired",
+    "job posting is no longer",
+    "posting is no longer available",
+    "posting has been closed",
+    "position has been filled",
+    "position has been closed",
+    "position is no longer available",
+    "role has been filled",
+    "role is no longer available",
+    "job you are looking for is no longer",
+    "job you're looking for is no longer",
+    "this job has been closed",
+    "this job is closed",
+    "applications are closed",
+    "applications have closed",
+)
+
+
+def closed_page(url: str, final: str, text: str) -> bool:
+    """A 200 answer that is really a deleted posting: the page says so, or
+    the site sent us from the job to its error page or to the jobs list."""
+    low = " ".join(text.lower().split())
+    if any(p in low for p in CLOSED_PHRASES):
+        return True
+    a, b = urllib.parse.urlsplit(url), urllib.parse.urlsplit(final)
+    if (a.netloc, a.path) == (b.netloc, b.path):
+        return False
+    if "error=true" in b.query:  # Greenhouse
+        return True
+    old, new = a.path.rstrip("/"), b.path.rstrip("/")
+    return a.netloc == b.netloc and len(new) < len(old) and old.startswith(new)
+
+
 def alive(url: str, opener: Callable[..., Any] | None = None) -> bool | None:
-    """True/False when the job page answers/is gone (404, 410); None = unsure."""
+    """True when the job page answers with the posting; False when it is
+    gone (404, 410, a "no longer accepting applications" page, or a
+    redirect to the jobs list); None = unsure (bot wall, rate limit, down)."""
     try:
         feeds.public_url(url)
     except ValueError:
         return False
-    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": UA})
+    req = urllib.request.Request(
+        url, headers={"User-Agent": UA, "Accept": "text/html,*/*;q=0.5"}
+    )
     try:
-        with (opener or feeds._OPENER.open)(req, timeout=15):
-            return True
+        with (opener or feeds._OPENER.open)(req, timeout=15) as resp:
+            final = str(getattr(resp, "geturl", lambda: url)() or url)
+            data = resp.read(ALIVE_BYTES)
     except urllib.error.HTTPError as exc:
+        exc.close()  # it holds the connection
         if exc.code in (404, 410):
             return False
-        return None  # 403/405/429: the site refuses HEAD or bots, not "gone"
-    except (OSError, http.client.HTTPException):
+        return None  # 403/405/429: the site refuses bots, not "gone"
+    except (OSError, http.client.HTTPException, ValueError):
         return None
+    text = data.decode("utf-8", "replace") if isinstance(data, bytes) else ""
+    return not closed_page(url, final, text)

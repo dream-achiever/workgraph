@@ -184,3 +184,80 @@ def test_every_cli_command_is_a_feature_span() -> None:
     assert end["outcome"] == "ok"
     start = next(e for e in _events() if e["ev"] == "start")
     assert start["ctx"]["argv"] == "workgraph agents health features"
+
+
+STAGES = {
+    "workgraph.agents.study.runner": [
+        "render_pack", "_finish", "reference_passages", "course_pick",
+        "revisit_pick", "note_basics", "publish_pdfs", "side_files",
+        "core_before_publish", "related_notes", "improve_step", "understand_step",
+    ],
+    "workgraph.agents.study.curriculum": ["next_concept"],
+    "workgraph.agents.study.generate": ["build_pack"],
+    "workgraph.agents.study.cli": [
+        "_history_sync", "_refresh_notes", "_improve_in_background", "_show",
+    ],
+    "workgraph.agents.study.heal": ["stuck", "before_write"],
+    "workgraph.agents.study.background": ["start"],
+    "workgraph.agents.study.siteindex_run": ["run"],
+    "workgraph.agents.study.siteindex_pageaudit": ["run"],
+    "workgraph.agents.study.talks": ["run"],
+    "workgraph.agents.career.coding.sync": ["_leetcode", "_atcoder", "_codeforces"],
+    "workgraph.agents.career.coding.explain": ["run"],
+    "workgraph.agents.career.presence.sync": [
+        "refresh_linkedin", "plan", "write_previews", "apply", "verify",
+    ],
+    "workgraph.agents.career.presence.score": ["checks"],
+    "workgraph.agents.career.presence.graphics": ["build"],
+    "workgraph.agents.career.leads.sources": ["collect"],
+    "workgraph.agents.career.leads.classify": ["classify"],
+    "workgraph.agents.career.leads.runner": ["_drop_dead"],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("module", sorted(STAGES))
+def test_study_and_career_stages_are_feature_spans(module: str) -> None:
+    import importlib
+
+    mod = importlib.import_module(module)
+    for name in STAGES[module]:
+        fn = getattr(mod, name)
+        assert hasattr(fn, "__wrapped__"), f"{module}.{name} lost its span"
+
+
+def test_a_failing_stage_logs_nested_under_its_caller() -> None:
+    from workgraph.agents.career.leads import sources
+
+    def boom(src: object, fetch: object) -> list[object]:
+        raise OSError("connection reset")
+
+    src = sources.Source(
+        name="s1", label="S1", kind="boom", url="https://example.org/jobs"
+    )
+    with featurelog.span("career-leads"):
+        sources.KINDS["boom"] = boom  # type: ignore[assignment]
+        try:
+            _, status = sources.collect([src], fetch=lambda u: b"")  # type: ignore[arg-type]
+        finally:
+            sources.KINDS.pop("boom")
+    assert status["s1"].startswith("error: OSError")
+    prob = next(e for e in _events() if e["ev"] == "problem")
+    assert prob["path"] == "career-leads/sources" and prob["ctx"] == {"source": "s1"}
+    assert "career-leads/sources" in {e["path"] for e in _ends()}
+
+
+def test_a_leads_run_logs_its_stages(tmp_path: Path) -> None:
+    from workgraph.agents.career.leads import config as cfgmod
+    from workgraph.agents.career.leads import runner
+    from workgraph.agents.context import HubPaths
+
+    def offline(url: str) -> bytes:
+        raise OSError("offline in tests")
+
+    paths = HubPaths(tmp_path)
+    with featurelog.span("career-leads"):
+        runner.run(paths, cfgmod.load(paths), fetch=offline, alive=None)
+    ends = {e["path"]: e for e in _ends()}
+    assert {"career-leads/sources", "career-leads/rank"} <= set(ends)
+    assert ends["career-leads/rank"]["ctx"]["kept"] == "0"
+    assert any(e["ev"] == "problem" for e in _events())  # each source failed

@@ -117,9 +117,13 @@ def add_parsers(sub: Any) -> None:
     pr.add_argument("id")
     pr.add_argument("--next", default="apply", help="next action (default: apply)")
     pr.add_argument("--due", default="", help="YYYY-MM-DD")
-    v = ls.add_parser("vote", help="Up or down a lead; ranking learns from votes")
+    v = ls.add_parser(
+        "vote",
+        help="Up or down a lead (down = Not for me: that job only); "
+        "'clear' takes a down vote back",
+    )
     v.add_argument("id")
-    v.add_argument("vote", choices=["up", "down"])
+    v.add_argument("vote", choices=["up", "down", "clear"])
     so = ls.add_parser("sources", help="Sources, their last status; turn one on or off")
     so.add_argument("--on", action="append", default=[], metavar="NAME")
     so.add_argument("--off", action="append", default=[], metavar="NAME")
@@ -228,6 +232,12 @@ def add_parsers(sub: Any) -> None:
     )
     c.add_argument(
         "--goal-levels", help="comma list of junior,mid,senior,staff,principal"
+    )
+    c.add_argument(
+        "--goal-skip-roles",
+        help="comma list of other jobs that are off-goal even when the title says "
+        "software engineer, '' = none (frontend,mobile,test,crm,product-manager,"
+        "people-manager)",
     )
     c.add_argument("--add-goal-company", action="append", default=[], metavar="NAME")
     c.add_argument("--remove-goal-company", action="append", default=[], metavar="NAME")
@@ -709,6 +719,11 @@ def _promote(
 def _vote(
     args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
 ) -> int:
+    if args.vote == "clear":
+        x = runner.find_lead(paths, args.id)
+        n = runner.unvote(paths, x.id)
+        print(f"cleared {n} down vote(s): {x.title} — {x.company}")
+        return 0
     x = runner.vote(paths, args.id, args.vote == "up")
     print(f"voted {args.vote}: {x.title} — {x.company}")
     return 0
@@ -864,7 +879,11 @@ def _config(
     if getattr(args, "goal_contracts", None):
         cfg.goal.contracts = args.goal_contracts == "on"
         changed = True
-    for flag, key in (("goal_roles", "roles"), ("goal_levels", "levels")):
+    for flag, key in (
+        ("goal_roles", "roles"),
+        ("goal_levels", "levels"),
+        ("goal_skip_roles", "skip_roles"),
+    ):
         value = getattr(args, flag, None)
         if value is not None:
             items = [v.strip().lower() for v in value.split(",") if v.strip()]

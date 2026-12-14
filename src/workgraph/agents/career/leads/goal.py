@@ -7,6 +7,9 @@ The goal (``leads.json`` -> ``goal``) names the role families, the levels and
 the companies the developer wants. Each lead's **title** is read for:
 
 - a role family (``keywords.toml`` ``[goal.roles]``); none means off-goal;
+- another job (``[goal.other_roles]``: front-end, mobile, test, ...) the
+  developer listed in ``skip_roles`` (default none), off-goal even when the
+  title also says "software engineer";
 - its level (``[goal.levels]``); a level the goal does not want is off-goal,
   a title that names no level is kept with fewer points;
 - gig work (``[goal.gig]``: AI trainer, data labelling, evaluation gigs;
@@ -49,13 +52,14 @@ class GoalConfig:
     levels: list[str] = field(default_factory=lambda: list(DEFAULT_LEVELS))
     companies: list[str] = field(default_factory=list)  # preferred employers
     contracts: bool = False  # AI contract work on code passes the goal
+    skip_roles: list[str] = field(default_factory=list)  # [goal.other_roles]
 
     @classmethod
     def from_json(cls, raw: Any) -> GoalConfig:
         if not isinstance(raw, dict):
             return cls()
         out = cls(mode=str(raw.get("mode", "off")).strip().lower() or "off")
-        for key in ("roles", "levels", "companies"):
+        for key in ("roles", "levels", "companies", "skip_roles"):
             value = raw.get(key)
             if isinstance(value, list):
                 items = [str(v).strip() for v in value if str(v).strip()]
@@ -67,7 +71,8 @@ class GoalConfig:
 
     def to_json(self) -> dict[str, Any]:
         return {"mode": self.mode, "roles": self.roles, "levels": self.levels,
-                "companies": self.companies, "contracts": self.contracts}  # fmt: skip
+                "companies": self.companies, "contracts": self.contracts,
+                "skip_roles": self.skip_roles}  # fmt: skip
 
     def validate(self) -> None:
         if self.mode not in MODES:
@@ -76,6 +81,10 @@ class GoalConfig:
         bad = [r for r in self.roles if r not in known]
         if bad:
             raise ValueError(f"goal roles {bad}: use {', '.join(known)}")
+        other = other_families()
+        bad = [r for r in self.skip_roles if r not in other]
+        if bad:
+            raise ValueError(f"goal skip roles {bad}: use {', '.join(other)}")
         bad = [lv for lv in self.levels if lv not in LEVELS]
         if bad:
             raise ValueError(f"goal levels {bad}: use {', '.join(LEVELS)}")
@@ -95,6 +104,18 @@ def _data() -> dict[str, Any]:
 
 def families() -> list[str]:
     return list((_data().get("roles") or {}).keys())
+
+
+def other_families() -> list[str]:
+    return list((_data().get("other_roles") or {}).keys())
+
+
+def skipped_role(title: str, skip: list[str]) -> str:
+    """The first ``[goal.other_roles]`` family in ``skip`` the title names."""
+    table = _data().get("other_roles") or {}
+    return next(
+        (n for n in skip if n in table and re.search(table[n], title, re.I)), ""
+    )
 
 
 def _first(table: str, text: str) -> tuple[str, str]:
@@ -132,6 +153,9 @@ def _preferred(lead: Lead, companies: list[str]) -> bool:
 def fit(lead: Lead, goal: GoalConfig) -> tuple[float, str]:
     """(0-1 fit, plain reason). 0 with an ``off-goal`` reason when it does not fit."""
     title = lead.title
+    other = skipped_role(title, goal.skip_roles)
+    if other:
+        return 0.0, f"off-goal: {other.replace('-', ' ')} role"
     gig, hit = _first("gig", title)
     if not gig:
         gig, hit = _first("gig_text", lead.text[:3000])

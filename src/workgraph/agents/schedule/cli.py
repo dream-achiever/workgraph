@@ -45,6 +45,13 @@ def add_schedule_parser(asub: Any) -> None:
         "--every", type=int, default=0, help="interval in minutes (also the fallback)"
     )
     add.add_argument("--on", action="append", default=[], choices=EVENTS)
+    add.add_argument(
+        "--watch",
+        action="append",
+        default=[],
+        help="file, folder or glob, repeatable: a change runs the job at the "
+        "next tick (like launchd WatchPaths)",
+    )
     add.add_argument("--days", default="", help="mon,tue,... (default every day)")
     add.add_argument(
         "--requires",
@@ -165,6 +172,7 @@ def _job_from_args(args: argparse.Namespace) -> Job:
     job.at = args.at or job.at
     job.every_minutes = args.every or job.every_minutes
     job.on = args.on or job.on
+    job.watch = getattr(args, "watch", None) or job.watch
     job.days = [
         d.strip().lower()[:3] for d in args.days.split(",") if d.strip()
     ] or job.days

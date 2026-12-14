@@ -126,7 +126,17 @@ skills = ".config/opencode/skills"
 [clients.continue]
 installed = ".continue"
 models = { path = ".continue/config.yaml", models = ["models.*.model"], endpoints = ["models.*.apiBase"], provider_key = "provider", providers = ["ollama"], writer = "continue-yaml" }
+# Global rules: every *.md in ~/.continue/rules is loaded for every workspace; no
+# front matter = always applied (continue core/config/loadLocalAssistants.ts, 2026-12-14).
+instructions = { kind = "link", path = ".continue/rules/central-agents.md" }
 quirks = ["Continue reads MCP servers from ~/.continue/mcpServers/*.yaml (not written by sync yet)."]
+
+# Windsurf (now Devin Desktop). ~/.devin/global_rules.md is the always-on global rules
+# file for the desktop app and the CLI (docs.devin.ai cascade/memories, 2026-12-14).
+[clients.windsurf]
+installed = ".codeium/windsurf"
+instructions = { kind = "link", path = ".devin/global_rules.md" }
+quirks = ["Older Windsurf builds read ~/.codeium/windsurf/memories/global_rules.md instead (not in the current docs); point it at ~/.agents/AGENTS.md by hand if you still run one."]
 
 [clients.opencode.models]
 path = [".config/opencode/opencode.json", ".config/opencode/opencode.jsonc"]

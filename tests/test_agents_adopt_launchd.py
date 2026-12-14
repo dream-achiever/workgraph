@@ -102,14 +102,18 @@ def test_short_interval_is_raised_to_dispatcher_tick(tmp_path):
     assert _j(_agent(paths, "com.me.j", StartInterval=900)).every_minutes == 15
 
 
-def test_network_watch_is_network_change_and_file_watch_blocks(tmp_path):
+def test_network_watch_is_network_change_and_file_watch_is_watch(tmp_path):
     paths = _hub(tmp_path)
     a = _agent(
         paths, "com.me.vpn", StartInterval=900, WatchPaths=["/var/run/resolv.conf"]
     )
     assert a.state == "adoptable" and _j(a).on == ["network-change"]
+    assert _j(a).watch == []
     b = _agent(paths, "com.me.files", StartInterval=120, WatchPaths=["/tmp/x"])
-    assert b.state == "blocked" and "file-change trigger" in b.blockers[0]
+    assert b.state == "adoptable" and _j(b).watch == ["/tmp/x"]
+    assert any("checked at each 5-min tick" in n for n in b.notes)
+    c = _agent(paths, "com.me.q", StartInterval=120, QueueDirectories=["/tmp/q"])
+    assert c.state == "blocked" and "QueueDirectories" in c.blockers[0]
 
 
 def test_unknown_key_blocks_and_tuning_keys_are_notes(tmp_path):
@@ -197,7 +201,7 @@ def test_plan_refuses_name_clash_and_blocked(tmp_path):
     with pytest.raises(ValueError, match="exists"):
         al.plan(paths, "com.me.a")
     assert _j(al.plan(paths, "com.me.a", name="other")).name == "other"
-    _plist(paths, "com.me.b", StartInterval=60, WatchPaths=["/tmp/f"])
+    _plist(paths, "com.me.b", StartInterval=60, QueueDirectories=["/tmp/f"])
     with pytest.raises(ValueError, match="cannot be adopted"):
         al.plan(paths, "com.me.b")
 
@@ -233,7 +237,7 @@ def test_cli_dry_run_writes_nothing(tmp_path, capsys):
 def test_doctor_lists_adoptable_and_blocked(tmp_path):
     paths = _hub(tmp_path)
     _plist(paths, "com.me.ok", StartInterval=600)
-    _plist(paths, "com.me.no", StartInterval=60, WatchPaths=["/tmp/f"])
+    _plist(paths, "com.me.no", StartInterval=60, QueueDirectories=["/tmp/f"])
     msgs = [f.message for f in doctor.check_personal_launchagents(paths)]
     assert any("com.me.ok runs outside" in m for m in msgs)
     assert any("com.me.no cannot move" in m for m in msgs)

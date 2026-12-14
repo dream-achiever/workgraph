@@ -23,6 +23,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.study import questions as qgate
 from workgraph.agents.study import star
 
@@ -167,7 +168,8 @@ SHAPES = """Picture shapes (choose the one that shows the idea best):
 """
 _SHAPES = SHAPES.replace("{", "{{").replace("}", "}}")
 
-OUTLINE = """Concept of the day: {concept}
+OUTLINE = (
+    """Concept of the day: {concept}
 
 Write the study outline as one JSON object and nothing else:
 {{
@@ -201,9 +203,13 @@ comparing the concept with its alternatives (or its variants). "visuals" holds
 0 to 2 more pictures, each a shape the main diagram does not use, only when it
 teaches something the text cannot: real numbers as a chart, a lifecycle as a
 state machine, an order of phases as a timeline, a stack as layers.
-""" + _SHAPES + """{extra}"""
+"""
+    + _SHAPES
+    + """{extra}"""
+)
 
-ANSWER = """Concept: {concept}
+ANSWER = (
+    """Concept: {concept}
 Interview question ({level}): {q}
 
 Write the model answer a strong candidate gives, in Markdown, 300-500 words:
@@ -220,7 +226,10 @@ If a picture helps, end with ONE diagram block in the shape that fits best:
 {{"kind": "sequence", "actors": ["Client", "Server"],
  "messages": [{{"from": "Client", "to": "Server", "label": "request"}}]}}
 ```
-""" + _SHAPES + """{extra}"""
+"""
+    + _SHAPES
+    + """{extra}"""
+)
 
 # Structured output allows ONLY the listed properties: every field the pack
 # uses must be here, or the model is never allowed to write it (packs from
@@ -674,6 +683,7 @@ def primer(
     return out
 
 
+@featurelog.feature("write-pack")
 def build_pack(
     chat: Chat,
     writer: str,

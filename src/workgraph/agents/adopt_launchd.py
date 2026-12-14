@@ -211,13 +211,14 @@ def classify(paths: HubPaths, path: Path, data: dict[str, Any]) -> Agent:
     watch = [str(w) for w in data.get("WatchPaths") or []]
     if watch:
         other = [w for w in watch if not w.startswith(NETWORK_WATCH)]
-        if other:
-            a.blockers.append(
-                f"watches {len(other)} file path(s) ({other[0]}...); "
-                "schedule has no file-change trigger"
-            )
-        else:
+        job.watch = other
+        if len(other) < len(watch):
             job.on.append("network-change")
+        if other:
+            a.notes.append(
+                f"watches {len(other)} path(s): checked at each 5-min tick, "
+                "not the instant a file changes"
+            )
     if data.get("RunAtLoad"):
         job.on.append("login")
     if data.get("Disabled"):

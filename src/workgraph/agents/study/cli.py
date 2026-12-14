@@ -21,6 +21,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
     background,
@@ -523,6 +524,7 @@ def _record_error(paths: HubPaths, exc: BaseException | None) -> None:
     runner.save_state(paths, state)
 
 
+@featurelog.feature("show-card")
 def _show(
     paths: HubPaths, cfg: cfgmod.StudyConfig, now: dt.datetime, force_next: bool
 ) -> None:
@@ -600,6 +602,7 @@ def _lockscreen(
     return 0
 
 
+@featurelog.feature("improve-start")
 def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
     """One answer re-checked per tick, only on mains power (models are heavy)."""
     if not cfg.auto_improve or runner.generation_running(paths):
@@ -628,6 +631,7 @@ def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
         _log(f"improve skipped: {exc}")
 
 
+@featurelog.feature("history-sync")
 def _history_sync(paths: HubPaths) -> None:
     """Browser history, once a day, when turned on (``study history on``)."""
     from workgraph.agents.study import history
@@ -832,6 +836,7 @@ def _understand(
     return 0
 
 
+@featurelog.feature("refresh-notes")
 def _refresh_notes(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
     """Pick up changed notes between packs (budgeted, never in quiet hours)."""
     if not cfg.notes_paths:

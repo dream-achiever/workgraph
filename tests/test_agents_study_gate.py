@@ -121,3 +121,48 @@ def test_pack_without_index_first_keeps_the_old_rule(tmp_path: Path) -> None:
     pack = _good(tmp_path)
     pack["primer"]["check"] = _cite(WIKI, ARXIV)
     assert gate.grounded(pack).ok
+
+
+def _outline_pack() -> dict[str, Any]:
+    checked = {"status": "verified"}
+    return {
+        "concept": "Consistent hashing",
+        "one_liner": "Keys map to a ring of nodes. About 70-80% of keys stay put.",
+        "why_it_matters": "Adding a node moves only K/N keys.",
+        "key_points": [
+            "Virtual nodes even out load across 150 replicas per node",
+            "A node joins: only its neighbour's keys move",
+            "Hot keys still need their own fix",
+            "Lookups are O(log N) with a sorted ring",
+        ],
+        "pitfalls": ["Too few virtual nodes skews load"],
+        "questions": [
+            {"answer_md": "Use 150 virtual nodes per server.", "check": checked}
+        ],
+    }
+
+
+def test_drop_unsourced_cuts_only_numbers_nothing_backs() -> None:
+    pack = _outline_pack()
+    cut = gate.drop_unsourced(pack)
+    assert cut == ["About 70-80% of keys stay put."]
+    assert pack["one_liner"] == "Keys map to a ring of nodes."
+    assert len(pack["key_points"]) == 4  # 150 is in a checked answer: kept
+    assert gate.numbers(pack).ok
+
+
+def test_drop_unsourced_keeps_a_list_it_would_empty() -> None:
+    pack = _outline_pack()
+    pack["key_points"] = ["Cut 42 ways", "Cut 43 ways", "Keep this one"]
+    pack["one_liner"] = "Exactly 99 nodes."  # its only sentence: kept
+    assert gate.drop_unsourced(pack) == []
+    assert len(pack["key_points"]) == 3 and pack["one_liner"] == "Exactly 99 nodes."
+    assert not gate.numbers(pack).ok  # the gate still reports it
+
+
+def test_drop_unsourced_cuts_a_key_point_while_two_stay() -> None:
+    pack = _outline_pack()
+    pack["key_points"].append("Rebalancing takes 37 seconds")
+    cut = gate.drop_unsourced(pack)
+    assert "Rebalancing takes 37 seconds" in cut
+    assert "Rebalancing takes 37 seconds" not in pack["key_points"]
