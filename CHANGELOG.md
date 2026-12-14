@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.147.0] - 2026-12-14
+
+- feat(agents): load MCP servers only in chosen projects with mcp-scopes.json
+
 ## [0.146.0] - 2026-12-13
 
 - feat(study): learn new page fault kinds from each site's own pages in the daily goal page audit

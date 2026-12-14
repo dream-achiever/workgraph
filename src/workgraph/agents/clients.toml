@@ -12,6 +12,9 @@
 #                   template  entry shape: vscode-like | cursor-like | stdio-bridge |
 #                             copilot | gemini | toml-mcp_servers
 #                   writer    "file" (default) or "claude-cli" (go through `claude mcp`)
+#                   project_path  the client's project-level config file, relative to a
+#                             repo root (JSON only). Lets ~/.agents/mcp-scopes.json load a
+#                             server only in some repos; Claude Code uses its local scope.
 #   hooks         hook config: path, style ("nested" | "flat"), and the client's own
 #                 name for each hub event (prompt_submit, pre_tool, post_tool, stop,
 #                 session_start). Leave an event out when the format is unverified.
@@ -55,7 +58,7 @@ quirks = ["MCP servers added or changed load only in new sessions (or after /mcp
 
 [clients.cursor]
 installed = ".cursor"
-mcp = { path = ".cursor/mcp.json", key = "mcpServers", template = "cursor-like" }
+mcp = { path = ".cursor/mcp.json", key = "mcpServers", template = "cursor-like", project_path = ".cursor/mcp.json" }
 hooks = { path = ".cursor/hooks.json", style = "flat", events = { prompt_submit = "beforeSubmitPrompt", pre_tool = "preToolUse", post_tool = "postToolUse", stop = "stop" } }
 skills = ".cursor/skills"
 instructions = { kind = "cursor-rule", path = ".cursor/rules/central-agents.mdc" }
@@ -63,7 +66,7 @@ quirks = ["Cannot ask before a tool call: a guard 'ask' becomes deny (strict) or
 
 [clients.vscode]
 installed = "Library/Application Support/Code/User"
-mcp = { path = "Library/Application Support/Code/User/mcp.json", key = "servers", template = "vscode-like" }
+mcp = { path = "Library/Application Support/Code/User/mcp.json", key = "servers", template = "vscode-like", project_path = ".vscode/mcp.json" }
 hooks = { path = ".copilot/hooks/workgraph.json", style = "flat", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", post_tool = "PostToolUse" } }
 instructions = { kind = "vscode-prompt", path = "Library/Application Support/Code/User/prompts/central-agents.instructions.md" }
 quirks = [
@@ -74,7 +77,7 @@ quirks = [
 
 [clients.junie]
 installed = ".junie"
-mcp = { path = ".junie/mcp/mcp.json", key = "mcpServers", template = "stdio-bridge" }
+mcp = { path = ".junie/mcp/mcp.json", key = "mcpServers", template = "stdio-bridge", project_path = ".junie/mcp/mcp.json" }
 hooks = { path = ".junie/config.json", style = "nested", events = { prompt_submit = "UserPromptSubmit", pre_tool = "PreToolUse", stop = "Stop", session_start = "SessionStart" } }
 skills = ".junie/skills"
 instructions = { kind = "link", path = ".junie/AGENTS.md" }
@@ -86,7 +89,7 @@ quirks = [
 
 [clients.kiro]
 installed = ".kiro"
-mcp = { path = ".kiro/settings/mcp.json", key = "mcpServers", template = "cursor-like" }
+mcp = { path = ".kiro/settings/mcp.json", key = "mcpServers", template = "cursor-like", project_path = ".kiro/settings/mcp.json" }
 skills = ".kiro/skills"
 instructions = { kind = "link", path = ".kiro/steering/central-agents.md" }
 quirks = ["Hook format not verified on this platform: no production guard (AGENTS.md rules only)."]
@@ -100,7 +103,7 @@ quirks = ["Copilot CLI hook format not verified on this platform: no production 
 
 [clients.gemini]
 installed = ".gemini"
-mcp = { path = ".gemini/settings.json", key = "mcpServers", template = "gemini" }
+mcp = { path = ".gemini/settings.json", key = "mcpServers", template = "gemini", project_path = ".gemini/settings.json" }
 hooks = { path = ".gemini/settings.json", style = "nested", events = { prompt_submit = "BeforeAgent", pre_tool = "BeforeTool", post_tool = "AfterTool", stop = "AfterAgent" } }
 skills = ".gemini/skills"
 instructions = { kind = "block", path = ".gemini/GEMINI.md" }

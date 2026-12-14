@@ -66,6 +66,9 @@ class McpDef:
     format: str
     template: str
     writer: str
+    # Project-level config file, relative to a repo root (JSON clients only);
+    # used for servers scoped to some projects (mcp_scopes.py). None = none.
+    project_path: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +104,19 @@ def _builtin_raw() -> dict[str, Any]:
     clients = tomllib.loads(text).get("clients", {})
     assert isinstance(clients, dict)
     return clients
+
+
+def _project_path(where: str, name: str, m: dict[str, Any], fmt: str) -> str | None:
+    raw = m.get("project_path")
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or not raw or raw.startswith(("/", "~")) or ".." in raw:
+        raise ValueError(
+            f"{where}: {name}.mcp.project_path must be a repo-relative path"
+        )
+    if fmt != "json":
+        raise ValueError(f"{where}: {name}.mcp.project_path needs a JSON client")
+    return raw
 
 
 def _merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
@@ -142,6 +158,7 @@ def _parse(name: str, raw: dict[str, Any], where: str) -> ClientDef:
             writer=_choice(
                 f"{where} {name}.mcp.writer", m.get("writer", "file"), MCP_WRITERS
             ),
+            project_path=_project_path(where, name, m, fmt),
         )
     hooks = None
     if isinstance(raw.get("hooks"), dict):

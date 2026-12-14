@@ -36,6 +36,7 @@ from typing import Any
 from workgraph.agents.context import SyncContext
 from workgraph.agents.graphify_rule import is_graphify_file, strip_graphify_section
 from workgraph.agents.mcp_clients import ProjectServers
+from workgraph.agents.mcp_scopes import written_files
 
 AGENT_GLOBS: tuple[str, ...] = (
     "AGENTS.md", "AGENT.md", "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md",
@@ -304,8 +305,9 @@ def _sync_repo(
 
     # 1) local-only agent files -> central store
     tracked_set = set(tracked)
+    scoped = written_files(ctx.paths)  # project MCP files sync itself wrote
     for rel in _untracked_agent_files(repo, cfg.keep_globs):
-        if rel in tracked_set:
+        if rel in tracked_set or str(repo / rel) in scoped:
             continue
         src, dest = repo / rel, files_dir / rel
         if dest.is_file() and dest.read_bytes() == src.read_bytes():
