@@ -1,0 +1,97 @@
+src/workgraph/agents/study/siteindex_practice.py
+  s_a812e28ec3d0d7::t_d33d0b4228fb32 183,188-189
+src/workgraph/agents/precommit/cli.py
+  s_210bc5d5ba58b9::t_cd9889146849d3 50-52,54
+  s_210bc5d5ba58b9::t_2079e3cd9518f5 47-49,53
+tests/test_agents_precommit.py
+  s_210bc5d5ba58b9::t_6b57da92f45f09 36-37
+  s_210bc5d5ba58b9::t_65ea728355be99 22,29-35,47,209,229
+tests/test_agents_brief.py
+  s_a812e28ec3d0d7::t_bb318662ee86fe 279-303
+src/workgraph/agents/health/audit.py
+  s_210bc5d5ba58b9::t_ac906f5f0e3387 1-74,76-88,97-101
+  s_210bc5d5ba58b9::t_6b57da92f45f09 89-96
+  s_210bc5d5ba58b9::t_1221a976501cb3 75
+src/workgraph/agents/health/issues.py
+  s_210bc5d5ba58b9::t_7787d9df8da062 222-225
+src/workgraph/agents/health/cli.py
+  s_210bc5d5ba58b9::t_a464d6c3a10f1e 59-66,130-149,155-156
+tests/test_agents_study_praxistao.py
+  s_a812e28ec3d0d7::t_e9ae674faca67d 47,51-53,156-186
+  s_a812e28ec3d0d7::t_c0ba1bd6074fe9 144-146
+  s_a812e28ec3d0d7::t_136844af66da62 187-188
+src/workgraph/agents/brief/facts.py
+  s_210bc5d5ba58b9::t_b9d8856123bb96 42,269,287-307
+  s_210bc5d5ba58b9::t_0f76f5deb8902c 308-309
+src/workgraph/agents/study/runner.py
+  s_a812e28ec3d0d7::t_c0ba1bd6074fe9 911-912,914
+  s_a812e28ec3d0d7::t_72b6d751221d26 712,839-865,889,906,908-909,931-933
+src/workgraph/agents/health/feature_events.py
+  s_210bc5d5ba58b9::t_e12435a7dced79 28-29,176
+src/workgraph/agents/health/fixes.py
+  s_210bc5d5ba58b9::t_7787d9df8da062 43,78-80,179-186,211
+docs/architecture/adr/README.md
+  s_210bc5d5ba58b9::t_68ae89fdc75699 116
+src/workgraph/featurelog.py
+  s_210bc5d5ba58b9::t_fdb53866198def 418-426,428-432
+  s_210bc5d5ba58b9::t_3fdcac8a971c77 321,323-336
+  s_210bc5d5ba58b9::t_fbf6b16bb0d5cc 538
+  s_a812e28ec3d0d7::t_534d5b02bc64a9 33-34,322,372-375,541
+  s_210bc5d5ba58b9::t_fa899252d46b60 79-81,85-87
+  s_210bc5d5ba58b9::t_3499a0886f261e 437
+  s_210bc5d5ba58b9::t_89d41a7aab4a96 53-55
+  s_210bc5d5ba58b9::t_9dc7b5849b314e 29-32,35-39
+  s_210bc5d5ba58b9::t_6b57da92f45f09 58,256-260
+  s_210bc5d5ba58b9::t_8283909ccbb3dd 84
+  s_210bc5d5ba58b9::t_4315f22a117ffc 225-234,236-255,261-303
+  s_210bc5d5ba58b9::t_51bd0f26a90165 235
+  s_210bc5d5ba58b9::t_64591f4f550f7a 363-371,378-390
+  s_210bc5d5ba58b9::t_9882f42d79734e 391
+tests/test_agents_health_audit.py
+  s_210bc5d5ba58b9::t_6b57da92f45f09 94-96,99-102,105-107,110-113,143-145
+  s_210bc5d5ba58b9::t_6274c8690c863a 1-61,66-73,87-93,97-98,103-104,108-109,114-142,146-150,152-157
+  s_210bc5d5ba58b9::t_2aadb04d3747d3 74-79,84-86
+  s_210bc5d5ba58b9::t_d0bbd72fc56551 62-65,151
+  s_210bc5d5ba58b9::t_c91fb3daff5323 80-83
+tests/test_featurelog_reasons.py
+  s_210bc5d5ba58b9::t_0527bf7fd2cd6e 1-5,7-95,97-124,126-128,130-155,157-158
+  s_210bc5d5ba58b9::t_0133797b9542ba 125
+  s_210bc5d5ba58b9::t_6b57da92f45f09 6,129,156
+  s_a812e28ec3d0d7::t_534d5b02bc64a9 96
+docs/architecture/adr/0099-feature-log-reasons-and-audit-trail.md
+  s_210bc5d5ba58b9::t_2048704729503f 1-63
+src/workgraph/agents/health/triage.py
+  s_210bc5d5ba58b9::t_7787d9df8da062 156-160
+tests/test_agents_study_siteindex_courses.py
+  s_a812e28ec3d0d7::t_a0a8180d9ad3be 155-171
+src/workgraph/agents/health/autofix.py
+  s_210bc5d5ba58b9::t_da40b9ea4f19f0 184-186
+  s_210bc5d5ba58b9::t_83adc11eb0ca34 20-26,39,44-45,122,144,173-174,181-183,187-195,197,200,202,205-209,212-221
+  s_a812e28ec3d0d7::t_a33a9a7e1f925c 222
+src/workgraph/agents/study/curriculum.py
+  s_a812e28ec3d0d7::t_f250e4a1dad61e 55-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f3083f1a0785a7b0d92b52969c80926aac6d5be7",
+  "prompts": {},
+  "sessions": {
+    "s_210bc5d5ba58b9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04b75093-481b-4bd1-a21c-e0360aff249f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_a812e28ec3d0d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "36473a19-9f21-42f6-b8b8-3c5058d5d8c2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
