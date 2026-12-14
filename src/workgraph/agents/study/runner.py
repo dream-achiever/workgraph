@@ -1067,22 +1067,27 @@ def related_notes(
     roots = notes_roots(cfg)
     if not roots or embed is None or not roles.embedder:
         return []
+    from workgraph import featurelog
+
     try:
         try:
-            counts = kb.build(
-                paths, roots, {roots[0] / cfg.notes_dir}, roles.embedder, embed, log
-            )
+            with featurelog.span("notes-index"):
+                counts = kb.build(
+                    paths, roots, {roots[0] / cfg.notes_dir}, roles.embedder, embed, log
+                )
             log(
                 f"notes index: {counts['files']} files, {counts['chunks']} chunks "
                 f"({counts['embedded']} newly embedded)"
             )
         except kb.IndexBusy:  # another build runs: search what is indexed so far
             log("notes index busy; searching the existing index")
-        rerank = _reranker(cfg, chat, roles, log, paths)
-        extra: dict[str, Any] = {"rerank": rerank, "log": log} if rerank else {}
-        hits = kb.search(paths, concept, embed, k=6, **extra)
+        with featurelog.span("notes-search", rerank=cfg.kb_rerank):
+            rerank = _reranker(cfg, chat, roles, log, paths)
+            extra: dict[str, Any] = {"rerank": rerank, "log": log} if rerank else {}
+            hits = kb.search(paths, concept, embed, k=6, **extra)
     except (OSError, RuntimeError, ValueError) as exc:
         log(f"notes skipped: {exc}")
+        featurelog.problem("notes-skipped", exc=exc)
         return []
     return [
         {

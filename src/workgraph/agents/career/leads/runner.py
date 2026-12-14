@@ -85,6 +85,7 @@ _BUCKETS = (
     ("hours", "outside your hours"),
     ("type", "wrong type"),
     ("excluded", "excluded word"),
+    ("not for me", "not for me"),
     ("muted", "muted company"),
     ("older", "too old"),
     ("pay", "pay too low"),

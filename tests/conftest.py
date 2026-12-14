@@ -27,6 +27,20 @@ def _hub_never_uses_real_home(
 
 
 @pytest.fixture(autouse=True)
+def _feature_log_in_a_sandbox(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every command writes the feature log (ADR-0098); in tests, and in the
+    processes tests start, it goes to a temporary folder, never ``~/.agents``."""
+    from workgraph import featurelog
+
+    sandbox = tmp_path_factory.mktemp("featurelog")
+    monkeypatch.setenv(featurelog.DIR_ENV, str(sandbox))
+    for name in (featurelog.FEATURE_ENV, featurelog.RUN_ENV, featurelog.JOB_ENV):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _never_read_real_browser_bookmarks(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

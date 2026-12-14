@@ -65,6 +65,7 @@ import html
 import json
 import re
 import sqlite3
+import time
 import urllib.parse
 from collections import Counter
 from typing import Any
@@ -652,11 +653,37 @@ def _context(paths: Any, cfg: Any) -> tuple[list[Any], str, Any]:
     return goals, goalmod.version(goals), sem
 
 
-def run(paths: Any, cfg: Any, today: dt.date, log: Any) -> dict[str, Any]:
+def _resumed(resume: dict[str, Any] | None, today: dt.date) -> dict[str, Any] | None:
+    """Today's unfinished audit to go on with, else None."""
+    if not isinstance(resume, dict) or not resume.get("partial"):
+        return None
+    if resume.get("day") != today.isoformat():
+        return None
+    return resume
+
+
+def run(
+    paths: Any,
+    cfg: Any,
+    today: dt.date,
+    log: Any,
+    deadline: float | None = None,
+    resume: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Audit every goal page of every site; returns the day's summary
-    (also written to ``doctor/page_audit.json``)."""
+    (also written to ``doctor/page_audit.json``).
+
+    ``deadline`` (``time.monotonic()``): stop before the next site once it
+    has passed, with ``partial`` set and the sites audited so far in
+    ``done``; at least one site is audited per run, so the audit always
+    moves on. ``resume``: today's partial summary; its sites are not audited
+    again. Without them every site is audited in one go (``site doctor``)."""
     goals, ver, sem = _context(paths, cfg)
     hosts = store.hosts(paths)
+    have = _resumed(resume, today)
+    if have is not None:
+        have["sites"] = len(hosts)
+        return _audit_hosts(paths, have, hosts, goals, ver, sem, today, log, deadline)
     out: dict[str, Any] = {
         "day": today.isoformat(),
         "sites": len(hosts),
@@ -676,10 +703,38 @@ def run(paths: Any, cfg: Any, today: dt.date, log: Any) -> dict[str, Any]:
         "learned": {"cut": 0, "boiler": 0, "sites": 0},
         "learned_today": {},
         "unexplained": [],
+        "done": [],
+        "partial": False,
     }
-    fixed: Counter[str] = Counter()
-    queued: Counter[str] = Counter()
+    return _audit_hosts(paths, out, hosts, goals, ver, sem, today, log, deadline)
+
+
+def _audit_hosts(
+    paths: Any,
+    out: dict[str, Any],
+    hosts: list[str],
+    goals: list[Any],
+    ver: str,
+    sem: Any,
+    today: dt.date,
+    log: Any,
+    deadline: float | None,
+) -> dict[str, Any]:
+    """Audit the sites not in ``out["done"]`` until ``deadline``."""
+    fixed: Counter[str] = Counter(out.get("fixed") or {})
+    queued: Counter[str] = Counter(out.get("queued") or {})
+    done = out.setdefault("done", [])
+    seen = set(done)
+    out["partial"] = False
+    ran = 0
     for host in hosts:
+        if host in seen:
+            continue
+        if deadline is not None and ran and time.monotonic() >= deadline:
+            out["partial"] = True
+            break
+        ran += 1
+        done.append(host)
         try:
             with store.connect(paths, host, create=False) as con:
                 if realign(con, goals, ver, sem):
@@ -708,6 +763,13 @@ def run(paths: Any, cfg: Any, today: dt.date, log: Any) -> dict[str, Any]:
                 k: got[k] for k in ("pages", "fixed", "queued", "wrong")
             }
     out["fixed"], out["queued"] = dict(fixed), dict(queued)
+    if out["partial"]:
+        log(
+            f"goal page audit: {len(done)} of {len(hosts)} sites so far "
+            f"({out['pages']} goal pages); out of time for this run, the next "
+            "run goes on from the next site"
+        )
+        return out
     log(
         f"goal page audit: {out['pages']} goal pages on {out['audited']} of "
         f"{out['sites']} sites; fixed {sum(fixed.values())}, "

@@ -184,6 +184,14 @@ def undo(paths: HubPaths, fid: str) -> str:
         cfg.sources[fix.target] = True
         lcfg.save(paths, cfg)
         return f"job-leads source {fix.target} is on again"
+    if fix.kind == "repair":
+        return f"{fix.target}: nothing to undo (a local, reversible repair)"
+    if fix.kind == "requeue-command":
+        from workgraph.agents import officequeue
+
+        iid = fix.undo.rsplit(" ", 1)[-1]
+        officequeue._update(paths, iid, status="dropped")
+        return f"office queue item {iid} dropped"
     if fix.kind == "requeue-talks":
         from workgraph.agents.health import playbook
 

@@ -85,6 +85,48 @@ def failed_runs(paths: HubPaths, runs: list[Run]) -> list[Cause]:
     return out
 
 
+TIMEOUT_LOOP_RUNS = 3  # timed-out runs in a row that mean "no progress"
+_TIMED_OUT = re.compile(r"\[timed out after (\d+)s\]")
+
+
+def timeout_loops(paths: HubPaths, runs: list[Run]) -> list[Cause]:
+    """A job stopped at its time limit ``TIMEOUT_LOOP_RUNS`` or more runs in
+    a row (no ok run between): its work is not going on where it stopped
+    (study-sites 2026-12-14: 8 runs killed at 720 s, each redoing a daily
+    audit longer than the limit). One cause per streak."""
+    row = remedies.named(paths, "timeout-loop")
+    out: list[Cause] = []
+    streak: dict[str, list[Run]] = {}
+
+    def close(job: str) -> None:
+        got = streak.pop(job, [])
+        if len(got) < TIMEOUT_LOOP_RUNS:
+            return
+        last = got[-1]
+        limit = _TIMED_OUT.search(last.tail)
+        out.append(
+            Cause(
+                last.start.date(),
+                last.start,
+                job,
+                "timeout-loop",
+                f"{len(got)} runs in a row stopped at the time limit"
+                + (f" ({limit.group(1)}s)" if limit else "")
+                + f", {got[0].start:%Y-%m-%d %H:%M} to {last.start:%H:%M}",
+                row.remedy if row else "",
+            )
+        )
+
+    for r in sorted(runs, key=lambda r: r.start):
+        if r.status == "failed" and _TIMED_OUT.search(r.tail or ""):
+            streak.setdefault(r.job, []).append(r)
+        elif r.status in ("ok", "failed"):
+            close(r.job)
+    for job in list(streak):
+        close(job)
+    return out
+
+
 def _all(paths: HubPaths, text: str) -> list[remedies.Remedy]:
     try:
         return remedies.match_all(paths, text)
@@ -175,6 +217,7 @@ def scan(
 ) -> list[Cause]:
     causes = (
         failed_runs(paths, runs)
+        + timeout_loops(paths, runs)
         + lock_waits(paths, found_waits)
         + log_blocks(paths, blocks)
         + dead_domains(paths, blocks, dead_min_days)

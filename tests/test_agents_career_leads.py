@@ -31,6 +31,7 @@ from workgraph.agents.career.leads import (
 )
 from workgraph.agents.career.leads import config as lcfg
 from workgraph.agents.career.leads.normalize import Lead, canonical_url, date_of, dedupe
+from workgraph.agents.career.store import append_row
 
 NOV = dt.date(2026, 11, 24)  # US and EU on standard time
 JUL = dt.date(2026, 7, 15)  # US and EU on summer time
@@ -585,8 +586,8 @@ def test_drop_reasons(cfg: lcfg.LeadsConfig) -> None:
 
 def test_feedback_mutes_and_weights() -> None:
     votes = [
-        {"company": "Spam Co", "title": "Linguist", "vote": -1},
-        {"company": "Spam Co", "title": "Linguist", "vote": -1},
+        {"company": "Spam Co", "title": "Linguist", "vote": -1, "scope": "company"},
+        {"company": "Spam Co", "title": "Linguist", "vote": -1, "scope": "company"},
         {"company": "Good", "title": "LLM evals", "vote": 1},
     ]
     fb = rank.Feedback.from_votes(votes)
@@ -773,12 +774,43 @@ def test_votes_and_find(
     assert runner.find_lead(paths, first.id[:5]).url == first.url
     runner.vote(paths, first.id, up=False)
     runner.vote(paths, first.id, up=False)
+    other = res.new[1]  # two "Not for me" on other jobs at its company
+    for n in (1, 2):
+        append_row(
+            runner.votes_path(paths),
+            {"id": f"gone{n}", "vote": -1, "company": other.company, "title": "x"},
+        )
     later = runner.run(
         paths, cfg, fetch=fake_fetch, now=_now(NOV + dt.timedelta(days=1)), alive=None
     )
-    assert first.id not in {x.id for x in later.kept}  # company muted after two downs
+    assert first.id not in {x.id for x in later.kept}  # that job, not its company
+    assert other.id in {x.id for x in later.kept}  # its company is not muted
     with pytest.raises(ValueError):
         runner.find_lead(paths, "zzzz")
+
+
+def test_not_for_me_hides_the_job_not_its_company() -> None:
+    """ "Not for me" on jobs at a company never mutes the company: its other
+    jobs still show; only the voted job is dropped."""
+    votes = [
+        {"id": "j1", "company": "Acme", "title": "Linguist", "vote": -1},
+        {"id": "j2", "company": "Acme", "title": "Annotator", "vote": -1},
+    ]
+    fb = rank.Feedback.from_votes(votes)
+    assert fb.muted == set() and fb.rejected == {"j1", "j2"}
+    cfg = lcfg.LeadsConfig()
+    voted = lead(company="Acme")
+    voted.id = "j1"
+    other = lead(company="Acme")
+    other.id = "j3"
+    assert rank.drop_reason(voted, cfg, fb, NOV) == "not for me"
+    assert rank.drop_reason(other, cfg, fb, NOV) != "muted company"
+    assert (
+        "j1"
+        not in rank.Feedback.from_votes(
+            [*votes, {"id": "j1", "company": "Acme", "title": "x", "vote": 1}]
+        ).rejected
+    )
 
 
 def test_fetch_cache_reuses_answers(tmp_path: Path) -> None:

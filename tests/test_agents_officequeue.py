@@ -358,3 +358,25 @@ def test_an_eval_run_stops_before_the_next_daily_slot(paths: HubPaths) -> None:
     assert limits == [89 * 60]  # up to 11:00, not RUN_TIMEOUT (2 h)
     (item,) = oq.items(paths)
     assert item["status"] == "pending" and item.get("tries", 0) == 0
+
+
+def test_an_overdue_job_not_started_holds_the_queue_for_a_while(
+    paths: HubPaths,
+) -> None:
+    """Real log 2026-12-14: career-leads (11:30) was held back by the network
+    after a wake; at 11:58 the queue saw no slot ahead and ran 57 min."""
+    from workgraph.agents.schedule.model import load_state, save_state
+
+    _study_job(paths, ["11:30"], once=True)
+    day = dt.datetime(2026, 12, 14)
+    assert oq.next_slot(paths, day.replace(hour=11, minute=58)) == (
+        0.0,
+        "study 11:30",
+    )
+    # 30 min after its time it no longer holds the queue (no VPN all day)
+    assert oq.next_slot(paths, day.replace(hour=12, minute=1)) is None
+    # once it has started for that time, only later times count, as before
+    state = load_state(paths)
+    state["jobs"]["study"] = {"last_start": "2026-12-14T11:31:00"}
+    save_state(paths, state)
+    assert oq.next_slot(paths, day.replace(hour=11, minute=58)) is None

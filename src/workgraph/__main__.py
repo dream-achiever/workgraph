@@ -774,7 +774,15 @@ def main(argv: list[str] | None = None) -> int:
     """Run the CLI. Returns a process exit code."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    from workgraph import featurelog
 
+    # every command is a feature in the feature log (ADR-0098)
+    words = sys.argv[1:] if argv is None else argv
+    with featurelog.command(parser, words) as span:
+        return span.exit(_dispatch(args))
+
+
+def _dispatch(args: argparse.Namespace) -> int:
     if args.command is None or args.command == "version":
         print(__version__)
         return 0
@@ -2572,4 +2580,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
+    from workgraph.support import dump_stack_on_signal
+
+    dump_stack_on_signal()  # `python -m workgraph` (the pack writer, jobs)
     sys.exit(main())

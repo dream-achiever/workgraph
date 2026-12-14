@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.147.2] - 2026-12-14
+
+- fix(career): hide only the job on "Not for me" and update the leads board without reloading
+
 ## [0.147.1] - 2026-12-14
 
 - fix(agents): never write scoped MCP project files through a symlink

@@ -132,6 +132,8 @@ def test_scheduled_bookmark_step_goes_on_when_its_work_never_ends(
     cli._bookmarks_step(paths, cfg, limit=0.5, work=lambda p, c: release.wait(30))
     assert time.monotonic() - started < 3  # before: the whole 45-min job limit
     assert logs and "going on" in logs[0]
+    # the stuck thread's own line is logged, not a guess at "the network"
+    assert "release.wait(30)" in logs[1] and "network" not in logs[0]
     release.set()
 
     done: list[int] = []

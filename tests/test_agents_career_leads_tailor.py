@@ -356,7 +356,7 @@ def test_closed_job_counts_only_when_it_was_applied(paths: HubPaths) -> None:
 
 
 def test_an_applied_company_is_never_muted(paths: HubPaths) -> None:
-    downs = [{"vote": -1, "company": "Acme", "title": "x"}] * 2
+    downs = [{"vote": -1, "company": "Acme", "title": "x", "scope": "company"}] * 2
     assert "acme" in rank.Feedback.from_votes(downs).muted
     up = [{"vote": 1, "company": "Acme", "title": "y"}]
     assert "acme" not in rank.Feedback.from_votes([*downs, *up]).muted

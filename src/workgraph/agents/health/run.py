@@ -231,6 +231,7 @@ def run(
             paths, dead, now, resolves or _default_resolves, online or _default_online
         )
         done += playbook.run(paths, now)
+        done += _autofix(paths, now)
         if done:
             cells, found = check()  # phase 1 again after the fixes
     shown = fixes.recent(paths, dt.datetime.combine(window[0], dt.time()))
@@ -258,6 +259,16 @@ def run(
     return Result(cells, found, shown, need, path, told)
 
 
+def _autofix(paths: HubPaths, now: dt.datetime) -> list[Fix]:
+    """Feature-log failures fixed by rules (ADR-0098); never stops the run."""
+    from workgraph.agents.health import autofix
+
+    try:
+        return autofix.run(paths, now)
+    except Exception:  # health must report, not crash
+        return []
+
+
 def _snapshot_doctor(paths: HubPaths, now: dt.datetime) -> None:
     """Save ``agents doctor`` findings; a failing check never stops the run."""
     from workgraph.agents.doctor import run_doctor
@@ -273,7 +284,11 @@ def _contained(seen: list[issues.Found], done: list[Fix]) -> dict[str, str]:
     out: dict[str, str] = {}
     for fx in done:
         for f in seen:
-            if fx.kind == "requeue-talks":
+            if fx.kind in ("repair", "requeue-command"):
+                hit = f.sig.startswith("featurelog ") and (
+                    f.text.split(":", 1)[0] in fx.why
+                )
+            elif fx.kind == "requeue-talks":
                 hit = f.name == "talk-failed" and bool(
                     playbook.TRANSIENT.search(f.text)
                 )

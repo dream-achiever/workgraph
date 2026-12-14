@@ -244,11 +244,20 @@ def _independent(argv: Sequence[str]) -> bool:
 SlotFn = Callable[[dt.datetime], "tuple[float, str] | None"]
 
 
+OVERDUE_GIVE_WAY = dt.timedelta(minutes=30)
+
+
 def next_slot(paths: HubPaths, now: dt.datetime) -> tuple[float, str] | None:
     """Seconds to the next fixed time (``at``) today of another enabled job,
     and ``"job HH:MM"``. The queue gives way to it: jobs run one at a time,
     and a 2 h 41 min rebuild held the daily study back on 2026-12-10. A
-    once-a-day job that already succeeded today does not count."""
+    once-a-day job that already succeeded today does not count.
+
+    A time already passed whose job has not started since counts until
+    ``OVERDUE_GIVE_WAY`` after it: career-leads (11:30) was held back by
+    the network after a wake, the queue saw no slot ahead and ran 57 min,
+    and the job started at 13:18 (2026-12-14). After that window a job that
+    still cannot start (no VPN all day) no longer holds the queue."""
     from workgraph.agents.schedule.model import DAYS, load_jobs, load_state
 
     try:
@@ -265,11 +274,19 @@ def next_slot(paths: HubPaths, now: dt.datetime) -> tuple[float, str] | None:
         done = str(state.get(name, {}).get("last_success") or "")
         if job.once_per_day_after_success and done.startswith(today):
             continue
+        started = str(state.get(name, {}).get("last_start") or "")
         for at in job.at:
             hh, mm = (int(x) for x in at.split(":"))
             when = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
             secs = (when - now).total_seconds()
-            if secs > 0 and (best is None or secs < best[0]):
+            overdue = (
+                secs <= 0
+                and started < when.isoformat(timespec="seconds")
+                and now < when + OVERDUE_GIVE_WAY
+            )
+            if overdue:
+                secs = 0.0  # due now: the queue gives way at once
+            if (secs > 0 or overdue) and (best is None or secs < best[0]):
                 best = (secs, f"{name} {at}")
     return best
 

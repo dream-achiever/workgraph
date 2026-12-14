@@ -47,6 +47,15 @@ def add_health_parser(asub: Any) -> None:
     )
     br.add_argument("id")
     br.add_argument("--days", type=int, default=14)
+    ft = sub.add_parser(
+        "features",
+        help="Every feature and nested sub-feature from the feature log: "
+        "runs, failures, p95 time, last error with file:line (read-only)",
+    )
+    ft.add_argument("feature", nargs="?", default="", help="path prefix")
+    ft.add_argument("--days", type=int, default=7)
+    ft.add_argument("--failures", action="store_true", help="list each failure instead")
+    ft.add_argument("--json", action="store_true")
     fd = sub.add_parser(
         "fixed",
         help="Mark an issue fixed; the daily run reopens it if it comes back",
@@ -79,8 +88,42 @@ def _status(args: argparse.Namespace, paths: HubPaths) -> int:
     return 0
 
 
+def _features(args: argparse.Namespace, paths: HubPaths) -> int:
+    import datetime as dt
+    from dataclasses import asdict
+
+    from workgraph.agents.health import feature_events as fe
+
+    now = dt.datetime.now()
+    events = fe.load(paths, now.date() - dt.timedelta(days=max(1, args.days) - 1))
+    if args.failures:
+        rows = [
+            e for e in fe.failures(events, now)
+            if str(e["path"]).startswith(args.feature)
+        ]  # fmt: skip
+        if args.json:
+            print(json.dumps(rows, indent=1))
+            return 0
+        for e in rows or []:
+            where = f" @ {e['where']}" if e.get("where") else ""
+            print(f"{str(e['at'])[:19]} {e['path']}  {fe.text_of(e)[:160]}{where}")
+        if not rows:
+            print("no failures in the feature log")
+        return 0
+    nodes = fe.tree(events, now)
+    if args.json:
+        print(json.dumps([asdict(n) for n in nodes
+                          if n.path.startswith(args.feature)], indent=1))  # fmt: skip
+        return 0
+    print(fe.render_tree(nodes, args.feature))
+    return 0
+
+
 def cmd_health(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.health import fixes
+
+    if args.health_command == "features":
+        return _features(args, paths)
 
     if args.health_command in ("status", "brief", "fixed"):
         try:

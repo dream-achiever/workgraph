@@ -666,16 +666,32 @@ def _bookmarks_step(
     t.join(limit)
     if t.is_alive():
         _log(
-            f"bookmarks: still waiting on the network after {limit / 60:.0f} min; "
-            "going on (it tries again next run)"
+            f"bookmarks: the bookmark and site-index slice is still running after "
+            f"{limit / 60:.0f} min; going on (it tries again next run)"
         )
+        where = _thread_stack(t)
+        if where:  # the line it is stuck on, so the next fix is not a guess
+            _log(f"bookmarks: stuck at\n{where}")
+
+
+def _thread_stack(t: threading.Thread) -> str:
+    """The Python stack of a running thread ("" when it has ended)."""
+    import sys
+    import traceback
+
+    frame = sys._current_frames().get(t.ident or -1)
+    if frame is None:
+        return ""
+    return "".join(traceback.format_stack(frame)[-12:]).rstrip()
 
 
 def _bookmarks_work(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
+    from workgraph import featurelog
     from workgraph.agents.study import bookmarks_daily
 
     try:  # the scan is daily inside; reading is a slice per run
-        bookmarks_daily.daily(paths, cfg.refs_online, log=_log)
+        with featurelog.span("bookmarks"):
+            bookmarks_daily.daily(paths, cfg.refs_online, log=_log)
     except (OSError, ValueError) as exc:
         _log(f"bookmarks skipped: {exc}")
     if not cfg.site_index:
@@ -683,7 +699,8 @@ def _bookmarks_work(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
     from workgraph.agents.study import siteindex_run
 
     try:  # a slice of the website indexes (ADR-0077 §39)
-        siteindex_run.tick(paths, cfg.refs_online, cfg.site_account, log=_log)
+        with featurelog.span("site-index"):
+            siteindex_run.tick(paths, cfg.refs_online, cfg.site_account, log=_log)
     except (OSError, ValueError, sqlite3.Error) as exc:
         _log(f"site index skipped: {exc}")
 

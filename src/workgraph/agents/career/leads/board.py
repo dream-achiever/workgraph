@@ -171,8 +171,35 @@ padding-left:10px;margin:12px 0}
 """
 
 _JS = """
-const TOKEN=document.querySelector('meta[name=board-token]').content;
-const STAMP=document.querySelector('meta[name=board-stamp]').content;
+let TOKEN=document.querySelector('meta[name=board-token]').content;
+let STAMP=document.querySelector('meta[name=board-stamp]').content;
+// Redraw the board in place, never a full reload: open sections, loaded
+// "What to fill in" answers, résumé picks and the scroll position stay.
+async function refresh(){
+  const y=window.scrollY;
+  let doc;
+  try{const r=await fetch('/',{cache:'no-store'});
+    if(!r.ok)throw r.status;
+    doc=new DOMParser().parseFromString(await r.text(),'text/html')}
+  catch(e){location.reload();return}
+  const next=doc.getElementById('board'),cur=document.getElementById('board');
+  if(!next||!cur){location.reload();return}
+  const cards={};
+  for(const c of cur.querySelectorAll('.card[data-id]'))cards[c.dataset.id]=c;
+  for(const c of next.querySelectorAll('.card[data-id]')){
+    const old=cards[c.dataset.id];if(!old)continue;
+    const of=old.querySelector('details.fill'),nf=c.querySelector('details.fill');
+    if(of&&nf)nf.replaceWith(of);
+    const os=old.querySelector('select'),ns=c.querySelector('select');
+    if(os&&ns&&[...ns.options].some(o=>o.value===os.value))ns.value=os.value}
+  for(const d of cur.querySelectorAll('details[open]:not(.fill)')){
+    const k=d.className,n=next.querySelector('details.'+k.split(' ')[0]);
+    if(k&&n)n.open=true}
+  cur.replaceWith(document.adoptNode(next));
+  const m=doc.querySelector('meta[name=board-stamp]');if(m)STAMP=m.content;
+  const t=doc.querySelector('meta[name=board-token]');if(t)TOKEN=t.content;
+  window.scrollTo(0,y);
+}
 async function post(path,body){
   const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',
     'X-Board-Token':TOKEN},body:JSON.stringify(body)});
@@ -187,7 +214,7 @@ document.addEventListener('click',async e=>{
   const sel=card.querySelector('select');
   b.disabled=true;
   const res=await post('/api/'+b.dataset.act,{id,resume:sel?sel.value:''});
-  if(res&&b.dataset.act!=='reveal')location.reload();else b.disabled=false;
+  if(res&&b.dataset.act!=='reveal')await refresh();else b.disabled=false;
 });
 function el(tag,cls,text){const n=document.createElement(tag);
   if(cls)n.className=cls;if(text!=null)n.textContent=text;return n}
@@ -224,7 +251,7 @@ document.addEventListener('toggle',e=>{const d=e.target;
     d.dataset.done='1';loadFill(d.closest('[data-id]'))}},true);
 async function check(){
   try{const r=await fetch('/api/state',{cache:'no-store'});const s=await r.json();
-    if(s.stamp!==STAMP)location.reload();}catch(e){}
+    if(s.stamp!==STAMP)await refresh();}catch(e){}
 }
 setInterval(check,10*60*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
@@ -393,7 +420,8 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
         f'<meta name="board-stamp" content="{e(board.stamp(), quote=True)}">'
         '<link rel=icon href="data:,">'
         f"<title>Job leads</title><style>{_CSS}</style></head><body>"
-        f"<h1>Job leads</h1>{main}<script>{_JS}</script></body></html>\n"
+        f'<h1>Job leads</h1><main id="board">{main}</main>'
+        f"<script>{_JS}</script></body></html>\n"
     )
 
 

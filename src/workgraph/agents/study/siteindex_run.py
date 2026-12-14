@@ -43,6 +43,8 @@ JOB_EVERY = 10  # near-continuous while online; a run takes JOB_MINUTES
 JOB_SITES = 6
 JOB_PAGES = 10
 SIGNIN_SECONDS = 240  # auto sign-in: 3 sites x 60 s, plus opening pages
+DOCTOR_SECONDS = 180  # the daily site doctor's share; its audit goes on next run
+STOP_MARGIN = 30  # seconds kept free before the scheduler's time limit
 JOB_MINUTES = 6.0
 MIN_SITE_S = 60.0  # do not start another site with less time than this left
 PAGES_PER_DAY = 2000  # every bookmarked site gets a first pass in about 10 days
@@ -576,8 +578,16 @@ def job(
     if cfg is not None and getattr(cfg, "site_sources_auto", False):
         out["sources"] = sources_step(paths, cfg, today, log)
     if cfg is not None and getattr(cfg, "site_doctor", True):
-        out["doctor"] = doctor_step(paths, cfg, today, log)
-    if cfg is not None and out.get("stopped") != "offline":
+        out["doctor"] = doctor_step(paths, cfg, today, log, _doctor_deadline())
+    left = _left()
+    if (
+        cfg is not None
+        and out.get("stopped") != "offline"
+        and left is not None
+        and (left < SIGNIN_SECONDS + STOP_MARGIN)
+    ):
+        log(f"site sign-in waits for the next run: {left:.0f}s left of this run")
+    elif cfg is not None and out.get("stopped") != "offline":
         from workgraph.agents.study import siteindex_signin_job as sjob
 
         try:  # a browser problem never fails the index job
@@ -608,16 +618,40 @@ def sources_step(
     return got
 
 
+def _left() -> float | None:
+    """Seconds before the scheduler stops this run; None when run by hand."""
+    from workgraph.agents.schedule import deadline
+
+    return deadline.seconds_left()
+
+
+def _doctor_deadline() -> float | None:
+    """``time.monotonic()`` by which the doctor stops, leaving the sign-in
+    step its time; None when run by hand (no limit)."""
+    left = _left()
+    if left is None:
+        return None
+    return time.monotonic() + max(0.0, left - SIGNIN_SECONDS - STOP_MARGIN)
+
+
 def doctor_step(
-    paths: HubPaths, cfg: Any, today: dt.date, log: Log = lambda m: None
+    paths: HubPaths,
+    cfg: Any,
+    today: dt.date,
+    log: Log = lambda m: None,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
     """``site_doctor``: the daily site doctor (``siteindex_doctor``): status
     report, failures that do not heal queued again, junk and off-goal pages
-    out of search. Never fails the job."""
+    out of search. Never fails the job. ``deadline``: the doctor's audit
+    stops there and goes on next run."""
     from workgraph.agents.study import siteindex_doctor as doctor
 
     try:
-        state = doctor.run(paths, cfg, today, log)
+        if deadline is None:
+            state = doctor.run(paths, cfg, today, log)
+        else:
+            state = doctor.run(paths, cfg, today, log, deadline=deadline)
     except (OSError, ValueError, sqlite3.Error) as exc:
         log(f"site doctor skipped: {type(exc).__name__}: {exc}")
         return {"error": str(exc)[:200]}
@@ -655,8 +689,10 @@ def schedule_job() -> Any:
         steps=[
             Step(
                 ["workgraph", "agents", "study", "site", "index", "--scheduled"],
-                # the run, then sign-in to waiting sites (siteindex_signin_job)
-                int(JOB_MINUTES * 60) + 120 + SIGNIN_SECONDS,
+                # the run, review, the doctor's slice, then sign-in to
+                # waiting sites (siteindex_signin_job); each part sees the
+                # time left (schedule.deadline) and stops before this limit
+                int(JOB_MINUTES * 60) + 120 + DOCTOR_SECONDS + SIGNIN_SECONDS,
             )
         ],
         every_minutes=JOB_EVERY,

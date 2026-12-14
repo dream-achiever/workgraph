@@ -188,6 +188,29 @@ def test_board_sections_and_suggestions(
     assert 'name="board-token" content="tok"' in page
 
 
+def test_buttons_redraw_the_board_in_place_not_a_reload(
+    paths: HubPaths, seeded: lcfg.LeadsConfig
+) -> None:
+    """A click keeps open sections and the scroll position: the page swaps
+    only <main id="board"> and never reloads after an action or a check."""
+    page = board.render(board.build(paths, seeded, NOW), seeded, "tok")
+    assert '<main id="board">' in page and page.count("</main>") == 1
+    js = board._JS
+    assert "await refresh()" in js and "window.scrollTo(0,y)" in js
+    assert "location.reload();else" not in js
+    assert "s.stamp!==STAMP)location.reload()" not in js
+
+
+def test_not_for_me_hides_only_that_job(
+    paths: HubPaths, seeded: lcfg.LeadsConfig
+) -> None:
+    serve.act(paths, "skip", {"id": "a"})
+    serve.act(paths, "skip", {"id": "a"})
+    b = board.build(paths, seeded, NOW)
+    assert [c.lead.id for c in b.new] == ["b"]
+    assert [c.lead.id for c in b.earlier] == ["old"]
+
+
 def test_applied_moves_the_card_and_undo_brings_it_back(
     paths: HubPaths, seeded: lcfg.LeadsConfig
 ) -> None:

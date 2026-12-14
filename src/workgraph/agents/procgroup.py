@@ -23,6 +23,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 GRACE_S = 20.0
+DUMP_WAIT_S = 2.0  # time for a stopped step to print its stack (``dump``)
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,8 +52,23 @@ def _drain(proc: subprocess.Popen[str], timeout: float) -> tuple[str, str]:
     return out or "", err or ""
 
 
-def stop(proc: subprocess.Popen[str], grace: float = GRACE_S) -> tuple[str, str]:
-    """SIGTERM the group, SIGKILL it after ``grace`` s; the output read so far."""
+def _dump(proc: subprocess.Popen[str], sig: int) -> None:
+    """Ask the command itself (not its children) to print its stack, then
+    give it ``DUMP_WAIT_S`` to do so (``support.dump_stack_on_signal``)."""
+    import time
+
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.kill(proc.pid, sig)
+        time.sleep(DUMP_WAIT_S)
+
+
+def stop(
+    proc: subprocess.Popen[str], grace: float = GRACE_S, dump: int | None = None
+) -> tuple[str, str]:
+    """SIGTERM the group, SIGKILL it after ``grace`` s; the output read so far.
+    ``dump``: a signal sent to the command first so it prints where it was."""
+    if dump is not None:
+        _dump(proc, dump)
     _signal_group(proc.pid, signal.SIGTERM)
     try:
         out, err = proc.communicate(timeout=grace)
@@ -69,9 +85,11 @@ def run(
     env: Mapping[str, str] | None = None,
     cwd: str | None = None,
     grace: float = GRACE_S,
+    dump: int | None = None,
 ) -> Done:
     """Run ``argv``, capture its output; exit 124 and ``timed_out`` when the
-    whole process group was stopped at ``timeout`` seconds."""
+    whole process group was stopped at ``timeout`` seconds (``dump``: see
+    :func:`stop`)."""
     proc = subprocess.Popen(  # argv list, no shell
         argv,
         stdout=subprocess.PIPE,
@@ -84,7 +102,7 @@ def run(
     try:
         out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
-        out, err = stop(proc, grace)
+        out, err = stop(proc, grace, dump)
         return Done(124, out, err, True)
     except BaseException:  # Ctrl-C or a kill of the caller: do not orphan it
         stop(proc, grace)

@@ -289,10 +289,18 @@ def doctor(paths: HubPaths) -> tuple[list[Found], dt.datetime | None]:
     return out, at
 
 
+def feature_log(paths: HubPaths, since: dt.date) -> list[Found]:
+    """Failures every feature and sub-feature wrote to the feature log."""
+    from workgraph.agents.health import feature_events
+
+    return feature_events.found(paths, since)
+
+
 DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [
     site_pages,
     talks,
     lead_sources,
+    feature_log,
 ]
 
 

@@ -115,24 +115,38 @@ def hourly_usd(pay: str, text: str = "") -> float | None:
 
 @dataclass
 class Feedback:
-    """Votes: muted companies (2+ downs, no up) and title-word weights."""
+    """Votes: rejected jobs, title-word weights and muted companies.
+
+    "Not for me" is about one job, never its company: a down vote hides that
+    job and lowers similar titles, but other jobs at the company still show.
+    A company is muted only by a down vote row with ``"scope": "company"``
+    (2+ such downs, no up vote and no application to it)."""
 
     muted: set[str] = field(default_factory=set)
     weights: dict[str, float] = field(default_factory=dict)
+    rejected: set[str] = field(default_factory=set)  # job ids voted down
 
     @classmethod
     def from_votes(cls, votes: list[dict[str, Any]]) -> Feedback:
         ups, downs = Counter[str](), Counter[str]()
         w: Counter[str] = Counter()
+        rejected: set[str] = set()
+        liked: set[str] = set()
         for v in votes:
             company = str(v.get("company") or "").strip().lower()
             vote = 1 if int(v.get("vote") or 0) > 0 else -1
-            (ups if vote > 0 else downs)[company] += 1
+            if vote > 0:
+                ups[company] += 1
+                liked.add(str(v.get("id") or ""))
+            elif v.get("scope") == "company":
+                downs[company] += 1
+            elif v.get("id"):
+                rejected.add(str(v["id"]))
             for word in set(_title_words(str(v.get("title") or ""))):
                 w[word] += vote
         muted = {c for c, n in downs.items() if c and n >= 2 and not ups[c]}
         weights = {k: max(-6.0, min(6.0, 2.0 * n)) for k, n in w.items() if n}
-        return cls(muted, weights)
+        return cls(muted, weights, rejected - liked)
 
     def adjust(self, lead: Lead) -> float:
         return sum(self.weights.get(t, 0.0) for t in set(_title_words(lead.title)))
@@ -201,6 +215,8 @@ def drop_reason(lead: Lead, cfg: LeadsConfig, fb: Feedback, today: dt.date) -> s
     for w in cfg.exclude:
         if w and re.search(rf"\b{re.escape(w.lower())}\b", text):
             return f"excluded word: {w}"
+    if lead.id in fb.rejected:
+        return "not for me"
     if lead.company.strip().lower() in fb.muted:
         return "muted company"
     why = goalmod.apply(lead, cfg.goal)

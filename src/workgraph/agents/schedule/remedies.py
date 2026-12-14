@@ -157,6 +157,15 @@ BUILTIN: list[dict[str, object]] = [
         "time limit or less work per run.",
     },
     {
+        "name": "timeout-loop",
+        "match": [r"re:runs in a row stopped at the time limit"],
+        "remedy": "The step was stopped at its time limit run after run, so it "
+        "is not going on where it stopped: it starts the same work again each "
+        "time. Make the slow part save its progress and stop before the limit "
+        "(it can read the time left: schedule.deadline.seconds_left), or move "
+        "it to a job of its own with a longer limit.",
+    },
+    {
         "name": "lock-wait",
         "match": [r"re:waited .* behind \S+"],
         "remedy": "Another job held the scheduler lock, so this job started late "

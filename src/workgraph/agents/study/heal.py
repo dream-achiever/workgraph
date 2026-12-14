@@ -33,6 +33,7 @@ import datetime as dt
 import json
 import os
 import signal
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -43,6 +44,7 @@ from workgraph.agents.study.config import StudyConfig, read_obj, study_dir, writ
 
 Log = Callable[[str], None]
 STUCK_MINUTES = 40  # one model call times out after 15 min, plus two retries
+STACK_WAIT_S = 2.0  # time for a stuck writer to print its stack
 LEAN_AFTER = 2  # failed writer runs on one study day
 RESTART_AFTER = 3  # failed writer runs on one concept: write it from scratch
 NOTIFY_AFTER = 3  # failed runs in a day before the developer is told
@@ -225,9 +227,11 @@ def stuck(
     log_file: Path,
     kill: Callable[[int, int], None] = os.kill,
     log: Log = print,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> bool:
     """Stop a writer that holds the lock but has been silent for
-    ``STUCK_MINUTES``; True when it was stopped."""
+    ``STUCK_MINUTES``; True when it was stopped. It is asked for its stack
+    first, so the log shows the line it hung on."""
     if not running:
         return False
     try:
@@ -239,14 +243,20 @@ def stuck(
         return False
     if pid != _started_pid(log_file):  # a run in your terminal: never stopped
         return False
+    try:  # first its stack into the log (support.dump_stack_on_signal)
+        kill(pid, signal.SIGUSR1)
+        sleep(STACK_WAIT_S)
+    except OSError:
+        pass
     try:
         kill(pid, signal.SIGTERM)
     except OSError:
         return False
     msg = (
         f"the pack writer (pid {pid}) wrote nothing for "
-        f"{int(quiet.total_seconds() // 60)} min; stopped it, the next tick "
-        "resumes its saved progress"
+        f"{int(quiet.total_seconds() // 60)} min; stopped it (where it hung: "
+        f"the stack at the end of {log_file.name}), the next tick resumes its "
+        "saved progress"
     )
     note(paths, "stuck-writer", msg, now)
     log(f"self-repair: {msg}")

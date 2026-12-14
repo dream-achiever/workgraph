@@ -117,14 +117,17 @@ def test_a_silent_writer_is_stopped_a_busy_one_is_not(tmp_path: Path) -> None:
 
     assert not heal.stuck(paths, now + dt.timedelta(minutes=10), True, log, kill)
     assert not heal.stuck(paths, now + dt.timedelta(hours=2), False, log, kill)
-    assert heal.stuck(paths, now + dt.timedelta(minutes=41), True, log, kill)
-    assert killed == [(4242, signal.SIGTERM)]
+    assert heal.stuck(
+        paths, now + dt.timedelta(minutes=41), True, log, kill, sleep=lambda s: None
+    )
+    # its stack goes to the log first, then it is stopped
+    assert killed == [(4242, signal.SIGUSR1), (4242, signal.SIGTERM)]
     assert heal.journal(paths)[-1]["kind"] == "stuck-writer"
     log = _lock(paths, 4242)
     (log.parent / "writer.pid").write_text("999\n", encoding="utf-8")
     later = dt.datetime.fromtimestamp(log.stat().st_mtime) + dt.timedelta(hours=2)
     assert not heal.stuck(paths, later, True, log, kill)  # a manual run: left alone
-    assert len(killed) == 1
+    assert len(killed) == 2
     _lock(paths, os.getpid())  # never itself
     assert not heal.stuck(paths, now + dt.timedelta(hours=2), True, log, kill)
 

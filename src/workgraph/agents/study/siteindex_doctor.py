@@ -419,17 +419,26 @@ def meaning(
 
 
 def goal_audit(
-    paths: HubPaths, cfg: Any, state: dict[str, Any], today: dt.date, log: Log
-) -> None:
-    """Every goal page audited and fixed (``siteindex_pageaudit``)."""
+    paths: HubPaths,
+    cfg: Any,
+    state: dict[str, Any],
+    today: dt.date,
+    log: Log,
+    deadline: float | None = None,
+) -> bool:
+    """Every goal page audited and fixed (``siteindex_pageaudit``). With a
+    ``deadline`` it may stop part way; its progress is saved and the next
+    run goes on with today's sites left. True when every site is done."""
     from workgraph.agents.study import siteindex_pageaudit as pageaudit
 
-    got = pageaudit.run(paths, cfg, today, log)
-    _write(folder(paths) / "page_audit.json", got)
+    p = folder(paths) / "page_audit.json"
+    got = pageaudit.run(paths, cfg, today, log, deadline=deadline, resume=_read(p, {}))
+    _write(p, got)
     state["page_audit"] = {
         k: got[k]
         for k in ("pages", "audited", "sites", "fixed", "queued", "healed", "open")
     }
+    return not got.get("partial")
 
 
 def run(
@@ -439,16 +448,33 @@ def run(
     log: Log = lambda m: None,
     embedder: Callable[..., Any] | None = None,
     force: bool = False,
+    deadline: float | None = None,
 ) -> dict[str, Any]:
     """One doctor step: the daily part once a day (or ``force``), the
-    meaning part every run; then the report. Returns the day's state."""
+    meaning part every run; then the report. Returns the day's state.
+
+    ``deadline`` (``time.monotonic()``, the scheduled job's time): the goal
+    page audit stops there and goes on next run; the day counts as done
+    only once it has audited every site, and the meaning part waits for a
+    run with time left. Without it all runs in one go (``site doctor``)."""
+    import time
+
     today = today or dt.date.today()
     p = folder(paths) / "state.json"
     state: dict[str, Any] = dict(_read(p, {}))
-    if force or state.get("day") != today.isoformat():
-        goal_audit(paths, cfg, state, today, log)
-        daily(paths, state, today, log)
-    meaning(paths, cfg, state, log, embedder)
+    due = force or state.get("day") != today.isoformat()
+    from workgraph import featurelog
+
+    with featurelog.span("site-doctor", due=due):
+        if due:
+            with featurelog.span("goal-audit"):
+                audited = goal_audit(paths, cfg, state, today, log, deadline)
+            if audited:
+                with featurelog.span("daily"):
+                    daily(paths, state, today, log)
+        if deadline is None or time.monotonic() < deadline:
+            with featurelog.span("meaning"):
+                meaning(paths, cfg, state, log, embedder)
     _write(p, state)
     report(paths, state)
     return state
