@@ -203,3 +203,15 @@ def test_project_path_must_be_repo_relative(bad: str) -> None:
     }
     with pytest.raises(ValueError, match="project_path"):
         _parse("demo", raw, "test")
+
+
+def test_symlinked_project_dir_is_never_written_through(hub: HubPaths) -> None:
+    repo = _git_repo(hub.home / "work/campaign")
+    target = hub.home / "elsewhere"
+    target.mkdir()
+    _w(target / "mcp.json", {"servers": {}})
+    (repo / ".vscode").symlink_to(target)
+    _scope(hub, ["~/work/*"])
+    report = _sync(hub)
+    assert _r(target / "mcp.json") == {"servers": {}}
+    assert any("symlink" in w for w in report.warnings)

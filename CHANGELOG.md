@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.147.1] - 2026-12-14
+
+- fix(agents): never write scoped MCP project files through a symlink
+
 ## [0.147.0] - 2026-12-14
 
 - feat(agents): load MCP servers only in chosen projects with mcp-scopes.json

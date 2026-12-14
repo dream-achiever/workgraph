@@ -277,6 +277,9 @@ def _project_file(
 ) -> bool:
     assert spec.project_path is not None and spec.key is not None
     path = repo / spec.project_path
+    if not _inside(repo, spec.project_path):
+        ctx.warn(f"skip {path}: a symlink leads outside the repo")
+        return False
     text = path.read_text(encoding="utf-8") if path.is_file() else ""
     if text.strip() and _looks_like_jsonc(text):
         ctx.warn(f"skip {path}: has comments (JSONC); edit by hand")
@@ -297,6 +300,17 @@ def _project_file(
         ctx.change(f"{spec.name} {repo.name}: project servers")
     if entries:
         _exclude(ctx, repo, spec.project_path)
+    return True
+
+
+def _inside(repo: Path, rel: str) -> bool:
+    """No part of ``repo/rel`` is a symlink, so a write stays in the repo
+    (a cloned repo could link ``.vscode`` to any file on the laptop)."""
+    cur = repo
+    for part in Path(rel).parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
     return True
 
 
