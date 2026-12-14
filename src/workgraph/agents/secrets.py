@@ -59,7 +59,9 @@ _INLINE_ASSIGN_RE = re.compile(
     r"(?i)(pass(word|wd)?|secret|token|api[_-]?key|private[_-]?key)\s*[:=]\s*"
     r"(?![\"']?\$|[\"']?<|[\"']?\{)\S{4,}"
 )
-BEARER_RE = re.compile(r"(?i)^\s*(bearer|basic|token)\s+(?![$<{])\S{8,}")
+# the whole word after the scheme; a word ending in ":" is a label in prose
+# ("Token refresh: ...", a worklog note that blocked the hub backup), not a value
+BEARER_RE = re.compile(r"(?i)^\s*(bearer|basic|token)\s+(?![$<{])\S{8,}(?<!:)(?!\S)")
 
 
 def is_reference(value: str) -> bool:

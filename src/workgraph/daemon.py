@@ -974,8 +974,12 @@ def update_external_tools(
     return tuple(results)
 
 
-def _read_fresh_version(*, timeout: float = 15.0) -> str | None:
+def _read_fresh_version(*, timeout: float = 60.0) -> str | None:
     """Read the installed version in a **fresh subprocess**.
+
+    The first start after ``uv tool install`` compiles every module again; on a
+    busy Mac it took over 15 s (8 of 18 update errors to 2026-12-14), so the
+    update was reported unconfirmed and the watch daemon kept the old code.
 
     This process already imported the pre-update ``workgraph.__version__``
     (see ``src/workgraph/__init__.py::_read_version``) — an in-process

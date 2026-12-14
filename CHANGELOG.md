@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.148.1] - 2026-12-15
+
+- fix(agents): keep daily jobs from breaking: bounded site lookup, study jobs follow the installed version, hub backup unblocked
+
 ## [0.148.0] - 2026-12-14
 
 - feat(health): record why each command failed and keep a tamper-evident audit trail of every automatic fix

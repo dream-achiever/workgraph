@@ -33,6 +33,7 @@ from workgraph.agents.memory import sync_memory
 from workgraph.agents.projects import sync_projects
 from workgraph.agents.restart import record_changes
 from workgraph.agents.review import review_due, write_review
+from workgraph.agents.study.schedule_refresh import sync_jobs
 
 PROJECT_THROTTLE_SECONDS = 60.0
 BACKUP_RETENTION_DAYS = 14
@@ -144,6 +145,7 @@ def run_sync(
             sync_instructions(ctx)
             sync_all_clients(ctx, registry)
             sync_profiles(ctx)
+            sync_jobs(ctx)
             if not dry_run:
                 write_stamp(hub)
                 _prune_backups(hub)

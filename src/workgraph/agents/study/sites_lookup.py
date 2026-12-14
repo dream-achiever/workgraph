@@ -254,6 +254,13 @@ class _Run:
     def out_of_time(self) -> bool:
         return bool(self.max_seconds) and self.clock() - self.started > self.max_seconds
 
+    def deadline(self) -> float:
+        """The limit as a ``time.monotonic()`` value for ``sites.listing`` (0 =
+        none). A test clock is not monotonic time: then no deadline, as before."""
+        if not self.max_seconds or self.clock is not time.monotonic:
+            return 0.0
+        return self.started + self.max_seconds
+
     def offline(self) -> bool:
         return self.failed_hosts >= sites.OFFLINE_AFTER
 
@@ -313,14 +320,15 @@ def _catalog_pages(
                 run.log(f"sites lookup: {host}: cannot resolve")
                 continue
             run.listed += 1
-            try:
-                _, urls, _ = sites.listing(row, run.get, run.log)
+            try:  # the lookup's own limit bounds a huge sitemap index too
+                _, urls, _ = sites.listing(row, run.get, run.log, run.deadline())
                 run.failed_hosts = 0
             except Exception as exc:  # one site down: the others still count
                 run.failed_hosts += isinstance(exc, OSError)
                 run.log(f"sites lookup: {host}: no page list ({exc})")
                 continue
-            _save_listing(run.paths, host, urls, run.today)
+            if not run.out_of_time():  # a list cut short is not kept for 14 days
+                _save_listing(run.paths, host, urls, run.today)
         listed += [(u, row) for u in urls]
     slugs = {u: slug_words(u) for u, _ in listed}
     rare = rare_word(words, list(slugs.values()))

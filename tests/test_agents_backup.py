@@ -685,3 +685,49 @@ def test_backup_check_cli_exit_codes(
     ns.json = False
     assert bk.cmd_backup(ns, hub) == 3
     assert "left out" in capsys.readouterr().out
+
+
+def test_archived_skill_with_sample_key_is_left_out_not_blocking(
+    hub: HubPaths, remote: Path
+) -> None:
+    """2026-11-24 to 2026-12-14: sample keys in retired third-party skills
+    (``skills-archive``) blocked every backup run; now only those files stay home."""
+    bk.init_backup(hub, str(remote), hub.home / "backup", (".agents/skills-archive",))
+    arch = hub.agents_dir / "skills-archive" / "old-skill"
+    _write(
+        arch / "SKILL.md",
+        "# Old\n\nexport API_KEY=sk-abcdefghijklmnopqrstuvwxyz012345\n",
+    )
+    _write(arch / "notes.md", "# Notes\n\nplain text\n")
+    result = bk.run_backup(hub)
+    assert result.status == "pushed"
+    checkout = hub.home / "backup"
+    assert not (checkout / "home/.agents/skills-archive/old-skill/SKILL.md").exists()
+    assert (checkout / "home/.agents/skills-archive/old-skill/notes.md").is_file()
+    report = bk.report_path(hub).read_text()
+    assert "archived skill with a secret-looking value" in report
+    assert "sk-abcdef" not in report
+
+
+def test_secret_outside_the_archive_still_blocks(hub: HubPaths, remote: Path) -> None:
+    bk.init_backup(hub, str(remote), hub.home / "backup", (".agents/skills-archive",))
+    _write(hub.agents_dir / "skills-archive" / "x" / "SKILL.md", "# x\n\nok\n")
+    _write(
+        hub.agents_dir / "guides" / "oops.md",
+        "# Oops\n\ntoken ghp_abcdefghijklmnopqrstuvwxyz0123\n",
+    )
+    result = bk.run_backup(hub)
+    assert result.status == "blocked"
+    assert "home/.agents/guides/oops.md" in dict(result.blocked)
+    assert _remote_commits(remote) == 0
+
+
+def test_worklog_note_starting_with_token_word_is_not_a_secret(
+    hub: HubPaths, remote: Path
+) -> None:
+    _init(hub, remote)
+    _write(
+        hub.agents_dir / "worklog" / "proj" / "2.json",
+        json.dumps({"done": [{"text": "Token refresh: signin.py reads the Keychain"}]}),
+    )
+    assert bk.run_backup(hub).status == "pushed"

@@ -119,6 +119,9 @@ NEVER = frozenset(
 # Folders never copied, whatever the config says: career data (brag log,
 # debriefs, mocks) is private and may hold employer material (ADR-0081).
 NEVER_DIRS = (".agents/career/",)
+# Retired skills (`agents skills archive|park`): a secret-looking value there
+# leaves the file out instead of blocking the run (Export._leave_out_archived_secret).
+ARCHIVE_DIR = ".agents/skills-archive/"
 
 
 def never(rel: str) -> bool:
@@ -790,6 +793,22 @@ class Export:
             self.skip(rel, f"filtered term outside Markdown ({why})")
             return
         self.write(rel, text, src.stat().st_mode)
+        if rel.startswith(ARCHIVE_DIR):
+            self._leave_out_archived_secret(rel)
+
+    def _leave_out_archived_secret(self, rel: str) -> None:
+        """A retired skill (``skills-archive``) whose text holds a secret-looking
+        value (third-party docs ship sample keys) is left out, not copied: one
+        such file blocked the whole hub backup for 20 days (2026-11-24 to
+        2026-12-14). Anywhere else a hit still blocks the run (``scan_tree``)."""
+        dest = self.out / "home" / rel
+        hits = scan_file(dest)
+        if hits:
+            dest.unlink(missing_ok=True)
+            self.included.remove(rel)
+            self.skip(
+                rel, f"archived skill with a secret-looking value ({', '.join(hits)})"
+            )
 
     def walk(self, rel: str) -> Iterator[str]:
         base = self.home / rel

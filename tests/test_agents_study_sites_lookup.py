@@ -266,3 +266,35 @@ def test_links_to_ips_and_local_names_are_never_followed() -> None:
                  "10.0.0.5:8080", "svc.internal"):  # fmt: skip
         assert not sites_lookup._named_host(host), host
     assert sites_lookup._named_host("brooker.co.za")
+
+
+def test_a_huge_sitemap_index_stops_at_the_lookup_limit(tmp_path: Path) -> None:
+    """2026-12-14: the pack writer went silent for 100+ min reading a sitemap
+    index of hundreds of children; the lookup now passes its own limit to
+    ``sites.listing`` and keeps no cut-short list for 14 days."""
+    import time
+
+    children = "".join(
+        f"<sitemap><loc>https://db.example/s{i}.xml</loc></sitemap>" for i in range(200)
+    )
+    index = (
+        '<?xml version="1.0"?><sitemapindex '
+        f'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{children}</sitemapindex>'
+    ).encode()
+
+    def get(url: str) -> bytes:
+        if url.endswith("/robots.txt"):
+            return b""
+        if url.endswith("/sitemap.xml"):
+            return index
+        time.sleep(0.05)  # 200 children x 0.05 s = 10 s without the limit
+        return SITEMAP
+
+    paths = _paths(tmp_path)
+    started = time.monotonic()
+    sites_lookup.lookup(
+        paths, "B-tree index", "backend", get=get, today=DAY, rows=ROWS[:1],
+        table=TABLE, pause=0, resolves=lambda h: True, max_seconds=0.5,
+    )  # fmt: skip
+    assert time.monotonic() - started < 3
+    assert sites_lookup.cached_listing(paths, "db.example", DAY) is None
