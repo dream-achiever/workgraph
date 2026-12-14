@@ -39,6 +39,7 @@ TYPES: dict[str, str] = {
     "marker": "TODO/FIXME added on this branch",
     "stash": "Stashes",
     "repo-error": "Could not read",
+    "health": "Open health issues (daily check)",
     "human-step": "Steps waiting for the developer",
     "lesson": "Lessons waiting for review",
     "proposal": "Staged proposals to apply or reject",
@@ -265,6 +266,7 @@ def hub_items(paths: HubPaths) -> list[Item]:
         )
         for r in list_proposals(paths)
     ]
+    items += _health_items(paths)
     items += _learn_items(paths)
     items += _study_items(paths)
     items += _career_items(paths)
@@ -280,6 +282,29 @@ def hub_items(paths: HubPaths) -> list[Item]:
                 )
             )
     return items
+
+
+def _health_items(paths: HubPaths) -> list[Item]:
+    """Open and reopened issues from the daily health check (ADR-0097), newest
+    first; empty when the check has not run. It already covers failed jobs,
+    agent files over budget and features that stopped producing results."""
+    from workgraph.agents.health import issues
+
+    try:
+        ledger = issues.load(paths)
+    except (OSError, ValueError):
+        return []
+    active = [e for e in ledger.values() if e.state in ("open", "reopened")]
+    active.sort(key=lambda e: e.last, reverse=True)
+    return [
+        Item(
+            "health",
+            f"`{e.id}` [{e.feature}] {e.text}"
+            + (" (came back)" if e.state == "reopened" else ""),
+            f"workgraph agents health brief {e.id}",
+        )
+        for e in active
+    ]
 
 
 def _study_items(paths: HubPaths) -> list[Item]:

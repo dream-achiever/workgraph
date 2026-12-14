@@ -44,13 +44,13 @@ class Web:
             praxistao.SITE: b'<script type="module" src="/assets/index-X.js"></script>',
             praxistao.SITE + "assets/index-X.js": BUNDLE.encode(),
             praxistao.SITE + "assets/02-setup-A1.js": _script("Chapter 02: Setup"),
-            praxistao.SITE
-            + "assets/03-hello-B2.js": _script(
+            praxistao.SITE + "assets/03-hello-B2.js": _script(
                 "Chapter 03: Hello World, Packages, and Modules"
             ),
             praxistao.SITE + "assets/04-types-C3.js": _script("Chapter 04: Types"),
-            praxistao.SITE
-            + "assets/32-gen-ai-D4.js": _script("Chapter 32: Generative AI Deep Dive"),
+            praxistao.SITE + "assets/32-gen-ai-D4.js": _script(
+                "Chapter 32: Generative AI Deep Dive"
+            ),
         }
 
     def __call__(self, url: str) -> bytes:
@@ -141,7 +141,9 @@ def test_course_pick_every_other_day_and_not_twice(tmp_path: Path) -> None:
     cfg = cfgmod.StudyConfig(roles=["ai-engineer", "backend-senior"])
     pick = runner.course_pick(paths, cfg, _roles(paths), [], TODAY)
     assert pick is not None and pick.source == "course"
-    assert pick.concept == "Go programming: Hello World, Packages, and Modules"
+    # the chapter's own topic, so the core and the source search are about it
+    assert pick.concept == "Hello World, Packages, and Modules"
+    assert pick.course == "Go programming"
     assert pick.role.id == "backend-senior"  # a Go course: the backend role
     assert pick.sources[0]["url"].endswith("/03-hello-world")
     assert len(pick.sources[0]["abstract"]) > 600
@@ -149,6 +151,39 @@ def test_course_pick_every_other_day_and_not_twice(tmp_path: Path) -> None:
     assert runner.course_pick(paths, cfg, _roles(paths), yesterday, TODAY) is None
     studied = [{"concept": pick.concept, "source": "course"}, {"concept": "y"}]
     assert runner.course_pick(paths, cfg, _roles(paths), studied, TODAY) is None
+
+
+def test_a_chapter_studied_under_the_old_name_is_not_picked_again(
+    tmp_path: Path,
+) -> None:
+    """History before 2026-12-14 named course days '<course>: <chapter>'."""
+    paths, _ = _sync(tmp_path, Web())
+    cfg = cfgmod.StudyConfig(roles=["ai-engineer", "backend-senior"])
+    old = "Go programming: Hello World, Packages, and Modules"
+    studied = [{"concept": old, "source": "course"}, {"concept": "y"}]
+    pick = runner.course_pick(paths, cfg, _roles(paths), studied, TODAY)
+    assert pick is None or pick.concept != "Hello World, Packages, and Modules"
+
+
+def test_course_concept_names_the_topic_and_keeps_the_course_for_generic_chapters() -> (
+    None
+):
+    assert runner.course_concept("System design", "Consistent hashing") == (
+        "Consistent hashing"
+    )
+    assert runner.course_concept("System design", "Introduction") == (
+        "System design introduction"
+    )
+    assert runner.course_concept("Go", "Introduction to the course") == (
+        "Go introduction to the course"
+    )
+    assert runner.course_concept("Go", "") == "Go"
+
+
+def test_course_of_reads_new_and_old_history_rows() -> None:
+    assert runner._course_of({"concept": "Topic", "course": "Go"}) == "go"
+    assert runner._course_of({"concept": "Go programming: Topic"}) == "go programming"
+    assert runner._course_of({"concept": "Topic"}) == ""
 
 
 def test_no_course_site_no_course_day(tmp_path: Path) -> None:

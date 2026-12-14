@@ -276,6 +276,31 @@ def test_hub_items(paths: HubPaths) -> None:
     assert kinds == ["human-step", "lesson"]
 
 
+def test_hub_items_list_open_health_issues_newest_first(paths: HubPaths) -> None:
+    from workgraph.agents.health import issues
+
+    def entry(iid: str, state: str, last: str) -> issues.Entry:
+        return issues.Entry(
+            iid, "study", "pack-missing", f"text {iid}", state, last=last
+        )
+
+    issues.save(
+        paths,
+        {
+            "a1": entry("a1", "open", "2026-12-10T10:00:00"),
+            "b2": entry("b2", "reopened", "2026-12-14T10:00:00"),
+            "c3": entry("c3", "quiet", "2026-12-14T11:00:00"),
+            "d4": entry("d4", "fixed", "2026-12-14T12:00:00"),
+        },
+    )
+    got = [i for i in facts.hub_items(paths) if i.type == "health"]
+    assert [i.text for i in got] == [
+        "`b2` [study] text b2 (came back)",
+        "`a1` [study] text a1",
+    ]
+    assert got[0].command == "workgraph agents health brief b2"
+
+
 def test_collect_and_render(paths: HubPaths, repo: Path) -> None:
     config = cfg.BriefConfig(repos=[cfg.RepoSpec(repo, "feat")])
     worklog.start_item(

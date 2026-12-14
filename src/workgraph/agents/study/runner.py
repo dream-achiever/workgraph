@@ -709,6 +709,7 @@ def _finish(
             "role": pick.role.id,
             "pack": pack_dir.name,
             "source": pick.source,
+            **({"course": pick.course} if pick.course else {}),
         },
     )
     if not rebuild:
@@ -835,6 +836,33 @@ COURSE_EVERY = 2  # a course day at most every N study days
 _AI_COURSE = re.compile(
     r"machine-learning|deep-learning|\bai\b|-ai-|llm|generative", re.I
 )
+# a chapter title that names no topic on its own ("Introduction")
+_GENERIC_CHAPTER = re.compile(
+    r"(?:an? )?(?:introduction|intro|overview|summary|conclusion|getting started"
+    r"|basics|recap|wrap[- ]?up|preface|welcome|next steps)"
+    r"(?: to (?:this|the) (?:course|chapter|module|section))?[.!]?",
+    re.I,
+)
+
+
+def course_concept(course: str, topic: str) -> str:
+    """The day's concept for a course chapter: the chapter's own topic, so the
+    pack's core and its source search are about the topic, not the course
+    ("Consistent hashing", not "System design: Consistent hashing"). A chapter
+    that names no topic ("Introduction") keeps the course in one phrase."""
+    topic = topic.strip()
+    if not topic or _GENERIC_CHAPTER.fullmatch(topic):
+        return f"{course} {topic.lower()}".strip()
+    return topic
+
+
+def _course_of(h: dict[str, Any]) -> str:
+    """The course of a history row: its ``course`` field, or the part before
+    the colon in a row written before 2026-12-14 ("<course>: <chapter>")."""
+    if h.get("course"):
+        return str(h["course"]).lower()
+    concept = str(h.get("concept") or "")
+    return concept.split(":")[0].lower() if ":" in concept else ""
 
 
 @featurelog.feature("course-pick")
@@ -858,9 +886,7 @@ def course_pick(
         return None
     done = {str(h.get("concept") or "").lower() for h in history}
     used = Counter(  # course days so far, per course name: the least used first
-        str(h.get("concept") or "").split(":")[0].lower()
-        for h in history
-        if h.get("source") == "course"
+        _course_of(h) for h in history if h.get("source") == "course"
     )
 
     def course_name(row: dict[str, str]) -> str:
@@ -877,13 +903,15 @@ def course_pick(
         fit = None
     for row in rows:
         topic = re.sub(r"^chapter\s+\w+:\s*", "", row["title"], flags=re.I)
-        concept = f"{course_name(row)}: {topic}"
+        concept = course_concept(course_name(row), topic)
         page = pages.get(row["url"])
-        if concept.lower() in done or page is None:
+        old_name = f"{course_name(row)}: {topic}"  # history before 2026-12-14
+        if done & {concept.lower(), old_name.lower()} or page is None:
             continue
-        why = fit(concept, str(page.get("text") or "")) if fit else ""
+        # the goal check reads the course name too ("Go programming: ...")
+        why = fit(old_name, str(page.get("text") or "")) if fit else ""
         if why:
-            log(f"course: skipped {concept!r}, {why}")
+            log(f"course: skipped {old_name!r}, {why}")
             continue
         want = "ai" if _AI_COURSE.search(row["course"]) else "backend"
         ids = [r for r in cfg.roles if r in all_roles]
@@ -900,7 +928,9 @@ def course_pick(
             "tier": str(page.get("tier") or "expert"),
             "abstract": str(page["text"]),
         }
-        return curriculum.Pick(all_roles[role_id], concept, "course", (src,))
+        return curriculum.Pick(
+            all_roles[role_id], concept, "course", (src,), course=course_name(row)
+        )
     return None
 
 

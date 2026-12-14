@@ -26,6 +26,17 @@ moves them; ``WORKGRAPH_FEATURELOG=0`` turns the log off), are kept
 :data:`KEEP_DAYS` days, and past :data:`MAX_DAY_BYTES` a day keeps only
 failures. Messages are cut to :data:`MSG_CHARS` and secrets are masked.
 The daily health check reads them (``agents/health/feature_events.py``).
+
+ADR-0099 additions (all additive):
+
+* a command's span keeps the last lines it wrote to stderr; a non-zero
+  exit records them as ``msg`` (the reason, secrets masked), and the start
+  line carries the working folder ``cwd`` (``~``-shortened);
+* :func:`verdict` marks a non-zero exit as a gate's answer (outcome
+  ``refused``: a pre-commit that blocked a commit), not a failure;
+* SIGTERM/SIGHUP (a client stopping its MCP server) write ``stopped`` end
+  lines with ``signal`` before the process dies the default way, so a
+  stopped process is not reported as a stall.
 """
 
 from __future__ import annotations
@@ -39,8 +50,12 @@ import json
 import os
 import re
 import secrets
+import signal
+import sys
+import threading
 import time
 import traceback
+from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -61,8 +76,15 @@ CTX_CHARS = 120
 LATER_EXIT = 75
 REVIEW_EXIT = 3
 
+TAIL_LINES = 4  # stderr lines kept as a failed command's reason
+STOP_SIGNALS = ("SIGTERM", "SIGHUP")
+
 _PATH: contextvars.ContextVar[str] = contextvars.ContextVar("fl_path", default="")
 _SPAN: contextvars.ContextVar[str] = contextvars.ContextVar("fl_span", default="")
+_COMMAND: contextvars.ContextVar[Span | None] = contextvars.ContextVar(
+    "fl_command", default=None
+)
+_OPEN: list[Span] = []  # spans open in this process, outermost first
 _pruned = False
 
 _SECRET = re.compile(
@@ -200,6 +222,85 @@ def _outcome(code: object) -> str:
     return f"exit:{code}" if isinstance(code, int) else "fail"
 
 
+class _Tail:
+    """``sys.stderr`` that also keeps its last lines: why a command failed.
+    Everything else is the real stream's (``fileno``, ``isatty``, ...)."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self._lines: deque[str] = deque(maxlen=TAIL_LINES)
+        self._part = ""
+
+    def write(self, s: str) -> int:
+        n: int = self._inner.write(s)
+        try:
+            *done, part = (self._part + str(s)).split("\n")
+            self._lines.extend(x.strip()[:MSG_CHARS] for x in done if x.strip())
+            self._part = part[-MSG_CHARS:]
+        except Exception:  # keeping the tail must never break a write
+            self._part = ""
+        return n
+
+    def text(self) -> str:
+        rows = [*self._lines, *([self._part.strip()] if self._part.strip() else [])]
+        return " | ".join(rows[-TAIL_LINES:])
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+
+def _short_cwd() -> str:
+    try:
+        cwd = Path.cwd()
+        home = Path.home()
+        return (
+            "~/" + cwd.relative_to(home).as_posix()
+            if cwd.is_relative_to(home)
+            else str(cwd)
+        )
+    except (OSError, ValueError, RuntimeError):
+        return ""
+
+
+def _on_stop_signal(signum: int, frame: object) -> None:
+    """Write ``stopped`` for every open span, then die the default way."""
+    try:
+        name = signal.Signals(signum).name
+        for s in reversed(list(_OPEN)):
+            s.stopped_by(name)
+        _OPEN.clear()
+    finally:
+        signal.signal(signum, signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
+
+
+def _watch_signals() -> list[tuple[int, Any]]:
+    """Install the stop handler where the default action is still set;
+    returns what to restore."""
+    if threading.current_thread() is not threading.main_thread():
+        return []
+    old: list[tuple[int, Any]] = []
+    for name in STOP_SIGNALS:
+        sig = getattr(signal, name, None)
+        if sig is None:
+            continue
+        try:
+            if signal.getsignal(sig) is signal.SIG_DFL:
+                signal.signal(sig, _on_stop_signal)
+                old.append((sig, signal.SIG_DFL))
+        except (OSError, ValueError):
+            continue
+    return old
+
+
+def verdict(reason: str = "") -> None:
+    """The running command's non-zero exit is a gate's answer (a pre-commit
+    that blocked a commit), not a failure: its outcome becomes ``refused``."""
+    s = _COMMAND.get()
+    if s is not None:
+        s.verdict = reason
+
+
 class Span:
     """One feature run; ``exit(code)`` records a command's exit code."""
 
@@ -217,6 +318,22 @@ class Span:
             tuple[contextvars.ContextVar[str], contextvars.Token[str]]
         ] = []
         self._env: dict[str, str | None] = {}
+        self.capture = False  # a command span: keep stderr, watch signals
+        self.cwd = ""  # the working folder of a run's first command (not masked)
+        self.verdict: str | None = None
+        self.tail: _Tail | None = None
+        self._signals: list[tuple[int, Any]] = []
+        self._cmd_token: contextvars.Token[Span | None] | None = None
+
+    def stopped_by(self, signame: str) -> None:
+        row = self._base("end") | {
+            "secs": round(time.monotonic() - self._t0, 3),
+            "outcome": "stopped",
+            "signal": signame,
+        }
+        if self.tail is not None and self.tail.text():
+            row["msg"] = _clip(self.tail.text(), MSG_CHARS)
+        write(row)
 
     def exit(self, code: int) -> int:
         self.code = code
@@ -243,8 +360,34 @@ class Span:
         self._tokens = [(_PATH, _PATH.set(self.path)), (_SPAN, _SPAN.set(self.id))]
         self._env = {FEATURE_ENV: os.environ.get(FEATURE_ENV)}
         os.environ[FEATURE_ENV] = self.path  # child processes nest under it
-        write(self._base("start") | ({"ctx": _ctx(self.ctx)} if self.ctx else {}))
+        if self.capture:
+            self._cmd_token = _COMMAND.set(self)
+            try:
+                self.tail = _Tail(sys.stderr)
+                sys.stderr = self.tail
+            except Exception:
+                self.tail = None
+            self._signals = _watch_signals()
+        _OPEN.append(self)
+        row = self._base("start") | ({"ctx": _ctx(self.ctx)} if self.ctx else {})
+        if self.cwd:
+            row["cwd"] = self.cwd[:200]
+        write(row)
         return self
+
+    def _release(self) -> None:
+        """Undo what ``__enter__`` set up for a command span."""
+        with contextlib.suppress(ValueError):
+            _OPEN.remove(self)
+        if self.tail is not None and sys.stderr is self.tail:
+            sys.stderr = self.tail._inner
+        for sig, old in self._signals:
+            with contextlib.suppress(OSError, ValueError):
+                if signal.getsignal(sig) is _on_stop_signal:
+                    signal.signal(sig, old)
+        if self._cmd_token is not None:
+            with contextlib.suppress(ValueError):
+                _COMMAND.reset(self._cmd_token)
 
     def __exit__(
         self,
@@ -272,13 +415,26 @@ class Span:
                 with contextlib.suppress(AttributeError, TypeError):
                     setattr(ev, _MARK, err | {"at_path": self.path})
         outcome = str(row["outcome"])
-        if outcome.startswith("exit:") and self.code is not None:
+        reason = ""
+        if self.tail is not None and outcome not in ("ok", "later"):
+            reason = self.tail.text()
+        if self.verdict is not None and outcome.startswith("exit:"):
+            row["outcome"] = "refused"  # a gate's answer, not a failure
+            row["code"] = outcome[len("exit:") :]
+            if self.verdict or reason:
+                row["msg"] = _clip(self.verdict or reason, MSG_CHARS)
+        elif outcome.startswith("exit:") and "kind" not in row:
             row["kind"] = outcome
-            row["fp"] = fingerprint(self.path, outcome, "")
+            row["fp"] = fingerprint(self.path, outcome, reason)
+            if reason:
+                row["msg"] = _clip(reason, MSG_CHARS)
+        elif reason and "msg" not in row:  # review, a SystemExit text, Ctrl-C
+            row["msg"] = _clip(reason, MSG_CHARS)
         if self.ctx:
             row["ctx"] = _ctx(self.ctx)
         if self.problems:
             row["problems"] = self.problems
+        self._release()
         write(row)
         for var, tok in reversed(self._tokens):
             with contextlib.suppress(ValueError):  # exited in another context
@@ -379,6 +535,8 @@ def command(parser: Any, argv: Sequence[str]) -> Span:
     """The span of one ``workgraph`` command."""
     words = command_words(parser, argv) or ["workgraph"]
     s = Span(".".join(words), {})
+    s.capture = True
     if not os.environ.get(RUN_ENV):  # the run's first command: what was typed,
         s.ctx["argv"] = " ".join(["workgraph", *argv])[:200]  # to run it again
+        s.cwd = _short_cwd()  # where: which repo a gate or a sync ran in
     return s

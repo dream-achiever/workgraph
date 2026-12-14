@@ -44,6 +44,14 @@ def cmd_run(root: Path, as_json: bool) -> int:
     else:
         scanner_error = f"unknown scanner {conf.scanner!r}"
     blocked = bool(names or secrets or scanner_error or conf.problems)
+    if (names or secrets) and not (scanner_error or conf.problems):
+        # the gate's answer, not a failure (ADR-0099); a broken scanner or
+        # config stays a failure
+        from workgraph import featurelog
+
+        featurelog.verdict(
+            f"commit blocked: {len(names)} name(s), {len(secrets)} secret(s)"
+        )
     if as_json:
         print(
             json.dumps(

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.148.0] - 2026-12-14
+
+- feat(health): record why each command failed and keep a tamper-evident audit trail of every automatic fix
+
 ## [0.147.4] - 2026-12-14
 
 - fix(career): give every leads-board job its own apply form, the employer's location, today's goal rules and your languages

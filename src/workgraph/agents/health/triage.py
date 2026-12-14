@@ -153,4 +153,9 @@ def run(
         }
     if new:
         _save(paths, data | new)
+        from workgraph.agents.health import audit
+
+        for fp, t in new.items():
+            audit.record(paths, "triage", fp=fp, path=t["path"], name=t["name"],
+                         model=t["model"], why=t["why"])  # fmt: skip
     return new

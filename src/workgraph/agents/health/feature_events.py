@@ -25,6 +25,8 @@ from workgraph.agents.health.issues import Found, normalise
 STALL_MINUTES = 30  # an open span this old, whose process is gone, stalled
 HAND_RUN = "commands"  # the feature row of commands typed by hand
 FAIL_OUTCOMES = ("fail", "timeout")
+# ran as meant: done, run again later, a human reviews, a gate said no (ADR-0099)
+OK_OUTCOMES = ("ok", "later", "review", "refused")
 
 
 def _dir(paths: HubPaths) -> Path:
@@ -171,7 +173,7 @@ def tree(
         n.last_at = max(n.last_at, str(e.get("at", "")))
         if e.get("ev") == "end":
             n.runs += 1
-            if e.get("outcome") in ("ok", "later", "review"):
+            if e.get("outcome") in OK_OUTCOMES:
                 n.ok += 1
             elif failed(e) or e.get("inner"):
                 n.failed += 1

@@ -180,11 +180,13 @@ def next_lessons(paths: HubPaths, limit: int = 3) -> list[dict[str, Any]]:
 def problems(paths: HubPaths, limit: int = 25) -> list[dict[str, Any]]:
     done = progress(paths)["done"]
     out = []
+    listed: set[str] = set()
     for c in _courses(paths):
         if c["kind"] != "problem-list":
             continue
         for i in c["items"]:
-            if i["url"] not in done:
+            if i["url"] not in done and i["url"] not in listed:  # one per problem
+                listed.add(i["url"])
                 out.append(
                     {
                         "list": c["title"],

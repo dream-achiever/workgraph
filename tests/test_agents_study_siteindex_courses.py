@@ -152,3 +152,20 @@ def test_mark_done_many_adds_new_and_keeps_first_day(tmp_path: Path) -> None:
     done = practice.progress(paths)["done"]
     assert done == {"https://a.org/x": "2026-12-01", "https://a.org/z": "2026-12-14"}
     assert practice.mark_done_many(paths, [], d2) == 0
+
+
+def test_a_problem_in_two_lists_is_offered_once(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    item = {"title": "Two Sum", "url": "https://a.org/two-sum", "ord": 1}
+    lists = [
+        {
+            "kind": "problem-list",
+            "title": f"Sheet {n}",
+            "host": "a.org",
+            "items": [item],
+        }
+        for n in (1, 2)
+    ]
+    monkeypatch.setattr(practice, "_courses", lambda paths: lists)
+    monkeypatch.setattr(practice.store, "hosts", lambda paths: [])
+    out = practice.problems(HubPaths(tmp_path))
+    assert [(p["list"], p["url"]) for p in out] == [("Sheet 1", item["url"])]

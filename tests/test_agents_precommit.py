@@ -19,14 +19,22 @@ import pytest
 
 from workgraph.agents.precommit import config, hook, scan
 
-ENV = {
-    **os.environ,
+GIT_ENV = {
     "PATH": "/usr/bin:/bin",  # no installed workgraph or gitleaks: use this checkout
     "GIT_AUTHOR_NAME": "t",
     "GIT_AUTHOR_EMAIL": "t@example.invalid",
     "GIT_COMMITTER_NAME": "t",
     "GIT_COMMITTER_EMAIL": "t@example.invalid",
 }
+
+
+def _env() -> dict[str, str]:
+    """Read at call time: the test's sandboxed feature log (conftest) must
+    reach the hook's ``workgraph``; a copy made at import time sent it to
+    the developer's real ``~/.agents`` (ADR-0099)."""
+    return {**os.environ, **GIT_ENV}
+
+
 FAKE_TOKEN = "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
 FAKE_URL = "https://svc:" + "S3cretPa" + "ss99@api.example.invalid/v1"
 
@@ -36,7 +44,7 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
         ["git", "-C", str(root), *args],
         capture_output=True,
         text=True,
-        env=ENV,
+        env=_env(),
         check=False,
     )
 
@@ -198,7 +206,7 @@ def test_cli_status_and_run_json(repo: Path) -> None:
         ],
         capture_output=True,
         text=True,
-        env=ENV,
+        env=_env(),
         check=False,
     )
     info = json.loads(run.stdout)
@@ -218,7 +226,7 @@ def test_cli_status_and_run_json(repo: Path) -> None:
         ],
         capture_output=True,
         text=True,
-        env=ENV,
+        env=_env(),
         check=False,
     )
     assert run.returncode == 1

@@ -219,6 +219,10 @@ def mark_fixed(
     e.fixed_at, e.note = _stamp(now), note.strip()[:300]
     _move(e, "fixed", now)
     save(paths, ledger)
+    from workgraph.agents.health import audit
+
+    audit.record(paths, "marked-fixed", issue=e.id, feature=e.feature, name=e.name,
+                 note=e.note)  # fmt: skip
     return e
 
 

@@ -52,6 +52,8 @@ class Pick:
     of: str = ""
     # a "best" pick (``best_pick``): why it won and the runners-up; "" otherwise
     why: str = ""
+    # a "course" day (``runner.course_pick``): the course the chapter is from
+    course: str = ""
 
 
 def schedule(order: list[str], priority: list[str]) -> list[str]:

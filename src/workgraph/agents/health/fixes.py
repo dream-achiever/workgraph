@@ -40,6 +40,7 @@ class Fix:
     why: str
     undo: str
     held: bool = False
+    fp: str = ""  # the feature-log failure it answers (autofix, ADR-0099)
 
     def line(self) -> str:
         state = "held" if self.held else "NOT HELD"
@@ -74,6 +75,9 @@ def _append(paths: HubPaths, fix: Fix) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(asdict(fix), sort_keys=True) + "\n")
+    from workgraph.agents.health import audit
+
+    audit.record(paths, "fix", **asdict(fix))
 
 
 def _new(kind: str, target: str, why: str, undo: str, now: dt.datetime) -> Fix:
@@ -172,6 +176,14 @@ def undo(paths: HubPaths, fid: str) -> str:
     fix = next((f for f in load(paths) if f.id == fid), None)
     if fix is None:
         raise ValueError(f"no health fix {fid!r}; see `workgraph agents health fixes`")
+    msg = _undo(paths, fix)
+    from workgraph.agents.health import audit
+
+    audit.record(paths, "undo", id=fix.id, kind=fix.kind, target=fix.target, result=msg)
+    return msg
+
+
+def _undo(paths: HubPaths, fix: Fix) -> str:
     if fix.kind == "pause-domain":
         from workgraph.agents.study import site_pause
 
@@ -196,7 +208,7 @@ def undo(paths: HubPaths, fid: str) -> str:
         from workgraph.agents.health import playbook
 
         return playbook.undo_requeue_talks(paths, fix)
-    raise ValueError(f"fix {fid}: unknown kind {fix.kind!r}")
+    raise ValueError(f"fix {fix.id}: unknown kind {fix.kind!r}")
 
 
 def run(

@@ -56,6 +56,14 @@ def add_health_parser(asub: Any) -> None:
     ft.add_argument("--days", type=int, default=7)
     ft.add_argument("--failures", action="store_true", help="list each failure instead")
     ft.add_argument("--json", action="store_true")
+    au = sub.add_parser(
+        "audit",
+        help="Every automatic decision (fixes, undos, autofix, local-model "
+        "triage), hash-chained; --verify finds edited or removed lines (read-only)",
+    )
+    au.add_argument("--days", type=int, default=7)
+    au.add_argument("--verify", action="store_true", help="check the hash chain")
+    au.add_argument("--json", action="store_true")
     fd = sub.add_parser(
         "fixed",
         help="Mark an issue fixed; the daily run reopens it if it comes back",
@@ -119,11 +127,33 @@ def _features(args: argparse.Namespace, paths: HubPaths) -> int:
     return 0
 
 
+def _audit(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.health import audit
+
+    if args.verify:
+        total, problems = audit.verify(paths)
+        if args.json:
+            print(json.dumps({"lines": total, "problems": problems}, indent=1))
+        else:
+            for p in problems:
+                print(p)
+            print(
+                f"audit trail: {total} line(s), "
+                + ("chain intact" if not problems else f"{len(problems)} PROBLEM(S)")
+            )
+        return 1 if problems else 0
+    items = audit.rows(paths, args.days)
+    print(json.dumps(items, indent=1) if args.json else audit.render(items))
+    return 0
+
+
 def cmd_health(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.health import fixes
 
     if args.health_command == "features":
         return _features(args, paths)
+    if args.health_command == "audit":
+        return _audit(args, paths)
 
     if args.health_command in ("status", "brief", "fixed"):
         try:
