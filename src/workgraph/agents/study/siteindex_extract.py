@@ -158,6 +158,8 @@ class Extract:
     # other websites (source discovery)
     signals: dict[str, Any] = field(default_factory=dict)
     cites: list[tuple[str, str]] = field(default_factory=list)
+    # lessons the site says you finished (a signed-in read; siteindex_courses)
+    done: list[str] = field(default_factory=list)
 
     def as_page(self) -> dict[str, Any]:
         from workgraph.agents.study import siteindex_quality as qual
@@ -449,6 +451,9 @@ def extract(url: str, raw: str) -> Extract:
     if f and (h := _HREF.search(f.group(0))):
         ex.feed = urllib.parse.urljoin(url, _html.unescape(h.group(1)))
     ex.kind = kind_of(url, ex.title, ex)
+    from workgraph.agents.study import siteindex_courses
+
+    siteindex_courses.apply(ex, raw)  # a syllabus the page builds in script
     if ex.kind not in ("problem",):
         ex.difficulty = ex.difficulty if ex.kind == "problem-list" else ""
     listing = ex.kind in LISTING or (len(ex.outline) >= 8 and len(ex.text) < 3000)

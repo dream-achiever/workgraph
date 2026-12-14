@@ -155,6 +155,11 @@ def add_parsers(sub: Any) -> None:
     c.add_argument(
         "--exclude", action="append", default=[], help="a word that drops a lead"
     )
+    c.add_argument(
+        "--languages",
+        help="comma list of languages you work in; a job title asking for another "
+        "(Fluent in German, Spanish speakers) is dropped; '' = no check",
+    )
     c.add_argument("--min-hourly-usd", type=float)
     c.add_argument(
         "--add-company",
@@ -872,6 +877,11 @@ def _config(
     edit("skills", args.add_skill, args.remove_skill, lower=True)
     edit("include", args.include, [])
     edit("exclude", args.exclude, [])
+    if getattr(args, "languages", None) is not None:
+        cfg.languages = [
+            v.strip().lower() for v in args.languages.split(",") if v.strip()
+        ]
+        changed = True
     edit("companies", args.add_company, args.remove_company)
     if args.goal is not None:
         cfg.goal.mode = args.goal

@@ -21,6 +21,7 @@ from typing import Any
 
 from workgraph.agents.career.leads import goal as goalmod
 from workgraph.agents.career.leads import pay as paymod
+from workgraph.agents.career.leads import resumes
 from workgraph.agents.career.leads.config import LeadsConfig
 from workgraph.agents.career.leads.normalize import Lead
 
@@ -77,15 +78,6 @@ def engagement(lead: Lead) -> list[str]:
     return [k for k, rx in words()["engagement"].items() if re.search(rx, text, re.I)]
 
 
-def skill_label(skill: str) -> str:
-    """A skill pattern as a word to show: "rest(ful)? apis?" -> "rest api"."""
-    t = skill.split("|")[0].replace("\\b", "")
-    t = re.sub(r"\([^()]*\)\?", "", t)  # optional groups
-    t = re.sub(r"\[(.)[^\]]*\]", r"\1", t)  # [- ] -> -
-    t = re.sub(r"[A-Za-z]\?", "", t).replace("?", "").replace("\\", "")
-    return " ".join(t.split()) or skill
-
-
 def skill_hits(lead: Lead, skills: list[str]) -> list[str]:
     text = f"{lead.title} {' '.join(lead.tags)} {lead.text[:6000]}".lower()
     out = []
@@ -93,7 +85,7 @@ def skill_hits(lead: Lead, skills: list[str]) -> list[str]:
         rx = s if any(c in s for c in "\\|()[]?+*") else rf"\b{re.escape(s.lower())}\b"
         try:
             if re.search(rx, text, re.I):
-                out.append(skill_label(s))
+                out.append(resumes.label(s))
         except re.error:
             continue
     return out
@@ -215,16 +207,42 @@ def _excluded(lead: Lead, cfg: LeadsConfig) -> str:
     for w in cfg.exclude:
         if w and re.search(rf"\b{re.escape(w.lower())}\b", text):
             return f"excluded word: {w}"
+    return other_language(lead.title, cfg.languages)
+
+
+def other_language(title: str, spoken: list[str]) -> str:
+    """'language: german' when the title asks for a language not in
+    ``spoken`` ("Fluent in German", "Spanish speakers", "Hindi-speaking",
+    "native Japanese"); '' when ``spoken`` is empty or none is asked."""
+    if not spoken:
+        return ""
+    names = "|".join(
+        re.escape(n) for n in words().get("languages", {}).get("names", [])
+    )
+    if not names:
+        return ""
+    lang = rf"\b(?:{names})\b"
+    joined = rf"{lang}(?:\s*(?:,|/|&|\band\b|\bor\b)\s*{lang})*"  # English and German
+    rx = (
+        rf"\b(?:fluent|fluency|proficien\w*|native)\s+(?:in\s+)?({joined})"
+        rf"|({joined})[- ](?:speak(?:ers?|ing)|fluent|native)\b"
+    )
+    have = {s.strip().lower() for s in spoken}
+    for m in re.finditer(rx, title, re.I):
+        for name in re.findall(lang, m.group(1) or m.group(2), re.I):
+            if name.lower() not in have:
+                return f"language: {name.lower()}"
     return ""
 
 
 def off_now(lead: Lead, cfg: LeadsConfig, where: str = "") -> str:
     """Why a lead kept on an earlier day fails today's rules, or ''.
 
-    Rules only (no fetch, no model): excluded words and the goal as set now,
-    and ``where``, the location the employer's own board gives the job (a
-    job board may say "anywhere" for a role the employer limits to one
-    country). Earlier leads get no new expensive work; these are free."""
+    Rules only (no fetch, no model): excluded words, the goal and the
+    location rules as set now, reading ``where``, the location the
+    employer's own board gives the job, before the job board's (a job board
+    may say "anywhere" for a role the employer limits to one country).
+    Earlier leads get no new expensive work; these are free."""
     from dataclasses import replace
 
     from workgraph.agents.career.leads import nightfit
@@ -234,9 +252,9 @@ def off_now(lead: Lead, cfg: LeadsConfig, where: str = "") -> str:
         return why
     if where.strip() and where.strip() != lead.location.strip():
         ok, place = nightfit.eligibility(replace(lead, location=where), cfg)
-        if not ok:
-            return f"employer's board: {place}"
-    return ""
+        return "" if ok else f"employer's board: {place}"
+    ok, place = nightfit.eligibility(lead, cfg)  # the location rules as they are now
+    return "" if ok else place
 
 
 def drop_reason(lead: Lead, cfg: LeadsConfig, fb: Feedback, today: dt.date) -> str:

@@ -11,6 +11,13 @@ feature. Callers pass a `feature` and `kind` (`study.answer`, `evolve.idea`, `br
 - Move the five direct callers and career onto it. `delegate.run` keeps its API and uses the guard inside.
 - Architecture test: no `.chat(` or `.embed(` outside `localmodels/` except through `make_runtime`.
 - Compatible: same `Runtime` protocol; `feature` defaults to `"unknown"`.
+- **As built (2026-12-14):** `make_runtime(paths, feature=None)` passes every runtime to `guard.install`,
+  which wraps `chat` and `embed` on the instance, so the object keeps its type (`isinstance` checks and
+  fakes keep working) and no caller had to move. `feature` comes from the calling module
+  (`study`, `evolve`, `delegate`, ...) unless given. The per-call `kind` arrives with LG6.
+  `WORKGRAPH_MODELS_GUARD=0` turns the guard off. LG3 refuses only a prompt that overflows `num_ctx` even
+  at 4.5 characters per token (the runtime would cut it); one that only crowds out the answer runs and its
+  usage row says `over_budget`. `workgraph agents models usage [--by feature|model|call|outcome]` reads the rows.
 
 ## LG2 One model policy for every picker (closes LF7)
 

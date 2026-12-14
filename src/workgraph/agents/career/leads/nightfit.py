@@ -34,6 +34,9 @@ _NOT_REMOTE = re.compile(
     r"(?i)\b(on-?site|in[- ]office|hybrid|office[- ]based|relocat\w+)\b"
 )
 _REMOTE = re.compile(r"(?i)\bremote\b")
+# "Location: Brazil" in the post (a word list, so "Location: we are remote
+# first" names no place); only places in ``keywords.toml`` [places] count.
+_LOCATION_LINE = re.compile(r"(?i)\blocation\s*:\s*([a-z][a-z ,./&-]{1,40})")
 _ANY_IN = re.compile(
     r"(?i)^\s*any\s*(?:where|location)\s*(?:in\b)?\s*[,:(\u2013-]?\s*(?P<place>.+?)\)?\s*$"
 )
@@ -96,6 +99,11 @@ def eligibility(lead: Lead, cfg: LeadsConfig) -> tuple[bool, str]:
         place = next((g for g in m.groups() if g), m.group(0))
         if not (words and _mentions(place, words)):
             return False, f"limited: {m.group(0).strip()[:60]}"
+    said = _LOCATION_LINE.search(lead.text[:2500])  # "Location : Brazil"
+    if said:
+        named = title_places(said.group(1))
+        if named and not any(_mentions(p, words) for p in named):
+            return False, f"limited: {said.group(0).strip()[:60]}"
     named = title_places(lead.title)
     if (
         named

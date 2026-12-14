@@ -68,7 +68,7 @@ people-manager = '\bengineering manager\b|\bmanager,? (software )?engineering\b|
 principal = '\b(principal|distinguished|fellow)\b'
 staff = '\b(staff|tech(nical)? lead|lead)\b'
 senior = '\b(senior|sr\b\.?|iii)\b'
-junior = '\b(junior|jr\b\.?|intern(ship)?|graduate|new grad|entry[- ]level|trainee|apprentice|associate)\b'
+junior = '\b(junior|jr\b\.?|intern(ship)?|graduate|new grad|entry[- ]level|trainee|apprentice|associate|student)\b'
 mid = '\b(mid[- ]level|ii)\b'
 
 # Gig work that never leads to the goal, whatever the role words say.
@@ -97,6 +97,20 @@ marketplace = '\bon behalf of (our|a) client|\bour client\b|\bfor (one of )?our 
 # Countries: a country in a job TITLE ("Senior Engineer (Mexico)") limits the
 # job to it, even when the board says "Anywhere" (nightfit.eligibility).
 # Short codes are matched upper-case only.
+# Languages a job title can ask for ("Fluent in German", "Spanish speakers",
+# "Hindi-speaking", "native Japanese"). With `career leads config --languages
+# english`, a title asking for any other one is dropped; empty = no check.
+[languages]
+names = [
+  "english", "spanish", "french", "german", "italian", "portuguese", "dutch",
+  "swedish", "norwegian", "danish", "finnish", "polish", "czech", "romanian",
+  "hungarian", "greek", "turkish", "russian", "ukrainian", "arabic", "hebrew",
+  "persian", "hindi", "bengali", "bangla", "telugu", "tamil", "marathi",
+  "gujarati", "kannada", "malayalam", "punjabi", "urdu", "odia", "chinese",
+  "mandarin", "cantonese", "japanese", "korean", "vietnamese", "thai",
+  "indonesian", "malay", "tagalog", "filipino", "swahili", "afrikaans",
+]
+
 [places]
 codes = ["US", "USA", "UK", "UAE", "EU", "LATAM", "EMEA", "APAC"]
 countries = [

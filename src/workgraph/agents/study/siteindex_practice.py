@@ -222,6 +222,24 @@ def mark_done(paths: HubPaths, url: str, day: dt.date | None = None) -> None:
     _write(progress_path(paths), prog)
 
 
+def mark_done_many(paths: HubPaths, urls: list[str], day: dt.date | None = None) -> int:
+    """Mark lessons the site says you finished; returns how many were new.
+    A lesson already done keeps its first day."""
+    from workgraph.agents.study.siteindex_extract import norm_url
+
+    prog = progress(paths)
+    when = (day or dt.date.today()).isoformat()
+    new = 0
+    for url in urls:
+        key = norm_url(url)
+        if key not in prog["done"]:
+            prog["done"][key] = when
+            new += 1
+    if new:
+        _write(progress_path(paths), prog)
+    return new
+
+
 def week(paths: HubPaths, sites_n: int = 3) -> list[dict[str, Any]]:
     """This week's focus: per site, the course, list or cheatsheet with the
     most left to do, best sites first (most bookmarked, least used)."""

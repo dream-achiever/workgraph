@@ -110,6 +110,8 @@ class LeadsConfig:
     skills: list[str] = field(default_factory=list)
     include: list[str] = field(default_factory=list)  # extra words that boost
     exclude: list[str] = field(default_factory=list)  # words that drop a lead
+    # languages the developer works in; a title asking for another is dropped
+    languages: list[str] = field(default_factory=list)  # empty = no check
     min_hourly_usd: float = 0.0  # drop only when a posted rate is known and lower
     sources: dict[str, bool] = field(default_factory=dict)  # name -> on/off override
     companies: list[str] = field(default_factory=list)  # "greenhouse:board" etc.
@@ -211,6 +213,7 @@ class LeadsConfig:
             "skills": self.skills,
             "include": self.include,
             "exclude": self.exclude,
+            "languages": self.languages,
             "min_hourly_usd": self.min_hourly_usd,
             "sources": self.sources,
             "companies": self.companies,
@@ -265,6 +268,7 @@ def load(paths: HubPaths) -> LeadsConfig:
         "skills",
         "include",
         "exclude",
+        "languages",
         "companies",
         "days",
     ):

@@ -17,11 +17,12 @@ days are set (ADR-0089): on a WFH day no model work runs at all.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Iterator
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.localmodels import hours, policy
+from workgraph.agents.localmodels import guard, hours, policy
 from workgraph.agents.localmodels.openai_compat import PRODUCTS, OpenAICompat
 from workgraph.agents.localmodels.runtime import (
     ModelRuntimeError,
@@ -47,7 +48,13 @@ def runtime_name(settings: policy.Settings) -> str:
     return name
 
 
-def make_runtime(paths: HubPaths) -> Runtime:
+def make_runtime(paths: HubPaths, feature: str | None = None) -> Runtime:
+    """The runtime adapter, behind the hours gate when it applies, with every
+    chat and embed passing the guard (input budget, usage row). ``feature``
+    names the caller in the usage rows; by default the calling module's
+    feature (``study``, ``evolve``, ``delegate``, ...)."""
+    if feature is None:
+        feature = guard.feature_of(sys._getframe(1).f_globals.get("__name__", ""))
     settings = policy.load_settings(paths, ram_bytes=0)  # no sysctl just to pick
     name = runtime_name(settings)
     url = os.environ.get("WORKGRAPH_MODELS_URL") or settings.url
@@ -56,7 +63,8 @@ def make_runtime(paths: HubPaths) -> Runtime:
         rt = Ollama(url=loopback_url(url) if url else runtime_url())
     else:
         rt = OpenAICompat(product=name, url=url, licences=settings.licences)
-    return HoursGate(rt, paths) if hours.gated(paths) else rt
+    out: Runtime = HoursGate(rt, paths) if hours.gated(paths) else rt
+    return guard.install(out, paths, feature)  # type: ignore[no-any-return]
 
 
 class OutsideModelHours(ModelRuntimeError):

@@ -879,6 +879,12 @@ def crawl(
                     "bookmarked": url in bookmarked,
                 },
             )
+            if ex.done and signed:  # finished on the site: your progress
+                from workgraph.agents.study import siteindex_practice
+
+                got["done"] = got.get("done", 0) + siteindex_practice.mark_done_many(
+                    paths, ex.done, today
+                )
             got["read"] += 1
             got["archived"] += int(archived)
             total += 1

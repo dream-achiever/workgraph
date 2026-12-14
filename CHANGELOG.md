@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.147.4] - 2026-12-14
+
+- fix(career): give every leads-board job its own apply form, the employer's location, today's goal rules and your languages
+
 ## [0.147.3] - 2026-12-14
 
 - fix(study): stop the daily pack's site sync at its time limit and cut unsourced numbers from the outline

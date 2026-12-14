@@ -198,10 +198,12 @@ OWN_BOARDS = ("greenhouse", "lever", "ashby")  # sources.py kinds with a form
 def from_text(text: str) -> ApplyLink | None:
     """The first application-form link in the post (forms before job pages),
     skipping a form the sentence before it names as something else."""
-    text = text or ""
+    text, last = text or "", 0
     for m in _URL.finditer(text):
+        before = text[max(last, m.start() - 200) : m.start()]  # since the last link
+        last = m.end()
         hit = match_form(m.group(0))
-        if hit and not _NOT_APPLY.search(text[max(0, m.start() - 200) : m.start()]):
+        if hit and not _NOT_APPLY.search(before):
             hit.how = "linked in the post"
             return hit
     return None

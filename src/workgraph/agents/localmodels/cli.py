@@ -107,6 +107,16 @@ def add_models_parsers(asub: Any) -> None:
         "--yearly", help="MM-DD days off every year, e.g. 01-01; none clears"
     )
     hd.add_argument("--json", action="store_true")
+    us = msub.add_parser(
+        "usage",
+        help="Every local-model call by feature, model or outcome "
+        "(calls, timeouts, refusals, over-budget prompts)",
+    )
+    us.add_argument(
+        "--by", choices=("feature", "model", "call", "outcome"), default="feature"
+    )
+    us.add_argument("--days", type=int, default=7, help="Look back this many days")
+    us.add_argument("--json", action="store_true")
     cc = msub.add_parser(
         "client-config",
         help="Write a front end's model config from the router's picks "
@@ -242,6 +252,8 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
         return _cmd_wfh(args, paths)
     if sub == "holidays":
         return _cmd_holidays(args, paths)
+    if sub == "usage":
+        return _cmd_usage(args, paths)
     if sub == "reranker":
         from workgraph.agents.localmodels import reranker
 
@@ -351,6 +363,26 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
     for u in results:
         print(f"{u.model:32} {u.status}{'  ' + u.detail if u.detail else ''}")
     return 1 if any(u.status == "failed" for u in results) else 0
+
+
+def _cmd_usage(args: argparse.Namespace, paths: HubPaths) -> int:
+    import datetime as dt
+
+    from workgraph.agents.localmodels import guard
+
+    since = (dt.date.today() - dt.timedelta(days=max(0, args.days))).isoformat()
+    rows = guard.summary(guard.read_rows(paths, since), by=args.by)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print(f"no local-model calls recorded since {since}")
+        return 0
+    cols = ("calls", "ok", "timeout", "refused", "error", "over_budget", "seconds")
+    print(f"{args.by:24} " + " ".join(f"{c:>11}" for c in cols))
+    for r in rows:
+        print(f"{r[args.by][:24]:24} " + " ".join(f"{r[c]:>11}" for c in cols))
+    return 0
 
 
 def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:

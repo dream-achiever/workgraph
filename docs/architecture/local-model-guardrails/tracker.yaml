@@ -10,7 +10,7 @@ items:
   title: 'One guarded call path for every model call'
   closes:
   - LF1
-  status: planned
+  status: done
   owner: agent
   evidence:
   - path: src/workgraph/agents/localmodels/guard.py
@@ -28,7 +28,7 @@ items:
   title: 'Input budget checked before every call'
   closes:
   - LF2
-  status: planned
+  status: done
   owner: agent
   evidence:
   - grep:
@@ -66,7 +66,7 @@ items:
   title: 'Usage row for every call'
   closes:
   - LF6
-  status: planned
+  status: done
   owner: agent
   evidence:
   - grep:
