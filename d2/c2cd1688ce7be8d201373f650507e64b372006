@@ -1,0 +1,79 @@
+tests/test_cov_backup_cli.py
+  s_1afb30b00d10ef::t_f6cdfd7203bc66 403-410
+src/workgraph/agents/schedule/remedies.py
+  s_1afb30b00d10ef::t_e4bbe04feec3ca 100-103
+src/workgraph/agents/mcp_admin.py
+  s_1afb30b00d10ef::t_046237ff1047cf 171-173
+src/workgraph/agents/study/talks.py
+  s_1afb30b00d10ef::t_47ffadaade7421 32,60-64,162-164,179-184,206-208,212-214,229-231,234,245-247,257,281-313,326-332
+tests/test_worktree_lifecycle.py
+  s_1afb30b00d10ef::t_ed2266063f3fd0 9,13,270-283,303
+  s_1afb30b00d10ef::t_6847014b08b46d 396,439
+tests/test_agents_health_feature_log.py
+  s_1afb30b00d10ef::t_a7fa0cedf596e3 109-123
+src/workgraph/agents/study/siteindex_review_model.py
+  s_1afb30b00d10ef::t_e4d8095d7d31ee 25,188,191-196,198-200,226-229
+tests/test_agents_schedule.py
+  s_1afb30b00d10ef::t_3b83ebb5af2165 286,288
+  s_1afb30b00d10ef::t_b77fea825b8f4a 289-307
+  s_1afb30b00d10ef::t_b3eacb6fdf9e09 287
+src/workgraph/featurelog.py
+  s_1afb30b00d10ef::t_f1409bf7a54a7b 296-313
+  s_1afb30b00d10ef::t_c4060a29d55990 342
+src/workgraph/mcp/server.py
+  s_1afb30b00d10ef::t_046237ff1047cf 827-829
+src/workgraph/agents/health/causes.py
+  s_1afb30b00d10ef::t_9876f98c566e5b 32-63,183-185
+tests/test_cov_mcp_proxy.py
+  s_1afb30b00d10ef::t_a7fa0cedf596e3 576-614
+tests/test_featurelog.py
+  s_1afb30b00d10ef::t_a7fa0cedf596e3 264-268,270-279
+  s_1afb30b00d10ef::t_eb32a91b8e942e 269
+tests/test_agents_health_causes.py
+  s_1afb30b00d10ef::t_9876f98c566e5b 89-101
+  s_1afb30b00d10ef::t_e4bbe04feec3ca 102-112
+tests/test_agents_study_repair.py
+  s_1afb30b00d10ef::t_bba6da6d2b5805 257-270,273
+  s_1afb30b00d10ef::t_030a6cbd4b1583 105-122
+  s_1afb30b00d10ef::t_6ed68adc37d5de 271-272
+tests/test_agents_study_talks.py
+  s_1afb30b00d10ef::t_18ad7a7ffd1ec9 171-172,177-219
+  s_1afb30b00d10ef::t_6de957e928c120 173-176
+src/workgraph/agents/study/cli.py
+  s_1afb30b00d10ef::t_30a2904c3e9c9f 50-52,773-774,777-781
+src/workgraph/agents/study/improve.py
+  s_1afb30b00d10ef::t_bba6da6d2b5805 205-216,225,235-236,246,251-254
+tests/test_agents_study_siteindex_review.py
+  s_1afb30b00d10ef::t_7ed8c2e67ba700 217-230
+src/workgraph/agents/mcp_proxy.py
+  s_1afb30b00d10ef::t_232694044a0f52 884-886,891-896
+  s_1afb30b00d10ef::t_3ec5474d324e6f 468
+src/workgraph/agents/mcp_wrap.py
+  s_1afb30b00d10ef::t_eb6fe164c6cdb7 148-150
+  s_1afb30b00d10ef::t_8b6488ea562e09 21,29,128-137,147,151,155-156,185
+src/workgraph/agents/schedule/runner.py
+  s_1afb30b00d10ef::t_b77fea825b8f4a 381-386,407-415
+  s_1afb30b00d10ef::t_d5720e5b064ef9 416-417
+src/workgraph/agents/backup.py
+  s_1afb30b00d10ef::t_f6cdfd7203bc66 1819,1829-1840
+  s_1afb30b00d10ef::t_cc0c7570a489e9 1841-1842
+src/workgraph/agents/health/feature_events.py
+  s_1afb30b00d10ef::t_a4489abf6013ff 90-93,95,100
+  s_1afb30b00d10ef::t_68771e31068b3e 101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d2c2cd1688ce7be8d201373f650507e64b372006",
+  "prompts": {},
+  "sessions": {
+    "s_1afb30b00d10ef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "92fa7e01-e251-407e-9030-4727ec374721",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
