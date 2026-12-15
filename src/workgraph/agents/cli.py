@@ -719,6 +719,8 @@ def cmd_agents(args: argparse.Namespace) -> int:
 
             return verify_text.cmd_verify_text(args, paths)
         return _cmd_autosync(args, paths)
+    except BrokenPipeError:
+        raise  # the output's reader quit (`| head`): __main__.main decides
     except (RuntimeError, ValueError, OSError) as exc:
         print(f"agents {command}: {exc}", file=sys.stderr)
         return 1
