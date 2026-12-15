@@ -122,9 +122,13 @@ def shoot(
 
 
 def print_pdf(browser: Path, html_file: Path, pdf: Path, profile: Path) -> None:
-    """Print ``html_file`` to ``pdf``; the page size comes from its ``@page`` rule."""
+    """Print ``html_file`` to ``pdf``; the page size comes from its ``@page`` rule.
+
+    Printed to a side file first: a hung or failed print keeps the last good
+    PDF (the 2026-11-28 pack lost its only PDF to a 120 s hang, 2026-12-15)."""
     pdf.parent.mkdir(parents=True, exist_ok=True)
-    pdf.unlink(missing_ok=True)
+    part = pdf.with_name(pdf.stem + ".part.pdf")
+    part.unlink(missing_ok=True)
     argv = [
         str(browser),
         "--headless=new",
@@ -134,9 +138,13 @@ def print_pdf(browser: Path, html_file: Path, pdf: Path, profile: Path) -> None:
         "--disable-extensions",
         f"--user-data-dir={profile}",
         "--no-pdf-header-footer",
-        f"--print-to-pdf={pdf}",
+        f"--print-to-pdf={part}",
         html_file.resolve().as_uri(),
     ]
-    tail = _browser(argv, 120, "PDF")
-    if not pdf.is_file():
-        raise RuntimeError(f"browser wrote no PDF ({tail})")
+    try:
+        tail = _browser(argv, 120, "PDF")
+        if not part.is_file() or not part.stat().st_size:
+            raise RuntimeError(f"browser wrote no PDF ({tail})")
+        part.replace(pdf)
+    finally:
+        part.unlink(missing_ok=True)

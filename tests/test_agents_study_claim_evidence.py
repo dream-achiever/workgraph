@@ -25,6 +25,23 @@ def test_advice_is_not_fact_checked_but_facts_are() -> None:
     assert claims.facts(lines) == lines[4:]
 
 
+def test_questions_and_example_premises_are_not_fact_checked() -> None:
+    """2026-12-15 primer: follow-up questions and "Assume ..." premises were
+    judged unsupported, so no answer with them could be source-backed."""
+    lines = [
+        "How would you handle seat holds expiring?",
+        "What if a user books seats in multiple shows simultaneously? [R1]",
+        "*How to scale the cache for millions of concurrent reads?*",
+        "Assume City A has 5 theaters, each with 3 screens and 200 seats.",
+        "Suppose we choose N = 8 salted variants.",
+        "*Scenario:* 10 k showtimes added nightly.",
+        "Seat rows: 3,000 seats x 10 shows a day is 30,000 rows per city.",
+        "A Redis hash per show keeps the seat map in one key.",
+        "Assumptions about load must be stated before choosing a lock.",
+    ]
+    assert claims.facts(lines) == lines[6:]
+
+
 def _p(text: str, url: str = "https://a.dev/x") -> dict[str, str]:
     return {"id": "R1", "title": "T", "url": url, "tier": "expert", "text": text}
 

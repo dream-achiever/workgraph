@@ -179,3 +179,13 @@ def test_corpus_online_keeps_fetched_refs_and_adds_sites(tmp_path: Path) -> None
     assert docs[-1].url == "https://ex.com/guides/k8s/autoscaling"
     again = refs.cached(paths, "Kubernetes autoscaling")  # cache written now
     assert [d.url for d in again] == [d.url for d in docs]
+
+
+def test_a_relative_sitemap_in_robots_txt_is_read_from_the_site() -> None:
+    """dzone.com: "Sitemap: /sitemap.xml" was fetched as "/sitemap.xml" and
+    failed with "not an http(s) URL" on every daily sync (2026-12-15)."""
+    robots = (
+        b"User-agent: *\nSitemap: /sitemap.xml\nSitemap: https://cdn.ex.com/b.xml\n"
+    )
+    _, maps = sites._robots("https://ex.com/", lambda u: robots)
+    assert maps == ["https://ex.com/sitemap.xml", "https://cdn.ex.com/b.xml"]

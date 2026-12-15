@@ -223,6 +223,38 @@ def write_reader(
     return pdf
 
 
+PDF_HEAL_PACKS = 7  # recent packs whose failed PDF print is tried again
+
+
+def pdf_stale(pack_dir: Path) -> bool:
+    """The last PDF print failed: ``reader.html`` (written just before each
+    print) is newer than ``study.pdf``, or there is no PDF at all."""
+    page, pdf = pack_dir / "reader.html", pack_dir / "study.pdf"
+    if not page.is_file():
+        return False
+    return not pdf.is_file() or pdf.stat().st_mtime < page.stat().st_mtime
+
+
+@featurelog.feature("heal-pdfs")
+def heal_pdfs(paths: HubPaths, log: Log, limit: int = PDF_HEAL_PACKS) -> list[Path]:
+    """Print the PDF again for one recent pack whose last print failed (no
+    model). Before, nothing did: a browser that hung while printing left the
+    pack without its PDF and the notes without the new copy (2026-12-15)."""
+    dirs = sorted(
+        (p.parent for p in packs_dir(paths).glob("*/pack.json")), reverse=True
+    )[:limit]
+    stale = [d for d in dirs if pdf_stale(d)]
+    browser = screenshot.find_browser() if stale else None
+    if browser is None:
+        return []
+    d = stale[0]  # one per tick: a hung browser costs two minutes
+    pack = load_pack(d)
+    pack["_name"] = d.name  # as render_pack; never written back
+    log(f"large-print PDF of {d.name}: printing again (the last print failed)")
+    got = write_reader(d, pack, d.name[:10], browser, paths, log, publish=d == dirs[0])
+    return [d] if got else []
+
+
 def card_pngs(pack_dir: Path) -> list[Path]:
     return sorted((pack_dir / "cards").glob("card-*.png"))
 

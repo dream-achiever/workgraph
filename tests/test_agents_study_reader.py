@@ -172,6 +172,55 @@ def test_write_reader_failure_keeps_cards(
     assert runner.open_target(d) == [d / "cards" / "card-01.png"]
 
 
+def test_a_failed_print_keeps_the_last_good_pdf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-15: a 120 s hang deleted the 2026-11-28 pack's only PDF."""
+
+    def hang(argv: list[str], **k: Any) -> Any:
+        out = next(a for a in argv if a.startswith("--print-to-pdf="))
+        Path(out.split("=", 1)[1]).write_bytes(b"half")  # a half-written file
+        raise subprocess.TimeoutExpired(argv, 120)
+
+    monkeypatch.setattr(screenshot.subprocess, "run", hang)
+    html, pdf = tmp_path / "r.html", tmp_path / "study.pdf"
+    html.write_text("x")
+    pdf.write_bytes(b"%PDF old")
+    with pytest.raises(RuntimeError, match="hung"):
+        screenshot.print_pdf(Path("/b"), html, pdf, tmp_path / "p")
+    assert pdf.read_bytes() == b"%PDF old"
+    assert sorted(f.name for f in tmp_path.glob("*.pdf")) == ["study.pdf"]
+
+
+def test_heal_pdfs_prints_again_only_where_the_last_print_failed(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    d = _pack_dir(paths)
+    good = runner.packs_dir(paths) / "2026-11-21-lru"
+    good.mkdir()
+    (good / "pack.json").write_text(json.dumps(_pack()))
+    for x in (d, good):
+        (x / "reader.html").write_text("page")
+    (good / "study.pdf").write_bytes(b"%PDF")  # printed after its page
+    os.utime(good / "reader.html", (1000, 1000))
+    assert runner.pdf_stale(d) and not runner.pdf_stale(good)
+    monkeypatch.setattr(screenshot, "find_browser", lambda: Path("/b"))
+    printed: list[Path] = []
+
+    def ok(b: Path, h: Path, pdf: Path, prof: Path) -> None:
+        printed.append(pdf)
+        pdf.write_bytes(b"%PDF")
+
+    monkeypatch.setattr(screenshot, "print_pdf", ok)
+    logs: list[str] = []
+    assert runner.heal_pdfs(paths, logs.append) == [d]
+    assert printed == [d / "study.pdf"] and not runner.pdf_stale(d)
+    assert runner.heal_pdfs(paths, logs.append) == []  # nothing left to print
+    assert "printing again" in logs[0]
+
+
 def test_config_reader_dirs_round_trip_and_cli(
     paths: HubPaths, capsys: pytest.CaptureFixture[str]
 ) -> None:

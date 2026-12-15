@@ -73,10 +73,21 @@ def _ran_today(paths: HubPaths, host: str, day: str) -> bool:
         gate = store.get_meta(con, "signin") or {}
     if gate.get("day") == day and gate.get("state") in ("needs", "skip"):
         return True  # checked today: still waiting for your sign-in
-    if last.get("stopped") == crawl.OUT_OF_TIME and not last.get("read"):
-        return False  # the run's time ran out before it read a page
+    if last.get("stopped") == crawl.OUT_OF_TIME and not _tried(last):
+        return False  # the run's time ran out before it tried a page
     # one slice per site per day: the next ticks move on to other sites
     return bool(last.get("day") == day)
+
+
+def _tried(last: dict[str, Any]) -> bool:
+    """The site's slice tried pages: read, failed, walled or archived ones.
+
+    A site whose every page failed (a bot check on each) and ran out of time
+    still had its turn: before, it led every run of the day and used up each
+    run's time (glassdoor.com, 2026-12-15: 4 runs, 1 page read). Its pages are
+    retried by the crawl's own 1/7/30-day schedule."""
+    keys = ("read", "failed", "walls", "archived")
+    return any(int(last.get(k) or 0) for k in keys)
 
 
 def _mark_unreachable(paths: HubPaths, s: dict[str, Any], today: dt.date) -> None:
@@ -597,7 +608,9 @@ def job(
         and left is not None
         and (left < SIGNIN_SECONDS + STOP_MARGIN)
     ):
-        log(f"site sign-in waits for the next run: {left:.0f}s left of this run")
+        # below zero after a sleep: the Mac slept through the run (-1598s, 12-15)
+        why = f"{left:.0f}s left of this run" if left > 0 else "the run's time is up"
+        log(f"site sign-in waits for the next run: {why}")
     elif cfg is not None and out.get("stopped") != "offline":
         from workgraph.agents.study import siteindex_signin_job as sjob
 

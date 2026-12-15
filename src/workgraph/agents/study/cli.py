@@ -477,6 +477,10 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 runner.ensure_written(cfg, current, _log)
             except (OSError, ValueError) as exc:
                 _log(f"note write-back skipped: {exc}")
+        try:  # a PDF whose print failed (browser hung) is printed again
+            runner.heal_pdfs(paths, _log)
+        except Exception as exc:
+            _log(f"study PDF re-print skipped ({exc})")
         try:  # a PDF no run copied yet (a stopped run, a WFH day): no model
             runner.publish_pdfs(paths, cfg, _log)
         except Exception as exc:

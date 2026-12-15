@@ -191,6 +191,43 @@ def test_video_without_ytdlp_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+def test_playlist_is_read_as_its_video_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A playlist page took subtitles of every video, ran into the 2-min limit
+    and was stored as `network` run after run (study.log, 2026-12-15)."""
+    monkeypatch.setattr(rd.shutil, "which", lambda name: "/bin/yt-dlp")
+    seen: list[list[str]] = []
+
+    def out(cmd: list[str]) -> str:
+        seen.append(cmd)
+        return json.dumps({
+            "title": "System design course", "description": "All lectures",
+            "entries": [{"id": "a1", "title": "Consistent hashing", "url": ""},
+                        {"id": "b2", "title": "Rate limiting",
+                         "url": "https://www.youtube.com/watch?v=b2"}]
+                       + [{"id": f"c{n}", "title": f"Lecture {n}: caching"}
+                          for n in range(3, 13)]})  # fmt: skip
+
+    monkeypatch.setattr(rd, "OUT", out)
+    monkeypatch.setattr(rd, "RUN", lambda cmd, cwd: pytest.fail("subtitles fetched"))
+    page = rd.read("https://www.youtube.com/playlist?list=PL1", fake_get({}))
+    assert "--flat-playlist" in seen[0] and page.title == "System design course"
+    assert "1. Consistent hashing (https://www.youtube.com/watch?v=a1)" in page.text
+    assert "2. Rate limiting" in page.text and page.meta["videos"] == 12
+    assert rd.is_playlist("https://www.youtube.com/playlist?list=PL1")
+    assert not rd.is_playlist("https://www.youtube.com/watch?v=x&list=PL1")
+    assert not rd.is_playlist("https://www.youtube.com/playlist")
+
+
+def test_playlist_ytdlp_failure_is_a_read_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rd.shutil, "which", lambda name: "/bin/yt-dlp")
+    monkeypatch.setattr(rd, "OUT", lambda cmd: "not json")
+    with pytest.raises(rd.ReadError) as err:
+        rd.read("https://www.youtube.com/playlist?list=PL1", fake_get({}))
+    assert err.value.reason == "short"
+
+
 @pytest.mark.parametrize(
     ("page", "reason"),
     [

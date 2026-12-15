@@ -120,9 +120,26 @@ _ADVICE = re.compile(
 _IF = re.compile(r"^\s*(?:if|when|where|once|before|after)\b[^,]{0,120},\s*", re.I)
 
 
+# not a fact either: a question ("How would you handle seat holds expiring?")
+# or a worked example's premise ("Assume City A has 5 theaters ..."). Both were
+# judged "unsupported" and alone kept 5 answers of 12 packs from being
+# source-backed (2026-12-15); the numbers the example derives are still judged.
+_PREMISE = re.compile(
+    r"^\W*(?:assume|assuming|suppose|imagine|let'?s say|say we|scenario:)\W", re.I
+)
+
+
+def _not_fact(claim: str) -> bool:
+    text = _plain(claim)
+    if _CITE.sub("", text).rstrip(" *_").endswith("?"):
+        return True
+    return bool(_PREMISE.match(text) or _ADVICE.match(_IF.sub("", text)))
+
+
 def facts(claims: list[str]) -> list[str]:
-    """The claims a source could state: advice (an instruction) is left out."""
-    return [c for c in claims if not _ADVICE.match(_IF.sub("", _plain(c)))]
+    """The claims a source could state: advice (an instruction), a question
+    and an example's premise are left out."""
+    return [c for c in claims if not _not_fact(c)]
 
 
 def judge_tokens(n: int) -> int:

@@ -460,10 +460,54 @@ def _vtt_text(vtt: str) -> str:
     return " ".join(out)
 
 
+def _out(cmd: list[str]) -> str:
+    done = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
+    if done.returncode:
+        raise ReadError("network", (done.stderr or "").strip()[-200:])
+    return done.stdout
+
+
+OUT: Callable[[list[str]], str] = _out  # tests replace it
+PLAYLIST_MAX = 200  # videos listed from one playlist
+
+
+def is_playlist(url: str) -> bool:
+    """A playlist page (``/playlist?list=..``), not a video that sits in one."""
+    p = urllib.parse.urlsplit(url)
+    q = urllib.parse.parse_qs(p.query)
+    return p.path.rstrip("/") == "/playlist" and bool(q.get("list"))
+
+
+def playlist(url: str, tool: str) -> Page:
+    """The playlist's title, description and video list, in one quick call.
+
+    Subtitles of every video were fetched before (``--no-playlist`` does not
+    apply to a playlist page): each playlist bookmark ran into the 2-min limit
+    and was stored as ``network`` run after run (study.log, 2026-12-15)."""
+    try:
+        cmd = [tool, "--flat-playlist", "-J", "--no-warnings"]
+        data = json.loads(OUT([*cmd, "--playlist-end", str(PLAYLIST_MAX), url]))
+    except subprocess.TimeoutExpired:
+        raise ReadError("network", "yt-dlp took over 2 minutes") from None
+    except ValueError:
+        raise ReadError("short", "yt-dlp gave no playlist") from None
+    title = str(data.get("title") or "YouTube playlist")
+    lines = [title, str(data.get("description") or "").strip(), ""]
+    for n, e in enumerate(data.get("entries") or [], 1):
+        if isinstance(e, dict) and e.get("title"):
+            link = e.get("url") or f"https://www.youtube.com/watch?v={e.get('id')}"
+            lines.append(f"{n}. {e['title']} ({link})")
+    text = "\n".join(lines).strip()
+    meta = {"videos": len(data.get("entries") or []), "kind": "playlist"}
+    return Page(title, text[: sites.MAX_CHARS], "video", meta)
+
+
 def video(url: str) -> Page:
     tool = shutil.which("yt-dlp")
     if not tool:
         raise ReadError("video")
+    if is_playlist(url):
+        return playlist(url, tool)
     with tempfile.TemporaryDirectory() as tmp:
         RUN(
             [

@@ -185,7 +185,8 @@ def _robots(site: str, get: Fetch) -> tuple[Robots, list[str]]:
     for line in lines:
         key, _, value = line.partition(":")
         if key.strip().lower() == "sitemap" and value.strip():
-            maps.append(value.strip())
+            # "Sitemap: /sitemap.xml" (dzone.com) is relative to the site
+            maps.append(urllib.parse.urljoin(site, value.strip()))
     return rp, maps or [urllib.parse.urljoin(site, "/sitemap.xml")]
 
 

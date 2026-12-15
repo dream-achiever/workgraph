@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.148.3] - 2026-12-15
+
+- fix(study): stop failing sites from hogging site-index runs, read playlist bookmarks and relative sitemaps, keep and re-print failed study PDFs
+
 ## [0.148.2] - 2026-12-15
 
 - fix(health): stop counting MCP client hang-ups, sleep and lost network as failures; repair the pack the gate fails

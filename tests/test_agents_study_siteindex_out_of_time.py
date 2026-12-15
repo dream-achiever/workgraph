@@ -48,6 +48,23 @@ def test_a_site_out_of_time_with_nothing_read_is_not_done_today(
     assert siteindex_run._ran_today(paths, "a.dev", day)
 
 
+def test_a_site_whose_every_page_failed_does_not_lead_every_run(
+    tmp_path: Path,
+) -> None:
+    """glassdoor.com 2026-12-15: a bot check on each page, read 0, failed 3,
+    out of time: it led 4 runs in a row and used up each one's time."""
+    paths = HubPaths(tmp_path)
+    day = DAY.isoformat()
+    for tried in ({"failed": 3}, {"walls": 1}, {"archived": 1}):
+        with store.connect(paths, "g.dev") as con:
+            store.set_meta(
+                con,
+                "last_run",
+                {"day": day, "read": 0, "stopped": crawl.OUT_OF_TIME, **tried},
+            )
+        assert siteindex_run._ran_today(paths, "g.dev", day), tried
+
+
 def test_crawl_says_out_of_time_when_the_clock_ran_out(tmp_path: Path) -> None:
     lines: list[str] = []
     got = crawl.crawl(

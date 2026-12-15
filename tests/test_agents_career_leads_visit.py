@@ -331,7 +331,7 @@ def test_a_student_role_is_junior() -> None:
 @pytest.mark.parametrize(
     ("title", "why"),
     [
-        ("Coding Specialist (Fluent in Telugu) – AI Trainer", "language: telugu"),
+        ("Coding Specialist (Fluent in Telugu) \u2013 AI Trainer", "language: telugu"),
         ("Coding Specialist - AI Trainer (Fluent in Italian)", "language: italian"),
         ("Quality Assurance Rater - Spanish speakers in Spain", "language: spanish"),
         ("Partner Sales Manager (Hindi Speaking) - Singapore", "language: hindi"),
@@ -347,7 +347,7 @@ def test_a_title_asking_for_another_language_is_dropped(title: str, why: str) ->
 
 
 def test_languages_are_off_by_default_and_saved(paths: HubPaths) -> None:
-    title = "Coding Specialist (Fluent in German) – AI Trainer"
+    title = "Coding Specialist (Fluent in German) \u2013 AI Trainer"
     assert rank.other_language(title, []) == ""
     assert lcfg.LeadsConfig().languages == []
     c = cfg()
