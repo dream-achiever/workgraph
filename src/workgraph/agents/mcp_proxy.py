@@ -927,13 +927,18 @@ class Relay:
         child = self.child
         if child is None or child.stderr is None:
             return
-        with contextlib.suppress(OSError, ValueError):
+        try:
             for raw in iter(child.stderr.readline, b""):
                 line = raw.decode("utf-8", "replace").strip()
                 if line:
                     self.stderr_tail.append(line[:300])
                 with contextlib.suppress(OSError):  # stderr gone: keep draining
                     self._write(2, raw)
+        except (OSError, ValueError):
+            pass
+        finally:  # EOF (a grandchild may have held it past run()): close it here
+            with contextlib.suppress(OSError, ValueError):
+                child.stderr.close()
 
     def _wait_child(self) -> int:
         child = self.child

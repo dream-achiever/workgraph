@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.152.4] - 2026-12-16
+
+- fix(mcp): close the server's stderr pipe when the copy thread ends
+
 ## [0.152.3] - 2026-12-16
 
 - fix(study): keep sign-in and upsell boxes out of pack evidence and flag a grounding checker that never confirms
