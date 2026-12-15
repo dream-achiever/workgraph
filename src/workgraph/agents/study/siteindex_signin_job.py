@@ -106,11 +106,18 @@ def start_window(paths: HubPaths, cfg: Any, now: dt.datetime) -> str:
     holiday or a day without office hours (weekends); on a working day, in the
     office or working from home, only outside the office hours (``models
     hours``), when you are not at work."""
+    if getattr(cfg, "site_signin_window", "never") != "off-hours":
+        return "starting it is off (`study site signin --window off-hours`)"
+    return at_work(paths, now)
+
+
+def at_work(paths: HubPaths, now: dt.datetime) -> str:
+    """ "" when you are free to sign in (no office hours now: a holiday, a
+    day without them, or outside them), else the office hours you are in.
+    Office or work-from-home day alike: at work, you cannot sign in."""
     from workgraph.agents.localmodels import holidays
     from workgraph.agents.localmodels import hours as mhours
 
-    if getattr(cfg, "site_signin_window", "never") != "off-hours":
-        return "starting it is off (`study site signin --window off-hours`)"
     day = now.date()
     if holidays.reason(paths, day):
         return ""

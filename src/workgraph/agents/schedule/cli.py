@@ -111,6 +111,15 @@ def add_schedule_parser(asub: Any) -> None:
     disp.add_argument("--only")
     disp.add_argument("--json", action="store_true")
 
+    lane = sub.add_parser(
+        "lane",
+        help="Run a lane's due jobs while the main lane is busy "
+        "(the dispatcher starts it)",
+    )
+    lane.add_argument("lane")
+    lane.add_argument("--events", default="", help="the starting tick's events")
+    lane.add_argument("--json", action="store_true")
+
     st = sub.add_parser(
         "status", help="launchd state, last start, exit and skip reason"
     )
@@ -147,6 +156,7 @@ def cmd_schedule(args: argparse.Namespace, paths: HubPaths) -> int:
         "list": _cmd_list,
         "run": _cmd_run,
         "dispatch": _cmd_dispatch,
+        "lane": _cmd_lane,
         "status": _cmd_status,
         "logs": _cmd_logs,
         "remove": _cmd_remove,
@@ -288,6 +298,22 @@ def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:
     else:
         print(runner.render_report(report), end="")
     return {"ok": 0, "review": 3, "deferred": 75}.get(report.status, 1)
+
+
+def _cmd_lane(args: argparse.Namespace, paths: HubPaths) -> int:
+    events = {e for e in args.events.split(",") if e}
+    result = runner.run_lane(paths, args.lane, events)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        import datetime as _dt
+
+        at = _dt.datetime.now().isoformat(timespec="seconds")
+        runs = len(result["runs"])
+        print(f"{at} lane {args.lane}: {result['status']}; {runs} run(s)")
+        for r in result["runs"]:
+            print(f"{at} - {r['job']}: {r['status']} ({r.get('reason', '')})")
+    return 0
 
 
 def _cmd_dispatch(args: argparse.Namespace, paths: HubPaths) -> int:

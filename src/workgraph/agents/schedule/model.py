@@ -90,11 +90,25 @@ class Job:
     enabled: bool = True
     builtin: str = ""
     origin: str = ""  # e.g. "launchd:com.example.job" when adopted (ADR-0076)
+    # "" = the main lane: one job at a time, as always. A named lane has its
+    # own lock: its jobs run while a main-lane job holds the machine (a 50-min
+    # model job held the site index to 12 runs a day, 2026-12-15), and never
+    # two of the same lane at once. For network-only jobs, never model jobs.
+    lane: str = ""
 
     def validate(self) -> None:
         if not _NAME_RE.fullmatch(self.name):
             raise ValueError(
                 f"job name {self.name!r}: use lower case letters, digits, '.', '_', '-'"
+            )
+        if self.lane and not _NAME_RE.fullmatch(self.lane):
+            raise ValueError(
+                f"job {self.name}: lane {self.lane!r}: use lower case letters, "
+                "digits, '.', '_', '-'"
+            )
+        if self.lane and self.models:
+            raise ValueError(
+                f"job {self.name}: a model job runs in the main lane (no lane)"
             )
         if not self.steps or any(not s.argv for s in self.steps):
             raise ValueError(f"job {self.name}: needs at least one step with a command")

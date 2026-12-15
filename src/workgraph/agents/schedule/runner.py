@@ -196,6 +196,10 @@ class Env:
     office_open: Callable[[HubPaths, dt.datetime], bool] = lambda paths, now: (
         _models_open(paths, now)
     )
+    # starts a named lane's runner in the background (``run_lane``)
+    start_lane: Callable[[HubPaths, str, set[str]], bool] = (
+        lambda paths, lane, events: _start_lane(paths, lane, events)
+    )
 
 
 # ---- report -----------------------------------------------------------------------
@@ -481,6 +485,13 @@ def _remedy(paths: HubPaths, job: Job, report: RunReport, tail: str, env: Env) -
 
 
 def _update_state(paths: HubPaths, job: Job, r: RunReport, began: dt.datetime) -> None:
+    with state_lock(paths):
+        _update_state_locked(paths, job, r, began)
+
+
+def _update_state_locked(
+    paths: HubPaths, job: Job, r: RunReport, began: dt.datetime
+) -> None:
     state = load_state(paths)
     js = state["jobs"].setdefault(job.name, {})
     stamp = began.isoformat(timespec="seconds")
@@ -512,12 +523,11 @@ def _maybe_notify(job: Job, r: RunReport, env: Env) -> None:
 
 # ---- dispatcher -------------------------------------------------------------------
 @contextmanager
-def machine_lock(paths: HubPaths) -> Generator[bool]:
-    path = state_dir(paths) / ".lock"
+def _flock(path: Path, wait: bool = False) -> Generator[bool]:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w") as fh:
         try:
-            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fh, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
         except OSError:
             yield False
             return
@@ -527,7 +537,37 @@ def machine_lock(paths: HubPaths) -> Generator[bool]:
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
+@contextmanager
+def machine_lock(paths: HubPaths) -> Generator[bool]:
+    with _flock(state_dir(paths) / ".lock") as got:
+        yield got
+
+
+@contextmanager
+def lane_lock(paths: HubPaths, lane: str) -> Generator[bool]:
+    """A named lane's own lock (``Job.lane``); the main lane ("") is held by
+    ``machine_lock`` already, so this is a no-op there."""
+    if not lane:
+        yield True
+        return
+    with _flock(state_dir(paths) / f".lock-{lane}") as got:
+        yield got
+
+
+@contextmanager
+def state_lock(paths: HubPaths) -> Generator[None]:
+    """Held for each read-modify-write of state.json: with lanes two
+    dispatchers write it, and one must not undo the other's update."""
+    with _flock(state_dir(paths) / ".state.lock", wait=True):
+        yield
+
+
 def detect_events(paths: HubPaths, env: Env) -> set[str]:
+    with state_lock(paths):
+        return _detect_events_locked(paths, env)
+
+
+def _detect_events_locked(paths: HubPaths, env: Env) -> set[str]:
     state = load_state(paths)
     tick = state.get("tick", {})
     now = env.now()
@@ -570,9 +610,10 @@ def _models_open(paths: HubPaths, now: dt.datetime) -> bool:
 
 def _watch_seen(paths: HubPaths, job: Job) -> str:
     sig = watch_signature(job.watch, paths.home)
-    state = load_state(paths)
-    state["jobs"].setdefault(job.name, {})["watch_sig"] = sig
-    save_state(paths, state)
+    with state_lock(paths):
+        state = load_state(paths)
+        state["jobs"].setdefault(job.name, {})["watch_sig"] = sig
+        save_state(paths, state)
     return sig
 
 
@@ -594,41 +635,134 @@ def _run_order(item: tuple[str, Job]) -> tuple[int, str]:
 def dispatch(
     paths: HubPaths, *, env: Env | None = None, only: str | None = None
 ) -> dict[str, Any]:
-    """One tick: run each due job, one at a time. Never raises for a job."""
+    """One tick: run each due main-lane job, one at a time. Never raises for
+    a job.
+
+    Jobs of a named lane (``Job.lane``) are handed to that lane's own runner
+    (``run_lane``, started in the background with this tick's events), so a
+    long main-lane job cannot hold them back: launchd starts no tick while
+    one runs. ``only``: that job alone, here, whatever its lane."""
     env = env or Env()
     with machine_lock(paths) as got:
         if not got:
             return {"status": "busy", "events": [], "runs": []}
         events = detect_events(paths, env)
         jobs = load_jobs(paths)
-        quiet = (
-            _quiet(paths, env.now())
-            if any(j.quiet_hours for j in jobs.values())
-            else False
-        )
-        models_open = (
-            _models_open(paths, env.now())
-            if any(j.models for j in jobs.values())
-            else True
-        )
-        runs = []
-        # shortest time limit first: jobs run one at a time, so a long queue
-        # (office-queue, up to hours) must not hold back a short daily job
-        # due in the same tick (the study pack waited 2h41m on 2026-12-10)
-        for name, job in sorted(jobs.items(), key=_run_order):
-            if only and name != only:
-                continue
-            changed = _watch_changed(paths, job) if job.watch else False
-            why = due_reason(
-                job,
-                load_state(paths)["jobs"].get(name, {}),
-                env.now(),
-                events,
-                quiet,
-                models_open,
-                changed,
+        if only:
+            return {
+                "status": "ok",
+                "events": sorted(events),
+                "runs": _run_due(paths, env, jobs, events, only),
+            }
+        lanes = sorted({j.lane for j in jobs.values() if j.lane and j.enabled})
+        started = [lane for lane in lanes if env.start_lane(paths, lane, events)]
+        main = {n: j for n, j in jobs.items() if not j.lane}
+        out: dict[str, Any] = {
+            "status": "ok",
+            "events": sorted(events),
+            "runs": _run_due(paths, env, main, events, None),
+        }
+        if started:
+            out["lanes"] = started
+        return out
+
+
+LANE_POLL_S = 60.0  # a lane checks its jobs this often while no tick comes
+LANE_MAX_S = 6 * 3600  # then hands over to a fresh runner (new code, config)
+
+
+def run_lane(
+    paths: HubPaths, lane: str, events: set[str], *, env: Env | None = None
+) -> dict[str, Any]:
+    """Run the due jobs of ``lane`` under its own lock. While a main-lane
+    job holds the machine (no dispatcher tick comes then), check again every
+    ``LANE_POLL_S``; return once the machine is free, the next tick starts
+    a runner again. ``events``: the starting tick's, used on the first pass
+    only."""
+    env = env or Env()
+    with lane_lock(paths, lane) as got:
+        if not got:  # a runner of this lane is still going
+            return {"status": "busy", "lane": lane, "runs": []}
+        runs: list[dict[str, Any]] = []
+        began = time.monotonic()
+        while True:
+            jobs = {n: j for n, j in load_jobs(paths).items() if j.lane == lane}
+            runs += _run_due(paths, env, jobs, events, None, lanes_held=True)
+            events = set()
+            if not _machine_busy(paths) or time.monotonic() - began > LANE_MAX_S:
+                break
+            env.sleep(LANE_POLL_S)
+        return {"status": "ok", "lane": lane, "runs": runs}
+
+
+def _machine_busy(paths: HubPaths) -> bool:
+    """Is a dispatcher tick running? (Takes the lock for an instant.)"""
+    with machine_lock(paths) as got:
+        return not got
+
+
+def _start_lane(paths: HubPaths, lane: str, events: set[str]) -> bool:
+    """Start ``schedule lane LANE`` detached (own session, so neither the
+    tick's end nor launchd stops it). False when it cannot start."""
+    from workgraph.daemon import resolve_workgraph_executable
+
+    argv = [*resolve_workgraph_executable(), "agents", "schedule", "lane", lane]
+    if events:
+        argv += ["--events", ",".join(sorted(events))]
+    out = log_dir(paths) / f"lane-{lane}.log"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with out.open("a", encoding="utf-8") as fh:
+            subprocess.Popen(  # our own executable, fixed argv
+                argv,
+                stdin=subprocess.DEVNULL,
+                stdout=fh,
+                stderr=subprocess.STDOUT,
+                env=_env(Path.home()),
+                start_new_session=True,
             )
-            if not why:
+    except OSError:
+        return False
+    return True
+
+
+def _run_due(
+    paths: HubPaths,
+    env: Env,
+    jobs: dict[str, Job],
+    events: set[str],
+    only: str | None,
+    lanes_held: bool = False,
+) -> list[dict[str, Any]]:
+    """Run each due job of ``jobs``; ``lanes_held``: the caller holds the
+    lane's lock already (``run_lane``)."""
+    quiet = (
+        _quiet(paths, env.now()) if any(j.quiet_hours for j in jobs.values()) else False
+    )
+    models_open = (
+        _models_open(paths, env.now()) if any(j.models for j in jobs.values()) else True
+    )
+    runs: list[dict[str, Any]] = []
+    # shortest time limit first: jobs run one at a time, so a long queue
+    # (office-queue, up to hours) must not hold back a short daily job
+    # due in the same tick (the study pack waited 2h41m on 2026-12-10)
+    for name, job in sorted(jobs.items(), key=_run_order):
+        if only and name != only:
+            continue
+        changed = _watch_changed(paths, job) if job.watch else False
+        why = due_reason(
+            job,
+            load_state(paths)["jobs"].get(name, {}),
+            env.now(),
+            events,
+            quiet,
+            models_open,
+            changed,
+        )
+        if not why:
+            continue
+        with lane_lock(paths, "" if lanes_held else job.lane) as free:
+            if not free:  # another tick runs this lane now
                 continue
             try:
                 report = run_job(paths, job, env=env, reason=why)
@@ -644,7 +778,7 @@ def dispatch(
                         "error": f"{type(exc).__name__}: {exc}",
                     }
                 )
-        return {"status": "ok", "events": sorted(events), "runs": runs}
+    return runs
 
 
 # ---- views for review / session -----------------------------------------------------

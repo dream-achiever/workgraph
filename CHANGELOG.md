@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.149.0] - 2026-12-15
+
+- feat(schedule): run the site index in its own lane around the clock and hold sign-in reminders until office hours end
+
 ## [0.148.3] - 2026-12-15
 
 - fix(study): stop failing sites from hogging site-index runs, read playlist bookmarks and relative sitemaps, keep and re-print failed study PDFs

@@ -66,6 +66,9 @@ def _site_index_never_reaches_the_web_or_real_cookies(
         raise OSError(f"network disabled in tests: {url}")
 
     monkeypatch.setattr(siteindex_signin, "cookie_names", lambda *a, **k: [])
+    # the sign-in reminder waits out office hours by the real clock; tests
+    # that check that pass their own (test_..._signin_office_hours)
+    monkeypatch.setattr(siteindex_run, "reminder_held", lambda *a, **k: "")
     monkeypatch.setattr(siteindex_crawl, "fetch", _no_web)
     monkeypatch.setattr(siteindex_run, "fetch", _no_web)
     # nor download the malware/phishing lists (siteindex_blocklist)

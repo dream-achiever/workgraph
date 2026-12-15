@@ -515,18 +515,31 @@ def reminder_path(paths: HubPaths) -> Path:
     return store.root(paths) / "reminded.json"
 
 
+def reminder_held(paths: HubPaths, now: dt.datetime) -> str:
+    """Why the sign-in reminder waits now ("" = it may go out): the office
+    hours you are in (``siteindex_signin_job.at_work``)."""
+    from workgraph.agents.study import siteindex_signin_job as sjob
+
+    return sjob.at_work(paths, now)
+
+
 def remind(
     paths: HubPaths,
     today: dt.date,
     post: Callable[..., int] | None = None,
     log: Log = lambda m: None,
     waiting: list[str] | None = None,
+    now: dt.datetime | None = None,
 ) -> int:
     """Once a day: a notification naming how many sites wait for your
     sign-in, and the command that opens them; clicking it opens the first
     sign-in pages (``squeue.OPEN_LINK``). ``waiting``: more sites the sign-in
     job could not sign in to (it never opens a window by itself). Returns how
-    many wait."""
+    many wait.
+
+    Never in office hours (``models hours``, office or work-from-home day):
+    you cannot sign in then, and a morning reminder used up the day's one,
+    so none came in the evening. It goes out with the first run after."""
     import json
 
     rows = squeue.queue(paths)  # the sign-in queue, most worth it first
@@ -541,6 +554,13 @@ def remind(
     except (OSError, ValueError, AttributeError):
         last = None
     if last == today.isoformat():
+        return len(hosts)
+    work = reminder_held(paths, now or dt.datetime.now())
+    if work:
+        log(
+            f"site index: {len(hosts)} sites wait for your sign-in; "
+            f"the reminder waits for the end of {work}"
+        )
         return len(hosts)
     if post is None:
         from workgraph.agents.study import notifier
@@ -725,6 +745,10 @@ def schedule_job() -> Any:
         requires=["network"],
         notify="failure",
         writes=["~/.agents/study/siteindex"],
+        # its own lane: it runs around the clock while online, not only in
+        # the gaps between model jobs (study-repair, up to 50 min, held it to
+        # about one run an hour and 445 pages a day on 2026-12-15)
+        lane="sites",
     )
 
 
