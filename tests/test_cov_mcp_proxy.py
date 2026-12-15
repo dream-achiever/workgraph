@@ -615,13 +615,16 @@ def test_server_that_fails_first_keeps_its_exit_code() -> None:
 
 
 def test_server_stderr_reaches_the_feature_log_reason(
-    capsys: pytest.CaptureFixture[str],
+    capfd: pytest.CaptureFixture[str],
 ) -> None:
     """A server that exits on its own (a DB it cannot reach) leaves its own
     reason in the relay's stderr, where the feature log's tail reads it."""
     in_r, in_w = os.pipe()
     out = _Sink()
-    code = "import sys; print('connect ECONNREFUSED db:3306', file=sys.stderr); sys.exit(1)"
+    code = (
+        "import sys; print('connect ECONNREFUSED db:3306', file=sys.stderr); "
+        "sys.exit(1)"
+    )
     relay = mp.Relay(
         cmd=[sys.executable, "-c", code], in_fd=in_r, out_fd=out.fd, grace_s=0.5
     )
@@ -630,7 +633,37 @@ def test_server_stderr_reaches_the_feature_log_reason(
     out.close()
     os.close(in_r)
     assert rc == 1
-    assert "connect ECONNREFUSED db:3306" in capsys.readouterr().err
+    assert "connect ECONNREFUSED db:3306" in capfd.readouterr().err
+    assert list(relay.stderr_tail) == ["connect ECONNREFUSED db:3306"]
+
+
+def test_unread_stderr_pipe_does_not_hang_the_relay_exit(tmp_path: Path) -> None:
+    """2026-12-16: a caller that never reads our stderr (a test harness, a
+    client) filled the pipe; the copy thread then blocked the exit, the
+    caller's SIGTERM did nothing and SIGKILL (137) followed after 10 s."""
+    script = tmp_path / "relay.py"
+    script.write_text(
+        "import os, sys\n"
+        "from workgraph.agents import mcp_proxy as mp\n"
+        "child = 'import sys; sys.stderr.write(\"x\" * 300000); sys.stderr.flush()'\n"
+        "r, w = os.pipe(); os.close(w)\n"
+        "rc = mp.Relay(cmd=[sys.executable, '-c', child], in_fd=r, grace_s=0.5).run()\n"
+        "print('done', rc, flush=True)\n"
+    )
+    p = subprocess.Popen(
+        [sys.executable, str(script)], stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    )
+    try:
+        p.wait(10)  # stderr never read, as the stack test does
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+        out = p.stdout.read() if p.stdout else b""
+        for f in (p.stdout, p.stderr):
+            if f:
+                f.close()
+    assert out.startswith(b"done ")
 
 
 def test_grandchild_holding_stderr_does_not_hang_the_relay() -> None:
@@ -652,3 +685,27 @@ def test_grandchild_holding_stderr_does_not_hang_the_relay() -> None:
     out.close()
     os.close(in_r)
     assert rc == 0 and time.monotonic() - t0 < 4
+
+
+def test_stop_signal_kills_a_server_that_ignores_sigterm() -> None:
+    """The client's stdin is still open; a stop signal must still end the
+    session within about two grace periods."""
+    in_r, in_w = os.pipe()
+    out = _Sink()
+    code = (
+        "import signal, time\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "time.sleep(60)\n"
+    )
+    relay = mp.Relay(
+        cmd=[sys.executable, "-c", code], in_fd=in_r, out_fd=out.fd, grace_s=0.5
+    )
+    threading.Timer(0.5, relay.stop).start()
+    t0 = time.monotonic()
+    rc = relay.run()
+    took = time.monotonic() - t0
+    os.close(in_w)
+    out.close()
+    os.close(in_r)
+    assert rc == 0 and relay.server_rc == 137
+    assert took < 4

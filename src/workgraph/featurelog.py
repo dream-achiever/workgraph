@@ -311,6 +311,15 @@ def note(**ctx: object) -> None:
         s.note(**ctx)
 
 
+def reason(*lines: str) -> None:
+    """Lines for the running command's failure reason that were not written
+    to our own stderr (a child server's stderr); no-op outside one."""
+    s = _COMMAND.get()
+    if s is not None and s.tail is not None:
+        with contextlib.suppress(Exception):
+            s.tail._lines.extend(x.strip()[:MSG_CHARS] for x in lines if x.strip())
+
+
 def verdict(reason: str = "") -> None:
     """The running command's non-zero exit is a gate's answer (a pre-commit
     that blocked a commit), not a failure: its outcome becomes ``refused``."""

@@ -148,6 +148,8 @@ def _serve(relay: Relay) -> int:
         server_rc = getattr(relay, "server_rc", None)
         if server_rc not in (None, rc):
             featurelog.note(server_rc=server_rc, ended_by="client")
+        elif rc != 0:  # the server ended on its own: its last words say why
+            featurelog.reason(*getattr(relay, "stderr_tail", ()))
         return rc
     finally:
         for signum, handler in old.items():

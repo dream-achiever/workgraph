@@ -277,3 +277,23 @@ def test_serving_marks_the_command_once_and_note_reaches_the_end_line() -> None:
     assert ev[1]["span"] == ev[0]["span"]
     assert ev[2]["outcome"] == "ok"
     assert ev[2]["ctx"]["server_rc"] == "143"
+
+
+def test_reason_lines_from_a_child_name_the_failure() -> None:
+    """A wrapped server's own stderr (never written to ours) becomes the
+    reason of a failed command (mcp wrap exit:1 with an empty msg, 2026-12-15)."""
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    s = featurelog.command(parser, ["wrap"])
+    with s:
+        featurelog.reason("Error: connect ECONNREFUSED 10.0.0.1:3306", "")
+        s.exit(1)
+    end = _ends()[-1]
+    assert end["outcome"] == "exit:1"
+    assert "ECONNREFUSED" in end["msg"]
+
+
+def test_reason_outside_a_command_is_a_no_op() -> None:
+    featurelog.reason("nothing to attach to")
+    assert _events() == []

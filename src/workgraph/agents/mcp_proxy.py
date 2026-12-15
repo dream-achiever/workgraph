@@ -43,6 +43,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib.resources import files
@@ -466,6 +467,9 @@ class Relay:
     grace_s: float = 5.0
     child: subprocess.Popen[bytes] | None = field(default=None, init=False)
     server_rc: int | None = field(default=None, init=False)  # the server's own
+    stderr_tail: deque[str] = field(  # the server's last stderr lines
+        default_factory=lambda: deque(maxlen=4), init=False
+    )
     _out_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
     _in_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
     _state_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
@@ -878,6 +882,10 @@ class Relay:
                 now = time.time()
                 if not events and child.poll() is not None:
                     break  # exited; a grandchild may still hold its stdout
+                if self._stopping and client_eof_at is None:
+                    # a stop signal already sent SIGTERM: SIGKILL follows
+                    # after one grace period if the server ignores it
+                    client_eof_at = now - self.grace_s
                 if client_eof_at is not None and child.poll() is None:
                     if now - client_eof_at > 2 * self.grace_s:
                         child.kill()
@@ -909,17 +917,23 @@ class Relay:
         return rc
 
     def _copy_stderr(self) -> None:
-        """Pass the server's stderr through ``sys.stderr`` line by line, so
-        the feature log's stderr tail keeps why a server exited on its own.
-        Always drains the pipe, so the server never blocks on a full pipe."""
+        """Pass the server's stderr on to our fd 2 unchanged and keep its last
+        lines in :attr:`stderr_tail` (why a server exited on its own).
+
+        Raw ``os.write``, never ``sys.stderr``: a caller that does not read
+        our stderr fills the pipe, and a thread blocked inside a Python
+        stream holds its lock, so the relay's own exit would hang (seen
+        2026-12-16: SIGTERM, then SIGKILL after 10 s)."""
         child = self.child
         if child is None or child.stderr is None:
             return
         with contextlib.suppress(OSError, ValueError):
             for raw in iter(child.stderr.readline, b""):
-                with contextlib.suppress(Exception):  # stderr gone: keep draining
-                    sys.stderr.write(raw.decode("utf-8", "replace"))
-                    sys.stderr.flush()
+                line = raw.decode("utf-8", "replace").strip()
+                if line:
+                    self.stderr_tail.append(line[:300])
+                with contextlib.suppress(OSError):  # stderr gone: keep draining
+                    self._write(2, raw)
 
     def _wait_child(self) -> int:
         child = self.child
