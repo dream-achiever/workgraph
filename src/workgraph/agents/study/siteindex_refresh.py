@@ -112,4 +112,8 @@ def keeps_copy(q: sqlite3.Row | dict[str, object], old: sqlite3.Row | None) -> b
         title = str(old["title"] or "")
     except (IndexError, KeyError):
         title = ""
-    return not error_page(title)
+    try:  # Chrome's net-error page stored from a render is no good copy either
+        text = str(old["text"] or "")
+    except (IndexError, KeyError):
+        text = ""
+    return not error_page(title, text)

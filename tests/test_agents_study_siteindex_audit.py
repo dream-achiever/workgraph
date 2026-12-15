@@ -37,9 +37,9 @@ def _site(paths: HubPaths, host: str, good: int, bad: int) -> list[str]:
                 con,
                 {
                     "url": url,
-                    "title": "Consistent hashing and sharding"
-                    if ok
-                    else "Summer picnic",
+                    "title": (
+                        "Consistent hashing and sharding" if ok else "Summer picnic"
+                    ),
                     "headings": ["Consistent hashing"] if ok else ["Picnic"],
                     "text": GOOD if ok else BAD,
                     "kind": "post",

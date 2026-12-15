@@ -177,6 +177,11 @@ _ERROR_TITLE = re.compile(
     r"|\b404\b[^|]*\bnot found\b",
     re.I,
 )
+CHROME_ERROR_CHARS = 2000  # Chrome's net-error page is about 750 characters
+_CHROME_ERROR = re.compile(
+    r"This (?:site can[\u2019']t be reached|page isn[\u2019']t working)"
+    r"[\s\S]*\bERR_[A-Z_0-9]+\b"
+)
 
 
 def _from_api(url: str) -> bool:
@@ -257,9 +262,17 @@ def walled(text: str) -> bool:
     return len(body) < WALL_CHARS and bool(_WALL.search(body[:WALL_HEAD]))
 
 
-def error_page(title: str) -> bool:
-    """The site's error page stored as the page (from its title)."""
-    return bool(_ERROR_TITLE.search(title or ""))
+def error_page(title: str, text: str = "") -> bool:
+    """The site's error page stored as the page (from its title), or
+    Chrome's own net-error page ("This site can't be reached ... ERR_TIMED_OUT")
+    stored from a render (``text``; a short page only, so an article about
+    the error stays)."""
+    if _ERROR_TITLE.search(title or ""):
+        return True
+    head = (text or "").strip()
+    return len(head) < CHROME_ERROR_CHARS and bool(
+        _CHROME_ERROR.search(head[:CHROME_ERROR_CHARS])
+    )
 
 
 def unescape(url: str, text: str) -> str:
@@ -359,7 +372,7 @@ def issues_of(
         out.append("boiler")
     if body.startswith("%PDF-"):
         out.append("pdf")
-    elif error_page(title):
+    elif error_page(title, body):
         out.append("error")
     elif len(body) < THIN_CHARS and not _from_api(url):
         out.append("thin")

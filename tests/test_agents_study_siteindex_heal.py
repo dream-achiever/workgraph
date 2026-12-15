@@ -260,3 +260,34 @@ def test_a_plain_page_reader_short_stays_a_failure(
     with _crawl_one(tmp_path, "js.example.org", {url: b""}, False) as con:
         row = store.page(con, url)
         assert row is not None and row["status"] == "short"  # may need the browser
+
+
+# ------------------------------------------ forwarding pages, more shapes
+def test_refresh_target_content_first_and_quarto_alias() -> None:
+    # 11ty (industrialempathy.com): content= before http-equiv=, URL='...'
+    first = "<meta content=\"0;URL='https://v.example/blog/x'\" http-equiv=refresh>"
+    assert (
+        crawl.refresh_target("https://i.example/p/", first)
+        == "https://v.example/blog/x"
+    )
+    # Quarto alias page (fast.ai): forwards in script, relative path
+    quarto = 'var redirects = {"":"../../../../posts/2016-10-08-curriculum.html"};'
+    assert (
+        crawl.refresh_target("https://www.f.example/2016/10/08/curriculum/", quarto)
+        == "https://www.f.example/posts/2016-10-08-curriculum.html"
+    )
+    # a real page that names "redirects" elsewhere is not a forward
+    assert crawl.refresh_target("https://a.org/p", "<p>var x = {}</p>") == ""
+
+
+def test_short_pages_are_read_again_once(tmp_path: Path) -> None:
+    paths = HubPaths(home=tmp_path)
+    with store.connect(paths, "s.example") as con:
+        for u, st in (("https://s.example/a", "short"), ("https://s.example/b", "ok")):
+            store.save_page(con, {"url": u, "status": st, "fetched": "2026-12-12"})
+        assert crawl.requeue_forwards(con, "2026-12-15") == 1
+        assert [r[0] for r in con.execute("SELECT url FROM queue")] == [
+            "https://s.example/a"
+        ]
+        con.execute("DELETE FROM queue")
+        assert crawl.requeue_forwards(con, "2026-12-16") == 0  # once per index

@@ -78,3 +78,33 @@ def test_todo_leaves_out_a_site_signed_in_by_browser_storage(tmp_path: Path) -> 
     assert [r["host"] for r in signin.todo(paths, sites, tmp_path, is_signed=no)] == [
         HOST
     ]
+
+
+def test_todo_leaves_out_a_site_with_no_sign_in_and_no_wall(tmp_path: Path) -> None:
+    """Auto sign-in hunted a missing login button on public sites every run
+    (huyenchip.com, ocw.mit.edu, 2026-12-15)."""
+    paths = HubPaths(tmp_path)
+    sites = _indexed(paths, "")
+    no = lambda h, host: False  # noqa: E731
+    with store.connect(paths, HOST) as con:
+        store.set_meta(con, "signin", {"login": False, "state": "public"})
+        walls = con.execute(
+            "SELECT url FROM pages WHERE status IN ('signin','premium')"
+        ).fetchall()
+        con.execute("UPDATE pages SET status='ok' WHERE status IN ('signin','premium')")
+    assert walls  # the fixture site has a wall: cleared to test the rule
+    assert signin.todo(paths, sites, tmp_path, is_signed=no) == []
+    with store.connect(paths, HOST) as con:  # login unknown or offered: listed
+        store.set_meta(con, "signin", {"login": True, "state": "public"})
+    assert [r["host"] for r in signin.todo(paths, sites, tmp_path, is_signed=no)] == [
+        HOST
+    ]
+    with store.connect(paths, HOST) as con:  # a wall says sign-in unlocks more
+        store.set_meta(con, "signin", {"login": False})
+        con.execute(
+            "INSERT OR REPLACE INTO pages(url, status) VALUES (?, 'signin')",
+            (f"https://{HOST}/locked",),
+        )
+    assert [r["host"] for r in signin.todo(paths, sites, tmp_path, is_signed=no)] == [
+        HOST
+    ]

@@ -338,6 +338,16 @@ def daily(paths: HubPaths, state: dict[str, Any], today: dt.date, log: Log) -> N
     for _host, got in _each(paths, log, lambda c, h: tidy_shape(c, h, day, keep)):
         removed += got
     _log_removed(paths, removed)
+    from workgraph.agents.study import siteindex_render as render
+
+    for host, got in _each(
+        paths, log, lambda c, h: render.requeue_chrome_errors(c, day)
+    ):
+        if got:
+            log(
+                f"site doctor: {host}: {got} pages stored as Chrome's error page "
+                "read again"
+            )
     from workgraph.agents.study import siteindex_unread as unread
 
     found = {
@@ -472,12 +482,37 @@ def run(
             if audited:
                 with featurelog.span("daily"):
                     daily(paths, state, today, log)
+                with featurelog.span("random-audit"):
+                    random_picks(paths, cfg, today, log)
         if deadline is None or time.monotonic() < deadline:
             with featurelog.span("meaning"):
                 meaning(paths, cfg, state, log, embedder)
     _write(p, state)
     report(paths, state)
     return state
+
+
+def random_picks(paths: HubPaths, cfg: Any, today: dt.date, log: Log) -> int:
+    """Today's random audit pages (``siteindex_audit.pick``, offline score, no
+    model), so ``site status`` can ask for marks: picked only by hand before,
+    4 pages were marked in all (2026-12-15). Never fails the doctor."""
+    from workgraph.agents.study import siteindex_audit as audit
+    from workgraph.agents.study import siteindex_frontier as frontier
+
+    try:
+        goals = frontier.for_run(paths, cfg)
+        if not goals:
+            return 0
+        n = len(audit.pick(paths, goals, today).get("pages") or [])
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        log(f"site doctor: random audit not picked ({type(exc).__name__}: {exc})")
+        return 0
+    if n:
+        log(
+            f"site doctor: {n} random pages wait for your mark: "
+            "workgraph agents study site audit"
+        )
+    return n
 
 
 # ------------------------------------------------------------------ report

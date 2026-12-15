@@ -217,6 +217,12 @@ def todo(
                     "('course','lesson','problem-list','problem')"
                 ).fetchone()[0]
                 account = store.get_meta(con, "account")
+                seen = store.get_meta(con, "signin") or {}
+            # the site offers no sign-in at all and showed no wall: auto
+            # sign-in hunted a missing login button there every run
+            # (huyenchip.com, ocw.mit.edu: "timeout"/"no-google", 2026-12-15)
+            if seen.get("login") is False and not walls and account != "other":
+                continue
         signed = is_signed(home, host)
         value = 3 * walls + min(courses, 30) + int(s.get("bookmarks") or 0)
         if signed and account != "other":

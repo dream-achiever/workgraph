@@ -81,6 +81,11 @@ def add_parsers(s: Any) -> None:
         help="progress per day for the last N days, with the root cause of "
         "each short day and what fixes it (0 = leave it out; default 7)",
     )
+    st.add_argument(
+        "--no-audit",
+        action="store_true",
+        help="leave out what the audits found (site doctor, random audit)",
+    )
     of = sub.add_parser("offers", help="What one site offers (its map)")
     of.add_argument("host")
     of.add_argument("--json", action="store_true")
@@ -468,8 +473,28 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if want:
         for r in rows:
             _status_causes(r)
+    if not getattr(args, "no_audit", False):
+        _status_audit(paths, [r["host"] for r in rows] if want else [])
     _status_days(paths, int(getattr(args, "days", 7) or 0), want)
     return 0
+
+
+def _status_audit(paths: HubPaths, hosts: list[str]) -> None:
+    """What the audits found (``siteindex_status_audit``): for all sites, or
+    for each indexed site of ``status HOST``. Status never fails on it."""
+    from workgraph.agents.study import siteindex_status_audit as sa
+
+    try:
+        got = sa.load(paths)
+        out = (
+            [x for h in hosts for x in sa.host_lines(got, h)]
+            if hosts
+            else sa.lines(got)
+        )
+    except Exception as exc:  # the totals above still stand
+        print(f"\naudit: not available ({type(exc).__name__}: {exc})")
+        return
+    print("\n".join(out))
 
 
 def _status_days(paths: HubPaths, n: int, want: str) -> None:

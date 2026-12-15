@@ -13,7 +13,8 @@
   inherit its relevance (series awareness);
 - **saturation**: a section stops once its last ``SATURATE`` pages all
   missed the goal; **off-goal budget**: a site stops after
-  ``off_budget`` pages that missed the goal, however big it is;
+  ``off_budget`` pages that missed the goal (plus one per goal page read),
+  however big it is;
 - **revisit**: a relevant page is read again after ``REVISIT_RELEVANT`` days,
   others after ``REVISIT_OTHER``; an unchanged page doubles its interval (to
   ``REVISIT_MAX``), a changed one halves it;
@@ -457,11 +458,16 @@ class Frontier:
         )
 
     def stop(self, con: sqlite3.Connection) -> str:
-        off = con.execute(
-            "SELECT COUNT(*) FROM pages WHERE status='ok' AND content<? AND hub<?",
-            (score.RELEVANT, score.RELEVANT),
-        ).fetchone()[0]
-        if off >= self.off_budget:
+        """Stop the site once its off-goal pages pass the budget. Each goal
+        page read earns one more: the count is for the site's life, so a
+        fixed budget stopped developer.okta.com (34 off-goal, 76 goal pages,
+        80 goal pages unread) before a single read in every run (2026-12-15)."""
+        off, rel = con.execute(
+            "SELECT COALESCE(SUM(content<? AND hub<?), 0), "
+            "COALESCE(SUM(content>=?), 0) FROM pages WHERE status='ok'",
+            (score.RELEVANT, score.RELEVANT, score.RELEVANT),
+        ).fetchone()
+        if off >= self.off_budget + rel:
             return f"off-goal budget {self.off_budget} reached"
         return ""
 

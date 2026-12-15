@@ -434,17 +434,45 @@ _REFRESH = re.compile(
     r"""\s*(?:url\s*=\s*)?['"]?([^"'>\s]+)""",
     re.I,
 )
+# the same tag with content= before http-equiv= (industrialempathy.com, 11ty)
+_REFRESH_FIRST = re.compile(
+    r"""<meta[^>]+content=["']\s*\d+\s*;\s*(?:url\s*=\s*)?['"]?([^"'>\s]+)['"]?"""
+    r"""[^>]*http-equiv=["']?refresh""",
+    re.I,
+)
+# Quarto's alias pages forward in script: var redirects = {"":"../posts/x.html"}
+_QUARTO = re.compile(r"""var\s+redirects\s*=\s*\{\s*["']{2}\s*:\s*["']([^"']+)["']""")
+FORWARD_META = "forward_reread"  # day the short pages were read again once
 
 
 def refresh_target(url: str, raw: str) -> str:
     """Where a page that only forwards the browser (``<meta http-equiv=
-    "refresh">``) sends it, or "": blog.ploeh.dk/ref/... pages forward to a
-    book shop and were 11 "short" failures (2026-12-12)."""
-    m = _REFRESH.search(raw[:20_000])
+    "refresh">`` in either attribute order, or a Quarto alias page) sends it,
+    or "": blog.ploeh.dk/ref/... pages forward to a book shop and were 11
+    "short" failures (2026-12-12); industrialempathy.com and fast.ai forward
+    the same way (2026-12-15)."""
+    head = raw[:20_000]
+    m = _REFRESH.search(head) or _REFRESH_FIRST.search(head) or _QUARTO.search(head)
     if not m:
         return ""
     target = norm_url(urllib.parse.urljoin(url, m.group(1)))
     return "" if target == url else target
+
+
+def requeue_forwards(con: Any, day: str) -> int:
+    """Once per index: "short" pages are read again, so pages that only
+    forward (stored before ``refresh_target`` knew them) end as moved, with
+    their new address on the site queued. Returns pages queued."""
+    if store.get_meta(con, FORWARD_META):
+        return 0
+    rows = con.execute(
+        "SELECT url, depth FROM pages WHERE status='short' "
+        "AND url NOT IN (SELECT url FROM queue)"
+    ).fetchall()
+    for u, depth in rows:
+        store.enqueue(con, u, int(depth or 0), 2.5, "retry")
+    store.set_meta(con, FORWARD_META, day)
+    return len(rows)
 
 
 # readers that ask the site's own data (API, GraphQL, raw files): their
@@ -663,6 +691,8 @@ def crawl(
             got["queued"] += pdf.requeue_raw(con, today.isoformat())
             # LeetCode solution posts read as the problem, escaped emoji
             got["queued"] += leetcode.requeue_misread(con, today.isoformat())
+            # pages that only forward, stored as "short" before it was known
+            got["queued"] += requeue_forwards(con, today.isoformat())
             got["queued"] += outage.retry_blocked(con, today)
             got["queued"] += outage.retry_failed(con, today)
             # once a week: start pages and goal pages read again (new posts,

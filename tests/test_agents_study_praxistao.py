@@ -44,13 +44,13 @@ class Web:
             praxistao.SITE: b'<script type="module" src="/assets/index-X.js"></script>',
             praxistao.SITE + "assets/index-X.js": BUNDLE.encode(),
             praxistao.SITE + "assets/02-setup-A1.js": _script("Chapter 02: Setup"),
-            praxistao.SITE + "assets/03-hello-B2.js": _script(
+            praxistao.SITE
+            + "assets/03-hello-B2.js": _script(
                 "Chapter 03: Hello World, Packages, and Modules"
             ),
             praxistao.SITE + "assets/04-types-C3.js": _script("Chapter 04: Types"),
-            praxistao.SITE + "assets/32-gen-ai-D4.js": _script(
-                "Chapter 32: Generative AI Deep Dive"
-            ),
+            praxistao.SITE
+            + "assets/32-gen-ai-D4.js": _script("Chapter 32: Generative AI Deep Dive"),
         }
 
     def __call__(self, url: str) -> bytes:

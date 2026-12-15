@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.152.0] - 2026-12-15
+
+- feat(study): show site audits in site status and fix index pages lost to Chrome errors, forwards and the off-goal limit
+
 ## [0.151.1] - 2026-12-15
 
 - fix(agents): keep adopted Python scripts working when run as python3 SCRIPT, and let adopted LaunchAgents wait for model hours or network

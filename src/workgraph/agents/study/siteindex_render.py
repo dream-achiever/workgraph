@@ -49,6 +49,8 @@ RENDER_HOSTS = frozenset(
 WAIT_S = 20.0  # longest wait for one page to finish building
 POLL_S = 0.5
 MIN_TEXT = 200  # characters of page text that count as "built"
+CHROME_ERROR = "chrome-error:"  # location of Chrome's net-error page
+CHROME_ERROR_META = "chrome_error_reread"  # day stored error pages were queued
 START_S = 15.0  # longest wait for the study Chrome to start
 SHELL_TEXT = 600  # a downloaded page with less text than this may be a shell
 _NOT_PAGE = re.compile(r"\.(?:xml|txt|json|rss|atom|gz|pdf|png|jpe?g|gif|svg)$", re.I)
@@ -263,6 +265,10 @@ class Renderer:
                 page = str(self._eval(tab, HTML_JS) or "")
             if not page:
                 raise OSError(f"study browser gave an empty page for {url}")
+            if str(href or "").startswith(CHROME_ERROR):
+                # Chrome's own "This site can't be reached" page, not the
+                # site's: stored, it became 3 pages of ERR_TIMED_OUT (12-15)
+                raise OSError(f"study browser could not load {url} (Chrome error page)")
             if _BOT_CHECK.search(page[:20_000]):
                 raise ReadError("blocked", "the site showed a bot check")
             vtt = ""
@@ -331,3 +337,26 @@ def for_run(
         log=log,
         start=start,
     )
+
+
+def requeue_chrome_errors(con: Any, day: str) -> int:
+    """Once per index: pages stored as Chrome's net-error page (before
+    ``render`` refused it, 2026-12-15) are read again as a re-read, so the
+    30-day freshness does not skip them. Returns pages queued."""
+    from workgraph.agents.study import siteindex_store as store
+    from workgraph.agents.study.siteindex_pageaudit import error_page
+    from workgraph.agents.study.siteindex_refresh import VIA as REREAD
+
+    if store.get_meta(con, CHROME_ERROR_META):
+        return 0
+    rows = con.execute(
+        "SELECT url, depth, title, text FROM pages WHERE status='ok' "
+        "AND length(text) < 2000 AND text LIKE '%ERR\\_%' ESCAPE '\\'"
+    ).fetchall()
+    n = 0
+    for url, depth, title, text in rows:
+        if error_page(str(title or ""), str(text or "")):
+            store.enqueue(con, url, int(depth or 0), 2.5, REREAD)
+            n += 1
+    store.set_meta(con, CHROME_ERROR_META, day)
+    return n

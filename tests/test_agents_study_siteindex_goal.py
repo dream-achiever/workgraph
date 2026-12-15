@@ -683,3 +683,26 @@ def test_mcp_site_explore_goal_filter_and_coverage(tmp_path: Path) -> None:
     plain = build_site_explore("sharding", paths=paths)
     assert "goal sd:" not in plain
     assert "no such goal" in build_site_explore("sharding", goal="zzz", paths=paths)
+
+
+def test_off_goal_budget_grows_with_goal_pages_read(tmp_path: Path) -> None:
+    """developer.okta.com: 34 off-goal and 76 goal pages stored; a fixed
+    budget of 30 stopped every run before one read (2026-12-15)."""
+    paths = HubPaths(home=tmp_path)
+    with store.connect(paths, H) as con:
+        fr = frontier.Frontier([_goal()], lambda u: True, off_budget=30)
+
+        def add(n: int, content: float, tag: str) -> None:
+            for i in range(n):
+                store.save_page(con, {"url": f"{B}/{tag}{i}", "status": "ok"})
+                con.execute(
+                    "UPDATE pages SET content=?, hub=0 WHERE url=?",
+                    (content, f"{B}/{tag}{i}"),
+                )
+
+        add(34, 0.1, "off")
+        assert fr.stop(con)  # nothing on goal yet: the budget stops it
+        add(10, 0.9, "on")
+        assert fr.stop(con) == ""  # 34 < 30 + 10: goal pages earn room
+        add(6, 0.1, "more")
+        assert "off-goal budget 30" in fr.stop(con)  # 40 >= 40

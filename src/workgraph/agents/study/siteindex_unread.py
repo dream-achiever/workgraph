@@ -103,9 +103,11 @@ def pages(con: sqlite3.Connection) -> list[dict[str, Any]]:
         why = (
             "your bookmark"
             if marked
-            else "a start page"
-            if depth == 0
-            else f"leads to goal pages ({float(hub):.2f})"
+            else (
+                "a start page"
+                if depth == 0
+                else f"leads to goal pages ({float(hub):.2f})"
+            )
         )
         out.append(
             {
