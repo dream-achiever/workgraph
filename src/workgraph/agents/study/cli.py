@@ -209,6 +209,8 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             **cli_mastery.HANDLERS,
         }[command]
         return handler(args, paths, cfg)
+    except BrokenPipeError:
+        raise  # the output's reader quit (`| head`): __main__.main decides
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"study: {exc}", file=sys.stderr)
         if getattr(args, "scheduled", False):  # the job log shows where

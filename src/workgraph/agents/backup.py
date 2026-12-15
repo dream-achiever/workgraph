@@ -130,8 +130,17 @@ def never(rel: str) -> bool:
     )
 
 
+# ".trash": a skill installer's bin of removed skills (deleted content, never copied).
 SKIP_PARTS = frozenset(
-    {"__pycache__", ".DS_Store", ".git", "node_modules", ".pytest_cache", ".venv"}
+    {
+        "__pycache__",
+        ".DS_Store",
+        ".git",
+        "node_modules",
+        ".pytest_cache",
+        ".venv",
+        ".trash",
+    }
 )
 SKIP_SUFFIXES = (".pyc", ".log", ".lock")
 # Generated files whose content changes without a real change.
@@ -875,7 +884,11 @@ class Export:
             if skill.is_symlink():
                 self.linked.append(srel)
                 continue
-            if not skill.is_dir() or self._excluded_by_config(srel):
+            if (
+                not skill.is_dir()
+                or skill.name in SKIP_PARTS
+                or self._excluded_by_config(srel)
+            ):
                 continue
             owner = self._installer_owner(skill, lock)
             if owner is not None:

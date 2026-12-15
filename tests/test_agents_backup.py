@@ -358,6 +358,26 @@ def test_secret_rescan_blocks_commit(hub: HubPaths, remote: Path) -> None:
     assert any("BLOCKED" in line for line in bk.backup_health(hub))
 
 
+def test_skills_trash_is_never_copied_and_never_blocks(
+    hub: HubPaths, remote: Path
+) -> None:
+    # 2026-12-15: an installer's deleted-skill bin (skills/.trash/<id>/...) held a
+    # third-party script with a secret-looking line and blocked every backup.
+    _init(hub, remote)
+    _write(
+        hub.agents_dir / "skills" / ".trash" / "123-abc" / "old" / "SKILL.md",
+        "---\nname: old\n---\n# Old\n\nx\n",
+    )
+    _write(
+        hub.agents_dir / "skills" / ".trash" / "123-abc" / "old" / "boot.py",
+        'DEFAULT_TOKEN_FILE = "/home/claude/.config/emul/.session_token_cache"\n',
+    )
+    result = bk.run_backup(hub)
+    assert result.status != "blocked"
+    assert not any(".trash" in rel for rel, _ in result.blocked)
+    assert _remote_commits(remote) == 1
+
+
 def test_push_failure_leaves_commit_local(hub: HubPaths, tmp_path: Path) -> None:
     missing = tmp_path / "nowhere.git"
     bk.init_backup(hub, str(missing), hub.home / "backup")

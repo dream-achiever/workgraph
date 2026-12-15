@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.152.1] - 2026-12-16
+
+- fix(study): keep sign-in and upsell boxes out of pack evidence and flag a grounding checker that never confirms
+
 ## [0.152.0] - 2026-12-15
 
 - feat(study): show site audits in site status and fix index pages lost to Chrome errors, forwards and the off-goal limit

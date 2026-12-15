@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import sqlite3
 import sys
@@ -779,7 +780,28 @@ def main(argv: list[str] | None = None) -> int:
     # every command is a feature in the feature log (ADR-0098)
     words = sys.argv[1:] if argv is None else argv
     with featurelog.command(parser, words) as span:
-        return span.exit(_dispatch(args))
+        try:
+            return span.exit(_dispatch(args))
+        except BrokenPipeError:
+            if not _stdout_reader_gone():
+                raise  # a pipe to a subprocess or socket: a real failure
+            return span.exit(0)  # `workgraph ... | head`: the reader had enough
+
+
+def _stdout_reader_gone() -> bool:
+    """True when stdout's reader has closed the pipe; stdout then points at
+    /dev/null so the exit flush does not fail again (exit 120)."""
+    try:
+        sys.stdout.flush()
+        return False
+    except BrokenPipeError:
+        with contextlib.suppress(OSError, ValueError):
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+            os.close(devnull)
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def _dispatch(args: argparse.Namespace) -> int:

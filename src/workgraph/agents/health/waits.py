@@ -75,7 +75,15 @@ def lock_waits(runs: list[Run], jobs: dict[str, Job]) -> list[Wait]:
     the lock; the longest blocker of each run."""
     out = []
     ran = [r for r in runs if r.status != "deferred"]
+    first: dict[str, dt.datetime] = {}
+    for r in runs:  # a deferred row also shows the job existed
+        first[r.job] = min(first.get(r.job, r.start), r.start)
     for r in ran:
+        if r.start == first[r.job]:
+            # the job's first row in the history read: its slots before it
+            # may predate the job (adopted 2026-12-15 22:58, first run 23:08
+            # "caught up" 09:00), so no lock wait can be told from it
+            continue
         due = _due(r, jobs.get(r.job), runs)
         if due is None:
             continue

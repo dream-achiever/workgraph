@@ -612,3 +612,43 @@ def test_server_that_fails_first_keeps_its_exit_code() -> None:
     out.close()
     os.close(in_r)
     assert rc == 3 and relay.server_rc == 3
+
+
+def test_server_stderr_reaches_the_feature_log_reason(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A server that exits on its own (a DB it cannot reach) leaves its own
+    reason in the relay's stderr, where the feature log's tail reads it."""
+    in_r, in_w = os.pipe()
+    out = _Sink()
+    code = "import sys; print('connect ECONNREFUSED db:3306', file=sys.stderr); sys.exit(1)"
+    relay = mp.Relay(
+        cmd=[sys.executable, "-c", code], in_fd=in_r, out_fd=out.fd, grace_s=0.5
+    )
+    rc = relay.run()
+    os.close(in_w)
+    out.close()
+    os.close(in_r)
+    assert rc == 1
+    assert "connect ECONNREFUSED db:3306" in capsys.readouterr().err
+
+
+def test_grandchild_holding_stderr_does_not_hang_the_relay() -> None:
+    """A launcher whose child outlives it keeps the stderr pipe open: the
+    relay still returns (the copy thread is left to the process exit)."""
+    in_r, in_w = os.pipe()
+    out = _Sink()
+    code = (
+        "import subprocess, sys\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(5)'])\n"
+        "sys.exit(0)\n"
+    )
+    relay = mp.Relay(
+        cmd=[sys.executable, "-c", code], in_fd=in_r, out_fd=out.fd, grace_s=0.5
+    )
+    t0 = time.monotonic()
+    rc = relay.run()
+    os.close(in_w)
+    out.close()
+    os.close(in_r)
+    assert rc == 0 and time.monotonic() - t0 < 4

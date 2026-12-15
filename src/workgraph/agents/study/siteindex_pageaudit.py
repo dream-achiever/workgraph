@@ -262,6 +262,36 @@ def walled(text: str) -> bool:
     return len(body) < WALL_CHARS and bool(_WALL.search(body[:WALL_HEAD]))
 
 
+# a section of a page that is the site's upsell or sign-in box, not its
+# lesson: "Purchase Premium to Keep Reading" / "Unlock this article ... Buy
+# Premium" (hellointerview), "This lesson is free with an account ... Create
+# free account" (thita.ai). Such sections were given to the fact-checkers as
+# proof for 3 of 13 passages of the 2026-12-15 pack.
+_UPSELL = re.compile(
+    r"(?:purchase|buy|get) premium to (?:keep|continue) reading"
+    r"|unlock this (?:article|lesson|post|chapter|guide)\b"
+    r"|this (?:lesson|article|chapter|guide|post) is free with (?:an|a free) account"
+    r"|create (?:a )?free account(?:sign in| to (?:continue|read|unlock))?\s*$"
+    r"|a free account (?:opens|unlocks)\b",
+    re.I | re.M,
+)
+WALL_SECTION_CHARS = 1500  # an upsell box is short; a long section is a lesson
+WALL_SECTION_HEAD = 400  # the box says what it is in its first lines
+
+
+def wall_section(heading: str, text: str) -> bool:
+    """One section (``kb.chunks``) that is only a paywall, sign-in or upsell
+    box: its heading says so, or a short section opens with it. Page-level
+    ``walled`` is unchanged: a page holding such a box can still be a lesson."""
+    if _UPSELL.search(heading or "") or _WALL.search(heading or ""):
+        return True
+    body = (text or "").strip()
+    if len(body) >= WALL_SECTION_CHARS:
+        return False
+    head = body[:WALL_SECTION_HEAD]
+    return bool(_UPSELL.search(head) or _WALL.search(head) or _WALL_PAID.search(head))
+
+
 def error_page(title: str, text: str = "") -> bool:
     """The site's error page stored as the page (from its title), or
     Chrome's own net-error page ("This site can't be reached ... ERR_TIMED_OUT")

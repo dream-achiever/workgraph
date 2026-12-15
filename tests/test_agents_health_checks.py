@@ -58,6 +58,25 @@ def test_time_asleep_is_not_a_lock_wait() -> None:
     assert waits.lock_waits([sites, mongo], jobs) == []
 
 
+def test_first_run_after_adoption_is_not_a_lock_wait() -> None:
+    """Real 2026-12-15: `agents adopt --launchd` at 22:58 added
+    rishabh.daily-homebrew (at 09:00); its first run at 23:08 caught up the
+    09:00 slot, and health blamed study-repair (13:12-14:04) for a wait the
+    job never had: it did not exist then. A later late run still counts."""
+    d = dt.datetime(2026, 12, 15)
+    repair = Run("study-repair", "failed", d.replace(hour=13, minute=12), 3002)
+    brew = Run("brew", "ok", d.replace(hour=23, minute=8), 1, reason="slot 09:00")
+    jobs = {"brew": health_hub.jobs()["study"]}
+    jobs["brew"].at = ["09:00"]
+    assert waits.lock_waits([repair, brew], jobs) == []
+    # the same job one day later, late behind a real blocker: still a wait
+    nxt = dt.timedelta(days=1)
+    repair2 = Run("study-repair", "failed", repair.start + nxt - dt.timedelta(hours=4), 3002)
+    brew2 = Run("brew", "ok", d.replace(hour=10) + nxt, 1, reason="slot 09:00")
+    got = waits.lock_waits([repair, brew, repair2, brew2], jobs)
+    assert [(w.job, w.started) for w in got] == [("brew", brew2.start)]
+
+
 def test_work_from_home_day_from_the_logs_is_not_due(tmp_path: Path) -> None:
     paths = health_hub.make(tmp_path)
     gen = paths.agents_dir / "study" / "logs" / "generate.log"

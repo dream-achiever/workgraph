@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import sqlite3
 from collections import Counter
 from collections.abc import Callable
@@ -289,6 +290,61 @@ def doctor(paths: HubPaths) -> tuple[list[Found], dt.datetime | None]:
     return out, at
 
 
+# the pack writer's grounding checker (``study/minicheck.apply``) logs one line
+# per answer it changed. A checker that drops citations and almost never finds
+# a claim in its passage makes every pack fail the gate's "grounded" check,
+# and the grid only said "gate failed: grounded" (2026-12-16: granite3-guardian
+# 2b confirmed 82 of 129, granite4.1-guardian 8b 8 of 202).
+_GROUNDING = re.compile(
+    r"grounding check \(([^)\s]+)\): (\d+) citation\(s\) not in the source, "
+    r"(\d+) claim\(s\) found in a source"
+)
+GROUNDER_MIN = 40  # decisions before the rate means anything
+GROUNDER_CONFIRMS = 0.15  # a checker confirming less than this is suspect
+
+
+def grounder(paths: HubPaths, since: dt.date) -> list[Found]:
+    """A grounding checker that (almost) never confirms a cited passage."""
+    from workgraph.agents.health import evidence
+
+    seen: dict[str, list[tuple[dt.datetime, int, int]]] = {}
+    start = dt.datetime.combine(since, dt.time())
+    for b in evidence.load_blocks(paths, start):
+        for m in _GROUNDING.finditer(b.body):
+            seen.setdefault(m[1], []).append((b.at, int(m[2]), int(m[3])))
+    out = []
+    for model, rows in sorted(seen.items()):
+        dropped = sum(r[1] for r in rows)
+        found = sum(r[2] for r in rows)
+        total = dropped + found
+        if total < GROUNDER_MIN or found / total >= GROUNDER_CONFIRMS:
+            continue
+        stamps = sorted(r[0] for r in rows)
+        out.append(
+            Found(
+                "study",
+                "grounder-silent",
+                f"grounding checker {model} confirmed {found} of {total} cited "
+                f"claims ({len(rows)} checked answers)",
+                len(rows),
+                stamps[0],
+                stamps[-1],
+                "~/.agents/study/logs/generate.log, "
+                "~/Library/Logs/workgraph/jobs/study-repair.log",
+                "The checker that asks 'does the passage state this claim?' says "
+                "no almost every time, so no pack can be source-backed (gate "
+                "check 'grounded'). Either its passages are not the lesson "
+                "(sign-in or upsell boxes, 600-character cuts) or the model "
+                "misreads its input. In model hours, try another checker: set "
+                '"grounder" under "models" in ~/.agents/study/config.json '
+                "(e.g. granite3-guardian:2b), run `workgraph agents study "
+                "improve --failed`, then `workgraph agents study gate`.",
+                sig=f"grounder {model}",
+            )
+        )
+    return out
+
+
 def feature_log(paths: HubPaths, since: dt.date) -> list[Found]:
     """Failures every feature and sub-feature wrote to the feature log."""
     from workgraph.agents.health import feature_events
@@ -301,6 +357,7 @@ DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [
     talks,
     lead_sources,
     feature_log,
+    grounder,
 ]
 
 

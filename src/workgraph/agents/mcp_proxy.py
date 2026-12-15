@@ -819,7 +819,11 @@ class Relay:
     def run(self) -> int:
         try:
             self.child = subprocess.Popen(
-                self.cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=self.env
+                self.cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=self.env,
             )
         except OSError as exc:
             print(
@@ -829,6 +833,8 @@ class Relay:
             return 127
         child = self.child
         assert child.stdout is not None
+        errs = threading.Thread(target=self._copy_stderr, daemon=True)
+        errs.start()
         if self.gate is not None:
             self.gate.session_start()
         sel = selectors.DefaultSelector()
@@ -887,6 +893,12 @@ class Relay:
             sel.close()
             self._close_child_stdin()
             rc = self._wait_child()
+            errs.join(timeout=1.0)  # the server's last words reach the log
+            # a grandchild may still hold the pipe: closing it under a
+            # reading thread could block, so the daemon thread keeps it
+            if child.stderr is not None and not errs.is_alive():
+                with contextlib.suppress(OSError):
+                    child.stderr.close()
             self._finish_all()
         self.server_rc = rc
         if by_client and rc != 0:
@@ -895,6 +907,19 @@ class Relay:
             # session, not a failure of the server.
             return 0
         return rc
+
+    def _copy_stderr(self) -> None:
+        """Pass the server's stderr through ``sys.stderr`` line by line, so
+        the feature log's stderr tail keeps why a server exited on its own.
+        Always drains the pipe, so the server never blocks on a full pipe."""
+        child = self.child
+        if child is None or child.stderr is None:
+            return
+        with contextlib.suppress(OSError, ValueError):
+            for raw in iter(child.stderr.readline, b""):
+                with contextlib.suppress(Exception):  # stderr gone: keep draining
+                    sys.stderr.write(raw.decode("utf-8", "replace"))
+                    sys.stderr.flush()
 
     def _wait_child(self) -> int:
         child = self.child

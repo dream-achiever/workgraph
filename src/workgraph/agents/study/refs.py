@@ -488,6 +488,8 @@ def passages(
     orders them by meaning, so the writer cites the passage that answers the
     question, not the one that repeats its words. Any failure keeps the word
     order (``kb_rerank.apply``)."""
+    from workgraph.agents.study.siteindex_pageaudit import wall_section
+
     words = kb.terms(query)
     if not words or not docs:
         return []
@@ -500,8 +502,8 @@ def passages(
         )  # the main article first
         for heading, text in kb.chunks(d.text):
             lex = kb.lexical(words, heading, text)
-            if lex < MIN_SCORE:
-                continue
+            if lex < MIN_SCORE or wall_section(heading, text):
+                continue  # an upsell or sign-in box proves nothing
             order += 1
             scored.append(
                 (

@@ -967,6 +967,12 @@ def cmd_work(
             )
         return _dispatch(args, paths, now, as_json)
     except (ValueError, OSError) as exc:
+        if isinstance(exc, ValueError):
+            # an answer to the input (unknown id, unchanged skill), not a
+            # failure of the tool (ADR-0099); OSError stays a failure
+            from workgraph import featurelog
+
+            featurelog.verdict(f"agents work {args.work_command}: {exc}")
         if as_json:
             _emit({"error": str(exc), "command": args.work_command})
         print(f"agents work {args.work_command}: {exc}", file=sys.stderr)
