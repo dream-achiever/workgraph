@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.151.0] - 2026-12-15
+
+- feat(study): show site index progress per day with the root cause of each short day
+
 ## [0.150.0] - 2026-12-15
 
 - feat(study): index sites and sign in automatically around the clock without opening Chrome at work or hiding your profiles

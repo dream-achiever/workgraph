@@ -571,6 +571,7 @@ def report(paths: HubPaths, state: dict[str, Any]) -> Path:
     audited = _read(folder(paths) / "page_audit.json", {})
     if audited.get("day") == day:
         lines += pageaudit.lines(audited)
+    lines += _daily_lines(paths)
     removed = state.get("shape") or {}
     if removed:
         lines += ["", "## Pages taken out of search today", ""]
@@ -589,6 +590,17 @@ def report(paths: HubPaths, state: dict[str, Any]) -> Path:
     for old in sorted(folder(paths).glob("20*.md"))[:-KEEP_DAYS]:
         old.unlink(missing_ok=True)
     return folder(paths) / "latest.md"
+
+
+def _daily_lines(paths: HubPaths) -> list[str]:
+    """Progress per day with each short day's cause (``siteindex_daily``)."""
+    from workgraph.agents.study import siteindex_daily
+
+    try:
+        rows = siteindex_daily.days(paths)
+    except Exception as exc:  # the report stands without it
+        return ["", f"Progress per day not available: {type(exc).__name__}: {exc}"]
+    return ["", "## Progress per day", "", "```", *siteindex_daily.lines(rows), "```"]
 
 
 # -------------------------------------------------------------------- undo

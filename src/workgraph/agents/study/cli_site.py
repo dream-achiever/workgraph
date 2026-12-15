@@ -74,6 +74,13 @@ def add_parsers(s: Any) -> None:
         help="only AI blogs and engineering blogs, with each group's progress "
         "and Medium company blogs one by one",
     )
+    st.add_argument(
+        "--days",
+        type=int,
+        default=7,
+        help="progress per day for the last N days, with the root cause of "
+        "each short day and what fixes it (0 = leave it out; default 7)",
+    )
     of = sub.add_parser("offers", help="What one site offers (its map)")
     of.add_argument("host")
     of.add_argument("--json", action="store_true")
@@ -461,7 +468,23 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if want:
         for r in rows:
             _status_causes(r)
+    _status_days(paths, int(getattr(args, "days", 7) or 0), want)
     return 0
+
+
+def _status_days(paths: HubPaths, n: int, want: str) -> None:
+    """Progress per day and why a day fell short (``siteindex_daily``)."""
+    if n <= 0:
+        return
+    from workgraph.agents.study import siteindex_daily as daily
+
+    try:
+        rows = daily.days(paths, n, host=want)
+    except Exception as exc:  # the totals above still stand
+        print(f"\nper day: not available ({type(exc).__name__}: {exc})")
+        return
+    print()
+    print("\n".join(daily.lines(rows, host=want)))
 
 
 def _blog_line(name: str, t: dict[str, Any]) -> str:
