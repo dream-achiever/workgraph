@@ -240,10 +240,62 @@ def test_job_auto_signin_uses_headless_browser_without_a_window(
 def test_signin_step_is_off_by_default_and_waits_out_quiet_hours(
     tmp_path: Path,
 ) -> None:
-    paths, c = HubPaths(tmp_path), Calls()
+    """Quiet hours: the automatic sign-in (needs nobody) still runs; nothing
+    opens for you, the rest wait (2026-12-15: before, nothing ran at all)."""
+    paths, c = HubPaths(tmp_path), Calls({"a.example.com": "signed"})
     assert _step(paths, c, cfgmod.StudyConfig()) == {}
-    assert _step(paths, c, quiet=True) == {"stopped": "quiet hours"}
-    assert c.auto == [] and c.opened == []
+    out = _step(paths, c, quiet=True)
+    assert out["stopped"] == "quiet hours"
+    assert c.auto == [["a.example.com", "b.example.com", "paid.example.com"]]
+    assert c.opened == [] and out["opened"] == []
+    assert out["waiting"] == ["b.example.com", "manual.example.com", "paid.example.com"]
+
+
+def test_signin_step_at_work_signs_in_automatically_and_opens_nothing(
+    tmp_path: Path,
+) -> None:
+    from workgraph.agents.localmodels import hours
+
+    paths, c = HubPaths(tmp_path), Calls({"a.example.com": "signed"})
+    hours.save(
+        paths, hours.Hours("09:00", "17:30", ("mon", "tue", "wed", "thu", "fri"))
+    )
+    tue = dt.date(2026, 12, 15)
+    work = _step(paths, c, now=dt.datetime.combine(tue, dt.time(10, 0)))
+    assert work["stopped"].startswith("office hours")
+    assert c.auto and c.opened == []  # auto ran, your window untouched
+    assert "manual.example.com" in work["waiting"]
+    evening = _step(paths, c, now=dt.datetime.combine(tue, dt.time(17, 45)))
+    assert "stopped" not in evening and "https://manual.example.com/" in c.opened
+
+
+def test_run_hidden_never_uses_your_open_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import siteindex_autosignin as auto
+    from workgraph.agents.study import siteindex_headless as hl
+
+    seen: dict[str, Any] = {}
+
+    class FakeOD:
+        def __init__(self, *a: Any, **k: Any) -> None:
+            self.cdp = object()
+
+        def up(self) -> bool:
+            return True
+
+        def close(self) -> None:
+            seen["closed"] = True
+
+    def fake_run_all(paths: HubPaths, sites: Any, account: str, **k: Any) -> Any:
+        seen["drv"] = k.get("drv")
+        return {"sites": {}}
+
+    monkeypatch.setattr(sjob, "_window_open", lambda: True)
+    monkeypatch.setattr(hl, "OnDemand", FakeOD)
+    monkeypatch.setattr(auto, "run_all", fake_run_all)
+    sjob._run_hidden(HubPaths(tmp_path), SITES[:1], "me@example.com")
+    assert seen["drv"] is not None and seen["closed"] is True
 
 
 def test_signin_step_signs_in_then_opens_the_rest_once_a_day(tmp_path: Path) -> None:

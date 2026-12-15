@@ -96,6 +96,9 @@ def _site_index_never_reaches_the_web_or_real_cookies(
     monkeypatch.setattr(siteindex_headless, "start", lambda *a, **k: None)
     # ... nor close a real hidden study Chrome found on this Mac's process list
     monkeypatch.setattr(siteindex_headless, "close_orphan", lambda *a, **k: False)
+    # ... nor depend on this Mac's own Chrome being open (yours_open); tests of
+    # that guard pass ``yours=`` or ``ps=``
+    monkeypatch.setattr(siteindex_headless, "yours_open", lambda *a, **k: True)
     # the site review's local model (siteindex_review_model) never runs for real:
     # tests that need it pass their own runtime to judge(rt=...)
     from workgraph.agents.study import siteindex_run as _run

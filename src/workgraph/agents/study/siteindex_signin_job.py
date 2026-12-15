@@ -2,7 +2,8 @@
 ``study site signin --in-job on``).
 
 The sign-in queue (``siteindex_signin_queue``) used to wait for a command.
-With this on, each `study-sites` run outside quiet hours:
+With this on, each `study-sites` run (in quiet or office hours only the
+first part, in the hidden browser: you cannot sign in by hand then):
 
 - signs in automatically (Continue with Google in workgraph's study Chrome,
   ``siteindex_autosignin.run_all``) to up to ``AUTO_PER_RUN`` queued sites not
@@ -129,8 +130,21 @@ def at_work(paths: HubPaths, now: dt.datetime) -> str:
     return ""
 
 
-def _run_all_quietly(
+def _run_hidden(
     paths: HubPaths, sites: list[dict[str, Any]], account: str, **kw: Any
+) -> dict[str, Any]:
+    """Auto sign-in in the headless study browser only, even when you have a
+    study window open: while you are away (quiet or office hours) nothing
+    shows on your screen."""
+    return _run_all_quietly(paths, sites, account, hidden=True, **kw)
+
+
+def _run_all_quietly(
+    paths: HubPaths,
+    sites: list[dict[str, Any]],
+    account: str,
+    hidden: bool = False,
+    **kw: Any,
 ) -> dict[str, Any]:
     """Auto sign-in from the job without ever starting a visible window: in
     your open study window if there is one, else in the headless study browser,
@@ -140,7 +154,7 @@ def _run_all_quietly(
     from workgraph.agents.study import siteindex_autosignin as auto
     from workgraph.agents.study.siteindex_headless import OnDemand
 
-    if _window_open():
+    if not hidden and _window_open():
         return auto.run_all(paths, sites, account, **kw)
     od = OnDemand(
         paths,
@@ -194,10 +208,13 @@ def step(
 
     if not getattr(cfg, "site_signin_job", False):
         return {}
+    when = now or dt.datetime.now()
     if quiet is None:
-        quiet = cfg.in_quiet(dt.datetime.now())
-    if quiet:
-        return {"stopped": "quiet hours"}
+        quiet = cfg.in_quiet(when)
+    # you cannot sign in by hand in quiet hours or at work (office hours,
+    # office or work-from-home day): the automatic sign-in, which needs
+    # nobody, still runs in the hidden browser; pages for you wait
+    away = "quiet hours" if quiet else at_work(paths, when)
     if hosts is None:
         from workgraph.agents.study import siteindex_signin_queue as squeue
 
@@ -229,7 +246,8 @@ def step(
         and state.get(s["host"], {}).get("auto") != day
     ][:AUTO_PER_RUN]
     if want and cfg.site_account:
-        got = (auto_run or _run_all_quietly)(
+        run = auto_run or (_run_hidden if away else _run_all_quietly)
+        got = run(
             paths,
             want,
             cfg.site_account,
@@ -258,18 +276,21 @@ def step(
     done |= {h for h, v in state.items() if v.get("signed") == day}
     open_now = tabs()
     opened_today = sum(1 for v in state.values() if v.get("opened") == day)
-    why_not = start_window(paths, cfg, now or dt.datetime.now())
-    if not window_open() and why_not:
+    why_not = start_window(paths, cfg, when)
+    if away or (not window_open() and why_not):
         # start a visible study Chrome only when you allowed it for now: while
         # it runs, every launch of Chrome goes to it and your own profiles stay
         # hidden (it closes itself once you are signed in)
         waiting = [s["host"] for s in todo if s["host"] not in done]
+        if away:
+            out["stopped"] = away
         if waiting:
             out["waiting"] = waiting
+            after = f" after {away}" if away else ""
             log(
-                f"site sign-in: {len(waiting)} site(s) wait for you to sign in "
-                f"({', '.join(waiting[:5])}): `workgraph agents study site signin "
-                f"--open {min(len(waiting), OPEN_PER_RUN)}`"
+                f"site sign-in: {len(waiting)} site(s) wait for you to sign in"
+                f"{after} ({', '.join(waiting[:5])}): `workgraph agents study "
+                f"site signin --open {min(len(waiting), OPEN_PER_RUN)}`"
             )
         _save(paths, state)
         return out

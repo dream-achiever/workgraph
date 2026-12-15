@@ -48,6 +48,44 @@ START_S = 15.0  # longest wait for the headless browser to answer
 STOP_S = 10.0  # longest wait for a headless browser to go away
 
 
+def _ps_commands() -> str:
+    try:
+        return subprocess.run(
+            ["/bin/ps", "-axo", "command="],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def yours_open(
+    browser: str = "Google Chrome", ps: Callable[[], str] = _ps_commands
+) -> bool:
+    """Is your own ``browser`` running: its main process, not the study, a
+    headless or a tool browser (those have their own ``--user-data-dir``)?
+
+    While it runs, a Dock or Spotlight launch of Chrome goes to it, with all
+    your profiles, even when a hidden study browser runs too (2026-12-15:
+    ``open -a`` with both up brought your Chrome to the front). When only the
+    hidden one runs, the launch went to it and no window opened."""
+    exe = binary(browser)
+    if exe is None:
+        return True  # no such app: nothing of yours to keep reachable
+    for line in ps().splitlines():
+        cmd = line.strip()
+        if (
+            cmd.startswith(str(exe))
+            and "--type=" not in cmd
+            and "--headless" not in cmd
+            and "--user-data-dir" not in cmd
+        ):
+            return True
+    return False
+
+
 def binary(browser: str = "Google Chrome") -> Path | None:
     """The executable of the app named ``browser`` (``site_browser``), else
     the first Chromium browser installed (``screenshot.find_browser``)."""
@@ -308,8 +346,11 @@ class OnDemand:
         launch: Callable[[], Any] | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        yours: Callable[[], bool] | None = None,
     ) -> None:
         self.paths = paths
+        # start a hidden browser only while your own Chrome runs (``yours_open``)
+        self.yours = yours or (lambda: yours_open(browser))
         self.browser = browser
         self.folder = auto.study_profile(paths, site_profile) or "Default"
         self.log = log
@@ -328,6 +369,15 @@ class OnDemand:
         if self.cdp.alive():  # yours (a sign-in), or another run's: reuse it
             self._up = True
             return True
+        if not self.yours():
+            self.log(
+                f"site index: the hidden study browser waits for your own "
+                f"{self.browser} to be open (else a launch of it would go to "
+                "the hidden one and hide your profiles); JavaScript pages and "
+                "automatic sign-in wait for a later run"
+            )
+            self._up = False
+            return False
         self.proc = self.launch()
         ok = False
         if self.proc is not None:

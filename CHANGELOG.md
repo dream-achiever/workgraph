@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.150.0] - 2026-12-15
+
+- feat(study): index sites and sign in automatically around the clock without opening Chrome at work or hiding your profiles
+
 ## [0.149.0] - 2026-12-15
 
 - feat(schedule): run the site index in its own lane around the clock and hold sign-in reminders until office hours end

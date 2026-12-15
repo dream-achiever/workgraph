@@ -17,6 +17,7 @@ from workgraph.agents.study import siteindex_run
 REAL_LIVE = auto.live_cookies  # conftest replaces it per test, after import
 REAL_START = headless.start  # (same)
 REAL_CLOSE_ORPHAN = headless.close_orphan  # (same)
+REAL_YOURS = headless.yours_open  # (same)
 
 
 class FakeCdp(auto.Cdp):
@@ -318,3 +319,48 @@ def test_a_run_sweeps_orphans_and_closes_the_browser_after_each_site(
     siteindex_run.run(HubPaths(tmp_path), today=dt.date(2026, 12, 2))
     assert events[0] == "sweep"
     assert events[1:] == ["crawl", "close", "crawl", "close", "close"]
+
+
+APP = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
+
+def test_hidden_browser_waits_while_your_chrome_is_closed() -> None:
+    """With only the hidden browser up, a Dock/Spotlight launch of Chrome went
+    to it and none of your profiles opened (2026-12-15): it starts only while
+    your own Chrome runs."""
+    cdp, starts, logs = FakeCdp(), [], []
+
+    def launch() -> object:
+        starts.append(1)
+        cdp.up = True
+        return object()
+
+    closed = headless.OnDemand(
+        HubPaths(Path("/nonexistent")),
+        drv=cdp,
+        launch=launch,
+        sleep=lambda s: None,
+        log=logs.append,
+        yours=lambda: False,
+    )
+    assert closed.up() is False and starts == [] and not closed.started
+    assert "your own Google Chrome" in logs[0]
+    cdp.up = True  # a study browser already up (yours or another run's): reuse
+    reuse = headless.OnDemand(
+        HubPaths(Path("/nonexistent")), drv=cdp, launch=launch, yours=lambda: False
+    )
+    assert reuse.up() and starts == []
+
+
+def test_yours_open_counts_only_your_own_chrome(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(headless, "binary", lambda b="": Path(APP))
+    study = f"{APP} --headless=new --user-data-dir=/u/siteindex/browser"
+    tool = f"{APP} --user-data-dir=/tmp/playwright --remote-debugging-port=1"
+    helper = f"{APP} Helper --type=renderer"
+    assert REAL_YOURS(ps=lambda: f"{study}\n{tool}\n{helper}\n") is False
+    assert REAL_YOURS(ps=lambda: f"{study}\n{APP}\n") is True
+    assert REAL_YOURS(ps=lambda: f"{APP} --restore-last-session\n") is True
+    monkeypatch.setattr(headless, "binary", lambda b="": None)
+    assert REAL_YOURS(ps=lambda: "") is True  # no such app: nothing to guard
