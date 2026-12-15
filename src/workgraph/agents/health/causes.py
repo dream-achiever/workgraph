@@ -29,6 +29,38 @@ _429_HOST = re.compile(r"(?:https?://([^/\s:]+)[^\n]*?)?HTTP (?:Error )?429")
 _ERROR_LINE = re.compile(r"\w*(?:Error|Exception)\b[^\n]*|\[timed out after \d+s\]")
 
 
+_STAMP = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\]")
+_OFFLINE = re.compile(r"\boffline\b|network down")
+_WORKED = re.compile(r"\bpushed\)|: read [1-9]")
+OFFLINE_WINDOW_S = 5 * 60  # work this close to "offline" proves it false
+
+
+def _secs(line: str) -> int | None:
+    m = _STAMP.match(line)
+    return int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) if m else None
+
+
+def _contradicted(body: str) -> str | None:
+    """The first "offline" line that a page read or a push within
+    ``OFFLINE_WINDOW_S`` contradicts; None when every one was a real outage.
+
+    A run can be long: on 2026-12-15 it said "offline" at 19:04 while the Mac
+    slept on battery and pushed at 20:13 after it woke, which is not a false
+    "offline". Lines without a time (older logs) count as close."""
+    rows = [(_secs(ln), ln) for ln in body.splitlines()]
+    work = [t for t, ln in rows if _WORKED.search(ln)]
+    for t, ln in rows:
+        if not _OFFLINE.search(ln):
+            continue
+        for w in work:
+            if t is None or w is None:
+                return ln
+            gap = abs(w - t)
+            if min(gap, 86400 - gap) <= OFFLINE_WINDOW_S:
+                return ln
+    return None
+
+
 @dataclass
 class Cause:
     day: dt.date
@@ -148,14 +180,9 @@ def log_blocks(paths: HubPaths, blocks: list[Block]) -> list[Cause]:
                     f" from {', '.join(sorted(hosts)[:3])}" if hosts else ""
                 )
             else:
-                line = next(
-                    (
-                        ln
-                        for ln in b.body.splitlines()
-                        if re.search(r"\boffline\b|network down", ln)
-                    ),
-                    "",
-                )
+                line = _contradicted(b.body)
+                if line is None:
+                    continue  # a real outage the run outlasted (Mac asleep)
                 ev = f"said `{line.strip()[:90]}` in a run that read pages or pushed"
             out.append(Cause(b.at.date(), b.at, b.job, found.name, ev, found.remedy))
     return out

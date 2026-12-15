@@ -465,6 +465,7 @@ class Relay:
     out_fd: int = 1
     grace_s: float = 5.0
     child: subprocess.Popen[bytes] | None = field(default=None, init=False)
+    server_rc: int | None = field(default=None, init=False)  # the server's own
     _out_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
     _in_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
     _state_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
@@ -880,10 +881,19 @@ class Relay:
                     last_reap = now
                     self._reap_timeouts()
         finally:
+            # who ended the session: the client (stdin closed or a stop
+            # signal) or the server (exited or closed its stdout first)
+            by_client = self._stopping or client_eof_at is not None
             sel.close()
             self._close_child_stdin()
             rc = self._wait_child()
             self._finish_all()
+        self.server_rc = rc
+        if by_client and rc != 0:
+            # The relay stopped the server (143/137) or it failed to flush
+            # to a client that had gone (Python: 120): a normal end of the
+            # session, not a failure of the server.
+            return 0
         return rc
 
     def _wait_child(self) -> int:

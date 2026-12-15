@@ -261,3 +261,19 @@ def test_a_leads_run_logs_its_stages(tmp_path: Path) -> None:
     assert {"career-leads/sources", "career-leads/rank"} <= set(ends)
     assert ends["career-leads/rank"]["ctx"]["kept"] == "0"
     assert any(e["ev"] == "problem" for e in _events())  # each source failed
+
+
+def test_serving_marks_the_command_once_and_note_reaches_the_end_line() -> None:
+    featurelog.serving()  # outside a command: nothing written
+    featurelog.note(x=1)
+    s = featurelog.Span("agents.mcp.wrap", {})
+    s.capture = True
+    with s:
+        featurelog.serving()
+        featurelog.serving()
+        featurelog.note(server_rc=143, ended_by="client")
+    ev = _events()
+    assert [e["ev"] for e in ev] == ["start", "serve", "end"]
+    assert ev[1]["span"] == ev[0]["span"]
+    assert ev[2]["outcome"] == "ok"
+    assert ev[2]["ctx"]["server_rc"] == "143"

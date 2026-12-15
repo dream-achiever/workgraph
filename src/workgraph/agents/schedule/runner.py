@@ -378,6 +378,12 @@ def run_job(
             if res.exit != 0:
                 report.status = "failed"
                 _remedy(paths, job, report, res.tail, env)
+                if (report.remedy or {}).get("name") == "network" and _offline(env):
+                    # failed for want of the internet (a dark wake at night:
+                    # skill-drift, 2026-12-15 02:10-08:07): wait for it as a
+                    # `requires network` job does, and run when it is back
+                    report.status = "deferred"
+                    report.deferred = [OFFLINE_BLOCKER]
                 break
         report.gaps = gaps(job)
     report.seconds = round(time.monotonic() - started_mono, 2)
@@ -396,6 +402,17 @@ def run_job(
     if report.status == "deferred":
         _maybe_ask_vpn(paths, job, report, env)
     return report
+
+
+# public, always-on hosts: none answering means this Mac has no internet
+INTERNET_PROBES = (("one.one.one.one", 443), ("dns.google", 443))
+OFFLINE_BLOCKER = "network: no internet when the step ran (it failed for that)"
+
+
+def _offline(env: Env) -> bool:
+    """No public host answers: a failure the remedies table calls ``network``
+    was the Mac's, not the job's (a dead host alone keeps the job failed)."""
+    return all(env.probes.tcp(h, p) for h, p in INTERNET_PROBES)
 
 
 def vpn_hosts(blockers: list[str]) -> list[str]:

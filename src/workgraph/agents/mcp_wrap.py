@@ -18,6 +18,7 @@ between the client and the child server.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import signal
 import sys
 import threading
@@ -25,6 +26,7 @@ from functools import partial
 from types import FrameType
 from typing import Any
 
+from workgraph import featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.mcp_admin import is_production, risk
 from workgraph.agents.mcp_gate import GateSession, run_cli
@@ -123,6 +125,16 @@ def run_wrapped(
         shaper=Shaper.load(paths, name),
         guard=guard,
     )
+    return _serve(relay)
+
+
+def _serve(relay: Relay) -> int:
+    """Run the relay until the client or the server ends the session.
+
+    The command is marked as a server in the feature log (its client ends
+    it, often with SIGKILL: not a stall), and the server's own exit code is
+    noted when the relay reports the session's end as clean."""
+    featurelog.serving()
     old: dict[int, Any] = {}
     if threading.current_thread() is threading.main_thread():
 
@@ -132,11 +144,16 @@ def run_wrapped(
         for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             old[sig] = signal.signal(sig, stop)
     try:
-        return relay.run()
+        rc = relay.run()
+        server_rc = getattr(relay, "server_rc", None)
+        if server_rc not in (None, rc):
+            featurelog.note(server_rc=server_rc, ended_by="client")
+        return rc
     finally:
         for signum, handler in old.items():
             signal.signal(signum, handler)
-        sys.stdout.flush()
+        with contextlib.suppress(OSError, ValueError):  # the client has gone
+            sys.stdout.flush()
 
 
 def run_gated_command(
@@ -165,20 +182,7 @@ def run_gated_command(
         on_refusal=gate.audit_refusal,
         shaper=Shaper.load(paths, name),
     )
-    old: dict[int, Any] = {}
-    if threading.current_thread() is threading.main_thread():
-
-        def stop(_signum: int, _frame: FrameType | None) -> None:
-            relay.stop()
-
-        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-            old[sig] = signal.signal(sig, stop)
-    try:
-        return relay.run()
-    finally:
-        for signum, handler in old.items():
-            signal.signal(signum, handler)
-        sys.stdout.flush()
+    return _serve(relay)
 
 
 def cmd_wrap(args: argparse.Namespace, paths: HubPaths) -> int:

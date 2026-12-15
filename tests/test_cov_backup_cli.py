@@ -400,6 +400,14 @@ def test_cli_restore_without_config(
     assert "no backup configured; pass --from PATH" in capsys.readouterr().err
 
 
+def test_push_failed_offline_is_run_again_later(hub: HubPaths) -> None:
+    from workgraph import featurelog
+
+    dns = "ssh: Could not resolve hostname github.com: nodename nor servname provided"
+    assert bk._push_failed_exit(hub, dns) == featurelog.LATER_EXIT
+    assert bk._push_failed_exit(hub, "remote: Permission denied") == 1
+
+
 def test_cli_run_blocked_and_push_failure(
     hub: HubPaths, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

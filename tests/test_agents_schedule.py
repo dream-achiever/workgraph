@@ -283,6 +283,28 @@ def test_failure_matches_remedy_and_runs_allowed_repair(paths: HubPaths) -> None
     assert any("job j failed" in line for line in runner.problem_lines(paths))
 
 
+DNS_TAIL = (
+    "error: Request failed\n  cause: dns error\n  cause: nodename nor servname provided"
+)
+
+
+def test_failure_without_internet_is_deferred_until_the_network_is_back(
+    paths: HubPaths,
+) -> None:
+    env, _, notes = make_env(Clock(T0), exits=[2], tail=DNS_TAIL)
+    env.probes.tcp = lambda h, p: "unreachable"  # the Mac is offline
+    job = Job("j", [Step(["a"])], at=["10:30"])
+    save_jobs(paths, {"j": job})
+    r = runner.run_job(paths, job, env=env)
+    assert r.status == "deferred" and r.deferred == [runner.OFFLINE_BLOCKER]
+    js = load_state(paths)["jobs"]["j"]
+    assert "failures" not in js and js["last_skip_reason"].startswith("network")
+    assert not any("failed" in t for t, _ in notes)
+    # internet up: the same error is the job's own (a dead host) and fails
+    env2, _, _ = make_env(Clock(T0), exits=[2], tail=DNS_TAIL)
+    assert runner.run_job(paths, job, env=env2).status == "failed"
+
+
 MID_RUN_TAIL = (
     "ImportError: cannot import name 'siteindex_run' from "
     "'workgraph.agents.study' (/x/workgraph/agents/study/__init__.py)"

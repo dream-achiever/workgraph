@@ -106,6 +106,21 @@ def test_a_run_killed_mid_way_is_a_stall_at_its_innermost_open_span(
     assert [f.name for f in found] == ["feature-stalled"]
 
 
+def test_a_server_ended_by_its_client_is_not_a_stall(tmp_path: Path) -> None:
+    base = {"v": 1, "pid": 999999, "job": ""}
+    _write(
+        base | {"at": _at(90), "ev": "start", "path": "agents.mcp.wrap",
+                "span": "w1", "run": "w1"},
+        base | {"at": _at(90), "ev": "serve", "path": "agents.mcp.wrap",
+                "span": "w1", "run": "w1"},
+        base | {"at": _at(90), "ev": "start", "path": "mcp", "span": "m1",
+                "run": "m1"},
+    )  # fmt: skip
+    events = feature_events.load(_paths(tmp_path), NOW.date())
+    st = feature_events.stalls(events, NOW, alive=lambda pid: False)
+    assert [s["path"] for s in st] == ["mcp"]  # only the unmarked one
+
+
 def test_tree_counts_runs_failures_and_parents(tmp_path: Path) -> None:
     with featurelog.span("leads"):
         with featurelog.span("source"):

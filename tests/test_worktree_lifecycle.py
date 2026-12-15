@@ -6,9 +6,11 @@ real-fixture method (not hand-built ``.git`` mocks)."""
 
 from __future__ import annotations
 
+import errno
 import shutil
 import subprocess
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -265,6 +267,20 @@ def test_suggest_groups_excludes_missing_repo_after_worktree_remove(
     db.close()
 
 
+def _rmtree(path: Path, tries: int = 5) -> None:
+    """``shutil.rmtree`` that outlasts a late write into ``.git`` (the full
+    suite on 2026-12-15 failed once with ENOTEMPTY on ``.git/refs``)."""
+    for _ in range(tries - 1):
+        try:
+            shutil.rmtree(path)
+            return
+        except OSError as exc:
+            if exc.errno != errno.ENOTEMPTY:
+                raise
+            time.sleep(0.2)
+    shutil.rmtree(path)
+
+
 def _three_distinct_origin_repos_one_gone(
     tmp_path: Path,
 ) -> tuple[Path, Path, Path, Path]:
@@ -284,7 +300,7 @@ def _three_distinct_origin_repos_one_gone(
     db, repos, svc = _build_service(tmp_path, root)
     svc.reconcile()
     assert len(repos.list_repos()) == 3
-    shutil.rmtree(gone)
+    _rmtree(gone)
     svc.reconcile()
     gone_row = next(r for r in repos.list_repos() if r.path.name == "gone")
     assert gone_row.status == RepoStatus.MISSING
@@ -377,7 +393,7 @@ def test_reconcile_marks_worktree_missing_after_rm_rf_no_git_command(
     db, repos, svc = _build_service(tmp_path, root)
     svc.reconcile()
 
-    shutil.rmtree(sib)
+    _rmtree(sib)
     svc.reconcile()
 
     sib_row = next(r for r in repos.list_repos() if r.path.name == "sib")
@@ -420,7 +436,7 @@ def test_worktree_prune_then_readd_no_collision(tmp_path: Path) -> None:
     _commit(main_repo)
     sib = root / "sib"
     _git(main_repo, "worktree", "add", "-b", "sib", str(sib))
-    shutil.rmtree(sib)
+    _rmtree(sib)
     _git(main_repo, "worktree", "prune")
 
     list_out = _git(main_repo, "worktree", "list", "--porcelain").stdout

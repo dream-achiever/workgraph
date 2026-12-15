@@ -214,6 +214,20 @@ def test_judge_stops_cleanly_when_the_model_is_down(
     assert rm.judge(paths, [("a.dev", [])], rt=Down()) == (0, "no local model: none")
 
 
+def test_judge_waits_when_a_batch_would_outlast_the_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(home=tmp_path)
+    monkeypatch.setattr(rm, "models", lambda rt, p: (["m1"], ""))
+
+    class Never:
+        def chat(self, *a: Any, **k: Any) -> dict[str, Any]:
+            raise AssertionError("asked the model with no time left")
+
+    done, why = rm.judge(paths, [("a.dev", [])], rt=Never(), left=lambda: 100.0)
+    assert done == 0 and "100s left of this run" in why
+
+
 # ------------------------------------------------------------------- CLI
 
 

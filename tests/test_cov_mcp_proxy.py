@@ -573,3 +573,42 @@ def test_run_relays_lines_until_the_server_exits() -> None:
     assert rc == 0 and got == [{"jsonrpc": "2.0", "method": "ping"}]
     assert gate.events == ["start", "end"]
     os.close(in_r)
+
+
+@pytest.mark.parametrize(
+    "child_code",
+    [
+        "import time\ntime.sleep(60)\n",  # ignores stdin EOF: the relay stops it
+        "import sys\nsys.stdin.read()\nsys.exit(120)\n",  # failed flush at exit
+    ],
+)
+def test_client_hang_up_is_a_clean_end_with_the_server_code_kept(
+    child_code: str,
+) -> None:
+    in_r, in_w = os.pipe()
+    out = _Sink()
+    relay = mp.Relay(
+        cmd=[sys.executable, "-c", child_code], in_fd=in_r, out_fd=out.fd, grace_s=0.5
+    )
+    os.close(in_w)  # the client went away first
+    rc = relay.run()
+    out.close()
+    os.close(in_r)
+    assert rc == 0
+    assert relay.server_rc in (120, 143, 137)
+
+
+def test_server_that_fails_first_keeps_its_exit_code() -> None:
+    in_r, in_w = os.pipe()
+    out = _Sink()
+    relay = mp.Relay(
+        cmd=[sys.executable, "-c", "import sys; sys.exit(3)"],
+        in_fd=in_r,
+        out_fd=out.fd,
+        grace_s=0.5,
+    )
+    rc = relay.run()
+    os.close(in_w)
+    out.close()
+    os.close(in_r)
+    assert rc == 3 and relay.server_rc == 3

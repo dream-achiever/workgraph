@@ -29,6 +29,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -55,6 +56,11 @@ HINT_AUDIO = (
     "whisper-cpp, and put a whisper model (e.g. ggml-base.en.bin) at "
     "~/.agents/career/whisper.bin or set WORKGRAPH_WHISPER_MODEL"
 )
+
+# YouTube asks some Macs to sign in before it serves a video to yt-dlp
+# (study-talks, 2026-12-15): retried once with your browser's youtube.com
+# cookies, as yt-dlp's own message suggests
+BOT_CHECK = re.compile(r"confirm you.{0,3}re not a bot|--cookies-from-browser", re.I)
 
 Run = Callable[..., Any]  # subprocess.run-compatible
 Which = Callable[[str], str | None]
@@ -153,6 +159,9 @@ class Tools:
     which: Which = shutil.which
     whisper_model: Callable[[], Path | None] = field(default=lambda: _whisper_model())
     closed: Callable[[], str] = field(default=lambda: "")  # "" = model work allowed
+    # youtube.com cookies of your signed-in browser ({}: none); only read
+    # after a bot check, written to a private file that is deleted after
+    cookies: Callable[[], dict[str, str]] = field(default=lambda: {})
 
 
 def _whisper_model() -> Path | None:
@@ -167,7 +176,12 @@ def default_tools(paths: HubPaths) -> Tools:
     def closed() -> str:
         return "" if hours.allowed(paths) else hours.closed_reason(paths) or "closed"
 
-    return Tools(closed=closed)
+    def youtube_cookies() -> dict[str, str]:
+        from workgraph.agents.study import cookies
+
+        return cookies.for_host(paths.home, "youtube.com")
+
+    return Tools(closed=closed, cookies=youtube_cookies)
 
 
 class Wait(Exception):
@@ -189,11 +203,15 @@ def _call(t: Tools, argv: list[str], timeout: int, cwd: Path | None = None) -> s
     return str(getattr(done, "stdout", "") or "")
 
 
-def _info(t: Tools, ytdlp: str, url: str) -> dict[str, Any]:
+def _info(
+    t: Tools, ytdlp: str, url: str, extra: tuple[str, ...] = ()
+) -> dict[str, Any]:
     """Title, channel, upload date and duration from ``yt-dlp -J`` (best effort)."""
     try:
         out = _call(
-            t, [ytdlp, "-J", "--no-playlist", "--no-warnings", url], META_TIMEOUT
+            t,
+            [ytdlp, *extra, "-J", "--no-playlist", "--no-warnings", url],
+            META_TIMEOUT,
         )
         data = json.loads(out)
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
@@ -208,10 +226,12 @@ def _info(t: Tools, ytdlp: str, url: str) -> dict[str, Any]:
     }
 
 
-def _captions(t: Tools, ytdlp: str, url: str, tmp: Path) -> str:
+def _captions(
+    t: Tools, ytdlp: str, url: str, tmp: Path, extra: tuple[str, ...] = ()
+) -> str:
     _call(
         t,
-        [ytdlp, "--skip-download", "--write-subs", "--write-auto-subs",
+        [ytdlp, *extra, "--skip-download", "--write-subs", "--write-auto-subs",
          "--sub-langs", "en.*", "--sub-format", "vtt", "--no-playlist",
          "-o", str(tmp / "talk.%(ext)s"), url],
         SUBS_TIMEOUT,
@@ -222,7 +242,9 @@ def _captions(t: Tools, ytdlp: str, url: str, tmp: Path) -> str:
     return talks_text.vtt_to_text(subs[0].read_text(encoding="utf-8", errors="replace"))
 
 
-def _whisper(t: Tools, ytdlp: str, url: str, tmp: Path) -> str:
+def _whisper(
+    t: Tools, ytdlp: str, url: str, tmp: Path, extra: tuple[str, ...] = ()
+) -> str:
     ffmpeg, whisper = t.which("ffmpeg"), t.which("whisper-cli")
     model = t.whisper_model()
     if not ffmpeg or not whisper or model is None:
@@ -232,7 +254,7 @@ def _whisper(t: Tools, ytdlp: str, url: str, tmp: Path) -> str:
         raise Wait(f"transcription waits for model hours: {why}")
     _call(
         t,
-        [ytdlp, "-x", "--no-playlist", "-o", str(tmp / "audio.%(ext)s"), url],
+        [ytdlp, *extra, "-x", "--no-playlist", "-o", str(tmp / "audio.%(ext)s"), url],
         AUDIO_TIMEOUT,
     )
     audio = [p for p in sorted(tmp.glob("audio.*")) if p.suffix != ".part"]
@@ -256,6 +278,39 @@ def _whisper(t: Tools, ytdlp: str, url: str, tmp: Path) -> str:
     return " ".join(txt.read_text(encoding="utf-8", errors="replace").split())
 
 
+def _fetch(
+    t: Tools, ytdlp: str, url: str, tmp: Path, extra: tuple[str, ...] = ()
+) -> tuple[dict[str, Any], str, str]:
+    """(info, transcript, how): captions first, else whisper.cpp."""
+    info = _info(t, ytdlp, url, extra)
+    text, how = _captions(t, ytdlp, url, tmp, extra), "captions"
+    if len(text) < MIN_TEXT:
+        text, how = _whisper(t, ytdlp, url, tmp, extra), "whisper.cpp"
+    return info, text, how
+
+
+def _cookie_jar(t: Tools, tmp: Path, exc: Exception) -> str | None:
+    """A Netscape cookie file (mode 600, inside ``tmp``) for a retry after
+    YouTube's bot check; None for any other error or when you are not signed
+    in to YouTube in a browser."""
+    if not BOT_CHECK.search(str(exc)):
+        return None
+    try:
+        got = t.cookies()
+    except Exception:  # Keychain refused, no browser: keep the first error
+        return None
+    if not got:
+        return None
+    rows = ["# Netscape HTTP Cookie File"] + [
+        f".youtube.com\tTRUE\t/\tTRUE\t0\t{k}\t{v}" for k, v in sorted(got.items())
+    ]
+    path = tmp / "cookies.txt"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("\n".join(rows) + "\n")
+    return str(path)
+
+
 def _slug(text: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     return s[:60].rstrip("-") or "talk"
@@ -268,10 +323,13 @@ def transcribe(paths: HubPaths, row: dict[str, Any], t: Tools) -> Path:
         raise Wait(HINT_YTDLP)
     with tempfile.TemporaryDirectory() as raw_tmp:
         tmp = Path(raw_tmp)
-        info = _info(t, ytdlp, row["url"])
-        text, how = _captions(t, ytdlp, row["url"], tmp), "captions"
-        if len(text) < MIN_TEXT:
-            text, how = _whisper(t, ytdlp, row["url"], tmp), "whisper.cpp"
+        try:
+            info, text, how = _fetch(t, ytdlp, row["url"], tmp)
+        except RuntimeError as exc:
+            jar = _cookie_jar(t, tmp, exc)
+            if jar is None:
+                raise
+            info, text, how = _fetch(t, ytdlp, row["url"], tmp, ("--cookies", jar))
     if len(text) < MIN_TEXT:
         raise RuntimeError("the transcript is empty")
     info = {**info, "url": row["url"]}

@@ -87,11 +87,17 @@ def _alive(pid: object) -> bool:
 def stalls(
     events: list[dict[str, Any]], now: dt.datetime, alive: Any = _alive
 ) -> list[dict[str, Any]]:
-    """The innermost open span of each run that stopped without ending."""
+    """The innermost open span of each run that stopped without ending.
+
+    A server command (``featurelog.serving``: stdio MCP servers and relays)
+    is ended by its client, often with SIGKILL, so its run is never a stall."""
     ended = {e.get("span") for e in events if e.get("ev") == "end"}
+    served = {e.get("span") for e in events if e.get("ev") == "serve"}
     open_: dict[str, dict[str, Any]] = {}
     for e in events:
         if e.get("ev") != "start" or e.get("span") in ended:
+            continue
+        if e.get("span") in served or (e.get("run") and e.get("run") in served):
             continue
         at = _at(e)
         if at is None or now - at < dt.timedelta(minutes=STALL_MINUTES):

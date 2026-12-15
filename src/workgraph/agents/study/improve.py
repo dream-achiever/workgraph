@@ -202,6 +202,18 @@ def failed_check(q: dict[str, Any]) -> bool:
     return check.flagged(q) or (isinstance(c, dict) and c.get("status") == "disputed")
 
 
+def repairable(q: dict[str, Any], newest: bool) -> bool:
+    """A repair candidate: it failed checking, or it is an ``incomplete``
+    answer of the newest pack, which keeps that pack's gate failing
+    (``gate.checked`` passes only verified or fixed answers). Health reported
+    the 2026-12-15 pack failed on an incomplete primer that the repair job,
+    picking disputed answers only, never took."""
+    if failed_check(q):
+        return True
+    c = q.get("check")
+    return newest and isinstance(c, dict) and c.get("status") == "incomplete"
+
+
 def any_failed(packs: Path) -> bool:
     """Some recent answer failed checking (reads files only, no models)."""
     dirs = sorted((p.parent for p in packs.glob("*/pack.json")), reverse=True)
@@ -210,7 +222,7 @@ def any_failed(packs: Path) -> bool:
             pack = load_pack(d)
         except (OSError, ValueError):
             continue
-        if any(failed_check(q) for _, q in items(pack)):
+        if any(repairable(q, d == dirs[0]) for _, q in items(pack)):
             return True
     return False
 
@@ -220,7 +232,8 @@ def candidates(
 ) -> list[tuple[Path, int]]:
     """(pack dir, question index): most urgent first, then newest pack first.
 
-    ``only_failed``: just the answers that failed checking (:func:`failed_check`).
+    ``only_failed``: just the repair candidates (:func:`repairable`), the
+    newest pack's first.
     """
     dirs = sorted((p.parent for p in packs.glob("*/pack.json")), reverse=True)
     found: list[tuple[int, int, Path, int]] = []
@@ -230,12 +243,15 @@ def candidates(
         except (OSError, ValueError):
             continue
         for i, q in items(pack):
-            if only_failed and not failed_check(q):
+            if only_failed and not repairable(q, rank == 0):
                 continue
             p = priority(q, reviewer) if q.get("answer_md") else None
             if p is not None:
                 found.append((p, rank, d, i))
-    found.sort(key=lambda x: (x[0], x[1], x[3]))
+    if only_failed:  # the newest pack is the one read today: its gate first
+        found.sort(key=lambda x: (x[1] != 0, x[0], x[1], x[3]))
+    else:
+        found.sort(key=lambda x: (x[0], x[1], x[3]))
     return [(d, i) for _, _, d, i in found]
 
 

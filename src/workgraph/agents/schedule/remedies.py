@@ -97,6 +97,10 @@ BUILTIN: list[dict[str, object]] = [
             "re:name or service not known",
             "temporary failure in name resolution",
             "no route to host",
+            # macOS getaddrinfo, and uv/reqwest's wording (skill-drift and
+            # campaign-type-skills, 2026-12-15, were filed as unknown)
+            "nodename nor servname provided",
+            "error resolving dns",
         ],
         "remedy": "No network or no route. Check Wi-Fi/VPN; give the job a "
         "`--requires` precondition so it defers instead of failing.",

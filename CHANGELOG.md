@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.148.2] - 2026-12-15
+
+- fix(health): stop counting MCP client hang-ups, sleep and lost network as failures; repair the pack the gate fails
+
 ## [0.148.1] - 2026-12-15
 
 - fix(agents): keep daily jobs from breaking: bounded site lookup, study jobs follow the installed version, hub backup unblocked

@@ -1816,7 +1816,7 @@ def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:
             f"agents backup: committed locally, push failed: {result.error}",
             file=sys.stderr,
         )
-        return 1
+        return _push_failed_exit(paths, str(result.error or ""))
     if not args.quiet:
         print(
             f"backup: {result.included} file(s), "
@@ -1824,6 +1824,20 @@ def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:
             f"{result.status}"
         )
     return 0
+
+
+def _push_failed_exit(paths: HubPaths, error: str) -> int:
+    """1, or 75 (``featurelog.LATER_EXIT``: run again later) when the push
+    failed for want of the network: the commit is kept and the next run
+    pushes it (05:42 on 2026-12-15, github.com did not resolve)."""
+    from workgraph import featurelog
+    from workgraph.agents.schedule import remedies
+
+    try:
+        found = remedies.match(paths, error)
+    except ValueError:
+        return 1
+    return featurelog.LATER_EXIT if found and found.name == "network" else 1
 
 
 def _cmd_restore(args: argparse.Namespace, paths: HubPaths) -> int:

@@ -824,4 +824,7 @@ def build_worklog(
 
 def run_stdio(*, config_path: Path | None = None) -> None:
     """Run the MCP server on stdio (Cursor / Claude Code transport)."""
+    from workgraph import featurelog
+
+    featurelog.serving()  # its client ends it (often SIGKILL): not a stall
     create_mcp_server(config_path=config_path).run(transport="stdio")

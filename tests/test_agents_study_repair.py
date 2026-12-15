@@ -102,6 +102,24 @@ def test_repair_runs_on_battery_above_the_floor_and_stops_when_done(
     assert calls == [True, True, True]  # only failed answers, until none is left
 
 
+def test_repair_starts_no_answer_that_cannot_finish_before_the_limit(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import time
+
+    from workgraph.agents.schedule.deadline import DEADLINE_ENV
+
+    _pack(paths, "2026-11-24-c", DISPUTED, DISPUTED)
+    monkeypatch.setattr(study_cli, "_models", lambda p, c: (object(), ROLES))
+    monkeypatch.setattr(policy, "power_state", lambda: policy.Power(True, False, "80"))
+    monkeypatch.setenv(DEADLINE_ENV, f"{time.time() + 30 * 60:.0f}")
+    calls: list[bool] = []
+    monkeypatch.setattr(runner, "improve_step", lambda *a: calls.append(True) or True)
+    assert study_cli._repair_in_background(paths, cfgmod.StudyConfig()) == 1
+    assert len(calls) == 1  # 30 min left after it: a 40-min check would be killed
+    assert "min left; the next answer waits" in capsys.readouterr().out
+
+
 def test_repair_waits_below_the_battery_floor(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -236,3 +254,20 @@ def test_build_pack_sends_the_questions_to_the_primer(
             saved={"outline": outline},
         )  # fmt: skip
     assert "Why shard it?" in seen["extra"]
+
+
+def test_an_incomplete_answer_of_the_newest_pack_is_repaired_first(
+    paths: HubPaths,
+) -> None:
+    packs = runner.packs_dir(paths)
+    incomplete = {**VERIFIED, "status": "incomplete"}
+    old = _pack(paths, "2026-11-28-old", DISPUTED, incomplete)
+    new = _pack(paths, "2026-12-15-new", VERIFIED, incomplete)
+    # the newest pack's incomplete answer keeps its gate failing: it goes
+    # first; an older pack's incomplete answer is not a repair candidate
+    assert improve.candidates(packs, ["r"], only_failed=True) == [(new, 1), (old, 0)]
+    used = {**incomplete, "tries": improve.MAX_TRIES, "reviewers": ["r"],
+            "tried": ["r"], "version": 3}  # fmt: skip
+    q = {"q": "q", "answer_md": "a", "check": used}
+    (new / "pack.json").write_text(json.dumps({"concept": "c", "questions": [q]}))
+    assert improve.candidates(packs, ["r"], only_failed=True) == [(old, 0)]

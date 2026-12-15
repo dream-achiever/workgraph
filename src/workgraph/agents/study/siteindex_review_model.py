@@ -22,6 +22,7 @@ from workgraph.agents.study import siteindex_store as store
 
 NAME = "review-model.json"
 BATCH = 15
+STOP_MARGIN_S = 60  # left after the last judge call, for saving and the rest
 VERDICTS = ("keep", "remove", "unsure")
 WHY = (
     "offtopic",
@@ -184,10 +185,19 @@ def judge(
     limit: int = 0,
     now: dt.datetime | None = None,
     timeout: float = 180,
+    left: Any = None,
 ) -> tuple[int, str]:
     """Each voting model judges the sites it has not judged yet (at most
-    ``limit`` sites, 0 = all); returns (sites decided now, reason it stopped)."""
+    ``limit`` sites, 0 = all); returns (sites decided now, reason it stopped).
+
+    ``left``: seconds before the scheduler stops this step (default
+    ``schedule.deadline.seconds_left``); a batch that could not finish in
+    time waits for the next run (study-sites was killed in a judge call at
+    its limit on 2026-12-15)."""
     from workgraph.agents.localmodels.runtime import ModelRuntimeError
+    from workgraph.agents.schedule import deadline
+
+    left = left or deadline.seconds_left
 
     data = load(paths)
     todo = [(h, t) for h, t in todo if not data.get(h, {}).get("verdict")]
@@ -213,6 +223,10 @@ def judge(
         ]
         for i in range(0, len(mine), BATCH):
             batch = mine[i : i + BATCH]
+            secs = left()
+            if secs is not None and secs < timeout + STOP_MARGIN_S:
+                _save(paths, data)
+                return done, f"{secs:.0f}s left of this run; the rest next run"
             try:
                 text = ask(rt, model, batch, timeout)
             except (ModelRuntimeError, OSError, ValueError) as exc:

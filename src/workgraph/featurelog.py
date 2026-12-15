@@ -293,6 +293,24 @@ def _watch_signals() -> list[tuple[int, Any]]:
     return old
 
 
+def serving() -> None:
+    """The running command is a long-lived server (a stdio MCP server, a
+    relay, a local board). Its client ends it, often with SIGKILL, so a
+    ``start`` with no ``end`` is how it stops, not a hang: a ``serve`` line
+    tells the health check not to report it as stalled. Safe to call twice."""
+    s = _COMMAND.get()
+    if s is not None and not s.serving:
+        s.serving = True
+        write(s._base("serve"))
+
+
+def note(**ctx: object) -> None:
+    """Facts for the running command's ``end`` line (no-op outside one)."""
+    s = _COMMAND.get()
+    if s is not None:
+        s.note(**ctx)
+
+
 def verdict(reason: str = "") -> None:
     """The running command's non-zero exit is a gate's answer (a pre-commit
     that blocked a commit), not a failure: its outcome becomes ``refused``."""
@@ -321,6 +339,7 @@ class Span:
         self.capture = False  # a command span: keep stderr, watch signals
         self.cwd = ""  # the working folder of a run's first command (not masked)
         self.verdict: str | None = None
+        self.serving = False  # a long-lived server: see :func:`serving`
         self.tail: _Tail | None = None
         self._signals: list[tuple[int, Any]] = []
         self._cmd_token: contextvars.Token[Span | None] | None = None

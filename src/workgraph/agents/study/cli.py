@@ -47,6 +47,9 @@ from workgraph.agents.study import progress as progressmod
 
 JOB = "study"
 REPAIR_MINUTES = 25  # one tick repairs failed answers for at most this long
+# one re-check with up to three revision rounds took 20-40 min (study-repair,
+# 2026-12-15): a second answer starts only when this much of the step is left
+REPAIR_STEP_S = 40 * 60
 REPAIR_JOB = "study-repair"
 REPAIR_EVERY = 30  # minutes between repair runs, inside the model hours only
 
@@ -767,8 +770,15 @@ def _repair_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
         return 0
     deadline = time.monotonic() + REPAIR_MINUTES * 60
     done = 0
+    from workgraph.agents.schedule.deadline import seconds_left
+
     try:
         while time.monotonic() < deadline and can_write(cfg):
+            left = seconds_left()
+            if done and left is not None and left < REPAIR_STEP_S:
+                # killed mid-check, the answer would start over next run
+                _log(f"repair: {left / 60:.0f} min left; the next answer waits")
+                break
             if not runner.improve_step(paths, cfg, roles, _chat(rt), _log, True):
                 break
             done += 1

@@ -86,3 +86,27 @@ def test_dead_hosts_counts_days_not_lines() -> None:
         [Block("study", day, body=body), Block("study", day, body=body)]
     )
     assert out == {"a.com": {day.date()}}
+
+
+def test_offline_hours_before_the_run_worked_again_is_a_real_outage() -> None:
+    # 2026-12-15: offline at 19:04 while the Mac slept, pushed at 20:13
+    slept = (
+        "[19:04:07] bookmarks: offline; the rest wait for the next run\n"
+        "[20:13:41] note /x/daily-study/a.md (committed, pushed)\n"
+    )
+    assert causes._contradicted(slept) is None
+    near = slept.replace("[20:13:41]", "[19:06:00]")
+    assert causes._contradicted(near) == slept.splitlines()[0]
+    untimed = "bookmarks: offline\nsite a: read 3, skipped 0\n"
+    assert causes._contradicted(untimed) == "bookmarks: offline"
+
+
+def test_macos_dns_failure_is_a_network_cause(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    uv_tail = (
+        "error: Request failed after 3 retries in 11.3s\n"
+        "  cause: dns error\n  cause: error resolving DNS\n"
+        "  cause: failed to lookup address information: nodename nor servname "
+        "provided, or not known\n"
+    )
+    assert remedies.match(paths, uv_tail).name == "network"  # type: ignore[union-attr]

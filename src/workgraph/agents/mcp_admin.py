@@ -168,6 +168,9 @@ def run_server(paths: HubPaths, name: str) -> int:
         finally:
             if cleanup is not None:
                 cleanup()
+    from workgraph import featurelog
+
+    featurelog.serving()  # the exec'd server is ended by its client
     sys.stdout.flush()
     os.execvpe(command, [command, *args], env)  # does not return
 

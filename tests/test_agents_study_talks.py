@@ -168,3 +168,52 @@ def test_cli_list_and_sources(
     assert "no talks" in capsys.readouterr().out
     assert h(argparse.Namespace(talks_command="sources"), paths, cfg) == 0
     assert "https://www.usenix.org/" in capsys.readouterr().out
+
+
+BOT = (
+    "ERROR: [youtube] x: Sign in to confirm you\u2019re not a bot. "
+    "Use --cookies-from-browser"
+)
+
+
+def test_bot_check_is_retried_once_with_browser_cookies(
+    paths: HubPaths, tmp_path: Path
+) -> None:
+    talks.add(paths, "https://youtu.be/x")
+    t, calls = _tools(tmp_path, captions=True)
+    plain = t.run
+    jars: list[str] = []
+
+    def run(argv: list[str], **kw: Any) -> _Done:
+        if "--cookies" not in argv:
+            calls.append(argv)
+            done = _Done(rc=1)
+            done.stderr = BOT
+            return done
+        jar = Path(argv[argv.index("--cookies") + 1])
+        jars.append(jar.read_text())
+        assert jar.stat().st_mode & 0o777 == 0o600
+        return plain(argv, **kw)
+
+    t.run = run
+    t.cookies = lambda: {"SAPISID": "s3cret"}
+    assert talks.run(paths, 5, t, lambda m: None)["done"] == 1
+    assert jars and ".youtube.com\tTRUE\t/\tTRUE\t0\tSAPISID\ts3cret" in jars[0]
+    assert "s3cret" not in json.dumps(talks.load(paths))  # never stored
+
+
+def test_bot_check_without_a_browser_sign_in_is_an_error(
+    paths: HubPaths, tmp_path: Path
+) -> None:
+    talks.add(paths, "https://youtu.be/x")
+    t, _ = _tools(tmp_path, captions=True)
+
+    def run(argv: list[str], **kw: Any) -> _Done:
+        assert "--cookies" not in argv
+        done = _Done(rc=1)
+        done.stderr = BOT
+        return done
+
+    t.run = run
+    talks.run(paths, 5, t, lambda m: None)
+    assert "not a bot" in talks.load(paths)[0]["reason"]
