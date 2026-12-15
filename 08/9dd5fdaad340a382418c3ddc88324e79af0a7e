@@ -1,0 +1,36 @@
+docs/architecture/adr/0070-local-model-clients-and-adopt.md
+  s_6df4c7a523b0e7::t_be056d8726e623 43-46
+tests/test_agents_adopt.py
+  s_6df4c7a523b0e7::t_6220e05672a609 185-193,221-222
+  s_6df4c7a523b0e7::t_781e949b94866d 181-184,194-220,223-240
+src/workgraph/agents/adopt.py
+  s_6df4c7a523b0e7::t_12b776bbbc50ae 171-181
+  s_6df4c7a523b0e7::t_1f907638236c1a 140-170,182-189
+  s_6df4c7a523b0e7::t_35551e41d1ec33 292-293
+  s_6df4c7a523b0e7::t_416a29e3b33163 361-363,365-371
+  s_6df4c7a523b0e7::t_9cbf2302e3ae36 364
+tests/test_agents_adopt_launchd.py
+  s_6df4c7a523b0e7::t_9cbf2302e3ae36 224-231
+  s_6df4c7a523b0e7::t_9860480d1b91ec 209-223,232-238
+docs/architecture/adr/0076-adopt-launchagents-into-schedule.md
+  s_6df4c7a523b0e7::t_1db8d96a6fc62e 39-42
+src/workgraph/agents/adopt_launchd.py
+  s_6df4c7a523b0e7::t_143c8db531490e 271-279,287-292
+  s_6df4c7a523b0e7::t_baab2524ba207c 379-385
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "089dd5fdaad340a382418c3ddc88324e79af0a7e",
+  "prompts": {},
+  "sessions": {
+    "s_6df4c7a523b0e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a34b821-29d6-4fb5-b006-c4198fe832ef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
