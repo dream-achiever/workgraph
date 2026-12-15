@@ -137,7 +137,56 @@ def scan(paths: HubPaths) -> list[ScriptState]:
     ]
 
 
-def alias_text(owner: Owner, original: Path, today: str | None = None) -> str:
+def is_python_script(path: Path) -> bool:
+    """A ``#!...python`` script: callers may run it as ``python3 SCRIPT``."""
+    try:
+        with path.open("rb") as fh:
+            first = fh.readline(200)
+    except OSError:
+        return False
+    return first.startswith(b"#!") and b"python" in first
+
+
+def _python_alias(owner: Owner, original: Path, today: str) -> str:
+    """Same routing as the shell alias, in Python: an editor or hook that runs
+    ``python3 SCRIPT`` would hand a shell alias to Python and crash (2026-12-15)."""
+    lines = [
+        "#!/usr/bin/env python3",
+        f"{MARKER} ({today})",
+        f"# original kept at {original}; `workgraph agents adopt --undo {owner.name}`",
+        "import os, shutil, sys",
+        f"ORIG = {str(original)!r}",
+        'WG = shutil.which("workgraph")',
+        "args = sys.argv[1:]",
+    ]
+    if owner.full:
+        lines += ["if WG:", f"    os.execv(WG, [WG, *{list(owner.command)!r}, *args])"]
+    else:
+        subs = {k: list(v) for k, v in owner.subcommands.items()}
+        lines += [
+            f"SUBS = {subs!r}",
+            "if WG and args and args[0] in SUBS:",
+            "    os.execv(WG, [WG, *SUBS[args[0]], *args[1:]])",
+        ]
+    # run the kept original as if it still lived here: its __file__, argv[0] and
+    # sibling imports stay this folder (localai imports localai_mcp next to it)
+    lines += [
+        "HERE = os.path.abspath(__file__)",
+        "sys.argv[0] = HERE",
+        "sys.path[0] = os.path.dirname(HERE)",
+        "with open(ORIG, 'rb') as fh:",
+        "    CODE = compile(fh.read(), ORIG, 'exec')",
+        "exec(CODE, {'__name__': '__main__', '__file__': HERE, "
+        "'__builtins__': __builtins__})",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def alias_text(
+    owner: Owner, original: Path, today: str | None = None, python: bool = False
+) -> str:
+    if python:
+        return _python_alias(owner, original, today or date.today().isoformat())
     orig = shlex.quote(str(original))
     lines = [
         "#!/bin/sh",
@@ -240,9 +289,8 @@ def plan(paths: HubPaths, name: str) -> Plan:
     owner = owners[name]
     script = bin_dir(paths) / name
     kept = kept_dir(paths) / name
-    out = Plan(
-        name, script, kept, alias_text(owner, kept), callers=_callers(paths, script)
-    )
+    alias = alias_text(owner, kept, python=is_python_script(script))
+    out = Plan(name, script, kept, alias, callers=_callers(paths, script))
     for move in owner.settings:
         src = _read_json(paths.home / move.source)
         dst = _read_json(paths.home / move.target)
@@ -309,6 +357,17 @@ def add_adopt_parser(asub: Any) -> None:
     )
     p.add_argument(
         "--as", dest="as_name", default="", help="schedule job name (with --launchd)"
+    )
+    p.add_argument(
+        "--models",
+        action="store_true",
+        help="with --launchd: the job runs local models (start only in model hours)",
+    )
+    p.add_argument(
+        "--requires",
+        action="append",
+        default=[],
+        help="with --launchd: add a precondition, e.g. network (repeatable)",
     )
     p.add_argument("--json", action="store_true")
 

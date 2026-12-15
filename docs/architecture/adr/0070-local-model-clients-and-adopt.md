@@ -40,6 +40,10 @@
    `~/.agents/bin/.adopted/`, moves settings (only keys the target does not set), and writes a POSIX `sh` alias
    that falls back to the original when `workgraph` is not on `PATH` or the subcommand is not mapped.
    `--undo` restores the original and refuses to overwrite a file that is not an adopt alias.
+   A Python original (`#!...python`) gets a Python alias instead (2026-12-15): editors and hooks run
+   `python3 SCRIPT`, which crashed on the `sh` alias ("SyntaxError: unmatched ')'"). Its fallback runs the kept
+   original in-process as if it still lived at its own path (`__file__`, `argv[0]`, sibling imports), because
+   scripts such as localai import modules next to them and write their own path into plists and hooks.
 3. `adopt --yes` and `adopt --undo` are human-only in the guard (hooks run these scripts). Doctor lists personal
    scripts that still duplicate a workgraph command as `info`.
 4. Built-in setup plan `personal-productivity`: doctor, scheduler (human), brief, handoff hooks via sync, MCP

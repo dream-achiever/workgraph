@@ -178,3 +178,63 @@ def test_personal_productivity_plan_is_builtin():
     assert ids[0] == "doctor" and "adopt" in ids and "model-clients" in ids
     human = {s.id for s in plan.steps if s.human}
     assert human == {"schedule", "adopt"}
+
+
+def _py_script(paths: HubPaths, name: str) -> Path:
+    p = adopt.bin_dir(paths) / name
+    # like localai: imports a module next to it and uses its own path
+    (p.parent / "sibling_mod.py").write_text("NAME = 'sib'\n")
+    p.write_text(
+        "#!/usr/bin/env python3\nimport sys, os\nimport sibling_mod\n"
+        "assert os.path.dirname(os.path.abspath(__file__)) == "
+        "os.path.dirname(os.path.abspath(sys.argv[0]))\n"
+        "if os.environ.get('SHOW_FILE'): print(os.path.abspath(__file__))\n"
+        "else: print('orig', *sys.argv[1:])\n"
+    )
+    p.chmod(0o755)
+    return p
+
+
+@pytest.mark.parametrize("via_python", [False, True])
+def test_python_script_alias_works_when_run_by_python(tmp_path, via_python):
+    """2026-12-15: an editor ran `python3 ~/.agents/bin/localai`; the shell alias
+    made Python fail with "SyntaxError: unmatched ')'"."""
+    import sys
+
+    paths = _hub(tmp_path)
+    script = _py_script(paths, "localai")
+    p = adopt.plan(paths, "localai")
+    assert p.alias.startswith("#!/usr/bin/env python3")
+    adopt.apply(paths, p)
+    assert adopt.state_of(paths, "localai") == "adopted"
+    argv = [sys.executable, str(script)] if via_python else [str(script)]
+    env = _fake_workgraph(tmp_path)
+    run = lambda *a, e=env: subprocess.run(  # noqa: E731
+        [*argv, *a], capture_output=True, text=True, env=e
+    ).stdout.strip()
+    assert run("continue-config", "-x") == (
+        "wg agents models client-config continue --write -x"
+    )
+    assert run("health") == "orig health"  # not owned: the kept original
+    no_wg = {**os.environ, "PATH": "/usr/bin:/bin"}
+    assert run("continue-config", e=no_wg) == "orig continue-config"
+    # the kept original still sees the original location (not .adopted/)
+    assert run("x", e={**env, "SHOW_FILE": "1"}) == str(script.resolve())
+    assert adopt.undo(paths, "localai").read_text().startswith("#!/usr/bin/env python3")
+
+
+def test_full_python_alias_and_shell_alias_unchanged(tmp_path):
+    import sys
+
+    paths = _hub(tmp_path)
+    script = _py_script(paths, "context-handoff")
+    adopt.apply(paths, adopt.plan(paths, "context-handoff"))
+    out = subprocess.run(
+        [sys.executable, str(script), "hook", "prompt"],
+        capture_output=True,
+        text=True,
+        env=_fake_workgraph(tmp_path),
+    ).stdout.strip()
+    assert out == "wg agents handoff hook prompt"
+    _script(paths, "unhide-project")  # a shell original keeps the shell alias
+    assert adopt.plan(paths, "unhide-project").alias.startswith("#!/bin/sh")

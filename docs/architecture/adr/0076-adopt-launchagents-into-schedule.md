@@ -36,6 +36,10 @@
    - Output paths, `Nice`, `LowPriorityIO`, `ProcessType` and `ThrottleInterval` are dropped with a note.
      Every other key is a blocker.
    - The step timeout is 3600 s (launchd had none). The job records `origin: "launchd:LABEL"`.
+   - What a plist cannot say is added by the developer (2026-12-15): `--models` marks a job that runs local
+     models, so it starts only inside the model hours (ADR-0087); `--requires network` (repeatable, any
+     schedule precondition) holds it until the precondition holds. Both default off: the conversion is
+     unchanged without them.
 3. `--yes` copies the plist to `~/.agents/schedule/adopted-launchagents/`, adds the job, runs
    `launchctl bootout`, and removes the original. `--undo LABEL` removes the job, restores the plist and
    bootstraps it. `--as NAME` picks the job name when the default clashes. A missing dispatcher is reported.

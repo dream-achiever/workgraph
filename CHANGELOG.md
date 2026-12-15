@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.151.1] - 2026-12-15
+
+- fix(agents): keep adopted Python scripts working when run as python3 SCRIPT, and let adopted LaunchAgents wait for model hours or network
+
 ## [0.151.0] - 2026-12-15
 
 - feat(study): show site index progress per day with the root cause of each short day

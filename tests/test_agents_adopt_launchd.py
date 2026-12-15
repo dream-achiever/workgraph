@@ -206,6 +206,36 @@ def test_plan_refuses_name_clash_and_blocked(tmp_path):
         al.plan(paths, "com.me.b")
 
 
+def test_plan_marks_model_job_and_preconditions(tmp_path):
+    paths = _hub(tmp_path)
+    _plist(paths, "com.me.m", StartCalendarInterval={"Hour": 9, "Minute": 15})
+    plain = _j(al.plan(paths, "com.me.m"))
+    assert plain.models is False and plain.requires == []  # default: as before
+    job = _j(al.plan(paths, "com.me.m", models=True, requires=["network", "network"]))
+    assert job.models is True and job.requires == ["network"]
+    with pytest.raises(ValueError, match="precondition"):
+        al.plan(paths, "com.me.m", requires=["moon-phase"])
+
+
+def test_cli_models_flag_reaches_saved_job(tmp_path, capsys):
+    paths = _hub(tmp_path)
+    _plist(paths, "com.me.c", StartCalendarInterval={"Hour": 9, "Minute": 15})
+    args = argparse.Namespace(
+        name="com.me.c",
+        undo=False,
+        yes=False,
+        json=True,
+        launchd=True,
+        as_name="",
+        models=True,
+        requires=["ac-power"],
+    )
+    assert al.cmd(args, paths) == 0
+    out = capsys.readouterr().out
+    assert '"models": true' in out and '"ac-power"' in out
+    assert model.load_jobs(paths) == {}  # dry run writes nothing
+
+
 def test_undo_reports_failed_bootstrap(tmp_path):
     paths = _hub(tmp_path)
     _plist(paths, "com.me.u", StartInterval=600)

@@ -268,7 +268,15 @@ def find(paths: HubPaths, label: str) -> Agent:
 
 
 # ---- apply / undo -------------------------------------------------------------------
-def plan(paths: HubPaths, label: str, name: str = "") -> Agent:
+def plan(
+    paths: HubPaths,
+    label: str,
+    name: str = "",
+    models: bool = False,
+    requires: tuple[str, ...] | list[str] = (),
+) -> Agent:
+    """``models``/``requires`` add what launchd cannot say: the job runs local
+    models (start only in the model hours) or needs a precondition (network…)."""
     a = find(paths, label)
     if a.state != "adoptable":
         why = "; ".join(a.blockers) if a.blockers else f"it is {a.state}"
@@ -276,6 +284,12 @@ def plan(paths: HubPaths, label: str, name: str = "") -> Agent:
     assert a.job is not None
     if name:
         a.job.name = name
+    if models:
+        a.job.models = True
+    for r in requires:
+        if r not in a.job.requires:
+            a.job.requires.append(r)
+    if name or models or requires:
         a.job.validate()
     jobs = model.load_jobs(paths)
     if a.job.name in jobs:
@@ -362,7 +376,13 @@ def cmd(args: argparse.Namespace, paths: HubPaths) -> int:
         if args.undo:
             print(f"restored and loaded {undo(paths, args.name)}")
             return 0
-        a = plan(paths, args.name, getattr(args, "as_name", "") or "")
+        a = plan(
+            paths,
+            args.name,
+            getattr(args, "as_name", "") or "",
+            models=bool(getattr(args, "models", False)),
+            requires=list(getattr(args, "requires", None) or []),
+        )
     except (ValueError, RuntimeError) as exc:
         print(f"adopt: {exc}")
         return 2
