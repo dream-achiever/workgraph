@@ -52,6 +52,16 @@ GONE = ("dead", "parked", "repurposed", "insecure", "notfound", "malicious")
 # and repurposed are about what the site is, so they count at once.
 TRANSIENT = ("dead", "insecure", "notfound")
 LIVE = ("ok", "moved")
+# errors of this Mac's network, not of one site: no DNS, no route
+NET_ERROR = re.compile(
+    r"cannot resolve|network is unreachable|no route to host|"
+    r"nodename nor servname|name resolution|name or service not known",
+    re.I,
+)
+OUTAGE_SHARE = 0.3  # of sites that worked failing with NET_ERROR = outage
+OUTAGE_MIN_LIVE = 5  # fewer working sites in a run: ask the internet probe
+HEAL_PER_RUN = 300  # sites re-checked per hourly heal run
+CANARIES = 12  # working sites added to a heal run as the network check
 NOT_FOUND = {404, 410}
 SEEDS_TRIED = 3  # bookmarked pages tried before a 404 home page means gone
 UA = (
@@ -440,6 +450,68 @@ def keep(paths: HubPaths, host: str, on: bool = True) -> None:
     save(paths, data)
 
 
+def _internet_up() -> bool:
+    from workgraph.agents.study import siteindex_outage
+
+    return siteindex_outage.internet_up()
+
+
+def outage_hosts(
+    out: dict[str, Probe],
+    data: dict[str, dict[str, Any]],
+    online: Callable[[], bool] | None = None,
+) -> set[str]:
+    """Hosts not to judge because this Mac's network failed during the
+    check: every network-error dead host when at least ``OUTAGE_SHARE`` of
+    the sites that worked before failed that way, or when the internet
+    probe (``online``) fails. Empty when the network was fine."""
+    net = {
+        h for h, p in out.items() if p.state == "dead" and NET_ERROR.search(p.detail)
+    }
+    if not net:
+        return set()
+    live = [h for h in out if (data.get(h) or {}).get("state") in LIVE]
+    failed = [h for h in live if h in net]
+    if len(live) >= OUTAGE_MIN_LIVE and len(failed) >= OUTAGE_SHARE * len(live):
+        return net
+    return set() if (online or _internet_up)() else net
+
+
+def heal_sites(
+    paths: HubPaths,
+    sites: list[dict[str, Any]],
+    today: dt.date | None = None,
+    limit: int = HEAL_PER_RUN,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(sites to re-check, working sites as the network check) for one heal
+    run: first sites a network error left out (dead, ``NET_ERROR``), then
+    working sites that wait on their second check (``failing_since``); most
+    bookmarked first, each at most once a day (``rechecked``)."""
+    data = load(paths)
+    day = (today or dt.date.today()).isoformat()
+
+    def rank(st: dict[str, Any]) -> int | None:
+        if st.get("rechecked") == day or st.get("state") == "kept":
+            return None
+        if st.get("state") == "dead" and NET_ERROR.search(str(st.get("detail") or "")):
+            return 0
+        return 1 if st.get("failing_since") else None
+
+    due = []
+    canaries = []
+    for s in sites:
+        st = data.get(s["host"]) or {}
+        r = rank(st)
+        if r is not None:
+            due.append((r, -int(s.get("bookmarks") or 0), s["host"], s))
+        elif st.get("state") == "ok" and not st.get("failing_since"):
+            canaries.append((-int(s.get("bookmarks") or 0), s["host"], s))
+    picked = [t[-1] for t in sorted(due, key=lambda t: t[:3])[: max(0, limit)]]
+    if not picked:
+        return [], []
+    return picked, [t[-1] for t in sorted(canaries, key=lambda t: t[:2])[:CANARIES]]
+
+
 def check(
     paths: HubPaths,
     sites: list[dict[str, Any]],
@@ -449,12 +521,19 @@ def check(
     log: Log = lambda m: None,
     dry_run: bool = False,
     bad: set[str] | None = None,
+    online: Callable[[], bool] | None = None,
+    mark: str = "",
+    archive: bool = True,
 ) -> dict[str, Probe]:
     """Probe ``sites``; a failure is tried again, slower, after the rest.
     A host on the malware/phishing list ``bad`` is not visited at all.
     A working site that fails (``TRANSIENT``) keeps its state until a check
     on a later day fails too. Saves each state (unless ``dry_run``) and
-    returns them by host, as saved."""
+    returns them by host, as saved. Hosts that failed because this Mac's
+    network was down (``outage_hosts``; ``online`` = internet probe) keep
+    their saved state. ``mark``: a key set to the day on each saved host
+    (``rechecked`` for heal runs); ``archive``: ask the Internet Archive
+    where dead sites went."""
     from workgraph.agents.study import siteindex_blocklist as blocklist
 
     day = (today or dt.date.today()).isoformat()
@@ -479,8 +558,15 @@ def check(
             log(f"second, slower try for {len(again)} that did not answer")
             for h, p in pool.map(lambda t: one(t, SECOND_TIMEOUT_S), again):
                 out[h] = p
-    gone = [h for h, p in out.items() if p.state == "dead"]
-    if gone:  # the archive asks for gentle use: a few at a time
+    data = load(paths)
+    outage = outage_hosts(out, data, online)
+    if outage:
+        log(
+            f"network outage: {len(outage)} sites failed with a network error; "
+            "they keep their last state and are checked again next run"
+        )
+    gone = [h for h, p in out.items() if p.state == "dead" and h not in outage]
+    if gone and archive:  # the archive asks for gentle use: a few at a time
         log(f"asking the Internet Archive where {len(gone)} gone sites went")
         with ThreadPoolExecutor(max_workers=ARCHIVE_WORKERS) as pool:
             locate = (
@@ -494,19 +580,26 @@ def check(
             for h, moved in found:
                 if moved is not None:
                     out[h] = moved
-    data = load(paths)
     for h, p in list(out.items()):
         old = data.get(h) or {}
         if old.get("state") == "kept":
             continue  # your choice wins over the check
+        if h in outage:  # this Mac was offline, not the site: no verdict
+            why = f"not judged: this Mac's network failed ({p.detail[:120]})"
+            st = str(old.get("state") or "unjudged")
+            out[h] = Probe(st, str(old.get("final") or ""), why, p.code)
+            continue
+        extra = {mark: day} if mark else {}
         since = str(old.get("failing_since") or day)
         if p.state in TRANSIENT and old.get("state") in LIVE and since == day:
             # first bad check of a working site: it stays until the next one
-            data[h] = old | {"checked": day, "failing_since": day, "failing": p.state}
+            data[h] = old | {
+                "checked": day, "failing_since": day, "failing": p.state, **extra,
+            }  # fmt: skip
             why = f"{p.detail}; failed once, left out if the next check fails too"
             out[h] = Probe(str(old["state"]), str(old.get("final") or ""), why, p.code)
             continue
-        data[h] = asdict(p) | {"checked": day}
+        data[h] = asdict(p) | {"checked": day, **extra}
     if not dry_run:
         save(paths, data)
     return out

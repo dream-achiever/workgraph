@@ -1343,9 +1343,10 @@ def _schedule(
             "network: indexes your bookmarked websites, signed in first"
         )
         print(
-            f"added job {siteindex_run.ALIVE_JOB}: daily with network: leaves "
-            "out websites that are gone, 404, insecure or on a malware/phishing "
-            "list, follows renamed ones"
+            f"added job {siteindex_run.ALIVE_JOB}: hourly with network: once a "
+            "day leaves out websites that are gone, 404, insecure or on a "
+            "malware/phishing list, follows renamed ones; the other hours "
+            "re-checks sites a network error left out"
         )
     if cfg.talks_auto:
         print(

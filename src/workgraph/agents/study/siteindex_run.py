@@ -756,13 +756,18 @@ ALIVE_JOB = "study-sites-alive"
 ALIVE_EVERY_DAYS = 1  # the command skips until the last check is this old
 
 
+ALIVE_EVERY_MINUTES = 60  # hourly, around the clock: heal runs between full checks
+
+
 def alive_job() -> Any:
-    """Daily: visit every bookmarked website; dead, parked, insecure, 404 and
-    malware/phishing ones leave the index list (and their indexed pages are
-    swept by the next index run), renamed ones are followed
-    (``siteindex_alive``). The command runs a check only when the last one is
-    ``ALIVE_EVERY_DAYS`` old, so a day the Mac slept through catches up the
-    next day it is on. No model runs."""
+    """Hourly, 24x7: once a day visit every bookmarked website; dead, parked,
+    insecure, 404 and malware/phishing ones leave the index list (and their
+    indexed pages are swept by the next index run), renamed ones are followed
+    (``siteindex_alive``). The command runs a full check only when the last
+    one is ``ALIVE_EVERY_DAYS`` old, so a day the Mac slept through catches up
+    the next day it is on; the other hours it re-checks sites a network error
+    left out and sites waiting on a second check (``--heal``), so a check run
+    during an outage is undone within the hour. No model runs."""
     from workgraph.agents.schedule.model import Job, Step
 
     return Job(
@@ -773,7 +778,7 @@ def alive_job() -> Any:
                 75 * 60,  # ~2,000 sites took 24 min, plus the archive lookups
             )
         ],
-        every_minutes=24 * 60,
+        every_minutes=ALIVE_EVERY_MINUTES,
         requires=["network"],
         notify="failure",
         writes=["~/.agents/study/siteindex/alive.json"],

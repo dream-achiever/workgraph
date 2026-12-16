@@ -83,7 +83,9 @@ FIX: dict[str, tuple[str, str]] = {
     "unreachable": (
         "auto",
         "an unreachable site is tried again next run, and rests 1-16 days "
-        "after 3 failed days; the daily alive check drops dead ones",
+        "after 3 failed days; the daily alive check drops dead ones "
+        "(never during a network outage; sites it left out by a network "
+        "error are re-checked hourly)",
     ),
     "signin": (
         "auto",

@@ -27,6 +27,12 @@ def add_parser(sub: Any) -> None:
     al.add_argument(
         "--show", action="store_true", help="show the last check, visit nothing"
     )
+    al.add_argument(
+        "--heal",
+        action="store_true",
+        help="re-check only sites a network error left out or that wait on a "
+        "second check (the hourly job does this between full checks)",
+    )
     al.add_argument("--scheduled", action="store_true", help=argparse.SUPPRESS)
 
 
@@ -80,7 +86,7 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
         if age is not None and age < siteindex_run.ALIVE_EVERY_DAYS:
             every = siteindex_run.ALIVE_EVERY_DAYS
             print(f"last check {age} days ago; next after {every}")
-            return 0
+            args.heal = True  # between full checks: undo network-error verdicts
     raw = crawl.candidates(paths, alive=False)
     raw += crawl.blog_hosts(paths, raw)  # blogs that replace company sites
     bkm = {s["host"]: int(s.get("bookmarks") or 0) for s in raw}
@@ -88,11 +94,13 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
         _print(alive.load(paths), bkm)
         return 0
     sites = [s for s in raw if args.host.lower() in s["host"]]
-    if args.limit:
-        sites = sites[: args.limit]
+    if args.limit and not getattr(args, "heal", False):
+        sites = sites[: args.limit]  # heal: --limit caps the sites re-checked
     if not sites:
         print("no websites match")
         return 0
+    if getattr(args, "heal", False):
+        return _heal(args, paths, sites)
     before = {h: str(v.get("state")) for h, v in alive.load(paths).items()}
     from workgraph.agents.study import siteindex_blocklist as blocklist
 
@@ -118,6 +126,49 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
     if args.dry_run:
         print("(dry run: nothing saved)")
     else:
+        _relist(paths)
+    return 0
+
+
+def _heal(args: argparse.Namespace, paths: HubPaths, sites: list[Any]) -> int:
+    """Re-check sites a network error left out and sites waiting on their
+    second check, with a few working sites as the network check."""
+    from workgraph.agents.study import siteindex_alive as alive
+
+    picked, canaries = alive.heal_sites(
+        paths, sites, limit=args.limit or alive.HEAL_PER_RUN
+    )
+    if not picked:
+        print(
+            "nothing to re-check: no site was left out by a network error "
+            "or waits on a second check"
+        )
+        return 0
+    before = {h: str(v.get("state")) for h, v in alive.load(paths).items()}
+    print(
+        f"re-checking {len(picked)} websites a network error left out or that "
+        f"wait on a second check ({len(canaries)} working ones as the network check)"
+    )
+    got = alive.check(
+        paths,
+        picked + canaries,
+        workers=args.workers,
+        log=print,
+        dry_run=args.dry_run,
+        mark="rechecked",
+        archive=False,
+    )
+    back = sorted(
+        h for h in (s["host"] for s in picked)
+        if before.get(h) in alive.GONE and got[h].state in alive.LIVE
+    )  # fmt: skip
+    still = sum(1 for s in picked if got[s["host"]].state in alive.GONE)
+    print(f"back in the index: {len(back)}; still left out: {still}")
+    if back:
+        print("  " + ", ".join(back[:30]) + (" ..." if len(back) > 30 else ""))
+    if args.dry_run:
+        print("(dry run: nothing saved)")
+    elif back:
         _relist(paths)
     return 0
 

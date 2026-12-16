@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.152.8] - 2026-12-17
+
+- fix(study): keep a network outage from leaving live sites out and re-check them hourly
+
 ## [0.152.7] - 2026-12-16
 
 - fix(study): keep pages that fit no goal of the latest version out of the site index
