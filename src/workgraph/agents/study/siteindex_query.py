@@ -289,10 +289,14 @@ def refused(con: sqlite3.Connection) -> dict[str, int]:
 
 
 def status(paths: HubPaths) -> list[dict[str, Any]]:
+    from workgraph.agents.study import siteindex_goal_index as gidx
+
     out = []
+    strict = gidx.enabled(paths)  # goal_only: off-goal pages are not indexed
     for h in store.hosts(paths):
         with store.connect(paths, h, create=False) as con:
             c = store.counts(con)
+            offgoal = gidx.count(con) if strict else 0
             # Progress = pages handled / (handled + still waiting in the queue).
             # A failed page put back in the queue counts as waiting, not handled.
             done = con.execute(
@@ -323,6 +327,9 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
                 {
                     "host": h,
                     "ok": c["pages"].get("ok", 0),
+                    # read pages that fit no goal: kept out of the index
+                    "offgoal": offgoal,
+                    "indexed": c["pages"].get("ok", 0) - offgoal,
                     "queued": c["queued"],
                     "signin": c["pages"].get("signin", 0),
                     "gone": c["pages"].get("gone", 0),

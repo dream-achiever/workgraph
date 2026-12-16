@@ -50,6 +50,7 @@ from workgraph.agents.study import bookmarks, sites
 from workgraph.agents.study import siteindex_bookmark_rank as bmrank
 from workgraph.agents.study import siteindex_companies as companies
 from workgraph.agents.study import siteindex_crawl_goal as goalcrawl
+from workgraph.agents.study import siteindex_goal_index as gidx
 from workgraph.agents.study import siteindex_graph as graph
 from workgraph.agents.study import siteindex_interview_exp as interview
 from workgraph.agents.study import siteindex_leetcode as leetcode
@@ -633,6 +634,8 @@ def crawl(
     bookmarked = {norm_url(u) for u in site.get("seeds") or []}
     budget = int(site.get("budget") or budget_for(site.get("bookmarks", 1)))
     fr: Frontier | None = None
+    # goal_only: pages that fit no goal are read but never indexed
+    strict = bool(goals) and gidx.enabled(paths)
     if goals:
         from workgraph.agents.study.siteindex_frontier import Frontier
 
@@ -645,6 +648,7 @@ def crawl(
             sem=sem,
             thin=thin,
             take_all=not site.get("goal_only")  # company posts: goal ones only
+            and not strict  # goal_only: no site is read whole regardless
             and (
                 not site.get("whole", True)
                 or str(site.get("source") or "").startswith("pack:")
@@ -920,6 +924,8 @@ def crawl(
             total += 1
             if fr is not None:
                 goalcrawl.after_read(con, fr, q, ex, prev, etag, modified, get, log)
+                if strict and gidx.settle(con, url):
+                    got["off_goal"] = got.get("off_goal", 0) + 1
                 if site.get("interview") and url not in (site.get("marks") or {}):
                     # an interview experience that fits no goal: out of search
                     interview.drop_off_goal(con, url, RELEVANT, today.isoformat())
@@ -937,6 +943,13 @@ def crawl(
             con.commit()
             if pause:
                 time.sleep(pause)
+        if strict:  # a new goal: pages that fit no longer out, fitting ones in
+            moved = gidx.sync(con)
+            if moved["hidden"] or moved["back"]:
+                log(
+                    f"{host}: {moved['hidden']} pages that fit no goal taken out "
+                    f"of the index, {moved['back']} that fit again put back"
+                )
         graph.finalize(paths, con, host)
         if (
             not got["stopped"]

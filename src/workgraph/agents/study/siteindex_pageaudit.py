@@ -772,6 +772,9 @@ def _audit_hosts(
     seen = set(done)
     out["partial"] = False
     ran = 0
+    from workgraph.agents.study import siteindex_goal_index as gidx
+
+    strict = bool(goals) and gidx.enabled(paths)  # goal_only: goal pages only
     for host in hosts:
         if host in seen:
             continue
@@ -784,6 +787,12 @@ def _audit_hosts(
             with store.connect(paths, host, create=False) as con:
                 if realign(con, goals, ver, sem):
                     out["realigned"].append(host)
+                if strict:
+                    moved = gidx.sync(con)
+                    if moved["hidden"] or moved["back"]:
+                        idx = out.setdefault("goal_index", {"hidden": 0, "back": 0})
+                        idx["hidden"] += moved["hidden"]
+                        idx["back"] += moved["back"]
                 got = audit(con, today)
         except sqlite3.Error as exc:  # an empty or foreign graph.db
             out["failed"].append(f"{host} ({type(exc).__name__}: {exc})")

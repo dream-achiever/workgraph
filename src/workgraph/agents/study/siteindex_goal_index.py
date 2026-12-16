@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Only pages that fit the current goal stay in the website index
+(``goal_only``, 2026-12-16).
+
+A page read by the goal crawl is scored for every goal; one that fits none
+of them is ``dormant`` (``siteindex_frontier.save_scores``). With
+``goal_only`` on, a dormant page is not indexed: its search text, graph
+nodes and outgoing site links (``cites``) are removed, so no search, card,
+pack, topic list or site suggestion can reach it. The page row stays with its
+text and meaning vector, so it is not read again for nothing and is scored
+again when the goal changes.
+
+When a new goal version makes a hidden page fit again (``Frontier.start`` or
+the doctor's ``realign`` scores it again), ``sync`` puts it back: its search
+text at once, its graph nodes after a re-read queued at the weekly re-read
+priority (``siteindex_refresh.VIA``).
+
+Hub pages (lists of goal posts: ``hub`` at least ``RELEVANT``) are not
+dormant and stay; you can bring back any page with ``study site mark URL
+useful`` (a mark wins over the scores). With ``goal_only`` off nothing
+changes.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from typing import Any
+
+from workgraph.agents.study import siteindex_refresh as refresh
+from workgraph.agents.study import siteindex_store as store
+
+
+def enabled(paths: Any, cfg: Any = None) -> bool:
+    """The study config's ``goal_only`` (off when the config cannot be read)."""
+    if cfg is not None:
+        return bool(getattr(cfg, "goal_only", False))
+    from workgraph.agents.study import config as cfgmod
+
+    try:
+        return bool(cfgmod.load(paths).goal_only)
+    except (OSError, ValueError):
+        return False
+
+
+def hide(con: sqlite3.Connection, url: str) -> None:
+    """One page out of the index: no search text, graph nodes or site links."""
+    con.execute("DELETE FROM fts WHERE url=?", (url,))
+    store.clear_derived(con, url)
+    con.execute("DELETE FROM cites WHERE src=?", (url,))
+
+
+def settle(con: sqlite3.Connection, url: str) -> bool:
+    """Hide ``url`` when it is a dormant page; True when hidden."""
+    r = con.execute(
+        "SELECT 1 FROM pages WHERE url=? AND status='ok' AND dormant=1", (url,)
+    ).fetchone()
+    if r is None:
+        return False
+    hide(con, url)
+    return True
+
+
+def _indexed(con: sqlite3.Connection) -> set[str]:
+    urls = {r[0] for r in con.execute("SELECT url FROM fts")}
+    urls |= {r[0] for r in con.execute("SELECT DISTINCT url FROM nodes") if r[0]}
+    urls |= {r[0] for r in con.execute("SELECT DISTINCT src FROM cites")}
+    return urls
+
+
+def sync(con: sqlite3.Connection) -> dict[str, int]:
+    """Make the index match the pages' current goal scores: dormant pages
+    out, pages that fit again back in. Returns ``{"hidden", "back"}``."""
+    indexed = _indexed(con)
+    hidden = back = 0
+    rows = con.execute(
+        "SELECT url, title, headings, text, depth, dormant FROM pages "
+        "WHERE status='ok' AND goal_ver IS NOT NULL AND goal_ver != ''"
+    ).fetchall()
+    in_fts = {r[0] for r in con.execute("SELECT url FROM fts")}
+    for r in rows:
+        url = r["url"]
+        if r["dormant"]:
+            if url in indexed:
+                hide(con, url)
+                hidden += 1
+        elif url not in in_fts and r["text"]:
+            _show(con, r)
+            back += 1
+    return {"hidden": hidden, "back": back}
+
+
+def _show(con: sqlite3.Connection, r: sqlite3.Row) -> None:
+    import json
+
+    try:
+        heads = json.loads(r["headings"] or "[]")
+    except ValueError:
+        heads = []
+    con.execute(
+        "INSERT INTO fts(url, title, headings, text) VALUES (?, ?, ?, ?)",
+        (r["url"], r["title"] or "", " | ".join(map(str, heads)), r["text"]),
+    )
+    # its graph nodes come back with a re-read (the weekly re-read's lane)
+    store.enqueue(con, r["url"], int(r["depth"] or 0), refresh.PRIO, refresh.VIA)
+
+
+def count(con: sqlite3.Connection) -> int:
+    """Pages read but kept out of the index: they fit no goal now."""
+    return int(
+        con.execute(
+            "SELECT COUNT(*) FROM pages WHERE status='ok' AND dormant=1"
+        ).fetchone()[0]
+    )

@@ -439,7 +439,8 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     )
     for r in rows:
         print(
-            f"{r['host']:{w}} {_bar(r['progress']):>15} {r['ok']:>5} "
+            f"{r['host']:{w}} {_bar(r['progress']):>15} "
+            f"{r.get('indexed', r['ok']):>5} "
             f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
             f"{r.get('refused', 0):>7} {r['signin']:>4} "
             f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
@@ -573,7 +574,8 @@ def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int
         print(f"{_blog_line(name, bs.total(rs))}\n{head}")
         for r in sorted(rs, key=lambda r: (r["progress"], -r["ok"])):
             print(
-                f"{r['host']:{w}} {_bar(r['progress']):>15} {r['ok']:>5} "
+                f"{r['host']:{w}} {_bar(r['progress']):>15} "
+                f"{r.get('indexed', r['ok']):>5} "
                 f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
                 f"{r.get('refused', 0):>7}  "
                 f"{r.get('last', '') or ('not read yet' if not r['ok'] else '')}"
@@ -656,7 +658,8 @@ def _bar(share: float, width: int = 10) -> str:
 
 
 def _status_total(rows: list[dict[str, Any]]) -> None:
-    pages = sum(r["ok"] for r in rows)
+    pages = sum(r.get("indexed", r["ok"]) for r in rows)
+    offgoal = sum(r.get("offgoal", 0) for r in rows)
     queued = sum(r["queued"] for r in rows)
     failed = sum(r.get("fixable", r["failed"]) for r in rows)
     finished = sum(1 for r in rows if r["queued"] == 0)
@@ -680,6 +683,13 @@ def _status_total(rows: list[dict[str, Any]]) -> None:
         f"\n{len(rows)} sites, {finished} with nothing left to read; "
         f"{pages} pages indexed, {queued} waiting, {failed} failed"
         + (f" ({why})" if why else "")
+        + (
+            f"\n{offgoal} pages read fit no goal of the latest version: "
+            "kept out of the index (back if the goal changes, or with "
+            "`study site mark URL useful`)"
+            if offgoal
+            else ""
+        )
         + (
             f"\nsite refuses after every fix: {sum(gave.values())} ({_joined(gave)}); "
             + REFUSED_NOTE
