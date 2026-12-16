@@ -107,7 +107,9 @@ PRESETS: dict[str, dict[str, Any]] = {
     "ai-engineer": {
         "text": "large language models, LLM, retrieval augmented generation, "
         "RAG, embeddings, vector database, prompt engineering, fine tuning, "
-        "LLM evaluation, AI agents, transformers, LangChain, knowledge base",
+        "LLM evaluation, AI agents, transformers, LangChain, knowledge base, "
+        "AI evals, LLM evals, LLM as a judge, eval set, LLM observability, "
+        "LLM guardrails, LoRA",
         "kinds": list(LEARN_KINDS),
     },
     "frontend": {

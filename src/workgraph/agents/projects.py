@@ -360,13 +360,16 @@ def _sync_repo(
                 result.servers.setdefault(name, (repo.name, entry))
 
     # 5) project skills -> staged; global only once approved (see stage_skills)
-    skills: dict[str, dict[str, str]] = {}
+    per_dir: dict[str, dict[str, dict[str, str]]] = {}
     for rel, _src, text in sources:
         for skill_dir in SKILL_DIRS:
             if rel.startswith(skill_dir):
                 parts = rel[len(skill_dir) :].split("/", 1)
                 if len(parts) == 2 and _safe_parts(parts):
-                    skills.setdefault(parts[0], {})[parts[1]] = text
+                    per_dir.setdefault(parts[0], {}).setdefault(skill_dir, {})[
+                        parts[1]
+                    ] = text
+    skills = {name: _merge_skill_dirs(name, dirs) for name, dirs in per_dir.items()}
     _stage_skills(ctx, repo, store, skills)
 
     # 6) merged per-project instructions
@@ -437,6 +440,28 @@ def _approvals(store: Path) -> dict[str, str]:
         return {}
     data = json.loads(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
+
+
+def _merge_skill_dirs(name: str, dirs: dict[str, dict[str, str]]) -> dict[str, str]:
+    """One skill can sit in several skill folders. A repo may keep it once (e.g.
+    ``.claude/skills/x/``) and write small pointer files elsewhere whose SKILL.md
+    only says "read .claude/skills/x/SKILL.md". Such a pointer is dropped when the
+    folder it names is present, so the real skill is installed, not a pointer to
+    a path that is hidden or missing. Otherwise the folders merge as before."""
+    pointers = {
+        d
+        for d, files in dirs.items()
+        if any(
+            f"{other}{name}/SKILL.md" in files.get("SKILL.md", "")
+            for other in dirs
+            if other != d
+        )
+    }
+    merged: dict[str, str] = {}
+    for d, files in dirs.items():  # source order, as before
+        if d not in pointers or len(pointers) == len(dirs):
+            merged.update(files)
+    return merged
 
 
 def _install_skill(

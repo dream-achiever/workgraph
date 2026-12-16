@@ -192,6 +192,41 @@ def test_stage_and_approve_skills(tmp_path: Path) -> None:
     assert pj.pending_skills(_ctx(tmp_path / "other")) == []
 
 
+def test_merge_skill_dirs_prefers_real_skill_over_pointer() -> None:
+    real = {"SKILL.md": "---\nname: s\n---\nreal body\n", "references/a.md": "a"}
+    pointer = {
+        "SKILL.md": "---\nname: s\n---\nRead `.claude/skills/s/SKILL.md` first.\n"
+    }
+    # pointers listed before and after the real folder (source order) both lose
+    dirs = {
+        ".agents/skills/": pointer,
+        ".claude/skills/": real,
+        ".github/skills/": pointer,
+    }
+    assert pj._merge_skill_dirs("s", dirs) == real
+    # a pointer to a folder that is not in the repo is kept: nothing better exists
+    assert pj._merge_skill_dirs("s", {".agents/skills/": pointer}) == pointer
+    assert (
+        pj._merge_skill_dirs(
+            "s", {".agents/skills/": pointer, ".github/skills/": pointer}
+        )
+        == pointer
+    )
+
+
+def test_merge_skill_dirs_without_pointers_merges_in_source_order() -> None:
+    first = {"SKILL.md": "one\n", "a.md": "a"}
+    second = {"SKILL.md": "two\n", "b.md": "b"}
+    merged = pj._merge_skill_dirs(
+        "s", {".github/skills/": first, ".claude/skills/": second}
+    )
+    assert merged == {
+        "SKILL.md": "two\n",
+        "a.md": "a",
+        "b.md": "b",
+    }  # last copy wins, as before
+
+
 def test_link_skill_sources(tmp_path: Path) -> None:
     ctx = _ctx(tmp_path)
     src = tmp_path / "skills"

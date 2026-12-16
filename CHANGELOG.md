@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.152.6] - 2026-12-16
+
+- fix(study): keep off-goal pages out of site cards and score goal v4 inference and eval pages as goal pages
+
 ## [0.152.5] - 2026-12-16
 
 - fix(study): stop listing sites you signed in to in site signin

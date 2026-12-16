@@ -129,6 +129,36 @@ def test_cards_from_cheatsheets_and_questions_once(tmp_path: Path) -> None:
     assert practice.cards(paths, day=DAY) == 0  # never twice
 
 
+def test_cards_with_goal_only_come_from_goal_pages_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before: an off-goal cheatsheet (Redis release notes, NumPy questions)
+    still filled the deck with goal_only on; now only goal pages do, and a
+    site never scored for a goal keeps all its cards."""
+    paths = HubPaths(tmp_path)
+    monkeypatch.setattr(practice, "cards", lambda *a, **k: 0)
+    _index(paths)
+    monkeypatch.undo()
+    with store.connect(paths, "learn.example.org") as con:
+        con.execute("UPDATE pages SET content=0.1 WHERE kind='cheatsheet'")
+        con.execute("UPDATE pages SET content=0.9 WHERE kind='interview'")
+        con.execute(
+            "INSERT INTO page_goal (url, goal, content, hub, why) "
+            "SELECT url, 'sd', content, 0, '[]' FROM pages"
+        )
+    cfg = cfgmod.load(paths)
+    cfg.goal_only = True
+    cfgmod.save(paths, cfg)
+    assert practice.cards(paths, day=DAY) == 3  # interview questions, no cheats
+    deck = json.loads(practice.deck_path(paths).read_text())
+    qs = [q["q"] for q in deck["questions"]]
+    assert "What is consistent hashing?" in qs
+    assert not any(q.startswith("cmd0") for q in qs)
+    with store.connect(paths, "learn.example.org") as con:
+        con.execute("DELETE FROM page_goal")  # never scored: nothing to judge by
+    assert practice.cards(paths, day=DAY) == 10
+
+
 def test_next_lessons_problems_week_and_done(tmp_path: Path) -> None:
     paths = HubPaths(tmp_path)
     _index(paths)

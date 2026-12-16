@@ -249,7 +249,9 @@ EXTRA: dict[str, dict[str, Any]] = {
         "inference optimization, KV cache, continuous batching, "
         "speculative decoding, quantization, paged attention, flash attention, "
         "vLLM, TensorRT, model parallelism, GPU utilization, "
-        "time to first token, tokens per second, inference cost",
+        "time to first token, tokens per second, inference cost, "
+        "inference engine, LLM serving, GPU memory, GPU scheduling, "
+        "GPU architecture, cost per token, tensor parallelism",
         "kinds": [
             "blog",
             "post",

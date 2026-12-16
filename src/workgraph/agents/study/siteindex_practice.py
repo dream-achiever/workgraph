@@ -30,6 +30,7 @@ from workgraph.agents.study.config import study_dir
 DECK = "sites"
 DECK_KEY = f"deck:{DECK}"
 CARDS_PER_RUN = 40
+RELEVANT = 0.5  # same bar as siteindex_score.RELEVANT
 LEVEL_OF_TIER = {
     "foundation": "basic",
     "intermediate": "intermediate",
@@ -67,12 +68,29 @@ def progress(paths: HubPaths) -> dict[str, Any]:
     return data
 
 
+def _goal_only(paths: HubPaths) -> bool:
+    """The study config's ``goal_only`` (off when the config cannot be read)."""
+    from workgraph.agents.study import config as cfgmod
+
+    try:
+        return bool(cfgmod.load(paths).goal_only)
+    except (OSError, ValueError):
+        return False
+
+
+def _scored(con: Any) -> bool:
+    return con.execute("SELECT 1 FROM page_goal LIMIT 1").fetchone() is not None
+
+
 def cards(
     paths: HubPaths, limit: int = CARDS_PER_RUN, day: dt.date | None = None
 ) -> int:
-    """Cards from cheatsheet entries and interview questions not carded yet."""
+    """Cards from cheatsheet entries and interview questions not carded yet.
+    With ``goal_only`` on, only from pages that fit the goal (the same bar as
+    search and the daily pack); a site never scored for a goal keeps them all."""
     from workgraph.agents.study import srs
 
+    only_goal = _goal_only(paths)
     day = day or dt.date.today()
     prog = progress(paths)
     deck = _read(deck_path(paths))
@@ -84,12 +102,14 @@ def cards(
             break
         with store.connect(paths, h, create=False) as con:
             rows = con.execute(
-                "SELECT n.id, n.kind, n.title, n.url, n.data, p.title ptitle, p.tier "
-                "FROM nodes n JOIN pages p ON p.url=n.url WHERE n.kind IN "
+                "SELECT n.id, n.kind, n.title, n.url, n.data, p.title ptitle, p.tier, "
+                "p.content FROM nodes n JOIN pages p ON p.url=n.url WHERE n.kind IN "
                 "('cheat','question') AND p.status='ok' AND ((n.kind='cheat' AND "
                 "p.kind='cheatsheet') OR (n.kind='question' AND p.kind IN "
                 "('interview','question'))) ORDER BY n.url, n.ord"
             ).fetchall()
+            if only_goal and _scored(con):
+                rows = [r for r in rows if (r["content"] or 0) >= RELEVANT]
         for r in rows:
             if added >= limit:
                 break

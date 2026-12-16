@@ -318,3 +318,43 @@ def test_empty_topic_takes_a_link_naming_most_of_it() -> None:
         {"topic": g.topics[0]["label"], "roles": {}, "complete": False}]}]}  # fmt: skip
     assert thin.from_grid(grid, [g])[0]["empty"] is True
     assert thin.empty(grid, [g])[0]["empty"] is True
+
+
+# -- goal v4 wording: inference engines and AI evals are goal pages ----------
+
+
+def _lesson(title: str, heads: list[str], body: str) -> dict[str, Any]:
+    text = (body + " ") * 40  # a full lesson, not a thin page
+    return {
+        "url": "https://learn.example/chapters/" + title.lower().replace(" ", "-"),
+        "title": title,
+        "headings": json.dumps(heads),
+        "text": text,
+        "kind": "lesson",
+        "tier": "",
+        "outline": "",
+        "links": [],
+    }
+
+
+def test_v4_inference_and_eval_pages_are_goal_pages() -> None:
+    """Before: "Inference engines" and "AI evals: Start here" scored 0.21 and
+    0.26 (dormant, kept out of search and cards) because the tracks did not
+    name them; goal v4 areas 3 and 8 do."""
+    inf = _preset_goal("offer/inference", "inference")
+    ai = _preset_goal("offer/ai-engineer", "ai-engineer")
+    engines = _lesson(
+        "Inference engines",
+        ["Inference engines", "GPU memory"],
+        "An inference engine runs the model on GPU memory and schedules requests.",
+    )
+    evals = _lesson(
+        "AI evals: Start here",
+        ["AI evals", "LLM as a judge"],
+        "Write an eval set, then use an LLM as a judge and read the traces.",
+    )
+    assert score.page([inf], engines)[inf.name].content >= score.RELEVANT
+    assert score.page([ai], evals)[ai.name].content >= score.RELEVANT
+    # a frontend page stays off the inference track
+    css = _lesson("CSS grid layout", ["Grid"], "Lay out a page with CSS grid columns.")
+    assert score.page([inf], css)[inf.name].content < score.RELEVANT
