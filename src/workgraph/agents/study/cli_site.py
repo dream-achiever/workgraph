@@ -968,11 +968,6 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if not rows and not waiting:
         print("you are signed in to every site where it matters")
         return 0
-    print(
-        "Sign in to these in your browser (your own account; workgraph never sees "
-        "a password). Public first: a site waits for sign-in only when its public "
-        "pages miss content behind sign-in."
-    )
     import datetime as dt
 
     today = dt.date.today().isoformat()
@@ -986,6 +981,14 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         r for r in rows if r["host"] not in waiting and si.worth_opening(r, waiting)
     ]
     nowall = [r for r in rows if r not in must and r not in maybe]
+    if must or maybe or waiting:
+        print(
+            "Sign in to these in your browser (your own account; workgraph never "
+            "sees a password). Public first: a site waits for sign-in only when "
+            "its public pages miss content behind sign-in."
+        )
+    else:  # only sites with no wall are left: nothing for you to do (2026-12-16)
+        print("you are signed in to every site where it matters")
     if must:
         print(f"Wait for your sign-in ({len(waiting)}; not indexed until you sign in):")
         for r in must:

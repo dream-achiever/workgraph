@@ -99,12 +99,19 @@ def test_todo_leaves_out_a_site_with_no_sign_in_and_no_wall(tmp_path: Path) -> N
     assert [r["host"] for r in signin.todo(paths, sites, tmp_path, is_signed=no)] == [
         HOST
     ]
-    with store.connect(paths, HOST) as con:  # a wall says sign-in unlocks more
+    with store.connect(paths, HOST) as con:  # one stray wall: still left out
         store.set_meta(con, "signin", {"login": False})
         con.execute(
             "INSERT OR REPLACE INTO pages(url, status) VALUES (?, 'signin')",
             (f"https://{HOST}/locked",),
         )
+    assert signin.todo(paths, sites, tmp_path, is_signed=no) == []  # eugeneyan.com
+    with store.connect(paths, HOST) as con:  # walls at the gate's bar: listed
+        for i in range(signin.WALL_MIN):
+            con.execute(
+                "INSERT OR REPLACE INTO pages(url, status) VALUES (?, 'signin')",
+                (f"https://{HOST}/locked{i}",),
+            )
     assert [r["host"] for r in signin.todo(paths, sites, tmp_path, is_signed=no)] == [
         HOST
     ]

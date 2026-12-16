@@ -42,7 +42,8 @@ _SESSION = re.compile(  # a cookie that exists only while you are signed in
     r"sess|auth|token|login|logged|jwt|^sid$|_sid$|^uid$|user_?id|_identity",
     re.I,
 )
-_NOT_SESSION = re.compile(r"csrf|xsrf|^_ga|^_gid|consent|cookie_?banner", re.I)
+# a firewall's bot-check token (aws-waf-token) is set signed out too
+_NOT_SESSION = re.compile(r"csrf|xsrf|^_ga|^_gid|consent|cookie_?banner|waf", re.I)
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _NOT_PERSONAL = re.compile(
     r"^(?:support|help|info|contact|hello|team|privacy|legal|admin|noreply|"
@@ -52,11 +53,14 @@ _NOT_PERSONAL = re.compile(
 
 
 def cookie_names(home: Path, host: str, profile: str = "") -> list[str]:
-    """Names of the site's live cookies across your Chromium browsers."""
+    """Names of the site's live cookies across your Chromium browsers. A
+    cookie set for ``www.<host>`` only counts too: teamblind.com keeps its
+    session there, so the bare host never saw your sign-in (2026-12-16)."""
     now_us = int(time.time() * 1_000_000) + cookies.EPOCH_DELTA_US
     names: set[str] = set()
+    bare = host.removeprefix("www.")
     for _, db in cookies.stores(home, profile):
-        for h in {host, host.removeprefix("www.")}:
+        for h in dict.fromkeys((host, bare, f"www.{bare}")):
             try:
                 _, found = cookies.rows(db, h, now_us)
             except Exception:
@@ -113,9 +117,20 @@ def storage_signed_in(home: Path, host: str) -> bool:
     return False
 
 
-def account_check(raw: str, account: str) -> str:
+def _site_email(email: str, host: str) -> bool:
+    """An address of the site itself (its owner's contact), not an account."""
+    site = host.lower().removeprefix("www.")
+    domain = email.rsplit("@", 1)[-1].lower()
+    return bool(site) and (
+        domain == site or domain.endswith("." + site) or site.endswith("." + domain)
+    )
+
+
+def account_check(raw: str, account: str, host: str = "") -> str:
     """``match`` / ``other`` / ``unknown``: does the signed-in page show your
-    account? Compared here only."""
+    account? Compared here only. With ``host``, the site's own addresses
+    (devopsledger.com shows its owner's email on every page, signed in or
+    not) never count as another account."""
     if not account or not raw:
         return "unknown"
     low = raw.lower()
@@ -128,6 +143,7 @@ def account_check(raw: str, account: str) -> str:
         for e in shown
         if not _NOT_PERSONAL.match(e)
         and not e.endswith((".png", ".jpg", ".svg", ".webp"))
+        and not _site_email(e, host)
     }
     if shown and acc not in shown:
         return "other"
@@ -147,7 +163,7 @@ def check(
     except Exception as exc:
         log(f"site {site['host']}: account check failed ({type(exc).__name__})")
         return "unknown"
-    got = account_check(raw, account)
+    got = account_check(raw, account, site["host"])
     with store.connect(paths, site["host"]) as con:
         store.set_meta(con, "account", got)
     return got
@@ -218,10 +234,12 @@ def todo(
                 ).fetchone()[0]
                 account = store.get_meta(con, "account")
                 seen = store.get_meta(con, "signin") or {}
-            # the site offers no sign-in at all and showed no wall: auto
-            # sign-in hunted a missing login button there every run
-            # (huyenchip.com, ocw.mit.edu: "timeout"/"no-google", 2026-12-15)
-            if seen.get("login") is False and not walls and account != "other":
+            # the site offers no sign-in at all and showed fewer walls than
+            # the gate's bar: auto sign-in hunted a missing login button there
+            # every run (huyenchip.com, ocw.mit.edu, 2026-12-15), and a talk
+            # page sending you to another company's login (eugeneyan.com,
+            # 2026-12-16) is no page signing in here unlocks
+            if seen.get("login") is False and walls < WALL_MIN and account != "other":
                 continue
         signed = is_signed(home, host)
         value = 3 * walls + min(courses, 30) + int(s.get("bookmarks") or 0)
@@ -243,7 +261,9 @@ def todo(
                     else (
                         f"{walls} pages behind sign-in"
                         if walls
-                        else "course or problem site" if courses else "many bookmarks"
+                        else "course or problem site"
+                        if courses
+                        else "many bookmarks"
                     )
                 ),
             }

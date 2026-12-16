@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.152.5] - 2026-12-16
+
+- fix(study): stop listing sites you signed in to in site signin
+
 ## [0.152.4] - 2026-12-16
 
 - fix(mcp): close the server's stderr pipe when the copy thread ends

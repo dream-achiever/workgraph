@@ -119,3 +119,59 @@ def test_opened_recently_expires_and_ignores_bad_dates(tmp_path: Path) -> None:
     )
     assert si.opened_recently(paths, "2026-12-13") == {"a.example": "2026-12-01"}
     assert si.opened_recently(paths, "2026-12-16") == {}
+
+
+@pytest.fixture
+def only_public(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every site with a wall is signed in: only no-wall sites are left."""
+    seen: list[str] = []
+    monkeypatch.setattr(si, "waiting", lambda paths: [])
+    monkeypatch.setattr(si, "todo", lambda *a, **k: [_row("public.example")])
+    monkeypatch.setattr(crawl, "candidates", lambda paths: [])
+    monkeypatch.setattr(
+        auto, "open_for_signin", lambda p, url, **kw: seen.append(url) or "everyday"
+    )
+    return seen
+
+
+def test_only_sites_without_a_wall_left_says_you_are_done(
+    tmp_path: Path, only_public: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """You signed in everywhere it matters (2026-12-16): the list no longer
+    starts with "Sign in to these", and --open opens nothing."""
+    out = _cli(["site", "signin", "--open", "50"], HubPaths(tmp_path), capsys)
+    assert "you are signed in to every site where it matters" in out
+    assert "Sign in to these" not in out
+    assert "No page behind a sign-in seen (1" in out and "public.example" in out
+    assert only_public == []
+
+
+def test_a_site_with_a_wall_still_gets_the_header(
+    tmp_path: Path, opened: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = _cli(["site", "signin"], HubPaths(tmp_path), capsys)
+    assert "Sign in to these" in out
+    assert "signed in to every site" not in out
+
+
+def test_a_waiting_site_past_the_limit_still_gets_the_header(
+    tmp_path: Path, only_public: list[str], monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    monkeypatch.setattr(si, "waiting", lambda paths: ["cut.example"])
+    out = _cli(["site", "signin"], HubPaths(tmp_path), capsys)
+    assert "Sign in to these" in out
+    assert "signed in to every site" not in out
+
+
+def test_reminder_click_says_done_when_only_public_sites_are_left(
+    tmp_path: Path, only_public: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    from workgraph.agents.study import cli_site
+    from workgraph.agents.study import config as cfgmod
+
+    paths = HubPaths(tmp_path)
+    assert cli_site.open_from_link(paths, cfgmod.load(paths), 3) == 0
+    assert capsys.readouterr().out.strip() == (
+        "you are signed in to every site where it matters"
+    )
