@@ -1,0 +1,40 @@
+tests/test_self_install_script.py
+  s_416ede5b714375::t_46804e46957104 1-157
+src/workgraph/agents/handoff/capsule.py
+  s_416ede5b714375::t_26987cdc600212 177-186,203,243,264
+src/workgraph/agents/schedule/remedies.py
+  s_416ede5b714375::t_6bf769173134cf 30-31,35-36
+scripts/git-hooks/workgraph-self-install.sh
+  s_416ede5b714375::t_dae0a3e3b4554d 27-29,31-40,47-73,76-89,91
+tests/test_featurelog_reasons.py
+  s_416ede5b714375::t_8f1032301b5171 173-174,176
+  s_416ede5b714375::t_15eae63a2d5699 171-172
+tests/test_agents_schedule_retry.py
+  s_416ede5b714375::t_6bf769173134cf 169-178
+tests/test_agents_health_checks.py
+  s_416ede5b714375::t_84fa755c16eb67 165-179
+tests/test_agents_handoff.py
+  s_416ede5b714375::t_26987cdc600212 227-244
+src/workgraph/agents/health/cli.py
+  s_416ede5b714375::t_8f1032301b5171 8
+  s_416ede5b714375::t_c15eda2dd1aa3f 171-180
+  s_416ede5b714375::t_15eae63a2d5699 163-164,166-168
+src/workgraph/agents/health/waits.py
+  s_416ede5b714375::t_c6a1d80345f8c3 149-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fbc62ef8b5bf7916d3173a6b66cd6e187c1021f1",
+  "prompts": {},
+  "sessions": {
+    "s_416ede5b714375": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a721c3e8-c699-4db9-bda3-2b45ab423762",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
