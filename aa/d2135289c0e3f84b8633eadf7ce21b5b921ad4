@@ -1,0 +1,23 @@
+src/workgraph/agents/localmodels/hours.py
+  s_11a6591e7ad49e::t_22cafc07406cc0 208-230,267
+src/workgraph/agents/localmodels/cli.py
+  s_11a6591e7ad49e::t_22cafc07406cc0 421,444
+tests/test_agents_model_hours_dayoff.py
+  s_11a6591e7ad49e::t_22cafc07406cc0 1-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aad2135289c0e3f84b8633eadf7ce21b5b921ad4",
+  "prompts": {},
+  "sessions": {
+    "s_11a6591e7ad49e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89766396-7cc5-4a7b-8164-121b79b584ef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
