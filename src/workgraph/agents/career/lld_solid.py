@@ -77,6 +77,31 @@ BUCKET_OF = {
 }
 LOW_COHESION_CAP = 6.0
 FACTS_CAP = 25  # findings given to the judges
+# what to read about each bucket in your website index (study.index_source)
+BUCKET_TOPIC = {
+    "S": "SOLID single responsibility principle",
+    "O": "SOLID open closed principle",
+    "L": "SOLID liskov substitution principle",
+    "I": "SOLID interface segregation principle",
+    "D": "SOLID dependency inversion principle",
+    "cohesion": "cohesion and coupling",
+    "complexity": "cyclomatic complexity",
+}  # hygiene (bare except, mutable default) is a lint fix, not a topic
+SOLID_TOPIC = "SOLID principles"
+
+
+def read_topics(rep: dict[str, Any], n: int = 2) -> list[str]:
+    """Topics of the ``n`` buckets that cost the most points, worst first."""
+    cost: dict[str, float] = {}
+    for f in rep.get("findings") or []:
+        b = str(f.get("bucket") or "")
+        if b in BUCKET_TOPIC:
+            cost[b] = cost.get(b, 0.0) + float(f.get("penalty") or 0.0)
+    worst = sorted(cost, key=lambda b: (-cost[b], BUCKETS.index(b)))[:n]
+    out = [BUCKET_TOPIC[b] for b in worst]
+    # "SOLID" keeps "open closed" off open-source posts; the overview page is
+    # the fallback when no page names the one principle (Liskov, ISP)
+    return [*out, SOLID_TOPIC] if any(b in BUCKETS[:5] for b in worst) else out
 
 
 @dataclass(frozen=True)

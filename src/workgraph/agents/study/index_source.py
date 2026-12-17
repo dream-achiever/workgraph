@@ -135,6 +135,14 @@ def block(found: list[dict[str, Any]], heading: str = HEADING) -> list[str]:
     return [heading, *(f"  {line(p)}" for p in found)] if found else []
 
 
+def topic_lines(
+    paths: HubPaths, topics: list[str], heading: str = READ_NEXT, k: int = PAGES_K
+) -> list[str]:
+    """``block`` of ``for_topics``: what a practice command prints after its
+    own result; [] without an index or a fitting page (output unchanged)."""
+    return block(for_topics(paths, topics, k), heading) if topics else []
+
+
 def at_tier(paths: HubPaths, topic: str, tier: str, k: int = 1) -> list[dict[str, Any]]:
     """Pages about ``topic`` at ``tier`` first, then the others; ``k`` kept."""
     found = pages(paths, topic, max(k, PAGES_K * 2))

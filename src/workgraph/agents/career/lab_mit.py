@@ -93,6 +93,23 @@ def find(key: str) -> Lab:
     raise ValueError(f"no lab {key!r} (have: {', '.join(x.key for x in LABS)})")
 
 
+# what to read about each lab family in your website index (study.index_source)
+READ_TOPICS: dict[str, tuple[str, ...]] = {
+    "mr": ("mapreduce",),
+    "kvsrv": ("linearizability", "key value store"),
+    "raft": ("raft consensus", "leader election"),
+    "kvraft": ("replicated state machine", "raft consensus"),
+    "shardkv": ("sharding", "shard migration"),
+}
+
+
+def read_topics(lab: Lab) -> list[str]:
+    """The lab's own subject (title after "Lab N:"), then its family's."""
+    own = lab.title.partition(":")[2].strip()
+    lock = ["distributed lock"] if lab.key == "lock" else []
+    return list(dict.fromkeys([*lock, own, *READ_TOPICS.get(lab.prefixes[0], ())]))
+
+
 def src_dir(root: Path) -> Path:
     return root / "src" if (root / "src").is_dir() else root
 

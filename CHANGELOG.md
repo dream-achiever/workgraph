@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.158.0] - 2026-12-17
+
+- feat(career): show goal pages from the site index after labs, katas, LLD reviews and debriefs
+
 ## [0.157.0] - 2026-12-17
 
 - feat(study): follow goal links at any depth and read every sitemap URL

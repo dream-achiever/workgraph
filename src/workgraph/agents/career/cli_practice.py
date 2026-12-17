@@ -128,6 +128,10 @@ def _debrief(
     for q in row["questions"]:
         print(f"  [{q['kind']}] {q['general']}  (went {q['rating']}/5)")
     print("Generalised questions are in the bank and come back in mocks and review.")
+    from workgraph.agents.study import index_source
+
+    for text in index_source.topic_lines(paths, debrief.read_topics(row)):
+        print(text)
     if row["outcome"] == "pending":
         print(
             "When you hear back: workgraph agents career outcome "

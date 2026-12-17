@@ -100,7 +100,9 @@ def _glomers(
         print("\n".join(glomers.setup_lines(paths, run)))
         return 0
     if cmd == "show":
-        print(glomers.spec_text(glomers.find(args.challenge)))
+        ch = glomers.find(args.challenge)
+        print(glomers.spec_text(ch))
+        _read_next(paths, glomers.read_topics(ch), before=True)
         return 0
     if cmd == "run":
         return _glomers_run(args, paths, cfg, run, now)
@@ -141,6 +143,8 @@ def _glomers_run(
     if not res.passed and args.explain:
         result = f"{res.verdict}; " + "; ".join(res.missed or ["checker failed"])
         _explain(paths, cfg, glomers.spec_text(ch, str(binary)), result, res.log_tail)
+    if not res.passed:
+        _read_next(paths, glomers.read_topics(ch))
     return 0 if res.passed else 1
 
 
@@ -201,7 +205,20 @@ def _mit_run(
     if verdict != "pass" and args.explain:
         bad = next(a for a in attempts if not a.ok)
         _explain(paths, cfg, mit.spec_text(lab), verdict, bad.tail)
+    if verdict != "pass":
+        _read_next(paths, mit.read_topics(lab))
     return 0 if verdict == "pass" else 1
+
+
+def _read_next(paths: HubPaths, topics: list[str], before: bool = False) -> None:
+    """Goal pages of your website index about the lab's concepts: before you
+    start (``show``) or to read next after a failed run; nothing without an
+    index (study.index_source)."""
+    from workgraph.agents.study import index_source
+
+    head = index_source.HEADING if before else index_source.READ_NEXT
+    for text in index_source.topic_lines(paths, topics, head):
+        print(text)
 
 
 # ---------------------------------------------------------------- explain

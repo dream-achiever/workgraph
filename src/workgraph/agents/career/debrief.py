@@ -309,6 +309,24 @@ def record(
     return row
 
 
+def read_topics(row: dict[str, Any], n: int = 2) -> list[str]:
+    """What to read after a round: the ``n`` worst-rated technical questions
+    (rated 3 or lower, or with something missing), the missing part first.
+    Behavioural questions are answered from your stories, not web pages."""
+    weak = [
+        q for q in row.get("questions") or []
+        if q.get("kind") != "behavioural"
+        and (int(q.get("rating") or 3) <= 3 or str(q.get("missing") or "").strip())
+    ]  # fmt: skip
+    weak.sort(key=lambda q: int(q.get("rating") or 3))
+    out: list[str] = []
+    for q in weak[:n]:
+        missing = str(q.get("missing") or "").strip()
+        asked = str(q.get("general") or q.get("asked") or "").strip()
+        out += [x for x in (missing, asked) if x]
+    return list(dict.fromkeys(out))
+
+
 def debriefs(paths: HubPaths) -> list[dict[str, Any]]:
     return store.read_rows(debriefs_path(paths))
 

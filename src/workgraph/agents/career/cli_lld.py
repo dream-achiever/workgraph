@@ -174,6 +174,7 @@ def _cmd(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) ->
             print(f"Model grade: {graded.get('overall')}")
             for x in graded["fix"]:
                 print(f"  fix: {x}")
+        _read_next(paths, lld_solid.read_topics(rep))
     now = dt.datetime.now()
     row = {
         "id": store.short_id(str(root), store.now_iso(now)),
@@ -188,6 +189,15 @@ def _cmd(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) ->
     }
     store.append_row(reviews_path(paths), row)
     return 0
+
+
+def _read_next(paths: HubPaths, topics: list[str]) -> None:
+    """Goal pages of your website index about the principles that cost the
+    most points; nothing without an index (study.index_source)."""
+    from workgraph.agents.study import index_source
+
+    for text in index_source.topic_lines(paths, topics):
+        print(text)
 
 
 HANDLERS = {"lld": _cmd}

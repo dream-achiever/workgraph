@@ -165,6 +165,22 @@ def find(key: str) -> Challenge:
     raise ValueError(f"no challenge {key!r} (have: {have})")
 
 
+# what to read about each workload in your website index (study.index_source)
+READ_TOPICS: dict[str, tuple[str, ...]] = {
+    "unique-ids": ("unique id generation", "snowflake id"),
+    "broadcast": ("gossip protocol", "broadcast"),
+    "g-counter": ("crdt", "grow-only counter"),
+    "kafka": ("replicated log", "kafka"),
+    "txn-rw-register": ("transaction isolation", "read committed"),
+}
+
+
+def read_topics(ch: Challenge) -> list[str]:
+    """The workload's concepts, then the challenge title; [] for echo."""
+    topics = READ_TOPICS.get(ch.workload, ())
+    return [*topics, ch.title] if topics else []
+
+
 def argv(maelstrom: str, ch: Challenge, binary: str, run: int = 0) -> list[str]:
     return [maelstrom, "test", "-w", ch.workload, "--bin", binary, *ch.runs[run]]
 

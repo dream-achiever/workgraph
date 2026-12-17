@@ -143,6 +143,12 @@ def _kata_check(
     row = kata.result_row(meta, tests, minutes, now, graded, rep)
     kata.record(paths, row)
     print(f"saved kata check {row['id']} to katas.jsonl")
+    from workgraph.agents.study import index_source
+
+    # after the check, never at start: the pages would solve the kata for you
+    topics = [str(meta.get("title") or meta["kata"]), *lld_solid.read_topics(rep, 1)]
+    for text in index_source.topic_lines(paths, topics):
+        print(text)
     return 0
 
 
