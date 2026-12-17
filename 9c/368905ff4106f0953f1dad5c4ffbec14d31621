@@ -1,0 +1,21 @@
+tests/test_agents_health_status.py
+  s_78ce5671451fad::t_292fe53380e289 73-105
+src/workgraph/agents/health/issues.py
+  s_78ce5671451fad::t_16ac7f0de5eabf 35-38,183,206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9c368905ff4106f0953f1dad5c4ffbec14d31621",
+  "prompts": {},
+  "sessions": {
+    "s_78ce5671451fad": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1643d078-4efb-4399-aca4-6038fd62b3bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
