@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.153.2] - 2026-12-17
+
+- fix(career): restart the leads board on new code and hide embedded, desktop-client and game roles
+
 ## [0.153.1] - 2026-12-17
 
 - fix(models): skip work-from-home days and holidays in the model hours next opening

@@ -242,7 +242,7 @@ def add_parsers(sub: Any) -> None:
         "--goal-skip-roles",
         help="comma list of other jobs that are off-goal even when the title says "
         "software engineer, '' = none (frontend,mobile,test,crm,product-manager,"
-        "people-manager)",
+        "people-manager,embedded,desktop,game-3d)",
     )
     c.add_argument("--add-goal-company", action="append", default=[], metavar="NAME")
     c.add_argument("--remove-goal-company", action="append", default=[], metavar="NAME")

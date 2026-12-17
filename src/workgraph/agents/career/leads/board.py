@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import html
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -315,6 +316,17 @@ def _select(card: Card, rs: list[resumes.Resume]) -> str:
     )
 
 
+_COPY_OF = re.compile(r"^\s*copy of\s+", re.I)
+
+
+def shown_title(title: str) -> str:
+    """The title as the board shows it: without a recruiter's "Copy of" prefix.
+
+    Display only; the stored title (and so the job id) never changes.
+    """
+    return _COPY_OF.sub("", title) or title
+
+
 def _card(card: Card, rs: list[resumes.Resume]) -> str:
     e = html.escape
     x = card.lead
@@ -322,9 +334,10 @@ def _card(card: Card, rs: list[resumes.Resume]) -> str:
     fit = ' class="fit"' if x.night in ("async", "fit") else ""
     link = card.link
     target = link.url if link and link.direct else x.url
+    title = e(shown_title(x.title))
     head = (
         f'<a class="t" href="{e(target, quote=True)}" rel="noopener noreferrer" '
-        f'target="_blank">{e(x.title)}</a> <span class="co">— {e(x.company)}</span>{ai}'
+        f'target="_blank">{title}</a> <span class="co">— {e(x.company)}</span>{ai}'
     )
     if card.skipped:
         return (

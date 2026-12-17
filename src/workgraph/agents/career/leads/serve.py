@@ -18,6 +18,7 @@ import os
 import secrets
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -240,9 +241,96 @@ def make_server(paths: HubPaths, port: int) -> ThreadingHTTPServer:
     return ThreadingHTTPServer(("127.0.0.1", port), make_handler(paths, port, token))
 
 
-def serve(paths: HubPaths, port: int, log: Callable[[str], None] = print) -> None:
+# ------------------------------------------------------- restart on new code
+# The LaunchAgent keeps one process for days; without this, fixes to the
+# board never reached the pinned tab. Under the agent the server returns
+# when a loaded workgraph source file changes (and compiles), and launchd
+# KeepAlive starts it again on the new code.
+
+CODE_CHECK_S = 30.0
+
+
+def code_files() -> list[Path]:
+    """Source files of the workgraph modules this process has loaded, and the
+    ``.toml`` data beside them (e.g. the leads ``keywords.toml`` rules)."""
+    out: set[Path] = set()
+    for name, mod in list(sys.modules.items()):
+        if name != "workgraph" and not name.startswith("workgraph."):
+            continue
+        f = getattr(mod, "__file__", None)
+        if f and f.endswith(".py"):
+            out.add(Path(f).resolve())
+    for d in {f.parent for f in out}:
+        out.update(t.resolve() for t in d.glob("*.toml"))
+    return sorted(out)
+
+
+def code_stamp(files: list[Path]) -> dict[Path, int]:
+    stamp: dict[Path, int] = {}
+    for f in files:
+        try:
+            stamp[f] = f.stat().st_mtime_ns
+        except OSError:
+            stamp[f] = -1
+    return stamp
+
+
+def code_changed(stamp: dict[Path, int]) -> bool:
+    """True when a file changed or went away and every changed file compiles.
+
+    A half-saved file waits for the next check, so the agent never restarts
+    into a crash loop.
+    """
+    changed = [f for f, ns in code_stamp(list(stamp)).items() if ns != stamp[f]]
+    if not changed:
+        return False
+    for f in changed:
+        if not f.exists() or f.suffix != ".py":
+            continue
+        try:
+            compile(f.read_bytes(), str(f), "exec")
+        except (SyntaxError, ValueError, OSError):
+            return False
+    return True
+
+
+def under_board_agent() -> bool:
+    return os.environ.get("XPC_SERVICE_NAME") == LABEL
+
+
+def _watch_code(
+    server: ThreadingHTTPServer, every: float, log: Callable[[str], None]
+) -> threading.Thread:
+    stamp = code_stamp(code_files())
+
+    def loop() -> None:
+        while True:
+            time.sleep(every)
+            if code_changed(stamp):
+                log("job leads board: code changed, restarting on the new code")
+                server.shutdown()
+                return
+
+    t = threading.Thread(target=loop, name="board-code-watch", daemon=True)
+    t.start()
+    return t
+
+
+def serve(
+    paths: HubPaths,
+    port: int,
+    log: Callable[[str], None] = print,
+    *,
+    restart_on_code_change: bool | None = None,
+    check_every: float = CODE_CHECK_S,
+) -> None:
+    """Serve until ctrl-c; under the board LaunchAgent also until code changes."""
     server = make_server(paths, port)
     log(f"job leads board on http://127.0.0.1:{port}/ (ctrl-c stops)")
+    if restart_on_code_change is None:
+        restart_on_code_change = under_board_agent()
+    if restart_on_code_change:
+        _watch_code(server, check_every, log)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

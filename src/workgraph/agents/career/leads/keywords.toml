@@ -62,6 +62,11 @@ test = '\b(in test|sdet|qa|quality assurance|test automation|test engineer|autom
 crm = '\b(salesforce|servicenow|sap|dynamics 365|netsuite)\b'
 product-manager = '\b(product|program|project) manager\b'
 people-manager = '\bengineering manager\b|\bmanager,? (software )?engineering\b|\bhead of\b|\bdirector\b|\bvice president\b|^\W*((senior|sr\.?)\s+)?manager\b'
+# Device-level work; a GPU/inference "kernel" is not an OS kernel and stays.
+embedded = '\b(embedded|firmware|device drivers?|bsp|rtos|bootloader)\b|\b(linux|os|operating system) kernel\b'
+# A desktop-client team named at the end of the title ("... - Windows").
+desktop = '[-–—,(]\s*(windows|macos|mac os)\s*\)?\s*$|\bdesktop (app|application|client)s?\b'
+game-3d = '\b3d (model(l)?ing|artist|animat(ion|or))\b|\b(roblox|unreal engine|unity3d|gameplay)\b|\bunity (developer|engineer)\b|\(unity\)|\bgame (developer|engineer|designer|programmer)\b'
 
 # Levels, most senior first; the first that hits is the title's level.
 [goal.levels]
