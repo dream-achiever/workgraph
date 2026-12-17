@@ -488,7 +488,8 @@ def run(
             with featurelog.span("meaning"):
                 meaning(paths, cfg, state, log, embedder)
     _write(p, state)
-    report(paths, state)
+    late = deadline is not None and time.monotonic() >= deadline
+    report(paths, state, progress=not late)
     return state
 
 
@@ -537,8 +538,10 @@ def _hosts_line(counts: dict[str, int]) -> str:
     )
 
 
-def report(paths: HubPaths, state: dict[str, Any]) -> Path:
-    """``doctor/latest.md`` (and ``<day>.md``): today against yesterday."""
+def report(paths: HubPaths, state: dict[str, Any], progress: bool = True) -> Path:
+    """``doctor/latest.md`` (and ``<day>.md``): today against yesterday.
+    ``progress`` False (the run is out of time): the progress per day, which
+    reads every site's index, waits for the next run."""
     day = str(state.get("day") or "")
     now = _read(folder(paths) / "days" / f"{day}.json", {})
     prev = (history(paths, day, 1) or [{}])[-1]
@@ -606,7 +609,10 @@ def report(paths: HubPaths, state: dict[str, Any]) -> Path:
     audited = _read(folder(paths) / "page_audit.json", {})
     if audited.get("day") == day:
         lines += pageaudit.lines(audited)
-    lines += _daily_lines(paths)
+    if progress:
+        lines += _daily_lines(paths)
+    else:
+        lines += ["", "Progress per day: next run (this run was out of time)."]
     removed = state.get("shape") or {}
     if removed:
         lines += ["", "## Pages taken out of search today", ""]

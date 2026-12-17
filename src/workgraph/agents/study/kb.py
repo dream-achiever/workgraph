@@ -74,12 +74,25 @@ class Hit:
 class _HtmlText(HTMLParser):
     """HTML to text with ``#`` markers for h1-h3 so chunks follow headings."""
 
-    def __init__(self) -> None:
+    def __init__(self, drop_ads: bool = False) -> None:
         super().__init__(convert_charrefs=True)
         self.out: list[str] = []
         self.skip = 0
+        # an ad or promo box (``siteindex_ads.ad_element``): its tag and depth
+        self.drop_ads = drop_ads
+        self.ad_tag = ""
+        self.ad_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self.ad_tag:
+            self.ad_depth += tag == self.ad_tag
+            return
+        if self.drop_ads:
+            from workgraph.agents.study.siteindex_ads import ad_element
+
+            if ad_element(tag, attrs):
+                self.ad_tag, self.ad_depth = tag, 1
+                return
         if tag in ("script", "style", "svg", "noscript"):
             self.skip += 1
         elif tag in ("h1", "h2", "h3"):
@@ -88,18 +101,25 @@ class _HtmlText(HTMLParser):
             self.out.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
+        if self.ad_tag:
+            if tag == self.ad_tag:
+                self.ad_depth -= 1
+                if self.ad_depth <= 0:
+                    self.ad_tag = ""
+            return
         if tag in ("script", "style", "svg", "noscript") and self.skip:
             self.skip -= 1
         elif tag in ("h1", "h2", "h3"):
             self.out.append("\n")
 
     def handle_data(self, data: str) -> None:
-        if not self.skip:
+        if not self.skip and not self.ad_tag:
             self.out.append(data)
 
 
-def html_to_text(raw: str) -> str:
-    parser = _HtmlText()
+def html_to_text(raw: str, drop_ads: bool = False) -> str:
+    """Text of ``raw``; ``drop_ads`` also leaves out ad and promo boxes."""
+    parser = _HtmlText(drop_ads)
     parser.feed(raw)
     return "".join(parser.out)
 

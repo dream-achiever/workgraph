@@ -488,6 +488,7 @@ def passages(
     orders them by meaning, so the writer cites the passage that answers the
     question, not the one that repeats its words. Any failure keeps the word
     order (``kb_rerank.apply``)."""
+    from workgraph.agents.study import siteindex_ads as ads
     from workgraph.agents.study.siteindex_pageaudit import wall_section
 
     words = kb.terms(query)
@@ -500,7 +501,7 @@ def passages(
         on_topic = TITLE_WEIGHT * kb.lexical(
             words, d.title, ""
         )  # the main article first
-        for heading, text in kb.chunks(d.text):
+        for heading, text in kb.chunks(ads.drop_lines(d.text)):
             lex = kb.lexical(words, heading, text)
             if lex < MIN_SCORE or wall_section(heading, text):
                 continue  # an upsell or sign-in box proves nothing
@@ -591,6 +592,8 @@ def for_claims(
     (``have``) backed 3 of 14 primer claims on 2026-12-09: five passages
     cannot cover fourteen statements. Ids go on after ``have`` (R6, R7, ...);
     a passage already given is not given twice."""
+    from workgraph.agents.study import siteindex_ads as ads
+
     seen = {" ".join(str(p.get("text", "")).split())[:120] for p in have}
     out: list[dict[str, str]] = []
     for claim in claims:
@@ -601,7 +604,7 @@ def for_claims(
         except (OSError, ValueError):
             continue
         for p in found:
-            text = " ".join(str(p.get("text", "")).split())
+            text = " ".join(ads.drop_lines(str(p.get("text", ""))).split())
             if not text or text[:120] in seen:
                 continue
             seen.add(text[:120])

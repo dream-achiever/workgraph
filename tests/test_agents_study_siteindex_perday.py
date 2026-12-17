@@ -183,3 +183,51 @@ def test_doctor_report_has_progress_per_day(tmp_path: Path) -> None:
     p = doctor.report(paths, {"day": dt.date.today().isoformat()})
     text = p.read_text(encoding="utf-8")
     assert "## Progress per day" in text and "Per day (" in text
+
+
+def test_a_busy_index_is_skipped_fast_and_never_written(tmp_path: Path) -> None:
+    """The per-day counts read each index read only with a short wait: an
+    index another job writes is skipped, the others still count (before,
+    30 s per busy index ran a study-sites step past 900 s, 2026-12-16)."""
+    import sqlite3
+    import time
+
+    paths = HubPaths(home=tmp_path)
+    _pages(paths, H, [("2026-12-14", "ok", "")])
+    _pages(paths, "busy.example.com", [("2026-12-14", "ok", "")])
+    busy = sqlite3.connect(store.db_path(paths, "busy.example.com"))
+    busy.execute("BEGIN EXCLUSIVE")
+    try:
+        daily.READ_WAIT_S, old = 0.2, daily.READ_WAIT_S
+        start = time.monotonic()
+        got = daily._pages(paths, "2026-12-01", "")
+        took = time.monotonic() - start
+    finally:
+        daily.READ_WAIT_S = old
+        busy.rollback()
+        busy.close()
+    assert took < 5
+    assert got["2026-12-14"].read == 1  # the free index counted, the busy one skipped
+    before = store.db_path(paths, H).stat().st_mtime_ns
+    daily._pages(paths, "2026-12-01", "")
+    assert store.db_path(paths, H).stat().st_mtime_ns == before  # read only
+
+
+def test_doctor_out_of_time_leaves_the_per_day_scan_to_the_next_run(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    import time
+
+    from workgraph.agents.study import siteindex_doctor as doctor
+
+    paths = HubPaths(home=tmp_path)
+    calls: list[int] = []
+    monkeypatch.setattr(daily, "days", lambda *a, **k: calls.append(1) or [])
+    monkeypatch.setattr(doctor, "goal_audit", lambda *a, **k: False)
+    monkeypatch.setattr(doctor, "meaning", lambda *a, **k: None)
+    doctor.run(paths, None, dt.date(2026, 12, 16), deadline=time.monotonic() - 1)
+    assert not calls
+    text = (doctor.folder(paths) / "latest.md").read_text(encoding="utf-8")
+    assert "Progress per day: next run" in text
+    doctor.run(paths, None, dt.date(2026, 12, 16), deadline=time.monotonic() + 600)
+    assert calls  # with time left the section is back

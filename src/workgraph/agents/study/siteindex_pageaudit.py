@@ -71,6 +71,7 @@ from collections import Counter
 from typing import Any
 
 from workgraph import featurelog
+from workgraph.agents.study import siteindex_ads as ads
 from workgraph.agents.study import siteindex_pagefaults as faults
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_refresh import VIA as REREAD
@@ -102,6 +103,8 @@ ISSUES: dict[str, str] = {
     "junk": "invisible characters (zero-width space, control characters): removed",
     "boiler": "lines on most pages of its site (ads, promos, menus): taken out",
     "cut": "ends where its site cuts short pages (a learned marker line): read again",
+    "ads": "ad labels and marketing lines (sponsor, newsletter, discount, follow "
+    "us): taken out",
 }
 OFFLINE = (
     "search",
@@ -112,6 +115,7 @@ OFFLINE = (
     "mojibake",
     "junk",
     "boiler",
+    "ads",
 )
 REREAD_ISSUES = ("pdf", "error", "thin", "shared", "wall", "cut")
 SHARED_MIN = 3  # goal pages of one site with the same text: not their own text
@@ -400,6 +404,8 @@ def issues_of(
         out.append("junk")
     if boiler:
         out.append("boiler")
+    if ads.has_ads(text):
+        out.append("ads")
     if body.startswith("%PDF-"):
         out.append("pdf")
     elif error_page(title, body):
@@ -491,6 +497,11 @@ def fix_offline(
         if stripped != new:
             new = stripped
             done.append("boiler")
+    if "ads" in found:
+        stripped = ads.drop_lines(new)
+        if stripped != new:
+            new = stripped
+            done.append("ads")
     if new != text:
         con.execute("UPDATE pages SET text=? WHERE url=?", (new, url))
     if done or "search" in found:

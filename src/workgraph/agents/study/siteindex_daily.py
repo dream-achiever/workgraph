@@ -120,6 +120,30 @@ class Day:
 
 
 # ------------------------------------------------------------------ pages
+READ_WAIT_S = 2.0  # a read waits this long for an index another job writes
+
+
+def _counts(paths: HubPaths, h: str, since: str) -> list[Any]:
+    """One site's (day, status, retry, n) rows, read only: no schema write
+    and a short wait. ``store.connect`` ran its schema script on every index
+    and waited 30 s on each one the other site job was writing, so this
+    report alone ran a ``study-sites`` step past 900 s (2026-12-16 16:14)."""
+    import sqlite3
+
+    p = store.db_path(paths, h)
+    if not p.is_file():
+        return []
+    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=READ_WAIT_S)
+    try:
+        return con.execute(
+            "SELECT substr(fetched,1,10), status, via='retry', COUNT(*) "
+            "FROM pages WHERE fetched>=? GROUP BY 1, 2, 3",
+            (since,),
+        ).fetchall()
+    finally:
+        con.close()
+
+
 def _pages(paths: HubPaths, since: str, host: str) -> dict[str, Day]:
     """Pages read, failed and healed per day, from every site's index."""
     from workgraph.agents.study.siteindex_query import NOT_FAILED
@@ -129,13 +153,8 @@ def _pages(paths: HubPaths, since: str, host: str) -> dict[str, Day]:
         if host and host not in h:
             continue
         try:
-            with store.connect(paths, h, create=False) as con:
-                rows = con.execute(
-                    "SELECT substr(fetched,1,10), status, via='retry', COUNT(*) "
-                    "FROM pages WHERE fetched>=? GROUP BY 1, 2, 3",
-                    (since,),
-                ).fetchall()
-        except Exception:  # one unreadable index never hides the others
+            rows = _counts(paths, h, since)
+        except Exception:  # one unreadable or busy index never hides the others
             continue
         for day, status, retry, n in rows:
             d = out.setdefault(day, Day(day))

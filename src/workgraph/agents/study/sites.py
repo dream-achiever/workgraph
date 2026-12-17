@@ -246,14 +246,25 @@ _CHROME = re.compile(r"<(nav|header|footer|aside|form)\b.*?</\1>", re.S | re.I)
 
 def page_text(raw: str) -> tuple[str, str]:
     """(title, main text) of an HTML page: ``<main>``/``<article>`` when there
-    is one, without navigation, header, footer and forms."""
+    is one, without navigation, header, footer, forms, ad and promo boxes and
+    marketing lines (``siteindex_ads``; a page that is half ads keeps its
+    text: the review judges a marketing page)."""
+    from workgraph.agents.study import siteindex_ads as ads
+
     m = _TITLE.search(raw)
     title = " ".join(kb.html_to_text(m.group(1)).split()) if m else ""
     body = _MAIN.search(raw)
     html = _CHROME.sub(" ", body.group(0) if body else raw)
-    text = re.sub(r"[ \t]+", " ", kb.html_to_text(html))
-    text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
-    return title, text[:MAX_CHARS]
+
+    def tidy(t: str) -> str:
+        t = re.sub(r"[ \t]+", " ", t)
+        return re.sub(r"\n\s*\n+", "\n\n", t).strip()
+
+    whole = tidy(kb.html_to_text(html))
+    text = tidy(kb.html_to_text(html, drop_ads=True))
+    if len(text) < ads.KEEP_SHARE * len(whole):
+        text = whole  # an ad word on the page's own wrapper: keep the page
+    return title, ads.drop_lines(text)[:MAX_CHARS]
 
 
 def _file(paths: HubPaths, url: str) -> Path:
