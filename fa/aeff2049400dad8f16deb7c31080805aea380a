@@ -1,0 +1,21 @@
+src/workgraph/agents/study/siteindex_signin_job.py
+  s_23ce709318ff50::t_720c6c79c027aa 226-231
+tests/test_agents_study_siteindex_signin_job_nowall.py
+  s_23ce709318ff50::t_ec6d7243f6da42 1-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "faaeff2049400dad8f16deb7c31080805aea380a",
+  "prompts": {},
+  "sessions": {
+    "s_23ce709318ff50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e7ee7037-8ff6-45c1-8078-86190c287028",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
