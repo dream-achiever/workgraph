@@ -182,10 +182,11 @@ BUILTIN: list[dict[str, object]] = [
         "name": "server-exited-silently",
         "match": [r"re:MCP server exited \d+ on its own .*printed no error"],
         "remedy": "The MCP server stopped by itself and said nothing on stderr. "
-        "Most often the host it connects to was not reachable at that moment "
-        "(VPN off, database down, DNS); the client starts it again on its next "
-        "call. Test it: workgraph agents mcp test NAME. If it fails while the "
-        "host is reachable, run its command by hand to see the error.",
+        "When a host named in its environment cannot be reached (VPN off, DNS) "
+        "the run is held, not failed, so here the host answered or none was "
+        "named: check its credentials, database name and settings. Test it: "
+        "workgraph agents mcp test NAME, or run its command by hand to see "
+        "the error.",
     },
 ]
 

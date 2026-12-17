@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.164.1] - 2026-12-17
+
+- fix(health): hold MCP server exits while their host is unreachable instead of failing them
+
 ## [0.164.0] - 2026-12-17
 
 - feat(health): flag interval jobs that stop running and a silent scheduler

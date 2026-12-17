@@ -334,6 +334,15 @@ def verdict(reason: str = "") -> None:
         s.verdict = reason
 
 
+def held(reason: str) -> None:
+    """The running command's non-zero exit came from its surroundings (the
+    host it needs was not reachable), not from a fault: its outcome becomes
+    ``later`` (try again later) with ``reason`` as the message."""
+    s = _COMMAND.get()
+    if s is not None:
+        s.held = reason
+
+
 class Span:
     """One feature run; ``exit(code)`` records a command's exit code."""
 
@@ -354,6 +363,7 @@ class Span:
         self.capture = False  # a command span: keep stderr, watch signals
         self.cwd = ""  # the working folder of a run's first command (not masked)
         self.verdict: str | None = None
+        self.held: str | None = None  # see :func:`held`
         self.serving = False  # a long-lived server: see :func:`serving`
         self.tail: _Tail | None = None
         self._signals: list[tuple[int, Any]] = []
@@ -452,7 +462,13 @@ class Span:
         reason = ""
         if self.tail is not None and outcome not in ("ok", "later"):
             reason = self.tail.text()
-        if self.verdict is not None and outcome.startswith("exit:"):
+        if self.held is not None and outcome.startswith("exit:"):
+            row["outcome"] = "later"  # the surroundings, not a fault
+            row["code"] = outcome[len("exit:") :]
+            row["msg"] = _clip(
+                " | ".join(x for x in (self.held, reason) if x), MSG_CHARS
+            )
+        elif self.verdict is not None and outcome.startswith("exit:"):
             row["outcome"] = "refused"  # a gate's answer, not a failure
             row["code"] = outcome[len("exit:") :]
             if self.verdict or reason:

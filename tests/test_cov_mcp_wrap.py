@@ -279,9 +279,10 @@ class _QuietRelay:
     """A server that exits 1 by itself (its host unreachable) and says
     nothing on stderr, like mcp-server-mysql with the VPN off."""
 
-    def __init__(self, said: list[str]) -> None:
+    def __init__(self, said: list[str], env: dict[str, str] | None = None) -> None:
         self.stderr_tail = said
         self.server_rc = 1
+        self.env: dict[str, str] = env or {}  # no host named: nothing to check
 
     def run(self) -> int:
         return 1
@@ -313,3 +314,65 @@ def test_a_server_that_exits_on_its_own_always_leaves_a_reason(
         assert "exited 1 on its own" in msg and "printed no error" in msg
         hit = remedies.match(paths, f"exit:1: {msg}")
         assert hit is not None and hit.name == "server-exited-silently"
+
+
+def _wrap_end(paths: HubPaths, relay: _QuietRelay) -> dict[str, object]:
+    from workgraph import featurelog
+
+    span = featurelog.command(object(), ["agents", "mcp", "wrap"])
+    span.name = span.path = "agents.mcp.wrap"
+    with span as s:
+        rc = mcp_wrap._serve(relay)  # type: ignore[arg-type]
+        assert rc == 1  # the client still sees the server's own exit code
+        s.exit(rc)
+    ends = [
+        json.loads(x) for f in featurelog.log_dir().glob("*.jsonl")
+        for x in f.read_text().splitlines() if '"end"' in x
+    ]  # fmt: skip
+    return ends[-1]
+
+
+def test_a_server_whose_host_is_unreachable_is_held_not_failed(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents import mcp_reach
+    from workgraph.agents.health import feature_events
+
+    seen: list[tuple[str, int | None]] = []
+
+    def down(host: str, port: int | None) -> str:
+        seen.append((host, port))
+        return "gaierror: not known"
+
+    monkeypatch.setattr(mcp_reach, "probe", down)
+    end = _wrap_end(
+        paths, _QuietRelay([], {"MYSQL_HOST": "db.example.test", "MYSQL_PORT": "3306"})
+    )
+    assert seen == [("db.example.test", 3306)]
+    assert end["outcome"] == "later" and end["code"] == "1"
+    assert "db.example.test:3306 was not reachable" in str(end["msg"])
+    assert "printed no error" in str(end["msg"])  # the server's silence is kept
+    assert not feature_events.failed(end) and "fp" not in end
+
+
+def test_a_server_whose_host_answers_still_fails(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents import mcp_reach
+
+    monkeypatch.setattr(mcp_reach, "probe", lambda h, p: "")
+    end = _wrap_end(paths, _QuietRelay([], {"MYSQL_HOST": "db.example.test"}))
+    assert end["outcome"] == "exit:1" and "fp" in end
+
+
+def test_a_broken_reachability_check_never_changes_the_end(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents import mcp_reach
+
+    def boom(_env: object) -> str:
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(mcp_reach, "unreachable", boom)
+    end = _wrap_end(paths, _QuietRelay([], {"MYSQL_HOST": "db.example.test"}))
+    assert end["outcome"] == "exit:1"

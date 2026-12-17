@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import os
 import signal
 import sys
 import threading
@@ -28,6 +29,7 @@ from types import FrameType
 from typing import Any
 
 from workgraph import featurelog
+from workgraph.agents import mcp_reach
 from workgraph.agents.context import HubPaths
 from workgraph.agents.mcp_admin import is_production, risk
 from workgraph.agents.mcp_gate import GateSession, run_cli
@@ -152,6 +154,9 @@ def _serve(relay: Relay) -> int:
             featurelog.note(server_rc=server_rc, ended_by="client")
         elif rc != 0:  # the server ended on its own: its last words say why
             said = list(getattr(relay, "stderr_tail", ()))
+            why = _unreachable(relay)
+            if why:  # the network, not the server: held, not a failure
+                featurelog.held(f"MCP server exited {rc}: {why}")
             featurelog.reason(
                 *(said or [
                     f"MCP server exited {rc} on its own after "
@@ -164,6 +169,15 @@ def _serve(relay: Relay) -> int:
             signal.signal(signum, handler)
         with contextlib.suppress(OSError, ValueError):  # the client has gone
             sys.stdout.flush()
+
+
+def _unreachable(relay: Relay) -> str:
+    """Why a host from the server's environment could not be reached, or ""."""
+    try:
+        env = getattr(relay, "env", None)
+        return mcp_reach.unreachable(env if env is not None else dict(os.environ))
+    except Exception:  # a check must never change how the session ends
+        return ""
 
 
 def run_gated_command(

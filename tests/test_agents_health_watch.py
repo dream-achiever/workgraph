@@ -114,7 +114,7 @@ def test_bounds_and_keys_round_trip(kind: str, key: str, start: str, end: str) -
 
 
 def test_bad_key_and_kind_are_refused() -> None:
-    with pytest.raises(ValueError, match="bad week key"):
+    with pytest.raises(ValueError, match=r"bad week key .*; use YYYY-Www \(2026-W51\)"):
         P.bounds("week", "2026-51")
     with pytest.raises(ValueError):
         P.start_of("fortnight", NOW)

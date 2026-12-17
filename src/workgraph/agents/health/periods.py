@@ -79,6 +79,15 @@ def key_of(kind: str, t: dt.datetime) -> str:
     return s.strftime("%Y")
 
 
+FORMATS = {  # key shapes, shown when a key is refused
+    "hour": "YYYY-MM-DDTHH (2026-12-17T09)",
+    "day": "YYYY-MM-DD (2026-12-17)",
+    "week": "YYYY-Www (2026-W51)",
+    "month": "YYYY-MM (2026-12)",
+    "year": "YYYY (2026)",
+}
+
+
 def bounds(kind: str, key: str) -> tuple[dt.datetime, dt.datetime]:
     """[start, end) of the period ``key``; ValueError for a bad key."""
     try:
@@ -98,7 +107,9 @@ def bounds(kind: str, key: str) -> tuple[dt.datetime, dt.datetime]:
         else:
             raise ValueError(f"no period {kind!r}")
     except ValueError as exc:
-        raise ValueError(f"bad {kind} key {key!r} ({exc})") from exc
+        shape = FORMATS.get(kind)
+        hint = f"; use {shape}" if shape else ""
+        raise ValueError(f"bad {kind} key {key!r} ({exc}){hint}") from exc
     return s, next_start(kind, s)
 
 

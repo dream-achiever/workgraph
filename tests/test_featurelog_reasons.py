@@ -86,6 +86,26 @@ def test_verdict_outside_a_command_and_on_exit_zero_changes_nothing() -> None:
     assert _ends()[0]["outcome"] == "ok"
 
 
+def test_held_is_later_not_a_failure_and_keeps_both_reasons() -> None:
+    with _command("agents", "mcp", "wrap") as s:
+        print("server said nothing useful", file=sys.stderr)
+        featurelog.held("host db.example.test:3306 was not reachable")
+        s.exit(1)
+    (end,) = _ends()
+    assert end["outcome"] == "later" and end["code"] == "1"
+    assert end["msg"] == (
+        "host db.example.test:3306 was not reachable | server said nothing useful"
+    )
+    assert not feature_events.failed(end) and "fp" not in end
+
+
+def test_held_outside_a_command_and_on_exit_zero_changes_nothing() -> None:
+    featurelog.held("nobody listens")
+    with _command("agents", "mcp", "wrap"):
+        featurelog.held("host down?")  # exit 0: the session was fine
+    assert _ends()[0]["outcome"] == "ok"
+
+
 def test_the_start_line_has_the_working_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
