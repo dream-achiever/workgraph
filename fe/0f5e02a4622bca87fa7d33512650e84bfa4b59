@@ -1,0 +1,47 @@
+src/workgraph/agents/study/refs.py
+  s_a7506b70d8f265::t_5e982cb996d1b8 491,504,595-596,607
+src/workgraph/agents/study/siteindex_doctor.py
+  s_a7506b70d8f265::t_5e982cb996d1b8 491-492,541-544,612-615
+src/workgraph/agents/study/kb.py
+  s_a7506b70d8f265::t_5e982cb996d1b8 77,81-84,87-95,104-109,116,120-122
+src/workgraph/agents/study/siteindex_daily.py
+  s_a7506b70d8f265::t_5e982cb996d1b8 123-146,156-157
+src/workgraph/agents/study/siteindex_pageaudit.py
+  s_a7506b70d8f265::t_5e982cb996d1b8 74,106-107,118,407-408,500-504
+tests/test_agents_study_siteindex_ads.py
+  s_a7506b70d8f265::t_4138c75542fafc 1-62,65-76,80-82,85-153,155,160-168,172-175,180-183
+  s_a7506b70d8f265::t_2dde7d40d007c8 77-79,156,159,169-171,176-178
+  s_a7506b70d8f265::t_a57169043815cf 154,179
+  s_a7506b70d8f265::t_22ac86297735fe 83-84,157-158
+  s_a7506b70d8f265::t_cde4d8df6e40de 63-64,184-196
+src/workgraph/agents/study/siteindex_ads.py
+  s_a7506b70d8f265::t_2dde7d40d007c8 29-65,75-90
+  s_a7506b70d8f265::t_cde4d8df6e40de 123,141,152
+  s_a7506b70d8f265::t_2ce3f1e968ecc0 144,154-155
+  s_a7506b70d8f265::t_df24e136a9ef9b 131,138,146,158,165
+  s_a7506b70d8f265::t_7a970b06412615 120,124-125,127-128,130,134,137,139,142-143,145,149-150,153,156-157,167
+  s_a7506b70d8f265::t_22ac86297735fe 132-133,151
+  s_a7506b70d8f265::t_a021265e7692fa 170-183,196-199
+  s_a7506b70d8f265::t_bd29798e6721aa 135,159
+  s_a7506b70d8f265::t_ba9f5a2636a1d4 1-28,66-74,91-119,121-122,126,129,136,140,147-148,160-164,166,168-169,184-195,200-210
+tests/test_agents_study_siteindex_perday.py
+  s_a7506b70d8f265::t_2ee22d177a0a23 186-233
+src/workgraph/agents/study/sites.py
+  s_a7506b70d8f265::t_5e982cb996d1b8 249-253,258-267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fe0f5e02a4622bca87fa7d33512650e84bfa4b59",
+  "prompts": {},
+  "sessions": {
+    "s_a7506b70d8f265": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "114b5426-a838-4a6a-89c8-22275f405b70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
