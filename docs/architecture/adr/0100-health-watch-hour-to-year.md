@@ -75,3 +75,27 @@ The daily "never ran" check covered only jobs with `at` times, not interval jobs
   the dispatcher cannot report its own silence. Open stops are told there too.
 - Real hub 2026-12-14..17: no false alarm (the first draft flagged catch-up ticks and the daily-to-hourly change;
   both are covered by tests).
+
+## Update 2 (2026-12-17): the site index by period
+
+The hourly watch counted command runs per job. For the site index that hid what matters: which part of a run
+failed or was stopped (crawl, goal upkeep, cards, site doctor, goal and page audit, sign-in, alive check, heal),
+how many pages were read, failed and healed, why a day read less (offline, asleep, held), and whether the index
+grew. None of it lasts (pages count on the day they were last read), so a week, month or year could not be judged.
+
+- `study/siteindex_watch_log.py` folds each closed hour and day of the three site jobs (`study-sites`,
+  `study-sites-status`, `study-sites-alive`) into a summary under `<study>/siteindex/watch/<kind>/<key>.json`:
+  jobs by status, each part's runs / failed / stopped / longest seconds from the feature-log spans, failure kinds
+  (a time-limit kill is named after the innermost part that was stopped), and for days the pages, idle causes,
+  slice stops, unreachable sites and sign-in timeouts (`siteindex_daily`) plus the doctor's index totals.
+  Weeks and months combine days, years months (the same keys as `health/periods.py`).
+- `study/siteindex_watch.py` compares each period with the one before (no comparison when that one has no run
+  logs): new failure kinds (code fault / reinstall / time limit told apart), kills, bursts, parts that got worse,
+  fewer pages read with the idle cause, more failed pages, runs that read nothing, a day with no run, a doctor or
+  alive check that did not run, an index that shrank. Each finding says who fixes it (`auto` or `you`).
+- Run by `health watch` every hour (also offline), guarded so a fault there never stops the tick; its alerts join
+  the one banner, its latest lines `health-periods.md`. Fixes: killed or failing runs start `siteindex_heal` at
+  once (at most every 30 min); a code fault, a stalled index, no run or no alive check becomes one
+  `agents todo` step per kind (code faults titled by the normalised error). Only the newest period of each kind
+  acts; catch-up periods are logged. Reports: `~/.agents/pending/site-index-periods.md`,
+  `workgraph agents study site watch [--period KIND [KEY]] [--run]`.

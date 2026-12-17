@@ -255,3 +255,102 @@ def test_full_claude_logout_breaks_nothing(
 
     uninstall_hub(SyncContext(hub, run=NoClaude()), ["claude"])
     assert _r(hub.home / ".claude.json")["mcpServers"] == {}
+
+
+# ---- lazy servers (behind the mcp-lazy gateway) --------------------------------
+GLOBAL_FILES = (
+    (".cursor/mcp.json", "mcpServers"),
+    (".gemini/settings.json", "mcpServers"),
+    (".copilot/mcp-config.json", "mcpServers"),
+    (".claude.json", "mcpServers"),
+)
+
+
+def _lazy(
+    hub: HubPaths, patterns: list[str], projects: list[str] | None = None
+) -> None:
+    data: dict[str, Any] = {"lazy": patterns}
+    if projects:
+        data["scopes"] = [{"servers": ["fmp-*"], "projects": projects}]
+    _w(hub.agents_dir / "mcp-scopes.json", data)
+
+
+def _add_gateway(hub: HubPaths) -> None:
+    reg = _r(hub.registry)
+    reg["servers"]["mcp-lazy"] = {"command": "~/bin/lazy"}
+    _w(hub.registry, reg)
+
+
+def test_lazy_without_gateway_changes_nothing(hub: HubPaths) -> None:
+    _lazy(hub, ["fmp-*"])
+    _sync(hub)
+    for rel, key in GLOBAL_FILES:
+        assert {"fs", "fmp-a", "fmp-b"} <= set(_r(hub.home / rel)[key]), rel
+
+
+def test_lazy_servers_leave_every_client_gateway_stays(hub: HubPaths) -> None:
+    _w(hub.home / ".claude.json", {"mcpServers": {}})
+    _sync(hub)  # today's state: fmp-a global everywhere
+    _add_gateway(hub)
+    _lazy(hub, ["fmp-*"])
+    runner = FakeRunner()
+    _sync(hub, runner)
+    for rel, key in GLOBAL_FILES:
+        names = set(_r(hub.home / rel)[key])
+        assert "fmp-a" not in names, rel  # stdio: behind the gateway
+        assert {"fs", "mcp-lazy", "fmp-b"} <= names, rel  # remote fmp-b stays direct
+    codex = hub.home / ".codex/config.toml"
+    if codex.exists():
+        text = codex.read_text()
+        assert "fmp-a" not in text and "mcp-lazy" in text
+    assert not any(c[0] == "claude" for c, _ in runner.calls)
+
+
+def test_lazy_removes_project_copies_scope_wrote(hub: HubPaths) -> None:
+    repo = _git_repo(hub.home / "work/campaign")
+    _w(hub.home / ".claude.json", {"mcpServers": {}, "projects": {str(repo): {}}})
+    _scope(hub, ["~/work/*"])
+    _sync(hub)
+    assert set(_r(repo / ".cursor/mcp.json")["mcpServers"]) == {"fmp-a", "fmp-b"}
+    _add_gateway(hub)
+    _lazy(hub, ["fmp-*"], projects=["~/work/*"])
+    _sync(hub)
+    assert set(_r(repo / ".cursor/mcp.json")["mcpServers"]) == {"fmp-b"}
+    claude = _r(hub.home / ".claude.json")
+    assert set(claude["projects"][str(repo)]["mcpServers"]) == {"fmp-b"}
+    assert "fmp-a" not in claude["mcpServers"]
+
+
+def test_users_own_entry_with_a_lazy_name_stays(hub: HubPaths) -> None:
+    _sync(hub)
+    cursor = hub.home / ".cursor/mcp.json"
+    data = _r(cursor)
+    data["mcpServers"]["fmp-a"] = {"command": "/my/own/a"}
+    _w(cursor, data)
+    _add_gateway(hub)
+    _lazy(hub, ["fmp-*"])
+    _sync(hub)
+    assert _r(cursor)["mcpServers"]["fmp-a"] == {"command": "/my/own/a"}
+
+
+def test_dropping_lazy_brings_servers_back(hub: HubPaths) -> None:
+    _add_gateway(hub)
+    _lazy(hub, ["fmp-*"])
+    _sync(hub)
+    assert "fmp-a" not in _r(hub.home / ".cursor/mcp.json")["mcpServers"]
+    (hub.agents_dir / "mcp-scopes.json").unlink()
+    _sync(hub)
+    assert "fmp-a" in _r(hub.home / ".cursor/mcp.json")["mcpServers"]
+
+
+def test_lazy_names_and_idle(hub: HubPaths) -> None:
+    from workgraph.agents.mcp_clients import load_registry
+    from workgraph.agents.mcp_scopes import lazy_idle_s, lazy_names
+
+    _lazy(hub, ["fmp-*", "mcp-lazy"])
+    assert lazy_names(hub, load_registry(hub)) == set()  # no gateway yet
+    _add_gateway(hub)
+    assert lazy_names(hub, load_registry(hub)) == {"fmp-a"}  # not url, not itself
+    assert lazy_idle_s(hub) == 600
+    _w(hub.agents_dir / "mcp-scopes.json", {"lazy": ["x"], "lazy_idle_s": 5})
+    assert lazy_idle_s(hub) == 60  # floor

@@ -84,6 +84,40 @@ def load(paths: HubPaths) -> list[Scope]:
     return out
 
 
+# Lazy servers (``"lazy": ["fmp-*"]`` in the same file): no client starts them at
+# launch. The gateway server below (mcp_lazy.py) starts one on its first call and
+# stops it when idle. Nothing changes until the registry has the gateway, so a
+# client never loses a server before the gateway that replaces it exists.
+GATEWAY = "mcp-lazy"
+DEFAULT_IDLE_S = 600
+
+
+def lazy_patterns(paths: HubPaths) -> tuple[str, ...]:
+    return tuple(str(p) for p in _read(config_path(paths)).get("lazy") or [] if p)
+
+
+def lazy_idle_s(paths: HubPaths) -> int:
+    try:
+        value = int(_read(config_path(paths)).get("lazy_idle_s") or DEFAULT_IDLE_S)
+    except (TypeError, ValueError):
+        return DEFAULT_IDLE_S
+    return max(60, value)
+
+
+def lazy_names(paths: HubPaths, registry: Registry) -> set[str]:
+    """Registry servers behind the gateway (stdio only; empty without the gateway)."""
+    patterns = lazy_patterns(paths)
+    if not patterns or GATEWAY not in registry.servers:
+        return set()
+    return {
+        name
+        for name, server in registry.servers.items()
+        if name != GATEWAY
+        and "command" in server
+        and any(fnmatch.fnmatchcase(name, p) for p in patterns)
+    }
+
+
 def written_files(paths: HubPaths) -> set[str]:
     """Project files sync wrote (repo hiding must not move them)."""
     return {str(f) for f in _read(state_path(paths)).get("files") or []}
@@ -130,16 +164,22 @@ def plan(ctx: SyncContext, registry: Registry) -> Plan:
     from workgraph.agents.mcp_admin import visible_to
 
     scopes = load(ctx.paths)
+    lazy = lazy_names(ctx.paths, registry)
     old = _read(state_path(ctx.paths)).get("clients") or {}
     result = Plan(old=old if isinstance(old, dict) else {})
-    result.active = bool(scopes or result.old)
-    if not scopes:
+    result.active = bool(scopes or lazy or result.old)
+    if not (scopes or lazy):
         return result
     claude_known = _claude_projects(ctx.paths)
     targets = [(s, repos(s, ctx.paths.home)) for s in scopes]
     for spec in mcp_specs(ctx.paths):
         if not ctx.manages(spec.name):
             continue
+        lazy_here = frozenset(
+            n for n, _ in registry.servers_for(spec.name) if n in lazy
+        )
+        if lazy_here:  # every client, with or without a project config
+            result.hold[spec.name] = lazy_here
         if spec.writer != "claude-cli" and not spec.project_path:
             continue  # no project config: keeps every server global
         if spec.project_path:
@@ -158,8 +198,8 @@ def plan(ctx: SyncContext, registry: Registry) -> Plan:
                     + (f" (+{len(blocked) - 5})" if len(blocked) > 5 else "")
                 )
                 continue
-        offered = dict(registry.servers_for(spec.name))
-        hold: set[str] = set()
+        offered = {n: s for n, s in registry.servers_for(spec.name) if n not in lazy}
+        hold: set[str] = set(lazy_here)
         per_repo: dict[str, dict[str, Entry]] = {}
         for scope, rs in targets:
             names = [

@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The guard judges mcp-lazy's lazy_call as the real server tool it runs."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from workgraph.agents import guard
+
+
+def _lazy(server: str, tool: str, arguments: Any = None) -> dict[str, Any]:
+    args: dict[str, Any] = {"server": server, "tool": tool}
+    if arguments is not None:
+        args["arguments"] = arguments
+    return {"tool_name": "mcp__mcp-lazy__lazy_call", "tool_input": args}
+
+
+@pytest.mark.parametrize(
+    ("server", "tool", "severity"),
+    [
+        ("fmp-mongo-prod", "insert-many", "deny"),  # prod: not a read tool
+        ("fmp-mongo-prod", "find", "allow"),
+        ("fmp-mysql-prod", "mysql_query", "allow"),  # SQL left to proxy/query guard
+        ("fmp-redis-qa", "set", "ask"),  # non-prod write: asks, as a direct call does
+        ("fmp-redis-qa", "get", "allow"),
+    ],
+)
+def test_lazy_call_gets_the_direct_calls_decision(
+    server: str, tool: str, severity: str
+) -> None:
+    lazy, label = guard.classify(_lazy(server, tool, {"k": 1}), {})
+    direct, _ = guard.classify(
+        {"tool_name": f"mcp__{server}__{tool}", "tool_input": {"k": 1}}, {}
+    )
+    assert lazy.severity == direct.severity == severity
+    assert lazy.rule == direct.rule
+    assert label == f"mcp__{server}__{tool}"  # audit names the real tool
+
+
+def test_prod_arguments_inside_lazy_call_still_count() -> None:
+    payload = _lazy("fmp-redis-qa", "set", {"host": "redis.prod.example"})
+    decision, _ = guard.classify(payload, {})
+    assert decision.severity == "deny"
+
+
+@pytest.mark.parametrize("tool", ["lazy_servers", "lazy_search", "lazy_describe"])
+def test_gateway_discovery_tools_pass(tool: str) -> None:
+    payload = {"tool_name": f"mcp__mcp-lazy__{tool}", "tool_input": {"query": "x"}}
+    assert guard.classify(payload, {})[0].severity == "allow"
+
+
+def test_malformed_lazy_call_is_left_to_the_gateway() -> None:
+    name, args = guard.unwrap_lazy_call("mcp__mcp-lazy__lazy_call", {"tool": "x"})
+    assert (name, args) == ("mcp__mcp-lazy__lazy_call", {"tool": "x"})
+
+
+def test_other_mcp_names_unchanged() -> None:
+    args = {"server": "fmp-mongo-prod", "tool": "insert-many"}
+    assert guard.unwrap_lazy_call("mcp__gitlab__save_note", args) == (
+        "mcp__gitlab__save_note",
+        args,
+    )
+    decision, _ = guard.classify(
+        {"tool_name": "mcp__gitlab__save_note", "tool_input": {}}, {}
+    )
+    assert decision.severity == "ask"

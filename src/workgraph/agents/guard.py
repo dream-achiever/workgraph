@@ -1319,6 +1319,26 @@ def classify_code(args: dict[str, Any], policy: dict[str, Any]) -> tuple[Decisio
     return decision, _redact(" ; ".join(pieces))[:80]
 
 
+def unwrap_lazy_call(name: str, args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """``mcp-lazy``'s ``lazy_call`` runs another server's tool: judge that tool.
+
+    Returns ``("mcp__<server>__<tool>", <its arguments>)`` for a lazy call, else
+    the input unchanged. The gateway runs the same check before forwarding.
+    """
+    parts = name.split("__")
+    if (
+        len(parts) == 3
+        and parts[0] == "mcp"
+        and parts[1].lower() in ("mcp-lazy", "mcp_lazy")
+        and parts[2].lower() == "lazy_call"
+    ):
+        server, tool = args.get("server"), args.get("tool")
+        if isinstance(server, str) and server and isinstance(tool, str) and tool:
+            inner = args.get("arguments")
+            return f"mcp__{server}__{tool}", inner if isinstance(inner, dict) else {}
+    return name, args
+
+
 def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision, str]:
     """Return the decision and a short, secret-free label for the audit log."""
     name = str(payload.get("tool_name") or payload.get("toolName") or "")
@@ -1347,6 +1367,7 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
         )
         decision, label = classify_file(target), target[-80:]
     else:
+        name, args = unwrap_lazy_call(name, args)
         found = classify_mcp(name)
         parts = name.split("__")
         server_risk = (

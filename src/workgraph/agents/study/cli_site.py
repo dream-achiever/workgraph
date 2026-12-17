@@ -41,6 +41,9 @@ def add_parsers(s: Any) -> None:
     from workgraph.agents.study import cli_site_heal
 
     cli_site_heal.add_parser(sub)
+    from workgraph.agents.study import cli_site_watch
+
+    cli_site_watch.add_parser(sub)
     from workgraph.agents.study import cli_site_goal
 
     cli_site_goal.add_parser(sub)
@@ -269,6 +272,7 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         "retry": _retry,
         "doctor": _doctor,
         "heal": _heal,
+        "watch": _watch,
         "incidents": _incidents,
         **dict.fromkeys(_goal_cmds(), _goal),
     }[cmd](args, paths, cfg)
@@ -335,6 +339,12 @@ def _heal(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     from workgraph.agents.study import cli_site_heal
 
     return cli_site_heal.run(args, paths, cfg)
+
+
+def _watch(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import cli_site_watch
+
+    return cli_site_watch.run(args, paths, cfg)
 
 
 def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:

@@ -422,6 +422,7 @@ def tick(
             if lines or kind in ALWAYS_TELL:
                 out.alerts.append(f"{kind} {key}: " + "; ".join(lines or [head]))
                 st["told"][kind] = key
+    out.alerts += _sites(paths, now, fix, out)
     P.prune_hours(paths, now)
     _write_index(paths, st)
     _save_state(paths, st)
@@ -456,6 +457,19 @@ def _fix(
         return []
 
 
+def _sites(paths: HubPaths, now: dt.datetime, fix: bool, out: Tick) -> list[str]:
+    """The site index's own periods (``study.siteindex_watch``): its alerts
+    join this tick's one banner; a fault there never stops the tick."""
+    try:
+        from workgraph.agents.study import siteindex_watch
+
+        got = siteindex_watch.tick(paths, now, fix=fix)
+    except Exception:
+        return []
+    out.fixes += got.fixes
+    return got.alerts
+
+
 def _write_index(paths: HubPaths, st: dict[str, Any]) -> None:
     lines = [
         "# Health by period",
@@ -468,6 +482,17 @@ def _write_index(paths: HubPaths, st: dict[str, Any]) -> None:
         if h:
             path = P.file(paths, kind, h["key"], "md")
             lines.append(f"- {h['line']} -> {path}")
+    try:  # the site index's latest periods, when it has any
+        from workgraph.agents.study import siteindex_watch
+
+        sites = (
+            siteindex_watch.index_lines(paths) if siteindex_watch.enabled(paths) else []
+        )
+    except Exception:
+        sites = []
+    if sites:
+        lines += ["", "Site index (`workgraph agents study site watch`):", ""]
+        lines += [f"- {line}" for line in sites]
     path = index_file(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
