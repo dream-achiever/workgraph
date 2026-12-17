@@ -1,0 +1,31 @@
+tests/test_agents_mcp_scopes.py
+  s_cdb9cc1882045d::t_8a6f2c0070ce7e 157-178,247-249,252-254
+  s_a9e6d55b5cbcf4::t_84107b7f76b616 227-246,250-251,255-257
+tests/test_agents_hub.py
+  s_cdb9cc1882045d::t_8a6f2c0070ce7e 122-126,235-242,248-255,258,261,265,267,271-314,316-320,337
+  s_a9e6d55b5cbcf4::t_2c097710dffadc 61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b2080c7c0b49e225d676054ee25308cc4e884185",
+  "prompts": {},
+  "sessions": {
+    "s_a9e6d55b5cbcf4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34c683f0-0e62-4317-9e30-46fabddbe7ef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_cdb9cc1882045d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "021e9e25-f8fc-4f64-9dff-34b5ed41e0d5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
