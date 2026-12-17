@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.health import waits
+from workgraph.agents.health import liveness, waits
 from workgraph.agents.health.evidence import Block, Run
 from workgraph.agents.schedule.model import Job
 
@@ -244,6 +244,7 @@ def scheduler(ctx: Ctx, day: dt.date) -> Cell:
         ctx.runs, ctx.jobs, day, ctx.now, not ctx.office(day), OWN_ROWS
     )
     notes += waits.held_while_online(ctx.runs, ctx.blocks, ctx.jobs, day)
+    notes += liveness.stopped(ctx.runs, ctx.jobs, day)
     if notes:
         return Cell("scheduler", day, "fail", notes[0], notes)
     return Cell("scheduler", day, "pass", "no long waits or misses")

@@ -57,3 +57,21 @@ All changes are additive: `health run`, `sweep`, `status` and the `health` job a
   in the last half hour of an hour (or of a day, near midnight) can be missing from that stored summary.
   `health status` and the issue ledger still show it.
 - Periods before workgraph logged anything show "No logs kept for ...", never fake zeros.
+
+## Update 1 (2026-12-17): who watches the watcher
+
+A failed run leaves a history row; a job that **stops** running leaves nothing, so nothing above could see it.
+The daily "never ran" check covered only jobs with `at` times, not interval jobs (`health-watch` itself,
+`study-sites`, `fmp.runcfg`, ...), and a dead dispatcher stops `health` and `health-watch` together.
+
+- `health/liveness.py` **stopped**: an interval job (no `at`, not a model or quiet-hours job, which wait without
+  a row) with no run after its deadline (last end + max(2 x interval, 2 h); the interval in force is read from
+  the run's reason, e.g. `every 1440 min` before a job went hourly), while 2+ **interval** runs of other jobs in
+  its lane started, spread over that same limit. Interval runs prove regular ticks with the lane free; a
+  catch-up tick after wake and a dark wake do not count. It is a note of the daily `scheduler` check, so it
+  becomes a ledger issue, a sweep todo and a banner like every other scheduler fault.
+- **silent**: no job started for 3 h although a job of at most 60 min exists and the Mac has been awake that long
+  (`kern.waketime`/`kern.boottime`). Only the session-start block tells it (a session proves the Mac is awake);
+  the dispatcher cannot report its own silence. Open stops are told there too.
+- Real hub 2026-12-14..17: no false alarm (the first draft flagged catch-up ticks and the daily-to-hourly change;
+  both are covered by tests).

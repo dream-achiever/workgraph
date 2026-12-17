@@ -323,6 +323,12 @@ def session_block(
                           "(`workgraph agents schedule status`)")  # fmt: skip
     except (OSError, ValueError):
         pass
+    try:
+        from workgraph.agents.health.liveness import session_lines as live_lines
+
+        counts += live_lines(paths)
+    except (OSError, ValueError):
+        pass
     if counts:
         lines.append("workgraph hub: " + "; ".join(counts) + ".")
     try:
