@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.159.0] - 2026-12-17
+
+- feat(career): show company interview questions for the role on the job leads board
+
 ## [0.158.0] - 2026-12-17
 
 - feat(career): show goal pages from the site index after labs, katas, LLD reviews and debriefs

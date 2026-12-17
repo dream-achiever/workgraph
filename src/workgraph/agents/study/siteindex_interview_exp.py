@@ -32,6 +32,7 @@ import sqlite3
 import urllib.parse
 from typing import Any
 
+from workgraph.agents.context import HubPaths
 from workgraph.agents.study.siteindex_company_blogs import BLOGS, NOT_PRODUCT
 from workgraph.agents.study.siteindex_publisher import AI_COMPANIES
 
@@ -90,12 +91,87 @@ _LC_POST = re.compile(
 _LC_LIST = re.compile(r"^/discuss/topic/interview/([a-z0-9]+)/?$")
 
 
+# companies of your job leads, for this process (``use_leads``); empty = before
+_LEADS: frozenset[str] = frozenset()
+LEAD_DAYS = 7  # lead files read, as the board (career.leads.board.EARLIER_DAYS)
+# legal suffixes left out of a brand: "Okta, Inc." is okta
+_SUFFIX = frozenset({"inc", "llc", "ltd", "limited", "corp", "corporation", "co",
+                     "gmbh", "plc", "pvt", "private", "sa", "ag", "bv"})  # fmt: skip
+
+
 def companies() -> frozenset[str]:
-    """Product and AI companies whose interviews are worth reading."""
+    """Product and AI companies whose interviews are worth reading, plus the
+    companies of your job leads once ``use_leads`` ran in this process."""
     return frozenset(
         {b for b in BLOGS if b not in NOT_PRODUCT and b != "googleresearch"}
         | set(AI_COMPANIES)
+        | _LEADS
     )
+
+
+# staffing agencies, job boards and unnamed employers, not product companies
+_AGENCY = frozenset(
+    {"outsourced", "outsourcing", "staffing", "recruiting", "recruitment",
+     "careers", "talent", "stealth", "hiring"}
+)  # fmt: skip
+
+
+def brand(company: str) -> str:
+    """A lead's company as a brand slug ("Scale AI, Inc." -> "scale-ai"); ""
+    when it is an everyday word or too short to name a company in a title."""
+    words = [w for w in re.findall(r"[a-z0-9]+", company.lower()) if w not in _SUFFIX]
+    slug = "-".join(words)
+    if len(slug.replace("-", "")) < 4 or slug in AMBIGUOUS or _AGENCY & set(words):
+        return ""
+    from workgraph.agents.study.siteindex_service_cos import SERVICE
+
+    # service companies are never indexed (siteindex_service_cos)
+    return "" if slug in SERVICE or slug.replace("-", "") in SERVICE else slug
+
+
+def lead_companies(paths: HubPaths) -> list[str]:
+    """Brands of the companies on your job-leads board (new leads of the last
+    ``LEAD_DAYS`` runs) and of the jobs you applied to; [] without leads."""
+    try:
+        from workgraph.agents.career import pipeline
+        from workgraph.agents.career.leads import config as lcfg
+        from workgraph.agents.career.store import read_obj
+
+        folder = lcfg.leads_dir(paths)
+        files = sorted(folder.glob("????-??-??.json"), reverse=True)[:LEAD_DAYS]
+        names: list[str] = []
+        for f in files:
+            data = read_obj(f)
+            new = set(data.get("new_ids") or [])
+            names += [str(x.get("company") or "") for x in data.get("leads") or []
+                      if x.get("id") in new]  # fmt: skip
+        names += [str(j.get("company") or "") for j in pipeline.by_lead(paths).values()
+                  if j.get("stage") != "lead"]  # fmt: skip
+    except (OSError, ValueError, KeyError, TypeError, ImportError):
+        return []
+    return [b for b in dict.fromkeys(brand(n) for n in names) if b]
+
+
+def use_leads(paths: HubPaths) -> frozenset[str]:
+    """Read your job leads' companies into ``companies`` for this process
+    (the crawl calls it once per run); returns the brands added."""
+    global _LEADS
+    added = frozenset(lead_companies(paths)) - companies()
+    _LEADS = _LEADS | added | frozenset(b.replace("-", "") for b in added)
+    return added
+
+
+def lead_pack(brands: frozenset[str] | set[str]) -> list[tuple[str, bool]]:
+    """``pack`` for job-lead brands: their AmbitionBox page and LeetCode
+    interview listing (one word brands only: titles name it as one word)."""
+    out: list[tuple[str, bool]] = []
+    for b in sorted(brands):
+        out.append(
+            (f"https://www.ambitionbox.com/interviews/{b}-interview-questions", False)
+        )
+        if "-" not in b:
+            out.append((LISTING.format(company=b), False))
+    return out
 
 
 def _host(url: str) -> str:

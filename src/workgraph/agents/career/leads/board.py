@@ -47,6 +47,7 @@ class Card:
     job: dict[str, Any] | None = None
     link: applylink.ApplyLink | None = None  # the employer's form, when found
     skipped: bool = False  # marked "Not for me"; shown only to bring it back
+    questions: bool = False  # website index on: "Interview questions" section
 
 
 @dataclass
@@ -143,7 +144,20 @@ def build(
             id=str(job.get("lead", "")),
         )
         board.applied.append(Card(stub, str(job.get("created", ""))[:10], job=job))
+    if index_on(paths):
+        for c in (*board.new, *board.earlier, *board.applied, *board.board_only):
+            c.questions = True
     return board
+
+
+def index_on(paths: HubPaths) -> bool:
+    """The website index is on and has sites (``study.index_source``)."""
+    from workgraph.agents.study import index_source
+
+    try:
+        return index_source.enabled(paths)
+    except Exception:  # the index is optional: the board never breaks on it
+        return False
 
 
 # ------------------------------------------------------------------ render
@@ -173,13 +187,16 @@ button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:6
 button:disabled{opacity:.5;cursor:default}
 .done{color:var(--ok);font-weight:600}.empty{color:var(--mut)}
 a.apply{color:var(--acc);font-weight:600}
-details.fill{margin-top:8px;font-size:13px}details.fill summary,details.later summary,
+details.fill,details.iq{margin-top:8px;font-size:13px}details.iq summary,
+details.fill summary,details.later summary,
 details.skipped summary{cursor:pointer;color:var(--acc)}
 details.later,details.skipped{margin-top:28px}
 table.ff{border-collapse:collapse;width:100%;margin-top:6px}
 table.ff td{border-top:1px solid var(--line);padding:6px 4px;vertical-align:top}
 table.ff td.l{width:32%;color:var(--mut)}table.ff .a{white-space:pre-wrap}
 table.ff .n{color:var(--mut);font-size:12px}table.ff button{padding:2px 8px}
+.iqbody ol{margin:4px 0 6px;padding-left:22px}.iqbody li{margin:3px 0}
+.iqbody h4{margin:8px 0 2px;font-size:13px}
 .hint{color:var(--mut);font-size:13px;border-left:3px solid var(--line);
 padding-left:10px;margin:12px 0}
 """
@@ -202,11 +219,12 @@ async function refresh(){
   for(const c of cur.querySelectorAll('.card[data-id]'))cards[c.dataset.id]=c;
   for(const c of next.querySelectorAll('.card[data-id]')){
     const old=cards[c.dataset.id];if(!old)continue;
-    const of=old.querySelector('details.fill'),nf=c.querySelector('details.fill');
-    if(of&&nf)nf.replaceWith(of);
+    for(const k of ['fill','iq']){
+      const of=old.querySelector('details.'+k),nf=c.querySelector('details.'+k);
+      if(of&&nf)nf.replaceWith(of)}
     const os=old.querySelector('select'),ns=c.querySelector('select');
     if(os&&ns&&[...ns.options].some(o=>o.value===os.value))ns.value=os.value}
-  for(const d of cur.querySelectorAll('details[open]:not(.fill)')){
+  for(const d of cur.querySelectorAll('details[open]:not(.fill):not(.iq)')){
     const k=d.className,n=next.querySelector('details.'+k.split(' ')[0]);
     if(k&&n)n.open=true}
   cur.replaceWith(document.adoptNode(next));
@@ -261,9 +279,36 @@ async function loadFill(card){
   for(const f of d.fields){const tr=el('tr');
     tr.append(el('td','l',f.label+(f.required?' *':'')));tr.append(answerCell(card,f));t.append(tr)}
   box.append(t)}
+const WEB=u=>/^https?:/i.test(u)?u:'#';  // index links are web pages only
+const FIT={role:'For this role',any:'Role not stated',other:'Other roles at the company'};
+async function loadIQ(d){
+  const box=d.querySelector('.iqbody');
+  const q='/api/questions?company='+encodeURIComponent(d.dataset.company)+
+    '&role='+encodeURIComponent(d.dataset.role);
+  let r,j;
+  try{r=await fetch(q,{cache:'no-store'});j=await r.json()}
+  catch(e){box.textContent='failed';return}
+  box.textContent='';
+  if(!r.ok){box.textContent=j.error||'failed';return}
+  if(!j.questions.length){
+    box.append(el('div','n','No interview questions for '+j.company+
+      ' in your website index yet.'))}
+  for(const fit of ['role','any','other']){
+    const qs=j.questions.filter(x=>x.fit===fit);if(!qs.length)continue;
+    box.append(el('h4',null,FIT[fit]));const ol=el('ol');
+    for(const x of qs){const li=el('li',null,x.q+' ');
+      const a=el('a','n',(x.role?x.role+' · ':'')+x.host);a.href=WEB(x.url);
+      a.target='_blank';a.rel='noopener noreferrer';li.append(a);ol.append(li)}
+    box.append(ol)}
+  if(j.pages.length){const p=el('div','n','Interview pages: ');
+    j.pages.forEach((x,i)=>{const a=el('a',null,x.title);a.href=WEB(x.url);
+      a.target='_blank';a.rel='noopener noreferrer';if(i)p.append(' · ');p.append(a)});
+    box.append(p)}}
 document.addEventListener('toggle',e=>{const d=e.target;
   if(d.classList&&d.classList.contains('fill')&&d.open&&!d.dataset.done){
-    d.dataset.done='1';loadFill(d.closest('[data-id]'))}},true);
+    d.dataset.done='1';loadFill(d.closest('[data-id]'))}
+  if(d.classList&&d.classList.contains('iq')&&d.open&&!d.dataset.done){
+    d.dataset.done='1';loadIQ(d)}},true);
 async function check(){
   try{const r=await fetch('/api/state',{cache:'no-store'});const s=await r.json();
     if(s.stamp!==STAMP)await refresh();}catch(e){}
@@ -356,7 +401,8 @@ def _card(card: Card, rs: list[resumes.Resume]) -> str:
         return (
             f'<div class="card" data-id="{e(x.id, quote=True)}">{head}'
             f'<div class="row"><span class="done">{e(str(j.get("stage", "")))}'
-            f"</span><span class=meta>{e(card.day)}{used}</span>{undo}</div></div>"
+            f"</span><span class=meta>{e(card.day)}{used}</span>{undo}</div>"
+            f"{_questions_block(card)}</div>"
         )
     return (
         f'<div class="card" data-id="{e(x.id, quote=True)}">{head}'
@@ -365,11 +411,26 @@ def _card(card: Card, rs: list[resumes.Resume]) -> str:
         f'<div class="meta">{e("; ".join(x.reasons))}</div>'
         f"{_apply_block(card)}"
         f"{_resume_block(card, rs)}"
+        f"{_questions_block(card)}"
         '<details class="fill"><summary>What to fill in</summary>'
         '<div class="fillbody">Loading…</div></details>'
         f'<div class="row">{_select(card, rs)}'
         '<button class="go" data-act="applied">I applied</button>'
         '<button data-act="skip">Not for me</button></div></div>'
+    )
+
+
+def _questions_block(card: Card) -> str:
+    """Questions the company asked, for this role first, loaded when opened
+    (``GET /api/questions``, from the website index); "" without an index."""
+    x = card.lead
+    if not card.questions or not x.company.strip():
+        return ""
+    e = html.escape
+    return (
+        f'<details class="iq" data-company="{e(x.company, quote=True)}" '
+        f'data-role="{e(x.title, quote=True)}"><summary>Interview questions at '
+        f'{e(x.company)}</summary><div class="iqbody">Loading…</div></details>'
     )
 
 
@@ -421,7 +482,9 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
             f"{sum(1 for c in board.new if is_ai(c.lead))} AI</p>"
             '<p class="hint"><b>Apply on …</b> opens the employer\'s own form. '
             "<b>What to fill in</b> lists its fields with your answers to copy. "
-            "Then click <b>I applied</b>: it moves to Applied and into "
+            "<b>Interview questions</b> shows what the company asked, this role "
+            "first, from interview pages in your website index. Then click "
+            "<b>I applied</b>: it moves to Applied and into "
             "<code>career jobs</code> with a follow-up in 7 days.</p>"
             + _section("New today", board.new, rs, "Nothing new in this run.")
             + _section(

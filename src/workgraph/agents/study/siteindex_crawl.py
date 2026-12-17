@@ -194,6 +194,13 @@ def candidates(paths: HubPaths, alive: bool = True) -> list[dict[str, Any]]:
             # added even on a whole site (it is the page the pack is for, and
             # may sit deep below what a crawl reaches)
             old["seeds"] = list(dict.fromkeys(old["seeds"] + x["seeds"]))
+    # your job leads' companies: how they interview (the leads board shows it)
+    # joins the interview sites already planned; none is added on its own
+    planned = {s["host"]: s for s in out}  # bookmarks and seed-pack sites
+    for url, whole in interview.lead_pack(interview.use_leads(paths)):
+        old = planned.get(sources._row(url, whole, "leads")["host"])
+        if old is not None:
+            old["seeds"] = list(dict.fromkeys([*old["seeds"], url]))
     every_day = sources.daily(paths)  # new pages daily: first in each run
     for s in out:
         s["daily"] = s["host"] in every_day

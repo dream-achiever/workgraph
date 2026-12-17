@@ -81,6 +81,16 @@ def fill_data(paths: HubPaths, lead_id: str) -> dict[str, Any]:
     return formfill.build(paths, cfg, lead, link, sug, get, skills)
 
 
+def questions_data(paths: HubPaths, company: str, role: str) -> dict[str, Any]:
+    """Interview questions ``company`` asked, ``role``'s first, from the
+    website index (``GET /api/questions``; read only, cached for the day)."""
+    from workgraph.agents.study import index_company_questions as icq
+
+    if not company.strip():
+        raise ValueError("company is missing")
+    return icq.for_company(paths, company[:120], role[:200])
+
+
 def draft_answer(
     paths: HubPaths, lead_id: str, label: str, resume: str = ""
 ) -> dict[str, Any]:
@@ -199,6 +209,14 @@ def make_handler(
                 elif path == "/api/fill":
                     query = urllib.parse.parse_qs(self.path.partition("?")[2])
                     data = fill_data(paths, (query.get("id") or [""])[0])
+                    self._send(200, "application/json", json.dumps(data))
+                elif path == "/api/questions":
+                    query = urllib.parse.parse_qs(self.path.partition("?")[2])
+                    data = questions_data(
+                        paths,
+                        (query.get("company") or [""])[0],
+                        (query.get("role") or [""])[0],
+                    )
                     self._send(200, "application/json", json.dumps(data))
                 elif path == "/api/state":
                     board = boardmod.build(paths, cfg)
