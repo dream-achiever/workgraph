@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.159.2] - 2026-12-17
+
+- fix(agents): keep reinstalls from breaking the installed tool and stop counting confirmed outages and typos as failures
+
 ## [0.159.1] - 2026-12-17
 
 - fix(study): keep paid previews out of the daily pack's index sources

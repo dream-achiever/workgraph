@@ -168,8 +168,12 @@ def test_tree_counts_a_refusal_as_a_good_run() -> None:
         ["agents", "office", "add", "--", "ls", "-l"],
         # nothing to resume: no capsule was ever written
         ["agents", "handoff", "resume", "--project", "nothing-here"],
+        # a mistyped feature name for the status table
+        ["agents", "health", "status", "no-such-feature"],
+        # undo of a fix id that does not exist
+        ["agents", "health", "undo", "zzzzzz"],
     ],
-    ids=["lessons-add", "office-add", "handoff-resume"],
+    ids=["lessons-add", "office-add", "handoff-resume", "health-status", "health-undo"],
 )  # fmt: skip
 def test_refused_input_is_logged_as_refused_not_as_a_failure(
     argv: list[str],

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from typing import Any
 
 from workgraph.agents.context import HubPaths
@@ -159,10 +160,24 @@ def cmd_health(args: argparse.Namespace, paths: HubPaths) -> int:
         try:
             return _status(args, paths)
         except ValueError as exc:
+            from workgraph import featurelog
+
             print(f"health: {exc}")
+            # a mistyped feature name is refused input, not a failure of
+            # the status command (2026-12-17 10:54: counted as an issue)
+            featurelog.verdict(f"health: {str(exc)[:120]}")
             return 1
     if args.health_command == "undo":
-        print(fixes.undo(paths, args.id))
+        try:
+            print(fixes.undo(paths, args.id))
+        except ValueError as exc:
+            from workgraph import featurelog
+
+            if not str(exc).startswith("no health fix"):
+                raise
+            print(f"agents health: {exc}", file=sys.stderr)
+            featurelog.verdict(f"agents health: {str(exc)[:120]}")  # unknown id
+            return 1
         return 0
     if args.health_command == "fixes":
         rows = fixes.load(paths)

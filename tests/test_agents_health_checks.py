@@ -162,6 +162,21 @@ def test_held_back_while_online_but_not_for_no_default_route() -> None:
     assert len(out) == 1 and out[0].startswith("career-presence held back at 14:01")
 
 
+def test_a_step_that_failed_offline_is_not_held_while_online() -> None:
+    """The runner's OFFLINE_BLOCKER: the step failed on the network and no
+    public host answered (DNS down right after wake), so another job getting
+    through within minutes does not make the hold wrong."""
+    from workgraph.agents.schedule.runner import OFFLINE_BLOCKER
+
+    jobs = health_hub.jobs()
+    t = dt.datetime(2026, 12, 17, 6, 50)
+    ok = Run("career-coding", "ok", t, 3)
+    failed_offline = Run(
+        "career-presence", "deferred", t, 0, deferred=[OFFLINE_BLOCKER]
+    )
+    assert waits.held_while_online([ok, failed_offline], [], jobs, t.date()) == []
+
+
 def test_today_before_hours_close_is_pending(tmp_path: Path) -> None:
     paths = health_hub.make(tmp_path)
     res = health_run.run(

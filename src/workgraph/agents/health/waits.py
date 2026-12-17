@@ -146,8 +146,17 @@ def never_ran(
 def _network(reasons: list[str]) -> bool:
     """Held for the internet itself; a ``host:`` check (often behind a VPN)
     can fail while the internet works, so it does not count."""
-    # "no default route" is the route table itself: offline at that moment
-    return any(d.startswith("network") and "no default route" not in d for d in reasons)
+    # "no default route" is the route table itself: offline at that moment.
+    # "(it failed for that)" is the runner's OFFLINE_BLOCKER: the step itself
+    # failed on the network and no public host answered, so the Mac was
+    # offline then, even if another job got through a minute later (a DNS
+    # outage right after wake, 2026-12-17 06:50 campaign-type-skills).
+    return any(
+        d.startswith("network")
+        and "no default route" not in d
+        and "(it failed for that)" not in d
+        for d in reasons
+    )
 
 
 def held_while_online(

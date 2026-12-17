@@ -27,10 +27,13 @@ from workgraph.agents.context import HubPaths
 # next lazy import of a workgraph module (seen 2026-11-30 21:00: study tick).
 # A start during the reinstall fails on any package of the tool's own
 # environment, e.g. ``mcp`` half replaced (seen 2026-12-10 12:20: career-leads).
+# A start while uv has removed the tool's interpreter cannot exec it at all
+# (seen 2026-12-17 15:52: study-sites "cannot start .../bin/python").
 MID_RUN = (
     r"re:(ImportError: cannot import name \S+ from '?workgraph\b"
     r"|ModuleNotFoundError: No module named '?workgraph\."
-    r"|uv/tools/workgraph/[^\n]*\n(?:[^\n]*\n)*?(?:ModuleNotFoundError|ImportError):)"
+    r"|uv/tools/workgraph/[^\n]*\n(?:[^\n]*\n)*?(?:ModuleNotFoundError|ImportError):"
+    r"|cannot start \S*uv/tools/workgraph/bin/\S+: \[Errno 2\])"
 )
 
 

@@ -166,3 +166,13 @@ def test_reinstall_of_the_tool_environment_counts_as_mid_run() -> None:
     # the earlier shapes still match
     old = "ModuleNotFoundError: No module named 'workgraph.x'"
     assert remedies.updated_mid_run(old)
+
+
+def test_a_start_while_the_tool_interpreter_is_missing_counts_as_mid_run() -> None:
+    gone = (
+        "cannot start /u/.local/share/uv/tools/workgraph/bin/python: [Errno 2] "
+        "No such file or directory: '/u/.local/share/uv/tools/workgraph/bin/python'"
+    )
+    assert remedies.updated_mid_run(gone)
+    # another program that cannot start is not a reinstall of workgraph
+    assert not remedies.updated_mid_run(gone.replace("uv/tools/workgraph", "bin/x"))

@@ -224,6 +224,24 @@ def test_capsule_facts_summary_grounding_and_mode(
     assert str(config.data_dir(home)).startswith(str(home / ".local" / "state"))
 
 
+def test_session_state_and_consumed_list_are_private(home: Path) -> None:
+    """Both name sessions and capsules; the doctor's secrets check wants 0600
+    (43 warnings on 2026-12-17). An older 0644 file is tightened on write."""
+    capsule.save_state("sess-1", {"capsule": "/x.md"}, home)
+    state = config.data_dir(home) / ".state" / "sess-1.json"
+    assert oct(state.stat().st_mode).endswith("600")
+    state.chmod(0o644)
+    capsule.save_state("sess-1", {"capsule": "/y.md"}, home)
+    assert oct(state.stat().st_mode).endswith("600")
+    assert capsule.load_state("sess-1", home) == {"capsule": "/y.md"}
+    folder = config.data_dir(home) / "proj"
+    folder.mkdir(parents=True)
+    capsule.mark_consumed("proj", Path("20261217-a.md"), home)
+    capsule.mark_consumed("proj", Path("20261217-b.md"), home)
+    assert oct((folder / ".consumed").stat().st_mode).endswith("600")
+    assert capsule.consumed("proj", home) == {"20261217-a.md", "20261217-b.md"}
+
+
 def test_capsule_lists_open_work_items(tmp_path: Path, home: Path, repo: Path) -> None:
     from workgraph.agents import worklog
 

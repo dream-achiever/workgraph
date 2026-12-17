@@ -174,6 +174,16 @@ def _private_dir(path: Path) -> None:
     os.chmod(path, 0o700)
 
 
+def _private_write(path: Path, text: str) -> None:
+    """Write ``text`` readable by the owner only (0600), like the capsule:
+    session state and the consumed list name sessions and capsule files, and
+    the doctor's secrets check flags them at 0644."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.chmod(path, 0o600)  # an older file keeps its mode through O_CREAT
+
+
 def write(
     s: Stats,
     a: Assessment,
@@ -190,10 +200,7 @@ def write(
     _private_dir(folder)
     stamp = (now or dt.datetime.now()).strftime("%Y%m%d-%H%M%S")
     path = folder / f"{stamp}-{(s.session or 'manual')[:8]}.md"
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    os.chmod(path, 0o600)
+    _private_write(path, text)
     latest = folder / "latest.md"
     if latest.is_symlink() or latest.exists():
         latest.unlink()
@@ -233,7 +240,7 @@ def mark_consumed(project: str, capsule: Path, base: Path | None = None) -> None
     if not folder.is_dir():
         return
     done = consumed(project, base) | {capsule.name}
-    (folder / ".consumed").write_text("\n".join(sorted(done)) + "\n", encoding="utf-8")
+    _private_write(folder / ".consumed", "\n".join(sorted(done)) + "\n")
 
 
 # ---- per-session state ------------------------------------------------------------
@@ -254,4 +261,4 @@ def save_state(session: str, state: dict[str, Any], base: Path | None = None) ->
     path = _state_path(session, base)
     _private_dir(path.parent.parent)
     _private_dir(path.parent)
-    path.write_text(json.dumps(state), encoding="utf-8")
+    _private_write(path, json.dumps(state))
