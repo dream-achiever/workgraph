@@ -81,6 +81,28 @@ def add_health_parser(asub: Any) -> None:
     )
     fd.add_argument("id")
     fd.add_argument("--note", default="", help="the commit or change that fixed it")
+    wa = sub.add_parser(
+        "watch",
+        help="Hourly: log closed hours/days/weeks/months/years, compare each "
+        "with the one before, alert on news, run the rule fixes (ADR-0100)",
+    )
+    wa.add_argument("--scheduled", action="store_true", help="the hourly job")
+    wa.add_argument("--no-fix", action="store_true", help="do not run the rule fixes")
+    wa.add_argument("--no-notify", action="store_true")
+    wa.add_argument("--json", action="store_true")
+    pe = sub.add_parser(
+        "period",
+        help="Report of one hour, day, week, month or year against the one before",
+    )
+    pe.add_argument("kind", choices=("hour", "day", "week", "month", "year"))
+    pe.add_argument(
+        "key",
+        nargs="?",
+        default="",
+        help="e.g. 2026-12-17T09, 2026-12-17, 2026-W51, 2026-12, 2026; "
+        "'now' = the current period so far; default: the last closed one",
+    )
+    pe.add_argument("--json", action="store_true")
 
 
 def _status(args: argparse.Namespace, paths: HubPaths) -> int:
@@ -191,6 +213,10 @@ def cmd_health(args: argparse.Namespace, paths: HubPaths) -> int:
         return 0
     if args.health_command == "sweep":
         return _sweep(args, paths)
+    if args.health_command == "watch":
+        return _watch(args, paths)
+    if args.health_command == "period":
+        return _period(args, paths)
     if args.health_command == "fixes":
         rows = fixes.load(paths)
         if args.json:
@@ -279,3 +305,55 @@ def _scheduled_sweep(paths: HubPaths, notify: bool) -> None:
         print(f"health sweep skipped: {type(exc).__name__}: {exc}", file=sys.stderr)
         return
     print(f"health sweep: {sw.counts()} -> {sweep_mod.sweep_file(paths)}")
+
+
+def _watch(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.health import run as run_mod
+    from workgraph.agents.health import watch
+
+    res = watch.tick(
+        paths,
+        fix=not args.no_fix,
+        post=None if args.no_notify else run_mod._default_post,
+    )
+    if args.json:
+        data = {"built": res.built, "alerts": res.alerts, "fixes": res.fixes}
+        print(json.dumps({**data, "heads": res.heads}, indent=1))
+        return 0
+    built = ", ".join(f"{len(v)} {k}" for k, v in res.built.items()) or "nothing new"
+    print(
+        f"health watch: {built}; {len(res.fixes)} fix(es), "
+        f"{len(res.alerts)} alert(s) -> {watch.index_file(paths)}"
+    )
+    for line in res.alerts:
+        print(f"  alert: {line}")
+    return 0
+
+
+def _period(args: argparse.Namespace, paths: HubPaths) -> int:
+    import datetime as dt
+
+    from workgraph import featurelog
+    from workgraph.agents.health import periods, watch
+
+    now = dt.datetime.now()
+    key = args.key
+    if key in ("", "last"):
+        key = periods.last_closed(args.kind, now)
+    elif key == "now":
+        key = periods.key_of(args.kind, now)
+    try:
+        start = periods.bounds(args.kind, key)[0]
+    except ValueError as exc:
+        print(f"health: {exc}")
+        featurelog.verdict(f"health: {str(exc)[:120]}")  # a mistyped key
+        return 1
+    prev = periods.bounds(args.kind, periods.prev_key(args.kind, key))[0]
+    since = (min(start, prev) - dt.timedelta(days=watch.NEW_KIND_DAYS + 1)).date()
+    ev = watch.Evidence.read(paths, since)
+    s, c, text = watch.report(paths, args.kind, key, now, ev, write=False)
+    if args.json:
+        print(json.dumps({"summary": s, "compare": c}, indent=1, default=str))
+    else:
+        print(text, end="")
+    return 0

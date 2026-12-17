@@ -190,10 +190,25 @@ def builtin_job(kind: str) -> Job:
             writes=["~/.agents/pending/health.md"],
             builtin="health",
         )
-    raise ValueError(f"no built-in job {kind!r}; use brief, learn or health")
+    if kind == "health-watch":
+        # no models (the rule fixes only ask one in model hours): every hour
+        return Job(
+            name="health-watch",
+            steps=[
+                Step(["workgraph", "agents", "health", "watch", "--scheduled"], 600)
+            ],
+            every_minutes=60,
+            on=["wake", "login"],
+            notify="never",  # the watch sends at most one banner per period
+            writes=["~/.agents/pending/health-periods.md"],
+            builtin="health-watch",
+        )
+    raise ValueError(
+        f"no built-in job {kind!r}; use brief, learn, health or health-watch"
+    )
 
 
-BUILTINS = ("brief", "learn", "health")
+BUILTINS = ("brief", "learn", "health", "health-watch")
 
 
 # ---- files --------------------------------------------------------------------------
