@@ -30,6 +30,16 @@ def add_health_parser(asub: Any) -> None:
         "--scheduled", action="store_true", help="as the scheduled job runs it"
     )
     run.add_argument("--json", action="store_true")
+    sw = sub.add_parser(
+        "sweep",
+        help="The week's issues: todos for what needs you, one fix session "
+        "(~/.agents/pending/health-sweep.md) for what needs a change",
+    )
+    sw.add_argument("--days", type=int, default=7)
+    sw.add_argument(
+        "--dry-run", action="store_true", help="print it; file and write nothing"
+    )
+    sw.add_argument("--json", action="store_true")
     fx = sub.add_parser("fixes", help="Automatic fixes and their undo commands")
     fx.add_argument("--json", action="store_true")
     un = sub.add_parser("undo", help="Undo one automatic fix")
@@ -179,6 +189,8 @@ def cmd_health(args: argparse.Namespace, paths: HubPaths) -> int:
             featurelog.verdict(f"agents health: {str(exc)[:120]}")  # unknown id
             return 1
         return 0
+    if args.health_command == "sweep":
+        return _sweep(args, paths)
     if args.health_command == "fixes":
         rows = fixes.load(paths)
         if args.json:
@@ -229,4 +241,41 @@ def cmd_health(args: argparse.Namespace, paths: HubPaths) -> int:
             f"health: {fails} failed day(s), {len(res.causes)} cause(s), "
             f"{len(res.fixes)} fix(es), {len(res.needs_you)} need you -> {res.path}"
         )
+    if args.scheduled and not args.no_fix:
+        _scheduled_sweep(paths, notify=not args.no_notify)
     return 0
+
+
+def _sweep(args: argparse.Namespace, paths: HubPaths) -> int:
+    from dataclasses import asdict
+
+    from workgraph.agents.health import sweep as sweep_mod
+
+    sw, prompt = sweep_mod.run(paths, max(1, args.days), write=not args.dry_run)
+    if args.json:
+        data = {
+            k: [asdict(i) for i in getattr(sw, k)] for k in ("auto", "you", "change")
+        }
+        print(json.dumps({**data, "todos": sw.todos, "prompt": prompt}, indent=1))
+        return 0
+    if args.dry_run:
+        print(prompt or f"health sweep: {sw.counts()}; nothing needs a change")
+        return 0
+    print(
+        f"health sweep: {sw.counts()}; {len(sw.todos)} new todo step(s) -> "
+        f"{sweep_mod.sweep_file(paths)}"
+    )
+    return 0
+
+
+def _scheduled_sweep(paths: HubPaths, notify: bool) -> None:
+    """The sweep after the scheduled run; its failure never fails the run."""
+    from workgraph.agents.health import run as run_mod
+    from workgraph.agents.health import sweep as sweep_mod
+
+    try:
+        sw, _ = sweep_mod.run(paths, post=run_mod._default_post if notify else None)
+    except Exception as exc:  # the health report above is what must land
+        print(f"health sweep skipped: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    print(f"health sweep: {sw.counts()} -> {sweep_mod.sweep_file(paths)}")

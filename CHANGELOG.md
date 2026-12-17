@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.160.0] - 2026-12-17
+
+- feat(health): sweep the week's issues into todos and one fix session after each health run
+
 ## [0.159.2] - 2026-12-17
 
 - fix(agents): keep reinstalls from breaking the installed tool and stop counting confirmed outages and typos as failures
