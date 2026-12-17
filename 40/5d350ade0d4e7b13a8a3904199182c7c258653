@@ -1,0 +1,32 @@
+tests/test_agents_health_liveness.py
+  s_2b536bc37f9550::t_e78ba0d6ae6ba4 91-101,177-183,194,196-198,208-210
+  s_2b536bc37f9550::t_c83ab9419797d2 1-90,102-176,184-193,195,199-207,211-215
+src/workgraph/agents/review.py
+  s_2b536bc37f9550::t_497135b371c8b2 326-331
+src/workgraph/agents/health/liveness.py
+  s_2b536bc37f9550::t_ad58c0b4bc3980 9-16,35,77-80,91
+  s_2b536bc37f9550::t_d865cc9b1e6b6e 18-21,97-98,116-126,141-159,161-163,177
+  s_2b536bc37f9550::t_9c4d96048f9833 27,39,52-61,86,160
+  s_2b536bc37f9550::t_8658afa76a3bc4 1-8,17,22-26,29-34,36-38,40-51,67-74,76,81-83,87,89-90,107-115,127-140,164-176,178-179,182-183,185-186
+  s_2b536bc37f9550::t_ea3e1053228839 28,62-66,75,84-85,88,92-96,99-106,180-181,184
+docs/architecture/adr/0100-health-watch-hour-to-year.md
+  s_2b536bc37f9550::t_51693d894d67c4 60-77
+src/workgraph/agents/health/checks.py
+  s_2b536bc37f9550::t_497135b371c8b2 18,247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "405d350ade0d4e7b13a8a3904199182c7c258653",
+  "prompts": {},
+  "sessions": {
+    "s_2b536bc37f9550": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3e13818-0099-4bed-b121-30431d6ce57d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
