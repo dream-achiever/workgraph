@@ -1,0 +1,72 @@
+src/workgraph/agents/study/cli_site.py
+  s_4fa21a02d74521::t_aba3425a60d8c7 41-43,271,334-337
+  s_4fa21a02d74521::t_18d3d86b3a8a54 338-339
+src/workgraph/agents/study/siteindex_heal.py
+  s_4fa21a02d74521::t_77482da8bfec25 190-192
+  s_4fa21a02d74521::t_574e0a403219e2 1-88,90-97,99-133,135-173,175-189,193-249,254-278,283-287,291-310
+  s_4fa21a02d74521::t_ef5bb17a9a031a 89,98,134,174,250-253,279-282,288-290
+tests/test_agents_study_siteindex_heal.py
+  s_4fa21a02d74521::t_689d828acc2ef1 63-68
+  s_4fa21a02d74521::t_e2be05c28970c5 88-90,125-130,162-164
+  s_4fa21a02d74521::t_3e789ae3ddc607 2-4,9,17-21,24-33,36-62,69-87,93-101,103-108,112,114-115,118-124,133,136-161,166-172,175,178-225,227-246,249-271,274-322,325,328-332,334-337,340-351,356-357,359-374
+  s_4fa21a02d74521::t_079a1a4d9ea42b 15,34-35,247-248,326,333
+  s_4fa21a02d74521::t_aad00ba34db637 352-355,358
+  s_4fa21a02d74521::t_7c76bd0ba04b97 91-92,131-132
+src/workgraph/agents/study/siteindex_star.py
+  s_4fa21a02d74521::t_177646143ae109 368-375,378,381-385,387-388,421-425,427,442-444
+src/workgraph/__main__.py
+  s_416ede5b714375::t_a8d10253a3556c 1768-1773
+tests/test_agents_study_siteindex_use.py
+  s_4fa21a02d74521::t_e2a8cf4ac8f0e6 570-571,574
+src/workgraph/agents/backup.py
+  s_416ede5b714375::t_a8d10253a3556c 1818-1823
+src/workgraph/agents/study/siteindex_crawl.py
+  s_4fa21a02d74521::t_aba3425a60d8c7 660-662,668,683
+src/workgraph/agents/study/cli.py
+  s_4fa21a02d74521::t_e2a8cf4ac8f0e6 1349-1350
+src/workgraph/agents/study/siteindex_broken.py
+  s_4fa21a02d74521::t_1f000c779349b7 1-6,10-30,32-42,44-46,50-53,55-59,70-71,73-150
+  s_4fa21a02d74521::t_c51abc402df8ee 62
+  s_4fa21a02d74521::t_6bc7ccd41aaede 72
+  s_4fa21a02d74521::t_689d828acc2ef1 7-9,31,43,47-49,54
+  s_4fa21a02d74521::t_9edf6f20deda64 60-61,63-69
+src/workgraph/agents/study/siteindex_run.py
+  s_4fa21a02d74521::t_177646143ae109 49,433-454,666-671,677,756-765,854,865-867,873-878,882
+src/workgraph/agents/study/cli_site_heal.py
+  s_4fa21a02d74521::t_b969a233168fad 1-42
+src/workgraph/agents/health/playbook.py
+  s_416ede5b714375::t_93a88f33d8c567 46-50
+tests/test_cov_study_siteindex_run.py
+  s_4fa21a02d74521::t_f170a4fd6dba78 389-417
+tests/test_featurelog_reasons.py
+  s_416ede5b714375::t_a05aa7f95e0bbc 212-260,265-271
+  s_416ede5b714375::t_a8d10253a3556c 261-264
+src/workgraph/agents/cli.py
+  s_416ede5b714375::t_a8d10253a3556c 1466-1472
+tests/test_agents_health_sweep.py
+  s_416ede5b714375::t_93a88f33d8c567 157-163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7847925afc35b83640187c2f6f8b4d8a9031ad9a",
+  "prompts": {},
+  "sessions": {
+    "s_416ede5b714375": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a721c3e8-c699-4db9-bda3-2b45ab423762",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_4fa21a02d74521": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2cf31805-0f34-49bc-93bf-3fbd5a268d55",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
