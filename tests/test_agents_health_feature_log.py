@@ -72,6 +72,36 @@ def test_a_nested_failure_in_a_job_becomes_one_issue(
     )  # counted once per run
 
 
+def test_different_commands_with_one_cause_get_their_own_issue_ids(
+    tmp_path: Path,
+) -> None:
+    """Two hand-run commands that both exit 1 with no reason share the cause
+    name, but are two issues: one fixed must not stay "reopened" because the
+    other failed again (before: both ids were ``featurelog h``, the
+    fingerprint's hex taken out by ``normalise``)."""
+    rows = []
+    for i, path in enumerate(("agents.lint", "agents.work.status")):
+        span = f"s{i}"
+        rows += [
+            {"v": 1, "at": _at(5), "ev": "start", "path": path, "span": span,
+             "parent": "", "run": span, "job": "", "pid": 1},
+            {"v": 1, "at": _at(4), "ev": "end", "path": path, "span": span,
+             "parent": "", "run": span, "job": "", "pid": 1, "secs": 1.0,
+             "outcome": "exit:1", "kind": "exit:1",
+             "fp": featurelog.fingerprint(path, "exit:1", "")},
+        ]  # fmt: skip
+    _write(*rows)
+    found = [
+        f for f in feature_events.found(_paths(tmp_path), NOW.date())
+        if f.text.split(":", 1)[0] in ("agents.lint", "agents.work.status")
+    ]  # fmt: skip
+    assert len(found) == 2
+    assert found[0].name == found[1].name  # one cause name ...
+    assert found[0].id != found[1].id  # ... two issues
+    again = feature_events.found(_paths(tmp_path), NOW.date())
+    assert {f.id for f in found} <= {f.id for f in again}  # stable across reads
+
+
 def test_job_exit_codes_and_timeouts_are_left_to_the_run_history(
     tmp_path: Path,
 ) -> None:

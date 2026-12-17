@@ -983,9 +983,15 @@ def _cmd_lessons(args: argparse.Namespace, paths: HubPaths) -> int:
 
     sub = args.lessons_command
     if sub == "add":
-        lid, count = les.add_lesson(
-            paths, args.component, args.mistake, args.fix, args.session
-        )
+        try:
+            lid, count = les.add_lesson(
+                paths, args.component, args.mistake, args.fix, args.session
+            )
+        except ValueError as exc:  # the text was refused: an answer, not a failure
+            from workgraph import featurelog
+
+            featurelog.verdict(f"agents lessons: {exc}")
+            raise
         if getattr(args, "json", False):
             print(
                 json.dumps(
@@ -1158,6 +1164,9 @@ def _cmd_office(args: argparse.Namespace, paths: HubPaths) -> int:
         try:
             item = oq.add(paths, list(argv), args.why, first=args.first)
         except ValueError as exc:
+            from workgraph import featurelog
+
+            featurelog.verdict(f"not queued: {exc}")  # refused input, not a failure
             print(f"not queued: {exc}", file=sys.stderr)
             return 2
         added = oq.ensure_job(paths)

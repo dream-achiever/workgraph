@@ -29,6 +29,22 @@ def add_parser(sub: Any) -> None:
     )
 
 
+def _deadline() -> float | None:
+    """``time.monotonic()`` by which a scheduled doctor stops (its progress is
+    saved; the next run goes on); None when typed by hand (no limit). Before,
+    a goal change made the doctor score all sites again in one go and the
+    job killed it at 900 s (study-sites-status, 2026-12-17 07:11 and 08:14)."""
+    import time
+
+    from workgraph.agents.schedule import deadline
+    from workgraph.agents.study.siteindex_run import STOP_MARGIN
+
+    left = deadline.seconds_left()
+    if left is None:
+        return None
+    return time.monotonic() + max(0.0, left - STOP_MARGIN)
+
+
 def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_doctor as doctor
 
@@ -38,7 +54,7 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
         return 0
     latest = doctor.folder(paths) / "latest.md"
     if not args.show:
-        doctor.run(paths, cfg, log=print, force=True)
+        doctor.run(paths, cfg, log=print, force=True, deadline=_deadline())
     try:
         print(latest.read_text(encoding="utf-8"), end="")
     except OSError:

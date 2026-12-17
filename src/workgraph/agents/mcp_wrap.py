@@ -22,6 +22,7 @@ import contextlib
 import signal
 import sys
 import threading
+import time
 from functools import partial
 from types import FrameType
 from typing import Any
@@ -143,13 +144,20 @@ def _serve(relay: Relay) -> int:
 
         for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             old[sig] = signal.signal(sig, stop)
+    started = time.monotonic()
     try:
         rc = relay.run()
         server_rc = getattr(relay, "server_rc", None)
         if server_rc not in (None, rc):
             featurelog.note(server_rc=server_rc, ended_by="client")
         elif rc != 0:  # the server ended on its own: its last words say why
-            featurelog.reason(*getattr(relay, "stderr_tail", ()))
+            said = list(getattr(relay, "stderr_tail", ()))
+            featurelog.reason(
+                *(said or [
+                    f"MCP server exited {rc} on its own after "
+                    f"{time.monotonic() - started:.0f} s and printed no error"
+                ])
+            )  # fmt: skip
         return rc
     finally:
         for signum, handler in old.items():

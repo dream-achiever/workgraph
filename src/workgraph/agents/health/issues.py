@@ -67,9 +67,13 @@ class Found:
     where: str = ""  # log file, hosts or sources to look at
     advice: str = ""  # what to do (remedies text)
     sig: str = ""  # text the id is made from (default: ``text``)
+    key: str = ""  # exact id key, not normalised (a fingerprint's hex survives)
 
     @property
     def id(self) -> str:
+        if self.key:
+            raw = f"{self.feature}|{self.name}|key {self.key}"
+            return hashlib.sha1(raw.encode()).hexdigest()[:6]
         return issue_id(self.feature, self.name, self.sig or self.text)
 
 

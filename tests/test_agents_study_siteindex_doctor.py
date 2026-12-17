@@ -270,3 +270,29 @@ def test_a_second_run_the_same_day_keeps_the_days_counts(tmp_path: Path) -> None
     ).read_text(encoding="utf-8")
     nxt = doctor.run(paths, _cfg(), DAY + dt.timedelta(days=1), embedder=none)
     assert nxt["shape"] == {}  # a new day starts from zero
+
+
+def test_site_doctor_command_stops_at_the_scheduled_steps_time_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`study site doctor` run by the scheduler gets the step's deadline (it
+    stops and resumes next run instead of being killed at the limit); typed
+    by hand it has none, as before."""
+    import time
+
+    from workgraph.agents.schedule import deadline as dl
+    from workgraph.agents.study import cli_site_doctor
+
+    got: list[Any] = []
+    monkeypatch.setattr(
+        doctor, "run", lambda *a, **k: got.append(k.get("deadline")) or {}
+    )
+    args = SimpleNamespace(undo="", host="", show=False)
+    paths = HubPaths(tmp_path)
+    monkeypatch.delenv(dl.DEADLINE_ENV, raising=False)
+    cli_site_doctor.run(args, paths, SimpleNamespace())
+    assert got == [None]  # by hand: no limit
+    monkeypatch.setenv(dl.DEADLINE_ENV, f"{time.time() + 900:.0f}")
+    cli_site_doctor.run(args, paths, SimpleNamespace())
+    left = got[1] - time.monotonic()
+    assert 900 - srun.STOP_MARGIN - 5 < left <= 900 - srun.STOP_MARGIN + 1

@@ -79,7 +79,8 @@ def _evidence(tail: str) -> str:
     hits = _ERROR_LINE.findall(tail)
     if hits:
         return str(hits[-1]).strip()[:200]
-    lines = [ln.strip() for ln in tail.splitlines() if ln.strip()]
+    # a line with no letter or digit (``` fences, ---) says nothing
+    lines = [ln.strip() for ln in tail.splitlines() if any(c.isalnum() for c in ln)]
     return lines[-1][:200] if lines else "(no output kept)"
 
 

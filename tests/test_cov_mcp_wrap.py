@@ -273,3 +273,43 @@ def test_gate_parser_and_cmd_gate(
     monkeypatch.setattr(mcp_wrap, "run_cli", fake_cli)
     assert mcp_wrap.cmd_gate(args, paths) == 4
     assert calls == [(args, paths)]
+
+
+class _QuietRelay:
+    """A server that exits 1 by itself (its host unreachable) and says
+    nothing on stderr, like mcp-server-mysql with the VPN off."""
+
+    def __init__(self, said: list[str]) -> None:
+        self.stderr_tail = said
+        self.server_rc = 1
+
+    def run(self) -> int:
+        return 1
+
+    def stop(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize("said", [[], ["Error: connect ECONNREFUSED"]])
+def test_a_server_that_exits_on_its_own_always_leaves_a_reason(
+    paths: HubPaths, said: list[str]
+) -> None:
+    from workgraph import featurelog
+    from workgraph.agents.schedule import remedies
+
+    span = featurelog.command(object(), ["agents", "mcp", "wrap"])
+    span.name = span.path = "agents.mcp.wrap"
+    with span as s:
+        s.exit(mcp_wrap._serve(_QuietRelay(list(said))))  # type: ignore[arg-type]
+    folder = featurelog.log_dir()
+    ends = [
+        json.loads(x) for f in folder.glob("*.jsonl")
+        for x in f.read_text().splitlines() if '"end"' in x
+    ]  # fmt: skip
+    msg = ends[-1]["msg"]
+    if said:  # the server's own words are kept, as before
+        assert msg == said[0]
+    else:
+        assert "exited 1 on its own" in msg and "printed no error" in msg
+        hit = remedies.match(paths, f"exit:1: {msg}")
+        assert hit is not None and hit.name == "server-exited-silently"

@@ -156,3 +156,52 @@ def test_tree_counts_a_refusal_as_a_good_run() -> None:
     now = dt.datetime.now()
     (node,) = [n for n in feature_events.tree(_events(), now) if n.path.endswith("run")]
     assert (node.runs, node.ok, node.failed) == (1, 1, 0)
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        # a lesson whose text has a URL is refused (the text, not the tool)
+        ["agents", "lessons", "add", "--component", "rules",
+         "--mistake", "see https://example.com/x", "--fix", "do y"],
+        # only the workgraph command may be queued for the office day
+        ["agents", "office", "add", "--", "ls", "-l"],
+        # nothing to resume: no capsule was ever written
+        ["agents", "handoff", "resume", "--project", "nothing-here"],
+    ],
+    ids=["lessons-add", "office-add", "handoff-resume"],
+)  # fmt: skip
+def test_refused_input_is_logged_as_refused_not_as_a_failure(
+    argv: list[str],
+) -> None:
+    from workgraph.__main__ import main
+
+    assert main(argv) != 0  # the command still says no ...
+    (end,) = [e for e in _ends() if e["path"] == ".".join(argv[:3])]
+    assert end["outcome"] == "refused"  # ... but health counts no failure
+    assert not feature_events.failed(end)
+
+
+def test_lint_over_budget_is_a_finding_not_a_failure(tmp_path: Path) -> None:
+    from workgraph.__main__ import main
+
+    big = tmp_path / "SKILL.md"
+    big.write_text("---\nname: x\ndescription: y\n---\n" + "line\n" * 5000)
+    assert main(["agents", "lint", str(big)]) == 1
+    (end,) = [e for e in _ends() if e["path"] == "agents.lint"]
+    assert end["outcome"] == "refused" and not feature_events.failed(end)
+
+
+def test_a_failure_is_still_logged_when_workgraph_is_reinstalled_mid_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A self-install swaps the package under a running command; the feature
+    log's own lazy import then fails. The end line must still be written
+    (with the real error), or health sees a stall instead of
+    `updated-mid-run`, which the runner retries."""
+    monkeypatch.setitem(sys.modules, "workgraph.agents.health.issues", None)
+    with pytest.raises(ImportError), _command("agents", "sync"):
+        raise ImportError("cannot import name 'edit_claude_json'")
+    (end,) = _ends()
+    assert end["kind"] == "ImportError" and end["fp"]
+    assert "edit_claude_json" in end["msg"]

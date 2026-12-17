@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.153.6] - 2026-12-17
+
+- fix(health): give each failure its own issue and stop counting refusals, reinstalls and silent server exits as failures
+
 ## [0.153.5] - 2026-12-17
 
 - fix(agents): write Claude Code MCP entries to ~/.claude.json directly instead of running the claude CLI

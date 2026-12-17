@@ -288,6 +288,7 @@ def found(paths: HubPaths, since: dt.date) -> list[Found]:
                 where=(where + " " if where else "") + f"(feature log fp {fp})",
                 advice=advice,
                 sig=f"featurelog {fp}",
+                key=fp,  # one issue per fingerprint (normalise eats hex)
             )
         )
     return out

@@ -123,7 +123,13 @@ def _clip(value: object, n: int) -> str:
 def fingerprint(path: str, kind: str, msg: str) -> str:
     """Same failure, same id, across runs: numbers, quotes, URLs and hex ids
     are taken out of the message first (``health.issues.normalise``)."""
-    from workgraph.agents.health.issues import normalise
+    try:
+        from workgraph.agents.health.issues import normalise
+    except ImportError:  # workgraph was reinstalled under this run: still log
+        # the end line (seen 2026-12-17 07:51: an `agents sync` running
+        # during a self-install died here and health saw a "stall")
+        def normalise(text: str) -> str:
+            return re.sub(r"\d+", "N", text).strip().lower()[:160]
 
     key = f"{_generic(path)}|{kind}|{normalise(msg)}"
     return hashlib.sha1(key.encode()).hexdigest()[:8]

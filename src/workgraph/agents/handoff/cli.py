@@ -141,6 +141,9 @@ def _resume(args: argparse.Namespace, paths: HubPaths) -> int:
         project, config.load(paths.home), paths.home, any_age=args.force
     )
     if not found:
+        from workgraph import featurelog
+
+        featurelog.verdict(f"no recent capsule for {project}")  # nothing to resume
         if args.json:
             _emit({"project": project, "capsule": None})
         else:

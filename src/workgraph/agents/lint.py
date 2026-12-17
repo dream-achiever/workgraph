@@ -605,6 +605,15 @@ def add_lint_parser(asub: Any) -> None:
 
 
 def cmd_lint(args: argparse.Namespace, paths: HubPaths) -> int:
+    rc = _cmd_lint(args, paths)
+    if rc == 1:  # files over budget: the check's answer, not a lint failure
+        from workgraph import featurelog
+
+        featurelog.verdict("agents lint: file(s) over the size budget")
+    return rc
+
+
+def _cmd_lint(args: argparse.Namespace, paths: HubPaths) -> int:
     if args.install_hook:
         written, message = install_hook(args.install_hook)
         print(message)

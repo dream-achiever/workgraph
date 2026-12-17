@@ -110,3 +110,16 @@ def test_macos_dns_failure_is_a_network_cause(tmp_path: Path) -> None:
         "provided, or not known\n"
     )
     assert remedies.match(paths, uv_tail).name == "network"  # type: ignore[union-attr]
+
+
+def test_the_error_line_is_never_a_markdown_fence_or_blank_punctuation() -> None:
+    """A step whose report ends in a fenced block gave the issue the text
+    "```" (campaign-ai-dlc.deployed-ref-sync, 2026-12-16)."""
+    tail = (
+        "$ codekb_sync.py --apply  -> exit 2\n"
+        "    CodeKB: NOT_REACHABLE /spaces 401 (sign in again)\n"
+        "```\n\n---\n"
+    )
+    assert causes._evidence(tail) == "CodeKB: NOT_REACHABLE /spaces 401 (sign in again)"
+    assert causes._evidence("```\n") == "(no output kept)"
+    assert causes._evidence("all good\n") == "all good"  # unchanged

@@ -175,6 +175,15 @@ BUILTIN: list[dict[str, object]] = [
         "remedy": "Another job held the scheduler lock, so this job started late "
         "(jobs run one at a time). Move one of them to another time.",
     },
+    {
+        "name": "server-exited-silently",
+        "match": [r"re:MCP server exited \d+ on its own .*printed no error"],
+        "remedy": "The MCP server stopped by itself and said nothing on stderr. "
+        "Most often the host it connects to was not reachable at that moment "
+        "(VPN off, database down, DNS); the client starts it again on its next "
+        "call. Test it: workgraph agents mcp test NAME. If it fails while the "
+        "host is reachable, run its command by hand to see the error.",
+    },
 ]
 
 # Allow-listed repairs: name -> argv builder. Local and reversible only.
