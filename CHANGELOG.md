@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.155.0] - 2026-12-17
+
+- feat(study): re-read goal pages when the page reader changes and drop upsell, paywall-box and discount lines
+
 ## [0.154.0] - 2026-12-17
 
 - feat(study): keep ads and marketing out of indexed goal pages and stop the site doctor's per-day scan from timing out

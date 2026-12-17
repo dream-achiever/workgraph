@@ -208,6 +208,9 @@ class StudyConfig:
     # no idle sleep while the site index runs online (siteindex_awake:
     # caffeinate, lapses by itself; no system setting changes)
     site_keep_awake: bool = False
+    # goal pages per site read again each day after a release changes how
+    # pages become text (siteindex_reader: ads left out, new readers); 0 = off
+    site_reread_per_day: int = 20
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -476,6 +479,7 @@ class StudyConfig:
             "site_sources_auto": self.site_sources_auto,
             "site_doctor": self.site_doctor,
             "site_keep_awake": self.site_keep_awake,
+            "site_reread_per_day": self.site_reread_per_day,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -690,6 +694,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_sources_auto=_bool(raw, "site_sources_auto", False),
         site_doctor=_bool(raw, "site_doctor", True),
         site_keep_awake=_bool(raw, "site_keep_awake", False),
+        site_reread_per_day=max(0, _int(raw, "site_reread_per_day", 20)),
         site_render_hosts=[
             str(x).strip().lower().removeprefix("www.")
             for x in _list(raw.get("site_render_hosts"), "site_render_hosts")

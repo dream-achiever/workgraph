@@ -155,16 +155,89 @@ _OPENS = re.compile(
     r"|become a (?:paid )?(?:member|subscriber|patron))",
     re.I,
 )
+# paywall, premium upsell and discount-banner lines (2026-12-17: mined from
+# 17,405 indexed goal pages; "Udemy Discount (80% OFF)" sat on 270 pages,
+# "Keep reading with a 7-day free trial" and "Get Premium" on each post of
+# their site)
+# (paywall lines the page audit reads, "This post is for paid subscribers",
+# "Keep reading with a 7-day free trial", stay: ``siteindex_pageaudit.wall_line``)
+_UPSELL = re.compile(
+    # a discount tag ends the line: "Udemy Discount (80% OFF)"; "batching
+    # (50% off), output caching" in a list of cost levers stays
+    r"^.{1,70}\(\s*(?:\d+\s?% off|special offer)\s*\)\W*$" r"|\b\d+\s?% off premium\b"
+    # a deal heading or banner; Black Friday as a traffic peak stays
+    r"|^\W*(?:the )?best (?:black friday|cyber monday)\b.{0,40}\bdeals\b"
+    r"|\bblack friday sale is live\b"
+    r"|\bclaim (?:my|your) (?:.{0,30} )?(?:deal|account|page)\b"
+    r"|\bthis (?:video|content) is (?:only )?"
+    r"(?:for|available to) (?:paid|premium) (?:subscribers|members)"
+    r"|\bthis content is for premium members"
+    r"|\bpurchase premium\b"
+    r"|\balready a paid subscriber\b"
+    r"|\bwhen you upgrade, you.ll get"
+    r"|\bconsider becoming a paid subscriber"
+    r"|\bupgrade (?:to unlock|your account to continue)"
+    r"|^\W*unlock (?:full access|full course|premium|\d[\d,]*\+? lessons)"
+    r"|\bto unlock full access\b|\bunlock this course\b"
+    r"|\bget (?:premium|pro access|full access to)\b|\bbuy (?:premium|credits)\b"
+    r"|\baccess for only \$|\bget instant access to all\b"
+    r"|\bgift (?:a subscription|premium)\b"
+    r"|\benrol+ (?:for free|to watch)\b"
+    # a newsletter box ("Subscribe to The Batch"); "Subscribe to a channel"
+    # in a pub/sub post stays
+    r"|^subscribe to (?:the |our |my )?(?:[\w&'.-]+ ){0,3}"
+    r"(?:newsletter|blog|batch|digest)\W*$|^subscribe to receive\b|^subscribe to:?\W*$"
+    # a testimonial badge: "Amy got an offer at" (a story's "Eric got an
+    # offer for a remote role ..." and "I got an offer but ..." stay)
+    r"|^(?!(?:I|You|We|They|He|She)\b)[A-Z][\w'.-]*(?: [A-Z]\.)? got an offer"
+    r"(?: at)?\W*$",
+    re.I,
+)
+# a line that is only a sales button or menu entry ("pricing/" in a file
+# tree stays)
+_BUTTON = re.compile(
+    r"^[^\w/]*(?:newsletter|pricing|premium(?: content| video| resources)?"
+    r"|annual subscription|free resources|unlock|start (?:free|trial)"
+    r"|try (?:it )?for free|get a demo|buy premium|gift a subscription"
+    r"|black friday sale|cyber monday sale"
+    r"|subscribe\s*sign in|pricing\s*sign in(?: / sign up)?"
+    r"|get premium(?:get premium)?)"
+    r"[^\w/]*$",
+    re.I,
+)
 # a line of code outside a fence (``.subscribe();``, ``client.Subscribe(``)
 _CODE = re.compile(r"^[.$]|\w\(|[;{}]\s*$")
+_HEADING = re.compile(r"^#{1,6}\s+")
+
+
+def _wall(line: str) -> bool:
+    """A paywall or sign-in line: the page audit's sign that a page is only a
+    preview (read again, signed in, kept out of passages), never dropped."""
+    from workgraph.agents.study.siteindex_pageaudit import wall_line
+
+    return wall_line(line)
 
 
 def is_marketing(line: str) -> bool:
-    """One line of page text that is an ad label or a short sales line."""
+    """One line of page text that is an ad label or a short sales line. A
+    heading counts only by its sales words ("## Subscribe to The Batch",
+    "## This post is for paid subscribers"), never as a bare label, so a
+    command reference's "## SUBSCRIBE" stays."""
     s = " ".join(line.split())
-    if not s or s.startswith(("#", "|")) or len(s) > LINE_MAX or _CODE.search(s):
+    if not s or s.startswith("|") or len(s) > LINE_MAX or _wall(s):
         return False
-    return bool(_LABEL.match(s) or _OPENS.match(s) or _SELL.search(s))
+    if _HEADING.match(s):
+        s = _HEADING.sub("", s)
+        return bool(s) and bool(_SELL.search(s) or _UPSELL.search(s))
+    if _CODE.search(s):
+        return False
+    return bool(
+        _LABEL.match(s)
+        or _OPENS.match(s)
+        or _BUTTON.match(s)
+        or _SELL.search(s)
+        or _UPSELL.search(s)
+    )
 
 
 # a sentence end inside a long line: the next sentence starts with a capital

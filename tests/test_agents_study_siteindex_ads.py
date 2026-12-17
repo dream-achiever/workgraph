@@ -38,6 +38,27 @@ MORE = "Virtual nodes spread load evenly across physical servers in the cluster.
         "Sponsored by Backblaze B2",
         "Become a member today",
         "Start your free trial with Confluent Cloud",
+        # paywall, premium upsell and discount banners on indexed goal pages
+        # (2026-12-17, mined from the live index)
+        "Udemy Discount (80% OFF)",
+        "This video is available to premium subscribers onlyUnlock Full Access",
+        "Claim My Cyber Monday Deal",
+        "Fenzo.ai (Special Offer)",
+        "## Best Black Friday and Cyber Monday Deals for Developers",
+        "BLACK FRIDAY SALE IS LIVE! Grab FLAT 25% OFF \u2013 Enroll Now!",
+        "Already a paid subscriber? Sign in",
+        "When you upgrade, you\u2019ll get:",
+        "### Get Premium",
+        "Access for only $35.83/mo",
+        "Unlock Full Access",
+        "Buy credits Browse Coaches",
+        "Amy got an offer at",
+        "Newsletter",
+        "Pricing",
+        "Start trial",
+        "## Subscribe to The Batch",
+        "### Subscribe to the Confluent blog",
+        "Up to 25% off Premium for a limited time",
     ],
 )
 def test_marketing_lines_are_found(line: str) -> None:
@@ -63,6 +84,30 @@ def test_marketing_lines_are_found(line: str) -> None:
         "Users feel empowered to share on Facebook when they see who reads it.",
         "This guide is supported by The OWASP Foundation, a nonprofit.",
         "# Subscribe",  # a heading is the page's own structure
+        "## SUBSCRIBE",  # a command reference's heading
+        "## Subscribe to a channel",
+        # Black Friday as a traffic peak, a discount inside a list, a story
+        "How would you handle sudden spikes in traffic (e.g., Black Friday "
+        "sale or viral content)?",
+        "Process millions of concurrent transactions during events like Black "
+        "Friday or seasonal sales.",
+        "Cost levers: model choice, prompt caching, batching (50% off), output "
+        "caching, and asking for short answers.",
+        "No free tier; requires a minimum $5 credit purchase to start, plus "
+        "$50 lifetime spend to unlock premium models",
+        "Eric got an offer for a remote senior software engineer role at Meta.",
+        "I got an offer but it expires soon! What do I do?",
+        "You got an offer at Meta. Congratulations!",
+        "├── pricing/",  # a file tree
+        # paywall lines: the page audit's sign of a preview (wall_line)
+        "## This post is for paid subscribers",
+        "## Keep reading with a 7-day free trial",
+        "## Continue reading this post for free, courtesy of Alex Xu.",
+        "Claim my free post",
+        "Or purchase a paid subscription.",
+        "Create a free account to unlock this lesson",
+        "Purchase Premium to Keep Reading",
+        "Incident review/postmortem examples and templates, some " "🔒subscriber-only.",
         "Subscribe " + "to our newsletter " * 20,  # long: prose, not a CTA
     ],
 )

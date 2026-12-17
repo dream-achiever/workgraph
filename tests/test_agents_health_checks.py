@@ -71,7 +71,9 @@ def test_first_run_after_adoption_is_not_a_lock_wait() -> None:
     assert waits.lock_waits([repair, brew], jobs) == []
     # the same job one day later, late behind a real blocker: still a wait
     nxt = dt.timedelta(days=1)
-    repair2 = Run("study-repair", "failed", repair.start + nxt - dt.timedelta(hours=4), 3002)
+    repair2 = Run(
+        "study-repair", "failed", repair.start + nxt - dt.timedelta(hours=4), 3002
+    )
     brew2 = Run("brew", "ok", d.replace(hour=10) + nxt, 1, reason="slot 09:00")
     got = waits.lock_waits([repair, brew, repair2, brew2], jobs)
     assert [(w.job, w.started) for w in got] == [("brew", brew2.start)]

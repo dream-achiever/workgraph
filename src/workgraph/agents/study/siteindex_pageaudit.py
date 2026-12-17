@@ -279,6 +279,16 @@ _UPSELL = re.compile(
     r"|a free account (?:opens|unlocks)\b",
     re.I | re.M,
 )
+
+
+def wall_line(line: str) -> bool:
+    """One line that tells a page is only a preview (paywall, sign-in, bot
+    check, upsell box). ``siteindex_ads`` never removes it: ``walled`` and
+    ``wall_section`` read it to re-read the page or keep the box out of the
+    pack's passages."""
+    return bool(_WALL.search(line) or _WALL_PAID.search(line) or _UPSELL.search(line))
+
+
 WALL_SECTION_CHARS = 1500  # an upsell box is short; a long section is a lesson
 WALL_SECTION_HEAD = 400  # the box says what it is in its first lines
 
@@ -736,10 +746,13 @@ def run(
     again. Without them every site is audited in one go (``site doctor``)."""
     goals, ver, sem = _context(paths, cfg)
     hosts = store.hosts(paths)
+    reread = int(getattr(cfg, "site_reread_per_day", 0) or 0) if cfg else 0
     have = _resumed(resume, today)
     if have is not None:
         have["sites"] = len(hosts)
-        return _audit_hosts(paths, have, hosts, goals, ver, sem, today, log, deadline)
+        return _audit_hosts(
+            paths, have, hosts, goals, ver, sem, today, log, deadline, reread
+        )
     out: dict[str, Any] = {
         "day": today.isoformat(),
         "sites": len(hosts),
@@ -762,7 +775,9 @@ def run(
         "done": [],
         "partial": False,
     }
-    return _audit_hosts(paths, out, hosts, goals, ver, sem, today, log, deadline)
+    return _audit_hosts(
+        paths, out, hosts, goals, ver, sem, today, log, deadline, reread
+    )
 
 
 def _audit_hosts(
@@ -775,8 +790,13 @@ def _audit_hosts(
     today: dt.date,
     log: Any,
     deadline: float | None,
+    reread: int = 0,
 ) -> dict[str, Any]:
-    """Audit the sites not in ``out["done"]`` until ``deadline``."""
+    """Audit the sites not in ``out["done"]`` until ``deadline``. ``reread``
+    > 0: also queue up to that many goal pages per site read by an older
+    page reader (``siteindex_reader``)."""
+    from workgraph.agents.study import siteindex_reader as reader
+
     fixed: Counter[str] = Counter(out.get("fixed") or {})
     queued: Counter[str] = Counter(out.get("queued") or {})
     done = out.setdefault("done", [])
@@ -805,6 +825,11 @@ def _audit_hosts(
                         idx["hidden"] += moved["hidden"]
                         idx["back"] += moved["back"]
                 got = audit(con, today)
+                if reread:
+                    rr = reader.queue(con, today, reread)
+                    tally = out.setdefault("reader", {"queued": 0, "left": 0})
+                    tally["queued"] += rr["queued"]
+                    tally["left"] += rr["left"]
         except sqlite3.Error as exc:  # an empty or foreign graph.db
             out["failed"].append(f"{host} ({type(exc).__name__}: {exc})")
             continue
@@ -843,6 +868,13 @@ def _audit_hosts(
         f"{complete_pct(out['pages'], out['unread'])}% of known goal pages "
         f"indexed ({out['unread']} found, not read yet)"
     )
+    rr = out.get("reader") or {}
+    if rr.get("queued") or rr.get("left"):
+        log(
+            f"page reader changed: {rr.get('queued', 0)} goal pages queued to "
+            f"read again with the latest rules, {rr.get('left', 0)} wait for "
+            "the next days"
+        )
     return out
 
 
