@@ -203,6 +203,12 @@ def add_parsers(s: Any) -> None:
         "Default off: study site sources --approve HOST",
     )
     c.add_argument(
+        "--site-keep-awake",
+        choices=["on", "off"],
+        help="no idle sleep while the site index runs online (macOS "
+        "caffeinate, lapses by itself; no system setting changes). Default off",
+    )
+    c.add_argument(
         "--site-doctor",
         choices=["on", "off"],
         help="daily site doctor: status report, failures that do not heal "
@@ -602,6 +608,8 @@ def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         cfg.site_sources_auto, changed = args.site_sources_auto == "on", True
     if getattr(args, "site_doctor", None):
         cfg.site_doctor, changed = args.site_doctor == "on", True
+    if getattr(args, "site_keep_awake", None):
+        cfg.site_keep_awake, changed = args.site_keep_awake == "on", True
     if args.basics_every is not None:
         cfg.basics_every, changed = args.basics_every, True
     if getattr(args, "model_on_battery", None):

@@ -603,6 +603,7 @@ def job(
     out: dict[str, Any] = {}
     cap = PAGES_PER_DAY if cfg is None else int(cfg.site_pages_per_day)
     if cap <= 0 or _read_today(paths, today.isoformat()) < cap:
+        awake = _keep_awake(paths, cfg, log)
         out = run(
             paths,
             account=account,
@@ -614,6 +615,10 @@ def job(
             skip_done=True,
             **kw,
         )
+        if awake and out.get("stopped") == "offline":
+            from workgraph.agents.study import siteindex_awake
+
+            siteindex_awake.release(paths)  # offline: the Mac may sleep
     else:
         out = {"stopped": "daily limit"}
     out["review"] = review_step(paths, log)
@@ -641,6 +646,19 @@ def job(
     waiting = (out.get("signin") or {}).get("waiting") or []
     out["remind"] = remind(paths, today, post, log, list(waiting))
     return out
+
+
+def _keep_awake(paths: HubPaths, cfg: Any, log: Log) -> bool:
+    """``site_keep_awake``: no idle sleep while runs keep coming
+    (``siteindex_awake``); never fails the job."""
+    if cfg is None or not getattr(cfg, "site_keep_awake", False):
+        return False
+    from workgraph.agents.study import siteindex_awake
+
+    got = siteindex_awake.hold(paths)
+    if got == "started":
+        log("site index: Mac kept from idle sleep while pages wait (caffeinate)")
+    return got in ("started", "kept")
 
 
 def sources_step(

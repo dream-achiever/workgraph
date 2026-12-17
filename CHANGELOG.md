@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.153.0] - 2026-12-17
+
+- feat(study): keep the Mac from idle sleep while the site index runs online
+
 ## [0.152.8] - 2026-12-17
 
 - fix(study): keep a network outage from leaving live sites out and re-check them hourly
