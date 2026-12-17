@@ -99,6 +99,29 @@ MCP = [
         {"job_name": "deployment-campaign-dps-qa"},
         "ask",
     ),
+    # Developer exception (2026-12-17): wiki page create/update through Telecontext is not a
+    # prod-system write, even when the page text mentions prod; it gets the normal ASK prompt.
+    (
+        "mcp__Telecontext__call_tool",
+        {"tool_name": "confluence_create_page", "title": "t", "content": "<p>om-fmp-meta-prod</p>"},
+        "ask",
+    ),
+    (
+        "mcp__Telecontext__call_tool",
+        {"tool_name": "confluence_update_page", "page_id": "1", "content": "<p>prod tag</p>"},
+        "ask",
+    ),
+    # delete and every other tool keep the prod rule
+    (
+        "mcp__Telecontext__call_tool",
+        {"tool_name": "confluence_delete_page", "page_id": "1", "note": "prod"},
+        "deny",
+    ),
+    (
+        "mcp__Telecontext__call_tool",
+        {"tool_name": "jira_update_issue", "fields": "prod"},
+        "deny",
+    ),
     # reads stay allowed
     ("mcp__fmp-mongo-prod__find", {"filter": {"a": 1}}, "allow"),
     (

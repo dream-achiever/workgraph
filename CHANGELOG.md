@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.163.0] - 2026-12-17
+
+- feat(health): watch every hour with day, week, month and year reports, alerts and rule fixes
+
 ## [0.162.0] - 2026-12-17
 
 - feat(health): watch every hour with day, week, month and year reports, alerts and rule fixes
