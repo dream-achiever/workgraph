@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.153.4] - 2026-12-17
+
+- fix(study): open only sites with a sign-in wall from the scheduled sign-in step
+
 ## [0.153.3] - 2026-12-17
 
 - fix(agents): check health fixes and site pauses against the run's own day, not the clock

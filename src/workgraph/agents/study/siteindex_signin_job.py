@@ -223,8 +223,12 @@ def step(
         from workgraph.agents.study import siteindex_crawl as crawl
 
         sites = crawl.candidates(paths)
-        # then the sites listed by `study site signin` (signing in may unlock more)
-        more = si.todo(paths, sites, Path.home(), TODO_MAX)
+        # then the sites listed by `study site signin` where signing in may
+        # unlock more: only with a reason seen in the index (`worth_opening`,
+        # as `--open`). Public sites with no wall (fly.io, techiedelight.com,
+        # vladmihalcea.com, 2026-12-16) were opened for a sign-in they never need.
+        rows = si.todo(paths, sites, Path.home(), len(sites))
+        more = [r for r in rows if si.worth_opening(r, hosts)][:TODO_MAX]
         hosts = list(dict.fromkeys([*hosts, *(r["host"] for r in more)]))
     picked = si.choices(paths)
     by_host = {s["host"]: s for s in sites}
