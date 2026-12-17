@@ -235,7 +235,7 @@ def run(
         if done:
             cells, found = check()  # phase 1 again after the fixes
     shown = fixes.recent(paths, dt.datetime.combine(window[0], dt.time()))
-    fixes.recheck(paths, shown, dead)
+    fixes.recheck(paths, shown, dead, now.date())
     held = {f.id: f.held for f in done}
     for f in shown:  # a fix made this run keeps its own check
         f.held = held.get(f.id, f.held)

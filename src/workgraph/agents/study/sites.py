@@ -554,6 +554,7 @@ def sync(
     hosts: set[str] | None = None,
     budgets: bool = False,
     online: Callable[[], bool] | None = None,
+    today: dt.date | None = None,
 ) -> dict[str, dict[str, int]]:
     """Sync every site (or the due ones); ``max_sites`` > 0 caps one run.
 
@@ -561,14 +562,15 @@ def sync(
     hosts in a row do not resolve) the run stops at once; the sites stay due.
     Without these a daily run spent an hour on DNS errors before its pack.
     ``hosts``: only these sites; ``budgets``: a site's own ``budget`` (pages
-    per sync, from your bookmarks there) replaces ``max_pages``."""
+    per sync, from your bookmarks there) replaces ``max_pages``.
+    ``today``: the day paused domains are checked against (default: now)."""
     out: dict[str, dict[str, int]] = {}
     todo = due(paths) if only_due else load(paths)
     if hosts is not None:
         todo = [s for s in todo if host_of(s["url"]) in hosts]
     from workgraph.agents.study import site_pause
 
-    held = site_pause.paused(paths)
+    held = site_pause.paused(paths, today)
     if held:  # paused by the daily health check: no DNS wait, no log noise
         skipped = [s for s in todo if host_of(s["url"]) in held]
         todo = [s for s in todo if host_of(s["url"]) not in held]

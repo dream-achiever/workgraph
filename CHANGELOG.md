@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.153.3] - 2026-12-17
+
+- fix(agents): check health fixes and site pauses against the run's own day, not the clock
+
 ## [0.153.2] - 2026-12-17
 
 - fix(career): restart the leads board on new code and hide embedded, desktop-client and game roles

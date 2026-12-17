@@ -57,9 +57,32 @@ def test_sites_sync_skips_a_paused_domain(tmp_path: Path) -> None:
         resolves=lambda h: asked.append(h) or False,
         log=lines.append,
         online=lambda: True,
+        today=NOW.date(),
     )
     assert "javatpoint.com" not in asked and "lwn.net" in asked
     assert "sites: 1 paused domain(s) skipped" in lines
+
+
+def test_sites_sync_without_a_day_uses_today(tmp_path: Path) -> None:
+    # default unchanged: a pause made now is honoured by a sync with no day
+    paths = health_hub.make(tmp_path)
+    site_pause.pause(paths, "javatpoint.com", 7, "dead")
+    asked: list[str] = []
+    sites.sync(paths, resolves=lambda h: asked.append(h) or False, online=lambda: True)
+    assert "javatpoint.com" not in asked and "lwn.net" in asked
+
+
+def test_recheck_judges_a_pause_on_the_run_day_not_the_clock(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    at = dt.datetime(2026, 12, 9, 8, 0)
+    fix = fixes.Fix("f1", at.isoformat(), "pause-domain", "x.com", "dead", "u", True)
+    site_pause.pause(paths, "x.com", 7, "dead", at)  # paused 12-09 .. 12-15
+    tried = {"x.com": {dt.date(2026, 12, 10)}}
+    fixes.recheck(paths, [fix], tried, dt.date(2026, 12, 10))
+    assert fix.held is False  # still paused on the run day, yet tried
+    over = fixes.Fix("f2", at.isoformat(), "pause-domain", "x.com", "dead", "u", True)
+    fixes.recheck(paths, [over], tried, dt.date(2026, 12, 20))
+    assert over.held is True  # pause over by then: keep what was recorded
 
 
 def test_leads_source_failing_5_days_running_is_turned_off(tmp_path: Path) -> None:

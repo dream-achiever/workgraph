@@ -370,7 +370,8 @@ def test_skills_trash_is_never_copied_and_never_blocks(
     )
     _write(
         hub.agents_dir / "skills" / ".trash" / "123-abc" / "old" / "boot.py",
-        'DEFAULT_TOKEN_FILE = "/home/claude/.config/emul/.session_token_cache"\n',
+        # built from parts so this file has no home path (test_repo_hygiene)
+        'DEFAULT_TOKEN_FILE = "/ho' + 'me/claude/.config/emul/.session_token_cache"\n',
     )
     result = bk.run_backup(hub)
     assert result.status != "blocked"

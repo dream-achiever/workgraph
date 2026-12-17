@@ -221,10 +221,16 @@ def run(
     return pause_dead(paths, dead, now, resolves, online) + sources_off(paths, now)
 
 
-def recheck(paths: HubPaths, fixes: list[Fix], dead: dict[str, set[dt.date]]) -> None:
+def recheck(
+    paths: HubPaths,
+    fixes: list[Fix],
+    dead: dict[str, set[dt.date]],
+    today: dt.date | None = None,
+) -> None:
     """Earlier fixes against what happened after them: a paused domain
     still tried while paused, or a source turned off that still ran with an
-    error, did not hold."""
+    error, did not hold. ``today``: the health run's own day (default: now)."""
+    today = today or dt.date.today()
     from workgraph.agents.career.leads.config import leads_dir
     from workgraph.agents.study import site_pause
     from workgraph.agents.study.config import read_obj
@@ -235,7 +241,7 @@ def recheck(paths: HubPaths, fixes: list[Fix], dead: dict[str, set[dt.date]]) ->
         except ValueError:
             continue
         if f.kind == "pause-domain":  # an undo or the pause's end is not a miss
-            if f.target not in site_pause.paused(paths, dt.date.today()):
+            if f.target not in site_pause.paused(paths, today):
                 continue  # undone or over: keep what was recorded
             f.held = not any(d > at.date() for d in dead.get(f.target, set()))
         elif f.kind == "source-off":
