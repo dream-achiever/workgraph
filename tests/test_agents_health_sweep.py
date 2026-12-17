@@ -154,3 +154,10 @@ def test_scheduled_health_run_sweeps_and_a_sweep_error_never_fails_it(
     cli._scheduled_sweep(HubPaths(home=tmp_path), notify=False)
     assert calls and calls[0]["post"] is None
     assert "health sweep skipped: OSError: disk full" in capsys.readouterr().err
+
+
+def test_an_internet_outage_repairs_itself_not_a_code_change() -> None:
+    outage = _f("commands", "network", "push failed: Could not resolve hostname")
+    sw = sweep.plan(_status([outage]), days=7)
+    assert [i.id for i in sw.auto] == [outage.id] and not sw.change
+    assert sw.auto[0].handled.startswith("automatic: the runner waits")

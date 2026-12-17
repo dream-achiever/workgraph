@@ -365,17 +365,27 @@ def card(title: str, url: str, outline: dict[str, list[str]]) -> dict[str, Any]:
     }
 
 
-def incidents(paths: HubPaths) -> list[dict[str, Any]]:
-    """Every incident page in the indexes with its outline."""
+def incidents(
+    paths: HubPaths,
+    since: dict[str, str] | None = None,
+    seen: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Every incident page in the indexes with its outline. ``since`` (host
+    -> day): only pages read on or after that day; ``seen`` gets each host's
+    latest read day among the pages looked at (the next ``since``)."""
     out = []
     for h in store.hosts(paths):
+        day = (since or {}).get(h, "")
         with store.connect(paths, h, create=False) as con:
             rows = con.execute(
-                "SELECT url, title, headings, text FROM pages WHERE status='ok' "
-                "AND kind NOT IN ('problem-list','roadmap','course','problem',"
-                "'question','cheatsheet') AND length(text) >= ?",
-                (MIN_TEXT,),
+                "SELECT url, title, headings, text, fetched FROM pages WHERE "
+                "status='ok' AND kind NOT IN ('problem-list','roadmap','course',"
+                "'problem','question','cheatsheet') AND length(text) >= ? "
+                "AND coalesce(fetched, '') >= ?",
+                (MIN_TEXT, day),
             ).fetchall()
+        if seen is not None:
+            seen[h] = max([day, *(str(r["fetched"] or "") for r in rows)])
         for r in rows:
             try:
                 heads = [str(x) for x in json.loads(r["headings"] or "[]")]
@@ -408,8 +418,13 @@ def cards(
     if not isinstance(deck.get("questions"), list):
         deck = {"title": "From your websites", "questions": []}
     added = 0
-    for inc in incidents(paths):
+    # only pages read since the last scan (every 10 minutes it read the full
+    # text of every stored page: 14 s warm, the run's last step when killed)
+    seen: dict[str, str] = {}
+    full = True
+    for inc in incidents(paths, since=prog.get("star_seen") or {}, seen=seen):
         if added >= limit:
+            full = False  # the rest waits: scan from the same days next run
             break
         key = f"star|{inc['host']}|{inc['url']}"
         if key in prog["carded"] or not inc["complete"]:
@@ -424,6 +439,9 @@ def cards(
         state = srs.load(paths)
         srs.add_pack(state, practice.DECK_KEY, len(deck["questions"]), day)
         srs.save(paths, state)
+    if full and seen != prog.get("star_seen"):
+        prog["star_seen"] = seen
+    if added or prog.get("star_seen") is seen:
         practice._write(practice.progress_path(paths), prog)
     return added
 

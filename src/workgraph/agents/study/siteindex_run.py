@@ -46,6 +46,7 @@ JOB_PAGES = 10
 SIGNIN_SECONDS = 240  # auto sign-in: 3 sites x 60 s, plus opening pages
 DOCTOR_SECONDS = 180  # the daily site doctor's share; its audit goes on next run
 STOP_MARGIN = 30  # seconds kept free before the scheduler's time limit
+UPKEEP_SECONDS = 120  # goal upkeep + recall/STAR cards after the crawl
 JOB_MINUTES = 6.0
 MIN_SITE_S = 60.0  # do not start another site with less time than this left
 PAGES_PER_DAY = 2000  # every bookmarked site gets a first pass in about 10 days
@@ -429,17 +430,28 @@ def run(
                 )
                 with contextlib.suppress(Exception):
                     between_sites()
-    try:  # daily and weekly upkeep of the goal crawl never fails a run
-        out["goal"] = run_goal.finish(paths, goals, gctx, today, log)
-    except Exception as exc:
-        log(f"site goal upkeep skipped: {type(exc).__name__}: {exc}")
-    out["cards"] = practice.cards(paths, day=today)
-    try:  # postmortems -> STAR cards for behavioural rounds (§39.6)
-        from workgraph.agents.study import siteindex_star
+    from workgraph import featurelog
 
-        out["cards"] += siteindex_star.cards(paths, day=today)
-    except (OSError, ValueError) as exc:
-        log(f"site STAR cards skipped: {exc}")
+    out["cards"] = 0
+    if late := _upkeep_late():
+        # the crawl used the run's time: upkeep and cards are resumable and
+        # go on next run (study-sites killed at 900 s in them, 2026-12-17)
+        log(f"site upkeep and cards wait for the next run: {late}")
+        out["upkeep"] = "next run"
+    else:
+        with featurelog.span("goal-upkeep"):
+            try:  # daily and weekly upkeep of the goal crawl never fails a run
+                out["goal"] = run_goal.finish(paths, goals, gctx, today, log)
+            except Exception as exc:
+                log(f"site goal upkeep skipped: {type(exc).__name__}: {exc}")
+        with featurelog.span("cards"):
+            out["cards"] = practice.cards(paths, day=today)
+            try:  # postmortems -> STAR cards for behavioural rounds (§39.6)
+                from workgraph.agents.study import siteindex_star
+
+                out["cards"] += siteindex_star.cards(paths, day=today)
+            except (OSError, ValueError) as exc:
+                log(f"site STAR cards skipped: {exc}")
     if out["cards"]:
         log(f"site index: {out['cards']} new recall cards (deck {practice.DECK})")
     from workgraph.agents.study import siteindex_list
@@ -651,12 +663,18 @@ def job(
     unlimited = cfg is not None and not getattr(cfg, "site_goal_limits", True)
     if unlimited or cap <= 0 or _read_today(paths, today.isoformat()) < cap:
         awake = _keep_awake(paths, cfg, log)
+        from workgraph.agents.study import siteindex_heal
+
+        # the hourly healer shortens the crawl's share after runs were killed
+        minutes = siteindex_heal.crawl_minutes(paths, JOB_MINUTES)
+        if minutes < JOB_MINUTES:
+            log(f"site index: crawl share {minutes:g} min (runs were killed lately)")
         out = run(
             paths,
             account=account,
             max_sites=JOB_SITES,
             pages=JOB_PAGES,
-            minutes=JOB_MINUTES,
+            minutes=minutes,
             log=log,
             today=today,
             skip_done=True,
@@ -733,6 +751,16 @@ def _left() -> float | None:
     from workgraph.agents.schedule import deadline
 
     return deadline.seconds_left()
+
+
+def _upkeep_late() -> str:
+    """Why the post-crawl upkeep waits for the next run: the scheduler's
+    time left is under ``UPKEEP_SECONDS`` plus the sign-in share; '' when
+    it has time or the run was typed by hand (no limit)."""
+    left = _left()
+    if left is None or left >= UPKEEP_SECONDS + SIGNIN_SECONDS + STOP_MARGIN:
+        return ""
+    return f"{max(0.0, left):.0f}s left of this run"
 
 
 def _doctor_deadline() -> float | None:
@@ -823,6 +851,7 @@ ALIVE_EVERY_DAYS = 1  # the command skips until the last check is this old
 
 
 ALIVE_EVERY_MINUTES = 60  # hourly, around the clock: heal runs between full checks
+HEAL_SECONDS = 300  # ``study site heal``: history, a job log tail, a few sites
 
 
 def alive_job() -> Any:
@@ -833,16 +862,24 @@ def alive_job() -> Any:
     one is ``ALIVE_EVERY_DAYS`` old, so a day the Mac slept through catches up
     the next day it is on; the other hours it re-checks sites a network error
     left out and sites waiting on a second check (``--heal``), so a check run
-    during an outage is undone within the hour. No model runs."""
+    during an outage is undone within the hour. Before that, ``study site
+    heal`` repairs the index from its last day of runs (``siteindex_heal``).
+    No model runs."""
     from workgraph.agents.schedule.model import Job, Step
 
     return Job(
         name=ALIVE_JOB,
         steps=[
+            # first, and never failing: repair the index from the last day of
+            # its runs (killed runs, page families a server always fails)
+            Step(
+                ["workgraph", "agents", "study", "site", "heal", "--scheduled"],
+                HEAL_SECONDS,
+            ),
             Step(
                 ["workgraph", "agents", "study", "site", "alive", "--scheduled"],
                 75 * 60,  # ~2,000 sites took 24 min, plus the archive lookups
-            )
+            ),
         ],
         every_minutes=ALIVE_EVERY_MINUTES,
         requires=["network"],

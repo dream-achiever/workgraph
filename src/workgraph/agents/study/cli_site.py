@@ -38,6 +38,9 @@ def add_parsers(s: Any) -> None:
     from workgraph.agents.study import cli_site_doctor
 
     cli_site_doctor.add_parser(sub)
+    from workgraph.agents.study import cli_site_heal
+
+    cli_site_heal.add_parser(sub)
     from workgraph.agents.study import cli_site_goal
 
     cli_site_goal.add_parser(sub)
@@ -265,6 +268,7 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         "render": _render,
         "retry": _retry,
         "doctor": _doctor,
+        "heal": _heal,
         "incidents": _incidents,
         **dict.fromkeys(_goal_cmds(), _goal),
     }[cmd](args, paths, cfg)
@@ -325,6 +329,12 @@ def _doctor(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import cli_site_doctor
 
     return cli_site_doctor.run(args, paths, cfg)
+
+
+def _heal(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import cli_site_heal
+
+    return cli_site_heal.run(args, paths, cfg)
 
 
 def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:

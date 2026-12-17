@@ -43,6 +43,11 @@ AUTO = {
     "http-429-loop": "site reads stop at the first 429 and pause the host",
     "transient-error": "health run queues the command to run again "
     "(office queue, once a day)",
+    # the Mac had no internet (DNS, no route): a scheduled job waits for it
+    # and runs again when it is back; a backup pushes its local commit with
+    # the next run (2026-12-15 05:42 backup push, DNS down after wake)
+    "network": "the runner waits for the internet and runs the job again "
+    "when it is back",
 }
 
 

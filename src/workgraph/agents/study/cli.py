@@ -1346,7 +1346,8 @@ def _schedule(
             f"added job {siteindex_run.ALIVE_JOB}: hourly with network: once a "
             "day leaves out websites that are gone, 404, insecure or on a "
             "malware/phishing list, follows renamed ones; the other hours "
-            "re-checks sites a network error left out"
+            "re-checks sites a network error left out; each hour it first "
+            "repairs the index from its last day of runs (study site heal)"
         )
     if cfg.talks_auto:
         print(

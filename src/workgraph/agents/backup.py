@@ -1815,6 +1815,12 @@ def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:
             f"file(s) hold secret values. See {report}",
             file=sys.stderr,
         )
+        from workgraph import featurelog
+
+        # the secret scan's answer (a gate, like pre-commit), not a failure
+        featurelog.verdict(
+            f"agents backup: BLOCKED, {len(result.blocked)} file(s) hold secrets"
+        )
         return 2
     if result.status == "dry-run":
         for rel in result.files:

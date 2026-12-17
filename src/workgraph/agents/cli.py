@@ -1463,6 +1463,13 @@ def _cmd_mcp(args: argparse.Namespace, paths: HubPaths) -> int:
                         print(f"            secret {var}: {state}")
             bad += res.status == mcp_probe.FAILED
         print(f"results saved to {paths.display(mcp_probe.health_path(paths))}")
+        if bad:
+            from workgraph import featurelog
+
+            # a server that fails its test is the test's finding (a missing
+            # token, a host behind VPN), shown by the mcp doctor check; the
+            # test command itself worked
+            featurelog.verdict(f"agents mcp test: {bad} server(s) failed")
         return 1 if bad else 0
     staging = sub == "stage"
     if staging:

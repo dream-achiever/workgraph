@@ -567,9 +567,11 @@ def test_study_schedule_installs_and_removes_the_sites_job(
     assert "study-sites" in load_jobs(paths)
     weekly = load_jobs(paths)["study-sites-alive"]
     assert (weekly.every_minutes, weekly.requires) == (60, ["network"])
-    assert weekly.steps[0].argv[-2:] == ["alive", "--scheduled"]
+    assert weekly.steps[0].argv[-2:] == ["heal", "--scheduled"]  # repair first
+    assert weekly.steps[-1].argv[-2:] == ["alive", "--scheduled"]
     out = capsys.readouterr().out
     assert "signed in first" in out and "follows renamed ones" in out
+    assert "study site heal" in out
     assert cli._schedule(cli.argparse.Namespace(action="remove"), paths, cfg) == 0
     assert "study-sites" not in load_jobs(paths)
     assert "study-sites-alive" not in load_jobs(paths)

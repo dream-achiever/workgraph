@@ -657,12 +657,15 @@ def crawl(
     fr: Frontier | None = None
     # goal_only: pages that fit no goal are read but never indexed
     strict = bool(goals) and gidx.enabled(paths)
+    from workgraph.agents.study import siteindex_broken as broken
+
+    shapes: set[str] = set()  # families the site's server always fails
     if goals:
         from workgraph.agents.study.siteindex_frontier import Frontier
 
         fr = Frontier(
             goals,
-            lambda u: _in_scope(u, site),
+            lambda u: _in_scope(u, site) and not broken.blocks(shapes, u),
             off_budget=budget // 4,
             max_depth=MAX_DEPTH,
             goal_unlimited=goal_unlimited,
@@ -677,6 +680,7 @@ def crawl(
             ),
         )
     with store.connect(paths, host) as con:
+        shapes.update(broken.kept(con, today))  # learned by the hourly healer
         if jobs := drop_job_pages(con, today.isoformat()):
             log(f"{host}: {jobs} job pages taken out of search")
         if site.get("company_posts"):  # pages read before the site was cut

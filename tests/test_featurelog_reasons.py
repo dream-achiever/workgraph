@@ -209,3 +209,63 @@ def test_a_failure_is_still_logged_when_workgraph_is_reinstalled_mid_run(
     (end,) = _ends()
     assert end["kind"] == "ImportError" and end["fp"]
     assert "edit_claude_json" in end["msg"]
+
+
+def test_a_failed_mcp_test_is_its_finding_not_a_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """2026-12-17 12:35: `agents mcp test` exit 1 for github (no token) was
+    counted as a failure of the test command."""
+    from workgraph.__main__ import main
+    from workgraph.agents import mcp_probe
+
+    def probe(*_a: Any, **_k: Any) -> list[mcp_probe.ProbeResult]:
+        return [mcp_probe.ProbeResult("github", mcp_probe.FAILED, error="no token")]
+
+    monkeypatch.setattr(mcp_probe, "probe_registry", probe)
+    assert main(["agents", "mcp", "test", "github"]) == 1
+    (end,) = [e for e in _ends() if e["path"] == "agents.mcp.test"]
+    assert end["outcome"] == "refused" and not feature_events.failed(end)
+    assert end["msg"] == "agents mcp test: 1 server(s) failed"
+
+
+def test_a_backup_blocked_by_secrets_is_refused_not_a_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from workgraph.__main__ import main
+    from workgraph.agents import backup
+
+    def blocked(*_a: Any, **_k: Any) -> backup.RunResult:
+        return backup.RunResult("blocked", blocked=[("a.md", ["token"])])
+
+    monkeypatch.setattr(backup, "run_backup", blocked)
+    assert main(["agents", "backup", "run"]) == 2
+    (end,) = [e for e in _ends() if e["path"] == "agents.backup.run"]
+    assert end["outcome"] == "refused" and not feature_events.failed(end)
+
+
+def test_the_watch_daemon_is_a_server_not_a_stall(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A reinstall restarts the daemon (SIGKILL): no end line, not a stall."""
+    import workgraph.__main__ as entry
+
+    class App:
+        def run(self) -> int:
+            assert any(e["ev"] == "serve" for e in _events())  # before it serves
+            return 0
+
+        def run_once(self) -> int:
+            return 0
+
+    class Config:
+        logging = None
+
+    monkeypatch.setattr(entry, "load_watch_config", lambda _c: Config())
+    monkeypatch.setattr(entry, "configure_logging", lambda *a, **k: None)
+    monkeypatch.setattr(entry, "prepare_watch_app", lambda **_k: App())
+    assert entry.main(["watch"]) == 0
+    served = [e for e in _events() if e["ev"] == "serve" and e["path"] == "watch"]
+    assert len(served) == 1
+    assert entry.main(["watch", "--once"]) == 0  # one pass is not a server
+    assert len([e for e in _events() if e["ev"] == "serve"]) == 1

@@ -386,3 +386,32 @@ def test_review_step_logs_new_verdicts(
         "stopped": "",
     }
     assert logs == ["site review: a local model judged 5 websites"] and refreshed
+
+
+def test_upkeep_and_cards_wait_when_the_run_is_out_of_time(
+    tmp_path: Path, world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2026-12-17 16:54: the crawl used the run's time, then goal upkeep and
+    the STAR scan ran on with no time check and the job was killed at 900 s."""
+    world["sites"] = [_site("a.org")]
+    called: list[str] = []
+    monkeypatch.setattr(run_goal, "finish", lambda *a: called.append("finish"))
+    monkeypatch.setattr(practice, "cards", lambda p, day: called.append("c") or 0)
+    left = run.UPKEEP_SECONDS + run.SIGNIN_SECONDS + run.STOP_MARGIN - 1
+    monkeypatch.setattr(run, "_left", lambda: float(left))
+    out, logs = _go(HubPaths(tmp_path))
+    assert called == [] and out["upkeep"] == "next run" and out["cards"] == 0
+    assert f"site upkeep and cards wait for the next run: {left}s left" in logs[-1]
+
+
+def test_upkeep_runs_with_time_left_or_by_hand(
+    tmp_path: Path, world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world["sites"] = [_site("a.org")]
+    called: list[str] = []
+    monkeypatch.setattr(run_goal, "finish", lambda *a: called.append("finish"))
+    for left in (None, float(run.UPKEEP_SECONDS + run.SIGNIN_SECONDS + 60)):
+        called.clear()
+        monkeypatch.setattr(run, "_left", lambda v=left: v)
+        out, _ = _go(HubPaths(tmp_path))
+        assert called == ["finish"] and "upkeep" not in out and out["cards"] == 2

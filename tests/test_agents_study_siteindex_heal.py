@@ -1,293 +1,374 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Failed site-index pages that a retry alone never heals (2026-12-12):
-web pages over the download cap, Stack Exchange questions behind a bot block,
-and a university's news pages."""
+"""Hourly self-repair of the website index (``siteindex_heal``), page
+families a site's server always fails (``siteindex_broken``) and the STAR
+scan that reads only new pages. Built from the failures of 2026-12-17."""
 
 from __future__ import annotations
 
 import datetime as dt
-import io
-import urllib.error
+import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from health_hub import row
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study import bookmarks_readers as readers
-from workgraph.agents.study import feeds
-from workgraph.agents.study import siteindex_crawl as crawl
-from workgraph.agents.study import siteindex_http as http
+from workgraph.agents.health import evidence
+from workgraph.agents.study import siteindex_broken as broken
+from workgraph.agents.study import siteindex_heal as heal
+from workgraph.agents.study import siteindex_run
+from workgraph.agents.study import siteindex_star as star
 from workgraph.agents.study import siteindex_store as store
 
-DAY = dt.date(2026, 12, 12)
-Q = "https://cs.stackexchange.com/questions/160898/why-virtual-memory"
+NOW = dt.datetime(2026, 12, 17, 17, 30)
+TODAY = NOW.date()
+KILL_TAIL = (
+    "site interviewing.io: read 20, skipped 0, failed 0\n"
+    "Current thread 0x00000001fc872180 (most recent call first):\n"
+    '  File "/x/site-packages/workgraph/agents/study/siteindex_star.py", '
+    "line 228 in is_story\n"
+    '  File "/x/site-packages/workgraph/agents/study/siteindex_run.py", '
+    "line 440 in run\n\n[timed out after 900s]"
+)
+NO_PY = "cannot start /a/bin/python"
+NO_NET = "network: no default route"
+SOL = "https://www.bugfree.ai/practice/{}/{}/solutions"
 
 
-LONG = " ".join(["Virtual memory isolates processes and pages to disk."] * 20)
+def _history(paths: HubPaths, rows: list[dict[str, Any]]) -> None:
+    p = evidence.history_path(paths)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("".join(json.dumps(r) + "\n" for r in rows))
 
 
-class Web:
-    """Pages by URL; a missing page is a 404 with no open body."""
-
-    def __init__(self, pages: dict[str, Any]) -> None:
-        self.pages = pages
-
-    def __call__(self, url: str, private: dict[str, str] | None = None) -> bytes:
-        got = self.pages.get(url)
-        if got is None:
-            raise urllib.error.HTTPError(url, 404, "x", {}, None)  # type: ignore[arg-type]
-        if isinstance(got, BaseException):
-            raise got
-        return bytes(got)
+def _at(minutes_ago: int) -> str:
+    return (NOW - dt.timedelta(minutes=minutes_ago)).isoformat(timespec="seconds")
 
 
-def _blocked(url: str) -> urllib.error.HTTPError:
-    return urllib.error.HTTPError(url, 403, "x", {}, io.BytesIO(b""))  # type: ignore[arg-type]
+def _killed(minutes_ago: int) -> dict[str, Any]:
+    return row("study-sites", _at(minutes_ago), 902, "failed", exit=124, tail=KILL_TAIL)
 
 
-# ------------------------------------------------------------ page too large
-def test_a_web_page_over_the_cap_is_cut_and_other_bodies_still_raise() -> None:
-    big = b"x" * (feeds.MAX_BYTES + 1)
-    assert feeds.too_large(big, "text/html; charset=utf-8", True) == big[:-1]
-    with pytest.raises(ValueError, match="too large"):  # a feed: as before
-        feeds.too_large(big, "application/xml", True)
-    with pytest.raises(ValueError, match="too large"):  # cut off: as before
-        feeds.too_large(big, "text/html", False)
-    assert feeds.too_large(b"small", "application/xml", False) == b"small"
+def _ok(minutes_ago: int) -> dict[str, Any]:
+    return row("study-sites", _at(minutes_ago), 450)
 
 
-def test_the_site_index_fetch_cuts_pages(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[Any] = []
-
-    def fake(url: str, private: Any = None, cut: bool = False) -> bytes:
-        seen.append((url, private, cut))
-        return b"ok"
-
-    monkeypatch.setattr(feeds, "fetch", fake)
-    assert http.page("https://a.example/p", {"Cookie": "c"}) == b"ok"
-    assert seen == [("https://a.example/p", {"Cookie": "c"}, True)]
+# ---------------------------------------------------------------- broken
 
 
-# ------------------------------------------------- Stack Exchange official API
-def test_a_blocked_stack_exchange_question_is_read_through_its_api(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    asked: list[str] = []
+def test_shape_and_label() -> None:
+    assert broken.shape(SOL.format("ml", "news-feed")) == "practice/4/solutions"
+    assert broken.label("practice/4/solutions") == "/practice/*/*/solutions"
+    lc = "https://www.bugfree.ai/practice/leetcode/lc_{}"
+    assert broken.shape(lc.format(359)) == broken.shape(lc.format(2286))
+    assert broken.label(broken.shape(lc.format(1))) == "/practice/*/lc_#"
+    assert broken.shape("https://x.org/blog/2024/a-post") != broken.shape(
+        "https://x.org/blog/2024/b-post"
+    )  # a blog's posts never form one family
+    assert broken.shape("https://x.org/blog/post") == ""  # too broad
+    assert broken.shape("https://x.org/") == ""
+    assert broken.blocks({"practice/4/solutions"}, SOL.format("a", "b"))
+    assert not broken.blocks(set(), SOL.format("a", "b"))
+    assert not broken.blocks({"practice/4/solutions"}, "https://x.org/practice/a/b")
 
-    def api(url: str, get: Any) -> readers.Page:
-        asked.append(url)
-        return readers.Page("Why virtual memory?", LONG, "stackexchange")
 
-    monkeypatch.setattr(readers, "read", api)
-    web = Web(
-        {
-            "https://cs.stackexchange.com/robots.txt": b"User-agent: *\n",
-            "https://cs.stackexchange.com/sitemap.xml": b'<?xml version="1.0"?>'
-            b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
-            Q: _blocked(Q),
+def _bugfree(paths: HubPaths, days: list[str], n: int = 6) -> None:
+    with store.connect(paths, "bugfree.ai") as con:
+        con.execute(
+            "INSERT INTO pages(url, status, fetched) VALUES (?, 'ok', ?)",
+            ("https://www.bugfree.ai/practice/ml/news-feed", days[0]),
+        )
+        for i in range(n):
+            con.execute(
+                "INSERT INTO pages(url, status, fetched) VALUES (?, 'network', ?)",
+                (SOL.format("ml", f"p{i}"), days[i % len(days)]),
+            )
+        store.enqueue(con, SOL.format("data", "q9"), 1, 1.0, "link", "", "")
+        store.enqueue(
+            con, "https://www.bugfree.ai/practice/ml/other", 1, 1.0, "", "", ""
+        )
+
+
+def test_learn_gives_up_a_family_the_server_always_fails(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    _bugfree(paths, ["2026-12-15", "2026-12-17"])
+    with store.connect(paths, "bugfree.ai", create=False) as con:
+        got = broken.learn(con, TODAY)
+        assert got == {
+            "shapes": {"practice/4/solutions": 6},
+            "gaveup": 6,
+            "dequeued": 1,
         }
-    )
-    site = {
-        "host": "cs.stackexchange.com",
-        "url": "https://cs.stackexchange.com/",
-        "seeds": [Q],
-        "whole": True,
-        "home": False,
-        "bookmarks": 1,
-    }
-    crawl.crawl(HubPaths(tmp_path), site, max_pages=1, get=web, pause=0, today=DAY)
-    assert asked == [Q]
-    with store.connect(HubPaths(tmp_path), "cs.stackexchange.com") as con:
-        row = store.page(con, Q)
-        assert row is not None and row["status"] == "ok"
+        left = [r[0] for r in con.execute("SELECT url FROM queue")]
+        assert left == ["https://www.bugfree.ai/practice/ml/other"]
+        assert broken.kept(con, TODAY) == {"practice/4/solutions"}
+        assert broken.kept(con, TODAY + dt.timedelta(days=broken.KEEP_DAYS)) == set()
+        # learned once: a second pass reports nothing new
+        assert broken.learn(con, TODAY)["shapes"] == {}
 
 
-def test_only_sites_with_an_official_api_are_read_that_way(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def boom(url: str, get: Any) -> readers.Page:
-        raise readers.ReadError("short", "empty")
-
-    monkeypatch.setattr(readers, "read", boom)
-    assert crawl._api_read("https://netflixtechblog.com/a-post-1a2b", Web({})) is None
-    assert crawl._api_read(Q, Web({})) is None  # the API failed: no page
-
-
-# ----------------------------------------------------------- campus news
 @pytest.mark.parametrize(
-    ("url", "news"),
+    "days, n",
     [
-        ("https://www.cs.jhu.edu/hub_news/cyclists/", True),
-        ("https://www.cs.jhu.edu/news/award", True),
-        ("https://www.cl.cam.ac.uk/events/talk", True),
-        ("http://www.cs.jhu.edu/~yairamir/cs418/os4/sld013.htm", False),
-        ("https://github.blog/news-insights/post", False),
-        ("https://www.anthropic.com/news/claude", False),  # not a university
-        ("https://openedu.com/news/x", False),
+        (["2026-12-17"], 6),  # one day: could be one outage
+        (["2026-12-15", "2026-12-17"], broken.MIN_PAGES - 1),  # too few pages
     ],
 )
-def test_campus_news(url: str, news: bool) -> None:
-    assert crawl.campus_news(url) is news
+def test_learn_leaves_an_outage_or_a_few_pages_alone(
+    tmp_path: Path, days: list[str], n: int
+) -> None:
+    paths = HubPaths(tmp_path)
+    _bugfree(paths, days, n)
+    with store.connect(paths, "bugfree.ai", create=False) as con:
+        assert broken.learn(con, TODAY)["shapes"] == {}
+        assert (
+            con.execute("SELECT count(*) FROM pages WHERE status='gaveup'").fetchone()[
+                0
+            ]
+            == 0
+        )
 
 
-def test_campus_news_is_out_of_scope_unless_bookmarked() -> None:
-    mark = "https://www.cs.jhu.edu/news/lecture-notes"
-    site = {"host": "cs.jhu.edu", "seeds": [mark], "whole": True}
-    assert not crawl._in_scope("https://www.cs.jhu.edu/hub_news/methane/", site)
-    assert crawl._in_scope(mark, site)
-    assert crawl._in_scope("https://www.cs.jhu.edu/~prof/os/notes.html", site)
-
-
-# ------------------------------------------- retries first, then a final state
-def _row(con: Any, url: str, status: str, day: dt.date) -> None:
-    con.execute(
-        "INSERT INTO pages(url, status, fetched, depth) VALUES (?, ?, ?, 1)",
-        (url, status, day.isoformat()),
-    )
-
-
-def test_retry_now_puts_passing_failures_first_and_blocked_pages_plain(
+def test_learn_needs_the_server_to_answer_and_no_good_page_of_the_shape(
     tmp_path: Path,
 ) -> None:
-    from workgraph.agents.study import siteindex_outage as outage
-
-    h = "https://r.example.org"
-    with store.connect(HubPaths(tmp_path), "r.example.org") as con:
-        _row(con, f"{h}/", "ok", DAY)
-        _row(con, f"{h}/short", "short", DAY)
-        _row(con, f"{h}/blocked", "blocked", DAY)
-        assert outage.retry_now(con) == 2
-        prio = dict(con.execute("SELECT url, prio FROM queue").fetchall())
-    assert prio[f"{h}/short"] == outage.RETRY_PRIO + outage.RETRY_BONUS
-    assert prio[f"{h}/blocked"] == outage.RETRY_PRIO
-
-
-def test_a_retry_put_back_by_a_burst_no_longer_goes_first(tmp_path: Path) -> None:
-    from workgraph.agents.study import siteindex_outage as outage
-
-    with store.connect(HubPaths(tmp_path), "r.example.org") as con:
-        store.enqueue(con, "https://r.example.org/a", 1, 1.9, "retry")
-        store.enqueue(con, "https://r.example.org/b", 1, 0.8, "link")
-        burst = outage.Burst()
-        for q in store.pop(con, 2):
-            store.done(con, q["url"])
-            burst.hit(q)
-        assert burst.requeue(con) == 2
-        prio = dict(con.execute("SELECT url, prio FROM queue").fetchall())
-    assert prio["https://r.example.org/a"] == outage.RETRY_PRIO
-    assert prio["https://r.example.org/b"] == 0.8  # other pages as before
+    paths = HubPaths(tmp_path)
+    _bugfree(paths, ["2026-12-15", "2026-12-16"])
+    with store.connect(paths, "bugfree.ai", create=False) as con:
+        # the only good page was read on 12-15: the server answered that day
+        con.execute("UPDATE pages SET fetched='2026-12-01' WHERE status='ok'")
+        assert broken.learn(con, TODAY)["shapes"] == {}  # never answered then
+        con.execute(
+            "INSERT INTO pages(url, status, fetched) VALUES (?, 'ok', '2026-12-16')",
+            (SOL.format("ml", "works"),),
+        )
+        assert broken.learn(con, TODAY)["shapes"] == {}  # the shape can be read
 
 
-def test_new_final_states_are_not_failures() -> None:
-    from workgraph.agents.study import siteindex_query as query
-
-    for s in ("empty", "gaveup"):
-        assert s in query.NOT_FAILED and s in query.OUTCOMES
-    for s in ("short", "network", "blocked"):
-        assert s not in query.NOT_FAILED
+# ------------------------------------------------------------------ heal
 
 
-# ----------------------------------------------------- forwarding pages
-def test_refresh_target() -> None:
-    meta = '<META http-equiv="refresh" content="0;https://amzn.to/3Ik">'
-    assert crawl.refresh_target("https://b.dk/ref/x", meta) == "https://amzn.to/3Ik"
-    rel = '<meta http-equiv=refresh content="5; url=/new/p">'
-    assert crawl.refresh_target("https://a.org/p", rel) == "https://a.org/new/p"
-    assert crawl.refresh_target("https://a.org/p", "<meta name=x content=y>") == ""
-
-
-def _crawl_one(tmp_path: Path, host: str, pages: dict[str, Any], whole: bool) -> Any:
-    seeds = [u for u in pages if "/robots.txt" not in u and "sitemap" not in u]
-    site = {
-        "host": host,
-        "url": f"https://{host}/",
-        "seeds": seeds[:1],
-        "whole": whole,
-        "home": False,
-        "bookmarks": 1,
-    }
-    web = Web(
-        {
-            f"https://{host}/robots.txt": b"User-agent: *\n",
-            f"https://{host}/sitemap.xml": b'<?xml version="1.0"?>'
-            b'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
-            **pages,
-        }
+def test_kind_and_where_name_each_failure() -> None:
+    r = evidence.Run(
+        job="study-sites", status="failed", start=NOW, seconds=902,
+        reason="", deferred=[], exit=124, tail=KILL_TAIL, remedy="",
+    )  # fmt: skip
+    assert heal.kind(r) == "killed"
+    assert heal.where(r.tail) == "siteindex_star:is_story"
+    assert heal.where("no stack") == ""
+    r.exit, r.tail = 127, "cannot start /u/tools/workgraph/bin/python: [Errno 2]"
+    assert heal.kind(r) == "reinstall"
+    r.exit, r.tail = (
+        1,
+        "ImportError: cannot import name 'siteindex_list' from 'workgraph",
     )
-    crawl.crawl(HubPaths(tmp_path), site, max_pages=1, get=web, pause=0, today=DAY)
-    return store.connect(HubPaths(tmp_path), host)
+    assert heal.kind(r) == "reinstall"
+    r.tail = "ValueError: bad"
+    assert heal.kind(r) == "crash"
+    r.status, r.deferred = "deferred", ["network: no default route"]
+    assert heal.kind(r) == "offline"
+    r.status = "ok"
+    assert heal.kind(r) == "ok"
 
 
-def test_a_forwarding_page_is_gone_and_its_new_address_on_site_is_read(
+def test_two_kills_shrink_the_crawl_and_clean_runs_grow_it_back(
     tmp_path: Path,
 ) -> None:
-    old, new = "https://f.example.org/old", "https://f.example.org/new"
-    stub = (
-        b'<html><head><meta http-equiv="refresh" content="0; url=/new"></head></html>'
+    paths = HubPaths(tmp_path)
+    _history(paths, [_killed(200), _ok(150), _killed(60)])
+    out = heal.run(paths, now=NOW)
+    assert out["crawl_minutes"] == siteindex_run.JOB_MINUTES - heal.STEP
+    assert heal.crawl_minutes(paths, siteindex_run.JOB_MINUTES) == 5.0
+    assert out["failures"]["killed"] == 2
+    assert out["killed_in"] == {"siteindex_star:is_story": 2}
+    assert any("crawl share 6 -> 5 min" in a for a in out["actions"])
+    # the next hour, no new kill: no second cut for the same kills
+    later = NOW + dt.timedelta(hours=1)
+    assert heal.run(paths, now=later)["crawl_minutes"] == 5.0
+    # six clean runs after the change: one minute back, then the default
+    rows = [_killed(200), _killed(60)] + [
+        row("study-sites", (NOW + dt.timedelta(minutes=10 * i)).isoformat(), 450)
+        for i in range(1, 7)
+    ]
+    _history(paths, rows)
+    out = heal.run(paths, now=NOW + dt.timedelta(hours=2))
+    assert out["crawl_minutes"] == siteindex_run.JOB_MINUTES
+    assert "crawl_minutes" not in heal.load(paths)  # back to the code's value
+
+
+def test_crawl_never_shrinks_under_the_floor(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    (store.root(paths)).mkdir(parents=True, exist_ok=True)
+    (store.root(paths) / "heal.json").write_text('{"crawl_minutes": 1}')
+    assert heal.crawl_minutes(paths, 6.0) == heal.MIN_CRAWL
+    (store.root(paths) / "heal.json").write_text('{"crawl_minutes": "x"}')
+    assert heal.crawl_minutes(paths, 6.0) == 6.0
+    (store.root(paths) / "heal.json").write_text("not json")
+    assert heal.crawl_minutes(paths, 6.0) == 6.0
+
+
+def test_heal_learns_broken_families_of_sites_that_failed_in_the_log(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    _bugfree(paths, ["2026-12-15", "2026-12-17"])
+    log = evidence.job_log_dir(paths) / "study-sites.log"
+    log.parent.mkdir(parents=True)
+    log.write_text(
+        f"=== {_at(30)} $ workgraph agents study site index --scheduled\n"
+        "site bugfree.ai: read 20, skipped 36, failed 35, sign-in walls 0\n"
+        "site gone.org: read 1, skipped 0, failed 9, sign-in walls 0\n"
+        "=== exit 0\n\n"
+        f"=== {_at(60 * 30)} $ workgraph agents study site index --scheduled\n"
+        "site old.org: read 1, skipped 0, failed 50, sign-in walls 0\n"
+        "=== exit 0\n"
     )
-    page = f"<html><head><title>New</title></head><body><p>{LONG}</p></body></html>"
-    with _crawl_one(
-        tmp_path, "f.example.org", {old: stub, new: page.encode()}, True
-    ) as con:
-        row = store.page(con, old)
-        assert row is not None and row["status"] == "gone"
-        moved = store.page(con, new)
-        assert moved is not None and moved["status"] == "ok" and moved["via"] == "moved"
+    _history(paths, [_ok(30)])
+    out = heal.run(paths, now=NOW)
+    assert out["actions"] == [
+        "bugfree.ai: /practice/*/*/solutions fails on the site's server "
+        "(6 pages): given up 6, out of the queue 1; not queued for 30 days"
+    ]
+    text = (store.root(paths) / "heal.md").read_text()
+    assert "fixed: bugfree.ai: /practice/*/*/solutions" in text
+    assert "no failures" in text
 
 
-def test_a_reader_page_with_nothing_on_it_is_empty_not_failed(
+def test_heal_reports_crashes_and_reinstalls_without_a_good_run_since(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    _history(
+        paths,
+        [
+            _ok(90),
+            row("study-sites", _at(60), 1, "failed", tail="Traceback\nKeyError: 'x'"),
+            row("study-sites", _at(40), 0, "failed", exit=127, tail=NO_PY),
+            row("study-sites-status", _at(20), 0, "deferred", deferred=[NO_NET]),
+            row("other-job", _at(10), 1, "failed"),
+        ],
+    )  # fmt: skip
+    out = heal.run(paths, now=NOW)
+    assert out["failures"] == {"crash": 1, "reinstall": 1, "offline": 1}
+    assert len(out["needs_you"]) == 2
+    assert "KeyError: 'x'" in out["needs_you"][0]
+    assert "reinstalled mid-run" in out["needs_you"][1]
+    shown = "\n".join(heal.lines(out))
+    assert "needs a code change or you" in shown
+    # a good run after the reinstall: nothing left for you there
+    _history(paths, [row("study-sites", _at(40), 0, "failed", exit=127), _ok(5)])
+    assert heal.run(paths, now=NOW)["needs_you"] == []
+
+
+def test_alive_job_heals_first_within_its_hour() -> None:
+    job = siteindex_run.alive_job()
+    assert [s.argv[4] for s in job.steps] == ["heal", "alive"]
+    assert job.steps[0].timeout_s == siteindex_run.HEAL_SECONDS
+    assert job.every_minutes == 60 and job.requires == ["network"]
+
+
+def test_job_uses_the_healed_crawl_share(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def nothing(url: str, get: Any) -> readers.Page:
-        raise readers.ReadError("short", "no LeetCode interview posts name acme")
+    paths = HubPaths(tmp_path)
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(siteindex_run, "run", lambda p, **kw: seen.update(kw) or {})
+    monkeypatch.setattr(siteindex_run, "review_step", lambda p, log: {})
+    monkeypatch.setattr(siteindex_run, "remind", lambda *a: {})
+    logs: list[str] = []
+    siteindex_run.job(paths, online=True, log=logs.append, today=TODAY)
+    assert seen["minutes"] == siteindex_run.JOB_MINUTES
+    store.root(paths).mkdir(parents=True, exist_ok=True)
+    (store.root(paths) / "heal.json").write_text('{"crawl_minutes": 4}')
+    siteindex_run.job(paths, online=True, log=logs.append, today=TODAY)
+    assert seen["minutes"] == 4.0
+    assert "crawl share 4 min (runs were killed lately)" in logs[-1]
 
-    monkeypatch.setattr(readers, "read", nothing)
-    url = "https://leetcode.com/discuss/topic/interview/acme/"
-    with _crawl_one(tmp_path, "leetcode.com", {url: b""}, False) as con:
-        row = store.page(con, url)
-        assert row is not None and row["status"] == "empty"
+
+def test_cli_heal_and_show(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import argparse
+
+    from workgraph.agents.study import cli_site_heal
+
+    paths = HubPaths(tmp_path)
+    args = argparse.Namespace(show=True, scheduled=False)
+    assert cli_site_heal.run(args, paths, None) == 1  # type: ignore[arg-type]
+    args.show = False
+    assert cli_site_heal.run(args, paths, None) == 0  # type: ignore[arg-type]
+    assert "nothing to repair" in capsys.readouterr().out
+    args.show = True
+    assert cli_site_heal.run(args, paths, None) == 0  # type: ignore[arg-type]
+    assert "# Site index heal" in capsys.readouterr().out
 
 
-def test_a_plain_page_reader_short_stays_a_failure(
+def test_cli_heal_never_fails_the_hourly_job(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def nothing(url: str, get: Any) -> readers.Page:
-        raise readers.ReadError("short", "")
+    import argparse
 
-    monkeypatch.setattr(readers, "read", nothing)
-    url = "https://js.example.org/notes/1"
-    with _crawl_one(tmp_path, "js.example.org", {url: b""}, False) as con:
-        row = store.page(con, url)
-        assert row is not None and row["status"] == "short"  # may need the browser
+    from workgraph.agents.study import cli_site_heal
 
+    def boom(paths: HubPaths) -> Any:
+        raise RuntimeError("history unreadable")
 
-# ------------------------------------------ forwarding pages, more shapes
-def test_refresh_target_content_first_and_quarto_alias() -> None:
-    # 11ty (industrialempathy.com): content= before http-equiv=, URL='...'
-    first = "<meta content=\"0;URL='https://v.example/blog/x'\" http-equiv=refresh>"
-    assert (
-        crawl.refresh_target("https://i.example/p/", first)
-        == "https://v.example/blog/x"
-    )
-    # Quarto alias page (fast.ai): forwards in script, relative path
-    quarto = 'var redirects = {"":"../../../../posts/2016-10-08-curriculum.html"};'
-    assert (
-        crawl.refresh_target("https://www.f.example/2016/10/08/curriculum/", quarto)
-        == "https://www.f.example/posts/2016-10-08-curriculum.html"
-    )
-    # a real page that names "redirects" elsewhere is not a forward
-    assert crawl.refresh_target("https://a.org/p", "<p>var x = {}</p>") == ""
+    monkeypatch.setattr(heal, "run", boom)
+    args = argparse.Namespace(show=False, scheduled=True)
+    assert cli_site_heal.run(args, HubPaths(tmp_path), None) == 0  # type: ignore[arg-type]
+    args.scheduled = False
+    assert cli_site_heal.run(args, HubPaths(tmp_path), None) == 1  # type: ignore[arg-type]
 
 
-def test_short_pages_are_read_again_once(tmp_path: Path) -> None:
-    paths = HubPaths(home=tmp_path)
-    with store.connect(paths, "s.example") as con:
-        for u, st in (("https://s.example/a", "short"), ("https://s.example/b", "ok")):
-            store.save_page(con, {"url": u, "status": st, "fetched": "2026-12-12"})
-        assert crawl.requeue_forwards(con, "2026-12-15") == 1
-        assert [r[0] for r in con.execute("SELECT url FROM queue")] == [
-            "https://s.example/a"
-        ]
-        con.execute("DELETE FROM queue")
-        assert crawl.requeue_forwards(con, "2026-12-16") == 0  # once per index
+# ------------------------------------------------------------------ STAR
+
+
+def _outage(paths: HubPaths, url: str, day: str) -> None:
+    from test_agents_study_siteindex_star import POSTMORTEM
+
+    heads = ["Database outage on 3 March", "Timeline", "Root cause", "Lessons learned"]
+    with store.connect(paths, "blog.example.com") as con:
+        con.execute(
+            "INSERT INTO pages(url, title, kind, headings, text, status, fetched) "
+            "VALUES (?, ?, 'post', ?, ?, 'ok', ?)",
+            (url, "Database outage | Example", json.dumps(heads), POSTMORTEM, day),
+        )  # fmt: skip
+
+
+def test_star_cards_read_only_pages_since_the_last_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(tmp_path)
+    _outage(paths, "https://blog.example.com/a", "2026-12-16")
+    assert star.cards(paths, day=TODAY) == 1
+    checked: list[str] = []
+    real = star.is_incident
+
+    def spy(title: str, heads: list[str], text: str, host: str = "") -> bool:
+        checked.append(title)
+        return real(title, heads, text, host)
+
+    monkeypatch.setattr(star, "is_incident", spy)
+    _outage(paths, "https://blog.example.com/b", "2026-12-17")
+    assert star.cards(paths, day=TODAY) == 1  # the new page carded
+    # pages of the watermark day (12-16) are looked at once more: a page read
+    # later that day would otherwise be missed
+    assert len(checked) == 2
+    checked.clear()
+    assert star.cards(paths, day=TODAY) == 0
+    assert len(checked) == 1  # only 12-17 now; the 12-16 page is not read
+    # the full list (site incidents, pairs) still sees every page
+    assert len(star.incidents(paths)) == 2
+
+
+def test_star_cards_keep_the_watermark_when_the_limit_stops_them(
+    tmp_path: Path,
+) -> None:
+    from workgraph.agents.study import siteindex_practice as practice
+
+    paths = HubPaths(tmp_path)
+    _outage(paths, "https://blog.example.com/a", "2026-12-16")
+    _outage(paths, "https://blog.example.com/b", "2026-12-17")
+    assert star.cards(paths, limit=1, day=TODAY) == 1
+    assert "star_seen" not in practice.progress(paths)  # the rest waits
+    assert star.cards(paths, limit=1, day=TODAY) == 1
+    assert practice.progress(paths)["star_seen"] == {"blog.example.com": "2026-12-17"}

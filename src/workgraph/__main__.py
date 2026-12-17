@@ -1765,6 +1765,12 @@ def _cmd_watch(args: argparse.Namespace) -> int:
         return 1
     if args.once:
         return app.run_once()
+    from workgraph import featurelog
+
+    # the daemon runs until launchd or a self-install restarts it (often
+    # SIGKILL): its missing end line is that restart, not a stall
+    # (2026-12-17 07:38 "watch: stalled" after a reinstall)
+    featurelog.serving()
     return app.run()
 
 

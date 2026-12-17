@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.161.0] - 2026-12-17
+
+- feat(study): repair the site index every hour and stop runs being killed after the crawl
+
 ## [0.160.0] - 2026-12-17
 
 - feat(health): sweep the week's issues into todos and one fix session after each health run
