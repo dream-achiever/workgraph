@@ -32,6 +32,10 @@ VERIFY_RUNS = 3  # ok runs after the last sighting (or the fix) that close it
 VERIFIED = " [verified]"
 STATES = ("open", "contained", "fixed", "reopened", "quiet")
 ACTIVE = ("open", "contained", "reopened")
+# states the evidence closes (ok runs since, or not seen for QUIET_DAYS); a
+# reopened issue that is never seen again (e.g. an id retired by a new key)
+# would otherwise stay active forever
+CLOSABLE = ("open", "contained", "reopened")
 
 _URL = re.compile(r"https?://\S+")
 _QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"|`[^`]*`?")
@@ -176,7 +180,7 @@ def update(
             _move(e, "contained", now)
     quiet_before = _stamp(now - dt.timedelta(days=QUIET_DAYS))
     for e in ledger.values():
-        if e.state in ("open", "contained") and e.last < quiet_before:
+        if e.state in CLOSABLE and e.last < quiet_before:
             _move(e, "quiet", now)
     return changed
 
@@ -199,7 +203,7 @@ def _verify(
             continue
         oks = ok_runs.get(e.feature) or []
         last = max(e.last, _stamp(f.last)) if f else e.last
-        if e.state in ("open", "contained") and last:
+        if e.state in CLOSABLE and last:
             after = sum(1 for t in oks if _stamp(t) > last)
             if after >= VERIFY_RUNS:
                 e.history = [*e.history, f"{_stamp(now)} {after} ok runs since"][-20:]

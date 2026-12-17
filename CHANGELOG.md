@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.164.2] - 2026-12-17
+
+- fix(health): close reopened issues after ok runs or a quiet week like open ones
+
 ## [0.164.1] - 2026-12-17
 
 - fix(health): hold MCP server exits while their host is unreachable instead of failing them

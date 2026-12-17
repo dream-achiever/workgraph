@@ -70,6 +70,39 @@ def test_ledger_contained_and_quiet() -> None:
     assert again.state == "open"
 
 
+def _reopened(led: dict[str, issues.Entry]) -> Found:
+    f = _found()
+    issues.update(led, [f], NOW)
+    led[f.id].state, led[f.id].fixed_at = "fixed", NOW.isoformat(timespec="seconds")
+    issues.update(led, [_found(last=NOW + dt.timedelta(hours=1))], NOW)
+    assert led[f.id].state == "reopened"
+    return f
+
+
+def test_a_reopened_issue_not_seen_for_quiet_days_goes_quiet() -> None:
+    led: dict[str, issues.Entry] = {}
+    f = _reopened(led)
+    issues.update(led, [], NOW + dt.timedelta(days=issues.QUIET_DAYS - 1))
+    assert led[f.id].state == "reopened"  # not yet: still inside the window
+    issues.update(led, [], NOW + dt.timedelta(days=issues.QUIET_DAYS + 1))
+    assert led[f.id].state == "quiet"
+    [again] = issues.update(led, [_found(last=NOW + dt.timedelta(days=9))], NOW)
+    assert again.state == "open"  # a later sighting still brings it back
+
+
+def test_a_reopened_issue_closes_after_ok_runs_since_its_last_sighting() -> None:
+    led: dict[str, issues.Entry] = {}
+    f = _reopened(led)
+    later = NOW + dt.timedelta(hours=2)
+    oks = {"study": [later + dt.timedelta(minutes=m) for m in range(2)]}
+    issues.update(led, [], later, ok_runs=oks)
+    assert led[f.id].state == "reopened"  # two ok runs are not enough
+    oks["study"].append(later + dt.timedelta(minutes=5))
+    issues.update(led, [], later + dt.timedelta(minutes=6), ok_runs=oks)
+    assert led[f.id].state == "quiet"
+    assert "3 ok runs since" in led[f.id].history[-2]
+
+
 def test_mark_fixed_unknown_id_and_roundtrip(tmp_path: Path) -> None:
     paths = health_hub.make(tmp_path)
     with pytest.raises(ValueError):
