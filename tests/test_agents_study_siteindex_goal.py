@@ -739,3 +739,18 @@ def test_without_goal_limits_the_count_is_for_off_goal_pages(tmp_path: Path) -> 
     st = _status(free)
     for slug, _ in LESSONS:
         assert st[f"{B}/courses/sd/{slug}"] == "ok"
+
+
+def test_deep_goal_links_are_followed_only_without_goal_limits(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    deep = frontier.MAX_DEPTH if hasattr(frontier, "MAX_DEPTH") else 5
+    with store.connect(paths, H) as con:
+        capped = frontier.Frontier([_goal()], lambda u: True, max_depth=deep)
+        free = frontier.Frontier(
+            [_goal()], lambda u: True, max_depth=deep, goal_unlimited=True
+        )
+        goal = f"{B}/courses/sd/consistent-hashing-deep"
+        off = f"{B}/recipes/pasta-deep"
+        assert not capped.offer(con, goal, "Consistent hashing", "link", deep + 3)
+        assert free.offer(con, goal, "Consistent hashing", "link", deep + 3)
+        assert not free.offer(con, off, "Pasta recipe", "link", deep + 3)

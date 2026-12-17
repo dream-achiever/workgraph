@@ -257,6 +257,7 @@ class Frontier:
         in_scope: Callable[[str], bool],
         off_budget: int = OFF_BUDGET_MIN,
         max_depth: int = 5,
+        goal_unlimited: bool = False,
         boost: dict[str, float] | None = None,
         sem: Any = None,
         take_all: bool = False,
@@ -276,6 +277,9 @@ class Frontier:
         self.in_scope = in_scope
         self.off_budget = max(OFF_BUDGET_MIN, off_budget)
         self.max_depth = max_depth
+        # no depth limit for goal links: deeper pages list their links, and a
+        # link past max_depth is queued when it scores as a goal page
+        self.goal_unlimited = goal_unlimited
         self.border: list[str] = []  # pages a model may judge (score_model)
         self.got = {
             "relevant": 0,
@@ -336,7 +340,10 @@ class Frontier:
         series = nxt and parent >= score.RELEVANT
         if self.take_all and s.best < score.QUEUE_MIN and not _excluded(s):
             s = score.Score(content=score.QUEUE_MIN, goal=s.goal, why=s.why)
-        if (s.best < score.QUEUE_MIN and not series) or depth > self.max_depth:
+        deep = depth > self.max_depth and not (
+            self.goal_unlimited and s.best >= score.RELEVANT
+        )
+        if (s.best < score.QUEUE_MIN and not series) or deep:
             return False
         prio = self.prio(con, s, url, depth)
         if thinmod.hit(self.thin, anchor, url):
@@ -424,7 +431,7 @@ class Frontier:
             "WHERE area=? AND low_streak>=? AND fetched>=?",
             (area, SATURATE, SATURATE),
         )
-        if q["depth"] < self.max_depth:
+        if q["depth"] < self.max_depth or self.goal_unlimited:
             kids = {u for u, _ in ex.outline}
             for u, t in ex.links:
                 self.offer(

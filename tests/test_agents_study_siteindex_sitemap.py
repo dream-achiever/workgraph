@@ -137,3 +137,55 @@ def test_sync_site_passes_its_deadline_to_the_listing(
     fake = lambda: 0.0  # noqa: E731  a test clock: its deadline is not monotonic
     sites.sync_site(paths, dict(SITE), lambda u: b"", deadline=5, pause=0, clock=fake)
     assert seen == [end, 0.0]
+
+
+class _Offers:
+    """A frontier stand-in: every sitemap URL is offered (scored) to it."""
+
+    def __init__(self) -> None:
+        self.offered: list[str] = []
+
+    def offer(self, con: Any, url: str, *a: Any) -> bool:
+        self.offered.append(url)
+        return True
+
+
+def test_without_goal_limits_every_sitemap_and_url_is_seen(monkeypatch: Any) -> None:
+    monkeypatch.setattr(crawl.store, "enqueue", lambda c, u, *a: c.queued.append(u))
+    monkeypatch.setattr(crawl.store, "set_meta", lambda c, k, v: c.meta.update({k: v}))
+    monkeypatch.setattr(crawl, "SITEMAP_MAX", 15)
+    calls: list[str] = []
+
+    def get(url: str) -> bytes:
+        calls.append(url)
+        return _index(30) if "/index" in url else _child(len(calls))
+
+    site = {"host": "big.example.org", "url": "https://big.example.org/", "whole": True}
+    maps = [f"https://big.example.org/index{i}.xml" for i in range(4)]
+    capped = _Offers()
+    crawl.seed(
+        FakeCon(),  # type: ignore[arg-type]
+        site,
+        get,
+        (None, maps),
+        lambda m: None,
+        fr=capped,  # type: ignore[arg-type]
+    )
+    assert sum("/p" in u and "-" in u for u in capped.offered) == 15  # the old cap
+    calls.clear()
+    free = _Offers()
+    con = FakeCon()
+    crawl.seed(
+        con,  # type: ignore[arg-type]
+        site,
+        get,
+        (None, maps),
+        lambda m: None,
+        fr=free,  # type: ignore[arg-type]
+        goal_unlimited=True,
+    )
+    assert sum("/index" in u for u in calls) == 4  # every sitemap, not 3
+    assert (
+        sum("/p" in u and "-" in u for u in free.offered) == 4 * 30 * 10
+    )  # every URL scored
+    assert len(con.meta["sitemap"]) == 1200

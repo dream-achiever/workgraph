@@ -315,10 +315,13 @@ def seed(
     log: Log,
     deadline: float = 0.0,
     fr: Frontier | None = None,
+    goal_unlimited: bool = False,
 ) -> int:
     """Queue the bookmarks, home, well-known pages and sitemap URLs. Sitemaps
-    stop at ``SITEMAP_MAX`` URLs or ``deadline`` (``time.monotonic()``); the
-    pages read later add the links a cut-short sitemap left out."""
+    stop at ``SITEMAP_MAX`` URLs (the first 3 sitemaps) or ``deadline``
+    (``time.monotonic()``); the pages read later add the links a cut-short
+    sitemap left out. ``goal_unlimited`` (with ``fr``): every sitemap and
+    every URL in it, each scored for the goals (only goal links queued)."""
     n = 0
     for u in site.get("seeds") or []:
         store.enqueue(con, norm_url(u), 0, 3.0, "bookmark")
@@ -335,29 +338,35 @@ def seed(
             store.enqueue(con, u, 1, 1.8, "well-known")
     n += 1 + len(WELL_KNOWN)
     maps = robots[1] if robots else []
+    every = goal_unlimited and fr is not None
+    most = 0 if every else SITEMAP_MAX  # 0: no count limit
     found: dict[str, str] = {}
-    for m in maps[:3]:
+    for m in maps if every else maps[:3]:
         if deadline and time.monotonic() >= deadline:
             log(f"site {site['host']}: sitemaps cut short (time); pages add links")
             break
         try:
             found.update(
                 sites.sitemap_urls(
-                    get(m), get, limit=SITEMAP_MAX - len(found), deadline=deadline
+                    get(m),
+                    get,
+                    limit=most - len(found) if most else 0,
+                    deadline=deadline,
                 )
             )
         except Exception as exc:
             log(f"site {site['host']}: no sitemap at {m} ({type(exc).__name__})")
-        if len(found) >= SITEMAP_MAX:
+        if most and len(found) >= most:
             break
-    for u in list(found)[:SITEMAP_MAX]:
+    urls = list(found) if not most else list(found)[:most]
+    for u in urls:
         u = norm_url(u)
         if fr is not None:
             n += int(fr.offer(con, u, "", "sitemap", 1))
         elif _in_scope(u, site):
             store.enqueue(con, u, 1, _prio(u) * 0.8, "sitemap")
             n += 1
-    store.set_meta(con, "sitemap", {u: found[u] for u in list(found)[:SITEMAP_MAX]})
+    store.set_meta(con, "sitemap", {u: found[u] for u in urls})
     return n
 
 
@@ -649,6 +658,7 @@ def crawl(
             lambda u: _in_scope(u, site),
             off_budget=budget // 4,
             max_depth=MAX_DEPTH,
+            goal_unlimited=goal_unlimited,
             boost=boost,
             sem=sem,
             thin=thin,
@@ -680,7 +690,16 @@ def crawl(
         if not store.get_meta(con, "seeded"):
             # sitemaps get at most half the time: the rest reads pages
             half = time.monotonic() + max(0.0, deadline - time.monotonic()) / 2
-            got["queued"] = seed(con, site, get, robots, log, deadline=half, fr=fr)
+            got["queued"] = seed(
+                con,
+                site,
+                get,
+                robots,
+                log,
+                deadline=half,
+                fr=fr,
+                goal_unlimited=goal_unlimited,
+            )
             store.set_meta(con, "seeded", today.isoformat())
             store.set_meta(
                 con, "site", {k: site[k] for k in ("url", "bookmarks", "whole")}
