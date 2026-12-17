@@ -418,7 +418,7 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.localmodels import holidays, wfh
 
     now = dt.datetime.now()
-    nxt = current.next_open(now)
+    nxt = hours.next_open(paths, now, current)  # skips WFH days and holidays
     wfh_today = wfh.load_safe(paths).on(now.date())
     holiday_today = holidays.load_safe(paths).name(now.date())
     if args.json:
@@ -441,7 +441,7 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
         return 0
     state = (
         "open now"
-        if current.open_at(now)
+        if current.open_at(now) and not wfh_today and not holiday_today
         else (f"closed; opens {nxt:%a %H:%M}" if nxt else "closed")
     )
     print(f"model hours: {current.label()} ({state})")

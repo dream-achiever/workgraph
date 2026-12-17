@@ -205,6 +205,29 @@ def day_off(paths: HubPaths, day: dt.date) -> str:
     return holidays.reason(paths, day)
 
 
+DAYS_OFF_AHEAD = 60  # days looked at for the next working opening
+
+
+def next_open(
+    paths: HubPaths, now: dt.datetime | None = None, hours: Hours | None = None
+) -> dt.datetime | None:
+    """When model work may next run: ``now`` when the hours are open and it
+    is a working day, else the hours' next opening that is not on a
+    work-from-home day or a holiday (``Hours.next_open`` alone skipped
+    neither: "opens Thu 09:00" on a WFH Thursday). None: none within
+    ``DAYS_OFF_AHEAD`` days."""
+    now = now or dt.datetime.now()
+    h = hours or load_safe(paths)
+    at = now
+    for _ in range(DAYS_OFF_AHEAD):
+        nxt = h.next_open(at)
+        if nxt is None or not day_off(paths, nxt.date()):
+            return nxt
+        day = nxt.date() + dt.timedelta(days=1)
+        at = dt.datetime.combine(day, dt.time(0), tzinfo=now.tzinfo)
+    return None
+
+
 def gated(paths: HubPaths) -> bool:
     """Does model work in this process need :func:`allowed` checks?"""
     return (
@@ -241,6 +264,6 @@ def closed_reason(paths: HubPaths, now: dt.datetime | None = None) -> str:
     if why:
         return why
     hours = load_safe(paths)
-    nxt = hours.next_open(now)
+    nxt = next_open(paths, now, hours)
     when = f"; next {nxt:%a %H:%M}" if nxt else ""
     return f"outside model hours ({hours.label()}{when})"

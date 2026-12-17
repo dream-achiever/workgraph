@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.153.1] - 2026-12-17
+
+- fix(models): skip work-from-home days and holidays in the model hours next opening
+
 ## [0.153.0] - 2026-12-17
 
 - feat(study): keep the Mac from idle sleep while the site index runs online
