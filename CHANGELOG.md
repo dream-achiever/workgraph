@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.159.1] - 2026-12-17
+
+- fix(study): keep paid previews out of the daily pack's index sources
+
 ## [0.159.0] - 2026-12-17
 
 - feat(career): show company interview questions for the role on the job leads board

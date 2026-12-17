@@ -21,7 +21,9 @@ day's concept, the best index pages join the sources (``refs.with_sites``):
   pushed, so text from behind a sign-in or a paywall never reaches them;
 - when the site has goal scores, the page must be relevant to a goal
   (``content >= RELEVANT``); listing pages (a course or blog index, a
-  problem list, a roadmap) and stubs are left out;
+  problem list, a roadmap), stubs and previews (a paywall or sign-in wall,
+  ``pageaudit.walled``, or its site's learned cut line
+  near its end, ``preview``) are left out: a preview backs no claim;
 - best first: title fit, then core and concept coverage, goal score,
   bookmarked; one page per site.
 
@@ -39,8 +41,10 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
 from workgraph.agents.study import siteindex_companies as companies
+from workgraph.agents.study import siteindex_pagefaults as pagefaults
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_extract import LISTING
+from workgraph.agents.study.siteindex_pageaudit import walled
 
 GROUND_K = 4  # index pages added to one concept's sources
 PER_SITE = 1  # from one site, so one big site does not crowd out the rest
@@ -164,6 +168,32 @@ def fit(
     return {"title": t, "core": c, "all": a}
 
 
+def cut_lines(con: sqlite3.Connection) -> set[str]:
+    """Lines where this site cuts pages short (learned by the page audit,
+    ``pagefaults.META``); empty when none is learned or the meta is unread."""
+    try:
+        had = store.get_meta(con, pagefaults.META) or {}
+    except sqlite3.Error:
+        return set()
+    return set((had.get("cut") or {}) if isinstance(had, dict) else ())
+
+
+PREVIEW_TAIL = 8  # last prose lines a learned cut line is looked for in
+
+
+def preview(text: str, cut: set[str]) -> bool:
+    """Only the public part of a page: a paywall or sign-in wall, or one of
+    its last ``PREVIEW_TAIL`` lines is its site's learned cut line. The audit
+    looks at the last two (``pagefaults.TAIL_LINES``), but algomaster.io puts
+    menu links after "This content is for premium members only", and that
+    preview backed the 2026-12-15 pack, whose claims cited 0 of 22 sources."""
+    if walled(text):
+        return True
+    return bool(cut) and any(
+        ln in cut for ln in list(pagefaults.prose(text))[-PREVIEW_TAIL:]
+    )
+
+
 def _candidates(
     con: sqlite3.Connection, q: str, words: list[str]
 ) -> tuple[int, dict[str, int], list[tuple[Any, ...]]]:
@@ -192,6 +222,8 @@ def _candidates(
         if (r[3] or "") not in LISTING and len(r[2] or "") >= MIN_TEXT
         and not (scored and (r[6] is None or r[6] < RELEVANT))
     ]  # fmt: skip
+    cut = cut_lines(con)
+    keep = [r for r in keep if not preview(r[2] or "", cut)]
     return n, df, keep
 
 
@@ -400,12 +432,15 @@ def by_meaning(
                     con.execute("SELECT 1 FROM page_goal LIMIT 1").fetchone()
                     is not None
                 )
+                cut = cut_lines(con) if rows else set()
         except (OSError, sqlite3.Error):
             continue
         sim = dict(best)
         for url, title, text, kind, marked, heads, goal in rows:
             named = f"{title or ''}\n{heads or ''}".lower()
             if (kind or "") in LISTING or len(text or "") < MIN_TEXT:
+                continue
+            if preview(text or "", cut):
                 continue
             if scored and (goal is None or goal < RELEVANT):
                 continue
