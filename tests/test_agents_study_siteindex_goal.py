@@ -706,3 +706,36 @@ def test_off_goal_budget_grows_with_goal_pages_read(tmp_path: Path) -> None:
         assert fr.stop(con) == ""  # 34 < 30 + 10: goal pages earn room
         add(6, 0.1, "more")
         assert "off-goal budget 30" in fr.stop(con)  # 40 >= 40
+
+
+# --------------------------------------- no count limit on goal pages (default)
+
+
+def _goal_ok(paths: HubPaths) -> int:
+    with store.connect(paths, H, create=False) as con:
+        return int(
+            con.execute(
+                "SELECT COUNT(*) FROM pages WHERE status='ok' AND content>=?",
+                (score.RELEVANT,),
+            ).fetchone()[0]
+        )
+
+
+def test_a_page_count_stops_goal_pages_only_with_goal_limits(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    got = _crawl(paths, FakeWeb(site_pages()), [_goal()], max_pages=2)
+    assert got["read"] == 2  # goal limits on: the old count
+
+
+def test_without_goal_limits_the_count_is_for_off_goal_pages(tmp_path: Path) -> None:
+    capped = _paths(tmp_path / "a")
+    _crawl(capped, FakeWeb(site_pages()), [_goal()], max_pages=2)
+    free = _paths(tmp_path / "b")
+    got = _crawl(
+        free, FakeWeb(site_pages()), [_goal()], max_pages=2, goal_unlimited=True
+    )
+    assert _goal_ok(free) > _goal_ok(capped)  # goal pages: no count limit
+    assert got["goal"]["off_goal"] <= 2  # off-goal pages keep the run's count
+    st = _status(free)
+    for slug, _ in LESSONS:
+        assert st[f"{B}/courses/sd/{slug}"] == "ok"

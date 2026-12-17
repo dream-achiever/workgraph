@@ -211,6 +211,12 @@ class StudyConfig:
     # goal pages per site read again each day after a release changes how
     # pages become text (siteindex_reader: ads left out, new readers); 0 = off
     site_reread_per_day: int = 20
+    # True: the old page caps on goal pages (pages per day, per run, per
+    # site, refresh 40 a week, re-reads per day, retries per run). False
+    # (default): goal pages are read and read again with no count limit,
+    # only the job's time and each site's politeness pause bound them;
+    # off-goal pages keep their caps
+    site_goal_limits: bool = False
     # revisions per answer while a pack is written (errors, missing points,
     # unconfirmed statements); background improvement allows one more and a
     # rewrite from scratch
@@ -480,6 +486,7 @@ class StudyConfig:
             "site_doctor": self.site_doctor,
             "site_keep_awake": self.site_keep_awake,
             "site_reread_per_day": self.site_reread_per_day,
+            "site_goal_limits": self.site_goal_limits,
             "revise_rounds": self.revise_rounds,
             "rotate_minutes": self.rotate_minutes,
             "models": self.models,
@@ -695,6 +702,7 @@ def _from_raw(raw: dict[str, Any]) -> StudyConfig:
         site_doctor=_bool(raw, "site_doctor", True),
         site_keep_awake=_bool(raw, "site_keep_awake", False),
         site_reread_per_day=max(0, _int(raw, "site_reread_per_day", 20)),
+        site_goal_limits=_bool(raw, "site_goal_limits", False),
         site_render_hosts=[
             str(x).strip().lower().removeprefix("www.")
             for x in _list(raw.get("site_render_hosts"), "site_render_hosts")

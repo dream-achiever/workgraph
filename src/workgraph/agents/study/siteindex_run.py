@@ -79,6 +79,33 @@ def _ran_today(paths: HubPaths, host: str, day: str) -> bool:
     return bool(last.get("day") == day)
 
 
+def _relevant() -> float:
+    from workgraph.agents.study.siteindex_score import RELEVANT
+
+    return RELEVANT
+
+
+def _more_goal(paths: HubPaths, host: str, day: dt.date) -> bool:
+    """The site's run today stopped for time with goal pages still queued:
+    with no count limit on goal pages it gets another turn the same day.
+    Other stops (every goal page read, off-goal budget, bot blocks in a row,
+    unreachable) wait for tomorrow, as before."""
+    try:
+        with store.connect(paths, host, create=False) as con:
+            last = store.get_meta(con, "last_run") or {}
+            if last.get("day") != day.isoformat():
+                return False
+            if last.get("stopped") != crawl.OUT_OF_TIME:
+                return False
+            return bool(
+                con.execute(
+                    "SELECT 1 FROM queue WHERE prio>=? LIMIT 1", (_relevant(),)
+                ).fetchone()
+            )
+    except sqlite3.Error:
+        return False
+
+
 def _tried(last: dict[str, Any]) -> bool:
     """The site's slice tried pages: read, failed, walled or archived ones.
 
@@ -193,10 +220,15 @@ def run(
     skip_done: bool = False,
     signin_first: bool = True,
     online: Callable[[], bool] | None = None,
+    goal_unlimited: bool = False,
 ) -> dict[str, Any]:
     """Index the next sites; per-site counts. When the internet drops, the
     run waits for it (until its time is up) and goes on where it stopped;
-    ``out["stopped"] == "offline"`` when it never came back."""
+    ``out["stopped"] == "offline"`` when it never came back.
+
+    ``goal_unlimited``: no count limit on goal pages (``crawl.crawl``), and a
+    site that ran out of time today with goal pages left runs again, after
+    every site that has not had its turn today (``_more_goal``)."""
     from workgraph.agents.study import siteindex_outage as outage
 
     today = today or dt.date.today()
@@ -259,7 +291,15 @@ def run(
         held = site_pause.paused(paths, today) if skip_done else set()
         if paused_now := [s["host"] for s in chosen if s["host"] in held]:
             log(f"site index: {len(paused_now)} paused site(s) wait: {paused_now[:5]}")
-        for s in chosen:
+        again: list[dict[str, Any]] = []  # ran out of time today, goal pages left
+
+        def order() -> Any:
+            for site in chosen:
+                yield site, False
+            for site in again:  # filled during the first pass
+                yield site, True
+
+        for s, second in order():
             if s["host"] in held:
                 continue
             if len(out["sites"]) >= max_sites or time.monotonic() >= deadline:
@@ -277,9 +317,12 @@ def run(
                     continue
                 if (
                     skip_done
+                    and not second
                     and not s.get("fresh")  # a new bookmark is read today
                     and _ran_today(paths, s["host"], today.isoformat())
                 ):
+                    if goal_unlimited and _more_goal(paths, s["host"], today):
+                        again.append(s)
                     continue
                 signed = s["url"].startswith("https://") and is_signed(home, s["host"])
                 base = get or fetch
@@ -341,6 +384,7 @@ def run(
                         boost=gctx.boost,
                         thin=gctx.thin,
                         sem=gctx.sem,
+                        goal_unlimited=goal_unlimited,
                     )
                     if out["sites"][s["host"]].get("stopped") != outage.STOPPED:
                         _reached(paths, s, out["sites"][s["host"]])
@@ -602,7 +646,10 @@ def job(
         return {}
     out: dict[str, Any] = {}
     cap = PAGES_PER_DAY if cfg is None else int(cfg.site_pages_per_day)
-    if cap <= 0 or _read_today(paths, today.isoformat()) < cap:
+    # no count limit on goal pages (default): the daily page cap does not stop
+    # the run; off-goal pages stay bounded per site and run (crawl.crawl)
+    unlimited = cfg is not None and not getattr(cfg, "site_goal_limits", True)
+    if unlimited or cap <= 0 or _read_today(paths, today.isoformat()) < cap:
         awake = _keep_awake(paths, cfg, log)
         out = run(
             paths,
@@ -613,6 +660,7 @@ def job(
             log=log,
             today=today,
             skip_done=True,
+            goal_unlimited=unlimited,
             **kw,
         )
         if awake and out.get("stopped") == "offline":

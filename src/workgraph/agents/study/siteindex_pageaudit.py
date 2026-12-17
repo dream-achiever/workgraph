@@ -702,6 +702,13 @@ def realign(con: sqlite3.Connection, goals: list[Any], ver: str, sem: Any) -> bo
     return True
 
 
+def reader_all() -> int:
+    """Re-reads per site with no count limit (``siteindex_reader.ALL``)."""
+    from workgraph.agents.study import siteindex_reader as reader
+
+    return reader.ALL
+
+
 def _context(paths: Any, cfg: Any) -> tuple[list[Any], str, Any]:
     """(current goals, their version, stored meaning vectors or None)."""
     from workgraph.agents.study import siteindex_frontier as frontier
@@ -747,6 +754,8 @@ def run(
     goals, ver, sem = _context(paths, cfg)
     hosts = store.hosts(paths)
     reread = int(getattr(cfg, "site_reread_per_day", 0) or 0) if cfg else 0
+    if reread and not getattr(cfg, "site_goal_limits", True):
+        reread = reader_all()  # no count limit on goal pages: all stale ones
     have = _resumed(resume, today)
     if have is not None:
         have["sites"] = len(hosts)

@@ -229,9 +229,11 @@ def refill(
 
 def trim(con: sqlite3.Connection, cap: int = QUEUE_CAP) -> int:
     """Drop queued URLs beyond the best ``cap``; only rows the inventory lists
-    at ``QUEUE_MIN`` or more (``refill`` brings them back). Rows dropped."""
+    at ``QUEUE_MIN`` or more (``refill`` brings them back). Re-reads of kept
+    pages (``refresh``) stay: ``refill`` lists unread pages only, so a dropped
+    re-read was lost until the next week. Rows dropped."""
     cur = con.execute(
-        "DELETE FROM queue WHERE via NOT IN ('bookmark','home') "
+        "DELETE FROM queue WHERE via NOT IN ('bookmark','home','refresh') "
         "AND url IN (SELECT url FROM inventory WHERE est>=?) "
         "AND url NOT IN (SELECT url FROM queue WHERE via NOT IN ('bookmark','home') "
         "ORDER BY prio DESC, depth, url LIMIT ?)",

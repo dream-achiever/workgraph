@@ -66,9 +66,10 @@ def is_start(url: str, depth: int, bookmarked: int) -> bool:
 
 
 def pick(
-    con: sqlite3.Connection, today: dt.date, limit: int = PER_SITE
+    con: sqlite3.Connection, today: dt.date, limit: int | None = PER_SITE
 ) -> list[tuple[str, int]]:
-    """(url, depth) of the pages to read again, start pages first."""
+    """(url, depth) of the pages to read again, start pages first;
+    ``limit`` None: the first ``PER_SITE`` start pages and every goal page."""
     since = (today - dt.timedelta(days=EVERY)).isoformat()
     rows = con.execute(
         "SELECT url, depth, bookmarked, content, fetched FROM pages "
@@ -85,15 +86,23 @@ def pick(
             goal.append((-(content or 0), str(fetched), url, int(depth or 0)))
     start.sort()
     goal.sort()
+    if limit is None:  # no count limit on goal pages
+        return [(u, d) for _, u, d in start[:PER_SITE]] + [
+            (u, d) for _, _, u, d in goal
+        ]
     out = [(u, d) for _, u, d in start] + [(u, d) for _, _, u, d in goal]
     return out[:limit]
 
 
-def queue(con: sqlite3.Connection, host: str, today: dt.date) -> int:
-    """Queue this week's pages to read again; returns how many."""
+def queue(
+    con: sqlite3.Connection, host: str, today: dt.date, goal_unlimited: bool = False
+) -> int:
+    """Queue this week's pages to read again; returns how many.
+    ``goal_unlimited``: every goal page read a week or more ago, not
+    ``PER_SITE`` pages in all."""
     if not due(con, host, today):
         return 0
-    got = pick(con, today)
+    got = pick(con, today, None if goal_unlimited else PER_SITE)
     for url, depth in got:
         store.enqueue(con, url, depth, PRIO, VIA)
     store.set_meta(con, META, {"last": today.isoformat(), "queued": len(got)})

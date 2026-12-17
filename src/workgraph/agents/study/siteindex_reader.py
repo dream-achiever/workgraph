@@ -36,6 +36,8 @@ from workgraph.agents.study.siteindex_refresh import VIA
 META = "reader"  # {"ver", "since", "tried": {url: n}, "queued", "day"}
 PRIO = 1.9  # after the weekly refresh (2.0), before new links (0.3-0.95)
 PER_DAY = 20  # goal pages per site per day (config site_reread_per_day)
+# every stale goal page at once (config site_goal_limits off, the default)
+ALL = 1_000_000_000
 MAX_TRIES = 2  # re-reads of one page for one reader version
 RELEVANT = 0.5  # goal page: same bar as siteindex_pageaudit.goal_pages
 # the code that turns a fetched page into the stored text

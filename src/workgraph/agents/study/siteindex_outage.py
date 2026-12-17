@@ -201,7 +201,9 @@ def settle_offscope(con: sqlite3.Connection, in_scope: Callable[[str], bool]) ->
     return len(urls)
 
 
-def retry_blocked(con: sqlite3.Connection, today: dt.date) -> int:
+def retry_blocked(
+    con: sqlite3.Connection, today: dt.date, goal_unlimited: bool = False
+) -> int:
     """Queue again up to ``BLOCKED_PER_RUN`` pages a bot block refused at
     least ``BLOCKED_EVERY`` days ago (not listings); the crawl reads them
     from the Internet Archive when the block holds. Before, a blocked page
@@ -210,8 +212,9 @@ def retry_blocked(con: sqlite3.Connection, today: dt.date) -> int:
     one blocked run (2026-12-11). A site whose retries read (``healing``)
     queues ``HEALING_PER_RUN``. After ``BLOCKED_TRIES`` weekly tries a page
     the goal does not want becomes ``gaveup``; a goal page (and a bookmark)
-    keeps being tried, goal pages every ``BLOCKED_GOAL_EVERY`` days. Returns
-    pages queued."""
+    keeps being tried, goal pages every ``BLOCKED_GOAL_EVERY`` days.
+    ``goal_unlimited``: goal pages are not counted against the cap (every
+    one that is due is queued). Returns pages queued."""
     since = (today - dt.timedelta(days=BLOCKED_EVERY)).isoformat()
     rows = con.execute(
         "SELECT url, depth, bookmarked, fetched FROM pages WHERE status='blocked' "
@@ -230,8 +233,8 @@ def retry_blocked(con: sqlite3.Connection, today: dt.date) -> int:
     cap = HEALING_PER_RUN if rows and healing(con, today) else BLOCKED_PER_RUN
     n = 0
     for url, depth, bookmarked, fetched in rows:
-        if n >= cap:
-            break
+        if n >= cap and not (goal_unlimited and goal_page(con, url)):
+            continue
         if _LISTING.search(url.split("?")[0]):
             continue
         done = tries.get(url, 0)
@@ -278,14 +281,17 @@ def goal_page(con: sqlite3.Connection, url: str) -> bool:
     return bool(r and r[0] is not None and float(r[0]) >= QUEUE_MIN)
 
 
-def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
+def retry_failed(
+    con: sqlite3.Connection, today: dt.date, goal_unlimited: bool = False
+) -> int:
     """Queue again up to ``FAILED_PER_RUN`` pages that failed in passing
     (``FAILED``) on a site that has a readable page, backing off per page
     (``FAILED_WAITS``); ``HEALING_PER_RUN`` when the site's retries read
     (``healing``). After ``FAILED_TRIES`` a goal page (``goal_page``) is
     tried again every ``FAILED_WAITS[-1]`` days; any other page is given up
     (``gaveup``), and comes back monthly once a later goal wants it. An empty
-    site is left to ``reseed``. Returns pages queued."""
+    site is left to ``reseed``. ``goal_unlimited``: goal pages are not
+    counted against the cap. Returns pages queued."""
     from workgraph.agents.study.siteindex_score import QUEUE_MIN
 
     if not con.execute("SELECT 1 FROM pages WHERE status='ok' LIMIT 1").fetchone():
@@ -317,8 +323,8 @@ def retry_failed(con: sqlite3.Connection, today: dt.date) -> int:
     cap = HEALING_PER_RUN if rows and healing(con, today) else FAILED_PER_RUN
     n = 0
     for url, depth, fetched, status in rows:
-        if n >= cap:
-            break
+        if n >= cap and not (goal_unlimited and goal_page(con, url)):
+            continue
         done = max(tries.get(url, 0), FAILED_TRIES if status == "gaveup" else 0)
         last = _day(fetched)
         if done >= FAILED_TRIES and not goal_page(con, url):

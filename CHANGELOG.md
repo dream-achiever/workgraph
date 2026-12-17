@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.156.0] - 2026-12-17
+
+- feat(study): read and re-read goal pages with no count limit
+
 ## [0.155.0] - 2026-12-17
 
 - feat(study): re-read goal pages when the page reader changes and drop upsell, paywall-box and discount lines

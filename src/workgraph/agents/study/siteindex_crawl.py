@@ -609,8 +609,13 @@ def crawl(
     boost: dict[str, float] | None = None,
     sem: Any = None,
     thin: list[dict[str, Any]] | None = None,
+    goal_unlimited: bool = False,
 ) -> dict[str, Any]:
     """Read up to ``max_pages`` more pages of one site; the run's counts.
+    ``goal_unlimited`` (with ``goals``): no count limit on goal pages:
+    ``max_pages`` counts only off-goal pages read this run, no site page cap,
+    and refresh and retries queue every goal page that is due; only
+    ``minutes`` and the politeness pause bound them.
     ``goals``: crawl for them (``siteindex_frontier``); ``cond``: conditional
     GET for public pages read before (goal crawl only); ``boost``: goal ->
     priority factor (``siteindex_planner``); ``sem``: semantic scorer;
@@ -697,11 +702,12 @@ def crawl(
             got["queued"] += leetcode.requeue_misread(con, today.isoformat())
             # pages that only forward, stored as "short" before it was known
             got["queued"] += requeue_forwards(con, today.isoformat())
-            got["queued"] += outage.retry_blocked(con, today)
-            got["queued"] += outage.retry_failed(con, today)
+            unl = goal_unlimited and fr is not None
+            got["queued"] += outage.retry_blocked(con, today, unl)
+            got["queued"] += outage.retry_failed(con, today, unl)
             # once a week: start pages and goal pages read again (new posts,
             # edited articles); a failed re-read keeps the good copy
-            got["refresh"] = refresh.queue(con, host, today)
+            got["refresh"] = refresh.queue(con, host, today, unl)
             got["queued"] += got["refresh"]
             for u in bookmarked:
                 old = store.page(con, u)
@@ -713,12 +719,23 @@ def crawl(
             0
         ]
         # with goals, the off-goal budget stops a site; the cap only a runaway
-        cap = BUDGET_MAX if fr is not None else budget
+        # (none for goal pages when unlimited: off-goal pages stay bounded)
+        unlimited = goal_unlimited and fr is not None
+        cap = None if unlimited else BUDGET_MAX if fr is not None else budget
+        fgot = fr.got if fr is not None else {}
+
+        def more() -> bool:
+            """Pages left in this run's count: off-goal ones only when
+            unlimited (goal pages have no count limit)."""
+            if unlimited:
+                return int(fgot.get("off_goal", 0)) < max_pages
+            return bool(got["read"] < max_pages)
+
         offline = outage.Outage()
         burst = outage.Burst()
         medium = MediumFeeds(get)  # Medium blogs' public feeds, once per run
-        while got["read"] < max_pages and time.monotonic() < deadline:
-            if total >= cap:
+        while more() and time.monotonic() < deadline:
+            if cap is not None and total >= cap:
                 got["stopped"] = f"budget {cap} reached"
                 break
             if fr is not None and (why := fr.stop(con)):
@@ -951,11 +968,7 @@ def crawl(
                     f"of the index, {moved['back']} that fit again put back"
                 )
         graph.finalize(paths, con, host)
-        if (
-            not got["stopped"]
-            and got["read"] < max_pages
-            and time.monotonic() >= deadline
-        ):
+        if not got["stopped"] and more() and time.monotonic() >= deadline:
             got["stopped"] = OUT_OF_TIME  # the next run reads it (siteindex_run)
         if fr is not None:
             got["goal"] = fr.summary(con)

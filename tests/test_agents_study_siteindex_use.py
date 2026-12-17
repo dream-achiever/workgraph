@@ -606,7 +606,10 @@ def test_job_daily_page_limit_is_a_setting_and_0_reads_around_the_clock(
     monkeypatch.setattr(run, "remind", lambda *a: 0)
     no_signin = {"signin_step": lambda *a: {}}
     cfg = cfgmod.load(paths)
-    assert cfg.site_pages_per_day == run.PAGES_PER_DAY  # default: today's limit
+    assert cfg.site_pages_per_day == run.PAGES_PER_DAY
+    # default: no count limit on goal pages, so a busy day still reads
+    assert run.job(paths, True, today=DAY, cfg=cfg, **no_signin)["read"] == 1
+    cfg.site_goal_limits = True  # the old caps: the daily limit stops the run
     assert run.job(paths, True, today=DAY, cfg=cfg, **no_signin)["stopped"] == (
         "daily limit"
     )
