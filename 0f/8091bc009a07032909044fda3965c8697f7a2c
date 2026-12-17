@@ -1,0 +1,43 @@
+src/workgraph/agents/career/cli_prep.py
+  s_3a12cd35915e43::t_7272c8204c5f97 146-151
+src/workgraph/agents/career/lld_solid.py
+  s_3a12cd35915e43::t_7272c8204c5f97 80-104
+tests/test_agents_career_index_practice.py
+  s_3a12cd35915e43::t_b88c889a574b84 15-22,153-154
+  s_3a12cd35915e43::t_871aab03c71ae0 184,210
+  s_3a12cd35915e43::t_b2fcac5589ad89 1-14,23-97,101,105-145,148-152,155-183,185-209,211-231
+  s_3a12cd35915e43::t_48484e917c54cf 98-100,102-104
+  s_3a12cd35915e43::t_d4f85f9558aba0 146-147
+src/workgraph/agents/career/cli_lab.py
+  s_3a12cd35915e43::t_7272c8204c5f97 103-105,146-147,208-209,213-221
+  s_3a12cd35915e43::t_c17067f0e8fd4e 222-223
+src/workgraph/agents/career/debrief.py
+  s_3a12cd35915e43::t_7272c8204c5f97 312-329
+src/workgraph/agents/study/index_source.py
+  s_3a12cd35915e43::t_7272c8204c5f97 138-145
+src/workgraph/agents/career/lab_mit.py
+  s_3a12cd35915e43::t_7272c8204c5f97 96-112
+src/workgraph/agents/career/cli_lld.py
+  s_3a12cd35915e43::t_7272c8204c5f97 177,194-200
+  s_3a12cd35915e43::t_c69e173ec29fb3 201-202
+src/workgraph/agents/career/cli_practice.py
+  s_3a12cd35915e43::t_7272c8204c5f97 131-134
+src/workgraph/agents/career/lab_glomers.py
+  s_3a12cd35915e43::t_7272c8204c5f97 168-183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0f8091bc009a07032909044fda3965c8697f7a2c",
+  "prompts": {},
+  "sessions": {
+    "s_3a12cd35915e43": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d42d5718-2b88-4488-931d-cb224ee81255",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
