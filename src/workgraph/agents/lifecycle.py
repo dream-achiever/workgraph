@@ -26,7 +26,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import tomllib
@@ -45,6 +44,7 @@ from workgraph.agents.context import HubPaths, SyncContext
 from workgraph.agents.hooks import GUARD_MODULE, _commands, hook_clients, load_hooks
 from workgraph.agents.mcp_clients import (
     ClientSpec,
+    edit_claude_json,
     load_registry,
     read_client,
     spec_for,
@@ -97,13 +97,9 @@ def remove_mcp_names(ctx: SyncContext, spec: ClientSpec, names: list[str]) -> No
     if ctx.dry_run or not names or not path.is_file():
         return
     if spec.writer == "claude-cli":
-        if ctx.claude_bin is None:
-            ctx.warn("claude CLI not found; Claude Code MCP entries kept")
-            return
-        ctx.backup(path)
-        env = {**os.environ, "HOME": str(ctx.paths.home)}
-        for name in names:
-            ctx.run([ctx.claude_bin, "mcp", "remove", "-s", "user", name], env=env)
+        # Edited directly: the claude CLI is never run (works while it is logged out).
+        assert spec.key is not None
+        edit_claude_json(ctx, path, (spec.key,), {}, names)
         return
     text = path.read_text(encoding="utf-8")
     if spec.format == "toml":

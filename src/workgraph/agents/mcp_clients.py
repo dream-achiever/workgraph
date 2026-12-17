@@ -18,7 +18,6 @@ Registry entry keys: ``command``/``args``/``env`` (stdio) or ``url``/``headers``
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 import tomllib
@@ -508,40 +507,65 @@ def sync_toml_client(
     _report(ctx, spec.name, ctx.paths.display(path), [n for n, _ in wanted])
 
 
+def edit_claude_json(
+    ctx: SyncContext,
+    path: Path,
+    section: tuple[str, ...],
+    put: dict[str, Entry],
+    drop: list[str] | tuple[str, ...] = (),
+) -> bool:
+    """Set/remove MCP entries under ``section`` of Claude Code's ``~/.claude.json``.
+
+    Written directly (backup + atomic replace), never through the ``claude``
+    CLI: the developer keeps the CLI disabled/logged out and the sync must still
+    work. Same keys ``claude mcp add-json/remove`` write (``mcpServers`` for user
+    scope, ``projects.<repo>.mcpServers`` for local scope) and Claude Code's own
+    format (2-space JSON). Returns False (with a warning) when the file is not a
+    JSON object; the file is then left untouched.
+    """
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    try:
+        data = json.loads(text) if text.strip() else {}
+    except ValueError as exc:
+        ctx.warn(f"skip {ctx.paths.display(path)}: {exc}")
+        return False
+    node: Any = data
+    for key in section:
+        if not isinstance(node, dict):
+            break
+        node = node.setdefault(key, {})
+    if not isinstance(node, dict):
+        where = ".".join(section)
+        ctx.warn(f"skip {ctx.paths.display(path)}: '{where}' is not an object")
+        return False
+    for name in drop:
+        node.pop(name, None)
+    node.update(put)
+    ctx.write_text(path, json.dumps(data, indent=2))
+    return True
+
+
 def sync_claude(
     ctx: SyncContext,
     registry: Registry,
     spec: ClientSpec | None = None,
     withhold: frozenset[str] = frozenset(),
 ) -> None:
-    """Claude Code: go through ``claude mcp`` so its own file locking applies."""
+    """Claude Code: edit ``~/.claude.json`` directly (works with the CLI logged out)."""
     spec = spec or CLIENTS_BY_NAME["claude"]
     existing = read_client(ctx, spec)
     if existing is None:
         return
+    assert spec.key is not None
     wanted = _wanted(registry, spec, existing, ctx.paths, withhold)
-    if wanted and ctx.claude_bin is None:
-        ctx.warn("claude CLI not found on PATH; Claude Code entries not synced")
-        return
-    # The CLI finds ~/.claude.json via HOME: pin it to the hub's home so a
-    # relocated hub (``--home``, tests) can never write the real user config.
-    env = {**os.environ, "HOME": str(ctx.paths.home)}
-    done = []
-    for name, entry in wanted:
-        done.append(name)
-        if ctx.dry_run:
-            continue
-        ctx.backup(spec.path(ctx.paths))
-        assert ctx.claude_bin is not None
-        if name in existing:
-            ctx.run([ctx.claude_bin, "mcp", "remove", "-s", "user", name], env=env)
-        result = ctx.run(
-            [ctx.claude_bin, "mcp", "add-json", "-s", "user", name, json.dumps(entry)],
-            env=env,
-        )
-        if result.returncode:
-            done.pop()
-            ctx.warn(f"claude mcp add-json {name} failed: {result.stderr.strip()}")
+    done = [name for name, _ in wanted]
+    path = spec.path(ctx.paths)
+    if (
+        wanted
+        and not ctx.dry_run
+        and not edit_claude_json(ctx, path, (spec.key,), dict(wanted))
+    ):
+        done = []
     _report(
         ctx, spec.name, f"{ctx.paths.display(spec.path(ctx.paths))} (user scope)", done
     )

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.153.5] - 2026-12-17
+
+- fix(agents): write Claude Code MCP entries to ~/.claude.json directly instead of running the claude CLI
+
 ## [0.153.4] - 2026-12-17
 
 - fix(study): open only sites with a sign-in wall from the scheduled sign-in step

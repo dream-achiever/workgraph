@@ -11,7 +11,7 @@
 #                   format    "json" (default) or "toml" (a [mcp_servers.<name>] table)
 #                   template  entry shape: vscode-like | cursor-like | stdio-bridge |
 #                             copilot | gemini | toml-mcp_servers
-#                   writer    "file" (default) or "claude-cli" (go through `claude mcp`)
+#                   writer    "file" (default) or "claude-cli" (~/.claude.json, edited directly; the claude CLI is never run)
 #                   project_path  the client's project-level config file, relative to a
 #                             repo root (JSON only). Lets ~/.agents/mcp-scopes.json load a
 #                             server only in some repos; Claude Code uses its local scope.

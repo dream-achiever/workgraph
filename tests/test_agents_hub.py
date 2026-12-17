@@ -58,8 +58,7 @@ def _no_system_intellij(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(
         "workgraph.agents.mcp_clients.SYSTEM_APPLICATIONS", tmp_path / "no-apps"
     )
-    # Never let a test reach the real `claude` CLI (it edits the real
-    # ~/.claude.json); tests that need it inject FakeRunner + claude_bin.
+    # Sync never runs the `claude` CLI; still keep the real one out of reach.
     monkeypatch.setattr("workgraph.agents.sync.shutil.which", lambda _n: None)
 
 
@@ -120,11 +119,11 @@ def test_export_writes_every_client_in_its_own_shape(hub: HubPaths) -> None:
     codex = tomllib.loads((home / ".codex/config.toml").read_text())["mcp_servers"]
     assert codex["fs"] == {"command": fs, "args": [str(home / "Desktop")]}
 
-    added = {c[5] for c in runner.calls if c[1:3] == ["mcp", "add-json"]}
-    assert added == {"fs", "docs"}  # "oauth" skips claude
-    # Regression: the claude CLI must write the hub's ~/.claude.json, never
-    # the real one, when the hub is relocated (a CLI test once leaked here).
-    assert all(env is not None and env["HOME"] == str(home) for env in runner.envs)
+    claude = _read_json(home / ".claude.json")["mcpServers"]
+    assert set(claude) == {"fs", "docs"}  # "oauth" skips claude
+    assert claude["docs"] == {"type": "http", "url": "https://docs.example/mcp"}
+    # The claude CLI is never run (it may be disabled or logged out).
+    assert not any(c[0] == "claude" for c in runner.calls)
 
 
 def test_second_run_is_a_no_op(hub: HubPaths) -> None:
@@ -233,35 +232,92 @@ def test_codex_replace_drops_old_table_and_subtables(hub: HubPaths) -> None:
     assert data["mcp_servers"]["keep"] == {"command": "k"}
 
 
-def test_claude_replace_removes_then_adds(hub: HubPaths) -> None:
-    _write_json(hub.home / ".claude.json", {"mcpServers": {"docs": {"url": "old"}}})
+def test_claude_replace_overwrites_entry_and_keeps_other_keys(hub: HubPaths) -> None:
+    _write_json(
+        hub.home / ".claude.json",
+        {
+            "numStartups": 3,
+            "mcpServers": {"docs": {"url": "old"}, "mine": {"url": "m"}},
+        },
+    )
     reg = _read_json(hub.registry)
     reg["servers"]["docs"]["replace"] = True
     _write_json(hub.registry, reg)
     runner = FakeRunner()
     _sync(hub, runner)
-    assert ["claude", "mcp", "remove", "-s", "user", "docs"] in runner.calls
+    data = _read_json(hub.home / ".claude.json")
+    assert data["mcpServers"]["docs"] == {
+        "type": "http",
+        "url": "https://docs.example/mcp",
+    }
+    assert data["mcpServers"]["mine"] == {"url": "m"}  # user's own entry kept
+    assert data["numStartups"] == 3  # Claude Code's own state untouched
+    assert not any(c[0] == "claude" for c in runner.calls)
 
 
-def test_missing_claude_cli_is_reported_not_fatal(
+def test_claude_entries_sync_without_the_claude_cli(
     hub: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The CLI may be missing, disabled or logged out: Claude Code still syncs."""
     monkeypatch.setattr("workgraph.agents.sync.shutil.which", lambda _n: None)
     runner = FakeRunner()
     report = run_sync(hub, run=runner, projects=False)
-    assert any("claude CLI not found" in w for w in report.warnings)
+    assert not any("claude" in w for w in report.warnings)
     assert not any(c[0] == "claude" for c in runner.calls)
+    assert set(_read_json(hub.home / ".claude.json")["mcpServers"]) == {"fs", "docs"}
     assert (hub.home / ".cursor/mcp.json").exists()  # other clients still synced
 
 
-def test_claude_add_failure_is_a_warning(hub: HubPaths) -> None:
-    class Failing(FakeRunner):
-        def __call__(self, argv: list[str], **kw: Any) -> Any:
-            super().__call__(argv, **kw)
-            return subprocess.CompletedProcess(argv, 1, "", "boom")
+def test_broken_claude_json_is_a_warning_and_left_untouched(hub: HubPaths) -> None:
+    path = hub.home / ".claude.json"
+    path.write_text("{not json")
+    report = _sync(hub)
+    assert any(".claude.json" in w for w in report.warnings)
+    assert path.read_text() == "{not json"
 
-    report = _sync(hub, Failing())
-    assert any("add-json" in w for w in report.warnings)
+
+def test_edit_claude_json_keeps_claude_code_format_and_backs_up(hub: HubPaths) -> None:
+    from workgraph.agents.mcp_clients import edit_claude_json
+
+    path = hub.home / ".claude.json"
+    path.write_text(json.dumps({"a": 1, "mcpServers": {"old": {"url": "o"}}}, indent=2))
+    ctx = SyncContext(hub)
+    ok = edit_claude_json(
+        ctx,
+        path,
+        ("projects", "/r", "mcpServers"),
+        {"x": {"command": "c"}},
+    )
+    assert ok
+    assert edit_claude_json(ctx, path, ("mcpServers",), {}, ["old", "missing"])
+    text = path.read_text()
+    assert not text.endswith("\n")  # Claude Code's own format: indent 2, no newline
+    data = json.loads(text)
+    assert text == json.dumps(data, indent=2)
+    assert data == {
+        "a": 1,
+        "mcpServers": {},
+        "projects": {"/r": {"mcpServers": {"x": {"command": "c"}}}},
+    }
+    assert list(ctx.backup_root.rglob(".claude.json"))  # backed up before writing
+
+
+def test_edit_claude_json_refuses_a_non_object_section(hub: HubPaths) -> None:
+    from workgraph.agents.mcp_clients import edit_claude_json
+
+    path = hub.home / ".claude.json"
+    path.write_text(json.dumps({"mcpServers": []}))
+    ctx = SyncContext(hub)
+    assert not edit_claude_json(ctx, path, ("mcpServers",), {"x": {"url": "u"}})
+    assert any("not an object" in w for w in ctx.warnings)
+    assert json.loads(path.read_text()) == {"mcpServers": []}
+
+
+def test_claude_dry_run_writes_nothing(hub: HubPaths) -> None:
+    path = hub.home / ".claude.json"
+    path.write_text("{}")
+    run_sync(hub, run=FakeRunner(), projects=False, dry_run=True)
+    assert path.read_text() == "{}"
 
 
 # ---- IntelliJ IDEA MCP -----------------------------------------------------------
@@ -278,7 +334,7 @@ def test_intellij_mcp_shared_with_every_client_when_installed(hub: HubPaths) -> 
     assert junie["idea"]["args"] == ["http://127.0.0.1:64342/stream"]
     codex = tomllib.loads((hub.home / ".codex/config.toml").read_text())
     assert codex["mcp_servers"]["idea"] == {"url": "http://127.0.0.1:64342/stream"}
-    assert any(c[1:3] == ["mcp", "add-json"] and c[5] == "idea" for c in runner.calls)
+    assert "idea" in _read_json(hub.home / ".claude.json")["mcpServers"]
     assert "registry: shared idea" in report.changes
     assert "registry: shared idea" not in _sync(hub).changes  # idempotent
 

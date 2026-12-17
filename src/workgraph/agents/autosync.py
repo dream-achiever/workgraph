@@ -39,7 +39,11 @@ def autosync_program_argv() -> list[str]:
 
 
 def autosync_path_env(home: Path) -> str:
-    """Explicit PATH: launchd jobs get a minimal one, but sync runs git/claude."""
+    """Explicit PATH: launchd jobs get a minimal one, but sync runs git.
+
+    The claude CLI is never run (it may be disabled or logged out); its folder
+    stays on PATH only so the rendered plist does not change.
+    """
     dirs = [str(home / ".local/bin")]
     claude = shutil.which("claude")
     if claude:

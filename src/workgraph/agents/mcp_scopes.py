@@ -34,7 +34,6 @@ from __future__ import annotations
 import fnmatch
 import glob
 import json
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -44,6 +43,7 @@ from workgraph.agents.mcp_clients import (
     ClientSpec,
     Entry,
     Registry,
+    edit_claude_json,
     mcp_specs,
     read_client,
 )
@@ -240,32 +240,22 @@ def _claude_local(
     gone = [n for n in drop if n in current]
     if not (todo or gone):
         return True
-    if ctx.claude_bin is None:
-        ctx.warn("claude CLI not found; Claude Code project MCP entries not synced")
-        return False
     if ctx.dry_run:
         return True
-    ctx.backup(ctx.paths.home / ".claude.json")
-    env = {**os.environ, "HOME": str(ctx.paths.home)}
-    run = ctx.claude_bin
-    for name in [*gone, *(n for n in todo if n in current)]:
-        ctx.run([run, "mcp", "remove", "-s", "local", name], env=env, cwd=str(repo))
-    failed = []
-    for name in todo:
-        added = ctx.run(
-            [run, "mcp", "add-json", "-s", "local", name, json.dumps(entries[name])],
-            env=env,
-            cwd=str(repo),
-        )
-        if added.returncode:
-            failed.append(name)
-    if failed:
-        ctx.warn(
-            f"claude local scope in {repo.name}: add failed for {', '.join(failed)}"
-        )
-    if todo or gone:
-        ctx.change(f"claude {repo.name}: +{len(todo)} -{len(gone)} project server(s)")
-    return not failed
+    # Edited directly, never through the claude CLI (works while it is logged out):
+    # the same projects.<repo>.mcpServers key `claude mcp add-json -s local` writes.
+    ok = edit_claude_json(
+        ctx,
+        ctx.paths.home / ".claude.json",
+        ("projects", str(repo), "mcpServers"),
+        {name: entries[name] for name in todo},
+        gone,
+    )
+    if not ok:
+        ctx.warn(f"claude local scope in {repo.name}: not synced")
+        return False
+    ctx.change(f"claude {repo.name}: +{len(todo)} -{len(gone)} project server(s)")
+    return True
 
 
 def _project_file(

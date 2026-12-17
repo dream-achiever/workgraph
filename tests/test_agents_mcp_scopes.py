@@ -154,19 +154,28 @@ def test_claude_uses_local_scope_in_known_repos_only(hub: HubPaths) -> None:
     _scope(hub, ["~/work/*"])
     runner = FakeRunner()
     _sync(hub, runner)
-    claude = [(c, cwd) for c, cwd in runner.calls if c[0] == "claude"]
-    user_adds = [
-        c[5]
-        for c, _ in claude
-        if c[1:4] == ["mcp", "add-json", "-s"] and c[4] == "user"
-    ]
-    local = [
-        (c[5], cwd)
-        for c, cwd in claude
-        if c[1:4] == ["mcp", "add-json", "-s"] and c[4] == "local"
-    ]
-    assert user_adds == ["fs"]
-    assert sorted(local) == [("fmp-a", str(known)), ("fmp-b", str(known))]
+    assert not any(c[0] == "claude" for c, _ in runner.calls)  # CLI never run
+    data = _r(hub.home / ".claude.json")
+    assert set(data["mcpServers"]) == {"fs"}
+    projects = data["projects"]
+    assert set(projects[str(known)]["mcpServers"]) == {"fmp-a", "fmp-b"}
+    assert set(projects) == {str(known)}  # never-opened repo not added
+
+
+def test_claude_local_scope_entries_removed_when_scope_goes(hub: HubPaths) -> None:
+    known = _git_repo(hub.home / "work/known")
+    _w(hub.home / ".claude.json", {"mcpServers": {}, "projects": {str(known): {}}})
+    _scope(hub, ["~/work/*"])
+    _sync(hub)
+    data = _r(hub.home / ".claude.json")
+    assert set(data["projects"][str(known)]["mcpServers"]) == {"fmp-a", "fmp-b"}
+    (hub.agents_dir / "mcp-scopes.json").unlink()
+    runner = FakeRunner()
+    _sync(hub, runner)
+    data = _r(hub.home / ".claude.json")
+    assert data["projects"][str(known)]["mcpServers"] == {}
+    assert {"fmp-a", "fmp-b"} <= set(data["mcpServers"])  # back in user scope
+    assert not any(c[0] == "claude" for c, _ in runner.calls)
 
 
 def test_removing_the_scope_takes_project_copies_back(hub: HubPaths) -> None:
@@ -215,3 +224,34 @@ def test_symlinked_project_dir_is_never_written_through(hub: HubPaths) -> None:
     report = _sync(hub)
     assert _r(target / "mcp.json") == {"servers": {}}
     assert any("symlink" in w for w in report.warnings)
+
+
+def test_full_claude_logout_breaks_nothing(
+    hub: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sync, scoped sync and uninstall work with no claude CLI at all.
+
+    The developer keeps the CLI disabled/logged out: any `claude` call fails here.
+    """
+    from workgraph.agents.context import SyncContext
+    from workgraph.agents.lifecycle import uninstall_hub
+
+    monkeypatch.setattr("workgraph.agents.sync.shutil.which", lambda _n: None)
+
+    class NoClaude(FakeRunner):
+        def __call__(self, argv: list[str], **kw: Any) -> Any:
+            if Path(argv[0]).name == "claude":
+                raise AssertionError(f"claude CLI was run: {argv}")
+            return super().__call__(argv, **kw)
+
+    known = _git_repo(hub.home / "work/known")
+    _w(hub.home / ".claude.json", {"mcpServers": {}, "projects": {str(known): {}}})
+    _scope(hub, ["~/work/*"])
+    report = run_sync(hub, run=NoClaude(), claude_bin=None, projects=False)
+    assert not any("claude" in w.lower() for w in report.warnings)
+    data = _r(hub.home / ".claude.json")
+    assert set(data["mcpServers"]) == {"fs"}
+    assert set(data["projects"][str(known)]["mcpServers"]) == {"fmp-a", "fmp-b"}
+
+    uninstall_hub(SyncContext(hub, run=NoClaude()), ["claude"])
+    assert _r(hub.home / ".claude.json")["mcpServers"] == {}

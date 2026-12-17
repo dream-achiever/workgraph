@@ -119,6 +119,8 @@ class SyncContext:
     dry_run: bool = False
     echo: Callable[[str], None] | None = None
     run: Runner = _default_runner
+    # Unused since the claude CLI is never run (MCP sync edits ~/.claude.json
+    # directly); kept so existing callers that pass it keep working.
     claude_bin: str | None = None
     # One backup folder per run. Microseconds keep two runs in the same
     # second (autosync + a manual command) from sharing a folder, which
