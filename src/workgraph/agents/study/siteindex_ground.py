@@ -35,6 +35,7 @@ from __future__ import annotations
 import math
 import re
 import sqlite3
+import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
@@ -69,6 +70,14 @@ def _stem(w: str) -> str:
 
 
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9+#.-]*")
+# a pronoun names no idea: "how to answer them" became a two-word part
+# ("answer", "them") that matched every "... How to Answer Them" title, so a
+# forward-deployed question list backed "Probing follow-ups a bar raiser asks
+# and how to answer them" (2026-12-18)
+PRONOUNS = frozenset(
+    {"them", "they", "their", "theirs", "you", "your", "yours", "its", "our",
+     "ours", "his", "her", "hers"}
+)  # fmt: skip
 
 
 def words_of(text: str) -> list[str]:
@@ -78,8 +87,10 @@ def words_of(text: str) -> list[str]:
     for tok in _TOKEN.findall(text):
         w = tok.lower().strip(".-")
         glued = re.search(r"[+#.][a-z0-9]", w) is not None  # "star+l", not "c++"
-        keep = not glued and (
-            (len(w) > 2 and w not in kb._STOP) or (len(w) == 2 and tok.isupper())
+        keep = (
+            not glued
+            and w not in PRONOUNS
+            and ((len(w) > 2 and w not in kb._STOP) or (len(w) == 2 and tok.isupper()))
         )
         s = _stem(w) if keep else ""
         if s and s not in out:
@@ -282,7 +293,7 @@ def plain_words(text: str) -> list[str]:
     out: list[str] = []
     for tok in _TOKEN.findall(text):
         w = tok.lower().strip(".-")
-        if len(w) < 2 or w in _GLUE or re.search(r"[+#.][a-z0-9]", w):
+        if len(w) < 2 or w in _GLUE or w in PRONOUNS or re.search(r"[+#.][a-z0-9]", w):
             continue
         s = _stem(w)
         if s not in out:
@@ -546,6 +557,17 @@ def _pages_for(
         return []
     # rarer words say more about what a page is about (inverse document frequency)
     weight = {w: math.log((total + 1) / (df[w] + 1)) + 1.0 for w in words}
+    # a design problem is named by its noun phrase: a two-word one needs its
+    # words side by side, in order, in title or headings ("library
+    # management", not "React state management library", 2026-12-18); other
+    # names do not ("The STAR method for answers" backs "STAR answers")
+    pair = (
+        not phrase
+        and not plain
+        and len(core) == 2
+        and core == words
+        and _DESIGN.match(concept) is not None
+    )
     found: list[dict[str, Any]] = []
     for host, rows in per_host:
         best: list[dict[str, Any]] = []
@@ -554,6 +576,8 @@ def _pages_for(
                 continue  # a job page read before it was refused: never
             head = f"{title or ''}\n{heads or ''}"
             if phrase and not has_phrase(named, head):
+                continue
+            if pair and not has_phrase(core, head):
                 continue
             if also is not None and not any(has_word(w, head.lower()) for w in also):
                 continue
@@ -582,4 +606,36 @@ def _pages_for(
         best.sort(key=lambda r: r["rank"], reverse=True)
         found += best[:PER_SITE]
     found.sort(key=lambda r: r["rank"], reverse=True)
-    return found[:k]
+    return distinct(found)[:k]
+
+
+_DESIGN = re.compile(r"^\s*design\s+(?:an?\s+|the\s+)?", re.I)
+
+
+def mirror_key(url: str, title: str) -> tuple[str, str]:
+    """Pages with the same key are one page on two hosts of one brand
+    (designgurus.io and designgurus.org served the same post, so a pack read
+    and cited it twice, 2026-12-18): the brand label and the plain title."""
+    host = (urllib.parse.urlsplit(url).hostname or "").lower().removeprefix("www.")
+    labels = [x for x in host.split(".") if x]
+    while len(labels) > 2 and labels[-2] in _SLD:
+        labels.pop()  # glassdoor.co.in -> glassdoor.co
+    brand = labels[-2] if len(labels) >= 2 else host
+    return brand, " ".join(re.findall(r"[a-z0-9]+", title.lower()))
+
+
+_SLD = {"co", "com", "org", "net", "ac", "gov", "edu"}
+
+
+def distinct(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``rows`` (url, title) without a later copy of the same page on another
+    host of the same brand (``mirror_key``); a row without a title stays."""
+    seen: set[tuple[str, str]] = set()
+    out = []
+    for r in rows:
+        key = mirror_key(str(r.get("url") or ""), str(r.get("title") or ""))
+        if key[1] and key in seen:
+            continue
+        seen.add(key)
+        out.append(r)
+    return out

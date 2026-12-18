@@ -255,7 +255,7 @@ def test_session_main_prints_block_and_never_fails(
 ) -> None:
     stdin = io.StringIO('{"hook": "payload"}')
     monkeypatch.setattr(sys, "stdin", stdin)
-    monkeypatch.setattr(review, "session_block", lambda _p: "hello block")
+    monkeypatch.setattr(review, "session_text", lambda _p: "hello block")
     assert review.session_main(["ignored"]) == 0
     assert capsys.readouterr().out == "hello block\n"
     assert stdin.read() == ""  # payload was consumed
@@ -264,11 +264,11 @@ def test_session_main_prints_block_and_never_fails(
         raise KeyError("broken hub")
 
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-    monkeypatch.setattr(review, "session_block", boom)
+    monkeypatch.setattr(review, "session_text", boom)
     assert review.session_main() == 0
     assert "session block unavailable" in capsys.readouterr().out
 
-    monkeypatch.setattr(review, "session_block", lambda _p: "")
+    monkeypatch.setattr(review, "session_text", lambda _p: "")
     assert review.session_main() == 0
     assert capsys.readouterr().out == ""
 
@@ -347,3 +347,122 @@ def test_cmd_review_without_top_items(
     out = capsys.readouterr().out
     assert review.TOP_TITLE not in out
     assert out.startswith("  0  Backup")
+
+
+# ---- brief session block (session-start hook, 2026-12-18) ---------------------
+def _patch_components(monkeypatch: pytest.MonkeyPatch, here: list[str]) -> list[int]:
+    from workgraph.agents import components
+
+    limits: list[int] = []
+
+    def context_lines(_p: Any, _cwd: Any, _comps: Any, limit: int = 6) -> list[str]:
+        limits.append(limit)
+        return here
+
+    monkeypatch.setattr(components, "load", lambda _p: [object()])
+    monkeypatch.setattr(components, "context_lines", context_lines)
+    return limits
+
+
+def test_session_block_brief_turns_work_items_into_one_count(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_session_sources(monkeypatch, todo=[("t1", {})], work="- w1 half done")
+    monkeypatch.setattr(worklog, "open_items", lambda _p, _n: [{}, {}, {}])
+    text = review.session_block(paths, "proj", brief=True)
+    lines = text.splitlines()
+    assert lines[0].startswith("workgraph hub: 1 step(s) wait for the developer")
+    assert lines[1] == (
+        "Unfinished work in this project: 3 item(s) "
+        "(`workgraph agents work resume` shows them)."
+    )
+    assert "w1 half done" not in text
+
+
+def test_session_block_brief_without_open_work_prints_no_work_line(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_session_sources(monkeypatch)
+    monkeypatch.setattr(worklog, "open_items", lambda _p, _n: [])
+    assert review.session_block(paths, "proj", brief=True) == ""
+
+
+def test_session_block_full_is_unchanged_and_keeps_the_six_line_cut(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_session_sources(monkeypatch, work="- w1 half done")
+    limits = _patch_components(monkeypatch, ["- `cmp-a`", "- `cmp-b`"])
+    lines = review.session_block(paths, "proj").splitlines()
+    assert limits == [6]
+    assert lines[0].startswith("Component skills for this repo (load before")
+    assert lines[1:3] == ["- `cmp-a`", "- `cmp-b`"]
+    assert lines[3].startswith("Unfinished work in this project (continue with")
+    assert lines[4] == "- w1 half done"
+
+
+def test_session_block_brief_keeps_owners_of_changed_files_and_counts_the_rest(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_session_sources(monkeypatch)
+    monkeypatch.setattr(worklog, "open_items", lambda _p, _n: [])
+    here = [
+        "- `cmp-a` (owns files you changed: a.py)",
+        "- `cmp-b`",
+        "- `cmp-c`",
+        "- 2 changed file(s) have no component skill yet (create one at the end: x)",
+    ]
+    limits = _patch_components(monkeypatch, here)
+    lines = review.session_block(paths, "proj", brief=True).splitlines()
+    assert limits[0] > 6  # uncut, so no owner hides behind "... and N more"
+    assert lines == [
+        "Component skills that own files you changed (load before editing them):",
+        "- `cmp-a` (owns files you changed: a.py)",
+        "2 changed file(s) have no component skill yet (create one at the end: x)",
+        "2 other component skill(s) for this repo "
+        "(`workgraph agents components context` lists them).",
+    ]
+
+
+def test_brief_component_lines_edge_cases() -> None:
+    assert review._brief_component_lines([]) == []
+    assert review._brief_component_lines(["- `cmp-b`"]) == [
+        "1 other component skill(s) for this repo "
+        "(`workgraph agents components context` lists them)."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("env", "want_brief"),
+    [(None, True), ("", True), ("brief", True), ("full", False), (" FULL ", False)],
+)
+def test_session_text_is_brief_unless_env_asks_for_full(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, env: str | None, want_brief: bool
+) -> None:
+    seen: list[bool] = []
+    monkeypatch.setattr(
+        review,
+        "session_block",
+        lambda _p, *a, brief=False, **k: seen.append(brief) or "x",
+    )
+    if env is None:
+        monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
+    else:
+        monkeypatch.setenv(review.SESSION_BLOCK_ENV, env)
+    assert review.session_text(paths) == "x"
+    assert seen == [want_brief]
+
+
+def test_session_main_uses_the_brief_block_by_default(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    seen: list[bool] = []
+    monkeypatch.setattr(
+        review,
+        "session_block",
+        lambda _p, *a, brief=False, **k: seen.append(brief) or "b",
+    )
+    assert review.session_main() == 0
+    assert seen == [True]
+    assert capsys.readouterr().out == "b\n"

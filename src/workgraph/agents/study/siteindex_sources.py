@@ -22,6 +22,7 @@ import json
 import re
 import sqlite3
 import urllib.parse
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -284,11 +285,13 @@ def auto_decide(
     judge: Any,
     today: dt.date | None = None,
     limit: int = AUTO_PER_RUN,
+    stop: Callable[[], bool] | None = None,
 ) -> dict[str, int]:
     """Approve or reject the best suggested sites by meaning (``judge.fit``
     with ``meaning_only``); hosts matching ``NOT_SOURCE`` are rejected
     without a model. Without a judge, or while no model may run, the rest
-    wait (``goal-check``). Decisions carry ``by: auto``."""
+    wait (``goal-check``). Decisions carry ``by: auto``. ``stop()`` true:
+    no more model checks this run (the scheduled run's time is up)."""
     counts = {"approved": 0, "rejected": 0, "waiting": 0}
     data = load(paths)
     rows = sorted(
@@ -301,7 +304,7 @@ def auto_decide(
         host = str(row.get("host") or "")
         if not_source(host):
             verdict = "off-goal"
-        elif judge is None or wait or judged >= limit:
+        elif judge is None or wait or judged >= limit or (stop and stop()):
             continue
         else:
             judged += 1

@@ -176,6 +176,18 @@
         "\\bs3 +(cp|mv|rm|sync|mb|rb|presign)\\b"
       ]
     },
+    "mcp-lazy": {
+      "match": [
+        "workgraph.agents.mcp_lazy"
+      ],
+      "kind": "generic",
+      "allow": [
+        "lazy_servers",
+        "lazy_search",
+        "lazy_describe",
+        "lazy_call"
+      ]
+    },
     "mcp-server-elasticsearch": {
       "match": [
         "@elastic/mcp-server-elasticsearch",

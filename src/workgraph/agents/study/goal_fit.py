@@ -129,9 +129,16 @@ class Judge:
                       "goal": name}  # fmt: skip
 
 
-def judge(paths: HubPaths, cfg: Any = None, always: bool = False) -> Judge | None:
+def judge(
+    paths: HubPaths,
+    cfg: Any = None,
+    always: bool = False,
+    deadline: float | None = None,
+) -> Judge | None:
     """The judge for this run, or None when ``goal_only`` is off (unless
-    ``always``: a preview) or there are no goals (every page is kept)."""
+    ``always``: a preview) or there are no goals (every page is kept).
+    ``deadline`` (``time.monotonic()``): no embedding call waits past it
+    (``siteindex_semantic.embedder``); the verdict is then ``goal-check``."""
     from workgraph.agents.study import config as cfgmod
     from workgraph.agents.study import siteindex_frontier as frontier
 
@@ -145,7 +152,14 @@ def judge(paths: HubPaths, cfg: Any = None, always: bool = False) -> Judge | Non
     if not goals:
         return None
     models = getattr(cfg, "models", {}) or {}
-    return Judge(paths, goals, str(models.get("embedder") or ""))
+    embedder = None
+    if deadline is not None:
+        import functools
+
+        from workgraph.agents.study import siteindex_semantic as semantic
+
+        embedder = functools.partial(semantic.embedder, deadline=deadline)
+    return Judge(paths, goals, str(models.get("embedder") or ""), embedder)
 
 
 def preview(paths: HubPaths, j: Judge, limit: int = 0) -> dict[str, Any]:

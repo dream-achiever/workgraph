@@ -238,9 +238,19 @@ def all_vecs(con: sqlite3.Connection, model: str) -> list[list[float]]:
     ]
 
 
-def embedder(paths: HubPaths, configured: str = "") -> tuple[Embed | None, str, str]:
+EMBED_TIMEOUT = 300  # seconds one embedding call may wait for the model server
+
+
+def embedder(
+    paths: HubPaths, configured: str = "", deadline: float | None = None
+) -> tuple[Embed | None, str, str]:
     """(embed function, model, why not): a local embedding model through the
-    model-hours gate; None outside the hours or without one."""
+    model-hours gate; None outside the hours or without one.
+
+    ``deadline`` (``time.monotonic()``): no call waits past it, and a call
+    after it raises ``TimeoutError`` at once. A scheduled site-index run waited
+    on a busy model server (the pack writer held it) until the scheduler
+    killed it (2026-12-18 15:30, exit 124 in ``sources_step``)."""
     try:
         from workgraph.agents.localmodels import hours
         from workgraph.agents.localmodels.backend import make_runtime
@@ -256,7 +266,14 @@ def embedder(paths: HubPaths, configured: str = "") -> tuple[Embed | None, str, 
         return None, "", "no embedding model installed (e.g. qwen3-embedding:0.6b)"
 
     def embed(texts: list[str]) -> list[list[float]]:
-        return [list(v) for v in rt.embed(model, texts, timeout=300)]
+        timeout: float = EMBED_TIMEOUT
+        if deadline is not None:
+            import time
+
+            timeout = min(timeout, deadline - time.monotonic())
+            if timeout < 1:
+                raise TimeoutError("embedding: this run's time is up")
+        return [list(v) for v in rt.embed(model, texts, timeout=timeout)]
 
     return embed, model, ""
 

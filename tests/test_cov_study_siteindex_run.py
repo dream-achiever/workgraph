@@ -318,9 +318,9 @@ def test_job_steps_and_their_failures(
     monkeypatch.setattr(run, "run", lambda p, **kw: {"sites": {}})
     monkeypatch.setattr(run, "review_step", lambda p, log: {"judged": 0})
     monkeypatch.setattr(run, "remind", lambda p, t, post, log, waiting: len(waiting))
-    monkeypatch.setattr(goal_fit, "judge", lambda p, c: "JUDGE")
+    monkeypatch.setattr(goal_fit, "judge", lambda p, c, **kw: "JUDGE")
 
-    def no_sources(p: HubPaths, judge: Any, today: dt.date) -> Any:
+    def no_sources(p: HubPaths, judge: Any, today: dt.date, **kw: Any) -> Any:
         raise ValueError("no suggestions file")
 
     def no_doctor(p: HubPaths, cfg: Any, today: dt.date, log: Any) -> Any:
@@ -350,7 +350,7 @@ def test_job_steps_and_their_failures(
     monkeypatch.setattr(
         sources,
         "auto_decide",
-        lambda p, judge, today: {"approved": 2, "rejected": 1},
+        lambda p, judge, today, **kw: {"approved": 2, "rejected": 1},
     )
     assert run.sources_step(paths, cfg, DAY, logs.append) == {
         "approved": 2,

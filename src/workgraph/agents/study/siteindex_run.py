@@ -736,13 +736,24 @@ def sources_step(
     from workgraph.agents.study import goal_fit
     from workgraph.agents.study import siteindex_sources as sources
 
+    # the doctor's and sign-in's shares stay free (``_doctor_deadline``): one
+    # embedding call on a busy model server once waited past the scheduler's
+    # limit (2026-12-18 15:30, killed at 900 s); by hand: no limit
+    deadline = _sources_deadline()
+
+    def stop() -> bool:
+        return deadline is not None and time.monotonic() >= deadline
+
     try:
-        got = sources.auto_decide(paths, goal_fit.judge(paths, cfg), today)
+        judge = goal_fit.judge(paths, cfg, deadline=deadline)
+        got = sources.auto_decide(paths, judge, today, stop=stop)
     except (OSError, ValueError) as exc:
         log(f"site sources skipped: {type(exc).__name__}: {exc}")
         return {"error": str(exc)[:200]}
     if got["approved"] or got["rejected"]:
         log(f"site sources: {got['approved']} approved, {got['rejected']} rejected")
+    if stop():
+        log("site sources: the rest wait for the next run (time is up)")
     return got
 
 
@@ -761,6 +772,17 @@ def _upkeep_late() -> str:
     if left is None or left >= UPKEEP_SECONDS + SIGNIN_SECONDS + STOP_MARGIN:
         return ""
     return f"{max(0.0, left):.0f}s left of this run"
+
+
+def _sources_deadline() -> float | None:
+    """``time.monotonic()`` by which the sources step stops, leaving the
+    doctor and sign-in steps their time; None when run by hand (no limit)."""
+    left = _left()
+    if left is None:
+        return None
+    return time.monotonic() + max(
+        0.0, left - DOCTOR_SECONDS - SIGNIN_SECONDS - STOP_MARGIN
+    )
 
 
 def _doctor_deadline() -> float | None:

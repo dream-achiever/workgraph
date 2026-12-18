@@ -266,6 +266,7 @@ def about(concept: str, docs: list[Doc]) -> list[Doc]:
     core, words = ground.core_words(concept), ground.words_of(concept)
     if not core:
         return docs
+    need = min(2, len(core))
     return [
         d
         for d in docs
@@ -273,6 +274,10 @@ def about(concept: str, docs: list[Doc]) -> list[Doc]:
         # unweighted, a generic core ("machine learning") fits too much: the
         # title must also name a third of the whole concept
         and ground.weighted(words, {}, d.title, "") >= ABOUT_TITLE_ALL
+        # and two core words, as ``on_topic`` asks of searched titles: one
+        # shared word ("library") let "Create an infinite icon library ..."
+        # back "Design a library management system" (2026-12-18)
+        and sum(ground.has_word(w, d.title.lower()) for w in core) >= need
     ]
 
 
@@ -364,7 +369,23 @@ def with_sites(paths: HubPaths, concept: str, docs: list[Doc]) -> list[Doc]:
         # title search (Wikipedia, arXiv); pages you listed in references.toml
         # and your learning sites stay
         docs = [d for d in docs if not any(s in d.url for s in _SEARCHED)]
-    return docs + extra + indexed + mine
+    return distinct(docs + extra + indexed + mine)
+
+
+def distinct(docs: list[Doc]) -> list[Doc]:
+    """``docs`` without a later copy of the same page on another host of the
+    same brand (``siteindex_ground.mirror_key``: designgurus.io and .org)."""
+    from workgraph.agents.study import siteindex_ground as ground
+
+    seen: set[tuple[str, str]] = set()
+    out = []
+    for d in docs:
+        key = ground.mirror_key(d.url, d.title)
+        if key[1] and key in seen:
+            continue
+        seen.add(key)
+        out.append(d)
+    return out
 
 
 MIN_INDEXED = 2  # index pages that make the index the concept's source
@@ -473,6 +494,17 @@ def _docs(rows: list[Any]) -> list[Doc]:
 RERANK_POOL = 16  # word-matched passages a reranker re-scores per question
 
 
+def label(title: str, heading: str) -> str:
+    """``title > heading`` without the heading path's leading copies of the
+    title (a page's own ``# Title`` heading): "X > X > Section" read as two
+    sources in "Checked against" (2026-12-18)."""
+    norm = " ".join(title.lower().split())
+    trail = [h for h in heading.split(" > ") if h.strip()] if heading else []
+    while trail and " ".join(trail[0].lower().split()) == norm:
+        trail.pop(0)
+    return " > ".join([title, *trail])
+
+
 def passages(
     docs: list[Doc],
     query: str,
@@ -511,7 +543,7 @@ def passages(
                     (lex + on_topic) * trust,
                     -order,
                     {
-                        "title": d.title + (f" > {heading}" if heading else ""),
+                        "title": label(d.title, heading),
                         "url": d.url,
                         "tier": d.tier,
                         "text": _around(text, words, chars),

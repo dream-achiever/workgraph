@@ -419,3 +419,24 @@ def test_plain_reads_still_pass(sql: str) -> None:
 )
 def test_aws_commands_are_parsed(cmd: str, ok: bool) -> None:
     assert (aws_refusal({"cli_command": cmd}) == "") is ok
+
+
+def test_mcp_lazy_gateway_ships_its_own_allowlist(tmp_path: Path) -> None:
+    """The registry entry for mcp-lazy is proxy-enforced; without a shipped
+    profile `agents mcp run mcp-lazy` refused to start (2026-12-18). lazy_call is
+    allowed because the gateway runs the guard on the real tool before forwarding."""
+    paths = HubPaths(tmp_path / "home")
+    entry = {"command": "/x/bin/python", "args": ["-m", "workgraph.agents.mcp_lazy"]}
+    for name in ("mcp-lazy", "renamed-gateway"):  # by name, and by command match
+        allow, why = resolve_allowlist(paths, name, entry)
+        assert allow is not None, why
+        assert allow.allow == {
+            "lazy_servers",
+            "lazy_search",
+            "lazy_describe",
+            "lazy_call",
+        }
+    other, _ = resolve_allowlist(
+        paths, "x", {"command": "/x/bin/python", "args": ["-m", "other"]}
+    )
+    assert other is None

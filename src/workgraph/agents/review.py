@@ -37,6 +37,9 @@ TODO_STALE_DAYS = 7
 LESSONS_WAITING_LIMIT = 10
 INFERRED_STALE_DAYS = 7
 WORK_STALE_DAYS = 3
+# Session-start hook output: "brief" (default, counts + one command each) or
+# "full" (every component skill and work item, the pre-2026-12-18 output).
+SESSION_BLOCK_ENV = "WORKGRAPH_SESSION_BLOCK"
 E2E_ARCHIVE_DAYS = 30
 _INFERRED_RE = re.compile(r"^\s*(?:[-*]\s*)?\**inferred\**\s*:", re.I | re.M)
 
@@ -277,9 +280,19 @@ def review_due(paths: HubPaths, *, now: float | None = None) -> bool:
 
 # ---- session block ------------------------------------------------------------
 def session_block(
-    paths: HubPaths, project: str | None = None, *, now: float | None = None
+    paths: HubPaths,
+    project: str | None = None,
+    *,
+    now: float | None = None,
+    brief: bool = False,
 ) -> str:
-    """Short text for the start of a session; empty when nothing waits."""
+    """Short text for the start of a session; empty when nothing waits.
+
+    ``brief`` (used by the session-start hook) keeps the count lines, lists only
+    the component skills that own files changed in this repo and turns the
+    other component skills and the unfinished work items into one count line
+    each with the command that shows them in full.
+    """
     from workgraph.agents import worklog
     from workgraph.agents.lessons import list_lessons
     from workgraph.agents.todo import list_items
@@ -351,8 +364,13 @@ def session_block(
         from workgraph.agents import components
 
         comps = components.load(paths)
-        here = components.context_lines(paths, Path.cwd(), comps) if comps else []
-        if here:
+        limit = 10**6 if brief else 6  # brief counts the rest, so it needs them all
+        here = (
+            components.context_lines(paths, Path.cwd(), comps, limit) if comps else []
+        )
+        if here and brief:
+            lines.extend(_brief_component_lines(here))
+        elif here:
             lines.append(
                 "Component skills for this repo (load before you change their files; "
                 "harvest after: `workgraph agents work harvest <id>`):"
@@ -362,7 +380,16 @@ def session_block(
         pass
     try:
         name = worklog.project_name(explicit=project)
-        work = worklog.session_block(paths, name)
+        if brief:
+            open_count = len(worklog.open_items(paths, name))
+            work = ""
+            if open_count:
+                lines.append(
+                    f"Unfinished work in this project: {open_count} item(s) "
+                    "(`workgraph agents work resume` shows them)."
+                )
+        else:
+            work = worklog.session_block(paths, name)
     except (OSError, ValueError):
         work = ""
     if work:
@@ -381,6 +408,37 @@ def session_block(
     return "\n".join(lines)
 
 
+def _brief_component_lines(here: list[str]) -> list[str]:
+    """Brief form of ``components.context_lines``: owners of changed files and
+    the unmapped-files note stay; the rest becomes one count. ``here`` must be
+    uncut (no "... and N more" line), so no owner of a changed file is hidden."""
+    owners = [x for x in here if "(owns files you changed" in x]
+    notes = [x for x in here if "no component skill yet" in x]
+    rest = len(here) - len(owners) - len(notes)
+    out = []
+    if owners:
+        out.append(
+            "Component skills that own files you changed (load before editing them):"
+        )
+        out.extend(owners)
+    out.extend(x.removeprefix("- ") for x in notes)
+    if rest > 0:
+        out.append(
+            f"{rest} other component skill(s) for this repo "
+            "(`workgraph agents components context` lists them)."
+        )
+    return out
+
+
+def session_text(paths: HubPaths) -> str:
+    """What the session-start hook prints: brief unless the developer set
+    ``WORKGRAPH_SESSION_BLOCK=full``."""
+    import os
+
+    full = os.environ.get(SESSION_BLOCK_ENV, "").strip().lower() == "full"
+    return session_block(paths) if full else session_block(paths, brief=True)
+
+
 def session_main(argv: list[str] | None = None) -> int:
     """Hook entry (``python -m workgraph.agents.review``): print the block.
 
@@ -393,7 +451,7 @@ def session_main(argv: list[str] | None = None) -> int:
     try:
         if not sys.stdin.isatty():
             sys.stdin.read()
-        text = session_block(HubPaths.default())
+        text = session_text(HubPaths.default())
     except Exception as exc:
         text = f"workgraph hub: session block unavailable ({exc})"
     if text:
