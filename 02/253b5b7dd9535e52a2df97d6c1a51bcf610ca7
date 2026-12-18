@@ -1,0 +1,21 @@
+tests/test_agents_study_repair.py
+  s_46f2141ca1b9dd::t_292027f417ffae 274-311
+src/workgraph/agents/study/improve.py
+  s_46f2141ca1b9dd::t_42b9b07ce03fea 217-238,241,247,253-256,261-262,265,273,278-280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "02253b5b7dd9535e52a2df97d6c1a51bcf610ca7",
+  "prompts": {},
+  "sessions": {
+    "s_46f2141ca1b9dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "350da7d1-9aaa-4bc7-ad87-c9f3c4d12be6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
