@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.167.0] - 2026-12-19
+
+- feat(models): bench Ollama against llama.cpp on the same model files with a daily report
+
 ## [0.166.1] - 2026-12-18
 
 - fix(study): keep the site-index sources step inside its time limit and back daily packs only with on-topic pages

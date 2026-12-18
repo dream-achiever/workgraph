@@ -11,6 +11,8 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 
+RETRY_LATER = 75  # EX_TEMPFAIL: outside the model hours; run again later
+
 
 def add_models_parsers(asub: Any) -> None:
     models = asub.add_parser(
@@ -30,6 +32,15 @@ def add_models_parsers(asub: Any) -> None:
         "reranker", help="The local reranker server workgraph keeps running in hours"
     )
     rr.add_argument("action", choices=["setup", "start", "stop", "ensure", "status"])
+    rb = msub.add_parser(
+        "runtime-bench",
+        help="Ollama vs llama.cpp on the same model files: speed, load time and "
+        "memory, with a daily report and a verdict over the last days",
+    )
+    rb.add_argument("--json", action="store_true", help="print the day record")
+    rb.add_argument(
+        "--report", action="store_true", help="print the latest report, run nothing"
+    )
     fc = msub.add_parser(
         "factcheck",
         help="Check every local model answer claim by claim (a proxy in front of "
@@ -238,6 +249,34 @@ def _cmd_factcheck(args: argparse.Namespace, paths: HubPaths) -> int:
     return 0
 
 
+def _cmd_runtime_bench(args: argparse.Namespace, paths: HubPaths) -> int:
+    from workgraph.agents.localmodels import runtime_bench
+    from workgraph.agents.localmodels.runtime import ModelRuntimeError
+
+    latest = runtime_bench.out_dir(paths) / "latest.md"
+    if args.report:
+        if not latest.is_file():
+            print(
+                "no runtime-bench report yet: run `workgraph agents models "
+                "runtime-bench` inside the model hours"
+            )
+            return 1
+        print(latest.read_text())
+        return 0
+    try:
+        day = runtime_bench.run(paths)
+    except ModelRuntimeError as exc:
+        print(f"runtime-bench: {exc}")
+        return RETRY_LATER if str(exc).startswith("not run:") else 1
+    if args.json:
+        print(json.dumps(day, indent=2))
+    else:
+        print(latest.read_text())
+        print(f"report: {day['report']}")
+    measured = any(not r.get("error") for r in day["runs"])
+    return 0 if measured or not day["runs"] else 1
+
+
 def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph.agents.localmodels import manage, policy
     from workgraph.agents.localmodels.backend import make_runtime
@@ -273,6 +312,8 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
         return 0
     if sub == "factcheck":
         return _cmd_factcheck(args, paths)
+    if sub == "runtime-bench":
+        return _cmd_runtime_bench(args, paths)
     try:
         rt = make_runtime(paths)
     except ValueError as exc:  # unknown runtime, bad models.json
