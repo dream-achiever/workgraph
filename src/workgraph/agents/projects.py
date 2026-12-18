@@ -83,11 +83,16 @@ class ProjectConfig:
     skill_sources: list[str] = field(default_factory=list)
     unhidden_repos: list[str] = field(default_factory=list)
     git_hooks: bool = False
+    # "table" (default): one row per repo; "compact": repo names on one line
+    index_style: str = "table"
     extra: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_mapping(cls, data: dict[str, Any]) -> ProjectConfig:
-        known = {"roots", "keep_globs", "skill_sources", "unhidden_repos", "git_hooks"}
+        known = {
+            "roots", "keep_globs", "skill_sources", "unhidden_repos", "git_hooks",
+            "index_style",
+        }  # fmt: skip
         cfg = cls(extra={k: v for k, v in data.items() if k not in known})
         for key in known & data.keys():
             setattr(cfg, key, data[key])
@@ -102,6 +107,8 @@ class ProjectConfig:
         }
         if self.git_hooks:
             out["git_hooks"] = True
+        if self.index_style != "table":
+            out["index_style"] = self.index_style
         return {**out, **self.extra}
 
 
@@ -581,20 +588,40 @@ def _link_skill_sources(ctx: SyncContext, cfg: ProjectConfig) -> None:
                 link.symlink_to(src)
 
 
-def _write_index(ctx: SyncContext, index: list[tuple[Path, Path]]) -> None:
+def _compact_index(ctx: SyncContext, index: list[tuple[Path, Path]]) -> str:
+    """Repo names on one line; an unusual file path is kept next to its repo name."""
+    store = ctx.paths.projects_dir
+    names = []
+    for repo, out in sorted(index, key=lambda pair: pair[0].name):
+        usual = out == store / repo.name / "AGENTS.md"
+        names.append(f"`{repo.name}`" if usual else f"`{repo.name}` → `{out}`")
+    return (
+        f"Repos with a file (read `{store}/<repo>/AGENTS.md`, `<repo>` = the repo "
+        f"folder name): {', '.join(names)}.\n"
+    )
+
+
+def _write_index(
+    ctx: SyncContext, index: list[tuple[Path, Path]], *, style: str = "table"
+) -> None:
     agents = ctx.paths.instructions
     if not agents.is_file():
         return
-    rows = "\n".join(
-        f"| `{repo.name}` | `{repo}` | `{out}` |"
-        for repo, out in sorted(index, key=lambda pair: pair[0].name)
-    )
+    if style == "compact":
+        listing = _compact_index(ctx, index)
+    else:
+        rows = "\n".join(
+            f"| `{repo.name}` | `{repo}` | `{out}` |"
+            for repo, out in sorted(index, key=lambda pair: pair[0].name)
+        )
+        listing = f"| Repo | Path | Instructions |\n|---|---|---|\n{rows}\n"
+    below = "listed below" if style == "compact" else "below"
     block = (
         f"{IDX_START}\n## Project-specific instructions\n\n"
         "The repos' own `AGENTS.md`, `CLAUDE.md`, Cursor/Junie/Kiro rules and "
         "project MCP configs are hidden from the working trees. Their content "
         "lives here. **Before working inside one of these repos, read its file "
-        "below and follow it**, alongside this global file. If the two conflict, "
+        f"{below} and follow it**, alongside this global file. If the two conflict, "
         "the project file wins for that repo. If a repo is not listed, it has no "
         "project-specific instructions.\n\n"
         "**Redirect rule.** When any skill, doc or prompt tells you to read a "
@@ -606,7 +633,7 @@ def _write_index(ctx: SyncContext, index: list[tuple[Path, Path]]) -> None:
         "`workgraph agents sync` (autosync runs it every 5 minutes) re-hides "
         "the repo automatically once that agent-file commit is on the "
         "upstream branch; `workgraph agents hide <repo>` does it at once.\n\n"
-        f"| Repo | Path | Instructions |\n|---|---|---|\n{rows}\n{IDX_END}\n"
+        f"{listing}{IDX_END}\n"
     )
     old = agents.read_text(encoding="utf-8")
     if _IDX_RE.search(old):
@@ -629,7 +656,7 @@ def sync_projects(ctx: SyncContext, *, hook_command: str) -> ProjectSyncResult:
         if str(repo) not in unhidden:
             _sync_repo(ctx, repo, cfg, hook_command, result)
     _link_skill_sources(ctx, cfg)
-    _write_index(ctx, result.index)
+    _write_index(ctx, result.index, style=cfg.index_style)
     return result
 
 

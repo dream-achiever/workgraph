@@ -265,6 +265,58 @@ def test_write_index(tmp_path: Path) -> None:
     assert "| `r` |" not in second
 
 
+def test_write_index_compact_lists_names_not_rows(tmp_path: Path) -> None:
+    ctx = _ctx(tmp_path)
+    agents = ctx.paths.instructions
+    agents.parent.mkdir(parents=True, exist_ok=True)
+    agents.write_text("# Global\n")
+    store = ctx.paths.projects_dir
+    index = [
+        (tmp_path / "b-repo", store / "b-repo" / "AGENTS.md"),
+        (tmp_path / "a-repo", store / "a-repo" / "AGENTS.md"),
+    ]
+    pj._write_index(ctx, index, style="compact")
+    text = agents.read_text()
+    assert text.count(pj.IDX_START) == 1 and pj.IDX_END in text
+    assert "| Repo | Path |" not in text and "| `a-repo` |" not in text
+    assert f"`{store}/<repo>/AGENTS.md`" in text
+    assert "`a-repo`, `b-repo`" in text  # sorted, one line
+    assert "**Redirect rule.**" in text  # same instructions as the table style
+
+
+def test_write_index_compact_names_odd_paths(tmp_path: Path) -> None:
+    ctx = _ctx(tmp_path)
+    agents = ctx.paths.instructions
+    agents.parent.mkdir(parents=True, exist_ok=True)
+    agents.write_text("# Global\n")
+    odd = tmp_path / "elsewhere" / "AGENTS.md"
+    pj._write_index(ctx, [(tmp_path / "x", odd)], style="compact")
+    assert f"`x` → `{odd}`" in agents.read_text()
+
+
+def test_write_index_switches_style_in_place(tmp_path: Path) -> None:
+    ctx = _ctx(tmp_path)
+    agents = ctx.paths.instructions
+    agents.parent.mkdir(parents=True, exist_ok=True)
+    agents.write_text("# Global\n\ntail\n")
+    index = [(tmp_path / "r", ctx.paths.projects_dir / "r" / "AGENTS.md")]
+    pj._write_index(ctx, index)
+    pj._write_index(ctx, index, style="compact")
+    text = agents.read_text()
+    assert text.count(pj.IDX_START) == 1 and "| `r` |" not in text
+    pj._write_index(ctx, index)  # back to the default table
+    assert "| `r` |" in agents.read_text()
+
+
+def test_project_config_index_style_round_trip() -> None:
+    assert pj.ProjectConfig().index_style == "table"
+    # old config files stay as they are
+    assert "index_style" not in pj.ProjectConfig().to_mapping()
+    cfg = pj.ProjectConfig.from_mapping({"roots": [], "index_style": "compact"})
+    assert cfg.index_style == "compact" and "index_style" not in cfg.extra
+    assert cfg.to_mapping()["index_style"] == "compact"
+
+
 def _rehide_git(since: str = "abc", **over: Any) -> Git:
     table: dict[tuple[str, ...], Any] = {
         ("cat-file", "-t", since): "commit\n",
