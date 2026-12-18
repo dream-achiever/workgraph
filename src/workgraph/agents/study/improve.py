@@ -214,28 +214,55 @@ def repairable(q: dict[str, Any], newest: bool) -> bool:
     return newest and isinstance(c, dict) and c.get("status") == "incomplete"
 
 
-def any_failed(packs: Path) -> bool:
+def _day(d: Path) -> dt.date | None:
+    try:
+        return dt.date.fromisoformat(d.name[:10])
+    except ValueError:
+        return None
+
+
+def current(dirs: list[Path], today: dt.date | None = None) -> dict[Path, int]:
+    """Packs whose gate you see, soonest first (0 = read first): the newest
+    pack, as before, and every pack dated ``today`` or later. Packs are
+    written days ahead, so the newest is often not today's: on 2026-12-18 the
+    12-20 pack was taken for "today" and the 12-18 primer stayed incomplete.
+    ``dirs``: newest first."""
+    today = today or dt.date.today()
+    keep = [d for d in dirs if (day := _day(d)) is not None and day >= today]
+    if dirs and dirs[0] not in keep:
+        keep.append(dirs[0])
+    keep.sort(key=lambda d: (_day(d) or dt.date.max, d.name))
+    return {d: n for n, d in enumerate(keep)}
+
+
+def any_failed(packs: Path, today: dt.date | None = None) -> bool:
     """Some recent answer failed checking (reads files only, no models)."""
     dirs = sorted((p.parent for p in packs.glob("*/pack.json")), reverse=True)
+    now = current(dirs[:LOOKBACK_PACKS], today)
     for d in dirs[:LOOKBACK_PACKS]:
         try:
             pack = load_pack(d)
         except (OSError, ValueError):
             continue
-        if any(repairable(q, d == dirs[0]) for _, q in items(pack)):
+        if any(repairable(q, d in now) for _, q in items(pack)):
             return True
     return False
 
 
 def candidates(
-    packs: Path, reviewer: gen.Reviewers, only_failed: bool = False
+    packs: Path,
+    reviewer: gen.Reviewers,
+    only_failed: bool = False,
+    today: dt.date | None = None,
 ) -> list[tuple[Path, int]]:
     """(pack dir, question index): most urgent first, then newest pack first.
 
     ``only_failed``: just the repair candidates (:func:`repairable`), the
-    newest pack's first.
+    packs you read next first (:func:`current`: today's, then the ones
+    written ahead).
     """
     dirs = sorted((p.parent for p in packs.glob("*/pack.json")), reverse=True)
+    now = current(dirs[:LOOKBACK_PACKS], today) if only_failed else {}
     found: list[tuple[int, int, Path, int]] = []
     for rank, d in enumerate(dirs[:LOOKBACK_PACKS]):
         try:
@@ -243,13 +270,14 @@ def candidates(
         except (OSError, ValueError):
             continue
         for i, q in items(pack):
-            if only_failed and not repairable(q, rank == 0):
+            if only_failed and not repairable(q, d in now):
                 continue
             p = priority(q, reviewer) if q.get("answer_md") else None
             if p is not None:
                 found.append((p, rank, d, i))
-    if only_failed:  # the newest pack is the one read today: its gate first
-        found.sort(key=lambda x: (x[1] != 0, x[0], x[1], x[3]))
+    if only_failed:  # the packs read next: their gates first, soonest first
+        last = len(now)
+        found.sort(key=lambda x: (now.get(x[2], last), x[0], x[1], x[3]))
     else:
         found.sort(key=lambda x: (x[0], x[1], x[3]))
     return [(d, i) for _, _, d, i in found]

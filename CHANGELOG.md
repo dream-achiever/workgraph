@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.166.1] - 2026-12-18
+
+- fix(study): keep the site-index sources step inside its time limit and back daily packs only with on-topic pages
+- fix(study): repair today's and ahead-written packs first so today's gate can pass
+
 ## [0.166.0] - 2026-12-18
 
 - feat(agents): compact one-line project index in the global AGENTS.md (index_style)

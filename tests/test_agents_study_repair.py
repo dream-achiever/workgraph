@@ -271,3 +271,41 @@ def test_an_incomplete_answer_of_the_newest_pack_is_repaired_first(
     q = {"q": "q", "answer_md": "a", "check": used}
     (new / "pack.json").write_text(json.dumps({"concept": "c", "questions": [q]}))
     assert improve.candidates(packs, ["r"], only_failed=True) == [(old, 0)]
+
+
+def test_todays_pack_is_repaired_when_later_packs_are_written_ahead(
+    paths: HubPaths,
+) -> None:
+    # 2026-12-18: packs for 12-19 and 12-20 were written ahead, so the repair
+    # job took 12-20 as "the newest pack, read today" and never repaired the
+    # incomplete primer of the 12-18 pack shown that day: its gate stayed failed
+    packs = runner.packs_dir(paths)
+    incomplete = {**VERIFIED, "status": "incomplete"}
+    old = _pack(paths, "2026-12-17-old", VERIFIED, incomplete)
+    today = _pack(paths, "2026-12-18-today", VERIFIED, incomplete)
+    ahead = _pack(paths, "2026-12-19-ahead", VERIFIED, incomplete)
+    later = _pack(paths, "2026-12-20-later", VERIFIED, VERIFIED)
+    day = dt.date(2026, 12, 18)
+    assert improve.candidates(packs, ["r"], only_failed=True, today=day) == [
+        (today, 1),  # read today: first
+        (ahead, 1),  # read tomorrow
+    ]  # a past pack's incomplete answer is still not a candidate
+    assert improve.any_failed(packs, today=day)
+    # with nothing dated today or later, the newest pack counts, as before
+    q = {"q": "q", "answer_md": "a", "check": incomplete}
+    (later / "pack.json").write_text(json.dumps({"concept": "c", "questions": [q]}))
+    got = improve.candidates(packs, ["r"], only_failed=True, today=dt.date(2027, 1, 5))
+    assert got == [(later, 0)]
+    assert (old, 1) not in got
+
+
+def test_a_pack_without_a_date_counts_only_when_newest(paths: HubPaths) -> None:
+    packs = runner.packs_dir(paths)
+    incomplete = {**VERIFIED, "status": "incomplete"}
+    undated = _pack(paths, "adhoc-pack", incomplete)  # sorts after dated names
+    _pack(paths, "2026-12-01-x", incomplete)
+    day = dt.date(2026, 12, 18)
+    assert improve.candidates(packs, ["r"], only_failed=True, today=day) == [
+        (undated, 0)
+    ]
+    assert improve.any_failed(packs, today=day)
