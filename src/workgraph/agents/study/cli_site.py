@@ -29,6 +29,9 @@ def add_parsers(s: Any) -> None:
     from workgraph.agents.study import cli_site_review
 
     cli_site_review.add_parser(sub)
+    from workgraph.agents.study import cli_site_advise
+
+    cli_site_advise.add_parser(sub)
     from workgraph.agents.study import cli_site_render
 
     cli_site_render.add_parser(sub)
@@ -268,6 +271,7 @@ def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         "done": _done,
         "alive": _alive,
         "review": _review,
+        "advise": _advise,
         "render": _render,
         "retry": _retry,
         "doctor": _doctor,
@@ -351,6 +355,12 @@ def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import cli_site_review
 
     return cli_site_review.run(args, paths, cfg)
+
+
+def _advise(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
+    from workgraph.agents.study import cli_site_advise
+
+    return cli_site_advise.run(args, paths, cfg)
 
 
 def _alive(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:

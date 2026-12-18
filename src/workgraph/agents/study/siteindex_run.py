@@ -688,6 +688,8 @@ def job(
     else:
         out = {"stopped": "daily limit"}
     out["review"] = review_step(paths, log)
+    if cfg is not None and getattr(cfg, "site_signin_advice", True):
+        out["advice"] = advice_step(paths, cfg, today, log)
     if cfg is not None and getattr(cfg, "site_sources_auto", False):
         out["sources"] = sources_step(paths, cfg, today, log)
     if cfg is not None and getattr(cfg, "site_doctor", True):
@@ -816,6 +818,28 @@ def doctor_step(
         log(f"site doctor skipped: {type(exc).__name__}: {exc}")
         return {"error": str(exc)[:200]}
     return {"day": state.get("day"), "stuck": len(state.get("stuck") or [])}
+
+
+def advice_step(
+    paths: HubPaths, cfg: Any, today: dt.date, log: Log = lambda m: None
+) -> dict[str, Any]:
+    """``site_signin_advice``: is each sign-in queue site and each site you
+    are signed in to worth a login for your goal (``siteindex_signin_advice``).
+    Its share is ``RUN_SECONDS``, taken only when the doctor and sign-in keep
+    theirs; never fails the job."""
+    from workgraph.agents.study import siteindex_signin_advice as advice
+
+    left = _left()
+    if left is not None and left < (
+        advice.RUN_SECONDS + DOCTOR_SECONDS + SIGNIN_SECONDS + STOP_MARGIN
+    ):
+        return {"stopped": "time"}
+    deadline = time.monotonic() + advice.RUN_SECONDS if left is not None else None
+    try:
+        return advice.daily(paths, cfg, today, log, deadline=deadline)
+    except (OSError, ValueError, sqlite3.Error) as exc:
+        log(f"sign-in advice skipped: {type(exc).__name__}: {exc}")
+        return {"error": str(exc)[:200]}
 
 
 JUDGE_PER_RUN = 45  # sites a local model judges per job run (3 batches)

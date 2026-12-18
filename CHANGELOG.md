@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.168.0] - 2026-12-19
+
+- feat(study): advise daily whether each website is worth a sign-in for your goal
+
 ## [0.167.0] - 2026-12-19
 
 - feat(models): bench Ollama against llama.cpp on the same model files with a daily report
