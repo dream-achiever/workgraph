@@ -17,8 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from workgraph import clock
+from workgraph.agents.hub.preflight import secret_rule
 from workgraph.agents.precommit.config import Config
-from workgraph.preflight import secret_rule
 from workgraph.state import write_text_atomic
 
 _SKIP = re.compile(r"(\.lock|lock\.json|\.min\.js|\.svg|\.map)$")

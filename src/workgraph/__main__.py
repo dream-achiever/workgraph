@@ -1448,7 +1448,7 @@ def _cmd_worktree_pin_from(args: argparse.Namespace, store: object) -> int:
 
 
 def _cmd_preflight(args: argparse.Namespace) -> int:
-    from workgraph.preflight import run_preflight
+    from workgraph.agents.hub.preflight import run_preflight
 
     if args.history:
         return _cmd_preflight_history(args)
@@ -1470,7 +1470,7 @@ def _cmd_preflight(args: argparse.Namespace) -> int:
 def _cmd_preflight_history(args: argparse.Namespace) -> int:
     import json
 
-    from workgraph.preflight import rotation_todos, scan_history
+    from workgraph.agents.hub.preflight import rotation_todos, scan_history
 
     repo = args.repo.expanduser().resolve()
     try:
