@@ -10,7 +10,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 from workgraph import report
-from workgraph.agents.context import HubPaths
+from workgraph.paths import HubPaths
 from workgraph.config import AppConfig
 from workgraph.db import Database, Migrator
 from workgraph.discovery.environments import EnvironmentStore

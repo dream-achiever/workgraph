@@ -107,7 +107,7 @@ def log_dir() -> Path:
     override = os.environ.get(DIR_ENV, "").strip()
     if override:
         return Path(override).expanduser()
-    from workgraph.agents.context import HubPaths
+    from workgraph.paths import HubPaths
 
     return HubPaths.default().agents_dir / "logs" / "features"
 
@@ -126,9 +126,9 @@ def _clip(value: object, n: int) -> str:
 
 def fingerprint(path: str, kind: str, msg: str) -> str:
     """Same failure, same id, across runs: numbers, quotes, URLs and hex ids
-    are taken out of the message first (``health.issues.normalise``)."""
+    are taken out of the message first (``textnorm.normalise``)."""
     try:
-        from workgraph.agents.health.issues import normalise
+        from workgraph.textnorm import normalise
     except ImportError:  # workgraph was reinstalled under this run: still log
         # the end line (seen 2026-12-17 07:51: an `agents sync` running
         # during a self-install died here and health saw a "stall")

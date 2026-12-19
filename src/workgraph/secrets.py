@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.context import HubPaths
+from workgraph.paths import HubPaths
 
 # A value that is a reference, not a secret: $VAR, ${VAR}, ${input:x},
 # {env:X}, <placeholder>, keychain:/cmd: references.

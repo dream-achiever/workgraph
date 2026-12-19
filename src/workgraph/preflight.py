@@ -22,8 +22,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from workgraph.agents.context import HubPaths
-from workgraph.agents.secrets import URL_CREDENTIALS_RE, VALUE_RE, is_reference
+from workgraph.paths import HubPaths
+from workgraph.secrets import URL_CREDENTIALS_RE, VALUE_RE, is_reference
 
 _ASSIGN_RE = re.compile(
     r"(?i)\b(pass(word|wd)?|secret|token|api[_-]?key|private[_-]?key|"

@@ -664,7 +664,7 @@ def run_doctor(
 
     registry_path = hub_registry
     if registry_path is None:
-        from workgraph.agents.context import HubPaths
+        from workgraph.paths import HubPaths
 
         registry_path = HubPaths.default().registry
     registered = registered_workgraph_mcp(registry_path, plat, daemon_report.data_dir)

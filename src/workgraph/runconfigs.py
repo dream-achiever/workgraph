@@ -63,8 +63,8 @@ from typing import Any
 from xml.sax.saxutils import quoteattr
 
 from workgraph import report as _report
-from workgraph.agents.context import HubPaths
-from workgraph.agents.secrets import (
+from workgraph.paths import HubPaths
+from workgraph.secrets import (
     is_reference,
     load_providers,
     looks_secret,
