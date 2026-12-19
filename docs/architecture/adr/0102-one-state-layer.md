@@ -29,10 +29,14 @@ it) is the one way to do these four things:
   folder; the temp file is removed on any failure. An existing file keeps its permission bits, a new
   one gets the umask default (as `write_text` did); a symlink keeps pointing at its replaced target.
   Callers keep their own `json.dumps(...)` arguments, so every file is byte-identical to before.
+- `write_bytes_atomic(path, data, *, mode=None)`: the same for bytes (plists, caches, vectors).
 - `locked(path, *, timeout=None)`: an `flock` on `<path>.lock`.
 - `append_text(path, text)` / `append_line(path, line)`: the data file's own descriptor is locked
   (no new `.lock` file next to hub files that are kept in git), opened `O_APPEND`, written in one
   call; a file rotated while waiting is reopened.
+- `rewrite_text(path, change)`: replace a file that is appended to (trimming a log) while holding
+  the lock `append_text` takes, so a line appended at the same moment is never lost; appenders that
+  waited follow the new file.
 - `connect(path, *, readonly=False, immutable=False, wal=True, timeout_s=30)`: our databases get
   WAL, `busy_timeout` and `synchronous=NORMAL` (an old rollback-journal file switches on first open,
   no migration; a busy file stays as it is, no error). `wal=False` keeps the file's own journal mode,
@@ -52,6 +56,29 @@ it) is the one way to do these four things:
 alias, or `open(..., "a")` outside `state.py`. Its allowlist names file and function with a reason
 (today: three `flock` lock files and four log files handed to a child process as stdout), and an
 entry that matches nothing fails, so the list cannot go stale.
+
+Follow-up (same day, closing Phase 1): three more rules in the same file, each with a
+file-and-function allowlist that must match:
+
+- any in-place `Path.write_text` / `Path.write_bytes` (plain text and Markdown reports, plists,
+  pid files, caches; not only JSON). Calls on `ctx` / `SyncContext(...)` are skipped:
+  `SyncContext.write_text` is itself atomic (unique `mkstemp` temp file and `os.replace`).
+  Allowed: scratch files in a fresh temp folder, and exports to a path the developer chose with
+  `--out`/`--dir`, which may be `/dev/stdout` or a pipe that an atomic replace cannot write.
+- `open(..., "w"/"x")`, `os.open(..., O_TRUNC)` and `os.open(..., O_APPEND)`. Allowed: `flock`
+  lock files, extraction into a temp folder, and the MCP gate's hash-chained audit log (previous
+  head, append and new head in one critical section under its own lock file).
+- any `fcntl` call, and `from fcntl import`. Allowed: the existing `flock` lock files (their
+  names are shared with older installed versions), the daemon's single-instance lock, and
+  `F_DUPFD_CLOEXEC` on Chrome's pipe descriptors.
+
+Everything else that wrote state in place was moved to the helpers: 95 `write_text`/`write_bytes`
+calls (job reports, the brief, launchd plists, pid files, caches, work items, notes), a note
+fix written through `open(..., "w")`, the schedule run-history trim (it read, then replaced the
+file without the append lock, losing lines other lanes appended in between), the handoff files and the MCP gate head (`O_TRUNC` in place), and three audit
+logs appended with a bare `O_APPEND` descriptor. The `json.dump` writers that already used a unique
+`mkstemp` temp file and `os.replace` (`evolve/store.py`, `schedule/model.py`,
+`result_shaping._store`) were left as they are.
 
 ## Consequences
 

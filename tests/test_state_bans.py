@@ -50,6 +50,91 @@ APPEND_ALLOW: dict[tuple[str, str], str] = {
 # (file, function) -> why a direct write_text(json.dumps(...)) is fine there
 JSON_WRITE_ALLOW: dict[tuple[str, str], str] = {}
 
+_TEMP_DIR = (
+    "scratch file in a fresh temp folder of this call; nobody else reads it "
+    "and the folder is removed afterwards"
+)
+_DEV_OUT = (
+    "a path the developer chose (--out/--dir) in a foreground command; it may "
+    "be /dev/stdout or a pipe, which an atomic replace cannot write"
+)
+
+# (file, function) -> why an in-place Path.write_text/write_bytes is fine there
+WRITE_ALLOW: dict[tuple[str, str], str] = {
+    ("agents/patch_stage.py", "test_in_copy"): _TEMP_DIR,
+    ("agents/pending.py", "_sandbox"): _TEMP_DIR,
+    ("agents/study/sanity.py", "_node_check"): _TEMP_DIR,
+    ("agents/study/siteindex_pdf.py", "text_of"): _TEMP_DIR,
+    ("agents/career/cli.py", "_brag"): _DEV_OUT,
+    ("agents/career/cli_stories.py", "_export"): _DEV_OUT,
+    ("agents/career/cli_stories_safe.py", "_redact"): _DEV_OUT,
+    ("agents/verify_text.py", "cmd_verify_text"): _DEV_OUT,
+    ("agents/study/learn.py", "export_anki"): _DEV_OUT,
+    ("agents/study/learn.py", "export_markdown"): _DEV_OUT,
+    ("agents/career/fde_data.py", "generate"): _DEV_OUT + " (a new, empty folder)",
+    ("agents/career/fde_sim.py", "prepare"): _DEV_OUT + " (a new, empty folder)",
+    ("agents/bundle.py", "_write"): _DEV_OUT + " (the bundle folder)",
+}
+
+_LOCK_FILE = (
+    "fcntl lock file: opened only to flock it, nothing is written; its name "
+    "is shared with older installed versions"
+)
+
+# (file, function) -> why open(..., "w"/"x"), os.open(O_TRUNC) or
+# os.open(O_APPEND) is fine there
+OPEN_ALLOW: dict[tuple[str, str], str] = {
+    ("agents/brief/runner.py", "_lock"): _LOCK_FILE,
+    ("agents/evolve/runner.py", "_lock"): _LOCK_FILE,
+    ("agents/lessons.py", "add_lesson"): _LOCK_FILE,
+    ("agents/lessons.py", "promote_lesson"): _LOCK_FILE,
+    ("agents/lessons.py", "retag_lesson"): _LOCK_FILE,
+    ("agents/lessons.py", "unapply_lesson"): _LOCK_FILE,
+    ("agents/lessons.py", "reject_lesson"): _LOCK_FILE,
+    ("agents/schedule/runner.py", "_flock"): _LOCK_FILE,
+    ("agents/sync.py", "run_sync"): _LOCK_FILE,
+    ("agents/todo.py", "_locked"): _LOCK_FILE,
+    ("agents/mcp_install.py", "_extract_member"): (
+        "extracts into a fresh temp folder; the checked binary is then renamed "
+        "into place"
+    ),
+    ("agents/study/talks.py", "_cookie_jar"): _TEMP_DIR,
+    ("agents/mcp_gate.py", "append"): (
+        "hash-chained audit log: reading the previous head, the O_APPEND write "
+        "and the new head must sit in one critical section under the gate's "
+        "own lock file"
+    ),
+}
+
+# (file, function) -> why calling fcntl directly is fine there
+FCNTL_ALLOW: dict[tuple[str, str], str] = {
+    ("agents/backup.py", "run_backup"): _LOCK_FILE,
+    ("agents/brief/runner.py", "_lock"): _LOCK_FILE,
+    ("agents/evolve/runner.py", "_lock"): _LOCK_FILE,
+    ("agents/lessons.py", "add_lesson"): _LOCK_FILE,
+    ("agents/lessons.py", "promote_lesson"): _LOCK_FILE,
+    ("agents/lessons.py", "retag_lesson"): _LOCK_FILE,
+    ("agents/lessons.py", "unapply_lesson"): _LOCK_FILE,
+    ("agents/lessons.py", "reject_lesson"): _LOCK_FILE,
+    ("agents/mcp_gate.py", "append"): _LOCK_FILE,
+    ("agents/schedule/runner.py", "_flock"): _LOCK_FILE,
+    ("agents/study/improve.py", "_lock"): _LOCK_FILE,
+    ("agents/study/kb.py", "_writer_lock"): _LOCK_FILE,
+    ("agents/study/rebuild.py", "lock"): _LOCK_FILE,
+    ("agents/study/runner.py", "_generation_lock"): _LOCK_FILE,
+    ("agents/sync.py", "run_sync"): _LOCK_FILE,
+    ("agents/todo.py", "_locked"): _LOCK_FILE,
+    ("agents/worklog.py", "_locked"): _LOCK_FILE,
+    ("instance.py", "acquire"): (
+        "single-instance lock held for the daemon's life, the pid written into "
+        "the lock file it holds"
+    ),
+    ("instance.py", "release"): "releases the single-instance lock",
+    ("agents/study/siteindex_headless.py", "_lifeline"): (
+        "F_DUPFD_CLOEXEC on pipe descriptors for Chrome; no file state"
+    ),
+}
+
 _SUBPROCESS = {"run", "call", "check_call", "check_output"}
 _APPEND_MODE = re.compile(r"^[rwxbt+]*a[rwxbt+]*$")
 
@@ -182,11 +267,98 @@ def test_no_unlocked_append() -> None:
         else:
             continue
         mode: object = None
-        if len(call.args) > pos and isinstance(call.args[pos], ast.Constant):
-            mode = call.args[pos].value
+        arg = call.args[pos] if len(call.args) > pos else None
+        if isinstance(arg, ast.Constant):
+            mode = arg.value
         for k in call.keywords:
             if k.arg == "mode" and isinstance(k.value, ast.Constant):
                 mode = k.value.value
         if isinstance(mode, str) and _APPEND_MODE.match(mode):
             found.append((rel, func, line))
     _check("append with state.append_line", found, APPEND_ALLOW)
+
+
+# SyncContext.write_text(path, text) is itself an atomic writer (a unique
+# mkstemp temp file and os.replace): calls on these receivers are not Path
+# writes.
+_ATOMIC_RECEIVERS = ("ctx", "SyncContext(")
+
+
+def test_no_in_place_write_text_or_write_bytes() -> None:
+    """``Path.write_text/write_bytes`` truncate first: a kill or a job timeout
+    mid-write leaves half a file. Use ``state.write_text_atomic`` /
+    ``state.write_bytes_atomic``."""
+    found = []
+    for rel, func, line, call in _calls():
+        f = call.func
+        if rel == STATE or not isinstance(f, ast.Attribute):
+            continue
+        if f.attr not in ("write_text", "write_bytes"):
+            continue
+        if ast.unparse(f.value).startswith(_ATOMIC_RECEIVERS):
+            continue
+        found.append((rel, func, line))
+    _check("write state with state.write_text_atomic", found, WRITE_ALLOW)
+
+
+def _int_flags(node: ast.AST) -> set[str]:
+    return {
+        n.attr
+        for n in ast.walk(node)
+        if isinstance(n, ast.Attribute) and _dotted(n.value) == "os"
+    }
+
+
+def test_no_truncating_or_appending_open() -> None:
+    """``open(p, "w")`` and ``os.open(p, O_TRUNC)`` write in place;
+    ``os.open(p, O_APPEND)`` appends without the lock. Use the state writers."""
+    found = []
+    for rel, func, line, call in _calls():
+        if rel == STATE:
+            continue
+        name = _dotted(call.func)
+        if name == "os.open" and len(call.args) > 1:
+            if _int_flags(call.args[1]) & {"O_TRUNC", "O_APPEND"}:
+                found.append((rel, func, line))
+            continue
+        if isinstance(call.func, ast.Name) and call.func.id == "open":
+            pos = 1
+        elif isinstance(call.func, ast.Attribute) and call.func.attr == "open":
+            if name.startswith(("os.", "webbrowser.")):
+                continue
+            pos = 0  # Path.open(mode)
+        else:
+            continue
+        mode: object = None
+        arg = call.args[pos] if len(call.args) > pos else None
+        if isinstance(arg, ast.Constant):
+            mode = arg.value
+        for k in call.keywords:
+            if k.arg == "mode" and isinstance(k.value, ast.Constant):
+                mode = k.value.value
+        if isinstance(mode, str) and set(mode) & set("wx"):
+            found.append((rel, func, line))
+    _check("write state with the state writers", found, OPEN_ALLOW)
+
+
+def test_no_fcntl_outside_state() -> None:
+    """Locks go through ``state.locked`` / ``state.append_text``; a direct
+    ``fcntl`` call needs a reason (``from fcntl import`` would hide calls)."""
+    found = [
+        (rel, func, line)
+        for rel, func, line, call in _calls()
+        if rel != STATE and _dotted(call.func).startswith("fcntl.")
+    ]
+    hidden = []
+    for path in sorted(SRC.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.module == "fcntl":
+                hidden.append(f"  {path.relative_to(SRC)}:{node.lineno}")
+            if isinstance(node, ast.Import):
+                hidden += [
+                    f"  {path.relative_to(SRC)}:{node.lineno}: as {a.asname}"
+                    for a in node.names
+                    if a.name == "fcntl" and a.asname
+                ]
+    assert not hidden, "import fcntl plainly (ADR-0102):\n" + "\n".join(hidden)
+    _check("lock with state.locked", found, FCNTL_ALLOW)
