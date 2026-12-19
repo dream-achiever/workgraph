@@ -278,3 +278,59 @@ def test_failed_bookmarked_pages_are_retried_once_a_day() -> None:
         assert not crawl._retry({"status": status, "fetched": "2026-11-29"}, today)
     for status in ("ok", "gone", "robots"):
         assert not crawl._retry({"status": status, "fetched": "2026-11-01"}, today)
+
+
+def test_failed_bookmarked_pages_back_off_exponentially() -> None:
+    import datetime as dt
+
+    from workgraph.agents.study import siteindex_crawl as crawl
+
+    today = dt.date(2026, 12, 19)
+    page = {"status": "blocked", "fetched": "2026-12-17"}  # 2 days ago
+    assert crawl._retry(page, today, 0) and crawl._retry(page, today, 1)
+    assert not crawl._retry(page, today, 2)  # waits 4 days now
+    assert crawl._retry({"status": "network", "fetched": "2026-11-01"}, today, 99)
+    assert not crawl._retry({"status": "network", "fetched": "2026-11-20"}, today, 99)
+    assert crawl._retry({"status": "short", "fetched": ""}, today, 5)  # never read
+
+
+def test_bookmark_retries_count_and_reset(tmp_path: Path) -> None:
+    import datetime as dt
+
+    from workgraph.agents.context import HubPaths
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_store as store
+
+    paths = HubPaths(tmp_path)
+    day = dt.date(2026, 12, 10)
+    with store.connect(paths, "b.com") as con:
+        con.execute(
+            "INSERT INTO pages(url, status, fetched) VALUES ('https://b.com/x', "
+            "'blocked', '2026-12-09'), ('https://b.com/ok', 'ok', '2026-12-01')"
+        )
+        urls = ["https://b.com/x", "https://b.com/ok", "https://b.com/new"]
+        seen = []
+        for i in range(12):
+            today = day + dt.timedelta(days=i)
+            got = crawl._bookmark_retries(con, urls, today)
+            assert "https://b.com/new" in got and "https://b.com/ok" not in got
+            if "https://b.com/x" in got:  # read and blocked again that day
+                seen.append(i)
+                con.execute(
+                    "UPDATE pages SET fetched=? WHERE url='https://b.com/x'",
+                    (today.isoformat(),),
+                )
+        assert seen == [0, 2, 6]  # waits 1, 2, 4 days: not every day
+        assert store.get_meta(con, crawl.RETRY_META) == {"https://b.com/x": 3}
+        # still waiting in the queue: not counted again
+        con.execute(
+            "INSERT INTO queue(url, depth, prio, via) VALUES "
+            "('https://b.com/x', 0, 3.0, 'bookmark')"
+        )
+        assert "https://b.com/x" not in crawl._bookmark_retries(
+            con, urls, day + dt.timedelta(days=40)
+        )
+        con.execute("DELETE FROM queue")
+        con.execute("UPDATE pages SET status='ok' WHERE url='https://b.com/x'")
+        crawl._bookmark_retries(con, urls, day + dt.timedelta(days=41))
+        assert store.get_meta(con, crawl.RETRY_META) == {}  # reads: count reset

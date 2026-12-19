@@ -379,15 +379,49 @@ def seed(
     return n
 
 
-# A bookmarked page that failed this way is tried again (at most once a day):
-# you may have signed in since, the site may have stopped blocking, or the
-# study browser can now read it (siteindex_render). "gone" (404/410) and
-# "robots" stay; an empty site is seeded again (siteindex_outage.reseed).
+# A bookmarked page that failed this way is tried again: you may have signed
+# in since, the site may have stopped blocking, or the study browser can now
+# read it (siteindex_render). The first retry is the next day, then the wait
+# doubles per failed retry (2, 4, ... up to RETRY_WAIT_MAX days), so a page
+# that keeps failing is not fetched every day; it is never given up. "gone"
+# (404/410) and "robots" stay; an empty site is seeded again (outage.reseed).
 RETRY = frozenset({"blocked", "network", "short", "signin", "premium"})
+RETRY_WAIT_MAX = 32
+RETRY_META = "retry_bookmark"  # {url: retries so far} of failing bookmarks
 
 
-def _retry(old: Any, today: dt.date) -> bool:
-    return old["status"] in RETRY and str(old["fetched"] or "")[:10] < today.isoformat()
+def _retry(old: Any, today: dt.date, tries: int = 0) -> bool:
+    if old["status"] not in RETRY:
+        return False
+    try:
+        last = dt.date.fromisoformat(str(old["fetched"] or "")[:10])
+    except ValueError:
+        return True
+    wait: int = min(2**tries, RETRY_WAIT_MAX)
+    return (today - last).days >= wait
+
+
+def _bookmark_retries(con: Any, bookmarked: list[str], today: dt.date) -> list[str]:
+    """Bookmarked pages to read again now; counts each failing page's
+    retries (``RETRY_META``) and forgets a page that no longer fails; one
+    still waiting in the queue keeps its count."""
+    tries = {str(k): int(v) for k, v in (store.get_meta(con, RETRY_META) or {}).items()}
+    due, left = [], {}
+    for u in bookmarked:
+        old = store.page(con, u)
+        if old is None or old["status"] not in RETRY:
+            if old is None:
+                due.append(u)
+            continue
+        n = tries.get(u, 0)
+        waiting = con.execute("SELECT 1 FROM queue WHERE url=?", (u,)).fetchone()
+        if not waiting and _retry(old, today, n):
+            due.append(u)
+            n += 1
+        left[u] = n
+    if left != tries:
+        store.set_meta(con, RETRY_META, left)
+    return due
 
 
 def _due(site: dict[str, Any], old: Any, today: dt.date, url: str = "") -> bool:
@@ -749,9 +783,9 @@ def crawl(
             # edited articles); a failed re-read keeps the good copy
             got["refresh"] = refresh.queue(con, host, today, unl)
             got["queued"] += got["refresh"]
+            again = set(_bookmark_retries(con, list(bookmarked), today))
             for u in bookmarked:
-                old = store.page(con, u)
-                if old is None or _retry(old, today) or _due(site, old, today, u):
+                if u in again or _due(site, store.page(con, u), today, u):
                     store.enqueue(con, u, 0, 3.0, "bookmark")
         # the bookmarks that fit the goals best are read first, not URL order
         bmrank.rank(con, goals or [], bmrank.info_of(site))

@@ -18,7 +18,6 @@ import datetime as dt
 import json
 import re
 import sqlite3
-from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -46,9 +45,10 @@ LOG_JOB = {"generate": "study"}
 # site-index page states that are a failure (the crawl tries them again);
 # duplicate, robots, skipped, signin and gone are by design
 PAGE_FAILS = {
-    "blocked": "The site answered a bot check, 403 or 429. Pages are tried "
-    "again after 1, 7 and 30 days; a site that blocks every page needs a "
-    "reader (feed, headless) or removal.",
+    "blocked": "The site answered a bot check, 403 or 429. Blocked pages are "
+    "tried again weekly (the Internet Archive copy when the block holds); a "
+    "site that blocks every page needs a reader (feed, headless) or a sign-in "
+    "(`workgraph study site signin`).",
     "short": "The page text was too short to index: a script-rendered page "
     "the plain reader cannot see, or an index/teaser page. Many on one site "
     "means its reader is wrong.",
@@ -56,6 +56,12 @@ PAGE_FAILS = {
     "and 30 days.",
     "premium": "The page is behind a paywall for this account.",
 }
+# a site's routine failures that are not yet an issue: fewer pages than
+# PAGE_MIN, or all within fewer than PAGE_DAYS days. One short page is
+# mostly a listing or teaser page; several mean the site's reader is wrong.
+# premium: any page.
+PAGE_MIN = {"blocked": 3, "network": 5, "short": 3}
+PAGE_DAYS = {"blocked": 3, "network": 3}
 
 
 def _dt(raw: object) -> dt.datetime | None:
@@ -121,46 +127,63 @@ def from_cells(cells: list[Cell]) -> list[Found]:
 
 # ------------------------------------------------------------ deep checks
 def site_pages(paths: HubPaths, since: dt.date) -> list[Found]:
+    """One issue per site and failure kind, with a sample page. ``blocked``
+    and ``network`` are routine on a single day (the crawl backs off and
+    tries again): they count only from ``PAGE_MIN`` pages spread over
+    ``PAGE_DAYS`` days. A site is never removed here or anywhere
+    automatically; a site you kept (``review-kept.json``) is never even
+    proposed for removal."""
+    from workgraph.agents.study import siteindex_review as review
     from workgraph.agents.study import siteindex_store as store
 
-    hosts: dict[str, Counter[str]] = {k: Counter() for k in PAGE_FAILS}
-    span: dict[str, list[str]] = {}
+    kept = review.kept(paths)
+    out = []
+    marks = ",".join("?" * len(PAGE_FAILS))
     for host in store.hosts(paths):
         try:
             con = _state.connect(store.db_path(paths, host), readonly=True, timeout_s=5)
-            marks = ",".join("?" * len(PAGE_FAILS))
             rows = con.execute(
                 "SELECT status, COUNT(*), MIN(fetched), MAX(fetched) FROM pages "
                 f"WHERE status IN ({marks}) AND fetched >= ? GROUP BY status",
                 (*PAGE_FAILS, since.isoformat()),
             ).fetchall()
+            sample = {
+                st: con.execute(
+                    "SELECT url FROM pages WHERE status=? AND fetched >= ? "
+                    "ORDER BY fetched DESC, url LIMIT 1",
+                    (st, since.isoformat()),
+                ).fetchone()[0]
+                for st, *_ in rows
+            }
             con.close()
         except sqlite3.Error:
             continue
         for status, n, lo, hi in rows:
-            hosts[status][host] += n
-            span.setdefault(status, []).extend([str(lo), str(hi)])
-    out = []
-    for status, per in hosts.items():
-        total = sum(per.values())
-        if not total:
-            continue
-        top = ", ".join(f"{h} {n}" for h, n in per.most_common(5))
-        first = _dt(min(span[status])) or dt.datetime.combine(since, dt.time())
-        last = _dt(max(span[status])) or first
-        out.append(
-            Found(
-                "study-sites",
-                f"pages-{status}",
-                f"{total} page(s) ended as `{status}` on {len(per)} site(s)",
-                total,
-                first,
-                last.replace(hour=23, minute=59),
-                f"top: {top}",
-                PAGE_FAILS[status],
-                sig=f"pages {status}",
+            first = _dt(lo) or dt.datetime.combine(since, dt.time())
+            last = _dt(hi) or first
+            days = (last.date() - first.date()).days + 1
+            if n < PAGE_MIN.get(status, 1) or days < PAGE_DAYS.get(status, 1):
+                continue
+            why = PAGE_FAILS[status] + (
+                f" You kept {host}: it is never removed."
+                if host in kept
+                else " A site is never removed automatically: only on your command."
             )
-        )
+            out.append(
+                Found(
+                    "study-sites",
+                    f"pages-{status}",
+                    f"{n} page(s) of {host} ended as `{status}` over {days} day(s)",
+                    n,
+                    first,
+                    last.replace(hour=23, minute=59),
+                    f"{host}: e.g. {sample[status]}; read again now: "
+                    f"`workgraph study site retry {host}` then "
+                    f"`workgraph study site index {host}`",
+                    why,
+                    sig=f"pages {status} {host}",
+                )
+            )
     return out
 
 

@@ -182,8 +182,10 @@ def test_site_pages_groups_failures_by_kind_and_skips_by_design(tmp_path: Path) 
                 (f"https://a.com/{i}", st_, "2026-12-09"),
             )
     found = {f.name: f for f in providers.site_pages(paths, dt.date(2026, 12, 1))}
-    assert set(found) == {"pages-short", "pages-blocked"}
-    assert found["pages-short"].count == 3 and "a.com 3" in found["pages-short"].where
+    # one blocked page on one day is routine (the crawl backs off): no issue
+    assert set(found) == {"pages-short"}
+    short = found["pages-short"]
+    assert short.count == 3 and "a.com: e.g." in short.where
     assert providers.site_pages(paths, dt.date(2026, 12, 10)) == []  # older
 
 

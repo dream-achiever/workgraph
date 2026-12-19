@@ -166,3 +166,59 @@ def test_brief_lists_a_fix_that_does_not_hold_first(
     items = facts._health_items(paths)
     assert "fix-not-holding: came back 3 times" in items[0].text
     assert "`c`" in items[1].text
+
+
+# ------------------------------------------------- site pages per site+cause
+def _pages(paths: HubPaths, host: str, rows: list[tuple[str, str]]) -> None:
+    from workgraph.agents.study import siteindex_store as store
+
+    with store.connect(paths, host) as con:
+        for i, (status, day) in enumerate(rows):
+            con.execute(
+                "INSERT INTO pages(url, status, fetched) VALUES (?, ?, ?)",
+                (f"https://{host}/p{i}", status, day),
+            )
+
+
+def test_site_pages_one_issue_per_site_and_cause_with_a_sample(tmp_path: Path) -> None:
+    from workgraph.agents.health import providers
+
+    paths = HubPaths(tmp_path)
+    days = ["2026-12-10", "2026-12-11", "2026-12-12"]
+    _pages(paths, "a.com", [("blocked", d) for d in days])
+    _pages(paths, "b.com", [("blocked", d) for d in days] + [("short", days[0])] * 3)
+    _pages(paths, "c.com", [("short", days[0])] * 2)  # a listing or two: routine
+    got = providers.site_pages(paths, dt.date(2026, 12, 1))
+    keys = sorted((f.name, f.sig) for f in got)
+    assert keys == [
+        ("pages-blocked", "pages blocked a.com"),
+        ("pages-blocked", "pages blocked b.com"),
+        ("pages-short", "pages short b.com"),
+    ]
+    a = next(f for f in got if f.sig == "pages blocked a.com")
+    assert a.count == 3 and "https://a.com/p2" in a.where  # newest failing page
+    assert "workgraph study site retry a.com" in a.where
+    assert "never removed automatically" in a.advice
+
+
+def test_site_pages_blocked_and_network_need_count_and_days(tmp_path: Path) -> None:
+    from workgraph.agents.health import providers
+
+    paths = HubPaths(tmp_path)
+    _pages(paths, "one-day.com", [("blocked", "2026-12-12")] * 5)  # one day
+    _pages(paths, "net4.com", [("network", f"2026-12-1{i}") for i in range(4)])
+    _pages(paths, "net5.com", [("network", f"2026-12-1{i}") for i in range(5)])
+    got = {f.sig for f in providers.site_pages(paths, dt.date(2026, 12, 1))}
+    assert got == {"pages network net5.com"}
+
+
+def test_site_pages_a_kept_site_is_never_proposed_for_removal(tmp_path: Path) -> None:
+    from workgraph.agents.health import providers
+    from workgraph.agents.study import siteindex_review as review
+
+    paths = HubPaths(tmp_path)
+    review.remember_kept(paths, ["kept.dev"])
+    _pages(paths, "kept.dev", [("short", "2026-12-12")] * 3)
+    [f] = providers.site_pages(paths, dt.date(2026, 12, 1))
+    assert "You kept kept.dev: it is never removed." in f.advice
+    assert "removal" not in f.advice.lower()
