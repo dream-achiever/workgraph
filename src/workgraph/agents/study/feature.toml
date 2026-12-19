@@ -4,3 +4,8 @@ feature = "agents.study"
 [[metrics]]
 entry = "workgraph.agents.study.metrics:answer_quality"
 lower = ["disputed_share", "open_points"]
+
+# Is today's pack whole? (ADR-0104) `workgraph agents health status` shows it.
+[[complete]]
+name = "study"
+entry = "workgraph.agents.study.complete:today"

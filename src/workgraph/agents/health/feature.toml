@@ -1,0 +1,6 @@
+# Completeness of the daily health check (ADR-0104).
+feature = "agents.health"
+
+[[complete]]
+name = "health"
+entry = "workgraph.agents.health.complete:today"

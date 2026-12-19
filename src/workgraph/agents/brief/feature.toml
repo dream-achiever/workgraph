@@ -1,0 +1,6 @@
+# Completeness of the pending-work brief (ADR-0104).
+feature = "agents.brief"
+
+[[complete]]
+name = "brief"
+entry = "workgraph.agents.brief.complete:today"

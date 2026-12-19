@@ -22,3 +22,8 @@ lower = ["down_vote_share", "dead_link_share", "source_error_share"]
 entry = "workgraph.agents.career.metrics:mock_golden"
 models = true
 golden = "golden.toml"
+
+# Did today's job-leads run cover every source and keep moved boards? (ADR-0104)
+[[complete]]
+name = "career-leads"
+entry = "workgraph.agents.career.complete:today"
