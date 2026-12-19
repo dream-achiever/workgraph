@@ -10,12 +10,11 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 from workgraph import report
-from workgraph.paths import HubPaths
-from workgraph.config import AppConfig
+from workgraph.config import AppConfig as AppConfig  # old public name (ADR-0105)
 from workgraph.db import Database, Migrator
 from workgraph.discovery.environments import EnvironmentStore
 from workgraph.discovery.groups import RepoGroupStore
-from workgraph.framework import resolve_data_dir
+from workgraph.framework import resolve_data_dir as resolve_data_dir  # old name
 from workgraph.graph.affected_tests import build_affected_tests
 from workgraph.graph.blast_radius import (
     BlastRadiusRequest,
@@ -26,11 +25,14 @@ from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.log import get_logger
 from workgraph.mcp.context import ContextError, ContextRequest, build_context
 from workgraph.mcp.files import FilesRequest, build_files
+from workgraph.mcp.paths import resolve_mcp_config_path, resolve_mcp_data_dir
 from workgraph.mcp.refs import RefsRequest, build_refs
 from workgraph.mcp.search import SearchRequest, build_search
-from workgraph.platform import Platform, get_platform
+from workgraph.paths import HubPaths
+from workgraph.platform import Platform as Platform  # old public name
+from workgraph.platform import get_platform as get_platform  # old public name
 from workgraph.stats import ToolCallLogStore
-from workgraph.watch import load_watch_config
+from workgraph.watch import load_watch_config as load_watch_config  # old name
 
 logger = get_logger(__name__)
 
@@ -51,45 +53,6 @@ _CROSS_REPO_HIT_MARKERS = (
 
 def _detect_cross_repo_hit(result: str) -> bool:
     return any(marker in result for marker in _CROSS_REPO_HIT_MARKERS)
-
-
-def resolve_mcp_config_path(config_path: Path | None = None) -> Path | None:
-    """Config path the MCP surface would load: explicit override, else the
-    ``WORKGRAPH_CONFIG`` env var, else ``None`` (``load_watch_config`` then
-    falls back to cwd ``.workgraph.toml`` or defaults). Mirrors
-    ``create_mcp_server``'s own ``_cfg()`` exactly — pulled out to a public
-    function so ``workgraph doctor`` (R17) can reuse the real resolution
-    logic instead of reimplementing it and risking drift.
-    """
-    if config_path is not None:
-        return config_path
-    env_cfg = os.environ.get("WORKGRAPH_CONFIG")
-    return Path(env_cfg) if env_cfg else None
-
-
-def resolve_mcp_data_dir(
-    config_path: Path | None = None,
-    *,
-    platform: Platform | None = None,
-) -> tuple[AppConfig, Path | None, Path]:
-    """Resolve ``(config, effective_config_path, data_dir)`` exactly as the
-    MCP server's ``_open()`` does: config-file/env resolution, then the
-    ``WORKGRAPH_DATA_DIR`` env override on top. Shared with ``workgraph
-    doctor`` for the same reason as :func:`resolve_mcp_config_path`.
-
-    ``platform`` defaults to :func:`get_platform` (production). Callers that
-    already hold an injected :class:`Platform` (notably ``run_doctor``) must
-    pass it through so the MCP surface resolves the same default ``data_dir``
-    as CLI/daemon — otherwise an injected non-host OS produces a spurious
-    split-brain (R23).
-    """
-    cfg = resolve_mcp_config_path(config_path)
-    config = load_watch_config(cfg)
-    data_dir = resolve_data_dir(config, platform or get_platform())
-    env_data = os.environ.get("WORKGRAPH_DATA_DIR")
-    if env_data:
-        data_dir = Path(env_data).expanduser().resolve()
-    return config, cfg, data_dir
 
 
 def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:

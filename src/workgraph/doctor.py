@@ -52,7 +52,7 @@ from workgraph.discovery.store import RepoStore
 from workgraph.framework import resolve_data_dir
 from workgraph.jobs.failures import FailureGroup, group_failures
 from workgraph.log import default_log_file_path
-from workgraph.mcp.server import resolve_mcp_data_dir
+from workgraph.mcp.paths import resolve_mcp_data_dir
 from workgraph.platform import Platform, get_platform
 from workgraph.watch import load_watch_config
 
