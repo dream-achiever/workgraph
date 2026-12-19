@@ -139,7 +139,8 @@ def _job(tmp_path: Path, monkeypatch: Any, **cfg: Any) -> dict[str, Any]:
     monkeypatch.setattr(srun, "_left", lambda: None)
     conf = SimpleNamespace(
         site_pages_per_day=2000, site_doctor=False, site_sources_auto=False,
-        site_keep_awake=False, site_signin_job=False, **cfg,
+        site_keep_awake=False, site_signin_job=False, site_signin_advice=False,
+        **cfg,
     )  # fmt: skip
     out = srun.job(HubPaths(home=tmp_path), online=True, today=DAY, cfg=conf)
     return {"out": out, "kw": seen}

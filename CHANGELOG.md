@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.169.3] - 2026-12-19
+
+- fix(study): close failed home-page fetches in the sign-in advice and keep tests off the real web
+
 ## [0.169.2] - 2026-12-19
 
 - fix(health): run the health check hourly while online and stop filing reinstalls, missing scripts, sitemap 429s and cut names as failures

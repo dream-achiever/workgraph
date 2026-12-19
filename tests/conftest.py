@@ -227,3 +227,18 @@ def _site_skip_never_reaches_the_real_trash(
 
     trash = tmp_path_factory.mktemp("trash")
     monkeypatch.setattr(siteindex_discard, "TRASH", lambda: Path(trash))
+
+
+@pytest.fixture(autouse=True)
+def _site_index_never_fetches_the_real_web(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The sign-in advice step (on by default since 2026-12-19) fetched real
+    home pages from every test that ran the site-index job with a default
+    config: 80 s each and unclosed HTTP 403s that failed the run. Its
+    default fetcher is ``siteindex_http.page`` (looked up at call time); a
+    test that wants pages passes its own ``fetch``."""
+    from workgraph.agents.study import siteindex_http
+
+    def offline(url: str, *a: object, **k: object) -> bytes:
+        raise OSError(f"no network in tests: {url}")
+
+    monkeypatch.setattr(siteindex_http, "page", offline)

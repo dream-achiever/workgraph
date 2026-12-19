@@ -148,7 +148,9 @@ def _job(
         doctor, "run", lambda *a, **kw: seen.append(kw.get("deadline")) or {}
     )
     logs: list[str] = []
-    cfg = SimpleNamespace(site_pages_per_day=0, site_doctor=True)
+    cfg = SimpleNamespace(
+        site_pages_per_day=0, site_doctor=True, site_signin_advice=False
+    )
     out = srun.job(paths, True, cfg=cfg, today=DAY, log=logs.append,
                    signin_step=lambda *a: {"signed": 1})  # fmt: skip
     return out, seen, logs

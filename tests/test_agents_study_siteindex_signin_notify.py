@@ -87,7 +87,10 @@ def test_job_hands_the_signin_steps_waiting_sites_to_the_reminder(
     monkeypatch.setattr(siteindex_run, "run", lambda *a, **k: {"sites": {}})
     monkeypatch.setattr(siteindex_run, "review_step", lambda *a, **k: {})
     cfg = argparse.Namespace(
-        site_pages_per_day=0, site_sources_auto=False, site_doctor=False
+        site_pages_per_day=0,
+        site_sources_auto=False,
+        site_doctor=False,
+        site_signin_advice=False,
     )
     posted: list[Any] = []
     out = siteindex_run.job(

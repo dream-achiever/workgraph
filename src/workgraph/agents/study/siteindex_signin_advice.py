@@ -32,6 +32,7 @@ Nothing is ever signed in or out: cookies are read by name only.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import re
@@ -191,7 +192,11 @@ def home_page(host: str, fetch: Fetch) -> tuple[str, str, str]:
 
     try:
         raw = fetch(f"https://{host}/").decode("utf-8", "replace")
-    except Exception:  # unreachable, refused, bot check: no evidence
+    except Exception as exc:  # unreachable, refused, bot check: no evidence
+        close = getattr(exc, "close", None)  # an HTTPError holds its response
+        if callable(close):  # open (2026-12-19: unclosed 403s in every run)
+            with contextlib.suppress(Exception):
+                close()
         return "", "", ""
     title, text = sites.page_text(raw)
     if not title:

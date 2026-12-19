@@ -333,7 +333,10 @@ def test_job_steps_and_their_failures(
         raise OSError("browser gone")
 
     cfg = types.SimpleNamespace(
-        site_pages_per_day=0, site_sources_auto=True, site_doctor=True
+        site_pages_per_day=0,
+        site_sources_auto=True,
+        site_doctor=True,
+        site_signin_advice=False,
     )
     logs: list[str] = []
     out = run.job(

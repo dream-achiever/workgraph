@@ -558,3 +558,20 @@ def test_saved_file_is_json_with_a_report_beside_it(paths: HubPaths) -> None:
     advice.save(paths, {"day": DAY.isoformat(), "hosts": {}})
     assert json.loads(advice.path_of(paths).read_text())["hosts"] == {}
     assert (store.root(paths) / advice.REPORT).is_file()
+
+
+def test_home_page_closes_an_http_error_it_swallows() -> None:
+    # 2026-12-19: every 403 home page left its response open (ResourceWarning)
+    import io
+    import urllib.error
+
+    from workgraph.agents.study import siteindex_signin_advice as adv
+
+    body = io.BytesIO(b"forbidden")
+    err = urllib.error.HTTPError("https://x.example/", 403, "Forbidden", {}, body)  # type: ignore[arg-type]
+
+    def fetch(url: str) -> bytes:
+        raise err
+
+    assert adv.home_page("x.example", fetch) == ("", "", "")
+    assert body.closed

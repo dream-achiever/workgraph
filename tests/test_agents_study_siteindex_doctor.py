@@ -212,7 +212,9 @@ def test_job_runs_the_doctor_unless_switched_off(
     monkeypatch.setattr(
         doctor, "run", lambda paths, cfg, today, log: calls.append("d") or {"day": "x"}
     )
-    cfg = SimpleNamespace(site_pages_per_day=0, site_doctor=True)
+    cfg = SimpleNamespace(
+        site_pages_per_day=0, site_doctor=True, site_signin_advice=False
+    )
     out = srun.job(paths, True, cfg=cfg, today=DAY, signin_step=lambda *a: {})
     assert out["doctor"] == {"day": "x", "stuck": 0} and calls == ["d"]
     cfg.site_doctor = False
