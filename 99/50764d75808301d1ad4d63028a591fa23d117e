@@ -1,0 +1,30 @@
+tests/test_state_callers.py
+  s_2a4b50431ca4b5::t_b14e3df2720537 1-187
+  s_2a4b50431ca4b5::t_49c7ab6120e38a 188-190
+tests/test_state_bans.py
+  s_372a4fbbd0e43a::t_567bdf0bb838c9 1-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9950764d75808301d1ad4d63028a591fa23d117e",
+  "prompts": {},
+  "sessions": {
+    "s_2a4b50431ca4b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22266a95-e02a-437c-894e-1ee670a26b14",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_372a4fbbd0e43a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6441e44-f88f-4e00-be2a-175a896eca18",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
