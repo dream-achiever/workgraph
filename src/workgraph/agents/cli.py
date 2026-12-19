@@ -8,6 +8,7 @@ import json
 import sys
 from pathlib import Path
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths, SyncContext
 
 
@@ -1359,13 +1360,12 @@ def _cmd_doctor(args: argparse.Namespace, paths: HubPaths) -> int:
 
     findings = doc.run_doctor(paths)
     import contextlib
-    import datetime as _dt
 
     with contextlib.suppress(OSError):  # `health status` shows the hub checks
 
         from workgraph.agents.health import providers as _hp
 
-        _hp.save_doctor(paths, findings, _dt.datetime.now())
+        _hp.save_doctor(paths, findings, clock.local())
     print(doc.to_json(findings) if args.json else "\n".join(doc.render(findings)))
     return 1 if any(f.level == "error" for f in findings) else 0
 

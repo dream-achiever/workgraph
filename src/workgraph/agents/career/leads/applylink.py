@@ -33,6 +33,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career.leads import config as cfgmod
 from workgraph.agents.career.leads.fetch import UA, Fetch
 from workgraph.agents.career.leads.normalize import Lead
@@ -351,7 +352,7 @@ def company_board(
     """(kind, slug) of the company's public board, remembered in ``known``."""
     key = company.strip().lower()
     hit = known.get(key)
-    today = dt.date.today()
+    today = clock.today()
     if isinstance(hit, dict):
         with contextlib.suppress(ValueError, TypeError):
             if (

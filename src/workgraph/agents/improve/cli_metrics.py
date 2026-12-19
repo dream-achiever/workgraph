@@ -4,11 +4,11 @@
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import sys
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.improve import metrics as mx
 
@@ -87,7 +87,7 @@ def _metrics(args: argparse.Namespace, paths: HubPaths) -> int:
     res = mx.run(
         paths,
         specs,
-        now=dt.datetime.now(),
+        now=clock.local(),
         with_models=args.models,
         load_models=_load_models(paths),
         feature=args.feature,

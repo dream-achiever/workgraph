@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workgraph import featurelog
+from workgraph import clock, featurelog
 from workgraph.agents.career.coding import mastery, mistakes
 from workgraph.agents.career.coding import store as cstore
 from workgraph.agents.context import HubPaths
@@ -171,7 +171,7 @@ def run(
     from workgraph.agents.localmodels.backend import OutsideModelHours
     from workgraph.agents.study.llm import MODEL_ERRORS, _json_call
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     todo = ready(paths)[:limit]
     if not todo:
         return []

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import store
 from workgraph.agents.career.presence import repair, settings
 from workgraph.agents.context import HubPaths
@@ -88,7 +89,7 @@ def check(
     dispatcher: Dispatcher | None = None,
 ) -> Watch:
     out = Watch()
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     job = _job(paths, want, out)
     if job is None:
         return out  # you removed it: nothing to watch

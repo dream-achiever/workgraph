@@ -14,12 +14,13 @@ Only values the export states are kept; nothing is guessed.
 from __future__ import annotations
 
 import csv
-import datetime as dt
 import io
 import re
 import zipfile
 from pathlib import Path
 from typing import Any
+
+from workgraph import clock
 
 _URL = re.compile(r"https?://[^\s,\]\[\"']+")
 # LinkedIn names its exports Basic_/Complete_LinkedInDataExport_<date>.zip;
@@ -175,5 +176,5 @@ def newest_export(folder: Path) -> Path | None:
 def stamp(source: Path) -> str:
     """Identity of one export file: name, size and change time."""
     st = source.stat()
-    when = dt.datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds")
+    when = clock.local_at(st.st_mtime).isoformat(timespec="seconds")
     return f"{source.name}|{st.st_size}|{when}"

@@ -41,6 +41,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import store
 from workgraph.agents.context import HubPaths
 
@@ -225,7 +226,7 @@ def load(
 ) -> list[Entry]:
     """Every entry, fetched again when the cache is a week old (or
     ``refresh``); a source that cannot be read keeps its cached entries."""
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     cache = store.read_obj(cache_path(paths))
     sources: dict[str, Any] = dict(cache.get("sources") or {})
     if refresh or stale(cache, now) or not sources:

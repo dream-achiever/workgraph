@@ -9,11 +9,11 @@ Nothing is published to GitHub without ``--apply``, or ``--auto`` with the
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import store
 from workgraph.agents.career.presence import improve, settings, sync
@@ -160,7 +160,7 @@ def _sync(
             plan.live, plan.repos, gh.has_readme, plan.prof.linkedin
         )
         failing = {c.name: c.fix for c in items if not c.ok}
-        day = dt.date.today().isoformat()
+        day = clock.today().isoformat()
         plan.suggestions += improve.score_trend(
             paths, score_mod.total(items), failing, day
         )

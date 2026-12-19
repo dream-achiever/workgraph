@@ -7,7 +7,6 @@ the baseline keeps a SHA-256 fingerprint of path, rule and line text.
 
 from __future__ import annotations
 
-import datetime as dt
 import hashlib
 import json
 import re
@@ -17,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.precommit.config import Config
 from workgraph.preflight import secret_rule
 from workgraph.state import write_text_atomic
@@ -138,7 +138,7 @@ def write_baseline(root: Path, conf: Config, findings: list[Finding]) -> Path:
         "_doc": "Reviewed secret-scan findings (ADR-0074). Fingerprints only, never "
         "values. Each entry is accepted by a person; a real secret still needs "
         "rotation.",
-        "written_on": dt.date.today().isoformat(),
+        "written_on": clock.today().isoformat(),
         "findings": [
             f.to_json() for f in sorted(findings, key=lambda f: (f.path, f.line))
         ],

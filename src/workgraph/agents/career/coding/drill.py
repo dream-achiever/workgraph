@@ -24,6 +24,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career.coding import store as cstore
 from workgraph.agents.context import HubPaths
 
@@ -114,7 +115,7 @@ def recent(
 ) -> list[dict[str, Any]]:
     from workgraph.agents.career import store
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     since = (today - dt.timedelta(days=days)).isoformat()
     return [
         r for r in store.read_rows(drills_path(paths)) if str(r.get("at", "")) >= since

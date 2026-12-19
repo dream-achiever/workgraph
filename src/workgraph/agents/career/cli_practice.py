@@ -11,6 +11,7 @@ import datetime as dt
 import json
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import debrief, mock, review
 from workgraph.agents.context import HubPaths
@@ -117,7 +118,7 @@ def _debrief(
         args.company,
         args.round_name,
         questions,
-        now=dt.datetime.now(),
+        now=clock.local(),
         day=dt.date.fromisoformat(args.date) if args.date else None,
         outcome=args.outcome,
         predicted=args.predicted,
@@ -176,7 +177,7 @@ def _round(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
 
 def _rounds(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -> int:
     rows = sorted(debrief.load_rounds(paths), key=lambda r: str(r.get("date")))
-    missing = {r["id"] for r in debrief.missing_debriefs(paths, dt.date.today())}
+    missing = {r["id"] for r in debrief.missing_debriefs(paths, clock.today())}
     if not rows:
         print("no rounds noted (`career round COMPANY --date D --round R`)")
     for r in rows:
@@ -211,7 +212,7 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
     role = args.role or cfg.mock_role(paths)
     level = args.level or cfg.level
     rubric = mock.load_rubric(paths, args.kind)
-    day = dt.date.today()
+    day = clock.today()
     q = (
         mock.Question(args.question, "given")
         if args.question
@@ -262,7 +263,7 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
             print(f"  judge failed: {e}")
     found = read_next(paths, q.text)
     row = mock.save(
-        paths, s, lines, verdicts, m[1] if m else "", dt.datetime.now(),
+        paths, s, lines, verdicts, m[1] if m else "", clock.local(),
         [p["url"] for p in found],
     )  # fmt: skip
     _print_result(row)
@@ -384,7 +385,7 @@ def _describe(paths: HubPaths, key: str) -> tuple[str, str] | None:
 def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -> int:
     from workgraph.agents.career.cli import ask_line
 
-    day = dt.date.today()
+    day = clock.today()
     data = review.load(paths)
     keys = review.due(data, day, max(1, args.n) * 3)
     done = 0

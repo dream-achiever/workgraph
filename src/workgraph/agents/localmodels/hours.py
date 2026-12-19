@@ -27,6 +27,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import holidays, wfh
 from workgraph.state import write_text_atomic
@@ -215,7 +216,7 @@ def next_open(
     work-from-home day or a holiday (``Hours.next_open`` alone skipped
     neither: "opens Thu 09:00" on a WFH Thursday). None: none within
     ``DAYS_OFF_AHEAD`` days."""
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     h = hours or load_safe(paths)
     at = now
     for _ in range(DAYS_OFF_AHEAD):
@@ -241,7 +242,7 @@ def allowed(paths: HubPaths, now: dt.datetime | None = None) -> bool:
     """May model work run now? Never on a WFH day or a holiday; outside the
     hours only the developer's own commands (unless the hours apply to all
     work)."""
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     if day_off(paths, now.date()):
         return False
     hours = load_safe(paths)
@@ -256,7 +257,7 @@ def allowed(paths: HubPaths, now: dt.datetime | None = None) -> bool:
 
 def closed_reason(paths: HubPaths, now: dt.datetime | None = None) -> str:
     """``""`` when model work may run now, else why not."""
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     if allowed(paths, now):
         return ""
     why = day_off(paths, now.date())

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -140,7 +141,7 @@ def load_safe(paths: HubPaths) -> Wfh:
 
 
 def save(paths: HubPaths, wfh: Wfh, today: dt.date | None = None) -> Wfh:
-    wfh = wfh.pruned(today or dt.date.today())
+    wfh = wfh.pruned(today or clock.today())
     data = _read(paths)
     if wfh.to_json():
         data["wfh"] = wfh.to_json()

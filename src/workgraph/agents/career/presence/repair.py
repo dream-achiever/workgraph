@@ -14,7 +14,6 @@ Runs before every plan. Local, reversible and logged (``log.jsonl``):
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import os
 import subprocess
@@ -22,6 +21,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import store
 from workgraph.agents.career.presence import activity, counters, settings
 from workgraph.agents.context import HubPaths
@@ -49,7 +49,7 @@ def save(paths: HubPaths, data: dict[str, Any]) -> None:
 def log(paths: HubPaths, event: dict[str, Any]) -> None:
     path = settings.presence_dir(paths) / "log.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    row = {"at": dt.datetime.now().isoformat(timespec="seconds"), **event}
+    row = {"at": clock.local().isoformat(timespec="seconds"), **event}
     append_text(path, json.dumps(row) + "\n")
 
 
@@ -191,7 +191,7 @@ def record_repairs(paths: HubPaths, repairs: list[str]) -> None:
 
 def record_run(paths: HubPaths, problems: list[str], repairs: list[str]) -> None:
     health = load(paths)
-    health["last_run"] = dt.datetime.now().isoformat(timespec="seconds")
+    health["last_run"] = clock.local().isoformat(timespec="seconds")
     health["problems"] = problems
     if repairs:
         health["repairs"] = (list(health.get("repairs") or []) + repairs)[-20:]

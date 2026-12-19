@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import datetime as dt
 import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.brief import config as cfg
 from workgraph.agents.brief import runner, schedule, slots
 from workgraph.agents.context import HubPaths
@@ -85,7 +85,7 @@ def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:
         )
     else:
         result = runner.run_now(paths, use_model=not getattr(args, "no_model", False))
-    stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    stamp = clock.local().strftime("%Y-%m-%d %H:%M:%S")
     if getattr(args, "json", False):
         print(json.dumps(dataclasses.asdict(result), indent=2))
     elif result.status == "skipped":
@@ -104,7 +104,7 @@ def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:
 def _cmd_status(args: argparse.Namespace, paths: HubPaths) -> int:
     config = cfg.load_config(paths)
     state = slots.load_state(paths)
-    now = dt.datetime.now()
+    now = clock.local()
     nxt = slots.next_slot(config, now)
     data: dict[str, Any] = {
         "config": config.to_json(paths),

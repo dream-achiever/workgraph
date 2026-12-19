@@ -16,11 +16,11 @@ import shlex
 import shutil
 import tomllib
 from dataclasses import dataclass, field
-from datetime import date
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -187,11 +187,11 @@ def alias_text(
     owner: Owner, original: Path, today: str | None = None, python: bool = False
 ) -> str:
     if python:
-        return _python_alias(owner, original, today or date.today().isoformat())
+        return _python_alias(owner, original, today or clock.today().isoformat())
     orig = shlex.quote(str(original))
     lines = [
         "#!/bin/sh",
-        f"{MARKER} ({today or date.today().isoformat()})",
+        f"{MARKER} ({today or clock.today().isoformat()})",
         f"# original kept at {original}; `workgraph agents adopt --undo {owner.name}`",
         f'WG=$(command -v workgraph) || exec {orig} "$@"',
     ]

@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.handoff import config
 from workgraph.agents.handoff.assess import Assessment
 from workgraph.agents.handoff.transcript import Stats
@@ -137,7 +138,7 @@ def render(
         bad = verify_text.unverified(body, "\n".join(sources), home=str(base))
         unverified = [t.text for t in bad]
         body = verify_text.mark(body, bad).rstrip("\n")
-    stamp = (now or dt.datetime.now()).strftime("%Y-%m-%d %H:%M")
+    stamp = (now or clock.local()).strftime("%Y-%m-%d %H:%M")
     out = [
         f"# Context capsule: {project}",
         "",
@@ -205,7 +206,7 @@ def write(
     _private_dir(data)
     folder = data / project
     _private_dir(folder)
-    stamp = (now or dt.datetime.now()).strftime("%Y%m%d-%H%M%S")
+    stamp = (now or clock.local()).strftime("%Y%m%d-%H%M%S")
     path = folder / f"{stamp}-{(s.session or 'manual')[:8]}.md"
     _private_write(path, text)
     latest = folder / "latest.md"

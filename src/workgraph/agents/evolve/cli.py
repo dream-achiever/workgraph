@@ -4,13 +4,13 @@
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve import config as cfgmod
 from workgraph.agents.evolve import report, runner, store, track
@@ -76,7 +76,7 @@ def add_evolve_parser(asub: Any) -> None:
 
 
 def _log(msg: str) -> None:
-    print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", flush=True)
+    print(f"[{clock.local():%H:%M:%S}] {msg}", flush=True)
 
 
 def cmd_evolve(args: argparse.Namespace, paths: HubPaths) -> int:
@@ -133,7 +133,7 @@ def _run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) ->
             "no repos configured; only hub probes run (`evolve config --add-repo PATH`)"
         )
     rec, path = runner.run(
-        paths, cfg, dt.datetime.now(), _log, _models(paths, cfg),
+        paths, cfg, clock.local(), _log, _models(paths, cfg),
         with_ideas=not args.no_ideas, tests=not args.no_tests,
     )  # fmt: skip
     ok = sum(1 for p in rec["probes"] if p["status"] == "pass")
@@ -190,9 +190,7 @@ def _report(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig)
 
 def _track(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) -> int:
     data = store.load(paths)
-    changes = runner.track_all(
-        paths, cfg, data, dt.date.today(), not args.no_tests, _log
-    )
+    changes = runner.track_all(paths, cfg, data, clock.today(), not args.no_tests, _log)
     store.save(paths, data)
     print(f"{len(changes)} status change(s)")
     return 0
@@ -246,7 +244,7 @@ def _ideas(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) 
         idea["status"] = "rejected"
         idea["reason"] = args.reason
         idea.setdefault("history", []).append(
-            {"day": dt.date.today().isoformat(), "from": "proposed", "to": "rejected",
+            {"day": clock.today().isoformat(), "from": "proposed", "to": "rejected",
              "why": [args.reason]}
         )  # fmt: skip
     elif command == "evidence":
@@ -269,7 +267,7 @@ def _ideas(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) 
         if problem:
             raise ValueError(f"cannot accept {idea['id']}: {problem}")
         idea["status"] = "planned"
-        idea["accepted"] = dt.date.today().isoformat()
+        idea["accepted"] = clock.today().isoformat()
         idea.setdefault("history", []).append(
             {"day": idea["accepted"], "from": "proposed", "to": "planned",
              "why": ["accepted; every check fails today"]}

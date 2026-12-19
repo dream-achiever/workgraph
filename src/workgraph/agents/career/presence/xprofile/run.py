@@ -13,6 +13,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from workgraph import clock
 from workgraph.agents.career.presence import counters, improve, repair, settings
 from workgraph.agents.career.presence.model import Profile
 from workgraph.agents.career.presence.xprofile import header, kit, live
@@ -59,7 +60,7 @@ def run(
     handle = handle_of(conf)
     if not handle:
         return None
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     health = repair.load(paths)
     counters.fill_settings(conf, dict(health.get("counters") or {}))
     k = kit.build(prof, login, conf, now.date())

@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.brief.config import BriefConfig, RepoSpec
 from workgraph.agents.context import HubPaths
 
@@ -309,13 +310,12 @@ def _health_items(paths: HubPaths) -> list[Item]:
 
 def _study_items(paths: HubPaths) -> list[Item]:
     """This week's study practice; empty when study is not in use."""
-    import datetime as dt
 
     from workgraph.agents.study import learn
 
     items: list[Item] = []
     try:
-        line = learn.brief_line(paths, dt.date.today())
+        line = learn.brief_line(paths, clock.today())
     except (OSError, ValueError):
         line = ""
     if line:
@@ -338,12 +338,11 @@ def _site_goal_items(paths: HubPaths) -> list[Item]:
 
 def _career_items(paths: HubPaths) -> list[Item]:
     """Today's new job leads and due pipeline follow-ups; empty when unused."""
-    import datetime as dt
 
     from workgraph.agents.career import pipeline
     from workgraph.agents.career.leads import runner
 
-    today = dt.date.today()
+    today = clock.today()
     out: list[Item] = []
     try:
         data = runner.load_day(paths, today)
@@ -422,7 +421,7 @@ def repo_facts(paths: HubPaths, spec: RepoSpec, now: dt.datetime) -> RepoFacts:
 def collect(
     paths: HubPaths, config: BriefConfig, now: dt.datetime | None = None
 ) -> Facts:
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     facts = Facts(now.strftime("%Y-%m-%d %H:%M"))
     facts.repos = [repo_facts(paths, spec, now) for spec in config.repos]
     facts.hub, _ = _safe("hub queues", hub_items, paths)

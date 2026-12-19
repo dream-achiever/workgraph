@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 
 RETRY_LATER = 75  # EX_TEMPFAIL: outside the model hours; run again later
@@ -416,7 +417,7 @@ def _cmd_usage(args: argparse.Namespace, paths: HubPaths) -> int:
 
     from workgraph.agents.localmodels import guard
 
-    since = (dt.date.today() - dt.timedelta(days=max(0, args.days))).isoformat()
+    since = (clock.today() - dt.timedelta(days=max(0, args.days))).isoformat()
     rows = guard.summary(guard.read_rows(paths, since), by=args.by)
     if args.json:
         print(json.dumps(rows, indent=2))
@@ -432,7 +433,6 @@ def _cmd_usage(args: argparse.Namespace, paths: HubPaths) -> int:
 
 
 def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
-    import datetime as dt
 
     from workgraph.agents.localmodels import hours
 
@@ -463,7 +463,7 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
         return 2
     from workgraph.agents.localmodels import holidays, wfh
 
-    now = dt.datetime.now()
+    now = clock.local()
     nxt = hours.next_open(paths, now, current)  # skips WFH days and holidays
     wfh_today = wfh.load_safe(paths).on(now.date())
     holiday_today = holidays.load_safe(paths).name(now.date())
@@ -513,7 +513,7 @@ def _cmd_wfh(args: argparse.Namespace, paths: HubPaths) -> int:
 
     from workgraph.agents.localmodels import wfh
 
-    today = dt.date.today()
+    today = clock.today()
     try:
         current = wfh.load(paths)
         day = dt.date.fromisoformat(wfh.parse_date(args.date)) if args.date else today
@@ -542,7 +542,7 @@ def _cmd_holidays(args: argparse.Namespace, paths: HubPaths) -> int:
 
     from workgraph.agents.localmodels import holidays
 
-    today = dt.date.today()
+    today = clock.today()
     try:
         current = holidays.load(paths)
         day = today

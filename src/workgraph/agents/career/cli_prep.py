@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import estimate, kata, lld_solid, mock, offer, talktrack
 from workgraph.agents.context import HubPaths
@@ -99,7 +100,7 @@ def _kata(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
 
 def _kata_start(args: argparse.Namespace, paths: HubPaths) -> int:
     k = kata.load(args.name)
-    now = dt.datetime.now()
+    now = clock.local()
     dest = (
         Path(args.dir).expanduser()
         if args.dir
@@ -120,7 +121,7 @@ def _kata_check(
     meta = kata.read_meta(folder)
     if kata.pytest_missing():
         raise RuntimeError("pytest is not installed for this Python; cannot run tests")
-    now = dt.datetime.now()
+    now = clock.local()
     minutes = kata.elapsed_minutes(meta, now)
     tests = kata.run_tests(folder)
     if tests.get("error"):
@@ -287,7 +288,7 @@ def _talktrack(
             print(f"model failed ({str(exc)[:120]}); writing the skeleton instead")
     if not text:
         text = talktrack.skeleton(facts)
-    talktrack.save(out, talktrack.with_dropped(text, dropped), dt.datetime.now())
+    talktrack.save(out, talktrack.with_dropped(text, dropped), clock.local())
     print(f"talk track: {out}")
     if dropped:
         print(f"dropped {len(dropped)} sentence(s) not grounded in the repo:")
@@ -311,7 +312,7 @@ def _offer(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
             args.vest_years,
             args.joining,
             args.currency,
-            dt.datetime.now(),
+            clock.local(),
         )
         offers = offer.upsert(offers, new)
         offer.save(paths, offers)

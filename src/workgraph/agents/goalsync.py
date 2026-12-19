@@ -22,7 +22,6 @@ versions below it do not count.
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import hashlib
 import json
 import re
@@ -31,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workgraph import report
+from workgraph import clock, report
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -224,7 +223,7 @@ def sync(paths: HubPaths, dry: bool = False, force: bool = False) -> list[str] |
         state.update(
             synced=p.digest,
             version=p.version,
-            synced_at=dt.datetime.now().isoformat(timespec="seconds"),
+            synced_at=clock.local().isoformat(timespec="seconds"),
             applied=done,
         )
         save_state(paths, state)

@@ -5,13 +5,13 @@ export``; ``redact`` and ``postmortem`` live in ``cli_stories_safe.py``."""
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import random
 import time
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import stories, stories_draft, stories_drill, stories_star
 from workgraph.agents.context import HubPaths
@@ -98,7 +98,7 @@ def _draft(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
     for c in pick:
         print(f"drafting {c.id} ({c.path.name}) ...", flush=True)
         s = stories_draft.draft(
-            c.path, cfg.private_terms, (m[0], m[1]) if m else None, dt.datetime.now()
+            c.path, cfg.private_terms, (m[0], m[1]) if m else None, clock.local()
         )
         data = stories.load(paths)  # reload: a slow model may overlap a review
         if not stories_draft.upsert(data, s, args.force):
@@ -321,7 +321,7 @@ def _drill(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
     from workgraph.agents.career.cli import ask_lines, try_models
 
     data = stories.load(paths)
-    day = dt.date.today()
+    day = clock.today()
     rng = random.Random()
     s: dict[str, Any] | None
     if args.id:
@@ -388,7 +388,7 @@ def _drill(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) 
         lines, verdicts, errors = mock.grade(rubric, sess, [(m[0], n) for n in names])
         for e in errors:
             print(f"  judge failed: {e}")
-        row = mock.save(paths, sess, lines, verdicts, "", dt.datetime.now())
+        row = mock.save(paths, sess, lines, verdicts, "", clock.local())
         if row["overall"] is not None:
             print(f"Judges ({', '.join(row['judges'])}): {row['overall']}/10")
         for x in row.get("fix") or []:

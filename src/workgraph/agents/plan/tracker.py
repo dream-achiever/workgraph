@@ -11,6 +11,7 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
+from workgraph import clock
 from workgraph.agents.plan.evidence import run_check
 
 TRACKER_NAME = "tracker.yaml"
@@ -170,7 +171,7 @@ def validate(
     strict: bool = False,
     root: Path | None = None,
 ) -> Result:
-    today = today or dt.date.today()
+    today = today or clock.today()
     try:
         data = load(tracker)
     except (OSError, ValueError, yaml.YAMLError) as exc:

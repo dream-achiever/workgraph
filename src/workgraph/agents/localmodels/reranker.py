@@ -33,6 +33,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 
 LABEL = "com.workgraph.reranker"
@@ -111,7 +112,7 @@ def may_run(paths: HubPaths, now: dt.datetime | None = None) -> str:
     """ "" inside the model hours of an office day, else why not."""
     from workgraph.agents.localmodels import hours
 
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     why = hours.day_off(paths, now.date())
     if why:
         return why

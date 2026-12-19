@@ -26,7 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-BASE = dt.datetime(2026, 3, 2, 8, 0)  # fixed, so a seed always gives the same file
+BASE = dt.datetime(2026, 3, 2, 8, 0)  # noqa: DTZ001 - fixed seed date
 ROWS = 60
 
 

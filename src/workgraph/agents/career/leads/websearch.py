@@ -17,7 +17,6 @@ aggregators are skipped. ``per_day`` caps the queries (free tiers are small).
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import os
 import re
@@ -28,6 +27,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career.leads import applylink
 from workgraph.agents.career.leads import config as cfgmod
 from workgraph.agents.career.leads.config import SearchConfig
@@ -217,7 +217,7 @@ def find(
     ``NOT_FOUND`` for each lead whose every query ran without a hit. A lead
     cut off by the budget or by a failed call is left out, so the next run
     searches it again."""
-    today = dt.date.today().isoformat()
+    today = clock.today().isoformat()
     usage = read_obj(usage_path(paths))
     used = int(usage.get(today, 0) or 0)
     out: dict[str, applylink.ApplyLink] = {}

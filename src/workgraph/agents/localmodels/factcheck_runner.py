@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import factcheck
@@ -153,7 +154,7 @@ def run(
 ) -> dict[str, Any]:
     """Check one answer (or say why not) and log it. Never raises."""
     settings = settings or load_settings(paths)
-    started = dt.datetime.now()
+    started = clock.local()
     report: dict[str, Any]
     why = factcheck.may_check(paths, now)
     if why:
@@ -182,7 +183,7 @@ def run(
                 "model": req.model,
                 "why": f"{type(exc).__name__}: {str(exc)[:160]}",
             }
-    report["seconds"] = round((dt.datetime.now() - started).total_seconds(), 1)
+    report["seconds"] = round((clock.local() - started).total_seconds(), 1)
     write_log(
         paths,
         {

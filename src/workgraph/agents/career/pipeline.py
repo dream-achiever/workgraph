@@ -12,6 +12,7 @@ import datetime as dt
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career.store import (
     career_dir,
     now_iso,
@@ -180,7 +181,7 @@ def mark_applied(
         lead_id=lead_id,
         stage="applied",
         next_action="follow up",
-        due=(dt.date.today() + dt.timedelta(days=7)).isoformat(),
+        due=(clock.today() + dt.timedelta(days=7)).isoformat(),
     )
     data = load(paths)
     job = find(data, str(job["id"]))

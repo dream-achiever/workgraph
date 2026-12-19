@@ -23,7 +23,6 @@ original to ``~/.mcp/backups/<stamp>-split-doc/``.
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import os
 import re
@@ -32,6 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
@@ -152,7 +152,7 @@ def plan_split(source: Path, level: int = 2) -> Plan:
 
 def apply_split(paths: HubPaths, plan: Plan) -> Path:
     """Write the parts and the index; return the backup folder."""
-    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = clock.local().strftime("%Y%m%d-%H%M%S")
     backup = paths.backups_dir / f"{stamp}-split-doc"
     backup.mkdir(parents=True, exist_ok=True)
     shutil.copy2(plan.source, backup / plan.source.name)

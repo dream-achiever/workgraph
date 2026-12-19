@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import datetime as dt
 import hashlib
 import json
 import secrets
@@ -13,7 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workgraph import report
+from workgraph import clock, report
 from workgraph.agents.bench.cases import Case, cases_hash, score
 from workgraph.agents.context import HubPaths
 
@@ -159,9 +158,9 @@ def run_suite(
     preconditions.update({f"requires {r}": not why for r, why in pre_failures.items()})
     total = round(sum(scores.values()) / len(scores), 4) if scores else 0.0
     return {
-        "id": dt.datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3),
+        "id": clock.local().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3),
         "suite": suite,
-        "at": dt.datetime.now().isoformat(timespec="seconds"),
+        "at": clock.local().isoformat(timespec="seconds"),
         "commit": commit,
         "model": model,
         "runner": runner,

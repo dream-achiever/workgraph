@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
-import datetime as dt
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import store
 from workgraph.agents.career.coding import cadence, explain, mastery, mistakes
 from workgraph.agents.career.coding import store as cstore
@@ -70,7 +70,7 @@ _SITE = {"leetcode": "LeetCode", "codeforces": "Codeforces", "atcoder": "AtCoder
 
 
 def _when(ts: int) -> str:
-    return dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d") if ts else "never"
+    return clock.local_at(ts).strftime("%Y-%m-%d") if ts else "never"
 
 
 def render(

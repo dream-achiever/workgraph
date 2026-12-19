@@ -4,11 +4,11 @@
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import fde_data, fde_grade, fde_sim, mock
 from workgraph.agents.context import HubPaths
@@ -70,7 +70,7 @@ def _sim(
     from workgraph.agents.career.cli import ask_lines, try_models
 
     sc = fde_sim.load(paths, args.scenario)
-    now = dt.datetime.now()
+    now = clock.local()
     dest = (
         Path(args.dir).expanduser()
         if args.dir
@@ -106,7 +106,7 @@ def _sim(
         for ln in (graded or {}).get("lines") or []:
             score = "-" if ln["score"] is None else f"{ln['score']:.1f}"
             print(f"  {ln['name']:20} {score:>5}  {ln['status']}")
-    row = fde_grade.row(sc, meta, dest, res, cov, graded, dt.datetime.now())
+    row = fde_grade.row(sc, meta, dest, res, cov, graded, clock.local())
     from workgraph.agents.study import index_source
 
     found = index_source.for_topics(paths, fde_sim.read_topics(sc, cov))

@@ -38,6 +38,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock as _clock
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -150,7 +151,7 @@ def add(
         "argv": list(argv),
         "why": why.strip()[:300],
         **({"todo": todo} if todo else {}),
-        "added": (now or dt.datetime.now()).isoformat(timespec="seconds"),
+        "added": (now or _clock.local()).isoformat(timespec="seconds"),
         "status": "pending",
         "tries": 0,
     }
@@ -313,7 +314,7 @@ def run_due(
     must stop by then (it continues on the next run), so a daily job is not
     left waiting for hours behind the queue."""
     fixed = now
-    current = now_fn or (lambda: fixed or dt.datetime.now())
+    current = now_fn or (lambda: fixed or _clock.local())
     slot = slot or (lambda t: next_slot(paths, t))
     now = now or current()
     closed = office_open(paths, now)

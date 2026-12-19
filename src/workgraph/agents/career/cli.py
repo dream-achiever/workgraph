@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import brag, debrief, mock, review
 from workgraph.agents.career import config as cfgmod
 from workgraph.agents.context import HubPaths
@@ -126,7 +127,7 @@ def add_career_parser(asub: Any) -> None:
 
 
 def _log(msg: str) -> None:
-    print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", flush=True)
+    print(f"[{clock.local():%H:%M:%S}] {msg}", flush=True)
 
 
 def cmd_career(args: argparse.Namespace, paths: HubPaths) -> int:
@@ -306,7 +307,7 @@ def _brag(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
 def _brag_collect(
     paths: HubPaths, cfg: cfgmod.CareerConfig, since: str | None, no_model: bool
 ) -> int:
-    now = dt.datetime.now()
+    now = clock.local()
     start = dt.datetime.fromisoformat(since) if since else None
     m = None if no_model else try_models(paths, cfg)
     res = brag.collect(
@@ -391,7 +392,7 @@ def _collect(
 ) -> int:
     """Daily job: draft brag entries, then one notification for what waits."""
     rc = _brag_collect(paths, cfg, None, False)
-    today = dt.date.today()
+    today = clock.today()
     lines = reminders(paths, today)
     for line in lines:
         print(f"remind: {line}")
@@ -463,7 +464,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig)
     funnel = pipeline.funnel(paths)
     if any(funnel.values()):
         print("pipeline: " + " → ".join(f"{k} {v}" for k, v in funnel.items()))
-    for line in reminders(paths, dt.date.today()):
+    for line in reminders(paths, clock.today()):
         print(f"waiting: {line}")
     return 0
 

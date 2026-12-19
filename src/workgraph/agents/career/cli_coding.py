@@ -4,12 +4,12 @@
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import sys
 import time
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 
 JOB = "career-coding"
@@ -70,7 +70,7 @@ def add_parsers(sub: Any) -> None:
 
 
 def _log(msg: str) -> None:
-    print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", flush=True)
+    print(f"[{clock.local():%H:%M:%S}] {msg}", flush=True)
 
 
 def cmd_coding(args: argparse.Namespace, paths: HubPaths, _cfg: Any = None) -> int:
@@ -133,7 +133,7 @@ def _explain(
     from workgraph.agents.localmodels import hours
 
     limit = cfg.notes_per_day if args.n is None else max(0, args.n)
-    today = dt.date.today().isoformat()
+    today = clock.today().isoformat()
     state = cstore.load_state(paths)
     if args.scheduled:
         hours.mark_background()  # model work obeys the model hours (ADR-0087)
@@ -208,7 +208,7 @@ def _drill(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
     from workgraph.agents.career.coding import drill, mastery, report
 
     a = report.analyse(paths, int(time.time()))
-    today = dt.date.today()
+    today = clock.today()
     done = {str(r.get("key")) for r in drill.recent(paths, 1, today)}
     got = drill.pick(a["next"], done)
     if got is None:
@@ -229,7 +229,7 @@ def _drill(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
     for name, ok in checks.items():
         print(f"  {'x' if ok else ' '} {name}")
     row: dict[str, Any] = {
-        "at": dt.datetime.now().isoformat(timespec="seconds"),
+        "at": clock.local().isoformat(timespec="seconds"),
         "key": p.key, "list": kind, "checks": checks,
         "plan_score": round(10 * sum(checks.values()) / max(1, len(checks)), 1),
     }  # fmt: skip
@@ -274,9 +274,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
                 "profile": cfg.profile or "(most recent)",
                 "mode": state.get("mode", d.mode),
                 "last_sync": state.get("last_sync", "never"),
-                "next_sync": dt.datetime.fromtimestamp(d.next_ts).isoformat(
-                    timespec="minutes"
-                ),
+                "next_sync": clock.local_at(d.next_ts).isoformat(timespec="minutes"),
                 "submissions_held": held,
                 "last_error": state.get("last_error", ""),
                 "report": str(cstore.report_path(paths)),

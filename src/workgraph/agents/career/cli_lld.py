@@ -13,11 +13,11 @@ it is not a mock, so it never moves the mock trend.
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import lld_metrics, lld_solid, lld_tools, mock, store
 from workgraph.agents.context import HubPaths
@@ -175,7 +175,7 @@ def _cmd(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) ->
             for x in graded["fix"]:
                 print(f"  fix: {x}")
         _read_next(paths, lld_solid.read_topics(rep))
-    now = dt.datetime.now()
+    now = clock.local()
     row = {
         "id": store.short_id(str(root), store.now_iso(now)),
         "at": store.now_iso(now),

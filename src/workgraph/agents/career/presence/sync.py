@@ -8,14 +8,13 @@ are written on every plan so the developer can read them before applying.
 
 from __future__ import annotations
 
-import datetime as dt
 import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workgraph import featurelog
+from workgraph import clock, featurelog
 from workgraph.agents.career import brag, store
 from workgraph.agents.career import profile as facts_mod
 from workgraph.agents.career.presence import (
@@ -94,7 +93,7 @@ def import_export(paths: HubPaths, source: Path) -> dict[str, Any]:
     else:
         data = linkedin.parse(source)
     data["source"] = linkedin.stamp(source)
-    data["imported"] = dt.datetime.now().isoformat(timespec="seconds")
+    data["imported"] = clock.local().isoformat(timespec="seconds")
     store.write_obj(settings.linkedin_cache(paths), data)
     return data
 
@@ -316,7 +315,7 @@ def apply(paths: HubPaths, gh: GitHub, p: Plan, force: bool = False) -> list[str
     store.append_row(
         settings.presence_dir(paths) / "log.jsonl",
         {
-            "at": dt.datetime.now().isoformat(timespec="seconds"),
+            "at": clock.local().isoformat(timespec="seconds"),
             "done": done,
             "digest": p.digest(),
         },

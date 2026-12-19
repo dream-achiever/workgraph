@@ -46,6 +46,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths, SyncContext
 from workgraph.state import append_text, write_text_atomic
 
@@ -278,7 +279,7 @@ def from_corrections(paths: HubPaths, days: int, today: dt.date) -> list[Event]:
         return out
     cutoff = dt.datetime.combine(today - dt.timedelta(days=days), dt.time())
     for path in sorted(folder.glob("*.json")):
-        mtime = dt.datetime.fromtimestamp(path.stat().st_mtime)
+        mtime = clock.local_at(path.stat().st_mtime)
         if mtime < cutoff:
             continue
         prompts = _json(path, {}).get("prompts") or []
@@ -345,7 +346,7 @@ def collect(
     paths: HubPaths, today: dt.date | None = None
 ) -> tuple[int, dict[str, int]]:
     """Run every adapter; append new events. Returns (added, added per source)."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     days = int(config(paths)["window_days"])
     adapters: tuple[Callable[[], list[Event]], ...] = (
         lambda: from_lessons(paths),
@@ -407,7 +408,7 @@ def score(
 ) -> list[Cluster]:
     """Targets ranked by severity x recency x blast radius over the window."""
     cfg = config(paths)
-    now = (now or dt.datetime.now()).replace(tzinfo=None)
+    now = (now or clock.local()).replace(tzinfo=None)
     cutoff = now - dt.timedelta(days=int(cfg["window_days"]))
     groups: dict[str, list[Event]] = {}
     for event in load_events(paths) if events is None else events:
@@ -519,7 +520,7 @@ def apply(
     cfg = config(paths)
     level = autonomy or cfg["autonomy"]
     allowed = {"none": set(), "t0": {"T0"}, "t1": {"T0", "T1"}}[level]
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     rows: list[dict[str, Any]] = []
     watches = _watches(paths)
     for cand in candidates(paths, cfg):
@@ -578,7 +579,7 @@ def watch(paths: HubPaths, now: dt.datetime | None = None) -> list[dict[str, Any
     from workgraph.agents import lessons as les
 
     cfg = config(paths)
-    now = (now or dt.datetime.now()).replace(tzinfo=None)
+    now = (now or clock.local()).replace(tzinfo=None)
     watches = _watches(paths)
     known = {w["lesson"] for w in watches}
     ledger = dict(les.list_lessons(paths))
@@ -637,7 +638,7 @@ def digest(paths: HubPaths, now: dt.datetime | None = None) -> str:
     escalated = [w for w in _watches(paths) if w.get("verdict") == "escalate"]
     waiting = [c for c in candidates(paths, cfg) if c["tier"] != "T2"]
     lines = [
-        f"# Feedback digest ({(now or dt.datetime.now()).date().isoformat()})",
+        f"# Feedback digest ({(now or clock.local()).date().isoformat()})",
         "",
         f"Autonomy: `{cfg['autonomy']}`. Decide the items below; the loop handles "
         "the rest (`workgraph agents feedback status`).",
@@ -682,10 +683,11 @@ def scorecard(paths: HubPaths, now: dt.datetime | None = None) -> dict[str, Any]
     from workgraph.agents import components
     from workgraph.agents import lessons as les
 
-    now = (now or dt.datetime.now()).replace(tzinfo=None)
+    now = (now or clock.local()).replace(tzinfo=None)
     week = now - dt.timedelta(days=7)
     events = load_events(paths)
-    recent = [e for e in events if (_when(e.at) or dt.datetime.min) >= week]
+    never = dt.datetime.min  # noqa: DTZ901 - sentinel compared with naive stamps
+    recent = [e for e in events if (_when(e.at) or never) >= week]
     pending = les.list_lessons(paths, "pending")
     oldest = min((str(e.get("first_seen", "")) for _, e in pending), default="")
     watches = _watches(paths)
@@ -738,7 +740,7 @@ def scorecard(paths: HubPaths, now: dt.datetime | None = None) -> dict[str, Any]
 
 def run(paths: HubPaths, now: dt.datetime | None = None) -> dict[str, Any]:
     """The whole loop once (what the scheduled job runs)."""
-    added, per = collect(paths, (now or dt.datetime.now()).date())
+    added, per = collect(paths, (now or clock.local()).date())
     applied = apply(paths, now=now)
     judged = watch(paths, now)
     text = digest(paths, now)

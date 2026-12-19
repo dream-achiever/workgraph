@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from workgraph import clock
 from workgraph.agents.brief import facts as facts_mod
 from workgraph.agents.brief import macos, slots
 from workgraph.agents.brief.config import BriefConfig, load_config
@@ -160,7 +161,7 @@ def run_now(
     power: policy.Power | None = None,
 ) -> RunResult:
     config = load_config(paths)
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     with _lock(paths) as got:
         if not got:
             return RunResult("skipped", "another brief run is in progress")
@@ -187,7 +188,7 @@ def run_scheduled(
 ) -> RunResult:
     config = load_config(paths)
     config.model = config.model and use_model
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     state = slots.load_state(paths)
     state["last_check"] = now.isoformat(timespec="seconds")
     result = _scheduled(paths, config, state, now, present, notifier, rt, power)

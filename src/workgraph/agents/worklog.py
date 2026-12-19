@@ -43,6 +43,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.secrets import looks_secret
 
@@ -69,7 +70,7 @@ def worklog_root(paths: HubPaths) -> Path:
 
 
 def _now(now: dt.datetime | None) -> dt.datetime:
-    moment = now or dt.datetime.now()
+    moment = now or clock.local()
     return moment.astimezone() if moment.tzinfo is None else moment
 
 
@@ -195,7 +196,7 @@ def migrate_hub_aliases(paths: HubPaths) -> list[str]:
     ]
     if not old:
         return []
-    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = clock.local().strftime("%Y%m%d-%H%M%S")
     backup = paths.backups_dir / f"{stamp}-worklog-hub"
     moved: list[str] = []
     with _locked(paths):

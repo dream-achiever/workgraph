@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career.presence.model import Profile
 
 NAME_MAX = 50
@@ -86,7 +87,7 @@ def build(
     conf: dict[str, Any],
     today: dt.date | None = None,
 ) -> Kit:
-    today = today or dt.date.today()
+    today = today or clock.today()
     kit = Kit()
     kit.name = shorten(prof.name, NAME_MAX)
     want = str(conf.get("x_bio") or prof.headline)

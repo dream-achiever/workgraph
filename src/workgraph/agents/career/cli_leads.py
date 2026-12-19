@@ -12,6 +12,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import pipeline
 from workgraph.agents.career import profile as profmod
 from workgraph.agents.career.leads import (
@@ -39,7 +40,7 @@ FRESH_LANE = "leads"  # the fresh job's own schedule lane (Job.lane)
 
 
 def _log(msg: str) -> None:
-    print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", file=sys.stderr, flush=True)
+    print(f"[{clock.local():%H:%M:%S}] {msg}", file=sys.stderr, flush=True)
 
 
 # ------------------------------------------------------------------ parsers
@@ -378,7 +379,7 @@ def models_open(paths: HubPaths, now: dt.datetime | None = None) -> bool:
     a holiday."""
     from workgraph.agents.localmodels import hours
 
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     if hours.day_off(paths, now.date()):
         return False
     return hours.load_safe(paths).open_at(now)

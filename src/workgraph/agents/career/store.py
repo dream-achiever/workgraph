@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.state import append_text, write_text_atomic
 
@@ -85,4 +86,4 @@ def short_id(*parts: str) -> str:
 
 
 def now_iso(now: dt.datetime | None = None) -> str:
-    return (now or dt.datetime.now()).isoformat(timespec="seconds")
+    return (now or clock.local()).isoformat(timespec="seconds")

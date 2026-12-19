@@ -4,12 +4,12 @@
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import random
 import sys
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import postmortems as pm
 from workgraph.agents.career import postmortems_drill as pd
@@ -101,7 +101,7 @@ def _postmortem(
         return 0
     print("\n" + "\n".join(stories_star_lines(got)))
     _judge(args, paths, cfg, got)
-    row = pd.record(paths, e, got, dt.date.today())
+    row = pd.record(paths, e, got, clock.today())
     print(
         f"practised {row['drills']}x; review card #{row['card']} in deck 'postmortems'"
     )
@@ -141,7 +141,7 @@ def _judge(
     lines, verdicts, errors = mock.grade(rubric, sess, [(m[0], n) for n in names])
     for err in errors:
         print(f"  judge failed: {err}")
-    row = mock.save(paths, sess, lines, verdicts, "", dt.datetime.now())
+    row = mock.save(paths, sess, lines, verdicts, "", clock.local())
     if row["overall"] is not None:
         print(f"Judges ({', '.join(row['judges'])}): {row['overall']}/10")
 

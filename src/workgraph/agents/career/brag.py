@@ -29,6 +29,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.career import store
 from workgraph.agents.context import HubPaths
 
@@ -207,7 +208,7 @@ def rca_reports(dirs: list[Path], since: dt.datetime) -> list[Evidence]:
             continue
         for f in sorted(folder.rglob("*.md")):
             try:
-                mtime = dt.datetime.fromtimestamp(f.stat().st_mtime)
+                mtime = clock.local_at(f.stat().st_mtime)
                 head = f.read_text(encoding="utf-8", errors="replace")[:1500]
             except OSError:
                 continue

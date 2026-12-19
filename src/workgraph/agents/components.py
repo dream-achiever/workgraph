@@ -36,6 +36,7 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
@@ -550,13 +551,11 @@ def cmd(args: argparse.Namespace, paths: HubPaths) -> int:
         if args.write:
             out = paths.agents_dir / "pending" / "components-stale.md"
             out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(
-                stale_report(paths, items, dt.date.today()), encoding="utf-8"
-            )
+            out.write_text(stale_report(paths, items, clock.today()), encoding="utf-8")
         if as_json:
             print(json.dumps([s.__dict__ for s in items], indent=2))
         else:
-            print(stale_report(paths, items, dt.date.today()), end="")
+            print(stale_report(paths, items, clock.today()), end="")
         return 0
     if sub == "check":
         clash = overlaps(paths)

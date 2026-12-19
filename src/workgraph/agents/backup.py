@@ -67,6 +67,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths, SyncContext
 from workgraph.agents.secrets import (
     URL_CREDENTIALS_RE,
@@ -1038,7 +1039,7 @@ def build_manifest(ex: Export, previous: dict[str, Any]) -> dict[str, Any]:
         if rel.startswith(".agents/skills/") and not rules.name_blocked(rel)
     )
     manifest: dict[str, Any] = {
-        "generated": datetime.now().isoformat(timespec="seconds"),
+        "generated": clock.local().isoformat(timespec="seconds"),
         "format": 1,
         "files": len(ex.included),
         "left_out": {
@@ -1202,7 +1203,7 @@ def _write_report(
     lines = [
         "# Hub backup report",
         "",
-        f"Run: {datetime.now().isoformat(timespec='seconds')}",
+        f"Run: {clock.local().isoformat(timespec='seconds')}",
         f"Target: {target}",
         "",
         f"Included files: {len(ex.included)}. Left out: {len(ex.excluded)}. "
@@ -1280,7 +1281,7 @@ def run_backup(
                 blocked=blocked,
                 files=sorted(ex.included),
             )
-            now = datetime.now().isoformat(timespec="seconds")
+            now = clock.local().isoformat(timespec="seconds")
             if dry_run:
                 return result
             assert config is not None
@@ -1314,7 +1315,7 @@ def _commit_and_push(
         changed = _git(checkout, "diff", "--cached", "--quiet", check=False).returncode
         if changed:
             names = _git(checkout, "diff", "--cached", "--name-only").stdout.split()
-            stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+            stamp = clock.local().strftime("%Y-%m-%d %H:%M")
             _git(
                 checkout,
                 "commit",
@@ -1374,7 +1375,7 @@ def _age_hours(stamp: str | None) -> float | None:
         then = datetime.fromisoformat(stamp)
     except ValueError:
         return None
-    return (datetime.now() - then).total_seconds() / 3600
+    return (clock.local() - then).total_seconds() / 3600
 
 
 def backup_status(paths: HubPaths) -> dict[str, Any]:
@@ -1668,7 +1669,7 @@ def parse_entry(path: Path) -> BackupEntry | None:
         when = float(match.group(3))
     else:
         try:
-            when = datetime.strptime(
+            when = clock.strptime_local(
                 match.group(1) + match.group(2), "%Y%m%d%H%M%S"
             ).timestamp()
         except ValueError:
