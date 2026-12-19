@@ -1,0 +1,21 @@
+tests/test_agents_study_claim_evidence.py
+  s_74d42ac014e18f::t_c67a74260cf64a 49-61
+src/workgraph/agents/study/claims.py
+  s_74d42ac014e18f::t_b4e966e2d8c512 134-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2750ca73c6ec96fe2123ab3d4eb8683e81568d72",
+  "prompts": {},
+  "sessions": {
+    "s_74d42ac014e18f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ca237f0-d9a7-4cd5-ac4a-8d98f2c0d0e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
