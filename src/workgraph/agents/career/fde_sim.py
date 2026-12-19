@@ -202,7 +202,7 @@ def template_reply(sc: Scenario, req: Requirement | None, question: str, n: int)
 def model_reply(model: mock.Model) -> Reply:
     """A ``Reply`` that phrases reveals with ``model``; falls back to the
     template on any model error or a reply that drops the fact's numbers."""
-    from workgraph.agents.study.llm import MODEL_ERRORS, strip_think
+    from workgraph.agents.hub.llm import MODEL_ERRORS, strip_think
 
     chat, name = model
 

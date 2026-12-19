@@ -143,7 +143,7 @@ def no_claimed_part(text: str) -> str:
 
 
 def by_model(chat: Chat, model: str, report: str) -> dict[str, Any]:
-    from workgraph.agents.study.llm import _json_call
+    from workgraph.agents.hub.llm import _json_call
 
     data = _json_call(
         chat,
@@ -181,7 +181,7 @@ def draft(
     now: dt.datetime,
 ) -> dict[str, Any]:
     """A draft story from the report at ``path`` (not yet stored)."""
-    from workgraph.agents.study.llm import MODEL_ERRORS
+    from workgraph.agents.hub.llm import MODEL_ERRORS
 
     raw = path.read_text(encoding="utf-8", errors="replace")
     clean = stories.sanitise(raw, private_terms)

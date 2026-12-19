@@ -29,9 +29,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from workgraph.agents.study import claims as claimsmod
-from workgraph.agents.study import minicheck, refs, rubric, sanity
-from workgraph.agents.study.llm import (
+from workgraph.agents.hub.llm import (
     MODEL_ERRORS,
     Chat,
     Log,
@@ -39,6 +37,8 @@ from workgraph.agents.study.llm import (
     split_answer,
     strs,
 )
+from workgraph.agents.study import claims as claimsmod
+from workgraph.agents.study import minicheck, refs, rubric, sanity
 
 DEFAULT_ROUNDS = 2  # revisions per answer while a pack is written
 IMPROVE_ROUNDS = 3  # revisions per answer in background improvement

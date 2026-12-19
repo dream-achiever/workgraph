@@ -275,7 +275,7 @@ def pushback(
 ) -> str:
     if model is None:
         return challenge
-    from workgraph.agents.study.llm import MODEL_ERRORS, strip_think
+    from workgraph.agents.hub.llm import MODEL_ERRORS, strip_think
 
     chat, name = model
     try:
@@ -363,7 +363,7 @@ def judge_once(
     turns: list[dict[str, str]],
     facts: str = "",
 ) -> dict[str, Any]:
-    from workgraph.agents.study.llm import _json_call, strs
+    from workgraph.agents.hub.llm import _json_call, strs
 
     chat, name = model
     lines = "\n".join(
@@ -527,7 +527,7 @@ def grade(
     """(lines, verdicts, errors). A judge that fails is reported, not fatal.
     ``facts`` (static analysis, coverage numbers) are added to every judge's
     prompt so the grade cites them (ADR-0093 §7)."""
-    from workgraph.agents.study.llm import MODEL_ERRORS
+    from workgraph.agents.hub.llm import MODEL_ERRORS
 
     verdicts, errors = [], []
     for m in judges:

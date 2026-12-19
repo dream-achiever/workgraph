@@ -138,7 +138,7 @@ def gate(points: list[str], source: str) -> tuple[list[str], list[str]]:
 def why_points(
     chat: Any, model: str, company: str, role: str, jd: str, page: str
 ) -> list[str]:
-    from workgraph.agents.study.llm import strip_think
+    from workgraph.agents.hub.llm import strip_think
 
     text = strip_think(
         chat(model, "You help a candidate prepare honestly.",

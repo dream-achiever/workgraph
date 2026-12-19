@@ -39,7 +39,7 @@ from workgraph.agents.career.leads.fetch import UA, Fetch
 from workgraph.agents.career.leads.normalize import Lead
 from workgraph.agents.career.store import now_iso, read_obj, write_obj
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study import feeds
+from workgraph.agents.hub import feeds
 
 BOARD_DAYS = 7
 NOT_FOUND = "no direct form found, not even by web search; the board's page"

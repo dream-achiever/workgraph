@@ -32,9 +32,9 @@ from typing import Any
 from workgraph import clock as _clock
 from workgraph import report
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub.feeds import UA, Fetch, _local, _text, fetch, safe_xml
 from workgraph.agents.study import kb
 from workgraph.agents.study.config import read_obj, study_dir, write_json
-from workgraph.agents.study.feeds import UA, Fetch, _local, _text, fetch, safe_xml
 
 Log = Callable[[str], None]
 TIERS = ("official", "expert", "reference")

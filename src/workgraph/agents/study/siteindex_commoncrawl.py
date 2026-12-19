@@ -27,8 +27,8 @@ import urllib.request
 from collections.abc import Callable
 from typing import ClassVar
 
-from workgraph.agents.study import feeds
-from workgraph.agents.study.feeds import Fetch
+from workgraph.agents.hub import feeds
+from workgraph.agents.hub.feeds import Fetch
 from workgraph.agents.study.siteindex_extract import Extract, extract
 
 COLLINFO = "https://index.commoncrawl.org/collinfo.json"

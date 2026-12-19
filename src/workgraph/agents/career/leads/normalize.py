@@ -18,7 +18,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from workgraph.agents.career.store import short_id
-from workgraph.agents.study import feeds
+from workgraph.agents.hub import feeds
 
 _TRACKING = re.compile(r"^(utm_|ref$|source$|src$|gh_src$|lever-source|fbclid|gclid)")
 

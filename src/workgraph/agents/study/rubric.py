@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from workgraph.agents.study.llm import MODEL_ERRORS, Chat, Log, _json_call
+from workgraph.agents.hub.llm import MODEL_ERRORS, Chat, Log, _json_call
 
 MAX_POINTS = 8
 COVER = ("yes", "partly", "no")

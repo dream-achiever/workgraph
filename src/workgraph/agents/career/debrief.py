@@ -152,7 +152,7 @@ def generalise(
     ]
     if model is None or not questions:
         return out
-    from workgraph.agents.study.llm import MODEL_ERRORS, _json_call
+    from workgraph.agents.hub.llm import MODEL_ERRORS, _json_call
 
     chat, name = model
     items = "\n".join(f"{i}. {q}" for i, q in enumerate(questions, 1))

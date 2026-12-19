@@ -240,7 +240,7 @@ def gate(
 
 def write_track(f: Facts, model: Model) -> tuple[str, list[str]]:
     """(markdown, dropped sentences); raises the model's errors."""
-    from workgraph.agents.study.llm import strip_think
+    from workgraph.agents.hub.llm import strip_think
 
     chat, name = model
     text = corpus(f)

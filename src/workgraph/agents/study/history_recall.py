@@ -252,9 +252,9 @@ def run(
     limit: int = PAGES_PER_RUN,
 ) -> int:
     """Write cards for up to ``limit`` recently read pages; returns cards added."""
+    from workgraph.agents.hub.llm import MODEL_ERRORS, _json_call
     from workgraph.agents.localmodels.backend import OutsideModelHours
     from workgraph.agents.study import srs
-    from workgraph.agents.study.llm import MODEL_ERRORS, _json_call
 
     today = today or clock.today()
     data = history.load(paths)

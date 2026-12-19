@@ -23,7 +23,7 @@ from workgraph import featurelog
 from workgraph.agents.career.leads import boards
 from workgraph.agents.career.leads.fetch import Fetch
 from workgraph.agents.career.leads.normalize import Lead, date_of, plain, stamp_of
-from workgraph.agents.study import feeds
+from workgraph.agents.hub import feeds
 
 
 @dataclass

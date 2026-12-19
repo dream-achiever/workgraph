@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub.llm import MODEL_ERRORS, Chat, _json_call, strs
 from workgraph.agents.study import mastery, understand
 from workgraph.agents.study.config import study_dir
-from workgraph.agents.study.llm import MODEL_ERRORS, Chat, _json_call, strs
 from workgraph.agents.study.packs import load_pack
 from workgraph.state import append_text
 

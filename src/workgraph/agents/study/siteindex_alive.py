@@ -35,8 +35,8 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub.feeds import _OPENER, public_url
 from workgraph.agents.study import siteindex_store as store
-from workgraph.agents.study.feeds import _OPENER, public_url
 from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]

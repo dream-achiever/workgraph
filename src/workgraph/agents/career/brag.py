@@ -340,7 +340,7 @@ def _clean_entry(
 def draft_with_model(
     chat: Chat, model: str, evidence: list[Evidence], n: int
 ) -> list[dict[str, Any]]:
-    from workgraph.agents.study.llm import _json_call
+    from workgraph.agents.hub.llm import _json_call
 
     if not evidence or n <= 0:
         return []

@@ -16,7 +16,7 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from workgraph.agents.study import feeds
+from workgraph.agents.hub import feeds
 
 
 @dataclass

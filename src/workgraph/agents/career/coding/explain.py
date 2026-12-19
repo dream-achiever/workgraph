@@ -168,8 +168,8 @@ def run(
     today: dt.date | None = None,
 ) -> list[dict[str, Any]]:
     """Write up to ``limit`` new notes; returns them."""
+    from workgraph.agents.hub.llm import MODEL_ERRORS, _json_call
     from workgraph.agents.localmodels.backend import OutsideModelHours
-    from workgraph.agents.study.llm import MODEL_ERRORS, _json_call
 
     today = today or clock.today()
     todo = ready(paths)[:limit]

@@ -238,7 +238,7 @@ def _explain(
         print(f"explain skipped: {hours.closed_reason(paths)}")
         return
     from workgraph.agents.career.cli import try_models
-    from workgraph.agents.study.llm import MODEL_ERRORS, strip_think
+    from workgraph.agents.hub.llm import MODEL_ERRORS, strip_think
 
     m = try_models(paths, cfg)
     if not m:

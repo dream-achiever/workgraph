@@ -296,10 +296,10 @@ def cards(
 ) -> int:
     """Recall cards for up to ``limit`` read pages, in reading-path order;
     returns cards added. Each card is checked against the page text."""
+    from workgraph.agents.hub.llm import MODEL_ERRORS, _json_call
     from workgraph.agents.localmodels.backend import OutsideModelHours
     from workgraph.agents.study import history_recall as hr
     from workgraph.agents.study import srs
-    from workgraph.agents.study.llm import MODEL_ERRORS, _json_call
 
     day = day or clock.today()
     data = progress(paths)

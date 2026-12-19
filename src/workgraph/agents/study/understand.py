@@ -28,8 +28,8 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
+from workgraph.agents.hub.llm import MODEL_ERRORS, Chat, Log, _json_call, strs
 from workgraph.agents.study.check import failed
-from workgraph.agents.study.llm import MODEL_ERRORS, Chat, Log, _json_call, strs
 
 TITLE = "Understand it first"
 TUTOR_LINE = (

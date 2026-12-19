@@ -44,9 +44,10 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feeds
+from workgraph.agents.hub.feeds import Fetch
 from workgraph.agents.study import config as cfgmod
-from workgraph.agents.study import feeds, kb, talks
-from workgraph.agents.study.feeds import Fetch
+from workgraph.agents.study import kb, talks
 
 Log = Callable[[str], None]
 

@@ -27,6 +27,8 @@ MOVES = [
     ("workgraph.agents.localmodels.holidays", "workgraph.agents.hub.holidays", None),
     ("workgraph.agents.localmodels.wfh", "workgraph.agents.hub.wfh", None),
     ("workgraph.agents.study.config", "workgraph.agents.hub.study_config", "load"),
+    ("workgraph.agents.study.llm", "workgraph.agents.hub.llm", "parse_json"),
+    ("workgraph.agents.study.feeds", "workgraph.agents.hub.feeds", "read_body"),
 ]
 
 

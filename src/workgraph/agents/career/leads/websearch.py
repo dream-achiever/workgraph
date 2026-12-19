@@ -35,7 +35,7 @@ from workgraph.agents.career.leads.fetch import UA
 from workgraph.agents.career.leads.normalize import Lead
 from workgraph.agents.career.store import read_obj, write_obj
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study import feeds
+from workgraph.agents.hub import feeds
 
 # Aggregators and boards: their pages are what we are trying to skip.
 SKIP_HOSTS = (

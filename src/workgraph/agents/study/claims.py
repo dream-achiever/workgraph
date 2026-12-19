@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from workgraph.agents.study.llm import MODEL_ERRORS, Chat, Log, _json_call
+from workgraph.agents.hub.llm import MODEL_ERRORS, Chat, Log, _json_call
 
 MAX_CLAIMS = 24
 MIN_WORDS = 5

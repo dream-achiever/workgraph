@@ -204,7 +204,7 @@ def practice_path(paths: HubPaths) -> Path:
 
 
 def _default_fetch(url: str) -> bytes:
-    from workgraph.agents.study.feeds import fetch
+    from workgraph.agents.hub.feeds import fetch
 
     return fetch(url)
 

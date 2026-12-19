@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.study import feeds
+from workgraph.agents.hub import feeds
 
 MAX_BYTES = 25_000_000
 TIMEOUT_S = 30

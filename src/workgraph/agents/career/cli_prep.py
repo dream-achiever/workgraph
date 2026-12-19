@@ -271,7 +271,7 @@ def _talktrack(
     args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig
 ) -> int:
     from workgraph.agents.career.cli import try_models
-    from workgraph.agents.study.llm import MODEL_ERRORS
+    from workgraph.agents.hub.llm import MODEL_ERRORS
 
     facts = talktrack.gather(Path(args.repo).expanduser())
     out = (
@@ -380,7 +380,7 @@ def _research(
     )  # fmt: skip
     page = ""
     if args.url:
-        from workgraph.agents.study.feeds import fetch
+        from workgraph.agents.hub.feeds import fetch
 
         _, page = sites.page_text(fetch(args.url).decode("utf-8", errors="replace"))
     kept: list[str] = []
@@ -389,7 +389,7 @@ def _research(
     source = f"{posting}\n{page}"
     m = None if args.no_model else try_models(paths, cfg)
     if m and source.strip():
-        from workgraph.agents.study.llm import MODEL_ERRORS
+        from workgraph.agents.hub.llm import MODEL_ERRORS
 
         try:
             pts = research.why_points(m[0], m[1], args.company, role, posting, page)
