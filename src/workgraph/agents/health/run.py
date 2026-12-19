@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import causes as causes_mod
 from workgraph.agents.health import (
@@ -191,7 +192,7 @@ def assess(
     paths: HubPaths, *, now: dt.datetime | None = None, days: int = DAYS
 ) -> Assessment:
     """Read the evidence and run the checks; changes nothing."""
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     window = _window(now, days)
     since = dt.datetime.combine(
         window[0] - dt.timedelta(days=LOOKBACK_EXTRA), dt.time()
@@ -212,7 +213,7 @@ def run(
     online: Callable[[], bool] | None = None,
     post: Callable[[str, str], bool] | None = None,
 ) -> Result:
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     a = assess(paths, now=now, days=days)
     window, runs, blocks = a.window, a.runs, a.blocks
 

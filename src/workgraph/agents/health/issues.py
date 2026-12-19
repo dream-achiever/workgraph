@@ -25,6 +25,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -216,7 +217,7 @@ def mark_fixed(
     paths: HubPaths, iid: str, note: str, now: dt.datetime | None = None
 ) -> Entry:
     """The developer says the cause is fixed; a later sighting reopens it."""
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     ledger = load(paths)
     e = ledger.get(iid)
     if e is None:

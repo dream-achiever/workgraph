@@ -28,6 +28,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents import procgroup
 from workgraph.agents.context import HubPaths
@@ -134,7 +135,7 @@ def run_step(argv: list[str], timeout_s: int, log: Path, cwd: str = "") -> StepR
             )
     except OSError as exc:
         rc, out, timed_out = 127, f"cannot start {real[0]}: {exc}", False
-    stamp = dt.datetime.now().isoformat(timespec="seconds")
+    stamp = clock.local().isoformat(timespec="seconds")
     append_text(log, f"\n=== {stamp} $ {' '.join(argv)}\n{out}\n=== exit {rc}\n")
     return StepResult(
         argv, rc, round(time.monotonic() - start, 2), out[-TAIL_CHARS:], timed_out

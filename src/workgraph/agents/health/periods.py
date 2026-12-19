@@ -21,6 +21,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -93,18 +94,18 @@ def bounds(kind: str, key: str) -> tuple[dt.datetime, dt.datetime]:
     """[start, end) of the period ``key``; ValueError for a bad key."""
     try:
         if kind == "hour":
-            s = dt.datetime.strptime(key, "%Y-%m-%dT%H")
+            s = clock.strptime_local(key, "%Y-%m-%dT%H")
         elif kind == "day":
-            s = dt.datetime.strptime(key, "%Y-%m-%d")
+            s = clock.strptime_local(key, "%Y-%m-%d")
         elif kind == "week":
             y, w = key.split("-W")
             s = dt.datetime.combine(
                 dt.date.fromisocalendar(int(y), int(w), 1), dt.time()
             )
         elif kind == "month":
-            s = dt.datetime.strptime(key, "%Y-%m")
+            s = clock.strptime_local(key, "%Y-%m")
         elif kind == "year":
-            s = dt.datetime.strptime(key, "%Y")
+            s = clock.strptime_local(key, "%Y")
         else:
             raise ValueError(f"no period {kind!r}")
     except ValueError as exc:

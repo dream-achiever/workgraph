@@ -27,6 +27,7 @@ import datetime as dt
 import re
 from collections.abc import Iterator
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health.evidence import Run
 from workgraph.agents.schedule.model import Job
@@ -159,7 +160,7 @@ def awake_since() -> dt.datetime | None:
             continue
         m = _SEC.search(out)
         if m and int(m[1]) > 0:
-            found.append(dt.datetime.fromtimestamp(int(m[1])))
+            found.append(clock.local_at(int(m[1])))
     return max(found) if found else None
 
 
@@ -169,7 +170,7 @@ def session_lines(paths: HubPaths, now: dt.datetime | None = None) -> list[str]:
     from workgraph.agents.health.evidence import load_runs
     from workgraph.agents.schedule.model import load_jobs
 
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     jobs = load_jobs(paths)
     if not jobs:
         return []

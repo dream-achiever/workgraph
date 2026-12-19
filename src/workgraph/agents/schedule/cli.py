@@ -11,6 +11,7 @@ import shlex
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.schedule import launchd, remedies, runner
 from workgraph.agents.schedule.model import (
@@ -306,9 +307,8 @@ def _cmd_lane(args: argparse.Namespace, paths: HubPaths) -> int:
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        import datetime as _dt
 
-        at = _dt.datetime.now().isoformat(timespec="seconds")
+        at = clock.local().isoformat(timespec="seconds")
         runs = len(result["runs"])
         print(f"{at} lane {args.lane}: {result['status']}; {runs} run(s)")
         for r in result["runs"]:
@@ -322,9 +322,8 @@ def _cmd_dispatch(args: argparse.Namespace, paths: HubPaths) -> int:
         print(json.dumps(result, indent=2))
     else:
         ran = result["runs"]
-        import datetime as _dt
 
-        at = _dt.datetime.now().isoformat(timespec="seconds")  # a gap shows when
+        at = clock.local().isoformat(timespec="seconds")  # a gap shows when
         events = ", ".join(result["events"]) or "none"
         print(f"{at} events: {events}; {len(ran)} job(s) ran")
         for r in ran:

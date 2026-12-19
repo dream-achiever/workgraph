@@ -17,6 +17,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import issues, playbook, providers
 from workgraph.agents.health.evidence import Run
@@ -114,7 +115,7 @@ def build(
 ) -> Status:
     from workgraph.agents.health import run as run_mod
 
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     a = assessment or run_mod.assess(paths, now=now, days=days)
     since = a.window[0]
     runs = [r for r in a.runs if r.start.date() >= since]

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health.issues import Found, normalise
 
@@ -272,7 +273,7 @@ def name_for(paths: HubPaths, e: dict[str, Any]) -> tuple[str, str]:
 
 def found(paths: HubPaths, since: dt.date) -> list[Found]:
     """Feature-log failures as ledger issues (``providers.DEEP``)."""
-    now = dt.datetime.now()
+    now = clock.local()
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for e in failures(load(paths, since), now):
         if _covered(e):

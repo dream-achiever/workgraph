@@ -8,6 +8,7 @@ import json
 import sys
 from typing import Any
 
+from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 
@@ -136,7 +137,7 @@ def _features(args: argparse.Namespace, paths: HubPaths) -> int:
 
     from workgraph.agents.health import feature_events as fe
 
-    now = dt.datetime.now()
+    now = clock.local()
     events = fe.load(paths, now.date() - dt.timedelta(days=max(1, args.days) - 1))
     if args.failures:
         rows = [
@@ -338,7 +339,7 @@ def _period(args: argparse.Namespace, paths: HubPaths) -> int:
     from workgraph import featurelog
     from workgraph.agents.health import periods, watch
 
-    now = dt.datetime.now()
+    now = clock.local()
     key = args.key
     if key in ("", "last"):
         key = periods.last_closed(args.kind, now)

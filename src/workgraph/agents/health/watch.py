@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import periods as P
@@ -394,7 +395,7 @@ def tick(
     """Log, audit, report, alert and fix: one hourly pass (see the module doc)."""
     from workgraph.agents.health import audit
 
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     out = Tick()
     if fix:  # first, so this hour's report already shows the repairs
         out.fixes = _fix(paths, now, autofix_run)
