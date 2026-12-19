@@ -26,6 +26,7 @@ from workgraph.agents.health import status as status_mod
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import Cell
 from workgraph.agents.health.fixes import Fix
+from workgraph.state import write_text_atomic
 
 DAYS = 14
 LOOKBACK_EXTRA = 2  # days of history before the window (previous attempts)
@@ -120,7 +121,7 @@ def _tell(
         post("workgraph health: needs you", head[:220])
         path.parent.mkdir(parents=True, exist_ok=True)
         keep = sorted(told | set(new))[-500:]
-        path.write_text(json.dumps({"told": keep}, indent=1), encoding="utf-8")
+        write_text_atomic(path, json.dumps({"told": keep}, indent=1))
     return new
 
 

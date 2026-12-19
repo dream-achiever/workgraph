@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 DAYS = 7
 MAX_BRIEFS = 15  # one session: the most recent issues first, the rest listed
@@ -218,7 +219,7 @@ def announce(
             "~/.agents/pending/health-sweep.md",
         )
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"change": ids}, indent=1), encoding="utf-8")
+    write_text_atomic(path, json.dumps({"change": ids}, indent=1))
     return new
 
 

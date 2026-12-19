@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import append_text
 
 PAUSE_DAYS = 7
 DEAD_MIN_DAYS = 3  # days a domain failed to resolve before it is paused
@@ -73,8 +74,7 @@ def load(paths: HubPaths) -> list[Fix]:
 def _append(paths: HubPaths, fix: Fix) -> None:
     path = fixes_file(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(asdict(fix), sort_keys=True) + "\n")
+    append_text(path, json.dumps(asdict(fix), sort_keys=True) + "\n")
     from workgraph.agents.health import audit
 
     audit.record(paths, "fix", **asdict(fix))

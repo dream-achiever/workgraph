@@ -34,6 +34,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import periods as P
+from workgraph.state import write_text_atomic
 
 CAPS = {"hour": 48, "day": 31, "week": 5, "month": 2, "year": 1}  # catch-up per tick
 HOUR_BURST = 5  # failed runs of one feature in an hour that alert
@@ -327,7 +328,7 @@ def _state(paths: HubPaths) -> dict[str, Any]:
 def _save_state(paths: HubPaths, data: dict[str, Any]) -> None:
     path = state_file(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    write_text_atomic(path, json.dumps(data, indent=1, sort_keys=True))
 
 
 def seen_before(

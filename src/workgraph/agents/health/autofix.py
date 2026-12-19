@@ -38,6 +38,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import audit, feature_events, fixes, triage
 from workgraph.agents.health.fixes import Fix
+from workgraph.state import write_text_atomic
 
 LOOK_HOURS = 24
 MAX_ACTIONS = 5  # per run
@@ -68,7 +69,7 @@ def _save_state(paths: HubPaths, data: dict[str, str], today: str) -> None:
     keep = {k: v for k, v in data.items() if v >= today[:8]}  # this month
     path = state_file(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(keep, indent=1, sort_keys=True), encoding="utf-8")
+    write_text_atomic(path, json.dumps(keep, indent=1, sort_keys=True))
 
 
 def latest(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:

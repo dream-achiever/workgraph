@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 QUIET_DAYS = 7
 VERIFY_RUNS = 3  # ok runs after the last sighting (or the fix) that close it
@@ -122,11 +123,7 @@ def save(paths: HubPaths, ledger: dict[str, Entry]) -> None:
     path = ledger_file(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = sorted(ledger.values(), key=lambda e: e.last, reverse=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(
-        json.dumps({"issues": [asdict(e) for e in rows]}, indent=1), encoding="utf-8"
-    )
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps({"issues": [asdict(e) for e in rows]}, indent=1))
 
 
 def _stamp(at: dt.datetime) -> str:

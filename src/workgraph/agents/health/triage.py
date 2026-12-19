@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 MAX_PER_RUN = 5
 MAX_MODEL_BYTES = 12_000_000_000  # a model that loads beside the others
@@ -57,7 +58,7 @@ def _save(paths: HubPaths, data: dict[str, dict[str, Any]]) -> None:
     path = triage_file(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
     keep = dict(sorted(data.items(), key=lambda kv: str(kv[1].get("at")))[-500:])
-    path.write_text(json.dumps(keep, indent=1, sort_keys=True), encoding="utf-8")
+    write_text_atomic(path, json.dumps(keep, indent=1, sort_keys=True))
 
 
 def choices(paths: HubPaths) -> dict[str, str]:

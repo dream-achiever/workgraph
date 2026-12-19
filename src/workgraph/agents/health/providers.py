@@ -23,10 +23,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import Cell
 from workgraph.agents.health.issues import Found, normalise
+from workgraph.state import write_text_atomic
 
 # health grid feature -> the job that makes its result
 CELL_JOB = {
@@ -124,9 +126,7 @@ def site_pages(paths: HubPaths, since: dt.date) -> list[Found]:
     span: dict[str, list[str]] = {}
     for host in store.hosts(paths):
         try:
-            con = sqlite3.connect(
-                f"file:{store.db_path(paths, host)}?mode=ro", uri=True
-            )
+            con = _state.connect(store.db_path(paths, host), readonly=True, timeout_s=5)
             marks = ",".join("?" * len(PAGE_FAILS))
             rows = con.execute(
                 "SELECT status, COUNT(*), MIN(fetched), MAX(fetched) FROM pages "
@@ -246,12 +246,9 @@ def save_doctor(paths: HubPaths, findings: list[Any], now: dt.datetime) -> None:
         {"level": f.level, "area": f.area, "message": f.message, "fix": f.fix}
         for f in findings
     ]
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(
-        json.dumps({"at": now.isoformat(timespec="seconds"), "findings": rows}),
-        encoding="utf-8",
+    write_text_atomic(
+        path, json.dumps({"at": now.isoformat(timespec="seconds"), "findings": rows})
     )
-    tmp.replace(path)
 
 
 def doctor(paths: HubPaths) -> tuple[list[Found], dt.datetime | None]:
