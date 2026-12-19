@@ -32,7 +32,7 @@ from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents import procgroup
 from workgraph.agents.context import HubPaths
-from workgraph.agents.schedule import conditions, remedies
+from workgraph.agents.schedule import conditions, contract, contracts, remedies
 from workgraph.agents.schedule import deadline as step_deadline
 from workgraph.agents.schedule.model import (
     HUMAN_REVIEW_EXIT,
@@ -206,7 +206,9 @@ class Env:
 @dataclass
 class RunReport:
     job: str
-    status: str  # ok | failed | deferred | review | skipped
+    # ok | incomplete (steps passed, a declared output did not: ADR-0104) |
+    # failed | deferred | review | skipped
+    status: str
     started: str
     reason: str = ""  # why it ran
     deferred: list[str] = field(default_factory=list)
@@ -215,6 +217,7 @@ class RunReport:
     repair: str = ""
     advice: str = ""
     gaps: list[str] = field(default_factory=list)
+    contract: list[dict[str, str]] = field(default_factory=list)  # broken outputs
     todo: str = ""
     seconds: float = 0.0
 
@@ -230,6 +233,9 @@ class RunReport:
             line += f" (step `{' '.join(bad[0]['argv'])}` exit {bad[0]['exit']})"
         if self.remedy:
             line += f" -> {self.remedy['remedy']}"
+        if self.contract:
+            first = self.contract[0]["path"]
+            line += f"; {len(self.contract)} output(s) broken: {first}"
         if self.gaps:
             line += f"; {len(self.gaps)} gap(s)"
         return line
@@ -276,6 +282,8 @@ def render_report(r: RunReport) -> str:
         out.append(f"- {r.repair}")
     if r.advice:
         out.append(f"- advice (local draft, not acted on): {r.advice}")
+    for b in r.contract:
+        out.append(f"- output {b['cause']}: {b['path']}: {b['why']}")
     for g in r.gaps:
         out.append(f"- gap: {g}")
     if r.todo:
@@ -295,6 +303,13 @@ def _record(paths: HubPaths, r: RunReport) -> None:
 
 
 # ---- one run ------------------------------------------------------------------------
+def verify_outputs(
+    paths: HubPaths, job: Job, now: dt.datetime
+) -> list[contract.Broken]:
+    """The job's output contract (``contracts.outputs``) checked at ``now``."""
+    return contract.verify(contracts.outputs(job), now, home=paths.home)
+
+
 def gaps(job: Job) -> list[str]:
     out = []
     for pattern in job.expects:
@@ -388,6 +403,11 @@ def run_job(
                     report.status = "deferred"
                     report.deferred = [OFFLINE_BLOCKER]
                 break
+        if report.status == "ok":
+            broken = verify_outputs(paths, job, env.now())
+            if broken:  # the steps passed, the job's whole job did not
+                report.status = "incomplete"
+                report.contract = [b.to_json() for b in broken]
         report.gaps = gaps(job)
     report.seconds = round(time.monotonic() - started_mono, 2)
     if report.status == "review":
@@ -497,14 +517,20 @@ def _update_state_locked(
     stamp = began.isoformat(timespec="seconds")
     js["last_status"] = r.status
     js["last_start"] = stamp
+    js["last_end"] = (began + dt.timedelta(seconds=r.seconds)).isoformat(
+        timespec="seconds"
+    )
     if r.status == "deferred":
         js["last_deferred"] = stamp
         js["last_skip_reason"] = "; ".join(r.deferred)
     else:
         js["last_attempt"] = stamp
         js["last_exit"] = next((s["exit"] for s in r.steps if s["exit"]), 0)
-        if r.status in ("ok", "review"):
+        if r.status in ("ok", "review", "incomplete"):
+            # incomplete: the steps passed; the due logic stays as before
+            # (no re-run loop), health reports the broken output
             js["last_success"] = stamp
+        js["contract"] = r.contract
         if r.status == "failed":  # counted per day: due_reason retries a few
             day = began.date().isoformat()
             rec = js.get("failures") or {}

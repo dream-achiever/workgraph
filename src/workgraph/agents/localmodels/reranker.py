@@ -149,6 +149,16 @@ def stop(run: Run = _run) -> str:
     return "stopped now"
 
 
+def contract(folder: Path, now: dt.datetime | None = None) -> str:
+    """Output contract of the ``reranker`` job (ADR-0104): once set up, its
+    LaunchAgent plist is in ``folder`` (``~/Library/LaunchAgents``)."""
+    paths = HubPaths(home=folder.parent.parent)
+    if not configured(paths):
+        return ""  # not set up: `ensure` says so and has nothing to keep
+    plist = plist_path(paths.home)
+    return "" if plist.is_file() else f"set up, but {plist.name} is missing"
+
+
 def ensure(paths: HubPaths, now: dt.datetime | None = None, run: Run = _run) -> str:
     """Running inside the model hours of an office day, stopped outside."""
     if not configured(paths):

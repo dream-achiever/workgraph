@@ -84,7 +84,9 @@ class Job:
     # time missed outside them runs when the hours next open
     models: bool = False
     expects: list[str] = field(default_factory=list)  # paths/globs that must exist
-    writes: list[str] = field(default_factory=list)  # declared outputs
+    # declared outputs: a path/glob that must exist after a successful run, or
+    # a contract {path, fresh_within, min_bytes, json, check} (contract.py)
+    writes: list[str | dict[str, Any]] = field(default_factory=list)
     notify: str = "failure"
     advise: bool = False  # ask a local model for a note on unknown failures
     enabled: bool = True
@@ -132,6 +134,12 @@ class Job:
             )
         if self.every_minutes < 0 or self.ensure_wait_minutes < 0:
             raise ValueError(f"job {self.name}: minutes must not be negative")
+        from workgraph.agents.schedule.contract import parse_all
+
+        try:
+            parse_all(self.writes)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"job {self.name}: {exc}") from None
         if not (self.at or self.every_minutes or self.on or self.watch):
             raise ValueError(
                 f"job {self.name}: give --at, --every, --on or --watch "

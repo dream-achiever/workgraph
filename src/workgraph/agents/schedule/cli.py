@@ -13,7 +13,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
-from workgraph.agents.schedule import launchd, remedies, runner
+from workgraph.agents.schedule import contract, contracts, launchd, remedies, runner
 from workgraph.agents.schedule.model import (
     BUILTINS,
     EVENTS,
@@ -79,7 +79,10 @@ def add_schedule_parser(asub: Any) -> None:
         "--expects", action="append", default=[], help="path/glob that must exist"
     )
     add.add_argument(
-        "--writes", action="append", default=[], help="declared output path"
+        "--writes",
+        action="append",
+        default=[],
+        help="declared output: a path, or an output contract as JSON (ADR-0104)",
     )
     add.add_argument("--notify", choices=NOTIFY, default="")
     add.add_argument(
@@ -127,6 +130,22 @@ def add_schedule_parser(asub: Any) -> None:
     st.add_argument("name", nargs="?")
     st.add_argument("--json", action="store_true")
 
+    con = sub.add_parser(
+        "contract",
+        help="Show or set the outputs a job must leave after a successful run",
+    )
+    con.add_argument("name")
+    con.add_argument(
+        "--writes",
+        action="append",
+        default=[],
+        help='a path/glob, or a JSON contract: \'{"path": "~/x.md", '
+        '"fresh_within": "26h", "min_bytes": 1, "json": false, '
+        '"check": "module:func"}\' (repeat; replaces the job\'s writes)',
+    )
+    con.add_argument("--clear", action="store_true", help="remove the job's writes")
+    con.add_argument("--json", action="store_true")
+
     logs = sub.add_parser("logs", help="The job's log tail and last report")
     logs.add_argument("name")
     logs.add_argument("--lines", type=int, default=60)
@@ -160,6 +179,7 @@ def cmd_schedule(args: argparse.Namespace, paths: HubPaths) -> int:
         "lane": _cmd_lane,
         "status": _cmd_status,
         "logs": _cmd_logs,
+        "contract": _cmd_contract,
         "remove": _cmd_remove,
         "install": _cmd_install,
         "uninstall": _cmd_uninstall,
@@ -193,7 +213,7 @@ def _job_from_args(args: argparse.Namespace) -> Job:
     job.retry_minutes = args.retry or job.retry_minutes
     job.once_per_day_after_success = args.once_per_day or job.once_per_day_after_success
     job.expects = args.expects or job.expects
-    job.writes = args.writes or job.writes
+    job.writes = _writes(args.writes) or job.writes
     job.notify = args.notify or job.notify
     job.advise = args.advise or job.advise
     job.models = args.models or job.models
@@ -361,7 +381,55 @@ def _cmd_status(args: argparse.Namespace, paths: HubPaths) -> int:
             )
         if js.get("last_skip_reason"):
             line += f", last skip: {js['last_skip_reason']}"
-        print(line)
+        print(line + f"; {contract_verdict(paths, jobs[n], js)}")
+    return 0
+
+
+def contract_verdict(paths: HubPaths, job: Job, js: dict[str, Any]) -> str:
+    """The job's outputs checked against its last run (read-only): a window
+    counts from that run's end, so a weekday job is not stale on Sunday."""
+    outs = contracts.outputs(job)
+    if not outs:
+        return "no contract"
+    when = js.get("last_end") or js.get("last_success") or js.get("last_start")
+    if not when:
+        return f"contract ({len(outs)} output(s)): not checked, never ran"
+    at = clock.parse(str(when))
+    broken = contract.verify(outs, at, home=paths.home)
+    if not broken:
+        return f"contract ok ({len(outs)} output(s))"
+    return f"contract BROKEN: {broken[0].line()}" + (
+        f" (+{len(broken) - 1})" if len(broken) > 1 else ""
+    )
+
+
+def _writes(values: list[str]) -> list[str | dict[str, Any]]:
+    """``--writes``: a JSON object is an output contract, anything else a path."""
+    raw: list[str | dict[str, Any]] = []
+    for w in values:
+        w = w.strip()
+        raw.append(json.loads(w) if w.startswith("{") else w)
+    return raw
+
+
+def _cmd_contract(args: argparse.Namespace, paths: HubPaths) -> int:
+    jobs = load_jobs(paths)
+    job = jobs.get(args.name)
+    if job is None:
+        raise ValueError(f"no job {args.name!r}")
+    if args.writes or args.clear:
+        job.writes = _writes(args.writes)
+        job.validate()
+        save_jobs(paths, jobs)
+    outs = contracts.outputs(job)
+    if args.json:
+        print(json.dumps({"job": job.name, "writes": [o.to_json() for o in outs]}))
+        return 0
+    source = "built in" if outs and job.writes != [o.to_json() for o in outs] else "own"
+    head = f"{len(outs)} output(s) ({source})" if outs else "no contract"
+    print(f"{job.name}: {head}")
+    for o in outs:
+        print(f"  {o.describe()}")
     return 0
 
 
