@@ -140,7 +140,7 @@ def render_pack(
     pack = load_pack(pack_dir)
     pack["_name"] = pack_dir.name  # for rating links; never written back
     day = pack_dir.name[:10]
-    (pack_dir / "index.html").write_text(render.page(pack, day), encoding="utf-8")
+    write_text_atomic(pack_dir / "index.html", render.page(pack, day))
     browser = screenshot.find_browser()
     if browser is None:
         log(
@@ -154,7 +154,7 @@ def render_pack(
     pngs = []
     for i, card in enumerate(render.cards(pack, day), 1):
         html_file = cards_dir / f"card-{i:02d}.html"
-        html_file.write_text(card, encoding="utf-8")
+        write_text_atomic(html_file, card)
         png = cards_dir / f"card-{i:02d}.png"
         screenshot.shoot(
             browser, html_file, png, scr, study_dir(paths) / ".browser-profile"
@@ -195,9 +195,7 @@ def write_reader(
 
     html_file = pack_dir / "reader.html"
     scr = scr or screenshot.Screen(1512, 982, 2)
-    html_file.write_text(
-        reader.html(pack, day, scr.width, scr.height), encoding="utf-8"
-    )
+    write_text_atomic(html_file, reader.html(pack, day, scr.width, scr.height))
     pdf = pack_dir / "study.pdf"
     try:
         screenshot.print_pdf(
@@ -216,7 +214,7 @@ def write_reader(
     copies = reader.export(pdf, reader.sync_dirs(paths.home, extra))
     target = notifier.target_file(paths)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(f"{pdf}\n", encoding="utf-8")
+    write_text_atomic(target, f"{pdf}\n")
     where = ", ".join(str(c.parent) for c in copies) or "no sync folder"
     log(f"large-print PDF {pdf} (copied to {where})")
     return pdf

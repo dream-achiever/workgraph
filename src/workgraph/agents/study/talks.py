@@ -42,6 +42,7 @@ from workgraph import clock, featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import kb, talks_text
+from workgraph.state import write_text_atomic
 
 MAX_TRIES = 3
 MIN_TEXT = 200  # shorter caption text is treated as no captions
@@ -344,9 +345,7 @@ def transcribe(paths: HubPaths, row: dict[str, Any], t: Tools) -> Path:
     d = kb.talks_dir(paths)
     d.mkdir(parents=True, exist_ok=True)
     path = d / f"{_slug(str(info.get('title') or ''))}-{row['id']}.md"
-    tmp_file = path.with_name(path.name + ".tmp")
-    tmp_file.write_text(talks_text.markdown(info, text, how), encoding="utf-8")
-    tmp_file.replace(path)
+    write_text_atomic(path, talks_text.markdown(info, text, how))
     return path
 
 

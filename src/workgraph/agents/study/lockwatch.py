@@ -26,6 +26,7 @@ from typing import Any
 
 from workgraph import report
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_bytes_atomic
 
 LABEL = "com.workgraph.study-lockwatch"
 LOCKED = "com.apple.screenIsLocked"
@@ -113,7 +114,7 @@ def install(paths: HubPaths, launchctl: LaunchCtl | None = None) -> Path:
     log_dir(paths).mkdir(parents=True, exist_ok=True)
     dest = plist_file(paths)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(render_plist(paths))
+    write_bytes_atomic(dest, render_plist(paths))
     domain = f"gui/{os.getuid()}"
     run(["bootout", f"{domain}/{LABEL}"])
     done = run(["bootstrap", domain, str(dest)])

@@ -19,6 +19,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import read_obj, study_dir, write_json
+from workgraph.state import write_text_atomic
 
 PATCHABLE = {".md", ".markdown", ".txt"}
 _HEAD = re.compile(r"^(#{1,6})\s+(.+?)\s*#*$")
@@ -173,10 +174,7 @@ def apply(paths: HubPaths, pid: str) -> Path:
     _, after = _patched(record)
     f = Path(record["file"])
     _, eol, trailing = _read_note(f)  # keep the file's own line endings
-    tmp = f.with_name(f".{f.name}.study-tmp")
-    with tmp.open("w", encoding="utf-8", newline="") as fh:
-        fh.write(eol.join(after) + (eol if trailing or not after else ""))
-    tmp.replace(f)
+    write_text_atomic(f, eol.join(after) + (eol if trailing or not after else ""))
     _set_status(paths, record, "applied")
     return f
 

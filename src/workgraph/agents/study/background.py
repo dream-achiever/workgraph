@@ -23,6 +23,7 @@ from typing import Any
 from workgraph import clock, featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import study_dir
+from workgraph.state import write_text_atomic
 
 LOG_MAX_BYTES = 2_000_000
 
@@ -91,7 +92,7 @@ def start(
         )
     # heal.stuck stops only a writer started here, never a manual run
     with contextlib.suppress(OSError):
-        pid_file(paths).write_text(f"{proc.pid}\n", encoding="utf-8")
+        write_text_atomic(pid_file(paths), f"{proc.pid}\n")
     return Started(proc.pid, log)
 
 

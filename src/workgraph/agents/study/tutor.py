@@ -28,7 +28,7 @@ from workgraph.agents.hub.llm import MODEL_ERRORS, Chat, _json_call, strs
 from workgraph.agents.study import mastery, understand
 from workgraph.agents.study.config import study_dir
 from workgraph.agents.study.packs import load_pack
-from workgraph.state import append_text
+from workgraph.state import append_text, write_text_atomic
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
@@ -387,5 +387,5 @@ def record(paths: HubPaths, row: dict[str, Any], transcript: list[str]) -> Path:
     append_text(f, json.dumps(row) + "\n")
     out = study_dir(paths) / "tutor" / f"{row['at'][:10]}-{row['pack']}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(transcript) + "\n", encoding="utf-8")
+    write_text_atomic(out, "\n".join(transcript) + "\n")
     return out

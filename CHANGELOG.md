@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.170.2] - 2026-12-19
+
+- fix(study): write notes, pack pages, kb vectors, pid and note fixes atomically
+
 ## [0.170.1] - 2026-12-19
 
 - fix(schedule): write job reports and the launchd plist atomically; trim run history under the append lock

@@ -26,6 +26,7 @@ from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import learn, mastery, srs
+from workgraph.state import write_text_atomic
 
 GROUPS = (
     "daily: tutor, today, review, quiz, report, mock, flag · "
@@ -545,7 +546,7 @@ def sample_pack(paths: HubPaths, log: Any) -> Path:
     text = (
         files("workgraph.agents.study").joinpath("sample-pack.json").read_text("utf-8")
     )
-    (d / "pack.json").write_text(text, encoding="utf-8")
+    write_text_atomic(d / "pack.json", text)
     render_pack(d, paths, log, publish=False)
     return d
 

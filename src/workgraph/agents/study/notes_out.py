@@ -30,6 +30,7 @@ from workgraph.agents.study import (
 )
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.check import DRAFT_LABEL, FAILED_NOTE, failed, open_points
+from workgraph.state import write_text_atomic
 
 Run = Callable[..., "subprocess.CompletedProcess[str]"]
 THINK_FIRST = (
@@ -248,7 +249,7 @@ def front_page(folder: Path, block: str) -> Path | None:
         before, rest = "", text
     new = before + block + ("\n" + rest if rest else "")
     if new != text:
-        readme.write_text(new, encoding="utf-8")
+        write_text_atomic(readme, new)
     return readme
 
 
@@ -260,7 +261,7 @@ def write_extra(folder: Path, notes_dir: str, files: dict[str, str]) -> list[Pat
     for name, text in files.items():
         target = out_dir / name
         if not target.is_file() or target.read_text(encoding="utf-8") != text:
-            target.write_text(text, encoding="utf-8")
+            write_text_atomic(target, text)
         written.append(target)
     return written
 
@@ -300,7 +301,7 @@ def sync_pdfs(pack_dirs: list[Path], out_dir: Path) -> list[Path]:
             tmp = out_dir / f".{dest.name}.tmp"
             shutil.copyfile(pdf, tmp)
             tmp.replace(dest)  # a syncing client never sees half a file
-            stamp.write_text(sha + "\n", encoding="utf-8")
+            write_text_atomic(stamp, sha + "\n")
         except OSError:
             continue
         copied.append(dest)
@@ -313,7 +314,7 @@ def write(
     out_dir = folder / notes_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     note = out_dir / f"{day}-{slug}.md"
-    note.write_text(note_markdown(pack, day, out_dir), encoding="utf-8")
+    write_text_atomic(note, note_markdown(pack, day, out_dir))
     entries = sorted((p for p in out_dir.glob("????-??-??-*.md")), reverse=True)
     rows = []
     for p in entries:
@@ -321,9 +322,7 @@ def write(
         pdf = p.with_suffix(".pdf")
         extra = f" · [PDF]({pdf.name.replace(' ', '%20')})" if pdf.is_file() else ""
         rows.append(f"- {p.name[:10]} · [{title}]({p.name.replace(' ', '%20')}){extra}")
-    (out_dir / "README.md").write_text(
-        INDEX_HEAD + "\n".join(rows) + "\n", encoding="utf-8"
-    )
+    write_text_atomic(out_dir / "README.md", INDEX_HEAD + "\n".join(rows) + "\n")
     return note
 
 
