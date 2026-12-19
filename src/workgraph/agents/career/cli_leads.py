@@ -35,6 +35,7 @@ from workgraph.agents.context import HubPaths
 
 JOB = "career-leads"
 FRESH_JOB = "career-leads-fresh"
+FRESH_LANE = "leads"  # the fresh job's own schedule lane (Job.lane)
 
 
 def _log(msg: str) -> None:
@@ -1072,6 +1073,10 @@ def fresh_job(cfg: lcfg.LeadsConfig) -> Any:
         requires=["network"],
         notify="failure",
         writes=["~/.agents/career"],
+        # its own lane: a just-posted job is worth applying to in minutes, so
+        # it must not wait behind a long main-lane job (on 2026-12-19 a tick
+        # busy since 09:50 held it at "never ran"); rules only, no model
+        lane=FRESH_LANE,
     )
 
 

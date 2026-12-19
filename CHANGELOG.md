@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.169.1] - 2026-12-19
+
+- fix(career): run the just-posted leads job in its own schedule lane
+
 ## [0.169.0] - 2026-12-19
 
 - feat(career): show just-posted jobs first and link sign-in job sites and bookmarked boards

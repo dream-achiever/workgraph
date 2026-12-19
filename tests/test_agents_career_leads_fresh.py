@@ -377,5 +377,9 @@ def test_schedule_adds_the_fresh_job_only_when_on(paths: HubPaths) -> None:
     job = load_jobs(paths)[cli_leads.FRESH_JOB]
     assert job.every_minutes == 10 and "fresh" in job.steps[0].argv
     assert not job.models  # rules only: never waits for model hours
+    # its own lane: never queued behind a long main-lane job
+    assert job.lane == cli_leads.FRESH_LANE == "leads"
+    job.validate()  # a lane job must not be a model job
+    assert load_jobs(paths)[cli_leads.JOB].lane == ""  # daily run unchanged
     cli_leads._schedule(args, paths, lcfg.LeadsConfig(), None)
     assert cli_leads.FRESH_JOB not in load_jobs(paths)  # turned off again
