@@ -1190,6 +1190,7 @@ def _auto_signin(
         "no-google": "no Continue with Google button: sign in yourself",
         "timeout": "did not finish in time: rerun with a longer --wait",
         "no-tab": "could not open the site",
+        "closed": "the study browser closed during sign-in: rerun the same command",
     }
     for h, r in got.items():
         if r != "signed":

@@ -51,7 +51,8 @@ from workgraph.agents.study import siteindex_store as store
 Log = Callable[[str], None]
 PORT = 9339
 RESULTS = (
-    "signed", "no-google", "needs-you", "new-account", "timeout", "no-tab", "paid"
+    "signed", "no-google", "needs-you", "new-account", "timeout", "no-tab", "paid",
+    "closed",  # the study browser went away mid sign-in (quit, or crashed)
 )  # fmt: skip
 
 # workgraph never subscribes, starts a trial or pays (ADR-0090): a button or
@@ -667,6 +668,34 @@ def run_all(
     """Sign in to each site in turn. ``{"blocked": why}`` when it cannot start."""
     if not account:
         return {"blocked": "no site account: `study site account <email>`"}
+    from workgraph.agents.study import siteindex_signin_close as sclose
+
+    with sclose.busy(paths):  # a watcher left open must not close it under us
+        return _run_all(
+            paths, sites, account, browser=browser, allow_new=allow_new,
+            wait_s=wait_s, log=log, fetch_home=fetch_home,
+            site_profile=site_profile, noauto=noauto, login=login, drv=drv,
+            start=start, sleep=sleep,
+        )  # fmt: skip
+
+
+def _run_all(
+    paths: HubPaths,
+    sites: list[dict[str, Any]],
+    account: str,
+    *,
+    browser: str,
+    allow_new: bool,
+    wait_s: float,
+    log: Log,
+    fetch_home: Callable[[str], str],
+    site_profile: str,
+    noauto: list[str] | None,
+    login: dict[str, str] | None,
+    drv: Driver | None,
+    start: Callable[[], bool] | None,
+    sleep: Callable[[float], None],
+) -> dict[str, Any]:
     cdp = Cdp()
     driver: Driver = drv or cdp
     if drv is None:  # a background run's headless browser: you need a window
@@ -711,7 +740,8 @@ def run_all(
             )
         except (OSError, ValueError) as exc:  # a slow tab must not stop the rest
             log(f"site {s['host']}: auto sign-in failed ({type(exc).__name__})")
-            got = "timeout"
+            alive = getattr(driver, "alive", None)
+            got = "closed" if alive is not None and not alive() else "timeout"
         out["sites"][s["host"]] = got
         if got == "signed":  # verified on the rendered page: the gate trusts it
             import datetime as dt

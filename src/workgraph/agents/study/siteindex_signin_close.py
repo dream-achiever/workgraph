@@ -40,11 +40,41 @@ CAP_S = 30 * 60.0  # close at the latest this long after the sign-in page opened
 POLL_S = 5.0
 GRACE_S = 20.0  # done must hold this long (redirects finish, cookies settle)
 PID = "signin-close.pid"
+BUSY = "signin-auto.pid"  # an automatic sign-in drives the study Chrome now
 _GOOGLE = re.compile(r"(?:^|\.)google\.com$")
 
 
 def pid_path(paths: HubPaths) -> Path:
     return store.root(paths) / PID
+
+
+def busy_path(paths: HubPaths) -> Path:
+    return store.root(paths) / BUSY
+
+
+@contextlib.contextmanager
+def busy(paths: HubPaths) -> Any:
+    """Mark the study Chrome as driven by an automatic sign-in for the block,
+    so a watcher left by an earlier sign-in does not close it mid-run (its
+    tabs read as signed in long before the run has checked every site)."""
+    p = busy_path(paths)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            p.unlink()
+
+
+def driving(paths: HubPaths) -> bool:
+    """Is an automatic sign-in driving the study Chrome now (its process is alive)?"""
+    try:
+        pid = int(busy_path(paths).read_text(encoding="utf-8").strip())
+        os.kill(pid, 0)
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 def log_path(paths: HubPaths) -> Path:
@@ -105,10 +135,12 @@ def watch(
     grace_s: float = GRACE_S,
     headless: Callable[[Any], bool] | None = None,
     log: Callable[[str], None] = lambda m: None,
+    busy: Callable[[], bool] = lambda: False,
 ) -> str:
     """Wait until your sign-in is done, then close the study Chrome. Returns
     why it stopped: ``signed``, ``no-tabs``, ``timeout``, ``gone`` (you quit
-    it) or ``headless`` (not a window of yours)."""
+    it) or ``headless`` (not a window of yours). Never closes it while
+    ``busy()`` (an automatic sign-in drives it): done counts again after."""
     from workgraph.agents.study import siteindex_autosignin as auto
     from workgraph.agents.study.siteindex_headless import is_headless
 
@@ -136,6 +168,10 @@ def watch(
         except (OSError, ValueError):
             why = ""  # a tab closing mid-check: look again
         now = clock()
+        if busy():
+            done_since = None
+            sleep(poll_s)
+            continue
         if why:
             done_since = now if done_since is None else done_since
             if now - done_since >= grace_s:
@@ -169,7 +205,7 @@ def serve(paths: HubPaths, log: Callable[[str], None] = print) -> str:
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(f"{os.getpid()}\n", encoding="utf-8")
     try:
-        return watch(log=log)
+        return watch(log=log, busy=lambda: driving(paths))
     finally:
         with contextlib.suppress(OSError):
             p.unlink()
