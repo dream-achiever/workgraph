@@ -21,6 +21,7 @@ from pathlib import Path
 from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 SOURCES = (
     "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts.txt",
@@ -104,14 +105,12 @@ def refresh(
     if not got:
         return load(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(
+    write_text_atomic(
+        p,
         f"# malware and phishing hosts, from {', '.join(SOURCES)}\n"
         + "\n".join(sorted(got))
         + "\n",
-        encoding="utf-8",
     )
-    tmp.replace(p)
     log(f"blocklist: {len(got)} malware/phishing hosts")
     return got
 

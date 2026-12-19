@@ -311,5 +311,5 @@ def report(paths: HubPaths, out: dict[str, Any], now: dt.datetime) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     body = [f"# Site index heal {now.isoformat(timespec='minutes')}", ""]
     body += [r.strip() if r.startswith("  ") else r for r in lines(out)]
-    p.write_text("\n".join(body) + "\n", encoding="utf-8")
+    write_text_atomic(p, "\n".join(body) + "\n")
     return p

@@ -35,6 +35,7 @@ from typing import Any
 from workgraph import clock as _clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 CAP_S = 30 * 60.0  # close at the latest this long after the sign-in page opened
 POLL_S = 5.0
@@ -59,7 +60,7 @@ def busy(paths: HubPaths) -> Any:
     tabs read as signed in long before the run has checked every site)."""
     p = busy_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    write_text_atomic(p, f"{os.getpid()}\n")
     try:
         yield
     finally:
@@ -203,7 +204,7 @@ def serve(paths: HubPaths, log: Callable[[str], None] = print) -> str:
         return "already-watching"
     p = pid_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    write_text_atomic(p, f"{os.getpid()}\n")
     try:
         return watch(log=log, busy=lambda: driving(paths))
     finally:

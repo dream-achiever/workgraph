@@ -21,6 +21,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_grid as gridmod
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_goal import Goal
+from workgraph.state import write_text_atomic
 
 STRONG = 0.7
 EVERY = 7
@@ -144,5 +145,5 @@ def build(
 def write(paths: HubPaths, text: str) -> Path:
     p = path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text)
+    write_text_atomic(p, text)
     return p

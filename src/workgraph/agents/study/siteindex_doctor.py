@@ -626,7 +626,7 @@ def report(paths: HubPaths, state: dict[str, Any], progress: bool = True) -> Pat
     for name in ("latest.md", f"{day}.md"):
         out = folder(paths) / name
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(text, encoding="utf-8")
+        write_text_atomic(out, text)
     for old in sorted(folder(paths).glob("20*.md"))[:-KEEP_DAYS]:
         old.unlink(missing_ok=True)
     return folder(paths) / "latest.md"

@@ -503,7 +503,7 @@ def save(paths: HubPaths, data: dict[str, Any]) -> None:
     p = path_of(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(p, json.dumps(data, indent=1, sort_keys=True))
-    (p.parent / REPORT).write_text(report(data), encoding="utf-8")
+    write_text_atomic(p.parent / REPORT, report(data))
 
 
 def due(row: dict[str, Any] | None, today: dt.date) -> bool:

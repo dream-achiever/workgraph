@@ -356,7 +356,5 @@ def write(
     total = sum(1 for s in sites if s["host"] not in skip)
     p = path_of(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(render(found, total, len(keep), now, gone), encoding="utf-8")
-    tmp.replace(p)
+    write_text_atomic(p, render(found, total, len(keep), now, gone))
     return p, now_removed

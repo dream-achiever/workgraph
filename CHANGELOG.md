@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.170.3] - 2026-12-19
+
+- fix(siteindex): write site index reports, lists and pid files atomically
+
 ## [0.170.2] - 2026-12-19
 
 - fix(study): write notes, pack pages, kb vectors, pid and note fixes atomically

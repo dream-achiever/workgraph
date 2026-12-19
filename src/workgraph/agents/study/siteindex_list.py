@@ -19,6 +19,7 @@ from workgraph import clock
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 NAME = "sites-to-index.txt"
 
@@ -100,9 +101,7 @@ def write(paths: HubPaths, now: dt.datetime | None = None) -> Path:
     )
     p = path_of(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(p)
+    write_text_atomic(p, text)
     return p
 
 

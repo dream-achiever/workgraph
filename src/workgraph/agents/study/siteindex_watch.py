@@ -475,7 +475,7 @@ def report(
     if write and not s.get("partial"):
         path = L.file(paths, kind, key, "md")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        write_text_atomic(path, text)
     return s, found, text
 
 
@@ -616,7 +616,7 @@ def _write_index(paths: HubPaths, st: dict[str, Any]) -> None:
             lines.append(f"- {h['line']} -> {L.file(paths, kind, h['key'], 'md')}")
     path = index_file(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_text_atomic(path, "\n".join(lines) + "\n")
 
 
 def index_lines(paths: HubPaths) -> list[str]:
