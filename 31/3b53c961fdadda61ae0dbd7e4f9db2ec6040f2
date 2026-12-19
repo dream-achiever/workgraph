@@ -27,10 +27,26 @@ tests/test_hub_moves.py
   "base_commit_sha": "313b53c961fdadda61ae0dbd7e4f9db2ec6040f2",
   "prompts": {},
   "sessions": {
+    "s_e2b98656f263ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "406082b3-3db9-4265-a05a-737e0d377ace",
+        "model": "unknown"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
     "s_e7f2669edabb38": {
       "agent_id": {
         "tool": "claude",
         "id": "8fec83a0-6623-48d6-a052-65c67d5c0ef6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_f1f32925048a41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a0f13e4-3c66-4858-9e84-3a14cbc3161a",
         "model": "claude-opus-5-5"
       },
       "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
