@@ -23,6 +23,7 @@ from typing import Any
 
 from workgraph import featurelog
 from workgraph.agents.career import pipeline
+from workgraph.agents.career.leads import boards as board_state
 from workgraph.agents.career.leads import classify, nightfit, rank, sources
 from workgraph.agents.career.leads import config as cfgmod
 from workgraph.agents.career.leads import fetch as fetchmod
@@ -121,7 +122,14 @@ def run(
     # boards: company boards in your bookmarks (none: the call as before)
     srcs = sources.enabled(cfg, boards) if boards else sources.enabled(cfg)
     ai_boards = {s.name for s in srcs if s.ai}
-    raw, status = sources.collect(srcs, get, log)
+    # a board that answered "not found" for days is asked weekly (ADR-0103)
+    board_rows = board_state.load(paths)
+    waiting = {s.name for s in srcs if not board_state.due(board_rows.get(s.name), day)}
+    raw, status = sources.collect([s for s in srcs if s.name not in waiting], get, log)
+    status |= {n: board_state.waiting_status(board_rows[n]) for n in waiting}
+    for name in board_state.update(board_rows, status, day):
+        log(f"{name}: not found on {board_state.MOVED_RUNS} runs: moved, asked weekly")
+    board_state.save(paths, board_rows)
     res = RunResult(day=day.isoformat(), fetched=len(raw), status=status)
     leads = dedupe(raw, prefer=lambda x: nightfit.eligibility(x, cfg)[0])
     res.unique = len(leads)

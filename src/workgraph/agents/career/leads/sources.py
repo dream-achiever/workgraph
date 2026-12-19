@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+import urllib.error
 import urllib.parse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
@@ -19,6 +20,7 @@ from importlib.resources import files
 from typing import Any
 
 from workgraph import featurelog
+from workgraph.agents.career.leads import boards
 from workgraph.agents.career.leads.fetch import Fetch
 from workgraph.agents.career.leads.normalize import Lead, date_of, plain, stamp_of
 from workgraph.agents.study import feeds
@@ -633,10 +635,14 @@ def collect(
                 ]
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
                 errors.append(f"{type(exc).__name__}: {str(exc)[:120]}")
+                if isinstance(exc, urllib.error.HTTPError):
+                    exc.close()  # its response body: never left open
         if errors and not got:
             status[src.name] = f"error: {errors[0]}"
             log(f"{src.name}: {status[src.name]}")
-            featurelog.problem("source-error", errors[0], source=src.name)
+            if not (boards.is_board(src.name) and boards.gone_code(status[src.name])):
+                # a board "not found" is tracked in boards.json (ADR-0103)
+                featurelog.problem("source-error", errors[0], source=src.name)
             continue
         status[src.name] = f"{len(got)} leads" + (
             f" ({len(errors)} query error(s))" if errors else ""

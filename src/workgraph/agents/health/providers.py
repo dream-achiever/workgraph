@@ -203,10 +203,14 @@ def lead_sources(paths: HubPaths, since: dt.date) -> list[Found]:
     if not files:
         return []
     latest = read_obj(files[-1]).get("status") or {}
+    from workgraph.agents.career.leads import boards
+
     out = []
     for name, status in sorted(latest.items()):
         if not str(status).startswith("error"):
             continue
+        if boards.is_board(name) and boards.gone_code(str(status)):
+            continue  # one grouped issue for these: dead_boards (ADR-0103)
         days = [
             f.stem
             for f in files
@@ -344,6 +348,53 @@ def grounder(paths: HubPaths, since: dt.date) -> list[Found]:
     return out
 
 
+def dead_boards(paths: HubPaths, since: dt.date) -> list[Found]:
+    """ONE issue for every company board that answers "not found" for the
+    whole board (``career.leads.boards``), each with its dates and the
+    commands; nothing is removed or turned off for the developer."""
+    from workgraph.agents.career.leads import boards
+
+    rows = boards.watched(boards.load(paths))
+    if not rows:
+        return []
+    del since  # the board state itself says how long
+    days = sorted(d for _, r in rows for d in r.get("days", []))
+    moved = [n for n, r in rows if r.get("state") == boards.MOVED]
+    lines = []
+    for name, r in rows:
+        seen = r.get("last_ok") or "never answered"
+        what = (
+            f"moved {r.get('moved_at')}, asked weekly (next {boards.next_check(r)})"
+            if r.get("state") == boards.MOVED
+            else f"watched ({r.get('missing_runs')} of {boards.MOVED_RUNS} runs)"
+        )
+        lines.append(
+            f"- {name}: HTTP {r.get('code')} since {r.get('first_missing')}; "
+            f"last answered: {seen}; {what}"
+        )
+    first = _dt(days[0]) or clock.local()
+    last = (_dt(days[-1]) or first).replace(hour=23, minute=59)
+    return [
+        Found(
+            "career-leads",
+            "boards-not-found",
+            f"{len(rows)} job board(s) answer HTTP 404/410 for the whole board "
+            f"({len(moved)} moved and asked weekly): " + ", ".join(n for n, _ in rows),
+            len(rows),
+            first,
+            last,
+            "~/.agents/career/leads/boards.json",
+            "These boards were not removed or turned off; you decide each one:\n"
+            + "\n".join(lines)
+            + "\nRe-check now: `workgraph agents career leads sources --recheck NAME`."
+            "\nRe-point (new slug): `workgraph agents career leads config "
+            "--add-company greenhouse:NEWSLUG` then stop the old one."
+            "\nStop it: `workgraph agents career leads sources --off NAME`.",
+            sig="boards-not-found",  # one id whichever boards are in it
+        )
+    ]
+
+
 def seen_file(paths: HubPaths) -> Path:
     return paths.agents_dir / "health" / "jobs-seen.json"
 
@@ -416,6 +467,7 @@ DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [
     site_pages,
     talks,
     lead_sources,
+    dead_boards,
     feature_log,
     grounder,
     never_ran,

@@ -52,7 +52,7 @@ def live_boards(paths: HubPaths, boards: list[str]) -> list[str]:
     if not status:
         return boards
     return [b for b in boards if str(status.get(b, "")).split(" ")[0] not in
-            ("0", "error:", "")]  # fmt: skip
+            ("0", "error:", "moved:", "")]  # fmt: skip
 
 
 def fresh_sources(cfg: cfgmod.LeadsConfig, boards: list[str]) -> list[sources.Source]:

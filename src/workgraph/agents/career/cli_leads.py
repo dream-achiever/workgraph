@@ -28,6 +28,7 @@ from workgraph.agents.career.leads import (
     sources,
     tailor,
 )
+from workgraph.agents.career.leads import boards as board_state
 from workgraph.agents.career.leads import config as lcfg
 from workgraph.agents.career.leads import fresh as freshmod
 from workgraph.agents.career.leads.normalize import Lead, minutes_since
@@ -141,6 +142,13 @@ def add_parsers(sub: Any) -> None:
     so = ls.add_parser("sources", help="Sources, their last status; turn one on or off")
     so.add_argument("--on", action="append", default=[], metavar="NAME")
     so.add_argument("--off", action="append", default=[], metavar="NAME")
+    so.add_argument(
+        "--recheck",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="ask a board marked moved (HTTP 404/410) again on the next run",
+    )
     st = ls.add_parser(
         "stats", help="Leads, votes and promotions per source; pipeline funnel"
     )
@@ -827,7 +835,17 @@ def _vote(
 def _sources(
     args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
 ) -> int:
-    known = {s.name for s in sources.all_sources(cfg)}
+    # bookmarked company boards are sources too (before 2026-12-19 `--off` of
+    # one was refused as unknown and the list left them out)
+    every = sources.all_sources(cfg, bookmarked_boards(paths, cfg))
+    known = {s.name for s in every}
+    rows = board_state.load(paths)
+    for name in args.recheck:
+        if name not in rows:
+            raise ValueError(f"{name!r} is not a board marked not found")
+        rows.pop(name)
+        board_state.save(paths, rows)
+        print(f"{name}: asked again on the next `career leads run`")
     changed = False
     for name, on in [(n, True) for n in args.on] + [(n, False) for n in args.off]:
         if name not in known:
@@ -837,7 +855,7 @@ def _sources(
     if changed:
         lcfg.save(paths, cfg)
     status = runner.load_day(paths).get("status") or {}
-    for s in sources.all_sources(cfg):
+    for s in every:
         on = cfg.sources.get(s.name, True)
         tag = " AI" if s.ai else ""
         print(
