@@ -1,0 +1,35 @@
+src/workgraph/agents/health/autofix.py
+  s_2a4b50431ca4b5::t_0798e7f5de883f 41,72
+src/workgraph/agents/health/fixes.py
+  s_2a4b50431ca4b5::t_b3e4b4d1c60e8c 26,77
+src/workgraph/agents/health/issues.py
+  s_2a4b50431ca4b5::t_1f1366fbb6896b 29,126
+src/workgraph/agents/health/periods.py
+  s_2a4b50431ca4b5::t_e434b4e2d46750 25,319
+src/workgraph/agents/health/providers.py
+  s_2a4b50431ca4b5::t_ce2e4b471478df 26,31,129,249-250
+src/workgraph/agents/health/run.py
+  s_2a4b50431ca4b5::t_58f26d1a71f257 29,124
+src/workgraph/agents/health/sweep.py
+  s_2a4b50431ca4b5::t_53c6e92c5da2a9 37,222
+src/workgraph/agents/health/triage.py
+  s_2a4b50431ca4b5::t_44c8f460f115c0 24,61
+src/workgraph/agents/health/watch.py
+  s_2a4b50431ca4b5::t_1f914a22787eff 37,331
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dd760ca72144cd3b200da6798188c7f41a1911e2",
+  "prompts": {},
+  "sessions": {
+    "s_2a4b50431ca4b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22266a95-e02a-437c-894e-1ee670a26b14",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
