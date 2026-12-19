@@ -46,6 +46,19 @@ def _p(text: str, url: str = "https://a.dev/x") -> dict[str, str]:
     return {"id": "R1", "title": "T", "url": url, "tier": "expert", "text": text}
 
 
+def test_a_list_lead_in_is_not_fact_checked() -> None:
+    """2026-12-19 pack: "A typical production pattern is:" was judged
+    unsupported (no page states a lead-in) and alone kept the primer from
+    being source-backed; the list items after it are still judged."""
+    lines = [
+        "A typical production pattern is:",
+        "The steps below run in this order [R1]:",
+        "The webhook endpoint validates TLS and checks the signature.",
+        "A worker consumes the event from the queue.",
+    ]
+    assert claims.facts(lines) == lines[2:]
+
+
 def test_one_passage_per_claim_numbered_after_the_question_passages() -> None:
     found = {
         "STAR has four parts.": [_p("STAR has four parts: S, T, A, R. " * 40)],

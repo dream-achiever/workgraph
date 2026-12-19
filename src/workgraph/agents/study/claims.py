@@ -131,7 +131,11 @@ _PREMISE = re.compile(
 
 def _not_fact(claim: str) -> bool:
     text = _plain(claim)
-    if _CITE.sub("", text).rstrip(" *_").endswith("?"):
+    end = _CITE.sub("", text).rstrip(" *_")
+    # a question, or a lead-in to a list ("A typical pattern is:"): no page
+    # states a lead-in, and it kept the 2026-12-19 primer from being
+    # source-backed; the list items after it are judged
+    if end.endswith(("?", ":")):
         return True
     return bool(_PREMISE.match(text) or _ADVICE.match(_IF.sub("", text)))
 
