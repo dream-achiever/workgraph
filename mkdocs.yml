@@ -272,6 +272,7 @@ nav:
           - "0102 One state layer: atomic writes, locked appends, WAL SQLite, timed subprocesses": architecture/adr/0102-one-state-layer.md
           - "0103 No silent failures: swallow() into the ledger, one clock, never-ran and fix-not-holding issues": architecture/adr/0103-no-silent-failures.md
           - "0104 Output contracts and feature completeness: incomplete runs, known skip reasons, per-feature complete checks": architecture/adr/0104-output-contracts-and-feature-completeness.md
+          - "0105 Layered architecture enforced by import-linter; one ADR series": architecture/adr/0105-layered-architecture-one-adr-series.md
 
 plugins:
   - search
