@@ -1398,9 +1398,13 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
         # Developer exception (2026-12-17): creating or updating a wiki page through Telecontext
         # is not a prod-system write (page text may mention prod); it gets the normal ASK prompt.
         # Delete and every other generic call_tool keep the prod rule.
-        if ro is None and server == "telecontext" and parts[-1].lower() == "call_tool" and str(
-            (args or {}).get("tool_name", "")
-        ) in ("confluence_create_page", "confluence_update_page"):
+        if (
+            ro is None
+            and server == "telecontext"
+            and parts[-1].lower() == "call_tool"
+            and str((args or {}).get("tool_name", ""))
+            in ("confluence_create_page", "confluence_update_page")
+        ):
             prod_args = False
         if ro is not None:
             # Prod servers are read-only: exact read tools pass (even "execute_*"

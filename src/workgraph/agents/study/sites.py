@@ -477,6 +477,18 @@ def signed_fetch(
         from workgraph.agents.study import siteindex_autosignin
 
         jar = (live or siteindex_autosignin.live_cookies)(host)
+    elif jar and (read is None or live is not None):
+        from workgraph.agents.study import siteindex_signin as si
+
+        # a readable profile holds only tracking cookies (_ga, _fbp) while the
+        # session sits in the study Chrome, whose file cannot be decrypted:
+        # sending the tracking jar read every course page as 401 (bytebytego)
+        if not si.has_session(list(jar)):
+            from workgraph.agents.study import siteindex_autosignin
+
+            got = (live or siteindex_autosignin.live_cookies)(host)
+            if si.has_session(list(got)):
+                jar = got
     if not jar:
         log(f"sites: {host_of(site['url'])}: not signed in in your browser "
             "(sign in there again); reading public pages only")  # fmt: skip

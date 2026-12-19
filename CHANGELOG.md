@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.169.5] - 2026-12-19
+
+- fix(study): read sites signed in when the session lives only in the study browser and the home page shows no login
+
 ## [0.169.4] - 2026-12-19
 
 - fix(study): keep the study browser open while auto sign-in runs and report a closed browser as closed

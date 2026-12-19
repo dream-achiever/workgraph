@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 _DEFAULT_PATH = Path.home() / ".cursor" / "mcp.json"

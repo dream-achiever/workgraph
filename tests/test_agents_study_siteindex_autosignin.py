@@ -521,3 +521,189 @@ def test_click_scripts_never_press_a_paid_button() -> None:
     trial = "Start your free trial. $9 per month after."
     assert _run_js(pick, ["Continue"], body=trial) == "paid"
     assert _run_js(pick, ["Continue"], body="Choose an account") == "continued Continue"
+
+
+# ------------------------------- no sign-in control on the home page (2026-12-19)
+class HomeWithoutLogin:
+    """bytebytego.com: the home page shows no sign-in control, /login shows
+    Continue with Google."""
+
+    def __init__(self, login_has_google: bool = True) -> None:
+        self.tabs: dict[str, str] = {}
+        self.opened: list[str] = []
+        self.closed: list[str] = []
+        self.login_has_google = login_has_google
+        self.signed = False
+
+    def open(self, url: str) -> str:
+        tab = f"t{len(self.opened)}"
+        self.opened.append(url)
+        self.tabs[tab] = url
+        return tab
+
+    def pages(self) -> list[tuple[str, str]]:
+        return list(self.tabs.items())
+
+    def run_js(self, tab: str, js: str) -> str:
+        url = self.tabs.get(tab, "")
+        if "accounts.google.com" in url:
+            self.signed = True
+            del self.tabs[tab]
+            return "picked"
+        if "userStatus" in js:
+            return "in" if self.signed else "unknown"
+        if js == auto.CLICK_SITE:
+            if url.endswith("/login") and self.login_has_google:
+                self.tabs["g"] = "https://accounts.google.com/o/oauth2/v2/auth"
+                return "google"
+            return "none"
+        return "none"
+
+    def cookie_names(self, tab: str, url: str) -> list[str]:
+        return []
+
+    def close(self, tab: str) -> None:
+        self.closed.append(tab)
+        self.tabs.pop(tab, None)
+
+
+def _clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    import types
+
+    now = [0.0]
+    monkeypatch.setattr(auto, "time", types.SimpleNamespace(monotonic=lambda: now[0]))
+    return now
+
+
+def test_home_without_sign_in_control_tries_the_login_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = _clock(monkeypatch)
+    drv = HomeWithoutLogin()
+    got = auto.sign_in(
+        SITE, ACCOUNT, drv, wait_s=60,
+        sleep=lambda s: now.__setitem__(0, now[0] + s),
+    )  # fmt: skip
+    assert got == "signed"
+    assert drv.opened == [SITE["url"], "https://learn.example.org/login"]
+    assert drv.closed[0] == "t0"  # the home tab goes before /login opens
+
+
+def test_login_page_without_google_still_says_no_google(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = _clock(monkeypatch)
+    drv = HomeWithoutLogin(login_has_google=False)
+    got = auto.sign_in(
+        SITE, ACCOUNT, drv, wait_s=60,
+        sleep=lambda s: now.__setitem__(0, now[0] + s),
+    )  # fmt: skip
+    assert got == "no-google"
+    assert drv.opened == [SITE["url"], "https://learn.example.org/login"]  # once
+
+
+def test_a_configured_login_page_is_not_followed_by_a_guess(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = _clock(monkeypatch)
+    drv = HomeWithoutLogin(login_has_google=False)
+    login = {SITE["host"]: "https://learn.example.org/account/enter"}
+    got = auto.sign_in(
+        SITE, ACCOUNT, drv, wait_s=60, login=login,
+        sleep=lambda s: now.__setitem__(0, now[0] + s),
+    )  # fmt: skip
+    assert got == "no-google"
+    assert drv.opened == ["https://learn.example.org/account/enter"]
+
+
+# ------------------- gate: a session-named cookie that exists signed out
+def _walled(paths: HubPaths, url: str) -> None:
+    from workgraph.agents.study import siteindex_store as store
+
+    with store.connect(paths, SITE["host"]) as con:
+        con.execute(
+            "INSERT INTO pages(url, status, fetched) VALUES (?, 'signin', ?)",
+            (url, "2026-12-19"),
+        )
+
+
+def _raises(code: int):  # type: ignore[no-untyped-def]
+    import io
+    import urllib.error
+
+    def get(url: str) -> bytes:
+        if url.endswith("/"):
+            return b"<html>no login link, no logout link</html>"
+        raise urllib.error.HTTPError(url, code, "x", {}, io.BytesIO(b""))  # type: ignore[arg-type]
+
+    return get
+
+
+def test_gate_checks_a_walled_page_when_the_home_page_cannot_tell(
+    tmp_path: Path,
+) -> None:
+    from workgraph.agents.study import siteindex_signin as si
+
+    paths = HubPaths(tmp_path)
+    _walled(paths, "https://learn.example.org/courses/one")
+    home = lambda u: b"<html>no login link</html>"  # noqa: E731
+    # signed-out session: the walled page still says 401 -> not signed
+    assert si.gate(paths, SITE, True, home, _raises(401), today="2026-12-19") == (
+        "public"
+    )
+    assert si.gate(paths, SITE, True, home, _raises(403), today="2026-12-19") == (
+        "public"
+    )
+    # other failures, or the page reads: unchanged (signed)
+    assert si.gate(paths, SITE, True, home, _raises(500), today="2026-12-19") == (
+        "signed"
+    )
+    assert si.gate(paths, SITE, True, home, lambda u: b"ok", today="2026-12-19") == (
+        "signed"
+    )
+
+
+def test_gate_without_walled_pages_is_unchanged(tmp_path: Path) -> None:
+    from workgraph.agents.study import siteindex_signin as si
+
+    paths = HubPaths(tmp_path)
+    home = lambda u: b"<html>no login link</html>"  # noqa: E731
+    assert si.gate(paths, SITE, True, home, _raises(401), today="2026-12-19") == (
+        "signed"
+    )
+
+
+class SignedHome(HomeWithoutLogin):
+    """Already signed in: /login sends you back home; a session cookie is set."""
+
+    def __init__(self, cookie: str = "__Host-app_session") -> None:
+        super().__init__(login_has_google=False)
+        self.cookie = cookie
+
+    def open(self, url: str) -> str:
+        tab = super().open(url)
+        if url.endswith("/login"):
+            self.tabs[tab] = SITE["url"]  # redirected away from the login page
+        return tab
+
+    def cookie_names(self, tab: str, url: str) -> list[str]:
+        return [self.cookie, "_ga"] if self.cookie else ["_ga"]
+
+
+def test_login_page_that_sends_you_home_with_a_session_is_signed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = _clock(monkeypatch)
+    drv = SignedHome()
+    got = auto.sign_in(
+        SITE, ACCOUNT, drv, wait_s=60,
+        sleep=lambda s: now.__setitem__(0, now[0] + s),
+    )  # fmt: skip
+    assert got == "signed"
+    # no session cookie: a redirect alone proves nothing
+    now = _clock(monkeypatch)
+    got = auto.sign_in(
+        SITE, ACCOUNT, SignedHome(cookie=""), wait_s=60,
+        sleep=lambda s: now.__setitem__(0, now[0] + s),
+    )  # fmt: skip
+    assert got == "no-google"

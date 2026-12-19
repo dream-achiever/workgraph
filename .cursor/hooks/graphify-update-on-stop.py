@@ -8,7 +8,7 @@ the agent (Cursor hooks are fail-open by default — see RISKS.md R30). Emits no
 
 from __future__ import annotations
 
-import json
+import contextlib
 import os
 import shutil
 import subprocess
@@ -106,10 +106,8 @@ def _run_graphify_update() -> None:
 
 
 def main() -> None:
-    try:
+    with contextlib.suppress(OSError):
         sys.stdin.read()
-    except OSError:
-        pass
 
     if _needs_update(_git_changed_paths()):
         _run_graphify_update()

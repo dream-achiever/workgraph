@@ -160,9 +160,7 @@ def readiness(
     dsa = (
         "ready"
         if strong >= 0.8 * len(core)
-        else "close"
-        if strong >= 0.5 * len(core)
-        else "gap"
+        else "close" if strong >= 0.5 * len(core) else "gap"
     )
     design = [t for t in table if t.tag in DESIGN_TAGS]
     dmh = sum(t.mh for t in design)
