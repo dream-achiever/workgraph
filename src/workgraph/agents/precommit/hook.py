@@ -7,6 +7,7 @@ import shlex
 from pathlib import Path
 
 from workgraph.agents.precommit.scan import git
+from workgraph.state import write_text_atomic
 
 HOOK_MARK = "# workgraph agents precommit (plan v4 D10.4, ADR-0074)"
 RUN_LINE = "workgraph agents precommit run"
@@ -97,6 +98,6 @@ def install(repo: Path) -> tuple[bool, str]:
             return False, f"{hook} already runs the pre-commit guard"
         return False, f"{hook} exists; add this line to it: {RUN_LINE}"
     hook.parent.mkdir(parents=True, exist_ok=True)
-    hook.write_text(hook_text(), encoding="utf-8")
+    write_text_atomic(hook, hook_text())
     hook.chmod(0o755)
     return True, f"wrote {hook}"

@@ -37,6 +37,7 @@ from workgraph.agents.context import SyncContext
 from workgraph.agents.graphify_rule import is_graphify_file, strip_graphify_section
 from workgraph.agents.mcp_clients import ProjectServers
 from workgraph.agents.mcp_scopes import written_files
+from workgraph.state import write_text_atomic
 
 AGENT_GLOBS: tuple[str, ...] = (
     "AGENTS.md", "AGENT.md", "CLAUDE.md", "CLAUDE.local.md", "GEMINI.md",
@@ -223,7 +224,7 @@ def _install_hooks(
         ctx.log(f"  hook {repo.name}: {name}")
         if not ctx.dry_run:
             hooks.mkdir(parents=True, exist_ok=True)
-            hook.write_text("#!/bin/sh\n" + line, encoding="utf-8")
+            write_text_atomic(hook, "#!/bin/sh\n" + line)
             hook.chmod(0o755)
 
 
@@ -484,9 +485,9 @@ def _install_skill(
         ctx.change(f"skill {name}")
         if not ctx.dry_run:
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_text(text, encoding="utf-8")
+            write_text_atomic(dest, text)
             marker = ctx.paths.skills_dir / name / ".managed-from"
-            marker.write_text(origin + "\n", encoding="utf-8")
+            write_text_atomic(marker, origin + "\n")
 
 
 def _stage_skills(
@@ -521,8 +522,8 @@ def _stage_skills(
             shutil.rmtree(pending)
         for rel, text in files.items():
             (pending / rel).parent.mkdir(parents=True, exist_ok=True)
-            (pending / rel).write_text(text, encoding="utf-8")
-        marker.write_text(digest + "\n", encoding="utf-8")
+            write_text_atomic(pending / rel, text)
+        write_text_atomic(marker, digest + "\n")
 
 
 def _read_tree(root: Path) -> dict[str, str]:

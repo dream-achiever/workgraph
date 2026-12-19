@@ -321,10 +321,7 @@ def apply(paths: HubPaths, p: Plan) -> None:
             _set(data, tkey, value)
         path.parent.mkdir(parents=True, exist_ok=True)
         write_text_atomic(path, json.dumps(data, indent=2) + "\n")
-    tmp = p.script.with_name(p.script.name + ".adopt-tmp")
-    tmp.write_text(p.alias, encoding="utf-8")
-    tmp.chmod(0o755)
-    tmp.replace(p.script)
+    write_text_atomic(p.script, p.alias, mode=0o755)
 
 
 def undo(paths: HubPaths, name: str) -> Path:

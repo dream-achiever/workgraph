@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from workgraph.agents.context import SyncContext
+from workgraph.state import write_bytes_atomic
 
 OFFICIAL = ("@modelcontextprotocol/", "@playwright/mcp", "mcp-remote")
 TIMEOUT = 180
@@ -126,7 +127,7 @@ def update_mcp_packages(ctx: SyncContext, *, apply: bool = True) -> list[Package
     )  # fmt: skip
     if done.returncode != 0:
         for f, data in saved.items():
-            f.write_bytes(data)
+            write_bytes_atomic(f, data)
         ctx.run(
             [npm, "ci", "--ignore-scripts", "--prefix", str(folder)],
             env=env,

@@ -20,6 +20,7 @@ from workgraph.agents.plan.tracker import (
     repo_root,
     validate,
 )
+from workgraph.state import write_text_atomic
 
 
 def add_plan_parser(asub: Any) -> None:
@@ -54,7 +55,7 @@ def _readme_problem(res: Result, write: bool) -> str:
     if new == text:
         return ""
     if write:
-        readme.write_text(new, encoding="utf-8")
+        write_text_atomic(readme, new)
         return ""
     return f"{readme.name} status block is out of date: run with --write"
 
@@ -71,7 +72,7 @@ def _prewrite(tracker: Path) -> None:
     except (OSError, ValueError):
         return  # _readme_problem reports it
     if new != text:
-        readme.write_text(new, encoding="utf-8")
+        write_text_atomic(readme, new)
 
 
 def run(

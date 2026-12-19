@@ -42,7 +42,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -52,6 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 DEFAULT_BUDGETS: dict[str, tuple[int, int]] = {
     "skill": (100, 150),
@@ -494,10 +494,7 @@ def apply_fixes(
         text = skill.read_text(encoding="utf-8")
         new, keys = fix_front_matter(text)
         if keys:
-            tmp = skill.with_suffix(".md.tmp")
-            tmp.write_text(new, encoding="utf-8")
-            os.chmod(tmp, skill.stat().st_mode & 0o777)
-            tmp.replace(skill)
+            write_text_atomic(skill, new)  # keeps the skill file's mode
             fixed += [f"{skill}: quoted {k}" for k in keys]
     return fixed
 
@@ -539,7 +536,7 @@ def install_hook(repo: Path) -> tuple[bool, str]:
             return False, f"{hook} already runs the lint"
         return False, f"{hook} exists; add this line to it: {line}"
     hook.parent.mkdir(parents=True, exist_ok=True)
-    hook.write_text(hook_text(), encoding="utf-8")
+    write_text_atomic(hook, hook_text())
     hook.chmod(0o755)
     return True, f"wrote {hook}"
 

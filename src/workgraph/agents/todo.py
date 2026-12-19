@@ -163,7 +163,7 @@ def close_item(
         if cleaned is not None:
             path = output_path(paths, iid)
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(cleaned, encoding="utf-8")
+            write_text_atomic(path, cleaned)
             path.chmod(0o600)
             item["output"] = str(path.name)
         item["status"] = status

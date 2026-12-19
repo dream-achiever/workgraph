@@ -33,6 +33,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import factcheck_proxy as proxy
 from workgraph.agents.localmodels import factcheck_runner as runner
+from workgraph.state import write_bytes_atomic
 
 PROXY_LABEL = "com.workgraph.factcheck"
 LISTEN = f"http://127.0.0.1:{runner.LISTEN_PORT}"
@@ -180,11 +181,11 @@ def setup(
     env = dict(data.get("EnvironmentVariables") or {})
     env["OLLAMA_HOST"] = UPSTREAM_HOST
     data["EnvironmentVariables"] = env
-    server.write_bytes(plistlib.dumps(data))
+    write_bytes_atomic(server, plistlib.dumps(data))
     target = proxy_plist_path(paths.home)
     target.parent.mkdir(parents=True, exist_ok=True)
     (paths.home / "Library" / "Logs" / "workgraph").mkdir(parents=True, exist_ok=True)
-    target.write_bytes(plistlib.dumps(proxy_plist(paths)))
+    write_bytes_atomic(target, plistlib.dumps(proxy_plist(paths)))
 
     log(f"moving Ollama ({label}) to {UPSTREAM_HOST}...")
     _restart(label, server, run)
@@ -233,7 +234,7 @@ def remove(
         env = dict(data.get("EnvironmentVariables") or {})
         env["OLLAMA_HOST"] = f"127.0.0.1:{runner.LISTEN_PORT}"
         data["EnvironmentVariables"] = env
-        server.write_bytes(plistlib.dumps(data))
+        write_bytes_atomic(server, plistlib.dumps(data))
     _restart(label, server, run)
     ok = _wait(LISTEN, False, probe_fn, wait, sleep)
     log(

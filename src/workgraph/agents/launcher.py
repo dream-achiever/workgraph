@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 PREFIX = "mcp-"
 SYSTEM_DIRS = ("/usr/bin", "/bin", "/usr/sbin", "/sbin", "/opt/homebrew/bin")
@@ -105,10 +106,7 @@ def write_launcher(
         name, command, args, env_from=env_from, via_run=via_run, workgraph=workgraph
     )
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{filename}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.chmod(0o755)
-    tmp.replace(target)
+    write_text_atomic(target, text, mode=0o755)
     return target
 
 

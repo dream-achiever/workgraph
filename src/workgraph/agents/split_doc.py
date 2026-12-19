@@ -33,6 +33,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _LINK = re.compile(r"(\[[^\]]*\]\()([^)\s]+)(\))")
@@ -169,9 +170,9 @@ def apply_split(paths: HubPaths, plan: Plan) -> Path:
         text = "\n".join(
             [f"# {title}", "", f"Part of [{plan.source.name}]({back}).", "", *body]
         )
-        part.path.write_text(text.rstrip("\n") + "\n", encoding="utf-8")
+        write_text_atomic(part.path, text.rstrip("\n") + "\n")
         os.chmod(part.path, mode)
-    plan.source.write_text("\n".join(plan.index_lines) + "\n", encoding="utf-8")
+    write_text_atomic(plan.source, "\n".join(plan.index_lines) + "\n")
     return backup
 
 

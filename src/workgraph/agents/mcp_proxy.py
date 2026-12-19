@@ -53,6 +53,7 @@ from typing import TYPE_CHECKING, Any
 from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.result_shaping import Shaper
+from workgraph.state import append_line
 
 if TYPE_CHECKING:
     from workgraph.agents.mcp_gate import GateSession, Ticket
@@ -435,9 +436,7 @@ def readonly_log(paths: HubPaths, server: str, tool: str | None, reason: str) ->
                 "refused": reason[:300],
             }
         )
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-        with os.fdopen(fd, "a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
+        append_line(path, line, mode=0o600)
     except OSError as exc:
         print(f"workgraph proxy: refusal log write failed: {exc}", file=sys.stderr)
 

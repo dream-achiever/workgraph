@@ -11,7 +11,6 @@ rewritten arguments and a note). Any error inside a rule refuses.
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 from collections.abc import Callable
@@ -29,6 +28,7 @@ from workgraph.agents.query_guard import (
 )
 from workgraph.agents.query_guard.decision import Decision
 from workgraph.agents.query_guard.policy import load_policy, store_config
+from workgraph.state import append_line
 
 RULES: dict[str, Callable[[str, dict[str, Any], dict[str, Any]], Decision]] = {
     "document": rules_document.check,
@@ -110,9 +110,7 @@ class QueryGuard:
         try:
             path = log_path(self.paths)
             path.parent.mkdir(parents=True, exist_ok=True)
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-            with os.fdopen(fd, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(line) + "\n")
+            append_line(path, json.dumps(line), mode=0o600)
         except OSError as exc:
             print(f"query guard: log write failed: {exc}", file=sys.stderr)
 

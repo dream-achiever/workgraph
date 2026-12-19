@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import append_line
 
 RULE_KEYS = ("fields", "max_items", "max_bytes")
 
@@ -322,9 +323,7 @@ class Shaper:
             "shaped_bytes": shaped.shaped_bytes,
         }
         path = log_path(self.paths)
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        with os.fdopen(fd, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(line) + "\n")
+        append_line(path, json.dumps(line), mode=0o600)
 
 
 # ---- report and fetch ----------------------------------------------------------------

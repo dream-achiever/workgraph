@@ -759,7 +759,7 @@ class Export:
     def write(self, rel: str, text: str, mode: int | None = None) -> None:
         dest = self.out / "home" / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text, encoding="utf-8")
+        write_text_atomic(dest, text)
         if mode is not None:
             os.chmod(dest, (mode & 0o755) | 0o600)
         self.included.append(rel)
@@ -1225,7 +1225,7 @@ def _write_report(
     lines += [f"- `{rel}`: {why}" for rel, why in ex.excluded] or ["- none"]
     path = report_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_text_atomic(path, "\n".join(lines) + "\n")
 
 
 def build_export(
@@ -1243,7 +1243,7 @@ def build_export(
             previous = {}
     manifest = build_manifest(ex, previous)
     write_text_atomic(out / "manifest.json", json.dumps(manifest, indent=2) + "\n")
-    (out / "README.md").write_text(README_TEXT)
+    write_text_atomic(out / "README.md", README_TEXT)
     return ex, manifest
 
 
@@ -1619,7 +1619,7 @@ def install_schedule(paths: HubPaths, *, load: bool = True) -> Path:
     log_dir.mkdir(parents=True, exist_ok=True)
     dest = plist_path(paths.home, label=BACKUP_LABEL)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(render_schedule_plist(paths, log_dir), encoding="utf-8")
+    write_text_atomic(dest, render_schedule_plist(paths, log_dir))
     if load:
         _launchctl_bootout(label=BACKUP_LABEL)
         _launchctl_bootstrap(dest, label=BACKUP_LABEL)

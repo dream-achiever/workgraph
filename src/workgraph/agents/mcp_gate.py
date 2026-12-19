@@ -53,6 +53,7 @@ from typing import Any
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.mcp_proxy import NO_WORKAROUND, aws_refusal, sql_refusal
+from workgraph.state import write_text_atomic
 
 GENESIS = "0" * 64
 
@@ -628,8 +629,7 @@ class AuditLog:
                     with os.fdopen(fd, "a", encoding="utf-8") as handle:
                         handle.write(json.dumps(rec, sort_keys=True) + "\n")
                     head = self.dir / f"{day}.head"
-                    head.write_text(digest)
-                    os.chmod(head, 0o600)
+                    write_text_atomic(head, digest, mode=0o600)
                 finally:
                     fcntl.flock(lock, fcntl.LOCK_UN)
             return digest

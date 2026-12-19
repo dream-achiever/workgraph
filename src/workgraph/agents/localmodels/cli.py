@@ -11,6 +11,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 RETRY_LATER = 75  # EX_TEMPFAIL: outside the model hours; run again later
 
@@ -677,6 +678,6 @@ def _cmd_client_config(args: argparse.Namespace, paths: HubPaths, rt: Any) -> in
     target.parent.mkdir(parents=True, exist_ok=True)
     if target.exists():
         shutil.copy2(target, target.with_name(target.name + ".bak"))
-    target.write_text(text, encoding="utf-8")
+    write_text_atomic(target, text)
     print(f"wrote {target}")
     return 0

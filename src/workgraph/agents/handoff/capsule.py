@@ -30,6 +30,7 @@ from workgraph import clock
 from workgraph.agents.handoff import config
 from workgraph.agents.handoff.assess import Assessment
 from workgraph.agents.handoff.transcript import Stats
+from workgraph.state import write_text_atomic
 
 LEAD_NOTE = (
     "**How to use this capsule:** it is a lead, not evidence. Re-read the files and "
@@ -186,10 +187,7 @@ def _private_write(path: Path, text: str) -> None:
     """Write ``text`` readable by the owner only (0600), like the capsule:
     session state and the consumed list name sessions and capsule files, and
     the doctor's secrets check flags them at 0644."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    os.chmod(path, 0o600)  # an older file keeps its mode through O_CREAT
+    write_text_atomic(path, text, mode=0o600)
 
 
 def write(

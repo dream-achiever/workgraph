@@ -45,7 +45,7 @@ from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import study_config as cfgmod
 from workgraph.agents.hub.study_config import study_dir
-from workgraph.state import append_text, write_text_atomic
+from workgraph.state import append_text, write_bytes_atomic, write_text_atomic
 
 APP_NAME = "Workgraph Study"
 BUNDLE_ID = "dev.workgraph.study-notifier"
@@ -139,7 +139,7 @@ def ensure_app(paths: HubPaths, run: Run | None = None) -> Path:
     exe_dir.mkdir(parents=True, exist_ok=True)
     src = _dir(paths) / "notifier.swift"
     src.parent.mkdir(parents=True, exist_ok=True)
-    src.write_text(notifier_swift.SOURCE, encoding="utf-8")
+    write_text_atomic(src, notifier_swift.SOURCE)
     done = run(["/usr/bin/swiftc", "-O", "-o", str(exe_dir / EXE), str(src)])
     if done.returncode != 0:
         raise RuntimeError(f"swiftc failed: {(done.stderr or '').strip()[:200]}")
@@ -164,7 +164,7 @@ def ensure_app(paths: HubPaths, run: Run | None = None) -> Path:
         "WorkgraphRate": [workgraph_bin(), "agents", "study", "rate-url"],
         "WorkgraphStamp": _stamp(paths),
     }
-    info.write_bytes(plistlib.dumps(data))
+    write_bytes_atomic(info, plistlib.dumps(data))
     run(["/usr/bin/codesign", "--force", "--sign", "-", str(app)])  # ad hoc
     run([LSREGISTER, "-f", str(app)])  # so rating links open this app
     return app
@@ -309,17 +309,14 @@ def _send(
         return _fallback(paths, [(t, b) for t, b, _ in items], run)
     queue_file(paths).parent.mkdir(parents=True, exist_ok=True)  # may be deleted
     if open_target:
-        target_file(paths).write_text(
-            "\n".join(str(p) for p in open_target) + "\n", encoding="utf-8"
+        write_text_atomic(
+            target_file(paths), "\n".join(str(p) for p in open_target) + "\n"
         )
     lines = [
         f"{_clean(t)[:120]}\t{_clean(b)[:400]}" + (f"\t{link}" if link else "")
         for t, b, link in items
     ]
-    q = queue_file(paths)
-    tmp = q.with_suffix(".tmp")
-    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    tmp.replace(q)
+    write_text_atomic(queue_file(paths), "\n".join(lines) + "\n")
     # -g: stay in the background; -W: wait until every notification is posted
     done = run(["/usr/bin/open", "-g", "-W", str(app)])
     if done.returncode != 0:

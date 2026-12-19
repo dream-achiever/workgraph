@@ -28,6 +28,7 @@ from workgraph.daemon import (
     resolve_workgraph_executable,
 )
 from workgraph.platform import get_platform
+from workgraph.state import write_text_atomic
 
 AUTOSYNC_LABEL = "com.workgraph.agents-sync"
 LEGACY_LABEL = "com.local.mcp-sync"
@@ -100,7 +101,7 @@ def install_autosync(
 
     dest = plist_path(hub.home, label=AUTOSYNC_LABEL)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(render_autosync_plist(hub, log_dir), encoding="utf-8")
+    write_text_atomic(dest, render_autosync_plist(hub, log_dir))
     if load:
         _launchctl_bootout(label=AUTOSYNC_LABEL)  # reload picks up a new plist
         _launchctl_bootstrap(dest, label=AUTOSYNC_LABEL)

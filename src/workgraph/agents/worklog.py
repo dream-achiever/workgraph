@@ -46,6 +46,7 @@ from typing import Any
 from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.secrets import looks_secret
+from workgraph.state import write_text_atomic
 
 CLAIM_HOURS = 2
 STATUSES = ("open", "in-progress", "blocked", "done")
@@ -267,10 +268,7 @@ def _locked(paths: HubPaths) -> Generator[None]:
 
 
 def _write(path: Path, text: str) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.chmod(0o600)
-    tmp.replace(path)
+    write_text_atomic(path, text, mode=0o600)
 
 
 def _load(path: Path) -> dict[str, Any]:

@@ -35,6 +35,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_bytes_atomic
 
 LABEL = "com.workgraph.reranker"
 JOB = "reranker"
@@ -219,7 +220,7 @@ def setup(paths: HubPaths, run: Run = _run, log: Callable[[str], None] = print) 
     log_path(paths).parent.mkdir(parents=True, exist_ok=True)
     target = plist_path(paths.home)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(plistlib.dumps(plist(paths, server)))
+    write_bytes_atomic(target, plistlib.dumps(plist(paths, server)))
     from workgraph.agents.hub import study_config
     from workgraph.agents.schedule.model import load_jobs, save_jobs
 
