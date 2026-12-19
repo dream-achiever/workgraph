@@ -4,8 +4,10 @@
 * pause a learning-site domain that is dead (``cannot resolve`` on several
   days, and it still does not resolve while the internet works) for
   ``PAUSE_DAYS`` days;
-* turn off a job-leads source whose status was an error on each of the last
-  ``SOURCE_FAIL_DAYS`` lists.
+* (until 2026-12-19) turn off a job-leads source that failed on each of the
+  last ``SOURCE_FAIL_DAYS`` lists. Removed: whether to fetch a job board is
+  the developer's decision (rule developer-decides-money); the health issue
+  now names the command instead. Undo of an older ``source-off`` fix works.
 
 Each fix is bounded per run, written to ``~/.agents/health/fixes.jsonl`` with
 its undo command, and checked again right after: a fix whose result is not
@@ -22,6 +24,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.state import append_text
 
@@ -29,7 +32,6 @@ PAUSE_DAYS = 7
 DEAD_MIN_DAYS = 3  # days a domain failed to resolve before it is paused
 SOURCE_FAIL_DAYS = 5
 MAX_PAUSES = 5  # per run
-MAX_SOURCES_OFF = 2  # per run
 
 
 @dataclass
@@ -144,33 +146,6 @@ def failing_sources(paths: HubPaths, days: int = SOURCE_FAIL_DAYS) -> list[str]:
     )
 
 
-def sources_off(paths: HubPaths, now: dt.datetime) -> list[Fix]:
-    from workgraph.agents.career.leads import config as lcfg
-
-    names = failing_sources(paths)
-    if not names:
-        return []
-    cfg = lcfg.load(paths)
-    out: list[Fix] = []
-    for name in names:
-        if len(out) >= MAX_SOURCES_OFF or cfg.sources.get(name) is False:
-            continue
-        why = f"failed on each of the last {SOURCE_FAIL_DAYS} lists"
-        fix = _new(
-            "source-off",
-            name,
-            why,
-            f"workgraph agents career leads sources --on {name}",
-            now,
-        )
-        cfg.sources[name] = False
-        lcfg.save(paths, cfg)
-        fix.held = lcfg.load(paths).sources.get(name) is False  # check again
-        _append(paths, fix)
-        out.append(fix)
-    return out
-
-
 # ------------------------------------------------------------------- undo
 def undo(paths: HubPaths, fid: str) -> str:
     fix = next((f for f in load(paths) if f.id == fid), None)
@@ -218,7 +193,8 @@ def run(
     resolves: Callable[[str], bool],
     online: Callable[[], bool],
 ) -> list[Fix]:
-    return pause_dead(paths, dead, now, resolves, online) + sources_off(paths, now)
+    # no job-leads source is turned off here: the developer decides (ADR-0103)
+    return pause_dead(paths, dead, now, resolves, online)
 
 
 def recheck(
@@ -230,7 +206,7 @@ def recheck(
     """Earlier fixes against what happened after them: a paused domain
     still tried while paused, or a source turned off that still ran with an
     error, did not hold. ``today``: the health run's own day (default: now)."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     from workgraph.agents.career.leads.config import leads_dir
     from workgraph.agents.study import site_pause
     from workgraph.agents.study.config import read_obj

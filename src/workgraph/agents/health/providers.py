@@ -220,8 +220,9 @@ def lead_sources(paths: HubPaths, since: dt.date) -> list[Found]:
                 dt.datetime.fromisoformat(days[0]),
                 dt.datetime.fromisoformat(days[-1]).replace(hour=23, minute=59),
                 f"lists {', '.join(d[5:] for d in days[-5:])}",
-                "The health check turns a source off after 5 failing lists "
-                f"(undo: `workgraph agents career leads sources --on {name}`).",
+                "Nothing is turned off for you. Check the board, then keep it, "
+                "re-point it, or stop it yourself: "
+                f"`workgraph agents career leads sources --off {name}`.",
                 sig=f"{name}: {normalise(str(status))}",
             )
         )

@@ -85,20 +85,38 @@ def test_recheck_judges_a_pause_on_the_run_day_not_the_clock(tmp_path: Path) -> 
     assert over.held is True  # pause over by then: keep what was recorded
 
 
-def test_leads_source_failing_5_days_running_is_turned_off(tmp_path: Path) -> None:
+def test_leads_source_failing_5_days_running_is_never_turned_off(
+    tmp_path: Path,
+) -> None:
+    """Whether to fetch a job board is the developer's call (ADR-0103)."""
     days = [f"2026-12-0{d}" for d in range(4, 10)]
     paths = health_hub.make(tmp_path, leads_days=tuple(days))
     folder = paths.agents_dir / "career" / "leads"
-    for i, day in enumerate(days):
+    for day in days:
         status = {"remoteok": "100 leads", "hn": "error: HTTP 503"}
-        status["jobicy"] = "error: timeout" if i % 2 else "5 leads"
         (folder / f"{day}.json").write_text(json.dumps({"status": status}))
     res = _run(paths, resolves=lambda h: True)
-    [fix] = res.fixes
-    assert (fix.kind, fix.target, fix.held) == ("source-off", "hn", True)
-    assert fix.undo == "workgraph agents career leads sources --on hn"
-    assert lcfg.load(paths).sources["hn"] is False
-    fixes.undo(paths, fix.id)
+    assert [f for f in res.fixes if f.kind == "source-off"] == []
+    assert "hn" not in lcfg.load(paths).sources  # still on, untouched
+    assert fixes.failing_sources(paths) == ["hn"]  # still reported
+
+
+def test_undo_of_an_older_source_off_fix_still_works(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    cfg = lcfg.load(paths)
+    cfg.sources["hn"] = False
+    lcfg.save(paths, cfg)
+    old = fixes.Fix(
+        "old12345",
+        "2026-12-10T08:00:00",
+        "source-off",
+        "hn",
+        "failed 5 lists",
+        "workgraph agents career leads sources --on hn",
+        True,
+    )
+    fixes._append(paths, old)
+    fixes.undo(paths, "old12345")
     assert lcfg.load(paths).sources["hn"] is True
 
 
