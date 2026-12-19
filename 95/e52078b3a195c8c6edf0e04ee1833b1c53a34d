@@ -1,0 +1,32 @@
+tests/test_state_crash_schedule.py
+  s_5decf0617487a0::t_d79bb28adccd5d 7-8,14,18-20,32-35,43,58,71
+  s_5decf0617487a0::t_80b7e92be249e8 77-78
+  s_5decf0617487a0::t_7ce064fed0aa25 59,62,66,68,73-74
+  s_5decf0617487a0::t_b2f053211ff99b 1-6,9-13,15-17,21-31,36-42,44-57,60-61,63-65,67,69-70,72,75-76
+src/workgraph/agents/schedule/launchd.py
+  s_5decf0617487a0::t_ece45f27f72397 24,85
+src/workgraph/agents/schedule/runner.py
+  s_5decf0617487a0::t_ece45f27f72397 47,294-298,301,304
+tests/conftest.py
+  s_5decf0617487a0::t_b2f053211ff99b 248-260,262-265
+  s_5decf0617487a0::t_9cb9ed23ceaacf 261
+tests/state_crash.py
+  s_5decf0617487a0::t_519979d0f69896 8,61
+  s_5decf0617487a0::t_b2f053211ff99b 1-7,9-60,62-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "95e52078b3a195c8c6edf0e04ee1833b1c53a34d",
+  "prompts": {},
+  "sessions": {
+    "s_5decf0617487a0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5a6c5d5-3fa9-4c5f-ae36-a8b643f394d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
