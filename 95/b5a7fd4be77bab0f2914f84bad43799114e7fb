@@ -1,0 +1,63 @@
+src/workgraph/__init__.py
+  s_f1f32925048a41::t_218dab7b6557bb 51
+uv.lock
+  s_f1f32925048a41::t_c6df302d05449a 1674
+src/workgraph/index_health.py
+  s_e7f2669edabb38::t_eaf1c8914a8761 214
+src/workgraph/mcp/ranking.py
+  s_e7f2669edabb38::t_6f4f90f1ccda60 2-3,7,9-12,14
+src/workgraph/mcp/freshness.py
+  s_e7f2669edabb38::t_d4bfc4aeb94d38 2-4,8,10-13,15
+src/workgraph/mcp/merge.py
+  s_e7f2669edabb38::t_88f5640df1b7c5 2-3,7,9-12,14
+src/workgraph/graph/merge.py
+  s_e7f2669edabb38::t_70ae0dfce2a81d 1-262
+pyproject.toml
+  s_f1f32925048a41::t_d06cf9ee920ab9 3
+src/workgraph/graph/blast_radius.py
+  s_e7f2669edabb38::t_aee94c74d6c796 7,21,28,451,564,778,863-874
+src/workgraph/mcp/context.py
+  s_e7f2669edabb38::t_251732460d6f18 26
+tests/test_hub_moves.py
+  s_e7f2669edabb38::t_e69ca191553178 57-65,74-76,119-147
+src/workgraph/graph/affected_tests.py
+  s_e7f2669edabb38::t_a0bde150668b8c 204
+src/workgraph/graph/freshness.py
+  s_e7f2669edabb38::t_2e0ea6e2c37900 1-315
+src/workgraph/graph/ranking.py
+  s_e7f2669edabb38::t_a47ecf10180b1e 1-435
+CHANGELOG.md
+  s_e2b98656f263ec::t_3bb7b4e76651d5 15-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "95b5a7fd4be77bab0f2914f84bad43799114e7fb",
+  "prompts": {},
+  "sessions": {
+    "s_e2b98656f263ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "406082b3-3db9-4265-a05a-737e0d377ace",
+        "model": "unknown"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_e7f2669edabb38": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fec83a0-6623-48d6-a052-65c67d5c0ef6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_f1f32925048a41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a0f13e4-3c66-4858-9e84-3a14cbc3161a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
