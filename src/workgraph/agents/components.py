@@ -38,6 +38,7 @@ import yaml  # type: ignore[import-untyped]
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 VERIFIED = re.compile(r"^Last verified:\s*(\d{4}-\d{2}-\d{2})\s+at\s+(\S+)@(\S+)", re.M)
@@ -551,7 +552,7 @@ def cmd(args: argparse.Namespace, paths: HubPaths) -> int:
         if args.write:
             out = paths.agents_dir / "pending" / "components-stale.md"
             out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(stale_report(paths, items, clock.today()), encoding="utf-8")
+            write_text_atomic(out, stale_report(paths, items, clock.today()))
         if as_json:
             print(json.dumps([s.__dict__ for s in items], indent=2))
         else:

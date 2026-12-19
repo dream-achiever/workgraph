@@ -54,7 +54,7 @@ from workgraph.agents.localmodels.runtime import (
     require_local_model,
     runtime_url,
 )
-from workgraph.state import append_text
+from workgraph.state import append_text, write_text_atomic
 
 RUNS = 3
 MAX_TOKENS = 256
@@ -749,7 +749,7 @@ def run(
     append_text(d / "runs.jsonl", json.dumps(day) + "\n")
     text = render(day, read_history(paths))
     report = d / f"{day['date']}.md"
-    report.write_text(text)
-    (d / "latest.md").write_text(text)
+    write_text_atomic(report, text)
+    write_text_atomic(d / "latest.md", text)
     day["report"] = str(report)
     return day

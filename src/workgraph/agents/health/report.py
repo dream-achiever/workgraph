@@ -13,6 +13,7 @@ from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import FEATURES, Cell
 from workgraph.agents.health.fixes import Fix
 from workgraph.agents.health.issues import ACTIVE, Entry
+from workgraph.state import write_text_atomic
 
 MARK = {"pass": "✅", "fail": "❌", "skip": "-", "pending": "…"}
 NEEDS_YOU_DAYS = 3  # failures this recent are "needs you"; older ones are history
@@ -167,7 +168,5 @@ def issues_section(ledger: dict[str, Entry]) -> str:
 def write(paths: HubPaths, text: str) -> Path:
     path = health_file(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".md.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, text)
     return path

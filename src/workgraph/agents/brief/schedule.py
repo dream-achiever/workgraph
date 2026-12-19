@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 LABEL = "com.workgraph.agents-brief"
 CHECK_MINUTES = (0, 30)
@@ -63,7 +64,7 @@ def install(paths: HubPaths, *, load: bool = True) -> Path:
     log_dir(paths).mkdir(parents=True, exist_ok=True)
     dest = plist_file(paths)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(render_plist(paths), encoding="utf-8")
+    write_text_atomic(dest, render_plist(paths))
     if load:
         _launchctl_bootout(label=LABEL)
         _launchctl_bootstrap(dest, label=LABEL)

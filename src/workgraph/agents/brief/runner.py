@@ -24,6 +24,7 @@ from workgraph.agents.brief.summary import Summary, summarise
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import policy
 from workgraph.agents.localmodels.runtime import Runtime
+from workgraph.state import write_text_atomic
 
 HISTORY_KEEP = 60
 NOTIFY_TYPES = ("blocked", "next-step", "uncommitted", "unpushed", "human-step")
@@ -104,11 +105,11 @@ def render(facts: facts_mod.Facts, summary: Summary, slot_names: list[str]) -> s
 def _write(paths: HubPaths, text: str, slot_names: list[str], now: dt.datetime) -> Path:
     out = output_path(paths)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text, encoding="utf-8")
+    write_text_atomic(out, text)
     hist = history_dir(paths)
     hist.mkdir(parents=True, exist_ok=True)
     tag = "-".join(slot_names) or "on-demand"
-    (hist / f"{now.strftime('%Y-%m-%d-%H%M')}-{tag}.md").write_text(text, "utf-8")
+    write_text_atomic(hist / f"{now.strftime('%Y-%m-%d-%H%M')}-{tag}.md", text)
     for old in sorted(hist.glob("*.md"))[:-HISTORY_KEEP]:
         old.unlink(missing_ok=True)
     return out

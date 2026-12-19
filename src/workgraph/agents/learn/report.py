@@ -11,6 +11,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.learn import ledger
 from workgraph.agents.learn.config import Config
 from workgraph.agents.learn.scan import Check, commits_in_range
+from workgraph.state import write_text_atomic
 
 TRIAGE = "workgraph agents learn decide SHA --as STATUS [--item ID] [--note TEXT]"
 
@@ -80,7 +81,7 @@ def render(book: dict[str, dict[str, dict[str, Any]]], result: Check) -> str:
 def write(paths: HubPaths, result: Check) -> Path:
     path = report_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render(ledger.load(paths), result), encoding="utf-8")
+    write_text_atomic(path, render(ledger.load(paths), result))
     return path
 
 

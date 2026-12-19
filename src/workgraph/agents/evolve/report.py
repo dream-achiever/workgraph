@@ -10,6 +10,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve.config import evolve_dir
 from workgraph.agents.evolve.store import TRACKED
+from workgraph.state import write_text_atomic
 
 
 def reports_dir(paths: HubPaths) -> Path:
@@ -140,8 +141,8 @@ def write(paths: HubPaths, run: dict[str, Any], ideas: dict[str, Any]) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     text = render(run, ideas)
     path = folder / f"{run['day']}.md"
-    path.write_text(text, encoding="utf-8")
-    (folder / "latest.md").write_text(text, encoding="utf-8")
+    write_text_atomic(path, text)
+    write_text_atomic(folder / "latest.md", text)
     return path
 
 

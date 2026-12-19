@@ -32,6 +32,7 @@ from typing import Any
 
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 REVIEW_EVERY_SECONDS = 6 * 3600
 TODO_STALE_DAYS = 7
@@ -269,7 +270,7 @@ def write_review(paths: HubPaths, *, now: float | None = None) -> list[Section]:
     sections = build_review(paths, now=now)
     path = review_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_review(sections, now=now), encoding="utf-8")
+    write_text_atomic(path, render_review(sections, now=now))
     return sections
 
 

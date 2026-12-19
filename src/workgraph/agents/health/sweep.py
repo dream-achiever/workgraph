@@ -243,6 +243,6 @@ def run(
         file_todos(paths, sweep, add)
         path = sweep_file(paths)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(render(sweep, prompt, st.now), encoding="utf-8")
+        write_text_atomic(path, render(sweep, prompt, st.now))
         announce(paths, sweep, post)
     return sweep, prompt

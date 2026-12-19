@@ -380,7 +380,7 @@ def report(
     if write and not s.get("partial"):
         path = P.file(paths, kind, key, "md")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        write_text_atomic(path, text)
     return s, c, text
 
 
@@ -509,4 +509,4 @@ def _write_index(paths: HubPaths, st: dict[str, Any]) -> None:
         lines += [f"- {line}" for line in sites]
     path = index_file(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_text_atomic(path, "\n".join(lines) + "\n")

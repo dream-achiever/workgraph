@@ -746,7 +746,7 @@ def run(paths: HubPaths, now: dt.datetime | None = None) -> dict[str, Any]:
     text = digest(paths, now)
     out = paths.agents_dir / "pending" / "feedback-digest.md"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text, encoding="utf-8")
+    write_text_atomic(out, text)
     card = scorecard(paths, now)
     append_text(
         root(paths) / "scorecards.jsonl", json.dumps(card, sort_keys=True) + "\n"
@@ -875,7 +875,7 @@ def cmd(args: argparse.Namespace, paths: HubPaths) -> int:
         if args.write:
             out = paths.agents_dir / "pending" / "feedback-digest.md"
             out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(text, encoding="utf-8")
+            write_text_atomic(out, text)
         _print({"digest": text}, as_json, text.rstrip())
     elif sub == "scorecard":
         card = scorecard(paths)
