@@ -46,7 +46,7 @@ PLATFORM = [
     "workgraph.config",
     "workgraph.platform",
     "workgraph.secrets",
-    "workgraph.compat",
+    "workgraph.wiring",
     "workgraph.textnorm",
 ]
 CORE = [
@@ -93,9 +93,17 @@ ENTRY = [
     "workgraph.support",
     "workgraph.agents.cli",
     "workgraph.agents.skill_park_cli",
+    # the `workgraph mcp serve` entry point: wires tools from every layer
+    "workgraph.mcp.server",
 ]
 HUB_PARENT = "workgraph.agents"  # every other module under it is hub
+HUB = [
+    HUB_PARENT,
+    # `workgraph preflight` (ADR-0053): hub secret patterns and hub todos only
+    "workgraph.preflight",
+]
 LAYER_NAMES = ["platform", "core", "hub", "features", "entry"]
+LAYERS = [PLATFORM, CORE, HUB, FEATURES, ENTRY]
 
 
 def _match(module: str, prefixes: Iterable[str]) -> str | None:
@@ -111,12 +119,10 @@ def _match(module: str, prefixes: Iterable[str]) -> str | None:
 def layer_of(module: str) -> int:
     """0 platform .. 4 entry. The longest matching prefix wins."""
     cands: list[tuple[int, int]] = []  # (prefix length, layer)
-    for idx, prefixes in ((0, PLATFORM), (1, CORE), (3, FEATURES), (4, ENTRY)):
+    for idx, prefixes in enumerate(LAYERS):
         p = _match(module, prefixes)
         if p is not None:
             cands.append((len(p), idx))
-    if module.startswith(HUB_PARENT + ".") or module == HUB_PARENT:
-        cands.append((len(HUB_PARENT), 2))
     if not cands:
         raise SystemExit(
             f"{module}: in no layer; add it to scripts/import_contracts.py"
@@ -128,13 +134,27 @@ def feature_of(module: str) -> str | None:
     return _match(module, FEATURES)
 
 
-def hub_items(modules: Iterable[str]) -> list[str]:
-    """The hub layer, as the direct children of workgraph.agents that are not
-    features or entry modules (import-linter layers need module names)."""
-    out = set()
-    for m in modules:
-        if m.startswith(HUB_PARENT + ".") and layer_of(m) == 2:
-            out.add(".".join(m.split(".")[:3]))
+def cover(modules: Iterable[str], layer: int) -> list[str]:
+    """The fewest module names whose whole subtree is in ``layer``: what
+    import-linter needs, since a layer module includes its descendants. A
+    package whose subtree spans layers (``workgraph.agents``, ``workgraph.mcp``)
+    is not listed itself; its children are."""
+    mods = sorted(modules)
+    by_prefix: dict[str, set[int]] = {}
+    for m in mods:
+        parts = m.split(".")
+        for i in range(2, len(parts) + 1):
+            by_prefix.setdefault(".".join(parts[:i]), set()).add(layer_of(m))
+    out: set[str] = set()
+    for m in mods:
+        if layer_of(m) != layer or m == "workgraph":
+            continue
+        parts = m.split(".")
+        for i in range(2, len(parts) + 1):
+            p = ".".join(parts[:i])
+            if by_prefix[p] == {layer}:
+                out.add(p)
+                break
     return sorted(out)
 
 
@@ -176,7 +196,7 @@ def _sibling(module: str, ancestor: str) -> str | None:
 
 def _sibling_rank(sib: str) -> tuple[int, str]:
     # agents as a whole sits in the hub layer when seen from workgraph's children
-    return (2 if sib == HUB_PARENT else layer_of(sib), sib)
+    return (layer_of(sib), sib)
 
 
 ANCESTORS = ["workgraph", "workgraph.agents"]
@@ -252,19 +272,7 @@ def _toml_list(items: Iterable[str], indent: str = "    ") -> str:
 
 
 def render(modules: list[str], layers_ign, indep_ign, cycle_ign) -> str:
-    present = set(modules)
-
-    def line(items: Iterable[str]) -> str:
-        # a layer module that does not exist yet (moved in a later stage) is left out
-        return " : ".join(m for m in items if m in present and m != "workgraph")
-
-    layer_lines = [
-        line(ENTRY),
-        line(FEATURES),
-        line(hub_items(modules)),
-        line(CORE),
-        line(PLATFORM),
-    ]
+    layer_lines = [" : ".join(cover(modules, i)) for i in (4, 3, 2, 1, 0)]
     guidance = (
         "Imports point downward only: entry > features > hub > core > platform "
         "(docs/architecture/adr/0105-layered-architecture-one-adr-series.md). "
