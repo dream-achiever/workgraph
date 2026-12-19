@@ -21,6 +21,7 @@ import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_autosignin as auto
 from workgraph.agents.study.bookmarks_readers import ReadError
@@ -295,6 +296,9 @@ class Renderer:
                 try:
                     return self.render(url)
                 except Exception as exc:  # the plain download may still work
+                    report.exception(
+                        "study-sites", "get", exc, expected=report.READ_ERRORS
+                    )
                     self.log(f"site render: {url}: {exc}; trying a plain download")
             try:
                 raw = base(url)
@@ -311,11 +315,15 @@ class Renderer:
                 try:
                     return self.render(url)
                 except Exception:  # the browser did not pass it: still blocked
+                    report.exception("study-sites", "get", expected=report.READ_ERRORS)
                     raise exc from None
             if not first and needs_render(raw) and self.ready():
                 try:
                     return self.render(url)
                 except Exception as exc:
+                    report.exception(
+                        "study-sites", "get", exc, expected=report.READ_ERRORS
+                    )
                     self.log(f"site render: {url}: {exc}; keeping the download")
             return raw
 

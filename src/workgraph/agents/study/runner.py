@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workgraph import featurelog
+from workgraph import featurelog, report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
     basics,
@@ -488,6 +488,7 @@ def _generate_locked(
         try:  # a PDF a stopped run never copied (needs no model)
             publish_pdfs(paths, cfg, log)
         except Exception as exc:
+            report.exception("study", "_generate_locked", exc)
             log(f"study PDFs not saved to the notes ({exc})")
         return Generated(existing, False, concept)
     state = load_state(paths)
@@ -756,14 +757,17 @@ def _finish(
         )
         write_json(pack_dir / "pack.json", pack)
     except Exception as exc:  # the notes write is retried later
+        report.exception("study", "_finish", exc)
         log(f"notes write-back failed ({exc}); retried on the next tick")
     try:
         render_pack(pack_dir, paths, log)
     except Exception as exc:  # cards are re-rendered next tick
+        report.exception("study", "_finish", exc)
         log(f"cards not rendered ({exc}); retried on the next tick")
     try:  # today's PDF, and once a day every older pack that changed since
         publish_pdfs(paths, cfg, log)
     except Exception as exc:  # the next daily run copies what is missing
+        report.exception("study", "_finish", exc)
         log(f"study PDFs not saved to the notes ({exc})")
     return Generated(pack_dir, True, pick.concept)
 
@@ -928,6 +932,7 @@ def course_pick(
     try:
         fit = course_fit.for_run(paths, cfg)
     except Exception as exc:  # the goal check is optional for the daily pack
+        report.exception("study", "course_pick", exc)
         log(f"course goal check not used: {type(exc).__name__}: {exc}")
         fit = None
     for row in rows:
@@ -1035,6 +1040,7 @@ def _goal_gap_bonus(paths: HubPaths, cfg: Any, log: Any) -> Any:
     try:
         bonus = siteindex_concepts.gap_bonus(paths, cfg)
     except Exception as exc:  # the index is optional for the daily pack
+        report.exception("study", "_goal_gap_bonus", exc)
         log(f"goal gaps not used: {type(exc).__name__}: {exc}")
         return None
     if bonus is not None:
@@ -1063,6 +1069,7 @@ def _round_bonus(
             for r in readiness.rows(paths, list(targets.ROUNDS), day)
         }
     except Exception as exc:  # the goal weight is optional for the daily pack
+        report.exception("study", "_round_bonus", exc)
         log(f"round weight not used: {type(exc).__name__}: {exc}")
         return None
 
@@ -1096,6 +1103,7 @@ def _backed_bonus(paths: HubPaths, cfg: Any, log: Any) -> Any:
             try:
                 n = len(siteindex_ground.pages_for(paths, concept, k=2))
             except Exception:  # the index is optional for the daily pack
+                report.exception("study", "bonus")
                 n = 0
             cache[key] = bonus_size if n >= siteindex_ground.MIN_PAGES else 0.0
         return cache[key]
@@ -1222,6 +1230,7 @@ def republish(
     try:
         publish_pdfs(paths, cfg, log, [pack_dir])
     except Exception as exc:  # the next daily run copies what is missing
+        report.exception("study", "republish", exc)
         log(f"study PDF not saved to the notes ({exc})")
 
 
@@ -1452,10 +1461,12 @@ def improve_step(
                 paths, cfg, packs_dir(paths), chat, roles.writer, dt.datetime.now(), log
             )
         except Exception as exc:  # news must never stop improvement
+            report.exception("study", "improve_step", exc)
             log(f"news: skipped ({exc})")
         try:  # goal pages of the website index re-check the packs too
             news.refresh_index(paths, cfg, packs_dir(paths), dt.datetime.now(), log)
         except Exception as exc:
+            report.exception("study", "improve_step", exc)
             log(f"news from your indexed pages: skipped ({exc})")
     from workgraph.agents.localmodels import hours
 
@@ -1537,6 +1548,7 @@ def core_before_publish(
         ]
         core = understand.write(chat, roles.writer, system, pack, log, helpers)
     except Exception as exc:  # never lose the pack over its core
+        report.exception("study", "core_before_publish", exc)
         log(f"understand: not written before publishing ({type(exc).__name__})")
         return
     if not core:

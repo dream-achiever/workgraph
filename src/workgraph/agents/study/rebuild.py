@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import curriculum, runner, topic_gate
 from workgraph.agents.study.config import StudyConfig, notes_roots, read_obj, study_dir
@@ -331,6 +332,7 @@ def run(
             res.stopped = str(exc)
             break
         except Exception as exc:  # one day failing must not stop the rest
+            report.exception("study", "run", exc, handled=report.Handled.ISOLATE)
             _restore(paths, day, moved)
             if _stopped_by_hours(exc):  # not the day's fault: no try used
                 res.stopped = f"model hours closed ({exc})"

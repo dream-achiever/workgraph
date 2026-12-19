@@ -21,7 +21,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from workgraph import featurelog
+from workgraph import featurelog, report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
     background,
@@ -482,10 +482,12 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         try:  # a PDF whose print failed (browser hung) is printed again
             runner.heal_pdfs(paths, _log)
         except Exception as exc:
+            report.exception("study", "_tick", exc)
             _log(f"study PDF re-print skipped ({exc})")
         try:  # a PDF no run copied yet (a stopped run, a WFH day): no model
             runner.publish_pdfs(paths, cfg, _log)
         except Exception as exc:
+            report.exception("study", "_tick", exc)
             _log(f"study PDFs not saved to the notes ({exc})")
         if not generated:
             _improve_in_background(paths, cfg)

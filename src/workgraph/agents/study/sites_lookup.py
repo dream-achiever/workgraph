@@ -30,6 +30,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb, sites
 from workgraph.agents.study import sites_catalog as cat
@@ -286,6 +287,7 @@ class _Run:
             raw = self.get(url).decode("utf-8", errors="replace")
             self.failed_hosts = 0
         except Exception as exc:
+            report.exception("study-sites", "page", exc, expected=report.READ_ERRORS)
             if isinstance(exc, OSError):
                 self.failed_hosts += 1
             self.log(f"sites lookup: {url}: {type(exc).__name__}: {str(exc)[:80]}")
@@ -324,6 +326,13 @@ def _catalog_pages(
                 _, urls, _ = sites.listing(row, run.get, run.log, run.deadline())
                 run.failed_hosts = 0
             except Exception as exc:  # one site down: the others still count
+                report.exception(
+                    "study-sites",
+                    "_catalog_pages",
+                    exc,
+                    handled=report.Handled.ISOLATE,
+                    expected=report.READ_ERRORS,
+                )
                 run.failed_hosts += isinstance(exc, OSError)
                 run.log(f"sites lookup: {host}: no page list ({exc})")
                 continue

@@ -50,6 +50,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.result_shaping import Shaper
 
@@ -602,6 +603,9 @@ class Relay:
         try:
             verdict = guard.decide(tool, {} if args is None else args, self._preflight)
         except Exception as exc:  # fail closed, never forward unchecked
+            report.exception(
+                "guard", "_guarded_call", exc, handled=report.Handled.FAIL_CLOSED
+            )
             verdict = _guard_verdict(f"guard error ({type(exc).__name__})")
         if verdict.refusal:
             self._guard_refuse(msg, tool if isinstance(tool, str) else None, verdict)
@@ -699,6 +703,9 @@ class Relay:
             if "id" not in msg:
                 gate.finish(ticket, None)
         except Exception as exc:  # never wedge the client: fail closed, say so
+            report.exception(
+                "guard", "_gated_call", exc, handled=report.Handled.FAIL_CLOSED
+            )
             if "id" in msg:
                 self.to_client(
                     {

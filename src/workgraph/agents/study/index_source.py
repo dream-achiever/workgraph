@@ -39,6 +39,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -342,6 +343,7 @@ def incidents_for(
     try:
         found = star.incidents(paths)
     except Exception:  # optional, like every index read here
+        _report.exception("study", "incidents_for")
         return out
     out = {t: [] for t in stories.THEMES}
     for inc in found:

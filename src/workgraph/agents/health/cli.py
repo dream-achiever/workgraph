@@ -8,6 +8,7 @@ import json
 import sys
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 
 
@@ -302,6 +303,7 @@ def _scheduled_sweep(paths: HubPaths, notify: bool) -> None:
     try:
         sw, _ = sweep_mod.run(paths, post=run_mod._default_post if notify else None)
     except Exception as exc:  # the health report above is what must land
+        _report.exception("health", "_scheduled_sweep", exc)
         print(f"health sweep skipped: {type(exc).__name__}: {exc}", file=sys.stderr)
         return
     print(f"health sweep: {sw.counts()} -> {sweep_mod.sweep_file(paths)}")

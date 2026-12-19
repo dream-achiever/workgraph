@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.query_guard import (
     rules_document,
@@ -80,6 +81,7 @@ class QueryGuard:
                 if rule:
                     return self._refused(tool, rule, why)
         except Exception as exc:  # a bug in a rule refuses, never lets the call through
+            report.exception("guard", "decide", exc, handled=report.Handled.FAIL_CLOSED)
             return self._refused(
                 tool,
                 "guard.error",

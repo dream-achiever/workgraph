@@ -41,6 +41,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 from workgraph.state import write_text_atomic
@@ -182,6 +183,9 @@ def _families(paths: HubPaths, hosts: Counter[str], today: dt.date) -> list[str]
             with store.connect(paths, host, create=False) as con:
                 got = broken.learn(con, today)
         except Exception as exc:  # one site's index never stops the healer
+            _report.exception(
+                "study-sites", "_families", exc, handled=_report.Handled.ISOLATE
+            )
             out.append(f"{host}: not checked ({type(exc).__name__})")
             continue
         for shape, pages in got["shapes"].items():

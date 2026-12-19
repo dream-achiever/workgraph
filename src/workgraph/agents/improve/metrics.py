@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.state import append_text, write_text_atomic
 
@@ -246,6 +247,7 @@ def run(
         try:
             values = evaluate(spec, ctx)
         except Exception as exc:
+            report.exception("improve", "run", exc, handled=report.Handled.ISOLATE)
             res.errors.append(f"{spec.feature}: {spec.label}: {str(exc)[:300]}")
             continue
         for name, value in sorted(values.items()):

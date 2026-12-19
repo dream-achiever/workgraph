@@ -32,6 +32,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import feeds
 from workgraph.agents.study.config import read_obj, read_rows, study_dir
@@ -155,6 +156,7 @@ def _read_one(
     try:
         return feeds.read_source(src, today, days, get), ""
     except Exception as exc:
+        _report.exception("study", "_read_one", exc, expected=_report.READ_ERRORS)
         return [], f"{type(exc).__name__}: {str(exc)[:120]}"
 
 

@@ -341,7 +341,7 @@ def load_prod_hosts(home: Path) -> list[str]:
 
         conns = load_connections(HubPaths(home))
     except Exception:  # c) the guard never fails on a broken registry: record it
-        from workgraph import report
+        from workgraph import report  # lazy: the guard's hot path stays light
 
         report.exception(
             "guard",
@@ -1049,6 +1049,9 @@ def _split(command: str) -> tuple[list[_Cmd], list[str], bool]:
         _analyse(command, "", 0, out, assigns)
         return out, assigns, False
     except Exception:  # unreadable shell: match the whole text, as before B1
+        from workgraph import report  # lazy: the guard's hot path stays light
+
+        report.exception("guard", "_split", handled=report.Handled.HOOK_MUST_NOT_BLOCK)
         text = " ".join(command.split())
         return [_Cmd(text.split(), text)], [], True
 
@@ -1486,6 +1489,11 @@ def _record_lesson(home: Path, decision: Decision, session: str) -> None:
 
         add_lesson(HubPaths(home), "rules", decision.mistake, decision.fix, session)
     except Exception as exc:  # never let learning break the guard
+        from workgraph import report  # lazy: the guard's hot path stays light
+
+        report.exception(
+            "guard", "_record_lesson", exc, handled=report.Handled.HOOK_MUST_NOT_BLOCK
+        )
         _log(home, "errors.log", f"{time.strftime('%F %T')} lesson: {exc!r}")
 
 
@@ -1547,6 +1555,11 @@ def run(client: str, raw: str, home: Path) -> tuple[int, str, str]:
                 _record_lesson(home, decision, session)
         return respond(client, decision)
     except Exception as exc:  # fail open: a broken guard must not stop the agent
+        from workgraph import report  # lazy: the guard's hot path stays light
+
+        report.exception(
+            "guard", "run", exc, handled=report.Handled.HOOK_MUST_NOT_BLOCK
+        )
         _log(home, "errors.log", f"{time.strftime('%F %T')} {client}: {exc!r}")
         return 0, "", ""
 

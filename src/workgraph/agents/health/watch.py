@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import periods as P
 from workgraph.state import write_text_atomic
@@ -500,6 +501,7 @@ def _write_index(paths: HubPaths, st: dict[str, Any]) -> None:
             siteindex_watch.index_lines(paths) if siteindex_watch.enabled(paths) else []
         )
     except Exception:
+        _report.exception("health", "_write_index")
         sites = []
     if sites:
         lines += ["", "Site index (`workgraph agents study site watch`):", ""]

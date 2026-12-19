@@ -25,6 +25,7 @@ import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.study.siteindex_extract import Extract, extract
 from workgraph.agents.study.siteindex_refresh import VIA as REREAD
 
@@ -112,6 +113,7 @@ def read(url: str, get: Fetch) -> Extract | None:
     try:
         data = json.loads(get(f"https://{HOST}/{name}.json"))
     except Exception as exc:  # 404 (a guide, not a roadmap), bad JSON, network
+        report.exception("study-sites", "read", exc, expected=report.READ_ERRORS)
         if isinstance(exc, urllib.error.HTTPError):
             exc.close()
         return None

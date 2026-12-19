@@ -169,6 +169,7 @@ def check(
     try:
         raw = get(site["url"]).decode("utf-8", errors="replace")
     except Exception as exc:
+        report.exception("study-sites", "check", exc, expected=report.READ_ERRORS)
         log(f"site {site['host']}: account check failed ({type(exc).__name__})")
         return "unknown"
     got = account_check(raw, account, site["host"])
@@ -521,6 +522,7 @@ def gate(
             raw = signed_get(site["url"]).decode("utf-8", errors="replace")
             ok = logged_in(raw, account)
         except Exception:
+            report.exception("study-sites", "gate", expected=report.READ_ERRORS)
             ok = None
         if ok is None:  # the home page cannot tell: ask a page behind the wall
             ok = _wall_answer(paths, host, signed_get)
@@ -548,6 +550,7 @@ def gate(
                 raw = public_get(site["url"]).decode("utf-8", errors="replace")
                 has_login = offers_login(raw)
             except Exception:
+                report.exception("study-sites", "gate", expected=report.READ_ERRORS)
                 has_login = False
         state = unsigned() if has_login else "public"
         old = old | {"login": has_login, "checked": today}

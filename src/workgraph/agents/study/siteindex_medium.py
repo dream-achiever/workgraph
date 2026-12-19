@@ -26,6 +26,7 @@ import urllib.error
 import urllib.parse
 from collections.abc import Callable
 
+from workgraph import report
 from workgraph.agents.study.siteindex_extract import Extract, extract
 from workgraph.agents.study.siteindex_refresh import VIA as REREAD
 
@@ -159,6 +160,7 @@ class Feeds:
         try:
             xml = self.get(feed).decode("utf-8", errors="replace")
         except Exception as exc:  # no feed here: the caller tries the archive
+            report.exception("study-sites", "items", exc, expected=report.READ_ERRORS)
             if isinstance(exc, urllib.error.HTTPError):
                 exc.close()  # never leave the answer's body open
             xml = ""

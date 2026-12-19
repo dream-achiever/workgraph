@@ -54,6 +54,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 from workgraph.state import append_text, write_text_atomic
@@ -637,6 +638,7 @@ def _daily_lines(paths: HubPaths) -> list[str]:
     try:
         rows = siteindex_daily.days(paths)
     except Exception as exc:  # the report stands without it
+        _report.exception("study-sites", "_daily_lines", exc)
         return ["", f"Progress per day not available: {type(exc).__name__}: {exc}"]
     return ["", "## Progress per day", "", "```", *siteindex_daily.lines(rows), "```"]
 

@@ -196,7 +196,7 @@ class WatchdogGitStateWatch:
             if watch is not None:
                 try:
                     self._observer.unschedule(watch)
-                except Exception:
+                except Exception:  # noqa: BLE001 - routine no-op (inv-028)
                     logger.debug("unwatch failed for %s", repo_id, exc_info=True)
 
     def close(self) -> None:

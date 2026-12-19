@@ -21,6 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import read_obj, write_json
 from workgraph.agents.study.feeds import UA, Fetch, fetch, public_url
@@ -203,6 +204,13 @@ def sync(
             try:
                 md = markdown_of(get(file).decode("utf-8", errors="replace"))
             except Exception as exc:
+                report.exception(
+                    "study",
+                    "sync",
+                    exc,
+                    handled=report.Handled.ISOLATE,
+                    expected=report.READ_ERRORS,
+                )
                 log(f"praxistao: {course}/{chapter}: {type(exc).__name__}: {exc}")
                 continue
             if len(md) < 600:

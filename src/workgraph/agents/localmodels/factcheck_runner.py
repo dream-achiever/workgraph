@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import factcheck
 from workgraph.agents.localmodels.runtime import Ollama, loopback_url
@@ -175,6 +176,7 @@ def run(
                 )
                 report = factcheck.check(req, _Chat(rt), judge, passages)
         except Exception as exc:  # runtime down, refused, bad reply
+            _report.exception("models", "run", exc, expected=_report.MODEL_ERRORS)
             report = {
                 "status": "failed",
                 "model": req.model,

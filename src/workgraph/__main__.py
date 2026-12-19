@@ -14,6 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from workgraph import __version__
+from workgraph import report as _report
 from workgraph import state as _state
 from workgraph.config import AppConfig
 from workgraph.daemon import (
@@ -2395,6 +2396,7 @@ def _active_repo_paths(config: AppConfig) -> list[Path]:
         finally:
             db.close()
     except Exception as exc:  # best-effort maintenance, never fatal
+        _report.exception("workgraph", "_active_repo_paths", exc)
         print(f"reindex: could not list repos: {exc}", file=sys.stderr)
         return []
     return [r.path for r in repos]
@@ -2483,6 +2485,7 @@ def _update_agent_hub() -> None:
         report = run_sync(projects=False, echo=print)
         print(f"agent hub: {len(report.changes)} change(s)")
     except Exception as exc:  # maintenance must not fail the update itself
+        _report.exception("workgraph", "_update_agent_hub", exc)
         print(f"agent hub: skipped ({exc})")
 
 

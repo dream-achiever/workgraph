@@ -24,6 +24,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 
 LABEL = "com.workgraph.study-lockwatch"
@@ -58,6 +59,7 @@ def listen(on_lock: Callable[[], None], name: str = LOCKED) -> None:
         try:
             on_lock()
         except Exception as exc:  # one bad run must not stop the listener
+            report.exception("study", "fired", exc)
             print(f"lockwatch: {type(exc).__name__}: {exc}", flush=True)
 
     callback = _CALLBACK(fired)  # kept alive by this frame until the loop ends

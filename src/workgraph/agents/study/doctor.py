@@ -15,6 +15,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from workgraph import report as _report
+
 GB = 1024**3
 
 # Model sets that fit a Mac's unified memory with room for the desktop.
@@ -89,6 +91,7 @@ def checks(
         installed = rt.installed()
         out.append(Check("model runtime", "ok", f"{rt.label} {version}"))
     except Exception as exc:  # something else on the port: report it, never crash
+        _report.exception("study", "checks", exc, expected=_report.MODEL_ERRORS)
         out.append(
             Check(
                 "model runtime",

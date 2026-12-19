@@ -23,6 +23,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -227,6 +228,7 @@ def for_company(
     try:
         pages = [p for name in names for p in _pages(paths, name)]
     except Exception:  # the index is optional: never break the board
+        report.exception("study", "for_company")
         return out
     seen: set[str] = set()
     found: list[dict[str, Any]] = []

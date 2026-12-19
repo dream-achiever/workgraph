@@ -24,6 +24,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_score as score
 
@@ -71,6 +72,7 @@ class Judge:
             if sem.ensure_topics(self.goals, embed):
                 sem.save(self.paths)
         except Exception as exc:  # the model failed: judge by words only
+            report.exception("study", "_meaning", exc, expected=report.MODEL_ERRORS)
             self.why_not = f"embedding failed: {type(exc).__name__}"
             return False
         self._sem, self._embed = sem, embed
@@ -116,6 +118,7 @@ class Judge:
                 list(self._embed([semantic.page_text(title, [], text)])[0])
             )
         except Exception as exc:
+            report.exception("study", "fit", exc, expected=report.MODEL_ERRORS)
             self.why_not = f"embedding failed: {type(exc).__name__}"
             self._embed = None
             return out | {"verdict": WAIT}

@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable
 
+from workgraph import report
 from workgraph.agents.study import siteindex_terms as terms
 from workgraph.agents.study.course_fit import _BEGINNER
 
@@ -73,5 +74,6 @@ def for_run(paths: object, cfg: object, log: Callable[[str], None]) -> Fit:
         try:
             topics = course_fit.topics_of(siteindex_frontier.for_run(paths, cfg))
         except Exception as exc:  # the goal is optional for the daily pack
+            report.exception("study", "for_run", exc)
             log(f"topic gate: goals not read ({type(exc).__name__}: {exc})")
     return lambda role, concept: why_not(concept, topics, role)

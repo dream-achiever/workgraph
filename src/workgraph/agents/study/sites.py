@@ -181,6 +181,7 @@ def _robots(site: str, get: Fetch) -> tuple[Robots, list[str]]:
             .splitlines()
         )
     except Exception:
+        report.exception("study-sites", "_robots", expected=report.READ_ERRORS)
         lines = []
     rp.parse(lines)
     for line in lines:
@@ -359,6 +360,13 @@ def sync_site(
             raw = get(url).decode("utf-8", errors="replace")
             title, text = page_text(raw)
         except Exception as exc:
+            report.exception(
+                "study-sites",
+                "sync_site",
+                exc,
+                handled=report.Handled.ISOLATE,
+                expected=report.READ_ERRORS,
+            )
             log(f"sites: {url}: {type(exc).__name__}: {str(exc)[:100]}")
             code = getattr(exc, "code", None)
             if code == 429:
@@ -410,6 +418,7 @@ def listing(
         try:
             urls.update(sitemap_urls(get(m), get, deadline=deadline))
         except Exception as exc:
+            report.exception("study-sites", "listing", exc, expected=report.READ_ERRORS)
             unreadable += 1
             log(f"sites: {host_of(site['url'])}: sitemap {m} unreadable ({exc})")
             if getattr(exc, "code", None) == 429:  # rate limited: ask no more

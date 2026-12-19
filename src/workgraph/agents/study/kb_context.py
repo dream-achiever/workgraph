@@ -18,6 +18,8 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+from workgraph import report
+
 Context = Callable[[str, str], str]  # (file path, file text) -> one line
 Chat = Callable[[str, str, str, int], str]
 
@@ -64,6 +66,7 @@ def summarizer(chat: Chat, model: str, log: Callable[[str], None]) -> Context:
                 80,
             )
         except Exception as exc:  # the title is still a useful context
+            report.exception("study", "context", exc, expected=report.MODEL_ERRORS)
             log(f"  context for {Path(path).name}: title only ({type(exc).__name__})")
             return title
         line = _one_line(

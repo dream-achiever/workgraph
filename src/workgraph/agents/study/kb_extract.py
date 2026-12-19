@@ -25,6 +25,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
+
 PDF_EXT = {".pdf"}
 EPUB_EXT = {".epub"}
 HTML_EXT = {".html", ".htm"}
@@ -63,6 +65,7 @@ def html(raw: str, fallback: HtmlText) -> str:
             include_tables=True,
         )
     except Exception:  # an odd page must not stop indexing
+        report.exception("study", "html", expected=report.MODEL_ERRORS)
         out = None
     return str(out) if out else fallback(raw)
 

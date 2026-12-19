@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.evolve import store
 from workgraph.agents.evolve import track as tracking
 from workgraph.agents.evolve.signals import Signal
@@ -359,6 +360,9 @@ def generate(
             try:
                 vec = embed([text])[0]
             except Exception as exc:
+                report.exception(
+                    "evolve", "generate", exc, expected=report.MODEL_ERRORS
+                )
                 log(f"ideas: embedder failed ({exc}); word overlap instead")
         facts = frozenset(known[s].text for s in cited)
         dup = _duplicate_of(text, vec, data, facts)

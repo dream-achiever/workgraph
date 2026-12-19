@@ -59,7 +59,7 @@ class EventBus:
         for handler in specific + wildcard:
             try:
                 handler(event)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - re-raised as HandlerError
                 errors.append(exc)
         if errors:
             raise HandlerError(event, errors)

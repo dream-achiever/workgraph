@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph import featurelog
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_crawl as crawl
 from workgraph.agents.study import siteindex_planner as planner
@@ -456,6 +457,7 @@ def run(
             try:  # daily and weekly upkeep of the goal crawl never fails a run
                 out["goal"] = run_goal.finish(paths, goals, gctx, today, log)
             except Exception as exc:
+                _report.exception("study-sites", "run", exc)
                 log(f"site goal upkeep skipped: {type(exc).__name__}: {exc}")
         with featurelog.span("cards"):
             out["cards"] = practice.cards(paths, day=today)
@@ -502,6 +504,7 @@ def _plan(
     try:
         return run_goal.prepare(paths, cfgmod.load(paths), goals, chosen, log)
     except Exception as exc:
+        _report.exception("study-sites", "_plan", exc)
         log(f"site plan skipped: {type(exc).__name__}: {exc}")
         return chosen, run_goal.Ctx()
 

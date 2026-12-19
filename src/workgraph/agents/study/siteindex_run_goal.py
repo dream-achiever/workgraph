@@ -23,6 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 from workgraph.state import write_text_atomic
@@ -85,6 +86,9 @@ def prepare(
                 if n:
                     log(f"semantic: {n} goal topics embedded ({model})")
             except Exception as exc:
+                _report.exception(
+                    "study-sites", "prepare", exc, expected=_report.MODEL_ERRORS
+                )
                 log(f"semantic: topics not embedded ({type(exc).__name__})")
                 ctx.embed = None
         else:
@@ -104,6 +108,9 @@ def after_site(paths: HubPaths, host: str, goals: list[Any], ctx: Ctx, log: Log)
             urls = semantic.embed_pages(con, ctx.sem, ctx.embed, EMBED_PER_SITE)
             up = semantic.rescore_pages(con, goals, ctx.sem, urls)
     except Exception as exc:
+        _report.exception(
+            "study-sites", "after_site", exc, expected=_report.MODEL_ERRORS
+        )
         log(f"site {host}: semantic scoring stopped ({type(exc).__name__})")
         ctx.embed = None
         return 0

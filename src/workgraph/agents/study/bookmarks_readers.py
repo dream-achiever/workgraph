@@ -335,6 +335,13 @@ def github(url: str, get: Fetch) -> Page:
         try:
             text = get(t).decode("utf-8", errors="replace")
         except Exception as exc:  # the next README spelling
+            report.exception(
+                "study",
+                "github",
+                exc,
+                handled=report.Handled.ISOLATE,
+                expected=report.READ_ERRORS,
+            )
             last = exc
             continue
         title = f"{owner}/{repo}" + (f"/{'/'.join(segs[3:])}" if len(segs) > 3 else "")
@@ -612,6 +619,7 @@ def workat(url: str, get: Fetch) -> Page:
         try:
             got = page(ed, get)
         except Exception:  # no editorial: the practice page itself
+            report.exception("study", "workat", expected=report.READ_ERRORS)
             return page(url, get)
         got.meta.update(judge="workat", key=m.group(1), editorial=ed)
         got.reader = "workat"

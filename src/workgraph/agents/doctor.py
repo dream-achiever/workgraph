@@ -29,6 +29,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.assets import MARK_START, skill_links
 from workgraph.agents.capabilities import CAP_START
 from workgraph.agents.client_table import load_clients
@@ -1214,6 +1215,7 @@ def check_models(
     try:
         st = (status_fn or _models_status)(paths)
     except Exception as exc:  # a broken settings file is a finding
+        _report.exception("doctor", "check_models", exc)
         return [
             Finding("warn", "models", f"local model status failed: {exc}",
                     "workgraph agents models status")

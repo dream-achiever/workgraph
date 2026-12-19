@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve import ideas as ideasmod
 from workgraph.agents.evolve import probes, report, signals, store, track
@@ -238,6 +239,7 @@ def run(
                     outcome.duplicates += more.duplicates
                     outcome.dropped += more.dropped
             except Exception as exc:
+                _report.exception("evolve", "run", exc)
                 notes.append(f"ideas skipped: {type(exc).__name__}: {exc}")
                 log(notes[-1])
         store.save(paths, data)

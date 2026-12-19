@@ -31,6 +31,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import StudyConfig, read_obj, study_dir, write_json
 from workgraph.agents.study.feeds import Fetch, Item, fetch
@@ -248,6 +249,7 @@ def refresh(
     try:
         pairs = match(chat, writer, top, [c for _, c in done], today, cfg.fresh_days)
     except Exception as exc:  # a model error must not stop improvement
+        report.exception("study", "refresh", exc, expected=report.MODEL_ERRORS)
         log(f"news: matching failed ({exc}); trying again later")
         return []
     updated: list[str] = []

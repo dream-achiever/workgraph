@@ -45,6 +45,7 @@ import urllib.parse
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, sites
 from workgraph.agents.study import siteindex_bookmark_rank as bmrank
@@ -362,6 +363,7 @@ def seed(
                 )
             )
         except Exception as exc:
+            report.exception("study-sites", "seed", exc, expected=report.READ_ERRORS)
             log(f"site {site['host']}: no sitemap at {m} ({type(exc).__name__})")
         if most and len(found) >= most:
             break
@@ -517,8 +519,6 @@ def _api_read(url: str, get: Fetch) -> Extract | None:
 
     if readers.reader_for(url) not in API_READERS:
         return None
-    from workgraph import report
-
     try:
         return _read(url, {"whole": False}, get)[0]
     except report.FETCH_ERRORS:  # a) the API refused or is down: no read
@@ -539,6 +539,7 @@ def _capture(url: str, get: Fetch) -> str | None:
         got = json.loads(get(AVAILABLE + urllib.parse.quote(url, safe=":/")))
         best = (got.get("archived_snapshots") or {}).get("closest") or {}
     except Exception as exc:
+        report.exception("study-sites", "_capture", exc, expected=report.READ_ERRORS)
         if isinstance(exc, urllib.error.HTTPError):
             exc.close()
         return None
@@ -575,11 +576,15 @@ def _archive(url: str, get: Fetch) -> Extract:
     try:
         return _wayback(url, get)
     except Exception as miss:
+        report.exception("study-sites", "_archive", miss, expected=report.READ_ERRORS)
         if isinstance(miss, urllib.error.HTTPError):
             miss.close()  # the archive's answer: never left open
         try:
             return commoncrawl.read(url, get)
         except Exception as cc_miss:
+            report.exception(
+                "study-sites", "_archive", cc_miss, expected=report.READ_ERRORS
+            )
             if isinstance(cc_miss, urllib.error.HTTPError):
                 cc_miss.close()
             raise miss from None
@@ -829,6 +834,13 @@ def crawl(
                 else:
                     ex, archived = _read(url, site, get)
             except Exception as exc:
+                report.exception(
+                    "study-sites",
+                    "crawl",
+                    exc,
+                    handled=report.Handled.ISOLATE,
+                    expected=report.READ_ERRORS,
+                )
                 why = _status(exc)
                 target = str(getattr(exc, "target", "") or "")
                 if target and _in_scope(target, site) and not store.page(con, target):
@@ -861,6 +873,13 @@ def crawl(
                     try:
                         ex, archived = _archive(url, get), True
                     except Exception as miss:
+                        report.exception(
+                            "study-sites",
+                            "crawl",
+                            miss,
+                            handled=report.Handled.ISOLATE,
+                            expected=report.READ_ERRORS,
+                        )
                         if isinstance(miss, urllib.error.HTTPError):
                             miss.close()  # the archive's answer: never left open
                         store.mark(con, url, why, today.isoformat())
@@ -922,6 +941,9 @@ def crawl(
                 try:
                     ex, archived = _archive(url, get), True
                 except Exception as miss:  # no copy: it stays "short"
+                    report.exception(
+                        "study-sites", "crawl", miss, expected=report.READ_ERRORS
+                    )
                     if isinstance(miss, urllib.error.HTTPError):
                         miss.close()
             if (

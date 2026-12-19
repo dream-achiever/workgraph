@@ -35,6 +35,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -210,6 +211,9 @@ def _check_guard(
             guard.load_policy(paths.home),
         )
     except Exception as exc:  # fail closed: no guard, no call
+        report.exception(
+            "guard", "_check_guard", exc, handled=report.Handled.FAIL_CLOSED
+        )
         return f"guard unavailable ({exc.__class__.__name__}); call refused"
     if decision.severity == guard.ALLOW:
         return None

@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 
@@ -523,6 +524,7 @@ def _status_audit(paths: HubPaths, hosts: list[str]) -> None:
             else sa.lines(got)
         )
     except Exception as exc:  # the totals above still stand
+        report.exception("study-sites", "_status_audit", exc)
         print(f"\naudit: not available ({type(exc).__name__}: {exc})")
         return
     print("\n".join(out))
@@ -537,6 +539,7 @@ def _status_days(paths: HubPaths, n: int, want: str) -> None:
     try:
         rows = daily.days(paths, n, host=want)
     except Exception as exc:  # the totals above still stand
+        report.exception("study-sites", "_status_days", exc)
         print(f"\nper day: not available ({type(exc).__name__}: {exc})")
         return
     print()
@@ -559,6 +562,7 @@ def _blog_groups(
     try:
         pubs = bs.publications(paths)
     except Exception:  # status still shows the sites themselves
+        report.exception("study-sites", "_blog_groups")
         pubs = []
     return bs.split(rows), pubs
 
@@ -628,8 +632,6 @@ def _not_started(paths: HubPaths, indexed: set[str]) -> list[str]:
     try:
         hosts = [str(s["host"]) for s in crawl.candidates(paths)]
     except Exception:  # c) status still shows the indexed sites: record it
-        from workgraph import report
-
         report.exception("study-sites", "list sites not started")
         return []
     skip = {h for h, c in si.choices(paths).items() if c == "skip"}
@@ -1151,7 +1153,6 @@ def _auto_signin(
         return 0
 
     def home_page(url: str) -> str:
-        from workgraph import report
         from workgraph.agents.study.feeds import fetch
 
         try:

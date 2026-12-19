@@ -30,6 +30,7 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, sites
 from workgraph.agents.study import bookmarks_readers as rd
@@ -207,6 +208,7 @@ class _Listings:
                 _, urls, _ = sites.listing(site, self.get)
                 self.cache[host] = list(urls)
             except Exception:  # an unreadable site has no moved pages
+                report.exception("study", "of", expected=report.READ_ERRORS)
                 self.cache[host] = []
         return self.cache[host]
 

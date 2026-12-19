@@ -47,6 +47,8 @@ FETCH_ERRORS: tuple[type[Exception], ...] = (
 )
 # a web read and its XML parse (xml.etree ParseError is a SyntaxError)
 READ_ERRORS: tuple[type[Exception], ...] = (*FETCH_ERRORS, SyntaxError)
+# a local model call: the runtime is down (a weekend), refused, or replied badly
+MODEL_ERRORS: tuple[type[Exception], ...] = (*FETCH_ERRORS, RuntimeError)
 RATE_SECONDS = 600  # one line per fingerprint this often, at most
 _last: dict[str, float] = {}  # fingerprint -> monotonic time written (this process)
 _held: dict[str, int] = {}  # fingerprint -> lines not written since
@@ -62,6 +64,7 @@ class Handled(enum.StrEnum):
     FALLBACK = "fallback"  # a default keeps the feature working, degraded
     ISOLATE = "isolate"  # one item of a batch failed; the others go on
     LOG_MUST_NOT_RAISE = "log-must-not-raise"  # reporting itself must not fail
+    FAIL_CLOSED = "fail-closed"  # a guard that errs refuses the call instead
 
 
 def _marker(fp: str) -> Path | None:
@@ -101,16 +104,21 @@ def swallow(
     exc: BaseException | None = None,
     *,
     handled: Handled = Handled.FALLBACK,
+    expected: tuple[type[BaseException], ...] = (),
     **ctx: object,
 ) -> None:
     """Record that ``feature`` caught ``exc`` while doing ``what`` and went on.
 
     ``exc`` defaults to the exception being handled (call it inside the
-    ``except`` block). Never raises; at most one line per fingerprint per
+    ``except`` block). An ``exc`` of an ``expected`` type (a refused fetch on
+    a crawl that meets thousands) is normal life and not recorded: only the
+    unexpected rest is. Never raises; at most one line per fingerprint per
     :data:`RATE_SECONDS`."""
     try:
         if exc is None:
             exc = sys.exc_info()[1]
+        if expected and isinstance(exc, expected):
+            return
         if not featurelog.enabled():
             return
         name = type(exc).__name__ if exc is not None else "Error"

@@ -29,6 +29,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import sites
 from workgraph.agents.study.config import read_obj, write_json
@@ -264,4 +265,5 @@ def run(
         try:
             step()
         except Exception as exc:  # the day's pack matters more than the library
+            report.exception("study-sites", "run", exc, expected=report.READ_ERRORS)
             log(f"sites auto: {type(exc).__name__}: {str(exc)[:120]}")

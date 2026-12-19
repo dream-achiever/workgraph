@@ -29,6 +29,7 @@ import urllib.request
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.localmodels.runtime import loopback_url
 
 MODES = ("off", "server", "model")
@@ -163,6 +164,7 @@ def apply(
     try:
         scores = rerank(query, docs)
     except Exception as exc:  # a reranker never blocks a search
+        report.exception("study", "apply", exc, expected=report.MODEL_ERRORS)
         log(f"rerank skipped: {type(exc).__name__}: {exc}")
         return order
     if len(scores) != len(docs):

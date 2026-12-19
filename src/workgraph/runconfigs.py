@@ -62,6 +62,7 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import quoteattr
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.secrets import (
     is_reference,
@@ -1072,6 +1073,7 @@ def heal(repo_path: Path, *, jdk_finder: JdkFinder = default_jdk_finder) -> list
         )
         return report.written + report.removed
     except Exception as exc:
+        _report.exception("runconfigs", "heal", exc)
         return [f"runconfigs heal failed for {repo_path}: {exc}"]
 
 

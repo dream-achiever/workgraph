@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.study import signin, sites
 from workgraph.agents.study.feeds import UA, Fetch
 
@@ -195,8 +196,6 @@ def article_like(url: str, under: list[str]) -> bool:
 def readable(s: Suggestion, get: Fetch, pause: float = 1.0) -> str:
     """The first article of ``s`` with ``READABLE`` characters of text, or ""."""
     site = {"url": s.url, "paths": s.paths, "tier": "expert", "kind": "sitemap"}
-    from workgraph import report
-
     try:
         rp, urls, _ = sites.listing(site, get)
     except report.READ_ERRORS:  # a) the site's list cannot be read
@@ -212,6 +211,7 @@ def readable(s: Suggestion, get: Fetch, pause: float = 1.0) -> str:
         try:
             _, text = sites.page_text(get(u).decode("utf-8", errors="replace"))
         except Exception:
+            report.exception("study-sites", "readable", expected=report.READ_ERRORS)
             text = ""
         if len(text) >= READABLE:
             return u

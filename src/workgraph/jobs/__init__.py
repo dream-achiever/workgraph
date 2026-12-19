@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from workgraph import report
 from workgraph.db import Job
 from workgraph.discovery.models import JOB_KIND_REPO_SYNC
 from workgraph.discovery.store import RepoStore
@@ -197,6 +198,7 @@ def _heal_runconfigs(path: Path) -> None:
         for line in heal(path):
             logger.info("RUNCONFIGS_HEALED path=%s %s", path, line)
     except Exception:  # optional step: must never fail repo.sync
+        report.exception("--init--", "_heal_runconfigs")
         logger.warning("RUNCONFIGS_HEAL_FAILED path=%s", path, exc_info=True)
 
 

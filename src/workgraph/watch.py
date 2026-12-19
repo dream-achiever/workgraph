@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.config import AppConfig, ConfigManager, effective_discovery_roots
 from workgraph.db import Database, JobStatus, JobStore
 from workgraph.di import Container
@@ -108,6 +109,7 @@ class WatchApp:
                     try:
                         side_tick()
                     except Exception:  # a side check never stops the daemon
+                        report.exception("watch", "run")
                         logger.debug("side tick failed", exc_info=True)
                 self._stop.wait(timeout=self.poll_interval_seconds)
         finally:

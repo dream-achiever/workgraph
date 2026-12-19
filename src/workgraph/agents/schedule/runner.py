@@ -28,6 +28,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents import procgroup
 from workgraph.agents.context import HubPaths
 from workgraph.agents.schedule import conditions, remedies
@@ -478,6 +479,7 @@ def _remedy(paths: HubPaths, job: Job, report: RunReport, tail: str, env: Env) -
         try:
             report.advice = env.advise(paths, job, tail)
         except Exception as exc:  # advice is optional; never fail the report
+            _report.exception("schedule", "_remedy", exc)
             report.advice = f"(no advice: {type(exc).__name__})"
 
 
@@ -767,6 +769,7 @@ def _run_due(
                     _watch_seen(paths, job)  # after the run: its own writes too
                 runs.append(report.to_json())
             except Exception as exc:  # one broken job must not stop the others
+                _report.exception("schedule", "_run_due", exc)
                 runs.append(
                     {
                         "job": name,

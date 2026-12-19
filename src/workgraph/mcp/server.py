@@ -9,6 +9,7 @@ from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.config import AppConfig
 from workgraph.db import Database, Migrator
@@ -165,6 +166,7 @@ def create_mcp_server(*, config_path: Path | None = None) -> FastMCP:
             finally:
                 log_db.close()
         except Exception:
+            report.exception("mcp", "_log_call")
             logger.warning("tool_call_log write failed", exc_info=True)
 
     @mcp.tool()

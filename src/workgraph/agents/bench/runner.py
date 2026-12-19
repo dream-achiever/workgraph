@@ -13,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.bench.cases import Case, cases_hash, score
 from workgraph.agents.context import HubPaths
 
@@ -142,6 +143,7 @@ def run_suite(
         try:
             text = answer(system_prompt(prompt_text, fields), case, fields)
         except Exception as exc:  # one failed case is recorded, the run goes on
+            report.exception("bench", "run_suite", exc, handled=report.Handled.ISOLATE)
             errors[case.id] = type(exc).__name__
             scores[case.id] = 0.0
             continue

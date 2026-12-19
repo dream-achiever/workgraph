@@ -130,3 +130,12 @@ def test_featurelog_write_counts_lines_it_lost(
     assert row["drop_error"] == "OSError: full"
     featurelog.problem("k", "next")
     assert "dropped" not in _problems()[-1]
+
+
+def test_expected_errors_are_not_recorded_unexpected_ones_are() -> None:
+    for exc in (OSError("refused"), ValueError("bad xml")):
+        report.exception("study-sites", "fetch", exc, expected=report.READ_ERRORS)
+    assert _problems() == []
+    report.exception("study-sites", "fetch", KeyError("k"), expected=report.READ_ERRORS)
+    [row] = _problems()
+    assert row["error"] == "KeyError"

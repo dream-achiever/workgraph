@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 
@@ -58,6 +59,7 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
     try:
         raw = r.render(args.test).decode("utf-8", errors="replace")
     except Exception as exc:
+        report.exception("study-sites", "run", exc)
         print(f"could not render {args.test}: {exc}")
         return 1
     title, text = sites.page_text(raw)

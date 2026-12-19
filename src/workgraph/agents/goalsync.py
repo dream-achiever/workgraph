@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -235,6 +236,7 @@ def ensure(paths: HubPaths) -> None:
     try:
         done = sync(paths)
     except Exception as exc:
+        report.exception("goalsync", "ensure", exc)
         print(f"goal sync skipped: {exc}", file=sys.stderr)
         return
     if done:

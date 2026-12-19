@@ -31,6 +31,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
@@ -259,6 +260,7 @@ def embedder(
         rt = make_runtime(paths)
         names = [str(m.get("name") or m.get("model") or "") for m in rt.installed()]
     except Exception as exc:  # no runtime, refused, network
+        report.exception("study-sites", "embedder", exc, expected=report.MODEL_ERRORS)
         return None, "", f"local models unavailable: {type(exc).__name__}"
     model = configured or next((n for n in names if "embed" in n.lower()), "")
     if not model:

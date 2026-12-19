@@ -32,6 +32,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
 from workgraph.agents.study.config import study_dir
@@ -227,6 +228,7 @@ def corpus(
         try:
             docs += step()
         except Exception as exc:
+            report.exception("study", "corpus", exc, expected=report.READ_ERRORS)
             errors.append(f"{name}: {type(exc).__name__}: {exc}")
     if log is not None:
         log(

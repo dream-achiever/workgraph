@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 
 REVIEW_EVERY_SECONDS = 6 * 3600
@@ -453,6 +454,7 @@ def session_main(argv: list[str] | None = None) -> int:
             sys.stdin.read()
         text = session_text(HubPaths.default())
     except Exception as exc:
+        _report.exception("review", "session_main", exc)
         text = f"workgraph hub: session block unavailable ({exc})"
     if text:
         print(text)

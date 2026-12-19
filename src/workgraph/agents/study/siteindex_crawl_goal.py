@@ -13,6 +13,7 @@ import datetime as dt
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.study import siteindex_dedup as dedup
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
@@ -126,6 +127,7 @@ def poll_feed(
     try:
         n = fr.feed(con, get(url), depth)
     except Exception as exc:
+        report.exception("study-sites", "poll_feed", exc, expected=report.READ_ERRORS)
         log(f"site feed {url}: not read ({type(exc).__name__})")
         return 0
     log(f"site feed {url}: {n} posts queued for the goal")

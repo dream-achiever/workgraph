@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import periods as P
 from workgraph.agents.study import siteindex_store as store
@@ -150,6 +151,7 @@ class Evidence:
                 try:
                     rows = siteindex_daily.days(self.paths, n, now=self.now)
                 except Exception:  # the log still lands without pages
+                    _report.exception("study-sites", "daily")
                     rows = []
                 self._daily = {r.day: r for r in rows}
         return self._daily.get(day)
@@ -555,6 +557,7 @@ def _heal(
     try:
         got = run(paths, now)
     except Exception as exc:
+        _report.exception("study-sites", "_heal", exc)
         return [f"site heal stopped: {type(exc).__name__}: {exc}"]
     st["healed_at"] = now.isoformat(timespec="seconds")
     actions = list((got or {}).get("actions") or []) if isinstance(got, dict) else []

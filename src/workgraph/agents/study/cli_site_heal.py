@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 
@@ -36,6 +37,7 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
     try:
         out = heal.run(paths)
     except Exception as exc:  # the hourly job's next step (alive) still runs
+        _report.exception("study-sites", "run", exc)
         print(f"site heal stopped: {type(exc).__name__}: {exc}")
         return 0 if args.scheduled else 1
     print("\n".join(heal.lines(out)))

@@ -16,6 +16,8 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 
+from workgraph import report
+
 
 def fan_out_repos[T](
     targets: Sequence[Path],
@@ -53,6 +55,7 @@ def fan_out_repos[T](
                 try:
                     by_name[path.name] = fut.result()
                 except Exception as exc:
+                    report.exception("mcp", "fan_out_repos", exc)
                     by_name[path.name] = error_factory(path.name, str(exc)[:500])
             # Mark futures that have been running longer than per_repo_timeout
             # without completing as soft-timed-out (stop waiting on them).

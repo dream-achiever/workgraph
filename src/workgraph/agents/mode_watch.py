@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.state import append_text, write_text_atomic
 
@@ -254,6 +255,7 @@ def tick(
         write_text_atomic(state_file, json.dumps(seen, indent=2) + "\n")
         return {"issues": len(issues), "restored": 0, "notified": sent}
     except Exception as exc:  # the daemon must never stop on this
+        _report.exception("mode-watch", "tick", exc)
         return {"error": str(exc)}
 
 

@@ -21,6 +21,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from workgraph import report
+
 STORE = (
     Path.home() / "Library/Application Support/com.apple.wallpaper/Store/Index.plist"
 )
@@ -78,6 +80,7 @@ def store_pictures(store: Path = STORE) -> list[str]:
             try:
                 walk(plistlib.loads(x))
             except Exception:  # not a nested plist: scan the raw bytes
+                report.exception("study", "walk")
                 text = x.decode("latin-1")
                 found.extend(
                     unquote(m) for m in re.findall(r"file://([^\x00\"]+)", text)
@@ -90,8 +93,6 @@ def store_pictures(store: Path = STORE) -> list[str]:
     except (OSError, ValueError, plistlib.InvalidFileException):  # a) no store
         return []
     except Exception:  # c) anything else: no pictures, recorded
-        from workgraph import report
-
         report.exception("study", "read the wallpaper store")
         return []
     return found
