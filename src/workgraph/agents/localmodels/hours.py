@@ -29,6 +29,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import holidays, wfh
+from workgraph.state import write_text_atomic
 
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 BACKGROUND_ENV = "WORKGRAPH_BACKGROUND"
@@ -176,9 +177,7 @@ def save(paths: HubPaths, hours: Hours) -> None:
         data["hours"] = hours.to_json()
     path = _settings_file(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    write_text_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
 # ---- background marking ---------------------------------------------------------

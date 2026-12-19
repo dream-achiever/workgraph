@@ -29,6 +29,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels import factcheck
 from workgraph.agents.localmodels.runtime import Ollama, loopback_url
+from workgraph.state import append_text
 
 UPSTREAM = "http://127.0.0.1:11435"
 LISTEN_PORT = 11434
@@ -85,8 +86,7 @@ def write_log(paths: HubPaths, entry: dict[str, Any]) -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
             if path.is_file() and path.stat().st_size > LOG_BYTES:
                 path.replace(path.with_suffix(".jsonl.1"))
-            with path.open("a", encoding="utf-8") as fh:
-                fh.write(line)
+            append_text(path, line)
         except OSError:
             pass  # a log we cannot write never breaks an answer
 

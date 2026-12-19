@@ -29,6 +29,7 @@ from workgraph.agents.localmodels.runtime import (
     Runtime,
     is_cloud_tag,
 )
+from workgraph.state import append_text
 
 DISK_MARGIN = 2_000_000_000  # keep 2 GB free after a pull
 Progress = Callable[[str], None]
@@ -101,8 +102,9 @@ def check(
 def _log(paths: HubPaths, event: dict[str, Any]) -> None:
     path = paths.agents_dir / "models" / "history.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), **event}) + "\n")
+    append_text(
+        path, json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), **event}) + "\n"
+    )
 
 
 PULL_STALL_S = 30 * 60  # no new bytes past the best so far for this long: stop

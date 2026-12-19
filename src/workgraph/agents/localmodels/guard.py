@@ -33,6 +33,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.localmodels.runtime import ModelRuntimeError
+from workgraph.state import append_text
 
 CHARS_PER_TOKEN = 3.5  # usual estimate: a little high for English, so cautious
 SURE_CHARS_PER_TOKEN = 4.5  # refuse only when even this optimistic count overflows
@@ -105,8 +106,7 @@ def write_row(paths: HubPaths, row: dict[str, Any]) -> None:
     path = usage_path(paths)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row) + "\n")
+        append_text(path, json.dumps(row) + "\n")
     except OSError:
         pass  # a usage row never fails a model call
 

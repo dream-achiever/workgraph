@@ -29,6 +29,7 @@ from workgraph.agents.localmodels import policy
 from workgraph.agents.localmodels.manage import inventory
 from workgraph.agents.localmodels.router import KINDS, route
 from workgraph.agents.localmodels.runtime import Runtime
+from workgraph.state import append_text
 
 MAX_INPUT_CHARS = 60_000  # ~15k tokens: past this, the caller should split
 NUM_CTX = 32_768
@@ -191,7 +192,6 @@ def _usage(paths: HubPaths, r: Result) -> None:
             "tokens": r.tokens,
             "unverified": len(r.unverified),
         }
-        with path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row) + "\n")
+        append_text(path, json.dumps(row) + "\n")
     except OSError:
         pass  # usage stats never fail a delegation

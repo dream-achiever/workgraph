@@ -54,6 +54,7 @@ from workgraph.agents.localmodels.runtime import (
     require_local_model,
     runtime_url,
 )
+from workgraph.state import append_text
 
 RUNS = 3
 MAX_TOKENS = 256
@@ -745,8 +746,7 @@ def run(
     day["finished"] = now().strftime("%H:%M")
     d = out_dir(paths)
     d.mkdir(parents=True, exist_ok=True)
-    with (d / "runs.jsonl").open("a") as fh:
-        fh.write(json.dumps(day) + "\n")
+    append_text(d / "runs.jsonl", json.dumps(day) + "\n")
     text = render(day, read_history(paths))
     report = d / f"{day['date']}.md"
     report.write_text(text)
