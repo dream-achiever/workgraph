@@ -316,7 +316,7 @@ def session_block(
     except (OSError, ValueError):
         pass
     try:
-        from workgraph.agents.learn import config as learn_cfg
+        from workgraph.agents.hub import learn_config as learn_cfg
         from workgraph.agents.learn.report import waiting_count
 
         learn = learn_cfg.load(paths)

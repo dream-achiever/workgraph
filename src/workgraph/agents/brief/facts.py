@@ -382,8 +382,9 @@ def _career_items(paths: HubPaths) -> list[Item]:
 
 def _learn_items(paths: HubPaths) -> list[Item]:
     """Undecided rows after a local scan (no network); empty when learn is unused."""
-    from workgraph.agents.learn import config as learn_cfg
-    from workgraph.agents.learn import ledger, scan
+    from workgraph.agents.hub import learn_config as learn_cfg
+    from workgraph.agents.hub import learn_ledger as ledger
+    from workgraph.agents.learn import scan
 
     config = learn_cfg.load(paths)
     if not config.sources:

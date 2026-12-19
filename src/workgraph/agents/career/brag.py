@@ -171,7 +171,7 @@ def closed_work(paths: HubPaths, since: dt.datetime) -> list[Evidence]:
 def learn_decisions(paths: HubPaths, since: dt.datetime) -> list[Evidence]:
     """Tooling commits the developer decided into the product plan."""
     try:
-        from workgraph.agents.learn import ledger
+        from workgraph.agents.hub import learn_ledger as ledger
     except ImportError:  # pragma: no cover - always shipped
         return []
     try:

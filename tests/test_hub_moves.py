@@ -36,6 +36,13 @@ MOVES = [
         None,
     ),
     ("workgraph.agents.brief.macos", "workgraph.agents.hub.macos", "notify"),
+    ("workgraph.agents.evolve.config", "workgraph.agents.hub.evolve_config", "load"),
+    ("workgraph.agents.learn.config", "workgraph.agents.hub.learn_config", "load"),
+    (
+        "workgraph.agents.learn.ledger",
+        "workgraph.agents.hub.learn_ledger",
+        "ledger_path",
+    ),
 ]
 
 

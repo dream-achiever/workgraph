@@ -90,7 +90,7 @@ class CareerConfig:
     def repo_paths(self, paths: HubPaths) -> list[Path]:
         names = self.repos
         if not names:
-            from workgraph.agents.evolve import config as evolve_cfg
+            from workgraph.agents.hub import evolve_config as evolve_cfg
 
             try:
                 names = evolve_cfg.load(paths).repos
