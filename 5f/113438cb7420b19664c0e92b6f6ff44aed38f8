@@ -1,0 +1,53 @@
+src/workgraph/agents/brief/facts.py
+  s_e7f2669edabb38::t_cf787a9aefcccf 339
+src/workgraph/agents/career/cli_leads.py
+  s_e7f2669edabb38::t_0c1e79dff4442a 932
+src/workgraph/agents/career/coding/explain.py
+  s_e7f2669edabb38::t_c8c3d0548b0a3d 240,266
+src/workgraph/agents/career/config.py
+  s_e7f2669edabb38::t_52caaa59d5a8f9 120
+src/workgraph/agents/career/postmortems_drill.py
+  s_e7f2669edabb38::t_58699e1d2d4a9a 101
+src/workgraph/agents/doctor.py
+  s_e7f2669edabb38::t_8e3269cfa6ea15 1184
+src/workgraph/agents/evolve/runner.py
+  s_e7f2669edabb38::t_e77aec1a4a005b 74,85
+src/workgraph/agents/evolve/signals.py
+  s_e7f2669edabb38::t_8b023b84b62f67 194,241
+src/workgraph/agents/goalsync.py
+  s_e7f2669edabb38::t_dbf807fd1e5a58 155
+src/workgraph/agents/health/checks.py
+  s_e7f2669edabb38::t_989b391d3e1187 164
+src/workgraph/agents/health/fixes.py
+  s_e7f2669edabb38::t_df4744bdeee1fc 136,211
+src/workgraph/agents/health/providers.py
+  s_e7f2669edabb38::t_df73913ad55cbd 221
+src/workgraph/agents/hub/study_config.py
+  s_e7f2669edabb38::t_afccf081dd2519 1-783
+src/workgraph/agents/localmodels/cli.py
+  s_e7f2669edabb38::t_a7b19b0b188248 598
+src/workgraph/agents/localmodels/reranker.py
+  s_e7f2669edabb38::t_03ea7ec255600a 223
+src/workgraph/agents/schedule/runner.py
+  s_e7f2669edabb38::t_e6c16f9abbbafd 621
+src/workgraph/agents/study/config.py
+  s_e7f2669edabb38::t_6a23e53b7ed2e1 2-4,8,10-13,15
+tests/test_hub_moves.py
+  s_e7f2669edabb38::t_02aef65dddce93 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5f113438cb7420b19664c0e92b6f6ff44aed38f8",
+  "prompts": {},
+  "sessions": {
+    "s_e7f2669edabb38": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fec83a0-6623-48d6-a052-65c67d5c0ef6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
