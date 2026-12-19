@@ -154,7 +154,14 @@ def _resting(paths: HubPaths, s: dict[str, Any], today: dt.date) -> bool:
         with store.connect(paths, s["host"], create=False) as con:
             n = int(store.get_meta(con, "unreachable_days") or 0)
             last = dt.date.fromisoformat(str(store.get_meta(con, "unreachable"))[:10])
-    except Exception:  # never run, or no failure recorded
+    except (ValueError, sqlite3.Error, OSError):  # a) never run, or no failure kept
+        return False
+    except Exception:  # c) anything else: not resting, recorded
+        from workgraph import report
+
+        report.exception(
+            "study-sites", "read a site's unreachable days", site=s["host"]
+        )
         return False
     if n < UNREACHABLE_REST:
         return False
@@ -168,7 +175,12 @@ def _unreachable_today(paths: HubPaths, s: dict[str, Any], today: dt.date) -> bo
     try:
         with store.connect(paths, s["host"], create=False) as con:
             return bool(store.get_meta(con, "unreachable") == today.isoformat())
-    except Exception:  # an unreadable index is the crawl's problem, not this
+    except (sqlite3.Error, OSError):  # a) an unreadable index is the crawl's problem
+        return False
+    except Exception:  # c) anything else: recorded
+        from workgraph import report
+
+        report.exception("study-sites", "read a site's unreachable day", site=s["host"])
         return False
 
 

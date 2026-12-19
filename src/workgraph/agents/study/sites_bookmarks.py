@@ -195,9 +195,14 @@ def article_like(url: str, under: list[str]) -> bool:
 def readable(s: Suggestion, get: Fetch, pause: float = 1.0) -> str:
     """The first article of ``s`` with ``READABLE`` characters of text, or ""."""
     site = {"url": s.url, "paths": s.paths, "tier": "expert", "kind": "sitemap"}
+    from workgraph import report
+
     try:
         rp, urls, _ = sites.listing(site, get)
-    except Exception:
+    except report.READ_ERRORS:  # a) the site's list cannot be read
+        return ""
+    except Exception:  # c) anything else: recorded
+        report.exception("study-sites", "list a suggested site's pages")
         return ""
     tried = 0
     for u in sorted(urls, key=lambda k: urls[k] or "", reverse=True):

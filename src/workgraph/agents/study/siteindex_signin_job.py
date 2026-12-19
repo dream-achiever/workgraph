@@ -176,11 +176,15 @@ def _has_tab(host: str, tabs: set[str]) -> bool:
 
 
 def _home_page(url: str) -> str:
+    from workgraph import report
     from workgraph.agents.study.feeds import fetch
 
     try:
         return fetch(url).decode("utf-8", errors="replace")
-    except Exception:
+    except report.FETCH_ERRORS:  # a) a home page that does not answer
+        return ""
+    except Exception:  # c) anything else: recorded
+        report.exception("study-signin", "read a home page")
         return ""
 
 

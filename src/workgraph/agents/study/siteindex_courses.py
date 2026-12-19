@@ -172,7 +172,10 @@ def apply(ex: Any, raw: str) -> bool:
         return False
     try:
         syl = fn(ex.url, raw)
-    except Exception:  # a changed page layout must never fail the read
+    except Exception:  # c) a changed page layout must never fail the read: record
+        from workgraph import report
+
+        report.exception("study-sites", f"course adapter for {host_of(ex.url)}")
         return False
     if syl is None or not syl.lessons:
         return False

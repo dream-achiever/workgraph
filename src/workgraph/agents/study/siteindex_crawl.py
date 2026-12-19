@@ -517,9 +517,14 @@ def _api_read(url: str, get: Fetch) -> Extract | None:
 
     if readers.reader_for(url) not in API_READERS:
         return None
+    from workgraph import report
+
     try:
         return _read(url, {"whole": False}, get)[0]
-    except Exception:
+    except report.FETCH_ERRORS:  # a) the API refused or is down: no read
+        return None
+    except Exception:  # c) anything else: no read, recorded
+        report.exception("study-sites", "read a page through its site API")
         return None
 
 

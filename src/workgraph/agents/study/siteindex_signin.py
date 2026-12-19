@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import contextlib
 import re
+import sqlite3
 import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import cookies
 from workgraph.agents.study import siteindex_store as store
@@ -64,7 +66,10 @@ def cookie_names(home: Path, host: str, profile: str = "") -> list[str]:
         for h in dict.fromkeys((host, bare, f"www.{bare}")):
             try:
                 _, found = cookies.rows(db, h, now_us)
-            except Exception:
+            except (sqlite3.Error, OSError):  # a) a locked or missing cookie store
+                continue
+            except Exception:  # c) anything else: skip this store, recorded
+                report.exception("study-sites", "read browser cookie names")
                 continue
             names.update(name for name, *_ in found)
     return sorted(names)
@@ -579,7 +584,10 @@ def _wall_answer(paths: HubPaths, host: str, signed_get: Fetch) -> bool | None:
     except urllib.error.HTTPError as exc:
         exc.close()
         return False if exc.code in (401, 403) else None
-    except Exception:
+    except report.FETCH_ERRORS:  # a) offline or refused: no answer
+        return None
+    except Exception:  # c) anything else: no answer, recorded
+        report.exception("study-sites", "probe a signed-in page")
         return None
     return None
 

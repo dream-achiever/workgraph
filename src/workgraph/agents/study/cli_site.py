@@ -627,7 +627,10 @@ def _not_started(paths: HubPaths, indexed: set[str]) -> list[str]:
 
     try:
         hosts = [str(s["host"]) for s in crawl.candidates(paths)]
-    except Exception:  # status still shows the indexed sites
+    except Exception:  # c) status still shows the indexed sites: record it
+        from workgraph import report
+
+        report.exception("study-sites", "list sites not started")
         return []
     skip = {h for h, c in si.choices(paths).items() if c == "skip"}
     return [h for h in dict.fromkeys(hosts) if h not in indexed and h not in skip]
@@ -1148,11 +1151,15 @@ def _auto_signin(
         return 0
 
     def home_page(url: str) -> str:
+        from workgraph import report
         from workgraph.agents.study.feeds import fetch
 
         try:
             return fetch(url).decode("utf-8", errors="replace")
-        except Exception:
+        except report.FETCH_ERRORS:  # a) a home page that does not answer
+            return ""
+        except Exception:  # c) anything else: record it
+            report.exception("study-sites", "read a home page for sign-in")
             return ""
 
     out = auto.run_all(

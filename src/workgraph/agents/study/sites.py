@@ -29,6 +29,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
 from workgraph.agents.study.config import read_obj, study_dir, write_json
@@ -222,7 +223,10 @@ def sitemap_urls(
                 break
             try:
                 out.update(sitemap_urls(get(loc), get, 1))
-            except Exception:
+            except report.READ_ERRORS:  # a) a dead or broken sitemap
+                continue
+            except Exception:  # c) anything else: skip it, recorded
+                report.exception("study-sites", "read a nested sitemap")
                 continue
         elif kind == "url":
             out[loc] = lastmod

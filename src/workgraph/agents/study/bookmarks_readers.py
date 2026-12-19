@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.study import kb, sites
 from workgraph.agents.study.feeds import UA, Fetch
 
@@ -363,8 +364,10 @@ def medium(url: str, get: Fetch) -> Page:
         title, text = sites.page_text(raw)
         if len(text) >= MIN_TEXT:
             return Page(title, text, "page", raw=raw)
-    except Exception:  # Medium refuses most automated reads: try the feed
+    except report.FETCH_ERRORS:  # a) Medium refuses most automated reads: the feed
         pass
+    except Exception:  # c) an unexpected error: record it, then try the feed
+        report.exception("study-bookmarks", "read a Medium page")
     feed = _medium_feed(url)
     if not feed:
         raise ReadError("blocked")

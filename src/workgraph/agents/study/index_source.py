@@ -94,7 +94,14 @@ def pages(
         return []
     try:
         rows = ground.pages_for(paths, topic, k, skip=skip)
-    except Exception:  # the index is optional: a broken site never breaks a feature
+    except Exception:  # c) the index is optional: never breaks a feature; recorded
+        from workgraph import report
+
+        report.exception(
+            "study-index",
+            f"pages for {topic[:60]}",
+            handled=report.Handled.OPTIONAL_DEPENDENCY,
+        )
         return []
     out = [
         {

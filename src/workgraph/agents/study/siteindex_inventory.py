@@ -81,11 +81,15 @@ def add(
 
 def from_feed(data: bytes) -> list[tuple[str, str]]:
     """(url, title) of a site's RSS/Atom feed items."""
+    from workgraph import report
     from workgraph.agents.study import feeds
 
     try:
         items = feeds.parse_feed(data, "site", "intermediate")
-    except Exception:
+    except (ValueError, SyntaxError):  # a) not a feed (XML ParseError is a SyntaxError)
+        return []
+    except Exception:  # c) anything else: no items, recorded
+        report.exception("study-sites", "parse a site feed")
         return []
     return [(it.url, it.title) for it in items if it.url]
 

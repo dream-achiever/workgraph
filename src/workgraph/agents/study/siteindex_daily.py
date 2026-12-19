@@ -154,7 +154,15 @@ def _pages(paths: HubPaths, since: str, host: str) -> dict[str, Day]:
             continue
         try:
             rows = _counts(paths, h, since)
-        except Exception:  # one unreadable or busy index never hides the others
+        except Exception:  # c) one unreadable index never hides the others
+            from workgraph import report
+
+            report.exception(
+                "study-sites",
+                "count pages per day",
+                handled=report.Handled.ISOLATE,
+                site=h,
+            )
             continue
         for day, status, retry, n in rows:
             d = out.setdefault(day, Day(day))
@@ -223,7 +231,10 @@ def _runs(
     since = dt.datetime.combine(first - dt.timedelta(days=1), dt.time())
     try:
         runs = evidence.load_runs(paths, since)
-    except Exception:  # no history yet: pages still show
+    except Exception:  # c) no history: pages still show; recorded
+        from workgraph import report
+
+        report.exception("study-sites", "read the job history")
         return
     if not runs:
         return

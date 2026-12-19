@@ -267,10 +267,16 @@ def stuck(
 
 def runtime_up(paths: HubPaths) -> bool:
     from workgraph.agents.localmodels.backend import make_runtime
+    from workgraph.agents.study.llm import MODEL_ERRORS
 
     try:
         make_runtime(paths).version()
-    except Exception:
+    except MODEL_ERRORS:  # a) the runtime is down or refused: that is the answer
+        return False
+    except Exception:  # c) an unexpected error: down, and recorded
+        from workgraph import report
+
+        report.exception("study-repair", "ask the model runtime its version")
         return False
     return True
 

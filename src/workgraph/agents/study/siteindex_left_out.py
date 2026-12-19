@@ -156,6 +156,9 @@ def left_out(
         for h, why in _skipped(paths).items():
             if h not in shown:
                 out.setdefault(h, why)
-    except Exception:  # status still shows the indexed and waiting sites
+    except Exception:  # c) status still shows the indexed and waiting sites
+        from workgraph import report
+
+        report.exception("study-sites", "list left-out sites")
         return []
     return sorted(out.items(), key=lambda kv: (kv[1].split(":")[0], kv[0]))

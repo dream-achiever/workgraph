@@ -17,6 +17,7 @@ import re
 import urllib.parse
 from typing import Any
 
+from workgraph import report
 from workgraph.agents.study.feeds import Fetch, discover_feed, parse_feed
 
 FEED_GUESSES = ("feed", "feed.xml", "rss.xml", "atom.xml", "index.xml", "rss")
@@ -110,7 +111,10 @@ def feed(site: dict[str, Any], get: Fetch) -> dict[str, str]:
     for url in dict.fromkeys(t for t in tries if t):
         try:
             items = parse_feed(get(url), _host(root), "expert")
-        except Exception:  # not a feed (an HTML 404 page, bad XML): try the next
+        except report.READ_ERRORS:  # a) not a feed: try the next
+            continue
+        except Exception:  # c) anything else: try the next, recorded
+            report.exception("study-sites", "read a feed guess")
             continue
         found = {
             _clean(i.url, site): i.date.isoformat()

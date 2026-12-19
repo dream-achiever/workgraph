@@ -429,7 +429,14 @@ def by_meaning(
         return []
     try:
         qv = semantic._norm([float(x) for x in embed([concept])[0]])
-    except Exception:  # the model failed: the word result stands
+    except Exception:  # c) the model failed: the word result stands; recorded
+        from workgraph import report
+
+        report.exception(
+            "study",
+            "embed a concept for meaning pages",
+            handled=report.Handled.OPTIONAL_DEPENDENCY,
+        )
         return []
     found: list[dict[str, Any]] = []
     for host in store.hosts(paths):

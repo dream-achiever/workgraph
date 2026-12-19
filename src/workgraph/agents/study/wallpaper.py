@@ -87,7 +87,12 @@ def store_pictures(store: Path = STORE) -> list[str]:
 
     try:
         walk(plistlib.loads(store.read_bytes()))
-    except Exception:
+    except (OSError, ValueError, plistlib.InvalidFileException):  # a) no store
+        return []
+    except Exception:  # c) anything else: no pictures, recorded
+        from workgraph import report
+
+        report.exception("study", "read the wallpaper store")
         return []
     return found
 

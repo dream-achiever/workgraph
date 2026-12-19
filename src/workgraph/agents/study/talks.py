@@ -297,7 +297,14 @@ def _cookie_jar(t: Tools, tmp: Path, exc: Exception) -> str | None:
         return None
     try:
         got = t.cookies()
-    except Exception:  # Keychain refused, no browser: keep the first error
+    except Exception:  # c) Keychain refused, no browser: keep the first error
+        from workgraph import report
+
+        report.exception(
+            "study-talks",
+            "read YouTube cookies for a retry",
+            handled=report.Handled.OPTIONAL_DEPENDENCY,
+        )
         return None
     if not got:
         return None
