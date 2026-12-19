@@ -1,0 +1,103 @@
+src/workgraph/agents/adopt.py
+  s_2a4b50431ca4b5::t_fa4fd61ff3d346 25,323
+src/workgraph/agents/backup.py
+  s_2a4b50431ca4b5::t_fbe9fdb4e22a08 77,261,1244
+src/workgraph/agents/bench/cli.py
+  s_2a4b50431ca4b5::t_d1bf22456683cc 15,176
+src/workgraph/agents/bench/ledger.py
+  s_2a4b50431ca4b5::t_5eed9f8383955e 12,22
+src/workgraph/agents/bench/runner.py
+  s_2a4b50431ca4b5::t_5af331a5298c09 96-100
+src/workgraph/agents/brief/config.py
+  s_2a4b50431ca4b5::t_84b7f538e4c19d 27,208
+src/workgraph/agents/brief/slots.py
+  s_2a4b50431ca4b5::t_93055047fe3a64 19,41
+src/workgraph/agents/bundle.py
+  s_2a4b50431ca4b5::t_4943130c352d1f 42,434
+src/workgraph/agents/connections.py
+  s_2a4b50431ca4b5::t_7f5da7248d6757 53,492,557-559
+src/workgraph/agents/context.py
+  s_2a4b50431ca4b5::t_ed9b0191cb5e93 29-32,38-43
+src/workgraph/agents/doctor.py
+  s_2a4b50431ca4b5::t_8c7b2f3c4b38fa 42,70-71,712-716,1059
+src/workgraph/agents/evolve/cli.py
+  s_2a4b50431ca4b5::t_17001d603f9e06 185
+src/workgraph/agents/evolve/config.py
+  s_2a4b50431ca4b5::t_8e42ff88f50ead 25,108
+src/workgraph/agents/evolve/runner.py
+  s_2a4b50431ca4b5::t_4735c9489d0336 18,261-263
+src/workgraph/agents/feedback.py
+  s_2a4b50431ca4b5::t_6e579e187e52d0 50,132,162,372-375,749-751
+src/workgraph/agents/goalsync.py
+  s_2a4b50431ca4b5::t_40e808f83af69d 35,143
+src/workgraph/agents/guard.py
+  s_2a4b50431ca4b5::t_4c24caaaa2d986 45-46,1469
+src/workgraph/agents/hook_health.py
+  s_2a4b50431ca4b5::t_4570777687f28c 39,214
+src/workgraph/agents/improve/cli.py
+  s_2a4b50431ca4b5::t_a2a913fe71522f 179-182
+src/workgraph/agents/improve/metrics.py
+  s_2a4b50431ca4b5::t_80bb1d7de964d6 44,145,391
+src/workgraph/agents/jetbrains.py
+  s_2a4b50431ca4b5::t_dbdad8d949306d 94
+src/workgraph/agents/learn/config.py
+  s_2a4b50431ca4b5::t_bcf9e3f43e5ffc 28,108
+src/workgraph/agents/learn/ledger.py
+  s_2a4b50431ca4b5::t_733638f75f0f17 20,57
+src/workgraph/agents/lessons.py
+  s_2a4b50431ca4b5::t_7719cc940c089a 36,70
+src/workgraph/agents/mcp_gate.py
+  s_2a4b50431ca4b5::t_5a76c9045ca57c 53,423
+src/workgraph/agents/mcp_lazy.py
+  s_2a4b50431ca4b5::t_5aad845fa071ca 39,300-301
+src/workgraph/agents/mcp_probe.py
+  s_2a4b50431ca4b5::t_78ec8b8893b8c6 48,391-393
+src/workgraph/agents/mcp_profiles.py
+  s_2a4b50431ca4b5::t_7465cffb2083a6 36,83
+src/workgraph/agents/mcp_stage.py
+  s_2a4b50431ca4b5::t_4d234cf5ea6da6 31,87
+src/workgraph/agents/mode_watch.py
+  s_2a4b50431ca4b5::t_bd1d90b64dbfbb 35,106,183,254
+src/workgraph/agents/officequeue.py
+  s_2a4b50431ca4b5::t_e5e17405937e3d 42,94
+src/workgraph/agents/patch_stage.py
+  s_2a4b50431ca4b5::t_6fd78f93653e0d 39,248
+src/workgraph/agents/pending.py
+  s_2a4b50431ca4b5::t_b1948b68479e04 57,275
+src/workgraph/agents/plan/evidence.py
+  s_2a4b50431ca4b5::t_90cff06a87af43 74
+src/workgraph/agents/plan/tracker.py
+  s_2a4b50431ca4b5::t_f2a46017fcf49b 64
+src/workgraph/agents/precommit/scan.py
+  s_2a4b50431ca4b5::t_84450b8c0c2406 22,44-47,146,172-182
+src/workgraph/agents/restart.py
+  s_2a4b50431ca4b5::t_e4c5d0b29f4447 26,62
+src/workgraph/agents/schedule/runner.py
+  s_2a4b50431ca4b5::t_495c7a02aa18bf 45,136-137,291-292
+src/workgraph/agents/secret_store.py
+  s_2a4b50431ca4b5::t_f62a41d0ddb801 41-42
+src/workgraph/agents/setup_plan.py
+  s_2a4b50431ca4b5::t_24027e79c5b2b3 63,278
+src/workgraph/agents/skill_park.py
+  s_2a4b50431ca4b5::t_09d1da3bda9dcc 45,99
+src/workgraph/agents/sync.py
+  s_2a4b50431ca4b5::t_52bb8425870311 37,156-158
+src/workgraph/agents/todo.py
+  s_2a4b50431ca4b5::t_1151798fb75beb 38,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e8b8b47dc6b1f940dc5303fefc8e999282850c48",
+  "prompts": {},
+  "sessions": {
+    "s_2a4b50431ca4b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22266a95-e02a-437c-894e-1ee670a26b14",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
