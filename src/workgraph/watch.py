@@ -30,7 +30,13 @@ from workgraph.plugins.result import (
     EVENT_PLUGIN_STARTED,
 )
 from workgraph.scheduler import RepoWorkScheduler
+from workgraph.wiring import load_ref
 from workgraph.workers import WorkerPool
+
+# Ticks from higher layers that the daemon loop runs, as "module:factory"
+# references resolved when the app is built: the core names them without
+# importing the hub (ADR-0105). Each factory takes no argument.
+SIDE_TICKS: list[str] = ["workgraph.agents.mode_watch:DaemonTicker"]
 
 logger = get_logger(__name__)
 
@@ -349,9 +355,8 @@ def build_watch_app(
         background=background,
     )
     app = WatchApp.from_container(container, platform=plat)
-    from workgraph.agents.mode_watch import DaemonTicker
-
-    app.side_ticks.append(DaemonTicker())
+    for ref in SIDE_TICKS:  # hub ticks, registered by reference (ADR-0105)
+        app.side_ticks.append(load_ref(ref)())
     container.register_instance(WatchApp, app)
     return app
 
