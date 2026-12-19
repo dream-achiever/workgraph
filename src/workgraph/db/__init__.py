@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from workgraph import state as _state
+
 SCHEMA_MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
         1,
@@ -355,7 +357,7 @@ class Database:
         """Open (or return) the shared connection."""
         if self._conn is None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            conn = sqlite3.connect(self.path, check_same_thread=False)
+            conn = _state.connect(self.path, check_same_thread=False)
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA journal_mode=WAL;")
             conn.execute("PRAGMA foreign_keys=ON;")

@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from workgraph.daemon import resolve_workgraph_executable
+from workgraph.state import write_text_atomic
 
 
 def generate_workgraph_entry(
@@ -125,5 +126,5 @@ def merge_workgraph_entry_into_mcp_json(
         )
     servers["workgraph"] = entry
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    write_text_atomic(target, json.dumps(data, indent=2) + "\n")
     return MergeResult(written=True)

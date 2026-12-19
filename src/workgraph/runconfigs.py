@@ -69,6 +69,7 @@ from workgraph.agents.secrets import (
     looks_secret,
     secret_value,
 )
+from workgraph.state import write_text_atomic
 
 MANIFEST = Path(".workgraph") / "runconfigs.toml"
 KINDS = ("spring-boot", "java", "node", "python", "command")
@@ -979,10 +980,10 @@ def apply(
                 excl.parent.mkdir(parents=True, exist_ok=True)
                 excl.write_text(new, encoding="utf-8")
         (repo / RECORD).parent.mkdir(parents=True, exist_ok=True)
-        (repo / RECORD).write_text(
+        write_text_atomic(
+            repo / RECORD,
             json.dumps({"manifest": str(manifest.path), "files": record}, indent=2)
             + "\n",
-            encoding="utf-8",
         )
     return total
 

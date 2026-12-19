@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.checkouts import Checkout, CheckoutStore, GitRunner, _git, pin_worktree
+from workgraph.state import write_text_atomic
 
 PROOF_TIMEOUT = 120
 STATE_NAME = "pinned-ref-drift.json"
@@ -457,7 +458,8 @@ def record_drift(
             lines[key] = summary_line(r)
         seen[key] = marks
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
+    write_text_atomic(
+        path,
         json.dumps(
             {
                 "updated": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -467,7 +469,6 @@ def record_drift(
             indent=2,
         )
         + "\n",
-        encoding="utf-8",
     )
     return new
 

@@ -62,6 +62,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, TypeVar
 
+from workgraph.state import append_text
+
 FEATURE_ENV = "WORKGRAPH_FEATURE"  # parent path, inherited by child processes
 RUN_ENV = "WORKGRAPH_FEATURE_RUN"  # one id for a run across processes
 JOB_ENV = "WORKGRAPH_FEATURE_JOB"  # the scheduled job the run belongs to
@@ -204,8 +206,7 @@ def write(event: dict[str, Any]) -> None:
             return  # a runaway loop: keep the failures only
         row = {"v": 1, "at": now.isoformat(timespec="milliseconds"), **event}
         line = json.dumps(row, ensure_ascii=False, default=str) + "\n"
-        with path.open("a", encoding="utf-8") as fh:
-            fh.write(line)
+        append_text(path, line)
     except Exception:  # the log must never break a feature
         return
 

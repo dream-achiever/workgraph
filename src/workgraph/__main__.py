@@ -14,6 +14,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from workgraph import __version__
+from workgraph import state as _state
 from workgraph.config import AppConfig
 from workgraph.daemon import (
     LAUNCH_AGENT_LABEL,
@@ -1839,9 +1840,9 @@ def backup_database(data_dir: Path, *, now: float | None = None) -> Path | None:
     folder = data_dir.parent / f"{data_dir.name}-uninstall-backup-{stamp}"
     folder.mkdir(parents=True, exist_ok=False)
     target = folder / source.name
-    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    src = _state.connect(source, readonly=True)
     try:
-        dst = sqlite3.connect(target)
+        dst = _state.connect(target)
         try:
             src.backup(dst)
         finally:
