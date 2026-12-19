@@ -1,0 +1,31 @@
+src/workgraph/__main__.py
+  s_2a4b50431ca4b5::t_c75f2b38c389ec 17,1843,1845
+src/workgraph/daemon.py
+  s_2a4b50431ca4b5::t_fff967cfc6c317 104-105,1494,1629,1642,1661,1679,1688,1708,1731
+src/workgraph/db/__init__.py
+  s_2a4b50431ca4b5::t_af792dc4bad947 16-17,360
+src/workgraph/drift.py
+  s_2a4b50431ca4b5::t_7b7561d02ee7d2 44,461-462
+src/workgraph/featurelog.py
+  s_2a4b50431ca4b5::t_0de680b701fc03 65-66,209
+src/workgraph/mcp_init.py
+  s_2a4b50431ca4b5::t_2facb39f28895a 31,129
+src/workgraph/runconfigs.py
+  s_2a4b50431ca4b5::t_d1f82dca0de6b1 72,983-984
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f233cf9dc4e120be1ba94cdd97f568aa0f1e13cd",
+  "prompts": {},
+  "sessions": {
+    "s_2a4b50431ca4b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22266a95-e02a-437c-894e-1ee670a26b14",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
