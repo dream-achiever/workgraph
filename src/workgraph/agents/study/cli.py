@@ -1007,7 +1007,7 @@ def _open(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
         print(page)
         argv = ["/usr/bin/open", str(page)]
     if sys.platform == "darwin":
-        subprocess.run(argv, check=False)
+        subprocess.run(argv, check=False, timeout=30)
     return 0
 
 

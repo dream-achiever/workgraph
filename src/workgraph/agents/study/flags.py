@@ -30,6 +30,7 @@ from workgraph.agents.study import kb
 from workgraph.agents.study.check import LEARNER
 from workgraph.agents.study.config import read_rows, study_dir
 from workgraph.agents.study.packs import load_pack
+from workgraph.state import append_text, write_text_atomic
 
 SCHEME = "workgraph-study"
 _KEY = re.compile(r"^\d{4}-\d{2}-\d{2}-[a-z0-9-]{1,120}#\d{1,3}$")
@@ -67,14 +68,11 @@ def flag_link(key: str) -> str:
 def _append(paths: HubPaths, row: dict[str, Any]) -> None:
     path = log_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(row) + "\n")
+    append_text(path, json.dumps(row) + "\n")
 
 
 def _save(pack_dir: Path, pack: dict[str, Any]) -> None:
-    tmp = pack_dir / "pack.json.tmp"
-    tmp.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(pack_dir / "pack.json")
+    write_text_atomic(pack_dir / "pack.json", json.dumps(pack, indent=2) + "\n")
 
 
 def flag(
@@ -177,8 +175,7 @@ def add_case(paths: HubPaths, key: str, q: str, answer: str, errors: list[str]) 
         f"answer = {_toml(answer[:4000])}\nerrors = [{errs}]\n"
     )
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(block)
+    append_text(path, block)
     return cid
 
 

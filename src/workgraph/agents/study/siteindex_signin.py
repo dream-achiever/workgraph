@@ -35,6 +35,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import cookies
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.feeds import Fetch
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 Runner = Callable[[list[str]], int]
@@ -446,7 +447,7 @@ def choose_many(paths: HubPaths, hosts: list[str], choice: str) -> dict[str, int
             data.pop(h, None)
     p = choices_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    write_text_atomic(p, json.dumps(data, indent=1, sort_keys=True))
     return _drop_if_skipped(paths, hosts, choice)
 
 
@@ -473,7 +474,7 @@ def choose(paths: HubPaths, host: str, choice: str) -> dict[str, int]:
         data.pop(host, None)
     p = choices_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    write_text_atomic(p, json.dumps(data, indent=1, sort_keys=True))
     return _drop_if_skipped(paths, [host], choice)
 
 

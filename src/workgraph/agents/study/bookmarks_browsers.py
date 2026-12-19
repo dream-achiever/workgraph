@@ -23,6 +23,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from workgraph import state as _state
+
 SAFARI = Path("Library/Safari/Bookmarks.plist")
 FIREFOX = Path("Library/Application Support/Firefox/Profiles")
 _SAFARI_SKIP = {"History", "com.apple.ReadingList"}  # not bookmarks you made
@@ -91,7 +93,7 @@ def safari(path: Path) -> list[dict[str, Any]]:
 
 def firefox(path: Path) -> list[dict[str, Any]]:
     try:
-        con = sqlite3.connect(f"file:{path}?immutable=1", uri=True)
+        con = _state.connect(path, immutable=True, timeout_s=5)
     except sqlite3.Error:
         return []
     try:

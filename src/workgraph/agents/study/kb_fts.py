@@ -23,6 +23,8 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
+from workgraph import state as _state
+
 FILE = "fts.sqlite"
 HEADING_WEIGHT = 2.0  # bm25 column weights: a word in the heading counts double
 _available: list[bool] = []
@@ -33,7 +35,7 @@ def available() -> bool:
     if not _available:
         ok = False
         try:
-            con = sqlite3.connect(":memory:")
+            con = _state.connect(":memory:", wal=False, timeout_s=5)
             try:
                 # ``pragma compile_options`` lists ENABLE_FTS5 on a normal
                 # build, but a build with FTS5 as a loadable extension does
@@ -59,7 +61,7 @@ def stamp(meta_f: Path, n_chunks: int) -> str:
 
 @contextlib.contextmanager
 def _connect(path: Path) -> Iterator[sqlite3.Connection]:
-    con = sqlite3.connect(str(path), timeout=5)
+    con = _state.connect(path, wal=False, timeout_s=5)  # renamed over: no WAL
     try:
         yield con
     finally:

@@ -35,6 +35,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import study_dir
+from workgraph.state import append_text
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
@@ -206,8 +207,7 @@ def run(
            "skipped": skipped}  # fmt: skip
     path = sessions_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(row) + "\n")
+    append_text(path, json.dumps(row) + "\n")
     say(f"\nDone: {', '.join(done) or 'nothing'}"
         + (f"; skipped {', '.join(skipped)}" if skipped else ""))  # fmt: skip
     return row

@@ -15,6 +15,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 
@@ -31,7 +32,7 @@ def _pages(paths: HubPaths, host: str) -> int:
     if not p.is_file():
         return 0
     try:
-        con = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=5)
+        con = _state.connect(p, readonly=True, timeout_s=5)
         try:
             row = con.execute("SELECT COUNT(*) FROM pages WHERE status='ok'").fetchone()
         finally:

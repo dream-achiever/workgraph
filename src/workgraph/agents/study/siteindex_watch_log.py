@@ -35,6 +35,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import periods as P
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 JOBS = ("study-sites", "study-sites-status", "study-sites-alive")
 INDEX_JOB = "study-sites"
@@ -328,9 +329,7 @@ def load(paths: HubPaths, kind: str, key: str) -> Summary | None:
 def save(paths: HubPaths, s: Summary) -> Path:
     path = file(paths, s["kind"], s["key"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(s, indent=1, sort_keys=True), encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(s, indent=1, sort_keys=True))
     return path
 
 

@@ -33,6 +33,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, bookmarks_read, sites
 from workgraph.agents.study.config import read_obj, study_dir, write_json
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 DECK = "bookmarks"
@@ -350,9 +351,7 @@ def cards(
     if added:
         path = deck_path(paths)
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(deck, indent=1, ensure_ascii=False) + "\n", "utf-8")
-        tmp.replace(path)
+        write_text_atomic(path, json.dumps(deck, indent=1, ensure_ascii=False) + "\n")
         state = srs.load(paths)
         srs.add_pack(state, DECK_KEY, len(deck["questions"]), day)
         srs.save(paths, state)

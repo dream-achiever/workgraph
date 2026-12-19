@@ -43,8 +43,10 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 Fetch = Callable[[str], bytes]
@@ -118,7 +120,7 @@ def signed_hosts(home: Path, profile: str = "") -> set[str]:
     for _, db in cookies.stores(home, profile):
         got: set[str] = set()
         try:
-            con = sqlite3.connect(f"file:{db}?immutable=1", uri=True)
+            con = _state.connect(db, immutable=True, timeout_s=5)
         except sqlite3.Error:
             continue
         try:
@@ -153,7 +155,7 @@ def visited(cookie_db: Path) -> set[str]:
         return set()
     out: set[str] = set()
     try:
-        con = sqlite3.connect(f"file:{hist}?immutable=1", uri=True)
+        con = _state.connect(hist, immutable=True, timeout_s=5)
     except sqlite3.Error:
         return out
     try:
@@ -497,7 +499,7 @@ def load(paths: HubPaths) -> dict[str, Any]:
 def save(paths: HubPaths, data: dict[str, Any]) -> None:
     p = path_of(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    write_text_atomic(p, json.dumps(data, indent=1, sort_keys=True))
     (p.parent / REPORT).write_text(report(data), encoding="utf-8")
 
 

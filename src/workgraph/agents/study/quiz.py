@@ -20,6 +20,7 @@ from workgraph.agents.study import mastery, srs
 from workgraph.agents.study.config import study_dir
 from workgraph.agents.study.generate import Chat, _json_call
 from workgraph.agents.study.llm import MODEL_ERRORS, strs
+from workgraph.state import append_text
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
@@ -244,7 +245,6 @@ def run(
             **verdict,
         }
         log_f.parent.mkdir(parents=True, exist_ok=True)
-        with log_f.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row) + "\n")
+        append_text(log_f, json.dumps(row) + "\n")
         results.append(row)
     return results

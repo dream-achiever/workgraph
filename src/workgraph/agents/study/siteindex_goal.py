@@ -34,6 +34,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_presets as _presets
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import siteindex_terms as terms
+from workgraph.state import write_text_atomic
 
 MODES = ("auto", "on", "off")
 LEVELS = ("", "foundation", "intermediate", "expert")
@@ -305,9 +306,7 @@ def _read(p: Path) -> dict[str, Any]:
 
 def _write(p: Path, data: dict[str, Any]) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1, sort_keys=True))
-    tmp.replace(p)
+    write_text_atomic(p, json.dumps(data, indent=1, sort_keys=True))
 
 
 def level_of(text: str) -> str:

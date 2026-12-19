@@ -40,6 +40,7 @@ from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
+from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 
 SCHEMA = 2
@@ -149,7 +150,7 @@ def connect(
     p.parent.mkdir(parents=True, exist_ok=True)
     with contextlib.suppress(OSError):
         p.parent.chmod(0o700)  # signed-in text: yours only
-    con = sqlite3.connect(p, timeout=30)
+    con = _state.connect(p, timeout_s=30)
     con.row_factory = sqlite3.Row
     try:
         con.executescript(_DDL)

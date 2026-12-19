@@ -43,6 +43,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 LOOK_HOURS = 24
 KILLS_TO_SHRINK = 2  # index runs killed in LOOK_HOURS before the crawl shrinks
@@ -78,9 +79,7 @@ def load(paths: HubPaths) -> dict[str, Any]:
 def _save(paths: HubPaths, state: dict[str, Any]) -> None:
     p = _state_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n", "utf-8")
-    tmp.replace(p)
+    write_text_atomic(p, json.dumps(state, indent=1, sort_keys=True) + "\n")
 
 
 def crawl_minutes(paths: HubPaths, default: float) -> float:

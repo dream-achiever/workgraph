@@ -32,6 +32,7 @@ from workgraph.agents.study import flags, mastery, srs
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.config import read_obj, read_rows, study_dir
 from workgraph.agents.study.packs import load_pack
+from workgraph.state import append_text, write_text_atomic
 
 RATING_WORDS = {
     "got": "got",
@@ -90,8 +91,7 @@ def log_path(paths: HubPaths) -> Path:
 def append_log(paths: HubPaths, row: dict[str, Any]) -> None:
     path = log_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(row) + "\n")
+    append_text(path, json.dumps(row) + "\n")
 
 
 def attempts(paths: HubPaths) -> list[dict[str, Any]]:
@@ -192,9 +192,7 @@ def _load_revisit(paths: HubPaths) -> dict[str, Any]:
 def _save_revisit(paths: HubPaths, data: dict[str, Any]) -> None:
     path = revisit_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
 def note_weak(

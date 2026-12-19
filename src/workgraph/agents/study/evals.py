@@ -44,6 +44,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study.config import read_obj, study_dir
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 PARTS = ("reviewer", "judge", "claims", "coverage")
@@ -147,9 +148,7 @@ def load(paths: HubPaths) -> dict[str, Any]:
 def save(paths: HubPaths, data: dict[str, Any]) -> None:
     path = results_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
 def hits(case: Case, issues: Iterable[str]) -> int:

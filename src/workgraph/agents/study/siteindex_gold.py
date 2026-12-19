@@ -24,6 +24,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_goal as gm
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import append_text
 
 DROP = 0.1  # a fall in precision or recall larger than this is a regression
 MIN_LABELS = 5
@@ -112,8 +113,7 @@ def record(paths: HubPaths, result: dict[str, Any], day: dt.date | None = None) 
     p.parent.mkdir(parents=True, exist_ok=True)
     row = {k: v for k, v in result.items() if k != "wrong"}
     row["day"] = (day or dt.date.today()).isoformat()
-    with p.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(row, sort_keys=True) + "\n")
+    append_text(p, json.dumps(row, sort_keys=True) + "\n")
 
 
 def regressed(now: dict[str, Any], before: dict[str, Any] | None) -> list[str]:

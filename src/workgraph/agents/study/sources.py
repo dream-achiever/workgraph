@@ -35,6 +35,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import feeds
 from workgraph.agents.study.config import read_obj, read_rows, study_dir
+from workgraph.state import write_text_atomic
 
 BUILTIN = Path(__file__).with_name("sources.toml")
 TIERS = ("official", "papers", "expert", "aggregator", "community")
@@ -65,9 +66,7 @@ def load_state(paths: HubPaths) -> dict[str, Any]:
 def save_state(paths: HubPaths, state: dict[str, Any]) -> None:
     path = state_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(state, indent=2) + "\n")
 
 
 def _read(path: Path) -> dict[str, dict[str, Any]]:

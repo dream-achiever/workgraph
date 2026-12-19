@@ -25,6 +25,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
 from workgraph.agents.study.config import read_obj, study_dir
 from workgraph.agents.study.curriculum import Role
+from workgraph.state import write_text_atomic
 
 DIMS = 96
 RERANK = 40  # dense candidates per concept that get the keyword bonus
@@ -124,9 +125,8 @@ def _load(paths: HubPaths) -> dict[str, Any]:
 def _store(paths: HubPaths, key: str, rows: list[Cover]) -> None:
     path = cache_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"key": key, "rows": [r.__dict__ for r in rows]}, indent=1),
-        encoding="utf-8",
+    write_text_atomic(
+        path, json.dumps({"key": key, "rows": [r.__dict__ for r in rows]}, indent=1)
     )
 
 

@@ -39,6 +39,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb_context, kb_extract, kb_fts, kb_fusion, kb_rerank
 from workgraph.agents.study.config import study_dir
+from workgraph.state import write_text_atomic
 
 TEXT_EXT = {".md", ".markdown", ".txt", ".html", ".htm"}
 DOC_EXT = kb_extract.PDF_EXT | kb_extract.EPUB_EXT  # read only with a reader
@@ -310,11 +311,10 @@ CHECKPOINT_CHUNKS = 400  # save progress this often so a killed run loses little
 
 def _save(d: Path, meta: dict[str, Any], vecs: array.array[float]) -> None:
     d.mkdir(parents=True, exist_ok=True)
-    vtmp, mtmp = d / "vectors.f32.tmp", d / "index.json.tmp"
+    vtmp = d / "vectors.f32.tmp"  # binary; built under the kb lock
     vtmp.write_bytes(vecs.tobytes())
-    mtmp.write_text(json.dumps(meta), encoding="utf-8")
     vtmp.replace(d / "vectors.f32")
-    mtmp.replace(d / "index.json")
+    write_text_atomic(d / "index.json", json.dumps(meta))
 
 
 def changed_files(paths: HubPaths, roots: list[Path], exclude: set[Path]) -> list[Path]:

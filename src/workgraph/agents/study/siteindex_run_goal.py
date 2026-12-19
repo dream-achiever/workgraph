@@ -25,6 +25,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 EMBED_PER_SITE = 120
@@ -124,7 +125,7 @@ def _set_stamp(paths: HubPaths, key: str, day: str) -> None:
     data[key] = day
     p = store.root(paths) / "upkeep.json"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, indent=1, sort_keys=True))
+    write_text_atomic(p, json.dumps(data, indent=1, sort_keys=True))
 
 
 def finish(

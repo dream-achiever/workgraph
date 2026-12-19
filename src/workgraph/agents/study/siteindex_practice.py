@@ -26,6 +26,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.config import study_dir
+from workgraph.state import write_text_atomic
 
 DECK = "sites"
 DECK_KEY = f"deck:{DECK}"
@@ -48,9 +49,7 @@ def _read(p: Path) -> dict[str, Any]:
 
 def _write(p: Path, data: dict[str, Any]) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", "utf-8")
-    tmp.replace(p)
+    write_text_atomic(p, json.dumps(data, indent=1, ensure_ascii=False) + "\n")
 
 
 def deck_path(paths: HubPaths) -> Path:

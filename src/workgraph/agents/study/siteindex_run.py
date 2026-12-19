@@ -33,6 +33,7 @@ from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import sites
 from workgraph.agents.study.feeds import Fetch
 from workgraph.agents.study.siteindex_http import page as fetch
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 SITES_PER_TICK = 2
@@ -634,7 +635,7 @@ def remind(
     post([(title, f"{body} (click to open the first {squeue.OPEN_N} sign-in pages)")])
     log(f"site index: {len(hosts)} sites wait for your sign-in ({shown})")
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"day": today.isoformat(), "waiting": len(hosts)}), "utf-8")
+    write_text_atomic(p, json.dumps({"day": today.isoformat(), "waiting": len(hosts)}))
     return len(hosts)
 
 

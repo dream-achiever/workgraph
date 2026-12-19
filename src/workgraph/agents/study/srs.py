@@ -32,6 +32,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import fsrs
 from workgraph.agents.study.config import config_path, read_obj, study_dir
+from workgraph.state import write_text_atomic
 
 INTERVALS = (1, 3, 7, 14, 30, 60, 120)
 GOOD, POOR = 7.0, 4.0  # quiz score thresholds (0-10)
@@ -59,9 +60,7 @@ def load(paths: HubPaths) -> dict[str, Any]:
 def save(paths: HubPaths, data: dict[str, Any]) -> None:
     path = srs_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
 def item_id(pack: str, n: int) -> str:

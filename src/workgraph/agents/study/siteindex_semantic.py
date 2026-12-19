@@ -35,6 +35,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_goal import W_LEARNED, Goal
+from workgraph.state import write_text_atomic
 
 Embed = Callable[[list[str]], list[list[float]]]
 LIFT = 0.5
@@ -118,9 +119,7 @@ class Semantic:
         }
         p = path(paths)
         p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data))
-        tmp.replace(p)
+        write_text_atomic(p, json.dumps(data))
 
     # -- vectors
     def ensure_topics(self, goals: list[Goal], embed: Embed) -> int:

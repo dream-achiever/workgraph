@@ -48,8 +48,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import read_obj, study_dir
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 EPOCH = dt.datetime(1601, 1, 1, tzinfo=dt.UTC)  # Chromium time zero
@@ -236,10 +238,9 @@ def config(paths: HubPaths) -> dict[str, Any]:
 def _write(path: Path, data: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.parent.chmod(0o700)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", "utf-8")
-    tmp.chmod(0o600)
-    tmp.replace(path)
+    write_text_atomic(
+        path, json.dumps(data, indent=1, ensure_ascii=False) + "\n", mode=0o600
+    )
 
 
 def save_config(paths: HubPaths, data: dict[str, Any]) -> None:
@@ -349,7 +350,7 @@ def read_db(
             side = path.with_name(path.name + extra)
             if side.is_file():
                 shutil.copy2(side, Path(tmp) / f"History{extra}")
-        con = sqlite3.connect(f"file:{copy}?mode=ro", uri=True)
+        con = _state.connect(copy, readonly=True, timeout_s=5)
         try:
             rows = con.execute(
                 "SELECT u.url, u.title, v.visit_time, v.transition FROM visits v "

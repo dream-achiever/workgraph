@@ -29,6 +29,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_extract import Extract
+from workgraph.state import write_text_atomic
 
 MAX_LINK_EDGES = 80
 CORE_TOPICS = 25
@@ -308,6 +309,4 @@ def _global_topics(paths: HubPaths, host: str, con: sqlite3.Connection) -> None:
     ):
         data.setdefault(title, {})[host] = n
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
-    tmp.replace(p)
+    write_text_atomic(p, json.dumps(data, sort_keys=True))

@@ -207,7 +207,9 @@ def test_a_busy_index_is_skipped_fast_and_never_written(tmp_path: Path) -> None:
         busy.rollback()
         busy.close()
     assert took < 5
-    assert got["2026-12-14"].read == 1  # the free index counted, the busy one skipped
+    # WAL (ADR-0102): a writer no longer blocks readers, so the busy index
+    # is counted too, still without a wait (before: skipped, read == 1)
+    assert got["2026-12-14"].read == 2
     before = store.db_path(paths, H).stat().st_mtime_ns
     daily._pages(paths, "2026-12-01", "")
     assert store.db_path(paths, H).stat().st_mtime_ns == before  # read only

@@ -44,6 +44,7 @@ from pathlib import Path
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study.config import study_dir
+from workgraph.state import append_text, write_text_atomic
 
 APP_NAME = "Workgraph Study"
 BUNDLE_ID = "dev.workgraph.study-notifier"
@@ -180,9 +181,10 @@ def _fallback(paths: HubPaths, items: list[tuple[str, str]], run: Run) -> int:
     inbox = inbox_file(paths)
     inbox.parent.mkdir(parents=True, exist_ok=True)
     stamp = dt.datetime.now().isoformat(timespec="seconds")
-    with inbox.open("a", encoding="utf-8") as fh:
-        for t, b in items:
-            fh.write(f"{stamp}\t{_clean(t)[:120]}\t{_clean(b)[:400]}\n")
+    append_text(
+        inbox,
+        "".join(f"{stamp}\t{_clean(t)[:120]}\t{_clean(b)[:400]}\n" for t, b in items),
+    )
     return 0
 
 
@@ -241,9 +243,7 @@ def hold(
     }
     file = held_file(paths)
     file.parent.mkdir(parents=True, exist_ok=True)
-    tmp = file.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(file)
+    write_text_atomic(file, json.dumps(data, indent=2) + "\n")
 
 
 def held_count(paths: HubPaths) -> int:

@@ -43,6 +43,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import curriculum, runner, topic_gate
 from workgraph.agents.study.config import StudyConfig, notes_roots, read_obj, study_dir
+from workgraph.state import write_text_atomic
 
 RETRY_LATER = 75  # EX_TEMPFAIL: stopped with days left; run again later
 MAX_TRIES = 2  # failed runs of one day before it keeps its old pack
@@ -69,9 +70,7 @@ def load(paths: HubPaths) -> dict[str, Any]:
 def save(paths: HubPaths, data: dict[str, Any]) -> None:
     path = state_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(data, indent=1) + "\n")
 
 
 class RebuildBusy(RuntimeError):

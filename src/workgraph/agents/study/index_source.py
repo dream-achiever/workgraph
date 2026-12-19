@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 PAGES_K = 3  # pages one feature shows for one topic
 TEXT_CHARS = 1500  # page text a model may read (tutor)
@@ -196,9 +197,7 @@ def _save_cache(paths: HubPaths, day: str, pages_: dict[str, Any]) -> None:
     f = cache_path(paths)
     with contextlib.suppress(OSError):
         f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"day": day, "pages": pages_}), encoding="utf-8")
-        tmp.replace(f)
+        write_text_atomic(f, json.dumps({"day": day, "pages": pages_}))
 
 
 def for_roles(

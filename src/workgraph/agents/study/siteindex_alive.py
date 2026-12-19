@@ -36,6 +36,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.feeds import _OPENER, public_url
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 STATES = (
@@ -424,9 +425,7 @@ def load(paths: HubPaths) -> dict[str, dict[str, Any]]:
 def save(paths: HubPaths, data: dict[str, dict[str, Any]]) -> None:
     p = path_of(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
-    tmp.replace(p)
+    write_text_atomic(p, json.dumps(data, indent=1, sort_keys=True))
 
 
 def days_since_check(paths: HubPaths, today: dt.date | None = None) -> int | None:

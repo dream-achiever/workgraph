@@ -38,6 +38,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.health import periods as P
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import siteindex_watch_log as L
+from workgraph.state import write_text_atomic
 
 CAPS = {"hour": 48, "day": 31, "week": 5, "month": 2, "year": 1}
 NEW_KIND_DAYS = 7
@@ -438,9 +439,7 @@ def _state(paths: HubPaths) -> dict[str, Any]:
 def _save_state(paths: HubPaths, data: dict[str, Any]) -> None:
     p = _state_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
-    tmp.replace(p)
+    write_text_atomic(p, json.dumps(data, indent=1, sort_keys=True))
 
 
 def seen_before(paths: HubPaths, s: L.Summary, ev: Evidence, save: bool) -> set[str]:

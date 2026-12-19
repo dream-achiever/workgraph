@@ -31,6 +31,7 @@ from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_goal import Goal
 from workgraph.agents.study.siteindex_seedpacks import PACKS
+from workgraph.state import write_text_atomic
 
 MIN_SITES = 2
 MIN_PAGES = 3
@@ -81,9 +82,7 @@ def set_daily(paths: HubPaths, host: str, on: bool = True) -> list[str]:
 def _save(paths: HubPaths, data: dict[str, Any]) -> None:
     p = path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1, sort_keys=True))
-    tmp.replace(p)
+    write_text_atomic(p, json.dumps(data, indent=1, sort_keys=True))
 
 
 def _known(paths: HubPaths) -> set[str]:

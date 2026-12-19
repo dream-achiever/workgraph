@@ -27,6 +27,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_review_guard as guard
 from workgraph.agents.study import siteindex_review_rules as rules
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 NAME = "review-not-helpful.txt"
 KEPT = "review-kept.json"
@@ -60,7 +61,7 @@ def remember_kept(paths: HubPaths, hosts: Iterable[str]) -> int:
     if new:
         p = kept_path(paths)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(sorted(have | new), indent=1), encoding="utf-8")
+        write_text_atomic(p, json.dumps(sorted(have | new), indent=1))
     return len(new)
 
 
@@ -238,7 +239,7 @@ def auto_remove(
         log[h] = {"date": day, "why": k}
     p = removed_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(log, indent=1, sort_keys=True), encoding="utf-8")
+    write_text_atomic(p, json.dumps(log, indent=1, sort_keys=True))
     return list(hosts)
 
 

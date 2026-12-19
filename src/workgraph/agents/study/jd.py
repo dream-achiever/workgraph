@@ -25,6 +25,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import read_obj, study_dir
+from workgraph.state import write_text_atomic
 
 Fetch = Callable[[str], bytes]
 TEXT_CAP = 20000
@@ -163,7 +164,7 @@ def store_path(paths: HubPaths, company: str) -> Path:
 def save(paths: HubPaths, company: str, row: dict[str, Any]) -> Path:
     p = store_path(paths, company)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(row, indent=1, ensure_ascii=False) + "\n", "utf-8")
+    write_text_atomic(p, json.dumps(row, indent=1, ensure_ascii=False) + "\n")
     return p
 
 

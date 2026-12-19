@@ -584,7 +584,8 @@ def _init(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     for name in missing:
         cmd = [wg, "agents", "models", "pull", name]
         if args.pull or _confirm(f"download {name}?", False):
-            subprocess.run(cmd, check=False)
+            # no limit: downloads a model (GBs) with live progress; Ctrl-C stops it
+            subprocess.run(cmd, check=False, timeout=None)
         else:
             print(f"  to install: workgraph agents models install {name}")
     print("\n4/5 Daily schedule")
@@ -598,7 +599,7 @@ def _init(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     target = d / "study.pdf" if (d / "study.pdf").is_file() else d / "index.html"
     print(f"sample: {target}")
     if not args.no_open:
-        subprocess.run(["/usr/bin/open", str(target)], check=False)
+        subprocess.run(["/usr/bin/open", str(target)], check=False, timeout=30)
     print(
         "\nnext: `workgraph agents study generate` writes today's pack; "
         "`workgraph agents study today` is the 5-minute daily practice"

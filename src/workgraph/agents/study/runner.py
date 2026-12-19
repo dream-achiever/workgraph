@@ -48,6 +48,7 @@ from workgraph.agents.study.config import (
 )
 from workgraph.agents.study.models import Roles
 from workgraph.agents.study.packs import load_pack
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 
@@ -80,9 +81,7 @@ def load_state(paths: HubPaths) -> dict[str, Any]:
 def save_state(paths: HubPaths, state: dict[str, Any]) -> None:
     path = state_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(state, indent=2) + "\n")
 
 
 def slug(text: str) -> str:
@@ -292,9 +291,7 @@ def load_partial(paths: HubPaths, day: dt.date) -> dict[str, Any] | None:
 def save_partial(paths: HubPaths, day: dt.date, data: dict[str, Any]) -> None:
     d = _partial_dir(paths)
     d.mkdir(parents=True, exist_ok=True)
-    tmp = d / f"{day.isoformat()}.json.tmp"
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(d / f"{day.isoformat()}.json")  # atomic: a kill never half-writes
+    write_text_atomic(d / f"{day.isoformat()}.json", json.dumps(data, indent=2) + "\n")
 
 
 def adopt_stale_partial(paths: HubPaths, day: dt.date) -> dict[str, Any] | None:
@@ -1604,9 +1601,7 @@ def understand_step(
     pack["understand"] = core
     if not pack.get("one_liner"):
         pack["one_liner"] = core.get("big_idea", "")
-    tmp = pack_dir / "pack.json.tmp"
-    tmp.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(pack_dir / "pack.json")
+    write_text_atomic(pack_dir / "pack.json", json.dumps(pack, indent=2) + "\n")
     republish(paths, cfg, pack_dir, pack, log)
     left = core.get("problems") or []
     log(

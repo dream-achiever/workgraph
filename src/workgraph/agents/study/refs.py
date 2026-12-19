@@ -36,6 +36,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
 from workgraph.agents.study.config import study_dir
 from workgraph.agents.study.feeds import Fetch, fetch, parse_feed
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 FRESH_DAYS = 30  # re-fetch a concept's references after this long
@@ -233,8 +234,8 @@ def corpus(
             + (f"; {len(errors)} source(s) failed ({errors[0][:80]})" if errors else "")
         )
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(
+    write_text_atomic(
+        path,
         json.dumps(
             {
                 "concept": concept,
@@ -243,9 +244,7 @@ def corpus(
                 "errors": errors,
             }
         ),
-        encoding="utf-8",
     )
-    tmp.replace(path)
     return with_sites(paths, concept, on_topic(concept, docs))
 
 

@@ -29,6 +29,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 
@@ -128,12 +129,11 @@ def _counts(paths: HubPaths, h: str, since: str) -> list[Any]:
     and a short wait. ``store.connect`` ran its schema script on every index
     and waited 30 s on each one the other site job was writing, so this
     report alone ran a ``study-sites`` step past 900 s (2026-12-16 16:14)."""
-    import sqlite3
 
     p = store.db_path(paths, h)
     if not p.is_file():
         return []
-    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=READ_WAIT_S)
+    con = _state.connect(p, readonly=True, timeout_s=READ_WAIT_S)
     try:
         return con.execute(
             "SELECT substr(fetched,1,10), status, via='retry', COUNT(*) "

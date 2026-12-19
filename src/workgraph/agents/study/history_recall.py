@@ -26,6 +26,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import history
 from workgraph.agents.study.config import read_obj, study_dir
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 Fetch = Callable[[str], bytes]
@@ -137,12 +138,9 @@ def keep_text(paths: HubPaths, url: str, title: str, text: str) -> None:
     f = _text_file(paths, url)
     f.parent.mkdir(parents=True, exist_ok=True)
     f.parent.chmod(0o700)
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text(
-        json.dumps({"url": url, "title": title, "text": text[:400_000]}), "utf-8"
+    write_text_atomic(
+        f, json.dumps({"url": url, "title": title, "text": text[:400_000]}), mode=0o600
     )
-    tmp.chmod(0o600)
-    tmp.replace(f)
 
 
 def read_texts(paths: HubPaths) -> list[dict[str, Any]]:
@@ -305,9 +303,7 @@ def run(
     if added:
         path = deck_path(paths)
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(deck, indent=1, ensure_ascii=False) + "\n", "utf-8")
-        tmp.replace(path)
+        write_text_atomic(path, json.dumps(deck, indent=1, ensure_ascii=False) + "\n")
         state = srs.load(paths)
         srs.add_pack(state, DECK_KEY, len(deck["questions"]), today)
         srs.save(paths, state)

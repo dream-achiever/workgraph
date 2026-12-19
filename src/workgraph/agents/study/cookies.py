@@ -26,6 +26,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from workgraph import state as _state
 from workgraph.agents.study import signin
 
 Log = Callable[[str], None]
@@ -83,7 +84,7 @@ def rows(
     unexpired. Opened read-only and immutable, so a running browser is fine."""
     out: list[tuple[str, bytes, str, int]] = []
     version = 0
-    con = sqlite3.connect(f"file:{db}?immutable=1", uri=True)
+    con = _state.connect(db, immutable=True, timeout_s=5)
     try:
         with contextlib.suppress(sqlite3.Error, ValueError, TypeError):
             got = con.execute("SELECT value FROM meta WHERE key='version'").fetchone()

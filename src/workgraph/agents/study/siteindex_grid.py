@@ -36,6 +36,7 @@ from workgraph.agents.study import siteindex_presets as presets
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_goal import W_LEARNED, Goal
+from workgraph.state import write_text_atomic
 
 THIN = 0.2
 SNAPSHOTS = 60  # dated grids kept in grid.json
@@ -241,6 +242,4 @@ def save(paths: HubPaths, grid: dict[str, Any], day: dt.date | None = None) -> N
     snaps = [s for s in history(paths) if s.get("day") != day_s] + [snap]
     p = path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"snapshots": snaps[-SNAPSHOTS:]}, indent=1))
-    tmp.replace(p)
+    write_text_atomic(p, json.dumps({"snapshots": snaps[-SNAPSHOTS:]}, indent=1))

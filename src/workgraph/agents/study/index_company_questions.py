@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 K = 12  # questions kept per company and role
 PAGES_K = 5  # interview pages listed beside them
@@ -268,6 +269,4 @@ def _save(paths: HubPaths, day: str, entries: dict[str, Any]) -> None:
     f = cache_path(paths)
     with contextlib.suppress(OSError):
         f.parent.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"day": day, "entries": entries}), encoding="utf-8")
-        tmp.replace(f)
+        write_text_atomic(f, json.dumps({"day": day, "entries": entries}))

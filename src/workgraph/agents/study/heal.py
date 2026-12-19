@@ -42,6 +42,7 @@ from typing import Any
 from workgraph import featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import StudyConfig, read_obj, study_dir, write_json
+from workgraph.state import append_text
 
 Log = Callable[[str], None]
 STUCK_MINUTES = 40  # one model call times out after 15 min, plus two retries
@@ -83,8 +84,7 @@ def note(
     }
     try:
         journal_path(paths).parent.mkdir(parents=True, exist_ok=True)
-        with journal_path(paths).open("a", encoding="utf-8") as f:
-            f.write(json.dumps(row) + "\n")
+        append_text(journal_path(paths), json.dumps(row) + "\n")
     except OSError:
         pass  # a full disk must not stop the tick
 

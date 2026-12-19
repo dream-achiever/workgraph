@@ -41,6 +41,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 STATE = "signin-job.json"
 AUTO_PER_RUN = 3
@@ -66,7 +67,7 @@ def _load(paths: HubPaths) -> dict[str, dict[str, str]]:
 def _save(paths: HubPaths, data: dict[str, dict[str, str]]) -> None:
     p = state_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
+    write_text_atomic(p, json.dumps(data, indent=1, sort_keys=True))
 
 
 def _tab_hosts() -> set[str]:

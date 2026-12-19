@@ -28,6 +28,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 CAFFEINATE = "/usr/bin/caffeinate"
 # one run (up to ~15 min) + the gap to the next trigger + margin
@@ -57,6 +58,7 @@ def _is_caffeinate(pid: int) -> bool:
         capture_output=True,
         text=True,
         check=False,
+        timeout=30,
     ).stdout
     return out.strip().endswith("caffeinate")
 
@@ -104,7 +106,7 @@ def hold(
             os.kill(pid, signal.SIGTERM)
     p = state_file(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"pid": new, "until": now() + seconds}), "utf-8")
+    write_text_atomic(p, json.dumps({"pid": new, "until": now() + seconds}))
     return "started"
 
 

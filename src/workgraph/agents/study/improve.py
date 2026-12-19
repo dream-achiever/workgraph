@@ -30,6 +30,7 @@ from workgraph.agents.study import generate as gen
 from workgraph.agents.study import news
 from workgraph.agents.study.config import read_rows, study_dir
 from workgraph.agents.study.packs import load_pack
+from workgraph.state import append_text, write_text_atomic
 
 Log = Callable[[str], None]
 LOOKBACK_PACKS = 30
@@ -110,9 +111,7 @@ def record(
         ]
     path = ledger_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
-        for row in rows:
-            fh.write(json.dumps(row) + "\n")
+    append_text(path, "".join(json.dumps(row) + "\n" for row in rows))
 
 
 def stats(paths: HubPaths, independent: bool = False) -> dict[str, dict[str, int]]:
@@ -427,9 +426,7 @@ def improve_one(
                 log(f"improve: your flag on {d.name} Q{i + 1} is {settled}")
             if fresh_news := news.settle(q):
                 log(f"improve: news on {d.name} Q{i + 1} is {fresh_news}")
-        tmp = d / "pack.json.tmp"
-        tmp.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
-        tmp.replace(d / "pack.json")
+        write_text_atomic(d / "pack.json", json.dumps(pack, indent=2) + "\n")
         record(paths, d.name, q, writer, "improve", pack.get("sources"))
         log(f"improve: {d.name} {label(i)} -> {gen.check_label(q) or 'unchanged'}")
         return d, i, changed

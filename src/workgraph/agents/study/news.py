@@ -35,6 +35,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import StudyConfig, read_obj, study_dir, write_json
 from workgraph.agents.study.feeds import Fetch, Item, fetch
 from workgraph.agents.study.packs import load_pack
+from workgraph.state import write_text_atomic
 
 Chat = Callable[[str, str, str, int], str]
 Log = Callable[[str], None]
@@ -197,9 +198,7 @@ def attach(pack_dir: Path, source: dict[str, Any], today: dt.date) -> int:
         if isinstance(q, dict) and q.get("answer_md"):
             q["news"] = dict(mark)
             marked += 1
-    tmp = pack_dir / "pack.json.tmp"
-    tmp.write_text(json.dumps(pack, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(pack_dir / "pack.json")
+    write_text_atomic(pack_dir / "pack.json", json.dumps(pack, indent=2) + "\n")
     return marked
 
 

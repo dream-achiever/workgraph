@@ -19,6 +19,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 
@@ -28,7 +29,7 @@ TRASH: Callable[[], Path] = lambda: Path.home() / ".Trash"  # noqa: E731
 
 def _pages(db: Path) -> int:
     try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+        con = _state.connect(db, readonly=True, timeout_s=5)
         try:
             return int(con.execute("SELECT count(*) FROM pages").fetchone()[0])
         finally:

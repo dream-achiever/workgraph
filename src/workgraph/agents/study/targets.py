@@ -27,6 +27,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import read_obj, study_dir
+from workgraph.state import write_text_atomic
 
 HORIZON_DAYS = 45
 ROUNDS = ("dsa", "lld", "hld", "ai", "fde", "scenario", "behavioural", "agentic")
@@ -85,8 +86,8 @@ def manual(paths: HubPaths) -> list[Target]:
 def _save(paths: HubPaths, targets: list[Target]) -> None:
     p = path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(
-        json.dumps({"targets": [asdict(t) for t in targets]}, indent=1) + "\n", "utf-8"
+    write_text_atomic(
+        p, json.dumps({"targets": [asdict(t) for t in targets]}, indent=1) + "\n"
     )
 
 

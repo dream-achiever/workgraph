@@ -38,6 +38,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_goal as gm
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
+from workgraph.state import write_text_atomic
 
 PER_SITE = 5  # random pages per site per day
 SITES = 10  # sites per day
@@ -161,7 +162,7 @@ def pick(
     out = {"day": day.isoformat(), "pages": pages}
     if not host:
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(out, indent=1), encoding="utf-8")
+        write_text_atomic(p, json.dumps(out, indent=1))
     return out
 
 

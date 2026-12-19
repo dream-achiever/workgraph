@@ -24,6 +24,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import read_obj, study_dir
+from workgraph.state import write_text_atomic
 
 P_L0, P_T, GUESS, SLIP = 0.2, 0.1, 0.2, 0.1
 CORRECT = 6.0  # a 0-10 score at or above this is a correct answer
@@ -42,9 +43,7 @@ def load(paths: HubPaths) -> dict[str, Any]:
 def save(paths: HubPaths, data: dict[str, Any]) -> None:
     path = mastery_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
 def norm(concept: str) -> str:
