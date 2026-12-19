@@ -1,0 +1,80 @@
+scripts/git-hooks/bump-version.py
+  s_f1f32925048a41::t_72e67f459d9897 32-38,40-42,46,54-55,73-74,271-332,356-364,409-411
+.cursor/hooks/remind-end-of-turn.py
+  s_f1f32925048a41::t_7bcbcb37c0bcb8 5,12,71,99,111-112
+  s_f1f32925048a41::t_a8292aed491b8e 90-92
+src/workgraph/agents/study/siteindex_signin.py
+  s_aa5aa9c1ba709a::t_c5a231316e9fc8 72-76,78,519-520,562-583
+  s_aa5aa9c1ba709a::t_4f8d65b624ab55 584-585
+src/workgraph/agents/study/siteindex_autosignin.py
+  s_aa5aa9c1ba709a::t_c5a231316e9fc8 619-623,657-665
+  s_aa5aa9c1ba709a::t_9691ccd7f90632 666-668
+  s_aa5aa9c1ba709a::t_5dde9e541122bf 587-596
+tests/test_bump_version.py
+  s_f1f32925048a41::t_027caf1c1620ce 294-394
+tests/test_agents_guard_prod_readonly.py
+  s_f1f32925048a41::t_530eee3d47ad83 107-111,116-120
+  s_f1f32925048a41::t_aeea9e31658368 102-104
+src/workgraph/agents/guard.py
+  s_f1f32925048a41::t_530eee3d47ad83 1401-1407
+mkdocs.yml
+  s_f1f32925048a41::t_185044afed2027 268-271
+scripts/git-hooks/quality-gate.sh
+  s_f1f32925048a41::t_700327d3734e18 1-54
+tests/test_agents_study_siteindex_autosignin.py
+  s_aa5aa9c1ba709a::t_952afd3f188451 524-630,632-636,638-673
+  s_aa5aa9c1ba709a::t_9cae487fad85f3 631,637
+  s_aa5aa9c1ba709a::t_5a95e584bc9f0d 674-709
+tests/test_agents_career_index_practice.py
+  s_f1f32925048a41::t_530eee3d47ad83 218
+tests/test_self_install_git_hooks.py
+  s_f1f32925048a41::t_650b63c199e7e4 129-146,148-187,194-249,254-257
+  s_f1f32925048a41::t_45a4aab7364333 147
+  s_f1f32925048a41::t_027caf1c1620ce 188-193,250-253
+.playwright-mcp/page-2026-11-30T15-30-04-629Z.yml
+  s_f1f32925048a41::t_d25b961ee05ec7 782
+src/workgraph/agents/career/coding/mastery.py
+  s_f1f32925048a41::t_530eee3d47ad83 163
+docs/architecture/adr/0055-local-version-bump-and-self-install.md
+  s_f1f32925048a41::t_ca5087857d3ae7 93-113
+scripts/install-git-hooks.sh
+  s_f1f32925048a41::t_72e67f459d9897 8-9,73-81,86,89-90,93
+.cursor/hooks/graphify-update-on-stop.py
+  s_f1f32925048a41::t_a8292aed491b8e 11,109
+src/workgraph/agents/study/sites.py
+  s_aa5aa9c1ba709a::t_c5a231316e9fc8 480-491
+tests/test_agents_study_cookies.py
+  s_aa5aa9c1ba709a::t_2ee600934d29e8 184-244
+CHANGELOG.md
+  s_f1f32925048a41::t_f1905f145e0f83 15-18
+pyproject.toml
+  s_f1f32925048a41::t_d06cf9ee920ab9 3
+src/workgraph/__init__.py
+  s_f1f32925048a41::t_218dab7b6557bb 51
+uv.lock
+  s_f1f32925048a41::t_c6df302d05449a 1542
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "50ebbb8e356a6ac5f28d25f924bb49292f49a0cb",
+  "prompts": {},
+  "sessions": {
+    "s_aa5aa9c1ba709a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "44469e04-fc9a-4bfc-89cd-402815877bdc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_f1f32925048a41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a0f13e4-3c66-4858-9e84-3a14cbc3161a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
