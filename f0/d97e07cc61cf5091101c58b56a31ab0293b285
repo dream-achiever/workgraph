@@ -1,0 +1,21 @@
+src/workgraph/__main__.py
+  s_f372d00560567e::t_86829784075b20 1451,1473
+src/workgraph/agents/precommit/scan.py
+  s_f372d00560567e::t_77ae21a0f087fa 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f0d97e07cc61cf5091101c58b56a31ab0293b285",
+  "prompts": {},
+  "sessions": {
+    "s_f372d00560567e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d0f2e69-7347-4583-9b3e-1274eee69a90",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}

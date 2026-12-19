@@ -1,0 +1,21 @@
+src/workgraph/watch.py
+  s_f372d00560567e::t_e392319ca65107 33,36-40,358-359
+tests/test_watch_side_ticks.py
+  s_f372d00560567e::t_a07338169d3ac3 1-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d920e2094f17fd03c05eb92c1e041acc4feef794",
+  "prompts": {},
+  "sessions": {
+    "s_f372d00560567e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d0f2e69-7347-4583-9b3e-1274eee69a90",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
