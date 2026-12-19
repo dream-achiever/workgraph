@@ -1,0 +1,21 @@
+src/workgraph/agents/health/issues.py
+  s_f372d00560567e::t_7b4bbe1eabb77e 30
+src/workgraph/textnorm.py
+  s_f372d00560567e::t_aecc7ac4d991ea 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d5382d8e6d4f3d4e0bd1bb83b1b18bd67f286099",
+  "prompts": {},
+  "sessions": {
+    "s_f372d00560567e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d0f2e69-7347-4583-9b3e-1274eee69a90",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
