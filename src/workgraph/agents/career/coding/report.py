@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import Any
 
 from workgraph import clock
-from workgraph.agents.career import store
 from workgraph.agents.career.coding import cadence, explain, mastery, mistakes
 from workgraph.agents.career.coding import store as cstore
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import career_store as store
 
 
 def load_all(

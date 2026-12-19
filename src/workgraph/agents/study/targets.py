@@ -133,7 +133,7 @@ def remove(paths: HubPaths, company: str) -> bool:
 
 
 def from_pipeline(paths: HubPaths) -> list[Target]:
-    from workgraph.agents.career import pipeline
+    from workgraph.agents.hub import career_pipeline as pipeline
     from workgraph.agents.study import history_jobs
 
     out = []

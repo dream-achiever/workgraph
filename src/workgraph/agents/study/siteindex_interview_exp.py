@@ -133,9 +133,9 @@ def lead_companies(paths: HubPaths) -> list[str]:
     """Brands of the companies on your job-leads board (new leads of the last
     ``LEAD_DAYS`` runs) and of the jobs you applied to; [] without leads."""
     try:
-        from workgraph.agents.career import pipeline
         from workgraph.agents.career.leads import config as lcfg
-        from workgraph.agents.career.store import read_obj
+        from workgraph.agents.hub import career_pipeline as pipeline
+        from workgraph.agents.hub.career_store import read_obj
 
         folder = lcfg.leads_dir(paths)
         files = sorted(folder.glob("????-??-??.json"), reverse=True)[:LEAD_DAYS]

@@ -43,6 +43,14 @@ MOVES = [
         "workgraph.agents.hub.learn_ledger",
         "ledger_path",
     ),
+    ("workgraph.agents.career.store", "workgraph.agents.hub.career_store", "read_obj"),
+    (
+        "workgraph.agents.career.pipeline",
+        "workgraph.agents.hub.career_pipeline",
+        "load",
+    ),
+    ("workgraph.agents.improve.complete", "workgraph.agents.hub.complete", None),
+    ("workgraph.agents.improve.metrics", "workgraph.agents.hub.metrics", None),
 ]
 
 
@@ -80,3 +88,21 @@ def test_hub_module_loads_without_a_feature(new: str) -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
     )
     assert done.returncode == 0, done.stdout + done.stderr[-400:]
+
+
+def test_python_prefix_picks_uv_then_venv_then_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.evolve import probes
+    from workgraph.agents.hub import pyrun
+
+    assert probes._python_prefix is pyrun.python_prefix  # old name kept
+    monkeypatch.setattr("shutil.which", lambda _n: "/bin/uv")
+    assert pyrun.python_prefix(tmp_path) is None
+    (tmp_path / ".venv" / "bin").mkdir(parents=True)
+    (tmp_path / ".venv" / "bin" / "python").write_text("")
+    assert pyrun.python_prefix(tmp_path) == [str(tmp_path / ".venv/bin/python"), "-m"]
+    (tmp_path / "uv.lock").write_text("")
+    assert pyrun.python_prefix(tmp_path) == ["/bin/uv", "run", "--quiet"]
+    monkeypatch.setattr("shutil.which", lambda _n: None)
+    assert pyrun.python_prefix(tmp_path)[1] == "-m"  # uv.lock but no uv: the venv

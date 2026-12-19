@@ -20,7 +20,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
-from workgraph.agents.improve.complete import (
+from workgraph.agents.hub.complete import (
     Context,
     Verdict,
     complete,

@@ -123,7 +123,7 @@ def _status(args: argparse.Namespace, paths: HubPaths) -> int:
         print(status_mod.brief(st, args.id))
         return 0
     if not args.feature:  # one line per feature: is today's output whole?
-        from workgraph.agents.improve import complete
+        from workgraph.agents.hub import complete
 
         st.complete = complete.run_all(paths, now=st.now)
     if args.json:

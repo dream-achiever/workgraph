@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Files under ``~/.agents/career/``: atomic JSON documents and JSONL logs.
+
+Career data is private (Principle 20): files are written owner-only (0600)
+and the hub backup never copies this folder (``backup.NEVER_DIRS``).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from workgraph import clock
+from workgraph.agents.context import HubPaths
+from workgraph.state import append_text, write_text_atomic
+
+
+def career_dir(paths: HubPaths) -> Path:
+    return paths.agents_dir / "career"
+
+
+def _private(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(OSError):
+        os.chmod(path.parent, 0o700)
+
+
+def read_obj(path: Path) -> dict[str, Any]:
+    """A JSON object, or ``{}`` when the file is missing or broken (a broken
+    file is kept aside as ``<name>.broken`` so a hand edit is never lost)."""
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        with contextlib.suppress(OSError):
+            path.replace(path.with_suffix(path.suffix + ".broken"))
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_obj(path: Path, data: dict[str, Any]) -> None:
+    _private(path)
+    write_text_atomic(
+        path, json.dumps(data, indent=2, ensure_ascii=False) + "\n", mode=0o600
+    )
+
+
+def append_row(path: Path, row: dict[str, Any]) -> None:
+    _private(path)
+    append_text(path, json.dumps(row, ensure_ascii=False) + "\n", mode=0o600)
+
+
+def read_rows(path: Path) -> list[dict[str, Any]]:
+    """Every JSON object line; broken lines are skipped."""
+    if not path.is_file():
+        return []
+    out: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            out.append(row)
+    return out
+
+
+def rewrite_rows(path: Path, rows: list[dict[str, Any]]) -> None:
+    _private(path)
+    write_text_atomic(
+        path,
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+        mode=0o600,
+    )
+
+
+def short_id(*parts: str) -> str:
+    """Stable 8-hex id from ``parts`` (the same input gives the same id)."""
+    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:8]
+
+
+def now_iso(now: dt.datetime | None = None) -> str:
+    return (now or clock.local()).isoformat(timespec="seconds")

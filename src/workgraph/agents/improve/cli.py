@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.evolve.probes import _python_prefix
+from workgraph.agents.hub.pyrun import python_prefix
 from workgraph.agents.improve import graph as graphmod
 
 
@@ -174,7 +174,7 @@ def _affected(g: graphmod.FeatureGraph, args: argparse.Namespace, repo: Path) ->
     _print(dataclasses.asdict(res), args.json, text)
     if not args.run or not tests:
         return 0
-    prefix = _python_prefix(repo) or ["python3", "-m"]
+    prefix = python_prefix(repo) or ["python3", "-m"]
     return subprocess.run(
         [*prefix, "pytest", "-q", *tests],
         cwd=repo,

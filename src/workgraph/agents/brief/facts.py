@@ -350,8 +350,8 @@ def _site_goal_items(paths: HubPaths) -> list[Item]:
 def _career_items(paths: HubPaths) -> list[Item]:
     """Today's new job leads and due pipeline follow-ups; empty when unused."""
 
-    from workgraph.agents.career import pipeline
     from workgraph.agents.career.leads import runner
+    from workgraph.agents.hub import career_pipeline as pipeline
 
     today = clock.today()
     out: list[Item] = []

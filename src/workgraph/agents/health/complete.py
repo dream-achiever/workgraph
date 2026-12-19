@@ -9,7 +9,7 @@ import datetime as dt
 import json
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.improve.complete import Context, Verdict, complete, incomplete
+from workgraph.agents.hub.complete import Context, Verdict, complete, incomplete
 
 NAME = "health"
 FRESH = dt.timedelta(hours=26)

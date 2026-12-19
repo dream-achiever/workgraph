@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as dt
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.improve.complete import (
+from workgraph.agents.hub.complete import (
     Context,
     Verdict,
     complete,

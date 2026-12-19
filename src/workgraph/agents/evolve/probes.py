@@ -25,6 +25,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents.hub.pyrun import python_prefix
+
 TAIL_LINES = 25
 _CI_RE = re.compile(
     r"(?:^|run:|-)[ \t]*(uv run (ruff check|mypy|pytest)\b[^#\n]*)", re.MULTILINE
@@ -60,14 +62,7 @@ def workgraph_argv() -> list[str]:
     return [exe] if exe else [sys.executable, "-m", "workgraph"]
 
 
-def _python_prefix(repo: Path) -> list[str] | None:
-    uv = shutil.which("uv")
-    if uv and (repo / "uv.lock").is_file():
-        return [uv, "run", "--quiet"]
-    venv = repo / ".venv" / "bin" / "python"
-    if venv.is_file():
-        return [str(venv), "-m"]
-    return None
+_python_prefix = python_prefix  # old name, kept for callers
 
 
 def ci_commands(repo: Path) -> dict[str, list[str]]:
