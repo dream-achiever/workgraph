@@ -1,0 +1,19 @@
+tests/fixtures/module_api.txt
+  s_f372d00560567e::t_4c892646818288 1-602
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e90df495e9ca9c1ce9eff54f7a8caf04b1f6706a",
+  "prompts": {},
+  "sessions": {
+    "s_f372d00560567e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d0f2e69-7347-4583-9b3e-1274eee69a90",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
