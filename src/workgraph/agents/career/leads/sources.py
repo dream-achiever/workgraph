@@ -13,14 +13,14 @@ import json
 import re
 import tomllib
 import urllib.parse
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from importlib.resources import files
 from typing import Any
 
 from workgraph import featurelog
 from workgraph.agents.career.leads.fetch import Fetch
-from workgraph.agents.career.leads.normalize import Lead, date_of, plain
+from workgraph.agents.career.leads.normalize import Lead, date_of, plain, stamp_of
 from workgraph.agents.study import feeds
 
 
@@ -35,6 +35,9 @@ class Source:
     terms: str = ""
     builtin: bool = True
     urls: list[str] = field(default_factory=list)  # several queries of one board
+    # cheap and allowed to ask often: the frequent "just posted" run uses it
+    fresh: bool = False
+    bookmarked: bool = False  # a company board found in your browser bookmarks
 
     def all_urls(self) -> list[str]:
         return self.urls or [self.url]
@@ -93,6 +96,7 @@ def remotive(src: Source, fetch: Fetch) -> list[Lead]:
                 title=str(j.get("title") or ""),
                 company=str(j.get("company_name") or ""),
                 posted=date_of(j.get("publication_date")),
+                posted_at=stamp_of(j.get("publication_date")),
                 location=str(j.get("candidate_required_location") or ""),
                 types=_type_words(j.get("job_type")),
                 pay=str(j.get("salary") or ""),
@@ -120,6 +124,7 @@ def remoteok(src: Source, fetch: Fetch) -> list[Lead]:
                 title=str(j.get("position") or ""),
                 company=str(j.get("company") or ""),
                 posted=date_of(j.get("date") or j.get("epoch")),
+                posted_at=stamp_of(j.get("date") or j.get("epoch")),
                 location=str(j.get("location") or ""),
                 types=_type_words(tags),
                 pay=pay,
@@ -163,6 +168,7 @@ def himalayas(src: Source, fetch: Fetch) -> list[Lead]:
                     title=str(j.get("title") or ""),
                     company=str(j.get("companyName") or ""),
                     posted=date_of(j.get("pubDate")),
+                    posted_at=stamp_of(j.get("pubDate")),
                     location=", ".join(_list(j.get("locationRestrictions")))
                     or "Worldwide",
                     types=_type_words(j.get("employmentType")),
@@ -202,6 +208,7 @@ def jobicy(src: Source, fetch: Fetch) -> list[Lead]:
                 title=str(j.get("jobTitle") or ""),
                 company=str(j.get("companyName") or ""),
                 posted=date_of(j.get("pubDate")),
+                posted_at=stamp_of(j.get("pubDate")),
                 location=str(j.get("jobGeo") or ""),
                 types=_type_words(j.get("jobType")),
                 pay=pay.strip(),
@@ -225,6 +232,7 @@ def workingnomads(src: Source, fetch: Fetch) -> list[Lead]:
                 title=str(j.get("title") or ""),
                 company=str(j.get("company_name") or ""),
                 posted=date_of(j.get("pub_date")),
+                posted_at=stamp_of(j.get("pub_date")),
                 location=str(j.get("location") or ""),
                 types=_type_words(tags),
                 text=plain(str(j.get("description") or "")),
@@ -250,7 +258,8 @@ def rss(src: Source, fetch: Fetch) -> list[Lead]:
         company, sep, title = raw_title.partition(": ")
         if not sep:
             company, title = "", raw_title
-        posted = feeds.parse_date(feeds._text(feeds._child(el, "pubdate", "date")))
+        pub = feeds._text(feeds._child(el, "pubdate", "date"))
+        posted = feeds.parse_date(pub)
         out.append(
             Lead(
                 source=src.name,
@@ -259,6 +268,7 @@ def rss(src: Source, fetch: Fetch) -> list[Lead]:
                 title=title,
                 company=company,
                 posted=posted.isoformat() if posted else "",
+                posted_at=stamp_of(pub),
                 location=feeds._text(feeds._child(el, "region")),
                 types=_type_words(feeds._text(feeds._child(el, "type"))),
                 text=plain(feeds._text(feeds._child(el, "description"))),
@@ -387,6 +397,7 @@ def hn(src: Source, fetch: Fetch) -> list[Lead]:
                     title=title[:160],
                     company=company[:80],
                     posted=date_of(c.get("created_at")),
+                    posted_at=stamp_of(c.get("created_at")),
                     location=location or "REMOTE",
                     types=types,
                     text=text,
@@ -424,6 +435,7 @@ def greenhouse(src: Source, fetch: Fetch) -> list[Lead]:
                 title=str(j.get("title") or ""),
                 company=str(j.get("company_name") or src.label),
                 posted=date_of(j.get("first_published") or j.get("updated_at")),
+                posted_at=stamp_of(j.get("first_published") or j.get("updated_at")),
                 location=f"{location} {meta}".strip(),
                 types=_type_words(j.get("title"), meta),
                 text=text,
@@ -453,6 +465,7 @@ def lever(src: Source, fetch: Fetch) -> list[Lead]:
                 title=str(j.get("text") or ""),
                 company=src.label,
                 posted=date_of(j.get("createdAt")),
+                posted_at=stamp_of(j.get("createdAt")),
                 location=f"{location} ({wp})" if wp else location,
                 types=_type_words(cats.get("commitment")),
                 pay=pay,
@@ -501,6 +514,7 @@ def ashby(src: Source, fetch: Fetch) -> list[Lead]:
                 title=str(j.get("title") or ""),
                 company=src.label,
                 posted=date_of(j.get("publishedAt")),
+                posted_at=stamp_of(j.get("publishedAt")),
                 location=", ".join(x for x in locs if x) + (f" ({wp})" if wp else ""),
                 types=_type_words(j.get("employmentType")),
                 pay=pay,
@@ -547,6 +561,7 @@ def builtin() -> list[Source]:
             terms=str(s.get("terms") or ""),
             urls=[str(u) for u in s.get("urls", [])],
             ai=bool(s.get("ai", False)),
+            fresh=bool(s.get("fresh", False)),
         )
         for s in data.get("source", [])
     ]
@@ -570,21 +585,29 @@ def _company(
         url=token,  # the adapter builds the public API URL from the board token
         ai=ai,
         builtin=builtin,
+        fresh=True,  # one public ATS API call per board
     )
 
 
-def all_sources(cfg: Any) -> list[Source]:
-    """Built-in sources plus the developer's companies, minus the ones turned off."""
+def all_sources(cfg: Any, bookmarked: Sequence[str] = ()) -> list[Source]:
+    """Built-in sources plus the developer's companies and the company boards
+    in their bookmarks (``bookmarked``, "greenhouse:board" etc.)."""
     out = builtin()
     names = {s.name for s in out}
     for board in cfg.companies:
         if board not in names:
             out.append(_company(board, builtin=False))
+            names.add(board)
+    for board in bookmarked:
+        if board not in names:
+            out.append(replace(_company(board, builtin=False), bookmarked=True))
+            names.add(board)
     return out
 
 
-def enabled(cfg: Any) -> list[Source]:
-    return [s for s in all_sources(cfg) if cfg.sources.get(s.name, True)]
+def enabled(cfg: Any, bookmarked: Sequence[str] = ()) -> list[Source]:
+    """All sources minus the ones turned off."""
+    return [s for s in all_sources(cfg, bookmarked) if cfg.sources.get(s.name, True)]
 
 
 @featurelog.feature("sources")

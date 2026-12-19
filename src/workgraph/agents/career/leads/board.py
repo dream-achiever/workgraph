@@ -23,6 +23,8 @@ from typing import Any
 from workgraph.agents.career import pipeline
 from workgraph.agents.career.leads import (
     applylink,
+    fresh,
+    jobsites,
     rank,
     resumes,
     runner,
@@ -31,7 +33,7 @@ from workgraph.agents.career.leads import (
 from workgraph.agents.career.leads import config as cfgmod
 from workgraph.agents.career.leads import gone as gonemod
 from workgraph.agents.career.leads.digest import is_ai, line
-from workgraph.agents.career.leads.normalize import Lead
+from workgraph.agents.career.leads.normalize import Lead, minutes_since
 from workgraph.agents.career.store import career_dir, read_obj
 from workgraph.agents.context import HubPaths
 
@@ -62,10 +64,15 @@ class Board:
     skipped: list[Card] = field(default_factory=list)  # "Not for me", can come back
     resumes: list[resumes.Resume] = field(default_factory=list)
     search_problem: str = ""  # why web search stopped early in the last run
+    just_posted: list[Card] = field(default_factory=list)  # today's fresh run
+    fresh_generated: str = ""  # when the fresh run last added a lead
+    sites: list[jobsites.SiteLinks] = field(default_factory=list)  # sign-in sites
+    now: dt.datetime | None = None  # for "posted N min ago"
 
     def stamp(self) -> str:
-        """Changes when the page would: a new run, or a new day."""
-        return f"{self.day}|{self.generated}|{self.today}"
+        """Changes when the page would: a new run, a new "just posted" lead,
+        or a new day."""
+        return f"{self.day}|{self.generated}|{self.today}|{self.fresh_generated}"
 
 
 def vocab(cfg: cfgmod.LeadsConfig) -> list[str]:
@@ -84,6 +91,9 @@ def build(
     paths: HubPaths, cfg: cfgmod.LeadsConfig, now: dt.datetime | None = None
 ) -> Board:
     board = Board(today=cfgmod.today(cfg, now).isoformat(), resumes=cfg.resumes)
+    board.now = now or dt.datetime.now(dt.UTC)
+    if cfg.site_links:
+        board.sites = jobsites.links(cfg, jobsites.from_bookmarks(cfg)[1])
     if cfg.search.provider:
         board.search_problem = websearch.problem(paths)
     folder = cfgmod.leads_dir(paths)
@@ -92,10 +102,23 @@ def build(
         if folder.is_dir()
         else []
     )
-    if not files:
+    fresh_dir = cfgmod.fresh_dir(paths)
+    fresh = (
+        sorted(fresh_dir.glob("????-??-??.json"), reverse=True)[:EARLIER_DAYS]
+        if fresh_dir.is_dir()
+        else []
+    )
+    if not files and not fresh:
         return board
-    latest = read_obj(files[0])
-    board.day, board.generated = files[0].stem, str(latest.get("generated", ""))
+    latest = read_obj(files[0]) if files else {}
+    if files:
+        board.day, board.generated = files[0].stem, str(latest.get("generated", ""))
+    # today's "just posted" leads first; earlier days' join "Still open"
+    ordered = [
+        *((f, board.just_posted) for f in fresh if f.stem == board.today),
+        *((f, board.new if f == files[0] else board.earlier) for f in files),
+        *((f, board.earlier) for f in fresh if f.stem != board.today),
+    ]
     hidden = runner.rejected_ids(paths)
     deleted = gonemod.load(paths)  # deleted openings are never shown
     jobs = pipeline.by_lead(paths)
@@ -103,8 +126,10 @@ def build(
     words = vocab(cfg)
     terms = resume_terms(paths, cfg, words)
     shown: set[str] = set()
-    for f in files:
-        data = latest if f == files[0] else read_obj(f)
+    for f, section in ordered:
+        data = latest if files and f == files[0] else read_obj(f)
+        if section is board.just_posted:
+            board.fresh_generated = str(data.get("generated", ""))
         new_ids = set(data.get("new_ids") or [])
         for raw in data.get("leads") or []:
             lead = Lead.from_json(raw)
@@ -129,7 +154,8 @@ def build(
             if card.link is not None and not card.link.direct:
                 board.board_only.append(card)
             else:  # direct, or not looked up yet (`career leads resolve`)
-                (board.new if f == files[0] else board.earlier).append(card)
+                section.append(card)
+    board.just_posted.sort(key=lambda c: c.lead.posted_at, reverse=True)
     for job in sorted(
         (j for j in jobs.values() if j.get("stage") != "lead"),
         key=lambda j: str(j.get("updated", "")),
@@ -145,7 +171,8 @@ def build(
         )
         board.applied.append(Card(stub, str(job.get("created", ""))[:10], job=job))
     if index_on(paths):
-        for c in (*board.new, *board.earlier, *board.applied, *board.board_only):
+        for c in (*board.just_posted, *board.new, *board.earlier, *board.applied,
+                  *board.board_only):  # fmt: skip
             c.questions = True
     return board
 
@@ -197,6 +224,9 @@ table.ff td.l{width:32%;color:var(--mut)}table.ff .a{white-space:pre-wrap}
 table.ff .n{color:var(--mut);font-size:12px}table.ff button{padding:2px 8px}
 .iqbody ol{margin:4px 0 6px;padding-left:22px}.iqbody li{margin:3px 0}
 .iqbody h4{margin:8px 0 2px;font-size:13px}
+.hot{color:var(--ok)}ul.sites{margin:6px 0;padding-left:20px;font-size:14px}
+ul.sites li{margin:4px 0}details.sites{margin-top:20px}
+details.sites summary{cursor:pointer;color:var(--acc);font-weight:600}
 .hint{color:var(--mut);font-size:13px;border-left:3px solid var(--line);
 padding-left:10px;margin:12px 0}
 """
@@ -313,7 +343,8 @@ async function check(){
   try{const r=await fetch('/api/state',{cache:'no-store'});const s=await r.json();
     if(s.stamp!==STAMP)await refresh();}catch(e){}
 }
-setInterval(check,10*60*1000);
+const POLL=+(document.querySelector('meta[name=board-poll]')||{}).content||600;
+setInterval(check,POLL*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
 """  # noqa: E501 (inline JavaScript)
 
@@ -372,7 +403,23 @@ def shown_title(title: str) -> str:
     return _COPY_OF.sub("", title) or title
 
 
-def _card(card: Card, rs: list[resumes.Resume]) -> str:
+def _posted(card: Card, now: dt.datetime | None, hot_minutes: int) -> str:
+    """ " · posted 7 min ago" (bold when inside the "just posted" window)."""
+    age = minutes_since(card.lead, now) if now else None
+    if age is None:
+        return ""
+    text = f"posted {fresh.ago(age)}"
+    if hot_minutes and age <= hot_minutes:
+        return f' · <b class="hot">{html.escape(text)} — apply first</b>'
+    return f" · {html.escape(text)}"
+
+
+def _card(
+    card: Card,
+    rs: list[resumes.Resume],
+    now: dt.datetime | None = None,
+    hot_minutes: int = 0,
+) -> str:
     e = html.escape
     x = card.lead
     ai = '<span class="ai">AI</span>' if is_ai(x) else ""
@@ -407,7 +454,7 @@ def _card(card: Card, rs: list[resumes.Resume]) -> str:
     return (
         f'<div class="card" data-id="{e(x.id, quote=True)}">{head}'
         f'<div class="meta"><span{fit}>{e(line(x))}</span> · via {e(x.label)}'
-        f" · listed {e(card.day)}</div>"
+        f" · listed {e(card.day)}{_posted(card, now, hot_minutes)}</div>"
         f'<div class="meta">{e("; ".join(x.reasons))}</div>'
         f"{_apply_block(card)}"
         f"{_resume_block(card, rs)}"
@@ -456,23 +503,70 @@ def _apply_block(card: Card) -> str:
 
 
 def _section(
-    title: str, cards: list[Card], rs: list[resumes.Resume], empty: str
+    title: str,
+    cards: list[Card],
+    rs: list[resumes.Resume],
+    empty: str,
+    now: dt.datetime | None = None,
+    hot_minutes: int = 0,
 ) -> str:
-    body = "".join(_card(c, rs) for c in cards) or f'<p class="empty">{empty}</p>'
+    body = "".join(_card(c, rs, now, hot_minutes) for c in cards) or (
+        f'<p class="empty">{empty}</p>'
+    )
     return f"<h2>{html.escape(title)} ({len(cards)})</h2>{body}"
+
+
+def _sites(rows: list[jobsites.SiteLinks]) -> str:
+    """Searches on job sites that need your sign-in: links only, opened in
+    this browser; workgraph never reads these sites."""
+    if not rows:
+        return ""
+    e = html.escape
+    out = []
+    for row in rows:
+        links = " · ".join(
+            f'<a href="{e(url, quote=True)}" target="_blank" '
+            f'rel="noopener noreferrer">{e(text)}</a>'
+            for text, url in row.links
+        )
+        notes = [n for n in (row.newest, row.site.note) if n]
+        if row.bookmarked:
+            notes.append(f"{row.bookmarked} in your bookmarks")
+        meta = f' <span class="meta">({e("; ".join(notes))})</span>' if notes else ""
+        out.append(f"<li><b>{e(row.site.label)}</b>: {links}{meta}</li>")
+    return (
+        '<details class="sites" open><summary>Search job sites that need your '
+        f'sign-in ({len(rows)})</summary><ul class="sites">{"".join(out)}</ul>'
+        '<p class="meta">Links only: they open in this browser, signed in as you. '
+        "workgraph never reads these sites.</p></details>"
+    )
 
 
 def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
     e = html.escape
     rs = board.resumes
-    if not board.day:
+    hot = cfg.fresh_minutes
+    just = (
+        _section(
+            f"Just posted (last {fresh.WINDOW_HOURS} h, newest first)",
+            board.just_posted,
+            rs,
+            "Nothing new since the last daily run.",
+            board.now,
+            hot,
+        )
+        if hot or board.just_posted
+        else ""
+    )
+    sites = _sites(board.sites)
+    if not board.day and not board.just_posted:
         main = (
             '<p class="empty">No runs yet: <code>workgraph agents career leads run'
-            "</code></p>"
+            "</code></p>" + sites
         )
     else:
         stale = (
-            f' · <span class="miss">last run {e(board.day)}, not today</span>'
+            f' · <span class="miss">last run {e(board.day or "none")}, not today</span>'
             if board.day != board.today
             else ""
         )
@@ -486,12 +580,18 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
             "first, from interview pages in your website index. Then click "
             "<b>I applied</b>: it moves to Applied and into "
             "<code>career jobs</code> with a follow-up in 7 days.</p>"
-            + _section("New today", board.new, rs, "Nothing new in this run.")
+            + just
+            + sites
+            + _section(
+                "New today", board.new, rs, "Nothing new in this run.", board.now, hot
+            )
             + _section(
                 "Still open",
                 board.earlier,
                 rs,
                 f"Nothing left from the last {EARLIER_DAYS} runs.",
+                board.now,
+                hot,
             )
             + _section("Applied", board.applied, rs, "Nothing marked applied yet.")
             + (
@@ -523,6 +623,7 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
         '<meta name=viewport content="width=device-width,initial-scale=1">'
         f'<meta name="board-token" content="{e(token, quote=True)}">'
         f'<meta name="board-stamp" content="{e(board.stamp(), quote=True)}">'
+        f'<meta name="board-poll" content="{60 if hot else 600}">'
         '<link rel=icon href="data:,">'
         f"<title>Job leads</title><style>{_CSS}</style></head><body>"
         f'<h1>Job leads</h1><main id="board">{main}</main>'
@@ -537,6 +638,7 @@ def state(board: Board) -> str:
             "day": board.day,
             "new": len(board.new),
             "earlier": len(board.earlier),
+            "just_posted": len(board.just_posted),
             "applied": len(board.applied),
         }
     )

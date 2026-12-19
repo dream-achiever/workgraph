@@ -19,6 +19,7 @@ from workgraph.agents.career.leads import (
     board,
     digest,
     fetch,
+    jobsites,
     rank,
     resumes,
     runner,
@@ -27,11 +28,13 @@ from workgraph.agents.career.leads import (
     tailor,
 )
 from workgraph.agents.career.leads import config as lcfg
-from workgraph.agents.career.leads.normalize import Lead
+from workgraph.agents.career.leads import fresh as freshmod
+from workgraph.agents.career.leads.normalize import Lead, minutes_since
 from workgraph.agents.career.store import read_obj, read_rows
 from workgraph.agents.context import HubPaths
 
 JOB = "career-leads"
+FRESH_JOB = "career-leads-fresh"
 
 
 def _log(msg: str) -> None:
@@ -55,6 +58,15 @@ def add_parsers(sub: Any) -> None:
         "--notify", action="store_true", help="post one notification (the daily job)"
     )
     r.add_argument("--quiet", action="store_true", help="print only the summary line")
+    fr = ls.add_parser(
+        "fresh",
+        help="Just posted: read the cheap boards now, announce jobs posted minutes "
+        "ago (the frequent job)",
+    )
+    fr.add_argument(
+        "--notify", action="store_true", help="banner for jobs posted minutes ago"
+    )
+    fr.add_argument("--quiet", action="store_true", help="print only the summary line")
     li = ls.add_parser(
         "list", help="The saved list (default: the latest run, new leads)"
     )
@@ -244,6 +256,31 @@ def add_parsers(sub: Any) -> None:
         "software engineer, '' = none (frontend,mobile,test,crm,product-manager,"
         "people-manager,embedded,desktop,game-3d)",
     )
+    c.add_argument(
+        "--fresh-minutes",
+        type=int,
+        help="a job posted at most this many minutes ago goes first and is announced; "
+        "0 = off (adds the frequent `career-leads-fresh` job on `schedule install`)",
+    )
+    c.add_argument(
+        "--fresh-every-minutes", type=int, help="how often the fresh job runs (>= 5)"
+    )
+    c.add_argument(
+        "--site-links",
+        choices=["on", "off"],
+        help="board links to searches on sign-in job sites (LinkedIn, Indeed, "
+        "Glassdoor, Naukri, ...), opened in your browser, never fetched",
+    )
+    c.add_argument(
+        "--site-queries",
+        help="comma list of role searches for those links ('' = your include words)",
+    )
+    c.add_argument(
+        "--bookmark-boards",
+        choices=["on", "off"],
+        help="company boards (Greenhouse, Lever, Ashby) in your --chrome-profile "
+        "bookmarks become lead sources",
+    )
     c.add_argument("--add-goal-company", action="append", default=[], metavar="NAME")
     c.add_argument("--remove-goal-company", action="append", default=[], metavar="NAME")
     s = ls.add_parser("schedule", help="Add or remove the daily `career-leads` job")
@@ -295,6 +332,7 @@ def _leads(args: argparse.Namespace, paths: HubPaths, career_cfg: Any) -> int:
     cmd = getattr(args, "leads_command", None) or "list"
     return {
         "run": _run,
+        "fresh": _fresh,
         "list": _list,
         "open": _open,
         "serve": _serve,
@@ -364,6 +402,7 @@ def _run(
         model=model,
         alive=None if args.no_links else fetch.alive,
         log=_log,
+        boards=bookmarked_boards(paths, cfg),
     )
     day = dt.date.fromisoformat(res.day)
     md, leads = write_outputs(paths, cfg, day)
@@ -402,6 +441,55 @@ def _run(
                 _log(f"notification failed: {exc}")
     ok = len(errors) < max(1, len(res.status))
     return 0 if ok else 1  # fail only when every source failed
+
+
+def bookmarked_boards(paths: HubPaths, cfg: lcfg.LeadsConfig) -> list[str]:
+    """Company boards in your bookmarks (setting ``bookmark_boards``); [] when
+    off or the bookmarks cannot be read."""
+    if not cfg.bookmark_boards:
+        return []
+    try:
+        return jobsites.from_bookmarks(cfg, paths.home)[0]
+    except (OSError, ValueError) as exc:
+        _log(f"bookmarks not read: {exc}")
+        return []
+
+
+def _fresh(
+    args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
+) -> int:
+    if not cfg.fresh_minutes:
+        print("just posted is off: `career leads config --fresh-minutes 10`")
+        return 0
+    cfg.companies = list(dict.fromkeys([*cfg.companies, *applylink.discovered(paths)]))
+    now = dt.datetime.now(dt.UTC)
+    res = freshmod.run(
+        paths, cfg, boards=bookmarked_boards(paths, cfg), now=now, log=_log
+    )
+    if res.new:
+        get = fetch.cached(lcfg.leads_dir(paths) / "cache", 7 * 86400)
+        applylink.resolve_many(paths, res.new, get)  # free steps; no web search
+    errors = [k for k, v in res.status.items() if v.startswith("error")]
+    print(
+        f"{res.day}: {res.fetched} fetched from {len(res.status)} source(s), "
+        f"{len(res.new)} just posted, {len(res.hot)} in the last "
+        f"{cfg.fresh_minutes + cfg.fresh_every_minutes} min; "
+        f"{len(errors)} source error(s)"
+    )
+    if not args.quiet:
+        for x in res.new:
+            age = freshmod.ago(minutes_since(x, now) or 0)
+            print(f"  {age:>10}  {x.title} — {x.company}  {x.url}")
+    if args.notify and cfg.notify:
+        note = freshmod.notification(res.hot, now)
+        if note:
+            from workgraph.agents.study import notifier
+
+            try:
+                notifier.post(paths, [note], click=serve.url(cfg))
+            except (RuntimeError, OSError) as exc:
+                _log(f"notification failed: {exc}")
+    return 0 if len(errors) < max(1, len(res.status)) else 1
 
 
 def _list(
@@ -845,6 +933,11 @@ def _config(
         setv("chrome_profile", args.chrome_profile)
     setv("max_per_day", args.max_per_day)
     setv("max_age_days", args.max_age_days)
+    setv("fresh_minutes", args.fresh_minutes)
+    setv("fresh_every_minutes", args.fresh_every_minutes)
+    if args.site_queries is not None:
+        queries = [q.strip() for q in args.site_queries.split(",") if q.strip()]
+        setv("site_queries", queries)
     if args.types is not None:
         setv("types", [t.strip() for t in args.types.split(",") if t.strip()])
     for flag, key in (
@@ -854,6 +947,8 @@ def _config(
         ("tailor", "tailor"),
         ("any_hours", "any_hours"),
         ("company_boards_any_age", "company_boards_any_age"),
+        ("site_links", "site_links"),
+        ("bookmark_boards", "bookmark_boards"),
     ):
         value = getattr(args, flag)
         if value:
@@ -952,6 +1047,34 @@ def leads_job(cfg: lcfg.LeadsConfig) -> Any:
     )
 
 
+def fresh_job(cfg: lcfg.LeadsConfig) -> Any:
+    """The frequent "just posted" job: rules only, cheap boards, no model."""
+    from workgraph.agents.schedule.model import Job, Step
+
+    return Job(
+        name=FRESH_JOB,
+        steps=[
+            Step(
+                [
+                    "workgraph",
+                    "agents",
+                    "career",
+                    "leads",
+                    "fresh",
+                    "--notify",
+                    "--quiet",
+                ],
+                600,
+            )
+        ],
+        every_minutes=cfg.fresh_every_minutes,
+        days=list(cfg.days),
+        requires=["network"],
+        notify="failure",
+        writes=["~/.agents/career"],
+    )
+
+
 def _schedule(
     args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
 ) -> int:
@@ -960,18 +1083,29 @@ def _schedule(
     job = leads_job(cfg)
     if args.action == "print":
         print(json.dumps(job.to_json(), indent=2))
+        if cfg.fresh_minutes:
+            print(json.dumps(fresh_job(cfg).to_json(), indent=2))
         return 0
     jobs = load_jobs(paths)
     if args.action == "remove":
         jobs.pop(JOB, None)
+        jobs.pop(FRESH_JOB, None)
         save_jobs(paths, jobs)
-        print(f"removed job {JOB}")
+        print(f"removed job {JOB} (and {FRESH_JOB})")
         return 0
     job.validate()
     jobs[JOB] = job
+    if cfg.fresh_minutes:
+        fj = fresh_job(cfg)
+        fj.validate()
+        jobs[FRESH_JOB] = fj
+    else:
+        jobs.pop(FRESH_JOB, None)  # just posted turned off
     save_jobs(paths, jobs)
     when = ",".join(cfg.days) if cfg.days else "daily"
     print(f"added job {JOB}: {when} at {cfg.at} (missed: on wake the same day)")
+    if cfg.fresh_minutes:
+        print(f"added job {FRESH_JOB}: every {cfg.fresh_every_minutes} min")
     return 0
 
 

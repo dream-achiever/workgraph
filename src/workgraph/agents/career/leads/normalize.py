@@ -7,7 +7,9 @@ and only ever given to a local model as data.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import email.utils
 import html
 import re
 import urllib.parse
@@ -29,6 +31,7 @@ class Lead:
     title: str
     company: str
     posted: str = ""  # YYYY-MM-DD
+    posted_at: str = ""  # exact UTC time (YYYY-MM-DDTHH:MM:SSZ), when posted
     location: str = ""  # the post's own location/eligibility text
     types: list[str] = field(default_factory=list)  # posted engagement types
     pay: str = ""
@@ -132,6 +135,47 @@ def date_of(value: Any) -> str:
         pass
     parsed = feeds.parse_date(text)
     return parsed.isoformat() if parsed else ""
+
+
+def stamp_of(value: Any) -> str:
+    """Exact UTC time ``YYYY-MM-DDTHH:MM:SSZ`` from an ISO string with a time,
+    epoch seconds or epoch milliseconds; "" when only a date (or nothing) is
+    known: a bare date says nothing about minutes."""
+    if value in (None, ""):
+        return ""
+    when: dt.datetime | None = None
+    if isinstance(value, (int, float)) or (isinstance(value, str) and value.isdigit()):
+        n = float(value)
+        if n > 1e12:
+            n /= 1000
+        try:
+            when = dt.datetime.fromtimestamp(n, dt.UTC)
+        except (OverflowError, OSError, ValueError):
+            return ""
+    else:
+        text = str(value).strip()
+        if "T" in text or " " in text.strip():
+            try:
+                when = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+            except ValueError:
+                with contextlib.suppress(TypeError, ValueError, IndexError):
+                    when = email.utils.parsedate_to_datetime(text)  # RSS pubDate
+    if when is None:
+        return ""
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=dt.UTC)
+    return when.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def minutes_since(lead: Lead, now: dt.datetime) -> float | None:
+    """Minutes from the post's exact time to ``now``; None without one."""
+    if not lead.posted_at:
+        return None
+    try:
+        when = dt.datetime.fromisoformat(lead.posted_at.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return max(0.0, (now.astimezone(dt.UTC) - when).total_seconds() / 60)
 
 
 def dedupe(

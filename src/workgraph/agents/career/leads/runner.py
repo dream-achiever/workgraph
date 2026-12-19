@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -112,12 +112,14 @@ def run(
     model: tuple[Any, str] | None = None,
     alive: Callable[[str], bool | None] | None = fetchmod.alive,
     log: Log = lambda _m: None,
+    boards: Sequence[str] = (),
 ) -> RunResult:
     day = cfgmod.today(cfg, now)
     folder = cfgmod.leads_dir(paths)
     cache = folder / "cache"
     get = fetch or fetchmod.cached(cache, cfg.refetch_hours * 3600)
-    srcs = sources.enabled(cfg)
+    # boards: company boards in your bookmarks (none: the call as before)
+    srcs = sources.enabled(cfg, boards) if boards else sources.enabled(cfg)
     ai_boards = {s.name for s in srcs if s.ai}
     raw, status = sources.collect(srcs, get, log)
     res = RunResult(day=day.isoformat(), fetched=len(raw), status=status)
@@ -253,13 +255,7 @@ def load_day(paths: HubPaths, day: dt.date | None = None) -> dict[str, Any]:
 
 def find_lead(paths: HubPaths, lead_id: str, days: int = 30) -> Lead:
     """The newest saved copy of a lead (by id prefix) from the last ``days`` runs."""
-    folder = cfgmod.leads_dir(paths)
-    files = (
-        sorted(folder.glob("????-??-??.json"), reverse=True)[:days]
-        if folder.is_dir()
-        else []
-    )
-    for f in files:
+    for f in cfgmod.lead_files(paths, days):
         for raw in read_obj(f).get("leads") or []:
             if str(raw.get("id", "")).startswith(lead_id):
                 return Lead.from_json(raw)

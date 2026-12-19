@@ -5,6 +5,9 @@
 # board's own URL. Calls are cached for `refetch_hours` (default 6 h) per URL.
 # Turn one off with `career leads sources --off NAME`; add your own boards with
 # `career leads config --add-company greenhouse:<board>` (or lever:, ashby:).
+# `fresh = true`: one cheap, newest-first call that allows asking often; the
+# frequent "just posted" run (`career leads fresh`) reads only these and the
+# company boards (one public ATS API call each), never a board with a call limit.
 # `ai = true` marks a company board that hires for AI work: its leads get the AI boost
 # only when the post itself is about AI, never from the company name alone.
 
@@ -20,6 +23,7 @@ name = "remoteok"
 label = "Remote OK"
 kind = "remoteok"
 url = "https://remoteok.com/api"
+fresh = true
 terms = "link back to the Remote OK URL and name Remote OK"
 
 [[source]]
@@ -28,6 +32,7 @@ label = "Himalayas"
 kind = "himalayas"
 url = "https://himalayas.app/jobs/api?limit=20"
 pages = 10
+fresh = true
 
 # Searches for AI work that is contract or part-time (Himalayas has ~100k jobs; the
 # plain feed above only reaches the newest few hundred).
@@ -116,6 +121,7 @@ name = "weworkremotely"
 label = "We Work Remotely"
 kind = "rss"
 url = "https://weworkremotely.com/remote-jobs.rss"
+fresh = true
 
 [[source]]
 name = "workingnomads"

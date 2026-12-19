@@ -47,6 +47,21 @@ def leads_dir(paths: HubPaths) -> Path:
     return career_dir(paths) / "leads"
 
 
+def fresh_dir(paths: HubPaths) -> Path:
+    """Leads of the frequent "just posted" run (fresh.py), a file per day."""
+    return leads_dir(paths) / "fresh"
+
+
+def lead_files(paths: HubPaths, days: int) -> list[Path]:
+    """Day files of the last ``days`` runs, then the "just posted" files of
+    those days (a lead is in one of them), newest first in each."""
+    out: list[Path] = []
+    for folder in (leads_dir(paths), fresh_dir(paths)):
+        if folder.is_dir():
+            out += sorted(folder.glob("????-??-??.json"), reverse=True)[:days]
+    return out
+
+
 def local_tz_name() -> str:
     """This Mac's IANA zone (``/etc/localtime`` link), else ``UTC``."""
     with contextlib.suppress(OSError):
@@ -134,6 +149,17 @@ class LeadsConfig:
     sort: str = "goal"  # goal = goal fit, AI, score (as before); pay = best pay first
     tailor: bool = False  # a one-page A4 résumé PDF per new lead (tailor.py)
     tailor_dir: str = ""  # where they go, a folder per company; "" = leads/tailored
+    # "just posted": a job posted at most this many minutes ago is shown first and
+    # announced; the frequent run asks the cheap boards every `fresh_every_minutes`
+    fresh_minutes: int = 0  # 0 = off (the daily run only, as before)
+    fresh_every_minutes: int = 10
+    # links on the board to job sites that need your sign-in (LinkedIn, Indeed,
+    # Naukri, ...): opened in your browser, never fetched by workgraph
+    site_links: bool = False
+    site_queries: list[str] = field(default_factory=list)  # [] = from your goal
+    # company job boards (Greenhouse, Lever, Ashby) in your browser bookmarks
+    # (profile `chrome_profile`) become lead sources
+    bookmark_boards: bool = False
 
     # ------------------------------------------------------------------ checks
 
@@ -171,6 +197,10 @@ class LeadsConfig:
             raise ValueError("port: 1024 to 65535")
         self.search.validate()
         self.goal.validate()
+        if not 0 <= self.fresh_minutes <= 1440:
+            raise ValueError("fresh_minutes: 0 (off) to 1440")
+        if not 5 <= self.fresh_every_minutes <= 1440:
+            raise ValueError("fresh_every_minutes: 5 to 1440")
         if self.sort not in SORTS:
             raise ValueError(f"sort {self.sort!r}: one of {', '.join(SORTS)}")
         names = [r.name.lower() for r in self.resumes]
@@ -234,6 +264,11 @@ class LeadsConfig:
             "sort": self.sort,
             "tailor": self.tailor,
             "tailor_dir": self.tailor_dir,
+            "fresh_minutes": self.fresh_minutes,
+            "fresh_every_minutes": self.fresh_every_minutes,
+            "site_links": self.site_links,
+            "site_queries": self.site_queries,
+            "bookmark_boards": self.bookmark_boards,
         }
 
 
@@ -271,13 +306,20 @@ def load(paths: HubPaths) -> LeadsConfig:
         "languages",
         "companies",
         "days",
+        "site_queries",
     ):
         if key in raw:
             setattr(cfg, key, _strs(raw, key))
     for key in ("min_overlap_hours", "min_hourly_usd", "refetch_hours"):
         with contextlib.suppress(TypeError, ValueError):
             setattr(cfg, key, float(raw.get(key, getattr(cfg, key))))
-    for key in ("max_per_day", "max_age_days", "port"):
+    for key in (
+        "max_per_day",
+        "max_age_days",
+        "port",
+        "fresh_minutes",
+        "fresh_every_minutes",
+    ):
         with contextlib.suppress(TypeError, ValueError):
             setattr(cfg, key, int(raw.get(key, getattr(cfg, key))))
     for key in (
@@ -287,6 +329,8 @@ def load(paths: HubPaths) -> LeadsConfig:
         "tailor",
         "any_hours",
         "company_boards_any_age",
+        "site_links",
+        "bookmark_boards",
     ):
         if key in raw:
             setattr(cfg, key, bool(raw[key]))

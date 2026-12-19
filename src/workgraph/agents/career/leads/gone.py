@@ -56,12 +56,7 @@ def open_leads(paths: HubPaths, skip: Iterable[str] = ()) -> list[Lead]:
     not applied to (a pipeline job at stage ``lead`` still counts as open),
     not in ``skip``, not already gone and not dropped by today's rules
     (``rank.off_now``)."""
-    folder = cfgmod.leads_dir(paths)
-    files = (
-        sorted(folder.glob("????-??-??.json"), reverse=True)[:DAYS]
-        if folder.is_dir()
-        else []
-    )
+    files = cfgmod.lead_files(paths, DAYS)  # "just posted" leads too
     done = {k for k, j in pipeline.by_lead(paths).items() if j.get("stage") != "lead"}
     drop = done | set(skip) | load(paths)
     cfg = cfgmod.load(paths)

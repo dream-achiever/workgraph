@@ -1,0 +1,160 @@
+# Job sites that need your sign-in or forbid automated reading (LinkedIn, Indeed,
+# Glassdoor, Naukri, ...). workgraph never fetches them: the board only links to a
+# search on each, opened in your own browser (setting `site_links`).
+#
+# search: a URL with {q} (the role, URL-encoded), {slug} (the role as words-with-
+#   dashes), {where} (your country, or Worldwide) and {seconds} (the "just posted"
+#   window in seconds); one link per role query. Without {q} it is one link.
+# newest: what the link's date filter shows ("" = the site has no date filter);
+#   {minutes} is the "just posted" window.
+# page: a plain link when there is no search URL.
+# show: "always", or "bookmarked" = only when the site is in your bookmarks.
+# hosts: host names that count as this site in your bookmarks.
+
+[[site]]
+name = "linkedin"
+label = "LinkedIn"
+hosts = ["linkedin.com"]
+search = "https://www.linkedin.com/jobs/search/?keywords={q}&location={where}&f_WT=2&f_TPR=r{seconds}&sortBy=DD"
+newest = "remote, posted in the last {minutes} min, newest first"
+show = "always"
+
+[[site]]
+name = "indeed"
+label = "Indeed"
+hosts = ["indeed.com"]
+search = "https://www.indeed.com/jobs?q={q}&l=Remote&fromage=1&sort=date"
+newest = "remote, last 24 h, newest first"
+show = "always"
+
+[[site]]
+name = "glassdoor"
+label = "Glassdoor"
+hosts = ["glassdoor.com", "glassdoor.co.in"]
+search = "https://www.glassdoor.com/Job/jobs.htm?sc.keyword={q}&remoteWorkType=1&fromAge=1&sortBy=date_desc"
+newest = "remote, last 24 h, newest first"
+show = "always"
+
+[[site]]
+name = "naukri"
+label = "Naukri"
+hosts = ["naukri.com"]
+search = "https://www.naukri.com/{slug}-jobs?k={q}&wfhType=2&jobAge=1"
+newest = "remote, last 24 h"
+show = "always"
+
+[[site]]
+name = "ambitionbox"
+label = "AmbitionBox"
+hosts = ["ambitionbox.com"]
+search = "https://www.ambitionbox.com/jobs/search?tag={q}"
+newest = ""
+show = "always"
+
+[[site]]
+name = "turing"
+label = "Turing"
+hosts = ["turing.com"]
+page = "https://developers.turing.com/dashboard/jobs"
+newest = ""
+note = "your Turing jobs (signed in); Turing's public board is also read as a source"
+show = "always"
+
+[[site]]
+name = "outlier"
+label = "Outlier"
+hosts = ["outlier.ai"]
+page = "https://app.outlier.ai/en/expert/opportunities"
+newest = ""
+note = "opportunities tab (signed in)"
+show = "always"
+
+[[site]]
+name = "giantmind"
+label = "Giantmind Solutions"
+hosts = ["gmindsolution.com"]
+search = "https://www.linkedin.com/jobs/search/?keywords=Giantmind%20Solutions&f_TPR=r86400&sortBy=DD"
+newest = "on LinkedIn, last 24 h"
+note = "posts on LinkedIn and Indeed only"
+show = "always"
+
+[[site]]
+name = "aqusag"
+label = "Aqusag"
+hosts = ["aqusag.com"]
+page = "https://www.aqusag.com/jobs"
+newest = ""
+note = "also read as a source"
+show = "always"
+
+[[site]]
+name = "wellfound"
+label = "Wellfound"
+hosts = ["wellfound.com", "angel.co"]
+page = "https://wellfound.com/jobs"
+newest = ""
+show = "bookmarked"
+
+[[site]]
+name = "hirist"
+label = "Hirist"
+hosts = ["hirist.com", "hirist.tech"]
+page = "https://www.hirist.tech/"
+newest = ""
+show = "bookmarked"
+
+[[site]]
+name = "instahyre"
+label = "Instahyre"
+hosts = ["instahyre.com"]
+page = "https://www.instahyre.com/search-jobs/"
+newest = ""
+show = "bookmarked"
+
+[[site]]
+name = "cutshort"
+label = "Cutshort"
+hosts = ["cutshort.io"]
+page = "https://cutshort.io/jobs"
+newest = ""
+show = "bookmarked"
+
+[[site]]
+name = "workatastartup"
+label = "Work at a Startup"
+hosts = ["workatastartup.com"]
+page = "https://www.workatastartup.com/jobs"
+newest = ""
+show = "bookmarked"
+
+[[site]]
+name = "startupjobs"
+label = "startup.jobs"
+hosts = ["startup.jobs"]
+page = "https://startup.jobs/"
+newest = ""
+show = "bookmarked"
+
+[[site]]
+name = "relocateme"
+label = "Relocate.me"
+hosts = ["relocate.me"]
+page = "https://relocate.me/search"
+newest = ""
+show = "bookmarked"
+
+[[site]]
+name = "foundit"
+label = "foundit"
+hosts = ["foundit.in", "monsterindia.com"]
+page = "https://www.foundit.in/"
+newest = ""
+show = "bookmarked"
+
+[[site]]
+name = "iimjobs"
+label = "iimjobs"
+hosts = ["iimjobs.com"]
+page = "https://www.iimjobs.com/"
+newest = ""
+show = "bookmarked"
