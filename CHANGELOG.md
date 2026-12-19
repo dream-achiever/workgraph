@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.169.2] - 2026-12-19
+
+- fix(health): run the health check hourly while online and stop filing reinstalls, missing scripts, sitemap 429s and cut names as failures
+
 ## [0.169.1] - 2026-12-19
 
 - fix(career): run the just-posted leads job in its own schedule lane

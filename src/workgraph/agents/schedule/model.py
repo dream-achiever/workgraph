@@ -180,12 +180,16 @@ def builtin_job(kind: str) -> Job:
             builtin="learn",
         )
     if kind == "health":
-        # no models: after the evening study slot (21:00) and at login
+        # no models: every hour, around the clock, while online (fix, then
+        # verify: earlier fixes re-checked, issues closed or reopened), plus
+        # the old 21:45 slot after the evening study run and at login
         return Job(
             name="health",
             steps=[Step(["workgraph", "agents", "health", "run", "--scheduled"], 600)],
             at=["21:45"],
+            every_minutes=60,
             on=["login"],
+            requires=["network"],
             notify="never",  # health notifies once per "needs you" item itself
             writes=["~/.agents/pending/health.md"],
             builtin="health",

@@ -256,6 +256,11 @@ def _cmd_runtime_bench(args: argparse.Namespace, paths: HubPaths) -> int:
     latest = runtime_bench.out_dir(paths) / "latest.md"
     if args.report:
         if not latest.is_file():
+            from workgraph import featurelog
+
+            # an answer, not a fault: exit 1 stays for scripts, the feature
+            # log records it as refused (2026-12-19 00:31 was filed a failure)
+            featurelog.verdict("no runtime-bench report yet")
             print(
                 "no runtime-bench report yet: run `workgraph agents models "
                 "runtime-bench` inside the model hours"

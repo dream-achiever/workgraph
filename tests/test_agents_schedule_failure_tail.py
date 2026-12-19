@@ -56,4 +56,29 @@ def test_builtin_health_job() -> None:
     job = builtin_job("health")
     job.validate()
     assert job.at == ["21:45"] and job.on == ["login"] and not job.models
+    # hourly around the clock while online (2026-12-19), the slot unchanged
+    assert job.every_minutes == 60 and job.requires == ["network"]
     assert job.steps[0].argv[:4] == ["workgraph", "agents", "health", "run"]
+
+
+def test_package_metadata_lost_mid_reinstall_is_updated_mid_run() -> None:
+    # 2026-12-19 00:51: `agents sync` (00:50:20-00:51:14) died with
+    # "No package metadata was found." while the post-commit reinstall ran
+    from workgraph.agents.schedule import remedies
+
+    assert remedies.updated_mid_run("agents sync: No package metadata was found.")
+    assert not remedies.updated_mid_run("agents sync: no such file")
+
+
+def test_a_missing_job_script_has_its_own_remedy(tmp_path: Path) -> None:
+    # 2026-12-18/19: codekb_preprod_sync.py lived on another branch
+    from workgraph.agents import HubPaths
+    from workgraph.agents.schedule import remedies
+
+    r = remedies.match(
+        HubPaths(tmp_path),
+        "python3: can't open file '/x/y/codekb_preprod_sync.py': "
+        "[Errno 2] No such file or directory",
+    )
+    assert r is not None and r.name == "missing-script"
+    assert "--disabled" in r.remedy

@@ -130,3 +130,45 @@ def test_the_time_limit_holds_inside_a_slow_site(
     assert out["ex.com"]["fetched"] < len(URLS)
     assert now[0] <= 60 + 3 * 25  # robots, sitemap, then pages until the limit
     assert any("time limit reached; the rest wait" in m for m in logs)
+
+
+class Maps(Web):
+    """Two sitemaps in robots.txt; ``fail`` may name either."""
+
+    def __call__(self, url: str) -> bytes:
+        if url == "https://ex.com/robots.txt":
+            self.calls.append(url)
+            return (
+                b"User-agent: *\nSitemap: https://ex.com/a.xml\n"
+                b"Sitemap: https://ex.com/b.xml\n"
+            )
+        if url == "https://ex.com/b.xml" and url not in self.fail:
+            self.calls.append(url)
+            return MAP
+        return super().__call__(url)
+
+
+def test_a_429_on_a_sitemap_stops_the_site_before_any_page(tmp_path: Path) -> None:
+    # 2026-12-19 09:54: baeldung.com answered 429 on two sitemaps, then on a
+    # page; health filed it as an http-429-loop. The first 429 now ends it.
+    from workgraph.agents.study import site_pause
+
+    today = dt.date.today()
+    paths, site = _site(tmp_path)
+    web = Maps({"https://ex.com/a.xml": _http("a", 429)})
+    logs: list[str] = []
+    counts = sites.sync_site(paths, site, web, log=logs.append, pause=0, today=today)
+    assert web.calls == ["https://ex.com/robots.txt", "https://ex.com/a.xml"]
+    assert counts["fetched"] == 0
+    assert site_pause.paused(paths, today) == {"ex.com"}
+    assert "ex.com: rate limited; skipped for the rest of today" in "\n".join(logs)
+
+
+def test_a_sitemap_error_that_is_not_429_still_reads_the_next_one(
+    tmp_path: Path,
+) -> None:
+    _, site = _site(tmp_path)
+    web = Maps({"https://ex.com/a.xml": _http("a", 500)})
+    _, urls, unreadable = sites.listing(site, web)
+    assert unreadable == 1 and "https://ex.com/b.xml" in web.calls
+    assert set(URLS) <= set(urls)  # unchanged: one bad sitemap, not a stop

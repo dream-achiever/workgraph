@@ -192,8 +192,11 @@ def test_tree_counts_a_refusal_as_a_good_run() -> None:
         ["agents", "health", "status", "no-such-feature"],
         # undo of a fix id that does not exist
         ["agents", "health", "undo", "zzzzzz"],
+        # no report written yet (2026-12-19 00:31 was filed a failure)
+        ["agents", "models", "runtime-bench", "--report"],
     ],
-    ids=["lessons-add", "office-add", "handoff-resume", "health-status", "health-undo"],
+    ids=["lessons-add", "office-add", "handoff-resume", "health-status", "health-undo",
+         "runtime-bench-report"],
 )  # fmt: skip
 def test_refused_input_is_logged_as_refused_not_as_a_failure(
     argv: list[str],

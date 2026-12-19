@@ -5,6 +5,7 @@ contained -> fixed -> reopened / quiet) and the auto-fix playbook."""
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime as dt
 import json
 from pathlib import Path
@@ -132,6 +133,9 @@ def test_status_has_a_row_per_job_and_names_the_exact_error(tmp_path: Path) -> N
     assert "fix:   automatic: the runner runs the step again once" in detail
     with pytest.raises(ValueError):
         status.render_feature(st, "no-such-feature")
+    # a unique start of a name is enough; an ambiguous one names the choices
+    assert status.render_feature(st, "career-lea") == detail
+    assert all(r.feature in table for r in st.rows)  # names never cut
     out = status.as_json(st)
     assert json.loads(json.dumps(out))["features"]
 
@@ -390,3 +394,24 @@ def test_hub_issue_names_doctors_fix_and_short_pages_are_automatic(
     [f] = [f for r in st.rows for f in r.found if f.feature == "skills"]
     assert status._handled(st, f) == "needs you: add 'description:'"
     assert playbook.auto_for("pages-short", "9 page(s) ended as `short`")
+
+
+def test_long_feature_names_are_shown_whole_and_found_by_their_start(
+    tmp_path: Path,
+) -> None:
+    # 2026-12-17: the table cut "campaign-ai-dlc.deployed-ref-sync" and
+    # "...-vpn" to "campaign-ai-dlc.deployed"; `health status` refused it
+    paths = health_hub.make(tmp_path)
+    st = status.build(paths, now=NOW)
+    long_a = "campaign-ai-dlc.deployed-ref-sync"
+    base = st.rows[0]
+    st.rows += [
+        dataclasses.replace(base, feature=long_a),
+        dataclasses.replace(base, feature=long_a + "-vpn"),
+    ]
+    table = status.render_table(st)
+    assert long_a + "-vpn" in table
+    with pytest.raises(ValueError, match="could be: " + long_a):
+        status.render_feature(st, "campaign-ai-dlc.deployed")
+    assert status.render_feature(st, long_a).startswith(long_a + " ")
+    assert status.render_feature(st, long_a + "-v").startswith(long_a + "-vpn")

@@ -244,15 +244,18 @@ def _handled(st: Status, f: Found) -> str:
 
 
 def render_table(st: Status, limit: int = 20) -> str:
+    # names are never cut: `health status NAME` takes the name as shown
+    # (2026-12-17: "campaign-ai-dlc.deployed" was two jobs cut to 24 chars)
+    w = max([24, *(len(r.feature) for r in st.rows)])
     out = [
-        f"{'feature':24} {'state':8} {'runs':>5} {'ok':>4} {'fail':>4} "
+        f"{'feature':{w}} {'state':8} {'runs':>5} {'ok':>4} {'fail':>4} "
         f"{'defer':>5} {'issues':>6}  {'last ok':16}  top issue"
     ]
     for r in st.rows:
         live = sum(1 for f in r.found if st.state(f) in ("new", *issues.ACTIVE))
         bad = r.runs.get("failed", 0) + r.runs.get("review", 0)
         out.append(
-            f"{r.feature[:24]:24} {r.state:8} {sum(r.runs.values()):>5} "
+            f"{r.feature:{w}} {r.state:8} {sum(r.runs.values()):>5} "
             f"{r.runs.get('ok', 0):>4} {bad:>4} {r.runs.get('deferred', 0):>5} "
             f"{live:>6}  {_when(r.last_ok):16}  {_top(st, r)}"
         )
@@ -268,13 +271,14 @@ def render_table(st: Status, limit: int = 20) -> str:
         )
     )
     if act:
+        fw = max([16, *(len(f.feature) for f in act[:limit])])
         out.append(
-            f"\n{'id':6}  {'state':9} {'feature':16} {'cause':22} "
+            f"\n{'id':6}  {'state':9} {'feature':{fw}} {'cause':22} "
             f"{'count':>5}  {'last':11}  exact error"
         )
         for f in act[:limit]:
             out.append(
-                f"{f.id:6}  {st.state(f):9} {f.feature[:16]:16} {f.name[:22]:22} "
+                f"{f.id:6}  {st.state(f):9} {f.feature:{fw}} {f.name[:22]:22} "
                 f"{f.count:>5}  {f.last:%m-%d %H:%M}  {f.text[:110]}"
             )
         if len(act) > limit:
@@ -289,6 +293,14 @@ def render_table(st: Status, limit: int = 20) -> str:
 
 def render_feature(st: Status, name: str) -> str:
     row = next((r for r in st.rows if r.feature == name), None)
+    if row is None:  # a unique start of a name is enough
+        like = [r for r in st.rows if r.feature.startswith(name)]
+        if len(like) == 1:
+            row = like[0]
+        elif like:
+            raise ValueError(
+                f"feature {name!r} could be: {', '.join(r.feature for r in like)}"
+            )
     if row is None:
         raise ValueError(
             f"no feature {name!r}; one of: {', '.join(r.feature for r in st.rows)}"

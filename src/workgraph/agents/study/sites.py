@@ -274,6 +274,15 @@ def _file(paths: HubPaths, url: str) -> Path:
     return library_dir(paths) / host_of(url) / f"{slug}-{digest}.json"
 
 
+def _rate_limited(paths: HubPaths, url: str, today: dt.date, log: Log) -> None:
+    """HTTP 429: pause the host for the rest of the day (``site_pause``)."""
+    from workgraph.agents.study import site_pause
+
+    now = dt.datetime.combine(today, dt.datetime.now().time())
+    site_pause.pause(paths, host_of(url), 1, "HTTP 429", now)
+    log(f"sites: {host_of(url)}: rate limited; skipped for the rest of today")
+
+
 def sync_site(
     paths: HubPaths,
     site: dict[str, Any],
@@ -307,7 +316,23 @@ def sync_site(
         get = signed_fetch(site, log)
     counts = {"listed": 0, "fetched": 0, "kept": 0, "unchanged": 0, "skipped": 0}
     on_clock = bool(deadline) and clock is time.monotonic  # listing: monotonic
-    rp, urls, unreadable = listing(site, get, log, deadline if on_clock else 0.0)
+    limited: list[str] = []  # a 429 while listing: no page is asked either
+
+    def get_listing(u: str) -> bytes:
+        try:
+            return get(u)
+        except Exception as exc:
+            if getattr(exc, "code", None) == 429:
+                limited.append(u)
+            raise
+
+    rp, urls, unreadable = listing(
+        site, get_listing, log, deadline if on_clock else 0.0
+    )
+    if limited:
+        _rate_limited(paths, limited[0], today, log)
+        counts["listed"] = len(urls)
+        return counts
     todo = sorted(urls)
     counts["listed"] = len(todo)
     in_row = 0  # network failures in a row on this site
@@ -333,12 +358,7 @@ def sync_site(
             log(f"sites: {url}: {type(exc).__name__}: {str(exc)[:100]}")
             code = getattr(exc, "code", None)
             if code == 429:
-                from workgraph.agents.study import site_pause
-
-                now = dt.datetime.combine(today, dt.datetime.now().time())
-                site_pause.pause(paths, host_of(url), 1, "HTTP 429", now)
-                host = host_of(url)
-                log(f"sites: {host}: rate limited; skipped for the rest of today")
+                _rate_limited(paths, url, today, log)
                 break
             in_row = in_row + 1 if isinstance(exc, OSError) and code is None else 0
             if in_row >= NET_FAILS_IN_ROW:
@@ -378,6 +398,7 @@ def listing(
     rp, maps = _robots(site["url"], get)
     urls: dict[str, str] = {}
     unreadable = 0
+    limited = False
     for m in maps:
         if deadline and time.monotonic() >= deadline:
             log(f"sites: {host_of(site['url'])}: time limit reached in its sitemaps")
@@ -387,9 +408,12 @@ def listing(
         except Exception as exc:
             unreadable += 1
             log(f"sites: {host_of(site['url'])}: sitemap {m} unreadable ({exc})")
+            if getattr(exc, "code", None) == 429:  # rate limited: ask no more
+                limited = True  # (baeldung.com 2026-12-19: 3 x 429 in a run)
+                break
     urls = {u: d for u, d in urls.items() if wanted(u, site)}
     late = bool(deadline) and time.monotonic() >= deadline
-    if len(urls) < THIN_SITEMAP and not late:  # a stub: the feed and index links
+    if len(urls) < THIN_SITEMAP and not late and not limited:  # a stub: feed, index
         from workgraph.agents.study import sites_discover
 
         found = sites_discover.discover(site, get)
