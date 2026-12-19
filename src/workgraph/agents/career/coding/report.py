@@ -11,6 +11,7 @@ from workgraph.agents.career.coding import cadence, explain, mastery, mistakes
 from workgraph.agents.career.coding import store as cstore
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import career_store as store
+from workgraph.state import write_text_atomic
 
 
 def load_all(
@@ -221,10 +222,7 @@ def write(paths: HubPaths, cfg: cstore.CodingConfig, now: int) -> Path:
     a["pages"] = pattern_pages(paths, a["topics"], now)
     text = render(a, cfg, cstore.load_state(paths), now)
     store._private(path)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    tmp.chmod(0o600)
-    tmp.replace(path)
+    write_text_atomic(path, text, mode=0o600)
     return path
 
 

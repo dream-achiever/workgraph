@@ -34,6 +34,7 @@ from workgraph.agents.career.leads import config as cfgmod
 from workgraph.agents.career.leads import fetch as fetchmod
 from workgraph.agents.career.leads.normalize import Lead
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 LABEL = "com.workgraph.career-board"
 MAX_BODY = 16 * 1024
@@ -408,7 +409,8 @@ def install_agent(paths: HubPaths, *, load: bool = True) -> Path:
     log_dir.mkdir(parents=True, exist_ok=True)
     dest = plist_path(paths.home, label=LABEL)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(
+    write_text_atomic(
+        dest,
         render_plist(
             program_argv=[
                 *resolve_workgraph_executable(),
@@ -425,7 +427,6 @@ def install_agent(paths: HubPaths, *, load: bool = True) -> Path:
             run_at_load=True,
             environment={"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"},
         ),
-        encoding="utf-8",
     )
     if load:
         _launchctl_bootout(label=LABEL)

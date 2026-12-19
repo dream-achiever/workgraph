@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.hub import feeds
+from workgraph.state import write_bytes_atomic
 
 MAX_BYTES = 25_000_000
 TIMEOUT_S = 30
@@ -64,10 +65,7 @@ def cached(cache: Path, max_age_s: float, get: Fetch = http_get) -> Fetch:
         if path.is_file() and time.time() - path.stat().st_mtime < max_age_s:
             return path.read_bytes()
         data = get(url)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_bytes(data)
-        tmp.chmod(0o600)
-        tmp.replace(path)
+        write_bytes_atomic(path, data, mode=0o600)
         return data
 
     return fetch

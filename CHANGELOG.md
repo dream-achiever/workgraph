@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.170.4] - 2026-12-19
+
+- fix(career): write talk tracks, leads digests, caches and previews atomically
+
 ## [0.170.3] - 2026-12-19
 
 - fix(siteindex): write site index reports, lists and pid files atomically

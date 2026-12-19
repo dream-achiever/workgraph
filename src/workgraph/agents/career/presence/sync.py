@@ -30,6 +30,7 @@ from workgraph.agents.career.presence import (
 )
 from workgraph.agents.career.presence.github import GitHub, Live, blob_sha
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 
 @dataclass
@@ -217,7 +218,7 @@ def write_previews(
     for rel, text in (files or {}).items():
         f = out / rel
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(text, "utf-8")
+        write_text_atomic(f, text)
     for name, text in (
         ("README.preview.md", p.readme),
         (
@@ -228,7 +229,7 @@ def write_previews(
         ),
     ):
         f = out / name
-        f.write_text(text, "utf-8")
+        write_text_atomic(f, text)
         f.chmod(0o600)
 
 

@@ -34,6 +34,7 @@ from workgraph.agents.career.leads import fresh as freshmod
 from workgraph.agents.career.leads.normalize import Lead, minutes_since
 from workgraph.agents.career.store import read_obj, read_rows
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 JOB = "career-leads"
 FRESH_JOB = "career-leads-fresh"
@@ -377,7 +378,7 @@ def write_outputs(
     data = runner.load_day(paths, day)
     leads = _new_leads(data)
     md = runner.day_path(paths, day, "md")
-    md.write_text(digest.markdown(day.isoformat(), cfg, leads, data), encoding="utf-8")
+    write_text_atomic(md, digest.markdown(day.isoformat(), cfg, leads, data))
     md.chmod(0o600)
     return md, leads
 

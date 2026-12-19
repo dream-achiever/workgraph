@@ -27,6 +27,7 @@ from typing import Any
 
 from workgraph.agents.career.leads import pdfdoc, resumes
 from workgraph.agents.career.leads.normalize import Lead
+from workgraph.state import write_bytes_atomic
 
 HEADINGS = {
     "summary": "text",
@@ -455,7 +456,7 @@ def make(
     data = pdf_for(text, merged(leads), vocab)
     path = folder / file_name(parse(text).name, fam)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    write_bytes_atomic(path, data)
     path.chmod(0o600)
     return path
 

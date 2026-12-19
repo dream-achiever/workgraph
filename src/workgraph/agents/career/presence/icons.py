@@ -15,6 +15,8 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+from workgraph.state import write_text_atomic
+
 VERSION = "16.36.0"
 CDN = f"https://cdn.jsdelivr.net/npm/simple-icons@{VERSION}/icons"
 TIMEOUT_S = 10
@@ -47,5 +49,5 @@ def path_data(slug: str, cache: Path, fetch: Fetch | None = None) -> str:
     if not m:
         return ""
     cache.mkdir(parents=True, exist_ok=True)
-    f.write_text(m.group(1), "utf-8")
+    write_text_atomic(f, m.group(1))
     return m.group(1)

@@ -18,6 +18,7 @@ from workgraph.agents.career.presence import counters, improve, repair, settings
 from workgraph.agents.career.presence.model import Profile
 from workgraph.agents.career.presence.xprofile import header, kit, live
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 
 @dataclass
@@ -44,7 +45,7 @@ def _write(path: Path, text: str) -> bool:
     if path.is_file() and path.read_text(encoding="utf-8") == text:
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    write_text_atomic(path, text)
     return True
 
 

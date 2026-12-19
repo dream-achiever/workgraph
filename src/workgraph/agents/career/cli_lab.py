@@ -21,6 +21,7 @@ from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import lab_glomers as glomers
 from workgraph.agents.career import lab_mit as mit
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 EXPLAIN = """A learner's distributed-systems lab run failed. Explain, in at most
 8 short lines, the most likely cause and the next thing to check or log. Name
@@ -138,7 +139,7 @@ def _glomers_run(
         print(f"  target missed: {line}")
     glomers.record(paths, res, now())
     log = glomers.lab_dir(paths) / "glomers" / f"last-{ch.key}.log"
-    log.write_text("\n".join(res.log_tail) + "\n", encoding="utf-8")
+    write_text_atomic(log, "\n".join(res.log_tail) + "\n")
     print("PASSED" if res.passed else f"not passed yet; log tail: {log}")
     if not res.passed and args.explain:
         result = f"{res.verdict}; " + "; ".join(res.missed or ["checker failed"])

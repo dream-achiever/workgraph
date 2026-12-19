@@ -28,6 +28,7 @@ from typing import Any
 
 from workgraph.agents.career import store
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 GROUNDED = 0.5
 QUESTIONS: dict[str, tuple[str, ...]] = {
@@ -206,6 +207,6 @@ def write(paths: HubPaths, company: str, text: str) -> Path:
     d.mkdir(parents=True, exist_ok=True)
     d.chmod(0o700)
     f = d / f"{slug(company)}.md"
-    f.write_text(text, encoding="utf-8")
+    write_text_atomic(f, text)
     f.chmod(0o600)
     return f

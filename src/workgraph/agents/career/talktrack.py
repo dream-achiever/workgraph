@@ -25,6 +25,7 @@ from pathlib import Path
 
 from workgraph.agents.career import store
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 Chat = Callable[[str, str, str, int], str]
 Model = tuple[Chat, str]
@@ -277,5 +278,5 @@ def default_out(paths: HubPaths, f: Facts) -> Path:
 def save(path: Path, markdown: str, now: dt.datetime) -> None:
     """Write ``markdown`` with a dated footer; the file is owner-only (0600)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"{markdown.rstrip()}\n\n_Written {now:%Y-%m-%d}._\n", "utf-8")
+    write_text_atomic(path, f"{markdown.rstrip()}\n\n_Written {now:%Y-%m-%d}._\n")
     path.chmod(0o600)
