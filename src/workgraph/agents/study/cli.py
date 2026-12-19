@@ -409,7 +409,7 @@ def _generate(
 def _models_closed(paths: HubPaths) -> str:
     """Why a scheduled writer would have every model call refused (a WFH day,
     outside the model hours), or ``""``."""
-    from workgraph.agents.localmodels import hours
+    from workgraph.agents.hub import model_hours as hours
 
     return hours.closed_reason(paths)
 
@@ -418,7 +418,7 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     from workgraph.agents.study import heal
 
     if args.scheduled:
-        from workgraph.agents.localmodels.hours import mark_background
+        from workgraph.agents.hub.model_hours import mark_background
 
         mark_background()  # model work obeys the model hours (ADR-0087)
 
@@ -755,7 +755,7 @@ def _repair_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     Same power rule as writing a pack (:func:`can_write`): a wrong answer is
     worth the battery a new pack is. Returns the answers worked on.
     """
-    from workgraph.agents.localmodels import hours
+    from workgraph.agents.hub import model_hours as hours
     from workgraph.agents.study import improve
 
     if not cfg.auto_improve or runner.generation_running(paths):
@@ -802,7 +802,7 @@ def _repair(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     schedule starts it only inside the model hours (``Job.models``).
     """
     if args.scheduled:
-        from workgraph.agents.localmodels.hours import mark_background
+        from workgraph.agents.hub.model_hours import mark_background
 
         mark_background()
     if runner.load_state(paths).get("paused"):

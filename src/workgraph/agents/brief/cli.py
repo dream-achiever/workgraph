@@ -77,7 +77,7 @@ def cmd_brief(args: argparse.Namespace, paths: HubPaths) -> int:
 
 def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:
     if getattr(args, "scheduled", False):
-        from workgraph.agents.localmodels.hours import mark_background
+        from workgraph.agents.hub.model_hours import mark_background
 
         mark_background()  # model work obeys the model hours (ADR-0087)
         result = runner.run_scheduled(

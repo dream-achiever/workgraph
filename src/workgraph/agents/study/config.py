@@ -633,7 +633,7 @@ def _with_model_hours(paths: HubPaths, cfg: StudyConfig) -> StudyConfig:
     (``workgraph agents models hours``), like every other model job."""
     if cfg.preparing():
         return cfg
-    from workgraph.agents.localmodels import hours as model_hours
+    from workgraph.agents.hub import model_hours
 
     h = model_hours.load_safe(paths)
     if h.any_time:

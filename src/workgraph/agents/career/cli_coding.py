@@ -130,7 +130,7 @@ def _explain(
     from workgraph.agents.career.cli import try_models
     from workgraph.agents.career.coding import explain
     from workgraph.agents.career.coding import store as cstore
-    from workgraph.agents.localmodels import hours
+    from workgraph.agents.hub import model_hours as hours
 
     limit = cfg.notes_per_day if args.n is None else max(0, args.n)
     today = clock.today().isoformat()

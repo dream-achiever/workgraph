@@ -291,7 +291,7 @@ def _cmd_list(args: argparse.Namespace, paths: HubPaths) -> int:
         )
         print(f"{name}: {_when(job)}\n    {steps}")
     if any(j.models for j in jobs.values()):
-        from workgraph.agents.localmodels import hours
+        from workgraph.agents.hub import model_hours as hours
 
         print(f"model hours: {hours.load_safe(paths).label()}")
     return 0
@@ -305,7 +305,7 @@ def _get(paths: HubPaths, name: str) -> Job:
 
 
 def _cmd_run(args: argparse.Namespace, paths: HubPaths) -> int:
-    from workgraph.agents.localmodels.hours import BACKGROUND_ENV
+    from workgraph.agents.hub.model_hours import BACKGROUND_ENV
 
     job = _get(paths, args.name)
     os.environ[BACKGROUND_ENV] = "0"  # typed by the developer: any time

@@ -354,7 +354,7 @@ def step(
     Saved after each item, so a kill loses at most one model call. ``first``:
     see :func:`pending`.
     """
-    from workgraph.agents.localmodels import hours
+    from workgraph.agents.hub import model_hours as hours
 
     cases = load_cases(paths)
     data = load(paths)

@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Stage C of ADR-0105: modules moved down to the hub layer to break package
+cycles. Each old path is the same module object as the new one (imports,
+``module:func`` references and monkeypatches keep working), and the hub module
+loads without importing any feature package."""
+
+from __future__ import annotations
+
+import importlib
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import import_contracts as ic
+
+# (old path, new path, a public function the old path's callers use)
+MOVES = [
+    (
+        "workgraph.agents.localmodels.hours",
+        "workgraph.agents.hub.model_hours",
+        "load_safe",
+    ),
+    ("workgraph.agents.localmodels.holidays", "workgraph.agents.hub.holidays", None),
+    ("workgraph.agents.localmodels.wfh", "workgraph.agents.hub.wfh", None),
+]
+
+
+@pytest.mark.parametrize(("old", "new", "func"), MOVES)
+def test_old_path_is_the_moved_module(old: str, new: str, func: str | None) -> None:
+    moved = importlib.import_module(new)
+    assert importlib.import_module(old) is moved
+    assert sys.modules[old] is moved
+    parent, _, leaf = old.rpartition(".")
+    assert getattr(importlib.import_module(parent), leaf) is moved
+
+
+@pytest.mark.parametrize(("old", "new", "func"), [m for m in MOVES if m[2]])
+def test_patch_at_old_path_reaches_the_moved_code(
+    old: str, new: str, func: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake(*_a: object, **_k: object) -> str:
+        return "patched"
+
+    monkeypatch.setattr(f"{old}.{func}", fake)
+    assert getattr(importlib.import_module(new), func) is fake
+
+
+@pytest.mark.parametrize("new", sorted({m[1] for m in MOVES}))
+def test_hub_module_loads_without_a_feature(new: str) -> None:
+    assert ic.layer_of(new) == 2  # hub (0 platform, 1 core, 2 hub, 3 features)
+    feats = sorted(ic.FEATURES)
+    code = (
+        f"import sys, {new}; F = {feats!r}; "
+        "bad = sorted(m for m in sys.modules "
+        "if any(m == f or m.startswith(f + '.') for f in F)); "
+        "print(bad); sys.exit(1 if bad else 0)"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stdout + done.stderr[-400:]

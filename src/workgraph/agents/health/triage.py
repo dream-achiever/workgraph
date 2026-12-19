@@ -85,7 +85,7 @@ def prompt(e: dict[str, Any], names: dict[str, str]) -> str:
 def default_ask(paths: HubPaths) -> Ask | None:
     """A local chat model behind the model-hours gate, or None."""
     try:
-        from workgraph.agents.localmodels import hours
+        from workgraph.agents.hub import model_hours as hours
         from workgraph.agents.localmodels.backend import make_runtime
         from workgraph.agents.localmodels.runtime import is_cloud_tag
 

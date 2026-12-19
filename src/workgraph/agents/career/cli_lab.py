@@ -232,7 +232,7 @@ def _explain(
     tail: list[str],
 ) -> None:
     """A hint from the local model; silent skip outside model hours."""
-    from workgraph.agents.localmodels import hours
+    from workgraph.agents.hub import model_hours as hours
 
     if not hours.allowed(paths):
         print(f"explain skipped: {hours.closed_reason(paths)}")

@@ -60,7 +60,7 @@ def _status(paths: HubPaths, as_json: bool) -> int:
 
 
 def _rebuild(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    from workgraph.agents.localmodels.hours import mark_background
+    from workgraph.agents.hub.model_hours import mark_background
 
     if args.status:
         return _status(paths, args.json)
@@ -175,7 +175,7 @@ def _finish_by(paths: HubPaths) -> float | None:
     """A ``time.monotonic()`` value every started day must end before: the
     office queue's stop time for this command and the model hours closing."""
     from workgraph.agents import officequeue
-    from workgraph.agents.localmodels import hours
+    from workgraph.agents.hub import model_hours as hours
 
     now = clock.local()
     ends = []

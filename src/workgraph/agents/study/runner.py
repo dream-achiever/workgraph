@@ -1468,7 +1468,7 @@ def improve_step(
         except Exception as exc:
             report.exception("study", "improve_step", exc)
             log(f"news from your indexed pages: skipped ({exc})")
-    from workgraph.agents.localmodels import hours
+    from workgraph.agents.hub import model_hours as hours
 
     if why := hours.closed_reason(paths):
         # every review would be refused: no re-check, no used-up try and no

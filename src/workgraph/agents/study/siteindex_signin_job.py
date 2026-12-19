@@ -118,8 +118,8 @@ def at_work(paths: HubPaths, now: dt.datetime) -> str:
     """ "" when you are free to sign in (no office hours now: a holiday, a
     day without them, or outside them), else the office hours you are in.
     Office or work-from-home day alike: at work, you cannot sign in."""
-    from workgraph.agents.localmodels import holidays
-    from workgraph.agents.localmodels import hours as mhours
+    from workgraph.agents.hub import holidays
+    from workgraph.agents.hub import model_hours as mhours
 
     day = now.date()
     if holidays.reason(paths, day):

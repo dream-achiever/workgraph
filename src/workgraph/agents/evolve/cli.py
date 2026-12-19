@@ -125,7 +125,7 @@ def _models(paths: HubPaths, cfg: cfgmod.EvolveConfig) -> Any:
 
 def _run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) -> int:
     if args.scheduled:
-        from workgraph.agents.localmodels.hours import mark_background
+        from workgraph.agents.hub.model_hours import mark_background
 
         mark_background()  # model work obeys the model hours (ADR-0087)
     if not cfg.repos:

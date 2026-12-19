@@ -55,7 +55,8 @@ def wfh_days_logged(blocks: list[evidence.Block]) -> set[dt.date]:
 def _office(
     paths: HubPaths, logged_wfh: set[dt.date] | None = None
 ) -> Callable[[dt.date], str]:
-    from workgraph.agents.localmodels import holidays, hours, wfh
+    from workgraph.agents.hub import holidays, wfh
+    from workgraph.agents.hub import model_hours as hours
 
     h, w = hours.load_safe(paths), wfh.load_safe(paths)
     off = holidays.load_safe(paths)
@@ -77,7 +78,7 @@ def _office(
 
 
 def _close(paths: HubPaths) -> dt.time | None:
-    from workgraph.agents.localmodels import hours
+    from workgraph.agents.hub import model_hours as hours
 
     h = hours.load_safe(paths)
     return None if h.any_time else dt.time.fromisoformat(h.end)

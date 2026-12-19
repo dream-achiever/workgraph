@@ -252,7 +252,7 @@ def embedder(
     on a busy model server (the pack writer held it) until the scheduler
     killed it (2026-12-18 15:30, exit 124 in ``sources_step``)."""
     try:
-        from workgraph.agents.localmodels import hours
+        from workgraph.agents.hub import model_hours as hours
         from workgraph.agents.localmodels.backend import make_runtime
 
         if not hours.allowed(paths):

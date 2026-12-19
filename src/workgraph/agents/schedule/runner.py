@@ -77,7 +77,7 @@ def _resolve(argv: list[str]) -> list[str]:
 
 
 def _env(home: Path) -> dict[str, str]:
-    from workgraph.agents.localmodels.hours import BACKGROUND_ENV
+    from workgraph.agents.hub.model_hours import BACKGROUND_ENV
     from workgraph.daemon import tool_path_dirs
 
     env = dict(os.environ)
@@ -627,7 +627,7 @@ def _models_open(paths: HubPaths, now: dt.datetime) -> bool:
     """Inside the model hours on an office day. A WFH day is closed too: a
     model job started then had every model call refused yet used up its slot,
     so it never caught up on the next office day (ADR-0089). A holiday too."""
-    from workgraph.agents.localmodels import hours
+    from workgraph.agents.hub import model_hours as hours
 
     if hours.day_off(paths, now.date()):
         return False

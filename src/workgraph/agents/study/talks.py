@@ -170,7 +170,7 @@ def _whisper_model() -> Path | None:
 
 
 def default_tools(paths: HubPaths) -> Tools:
-    from workgraph.agents.localmodels import hours
+    from workgraph.agents.hub import model_hours as hours
 
     def closed() -> str:
         return "" if hours.allowed(paths) else hours.closed_reason(paths) or "closed"
