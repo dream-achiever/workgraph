@@ -30,7 +30,7 @@ from collections.abc import Iterator
 from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health.evidence import Run
-from workgraph.agents.schedule.model import Job
+from workgraph.agents.schedule.model import DAYS, Job
 
 STOP_MIN = 120  # minutes; shorter gaps are a long run of a sibling job
 SIBLINGS = 2  # other interval runs after the deadline that prove ticks ran
@@ -139,6 +139,44 @@ def silent(
         f"the scheduler started no job since {last:%m-%d %H:%M} "
         "(`workgraph agents schedule status`)"
     )
+
+
+# ------------------------------------------------------------- never ran
+NEVER_FACTOR = 2  # no run within this many intervals of being set up
+
+
+def interval(job: Job) -> dt.timedelta | None:
+    """The longest wait between two of the job's slots; None for a job that
+    only runs on an event or a file change."""
+    if job.every_minutes and not job.at:
+        return dt.timedelta(minutes=job.every_minutes)
+    if not job.at:
+        return None
+    days = sorted({DAYS.index(d) for d in job.days} or range(7))
+    gaps = [(b - a) % 7 or 7 for a, b in zip(days, [*days[1:], days[0]], strict=True)]
+    return dt.timedelta(days=max(gaps))
+
+
+def never_ran(
+    jobs: dict[str, Job],
+    state: dict[str, dict[str, object]],
+    first_seen: dict[str, dt.datetime],
+    now: dt.datetime,
+) -> list[tuple[str, dt.datetime, dt.timedelta]]:
+    """(name, set up, interval) of each enabled job with no run at all
+    ``NEVER_FACTOR`` intervals after health first saw it set up. A disabled
+    job is never one (it waits for the developer on purpose)."""
+    out = []
+    for name, job in sorted(jobs.items()):
+        every = interval(job)
+        seen = first_seen.get(name)
+        if not job.enabled or every is None or seen is None:
+            continue
+        if (state.get(name) or {}).get("last_start"):
+            continue
+        if now - seen >= NEVER_FACTOR * every:
+            out.append((name, seen, every))
+    return out
 
 
 def awake_since() -> dt.datetime | None:

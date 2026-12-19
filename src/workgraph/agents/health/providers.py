@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health.causes import Cause
@@ -343,6 +344,67 @@ def grounder(paths: HubPaths, since: dt.date) -> list[Found]:
     return out
 
 
+def seen_file(paths: HubPaths) -> Path:
+    return paths.agents_dir / "health" / "jobs-seen.json"
+
+
+def _seen(paths: HubPaths) -> dict[str, str]:
+    try:
+        raw = json.loads(seen_file(paths).read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # a) first run, or a broken file: start again
+        return {}
+    return {str(k): str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+
+
+def note_jobs(paths: HubPaths, now: dt.datetime) -> None:
+    """Record when the health run first saw each enabled job: schedule.json
+    does not keep when a job was set up (the health run calls this; status
+    stays read-only)."""
+    from workgraph.agents.schedule.model import load_jobs
+
+    seen = _seen(paths)
+    new = {n: now.isoformat(timespec="seconds") for n, j in load_jobs(paths).items()
+           if j.enabled and n not in seen}  # fmt: skip
+    if new:
+        write_text_atomic(
+            seen_file(paths), json.dumps(seen | new, indent=1, sort_keys=True)
+        )
+
+
+def never_ran(paths: HubPaths, since: dt.date) -> list[Found]:
+    """Enabled jobs that never ran within 2x their interval of being set up
+    (``liveness.never_ran``; set up = first seen by a health run)."""
+    from workgraph.agents.health import liveness
+    from workgraph.agents.schedule.model import load_jobs, load_state
+
+    del since  # set-up time, not the report window, decides
+    now = clock.local()
+    jobs = load_jobs(paths)
+    first = {n: t for n, v in _seen(paths).items() if (t := _dt(v)) is not None}
+    state = load_state(paths).get("jobs") or {}
+    out = []
+    for name, at, every in liveness.never_ran(jobs, state, first, now):
+        hours = every.total_seconds() / 3600
+        out.append(
+            Found(
+                name,
+                "never-ran",
+                f"{name} never ran since it was set up ({at:%Y-%m-%d %H:%M}); "
+                f"it should run every {hours:g} h",
+                1,
+                at,
+                now,
+                "~/.agents/schedule.json; ~/.agents/schedule/state.json",
+                "An enabled job with no run at all. Run it once by hand "
+                f"(`workgraph agents schedule run {name}`) and read its log "
+                f"(`workgraph agents schedule logs {name}`); check its days, "
+                "hours and `requires` in `workgraph agents schedule list`.",
+                sig=f"never-ran {name}",
+            )
+        )
+    return out
+
+
 def feature_log(paths: HubPaths, since: dt.date) -> list[Found]:
     """Failures every feature and sub-feature wrote to the feature log."""
     from workgraph.agents.health import feature_events
@@ -356,6 +418,7 @@ DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [
     lead_sources,
     feature_log,
     grounder,
+    never_ran,
 ]
 
 

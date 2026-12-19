@@ -223,6 +223,7 @@ def run(
     cells, found = a.cells, a.causes
     if fix:  # the hub checks (MCP, hooks, skills, models) for health status
         _snapshot_doctor(paths, now)
+        providers.note_jobs(paths, now)  # when each job was first seen set up
     # every feature's issues, read before the fixes change what they see
     seen = [f for r in status_mod.build(paths, now=now, days=days, assessment=a).rows
             for f in r.found]  # fmt: skip
