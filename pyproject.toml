@@ -124,6 +124,9 @@ minversion = "8.0"
 testpaths = ["tests"]
 pythonpath = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config"]
+markers = [
+  "e2e: per-feature smoke test (ADR-0104): real CLI + schedule runner in a temp HOME",
+]
 filterwarnings = ["error"]
 
 [tool.coverage.run]
