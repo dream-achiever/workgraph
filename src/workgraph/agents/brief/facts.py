@@ -297,14 +297,25 @@ def _health_items(paths: HubPaths) -> list[Item]:
         return []
     active = [e for e in ledger.values() if e.state in ("open", "reopened")]
     active.sort(key=lambda e: e.last, reverse=True)
+    # fixes that did not hold come first, even when quiet today (ADR-0103)
+    bad = issues.not_holding(ledger, clock.local())
+    rest = [e for e in active if e not in bad]
     return [
+        Item(
+            "health",
+            f"`{e.id}` [{e.feature}] {issues.NOT_HOLDING}: came back "
+            f"{issues.reopens(e)} times: {e.text}",
+            f"workgraph agents health brief {e.id}",
+        )
+        for e in bad
+    ] + [
         Item(
             "health",
             f"`{e.id}` [{e.feature}] {e.text}"
             + (" (came back)" if e.state == "reopened" else ""),
             f"workgraph agents health brief {e.id}",
         )
-        for e in active
+        for e in rest
     ]
 
 

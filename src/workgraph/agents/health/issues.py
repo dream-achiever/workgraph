@@ -38,6 +38,9 @@ ACTIVE = ("open", "contained", "reopened")
 # reopened issue that is never seen again (e.g. an id retired by a new key)
 # would otherwise stay active forever
 CLOSABLE = ("open", "contained", "reopened")
+REOPEN_LIMIT = 3  # came back this often: the fix is not holding (ADR-0103)
+NOT_HOLDING = "fix-not-holding"
+HOLD_DAYS = 14  # a fix that did not hold is shown while seen this recently
 
 _URL = re.compile(r"https?://\S+")
 _QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"|`[^`]*`?")
@@ -230,6 +233,31 @@ def mark_fixed(
     audit.record(paths, "marked-fixed", issue=e.id, feature=e.feature, name=e.name,
                  note=e.note)  # fmt: skip
     return e
+
+
+def reopens(e: Entry) -> int:
+    """How often the issue came back: moves to ``reopened`` after a fix, and
+    to ``open`` again after it was quiet (its first ``open`` is not counted)."""
+    states = [h.split(" ", 1)[1] for h in e.history if " " in h]
+    moves = [s for s in states if s in STATES]
+    return sum(
+        1 for i, s in enumerate(moves) if s == "reopened" or (s == "open" and i > 0)
+    )
+
+
+def not_holding(ledger: dict[str, Entry], now: dt.datetime) -> list[Entry]:
+    """Issues that came back ``REOPEN_LIMIT`` or more times and were seen in
+    the last ``HOLD_DAYS`` days, unless a later fix was verified; most
+    reopened first."""
+    since = _stamp(now - dt.timedelta(days=HOLD_DAYS))
+    out = [
+        e
+        for e in ledger.values()
+        if reopens(e) >= REOPEN_LIMIT
+        and e.last >= since
+        and not (e.state == "fixed" and e.note.endswith(VERIFIED))
+    ]
+    return sorted(out, key=lambda e: (-reopens(e), e.last), reverse=False)
 
 
 def state_of(ledger: dict[str, Entry], f: Found) -> str:

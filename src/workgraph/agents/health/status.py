@@ -51,6 +51,14 @@ class Status:
         e = self.ledger.get(f.id)
         return e.state if e else "new"
 
+    def holding(self, f: Found) -> bool:
+        """False when this issue came back ``REOPEN_LIMIT`` or more times."""
+        e = self.ledger.get(f.id)
+        return e is None or issues.reopens(e) < issues.REOPEN_LIMIT
+
+    def cause(self, f: Found) -> str:
+        return f.name if self.holding(f) else issues.NOT_HOLDING
+
     def active(self) -> list[Found]:
         out = [
             f
@@ -58,7 +66,14 @@ class Status:
             for f in r.found
             if self.state(f) in ("new", *issues.ACTIVE)
         ]
-        return sorted(out, key=lambda f: (ORDER[self.state(f)], -f.last.timestamp()))
+        return sorted(
+            out,
+            key=lambda f: (
+                self.holding(f),  # a fix that does not hold first (ADR-0103)
+                ORDER[self.state(f)],
+                -f.last.timestamp(),
+            ),
+        )
 
 
 def _schedule(job: Any) -> str:
@@ -260,6 +275,18 @@ def render_table(st: Status, limit: int = 20) -> str:
             f"{r.runs.get('ok', 0):>4} {bad:>4} {r.runs.get('deferred', 0):>5} "
             f"{live:>6}  {_when(r.last_ok):16}  {_top(st, r)}"
         )
+    unheld = issues.not_holding(st.ledger, st.now)
+    if unheld:
+        out.append(
+            f"\nfix did not hold ({len(unheld)}): came back {issues.REOPEN_LIMIT}+ "
+            "times; find the real cause before the next fix"
+        )
+        for e in unheld:
+            out.append(
+                f"  {e.id}  {issues.NOT_HOLDING} x{issues.reopens(e)}  "
+                f"[{e.feature}] {e.name}: {e.text[:90]} (now {e.state}, "
+                f"last {e.last[5:16].replace('T', ' ')})"
+            )
     act = st.active()
     states = Counter(st.state(f) for f in act)
     out.append(
@@ -279,7 +306,7 @@ def render_table(st: Status, limit: int = 20) -> str:
         )
         for f in act[:limit]:
             out.append(
-                f"{f.id:6}  {st.state(f):9} {f.feature:{fw}} {f.name[:22]:22} "
+                f"{f.id:6}  {st.state(f):9} {f.feature:{fw}} {st.cause(f)[:22]:22} "
                 f"{f.count:>5}  {f.last:%m-%d %H:%M}  {f.text[:110]}"
             )
         if len(act) > limit:
