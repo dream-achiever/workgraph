@@ -45,7 +45,7 @@ import urllib.parse
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from workgraph import report
+from workgraph import clock, report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, sites
 from workgraph.agents.study import siteindex_bookmark_rank as bmrank
@@ -646,7 +646,7 @@ def crawl(
     GET for public pages read before (goal crawl only); ``boost``: goal ->
     priority factor (``siteindex_planner``); ``sem``: semantic scorer;
     ``thin``: topics under target, whose links go first (``siteindex_thin``)."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     get = get or fetch
     host = site["host"]
     deadline = time.monotonic() + minutes * 60

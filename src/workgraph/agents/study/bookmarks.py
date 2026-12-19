@@ -35,6 +35,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import read_obj, study_dir, write_json
 
@@ -775,7 +776,7 @@ def scan(
     today: dt.date | None = None,
 ) -> dict[str, Any]:
     """Read every bookmark again; the counts of what changed."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     chosen = profiles_for(paths) if profiles is None else profiles
     found = files(home or HOME(), chosen)
     if not found:  # no browser file at all: never mark everything removed
@@ -865,7 +866,7 @@ def _confirm_companies(rows: dict[str, dict[str, Any]]) -> None:
 
 
 def due(paths: HubPaths, today: dt.date | None = None) -> bool:
-    today = today or dt.date.today()
+    today = today or clock.today()
     last = str(load(paths).get("scanned") or "")
     try:
         return (today - dt.date.fromisoformat(last)).days >= SCAN_DAYS

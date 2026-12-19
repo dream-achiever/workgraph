@@ -41,6 +41,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study.config import study_dir
@@ -180,7 +181,7 @@ def _fallback(paths: HubPaths, items: list[tuple[str, str]], run: Run) -> int:
         return sent
     inbox = inbox_file(paths)
     inbox.parent.mkdir(parents=True, exist_ok=True)
-    stamp = dt.datetime.now().isoformat(timespec="seconds")
+    stamp = clock.local().isoformat(timespec="seconds")
     append_text(
         inbox,
         "".join(f"{stamp}\t{_clean(t)[:120]}\t{_clean(b)[:400]}\n" for t, b in items),

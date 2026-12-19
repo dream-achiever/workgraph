@@ -10,6 +10,7 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import history, targets
@@ -247,7 +248,7 @@ def _find(paths: HubPaths, company: str | None, today: dt.date) -> targets.Targe
 
 def _target(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     cmd = args.target_command
-    today = dt.date.today()
+    today = clock.today()
     if cmd == "add":
         t = targets.add(paths, args.company, args.role, args.date, _rounds(args.rounds))
         print(json.dumps(t.__dict__))
@@ -318,7 +319,7 @@ def _readiness(
 ) -> int:
     from workgraph.agents.study import readiness
 
-    today = dt.date.today()
+    today = clock.today()
     if args.rounds:
         rounds, label = _rounds(args.rounds), "your rounds"
     else:
@@ -442,7 +443,7 @@ def _practice(
 ) -> int:
     from workgraph.agents.study import readiness
 
-    today = dt.date.today()
+    today = clock.today()
     line = practice_line(paths, today)
     done = readiness.practice_days(paths, today)
     print(f"Today, before any reading: {line or 'nothing to practise'}")
@@ -453,7 +454,7 @@ def _practice(
 def _session(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import session
 
-    today = dt.date.today()
+    today = clock.today()
     steps = session.build(paths, today)
     if not steps:
         print("nothing to practise: no rounds, recall, problems or stories yet")

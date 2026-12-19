@@ -32,7 +32,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from workgraph import report
+from workgraph import clock, report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
 from workgraph.agents.study.config import study_dir
@@ -201,7 +201,7 @@ def corpus(
 ) -> list[Doc]:
     """The concept's reference texts, from the cache or fetched now."""
     get = get or fetch  # looked up at call time (tests replace ``fetch``)
-    today = today or dt.date.today()
+    today = today or clock.today()
     path = cache_path(paths, concept)
     cached = _load(path)
     if cached is not None:

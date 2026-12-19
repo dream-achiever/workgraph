@@ -29,6 +29,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock as _clock
 from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
@@ -283,7 +284,7 @@ def _rate_limited(paths: HubPaths, url: str, today: dt.date, log: Log) -> None:
     """HTTP 429: pause the host for the rest of the day (``site_pause``)."""
     from workgraph.agents.study import site_pause
 
-    now = dt.datetime.combine(today, dt.datetime.now().time())
+    now = dt.datetime.combine(today, _clock.local().time())
     site_pause.pause(paths, host_of(url), 1, "HTTP 429", now)
     log(f"sites: {host_of(url)}: rate limited; skipped for the rest of today")
 
@@ -305,7 +306,7 @@ def sync_site(
     slow site cannot hold the run past its limit (css-tricks.com held a
     daily pack 30 min, 2026-12-10). HTTP 429 pauses the host for the rest of
     the day (``site_pause``), so no later run that day asks it again."""
-    today = today or dt.date.today()
+    today = today or _clock.today()
     if site.get("kind") == "praxistao":
         from workgraph.agents.study import praxistao
 
@@ -569,7 +570,7 @@ def _stamp(paths: HubPaths, url: str, today: dt.date) -> None:
 def due(paths: HubPaths, today: dt.date | None = None) -> list[dict[str, Any]]:
     """Sites not synced in the last ``AUTO_DAYS`` days, never-synced first,
     then the longest ago."""
-    today = today or dt.date.today()
+    today = today or _clock.today()
     state = read_obj(_state_path(paths))
     out = []
     for s in load(paths):

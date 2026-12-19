@@ -15,6 +15,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
@@ -51,7 +52,7 @@ def render(
     careers: int = 0,
     review_note: str = "",
 ) -> str:
-    stamp = (now or dt.datetime.now()).strftime("%Y-%m-%d %H:%M")
+    stamp = (now or clock.local()).strftime("%Y-%m-%d %H:%M")
     rows = [s for s in sites if choices.get(s["host"]) != "skip"]
     skipped = len(sites) - len(rows)
     lines = [

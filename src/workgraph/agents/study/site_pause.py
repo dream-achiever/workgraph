@@ -14,6 +14,7 @@ import datetime as dt
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import read_obj, study_dir, write_json
 
@@ -29,7 +30,7 @@ def _hosts(paths: HubPaths) -> dict[str, dict[str, Any]]:
 
 def paused(paths: HubPaths, today: dt.date | None = None) -> set[str]:
     """Hosts paused on ``today`` (a pause ends after its ``until`` day)."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     out = set()
     for host, row in _hosts(paths).items():
         try:
@@ -44,7 +45,7 @@ def pause(
     paths: HubPaths, host: str, days: int, why: str, now: dt.datetime | None = None
 ) -> dt.date:
     """Pause ``host`` for ``days`` days; returns the last paused day."""
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     until = now.date() + dt.timedelta(days=max(1, days) - 1)
     data = read_obj(pause_file(paths))
     hosts: dict[str, Any] = dict(data.get("hosts") or {})

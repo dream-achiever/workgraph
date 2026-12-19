@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 
 SHOWN = 8  # hosts named in one line before "and N more"
@@ -52,7 +53,7 @@ def load(paths: HubPaths, today: dt.date | None = None) -> dict[str, Any]:
     from workgraph.agents.study import siteindex_doctor as doctor
 
     d = doctor.folder(paths)
-    today = today or dt.date.today()
+    today = today or clock.today()
     try:
         marks = audit.marks(paths)
     except (OSError, ValueError):

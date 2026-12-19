@@ -29,6 +29,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_depth as depthmod
 from workgraph.agents.study import siteindex_pool as poolmod
@@ -226,7 +227,7 @@ def history(paths: HubPaths) -> list[dict[str, Any]]:
 
 def save(paths: HubPaths, grid: dict[str, Any], day: dt.date | None = None) -> None:
     """Keep today's summary (per goal: completeness, complete topics)."""
-    day_s = (day or dt.date.today()).isoformat()
+    day_s = (day or clock.today()).isoformat()
     snap = {
         "day": day_s,
         "goals": {

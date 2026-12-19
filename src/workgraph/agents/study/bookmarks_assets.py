@@ -30,6 +30,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, bookmarks_read, sites
 from workgraph.agents.study.config import read_obj, study_dir, write_json
@@ -234,7 +235,7 @@ def reading_path(
 # --------------------------------------------------------------------- today
 def today(paths: HubPaths, day: dt.date | None = None) -> dict[str, Any]:
     """Today's pages and problem from your bookmarks (fixed for the day)."""
-    day = day or dt.date.today()
+    day = day or clock.today()
     data = progress(paths)
     cur = data.get("today") or {}
     if cur.get("day") == day.isoformat():
@@ -300,7 +301,7 @@ def cards(
     from workgraph.agents.study import srs
     from workgraph.agents.study.llm import MODEL_ERRORS, _json_call
 
-    day = day or dt.date.today()
+    day = day or clock.today()
     data = progress(paths)
     deck = read_obj(deck_path(paths))
     if not isinstance(deck.get("questions"), list):
@@ -365,7 +366,7 @@ def route_jobs(paths: HubPaths, day: dt.date | None = None) -> int:
     (only when browser history is on); returns the new rows."""
     from workgraph.agents.study import history
 
-    day = day or dt.date.today()
+    day = day or clock.today()
     if not history.config(paths)["enabled"]:
         return 0
     since = (day - dt.timedelta(days=JOB_DAYS)).isoformat()

@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_presets as _presets
 from workgraph.agents.study import siteindex_store as store
@@ -498,7 +499,7 @@ def active(
         raise ValueError(f"site_goal_crawl must be one of {', '.join(MODES)}")
     if mode == "off":
         return []
-    today = today or dt.date.today()
+    today = today or clock.today()
     goals = _manual(paths)
     t = _target(paths, today)
     if t is not None:

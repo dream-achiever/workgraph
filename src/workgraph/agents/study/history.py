@@ -48,6 +48,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import read_obj, study_dir
@@ -676,7 +677,7 @@ def sync(
     for u, r in data["pages"].items():
         if u not in before:
             out[r["kind"]] = out.get(r["kind"], 0) + 1
-    data["synced"] = dt.datetime.now().isoformat(timespec="seconds")
+    data["synced"] = clock.local().isoformat(timespec="seconds")
     save(paths, data)
     cfg["last_sync"] = data["synced"]
     save_config(paths, cfg)
@@ -781,7 +782,7 @@ def _not_reading(url: str, learning: set[str]) -> bool:
 
 def due(paths: HubPaths, today: dt.date | None = None) -> bool:
     """Once a day is enough."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     cfg = config(paths)
     return (
         bool(cfg["enabled"]) and str(cfg.get("last_sync", ""))[:10] < today.isoformat()

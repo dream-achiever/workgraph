@@ -6,11 +6,11 @@ builds the tree (``build_tree``)."""
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 
@@ -326,7 +326,7 @@ def _weekly(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         print('no goal: workgraph agents study site goal "..." --tree')
         return 1
     text = weekly.build(
-        paths, goals, dt.date.today(), gold.evaluate(paths, goals, _sem(paths, cfg))
+        paths, goals, clock.today(), gold.evaluate(paths, goals, _sem(paths, cfg))
     )
     print(text)
     print(f"written: {weekly.write(paths, text)}")

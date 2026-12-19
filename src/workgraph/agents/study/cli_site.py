@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from workgraph import report
+from workgraph import clock, report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 
@@ -893,9 +893,8 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         print(f"start the study browser for sign-in: {args.window}")
         if not cfg.site_signin_job:
             print("note: the scheduled run signs in only with `--in-job on`")
-        import datetime as dt
 
-        why = sjob.start_window(paths, cfg, dt.datetime.now())
+        why = sjob.start_window(paths, cfg, clock.local())
         print("now: " + ("allowed" if not why else f"not now ({why})"))
         return 0
     if getattr(args, "queue", False):
@@ -1013,9 +1012,8 @@ def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     if not rows and not waiting:
         print("you are signed in to every site where it matters")
         return 0
-    import datetime as dt
 
-    today = dt.date.today().isoformat()
+    today = clock.today().isoformat()
     recent = si.opened_recently(paths, today)
 
     def seen(r: dict[str, Any]) -> str:

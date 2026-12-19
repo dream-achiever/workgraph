@@ -39,6 +39,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 from workgraph.state import write_text_atomic
@@ -213,7 +214,7 @@ def step(
 
     if not getattr(cfg, "site_signin_job", False):
         return {}
-    when = now or dt.datetime.now()
+    when = now or clock.local()
     if quiet is None:
         quiet = cfg.in_quiet(when)
     # you cannot sign in by hand in quiet hours or at work (office hours,

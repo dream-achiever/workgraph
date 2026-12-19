@@ -11,6 +11,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 
@@ -79,7 +80,7 @@ def run(
     got = audit.pick(
         paths,
         goals,
-        today or dt.date.today(),
+        today or clock.today(),
         args.sites,
         args.per_site,
         args.host,

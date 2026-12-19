@@ -29,7 +29,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workgraph import report
+from workgraph import clock, report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import sites
 from workgraph.agents.study.config import read_obj, write_json
@@ -80,7 +80,7 @@ def record_use(paths: HubPaths, hosts: set[str], today: dt.date | None = None) -
     """Sites whose saved pages back an answer today."""
     if not hosts:
         return
-    today = today or dt.date.today()
+    today = today or clock.today()
     data = load(paths)
     for host in hosts:
         row = data["hosts"].setdefault(host, {"source": "you"})
@@ -134,7 +134,7 @@ def after_sync(
     log: Log = lambda m: None,
 ) -> list[str]:
     """Judge one sync's results; the repairs made."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     data = load(paths)
     done = []
     for host, counts in results.items():
@@ -167,7 +167,7 @@ def retire_unused(
     paths: HubPaths, today: dt.date | None = None, log: Log = lambda m: None
 ) -> list[str]:
     """Sites added here that backed no answer in ``UNUSED_DAYS``."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     data = load(paths)
     have = {sites.host_of(s["url"]) for s in sites.load(paths)}
     out = []
@@ -206,7 +206,7 @@ def find(
     from workgraph.agents.study import sites_bookmarks as bm
     from workgraph.agents.study import sites_catalog as cat
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     data = load(paths)
     last = _date(data.get("found"))
     if last and (today - last).days < FIND_DAYS:

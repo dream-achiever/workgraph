@@ -9,6 +9,7 @@ import argparse
 import datetime as dt
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 
@@ -58,7 +59,7 @@ def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> i
             print("no site watch yet: workgraph agents study site watch --run")
             return 1
         return 0
-    now = dt.datetime.now()
+    now = clock.local()
     key = args.key or P.key_of(args.period, now)
     try:
         start = P.bounds(args.period, key)[0]

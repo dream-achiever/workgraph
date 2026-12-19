@@ -15,6 +15,7 @@ import json
 import sys
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import basics as basics_mod
 from workgraph.agents.study import config as cfgmod
@@ -363,7 +364,7 @@ def _base() -> Any:
 
 
 def _basics(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    today = dt.date.today()
+    today = clock.today()
     data = basics_mod.load(paths)
     cmd = getattr(args, "basics_command", None) or "list"
     if cmd in ("gap", "known"):
@@ -473,7 +474,7 @@ def _coverage(
         for r in sorted(rows, key=lambda x: (x.role, x.score)):
             print(f"{r.level:8} {r.score:.2f}  {r.role:18} {r.concept}")
     if args.write:
-        day = dt.date.today()  # a report: the calendar date, not the study day
+        day = clock.today()  # a report: the calendar date, not the study day
         packs = linkmap.load_packs(runner.packs_dir(paths))
         extra = runner.side_files(
             paths,
@@ -505,7 +506,7 @@ def _quiet_off_date(text: str, today: dt.date | None = None) -> str:
     text = text.strip().lower()
     if text in ("clear", "none", "off", ""):
         return ""
-    today = today or dt.date.today()
+    today = today or clock.today()
     day = today if text == "today" else dt.date.fromisoformat(text)
     if day < today:
         raise ValueError(f"--quiet-off {text}: that day has passed")
@@ -760,7 +761,7 @@ def _notes(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
 def _sources(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import sources
 
-    today = dt.date.today()
+    today = clock.today()
     if args.check:
         sources.collect(
             paths, {"ai", "backend"}, today, max(cfg.fresh_days, 14), _base()._log

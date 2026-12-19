@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import periods as P
@@ -493,7 +494,7 @@ def tick(
 ) -> Tick:
     """Log, audit, report and fix the closed periods since the last tick.
     Alerts are returned (the caller sends one banner for everything)."""
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     out = Tick()
     if not enabled(paths):
         return out

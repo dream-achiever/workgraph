@@ -30,7 +30,6 @@ daily pack uses.
 from __future__ import annotations
 
 import contextlib
-import datetime as dt
 import json
 import re
 import sqlite3
@@ -39,6 +38,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock as _clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
@@ -222,7 +222,7 @@ def for_roles(
     todo = [w for w in dict.fromkeys(wanted) if w[0]]
     if not todo or not enabled(paths):
         return {}
-    day = dt.date.today().isoformat()
+    day = _clock.today().isoformat()
     cache = _load_cache(paths, day)
     start, changed = clock(), False
     out: dict[tuple[str, str], dict[str, Any]] = {}
@@ -335,7 +335,7 @@ def incidents_for(
     out: dict[str, list[dict[str, str]]] = {t: [] for t in themes}
     if not themes or not enabled(paths):
         return out
-    day = dt.date.today().isoformat()
+    day = _clock.today().isoformat()
     cache = _load_cache(paths, day)
     key = f"incidents|{k}"  # every theme at once: one scan of every page
     if isinstance(cache.get(key), dict):

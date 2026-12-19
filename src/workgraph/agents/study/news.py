@@ -31,7 +31,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workgraph import report
+from workgraph import clock, report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import StudyConfig, read_obj, study_dir, write_json
 from workgraph.agents.study.feeds import Fetch, Item, fetch
@@ -111,7 +111,7 @@ def settle(q: dict[str, Any]) -> str:
         if n["tries"] >= MAX_TRIES:
             n["status"] = "skipped"
     if n["status"] != "open":
-        n["settled"] = dt.datetime.now().isoformat(timespec="seconds")
+        n["settled"] = clock.local().isoformat(timespec="seconds")
     return str(n["status"])
 
 

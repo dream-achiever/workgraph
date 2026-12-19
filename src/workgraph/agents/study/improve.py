@@ -25,6 +25,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import generate as gen
 from workgraph.agents.study import news
@@ -78,7 +79,7 @@ def record(
     """One ledger row per reviewer (a panel scores each model on its own)."""
     c = q.get("check") or {}
     base = {
-        "at": dt.datetime.now().isoformat(timespec="seconds"),
+        "at": clock.local().isoformat(timespec="seconds"),
         "mode": mode,
         "pack": pack,
         "q": str(q.get("q", ""))[:120],
@@ -226,7 +227,7 @@ def current(dirs: list[Path], today: dt.date | None = None) -> dict[Path, int]:
     written days ahead, so the newest is often not today's: on 2026-12-18 the
     12-20 pack was taken for "today" and the 12-18 primer stayed incomplete.
     ``dirs``: newest first."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     keep = [d for d in dirs if (day := _day(d)) is not None and day >= today]
     if dirs and dirs[0] not in keep:
         keep.append(dirs[0])

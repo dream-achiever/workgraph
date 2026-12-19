@@ -42,6 +42,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import feeds, kb, talks
@@ -239,7 +240,7 @@ def discover(
     """Queue the new videos of followed channels that fit your goals
     (``PER_RUN`` channels per run, in turn). ``strict`` (``talks_strict``):
     skip Shorts, and keep a video only when its meaning fits."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     data = _load(paths)
     queued = {r["url"] for r in talks.load(paths)}
     counts = {"channels": 0, "failed": 0, "new": 0, "queued": 0, "off-goal": 0,
@@ -324,7 +325,7 @@ def prune(
     counts = {"checked": 0, "set-aside": 0, "back": 0}
     if judge is None:
         return counts
-    today = today or dt.date.today()
+    today = today or clock.today()
     rows = talks.load(paths)
     about = _load(paths)["about"]
     changed = False

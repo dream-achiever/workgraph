@@ -20,6 +20,8 @@ import re
 import urllib.parse
 from typing import Any
 
+from workgraph import clock
+
 THIN_WORDS = 250
 # short by nature: one problem, a list or table of contents, a video page
 SHORT_OK = (
@@ -186,7 +188,7 @@ def freshness(pub: str, half_life: int, today: dt.date | None = None) -> float:
     if not half_life or not pub:
         return 1.0
     try:
-        age = ((today or dt.date.today()) - dt.date.fromisoformat(pub[:10])).days
+        age = ((today or clock.today()) - dt.date.fromisoformat(pub[:10])).days
     except ValueError:
         return 1.0
     return 1.0 if age <= 0 else float(0.5 ** (age / half_life))

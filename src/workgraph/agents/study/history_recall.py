@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import history
 from workgraph.agents.study.config import read_obj, study_dir
@@ -255,7 +256,7 @@ def run(
     from workgraph.agents.study import srs
     from workgraph.agents.study.llm import MODEL_ERRORS, _json_call
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     data = history.load(paths)
     deck = _deck(paths)
     added = 0

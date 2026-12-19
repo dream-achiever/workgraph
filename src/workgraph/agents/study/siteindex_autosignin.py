@@ -43,6 +43,7 @@ from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any, Protocol
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import signin as browsers
 from workgraph.agents.study import siteindex_signin as si
@@ -769,13 +770,10 @@ def _run_all(
             got = "closed" if alive is not None and not alive() else "timeout"
         out["sites"][s["host"]] = got
         if got == "signed":  # verified on the rendered page: the gate trusts it
-            import datetime as dt
 
             with store.connect(paths, s["host"]) as con:
                 old = store.get_meta(con, "signin") or {}
-                store.set_meta(
-                    con, "signin", old | {"auto": dt.date.today().isoformat()}
-                )
+                store.set_meta(con, "signin", old | {"auto": clock.today().isoformat()})
         log(f"site {s['host']}: auto sign-in: {got}")
     return out
 

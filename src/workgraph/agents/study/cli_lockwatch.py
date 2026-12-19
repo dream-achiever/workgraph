@@ -8,10 +8,10 @@
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import sys
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import lockscreen, lockwatch
@@ -28,7 +28,7 @@ def add_parsers(s: Any) -> None:
 
 
 def _log(msg: str) -> None:
-    print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", flush=True)
+    print(f"[{clock.local():%H:%M:%S}] {msg}", flush=True)
 
 
 def on_lock(paths: HubPaths) -> None:
@@ -36,7 +36,7 @@ def on_lock(paths: HubPaths) -> None:
     from workgraph.agents.study import notifier
 
     cfg = cfgmod.load(paths)  # read per lock: config changes apply at once
-    msg = lockscreen.step(paths, cfg, dt.datetime.now())
+    msg = lockscreen.step(paths, cfg, clock.local())
     notifier.flush_held(paths)
     _log(msg or "locked: nothing to post (no pack, quiet hours, paused or done)")
 

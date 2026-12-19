@@ -29,6 +29,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from workgraph import clock
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
@@ -290,7 +291,7 @@ def days(
 ) -> list[Day]:
     """The last ``n`` days (today last); ``host``: only sites whose name
     contains it (the run causes then stay the whole job's)."""
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     first = now.date() - dt.timedelta(days=max(1, n) - 1)
     keys = [(first + dt.timedelta(days=i)).isoformat() for i in range(max(1, n))]
     got = _pages(paths, keys[0], host.lower())

@@ -5,10 +5,10 @@
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 
@@ -36,7 +36,7 @@ def add_parser(sub: Any) -> None:
 def run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_signin_advice as advice
 
-    today = dt.date.today()
+    today = clock.today()
     if args.hosts:
         adv = advice.Advisor(paths)
         data = advice.load(paths)

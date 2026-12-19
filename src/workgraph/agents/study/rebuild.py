@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock as _clock
 from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import curriculum, runner, topic_gate
@@ -122,7 +123,7 @@ def begin(
     data = load(paths)
     if data and (again is False or remaining(data)):
         return data
-    now = now or dt.datetime.now()
+    now = now or _clock.local()
     data = {
         "run": now.strftime("%Y%m%d-%H%M%S"),
         "started": now.isoformat(timespec="seconds"),
@@ -367,7 +368,7 @@ def run(
             "concept": got.concept,
             "pack": got.pack_dir.name,
             "was": old_name,
-            "at": dt.datetime.now().isoformat(timespec="seconds"),
+            "at": _clock.local().isoformat(timespec="seconds"),
             "seconds": round(clock() - began),
         }
         save(paths, data)

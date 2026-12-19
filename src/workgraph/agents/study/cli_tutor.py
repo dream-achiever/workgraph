@@ -9,6 +9,7 @@ import argparse
 import datetime as dt
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import learn, mastery, tutor
@@ -115,7 +116,7 @@ def run(
     if wrong:
         learn.note_weak(paths, f"{topic.pack}#{REVISIT_KEY}", total, wrong[-1], day)
     row = {
-        "at": dt.datetime.now().isoformat(timespec="seconds"),
+        "at": clock.local().isoformat(timespec="seconds"),
         "pack": topic.pack,
         "concept": topic.concept,
         "model": model,
@@ -145,7 +146,7 @@ def _tutor(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
     from workgraph.agents.study.cli_learn import _ask
     from workgraph.agents.study.runner import latest_pack, packs_dir
 
-    now = dt.datetime.now()
+    now = clock.local()
     latest = latest_pack(paths, cfg.study_day(now))
     topic = tutor.find(packs_dir(paths), args.concept, latest)
     if topic is None:

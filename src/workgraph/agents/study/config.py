@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_json_atomic
 
@@ -610,7 +611,7 @@ def quiet_now(paths: HubPaths, now: dt.datetime | None = None) -> bool:
         cfg = load(paths)
     except (ValueError, OSError):
         cfg = StudyConfig()
-    return cfg.in_quiet(now or dt.datetime.now())
+    return cfg.in_quiet(now or clock.local())
 
 
 def load(paths: HubPaths) -> StudyConfig:

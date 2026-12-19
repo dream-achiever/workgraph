@@ -33,6 +33,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.feeds import _OPENER, public_url
@@ -436,14 +437,14 @@ def days_since_check(paths: HubPaths, today: dt.date | None = None) -> int | Non
             days.append(dt.date.fromisoformat(str(v.get("checked"))))
     if not days:
         return None
-    return ((today or dt.date.today()) - max(days)).days
+    return ((today or clock.today()) - max(days)).days
 
 
 def keep(paths: HubPaths, host: str, on: bool = True) -> None:
     """``--keep HOST``: index it whatever the check says (or undo that)."""
     data = load(paths)
     if on:
-        data[bare(host)] = {"state": "kept", "checked": dt.date.today().isoformat()}
+        data[bare(host)] = {"state": "kept", "checked": clock.today().isoformat()}
     else:
         data.pop(bare(host), None)
     save(paths, data)
@@ -487,7 +488,7 @@ def heal_sites(
     working sites that wait on their second check (``failing_since``); most
     bookmarked first, each at most once a day (``rechecked``)."""
     data = load(paths)
-    day = (today or dt.date.today()).isoformat()
+    day = (today or clock.today()).isoformat()
 
     def rank(st: dict[str, Any]) -> int | None:
         if st.get("rechecked") == day or st.get("state") == "kept":
@@ -535,7 +536,7 @@ def check(
     where dead sites went."""
     from workgraph.agents.study import siteindex_blocklist as blocklist
 
-    day = (today or dt.date.today()).isoformat()
+    day = (today or clock.today()).isoformat()
     out: dict[str, Probe] = {}
     for s in sites:
         if entry := blocklist.listed(s["host"], bad or set()):

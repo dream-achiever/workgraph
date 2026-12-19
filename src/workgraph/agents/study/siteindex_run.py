@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workgraph import featurelog
+from workgraph import clock, featurelog
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_crawl as crawl
@@ -246,7 +246,7 @@ def run(
     every site that has not had its turn today (``_more_goal``)."""
     from workgraph.agents.study import siteindex_outage as outage
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     home = home or Path.home()
     is_signed = is_signed or (lambda h, host: signin.signed_in(h, host))
     deadline = time.monotonic() + minutes * 60
@@ -565,7 +565,7 @@ def tick(
     **kw: Any,
 ) -> dict[str, Any]:
     """The scheduled slice; nothing without network (``refs_online``)."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     if not online:
         return {}
     if _read_today(paths, today.isoformat()) >= PAGES_PER_DAY:
@@ -627,7 +627,7 @@ def remind(
         last = None
     if last == today.isoformat():
         return len(hosts)
-    work = reminder_held(paths, now or dt.datetime.now())
+    work = reminder_held(paths, now or clock.local())
     if work:
         log(
             f"site index: {len(hosts)} sites wait for your sign-in; "
@@ -669,7 +669,7 @@ def job(
     a local model reviews more sites, sign-in to waiting sites when
     ``cfg.site_signin_job`` is on (``siteindex_signin_job``), then the daily
     sign-in reminder."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     if not online:
         return {}
     out: dict[str, Any] = {}

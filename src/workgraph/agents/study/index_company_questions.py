@@ -15,7 +15,6 @@ the day (``cache_path``). Nothing here is required: no index, no questions.
 from __future__ import annotations
 
 import contextlib
-import datetime as dt
 import json
 import re
 import sqlite3
@@ -23,7 +22,7 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from workgraph import report
+from workgraph import clock, report
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
@@ -217,7 +216,7 @@ def for_company(
     if not _token(company) or not out["indexed"]:
         return out
     want = families(role)
-    day = dt.date.today().isoformat()
+    day = clock.today().isoformat()
     key = f"{_token(company)}|{','.join(sorted(want))}|{k}"
     cache = _load(paths, day)
     if isinstance(cache.get(key), dict):

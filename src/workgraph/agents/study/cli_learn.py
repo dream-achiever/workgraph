@@ -22,6 +22,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import learn, mastery, srs
@@ -107,7 +108,7 @@ def _next(row: dict[str, Any]) -> int:
 def _current(paths: HubPaths, cfg: cfgmod.StudyConfig) -> str:
     from workgraph.agents.study.runner import latest_pack
 
-    pack = latest_pack(paths, cfg.study_day(dt.datetime.now()))
+    pack = latest_pack(paths, cfg.study_day(clock.local()))
     return pack.name if pack else ""
 
 
@@ -173,7 +174,7 @@ def _self_rate(paths: HubPaths, items: list[dict[str, Any]], day: dt.date) -> in
 def _quiz(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import quiz
 
-    now = dt.datetime.now()
+    now = clock.local()
     from workgraph.agents.study.runner import latest_pack
 
     pack = latest_pack(paths, cfg.study_day(now))
@@ -198,7 +199,7 @@ def _quiz(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
 def _today(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import quiz
 
-    day = dt.date.today()
+    day = clock.today()
     items = learn.today_items(paths, _current(paths, cfg), day, max(1, args.n))
     if not items:
         print("nothing to practise today: no due reviews and today's pack is done")
@@ -229,7 +230,7 @@ def _today(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
 
 
 def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    day = dt.date.today()
+    day = clock.today()
     if args.key:
         if not args.rating:
             raise ValueError("give a rating: got, shaky or missed")
@@ -245,7 +246,7 @@ def _review(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
 
 
 def _report(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    r = learn.report(paths, dt.date.today(), max(1, args.days))
+    r = learn.report(paths, clock.today(), max(1, args.days))
     if args.json:
         print(json.dumps(r, indent=2))
         return 0
@@ -263,7 +264,7 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     base = _base()
     rt, roles = base._models(paths, cfg)
     chat, model = base._chat(rt), roles.writer
-    day = dt.date.today()
+    day = clock.today()
     deadline = time.monotonic() + max(1, args.minutes) * 60
     print(
         f"Mock interview: {len(items)} questions from different days, "
@@ -322,7 +323,7 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
             learn.append_log(
                 paths,
                 {
-                    "at": dt.datetime.now().isoformat(timespec="seconds"),
+                    "at": clock.local().isoformat(timespec="seconds"),
                     "mode": "mock",
                     "key": item["key"],
                     "asked": asked,
@@ -538,7 +539,7 @@ def sample_pack(paths: HubPaths, log: Any) -> Path:
     day: no history, no spaced review, the real PDF stays where it is)."""
     from workgraph.agents.study.runner import render_pack
 
-    day = dt.date.today().isoformat()
+    day = clock.today().isoformat()
     d = cfgmod.study_dir(paths) / "sample" / f"{day}-sample"
     d.mkdir(parents=True, exist_ok=True)
     text = (
@@ -625,7 +626,7 @@ def _rate_url(
         key = flags.parse_flag_url(args.url)
         return _flag_key(paths, key, "", False)
     key, rating = learn.parse_rate_url(args.url)
-    row = learn.rate(paths, key, rating, dt.date.today())
+    row = learn.rate(paths, key, rating, clock.today())
     print(f"{rating}: next review in {_next(row)} day(s)")
     return 0
 

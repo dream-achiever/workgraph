@@ -26,6 +26,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
@@ -176,7 +177,7 @@ def discover(
             }
         )
     found.sort(key=lambda x: (-x["value"], x["host"]))
-    day = (today or dt.date.today()).isoformat()
+    day = (today or clock.today()).isoformat()
     for f in found:
         old = data["discovered"].get(f["host"]) or {}
         data["discovered"][f["host"]] = {
@@ -297,7 +298,7 @@ def auto_decide(
         (r for r in data["discovered"].values() if r.get("status") == "suggested"),
         key=lambda r: (-float(r.get("value") or 0), str(r.get("host"))),
     )
-    day = (today or dt.date.today()).isoformat()
+    day = (today or clock.today()).isoformat()
     judged, wait = 0, False
     for row in rows:
         host = str(row.get("host") or "")

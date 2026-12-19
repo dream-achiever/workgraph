@@ -18,6 +18,7 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 
@@ -86,9 +87,9 @@ def refresh(
     old copy stays when a download fails (offline, list moved)."""
     fetch = fetch or _fetch  # looked up per call, so tests can replace it
     p = path_of(paths)
-    day = today or dt.date.today()
+    day = today or clock.today()
     try:
-        age = (day - dt.date.fromtimestamp(p.stat().st_mtime)).days
+        age = (day - clock.date_at(p.stat().st_mtime)).days
     except OSError:
         age = None
     if age is not None and age < MAX_AGE_DAYS:

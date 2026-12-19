@@ -18,13 +18,13 @@ Every flag is logged to ``flags.jsonl`` (``study report`` counts them).
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
 from workgraph.agents.study.check import LEARNER
@@ -91,7 +91,7 @@ def flag(
     if not 0 <= i < len(qs):
         raise ValueError(f"no question {key!r}")
     q = qs[i]
-    now = dt.datetime.now().isoformat(timespec="seconds")
+    now = clock.local().isoformat(timespec="seconds")
     if clear:
         q.pop("flag", None)
         row = {"at": now, "key": key, "event": "cleared"}
@@ -122,7 +122,7 @@ def resolve(
     if isinstance(c, dict) and c.get("judged") is False:
         return ""  # nothing was ruled on: the flag stays open for the next check
     status = "confirmed" if errors else "not confirmed"
-    f.update(status=status, settled=dt.datetime.now().isoformat(timespec="seconds"))
+    f.update(status=status, settled=clock.local().isoformat(timespec="seconds"))
     if errors:
         f["errors"] = errors[:5]
         # the eval case names what is wrong: the errors the check found, else
@@ -170,7 +170,7 @@ def add_case(paths: HubPaths, key: str, q: str, answer: str, errors: list[str]) 
     if not errs:
         return ""
     block = (
-        f"\n# from your flag on {key} ({dt.date.today().isoformat()})\n"
+        f"\n# from your flag on {key} ({clock.today().isoformat()})\n"
         f"[[case]]\nid = {_toml(cid)}\nq = {_toml(q)}\n"
         f"answer = {_toml(answer[:4000])}\nerrors = [{errs}]\n"
     )

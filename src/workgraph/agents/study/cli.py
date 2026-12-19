@@ -21,7 +21,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from workgraph import featurelog, report
+from workgraph import clock, featurelog, report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
     background,
@@ -221,7 +221,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
 
 
 def _log(msg: str) -> None:
-    print(f"[{dt.datetime.now():%H:%M:%S}] {msg}", flush=True)
+    print(f"[{clock.local():%H:%M:%S}] {msg}", flush=True)
 
 
 def _models(paths: HubPaths, cfg: cfgmod.StudyConfig) -> tuple[Any, models.Roles]:
@@ -277,7 +277,7 @@ def _generate_now(
 ) -> runner.Generated:
     from workgraph.agents.study import heal
 
-    day = day or cfg.study_day(dt.datetime.now())
+    day = day or cfg.study_day(clock.local())
     fix = heal.plan(paths, day)
     if fix.lean:
         _log(f"self-repair: lean pack ({heal.LEAN_QUESTIONS} questions, no primer)")
@@ -299,7 +299,7 @@ def _generate_now(
         roles,
         _chat(rt),
         _embedder(rt, roles.embedder) if roles.embedder else None,
-        dt.datetime.now(),
+        clock.local(),
         _log,
         force=force or bool(concept),
         concept=concept,
@@ -319,11 +319,11 @@ def _prepare(
     the window and on mains power (Friday: Friday, Saturday and Sunday)."""
     from workgraph.agents.study import heal
 
-    days = runner.days_to_write(paths, cfg, dt.datetime.now())
+    days = runner.days_to_write(paths, cfg, clock.local())
     if not days:
         print("nothing to prepare (outside the prepare window, or packs written)")
     for day in days:
-        now = dt.datetime.now()
+        now = clock.local()
         if not cfg.in_prepare(now) or (not on_battery and not can_write(cfg)):
             _log(f"prepare window over or on battery; {day} is written next time")
             break
@@ -344,7 +344,7 @@ def _prepare(
         word = "wrote" if res.created else "already have"
         print(f"{day}: {word} {res.concept}: {res.pack_dir / 'index.html'}")
     if args.show:
-        _show(paths, cfg, dt.datetime.now(), force_next=False)
+        _show(paths, cfg, clock.local(), force_next=False)
     return 0
 
 
@@ -402,7 +402,7 @@ def _generate(
     word = "wrote" if res.created else "already have"
     print(f"{word} {res.concept}: {res.pack_dir / 'index.html'}")
     if args.show:
-        _show(paths, cfg, dt.datetime.now(), force_next=False)
+        _show(paths, cfg, clock.local(), force_next=False)
     return 0
 
 
@@ -422,7 +422,7 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
 
         mark_background()  # model work obeys the model hours (ADR-0087)
 
-    now = dt.datetime.now()
+    now = clock.local()
     state = runner.load_state(paths)
     day = cfg.study_day(now)
     generated = False
@@ -506,13 +506,13 @@ def _count_failure(
     pack or another concept next time, the runtime started, or a message."""
     from workgraph.agents.study import heal
 
-    day = day or cfg.study_day(dt.datetime.now())
+    day = day or cfg.study_day(clock.local())
     try:
         partial = runner.load_partial(paths, day) or {}
         name = concept or str(partial.get("concept") or "")
         heal.failed(paths, day, name, str(exc), _log)
         if heal.kind_of(str(exc)) == "runtime":
-            heal.before_write(paths, dt.datetime.now(), _log)
+            heal.before_write(paths, clock.local(), _log)
         if cfg.notify:
 
             def post(title: str, body: str) -> None:
@@ -531,7 +531,7 @@ def _record_error(paths: HubPaths, exc: BaseException | None) -> None:
         state.pop("last_error_at", None)
     else:
         state["last_error"] = str(exc)[:300]
-        state["last_error_at"] = dt.datetime.now().isoformat(timespec="seconds")
+        state["last_error_at"] = clock.local().isoformat(timespec="seconds")
     runner.save_state(paths, state)
 
 
@@ -541,7 +541,7 @@ def _show(
 ) -> None:
     """Rotate/restore the picture; announce a new pack (one notification a
     day). Every card as a notification only on `study lockscreen --now`."""
-    result = runner.tick(paths, cfg, dt.datetime.now(), force_next=force_next)
+    result = runner.tick(paths, cfg, clock.local(), force_next=force_next)
     _log(f"{result.action}{': ' + result.detail if result.detail else ''}")
     _flush_held(paths)
     if result.new_pack and cfg.notify:
@@ -596,7 +596,7 @@ def _lockscreen(
     if not args.now:
         try:
             heal.watchdog(
-                paths, dt.datetime.now(), cfg, lambda: study_job(cfg),
+                paths, clock.local(), cfg, lambda: study_job(cfg),
                 lambda: _tick(
                     argparse.Namespace(scheduled=True, next=False), paths, cfg
                 ),
@@ -604,7 +604,7 @@ def _lockscreen(
             )  # fmt: skip
         except (OSError, ValueError, RuntimeError) as exc:
             _log(f"self-repair skipped: {exc}")
-    msg = lockscreen.step(paths, cfg, dt.datetime.now(), force=args.now)
+    msg = lockscreen.step(paths, cfg, clock.local(), force=args.now)
     _flush_held(paths)
     if msg:
         _log(msg)
@@ -743,7 +743,7 @@ def _recall_step(
 
     if not history.config(paths)["enabled"]:
         return 0
-    if not history_recall.todo(history.load(paths), dt.date.today()):
+    if not history_recall.todo(history.load(paths), clock.today()):
         return 0
     get = fetch if cfg.refs_online else None
     return history_recall.run(paths, chat, model, log=_log, get=get)
@@ -768,7 +768,7 @@ def _repair_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import heal
 
     # after a restart the local runtime may not be running yet: start it
-    if not heal.before_write(paths, dt.datetime.now(), _log):
+    if not heal.before_write(paths, clock.local(), _log):
         _log("repair: the local model runtime is not running; next run tries again")
         return 0
     try:
@@ -983,7 +983,7 @@ def _chat(rt: Any) -> Any:
 
 
 def _render(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    pack = runner.latest_pack(paths, cfg.study_day(dt.datetime.now()))
+    pack = runner.latest_pack(paths, cfg.study_day(clock.local()))
     if pack is None:
         raise ValueError("no pack yet; run `workgraph agents study generate`")
     pngs = runner.render_pack(pack, paths, _log)
@@ -992,11 +992,7 @@ def _render(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
 
 
 def _open(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    day = (
-        dt.date.fromisoformat(args.day)
-        if args.day
-        else cfg.study_day(dt.datetime.now())
-    )
+    day = dt.date.fromisoformat(args.day) if args.day else cfg.study_day(clock.local())
     pack = runner.pack_for(paths, day) or runner.latest_pack(paths, day)
     if pack is None:
         raise ValueError("no pack yet; run `workgraph agents study generate`")
@@ -1014,7 +1010,7 @@ def _open(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
 
 
 def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    now = dt.datetime.now()
+    now = clock.local()
     state = runner.load_state(paths)
     pack = runner.latest_pack(paths, cfg.study_day(now))
     from workgraph.agents.schedule.model import load_jobs
@@ -1191,7 +1187,7 @@ def _pause(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
     state = runner.load_state(paths)
     state["paused"] = True
     runner.save_state(paths, state)
-    res = runner.tick(paths, cfg, dt.datetime.now())
+    res = runner.tick(paths, cfg, clock.local())
     print(f"paused; {res.detail or res.action}")
     return 0
 
@@ -1200,7 +1196,7 @@ def _resume(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     state = runner.load_state(paths)
     state["paused"] = False
     runner.save_state(paths, state)
-    res = runner.tick(paths, cfg, dt.datetime.now())
+    res = runner.tick(paths, cfg, clock.local())
     print(f"resumed; {res.action}{': ' + res.detail if res.detail else ''}")
     return 0
 

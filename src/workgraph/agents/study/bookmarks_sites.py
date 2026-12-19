@@ -31,6 +31,7 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, sites
 from workgraph.agents.study.config import read_obj, write_json
@@ -158,7 +159,7 @@ def apply(
     paths: HubPaths, today: dt.date | None = None, log: Log = lambda m: None
 ) -> dict[str, list[str]]:
     """Add or update the sites ``plan`` names; what changed."""
-    today = today or dt.date.today()
+    today = today or clock.today()
     reg = _registry(paths)
     rows = sites.load(paths)
     by_host = {sites.host_of(s["url"]): s for s in rows}
@@ -252,7 +253,7 @@ def sync(
         budgets=True,
     )
     reg = _registry(paths)
-    today = dt.date.today().isoformat()
+    today = clock.today().isoformat()
     for host, counts in out.items():
         reg["hosts"].setdefault(host, {})["last_sync"] = {"at": today, **counts}
     write_json(registry_path(paths), reg)

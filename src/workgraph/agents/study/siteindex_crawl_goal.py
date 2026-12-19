@@ -13,7 +13,7 @@ import datetime as dt
 from collections.abc import Callable
 from typing import Any
 
-from workgraph import report
+from workgraph import clock, report
 from workgraph.agents.study import siteindex_dedup as dedup
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
@@ -103,7 +103,7 @@ def after_read(
         fr.revisit(con, ex.url, (prev["hash"] or "") != h, b.content >= score.RELEVANT)
     if ex.feed and not store.get_meta(con, "feed_read"):
         store.set_meta(con, "feed_read", ex.feed)
-        poll_feed(con, fr, get, dt.date.today(), log, q["depth"] + 1)
+        poll_feed(con, fr, get, clock.today(), log, q["depth"] + 1)
 
 
 FEED_EVERY = 7  # days between two reads of a site's feed

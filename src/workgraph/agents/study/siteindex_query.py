@@ -22,6 +22,7 @@ import sqlite3
 from collections import deque
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb
 from workgraph.agents.study import siteindex_graph as graph
@@ -307,7 +308,7 @@ def status(paths: HubPaths) -> list[dict[str, Any]]:
             # failures by cause; duplicates, robots.txt refusals and skipped
             # pages are outcomes, not failures (they never come back)
             causes = {s: n for s, n in c["pages"].items() if s not in NOT_FAILED and n}
-            since = (dt.date.today() - dt.timedelta(days=7)).isoformat()
+            since = (clock.today() - dt.timedelta(days=7)).isoformat()
             healed = con.execute(
                 "SELECT COUNT(*) FROM pages WHERE via='retry' AND status='ok' "
                 "AND fetched>=?",

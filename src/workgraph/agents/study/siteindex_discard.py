@@ -19,6 +19,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
@@ -45,7 +46,7 @@ def discard(
     Hosts without an index are left out of the result."""
     out: dict[str, int] = {}
     trash = TRASH()
-    stamp = (now or dt.datetime.now()).strftime("%Y%m%d-%H%M%S")
+    stamp = (now or clock.local()).strftime("%Y%m%d-%H%M%S")
     dest = trash / f"workgraph-siteindex-{stamp}"
     for host in dict.fromkeys(hosts):
         folder = store.folder(paths, host)

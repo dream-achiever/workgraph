@@ -20,6 +20,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_goal as gm
 from workgraph.agents.study import siteindex_score as score
@@ -112,7 +113,7 @@ def record(paths: HubPaths, result: dict[str, Any], day: dt.date | None = None) 
     p = path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
     row = {k: v for k, v in result.items() if k != "wrong"}
-    row["day"] = (day or dt.date.today()).isoformat()
+    row["day"] = (day or clock.today()).isoformat()
     append_text(p, json.dumps(row, sort_keys=True) + "\n")
 
 

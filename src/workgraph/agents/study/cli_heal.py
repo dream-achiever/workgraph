@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import heal
@@ -20,7 +20,7 @@ def add_parsers(s: Any) -> None:
 
 
 def _heal(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    day = cfg.study_day(dt.datetime.now())
+    day = cfg.study_day(clock.local())
     fix = heal.plan(paths, day)
     repairs = heal.journal(paths, max(1, args.limit))
     data: dict[str, Any] = {

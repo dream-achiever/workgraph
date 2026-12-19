@@ -23,6 +23,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.config import study_dir
@@ -90,7 +91,7 @@ def cards(
     from workgraph.agents.study import srs
 
     only_goal = _goal_only(paths)
-    day = day or dt.date.today()
+    day = day or clock.today()
     prog = progress(paths)
     deck = _read(deck_path(paths))
     if not isinstance(deck.get("questions"), list):
@@ -239,7 +240,7 @@ def mark_done(paths: HubPaths, url: str, day: dt.date | None = None) -> None:
     from workgraph.agents.study.siteindex_extract import norm_url
 
     prog = progress(paths)
-    prog["done"][norm_url(url)] = (day or dt.date.today()).isoformat()
+    prog["done"][norm_url(url)] = (day or clock.today()).isoformat()
     _write(progress_path(paths), prog)
 
 
@@ -249,7 +250,7 @@ def mark_done_many(paths: HubPaths, urls: list[str], day: dt.date | None = None)
     from workgraph.agents.study.siteindex_extract import norm_url
 
     prog = progress(paths)
-    when = (day or dt.date.today()).isoformat()
+    when = (day or clock.today()).isoformat()
     new = 0
     for url in urls:
         key = norm_url(url)

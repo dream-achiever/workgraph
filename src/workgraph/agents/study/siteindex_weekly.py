@@ -16,6 +16,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_grid as gridmod
 from workgraph.agents.study import siteindex_store as store
@@ -31,7 +32,7 @@ def path(paths: HubPaths) -> Path:
 
 def due(paths: HubPaths, today: dt.date) -> bool:
     try:
-        last = dt.date.fromtimestamp(path(paths).stat().st_mtime)
+        last = clock.date_at(path(paths).stat().st_mtime)
     except OSError:
         return True
     return (today - last).days >= EVERY
@@ -80,7 +81,7 @@ def build(
     """The report as markdown (also saves today's grid snapshot)."""
     from workgraph.agents.study import siteindex_sources as sources
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     grid = gridmod.build(paths, goals)
     before = _week_ago(paths, today)
     gridmod.save(paths, grid, today)

@@ -26,7 +26,6 @@ Missing tools leave the talk queued with a ``brew install`` hint. The queue
 
 from __future__ import annotations
 
-import datetime as dt
 import hashlib
 import json
 import os
@@ -39,7 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workgraph import featurelog
+from workgraph import clock, featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import kb, talks_text
@@ -89,7 +88,7 @@ def save(paths: HubPaths, rows: list[dict[str, Any]]) -> None:
 
 
 def _now() -> str:
-    return dt.datetime.now().isoformat(timespec="seconds")
+    return clock.local().isoformat(timespec="seconds")
 
 
 def add(

@@ -33,6 +33,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import study_dir
 from workgraph.state import append_text
@@ -130,7 +131,7 @@ def tutor_line(paths: HubPaths, today: dt.date) -> str:
     from workgraph.agents.study.runner import latest_pack
 
     try:
-        pack = latest_pack(paths, load_cfg(paths).study_day(dt.datetime.now()))
+        pack = latest_pack(paths, load_cfg(paths).study_day(clock.local()))
         topic = tutor.topic_of(pack) if pack else None
     except (OSError, ValueError):
         return ""
@@ -203,7 +204,7 @@ def run(
         except KeyboardInterrupt:
             say("\nstopped")
             break
-    row = {"at": dt.datetime.now().isoformat(timespec="seconds"), "done": done,
+    row = {"at": clock.local().isoformat(timespec="seconds"), "done": done,
            "skipped": skipped}  # fmt: skip
     path = sessions_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)

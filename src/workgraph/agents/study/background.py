@@ -12,7 +12,6 @@ loses at most one answer. ``runner._generation_lock`` keeps it to one writer.
 from __future__ import annotations
 
 import contextlib
-import datetime as dt
 import os
 import subprocess
 import sys
@@ -21,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workgraph import featurelog
+from workgraph import clock, featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import study_dir
 
@@ -74,7 +73,7 @@ def start(
     if log.is_file() and log.stat().st_size > LOG_MAX_BYTES:
         log.replace(log.with_suffix(".log.1"))  # keep one older log
     with log.open("ab") as out:
-        out.write(f"\n=== {dt.datetime.now().isoformat(timespec='seconds')}\n".encode())
+        out.write(f"\n=== {clock.local().isoformat(timespec='seconds')}\n".encode())
         out.flush()
         proc = (popen or _popen)(
             worker_argv(force, concept, on_battery, prepare),

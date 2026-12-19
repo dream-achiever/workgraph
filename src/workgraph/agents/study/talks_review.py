@@ -25,6 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import feeds
 from workgraph.agents.study import talks_discover as disc
@@ -47,7 +48,7 @@ def refresh(
     """Read your subscriptions (once a day unless ``force``)."""
     from workgraph.agents.study import youtube_subs
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     data = disc._load(paths)
     if not force and data.get("subs_day") == today.isoformat():
         return {"channels": len(data["subs"]), "fresh": False}
@@ -130,7 +131,7 @@ def review(
         return counts
     from workgraph.agents.study import youtube_subs
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     data = disc._load(paths)
     due_before = (today - dt.timedelta(days=REVIEW_DAYS)).isoformat()
     due = [

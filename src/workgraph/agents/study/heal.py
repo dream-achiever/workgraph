@@ -39,7 +39,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from workgraph import featurelog
+from workgraph import clock, featurelog
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study.config import StudyConfig, read_obj, study_dir, write_json
 from workgraph.state import append_text
@@ -78,7 +78,7 @@ def note(
 ) -> None:
     """One line in the repair journal."""
     row = {
-        "at": (now or dt.datetime.now()).isoformat(timespec="seconds"),
+        "at": (now or clock.local()).isoformat(timespec="seconds"),
         "kind": kind,
         "detail": detail[:300],
     }
@@ -237,7 +237,7 @@ def stuck(
     if not running:
         return False
     try:
-        quiet = now - dt.datetime.fromtimestamp(log_file.stat().st_mtime)
+        quiet = now - clock.local_at(log_file.stat().st_mtime)
     except OSError:
         return False
     pid = writer_pid(paths)

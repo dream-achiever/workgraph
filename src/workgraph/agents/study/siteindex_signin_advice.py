@@ -43,6 +43,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import report as _report
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
@@ -591,7 +592,7 @@ def daily(
     from workgraph.agents.study import siteindex_signin as signin
     from workgraph.agents.study import siteindex_signin_queue as squeue
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     adv = advisor or Advisor(paths)
     adv.waiting = set(signin.waiting(paths))
     # the queue the daily reminder sends you to (squeue.COMMAND)

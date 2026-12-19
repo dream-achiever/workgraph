@@ -11,6 +11,7 @@ import signal
 import time
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import rebuild
@@ -85,7 +86,7 @@ def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents import officequeue
     from workgraph.agents.study import cli, runner
 
-    now = dt.datetime.now()
+    now = clock.local()
     since = dt.date.fromisoformat(args.since) if args.since else None
     data = rebuild.begin(paths, cfg.study_day(now), since, args.again, now)
     if not rebuild.remaining(data):
@@ -114,14 +115,13 @@ def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             roles,
             chat,
             embed,
-            dt.datetime.now(),
+            clock.local(),
             log,
             force=True,
             # checked between steps: on battery or the hours closing, the day
             # stops early and gets its old pack back, without using a try
             may_run=lambda: (
-                cli.can_write(cfg)
-                and not officequeue.office_open(paths, dt.datetime.now())
+                cli.can_write(cfg) and not officequeue.office_open(paths, clock.local())
             ),
             day=day,
             rebuild=True,
@@ -135,8 +135,7 @@ def _locked(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
         write,
         cli._log,
         open_reason=lambda: (
-            officequeue.office_open(paths, dt.datetime.now())
-            or _today_first(paths, cfg)
+            officequeue.office_open(paths, clock.local()) or _today_first(paths, cfg)
         ),
         deadline=_deadline(args.max_minutes),
         finish_by=_finish_by(paths),
@@ -154,7 +153,7 @@ def _today_first(paths: HubPaths, cfg: cfgmod.StudyConfig) -> str:
     ran all afternoon left 2026-12-08 without a pack."""
     from workgraph.agents.study import runner
 
-    now = dt.datetime.now()
+    now = clock.local()
     if runner.load_state(paths).get("paused"):
         return ""
     if runner.days_to_write(paths, cfg, now):
@@ -178,7 +177,7 @@ def _finish_by(paths: HubPaths) -> float | None:
     from workgraph.agents import officequeue
     from workgraph.agents.localmodels import hours
 
-    now = dt.datetime.now()
+    now = clock.local()
     ends = []
     stop = officequeue.stop_at_env()
     if stop is not None:

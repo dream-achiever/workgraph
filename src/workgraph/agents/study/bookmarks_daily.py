@@ -23,6 +23,7 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, bookmarks_read, bookmarks_sites, sites
 
@@ -43,7 +44,7 @@ def daily(
     """One daily pass; every step runs even when an earlier one fails."""
     from workgraph.agents.study import bookmarks_assets
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     out: dict[str, Any] = {}
     steps: list[tuple[str, Callable[[], Any]]] = []
     from workgraph.agents.study import bookmarks_watch

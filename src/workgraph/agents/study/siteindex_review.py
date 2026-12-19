@@ -23,6 +23,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_review_guard as guard
 from workgraph.agents.study import siteindex_review_rules as rules
@@ -234,7 +235,7 @@ def auto_remove(
         return []
     signin.choose_many(paths, list(hosts), "skip")
     log = removed(paths)
-    day = (now or dt.datetime.now()).strftime("%Y-%m-%d")
+    day = (now or clock.local()).strftime("%Y-%m-%d")
     for h, k in hosts.items():
         log[h] = {"date": day, "why": k}
     p = removed_path(paths)
@@ -261,7 +262,7 @@ def render(
 ) -> str:
     """The review file. With ``gone`` (auto-remove on): what was removed, as
     comments, plus the borderline sites kept; without: what to remove."""
-    stamp = (now or dt.datetime.now()).strftime("%Y-%m-%d %H:%M")
+    stamp = (now or clock.local()).strftime("%Y-%m-%d %H:%M")
     flagged = sum(len(v) for k, v in found.items() if k not in REVIEW_ONLY)
     auto = gone is not None
     lines = [
@@ -330,7 +331,7 @@ def write(
     now_removed: list[str] = []
     gone = None
     if auto:
-        day = (now or dt.datetime.now()).strftime("%Y-%m-%d")
+        day = (now or clock.local()).strftime("%Y-%m-%d")
         today = sum(
             1
             for e in removed(paths).values()

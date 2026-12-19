@@ -32,6 +32,7 @@ import json
 import re
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_practice as practice
 from workgraph.agents.study import siteindex_store as store
@@ -412,7 +413,7 @@ def cards(
     """STAR cards for incident pages not carded yet; how many were added."""
     from workgraph.agents.study import srs
 
-    day = day or dt.date.today()
+    day = day or clock.today()
     prog = practice.progress(paths)
     deck = practice._read(practice.deck_path(paths))
     if not isinstance(deck.get("questions"), list):

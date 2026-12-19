@@ -30,6 +30,7 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import clock as _clock
 from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, sites
@@ -101,7 +102,7 @@ def todo(
 ) -> list[tuple[str, dict[str, Any]]]:
     """Bookmarks to read now: never read, or failed and due again; most
     important first, then the most useful page types, then the newest."""
-    today = today or dt.date.today()
+    today = today or _clock.today()
     state = load(paths)["pages"]
     out = []
     for url, row in bookmarks.items(paths, "study"):
@@ -239,7 +240,7 @@ def read(
     in the list made every run stop as "offline" and read nothing."""
     from workgraph.agents.study import siteindex_outage as outage
 
-    today = today or dt.date.today()
+    today = today or _clock.today()
     if keep is None:
         from workgraph.agents.study import goal_fit
 

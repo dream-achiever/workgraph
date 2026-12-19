@@ -40,6 +40,7 @@ import datetime as dt
 import sqlite3
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
@@ -182,7 +183,7 @@ def order(
         return sorted(sites, key=lambda s: not s.get("daily"))  # stable
     have = set(store.hosts(paths))
     top = max(gaps.values())
-    today = today or dt.date.today()
+    today = today or clock.today()
     for i, s in enumerate(sites):
         v, f, ok = NEW_SITE * top, 1.0, 0
         s["complete"] = None  # never indexed: unknown, keeps its value place

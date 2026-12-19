@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 from workgraph.state import write_text_atomic
@@ -214,7 +215,7 @@ def judge(
         return 0, f"local model unavailable: {exc}"
     if not voters:
         return 0, why
-    day = (now or dt.datetime.now()).strftime("%Y-%m-%d")
+    day = (now or clock.local()).strftime("%Y-%m-%d")
     done = 0
     for model in voters:
         mine = [

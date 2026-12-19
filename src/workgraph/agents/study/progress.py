@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import background, runner
 from workgraph.agents.study.config import study_dir
@@ -117,7 +118,7 @@ def _steps(
 ) -> list[tuple[dt.datetime, str, bool]]:
     """(time, text, is_answer) for each outline/answer line, in order."""
     out: list[tuple[dt.datetime, str, bool]] = []
-    base = day or dt.date.today()
+    base = day or clock.today()
     prev: dt.datetime | None = None
     for line in lines:
         m = _STEP.match(line)
@@ -137,7 +138,7 @@ def snapshot(
     now: dt.datetime | None = None,
     loaded: Callable[[], list[dict[str, Any]]] | None = None,
 ) -> Snapshot:
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     snap = Snapshot(running=runner.generation_running(paths))
     snap.pid = _pid(paths) if snap.running else None
     part = _latest_partial(paths)
@@ -194,7 +195,7 @@ def memory(snap: Snapshot) -> str:
 
 def describe(snap: Snapshot, now: dt.datetime | None = None) -> list[str]:
     """Human lines for `study status` / `study progress`."""
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     what = f"{snap.concept} ({snap.role})" if snap.concept else "a pack"
     count = f"{snap.done}/{snap.total} answers" if snap.total else "outline not done"
     if snap.running:

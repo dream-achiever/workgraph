@@ -41,6 +41,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
@@ -143,7 +144,8 @@ def _budget(
 ) -> str:
     """Shrink or grow the crawl's share; the action line or ''."""
     cur = min(default, max(MIN_CRAWL, float(state.get("crawl_minutes", default))))
-    changed = _when(state.get("crawl_changed")) or dt.datetime.min
+    never = dt.datetime.min  # noqa: DTZ901 - sentinel compared with naive stamps
+    changed = _when(state.get("crawl_changed")) or never
     index = [r for r in runs if r.job == INDEX_JOB]
     kills = [r for r in index if kind(r) == "killed"]
     new_kills = [r for r in kills if r.start > changed]
@@ -207,7 +209,7 @@ def run(
     from workgraph.agents.health import evidence
     from workgraph.agents.study import siteindex_run
 
-    now = now or dt.datetime.now()
+    now = now or clock.local()
     default = default_minutes or siteindex_run.JOB_MINUTES
     since = now - dt.timedelta(hours=LOOK_HOURS)
     runs = [r for r in evidence.load_runs(paths, since) if r.job in JOBS]

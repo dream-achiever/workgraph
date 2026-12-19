@@ -30,6 +30,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock as _clock
 from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import kb, sites
@@ -415,7 +416,7 @@ def lookup(
     """Read the catalog (and the sites it links to) for ``concept``; what
     was read. Skipped when the concept was looked up recently (``force``
     to do it anyway) or enough saved pages already fit it."""
-    today = today or dt.date.today()
+    today = today or _clock.today()
     words = kb.terms(concept)
     out: dict[str, Any] = {"concept": concept, "fields": [], "read": [], "linked": []}
     if not words:

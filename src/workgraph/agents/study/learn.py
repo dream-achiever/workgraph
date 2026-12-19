@@ -27,6 +27,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import flags, mastery, srs
 from workgraph.agents.study import generate as gen
@@ -119,7 +120,7 @@ def rate(paths: HubPaths, key: str, word: str, day: dt.date) -> dict[str, Any]:
     mastery.observe_key(paths, key, score, "rate", day)
     weak = flag_basics(paths, key, score, day)
     row = {
-        "at": dt.datetime.now().isoformat(timespec="seconds"),
+        "at": clock.local().isoformat(timespec="seconds"),
         "mode": "rate",
         "key": key,
         "rating": rating,

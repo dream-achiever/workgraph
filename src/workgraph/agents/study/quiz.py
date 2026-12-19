@@ -15,6 +15,7 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import mastery, srs
 from workgraph.agents.study.config import study_dir
@@ -238,7 +239,7 @@ def run(
         if weak:
             say(f"  Basics to learn first (a beginner pack follows): {', '.join(weak)}")
         row = {
-            "at": dt.datetime.now().isoformat(timespec="seconds"),
+            "at": clock.local().isoformat(timespec="seconds"),
             "key": item["key"],
             "mode": mode,
             **({"asked": asked} if asked else {}),

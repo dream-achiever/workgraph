@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workgraph import featurelog, report
+from workgraph import clock, featurelog, report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import (
     basics,
@@ -1458,13 +1458,13 @@ def improve_step(
 
         try:  # new AI developments mark the studied packs they change (news.py)
             news.refresh(
-                paths, cfg, packs_dir(paths), chat, roles.writer, dt.datetime.now(), log
+                paths, cfg, packs_dir(paths), chat, roles.writer, clock.local(), log
             )
         except Exception as exc:  # news must never stop improvement
             report.exception("study", "improve_step", exc)
             log(f"news: skipped ({exc})")
         try:  # goal pages of the website index re-check the packs too
-            news.refresh_index(paths, cfg, packs_dir(paths), dt.datetime.now(), log)
+            news.refresh_index(paths, cfg, packs_dir(paths), clock.local(), log)
         except Exception as exc:
             report.exception("study", "improve_step", exc)
             log(f"news from your indexed pages: skipped ({exc})")

@@ -54,6 +54,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
@@ -467,7 +468,7 @@ def run(
     run with time left. Without it all runs in one go (``site doctor``)."""
     import time
 
-    today = today or dt.date.today()
+    today = today or clock.today()
     p = folder(paths) / "state.json"
     state: dict[str, Any] = dict(_read(p, {}))
     due = force or state.get("day") != today.isoformat()

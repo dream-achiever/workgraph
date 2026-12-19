@@ -22,7 +22,6 @@ for ``GRACE_S`` seconds in a row, or after ``CAP_S`` at the latest.
 from __future__ import annotations
 
 import contextlib
-import datetime as dt
 import os
 import re
 import subprocess
@@ -33,6 +32,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workgraph import clock as _clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_store as store
 
@@ -219,7 +219,7 @@ def start(paths: HubPaths, popen: Callable[..., Any] | None = None) -> bool:
     log.parent.mkdir(parents=True, exist_ok=True)
     argv = [sys.executable, "-m", "workgraph", "agents", "study", "site", "signin"]
     with log.open("ab") as out:
-        out.write(f"\n=== {dt.datetime.now().isoformat(timespec='seconds')}\n".encode())
+        out.write(f"\n=== {_clock.local().isoformat(timespec='seconds')}\n".encode())
         out.flush()
         (popen or subprocess.Popen)(
             [*argv, "--close-when-done"],
