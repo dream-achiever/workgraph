@@ -1,0 +1,42 @@
+src/workgraph/agents/study/feature.toml
+  s_74d42ac014e18f::t_89e3001faeb63d 7-11
+src/workgraph/agents/brief/complete.py
+  s_74d42ac014e18f::t_9903ee3cc32663 43,48,56
+  s_74d42ac014e18f::t_8877fcefbf2a78 1-42,44-47,49-55,57-71
+src/workgraph/agents/career/feature.toml
+  s_74d42ac014e18f::t_89e3001faeb63d 25-29
+src/workgraph/agents/career/complete.py
+  s_74d42ac014e18f::t_b645bbf8123242 31-47,62-63,78,109
+  s_74d42ac014e18f::t_89e3001faeb63d 103-107
+  s_74d42ac014e18f::t_8877fcefbf2a78 1-30,48-61,64-77,79-102,108,110-116
+src/workgraph/agents/brief/feature.toml
+  s_74d42ac014e18f::t_89e3001faeb63d 1-6
+src/workgraph/agents/improve/complete.py
+  s_74d42ac014e18f::t_8877fcefbf2a78 1-121
+src/workgraph/agents/health/feature.toml
+  s_74d42ac014e18f::t_89e3001faeb63d 1-6
+src/workgraph/agents/study/complete.py
+  s_74d42ac014e18f::t_8877fcefbf2a78 1-144
+src/workgraph/agents/health/complete.py
+  s_74d42ac014e18f::t_8877fcefbf2a78 1-42
+tests/test_feature_complete.py
+  s_74d42ac014e18f::t_3faacdcbd43f51 20,33-35
+  s_74d42ac014e18f::t_b645bbf8123242 216
+  s_74d42ac014e18f::t_0e61cfa95f83d6 1-19,21-32,36-215,217-312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "97cda22b741e10ade7f149a93658f3197ba62341",
+  "prompts": {},
+  "sessions": {
+    "s_74d42ac014e18f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ca237f0-d9a7-4cd5-ac4a-8d98f2c0d0e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
