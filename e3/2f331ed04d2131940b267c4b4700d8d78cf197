@@ -1,0 +1,33 @@
+tests/test_import_contracts.py
+  s_f372d00560567e::t_68ea81d9c81e3a 1-123,125-144
+  s_f372d00560567e::t_ec5354e64c9728 124
+scripts/import_contracts.py
+  s_f372d00560567e::t_dd01771edde8ce 221-229,240-242,355-356
+  s_f372d00560567e::t_68ea81d9c81e3a 1-220,230-239,243-265,267-354,357-367
+  s_f372d00560567e::t_454e2f5528134e 266
+pyproject.toml
+  s_f372d00560567e::t_190503bf5df226 65
+  s_f372d00560567e::t_68ea81d9c81e3a 141-560
+scripts/check.sh
+  s_f372d00560567e::t_830c24ae860173 6,30-32
+tests/fixtures/import_baseline.json
+  s_f372d00560567e::t_cb033dc120b446 1-371
+uv.lock
+  s_f372d00560567e::t_7bdd9b0d303e15 472-555,620-633,753-764,853-861,1421-1433,1686,1707
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e32f331ed04d2131940b267c4b4700d8d78cf197",
+  "prompts": {},
+  "sessions": {
+    "s_f372d00560567e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d0f2e69-7347-4583-9b3e-1274eee69a90",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
