@@ -38,6 +38,9 @@ def _feature_log_in_a_sandbox(
     monkeypatch.setenv(featurelog.DIR_ENV, str(sandbox))
     for name in (featurelog.FEATURE_ENV, featurelog.RUN_ENV, featurelog.JOB_ENV):
         monkeypatch.delenv(name, raising=False)
+    from workgraph import report
+
+    report.reset()  # the swallow rate limit is per process: start each test clean
 
 
 @pytest.fixture(autouse=True)

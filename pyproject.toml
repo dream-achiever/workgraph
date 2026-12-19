@@ -84,6 +84,9 @@ select = [
   "RUF", # ruff-specific
 ]
 ignore = []
+# report.exception (= report.swallow) records a caught error: BLE001 counts
+# it as logging (ADR-0103)
+logger-objects = ["workgraph.report"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["workgraph"]

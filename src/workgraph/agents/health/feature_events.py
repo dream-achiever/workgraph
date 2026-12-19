@@ -253,6 +253,14 @@ def name_for(paths: HubPaths, e: dict[str, Any]) -> tuple[str, str]:
     t = triage.load(paths).get(str(e.get("fp", "")))
     if t:
         return str(t.get("name") or "feature-error"), str(t.get("advice") or "")
+    if e.get("kind") == "swallowed":  # workgraph.report.swallow (ADR-0103)
+        ctx = e.get("ctx") if isinstance(e.get("ctx"), dict) else {}
+        why = str((ctx or {}).get("handled") or "handled")
+        return "swallowed", (
+            f"The code caught this error on purpose ({why}) and went on, so the "
+            "feature kept working, degraded. Fix the cause at the file:line "
+            "shown, or catch only the error you expect there."
+        )
     if e.get("kind") == "stalled":
         return "feature-stalled", (
             "The run stopped inside this sub-feature without ending. Its job "

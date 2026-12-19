@@ -87,6 +87,7 @@ _COMMAND: contextvars.ContextVar[Span | None] = contextvars.ContextVar(
     "fl_command", default=None
 )
 _OPEN: list[Span] = []  # spans open in this process, outermost first
+_DROPPED: dict[str, int | str] = {"n": 0, "error": ""}  # lines :func:`write` lost
 _pruned = False
 
 _SECRET = re.compile(
@@ -205,9 +206,15 @@ def write(event: dict[str, Any]) -> None:
         if quiet and path.is_file() and path.stat().st_size > MAX_DAY_BYTES:
             return  # a runaway loop: keep the failures only
         row = {"v": 1, "at": now.isoformat(timespec="milliseconds"), **event}
+        if _DROPPED["n"]:  # lines lost to earlier write errors: say so here
+            row |= {"dropped": _DROPPED["n"], "drop_error": _DROPPED["error"]}
         line = json.dumps(row, ensure_ascii=False, default=str) + "\n"
         append_text(path, line)
-    except Exception:  # the log must never break a feature
+        _DROPPED.update(n=0, error="")
+    except Exception as exc:  # noqa: BLE001 - c) the log must never break a feature;
+        # it cannot report through itself, so the next line it writes counts the loss
+        _DROPPED["n"] = int(_DROPPED["n"]) + 1
+        _DROPPED["error"] = f"{type(exc).__name__}: {str(exc)[:120]}"
         return
 
 
@@ -244,7 +251,7 @@ class _Tail:
             *done, part = (self._part + str(s)).split("\n")
             self._lines.extend(x.strip()[:MSG_CHARS] for x in done if x.strip())
             self._part = part[-MSG_CHARS:]
-        except Exception:  # keeping the tail must never break a write
+        except Exception:  # noqa: BLE001 - c) keeping the tail must never break a write
             self._part = ""
         return n
 
@@ -407,11 +414,8 @@ class Span:
         os.environ[FEATURE_ENV] = self.path  # child processes nest under it
         if self.capture:
             self._cmd_token = _COMMAND.set(self)
-            try:
-                self.tail = _Tail(sys.stderr)
-                sys.stderr = self.tail
-            except Exception:
-                self.tail = None
+            self.tail = _Tail(sys.stderr)  # only stores fields: cannot raise
+            sys.stderr = self.tail
             self._signals = _watch_signals()
         _OPEN.append(self)
         row = self._base("start") | ({"ctx": _ctx(self.ctx)} if self.ctx else {})
@@ -539,11 +543,17 @@ def feature(name: str) -> Callable[[F], F]:
 
 
 def problem(
-    kind: str, msg: str = "", *, exc: BaseException | None = None, **ctx: object
+    kind: str,
+    msg: str = "",
+    *,
+    exc: BaseException | None = None,
+    at_path: str = "",
+    **ctx: object,
 ) -> None:
     """A failure the feature caught and went on from (a site that failed,
-    a source that answered an error). ``exc`` adds its type and location."""
-    path = current_path() or "unknown"
+    a source that answered an error). ``exc`` adds its type and location;
+    ``at_path`` names the feature outside any span (default ``unknown``)."""
+    path = current_path() or at_path or "unknown"
     k = type(exc).__name__ if exc is not None and not kind else kind
     text = msg or (str(exc) if exc is not None else "")
     row: dict[str, Any] = {
