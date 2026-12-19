@@ -82,11 +82,18 @@ select = [
   "UP",  # pyupgrade
   "SIM", # flake8-simplify
   "RUF", # ruff-specific
+  "DTZ", # naive datetimes: use workgraph.clock (ADR-0103)
+  "BLE", # blind except: narrow it, re-raise or report.exception (ADR-0103)
+  "S110", # try-except-pass (ADR-0103)
 ]
 ignore = []
 # report.exception (= report.swallow) records a caught error: BLE001 counts
 # it as logging (ADR-0103)
 logger-objects = ["workgraph.report"]
+
+[tool.ruff.lint.per-file-ignores]
+# tests build fixed naive dates on purpose; product code goes through workgraph.clock
+"tests/**" = ["DTZ"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["workgraph"]

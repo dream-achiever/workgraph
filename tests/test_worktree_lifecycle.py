@@ -826,13 +826,13 @@ def test_correlate_group_concurrent_with_worktree_add(tmp_path: Path) -> None:
     def add_worktree() -> None:
         try:
             _git(main_repo, "worktree", "add", "-b", "racewt", str(new_wt))
-        except BaseException as exc:  # pragma: no cover - defensive
+        except BaseException as exc:  # noqa: BLE001  # pragma: no cover - re-raised
             errors.append(exc)
 
     def do_correlate() -> None:
         try:
             correlate_group(groups, edges, "inv042-race", codegraph_client=False)
-        except BaseException as exc:  # pragma: no cover - defensive
+        except BaseException as exc:  # noqa: BLE001  # pragma: no cover - re-raised
             errors.append(exc)
 
     t1 = threading.Thread(target=add_worktree)
