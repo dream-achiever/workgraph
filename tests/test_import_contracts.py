@@ -71,7 +71,13 @@ def test_every_module_is_in_a_layer() -> None:
         ("workgraph.state", 0),
         ("workgraph.clock", 0),
         ("workgraph.db.store", 1),
-        ("workgraph.mcp.server", 1),
+        ("workgraph.mcp.server", 4),
+        ("workgraph.mcp.paths", 1),
+        ("workgraph.paths", 0),
+        ("workgraph.wiring", 0),
+        ("workgraph.secrets", 0),
+        ("workgraph.preflight", 2),
+        ("workgraph.agents.hub.preflight", 2),
         ("workgraph.agents.context", 2),
         ("workgraph.agents.schedule.runner", 2),
         ("workgraph.agents.study.runner", 3),
@@ -82,6 +88,13 @@ def test_every_module_is_in_a_layer() -> None:
 )
 def test_layer_of(module: str, layer: int) -> None:
     assert ic.layer_of(module) == layer
+
+
+def test_cover_lists_children_of_a_package_spanning_layers() -> None:
+    mods = ["workgraph.mcp", "workgraph.mcp.server", "workgraph.mcp.paths"]
+    assert ic.cover(mods, 1) == ["workgraph.mcp.paths"]
+    assert ic.cover(mods, 4) == ["workgraph.mcp.server"]
+    assert ic.cover(["workgraph.db", "workgraph.db.store"], 1) == ["workgraph.db"]
 
 
 def test_unknown_module_is_refused() -> None:
