@@ -1,0 +1,23 @@
+src/workgraph/agents/hub/__init__.py
+  s_f372d00560567e::t_24dee8cc52b351 1-3
+src/workgraph/agents/hub/preflight.py
+  s_f372d00560567e::t_060badabdf4f67 1-227
+src/workgraph/preflight.py
+  s_f372d00560567e::t_a71fd4aeeedb14 2-3,7,9-12,14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "713f50f8887413780f15428e6ed2a33be81ddbe3",
+  "prompts": {},
+  "sessions": {
+    "s_f372d00560567e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d0f2e69-7347-4583-9b3e-1274eee69a90",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
