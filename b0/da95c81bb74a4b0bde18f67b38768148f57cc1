@@ -1,0 +1,141 @@
+tests/test_agents_study_siteindex_perday.py
+  s_372a4fbbd0e43a::t_58cb1c09aa2244 210-212
+src/workgraph/agents/study/basics.py
+  s_2a4b50431ca4b5::t_ea8730f3e4f368 27,49
+src/workgraph/agents/study/bookmarks_assets.py
+  s_2a4b50431ca4b5::t_dc6d4a9a25214f 36,354
+src/workgraph/agents/study/bookmarks_browsers.py
+  s_2a4b50431ca4b5::t_7f2067f3ff0197 26-27,96
+src/workgraph/agents/study/cli.py
+  s_2a4b50431ca4b5::t_e5c4450b9ecfdc 1010
+src/workgraph/agents/study/cli_learn.py
+  s_2a4b50431ca4b5::t_d7a0e07f3d57b3 587-588,602
+src/workgraph/agents/study/config.py
+  s_2a4b50431ca4b5::t_f74a05fdafa633 31,558
+src/workgraph/agents/study/cookies.py
+  s_2a4b50431ca4b5::t_e2a1365789d9f6 29,87
+src/workgraph/agents/study/coverage.py
+  s_2a4b50431ca4b5::t_6e0baa51800fea 28,128-129
+src/workgraph/agents/study/evals.py
+  s_2a4b50431ca4b5::t_6991613bb85a0a 47,151
+src/workgraph/agents/study/flags.py
+  s_2a4b50431ca4b5::t_01ede8a1824753 33,71,75,178
+src/workgraph/agents/study/heal.py
+  s_2a4b50431ca4b5::t_a67816787ede06 45,87
+src/workgraph/agents/study/history.py
+  s_2a4b50431ca4b5::t_8b7ac0f4acac13 51,54,241-243,353
+src/workgraph/agents/study/history_recall.py
+  s_2a4b50431ca4b5::t_85c0f8ffc4f104 29,141-142,306
+src/workgraph/agents/study/improve.py
+  s_2a4b50431ca4b5::t_31d26e32b862b0 33,114,429
+src/workgraph/agents/study/index_company_questions.py
+  s_2a4b50431ca4b5::t_c8ee2ce5085587 27,272
+src/workgraph/agents/study/index_source.py
+  s_2a4b50431ca4b5::t_5f72ed37057391 43,200
+src/workgraph/agents/study/jd.py
+  s_2a4b50431ca4b5::t_adba0700499d5b 28,167
+src/workgraph/agents/study/kb.py
+  s_2a4b50431ca4b5::t_6cfe6f4b03e49e 42,314,317
+src/workgraph/agents/study/kb_fts.py
+  s_2a4b50431ca4b5::t_21cbd115e64364 26-27,38,64
+src/workgraph/agents/study/learn.py
+  s_2a4b50431ca4b5::t_d28869e3c9f3cb 35,94,195
+src/workgraph/agents/study/mastery.py
+  s_2a4b50431ca4b5::t_f56145838e48bd 27,46
+src/workgraph/agents/study/news.py
+  s_2a4b50431ca4b5::t_7b72e852641399 38,201
+src/workgraph/agents/study/notifier.py
+  s_2a4b50431ca4b5::t_cc204790906968 47,184-187,246
+src/workgraph/agents/study/quiz.py
+  s_2a4b50431ca4b5::t_e3631571c2d659 23,248
+src/workgraph/agents/study/rebuild.py
+  s_2a4b50431ca4b5::t_7c7082ddaf01a4 46,73
+src/workgraph/agents/study/refs.py
+  s_2a4b50431ca4b5::t_023145f7136f2d 39,237-238
+src/workgraph/agents/study/runner.py
+  s_2a4b50431ca4b5::t_111ae70321b8be 51,84,294,1604
+src/workgraph/agents/study/session.py
+  s_2a4b50431ca4b5::t_f49afce8e586cd 38,210
+src/workgraph/agents/study/siteindex_alive.py
+  s_2a4b50431ca4b5::t_6f835108036c04 39,428
+src/workgraph/agents/study/siteindex_audit.py
+  s_2a4b50431ca4b5::t_a8960c54f81eb9 41,165
+src/workgraph/agents/study/siteindex_awake.py
+  s_2a4b50431ca4b5::t_db87c611c1c67f 31,61,109
+src/workgraph/agents/study/siteindex_daily.py
+  s_2a4b50431ca4b5::t_80111ff748302f 32,136
+src/workgraph/agents/study/siteindex_discard.py
+  s_2a4b50431ca4b5::t_2b49a728878b3a 22,32
+src/workgraph/agents/study/siteindex_doctor.py
+  s_2a4b50431ca4b5::t_495cb0f602aa6b 59,104,116,669
+src/workgraph/agents/study/siteindex_goal.py
+  s_2a4b50431ca4b5::t_9e4dc421ff0c4d 37,309
+src/workgraph/agents/study/siteindex_gold.py
+  s_2a4b50431ca4b5::t_9d2aa9a88b886f 27,116
+src/workgraph/agents/study/siteindex_graph.py
+  s_2a4b50431ca4b5::t_777064c7b4787c 32,312
+src/workgraph/agents/study/siteindex_grid.py
+  s_2a4b50431ca4b5::t_2d214fa3169c56 39,245
+src/workgraph/agents/study/siteindex_heal.py
+  s_2a4b50431ca4b5::t_7e6f7fc9d3b89f 46,82
+src/workgraph/agents/study/siteindex_list.py
+  s_2a4b50431ca4b5::t_986bd73a86ff1e 18,35
+src/workgraph/agents/study/siteindex_practice.py
+  s_2a4b50431ca4b5::t_1bb73fac2a7f1f 29,52
+src/workgraph/agents/study/siteindex_review.py
+  s_2a4b50431ca4b5::t_3ab09618aae655 30,64,242
+src/workgraph/agents/study/siteindex_review_model.py
+  s_2a4b50431ca4b5::t_6f717c3b32ed85 22,98
+src/workgraph/agents/study/siteindex_run.py
+  s_2a4b50431ca4b5::t_55130ea0d1d3b0 36,638
+src/workgraph/agents/study/siteindex_run_goal.py
+  s_2a4b50431ca4b5::t_16bf7877555d69 28,128
+src/workgraph/agents/study/siteindex_semantic.py
+  s_2a4b50431ca4b5::t_f62085965690f8 38,122
+src/workgraph/agents/study/siteindex_signin.py
+  s_2a4b50431ca4b5::t_17e31f690cdbd7 38,450,477
+src/workgraph/agents/study/siteindex_signin_advice.py
+  s_2a4b50431ca4b5::t_64da9dd7adb619 46,49,123,158,502
+src/workgraph/agents/study/siteindex_signin_job.py
+  s_2a4b50431ca4b5::t_4db9fa589ac6a2 44,70
+src/workgraph/agents/study/siteindex_sources.py
+  s_2a4b50431ca4b5::t_e7a229376a22b0 34,85
+src/workgraph/agents/study/siteindex_store.py
+  s_2a4b50431ca4b5::t_72ba1f9d7a31db 43,153
+src/workgraph/agents/study/siteindex_watch.py
+  s_2a4b50431ca4b5::t_a379b50d432b2d 41,442
+src/workgraph/agents/study/siteindex_watch_log.py
+  s_2a4b50431ca4b5::t_c4c9f4e9c947dd 38,332
+src/workgraph/agents/study/sources.py
+  s_2a4b50431ca4b5::t_0fed00d23ec96a 38,69
+src/workgraph/agents/study/srs.py
+  s_2a4b50431ca4b5::t_35228a2f1726d7 35,63
+src/workgraph/agents/study/targets.py
+  s_2a4b50431ca4b5::t_784fd4c0fc4396 30,89-90
+src/workgraph/agents/study/tutor.py
+  s_2a4b50431ca4b5::t_b24285f345261f 31,387
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b0da95c81bb74a4b0bde18f67b38768148f57cc1",
+  "prompts": {},
+  "sessions": {
+    "s_2a4b50431ca4b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22266a95-e02a-437c-894e-1ee670a26b14",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_372a4fbbd0e43a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6441e44-f88f-4e00-be2a-175a896eca18",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
