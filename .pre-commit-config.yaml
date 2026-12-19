@@ -33,7 +33,7 @@ repos:
       - id: detect-private-key
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.11.0
+    rev: v0.15.21
     hooks:
       # Lint only — Black owns formatting (see docs/decisions/).
       - id: ruff
@@ -45,9 +45,11 @@ repos:
       - id: black
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.15.0
+    rev: v2.3.0
     hooks:
       - id: mypy
-        additional_dependencies: []
+        # The hook env is separate from .venv: give it the runtime packages
+        # mypy needs to type src/, pinned to the versions in uv.lock.
+        additional_dependencies: [mcp==1.28.1, watchdog==6.0.0]
         args: [--config-file=pyproject.toml]
         pass_filenames: false
