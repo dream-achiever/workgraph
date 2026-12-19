@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,14 +18,14 @@ from workgraph.discovery.environments import EnvironmentStore, expected_ref_line
 from workgraph.discovery.groups import RepoGroupStore, repo_key_for_path
 from workgraph.graph.codeowners import resolve_repo_owner
 from workgraph.graph.models import CrossRepoEdge
-from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
-from workgraph.mcp.ranking import (
+from workgraph.graph.ranking import (
     DATASOURCE_HOP_EDGE_TYPE,
     EdgeHop,
     edge_strength,
     hops_from_seed,
     repo_name_from_key,
 )
+from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
 from workgraph.plugins import PluginInfo, PluginManager
 from workgraph.plugins.codegraph import CODEGRAPH_PLUGIN_NAME, CodeGraphPlugin
 from workgraph.plugins.process import ProcessRunner, SubprocessRunner
@@ -447,7 +448,7 @@ def build_blast_radius(
             },
         )
 
-    from workgraph.mcp.freshness import edges_snapshot_line, probe_freshness
+    from workgraph.graph.freshness import edges_snapshot_line, probe_freshness
 
     seed_freshness = probe_freshness(
         seed_path,
@@ -483,8 +484,6 @@ def build_blast_radius(
         )
     )
     if role_filter is not None:
-        from workgraph.mcp.context import role_filter_line
-
         freshness_lines.append(
             role_filter_line(role_filter, member_paths, roles_by_repo)
         )
@@ -562,7 +561,7 @@ def build_coupled_repos(
         edges_store.list_for_group(group.id), seed_name=seed_name
     )
 
-    from workgraph.mcp.freshness import edges_snapshot_line, probe_freshness
+    from workgraph.graph.freshness import edges_snapshot_line, probe_freshness
 
     # Every edge's src_ref/dst_ref pins a specific commit in the *neighbor*
     # repo, not just the seed — so, unlike a tool that only ever inspects the
@@ -776,7 +775,7 @@ def _format_blast(
     datasource_hops: list[DatasourceHop] | None = None,
     roles_by_repo: dict[str, str] | None = None,
 ) -> str:
-    from workgraph.mcp.freshness import RepoFreshness, stale_impact_warning_lines
+    from workgraph.graph.freshness import RepoFreshness, stale_impact_warning_lines
 
     def role_of(repo: str) -> str:
         if roles_by_repo is None:
@@ -861,3 +860,15 @@ def _format_blast(
 
     lines.extend(_ownership_section_lines(owners_by_repo, seed_name=seed_name))
     return "\n".join(lines).rstrip() + "\n"
+
+
+def role_filter_line(
+    role: str, member_paths: Sequence[Path], roles_by_repo: dict[str, str]
+) -> str:
+    """Say which members a role filter kept, so an empty answer is explained."""
+    kept = sorted(p.name for p in member_paths if roles_by_repo[p.name] == role)
+    shown = ", ".join(kept) if kept else "none"
+    return (
+        f"# role filter: role={role} matches {len(kept)} of {len(member_paths)} "
+        f"members ({shown}); unregistered checkouts are role=developer"
+    )

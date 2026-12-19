@@ -23,6 +23,7 @@ from workgraph.framework import resolve_data_dir
 from workgraph.graph.blast_radius import (
     datasource_hops_for_repo,
     datasource_hops_to_edge_hops,
+    role_filter_line,
 )
 from workgraph.graph.config_refs import _SKIP_DIR_NAMES
 from workgraph.graph.store import CrossRepoEdgeStore, DatasourceStore
@@ -249,18 +250,6 @@ def build_context(
             )
     finally:
         db.close()
-
-
-def role_filter_line(
-    role: str, member_paths: Sequence[Path], roles_by_repo: dict[str, str]
-) -> str:
-    """Say which members a role filter kept, so an empty answer is explained."""
-    kept = sorted(p.name for p in member_paths if roles_by_repo[p.name] == role)
-    shown = ", ".join(kept) if kept else "none"
-    return (
-        f"# role filter: role={role} matches {len(kept)} of {len(member_paths)} "
-        f"members ({shown}); unregistered checkouts are role=developer"
-    )
 
 
 def _open_stores(

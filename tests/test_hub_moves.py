@@ -54,7 +54,15 @@ MOVES = [
 ]
 
 
-@pytest.mark.parametrize(("old", "new", "func"), MOVES)
+# core modules moved down from workgraph.mcp so graph no longer imports mcp
+CORE_MOVES = [
+    ("workgraph.mcp.merge", "workgraph.graph.merge", "lexical_score"),
+    ("workgraph.mcp.ranking", "workgraph.graph.ranking", None),
+    ("workgraph.mcp.freshness", "workgraph.graph.freshness", "probe_freshness"),
+]
+
+
+@pytest.mark.parametrize(("old", "new", "func"), MOVES + CORE_MOVES)
 def test_old_path_is_the_moved_module(old: str, new: str, func: str | None) -> None:
     moved = importlib.import_module(new)
     assert importlib.import_module(old) is moved
@@ -63,7 +71,9 @@ def test_old_path_is_the_moved_module(old: str, new: str, func: str | None) -> N
     assert getattr(importlib.import_module(parent), leaf) is moved
 
 
-@pytest.mark.parametrize(("old", "new", "func"), [m for m in MOVES if m[2]])
+@pytest.mark.parametrize(
+    ("old", "new", "func"), [m for m in MOVES + CORE_MOVES if m[2]]
+)
 def test_patch_at_old_path_reaches_the_moved_code(
     old: str, new: str, func: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -106,3 +116,32 @@ def test_python_prefix_picks_uv_then_venv_then_none(
     assert pyrun.python_prefix(tmp_path) == ["/bin/uv", "run", "--quiet"]
     monkeypatch.setattr("shutil.which", lambda _n: None)
     assert pyrun.python_prefix(tmp_path)[1] == "-m"  # uv.lock but no uv: the venv
+
+
+@pytest.mark.parametrize("new", sorted({m[1] for m in CORE_MOVES}))
+def test_core_module_loads_without_mcp_or_the_hub(new: str) -> None:
+    assert ic.layer_of(new) == 1  # core
+    code = (
+        f"import sys, {new}; "
+        "bad = sorted(m for m in sys.modules "
+        "if m.startswith(('workgraph.agents', 'workgraph.mcp'))); "
+        "print(bad); sys.exit(1 if bad else 0)"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stdout + done.stderr[-400:]
+
+
+def test_role_filter_line_is_one_function_at_both_paths() -> None:
+    from workgraph.graph import blast_radius
+    from workgraph.mcp import context
+
+    assert context.role_filter_line is blast_radius.role_filter_line
+    line = blast_radius.role_filter_line(
+        "qa", [Path("/r/a"), Path("/r/b")], {"a": "qa", "b": "developer"}
+    )
+    assert line == (
+        "# role filter: role=qa matches 1 of 2 members (a); "
+        "unregistered checkouts are role=developer"
+    )

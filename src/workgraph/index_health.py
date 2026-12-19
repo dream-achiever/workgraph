@@ -211,7 +211,7 @@ def repo_health(
     last_failure: str = "",
     probe: bool = True,
 ) -> RepoHealth:
-    from workgraph.mcp.freshness import probe_freshness
+    from workgraph.graph.freshness import probe_freshness
 
     health = RepoHealth(path=repo, codegraph=index_state(repo))
     if probe:

@@ -201,7 +201,7 @@ def build_affected_tests(
         },
     )
 
-    from workgraph.mcp.freshness import probe_freshness, stale_impact_warning_lines
+    from workgraph.graph.freshness import probe_freshness, stale_impact_warning_lines
 
     seed_freshness = probe_freshness(
         seed_path,
