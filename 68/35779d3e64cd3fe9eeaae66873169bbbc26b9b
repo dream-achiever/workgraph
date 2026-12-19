@@ -1,0 +1,19 @@
+mkdocs.yml
+  s_74d42ac014e18f::t_a3affc41f7ee89 273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6835779d3e64cd3fe9eeaae66873169bbbc26b9b",
+  "prompts": {},
+  "sessions": {
+    "s_74d42ac014e18f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ca237f0-d9a7-4cd5-ac4a-8d98f2c0d0e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
