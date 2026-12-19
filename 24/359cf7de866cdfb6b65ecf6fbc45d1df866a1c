@@ -1,0 +1,72 @@
+src/workgraph/agents/study/siteindex_signin.py
+  s_aa5aa9c1ba709a::t_c5a231316e9fc8 72-76,78,519-520,562-583
+  s_aa5aa9c1ba709a::t_4f8d65b624ab55 584-585
+scripts/install-git-hooks.sh
+  s_f1f32925048a41::t_72e67f459d9897 8-9,73-81,86,89-90,93
+tests/test_self_install_git_hooks.py
+  s_f1f32925048a41::t_650b63c199e7e4 129-146,148-187,194-249,254-257
+  s_f1f32925048a41::t_45a4aab7364333 147
+  s_f1f32925048a41::t_027caf1c1620ce 188-193,250-253
+scripts/git-hooks/bump-version.py
+  s_f1f32925048a41::t_72e67f459d9897 32-38,40-42,46,54-55,73-74,271-332,356-364,409-411
+docs/architecture/adr/0055-local-version-bump-and-self-install.md
+  s_f1f32925048a41::t_ca5087857d3ae7 93-113
+scripts/git-hooks/quality-gate.sh
+  s_f1f32925048a41::t_700327d3734e18 1-54
+src/workgraph/agents/guard.py
+  s_f1f32925048a41::t_530eee3d47ad83 1401-1407
+tests/test_agents_guard_prod_readonly.py
+  s_f1f32925048a41::t_530eee3d47ad83 107-111,116-120
+  s_f1f32925048a41::t_aeea9e31658368 102-104
+tests/test_agents_career_index_practice.py
+  s_f1f32925048a41::t_530eee3d47ad83 218
+tests/test_agents_study_cookies.py
+  s_aa5aa9c1ba709a::t_2ee600934d29e8 184-244
+tests/test_agents_study_siteindex_autosignin.py
+  s_aa5aa9c1ba709a::t_5a95e584bc9f0d 674-709
+  s_aa5aa9c1ba709a::t_952afd3f188451 524-630,632-636,638-673
+  s_aa5aa9c1ba709a::t_9cae487fad85f3 631,637
+tests/test_bump_version.py
+  s_f1f32925048a41::t_027caf1c1620ce 294-394
+.playwright-mcp/page-2026-11-30T15-30-04-629Z.yml
+  s_f1f32925048a41::t_d25b961ee05ec7 782
+.cursor/hooks/graphify-update-on-stop.py
+  s_f1f32925048a41::t_a8292aed491b8e 11,109
+src/workgraph/agents/study/siteindex_autosignin.py
+  s_aa5aa9c1ba709a::t_5dde9e541122bf 587-596
+  s_aa5aa9c1ba709a::t_c5a231316e9fc8 619-623,657-665
+  s_aa5aa9c1ba709a::t_9691ccd7f90632 666-668
+mkdocs.yml
+  s_f1f32925048a41::t_185044afed2027 268-271
+src/workgraph/agents/study/sites.py
+  s_aa5aa9c1ba709a::t_c5a231316e9fc8 480-491
+.cursor/hooks/remind-end-of-turn.py
+  s_f1f32925048a41::t_7bcbcb37c0bcb8 5,12,71,99,111-112
+  s_f1f32925048a41::t_a8292aed491b8e 90-92
+src/workgraph/agents/career/coding/mastery.py
+  s_f1f32925048a41::t_530eee3d47ad83 163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "24359cf7de866cdfb6b65ecf6fbc45d1df866a1c",
+  "prompts": {},
+  "sessions": {
+    "s_aa5aa9c1ba709a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "44469e04-fc9a-4bfc-89cd-402815877bdc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_f1f32925048a41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a0f13e4-3c66-4858-9e84-3a14cbc3161a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
