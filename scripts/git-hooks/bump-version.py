@@ -303,7 +303,8 @@ def log_gate_red(steps: str, msg: str) -> None:
     """A feature-log ``problem`` row, so the health check files an issue."""
     if os.environ.get("WORKGRAPH_FEATURELOG", "1").strip() == "0":
         return
-    now = _dt.datetime.now()
+    # standalone hook (no workgraph import): local wall clock, the feature log format
+    now = _dt.datetime.now()  # noqa: DTZ005
     kind = "gate-red"
     fp = hashlib.sha1(f"quality-gate|{kind}|{steps}".encode()).hexdigest()[:8]
     row = {
@@ -363,7 +364,7 @@ def run(root: Path, *, dry_run: bool = False) -> str:
         log_gate_red(red, msg)
         raise GateRed(msg)
     notes = "\n".join(f"- {s}" for s in owed_subjects)
-    today = _dt.date.today().isoformat()
+    today = _dt.date.today().isoformat()  # noqa: DTZ011 - laptop date in CHANGELOG
     edits = {
         "pyproject.toml": lambda t: set_pyproject(t, new),
         "uv.lock": lambda t: set_uv_lock(t, current, new),
