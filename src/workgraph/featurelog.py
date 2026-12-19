@@ -62,6 +62,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, TypeVar
 
+from workgraph import clock
 from workgraph.state import append_text
 
 FEATURE_ENV = "WORKGRAPH_FEATURE"  # parent path, inherited by child processes
@@ -197,7 +198,7 @@ def write(event: dict[str, Any]) -> None:
     if not enabled():
         return
     try:
-        now = dt.datetime.now()
+        now = clock.local()
         folder = log_dir()
         folder.mkdir(parents=True, exist_ok=True)
         _prune(folder, now.date())
