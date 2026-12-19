@@ -1,0 +1,23 @@
+docs/architecture/adr/0105-layered-architecture-one-adr-series.md
+  s_f372d00560567e::t_68ea81d9c81e3a 1-61
+docs/architecture/adr/README.md
+  s_f372d00560567e::t_f35d97376f32ad 122
+mkdocs.yml
+  s_f372d00560567e::t_bc47acae390572 275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "234c17d6b3cec34efa90796c53f48ed7029d7e85",
+  "prompts": {},
+  "sessions": {
+    "s_f372d00560567e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d0f2e69-7347-4583-9b3e-1274eee69a90",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
