@@ -20,7 +20,6 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
-import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -28,6 +27,7 @@ from typing import Any
 from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
+from workgraph.textnorm import normalise as normalise  # moved (ADR-0105)
 
 QUIET_DAYS = 7
 VERIFY_RUNS = 3  # ok runs after the last sighting (or the fix) that close it
@@ -41,21 +41,6 @@ CLOSABLE = ("open", "contained", "reopened")
 REOPEN_LIMIT = 3  # came back this often: the fix is not holding (ADR-0103)
 NOT_HOLDING = "fix-not-holding"
 HOLD_DAYS = 14  # a fix that did not hold is shown while seen this recently
-
-_URL = re.compile(r"https?://\S+")
-_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"|`[^`]*`?")
-_HEX = re.compile(r"\b[0-9a-f]{7,}\b", re.I)
-_NUM = re.compile(r"\d+")
-_SPACE = re.compile(r"\s+")
-
-
-def normalise(text: str) -> str:
-    """The error text with what changes between runs taken out."""
-    t = _URL.sub("URL", text)
-    t = _QUOTED.sub("'…'", t)
-    t = _HEX.sub("H", t)
-    t = _NUM.sub("N", t)
-    return _SPACE.sub(" ", t).strip().lower()[:160]
 
 
 def issue_id(feature: str, name: str, text: str) -> str:
