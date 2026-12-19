@@ -955,11 +955,7 @@ def apply(
             if dry_run:
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
-            tmp = target.with_name(f".{target.name}.tmp")
-            tmp.write_text(text, encoding="utf-8")
-            if rel.endswith(".sh"):
-                tmp.chmod(0o755)
-            tmp.replace(target)
+            write_text_atomic(target, text, mode=0o755 if rel.endswith(".sh") else None)
         for rel in sorted(stale):
             record.pop(rel, None)
             target = repo / rel
@@ -979,7 +975,7 @@ def apply(
             )
             if new != text:
                 excl.parent.mkdir(parents=True, exist_ok=True)
-                excl.write_text(new, encoding="utf-8")
+                write_text_atomic(excl, new)
         (repo / RECORD).parent.mkdir(parents=True, exist_ok=True)
         write_text_atomic(
             repo / RECORD,

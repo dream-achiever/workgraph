@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from workgraph.plugins.codegraph import index_state
+from workgraph.state import write_text_atomic
 
 GRAPH_HTML_NODE_LIMIT = 5000  # graphify's aggregated-view threshold
 MAX_GRAPH_PARSE_BYTES = 64 * 1024 * 1024
@@ -264,5 +265,5 @@ def write_ignores(repo: Path, patterns: list[str]) -> Path:
     old = path.read_text(encoding="utf-8") if path.is_file() else ""
     block = "\n# data and binary files (workgraph graphify-ignore suggest)\n"
     block += "".join(f"{p}\n" for p in patterns)
-    path.write_text(old.rstrip("\n") + ("\n" if old else "") + block, encoding="utf-8")
+    write_text_atomic(path, old.rstrip("\n") + ("\n" if old else "") + block)
     return path

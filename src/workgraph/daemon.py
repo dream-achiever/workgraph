@@ -45,6 +45,7 @@ from workgraph.instance import lock_path_for, pid_is_alive, read_lock_pid
 from workgraph.ipc import ipc_path_for, ping_request, send_request
 from workgraph.log import get_logger
 from workgraph.platform import Platform, PlatformPaths, get_platform
+from workgraph.state import write_text_atomic
 
 logger = get_logger(__name__)
 
@@ -401,9 +402,8 @@ def ensure_daemon_config(path: Path, *, self_update_source: str | None = None) -
         logger.info("using existing daemon config %s", path)
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        default_daemon_config_text(self_update_source=self_update_source),
-        encoding="utf-8",
+    write_text_atomic(
+        path, default_daemon_config_text(self_update_source=self_update_source)
     )
     logger.info(
         "wrote default daemon config with codegraph+graphify plugins: %s",
@@ -643,7 +643,8 @@ def install_update_checker_launch_agent(
             "`workgraph setup`, or ensure the active interpreter "
             "can run `python -m workgraph`."
         )
-    dest.write_text(
+    write_text_atomic(
+        dest,
         render_plist(
             program_argv=argv,
             stdout_path=paths.log_dir / "update.out.log",
@@ -655,7 +656,6 @@ def install_update_checker_launch_agent(
             start_interval_seconds=interval_seconds,
             environment={"PATH": os.pathsep.join(tool_path_dirs(home))},
         ),
-        encoding="utf-8",
     )
     logger.info(
         "wrote update-checker LaunchAgent %s (interval=%ss)",
@@ -1322,7 +1322,8 @@ def install_launch_agent(
         )
     # WorkingDirectory is unused for config lookup; keep it at data_dir.
     workdir = data_dir.expanduser().resolve()
-    dest.write_text(
+    write_text_atomic(
+        dest,
         render_plist(
             program_argv=argv,
             stdout_path=paths.log_dir / "watch.out.log",
@@ -1330,7 +1331,6 @@ def install_launch_agent(
             workdir=workdir,
             label=label,
         ),
-        encoding="utf-8",
     )
     logger.info(
         "wrote LaunchAgent %s with --config %s",

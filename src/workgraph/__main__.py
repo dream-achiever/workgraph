@@ -63,6 +63,7 @@ from workgraph.instance import InstanceConflictError, read_lock_pid
 from workgraph.log import configure_logging
 from workgraph.platform import get_platform
 from workgraph.plugins.resolve import ToolNotFoundError
+from workgraph.state import write_text_atomic
 from workgraph.stats import ToolCallLogStore
 from workgraph.watch import load_watch_config, prepare_watch_app
 
@@ -2460,7 +2461,7 @@ def _cmd_reindex(args: argparse.Namespace) -> int:
         return 0
     pid_path = reindex_pid_path(data_dir)
     pid_path.parent.mkdir(parents=True, exist_ok=True)
-    pid_path.write_text(f"{os.getpid()}\n", encoding="utf-8")
+    write_text_atomic(pid_path, f"{os.getpid()}\n")
     print(f"=== reindex started {time.strftime('%Y-%m-%d %H:%M:%S')} ===", flush=True)
     try:
         failures = _run_reindex(config, list(args.tools))

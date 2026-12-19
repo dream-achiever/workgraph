@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.170.7] - 2026-12-19
+
+- fix(core): write the reindex pid, daemon config, plists and run configs atomically
+
 ## [0.170.6] - 2026-12-19
 
 - fix(hub): write hub state atomically and append audit logs through the locked append
