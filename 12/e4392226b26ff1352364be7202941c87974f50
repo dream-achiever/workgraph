@@ -1,0 +1,39 @@
+src/workgraph/agents/career/cli_leads.py
+  s_3ce5486d07337a::t_863aec6b8511de 31
+  s_3ce5486d07337a::t_c041504587b95e 145-151,838-848,858
+src/workgraph/agents/career/leads/fresh.py
+  s_3ce5486d07337a::t_2335781f54a030 55
+src/workgraph/agents/career/leads/boards.py
+  s_3ce5486d07337a::t_04fea5162268c5 124
+  s_3ce5486d07337a::t_db71144daca00a 1-51,53-61,67-119,121-123,125-132
+  s_3ce5486d07337a::t_863aec6b8511de 52,62-66,120
+src/workgraph/agents/career/leads/sources.py
+  s_3ce5486d07337a::t_00f661f43337ab 15
+  s_3ce5486d07337a::t_f79cced0bc4797 638-639
+  s_3ce5486d07337a::t_863aec6b8511de 23
+  s_3ce5486d07337a::t_e3d8772e043ce6 643-645
+src/workgraph/agents/health/providers.py
+  s_3ce5486d07337a::t_e3d8772e043ce6 206-207,212-213,351-381,383-397,470
+  s_3ce5486d07337a::t_863aec6b8511de 382
+tests/test_agents_career_boards.py
+  s_3ce5486d07337a::t_56483a987ea87a 1-116
+src/workgraph/agents/career/leads/runner.py
+  s_3ce5486d07337a::t_e3d8772e043ce6 26
+  s_3ce5486d07337a::t_2335781f54a030 125-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "12e4392226b26ff1352364be7202941c87974f50",
+  "prompts": {},
+  "sessions": {
+    "s_3ce5486d07337a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5bf37ab0-82d8-4539-bf11-3f26ae82fe9b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
