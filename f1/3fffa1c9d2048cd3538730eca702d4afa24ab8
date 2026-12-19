@@ -1,0 +1,29 @@
+src/workgraph/doctor.py
+  s_f372d00560567e::t_15d179406274cb 667
+src/workgraph/featurelog.py
+  s_f372d00560567e::t_17845226c43e54 110,129,131
+src/workgraph/mcp/server.py
+  s_f372d00560567e::t_d2cba445d8e74c 13
+src/workgraph/preflight.py
+  s_f372d00560567e::t_99e2e8e34346e1 25-26
+src/workgraph/runconfigs.py
+  s_f372d00560567e::t_d6ff8c053add2b 66-67
+src/workgraph/secrets.py
+  s_f372d00560567e::t_ec967913c3fd1b 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f13fffa1c9d2048cd3538730eca702d4afa24ab8",
+  "prompts": {},
+  "sessions": {
+    "s_f372d00560567e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d0f2e69-7347-4583-9b3e-1274eee69a90",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
