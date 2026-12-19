@@ -307,7 +307,7 @@ def test_open_starts_the_board_and_tells_how_to_keep_it(
     monkeypatch.setattr(serve, "agent_installed", lambda p: False)
     monkeypatch.setattr(serve, "open_command", lambda home, cfg: ["true"])
     ran: list[Any] = []
-    monkeypatch.setattr(subprocess, "run", lambda cmd, check: ran.append(cmd))
+    monkeypatch.setattr(subprocess, "run", lambda cmd, check, **kw: ran.append(cmd))
     monkeypatch.setattr(cli_leads.sys, "platform", "darwin")
     rc, out = _run(paths, capsys, "leads", "open")
     assert rc == 0 and "board install" in out and "Pin it once" in out

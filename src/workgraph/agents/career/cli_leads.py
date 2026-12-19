@@ -530,7 +530,7 @@ def _open(
     cmd = serve.open_command(paths.home, cfg)
     print(link)
     if sys.platform == "darwin":
-        subprocess.run(cmd, check=False)
+        subprocess.run(cmd, check=False, timeout=30)
     print("Pin it once: right-click the tab > Pin. It reloads itself after each run.")
     return 0
 

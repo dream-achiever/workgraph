@@ -27,6 +27,7 @@ from workgraph import featurelog
 from workgraph.agents.career.coding import mastery, mistakes
 from workgraph.agents.career.coding import store as cstore
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 DECK = "coding-mistakes"
@@ -271,10 +272,8 @@ def to_study(paths: HubPaths, notes: dict[str, Any], today: dt.date) -> int:
     questions = [card(n) for n in ordered]
     path = deck_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
     deck = {"title": "Your coding mistakes", "questions": questions}
-    tmp.write_text(json.dumps(deck, indent=2, ensure_ascii=False) + "\n", "utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(deck, indent=2, ensure_ascii=False) + "\n")
     data = srs.load(paths)
     srs.add_pack(data, DECK_KEY, len(questions), today)
     srs.save(paths, data)

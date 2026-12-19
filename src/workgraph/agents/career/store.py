@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import append_text, write_text_atomic
 
 
 def career_dir(paths: HubPaths) -> Path:
@@ -44,19 +45,14 @@ def read_obj(path: Path) -> dict[str, Any]:
 
 def write_obj(path: Path, data: dict[str, Any]) -> None:
     _private(path)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", "utf-8")
-    os.chmod(tmp, 0o600)
-    tmp.replace(path)
+    write_text_atomic(
+        path, json.dumps(data, indent=2, ensure_ascii=False) + "\n", mode=0o600
+    )
 
 
 def append_row(path: Path, row: dict[str, Any]) -> None:
     _private(path)
-    new = not path.exists()
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-    if new:
-        os.chmod(path, 0o600)
+    append_text(path, json.dumps(row, ensure_ascii=False) + "\n", mode=0o600)
 
 
 def read_rows(path: Path) -> list[dict[str, Any]]:
@@ -76,12 +72,11 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
 
 def rewrite_rows(path: Path, rows: list[dict[str, Any]]) -> None:
     _private(path)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(
-        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8"
+    write_text_atomic(
+        path,
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+        mode=0o600,
     )
-    os.chmod(tmp, 0o600)
-    tmp.replace(path)
 
 
 def short_id(*parts: str) -> str:

@@ -23,6 +23,7 @@ from typing import Any
 from workgraph.agents.career import postmortems as pm
 from workgraph.agents.career import stories_star
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 QUESTION = (
     "You were the on-call engineer for this incident. Walk me through it in STAR."
@@ -118,9 +119,7 @@ def add_card(paths: HubPaths, e: pm.Entry, day: dt.date) -> int:
             return n
     deck["questions"].append(card(e) | {"day": day.isoformat()})
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(deck, indent=1, ensure_ascii=False) + "\n", "utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(deck, indent=1, ensure_ascii=False) + "\n")
     state = srs.load(paths)
     srs.add_pack(state, DECK_KEY, len(deck["questions"]), day)
     srs.save(paths, state)

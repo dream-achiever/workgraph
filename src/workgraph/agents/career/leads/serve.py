@@ -133,7 +133,9 @@ def act(paths: HubPaths, action: str, body: dict[str, Any]) -> dict[str, Any]:
         if hit is None or not hit.file().is_file():
             raise ValueError(f"no résumé file for {name!r}")
         if sys.platform == "darwin":
-            subprocess.run(["/usr/bin/open", "-R", str(hit.file())], check=False)
+            subprocess.run(
+                ["/usr/bin/open", "-R", str(hit.file())], check=False, timeout=30
+            )
         return {"ok": True, "path": str(hit.file())}
     lead = runner.find_lead(paths, lead_id)
     if lead.id != lead_id:

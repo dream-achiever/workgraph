@@ -25,6 +25,7 @@ from typing import Any
 from workgraph.agents.career import store
 from workgraph.agents.career.presence import activity, counters, settings
 from workgraph.agents.context import HubPaths
+from workgraph.state import append_text
 
 RootOf = Callable[[Path], str]
 SEARCH = ("dev", "Desktop", "Projects", "projects", "code", "src", "work", "repos")
@@ -49,8 +50,7 @@ def log(paths: HubPaths, event: dict[str, Any]) -> None:
     path = settings.presence_dir(paths) / "log.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     row = {"at": dt.datetime.now().isoformat(timespec="seconds"), **event}
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(row) + "\n")
+    append_text(path, json.dumps(row) + "\n")
 
 
 def root_sha(repo: Path) -> str:
