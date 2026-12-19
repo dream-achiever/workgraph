@@ -1,0 +1,35 @@
+src/workgraph/agents/trigger.py
+  s_3ce5486d07337a::t_ab4a6de6e09f74 337-339
+  s_3ce5486d07337a::t_8f5b1d92424601 340-344
+src/workgraph/agents/guard.py
+  s_3ce5486d07337a::t_ab4a6de6e09f74 343-345
+  s_3ce5486d07337a::t_8f5b1d92424601 346-350
+src/workgraph/agents/handoff/hook.py
+  s_3ce5486d07337a::t_ab4a6de6e09f74 100-102
+  s_3ce5486d07337a::t_8f5b1d92424601 103-107
+src/workgraph/agents/handoff/capsule.py
+  s_3ce5486d07337a::t_2e2f630f52f266 67-69
+  s_3ce5486d07337a::t_9626dd9d878893 70-74
+src/workgraph/agents/precommit/hook.py
+  s_3ce5486d07337a::t_8f5b1d92424601 31-35
+  s_3ce5486d07337a::t_ab4a6de6e09f74 28-30
+src/workgraph/agents/mcp_wrap.py
+  s_3ce5486d07337a::t_ab4a6de6e09f74 179-181
+  s_3ce5486d07337a::t_8f5b1d92424601 182-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "342fdc0cb8729f025c6ce7b4a04e108ee0a1d71d",
+  "prompts": {},
+  "sessions": {
+    "s_3ce5486d07337a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5bf37ab0-82d8-4539-bf11-3f26ae82fe9b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
