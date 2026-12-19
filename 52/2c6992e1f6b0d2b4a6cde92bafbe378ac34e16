@@ -1,0 +1,40 @@
+src/workgraph/agents/health/feature_events.py
+  s_3ce5486d07337a::t_067446617567c0 256-263
+tests/test_report.py
+  s_3ce5486d07337a::t_8eacd83c24b5d9 74
+  s_3ce5486d07337a::t_9dd7b0f5c042ed 106,111
+  s_3ce5486d07337a::t_a9912f5b63f41a 61-62,118
+  s_3ce5486d07337a::t_39ec04703a90fa 17,33-37,119-123
+  s_3ce5486d07337a::t_84032d2ce5c6f2 1-16,18-32,38-60,63-70,72-73,75-105,107-110,112-117,124-132
+  s_3ce5486d07337a::t_9d9150994e9495 71
+src/workgraph/report.py
+  s_3ce5486d07337a::t_39ec04703a90fa 18
+  s_3ce5486d07337a::t_7b181f813f1d7d 32,41-47
+  s_3ce5486d07337a::t_d493a58d2a19c2 1-17,19-31,34-40,50-90,92-138
+  s_3ce5486d07337a::t_9dd7b0f5c042ed 33,91
+  s_3ce5486d07337a::t_7055c4f176a3dc 48-49
+pyproject.toml
+  s_3ce5486d07337a::t_13f830447ac27b 87-89
+tests/conftest.py
+  s_3ce5486d07337a::t_459f07b92599f0 41-43
+src/workgraph/featurelog.py
+  s_3ce5486d07337a::t_5dbb087adf9c6f 90,209-210,213-217
+  s_3ce5486d07337a::t_22224c9db8c415 546-551,554-556
+  s_3ce5486d07337a::t_e75542f840da5e 254,417-418
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "522c6992e1f6b0d2b4a6cde92bafbe378ac34e16",
+  "prompts": {},
+  "sessions": {
+    "s_3ce5486d07337a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5bf37ab0-82d8-4539-bf11-3f26ae82fe9b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
