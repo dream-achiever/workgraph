@@ -1,0 +1,209 @@
+src/workgraph/agents/localmodels/factcheck_runner.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 29
+  s_3ce5486d07337a::t_b9bd9f9d4d2fa3 179
+src/workgraph/watch.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 15
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 112
+src/workgraph/agents/study/sources.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 159
+  s_3ce5486d07337a::t_aec1ad9d55635b 35
+src/workgraph/agents/improve/metrics.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 43
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 250
+src/workgraph/agents/study/kb_context.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 21
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 69
+  s_3ce5486d07337a::t_6b1f38ac1d222a 22
+src/workgraph/agents/study/kb_rerank.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 32
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 167
+src/workgraph/agents/study/siteindex_roadmapsh.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 28
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 116
+src/workgraph/agents/localmodels/clock.py
+  s_3ce5486d07337a::t_59d86216da35e3 8-10,17-18,21,26
+src/workgraph/__main__.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 17
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 2399,2488
+src/workgraph/agents/study/siteindex_run_goal.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 26,89-91,111-113
+src/workgraph/agents/study/siteindex_signin_advice.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 46
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 199
+src/workgraph/agents/study/bookmarks_read.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 33
+  s_3ce5486d07337a::t_db9392d10913c2 211
+src/workgraph/agents/doctor.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 32
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 1218
+src/workgraph/agents/study/siteindex_heal.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 44,186-187
+  s_3ce5486d07337a::t_b67ab1964a14b8 188
+src/workgraph/agents/guard.py
+  s_3ce5486d07337a::t_1bed562a559417 344,1052-1053,1492-1493,1558-1559
+  s_3ce5486d07337a::t_aec1ad9d55635b 1054,1494-1496,1560-1562
+src/workgraph/agents/study/runner.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 491,760,765,770,935,1043,1072,1106,1233
+  s_3ce5486d07337a::t_ccc3d4186596f5 22
+  s_3ce5486d07337a::t_a7700bb75b38b3 1464,1469,1551
+src/workgraph/agents/study/siteindex_doctor.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 57
+  s_3ce5486d07337a::t_3fd1dbf0eb9bbe 641
+src/workgraph/agents/study/goal_fit.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 75,121
+  s_3ce5486d07337a::t_aec1ad9d55635b 27
+src/workgraph/agents/study/siteindex_semantic.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 34
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 263
+src/workgraph/agents/health/cli.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 11
+  s_3ce5486d07337a::t_1ded7b2f01f65e 306
+tests/test_report.py
+  s_3ce5486d07337a::t_2240913dd06d49 133-141
+src/workgraph/agents/mcp_proxy.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 53,606-608,706-708
+src/workgraph/agents/study/bookmarks_readers.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 338-344,622
+src/workgraph/clock.py
+  s_3ce5486d07337a::t_ae2ca6239dc7cf 1-92
+src/workgraph/mcp/server.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 169
+  s_3ce5486d07337a::t_aec1ad9d55635b 12
+src/workgraph/agents/study/cli_site_heal.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 10
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 40
+src/workgraph/agents/study/cli_site_render.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 62
+  s_3ce5486d07337a::t_aec1ad9d55635b 10
+src/workgraph/agents/study/sites_auto.py
+  s_3ce5486d07337a::t_ccc3d4186596f5 32
+  s_3ce5486d07337a::t_ffdb089ec72a9b 268
+src/workgraph/agents/study/siteindex_crawl_goal.py
+  s_3ce5486d07337a::t_ccc3d4186596f5 16
+  s_3ce5486d07337a::t_5d409ca904faca 130
+src/workgraph/agents/study/doctor.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 94
+  s_3ce5486d07337a::t_aec1ad9d55635b 18
+  s_3ce5486d07337a::t_e8a88668880492 19
+src/workgraph/agents/study/refs.py
+  s_3ce5486d07337a::t_ccc3d4186596f5 35
+  s_3ce5486d07337a::t_cd70ac2740d97b 231
+src/workgraph/agents/evolve/runner.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 14
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 242
+src/workgraph/agents/study/sites_bookmarks.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 29,214
+src/workgraph/events/__init__.py
+  s_3ce5486d07337a::t_f3d5bd4c143dc1 62
+src/workgraph/agents/study/cli_site.py
+  s_3ce5486d07337a::t_ccc3d4186596f5 12
+  s_3ce5486d07337a::t_aec1ad9d55635b 527,542,565
+tests/test_clock.py
+  s_3ce5486d07337a::t_eaa03bb953a5ec 1-24,26-27,31-115
+  s_3ce5486d07337a::t_ccc3d4186596f5 25,28-30
+src/workgraph/agents/review.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 33
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 457
+src/workgraph/agents/mode_watch.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 34
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 258
+src/workgraph/agents/study/topic_gate.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 77
+  s_3ce5486d07337a::t_aec1ad9d55635b 25
+src/workgraph/agents/study/lockwatch.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 27
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 62
+src/workgraph/agents/study/siteindex_medium.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 29
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 163
+src/workgraph/agents/study/rebuild.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 43
+  s_3ce5486d07337a::t_feb633bc767efa 335
+src/workgraph/agents/study/siteindex_render.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 318
+  s_3ce5486d07337a::t_aec1ad9d55635b 24,299-301,324-326
+src/workgraph/mcp/_fanout.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 19
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 58
+  s_3ce5486d07337a::t_f2a9c9f9de25fa 20
+src/workgraph/report.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 50-51
+  s_3ce5486d07337a::t_2240913dd06d49 67,107,113-115,120-121
+src/workgraph/agents/study/siteindex_signin.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 172,525,553
+src/workgraph/agents/study/cli.py
+  s_3ce5486d07337a::t_ccc3d4186596f5 24
+  s_3ce5486d07337a::t_2ce5e89e322857 485,490
+src/workgraph/runconfigs.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 65
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 1076
+src/workgraph/agents/study/siteindex_crawl.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 366,542,579,585-587,837-843,876-882,944-945
+  s_3ce5486d07337a::t_ccc3d4186596f5 48
+  s_3ce5486d07337a::t_c41f5c430e4992 946
+src/workgraph/agents/study/praxistao.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 24,207-213
+src/workgraph/jobs/__init__.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 12
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 201
+src/workgraph/agents/study/siteindex_watch.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 37
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 154
+  s_3ce5486d07337a::t_5ff1d1a108f3e3 560
+src/workgraph/discovery/watcher.py
+  s_3ce5486d07337a::t_f3d5bd4c143dc1 199
+src/workgraph/agents/health/watch.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 35
+  s_3ce5486d07337a::t_b978860dda0a95 504
+src/workgraph/agents/study/sites_lookup.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 290
+  s_3ce5486d07337a::t_aec1ad9d55635b 33,329-335
+src/workgraph/agents/mcp_lazy.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 38,214-216
+src/workgraph/agents/study/kb_extract.py
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 68
+  s_3ce5486d07337a::t_aec1ad9d55635b 28
+  s_3ce5486d07337a::t_3fdacca72e00fe 29
+src/workgraph/agents/study/sites.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 184,363-367,421
+  s_3ce5486d07337a::t_30d9bc946a83c3 368-369
+src/workgraph/agents/evolve/ideas.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 27,363-365
+src/workgraph/agents/study/news.py
+  s_3ce5486d07337a::t_ccc3d4186596f5 34
+  s_3ce5486d07337a::t_c47fc3bb4e89b6 252
+src/workgraph/agents/schedule/runner.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 31
+  s_3ce5486d07337a::t_4b5f783740eac2 482,772
+src/workgraph/agents/query_guard/guard.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 22
+  s_3ce5486d07337a::t_f4a5a5394b3e9d 84
+src/workgraph/agents/study/wallpaper.py
+  s_3ce5486d07337a::t_aec1ad9d55635b 24-25,83
+src/workgraph/agents/bench/runner.py
+  s_3ce5486d07337a::t_e805fb50bc9061 16,146
+src/workgraph/agents/goalsync.py
+  s_3ce5486d07337a::t_058de2f0920c14 34,239
+src/workgraph/agents/study/index_company_questions.py
+  s_3ce5486d07337a::t_716dfd205c96a9 26,231
+src/workgraph/agents/study/index_source.py
+  s_3ce5486d07337a::t_fffdf77a7c9576 42,346
+src/workgraph/agents/study/siteindex_run.py
+  s_3ce5486d07337a::t_625584b52f8ee7 25,460,507
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e2d04a182c3b4b48e74b154ba4e8d61330ff1e16",
+  "prompts": {},
+  "sessions": {
+    "s_3ce5486d07337a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5bf37ab0-82d8-4539-bf11-3f26ae82fe9b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
