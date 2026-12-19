@@ -1276,11 +1276,9 @@ def test_prepare_writes_each_missing_day_in_turn(
 ) -> None:
     cfgmod.save(paths, OFFICE)
     monkeypatch.setattr(study_cli, "can_write", lambda cfg: True)
-    monkeypatch.setattr(
-        study_cli.dt,
-        "datetime",
-        type("D", (dt.datetime,), {"now": classmethod(lambda c: FRI_NOON)}),
-    )
+    from workgraph import clock
+
+    monkeypatch.setattr(clock, "now", lambda at=None: FRI_NOON.astimezone())
     wrote: list[dt.date] = []
 
     def fake_now(paths, cfg, force, concept, on_battery=False, day=None):  # type: ignore[no-untyped-def]
