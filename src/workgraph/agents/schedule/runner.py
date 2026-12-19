@@ -162,7 +162,7 @@ def _net_fingerprint() -> str:
 
 
 def _notify(title: str, message: str) -> bool:
-    from workgraph.agents.brief.macos import notify
+    from workgraph.agents.hub.macos import notify
 
     return notify(title, message)
 

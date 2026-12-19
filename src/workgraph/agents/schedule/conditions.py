@@ -67,7 +67,7 @@ def _power() -> tuple[bool, bool]:
 
 
 def _idle() -> float | None:
-    from workgraph.agents.brief.macos import idle_seconds
+    from workgraph.agents.hub.macos import idle_seconds
 
     return idle_seconds()
 

@@ -145,7 +145,7 @@ def _run(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig) ->
     )
     print(f"{summary}\nreport: {path}")
     if args.scheduled:
-        from workgraph.agents.brief.macos import notify
+        from workgraph.agents.hub.macos import notify
 
         notify("workgraph evolve", summary)
     return 1 if args.strict and rec["regressions"] else 0

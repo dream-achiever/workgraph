@@ -123,7 +123,7 @@ def default_post(paths: HubPaths, respect_quiet: bool = True) -> Post:
         try:
             return notifier.post(paths, items, cards, respect_quiet=respect_quiet)
         except (RuntimeError, OSError, subprocess.SubprocessError):
-            from workgraph.agents.brief.macos import notify
+            from workgraph.agents.hub.macos import notify
 
             sent = 0
             for title, body in items:

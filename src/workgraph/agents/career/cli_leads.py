@@ -442,7 +442,7 @@ def _run(
     if args.notify and cfg.notify:
         note = digest.notification(leads)
         if note:
-            from workgraph.agents.study import notifier
+            from workgraph.agents.hub import notifier
 
             try:
                 if not notifier.post(paths, [note]) and notifier.in_quiet(paths):
@@ -493,7 +493,7 @@ def _fresh(
     if args.notify and cfg.notify:
         note = freshmod.notification(res.hot, now)
         if note:
-            from workgraph.agents.study import notifier
+            from workgraph.agents.hub import notifier
 
             try:
                 notifier.post(paths, [note], click=serve.url(cfg))

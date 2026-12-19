@@ -72,7 +72,7 @@ def _prune_backups(paths: HubPaths, keep_days: int = BACKUP_RETENTION_DAYS) -> N
 def _notify(ctx: SyncContext, text: str) -> None:
     """A banner from the workgraph notifier app (no AppleScript); a banner
     that cannot be shown never fails the sync."""
-    from workgraph.agents.study import notifier
+    from workgraph.agents.hub import notifier
 
     try:
         notifier.post(

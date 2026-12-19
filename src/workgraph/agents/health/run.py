@@ -128,7 +128,7 @@ def _tell(
 
 
 def _default_post(title: str, message: str) -> bool:
-    from workgraph.agents.brief.macos import notify
+    from workgraph.agents.hub.macos import notify
 
     return notify(title, message)
 

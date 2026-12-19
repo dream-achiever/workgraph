@@ -210,7 +210,7 @@ def _notified_path(paths: HubPaths) -> Path:
 
 
 def _default_notify(title: str, message: str) -> bool:
-    from workgraph.agents.brief.macos import notify
+    from workgraph.agents.hub.macos import notify
 
     return notify(title, message)
 

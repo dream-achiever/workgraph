@@ -29,6 +29,13 @@ MOVES = [
     ("workgraph.agents.study.config", "workgraph.agents.hub.study_config", "load"),
     ("workgraph.agents.study.llm", "workgraph.agents.hub.llm", "parse_json"),
     ("workgraph.agents.study.feeds", "workgraph.agents.hub.feeds", "read_body"),
+    ("workgraph.agents.study.notifier", "workgraph.agents.hub.notifier", "ensure_app"),
+    (
+        "workgraph.agents.study.notifier_swift",
+        "workgraph.agents.hub.notifier_swift",
+        None,
+    ),
+    ("workgraph.agents.brief.macos", "workgraph.agents.hub.macos", "notify"),
 ]
 
 

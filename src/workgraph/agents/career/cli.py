@@ -397,7 +397,7 @@ def _collect(
     for line in lines:
         print(f"remind: {line}")
     if lines and cfg.notify:
-        from workgraph.agents.study import notifier
+        from workgraph.agents.hub import notifier
 
         try:
             if not notifier.post(

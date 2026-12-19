@@ -440,7 +440,7 @@ def _count(kit: list[str]) -> int:
 def _notify(paths: HubPaths, cfg: cfgmod.CareerConfig, text: str) -> None:
     if not cfg.notify:
         return
-    from workgraph.agents.study import notifier
+    from workgraph.agents.hub import notifier
 
     try:
         notifier.post(paths, [("Career", text)])
