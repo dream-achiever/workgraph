@@ -29,12 +29,21 @@ when there were none), amends the commit, and creates an annotated tag
 A changed version is what makes ``workgraph update`` restart the daemon
 (ADR-0038), so every shipped feature or fix reaches the running daemon.
 
+Before it bumps, it runs the quality gate ``scripts/git-hooks/quality-gate.sh``
+(ruff, black --check, mypy) when the checkout has one. A red gate makes no
+bump, exits 3 so the ``post-commit`` hook does not reinstall, and writes a
+``problem`` line to the feature log, which ``workgraph agents health run``
+files as an issue. The bump stays owed, so the next commit with a green gate
+releases it.
+
 It never runs during a rebase, merge, cherry-pick or revert, on other branches,
-or when the commit already changes the version. Exit code is always 0 unless
-``--check`` is used, so a failure never blocks a commit. Environment:
+or when the commit already changes the version. Exit code is 0 unless
+``--check`` is used or the gate held the release (3), so a failure never
+blocks a commit. Environment:
 
 - ``WORKGRAPH_BUMPING=1``      set while amending; makes the nested hook a no-op
 - ``WORKGRAPH_NO_BUMP=1``      skip for one commit
+- ``WORKGRAPH_SKIP_GATE=1``    release without the quality gate (prints a warning)
 - ``git config workgraph.bumpBranches "main release"`` (default: ``main``)
 """
 
@@ -42,6 +51,8 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import hashlib
+import json
 import os
 import re
 import subprocess
@@ -59,6 +70,8 @@ SKIP_SUBJECTS = ("Merge ", "Revert ", "fixup!", "squash!", "amend!")
 MINOR = {"feat"}
 PATCH = {"fix", "perf", "refactor", "improve"}
 CODE_PREFIXES = ("src/", "pyproject.toml")
+GATE = "scripts/git-hooks/quality-gate.sh"
+GATE_HELD = 3  # exit code: the gate held the release; the hook skips the reinstall
 IN_PROGRESS = (
     "rebase-merge",
     "rebase-apply",
@@ -255,6 +268,68 @@ def check_message(root: Path, message_file: Path) -> str | None:
     )
 
 
+class GateRed(Exception):
+    """The quality gate failed, so no version was bumped."""
+
+
+def run_gate(root: Path) -> str | None:
+    """None when the gate passed or this checkout has none; else its summary."""
+    script = root / GATE
+    if not script.is_file():
+        return None
+    result = subprocess.run(
+        ["sh", str(script)], cwd=root, capture_output=True, text=True, check=False
+    )
+    if result.returncode == 0:
+        if "WARNING" in result.stderr:
+            sys.stderr.write(result.stderr)
+        return None
+    sys.stderr.write(result.stderr)
+    lines = [line for line in result.stderr.splitlines() if "FAILED" in line]
+    return lines[-1].split("FAILED:", 1)[-1].strip() if lines else "quality gate"
+
+
+def feature_log_dir() -> Path:
+    """Where ``workgraph.featurelog`` writes (this script runs without workgraph)."""
+    override = os.environ.get("WORKGRAPH_FEATURELOG_DIR", "").strip()
+    if override:
+        return Path(override).expanduser()
+    home = os.environ.get("WORKGRAPH_HUB_HOME", "").strip()
+    base = Path(home).expanduser() if home else Path.home()
+    return base / ".agents" / "logs" / "features"
+
+
+def log_gate_red(steps: str, msg: str) -> None:
+    """A feature-log ``problem`` row, so the health check files an issue."""
+    if os.environ.get("WORKGRAPH_FEATURELOG", "1").strip() == "0":
+        return
+    now = _dt.datetime.now()
+    kind = "gate-red"
+    fp = hashlib.sha1(f"quality-gate|{kind}|{steps}".encode()).hexdigest()[:8]
+    row = {
+        "v": 1,
+        "at": now.isoformat(timespec="milliseconds"),
+        "ev": "problem",
+        "path": "release/quality-gate",
+        "parent": None,
+        "run": "",
+        "job": "release",
+        "pid": os.getpid(),
+        "kind": kind,
+        "msg": msg[:300],
+        "fp": fp,
+        "where": "scripts/git-hooks/bump-version.py",
+    }
+    try:
+        folder = feature_log_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{now.date().isoformat()}.jsonl"
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError as exc:
+        print(f"workgraph version: feature log not written: {exc}", file=sys.stderr)
+
+
 def run(root: Path, *, dry_run: bool = False) -> str:
     git_dir = Path(git(root, "rev-parse", "--absolute-git-dir").strip())
     reason = should_skip(root, git_dir)
@@ -278,6 +353,15 @@ def run(root: Path, *, dry_run: bool = False) -> str:
     new = next_version(current, kind)
     if dry_run:
         return f"would bump {current} -> {new} ({kind})"
+    red = run_gate(root)
+    if red:
+        msg = (
+            f"quality gate FAILED: {red}; release {current} -> {new} held and "
+            "workgraph not reinstalled. Fix it (scripts/check.sh --quick) and "
+            "commit again: the bump stays owed"
+        )
+        log_gate_red(red, msg)
+        raise GateRed(msg)
     notes = "\n".join(f"- {s}" for s in owed_subjects)
     today = _dt.date.today().isoformat()
     edits = {
@@ -322,6 +406,9 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             return 0
         print(f"workgraph version: {run(root, dry_run=args.dry_run)}")
+    except GateRed as exc:
+        print(f"workgraph version: no bump: {exc}", file=sys.stderr)
+        return GATE_HELD
     except (RuntimeError, ValueError, OSError, subprocess.CalledProcessError) as exc:
         print(f"workgraph version: bump failed: {exc}", file=sys.stderr)
         return 1 if args.check else 0

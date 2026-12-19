@@ -69,11 +69,13 @@ def cookie_names(home: Path, host: str, profile: str = "") -> list[str]:
     return sorted(names)
 
 
+def has_session(names: list[str]) -> bool:
+    """One of these cookie names exists only while you are signed in."""
+    return any(_SESSION.search(n) and not _NOT_SESSION.search(n) for n in names)
+
+
 def signed_in(home: Path, host: str, profile: str = "") -> bool:
-    return any(
-        _SESSION.search(n) and not _NOT_SESSION.search(n)
-        for n in cookie_names(home, host, profile)
-    )
+    return has_session(cookie_names(home, host, profile))
 
 
 _FIREBASE_USER = "firebase:authUser:".encode("utf-16-be")  # IndexedDB key text
@@ -514,6 +516,8 @@ def gate(
             ok = logged_in(raw, account)
         except Exception:
             ok = None
+        if ok is None:  # the home page cannot tell: ask a page behind the wall
+            ok = _wall_answer(paths, host, signed_get)
         if ok is False and _recent(old.get("auto", ""), today, recheck_days):
             ok = True  # auto sign-in saw you signed in; this home page is cached
         # session expired: re-sign-in only when public pages are not enough
@@ -553,6 +557,30 @@ def gate(
             },
         )
     return state
+
+
+def _wall_answer(paths: HubPaths, host: str, signed_get: Fetch) -> bool | None:
+    """False when a page the public crawl met behind a sign-in wall still
+    answers 401/403 with your session: a session-named cookie that exists
+    signed out (bytebytego ``__Host-bbg_session``, 2026-12-19) marked the site
+    signed and dropped it from the sign-in queue. None otherwise (unchanged)."""
+    import urllib.error
+
+    with store.connect(paths, host) as con:
+        row = con.execute(
+            "SELECT url FROM pages WHERE status='signin' AND url LIKE 'https://%' "
+            "ORDER BY fetched DESC LIMIT 1"
+        ).fetchone()
+    if row is None:
+        return None
+    try:
+        signed_get(str(row[0]))
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        return False if exc.code in (401, 403) else None
+    except Exception:
+        return None
+    return None
 
 
 def _recent(day: str, today: str, days: int) -> bool:

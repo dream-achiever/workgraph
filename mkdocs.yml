@@ -265,6 +265,10 @@ nav:
           - "0095 Fact-check every local model answer with a proxy in front of Ollama": architecture/adr/0095-fact-check-local-model-answers.md
           - "0096 Daily health check of what each feature really produced": architecture/adr/0096-daily-health-check.md
           - "0097 Every feature's status, an issue ledger, and fixes that stay fixed": architecture/adr/0097-feature-status-and-issue-ledger.md
+          - "0098 A feature log for every feature and sub-feature, and rule-based fixes from it": architecture/adr/0098-feature-log-and-rule-based-autofix.md
+          - "0099 Every failure gets its reason, gates and stops are not failures, and an audit trail": architecture/adr/0099-feature-log-reasons-and-audit-trail.md
+          - "0100 Health watch: every hour, with day, week, month and year reports": architecture/adr/0100-health-watch-hour-to-year.md
+          - "0101 Ollama vs llama.cpp runtime bench, with a daily report": architecture/adr/0101-ollama-vs-llamacpp-runtime-bench.md
 
 plugins:
   - search

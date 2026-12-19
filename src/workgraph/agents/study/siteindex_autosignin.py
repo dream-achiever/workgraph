@@ -584,6 +584,16 @@ def _signed(names: list[str]) -> bool:
     return any(si._SESSION.search(n) and not si._NOT_SESSION.search(n) for n in names)
 
 
+def _sent_away(drv: Driver, tab: str, url: str) -> bool:
+    """The site's /login page sent us elsewhere on the site and a session
+    cookie is set: already signed in (bytebytego.com shows no sign-out link)."""
+    now = dict(drv.pages()).get(tab, "")
+    if not now or re.search(r"log-?in|sign-?in", urllib.parse.urlparse(now).path, re.I):
+        return False
+    same = urllib.parse.urlparse(now).hostname == urllib.parse.urlparse(url).hostname
+    return same and _signed(drv.cookie_names(tab, url))
+
+
 def sign_in(
     site: dict[str, Any],
     account: str,
@@ -606,7 +616,11 @@ def sign_in(
     verify = f"({VERIFY})({json.dumps(account.lower())})"
     clicks = ins = 0
     result = "timeout"
-    deadline = time.monotonic() + wait_s
+    since = time.monotonic()
+    deadline = since + wait_s
+    # the home page shows no sign-in control (bytebytego.com, 2026-12-19:
+    # a JavaScript header with no login link): its /login page once, then give up
+    fallback = urllib.parse.urljoin(start, "/login")
     while time.monotonic() < deadline:
         sleep(2.0)
         google = [
@@ -640,7 +654,18 @@ def sign_in(
             break
         if got == "google" or (got == "login" and clicks < 3):
             clicks += 1
-        elif got == "none" and clicks == 0 and time.monotonic() > deadline - wait_s / 2:
+        elif got == "none" and clicks == 0 and time.monotonic() > since + wait_s / 2:
+            if fallback and urllib.parse.urlparse(start).path.rstrip("/") == "":
+                drv.close(tab)
+                tab, start, fallback = drv.open(fallback), fallback, ""
+                if not tab:
+                    return "no-tab"
+                since = time.monotonic()
+                deadline = max(deadline, since + wait_s)
+                continue
+            if not fallback and _sent_away(drv, tab, site["url"]):
+                result = "signed"
+                break
             result = "no-google"
             break
     if result == "signed":

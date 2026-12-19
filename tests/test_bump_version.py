@@ -291,3 +291,104 @@ def test_untagged_hand_bump_is_tagged_by_a_later_commit(repo: Path) -> None:
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "docs: later")
     assert _git(repo, "rev-list", "-n1", "v0.9.0").strip() == first
+
+
+# ---- the quality gate holds a release ----------------------------------------------
+def _gate(repo: Path, code: int) -> None:
+    (repo / bump.GATE).write_text(
+        f'#!/bin/sh\necho "workgraph gate: FAILED: ruff black" >&2\nexit {code}\n'
+        if code
+        else "#!/bin/sh\nexit 0\n"
+    )
+
+
+@pytest.fixture
+def flog(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = tmp_path / "features"
+    monkeypatch.setenv("WORKGRAPH_FEATURELOG_DIR", str(folder))
+    monkeypatch.delenv("WORKGRAPH_FEATURELOG", raising=False)
+    monkeypatch.delenv("WORKGRAPH_SKIP_GATE", raising=False)
+    return folder
+
+
+def _rows(folder: Path) -> list[dict[str, object]]:
+    import json
+
+    return [
+        json.loads(line)
+        for f in sorted(folder.glob("*.jsonl"))
+        for line in f.read_text().splitlines()
+    ]
+
+
+def test_red_gate_holds_the_release_and_logs_why(repo: Path, flog: Path) -> None:
+    _gate(repo, 1)
+    _commit(repo, "src/workgraph/x.py", "feat: x")
+    assert _version(repo) == "0.8.0"
+    assert _git(repo, "tag", "--list").split() == ["v0.8.0"]
+    assert not (repo.parent / "installs").exists()  # not reinstalled
+    [row] = _rows(flog)
+    assert row["ev"] == "problem" and row["job"] == "release"
+    assert row["path"] == "release/quality-gate" and row["kind"] == "gate-red"
+    assert "ruff black" in str(row["msg"]) and "0.8.0 -> 0.9.0" in str(row["msg"])
+
+
+def test_green_gate_bumps_and_installs_as_before(repo: Path, flog: Path) -> None:
+    _gate(repo, 0)
+    _commit(repo, "src/workgraph/x.py", "feat: x")
+    assert _version(repo) == "0.9.0"
+    assert _git(repo, "tag", "--list").split() == ["v0.8.0", "v0.9.0"]
+    assert (repo.parent / "installs").read_text().split() == ["post-commit"]
+    assert _rows(flog) == []
+
+
+def test_held_release_is_made_once_the_gate_is_green(repo: Path, flog: Path) -> None:
+    _gate(repo, 1)
+    _commit(repo, "src/workgraph/x.py", "feat: x")
+    assert _version(repo) == "0.8.0"
+    _gate(repo, 0)
+    _commit(repo, "README.md", "docs: fixed lint")
+    assert _version(repo) == "0.9.0"
+    assert "- feat: x" in (repo / "CHANGELOG.md").read_text()
+
+
+def test_skip_gate_releases_with_a_warning(
+    repo: Path, flog: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shutil.copy(ROOT / bump.GATE, repo / bump.GATE)  # the real gate script
+    monkeypatch.setenv("WORKGRAPH_SKIP_GATE", "1")
+    (repo / "src/workgraph/x.py").write_text("X = 1\n")
+    _git(repo, "add", "-A")
+    out = subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.email=t@e", "-c", "user.name=t",
+         "commit", "-qm", "fix: x"],
+        check=True, capture_output=True, text=True,
+    )  # fmt: skip
+    assert "WARNING: skipped (WORKGRAPH_SKIP_GATE=1)" in out.stderr
+    assert _version(repo) == "0.8.1"
+
+
+def test_no_gate_script_means_no_gate(tmp_path: Path) -> None:
+    assert bump.run_gate(tmp_path) is None
+
+
+def test_feature_log_row_becomes_a_health_issue(flog: Path, tmp_path: Path) -> None:
+    import datetime as dt
+
+    from workgraph.agents.context import HubPaths
+    from workgraph.agents.health import feature_events
+
+    bump.log_gate_red("ruff", "quality gate FAILED: ruff; release 0.8.0 -> 0.9.0 held")
+    bump.log_gate_red("ruff", "quality gate FAILED: ruff; release 0.9.0 -> 0.10.0 held")
+    found = feature_events.found(HubPaths(tmp_path), dt.date.today())
+    [issue] = found  # one issue however many releases it held
+    assert issue.feature == "release" and issue.count == 2
+    assert "quality-gate: gate-red: quality gate FAILED: ruff" in issue.text
+
+
+def test_feature_log_off_writes_nothing(
+    flog: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("WORKGRAPH_FEATURELOG", "0")
+    bump.log_gate_red("ruff", "x")
+    assert not flog.exists()

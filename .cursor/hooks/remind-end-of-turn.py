@@ -2,13 +2,14 @@
 """stop hook: follow up only for missing docs/BUILT.md — never for tests or commits.
 
 Unit-test runs (and their pass/fail summary) and commit subjects belong in the
-agent's main reply (``.cursor/rules/end-of-turn-checklist.mdc`` §§2–3). Emitting
+agent's main reply (``.cursor/rules/end-of-turn-checklist.mdc`` §§2-3). Emitting
 a ``followup_message`` solely to request pytest confirmation or a commit subject
 creates a second user-visible prompt; that is forbidden.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import subprocess
 import sys
@@ -67,10 +68,8 @@ def _material(changed: set[str]) -> set[str]:
 
 
 def main() -> None:
-    try:
+    with contextlib.suppress(OSError):
         sys.stdin.read()
-    except OSError:
-        pass
 
     changed = _git_changed_paths()
     if not changed:
@@ -88,14 +87,16 @@ def main() -> None:
 
     built = "docs/BUILT.md"
     docs_interesting = any(
-        p.startswith(("src/", "tests/", "docs/", "README.md", "CHANGELOG.md", "pyproject.toml"))
+        p.startswith(
+            ("src/", "tests/", "docs/", "README.md", "CHANGELOG.md", "pyproject.toml")
+        )
         or p in {"README.md", "CHANGELOG.md"}
         for p in material
     )
     built_missing = docs_interesting and built not in material
 
     # Intentionally omit pytest / commit-subject reminders: those must appear in
-    # the main task reply (checklist §§2–3), not as a stop-hook follow-up prompt.
+    # the main task reply (checklist §§2-3), not as a stop-hook follow-up prompt.
     if not built_missing:
         print("{}")
         return
@@ -107,7 +108,8 @@ def main() -> None:
             {
                 "followup_message": (
                     f"Working tree has material changes ({sample}{suffix}) but "
-                    f"`{built}` was not updated. Refresh Current snapshot + Session log."
+                    f"`{built}` was not updated. "
+                    "Refresh Current snapshot + Session log."
                 )
             }
         )

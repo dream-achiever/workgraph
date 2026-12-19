@@ -181,6 +181,67 @@ def test_cookies_go_to_the_site_only(tmp_path: Path) -> None:
     assert "sign in there again" in logs[0]
 
 
+def _sent_cookie(jar: dict[str, str], live: dict[str, str] | None) -> str | None:
+    sent: list[dict[str, str] | None] = []
+
+    def base(url: str, private: dict[str, str] | None = None) -> bytes:
+        sent.append(private)
+        return b""
+
+    asked: list[str] = []
+
+    def live_fn(host: str) -> dict[str, str]:
+        asked.append(host)
+        return live or {}
+
+    get = sites.signed_fetch(
+        {"url": "https://learn.ex.com/"},
+        lambda m: None,
+        lambda *a: dict(jar),
+        base,
+        live=None if live is None else live_fn,
+    )
+    get("https://learn.ex.com/a")
+    if live is not None and not any(k in jar for k in ("sid", "app_session")):
+        assert asked == ["learn.ex.com"]
+    return (sent[0] or {}).get("Cookie")
+
+
+def test_tracking_only_jar_takes_the_study_browser_session() -> None:
+    # bytebytego (2026-12-19): your everyday profile kept only _ga/_fbp, the
+    # study Chrome the session: course pages read 401 with the tracking jar
+    assert (
+        _sent_cookie({"_ga": "1", "_fbp": "2"}, {"app_session": "s", "_ga": "1"})
+        == "_ga=1; app_session=s"
+    )
+
+
+def test_tracking_only_jar_is_kept_when_the_study_browser_has_no_session() -> None:
+    assert _sent_cookie({"_ga": "1"}, {"_gid": "x"}) == "_ga=1"
+    assert _sent_cookie({"_ga": "1"}, {}) == "_ga=1"
+
+
+def test_a_jar_with_a_session_never_asks_the_study_browser() -> None:
+    def boom(host: str) -> dict[str, str]:
+        raise AssertionError("live cookies read although the jar is signed in")
+
+    sent: list[dict[str, str] | None] = []
+    get = sites.signed_fetch(
+        {"url": "https://learn.ex.com/"},
+        lambda m: None,
+        lambda *a: {"sid": "abc", "_ga": "1"},
+        lambda url, private=None: sent.append(private) or b"",
+        live=boom,
+    )
+    get("https://learn.ex.com/a")
+    assert sent == [{"Cookie": "_ga=1; sid=abc"}]
+
+
+def test_injected_reader_without_live_keeps_the_old_jar() -> None:
+    # unchanged: a caller that gives its own reader and no live source
+    assert _sent_cookie({"_ga": "1"}, None) == "_ga=1"
+
+
 def test_private_headers_never_follow_a_redirect(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

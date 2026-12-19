@@ -215,6 +215,7 @@ def test_debrief_prints_pages_for_weak_questions(
     paths: HubPaths, cfg: cfgmod.CareerConfig, monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:  # fmt: skip
+
     def args() -> argparse.Namespace:
         return argparse.Namespace(
             company="Acme", round_name="design", date="2026-12-17",

@@ -90,3 +90,24 @@ The hook now closes each gap:
 Tests: the parametrised `bump_kind` cases, `test_wrapped_subject_still_releases`,
 `test_owed_feature_released_by_a_later_docs_commit`, `test_untagged_hand_bump_is_tagged_by_a_later_commit` and the
 two `commit_msg` tests in `tests/test_bump_version.py`.
+
+## Amendment 2026-12-19: a red quality gate holds the push and the release
+
+`main` reached ruff and black errors that no step caught: `scripts/check.sh` is the only gate (ADR-0090: no hosted
+CI) and nothing ran it before a push or a release. One script, `scripts/git-hooks/quality-gate.sh`, now runs the
+fast part of `check.sh` (`ruff check`, `black --check`, `mypy`, about 25 s; each step runs and every failing step is
+named). It checks the working tree. The full suite stays in `check.sh`: pytest takes many minutes, too slow for
+every push.
+
+1. **pre-push.** The installed `pre-push` block (now at the top of the hook) runs the gate before the reinstall and
+   refuses the push when it fails. A checkout without the gate script pushes as before.
+2. **Release.** `bump-version.py` runs the gate after it decides a bump is owed and before it writes anything.
+   When the gate fails it bumps nothing, tags nothing, exits 3 so the `post-commit` block skips the reinstall, and
+   appends a `problem` row (`job` `release`, path `release/quality-gate`, kind `gate-red`) to the feature log, so
+   `workgraph agents health run` files an issue. The bump stays owed: the next commit with a green gate releases it.
+3. **Escape hatch.** `WORKGRAPH_SKIP_GATE=1` skips the gate for one push or commit and prints a warning.
+4. Existing checkouts get the new blocks by running `scripts/install-git-hooks.sh` again. Until then the old
+   `post-commit` block ignores exit 3 and reinstalls, but no version is bumped.
+
+Tests: the `pre-push quality gate` cases in `tests/test_self_install_git_hooks.py` and the `quality gate holds a
+release` cases in `tests/test_bump_version.py`.
