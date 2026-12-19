@@ -1190,7 +1190,12 @@ def _models_in_use(
     for feature, load in (("study", study_cfg.load), ("evolve", evolve_cfg.load)):
         try:
             roles = pick(installed, load(paths).models)
-        except Exception:  # no chat model, broken config: nothing in use
+        except Exception:  # c) no chat model, broken config: nothing in use
+            from workgraph import report
+
+            report.exception(
+                "doctor", f"pick {feature} models", handled=report.Handled.ISOLATE
+            )
             continue
         for role in ("writer", "reviewer", "embedder"):
             name = getattr(roles, role)

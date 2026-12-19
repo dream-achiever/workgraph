@@ -129,7 +129,14 @@ def evidence(
         from workgraph.agents.study import kb
 
         hits = kb.search(paths, question, embed, k=EVIDENCE_K)
-    except Exception:  # no index, bad index, runtime refused: check without
+    except Exception:  # c) no index or runtime refused: check without, recorded
+        from workgraph import report
+
+        report.exception(
+            "factcheck",
+            "search the notes index",
+            handled=report.Handled.OPTIONAL_DEPENDENCY,
+        )
         return ""
     return "\n".join(
         f"[R{n}] {Path(h.file).name} / {h.heading}: "

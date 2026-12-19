@@ -268,11 +268,11 @@ It holds no secrets: every value that would be one is a placeholder.
 
 
 def _version() -> str:
-    try:
-        from importlib.metadata import version
+    from importlib.metadata import PackageNotFoundError, version
 
+    try:
         return version("workgraph")
-    except Exception:
+    except PackageNotFoundError:  # a) not installed as a package (a checkout)
         return "unknown"
 
 

@@ -182,7 +182,14 @@ def _presidio() -> Analyzer | None:
         return None
     try:
         engine = AnalyzerEngine()
-    except Exception:
+    except Exception:  # c) presidio is optional (its NLP model may be missing)
+        from workgraph import report
+
+        report.exception(
+            "career-redact",
+            "start presidio",
+            handled=report.Handled.OPTIONAL_DEPENDENCY,
+        )
         return None
 
     def run(text: str) -> list[tuple[str, int, int]]:
@@ -190,7 +197,14 @@ def _presidio() -> Analyzer | None:
             found = engine.analyze(
                 text=text, language="en", entities=list(PRESIDIO_KINDS)
             )
-        except Exception:
+        except Exception:  # c) the regex rules still redact this text
+            from workgraph import report
+
+            report.exception(
+                "career-redact",
+                "presidio analyze",
+                handled=report.Handled.OPTIONAL_DEPENDENCY,
+            )
             return []
         return [
             (str(r.entity_type), int(r.start), int(r.end))

@@ -272,7 +272,12 @@ class DaemonTicker:
         self._last = now
         try:
             paths = self._paths or HubPaths.default()
-        except Exception:
+        except Exception:  # c) no hub: nothing to watch this time, recorded
+            from workgraph import report
+
+            report.exception(
+                "mode-watch", "find the hub", handled=report.Handled.FALLBACK
+            )
             return None
         return tick(paths)
 

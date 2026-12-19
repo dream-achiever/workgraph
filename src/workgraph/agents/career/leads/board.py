@@ -183,7 +183,14 @@ def index_on(paths: HubPaths) -> bool:
 
     try:
         return index_source.enabled(paths)
-    except Exception:  # the index is optional: the board never breaks on it
+    except Exception:  # c) the index is optional: the board never breaks on it
+        from workgraph import report
+
+        report.exception(
+            "career-board",
+            "check the website index",
+            handled=report.Handled.OPTIONAL_DEPENDENCY,
+        )
         return False
 
 
