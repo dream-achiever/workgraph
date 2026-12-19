@@ -196,6 +196,10 @@ Owns **workgraph state only**:
 
 Does **not** store CodeGraph symbol tables or Graphify `graph.json`.
 
+Every database (this one, the site index, the MCP gate, other apps' databases) is opened through
+`workgraph.state.connect` (ADR-0102): WAL and a busy wait for ours, read-only or immutable for
+another app's.
+
 ### 6.10 Configuration
 
 Precedence (highest last): defaults → system config → user config → project `.workgraph.toml` → CLI flags / env.
@@ -259,6 +263,15 @@ Every exported Go package under `pkg/` and every stable CLI subcommand requires 
 | E2E | Fixture git repos; daemon in foreground; assert job outcomes |
 
 **Rule:** Every milestone’s features ship with tests before the milestone is closed.
+
+**Ban tests** scan `src/` and fail when a forbidden pattern comes back:
+
+| Test | Refuses | ADR |
+|------|---------|-----|
+| `tests/test_no_cloud_models.py` | cloud model SDKs, API hosts, headless agent CLIs | 0092 |
+| `tests/test_no_paid_services.py` | hosted CI and bot config | 0090 |
+| `tests/test_no_applescript.py` | AppleScript / JXA | — |
+| `tests/test_state_bans.py` | `write_text(json.dumps(...))`, `sqlite3.connect`, untimed `subprocess` calls, `open(..., "a")` outside `workgraph.state` (allowlist with reasons) | 0102 |
 
 ## 12. Observability
 

@@ -269,6 +269,7 @@ nav:
           - "0099 Every failure gets its reason, gates and stops are not failures, and an audit trail": architecture/adr/0099-feature-log-reasons-and-audit-trail.md
           - "0100 Health watch: every hour, with day, week, month and year reports": architecture/adr/0100-health-watch-hour-to-year.md
           - "0101 Ollama vs llama.cpp runtime bench, with a daily report": architecture/adr/0101-ollama-vs-llamacpp-runtime-bench.md
+          - "0102 One state layer: atomic writes, locked appends, WAL SQLite, timed subprocesses": architecture/adr/0102-one-state-layer.md
 
 plugins:
   - search
