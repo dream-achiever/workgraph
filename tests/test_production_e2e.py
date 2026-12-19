@@ -6,11 +6,14 @@ Verifies filesystem state (indexes, locks, sockets), not logs alone.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import threading
 import time
 from pathlib import Path
+
+import pytest
 
 from helpers_tools import requires_codegraph_and_graphify
 from workgraph.config import AppConfig, DiscoveryConfig, PluginConfig
@@ -23,12 +26,21 @@ from workgraph.plugins import PluginInfo, PluginManager
 from workgraph.watch import build_watch_app, prepare_watch_app
 
 
+def _git_env() -> dict[str, str]:
+    """The developer's global/system git config stays out of test repos: a
+    ``trace2.eventtarget`` (e.g. an AI-authorship daemon) writes
+    ``refs/notes/*`` into the repo seconds after a commit, which the watcher
+    sees as a git change and syncs again, racing the mtime asserts."""
+    return {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(
         ["git", "-C", str(repo), *args],
         check=True,
         capture_output=True,
         text=True,
+        env=_git_env(),
     )
 
 
@@ -62,6 +74,18 @@ def _succeeded_syncs(app: object) -> list[object]:
         for j in app.jobs.list_jobs(status=JobStatus.SUCCEEDED)  # type: ignore[attr-defined]
         if j.kind == JOB_KIND_REPO_SYNC
     ]
+
+
+def _sync_quiet(app: object) -> bool:
+    """No repo sync queued or running and no repo marked dirty (a dirty repo
+    gets a follow-up sync when its running one ends)."""
+    busy = [
+        j
+        for s in (JobStatus.PENDING, JobStatus.RUNNING)
+        for j in app.jobs.list_jobs(status=s)  # type: ignore[attr-defined]
+        if j.kind == JOB_KIND_REPO_SYNC
+    ]
+    return not busy and not any(r.dirty for r in app.repos.list_repos())  # type: ignore[attr-defined]
 
 
 @requires_codegraph_and_graphify
@@ -118,6 +142,8 @@ def test_production_lifecycle_multi_repo_restart_and_isolation(
             repo_b.resolve(),
         }
 
+        # Index files appear on the first sync; a follow-up may still rewrite them.
+        _wait_until(lambda: _sync_quiet(app))
         cg_a = repo_a / ".codegraph" / "codegraph.db"
         gf_a = repo_a / "graphify-out" / "graph.json"
         cg_b = repo_b / ".codegraph" / "codegraph.db"
@@ -311,3 +337,55 @@ def test_watchdog_callback_exception_is_swallowed(tmp_path: Path) -> None:
         _wait_until(lambda: calls["n"] >= 2, timeout=5)
     finally:
         watch.close()
+
+
+def test_test_repos_ignore_the_developers_global_git_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A global config that writes into the repo after a commit (like an
+    AI-authorship daemon writing refs/notes/ai) must not reach test repos."""
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    post_commit = hooks / "post-commit"
+    post_commit.write_text(
+        "#!/bin/sh\ngit update-ref refs/notes/ai HEAD\n", encoding="utf-8"
+    )
+    post_commit.chmod(0o755)
+    global_config = tmp_path / "gitconfig"
+    global_config.write_text(f"[core]\n\thooksPath = {hooks}\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(global_config))
+
+    repo = _real_repo(tmp_path / "r")
+
+    refs = subprocess.run(
+        ["git", "-C", str(repo), "for-each-ref", "refs/notes"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=_git_env(),
+    ).stdout
+    assert refs == ""
+
+
+def test_sync_quiet_waits_for_queued_running_and_dirty_syncs() -> None:
+    from types import SimpleNamespace
+
+    def app(*, pending: int = 0, running: int = 0, dirty: bool = False) -> object:
+        sync = SimpleNamespace(kind=JOB_KIND_REPO_SYNC)
+        other = SimpleNamespace(kind="correlate")
+        by_status = {
+            JobStatus.PENDING: [sync] * pending + [other],
+            JobStatus.RUNNING: [sync] * running + [other],
+        }
+        return SimpleNamespace(
+            jobs=SimpleNamespace(list_jobs=lambda status: by_status[status]),
+            repos=SimpleNamespace(
+                list_repos=lambda: [SimpleNamespace(dirty=False)]
+                + ([SimpleNamespace(dirty=True)] if dirty else [])
+            ),
+        )
+
+    assert _sync_quiet(app())  # other job kinds do not count
+    assert not _sync_quiet(app(pending=1))
+    assert not _sync_quiet(app(running=1))
+    assert not _sync_quiet(app(dirty=True))
