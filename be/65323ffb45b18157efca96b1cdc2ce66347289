@@ -1,0 +1,24 @@
+tests/test_production_e2e.py
+  s_e2b98656f263ec::t_6244a3a23500f9 340-391
+  s_e2b98656f263ec::t_13ff61bc9366fb 145-146
+  s_e2b98656f263ec::t_a313467904fbad 9,16
+  s_e2b98656f263ec::t_53ed760ba672b9 29-36,43
+  s_e2b98656f263ec::t_b6de0db1ff9212 79-88
+  s_e2b98656f263ec::t_acc8adbf6a9582 17,89-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "be65323ffb45b18157efca96b1cdc2ce66347289",
+  "prompts": {},
+  "sessions": {
+    "s_e2b98656f263ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "406082b3-3db9-4265-a05a-737e0d377ace",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
