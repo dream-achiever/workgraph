@@ -1,0 +1,27 @@
+src/workgraph/__main__.py
+  s_5decf0617487a0::t_d53b4903340a31 66,2464
+src/workgraph/daemon.py
+  s_5decf0617487a0::t_64e90db5bf661f 48,405-406,646-647,1325-1326
+src/workgraph/index_health.py
+  s_5decf0617487a0::t_a967c94b5bacfb 31,268
+src/workgraph/runconfigs.py
+  s_5decf0617487a0::t_2a816f6c2b86cf 958,978
+tests/test_state_crash_core.py
+  s_5decf0617487a0::t_7db5503bf1ec0c 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "021abe19f4cb9086ea842c32ecefa1e24fdd4e15",
+  "prompts": {},
+  "sessions": {
+    "s_5decf0617487a0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5a6c5d5-3fa9-4c5f-ae36-a8b643f394d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
