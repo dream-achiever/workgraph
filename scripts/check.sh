@@ -3,7 +3,7 @@
 # uses nothing that costs money, so there is no hosted CI).
 #
 #   scripts/check.sh          all gates (what the removed GitHub Actions CI ran)
-#   scripts/check.sh --quick  lint, types and tests only (no docs, no pre-commit)
+#   scripts/check.sh --quick  lint, types, import contracts and tests only (no docs, no pre-commit)
 #
 # `workgraph agents evolve` reads the `uv run ruff check|mypy|pytest` lines
 # below to probe this repo the same way (probes.ci_commands).
@@ -27,6 +27,9 @@ step "R28: no resolved paths baked into persisted state"
 uv run python3 scripts/check_persisted_path_resolve.py
 step "R30: every external binary is documented"
 uv run python3 scripts/check_external_binary_deps.py
+step "import-linter: layers, feature independence, no package cycles (ADR-0105)"
+uv run lint-imports
+uv run python3 scripts/import_contracts.py --check
 step "pytest"
 uv run pytest --cov --cov-report=term-missing
 

@@ -1,0 +1,367 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Write or shrink the import-linter contracts in pyproject.toml (ADR-0105).
+
+The layers (lowest first) and which module belongs to which:
+
+1. platform  stdlib-only helpers: state, clock, report, log, config, paths ...
+2. core      the graph daemon: db, graph, discovery, scheduler, jobs, mcp ...
+3. hub       agent-hub services shared by the features (workgraph.agents.*)
+4. features  study, career, brief, ... (independent of each other)
+5. entry     wiring only: __main__, support, agents.cli
+
+Imports point downward only. Today's violations are kept as an explicit
+``ignore_imports`` baseline per contract; the baseline may only shrink:
+
+    uv run python scripts/import_contracts.py --check    # exit 1 if pyproject is stale
+    uv run python scripts/import_contracts.py --shrink   # drop entries no longer needed
+    uv run python scripts/import_contracts.py --init     # first write (Stage A only)
+
+``--shrink`` never adds an entry: a new violation must be fixed, not ignored
+(tests/test_import_contracts.py fails when the baseline grows).
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from collections.abc import Iterable
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PYPROJECT = ROOT / "pyproject.toml"
+BEGIN = "# BEGIN import-linter contracts (scripts/import_contracts.py)"
+END = "# END import-linter contracts"
+
+# --- layer map -----------------------------------------------------------
+# A module belongs to the first layer whose prefix matches it (longest first).
+PLATFORM = [
+    "workgraph",  # the root package: __version__ only
+    "workgraph.paths",
+    "workgraph.state",
+    "workgraph.clock",
+    "workgraph.report",
+    "workgraph.featurelog",
+    "workgraph.log",
+    "workgraph.config",
+    "workgraph.platform",
+    "workgraph.secrets",
+    "workgraph.compat",
+    "workgraph.textnorm",
+]
+CORE = [
+    "workgraph.db",
+    "workgraph.graph",
+    "workgraph.discovery",
+    "workgraph.scheduler",
+    "workgraph.jobs",
+    "workgraph.workers",
+    "workgraph.events",
+    "workgraph.plugins",
+    "workgraph.mcp",
+    "workgraph.daemon",
+    "workgraph.gitdiff",
+    "workgraph.framework",
+    "workgraph.di",
+    "workgraph.ipc",
+    "workgraph.instance",
+    "workgraph.uv_tool_pin",
+    "workgraph.checkouts",
+    "workgraph.drift",
+    "workgraph.index_health",
+    "workgraph.stats",
+    "workgraph.mcp_init",
+    "workgraph.preflight",
+    "workgraph.runconfigs",
+    "workgraph.watch",
+    "workgraph.doctor",
+]
+FEATURES = [
+    "workgraph.agents.study",
+    "workgraph.agents.career",
+    "workgraph.agents.brief",
+    "workgraph.agents.evolve",
+    "workgraph.agents.improve",
+    "workgraph.agents.learn",
+    "workgraph.agents.plan",
+    "workgraph.agents.bench",
+    "workgraph.agents.precommit",
+    "workgraph.agents.query_guard",
+]
+ENTRY = [
+    "workgraph.__main__",
+    "workgraph.support",
+    "workgraph.agents.cli",
+    "workgraph.agents.skill_park_cli",
+]
+HUB_PARENT = "workgraph.agents"  # every other module under it is hub
+LAYER_NAMES = ["platform", "core", "hub", "features", "entry"]
+
+
+def _match(module: str, prefixes: Iterable[str]) -> str | None:
+    best = None
+    for p in prefixes:
+        if (module == p or module.startswith(p + ".")) and (
+            best is None or len(p) > len(best)
+        ):
+            best = p
+    return best
+
+
+def layer_of(module: str) -> int:
+    """0 platform .. 4 entry. The longest matching prefix wins."""
+    cands: list[tuple[int, int]] = []  # (prefix length, layer)
+    for idx, prefixes in ((0, PLATFORM), (1, CORE), (3, FEATURES), (4, ENTRY)):
+        p = _match(module, prefixes)
+        if p is not None:
+            cands.append((len(p), idx))
+    if module.startswith(HUB_PARENT + ".") or module == HUB_PARENT:
+        cands.append((len(HUB_PARENT), 2))
+    if not cands:
+        raise SystemExit(
+            f"{module}: in no layer; add it to scripts/import_contracts.py"
+        )
+    return max(cands)[1]
+
+
+def feature_of(module: str) -> str | None:
+    return _match(module, FEATURES)
+
+
+def hub_items(modules: Iterable[str]) -> list[str]:
+    """The hub layer, as the direct children of workgraph.agents that are not
+    features or entry modules (import-linter layers need module names)."""
+    out = set()
+    for m in modules:
+        if m.startswith(HUB_PARENT + ".") and layer_of(m) == 2:
+            out.add(".".join(m.split(".")[:3]))
+    return sorted(out)
+
+
+def _graph():  # pragma: no cover - thin wrapper over grimp
+    import grimp
+
+    return grimp.build_graph("workgraph", cache_dir=None)
+
+
+def edges(graph) -> list[tuple[str, str]]:
+    return sorted(
+        (a, b)
+        for a in graph.modules
+        for b in graph.find_modules_directly_imported_by(a)
+    )
+
+
+def layer_violations(es: Iterable[tuple[str, str]]) -> set[str]:
+    return {f"{a} -> {b}" for a, b in es if layer_of(a) < layer_of(b)}
+
+
+def independence_violations(es: Iterable[tuple[str, str]]) -> set[str]:
+    """Every import from one feature into another, plus every upward import:
+    a chain feature -> hub -> entry -> other feature goes up at least once."""
+    es = list(es)
+    out = layer_violations(es)
+    for a, b in es:
+        fa, fb = feature_of(a), feature_of(b)
+        if fa and fb and fa != fb:
+            out.add(f"{a} -> {b}")
+    return out
+
+
+def _sibling(module: str, ancestor: str) -> str | None:
+    if not module.startswith(ancestor + "."):
+        return None
+    return ancestor + "." + module[len(ancestor) + 1 :].split(".")[0]
+
+
+def _sibling_rank(sib: str) -> tuple[int, str]:
+    # agents as a whole sits in the hub layer when seen from workgraph's children
+    return (2 if sib == HUB_PARENT else layer_of(sib), sib)
+
+
+ANCESTORS = ["workgraph", "workgraph.agents"]
+
+
+def cycle_violations(es: list[tuple[str, str]]) -> set[str]:
+    """Module imports that close a cycle between siblings of the ANCESTORS
+    (depth 0), ordering siblings by layer and, inside a layer, by fewest back
+    imports. Ignoring them makes the sibling graph acyclic."""
+    out: set[str] = set()
+    for anc in ANCESTORS:
+        sib_edges: dict[tuple[str, str], list[str]] = {}
+        for a, b in es:
+            sa, sb = _sibling(a, anc), _sibling(b, anc)
+            if sa and sb and sa != sb:
+                sib_edges.setdefault((sa, sb), []).append(f"{a} -> {b}")
+        sibs = sorted({s for pair in sib_edges for s in pair}, key=_sibling_rank)
+        order = _order(sibs, sib_edges)
+        pos = {s: i for i, s in enumerate(order)}
+        for (sa, sb), imps in sib_edges.items():
+            if pos[sa] < pos[sb] and _reaches(sb, sa, sib_edges):
+                out.update(imps)
+    return out
+
+
+def _reaches(src, dst, sib_edges) -> bool:
+    seen, todo = {src}, [src]
+    adj: dict[str, list[str]] = {}
+    for x, y in sib_edges:
+        adj.setdefault(x, []).append(y)
+    while todo:
+        n = todo.pop()
+        for m in adj.get(n, []):
+            if m == dst:
+                return True
+            if m not in seen:
+                seen.add(m)
+                todo.append(m)
+    return False
+
+
+def _score(
+    s: str, pool: frozenset[str], sib_edges: dict[tuple[str, str], list[str]]
+) -> tuple[int, str]:
+    """Fewer imports out of ``s`` into the pool than into it: lower."""
+    out = sum(len(v) for (x, y), v in sib_edges.items() if x == s and y in pool)
+    inc = sum(len(v) for (x, y), v in sib_edges.items() if y == s and x in pool)
+    return (out - inc, s)
+
+
+def _order(sibs: list[str], sib_edges) -> list[str]:
+    """Lowest first: by layer, then (inside a layer) a greedy order that puts
+    the sibling imported most by the others first."""
+    by_layer: dict[int, list[str]] = {}
+    for s in sibs:
+        by_layer.setdefault(_sibling_rank(s)[0], []).append(s)
+    order: list[str] = []
+    for layer in sorted(by_layer):
+        left = set(by_layer[layer])
+        while left:
+            best = min(
+                left, key=lambda s, pool=frozenset(left): _score(s, pool, sib_edges)
+            )
+            order.append(best)
+            left.remove(best)
+    return order
+
+
+# --- TOML -----------------------------------------------------------------
+def _toml_list(items: Iterable[str], indent: str = "    ") -> str:
+    body = "".join(f'{indent}"{x}",\n' for x in items)
+    return "[\n" + body + "]"
+
+
+def render(modules: list[str], layers_ign, indep_ign, cycle_ign) -> str:
+    present = set(modules)
+
+    def line(items: Iterable[str]) -> str:
+        # a layer module that does not exist yet (moved in a later stage) is left out
+        return " : ".join(m for m in items if m in present and m != "workgraph")
+
+    layer_lines = [
+        line(ENTRY),
+        line(FEATURES),
+        line(hub_items(modules)),
+        line(CORE),
+        line(PLATFORM),
+    ]
+    guidance = (
+        "Imports point downward only: entry > features > hub > core > platform "
+        "(docs/architecture/adr/0105-layered-architecture-one-adr-series.md). "
+        "Move the shared code down a layer or register it; never add an ignore."
+    )
+    return f"""{BEGIN}
+# Generated: edit the layer map in scripts/import_contracts.py, never by hand.
+# The ignore_imports lists are the baseline of today's violations; they may
+# only shrink (tests/test_import_contracts.py).
+[tool.importlinter]
+root_package = "workgraph"
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+id = "layers"
+name = "Layers: entry > features > hub > core > platform"
+type = "layers"
+layers = {_toml_list(layer_lines)}
+broken_contract_guidance = "{guidance}"
+ignored_imports = {_toml_list(sorted(layers_ign))}
+
+[[tool.importlinter.contracts]]
+id = "features-independent"
+name = "Features never import each other"
+type = "independence"
+modules = {_toml_list(FEATURES)}
+broken_contract_guidance = "{guidance}"
+ignored_imports = {_toml_list(sorted(indep_ign))}
+
+[[tool.importlinter.contracts]]
+id = "no-package-cycles"
+name = "No import cycle between packages"
+type = "acyclic_siblings"
+ancestors = {_toml_list(ANCESTORS)}
+depth = 0
+broken_contract_guidance = "{guidance}"
+ignored_imports = {_toml_list(sorted(cycle_ign))}
+{END}
+"""
+
+
+def current_ignores(text: str) -> dict[str, set[str]]:
+    import tomllib
+
+    data = tomllib.loads(text).get("tool", {}).get("importlinter", {})
+    return {
+        c["id"]: set(c.get("ignored_imports", [])) for c in data.get("contracts", [])
+    }
+
+
+def write_block(text: str, block: str) -> str:
+    if BEGIN in text:
+        pat = re.compile(re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n", re.S)
+        return pat.sub(lambda _m: block, text)
+    return text.rstrip("\n") + "\n\n" + block
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--init", action="store_true")
+    mode.add_argument("--shrink", action="store_true")
+    mode.add_argument("--check", action="store_true")
+    ns = ap.parse_args(argv)
+
+    graph = _graph()
+    modules = sorted(graph.modules)
+    for m in modules:
+        layer_of(m)  # every module in a layer
+    es = edges(graph)
+    want = {
+        "layers": layer_violations(es),
+        "features-independent": independence_violations(es),
+        "no-package-cycles": cycle_violations(es),
+    }
+    text = PYPROJECT.read_text()
+    have = current_ignores(text)
+    if not ns.init:
+        # never add: keep only what is still needed and already listed
+        want = {k: v & have.get(k, set()) for k, v in want.items()}
+    block = render(
+        modules, want["layers"], want["features-independent"], want["no-package-cycles"]
+    )
+    new = write_block(text, block)
+    if ns.check:
+        if new != text:
+            print(
+                "pyproject import-linter block is stale: "
+                "run scripts/import_contracts.py --shrink"
+            )
+            return 1
+        return 0
+    PYPROJECT.write_text(new)
+    for k, v in want.items():
+        print(f"{k}: {len(v)} baseline entries")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
