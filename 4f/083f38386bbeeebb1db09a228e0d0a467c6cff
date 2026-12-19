@@ -1,0 +1,41 @@
+src/workgraph/agents/career/cli_lab.py
+  s_5decf0617487a0::t_f7d7b7b179d4a7 24,142
+src/workgraph/agents/career/cli_leads.py
+  s_5decf0617487a0::t_f7711703a2c933 37,381
+src/workgraph/agents/career/coding/report.py
+  s_5decf0617487a0::t_fda980fa81cd30 14,225
+src/workgraph/agents/career/leads/fetch.py
+  s_5decf0617487a0::t_dd3e111b99a90c 24,68
+src/workgraph/agents/career/leads/serve.py
+  s_5decf0617487a0::t_1a7744666c3c53 37,412-413
+src/workgraph/agents/career/leads/tailor.py
+  s_5decf0617487a0::t_ab0074f6eacfc1 30,459
+src/workgraph/agents/career/presence/icons.py
+  s_5decf0617487a0::t_ef745c7a8c3c33 18-19,52
+src/workgraph/agents/career/presence/sync.py
+  s_5decf0617487a0::t_5a4a1547f2825e 33,221,232
+src/workgraph/agents/career/presence/xprofile/run.py
+  s_5decf0617487a0::t_f991dd7ffea1a3 21,48
+src/workgraph/agents/career/research.py
+  s_5decf0617487a0::t_f078326f66805a 31,210
+src/workgraph/agents/career/talktrack.py
+  s_5decf0617487a0::t_3a9966ccfd6863 28,281
+tests/test_state_crash_career.py
+  s_5decf0617487a0::t_7ea73905a80e58 1-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4f083f38386bbeeebb1db09a228e0d0a467c6cff",
+  "prompts": {},
+  "sessions": {
+    "s_5decf0617487a0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5a6c5d5-3fa9-4c5f-ae36-a8b643f394d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
