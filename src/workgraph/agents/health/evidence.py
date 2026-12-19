@@ -38,7 +38,7 @@ class Block:
 @dataclass
 class Run:
     job: str
-    status: str  # ok | failed | deferred | review | skipped
+    status: str  # ok | incomplete | failed | deferred | review | skipped
     start: dt.datetime
     seconds: float
     reason: str = ""
@@ -47,6 +47,8 @@ class Run:
     tail: str = ""
     end: dt.datetime | None = None  # wall clock, from the job log
     remedy: str = ""
+    contract: list[dict[str, str]] = field(default_factory=list)  # broken outputs
+    gaps: list[str] = field(default_factory=list)  # expected inputs missing
 
     @property
     def finish(self) -> dt.datetime:
@@ -99,6 +101,12 @@ def load_runs(paths: HubPaths, since: dt.datetime) -> list[Run]:
                 exit=int(bad.get("exit") or 0),
                 tail=str(bad.get("tail") or ""),
                 remedy=str((row.get("remedy") or {}).get("name") or ""),
+                contract=[
+                    {str(k): str(v) for k, v in b.items()}
+                    for b in row.get("contract") or []
+                    if isinstance(b, dict)
+                ],
+                gaps=[str(g) for g in row.get("gaps") or []],
             )
         )
     return out

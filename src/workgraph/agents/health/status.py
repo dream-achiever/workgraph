@@ -46,6 +46,9 @@ class Status:
     days: int
     rows: list[Row]
     ledger: dict[str, Entry]  # with this window's findings folded in (a copy)
+    # each feature's "is today's output whole?" (improve/complete.py, ADR-0104);
+    # filled by the status command, not by the health run
+    complete: list[Any] = field(default_factory=list)
 
     def state(self, f: Found) -> str:
         e = self.ledger.get(f.id)
@@ -92,7 +95,7 @@ def _runs(row: Row, runs: list[Run]) -> None:
         row.runs[r.status] += 1
         if r.status == "ok":
             row.last_ok = max(filter(None, [row.last_ok, r.start]))
-        elif r.status in ("failed", "review"):
+        elif r.status in ("failed", "review", "incomplete"):
             row.last_bad = max(filter(None, [row.last_bad, r.start]))
         elif r.status == "deferred":
             skips[(r.deferred or [r.reason or "?"])[0].split(":")[0]] += 1
@@ -188,9 +191,10 @@ def _per_run(paths: HubPaths, runs: list[Run], causes: list[Any]) -> list[Any]:
     """The causes with one row per failed run (the daily scan keeps one a
     day), so an issue's count is the number of runs it broke."""
     from workgraph.agents.health import causes as causes_mod
+    from workgraph.agents.health import contracts
     from workgraph.agents.health.issues import normalise
 
-    per_run = causes_mod.failed_runs(paths, runs)
+    per_run = causes_mod.failed_runs(paths, runs) + contracts.all_causes(runs)
     keys = {(c.job, c.name, normalise(c.evidence)) for c in per_run}
     return per_run + [
         c for c in causes if (c.job, c.name, normalise(c.evidence)) not in keys
@@ -269,12 +273,15 @@ def render_table(st: Status, limit: int = 20) -> str:
     ]
     for r in st.rows:
         live = sum(1 for f in r.found if st.state(f) in ("new", *issues.ACTIVE))
-        bad = r.runs.get("failed", 0) + r.runs.get("review", 0)
+        bad = sum(r.runs.get(s, 0) for s in ("failed", "review", "incomplete"))
         out.append(
             f"{r.feature:{w}} {r.state:8} {sum(r.runs.values()):>5} "
             f"{r.runs.get('ok', 0):>4} {bad:>4} {r.runs.get('deferred', 0):>5} "
             f"{live:>6}  {_when(r.last_ok):16}  {_top(st, r)}"
         )
+    if st.complete:
+        out.append("\nfeature output today (complete / incomplete / skipped):")
+        out += [f"  {v.line()}"[:240] for v in st.complete]
     unheld = issues.not_holding(st.ledger, st.now)
     if unheld:
         out.append(
@@ -333,7 +340,7 @@ def render_feature(st: Status, name: str) -> str:
         raise ValueError(
             f"no feature {name!r}; one of: {', '.join(r.feature for r in st.rows)}"
         )
-    bad = row.runs.get("failed", 0) + row.runs.get("review", 0)
+    bad = sum(row.runs.get(s, 0) for s in ("failed", "review", "incomplete"))
     out = [
         f"{row.feature}  {row.state}"
         + (f"  ({row.schedule})" if row.schedule else "")
@@ -369,6 +376,7 @@ def as_json(st: Status) -> dict[str, Any]:
     return {
         "now": st.now.isoformat(timespec="seconds"),
         "days": st.days,
+        "complete": [v.to_json() for v in st.complete],
         "features": [
             {
                 "feature": r.feature,

@@ -122,6 +122,10 @@ def _status(args: argparse.Namespace, paths: HubPaths) -> int:
     if args.health_command == "brief":
         print(status_mod.brief(st, args.id))
         return 0
+    if not args.feature:  # one line per feature: is today's output whole?
+        from workgraph.agents.improve import complete
+
+        st.complete = complete.run_all(paths, now=st.now)
     if args.json:
         print(json.dumps(status_mod.as_json(st), indent=1))
     elif args.feature:

@@ -168,7 +168,9 @@ def held_while_online(
     online = [
         r.start
         for r in runs
-        if r.job in needs_net and r.status in ("ok", "review") and r.start.date() == day
+        if r.job in needs_net
+        and r.status in ("ok", "review", "incomplete")
+        and r.start.date() == day
     ]
     online += [b.at for b in blocks if b.at.date() == day and "pushed)" in b.body]
     out = []

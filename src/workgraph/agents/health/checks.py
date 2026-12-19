@@ -218,6 +218,10 @@ def daily_job(ctx: Ctx, day: dt.date, job: str) -> Cell:
         return Cell(job, day, "skip", "not set up yet")
     mine = ctx.runs_on(day, job)
     good = [r for r in mine if r.status in ("ok", "review")]
+    half = [r for r in mine if r.status == "incomplete" and r.contract]
+    if half and not good:  # ran, but left a declared output broken (ADR-0104)
+        b = half[-1].contract[0]
+        return Cell(job, day, "fail", f"{b.get('cause')}: {b.get('path')}")
     if good:
         return Cell(job, day, "pass", f"ran at {_hhmm(good[0].start)}")
     fails = _failed_runs(ctx, day, job)

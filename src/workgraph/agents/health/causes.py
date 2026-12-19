@@ -153,7 +153,7 @@ def timeout_loops(paths: HubPaths, runs: list[Run]) -> list[Cause]:
     for r in sorted(runs, key=lambda r: r.start):
         if r.status == "failed" and _TIMED_OUT.search(r.tail or ""):
             streak.setdefault(r.job, []).append(r)
-        elif r.status in ("ok", "failed"):
+        elif r.status in ("ok", "failed", "incomplete"):
             close(r.job)
     for job in list(streak):
         close(job)
