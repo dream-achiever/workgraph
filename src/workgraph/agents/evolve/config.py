@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
@@ -104,5 +105,5 @@ def save(paths: HubPaths, cfg: EvolveConfig) -> Path:
     cfg.validate()
     path = config_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cfg.to_json(), indent=2) + "\n", encoding="utf-8")
+    write_text_atomic(path, json.dumps(cfg.to_json(), indent=2) + "\n")
     return path

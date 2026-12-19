@@ -50,6 +50,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph import state as _state
 from workgraph.agents.context import HubPaths
 from workgraph.agents.mcp_proxy import NO_WORKAROUND, aws_refusal, sql_refusal
 
@@ -419,7 +420,7 @@ class Store:
     @contextlib.contextmanager
     def db(self, immediate: bool = False) -> Iterator[sqlite3.Connection]:
         self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        con = sqlite3.connect(self.path, timeout=15, isolation_level=None)
+        con = _state.connect(self.path, timeout_s=15, isolation_level=None)
         try:
             if not self._ready:
                 con.execute("PRAGMA journal_mode=WAL")

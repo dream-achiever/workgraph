@@ -26,12 +26,21 @@ from typing import Any
 
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
+# A caller that passes no timeout (local git, the notifier) still cannot hang
+# a sync forever (ADR-0102); callers with slow work pass their own.
+DEFAULT_RUN_TIMEOUT_S = 300
+
 
 def _default_runner(
     argv: Sequence[str], **kwargs: Any
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # argv list, never a shell string
-        list(argv), capture_output=True, text=True, check=False, **kwargs
+        list(argv),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=kwargs.pop("timeout", DEFAULT_RUN_TIMEOUT_S),
+        **kwargs,
     )
 
 

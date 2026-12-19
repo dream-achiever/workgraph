@@ -35,6 +35,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.secrets import looks_secret
+from workgraph.state import write_text_atomic
 
 MAX_TITLE = 200
 MAX_TEXT = 500
@@ -84,10 +85,7 @@ def _locked(paths: HubPaths) -> Generator[dict[str, Any]]:
         fcntl.flock(lock, fcntl.LOCK_EX)
         data = _load(paths)
         yield data
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        tmp.chmod(0o600)
-        tmp.replace(path)
+        write_text_atomic(path, json.dumps(data, indent=2) + "\n", mode=0o600)
 
 
 def item_id(title: str, command: str) -> str:

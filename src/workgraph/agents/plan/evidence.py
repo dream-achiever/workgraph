@@ -71,6 +71,7 @@ def run_check(
             ["git", "-C", str(root), "merge-base", "--is-ancestor", str(arg), "HEAD"],
             capture_output=True,
             check=False,
+            timeout=60,
         )
         if proc.returncode not in (0, 1):
             return "unverifiable", f"commit {arg} unknown here"

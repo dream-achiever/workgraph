@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import append_text, write_text_atomic
 
 WINDOW = 7  # previous runs that set the noise band
 MIN_HISTORY = 3  # runs needed before a drop can count as a regression
@@ -141,8 +142,7 @@ def discover(paths: HubPaths, root: Path | None = None) -> list[Spec]:
 
 def _append(path: Path, row: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(row) + "\n")
+    append_text(path, json.dumps(row) + "\n")
 
 
 def _sha(path: Path | None) -> str:
@@ -388,7 +388,5 @@ def open_work(paths: HubPaths, regressions: list[Trend]) -> dict[str, str]:
     state["work"] = known
     path = state_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(state, indent=2) + "\n")
     return opened

@@ -61,6 +61,7 @@ def repo_root(start: Path) -> Path:
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
     return Path(proc.stdout.strip()) if proc.returncode == 0 else start
 

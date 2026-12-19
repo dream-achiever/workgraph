@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths, SyncContext
+from workgraph.state import write_text_atomic
 
 MAX_TEXT = 300
 READY_COUNT = 2  # seen this often: suggest promotion
@@ -66,9 +67,7 @@ def _load(paths: HubPaths) -> dict[str, Any]:
 def _save(paths: HubPaths, data: dict[str, Any]) -> None:
     path = ledger_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
 def _clean(label: str, text: str) -> str:

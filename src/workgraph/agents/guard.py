@@ -42,6 +42,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph.state import append_text
+
 ALLOW, ASK, DENY = "allow", "ask", "deny"
 _RANK = {ALLOW: 0, ASK: 1, DENY: 2}
 SHELL_TOOLS = {
@@ -1464,8 +1466,7 @@ def _log(home: Path, name: str, line: str) -> None:
     try:
         folder = home / ".agents" / "guard"
         folder.mkdir(parents=True, exist_ok=True)
-        with (folder / name).open("a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
+        append_text(folder / name, line + "\n")
     except OSError:
         pass
 

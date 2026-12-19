@@ -42,6 +42,7 @@ from workgraph.agents.schedule.model import (
     state_dir,
     watch_signature,
 )
+from workgraph.state import append_text, write_text_atomic
 
 TAIL_CHARS = 4000
 REPORT_TAIL_LINES = 12  # of a failed step's output, in the job's report file
@@ -132,11 +133,8 @@ def run_step(argv: list[str], timeout_s: int, log: Path, cwd: str = "") -> StepR
             )
     except OSError as exc:
         rc, out, timed_out = 127, f"cannot start {real[0]}: {exc}", False
-    with log.open("a", encoding="utf-8") as fh:
-        stamp = dt.datetime.now().isoformat(timespec="seconds")
-        fh.write(f"\n=== {stamp} $ {' '.join(argv)}\n")
-        fh.write(out)
-        fh.write(f"\n=== exit {rc}\n")
+    stamp = dt.datetime.now().isoformat(timespec="seconds")
+    append_text(log, f"\n=== {stamp} $ {' '.join(argv)}\n{out}\n=== exit {rc}\n")
     return StepResult(
         argv, rc, round(time.monotonic() - start, 2), out[-TAIL_CHARS:], timed_out
     )
@@ -290,9 +288,8 @@ def _record(paths: HubPaths, r: RunReport) -> None:
     hist = history_file(paths)
     if hist.is_file() and hist.stat().st_size > HISTORY_KEEP_BYTES:
         lines = hist.read_text(encoding="utf-8").splitlines()
-        hist.write_text("\n".join(lines[len(lines) // 2 :]) + "\n", encoding="utf-8")
-    with hist.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(r.to_json(), sort_keys=True) + "\n")
+        write_text_atomic(hist, "\n".join(lines[len(lines) // 2 :]) + "\n")
+    append_text(hist, json.dumps(r.to_json(), sort_keys=True) + "\n")
 
 
 # ---- one run ------------------------------------------------------------------------

@@ -15,6 +15,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve import ideas as ideasmod
 from workgraph.agents.evolve import probes, report, signals, store, track
 from workgraph.agents.evolve.config import EvolveConfig, evolve_dir
+from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 DEFAULT_PRODUCT = (
@@ -257,8 +258,9 @@ def run(
             "notes": notes,
         }
         runs_dir(paths).mkdir(parents=True, exist_ok=True)
-        (runs_dir(paths) / f"{today.isoformat()}.json").write_text(
-            json.dumps(record, indent=1) + "\n", encoding="utf-8"
+        write_text_atomic(
+            runs_dir(paths) / f"{today.isoformat()}.json",
+            json.dumps(record, indent=1) + "\n",
         )
         path = report.write(paths, record, data["ideas"])
         return record, path

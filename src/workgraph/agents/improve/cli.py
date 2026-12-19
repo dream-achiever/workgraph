@@ -176,7 +176,10 @@ def _affected(g: graphmod.FeatureGraph, args: argparse.Namespace, repo: Path) ->
         return 0
     prefix = _python_prefix(repo) or ["python3", "-m"]
     return subprocess.run(
-        [*prefix, "pytest", "-q", *tests], cwd=repo, check=False
+        [*prefix, "pytest", "-q", *tests],
+        cwd=repo,
+        check=False,
+        timeout=None,  # the developer's own test run in their terminal; Ctrl-C stops it
     ).returncode
 
 

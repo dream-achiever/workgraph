@@ -93,7 +93,11 @@ def command_answer(argv: list[str], timeout: float = 300) -> Answer:
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False
+        ["git", "-C", str(cwd), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
     )
 
 

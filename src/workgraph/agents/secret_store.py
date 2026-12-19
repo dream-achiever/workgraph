@@ -38,7 +38,8 @@ def _run_on_terminal(argv: list[str]) -> int:
     """Run with the terminal attached (``security`` prompts for the value)."""
     if not sys.stdin.isatty():
         raise ValueError("secret set needs an interactive terminal; run it yourself")
-    return subprocess.run(argv, check=False).returncode
+    # no limit: `security` waits for the developer to type the secret
+    return subprocess.run(argv, check=False, timeout=None).returncode
 
 
 def parse_keychain_ref(ref: str) -> tuple[str, str]:

@@ -182,7 +182,7 @@ def _report(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.EvolveConfig)
     if not path.is_file():
         raise ValueError("no report yet: `workgraph agents evolve run`")
     if args.open and sys.platform == "darwin":
-        subprocess.run(["/usr/bin/open", str(path)], check=False)
+        subprocess.run(["/usr/bin/open", str(path)], check=False, timeout=30)
     else:
         print(path.read_text(encoding="utf-8"))
     return 0

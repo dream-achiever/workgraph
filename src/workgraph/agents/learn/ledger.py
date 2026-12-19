@@ -17,6 +17,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.learn.config import state_dir
+from workgraph.state import write_text_atomic
 
 STATUSES = {
     "new": "not decided yet",
@@ -52,10 +53,8 @@ def load(paths: HubPaths) -> dict[str, dict[str, dict[str, Any]]]:
 def save(paths: HubPaths, ledger: dict[str, dict[str, dict[str, Any]]]) -> Path:
     path = ledger_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     body = {"version": 1, "sources": ledger}
-    tmp.write_text(json.dumps(body, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(body, indent=1, sort_keys=True) + "\n")
     return path
 
 

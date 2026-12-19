@@ -34,6 +34,7 @@ from workgraph.agents.projects import sync_projects
 from workgraph.agents.restart import record_changes
 from workgraph.agents.review import review_due, write_review
 from workgraph.agents.study.schedule_refresh import sync_jobs
+from workgraph.state import append_text
 
 PROJECT_THROTTLE_SECONDS = 60.0
 BACKUP_RETENTION_DAYS = 14
@@ -152,8 +153,9 @@ def run_sync(
                 record_changes(hub, ctx.changes)
                 if ctx.changes:
                     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-                    with hub.sync_log.open("a", encoding="utf-8") as handle:
-                        handle.write(f"[{stamp}]\n" + "\n".join(ctx.lines) + "\n\n")
+                    append_text(
+                        hub.sync_log, f"[{stamp}]\n" + "\n".join(ctx.lines) + "\n\n"
+                    )
                     if notify:
                         _notify(ctx, "; ".join(ctx.changes))
         finally:

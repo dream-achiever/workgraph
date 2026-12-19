@@ -12,6 +12,7 @@ from typing import Any
 from workgraph.agents.bench import ledger, runner
 from workgraph.agents.bench.cases import load_cases
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 
 def add_bench_parser(asub: Any) -> None:
@@ -172,7 +173,7 @@ def cmd_route(args: argparse.Namespace, paths: HubPaths) -> int:
             return 1
         data.setdefault("routes", {})[args.kind] = top[0]
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        write_text_atomic(path, json.dumps(data, indent=2) + "\n")
         print(f"wrote routes.{args.kind} in {paths.display(path)}")
     return 0
 

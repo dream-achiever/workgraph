@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 Record = dict[str, Any]
 KIND = "patch"
@@ -244,8 +245,7 @@ def stage_patch(
     path.parent.mkdir(parents=True, exist_ok=True)
     import json
 
-    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    path.chmod(0o600)
+    write_text_atomic(path, json.dumps(record, indent=2) + "\n", mode=0o600)
     return record
 
 

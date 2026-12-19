@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from workgraph import state as _state
 from workgraph.agents.context import HubPaths, SyncContext
 from workgraph.agents.mcp_admin import PROD_RE
 from workgraph.agents.secrets import is_reference, resolve_reference
@@ -488,7 +489,7 @@ def apply_redis_insight(
     if not wanted and not before:
         return []
     try:
-        con = sqlite3.connect(path, timeout=10)
+        con = _state.connect(path, wal=False, timeout_s=10)  # the extension's own db
     except sqlite3.Error as exc:
         return [f"skip {key}: {exc}"]
     try:
@@ -553,7 +554,9 @@ def apply_redis_insight(
         if plan and not ctx.dry_run:
             con.close()
             ctx.backup(path)
-            con = sqlite3.connect(path, timeout=10)
+            con = _state.connect(
+                path, wal=False, timeout_s=10
+            )  # the extension's own db
             with con:
                 for sql, params in plan:
                     con.execute(sql, params)

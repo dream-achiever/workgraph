@@ -16,6 +16,7 @@ from typing import Any
 
 from workgraph.agents.brief.config import DAYS, BriefConfig, Slot, parse_time
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 
 def brief_dir(paths: HubPaths) -> Path:
@@ -37,9 +38,7 @@ def load_state(paths: HubPaths) -> dict[str, Any]:
 def save_state(paths: HubPaths, state: dict[str, Any]) -> None:
     path = state_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", "utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
 
 
 def in_window(slot: Slot, now: dt.datetime) -> bool:

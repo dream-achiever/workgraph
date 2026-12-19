@@ -91,7 +91,7 @@ def product_dirs(home: Path) -> list[tuple[str, Path]]:
 
 def running_processes() -> list[str]:
     done = subprocess.run(
-        ["ps", "-axo", "comm="], capture_output=True, text=True, check=False
+        ["ps", "-axo", "comm="], capture_output=True, text=True, check=False, timeout=30
     )
     return done.stdout.splitlines()
 

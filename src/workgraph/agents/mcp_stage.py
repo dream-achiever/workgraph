@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths, SyncContext
+from workgraph.state import write_text_atomic
 
 Entry = dict[str, Any]
 _NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
@@ -83,8 +84,7 @@ def stage(
         "staged_at": time.strftime("%Y-%m-%d %H:%M"),
     }
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    path.chmod(0o600)
+    write_text_atomic(path, json.dumps(record, indent=2) + "\n", mode=0o600)
     todo.add_item(
         paths,
         f"Apply staged MCP change: {op} {name}",

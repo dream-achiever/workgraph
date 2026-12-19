@@ -39,6 +39,7 @@ from workgraph.agents.lessons import LESSONS_START, READY_COUNT, list_lessons
 from workgraph.agents.lint import INSTALLER_NAMES
 from workgraph.agents.mcp_clients import _expand, load_registry
 from workgraph.agents.todo import list_items
+from workgraph.state import write_text_atomic
 
 HUB_SCHEMA = 1
 MAX_INSTRUCTIONS_BYTES = 32 * 1024
@@ -66,9 +67,9 @@ def workgraph_version() -> str:
 
 
 def write_stamp(paths: HubPaths) -> None:
-    stamp_path(paths).write_text(
+    write_text_atomic(
+        stamp_path(paths),
         json.dumps({"workgraph": workgraph_version(), "schema": HUB_SCHEMA}) + "\n",
-        encoding="utf-8",
     )
 
 
@@ -708,7 +709,11 @@ def check_launchers(paths: HubPaths) -> list[Finding]:
             import subprocess
 
             done = subprocess.run(
-                [exe, "-n", str(path)], capture_output=True, text=True, check=False
+                [exe, "-n", str(path)],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
             )
             if done.returncode != 0:
                 first = (done.stderr or "").strip().splitlines()[:1]
@@ -1051,9 +1056,7 @@ def check_skill_size(paths: HubPaths) -> list[Finding]:
     if new != old:  # only pairs still present are kept
         with contextlib.suppress(OSError):
             cache_file.parent.mkdir(parents=True, exist_ok=True)
-            tmp = cache_file.with_name(cache_file.name + ".tmp")
-            tmp.write_text(json.dumps(new), encoding="utf-8")
-            tmp.replace(cache_file)
+            write_text_atomic(cache_file, json.dumps(new))
     return out
 
 

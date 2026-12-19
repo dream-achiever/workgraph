@@ -74,6 +74,7 @@ from workgraph.agents.secrets import (
     find_secrets,
     is_reference,
 )
+from workgraph.state import write_text_atomic
 
 BACKUP_LABEL = "com.workgraph.agents-backup"
 BACKUP_INTERVAL_SECONDS = 3600  # informational: the schedule is an hourly calendar slot
@@ -257,7 +258,7 @@ def _save_state(paths: HubPaths, **values: Any) -> None:
     state.update(values)
     path = state_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", "utf-8")
+    write_text_atomic(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
 
 
 # ---- filter -------------------------------------------------------------------
@@ -1240,7 +1241,7 @@ def build_export(
         except (OSError, ValueError):
             previous = {}
     manifest = build_manifest(ex, previous)
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    write_text_atomic(out / "manifest.json", json.dumps(manifest, indent=2) + "\n")
     (out / "README.md").write_text(README_TEXT)
     return ex, manifest
 

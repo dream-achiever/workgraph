@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths, SyncContext
+from workgraph.state import append_text, write_text_atomic
 
 AUTONOMY = ("none", "t0", "t1")
 KINDS = ("mistake", "refusal", "correction", "failure", "stale")
@@ -128,9 +129,7 @@ def save_config(paths: HubPaths, changes: dict[str, Any]) -> dict[str, Any]:
     if path.is_file():
         current = json.loads(path.read_text(encoding="utf-8"))
     current.update(changes)
-    path.write_text(
-        json.dumps(current, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    write_text_atomic(path, json.dumps(current, indent=2, sort_keys=True) + "\n")
     return config(paths)
 
 
@@ -160,7 +159,7 @@ def _json(path: Path, default: Any) -> Any:
 
 def _write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_text_atomic(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
 # ---------------------------------------------------------------- adapters
@@ -370,9 +369,10 @@ def collect(
     if new:
         path = root(paths) / "events.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as fh:
-            for event in new:
-                fh.write(json.dumps(asdict(event), sort_keys=True) + "\n")
+        append_text(
+            path,
+            "".join(json.dumps(asdict(event), sort_keys=True) + "\n" for event in new),
+        )
     per: dict[str, int] = {}
     for event in new:
         per[event.source] = per.get(event.source, 0) + 1
@@ -746,8 +746,9 @@ def run(paths: HubPaths, now: dt.datetime | None = None) -> dict[str, Any]:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     card = scorecard(paths, now)
-    with (root(paths) / "scorecards.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(card, sort_keys=True) + "\n")
+    append_text(
+        root(paths) / "scorecards.jsonl", json.dumps(card, sort_keys=True) + "\n"
+    )
     return {
         "collected": added,
         "by_source": per,

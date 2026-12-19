@@ -36,6 +36,7 @@ from collections.abc import Callable
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 PROTOCOL = "2025-06-18"
 START_TIMEOUT_S = 180.0  # prod launchers fetch secrets and open VPN-only hosts
@@ -296,13 +297,8 @@ class Gateway:
 
     def _write_catalog(self) -> None:
         full = {k: v for k, v in self.catalog.items() if not v.get("partial")}
-        tmp = self.catalog_path.with_suffix(".tmp")
-        try:
-            self.catalog_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp.write_text(json.dumps(full, indent=1) + "\n", encoding="utf-8")
-            os.replace(tmp, self.catalog_path)
-        except OSError:
-            pass  # a cache: losing it only costs a server start
+        with contextlib.suppress(OSError):  # a cache: losing it costs a server start
+            write_text_atomic(self.catalog_path, json.dumps(full, indent=1) + "\n")
 
     # ---- server lifecycle ----------------------------------------------------
     def _server(self, name: str) -> Downstream:

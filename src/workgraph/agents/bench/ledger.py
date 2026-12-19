@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import append_text
 
 
 def ledger_path(paths: HubPaths) -> Path:
@@ -18,8 +19,7 @@ def ledger_path(paths: HubPaths) -> Path:
 def append(paths: HubPaths, run: dict[str, Any]) -> None:
     path = ledger_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(run, sort_keys=True) + "\n")
+    append_text(path, json.dumps(run, sort_keys=True) + "\n")
 
 
 def runs(paths: HubPaths, suite: str | None = None) -> list[dict[str, Any]]:

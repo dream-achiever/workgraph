@@ -27,13 +27,13 @@ import json
 import os
 import re
 import sys
-import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.mcp_clients import Entry, load_registry
+from workgraph.state import write_text_atomic
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,47}$")
 
@@ -80,16 +80,7 @@ def _save(paths: HubPaths, profiles: dict[str, dict[str, Any]]) -> None:
 
 
 def _atomic_write(path: Path, text: str, mode: int) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    write_text_atomic(path, text, mode=mode)
 
 
 def refusal(entry: Entry) -> str:

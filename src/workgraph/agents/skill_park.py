@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 KEEP = frozenset(
     {"gstack", "_gstack-command", "graphify", "synced", ".system", "find-skills"}
@@ -95,9 +96,7 @@ def load_parked(paths: HubPaths) -> dict[str, dict[str, Any]]:
 
 def _save_parked(paths: HubPaths, data: dict[str, dict[str, Any]]) -> None:
     f = parked_file(paths)
-    tmp = f.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", "utf-8")
-    tmp.replace(f)
+    write_text_atomic(f, json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
 def _lock(paths: HubPaths) -> dict[str, Any]:

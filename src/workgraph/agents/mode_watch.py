@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import append_text, write_text_atomic
 
 TICK_SECONDS = 30.0
 SECRET_MODE = 0o600
@@ -102,7 +103,7 @@ def set_enabled(paths: HubPaths, enabled: bool) -> dict[str, Any]:
     data["enabled"] = bool(enabled)
     path = config_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    write_text_atomic(path, json.dumps(data, indent=2) + "\n")
     return data
 
 
@@ -179,8 +180,7 @@ def _log(paths: HubPaths, record: dict[str, Any]) -> None:
     try:
         path = log_path(paths)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
+        append_text(path, json.dumps(record) + "\n")
     except OSError:
         pass
 
@@ -251,7 +251,7 @@ def tick(
             _log(paths, {**_stamp(), "action": "notified", **issue.to_json()})
             sent += 1
         state_file.parent.mkdir(parents=True, exist_ok=True)
-        state_file.write_text(json.dumps(seen, indent=2) + "\n", encoding="utf-8")
+        write_text_atomic(state_file, json.dumps(seen, indent=2) + "\n")
         return {"issues": len(issues), "restored": 0, "notified": sent}
     except Exception as exc:  # the daemon must never stop on this
         return {"error": str(exc)}

@@ -19,6 +19,7 @@ from typing import Any
 
 from workgraph.agents.precommit.config import Config
 from workgraph.preflight import secret_rule
+from workgraph.state import write_text_atomic
 
 _SKIP = re.compile(r"(\.lock|lock\.json|\.min\.js|\.svg|\.map)$")
 MAX_FILE_BYTES = 2_000_000
@@ -38,6 +39,10 @@ class Finding:
             "rule": self.rule,
             "fingerprint": self.fingerprint,
         }
+
+
+# whole-repo secret scan; past this the commit is refused with a message
+GITLEAKS_TIMEOUT_S = 600
 
 
 def git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -138,7 +143,7 @@ def write_baseline(root: Path, conf: Config, findings: list[Finding]) -> Path:
             f.to_json() for f in sorted(findings, key=lambda f: (f.path, f.line))
         ],
     }
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    write_text_atomic(path, json.dumps(data, indent=2) + "\n")
     return path
 
 
@@ -164,9 +169,17 @@ def run_gitleaks(root: Path, conf: Config) -> tuple[bool, str]:
         argv += ["--config", conf.gitleaks_config]
     if (root / conf.baseline).is_file() and conf.baseline.endswith(".json"):
         argv += ["--baseline-path", conf.baseline]
-    proc = subprocess.run(
-        [*argv, "--verbose", "."], cwd=root, capture_output=True, text=True, check=False
-    )
+    try:
+        proc = subprocess.run(
+            [*argv, "--verbose", "."],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=GITLEAKS_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        return False, f"gitleaks did not finish in {GITLEAKS_TIMEOUT_S}s"
     if proc.returncode == 0:
         return True, ""
     return False, (proc.stdout + proc.stderr).strip()[-4000:] or "gitleaks failed"

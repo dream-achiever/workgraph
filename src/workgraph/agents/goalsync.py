@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 TIERS = ("main", "backup", "also", "stretch")
 PRIORITY_TIERS = ("main", "backup")
@@ -139,9 +140,7 @@ def load_state(paths: HubPaths) -> dict[str, Any]:
 def save_state(paths: HubPaths, data: dict[str, Any]) -> None:
     p = state_path(paths)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", "utf-8")
-    tmp.replace(p)
+    write_text_atomic(p, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 def goal_file(state: dict[str, Any]) -> Path | None:

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _DAY_SETS = {
@@ -204,9 +205,7 @@ def load_config(paths: HubPaths) -> BriefConfig:
 def save_config(paths: HubPaths, config: BriefConfig) -> Path:
     path = config_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(config.to_json(paths), indent=2) + "\n", "utf-8")
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(config.to_json(paths), indent=2) + "\n")
     return path
 
 

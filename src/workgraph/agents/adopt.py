@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 MARKER = "# adopted-by: workgraph agents adopt"
 STATES = ("personal", "adopted", "missing")
@@ -319,7 +320,7 @@ def apply(paths: HubPaths, p: Plan) -> None:
         for tkey, value in items:
             _set(data, tkey, value)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        write_text_atomic(path, json.dumps(data, indent=2) + "\n")
     tmp = p.script.with_name(p.script.name + ".adopt-tmp")
     tmp.write_text(p.alias, encoding="utf-8")
     tmp.chmod(0o755)

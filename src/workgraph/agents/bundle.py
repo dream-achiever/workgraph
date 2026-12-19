@@ -39,6 +39,7 @@ from typing import Any
 from workgraph.agents import backup
 from workgraph.agents.context import HubPaths
 from workgraph.agents.secrets import find_secrets, is_reference, looks_secret
+from workgraph.state import write_text_atomic
 
 PROFILE = Path(".workgraph") / "agents.toml"
 RUNCONFIGS = Path(".workgraph") / "runconfigs.toml"
@@ -430,7 +431,7 @@ def export_bundle(
         "skills": result.skills,
         "files": [*result.files, "bundle.json"],
     }
-    (out / "bundle.json").write_text(json.dumps(meta, indent=2) + "\n", "utf-8")
+    write_text_atomic(out / "bundle.json", json.dumps(meta, indent=2) + "\n")
     return result
 
 

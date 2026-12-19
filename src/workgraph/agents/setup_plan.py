@@ -60,6 +60,7 @@ from typing import Any
 from workgraph.agents import todo
 from workgraph.agents.context import HubPaths
 from workgraph.agents.secrets import looks_secret
+from workgraph.state import write_text_atomic
 
 PLANS_DIR = Path(__file__).parent / "setup_plans"
 EXIT_FAILED = 1
@@ -274,10 +275,7 @@ def _save_state(paths: HubPaths, state: dict[str, Any]) -> None:
     path = state_path(paths, str(state["plan"]))
     path.parent.mkdir(parents=True, exist_ok=True)
     state["updated"] = time.strftime("%Y-%m-%d %H:%M:%S")
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
-    tmp.chmod(0o600)
-    tmp.replace(path)
+    write_text_atomic(path, json.dumps(state, indent=2) + "\n", mode=0o600)
 
 
 def error_tail(text: str, lines: int = TAIL_LINES) -> str:

@@ -23,6 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 # Main-process command lines (``ps -o args``) per client. Helpers are not
 # matched, so one app counts once.
@@ -58,7 +59,7 @@ def _load(paths: HubPaths) -> dict[str, float]:
 def _save(paths: HubPaths, data: dict[str, float]) -> None:
     path = state_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_text_atomic(path, json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
 def changed_clients(changes: list[str]) -> list[str]:

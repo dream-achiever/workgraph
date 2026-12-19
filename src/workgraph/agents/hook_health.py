@@ -36,6 +36,7 @@ from typing import Any
 
 from workgraph.agents.client_table import load_clients
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 DEFAULT_BUDGET_MS: dict[str, int] = {"prompt_submit": 1000, "pre_tool": 1000}
 PROBE_TIMEOUT_S = 3.0
@@ -210,7 +211,7 @@ def measure(paths: HubPaths, *, runs: int = PROBE_RUNS) -> dict[str, Any]:
         }
     path = cache_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    write_text_atomic(path, json.dumps(result, indent=2) + "\n")
     return result
 
 

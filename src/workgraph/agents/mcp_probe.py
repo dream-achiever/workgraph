@@ -45,6 +45,7 @@ from typing import Any
 from workgraph.agents.context import HubPaths
 from workgraph.agents.mcp_clients import Entry, _expand, load_registry
 from workgraph.agents.secrets import URL_CREDENTIALS_RE, VALUE_RE
+from workgraph.state import write_text_atomic
 
 PROTOCOL_VERSION = "2025-06-18"
 DEFAULT_TIMEOUT = 30.0
@@ -387,10 +388,9 @@ def save_health(paths: HubPaths, results: list[ProbeResult]) -> None:
 def _write_health(paths: HubPaths, data: dict[str, Any]) -> None:
     path = health_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    tmp.chmod(0o600)
-    tmp.replace(path)
+    write_text_atomic(
+        path, json.dumps(data, indent=2, sort_keys=True) + "\n", mode=0o600
+    )
 
 
 def probe_registry(
