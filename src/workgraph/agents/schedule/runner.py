@@ -44,7 +44,7 @@ from workgraph.agents.schedule.model import (
     state_dir,
     watch_signature,
 )
-from workgraph.state import append_text, write_text_atomic
+from workgraph.state import append_text, rewrite_text, write_text_atomic
 
 TAIL_CHARS = 4000
 REPORT_TAIL_LINES = 12  # of a failed step's output, in the job's report file
@@ -291,14 +291,17 @@ def render_report(r: RunReport) -> str:
     return "\n".join(out) + "\n"
 
 
+def _newer_half(text: str) -> str:
+    lines = text.splitlines()
+    return "\n".join(lines[len(lines) // 2 :]) + "\n"
+
+
 def _record(paths: HubPaths, r: RunReport) -> None:
     path = report_file(paths, r.job)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_report(r), encoding="utf-8")
+    write_text_atomic(path, render_report(r))
     hist = history_file(paths)
     if hist.is_file() and hist.stat().st_size > HISTORY_KEEP_BYTES:
-        lines = hist.read_text(encoding="utf-8").splitlines()
-        write_text_atomic(hist, "\n".join(lines[len(lines) // 2 :]) + "\n")
+        rewrite_text(hist, _newer_half)  # under the append lock: no lane's line lost
     append_text(hist, json.dumps(r.to_json(), sort_keys=True) + "\n")
 
 

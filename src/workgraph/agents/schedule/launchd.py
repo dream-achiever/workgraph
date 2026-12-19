@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.state import write_text_atomic
 
 LABEL = "com.workgraph.agents-schedule"
 TICK_MINUTES = tuple(range(0, 60, 5))
@@ -81,7 +82,7 @@ def install(
     log_dir(paths).mkdir(parents=True, exist_ok=True)
     dest = plist_file(paths)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(render_plist(paths), encoding="utf-8")
+    write_text_atomic(dest, render_plist(paths))
     if load:
         domain = f"gui/{_uid()}"
         run(["bootout", f"{domain}/{LABEL}"])

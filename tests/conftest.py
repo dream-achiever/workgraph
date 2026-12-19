@@ -245,3 +245,21 @@ def _site_index_never_fetches_the_real_web(monkeypatch: pytest.MonkeyPatch) -> N
         raise OSError(f"no network in tests: {url}")
 
     monkeypatch.setattr(siteindex_http, "page", offline)
+
+
+@pytest.fixture
+def crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Writes to files opened for writing die mid-write (ADR-0102 tests)."""
+    import io
+
+    from state_crash import dying_open
+
+    monkeypatch.setattr(io, "open", dying_open)
+
+
+@pytest.fixture
+def hub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> HubPaths:
+    """A sandbox hub home for the ADR-0102 caller tests."""
+    monkeypatch.setenv("WORKGRAPH_HUB_HOME", str(tmp_path))
+    (tmp_path / ".agents").mkdir(exist_ok=True)
+    return HubPaths(tmp_path)
