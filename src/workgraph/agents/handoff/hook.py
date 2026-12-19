@@ -97,7 +97,14 @@ def main(
         payload = json.loads(raw) if raw.strip() else {}
         if isinstance(payload, dict):
             run(args.event, args.client, payload, stdout or sys.stdout)
-    except Exception:  # a hook must never break the session
+    except Exception:  # c) a hook must never break the session: record it
+        from workgraph import report
+
+        report.exception(
+            "handoff-hook",
+            f"handle {args.event}",
+            handled=report.Handled.HOOK_MUST_NOT_BLOCK,
+        )
         return 0
     return 0
 

@@ -340,7 +340,14 @@ def load_prod_hosts(home: Path) -> list[str]:
         from workgraph.agents.context import HubPaths
 
         conns = load_connections(HubPaths(home))
-    except Exception:
+    except Exception:  # c) the guard never fails on a broken registry: record it
+        from workgraph import report
+
+        report.exception(
+            "guard",
+            "read prod hosts from connections.json",
+            handled=report.Handled.HOOK_MUST_NOT_BLOCK,
+        )
         return []
     hosts: set[str] = set()
     entries: list[Any] = list(conns.values())  # hand-edited file: check each shape

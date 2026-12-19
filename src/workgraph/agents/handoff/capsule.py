@@ -64,7 +64,14 @@ def _work_items(project: str, base: Path) -> list[dict[str, Any]]:
         from workgraph.agents.worklog import open_item_summaries
 
         return open_item_summaries(HubPaths(base), project)
-    except Exception:  # the work log is optional context, never a blocker
+    except Exception:  # c) the work log is optional context, never a blocker
+        from workgraph import report
+
+        report.exception(
+            "handoff",
+            "read open work items",
+            handled=report.Handled.HOOK_MUST_NOT_BLOCK,
+        )
         return []
 
 

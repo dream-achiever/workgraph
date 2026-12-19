@@ -25,7 +25,14 @@ def _fallback_argv() -> str:
         from workgraph.daemon import resolve_workgraph_executable
 
         return shlex.join(resolve_workgraph_executable())
-    except Exception:  # the hook still works through PATH
+    except Exception:  # c) the hook still works through PATH: record why
+        from workgraph import report
+
+        report.exception(
+            "precommit-hook",
+            "resolve the workgraph executable",
+            handled=report.Handled.HOOK_MUST_NOT_BLOCK,
+        )
         return ""
 
 

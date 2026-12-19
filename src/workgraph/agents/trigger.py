@@ -334,7 +334,14 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 for message in messages:
                     print(message)
-    except Exception:
+    except Exception:  # c) a prompt hook must never block the prompt: record it
+        from workgraph import report
+
+        report.exception(
+            "trigger-hook",
+            "match prompt triggers",
+            handled=report.Handled.HOOK_MUST_NOT_BLOCK,
+        )
         return 0
     return 0
 

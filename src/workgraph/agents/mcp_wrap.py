@@ -176,7 +176,14 @@ def _unreachable(relay: Relay) -> str:
     try:
         env = getattr(relay, "env", None)
         return mcp_reach.unreachable(env if env is not None else dict(os.environ))
-    except Exception:  # a check must never change how the session ends
+    except Exception:  # c) a check must never change how the session ends
+        from workgraph import report
+
+        report.exception(
+            "mcp-wrap",
+            "check host reachability",
+            handled=report.Handled.HOOK_MUST_NOT_BLOCK,
+        )
         return ""
 
 
