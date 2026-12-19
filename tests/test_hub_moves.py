@@ -26,6 +26,7 @@ MOVES = [
     ),
     ("workgraph.agents.localmodels.holidays", "workgraph.agents.hub.holidays", None),
     ("workgraph.agents.localmodels.wfh", "workgraph.agents.hub.wfh", None),
+    ("workgraph.agents.study.config", "workgraph.agents.hub.study_config", "load"),
 ]
 
 

@@ -1181,7 +1181,7 @@ def _models_in_use(
     router's budget can still be the study writer; uninstalling it would break
     the daily cards. Unreadable configs count as "uses nothing"."""
     from workgraph.agents.evolve import config as evolve_cfg
-    from workgraph.agents.study import config as study_cfg
+    from workgraph.agents.hub import study_config as study_cfg
     from workgraph.agents.study.models import pick
 
     installed = [

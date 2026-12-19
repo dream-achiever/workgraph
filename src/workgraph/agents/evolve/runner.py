@@ -71,7 +71,7 @@ def roots(paths: HubPaths, cfg: EvolveConfig) -> dict[str, Path]:
 def notes_roots(paths: HubPaths) -> dict[str, Path]:
     """The study notes folders (where career practice lands), by folder name."""
     try:
-        from workgraph.agents.study import config as study_config
+        from workgraph.agents.hub import study_config
 
         found = study_config.notes_roots(study_config.load(paths))
     except (OSError, ValueError):
@@ -82,7 +82,7 @@ def notes_roots(paths: HubPaths) -> dict[str, Path]:
 def career_text(paths: HubPaths) -> str:
     """The developer's target roles from the study config, '' when unset."""
     try:
-        from workgraph.agents.study import config as study_config
+        from workgraph.agents.hub import study_config
         from workgraph.agents.study.curriculum import load_roles
 
         wanted = study_config.load(paths).roles

@@ -218,7 +218,7 @@ def talks(paths: HubPaths, since: dt.date) -> list[Found]:
 
 def lead_sources(paths: HubPaths, since: dt.date) -> list[Found]:
     from workgraph.agents.career.leads.config import leads_dir
-    from workgraph.agents.study.config import read_obj
+    from workgraph.agents.hub.study_config import read_obj
 
     folder = leads_dir(paths)
     files = sorted(folder.glob("????-??-??.json")) if folder.is_dir() else []

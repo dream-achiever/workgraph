@@ -336,7 +336,7 @@ def _study_items(paths: HubPaths) -> list[Item]:
 
 def _site_goal_items(paths: HubPaths) -> list[Item]:
     """The website index runs without goals (or with the goal crawl off)."""
-    from workgraph.agents.study import config as study_config
+    from workgraph.agents.hub import study_config
     from workgraph.agents.study import siteindex_goal as gm
 
     try:

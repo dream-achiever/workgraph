@@ -191,8 +191,8 @@ def _since(row: dict[str, Any], start: dt.datetime) -> bool:
 
 def from_study(paths: HubPaths, now: dt.datetime) -> list[Signal]:
     """Skill facts (``S``) from the study data; nothing when study is unused."""
+    from workgraph.agents.hub.study_config import study_dir
     from workgraph.agents.study import srs
-    from workgraph.agents.study.config import study_dir
     from workgraph.agents.study.coverage import THIN, cached_rows
 
     folder = study_dir(paths)
@@ -238,7 +238,7 @@ def from_study(paths: HubPaths, now: dt.datetime) -> list[Signal]:
 
 def from_study_quality(paths: HubPaths, now: dt.datetime) -> list[Signal]:
     """``Q``: how many reviewed study answers stayed disputed this week."""
-    from workgraph.agents.study.config import study_dir
+    from workgraph.agents.hub.study_config import study_dir
 
     week = now - dt.timedelta(days=7)
     rows = [r for r in _jsonl(study_dir(paths) / "quality.jsonl") if _since(r, week)]

@@ -161,7 +161,7 @@ def study_pack(ctx: Ctx, day: dt.date) -> Cell:
 # ----------------------------------------------------------------- job leads
 def job_leads(ctx: Ctx, day: dt.date) -> Cell:
     from workgraph.agents.career.leads.config import leads_dir
-    from workgraph.agents.study.config import read_obj
+    from workgraph.agents.hub.study_config import read_obj
 
     # a model job: not due on a weekend or work-from-home day (ADR-0089); the
     # 2026-12-04 and 12-07 "missing" lists were WFH days the logs record

@@ -929,7 +929,7 @@ def _config(
     setv("sort", args.sort)
     setv("tailor_dir", args.tailor_dir)
     if getattr(args, "days", None) is not None:
-        from workgraph.agents.study.config import parse_days
+        from workgraph.agents.hub.study_config import parse_days
 
         days = parse_days(args.days)
         setv("days", [] if len(days) == 7 else days)

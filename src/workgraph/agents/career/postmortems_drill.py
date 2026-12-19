@@ -98,7 +98,7 @@ def card(e: pm.Entry) -> dict[str, Any]:
 
 
 def _deck_path(paths: HubPaths) -> Path:
-    from workgraph.agents.study.config import study_dir
+    from workgraph.agents.hub.study_config import study_dir
 
     return study_dir(paths) / "decks" / f"{DECK}.json"
 

@@ -220,8 +220,8 @@ def setup(paths: HubPaths, run: Run = _run, log: Callable[[str], None] = print) 
     target = plist_path(paths.home)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(plistlib.dumps(plist(paths, server)))
+    from workgraph.agents.hub import study_config
     from workgraph.agents.schedule.model import load_jobs, save_jobs
-    from workgraph.agents.study import config as study_config
 
     cfg = study_config.load(paths)
     if cfg.kb_rerank != "server" or cfg.kb_rerank_url != URL:

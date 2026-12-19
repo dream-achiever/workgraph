@@ -117,7 +117,7 @@ class CareerConfig:
     def mock_role(self, paths: HubPaths) -> str:
         if self.role:
             return self.role
-        from workgraph.agents.study import config as study_cfg
+        from workgraph.agents.hub import study_config as study_cfg
 
         try:
             roles = study_cfg.load(paths).roles

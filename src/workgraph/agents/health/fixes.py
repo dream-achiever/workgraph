@@ -133,7 +133,7 @@ def pause_dead(
 def failing_sources(paths: HubPaths, days: int = SOURCE_FAIL_DAYS) -> list[str]:
     """Sources whose status was an error on each of the last ``days`` lists."""
     from workgraph.agents.career.leads.config import leads_dir
-    from workgraph.agents.study.config import read_obj
+    from workgraph.agents.hub.study_config import read_obj
 
     folder = leads_dir(paths)
     files = sorted(folder.glob("????-??-??.json"))[-days:] if folder.is_dir() else []
@@ -208,8 +208,8 @@ def recheck(
     error, did not hold. ``today``: the health run's own day (default: now)."""
     today = today or clock.today()
     from workgraph.agents.career.leads.config import leads_dir
+    from workgraph.agents.hub.study_config import read_obj
     from workgraph.agents.study import site_pause
-    from workgraph.agents.study.config import read_obj
 
     for f in fixes:
         try:

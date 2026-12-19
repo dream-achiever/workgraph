@@ -595,8 +595,8 @@ def _cmd_holidays(args: argparse.Namespace, paths: HubPaths) -> int:
 def _refresh_study_job(paths: HubPaths) -> None:
     """Study writes packs in the model hours when it has no window of its own:
     keep its scheduled times in step with them."""
+    from workgraph.agents.hub import study_config
     from workgraph.agents.schedule.model import load_jobs, save_jobs
-    from workgraph.agents.study import config as study_config
     from workgraph.agents.study.cli import JOB, study_job
 
     try:

@@ -237,7 +237,7 @@ def report_page(paths: HubPaths, meta: dict[str, Any]) -> dict[str, str] | None:
 
 # ------------------------------------------------------------------- study deck
 def deck_path(paths: HubPaths) -> Path:
-    from workgraph.agents.study.config import study_dir
+    from workgraph.agents.hub.study_config import study_dir
 
     return study_dir(paths) / "decks" / f"{DECK}.json"
 
@@ -263,8 +263,8 @@ def card(note: dict[str, Any]) -> dict[str, Any]:
 def to_study(paths: HubPaths, notes: dict[str, Any], today: dt.date) -> int:
     """Rewrite the deck (card n = note n) and add new cards to spaced review,
     only when study is set up. Returns the number of cards."""
+    from workgraph.agents.hub.study_config import study_dir
     from workgraph.agents.study import srs
-    from workgraph.agents.study.config import study_dir
 
     if not study_dir(paths).is_dir():
         return 0

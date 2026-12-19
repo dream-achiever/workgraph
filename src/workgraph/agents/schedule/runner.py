@@ -618,7 +618,7 @@ def _detect_events_locked(paths: HubPaths, env: Env) -> set[str]:
 
 
 def _quiet(paths: HubPaths, now: dt.datetime) -> bool:
-    from workgraph.agents.study.config import quiet_now
+    from workgraph.agents.hub.study_config import quiet_now
 
     return quiet_now(paths, now)
 
