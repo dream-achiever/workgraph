@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from workgraph.paths import HubPaths as HubPaths  # moved (ADR-0105)
+
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
 # A caller that passes no timeout (local git, the notifier) still cannot hang
@@ -42,75 +44,6 @@ def _default_runner(
         timeout=kwargs.pop("timeout", DEFAULT_RUN_TIMEOUT_S),
         **kwargs,
     )
-
-
-@dataclass(frozen=True, slots=True)
-class HubPaths:
-    """Every hub location, derived from one ``home`` so tests can relocate it."""
-
-    home: Path
-
-    @classmethod
-    def default(cls) -> HubPaths:
-        """The real home, or ``$WORKGRAPH_HUB_HOME`` (a relocated hub, tests)."""
-        override = os.environ.get("WORKGRAPH_HUB_HOME", "").strip()
-        return cls(Path(override).expanduser() if override else Path.home())
-
-    @property
-    def mcp_dir(self) -> Path:
-        return self.home / ".mcp"
-
-    @property
-    def registry(self) -> Path:
-        return self.mcp_dir / "servers.json"
-
-    @property
-    def backups_dir(self) -> Path:
-        return self.mcp_dir / "backups"
-
-    @property
-    def sync_log(self) -> Path:
-        return self.mcp_dir / "sync.log"
-
-    @property
-    def lock_file(self) -> Path:
-        return self.mcp_dir / ".sync.lock"
-
-    @property
-    def projects_stamp(self) -> Path:
-        return self.mcp_dir / ".projects.stamp"
-
-    @property
-    def remote_bridge(self) -> Path:
-        """stdio->remote bridge launcher used for stdio-only clients (Junie)."""
-        return self.mcp_dir / "bin" / "remote"
-
-    @property
-    def agents_dir(self) -> Path:
-        return self.home / ".agents"
-
-    @property
-    def skills_dir(self) -> Path:
-        return self.agents_dir / "skills"
-
-    @property
-    def instructions(self) -> Path:
-        return self.agents_dir / "AGENTS.md"
-
-    @property
-    def projects_dir(self) -> Path:
-        return self.agents_dir / "projects"
-
-    @property
-    def projects_config(self) -> Path:
-        return self.projects_dir / "config.json"
-
-    def display(self, path: Path) -> str:
-        """``path`` with ``home`` shortened to ``~`` for log lines."""
-        try:
-            return "~/" + str(path.relative_to(self.home))
-        except ValueError:
-            return str(path)
 
 
 def _new_stamp() -> str:
