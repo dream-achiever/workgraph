@@ -1,0 +1,41 @@
+src/workgraph/agents/brief/runner.py
+  s_5decf0617487a0::t_8fac37ce890006 27,108,112
+src/workgraph/agents/brief/schedule.py
+  s_5decf0617487a0::t_d7c947a0892d79 17,67
+src/workgraph/agents/components.py
+  s_5decf0617487a0::t_ac8a1f1c32aa8a 41,555
+src/workgraph/agents/evolve/report.py
+  s_5decf0617487a0::t_9934fd90f6f726 13,144-145
+src/workgraph/agents/feedback.py
+  s_5decf0617487a0::t_ba0aeb511207d9 749,878
+src/workgraph/agents/health/report.py
+  s_5decf0617487a0::t_2bdf8d0d4f2f71 16,171
+src/workgraph/agents/health/sweep.py
+  s_5decf0617487a0::t_b1521cf0e991ad 246
+src/workgraph/agents/health/watch.py
+  s_5decf0617487a0::t_836f7995ae9990 383,512
+src/workgraph/agents/learn/report.py
+  s_5decf0617487a0::t_cb275ba023edf6 14,84
+src/workgraph/agents/localmodels/runtime_bench.py
+  s_5decf0617487a0::t_5ebf09a50e2a5d 57,752-753
+src/workgraph/agents/review.py
+  s_5decf0617487a0::t_0a86bc4a0cf4e6 35,273
+tests/test_state_crash_reports.py
+  s_5decf0617487a0::t_cf58e802bf5d88 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aca6fba7788fab27bedeeb13bc2aa27df92b8619",
+  "prompts": {},
+  "sessions": {
+    "s_5decf0617487a0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5a6c5d5-3fa9-4c5f-ae36-a8b643f394d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
