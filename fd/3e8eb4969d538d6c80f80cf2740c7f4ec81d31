@@ -1,0 +1,25 @@
+docs/architecture/adr/0102-one-state-layer.md
+  s_2a4b50431ca4b5::t_0f5620d040cb72 1-62
+docs/architecture/ARCHITECTURE.md
+  s_2a4b50431ca4b5::t_d5a909f095da45 199-202,267-275
+docs/architecture/adr/README.md
+  s_2a4b50431ca4b5::t_eb15473612b25d 119
+mkdocs.yml
+  s_2a4b50431ca4b5::t_e64a7d9736b4d5 272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fd3e8eb4969d538d6c80f80cf2740c7f4ec81d31",
+  "prompts": {},
+  "sessions": {
+    "s_2a4b50431ca4b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22266a95-e02a-437c-894e-1ee670a26b14",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
