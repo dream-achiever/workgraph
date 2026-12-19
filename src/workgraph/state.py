@@ -93,6 +93,32 @@ def write_text_atomic(
             tmp.unlink()
         raise
     _fsync_dir(target.parent)
+    _sweep_orphans(target)
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # someone else's live process
+    return True
+
+
+def _sweep_orphans(target: Path) -> None:
+    """Remove temp files of ``target`` left by a writer killed mid-write
+    (``kill -9`` cannot clean up); a live writer's temp file is kept."""
+    prefix = f".{target.name}."
+    with contextlib.suppress(OSError):
+        for entry in os.scandir(target.parent):
+            name = entry.name
+            if not (name.startswith(prefix) and name.endswith(".tmp")):
+                continue
+            pid = name[len(prefix) :].split(".", 1)[0]
+            if pid.isdigit() and int(pid) != os.getpid() and not _pid_alive(int(pid)):
+                with contextlib.suppress(OSError):
+                    os.unlink(entry.path)
 
 
 def write_json_atomic(

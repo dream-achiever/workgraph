@@ -557,3 +557,39 @@ def test_command_timeout_shows_string_and_bytes_commands() -> None:
     assert "sleep 5" in str(state.CommandTimeout("sleep 5", 1))
     assert "x y" in str(state.CommandTimeout(b"x y", 1))
     assert "'a b' c" in str(state.CommandTimeout([Path("a b"), "c"], 1))
+
+
+def test_a_writer_killed_mid_write_leaves_no_temp_file_after_the_next_write(
+    tmp_path: Path,
+) -> None:
+    """``kill -9`` mid-write leaves ``.name.<pid>.<rand>.tmp``; the next write
+    of the same file removes it, but never a live writer's (or another file's)."""
+    target = tmp_path / "state.json"
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead.wait()
+    orphan = tmp_path / f".state.json.{dead.pid}.deadbeef.tmp"
+    live = tmp_path / f".state.json.{os.getppid()}.cafef00d.tmp"
+    other = tmp_path / f".other.json.{dead.pid}.deadbeef.tmp"
+    for p in (orphan, live, other):
+        p.write_text("half")
+    state.write_text_atomic(target, "new")
+    assert target.read_text() == "new"
+    assert not orphan.exists()
+    assert live.exists() and other.exists()
+
+
+def test_sweep_keeps_names_that_are_not_temp_files(tmp_path: Path) -> None:
+    keep = tmp_path / ".state.json.notapid.x.tmp"
+    keep.write_text("x")
+    state.write_text_atomic(tmp_path / "state.json", "new")
+    assert keep.exists()
+
+
+def test_pid_alive_says_true_for_a_process_owned_by_someone_else(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def denied(pid: int, sig: int) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(state.os, "kill", denied)
+    assert state._pid_alive(1)
