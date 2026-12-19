@@ -98,7 +98,14 @@ def default_ask(paths: HubPaths) -> Ask | None:
             and not is_cloud_tag(str(m.get("name", "")))
             and int(m.get("size") or 0) <= MAX_MODEL_BYTES
         ]  # fmt: skip
-    except Exception:  # no runtime, refused, outside the hours
+    except Exception:  # c) no runtime or refused: triage waits, recorded
+        from workgraph import report
+
+        report.exception(
+            "health",
+            "list local models for triage",
+            handled=report.Handled.OPTIONAL_DEPENDENCY,
+        )
         return None
     if not models:
         return None
@@ -138,7 +145,14 @@ def run(
     for e in todo[:MAX_PER_RUN]:
         try:
             got = ask(SYSTEM, prompt(e, names), list(names))
-        except Exception:  # a model that fails is skipped, asked next run
+        except Exception:  # c) a failing model is skipped, asked next run
+            from workgraph import report
+
+            report.exception(
+                "health",
+                "triage a failure with a local model",
+                handled=report.Handled.ISOLATE,
+            )
             continue
         name = str(got.get("name") or "")
         if name not in names:

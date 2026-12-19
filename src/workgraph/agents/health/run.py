@@ -266,7 +266,12 @@ def _autofix(paths: HubPaths, now: dt.datetime) -> list[Fix]:
 
     try:
         return autofix.run(paths, now)
-    except Exception:  # health must report, not crash
+    except Exception:  # c) health must report, not crash: record it
+        from workgraph import report as _report
+
+        _report.exception(
+            "health", "run rule fixes (autofix)", handled=_report.Handled.ISOLATE
+        )
         return []
 
 
@@ -276,7 +281,12 @@ def _snapshot_doctor(paths: HubPaths, now: dt.datetime) -> None:
 
     try:
         providers.save_doctor(paths, run_doctor(paths), now)
-    except Exception:  # health must report, not crash
+    except Exception:  # c) health must report, not crash: record it
+        from workgraph import report as _report
+
+        _report.exception(
+            "health", "snapshot agents doctor", handled=_report.Handled.ISOLATE
+        )
         return
 
 

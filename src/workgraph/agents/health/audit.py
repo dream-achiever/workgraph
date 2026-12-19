@@ -67,7 +67,14 @@ def record(paths: HubPaths, action: str, **fields: object) -> str:
         }
         row |= {str(k): _clean(v) for k, v in fields.items()}
         return str(trail(paths).append(row))
-    except Exception:  # the trail must never break a fix
+    except Exception:  # c) the trail must never break a fix: record it
+        from workgraph import report
+
+        report.exception(
+            "health",
+            "append to the audit trail",
+            handled=report.Handled.LOG_MUST_NOT_RAISE,
+        )
         return ""
 
 

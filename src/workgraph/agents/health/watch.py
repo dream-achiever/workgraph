@@ -454,7 +454,12 @@ def _fix(
         run = autofix.run
     try:
         return [f.id for f in run(paths, now)]
-    except Exception:  # the logs and reports must still land
+    except Exception:  # c) the logs and reports must still land: record it
+        from workgraph import report
+
+        report.exception(
+            "health-watch", "run rule fixes", handled=report.Handled.ISOLATE
+        )
         return []
 
 
@@ -465,7 +470,12 @@ def _sites(paths: HubPaths, now: dt.datetime, fix: bool, out: Tick) -> list[str]
         from workgraph.agents.study import siteindex_watch
 
         got = siteindex_watch.tick(paths, now, fix=fix)
-    except Exception:
+    except Exception:  # c) a site-index fault never stops the tick: record it
+        from workgraph import report
+
+        report.exception(
+            "health-watch", "site index periods", handled=report.Handled.ISOLATE
+        )
         return []
     out.fixes += got.fixes
     return got.alerts
