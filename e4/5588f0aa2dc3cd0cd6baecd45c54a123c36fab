@@ -1,0 +1,61 @@
+src/workgraph/agents/adopt.py
+  s_5decf0617487a0::t_bd57e2bfca09eb 324
+src/workgraph/agents/autosync.py
+  s_5decf0617487a0::t_7e6dfe4009f03f 31,104
+src/workgraph/agents/backup.py
+  s_5decf0617487a0::t_ec4031843b3850 762,1228,1246,1622
+src/workgraph/agents/handoff/capsule.py
+  s_5decf0617487a0::t_034815fe2cdb4c 33,190
+src/workgraph/agents/hub/notifier.py
+  s_5decf0617487a0::t_c285aa476f3f64 48,142,167,312-313,319
+src/workgraph/agents/launcher.py
+  s_5decf0617487a0::t_c3111960cc7a19 29,109
+src/workgraph/agents/lint.py
+  s_5decf0617487a0::t_45ba429506449e 54,497,539
+src/workgraph/agents/localmodels/cli.py
+  s_5decf0617487a0::t_bdbb996cafdf1a 14,681
+src/workgraph/agents/localmodels/factcheck_setup.py
+  s_5decf0617487a0::t_0799c574338213 36,184,188,237
+src/workgraph/agents/localmodels/reranker.py
+  s_5decf0617487a0::t_a6944f2432b63e 38,223
+src/workgraph/agents/mcp_gate.py
+  s_5decf0617487a0::t_a5a92fa6a1d83d 56,632
+src/workgraph/agents/mcp_proxy.py
+  s_5decf0617487a0::t_d57364cdeea9ee 56,439
+src/workgraph/agents/mcp_update.py
+  s_5decf0617487a0::t_4785013810f4a5 30,130
+src/workgraph/agents/plan/cli.py
+  s_5decf0617487a0::t_90cc26da4b5a4b 23,58,75
+src/workgraph/agents/precommit/hook.py
+  s_5decf0617487a0::t_861ba416205d92 10,101
+src/workgraph/agents/projects.py
+  s_5decf0617487a0::t_6d2e059de747d4 40,227,488,490,525-526
+src/workgraph/agents/query_guard/guard.py
+  s_5decf0617487a0::t_fffc18b741e7ef 31,113
+src/workgraph/agents/result_shaping.py
+  s_5decf0617487a0::t_6432b55f8a9fa4 46,326
+src/workgraph/agents/split_doc.py
+  s_5decf0617487a0::t_cadde6fa17f6b1 36,173,175
+src/workgraph/agents/todo.py
+  s_5decf0617487a0::t_3aeb89c39593ac 166
+src/workgraph/agents/worklog.py
+  s_5decf0617487a0::t_c8582329173fd6 49,271
+tests/test_state_crash_hub.py
+  s_5decf0617487a0::t_6ee6b38fa20781 1-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e45588f0aa2dc3cd0cd6baecd45c54a123c36fab",
+  "prompts": {},
+  "sessions": {
+    "s_5decf0617487a0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5a6c5d5-3fa9-4c5f-ae36-a8b643f394d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
