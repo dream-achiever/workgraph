@@ -593,3 +593,121 @@ def test_pid_alive_says_true_for_a_process_owned_by_someone_else(
 
     monkeypatch.setattr(state.os, "kill", denied)
     assert state._pid_alive(1)
+
+
+# -- write_bytes_atomic / rewrite_text ----------------------------------------
+
+
+def test_write_bytes_atomic_writes_exact_bytes_and_keeps_mode(tmp_path: Path) -> None:
+    p = tmp_path / "sub" / "x.plist"
+    state.write_bytes_atomic(p, b"\x00\x01binary\n")
+    assert p.read_bytes() == b"\x00\x01binary\n"
+    os.chmod(p, 0o640)
+    state.write_bytes_atomic(p, b"two")
+    assert p.read_bytes() == b"two"
+    assert stat.S_IMODE(p.stat().st_mode) == 0o640
+    state.write_bytes_atomic(p, b"three", mode=0o600)
+    assert stat.S_IMODE(p.stat().st_mode) == 0o600
+    assert _leftovers(p.parent) == []
+
+
+def test_write_bytes_atomic_crash_keeps_the_old_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = tmp_path / "cache.bin"
+    p.write_bytes(b"old")
+
+    def killed(src: Any, dst: Any) -> None:
+        raise KeyboardInterrupt("killed mid-write")
+
+    monkeypatch.setattr(state.os, "replace", killed)
+    with pytest.raises(KeyboardInterrupt):
+        state.write_bytes_atomic(p, b"new")
+    assert p.read_bytes() == b"old"
+    assert _leftovers(tmp_path) == []
+
+
+def test_write_text_atomic_is_byte_identical_to_write_text(tmp_path: Path) -> None:
+    text = "ünïcode ✓\r\nwindows line\nlast"
+    old, new = tmp_path / "old.txt", tmp_path / "new.txt"
+    old.write_text(text, encoding="utf-8")
+    state.write_text_atomic(new, text)
+    assert new.read_bytes() == old.read_bytes()
+
+
+def test_rewrite_text_changes_the_file_and_skips_a_missing_one(tmp_path: Path) -> None:
+    p = tmp_path / "h.jsonl"
+    state.rewrite_text(p, lambda old: "never")
+    assert not p.exists()
+    p.write_text("1\n2\n3\n4\n")
+    state.rewrite_text(p, lambda old: "".join(old.splitlines(True)[2:]))
+    assert p.read_text() == "3\n4\n"
+    assert _leftovers(tmp_path) == []
+
+
+def test_rewrite_text_follows_a_replacement_while_waiting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = tmp_path / "r.log"
+    p.write_text("old\n")
+    real_flock = state.fcntl.flock
+    swapped: list[bool] = []
+
+    def flock_then_swap(fd: int, op: int) -> None:
+        real_flock(fd, op)
+        if not swapped and op == state.fcntl.LOCK_EX:
+            swapped.append(True)  # another process replaced it while we waited
+            (tmp_path / "other").write_text("newer\n")
+            (tmp_path / "other").replace(p)
+
+    monkeypatch.setattr(state.fcntl, "flock", flock_then_swap)
+    state.rewrite_text(p, str.upper)
+    assert p.read_text() == "NEWER\n"
+
+
+def test_rewrite_text_gives_up_when_the_file_keeps_being_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = tmp_path / "v.log"
+    p.write_text("x\n")
+    monkeypatch.setattr(state, "_same_file", lambda fd, path: False)
+    with pytest.raises(OSError, match="kept being replaced"):
+        state.rewrite_text(p, str.upper)
+
+
+_TRIMMER = """
+import sys, time
+from pathlib import Path
+from workgraph import state
+path, how = sys.argv[1], sys.argv[2]
+for _ in range(100):
+    if how == "old":  # read, then replace, without the append lock
+        state.write_text_atomic(path, Path(path).read_text())
+    else:
+        state.rewrite_text(path, lambda old: old)  # a trim that keeps every line
+    time.sleep(0.003)
+"""
+
+
+def _append_while_trimming(p: Path, how: str) -> list[str]:
+    p.write_text("")
+    procs = [_spawn(_APPENDER, str(p), w) for w in ("a", "b")]
+    procs.append(_spawn(_TRIMMER, str(p), how))
+    _wait_all(procs)
+    return p.read_text().splitlines()
+
+
+def test_rewrite_while_two_processes_append_keeps_every_line(tmp_path: Path) -> None:
+    """Before ADR-0102's ``rewrite_text`` the schedule history was trimmed by
+    read, then replace, without the append lock: a line appended in between
+    was lost."""
+    lines = _append_while_trimming(tmp_path / "history.jsonl", "new")
+    for who in "ab":
+        got = [int(x.split(":")[1]) for x in lines if x.startswith(who)]
+        assert got == list(range(1000))
+
+
+def test_the_old_unlocked_trim_loses_appended_lines(tmp_path: Path) -> None:
+    """The reference: the pre-fix trim under the same load drops lines."""
+    lines = _append_while_trimming(tmp_path / "history.jsonl", "old")
+    assert len(lines) < 2000

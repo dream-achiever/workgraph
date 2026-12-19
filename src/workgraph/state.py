@@ -23,7 +23,7 @@ import stat
 import subprocess
 import time
 import urllib.parse
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +71,11 @@ def write_text_atomic(
     anything fails. ``mode`` sets the permission bits; with ``None`` an
     existing file keeps its bits and a new one gets the umask default. A
     symlink at ``path`` is kept: its target is replaced."""
+    write_bytes_atomic(path, text.encode(encoding), mode=mode)
+
+
+def write_bytes_atomic(path: StrPath, data: bytes, *, mode: int | None = None) -> None:
+    """``data`` written to ``path`` atomically (see ``write_text_atomic``)."""
     target = Path(path)
     if target.is_symlink():
         target = Path(os.path.realpath(target))
@@ -81,8 +86,8 @@ def write_text_atomic(
             keep = stat.S_IMODE(target.stat().st_mode)
     fd, tmp = _open_temp(target, 0o666 if keep is None else keep)
     try:
-        with os.fdopen(fd, "w", encoding=encoding) as handle:
-            handle.write(text)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
         if keep is not None:
@@ -207,6 +212,35 @@ def append_text(path: StrPath, text: str, *, mode: int | None = None) -> None:
         finally:
             os.close(fd)
     raise OSError(f"{target} kept being replaced; line not appended")
+
+
+def rewrite_text(path: StrPath, change: Callable[[str], str]) -> None:
+    """Replace ``path`` with ``change(old text)`` while holding the lock that
+    ``append_text`` takes, so a line appended at the same time is never lost
+    (for trimming a log that is appended to). The new file is written
+    atomically; an appender that waited follows it to the new file. A missing
+    file is left missing."""
+    target = Path(path)
+    for _ in range(_TEMP_TRIES):
+        try:
+            fd = os.open(target, os.O_RDONLY)
+        except FileNotFoundError:
+            return
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                if not _same_file(fd, target):
+                    continue  # replaced while we waited: rewrite the new one
+                chunks = []
+                while chunk := os.read(fd, 1 << 20):
+                    chunks.append(chunk)
+                write_text_atomic(target, change(b"".join(chunks).decode("utf-8")))
+                return
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+    raise OSError(f"{target} kept being replaced; not rewritten")
 
 
 def _same_file(fd: int, path: Path) -> bool:

@@ -12,6 +12,53 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.170.0] - 2026-12-19
+
+- feat(state): add one state layer for atomic writes, locked appends, WAL sqlite and timed commands
+- fix(core): write core state atomically and time out its commands
+- fix(health): write the health ledger and logs through the state layer
+- fix(models): write model settings atomically and time out model commands
+- fix(study): write study and site-index state atomically and open site indexes in WAL mode
+- fix(career): write career state atomically and time out the board open command
+- fix(agents): write hub state atomically, lock shared appends and time out agent commands
+- fix(state): remove temp files that a writer killed mid-write left behind
+- feat(report): record handled failures with report.swallow into the health ledger
+- fix(hooks): record errors that agent hooks swallow so they never block yet stay visible
+- fix(health): record autofix, doctor, triage and audit errors the health run used to drop
+- fix(agents): record optional-dependency failures in career, doctor and fact-check instead of dropping them
+- fix(study): catch only expected fetch and parse errors and record the rest; ban silent catch-alls
+- feat(clock): one clock for now, today, UTC and stored stamps, DST- and zone-safe
+- fix(health): never turn a job-leads source off without the developer's command
+- fix(study): record every study catch-all and read time from workgraph.clock
+- fix(health): record every health and schedule catch-all and read time from workgraph.clock
+- fix(agents): record every remaining agents catch-all and read time from workgraph.clock
+- fix(platform): record catch-alls in watch, jobs and MCP and read time from workgraph.clock
+- fix(health): report enabled jobs that never ran within twice their interval
+- fix(health): flag issues that came back 3 or more times as fix-not-holding, first in status and brief
+- fix(career): mark job boards that answer not found for days as moved, ask them weekly, never remove them
+- fix(study): back off failing bookmarked pages and raise one issue per site and failure with a sample page
+- fix(study): never fact-check a list lead-in
+- feat(improve): per-feature complete checks for study, career leads, brief and health
+- feat(schedule): verify each job's declared outputs after a run
+- feat(health): report incomplete runs, unknown skip reasons, missing inputs and feature completeness
+- refactor(platform): add workgraph.wiring for module aliases and module:attr references
+- refactor(platform): move HubPaths to workgraph.paths, re-exported from agents.context
+- refactor(platform): move agents.secrets to workgraph.secrets, old path kept as alias
+- refactor(platform): move health.issues.normalise to workgraph.textnorm
+- refactor(core): import HubPaths, secrets and normalise from the platform layer
+- refactor(core): move MCP config and data-dir helpers to mcp.paths for doctor
+- refactor(hub): move preflight to agents.hub.preflight, old path kept as alias
+- refactor(hub): import preflight from its hub path
+- refactor(core): register the hub daemon ticker by reference instead of importing it
+- refactor(hub): move model hours, holidays and WFH days to agents.hub, old paths kept as aliases
+- refactor(hub): move study config to agents.hub.study_config, old path kept as alias
+- refactor(hub): move study llm helpers and feeds to agents.hub, old paths kept as aliases
+- refactor(hub): move the macOS notifier and banner helpers to agents.hub, old paths kept as aliases
+- refactor(hub): move evolve and learn config and the learn ledger to agents.hub, old paths kept as aliases
+- refactor(hub): move career store/pipeline and improve complete/metrics to agents.hub; share python_prefix via the hub
+- refactor(core): move ranking, merge and freshness from mcp down to graph, old paths kept as aliases
+- feat(state): add write_bytes_atomic and rewrite_text, a trim under the append lock
+
 ## [0.169.5] - 2026-12-19
 
 - fix(study): read sites signed in when the session lives only in the study browser and the home page shows no login
