@@ -1,0 +1,23 @@
+src/workgraph/graph/blast_radius.py
+  s_b31c74365da1b3::t_2ed6dc8a99ac34 19-34,41
+src/workgraph/graph/coupled_repos.py
+  s_b31c74365da1b3::t_894c397ad6d147 1-345
+tests/test_file_size.py
+  s_b31c74365da1b3::t_106f3a2f5e4357 118-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b517b440deb7dc04bd8223b0cf1ba5c021fceed3",
+  "prompts": {},
+  "sessions": {
+    "s_b31c74365da1b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ca43d87-8b2a-4d0c-ac81-a95cf6f83fae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
