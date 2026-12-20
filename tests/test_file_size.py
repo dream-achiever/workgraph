@@ -254,6 +254,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.cli_parser",
         ("add_agents_parser",),
     ),
+    (
+        "agents.cli",
+        "agents.cli_mcp",
+        ("_cmd_mcp", "_mcp_call", "_cmd_mcp_update"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
