@@ -13,7 +13,7 @@ import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from workgraph import clock
 from workgraph.agents.backup_export import (
@@ -190,16 +190,19 @@ def render_schedule_plist(paths: HubPaths, log_dir: Path) -> str:
     from workgraph.agents.autosync import autosync_path_env
     from workgraph.daemon import render_plist
 
-    return render_plist(
-        program_argv=schedule_argv(),
-        stdout_path=log_dir / "agents-backup.out.log",
-        stderr_path=log_dir / "agents-backup.err.log",
-        workdir=paths.home,
-        label=BACKUP_LABEL,
-        keep_alive=False,
-        run_at_load=True,
-        start_calendar_minute=BACKUP_MINUTE,
-        environment={"PATH": autosync_path_env(paths.home)},
+    return cast(
+        str,
+        render_plist(
+            program_argv=schedule_argv(),
+            stdout_path=log_dir / "agents-backup.out.log",
+            stderr_path=log_dir / "agents-backup.err.log",
+            workdir=paths.home,
+            label=BACKUP_LABEL,
+            keep_alive=False,
+            run_at_load=True,
+            start_calendar_minute=BACKUP_MINUTE,
+            environment={"PATH": autosync_path_env(paths.home)},
+        ),
     )
 
 

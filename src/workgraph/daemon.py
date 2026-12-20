@@ -34,6 +34,7 @@ import time
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import Any, cast
 
 from workgraph import __version__ as __version__
 from workgraph.config import AppConfig, ConfigManager
@@ -41,64 +42,6 @@ from workgraph.daemon_labels import LAUNCH_AGENT_LABEL as LAUNCH_AGENT_LABEL
 from workgraph.daemon_labels import (
     UPDATE_LAUNCH_AGENT_LABEL as UPDATE_LAUNCH_AGENT_LABEL,
 )
-from workgraph.daemon_launchd import _PLIST_TEMPLATE as _PLIST_TEMPLATE
-from workgraph.daemon_launchd import (
-    _is_safe_daemon_state_dir as _is_safe_daemon_state_dir,
-)
-from workgraph.daemon_launchd import _launchctl_bootout as _launchctl_bootout
-from workgraph.daemon_launchd import _launchctl_kickstart as _launchctl_kickstart
-from workgraph.daemon_launchd import _wait_until_stopped as _wait_until_stopped
-from workgraph.daemon_launchd import _xml_escape as _xml_escape
-from workgraph.daemon_launchd import install_launch_agent as install_launch_agent
-from workgraph.daemon_launchd import launch_agent_installed as launch_agent_installed
-from workgraph.daemon_launchd import launch_agent_loaded as launch_agent_loaded
-from workgraph.daemon_launchd import (
-    remove_daemon_state_dirs as remove_daemon_state_dirs,
-)
-from workgraph.daemon_launchd import render_plist as render_plist
-from workgraph.daemon_launchd import start_daemon as start_daemon
-from workgraph.daemon_launchd import stop_daemon as stop_daemon
-from workgraph.daemon_launchd import uninstall_daemon as uninstall_daemon
-from workgraph.daemon_launchd import uninstall_launch_agent as uninstall_launch_agent
-from workgraph.daemon_reindex import _REINDEX_TIMEOUT as _REINDEX_TIMEOUT
-from workgraph.daemon_reindex import ReindexResult as ReindexResult
-from workgraph.daemon_reindex import _reindex_argv as _reindex_argv
-from workgraph.daemon_reindex import reindex_pid_path as reindex_pid_path
-from workgraph.daemon_reindex import reindex_repos as reindex_repos
-from workgraph.daemon_reindex import running_reindex_pid as running_reindex_pid
-from workgraph.daemon_reindex import (
-    spawn_background_reindex as spawn_background_reindex,
-)
-from workgraph.daemon_update import _CODEGRAPH_UPGRADE_CMD as _CODEGRAPH_UPGRADE_CMD
-from workgraph.daemon_update import _EXTERNAL_TOOL_BINARIES as _EXTERNAL_TOOL_BINARIES
-from workgraph.daemon_update import (
-    _EXTERNAL_TOOL_UPGRADE_TIMEOUT as _EXTERNAL_TOOL_UPGRADE_TIMEOUT,
-)
-from workgraph.daemon_update import (
-    _EXTERNAL_TOOL_VERSION_TIMEOUT as _EXTERNAL_TOOL_VERSION_TIMEOUT,
-)
-from workgraph.daemon_update import _GRAPHIFY_UPGRADE_CMD as _GRAPHIFY_UPGRADE_CMD
-from workgraph.daemon_update import _SELF_UPDATE_INSTALL_CMD as _SELF_UPDATE_INSTALL_CMD
-from workgraph.daemon_update import (
-    _SELF_UPDATE_INSTALL_TIMEOUT as _SELF_UPDATE_INSTALL_TIMEOUT,
-)
-from workgraph.daemon_update import _UV_TOOL_SKIP_EXTRAS as _UV_TOOL_SKIP_EXTRAS
-from workgraph.daemon_update import ExternalToolUpdateResult as ExternalToolUpdateResult
-from workgraph.daemon_update import SelfUpdateResult as SelfUpdateResult
-from workgraph.daemon_update import _ensure_uv_tool as _ensure_uv_tool
-from workgraph.daemon_update import (
-    _git_url_to_uv_install_source as _git_url_to_uv_install_source,
-)
-from workgraph.daemon_update import _read_fresh_version as _read_fresh_version
-from workgraph.daemon_update import (
-    check_and_apply_self_update as check_and_apply_self_update,
-)
-from workgraph.daemon_update import local_install_is_newer as local_install_is_newer
-from workgraph.daemon_update import read_tool_version as read_tool_version
-from workgraph.daemon_update import (
-    resolve_self_update_source as resolve_self_update_source,
-)
-from workgraph.daemon_update import update_external_tools as update_external_tools
 from workgraph.framework import resolve_data_dir as resolve_data_dir
 from workgraph.instance import lock_path_for, pid_is_alive, read_lock_pid
 from workgraph.ipc import ipc_path_for, ping_request, send_request
@@ -106,6 +49,7 @@ from workgraph.log import get_logger
 from workgraph.platform import Platform, get_platform
 from workgraph.platform import PlatformPaths as PlatformPaths
 from workgraph.state import write_text_atomic
+from workgraph.wiring import moved_names as _moved_names
 
 logger = get_logger(__name__)
 
@@ -431,7 +375,7 @@ def install_update_checker_launch_agent(
         )
     write_text_atomic(
         dest,
-        render_plist(
+        _here().render_plist(
             program_argv=argv,
             stdout_path=paths.log_dir / "update.out.log",
             stderr_path=paths.log_dir / "update.err.log",
@@ -479,8 +423,8 @@ def probe_status(
     sock_exists = sock.exists()
     data_exists = data.is_dir()
     pid = read_lock_pid(lock) if lock_exists else None
-    installed = launch_agent_installed(home=home, label=label)
-    loaded = launch_agent_loaded(label=label) if installed else False
+    installed = _here().launch_agent_installed(home=home, label=label)
+    loaded = _here().launch_agent_loaded(label=label) if installed else False
 
     logger.info(
         "STATUS_PROBE config=%s data_dir=%s exists=%s lock=%s exists=%s "
@@ -610,11 +554,11 @@ def _settle_loaded(*, label: str, timeout: float = 1.0, poll: float = 0.1) -> bo
     loaded.
     """
     deadline = time.monotonic() + timeout
-    loaded = launch_agent_loaded(label=label)
+    loaded = _here().launch_agent_loaded(label=label)
     while loaded and time.monotonic() < deadline:
         time.sleep(poll)
-        loaded = launch_agent_loaded(label=label)
-    return loaded
+        loaded = _here().launch_agent_loaded(label=label)
+    return cast(bool, loaded)
 
 
 def _gui_domain() -> str:
@@ -701,3 +645,54 @@ def _launchctl_bootstrap(plist: Path, *, label: str = LAUNCH_AGENT_LABEL) -> Non
         "If a foreground `workgraph watch` holds the data-dir lock, stop it first; "
         "then retry `workgraph daemon install` or `workgraph daemon start`."
     )
+
+
+def _here() -> Any:
+    return sys.modules[__name__]
+
+
+__getattr__, __dir__ = _moved_names(
+    __name__,
+    {
+        "ExternalToolUpdateResult": "workgraph.daemon_update",
+        "ReindexResult": "workgraph.daemon_reindex",
+        "SelfUpdateResult": "workgraph.daemon_update",
+        "_CODEGRAPH_UPGRADE_CMD": "workgraph.daemon_update",
+        "_EXTERNAL_TOOL_BINARIES": "workgraph.daemon_update",
+        "_EXTERNAL_TOOL_UPGRADE_TIMEOUT": "workgraph.daemon_update",
+        "_EXTERNAL_TOOL_VERSION_TIMEOUT": "workgraph.daemon_update",
+        "_GRAPHIFY_UPGRADE_CMD": "workgraph.daemon_update",
+        "_PLIST_TEMPLATE": "workgraph.daemon_launchd",
+        "_REINDEX_TIMEOUT": "workgraph.daemon_reindex",
+        "_SELF_UPDATE_INSTALL_CMD": "workgraph.daemon_update",
+        "_SELF_UPDATE_INSTALL_TIMEOUT": "workgraph.daemon_update",
+        "_UV_TOOL_SKIP_EXTRAS": "workgraph.daemon_update",
+        "_ensure_uv_tool": "workgraph.daemon_update",
+        "_git_url_to_uv_install_source": "workgraph.daemon_update",
+        "_is_safe_daemon_state_dir": "workgraph.daemon_launchd",
+        "_launchctl_bootout": "workgraph.daemon_launchd",
+        "_launchctl_kickstart": "workgraph.daemon_launchd",
+        "_read_fresh_version": "workgraph.daemon_update",
+        "_reindex_argv": "workgraph.daemon_reindex",
+        "_wait_until_stopped": "workgraph.daemon_launchd",
+        "_xml_escape": "workgraph.daemon_launchd",
+        "check_and_apply_self_update": "workgraph.daemon_update",
+        "install_launch_agent": "workgraph.daemon_launchd",
+        "launch_agent_installed": "workgraph.daemon_launchd",
+        "launch_agent_loaded": "workgraph.daemon_launchd",
+        "local_install_is_newer": "workgraph.daemon_update",
+        "read_tool_version": "workgraph.daemon_update",
+        "reindex_pid_path": "workgraph.daemon_reindex",
+        "reindex_repos": "workgraph.daemon_reindex",
+        "remove_daemon_state_dirs": "workgraph.daemon_launchd",
+        "render_plist": "workgraph.daemon_launchd",
+        "resolve_self_update_source": "workgraph.daemon_update",
+        "running_reindex_pid": "workgraph.daemon_reindex",
+        "spawn_background_reindex": "workgraph.daemon_reindex",
+        "start_daemon": "workgraph.daemon_launchd",
+        "stop_daemon": "workgraph.daemon_launchd",
+        "uninstall_daemon": "workgraph.daemon_launchd",
+        "uninstall_launch_agent": "workgraph.daemon_launchd",
+        "update_external_tools": "workgraph.daemon_update",
+    },
+)

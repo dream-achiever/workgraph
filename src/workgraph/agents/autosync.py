@@ -16,6 +16,7 @@ import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.mcp_clients import client_watch_paths
@@ -54,23 +55,26 @@ def autosync_path_env(home: Path) -> str:
 
 
 def render_autosync_plist(paths: HubPaths, log_dir: Path) -> str:
-    return render_plist(
-        program_argv=autosync_program_argv(),
-        stdout_path=log_dir / "agents-sync.out.log",
-        stderr_path=log_dir / "agents-sync.err.log",
-        workdir=paths.home,
-        label=AUTOSYNC_LABEL,
-        keep_alive=False,
-        run_at_load=True,
-        start_interval_seconds=AUTOSYNC_INTERVAL_SECONDS,
-        watch_paths=[
-            paths.registry,
-            paths.instructions,
-            paths.agents_dir / "hooks.json",
-            paths.agents_dir / "chains.json",
-            *client_watch_paths(paths),
-        ],
-        environment={"PATH": autosync_path_env(paths.home)},
+    return cast(
+        str,
+        render_plist(
+            program_argv=autosync_program_argv(),
+            stdout_path=log_dir / "agents-sync.out.log",
+            stderr_path=log_dir / "agents-sync.err.log",
+            workdir=paths.home,
+            label=AUTOSYNC_LABEL,
+            keep_alive=False,
+            run_at_load=True,
+            start_interval_seconds=AUTOSYNC_INTERVAL_SECONDS,
+            watch_paths=[
+                paths.registry,
+                paths.instructions,
+                paths.agents_dir / "hooks.json",
+                paths.agents_dir / "chains.json",
+                *client_watch_paths(paths),
+            ],
+            environment={"PATH": autosync_path_env(paths.home)},
+        ),
     )
 
 
