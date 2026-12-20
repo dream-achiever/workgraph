@@ -1,0 +1,23 @@
+src/workgraph/agents/schedule/runner.py
+  s_b31c74365da1b3::t_0d722b709a842e 30,32,46-50
+src/workgraph/agents/schedule/step.py
+  s_b31c74365da1b3::t_d7f87e3dbb4307 1-106
+tests/test_file_size.py
+  s_b31c74365da1b3::t_53041c76d8a337 114-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d865ef76470f2fbabb432986373541a94233df84",
+  "prompts": {},
+  "sessions": {
+    "s_b31c74365da1b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ca43d87-8b2a-4d0c-ac81-a95cf6f83fae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
