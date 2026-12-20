@@ -1,0 +1,23 @@
+src/workgraph/agents/study/feature.toml
+  s_7b95e3de7d6aa5::t_b8bc77a3b47dea 70-73
+src/workgraph/agents/sync.py
+  s_7b95e3de7d6aa5::t_9ec5d45a611ea8 22,38,150,171-177
+tests/test_feature_hooks.py
+  s_7b95e3de7d6aa5::t_916f8a9bccf592 115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "77df3bf6446a04281d2f1df0af00bca45c2a42c8",
+  "prompts": {},
+  "sessions": {
+    "s_7b95e3de7d6aa5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "348f4f0b-8aa7-401e-9991-4dfedf445674",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
