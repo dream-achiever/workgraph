@@ -100,6 +100,7 @@ FEATURES = [
 ENTRY = [
     "workgraph.__main__",
     "workgraph.main_daemon",
+    "workgraph.main_ops",
     "workgraph.main_parser",
     "workgraph.main_repos",
     "workgraph.main_update",

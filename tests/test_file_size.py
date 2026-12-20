@@ -22,7 +22,6 @@ LIMIT = 800
 
 # path under src/workgraph -> its line count when Stage D started (a ceiling)
 OVER: dict[str, int] = {
-    "__main__.py": 2619,
     "agents/career/cli_leads.py": 1210,
 }
 
@@ -282,6 +281,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "__main__",
         "main_update",
         ("_cmd_reindex", "_cmd_update"),
+    ),
+    (
+        "__main__",
+        "main_ops",
+        ("_cmd_doctor", "_cmd_jobs", "_cmd_stats"),
     ),
 ]
 SPLITS = [
