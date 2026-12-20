@@ -32,7 +32,6 @@ OVER: dict[str, int] = {
     "agents/study/cli_site.py": 1329,
     "agents/study/runner.py": 1751,
     "daemon.py": 1737,
-    "graph/config_refs.py": 1053,
     "runconfigs.py": 1135,
 }
 
@@ -147,6 +146,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.study.siteindex_crawl",
         "agents.study.siteindex_seed",
         ("seed", "candidates", "_api_read"),
+    ),
+    (
+        "graph.config_refs",
+        "graph.workflow_refs",
+        ("_workflow_uses_hits",),
     ),
 ]
 SPLITS = [
