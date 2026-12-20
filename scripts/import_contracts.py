@@ -101,6 +101,7 @@ ENTRY = [
     "workgraph.__main__",
     "workgraph.support",
     "workgraph.agents.cli",
+    "workgraph.agents.cli_parser",
     "workgraph.agents.skill_park_cli",
     # the `workgraph mcp serve` entry point: wires tools from every layer
     "workgraph.mcp.server",

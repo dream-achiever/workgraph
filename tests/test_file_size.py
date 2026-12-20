@@ -249,6 +249,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "daemon_reindex",
         ("ReindexResult", "reindex_repos", "reindex_pid_path"),
     ),
+    (
+        "agents.cli",
+        "agents.cli_parser",
+        ("add_agents_parser",),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
