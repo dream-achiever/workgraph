@@ -144,6 +144,30 @@ def due(paths: HubPaths, today: dt.date) -> list[dict[str, Any]]:
     return out
 
 
+def _due_day(job: dict[str, Any]) -> dt.date | None:
+    try:
+        return dt.date.fromisoformat(str(job.get("due") or ""))
+    except ValueError:
+        return None
+
+
+def due_text(job: dict[str, Any], today: dt.date) -> str:
+    """ "overdue since 2026-12-10" when ``due`` is before ``today``, "due
+    2026-12-23" otherwise; "" without a (valid) due date."""
+    day = _due_day(job)
+    if day is None:
+        return ""
+    return f"overdue since {day}" if day < today else f"due {day}"
+
+
+def overdue_first(jobs: list[dict[str, Any]], today: dt.date) -> list[dict[str, Any]]:
+    """Overdue jobs first, oldest due date first; the rest keep their order."""
+    late = [j for j in jobs if (d := _due_day(j)) is not None and d < today]
+    late.sort(key=lambda j: str(j.get("due")))
+    ids = {id(j) for j in late}
+    return late + [j for j in jobs if id(j) not in ids]
+
+
 def funnel(paths: HubPaths) -> dict[str, int]:
     """How many jobs ever reached each stage (from history)."""
     counts: dict[str, int] = dict.fromkeys(STAGES, 0)

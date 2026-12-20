@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.170.10] - 2026-12-20
+
+- fix(health): raise a todo for a failing leads source; turn it off only with the auto_source_off opt-in
+
 ## [0.170.9] - 2026-12-20
 
 - fix(schedule): show a disabled job as disabled, not never ran, in schedule status

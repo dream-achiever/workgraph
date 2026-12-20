@@ -15,6 +15,7 @@ import datetime as dt
 import json
 import os
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -271,12 +272,17 @@ def name_for(paths: HubPaths, e: dict[str, Any]) -> tuple[str, str]:
     return "feature-error", ""
 
 
-def found(paths: HubPaths, since: dt.date) -> list[Found]:
-    """Feature-log failures as ledger issues (``providers.DEEP``)."""
+def found(
+    paths: HubPaths,
+    since: dt.date,
+    skip: Callable[[dict[str, Any]], bool] | None = None,
+) -> list[Found]:
+    """Feature-log failures as ledger issues (``providers.DEEP``); ``skip``
+    leaves out failures another provider reports as one grouped issue."""
     now = clock.local()
     groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
     for e in failures(load(paths, since), now):
-        if _covered(e):
+        if _covered(e) or (skip is not None and skip(e)):
             continue
         key = (feature_of(e), str(e.get("fp") or normalise(text_of(e))))
         groups[key].append(e)

@@ -3,11 +3,13 @@
 
 ``GET /`` renders the board from disk on every request, so the tab shows a
 new run as soon as it lands (the page also polls ``/api/state``). The
-buttons ``POST /api/applied|undo|skip|unskip|reveal`` with a token made at server
-start; requests with another ``Host`` (DNS rebinding) or ``Origin``
-(another site) are refused. ``reveal`` only shows a résumé listed in the
-config. A LaunchAgent keeps the server running; ``open_in_browser`` opens
-the URL in the Chrome profile the developer named by email or folder.
+buttons ``POST /api/applied|undo|skip|unskip|reveal|opened`` with a token
+made at server start (``opened`` = an apply link was opened: the start of
+the apply-time measure, ``applytime``); requests with another ``Host``
+(DNS rebinding) or ``Origin`` (another site) are refused. ``reveal`` only
+shows a résumé listed in the config. A LaunchAgent keeps the server
+running; ``open_in_browser`` opens the URL in the Chrome profile the
+developer named by email or folder.
 """
 
 from __future__ import annotations
@@ -28,7 +30,13 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.career import pipeline
-from workgraph.agents.career.leads import applylink, formfill, resumes, runner
+from workgraph.agents.career.leads import (
+    applylink,
+    applytime,
+    formfill,
+    resumes,
+    runner,
+)
 from workgraph.agents.career.leads import board as boardmod
 from workgraph.agents.career.leads import config as cfgmod
 from workgraph.agents.career.leads import fetch as fetchmod
@@ -154,16 +162,34 @@ def act(paths: HubPaths, action: str, body: dict[str, Any]) -> dict[str, Any]:
             source=lead.source,
             resume=resume,
         )
+        _timed(paths, lead.id, "applied")
         return {"ok": True, "job": job["id"], "stage": job["stage"]}
     if action == "undo":
         undone = pipeline.unmark_applied(paths, lead.id)
+        if undone:
+            _timed(paths, lead.id, "undo")
         return {"ok": True, "job": undone["id"] if undone else ""}
+    if action == "opened":  # the card's apply link: starts the clock
+        _timed(paths, lead.id, "opened")
+        return {"ok": True}
     if action == "skip":
         runner.vote(paths, lead.id, up=False)
         return {"ok": True}
     if action == "unskip":
         return {"ok": True, "removed": runner.unvote(paths, lead.id)}
     raise ValueError(f"unknown action {action!r}")
+
+
+def _timed(paths: HubPaths, lead_id: str, ev: str) -> None:
+    """Note an apply-time event; the measure never breaks a button press."""
+    try:
+        applytime.record(paths, lead_id, ev)
+    except OSError as exc:  # c) optional: the press itself already succeeded
+        from workgraph import report
+
+        report.exception(
+            "career-board", f"record {ev}", exc, handled=report.Handled.ISOLATE
+        )
 
 
 # ------------------------------------------------------------------- server

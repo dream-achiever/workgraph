@@ -1180,10 +1180,16 @@ def _jobs(args: argparse.Namespace, paths: HubPaths, career_cfg: Any) -> int:
         print(
             "no jobs in the pipeline; `career leads promote <id>` or `career jobs add`"
         )
-    for j in jobs:
+    today = _today(paths)
+    for j in pipeline.overdue_first(jobs, today):
+        late = pipeline.due_text(j, today).startswith("overdue")
         nxt = (
             f"  next: {j.get('next_action')}"
-            + (f" by {j['due']}" if j.get("due") else "")
+            + (
+                f", {pipeline.due_text(j, today)}"
+                if late
+                else (f" by {j['due']}" if j.get("due") else "")
+            )
             if j.get("next_action")
             else ""
         )
@@ -1191,6 +1197,14 @@ def _jobs(args: argparse.Namespace, paths: HubPaths, career_cfg: Any) -> int:
         if j.get("url"):
             print(f"          {j['url']}")
     return 0
+
+
+def _today(paths: HubPaths) -> dt.date:
+    """The developer's date in the leads config's zone (laptop clock)."""
+    try:
+        return lcfg.today(lcfg.load(paths))
+    except ValueError:  # a broken leads config: the laptop's own date
+        return clock.today()
 
 
 HANDLERS = {"leads": _leads, "jobs": _jobs, "profile": _profile}

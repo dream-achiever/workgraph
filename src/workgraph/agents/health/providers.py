@@ -415,8 +415,29 @@ def dead_boards(paths: HubPaths, since: dt.date) -> list[Found]:
             "--add-company greenhouse:NEWSLUG` then stop the old one."
             "\nStop it: `workgraph agents career leads sources --off NAME`.",
             sig="boards-not-found",  # one id whichever boards are in it
+            replaces=board_gone,  # the per-board issues from before ADR-0103
         )
     ]
+
+
+def board_gone(e: Any) -> bool:
+    """A job board's "not found" (HTTP 404/410) as its own ledger entry: the
+    per-board ``source-error`` or the feature log's ``feature-error`` of the
+    same cause, written before ADR-0103 grouped them into
+    ``boards-not-found``."""
+    from workgraph.agents.career.leads import boards
+
+    if not e.feature.startswith("career-leads"):
+        return False
+    if e.name == "source-error":
+        name, _, status = e.text.partition(": ")
+        return boards.is_board(name) and bool(boards.gone_code(status))
+    _, sep, err = e.text.partition("source-error: ")
+    return (
+        e.name == "feature-error"
+        and bool(sep)
+        and bool(boards.gone_code("error: " + err))
+    )
 
 
 def seen_file(paths: HubPaths) -> Path:
@@ -484,7 +505,21 @@ def feature_log(paths: HubPaths, since: dt.date) -> list[Found]:
     """Failures every feature and sub-feature wrote to the feature log."""
     from workgraph.agents.health import feature_events
 
-    return feature_events.found(paths, since)
+    return feature_events.found(paths, since, skip=board_gone_event)
+
+
+def board_gone_event(e: dict[str, Any]) -> bool:
+    """A feature-log ``source-error`` of a job board answering 404/410: the
+    one ``boards-not-found`` issue reports it (written before 12e43922)."""
+    from workgraph.agents.career.leads import boards
+
+    ctx = e.get("ctx") if isinstance(e.get("ctx"), dict) else {}
+    name = str((ctx or {}).get("source") or "")
+    return (
+        e.get("kind") == "source-error"
+        and boards.is_board(name)
+        and bool(boards.gone_code("error: " + str(e.get("msg") or "")))
+    )
 
 
 DEEP: list[Callable[[HubPaths, dt.date], list[Found]]] = [

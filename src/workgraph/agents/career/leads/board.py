@@ -23,6 +23,7 @@ from typing import Any
 from workgraph.agents.career import pipeline
 from workgraph.agents.career.leads import (
     applylink,
+    applytime,
     fresh,
     jobsites,
     rank,
@@ -50,6 +51,9 @@ class Card:
     link: applylink.ApplyLink | None = None  # the employer's form, when found
     skipped: bool = False  # marked "Not for me"; shown only to bring it back
     questions: bool = False  # website index on: "Interview questions" section
+    # a "just posted" lead with no direct form: kept in its section, applied
+    # to on the job board (the fresh run looks no form up)
+    on_board: bool = False
 
 
 @dataclass
@@ -68,6 +72,7 @@ class Board:
     fresh_generated: str = ""  # when the fresh run last added a lead
     sites: list[jobsites.SiteLinks] = field(default_factory=list)  # sign-in sites
     now: dt.datetime | None = None  # for "posted N min ago"
+    pace: str = ""  # minutes per application and this week's count (applytime)
 
     def stamp(self) -> str:
         """Changes when the page would: a new run, a new "just posted" lead,
@@ -92,6 +97,7 @@ def build(
 ) -> Board:
     board = Board(today=cfgmod.today(cfg, now).isoformat(), resumes=cfg.resumes)
     board.now = now or dt.datetime.now(dt.UTC)
+    board.pace = applytime.summary(paths, cfg, pipeline.load(paths)["jobs"], board.now)
     if cfg.site_links:
         board.sites = jobsites.links(cfg, jobsites.from_bookmarks(cfg)[1])
     if cfg.search.provider:
@@ -152,7 +158,11 @@ def build(
                 link=links.get(lead.id),
             )
             if card.link is not None and not card.link.direct:
-                board.board_only.append(card)
+                if section is board.just_posted:  # fast beats a direct form
+                    card.on_board = True
+                    section.append(card)
+                else:  # the daily-run sections, as before
+                    board.board_only.append(card)
             else:  # direct, or not looked up yet (`career leads resolve`)
                 section.append(card)
     board.just_posted.sort(key=lambda c: c.lead.posted_at, reverse=True)
@@ -278,6 +288,16 @@ async function post(path,body,again){
   if(!r.ok){alert(j.error||r.statusText);return null}
   return j;
 }
+// an apply link opened: the start of "minutes per application" (no alert,
+// the link opens whatever this answers)
+function opened(e){
+  const a=e.target.closest('a[data-open]');if(!a)return;
+  const card=a.closest('[data-id]');if(!card)return;
+  fetch('/api/opened',{method:'POST',keepalive:true,headers:{'Content-Type':
+    'application/json','X-Board-Token':TOKEN},
+    body:JSON.stringify({id:card.dataset.id})}).catch(()=>{})}
+document.addEventListener('click',opened);
+document.addEventListener('auxclick',opened);
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button[data-act]');if(!b)return;
   const card=b.closest('[data-id]');const id=card.dataset.id;
@@ -496,14 +516,22 @@ def _apply_block(card: Card) -> str:
             '<div class="cv miss">Direct form not looked up yet '
             "(<code>career leads resolve</code>)</div>"
         )
+    if not link.direct and card.on_board:
+        return (
+            f'<div class="cv"><a class="apply" data-open="1" href="'
+            f'{e(x.url, quote=True)}" target="_blank" rel="noopener noreferrer">'
+            f"Apply on the job board ({e(x.label)}) ↗</a>"
+            ' <span class="meta">no direct form looked up yet</span></div>'
+        )
     if not link.direct:
         return (
-            f'<div class="cv miss">No direct form found: <a href="'
+            f'<div class="cv miss">No direct form found: <a data-open="1" href="'
             f'{e(x.url, quote=True)}" target="_blank" rel="noopener noreferrer">'
             f"{e(x.label)} page</a></div>"
         )
     return (
-        f'<div class="cv"><a class="apply" href="{e(link.url, quote=True)}" '
+        f'<div class="cv"><a class="apply" data-open="1" '
+        f'href="{e(link.url, quote=True)}" '
         f'target="_blank" rel="noopener noreferrer">Apply on {e(link.label())} ↗</a>'
         f' <span class="meta">{e(link.how)}</span></div>'
     )
@@ -581,7 +609,8 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
             f'<p class="sub">Window {e(cfg.window)} ({e(cfg.zone_name())}) · '
             f"latest run {e(board.day)}{stale} · {len(board.new)} new · "
             f"{sum(1 for c in board.new if is_ai(c.lead))} AI</p>"
-            '<p class="hint"><b>Apply on …</b> opens the employer\'s own form. '
+            + (f'<p class="sub pace">{e(board.pace)}</p>' if board.pace else "")
+            + '<p class="hint"><b>Apply on …</b> opens the employer\'s own form. '
             "<b>What to fill in</b> lists its fields with your answers to copy. "
             "<b>Interview questions</b> shows what the company asked, this role "
             "first, from interview pages in your website index. Then click "

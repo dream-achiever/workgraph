@@ -421,10 +421,12 @@ def reminders(paths: HubPaths, today: dt.date) -> list[str]:
         out.append(f"{drafts} brag draft(s) wait (workgraph agents career brag review)")
     from workgraph.agents.career import pipeline
 
-    for j in pipeline.due(paths, today):
+    for j in pipeline.overdue_first(pipeline.due(paths, today), today):
+        when = pipeline.due_text(j, today)
         out.append(
             f"follow up: {j.get('next_action') or 'next step'} for {j.get('title')} "
-            f"at {j.get('company')} (workgraph agents career jobs list)"
+            f"at {j.get('company')}{', ' + when if when else ''} "
+            "(workgraph agents career jobs list)"
         )
     due = len(review.due(review.load(paths), today, 100))
     if due:
@@ -452,6 +454,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig)
         else:
             print(f"{kind} mocks: none scored yet")
     from workgraph.agents.career import pipeline
+    from workgraph.agents.career.leads import config as leads_cfgmod
     from workgraph.agents.career.leads import runner as leads_runner
 
     leads_day = leads_runner.load_day(paths)
@@ -464,9 +467,28 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig)
     funnel = pipeline.funnel(paths)
     if any(funnel.values()):
         print("pipeline: " + " → ".join(f"{k} {v}" for k, v in funnel.items()))
-    for line in reminders(paths, clock.today()):
+    leads_cfg = _leads_cfg(paths)
+    today = leads_cfgmod.today(leads_cfg) if leads_cfg else clock.today()
+    if leads_cfg is not None and (leads_day or any(funnel.values())):
+        from workgraph.agents.career.leads import applytime
+
+        print(
+            "applying: "
+            + applytime.summary(paths, leads_cfg, pipeline.load(paths)["jobs"])
+        )
+    for line in reminders(paths, today):
         print(f"waiting: {line}")
     return 0
+
+
+def _leads_cfg(paths: HubPaths) -> Any:
+    """The leads config (its zone gives "today"), or None when it is broken."""
+    from workgraph.agents.career.leads import config as leads_cfgmod
+
+    try:
+        return leads_cfgmod.load(paths)
+    except ValueError:  # a broken leads config never breaks `career status`
+        return None
 
 
 def _config(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -> int:

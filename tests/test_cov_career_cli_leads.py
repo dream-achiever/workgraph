@@ -831,7 +831,9 @@ def test_jobs_add_move_note_list(
                  "--url", "https://co/jobs/1")[1]  # fmt: skip
     assert "already in pipeline" in again
     out = _run(paths, capsys, "jobs", "list")[1]
-    assert "next: email by 2026-12-01" in out and "https://co/jobs/1" in out
+    # 2026-12-01 is past: marked overdue (a future date keeps "by <date>")
+    assert "next: email, overdue since 2026-12-01" in out
+    assert "https://co/jobs/1" in out
     assert _run(paths, capsys, "jobs", "note", jid, "called")[1] == f"noted on {jid}\n"
     assert f"{jid} -> closed" in _run(paths, capsys, "jobs", "move", jid, "closed")[1]
     assert "no jobs" in _run(paths, capsys, "jobs", "list")[1]

@@ -1,0 +1,132 @@
+{
+ "fresh_file": {
+  "day": "2026-12-20",
+  "generated": "2026-12-20T00:52:21",
+  "fresh": true,
+  "status": {
+   "weworkremotely": "100 leads"
+  },
+  "new_ids": [
+   "11e5fb11",
+   "2932df8f"
+  ],
+  "leads": [
+   {
+    "source": "weworkremotely",
+    "label": "We Work Remotely",
+    "url": "https://weworkremotely.com/remote-jobs/code4ai-python-coding-ai-trainer",
+    "title": "Python Coding AI Trainer",
+    "company": "Code4AI",
+    "posted": "2026-12-19",
+    "posted_at": "2026-12-19T19:09:12Z",
+    "location": "Anywhere in the World",
+    "types": [
+     "contract"
+    ],
+    "pay": "",
+    "text": "Headquarters: AZ URL: https://codeforai.tech/ At Code4AI , you will directly train frontier AI models to reason, debug, and write production-grade Python like a senior engineer. This is a 100% remote, flexible contract role (part-time or full-time) open exclusively to candidates residing in Canada, the USA, the UK, and Australia , paying $55 – $125/hr USD based on project complexity and performanc",
+    "tz_offsets": [],
+    "tags": [
+     "All Other Remote"
+    ],
+    "id": "11e5fb11",
+    "night": "async",
+    "night_why": "async: \"Work whenever\"",
+    "overlap_hours": null,
+    "eligible": true,
+    "eligible_why": "worldwide",
+    "engagement": [
+     "contract"
+    ],
+    "ai": 0.59,
+    "goal": 0.4,
+    "goal_why": "goal: AI contract on code (AI Trainer), level not posted",
+    "pay_hourly": 125.0,
+    "skills_hit": [
+     "python",
+     "fastapi",
+     "sql"
+    ],
+    "score": 95.9,
+    "reasons": [
+     "pay ~$125/h",
+     "goal: AI contract on code (AI Trainer), level not posted",
+     "AI: ai trainer, ai, pytorch",
+     "async: \"Work whenever\"",
+     "contract",
+     "skills: python, fastapi, sql",
+     "your votes +4"
+    ],
+    "model": ""
+   },
+   {
+    "source": "weworkremotely",
+    "label": "We Work Remotely",
+    "url": "https://weworkremotely.com/remote-jobs/code4ai-python-ai-trainer",
+    "title": "Python AI Trainer",
+    "company": "Code4AI",
+    "posted": "2026-12-19",
+    "posted_at": "2026-12-19T19:09:12Z",
+    "location": "Anywhere in the World",
+    "types": [
+     "contract"
+    ],
+    "pay": "",
+    "text": "Headquarters: AZ URL: https://codeforai.tech/ At Code4AI , you will directly train frontier AI models to reason, debug, and write production-grade Python like a senior engineer. This is a 100% remote, flexible contract role (part-time or full-time) open exclusively to candidates residing in Canada, the USA, the UK, and Australia , paying $55 – $125/hr USD based on project complexity and performanc",
+    "tz_offsets": [],
+    "tags": [
+     "All Other Remote"
+    ],
+    "id": "2932df8f",
+    "night": "async",
+    "night_why": "async: \"Work whenever\"",
+    "overlap_hours": null,
+    "eligible": true,
+    "eligible_why": "worldwide",
+    "engagement": [
+     "contract"
+    ],
+    "ai": 0.59,
+    "goal": 0.4,
+    "goal_why": "goal: AI contract on code (AI Trainer), level not posted",
+    "pay_hourly": 125.0,
+    "skills_hit": [
+     "python",
+     "fastapi",
+     "sql"
+    ],
+    "score": 95.9,
+    "reasons": [
+     "pay ~$125/h",
+     "goal: AI contract on code (AI Trainer), level not posted",
+     "AI: ai trainer, ai, pytorch",
+     "async: \"Work whenever\"",
+     "contract",
+     "skills: python, fastapi, sql",
+     "your votes +4"
+    ],
+    "model": ""
+   }
+  ]
+ },
+ "apply_links": {
+  "11e5fb11": {
+   "url": "https://weworkremotely.com/remote-jobs/code4ai-python-coding-ai-trainer",
+   "kind": "board",
+   "how": "no direct form found; the board's page",
+   "slug": "",
+   "job": "",
+   "checked": "2026-12-20T00:52:21",
+   "where": ""
+  },
+  "2932df8f": {
+   "url": "https://weworkremotely.com/remote-jobs/code4ai-python-ai-trainer",
+   "kind": "board",
+   "how": "no direct form found; the board's page",
+   "slug": "",
+   "job": "",
+   "checked": "2026-12-20T00:45:25",
+   "where": ""
+  }
+ }
+}

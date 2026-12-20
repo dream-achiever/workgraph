@@ -20,6 +20,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -62,6 +63,10 @@ class Found:
     advice: str = ""  # what to do (remedies text)
     sig: str = ""  # text the id is made from (default: ``text``)
     key: str = ""  # exact id key, not normalised (a fingerprint's hex survives)
+    # a grouped issue: which older ledger entries it stands for (quieted)
+    replaces: Callable[[Entry], bool] | None = field(
+        default=None, compare=False, repr=False
+    )
 
     @property
     def id(self) -> str:
@@ -164,11 +169,26 @@ def update(
         if f.id in contained and e.state in ("open", "reopened"):
             e.fix = contained[f.id]
             _move(e, "contained", now)
+    _fold(ledger, found, now)
     quiet_before = _stamp(now - dt.timedelta(days=QUIET_DAYS))
     for e in ledger.values():
         if e.state in CLOSABLE and e.last < quiet_before:
             _move(e, "quiet", now)
     return changed
+
+
+def _fold(ledger: dict[str, Entry], found: list[Found], now: dt.datetime) -> None:
+    """A grouped issue found this run (``Found.replaces``) quiets its older
+    duplicates that this run did not find: one issue for one cause. A new
+    sighting of a duplicate opens it again."""
+    here = {f.id for f in found}
+    for f in found:
+        if f.replaces is None:
+            continue
+        for e in ledger.values():
+            if e.state in CLOSABLE and e.id not in here and f.replaces(e):
+                e.history = [*e.history, f"{_stamp(now)} folded into {f.name}"][-20:]
+                _move(e, "quiet", now)
 
 
 def _verify(
