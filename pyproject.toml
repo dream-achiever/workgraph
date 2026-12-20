@@ -185,7 +185,6 @@ ignored_imports = [
     "workgraph.agents.localmodels.factcheck -> workgraph.agents.study.kb",
     "workgraph.agents.review -> workgraph.agents.evolve.report",
     "workgraph.agents.review -> workgraph.agents.learn.report",
-    "workgraph.agents.schedule.cli -> workgraph.agents.brief.schedule",
     "workgraph.agents.sync -> workgraph.agents.study.schedule_refresh",
 ]
 
@@ -276,7 +275,6 @@ ignored_imports = [
     "workgraph.agents.localmodels.factcheck -> workgraph.agents.study.kb",
     "workgraph.agents.review -> workgraph.agents.evolve.report",
     "workgraph.agents.review -> workgraph.agents.learn.report",
-    "workgraph.agents.schedule.cli -> workgraph.agents.brief.schedule",
     "workgraph.agents.study.index_source -> workgraph.agents.career.stories",
     "workgraph.agents.study.readiness -> workgraph.agents.career.coding.report",
     "workgraph.agents.study.readiness -> workgraph.agents.career.mock",
@@ -332,8 +330,6 @@ ignored_imports = [
     "workgraph.agents.localmodels.factcheck -> workgraph.agents.study.kb",
     "workgraph.agents.mcp_admin -> workgraph.agents.lifecycle",
     "workgraph.agents.mcp_gate -> workgraph.agents.mcp_proxy",
-    "workgraph.agents.review -> workgraph.agents.evolve.report",
-    "workgraph.agents.schedule.cli -> workgraph.agents.brief.schedule",
     "workgraph.agents.schedule.conditions -> workgraph.agents.localmodels.policy",
     "workgraph.agents.schedule.runner -> workgraph.agents.localmodels.delegate",
     "workgraph.agents.schedule.runner -> workgraph.agents.localmodels.policy",

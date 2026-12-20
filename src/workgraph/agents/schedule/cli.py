@@ -465,7 +465,7 @@ def migrate_brief(
     paths: HubPaths, uninstall_brief: Callable[[HubPaths], bool]
 ) -> list[str]:
     """Add the built-in brief job and drop the brief's own LaunchAgent."""
-    from workgraph.agents.brief import schedule as brief_schedule
+    from workgraph.agents.hub import brief_launchd as brief_schedule
 
     notes = []
     jobs = load_jobs(paths)
@@ -488,7 +488,7 @@ def _cmd_install(args: argparse.Namespace, paths: HubPaths) -> int:
         print("the dispatcher is macOS-only")
         return 2
     if args.migrate_brief:
-        from workgraph.agents.brief import schedule as brief_schedule
+        from workgraph.agents.hub import brief_launchd as brief_schedule
 
         for note in migrate_brief(paths, brief_schedule.uninstall):
             print(note)

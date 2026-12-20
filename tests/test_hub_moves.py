@@ -36,6 +36,11 @@ MOVES = [
         None,
     ),
     ("workgraph.agents.brief.macos", "workgraph.agents.hub.macos", "notify"),
+    (
+        "workgraph.agents.brief.schedule",
+        "workgraph.agents.hub.brief_launchd",
+        "plist_file",
+    ),
     ("workgraph.agents.evolve.config", "workgraph.agents.hub.evolve_config", "load"),
     ("workgraph.agents.learn.config", "workgraph.agents.hub.learn_config", "load"),
     (
