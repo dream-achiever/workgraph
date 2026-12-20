@@ -1,0 +1,42 @@
+src/workgraph/agents/health/providers.py
+  s_a77b8f659ea7eb::t_9007aa6c963f02 418,423-442,508-522
+tests/test_career_leads_apply_fast_phase1.py
+  s_a77b8f659ea7eb::t_9007aa6c963f02 1-393,395-401
+  s_a77b8f659ea7eb::t_c52905c899752a 394
+src/workgraph/agents/health/feature_events.py
+  s_a77b8f659ea7eb::t_9007aa6c963f02 18,275-281,285
+src/workgraph/agents/career/cli.py
+  s_a77b8f659ea7eb::t_45ff88ea567a33 424-425,428-429,457,470-479,484-493
+src/workgraph/agents/career/cli_leads.py
+  s_a77b8f659ea7eb::t_2dcbfbe0bf2cf9 1183-1185,1188-1192,1202-1209
+src/workgraph/agents/career/leads/applytime.py
+  s_a77b8f659ea7eb::t_38e5b90116e8cc 1-118
+src/workgraph/agents/career/leads/board.py
+  s_a77b8f659ea7eb::t_dc3d17750c79f0 26,54-56,75,100,161-165,291-300,519-525,528,533-534,612-613
+src/workgraph/agents/career/leads/serve.py
+  s_a77b8f659ea7eb::t_9579233259f7f8 6-12,33-39,165,169-170,172-174,183-194
+src/workgraph/agents/health/issues.py
+  s_a77b8f659ea7eb::t_1a395e7ad69b5a 23,66-69,172,180-193
+src/workgraph/agents/hub/career_pipeline.py
+  s_a77b8f659ea7eb::t_8e161ea34bdf6e 147-170
+tests/fixtures/leads_fresh_2026-12-20.json
+  s_a77b8f659ea7eb::t_e6b90a44f943c6 1-132
+tests/test_cov_career_cli_leads.py
+  s_a77b8f659ea7eb::t_1545f0d6ea7979 834-836
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "61b010eaf2d8c56381752d5051c053b835aaebe2",
+  "prompts": {},
+  "sessions": {
+    "s_a77b8f659ea7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "032e836e-731b-48e2-83b9-78b3da8261b5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
