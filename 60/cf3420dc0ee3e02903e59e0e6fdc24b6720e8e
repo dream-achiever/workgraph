@@ -1,0 +1,21 @@
+src/workgraph/agents/hub/feature_hooks.py
+  s_7b95e3de7d6aa5::t_fd469b91771d95 42-46,79,87,102
+tests/test_feature_hooks.py
+  s_7b95e3de7d6aa5::t_86334b0bf90429 141-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "60cf3420dc0ee3e02903e59e0e6fdc24b6720e8e",
+  "prompts": {},
+  "sessions": {
+    "s_7b95e3de7d6aa5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "348f4f0b-8aa7-401e-9991-4dfedf445674",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
