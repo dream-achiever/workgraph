@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.agents.study import siteindex_presets as presets
 from workgraph.agents.study import siteindex_terms as terms
 from workgraph.agents.study.siteindex_goal import Goal
@@ -42,7 +43,7 @@ def takes_katas(goal: Goal) -> bool:
 def katas(paths: HubPaths) -> tuple[list[str], list[str]]:
     """(katas whose tests passed, built-in katas not passed yet)."""
     try:
-        from workgraph.agents.career import kata
+        kata = feature_hooks.load("career.kata")
     except ImportError:  # pragma: no cover - career is part of workgraph
         return [], []
     passed = sorted(

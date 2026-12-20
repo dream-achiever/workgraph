@@ -41,6 +41,7 @@ from typing import Any
 from workgraph import clock as _clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 PAGES_K = 3  # pages one feature shows for one topic
@@ -330,7 +331,7 @@ def incidents_for(
 ) -> dict[str, list[dict[str, str]]]:
     """For each theme in ``themes``, up to ``k`` complete incident write-ups
     from the index whose story answers it (title, url, host)."""
-    from workgraph.agents.career import stories
+    stories = feature_hooks.load("career.stories")
     from workgraph.agents.study import siteindex_star as star
 
     out: dict[str, list[dict[str, str]]] = {t: [] for t in themes}

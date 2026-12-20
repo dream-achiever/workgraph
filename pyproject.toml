@@ -179,18 +179,6 @@ modules = [
 ]
 broken_contract_guidance = "Imports point downward only: entry > features > hub > core > platform (docs/architecture/adr/0105-layered-architecture-one-adr-series.md). Move the shared code down a layer or register it; never add an ignore."
 ignored_imports = [
-    "workgraph.agents.study.index_source -> workgraph.agents.career.stories",
-    "workgraph.agents.study.readiness -> workgraph.agents.career.coding.report",
-    "workgraph.agents.study.readiness -> workgraph.agents.career.mock",
-    "workgraph.agents.study.readiness -> workgraph.agents.career.stories",
-    "workgraph.agents.study.session -> workgraph.agents.career.cli_coding",
-    "workgraph.agents.study.session -> workgraph.agents.career.cli_practice",
-    "workgraph.agents.study.session -> workgraph.agents.career.cli_stories",
-    "workgraph.agents.study.siteindex_interview_exp -> workgraph.agents.career.leads.config",
-    "workgraph.agents.study.siteindex_pool -> workgraph.agents.career.kata",
-    "workgraph.agents.study.siteindex_star_pair -> workgraph.agents.career.stories",
-    "workgraph.agents.study.star -> workgraph.agents.career.stories",
-    "workgraph.agents.study.talks -> workgraph.agents.career.voice",
 ]
 
 [[tool.importlinter.contracts]]

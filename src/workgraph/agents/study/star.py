@@ -16,6 +16,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from workgraph.agents.hub import feature_hooks
+
 _INCIDENT = re.compile(
     r"\b(incident|outage|post[\s-]?mortem|on[\s-]?call|sev[\s-]?\d|"
     r"root[\s-]cause|rca|blameless|war[\s-]?room|escalation|star\b|"
@@ -89,7 +91,7 @@ STAR_TITLE = "Tell it as STAR, with your own story"
 
 
 def _overlap(concept: str, s: dict[str, Any]) -> int:
-    from workgraph.agents.career import stories
+    stories = feature_hooks.load("career.stories")
     from workgraph.agents.study import siteindex_terms as terms
 
     want = set(terms.words(concept))
@@ -118,7 +120,7 @@ def pick_story(concept: str, rows: list[dict[str, Any]]) -> dict[str, Any] | Non
 def from_story(s: dict[str, Any], private_terms: list[str]) -> dict[str, Any]:
     """The STAR block of a pack, from story ``s`` (sanitised again: the notes
     leave this Mac). A part the story lacks says how to add it."""
-    from workgraph.agents.career import stories
+    stories = feature_hooks.load("career.stories")
     from workgraph.agents.hub import stories_star
 
     raw = s.get("star")
@@ -150,7 +152,7 @@ def own_story(paths: Any, concept: str) -> dict[str, Any]:
     have no story yet; ``{}`` when the concept is not an incident topic."""
     if not applies(concept):
         return {}
-    from workgraph.agents.career import stories
+    stories = feature_hooks.load("career.stories")
     from workgraph.agents.hub import career_config as config
 
     try:

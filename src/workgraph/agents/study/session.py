@@ -35,6 +35,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.agents.study.config import study_dir
 from workgraph.state import append_text
 
@@ -141,7 +142,9 @@ def tutor_line(paths: HubPaths, today: dt.date) -> str:
 
 
 def _run_step(step: dict[str, str], paths: HubPaths) -> int:
-    from workgraph.agents.career import cli_coding, cli_practice, cli_stories
+    cli_coding = feature_hooks.load("career.cli_coding")
+    cli_practice = feature_hooks.load("career.cli_practice")
+    cli_stories = feature_hooks.load("career.cli_stories")
     from workgraph.agents.hub import career_config as career_cfg
     from workgraph.agents.study import cli_learn
     from workgraph.agents.study import config as study_cfg

@@ -33,6 +33,7 @@ import statistics
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.agents.study import srs, targets
 
 WINDOW_DAYS = 30
@@ -87,7 +88,7 @@ def study_evidence(paths: HubPaths, today: dt.date) -> dict[str, dict[str, Any]]
 
 
 def mock_evidence(paths: HubPaths, today: dt.date) -> dict[str, dict[str, Any]]:
-    from workgraph.agents.career import mock
+    mock = feature_hooks.load("career.mock")
 
     since = (today - dt.timedelta(days=WINDOW_DAYS)).isoformat()
     out: dict[str, dict[str, Any]] = {}
@@ -102,7 +103,7 @@ def mock_evidence(paths: HubPaths, today: dt.date) -> dict[str, dict[str, Any]]:
 
 def story_evidence(paths: HubPaths, today: dt.date) -> dict[str, Any]:
     """Confirmed incident stories and recent drill scores."""
-    from workgraph.agents.career import stories
+    stories = feature_hooks.load("career.stories")
 
     try:
         data = stories.load(paths)
@@ -122,7 +123,8 @@ def story_evidence(paths: HubPaths, today: dt.date) -> dict[str, Any]:
 def practice_days(paths: HubPaths, today: dt.date, days: int = 14) -> set[str]:
     """Days in the last ``days`` with a graded answer: quiz/today answers,
     mocks, story drills."""
-    from workgraph.agents.career import mock, stories
+    mock = feature_hooks.load("career.mock")
+    stories = feature_hooks.load("career.stories")
     from workgraph.agents.study import learn
 
     since = (today - dt.timedelta(days=days - 1)).isoformat()
@@ -143,7 +145,7 @@ def next_task(rows: list[dict[str, str]]) -> dict[str, str] | None:
 def dsa_row(paths: HubPaths) -> dict[str, str]:
     import time
 
-    from workgraph.agents.career.coding import report
+    report = feature_hooks.load("career.coding.report")
     from workgraph.agents.study import history
 
     nxt = "`career coding next`: finish the opened ones first, then weak topics"

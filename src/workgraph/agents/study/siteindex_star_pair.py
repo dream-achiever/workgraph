@@ -22,6 +22,7 @@ import re
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 
 PER_STORY = 2  # public incidents shown per story
 
@@ -95,7 +96,7 @@ def patterns(text: str) -> set[str]:
 
 
 def _story_text(s: dict[str, Any]) -> str:
-    from workgraph.agents.career import stories
+    stories = feature_hooks.load("career.stories")
 
     return " ".join(str(s.get(f) or "") for f in stories.FIELDS)
 
@@ -137,7 +138,7 @@ def pair(
 
 def for_paths(paths: HubPaths) -> list[dict[str, Any]]:
     """Your stories (not dropped) paired with the indexed postmortems."""
-    from workgraph.agents.career import stories
+    stories = feature_hooks.load("career.stories")
     from workgraph.agents.study import siteindex_star as star
 
     mine = [s for s in stories.load(paths)["stories"] if s.get("status") != "dropped"]
