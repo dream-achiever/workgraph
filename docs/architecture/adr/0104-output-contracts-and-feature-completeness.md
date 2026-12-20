@@ -55,7 +55,11 @@ work:
    - **brief:** an open slot delivered every section;
    - **health:** a fresh health.md and ledger, and a liveness verdict for every enabled job.
 
-   `health status` shows one line per feature.
+   `health status` shows one line per feature. Every other scheduled job, workgraph's own or
+   personal, gets its line from `health/job_complete.py`: its output contract checked at its last
+   run's end (complete), a known skip reason or `disabled` (skipped), or the exact gap
+   (incomplete: broken output, failed or never ran, or no contract, with the
+   `schedule contract JOB --writes` command that sets one).
 6. **End-to-end smoke tests** `tests/test_e2e_<feature>.py`, marked `e2e`, run the real command
    line interface (CLI) and schedule runner in a temporary home folder, inside `scripts/check.sh`.
    They cover study, career leads, brief, health, schedule tick, evolve and graph core, and each
