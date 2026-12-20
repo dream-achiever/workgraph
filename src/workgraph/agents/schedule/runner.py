@@ -19,7 +19,6 @@ import fcntl
 import glob
 import json
 import os
-import signal
 import subprocess
 import time
 from collections.abc import Callable, Generator
@@ -28,9 +27,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workgraph import clock
+from workgraph import clock as clock
 from workgraph import report as _report
-from workgraph.agents import procgroup
+from workgraph.agents import procgroup as procgroup
 from workgraph.agents.context import HubPaths
 from workgraph.agents.schedule import conditions, contract, contracts, remedies
 from workgraph.agents.schedule import deadline as step_deadline
@@ -44,12 +43,16 @@ from workgraph.agents.schedule.model import (
     state_dir,
     watch_signature,
 )
+from workgraph.agents.schedule.step import TAIL_CHARS as TAIL_CHARS
+from workgraph.agents.schedule.step import StepResult as StepResult
+from workgraph.agents.schedule.step import _env as _env
+from workgraph.agents.schedule.step import _resolve as _resolve
+from workgraph.agents.schedule.step import run_step as run_step
 from workgraph.state import append_text, rewrite_text, write_text_atomic
 from workgraph.wiring import load_ref
 
 DELEGATE = "workgraph.agents.localmodels.delegate:run"  # resolved at call time
 
-TAIL_CHARS = 4000
 REPORT_TAIL_LINES = 12  # of a failed step's output, in the job's report file
 WAKE_GAP_MINUTES = 20
 ENSURE_POLL_S = 30
@@ -57,92 +60,7 @@ HISTORY_KEEP_BYTES = 512_000
 VPN_ASK_MINUTES = 60  # at most one "turn on VPN" banner per hour
 
 
-# ---- environment (injectable) -----------------------------------------------------
-@dataclass
-class StepResult:
-    argv: list[str]
-    exit: int
-    seconds: float
-    tail: str = ""
-    timed_out: bool = False
-
-
 StepRunner = Callable[..., StepResult]  # (argv, timeout_s, log, cwd="")
-
-
-def _resolve(argv: list[str]) -> list[str]:
-    out = [os.path.expanduser(a) if a.startswith("~") else a for a in argv]
-    if out and out[0] == "workgraph":
-        from workgraph.daemon import resolve_workgraph_executable
-
-        return [*resolve_workgraph_executable(), *out[1:]]
-    return out
-
-
-def _env(home: Path) -> dict[str, str]:
-    from workgraph.agents.hub.model_hours import BACKGROUND_ENV
-    from workgraph.daemon import tool_path_dirs
-
-    env = dict(os.environ)
-    env["PATH"] = ":".join(tool_path_dirs(home))
-    # model work in a job obeys the model hours; `schedule run NAME` (typed by
-    # the developer) sets it to "0" first and is never held back
-    env[BACKGROUND_ENV] = os.environ.get(BACKGROUND_ENV) or "1"
-    # output reaches the log line by line: a step stopped at its time limit
-    # still shows where it was (block-buffered output died with it, 2026-12-14)
-    env["PYTHONUNBUFFERED"] = "1"
-    return env
-
-
-def run_step(argv: list[str], timeout_s: int, log: Path, cwd: str = "") -> StepResult:
-    """Run one step, append its output to ``log``, keep the tail for matching."""
-    start = time.monotonic()
-    log.parent.mkdir(parents=True, exist_ok=True)
-    real = _resolve(argv)
-    try:
-        # its own process group: the time limit stops the step and every
-        # command it started (an office-queue rebuild), not only the step
-        env = _env(Path.home())
-        # the step can see when it will be stopped (schedule.deadline)
-        env[step_deadline.DEADLINE_ENV] = step_deadline.stamp(timeout_s)
-        # the step's feature log lines nest under its job (ADR-0098); the
-        # log file is named after the job (log_file)
-        from workgraph import featurelog
-
-        env[featurelog.FEATURE_ENV] = env[featurelog.JOB_ENV] = log.stem
-        env.pop(featurelog.RUN_ENV, None)
-        # a workgraph step prints its stack before it is stopped (support.
-        # dump_stack_on_signal); another program might take SIGUSR1 as "exit"
-        dump = signal.SIGUSR1 if argv and argv[0] == "workgraph" else None
-        done = procgroup.run(
-            real,
-            timeout_s,
-            dump=dump,
-            env=env,
-            cwd=os.path.expanduser(cwd) if cwd else None,
-        )
-        rc, out, timed_out = done.returncode, done.stdout + done.stderr, done.timed_out
-        if timed_out:
-            out += f"\n[timed out after {timeout_s}s]"
-            featurelog.write(  # the step's own spans never end: name it here
-                {
-                    "ev": "end",
-                    "path": log.stem,
-                    "job": log.stem,
-                    "outcome": "timeout",
-                    "kind": "timeout",
-                    "msg": f"stopped at its time limit ({timeout_s}s): "
-                    + " ".join(argv)[:120],
-                    "fp": featurelog.fingerprint(log.stem, "timeout", ""),
-                }
-            )
-    except OSError as exc:
-        rc, out, timed_out = 127, f"cannot start {real[0]}: {exc}", False
-    stamp = clock.local().isoformat(timespec="seconds")
-    append_text(log, f"\n=== {stamp} $ {' '.join(argv)}\n{out}\n=== exit {rc}\n")
-    return StepResult(
-        argv, rc, round(time.monotonic() - start, 2), out[-TAIL_CHARS:], timed_out
-    )
 
 
 def _boot_time() -> str:
