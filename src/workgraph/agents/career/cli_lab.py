@@ -21,6 +21,7 @@ from workgraph.agents.career import lab_glomers as glomers
 from workgraph.agents.career import lab_mit as mit
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import career_config as cfgmod
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 EXPLAIN = """A learner's distributed-systems lab run failed. Explain, in at most
@@ -215,7 +216,7 @@ def _read_next(paths: HubPaths, topics: list[str], before: bool = False) -> None
     """Goal pages of your website index about the lab's concepts: before you
     start (``show``) or to read next after a failed run; nothing without an
     index (study.index_source)."""
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     head = index_source.HEADING if before else index_source.READ_NEXT
     for text in index_source.topic_lines(paths, topics, head):

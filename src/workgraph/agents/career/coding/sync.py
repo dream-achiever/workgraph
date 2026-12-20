@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from workgraph import featurelog
 from workgraph.agents.career.coding import cadence, explain, report
@@ -24,6 +24,7 @@ from workgraph.agents.career.coding.net import (
 )
 from workgraph.agents.career.store import now_iso
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 
 Log = Callable[[str], None]
 CookieFn = Callable[[str, str], dict[str, str]]
@@ -34,10 +35,12 @@ class NeedsYou(RuntimeError):
 
 
 def browser_cookies(paths: HubPaths, log: Log) -> CookieFn:
-    from workgraph.agents.study import cookies
+    cookies = feature_hooks.load("study.cookies")
 
     def get(host: str, profile: str) -> dict[str, str]:
-        return cookies.for_host(paths.home, host, profile, log=log)
+        return cast(
+            "dict[str, str]", cookies.for_host(paths.home, host, profile, log=log)
+        )
 
     return get
 

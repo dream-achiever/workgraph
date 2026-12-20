@@ -18,7 +18,7 @@ import html
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from workgraph.agents.career import pipeline
 from workgraph.agents.career.leads import (
@@ -37,6 +37,7 @@ from workgraph.agents.career.leads.digest import is_ai, line
 from workgraph.agents.career.leads.normalize import Lead, minutes_since
 from workgraph.agents.career.store import career_dir, read_obj
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 
 EARLIER_DAYS = gonemod.DAYS  # 7: the runs whose open leads the board shows
 APPLIED_SHOWN = 30
@@ -189,10 +190,10 @@ def build(
 
 def index_on(paths: HubPaths) -> bool:
     """The website index is on and has sites (``study.index_source``)."""
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     try:
-        return index_source.enabled(paths)
+        return cast(bool, index_source.enabled(paths))
     except Exception:  # c) the index is optional: the board never breaks on it
         from workgraph import report
 

@@ -83,3 +83,51 @@ entry = "workgraph.agents.study.srs"
 [[hooks]]
 name = "study.coverage"
 entry = "workgraph.agents.study.coverage"
+
+[[hooks]]
+name = "study.siteindex_star_pair"
+entry = "workgraph.agents.study.siteindex_star_pair"
+
+[[hooks]]
+name = "study.index_source"
+entry = "workgraph.agents.study.index_source"
+
+[[hooks]]
+name = "study.history_recall"
+entry = "workgraph.agents.study.history_recall"
+
+[[hooks]]
+name = "study.jd"
+entry = "workgraph.agents.study.jd"
+
+[[hooks]]
+name = "study.targets"
+entry = "workgraph.agents.study.targets"
+
+[[hooks]]
+name = "study.mastery"
+entry = "workgraph.agents.study.mastery"
+
+[[hooks]]
+name = "study.siteindex_star"
+entry = "workgraph.agents.study.siteindex_star"
+
+[[hooks]]
+name = "study.index_company_questions"
+entry = "workgraph.agents.study.index_company_questions"
+
+[[hooks]]
+name = "study.bookmarks"
+entry = "workgraph.agents.study.bookmarks"
+
+[[hooks]]
+name = "study.sites_bookmarks"
+entry = "workgraph.agents.study.sites_bookmarks"
+
+[[hooks]]
+name = "study.cookies"
+entry = "workgraph.agents.study.cookies"
+
+[[hooks]]
+name = "study.history"
+entry = "workgraph.agents.study.history"

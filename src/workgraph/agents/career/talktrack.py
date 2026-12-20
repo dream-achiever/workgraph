@@ -25,6 +25,7 @@ from pathlib import Path
 
 from workgraph.agents.career import store
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 Chat = Callable[[str, str, str, int], str]
@@ -218,7 +219,7 @@ def gate(
     markdown: str, text: str, threshold: float = GROUNDED
 ) -> tuple[str, list[str]]:
     """``markdown`` without sentences mostly absent from ``text``, and those."""
-    from workgraph.agents.study.history_recall import grounded
+    grounded = feature_hooks.load("study.history_recall").grounded
 
     kept, dropped = [], []
     for line in markdown.splitlines():

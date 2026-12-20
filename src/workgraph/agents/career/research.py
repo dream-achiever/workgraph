@@ -28,6 +28,7 @@ from typing import Any
 
 from workgraph.agents.career import store
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 GROUNDED = 0.5
@@ -127,7 +128,7 @@ def story_fit(
 def gate(points: list[str], source: str) -> tuple[list[str], list[str]]:
     """(kept, dropped): a point stays when ``GROUNDED`` of its words are in
     the posting or the page."""
-    from workgraph.agents.study.history_recall import grounded
+    grounded = feature_hooks.load("study.history_recall").grounded
 
     kept: list[str] = []
     dropped: list[str] = []

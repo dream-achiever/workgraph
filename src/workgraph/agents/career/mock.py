@@ -40,6 +40,7 @@ from typing import Any
 
 from workgraph.agents.career import brag, debrief, review, store
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 
 KINDS = ("design", "behavioural", "lld", "ai", "fde", "scenario")
 LEVELS = ("sde2", "senior", "staff", "principal")
@@ -431,7 +432,8 @@ def judges_for(
     ``configured`` may name ``reviewer`` and ``judge``. Falls back to two
     models of one family, then to one model (the mock is then ``unchecked``).
     """
-    from workgraph.agents.study.models import chat_models, family
+    chat_models = feature_hooks.load("study.models").chat_models
+    family = feature_hooks.load("study.models").family
 
     chat = chat_models(installed)
     named = [configured.get("reviewer", ""), configured.get("judge", "")]

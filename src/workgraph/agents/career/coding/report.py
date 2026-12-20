@@ -11,6 +11,7 @@ from workgraph.agents.career.coding import cadence, explain, mastery, mistakes
 from workgraph.agents.career.coding import store as cstore
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import career_store as store
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 
@@ -59,7 +60,7 @@ def analyse(paths: HubPaths, now: int) -> dict[str, Any]:
 
 def _opened(paths: HubPaths) -> dict[str, str]:
     """LeetCode problems opened in the browser (study history, when on)."""
-    from workgraph.agents.study import history
+    history = feature_hooks.load("study.history")
 
     try:
         return {f"leetcode:{k}": d for k, d in history.opened_problems(paths).items()}
@@ -235,7 +236,7 @@ def problem_page(
     """(topic name, page): a goal page of your website index for the
     problem's most-asked core topic (``mastery.CORE``), trying its two
     most-asked; None when the index is off or has none."""
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     core = sorted(
         (t for t in tags if t in mastery.CORE), key=lambda t: -mastery.CORE[t]
@@ -254,7 +255,7 @@ def pattern_pages(
     """(topic name, page) for your ``n`` weakest topics: a goal page of your
     website index that teaches the topic (``study.index_source``); [] when
     the index is off or empty."""
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     if not table or not index_source.enabled(paths):
         return []

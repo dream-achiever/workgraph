@@ -19,6 +19,7 @@ from workgraph import clock
 from workgraph.agents.career import brag, debrief, mock, review
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import career_config as cfgmod
+from workgraph.agents.hub import feature_hooks
 
 JOB = "career"
 
@@ -178,8 +179,9 @@ def models(
 ) -> tuple[Any, str, list[dict[str, Any]]]:
     """(chat, writer, installed) from the local runtime; raises when none."""
     from workgraph.agents.localmodels.backend import make_runtime
-    from workgraph.agents.study import models as study_models
-    from workgraph.agents.study.cli import _chat
+
+    study_models = feature_hooks.load("study.models")
+    _chat = feature_hooks.load("study.cli")._chat
 
     rt = make_runtime(paths)
     installed = rt.installed()

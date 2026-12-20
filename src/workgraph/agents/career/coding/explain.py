@@ -27,6 +27,7 @@ from workgraph import clock, featurelog
 from workgraph.agents.career.coding import mastery, mistakes
 from workgraph.agents.career.coding import store as cstore
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
@@ -264,7 +265,8 @@ def to_study(paths: HubPaths, notes: dict[str, Any], today: dt.date) -> int:
     """Rewrite the deck (card n = note n) and add new cards to spaced review,
     only when study is set up. Returns the number of cards."""
     from workgraph.agents.hub.study_config import study_dir
-    from workgraph.agents.study import srs
+
+    srs = feature_hooks.load("study.srs")
 
     if not study_dir(paths).is_dir():
         return 0

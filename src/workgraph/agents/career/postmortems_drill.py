@@ -18,11 +18,11 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from workgraph.agents.career import postmortems as pm
 from workgraph.agents.context import HubPaths
-from workgraph.agents.hub import stories_star
+from workgraph.agents.hub import feature_hooks, stories_star
 from workgraph.state import write_text_atomic
 
 QUESTION = (
@@ -86,15 +86,17 @@ def run(
 
 
 def card(e: pm.Entry) -> dict[str, Any]:
-    from workgraph.agents.study.siteindex_star import card as star_card
+    star_card = feature_hooks.load("study.siteindex_star").card
 
     outline: dict[str, list[str]] = {
         "situation": [e.summary], "task": [], "action": [], "result": [],
         "cause": [],
     }  # fmt: skip
-    return star_card(f"{e.company}: {e.summary[:80]}", e.url, outline) | {
-        "postmortem": e.key
-    }
+    return cast(
+        "dict[str, Any]",
+        star_card(f"{e.company}: {e.summary[:80]}", e.url, outline)
+        | {"postmortem": e.key},
+    )
 
 
 def _deck_path(paths: HubPaths) -> Path:
@@ -105,7 +107,7 @@ def _deck_path(paths: HubPaths) -> Path:
 
 def add_card(paths: HubPaths, e: pm.Entry, day: dt.date) -> int:
     """The incident as a review card (once); its number in the deck."""
-    from workgraph.agents.study import srs
+    srs = feature_hooks.load("study.srs")
 
     path = _deck_path(paths)
     try:

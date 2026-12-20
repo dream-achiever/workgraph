@@ -15,7 +15,7 @@ from workgraph import clock
 from workgraph.agents.career import stories, stories_draft, stories_drill
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import career_config as cfgmod
-from workgraph.agents.hub import stories_star
+from workgraph.agents.hub import feature_hooks, stories_star
 
 
 def add_parsers(sub: Any) -> None:
@@ -302,7 +302,7 @@ def _coverage(
 def _examples(paths: HubPaths, gaps: list[str]) -> dict[str, list[dict[str, str]]]:
     """GAP theme -> an incident write-up from your website index whose story
     answers it (a model for the STAR shape, never a story to claim)."""
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     return index_source.incidents_for(paths, gaps) if gaps else {}
 

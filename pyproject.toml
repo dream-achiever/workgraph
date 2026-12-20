@@ -179,34 +179,6 @@ modules = [
 ]
 broken_contract_guidance = "Imports point downward only: entry > features > hub > core > platform (docs/architecture/adr/0105-layered-architecture-one-adr-series.md). Move the shared code down a layer or register it; never add an ignore."
 ignored_imports = [
-    "workgraph.agents.career.cli -> workgraph.agents.study.cli",
-    "workgraph.agents.career.cli -> workgraph.agents.study.models",
-    "workgraph.agents.career.cli_fde -> workgraph.agents.study.index_source",
-    "workgraph.agents.career.cli_lab -> workgraph.agents.study.index_source",
-    "workgraph.agents.career.cli_lld -> workgraph.agents.study.index_source",
-    "workgraph.agents.career.cli_practice -> workgraph.agents.study.index_source",
-    "workgraph.agents.career.cli_prep -> workgraph.agents.study.index_source",
-    "workgraph.agents.career.cli_prep -> workgraph.agents.study.jd",
-    "workgraph.agents.career.cli_prep -> workgraph.agents.study.sites",
-    "workgraph.agents.career.cli_prep -> workgraph.agents.study.targets",
-    "workgraph.agents.career.cli_stories -> workgraph.agents.study.index_source",
-    "workgraph.agents.career.coding.explain -> workgraph.agents.study.srs",
-    "workgraph.agents.career.coding.report -> workgraph.agents.study.history",
-    "workgraph.agents.career.coding.report -> workgraph.agents.study.index_source",
-    "workgraph.agents.career.coding.sync -> workgraph.agents.study.cookies",
-    "workgraph.agents.career.leads.board -> workgraph.agents.study.index_source",
-    "workgraph.agents.career.leads.jobsites -> workgraph.agents.study.bookmarks",
-    "workgraph.agents.career.leads.jobsites -> workgraph.agents.study.sites_bookmarks",
-    "workgraph.agents.career.leads.serve -> workgraph.agents.study.index_company_questions",
-    "workgraph.agents.career.mock -> workgraph.agents.study.models",
-    "workgraph.agents.career.postmortems -> workgraph.agents.study.siteindex_star_pair",
-    "workgraph.agents.career.postmortems_drill -> workgraph.agents.study.siteindex_star",
-    "workgraph.agents.career.postmortems_drill -> workgraph.agents.study.srs",
-    "workgraph.agents.career.research -> workgraph.agents.study.history_recall",
-    "workgraph.agents.career.review -> workgraph.agents.study.mastery",
-    "workgraph.agents.career.review -> workgraph.agents.study.srs",
-    "workgraph.agents.career.stories -> workgraph.agents.study.history_recall",
-    "workgraph.agents.career.talktrack -> workgraph.agents.study.history_recall",
     "workgraph.agents.study.index_source -> workgraph.agents.career.stories",
     "workgraph.agents.study.readiness -> workgraph.agents.career.coding.report",
     "workgraph.agents.study.readiness -> workgraph.agents.career.mock",
@@ -232,17 +204,5 @@ ancestors = [
 depth = 0
 broken_contract_guidance = "Imports point downward only: entry > features > hub > core > platform (docs/architecture/adr/0105-layered-architecture-one-adr-series.md). Move the shared code down a layer or register it; never add an ignore."
 ignored_imports = [
-    "workgraph.agents.study.index_source -> workgraph.agents.career.stories",
-    "workgraph.agents.study.readiness -> workgraph.agents.career.coding.report",
-    "workgraph.agents.study.readiness -> workgraph.agents.career.mock",
-    "workgraph.agents.study.readiness -> workgraph.agents.career.stories",
-    "workgraph.agents.study.session -> workgraph.agents.career.cli_coding",
-    "workgraph.agents.study.session -> workgraph.agents.career.cli_practice",
-    "workgraph.agents.study.session -> workgraph.agents.career.cli_stories",
-    "workgraph.agents.study.siteindex_interview_exp -> workgraph.agents.career.leads.config",
-    "workgraph.agents.study.siteindex_pool -> workgraph.agents.career.kata",
-    "workgraph.agents.study.siteindex_star_pair -> workgraph.agents.career.stories",
-    "workgraph.agents.study.star -> workgraph.agents.career.stories",
-    "workgraph.agents.study.talks -> workgraph.agents.career.voice",
 ]
 # END import-linter contracts

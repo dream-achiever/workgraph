@@ -12,6 +12,7 @@ from workgraph import clock
 from workgraph.agents.career import fde_data, fde_grade, fde_sim, mock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import career_config as cfgmod
+from workgraph.agents.hub import feature_hooks
 
 
 def add_parsers(sub: Any) -> None:
@@ -107,7 +108,7 @@ def _sim(
             score = "-" if ln["score"] is None else f"{ln['score']:.1f}"
             print(f"  {ln['name']:20} {score:>5}  {ln['status']}")
     row = fde_grade.row(sc, meta, dest, res, cov, graded, clock.local())
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     found = index_source.for_topics(paths, fde_sim.read_topics(sc, cov))
     if found:

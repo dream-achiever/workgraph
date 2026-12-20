@@ -21,6 +21,7 @@ from workgraph import clock
 from workgraph.agents.career import lld_metrics, lld_solid, lld_tools, mock, store
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hub import career_config as cfgmod
+from workgraph.agents.hub import feature_hooks
 
 CODE_CAP = 12000
 
@@ -194,7 +195,7 @@ def _cmd(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) ->
 def _read_next(paths: HubPaths, topics: list[str]) -> None:
     """Goal pages of your website index about the principles that cost the
     most points; nothing without an index (study.index_source)."""
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     for text in index_source.topic_lines(paths, topics):
         print(text)
