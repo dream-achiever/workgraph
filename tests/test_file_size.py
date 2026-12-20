@@ -161,6 +161,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "runconfigs_render",
         ("render_eclipse", "render_intellij", "render_script"),
     ),
+    (
+        "agents.doctor",
+        "agents.doctor_checks",
+        ("check_hooks", "check_models", "check_launchers"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
