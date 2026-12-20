@@ -19,6 +19,7 @@ import pytest
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_autosignin as auto
+from workgraph.agents.study import siteindex_cdp
 from workgraph.agents.study import siteindex_headless
 from workgraph.agents.study import siteindex_store as store
 
@@ -206,7 +207,7 @@ def test_cdp_http_uses_urlopen(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_cdp_alive_tab_calls_and_errors(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(auto, "_WS", FakeWS)
+    monkeypatch.setattr(siteindex_cdp, "_WS", FakeWS)
     FakeWS.sent = []
     FakeWS.result = {"result": {"value": "in"}}
     cdp = HttpCdp(
