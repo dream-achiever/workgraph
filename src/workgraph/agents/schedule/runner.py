@@ -326,7 +326,7 @@ def _models_on_battery(paths: HubPaths) -> bool:
     """``models.json`` ``"battery": "normal"``: the developer lets local models
     run at full size on battery (ADR-0061), so a model job need not wait for
     mains power. The default (``small``) and ``off`` keep waiting."""
-    from workgraph.agents.localmodels.policy import load_settings
+    from workgraph.agents.hub.model_policy import load_settings
 
     try:
         return load_settings(paths, ram_bytes=0).battery == "normal"
