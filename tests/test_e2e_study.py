@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -61,3 +62,40 @@ def test_study_pack_gate_job_and_complete(
     assert e2e_hub.broken(paths, job, NOW) == []
     v = study_complete.verdict(paths, NOW)
     assert v.state == "complete", v.why
+
+
+def test_study_tick_that_writes_no_pack_is_incomplete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The tick only starts the background writer: a tick that exits 0 while
+    the due day (by pack folder name) has no pack is ``incomplete``, never
+    ``ok``, and the break names the day and the file it looked for."""
+    import dataclasses
+
+    from workgraph.agents.schedule import runner as sched
+
+    paths = e2e_hub.make_hub(tmp_path, monkeypatch)
+    (paths.agents_dir / "study" / "packs").mkdir(parents=True)
+    # a pack for another day must not count for the due one
+    other = paths.agents_dir / "study" / "packs" / "2026-12-14-some-concept"
+    other.mkdir()
+    (other / "pack.json").write_text("{}")
+    (other / "study.pdf").write_bytes(b"%PDF")
+    ran: list[list[str]] = []
+
+    def tick(argv: list[str], timeout: int, logf: Path, **kw: object) -> Any:
+        ran.append(argv)  # the tick "started a writer" and returned at once
+        return sched.StepResult(argv, 0, 0.1, "")
+
+    env = dataclasses.replace(e2e_hub.in_process_env(lambda: NOW), step=tick)
+    job = study_job(cfgmod.StudyConfig())
+    rep = sched.run_job(paths, job, env=env, force=True, reason="e2e")
+    assert ran and ran[0][:4] == ["workgraph", "agents", "study", "tick"]
+    assert rep.status == "incomplete", rep.summary()
+    assert rep.contract == [
+        {
+            "path": "~/.agents/study",
+            "cause": "output-invalid",
+            "why": "no pack for 2026-12-15 (packs/2026-12-15-*/pack.json)",
+        }
+    ]
