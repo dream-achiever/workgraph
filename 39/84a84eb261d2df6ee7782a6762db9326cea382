@@ -1,0 +1,56 @@
+src/workgraph/agents/career/cli_leads_apply.py
+  s_3edb24a94cb124::t_fbb2f278ec6de5 1-189
+src/workgraph/agents/schedule/runner.py
+  s_3edb24a94cb124::t_9aef78ca353e29 51-66,289,412-417
+src/workgraph/agents/career/leads/config.py
+  s_3edb24a94cb124::t_1a237d2700cae7 165-174,235-241,309-312,357,370-371,387
+src/workgraph/agents/career/coding/mastery.py
+  s_3edb24a94cb124::t_9b9eee8ec49a3e 163-165
+tests/test_career_leads_fresh_cheap.py
+  s_3edb24a94cb124::t_4d2a424705cd57 201,203-206,213,218-220,222-238
+  s_3edb24a94cb124::t_351c04a07bba2c 1-19,21-70,72-76,78-128,130-142,144-146,148,150-173,176-200,202,207-209,211,214-215,221,239-247,249-268,275-276,279-348,352-353,355-356,359-365,368,370-419,423-441
+  s_3edb24a94cb124::t_2a1768971244c2 20,71,77,129,143,174-175,210,212,216-217,349-351,354,357-358,366-367,369,420-422
+  s_3edb24a94cb124::t_dfc7594c4cff67 269-274,277-278
+  s_3edb24a94cb124::t_a08c54826c16b3 147,149,248
+src/workgraph/agents/career/cli_leads_board.py
+  s_3edb24a94cb124::t_fbb2f278ec6de5 1,6-165
+  s_3edb24a94cb124::t_f62a4aeee04521 2-5
+src/workgraph/agents/career/cli_leads.py
+  s_3edb24a94cb124::t_f62a4aeee04521 16-18,25,27,29-47
+  s_3edb24a94cb124::t_806589cf99964c 546
+  s_3edb24a94cb124::t_99619a29acb881 547-583
+  s_3edb24a94cb124::t_9f24734f339244 584
+src/workgraph/agents/career/cli_leads_jobs.py
+  s_3edb24a94cb124::t_fbb2f278ec6de5 1-99
+src/workgraph/agents/career/cli_leads_run.py
+  s_3edb24a94cb124::t_fbb2f278ec6de5 1-13,15-21,23-149,152-158,161-165
+  s_3edb24a94cb124::t_9b9eee8ec49a3e 14,22,150-151,159-160
+src/workgraph/agents/career/leads/fresh.py
+  s_3edb24a94cb124::t_22f31158d04b72 12-17,23-24,38,42,57-112,114-118,130-151,181,187-190,193-196,198-209,246-248
+  s_3edb24a94cb124::t_dfc7594c4cff67 121-122,124-125
+  s_3edb24a94cb124::t_5769751db6aee1 25,113,119-120,123,126-129
+src/workgraph/agents/career/leads/fetch.py
+  s_3edb24a94cb124::t_4a9872febce5e5 7-9,17-18,24,38-43,52,59-63,70-98,100-101,103-122,131-149,151-154,163
+src/workgraph/agents/career/leads/fresh_hold.py
+  s_3edb24a94cb124::t_2fc643fd675af8 1-88,90-99,101-103
+  s_3edb24a94cb124::t_b468fc890851c9 89,100
+src/workgraph/agents/career/cli_leads_config.py
+  s_3edb24a94cb124::t_f62a4aeee04521 2-4
+  s_3edb24a94cb124::t_fbb2f278ec6de5 1,5-384
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3984a84eb261d2df6ee7782a6762db9326cea382",
+  "prompts": {},
+  "sessions": {
+    "s_3edb24a94cb124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f035345-a9c0-47e2-8eaa-1bed4b5aa2fe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
