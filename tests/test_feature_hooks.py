@@ -112,6 +112,7 @@ CUT: list[tuple[str, str]] = [
     ("workgraph.agents.localmodels", "workgraph.agents.study"),
     ("workgraph.agents.review", "workgraph.agents.evolve"),
     ("workgraph.agents.review", "workgraph.agents.learn"),
+    ("workgraph.agents.sync", "workgraph.agents.study"),
 ]
 
 

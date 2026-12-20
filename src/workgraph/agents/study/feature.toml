@@ -67,3 +67,7 @@ entry = "workgraph.agents.study.cli"
 [[hooks]]
 name = "study.kb"
 entry = "workgraph.agents.study.kb"
+
+[[hooks]]
+name = "study.schedule_refresh"
+entry = "workgraph.agents.study.schedule_refresh"
