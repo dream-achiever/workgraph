@@ -263,6 +263,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.cli_lessons",
         ("_cmd_lessons", "_lesson_ids", "_review_lesson_groups"),
     ),
+    (
+        "__main__",
+        "main_parser",
+        ("build_parser", "_add_daemon_verb_args"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
