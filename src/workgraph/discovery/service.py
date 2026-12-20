@@ -6,7 +6,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Protocol
+from typing import (
+    TYPE_CHECKING,  # noqa: F401  an old public name (ADR-0105)
+    Protocol,
+)
 
 from workgraph.config import DiscoveryConfig, effective_discovery_roots
 from workgraph.discovery.models import RepoStatus, fingerprint_git_dir, resolve_git_dir
