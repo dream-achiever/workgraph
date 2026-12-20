@@ -595,7 +595,7 @@ def cmd_agents(args: argparse.Namespace) -> int:
         if command == "work":
             from workgraph.agents import worklog
 
-            return worklog.cmd_work(args, paths)
+            return worklog.cmd_work(args, paths)  # type: ignore[no-any-return]
         if command == "components":
             from workgraph.agents import components
 

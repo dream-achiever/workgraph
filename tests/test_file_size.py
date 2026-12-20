@@ -83,6 +83,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
     ("agents.backup_export", "agents.backup_filter", ("filter_json", "scan_file")),
     ("agents.backup", "agents.backup_cli", ("cmd_backup", "_cmd_run", "_cmd_restore")),
     ("agents.backup", "agents.backup_restore", ("plan_restore", "prune_plan")),
+    (
+        "agents.worklog",
+        "agents.worklog_cli",
+        ("cmd_work", "add_work_parser", "_dispatch"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
