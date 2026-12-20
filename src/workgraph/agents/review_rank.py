@@ -37,6 +37,18 @@ IMPACT: dict[str, int] = {
 }
 
 
+WORK_STALE_DAYS = 3
+
+
+def _age_days(stamp: str, now: float) -> float | None:
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+        try:
+            return (now - time.mktime(time.strptime(stamp[:19], fmt))) / 86400
+        except ValueError:
+            continue
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class Ranked:
     kind: str
@@ -56,7 +68,6 @@ def score(kind: str, age_days: float, bonus: int = 0) -> float:
 
 
 def _age(stamp: str, now: float) -> float:
-    from workgraph.agents.review import _age_days
 
     age = _age_days(stamp, now) if stamp else None
     return age or 0.0
@@ -98,7 +109,6 @@ def _lessons(paths: HubPaths, now: float) -> list[Ranked]:
 
 def _work(paths: HubPaths, now: float) -> list[Ranked]:
     from workgraph.agents import worklog
-    from workgraph.agents.review import WORK_STALE_DAYS
 
     out = []
     for item in worklog.open_items(paths, everywhere=True):

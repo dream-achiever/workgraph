@@ -53,20 +53,22 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workgraph.agents import pending_store
 from workgraph.agents.context import HubPaths, SyncContext
+from workgraph.agents.pending_store import _NAME_RE as _NAME_RE
+from workgraph.agents.pending_store import APPLY_COMMAND as APPLY_COMMAND
+from workgraph.agents.pending_store import SANDBOX_EXEC as SANDBOX_EXEC
+from workgraph.agents.pending_store import _path as _path
+from workgraph.agents.pending_store import _profile as _profile
+from workgraph.agents.pending_store import proposals_dir as proposals_dir
+from workgraph.agents.pending_store import tests_supported as tests_supported
 from workgraph.state import write_text_atomic
 
 Record = dict[str, Any]
 KINDS = ("hooks", "triggers", "chains", "guard", "client-hooks")
 GUARD_LISTS = ("allow", "extra_deny", "extra_prod_words")
-APPLY_COMMAND = "workgraph agents pending apply"
 TEST_TIMEOUT = 10
-_NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 _STEP_RE = re.compile(r"(skill|mcp):[A-Za-z0-9_.:-]+")
-
-
-def proposals_dir(paths: HubPaths) -> Path:
-    return paths.agents_dir / "pending" / "proposals"
 
 
 # ---- targets and validation ---------------------------------------------------
@@ -225,12 +227,6 @@ def proposal_id(kind: str, name: str, client: str | None = None) -> str:
     return "-".join(p for p in (kind, client, name) if p)
 
 
-def _path(paths: HubPaths, pid: str) -> Path:
-    if not _NAME_RE.fullmatch(pid):
-        raise ValueError(f"bad proposal id {pid!r}")
-    return proposals_dir(paths) / f"{pid}.json"
-
-
 def stage(
     paths: HubPaths,
     kind: str,
@@ -362,23 +358,6 @@ def _sandbox(paths: HubPaths, record: Record, root: Path) -> dict[str, str]:
     }
 
 
-SANDBOX_EXEC = "/usr/bin/sandbox-exec"
-
-
-def _profile(root: Path) -> str:
-    """macOS sandbox: no network, writes only inside the throwaway home."""
-    real = str(root.resolve()).replace("\\", "\\\\").replace('"', '\\"')
-    return (
-        "(version 1)(allow default)(deny network*)(deny file-write*)"
-        f'(allow file-write* (subpath "{real}") (literal "/dev/null")'
-        ' (literal "/dev/tty") (regex #"^/dev/fd/"))'
-    )
-
-
-def tests_supported() -> bool:
-    return Path(SANDBOX_EXEC).is_file()
-
-
 def test_commands(record: Record) -> list[str]:
     """The exact shell text a test would run, for the developer to read first."""
     test = record.get("test")
@@ -410,7 +389,7 @@ def run_tests(paths: HubPaths, record: Record) -> list[TestResult]:
     test = record.get("test")
     if not test or record["op"] == "remove":
         return []
-    if not tests_supported():
+    if not pending_store.tests_supported():  # patchable in one place
         return [TestResult(False, "sandbox", f"{SANDBOX_EXEC} not found; not run")]
     root = Path(tempfile.mkdtemp(prefix="wg-proposal-"))
     try:

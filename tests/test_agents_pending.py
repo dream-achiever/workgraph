@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from workgraph.agents import HubPaths, doctor, guard, todo
+from workgraph.agents import HubPaths, doctor, guard, pending_store, todo
 from workgraph.agents import pending as pd
 from workgraph.agents.context import SyncContext
 
@@ -332,7 +332,7 @@ def test_failing_tests_stage_nothing(paths: HubPaths, code_repo: Path) -> None:
 def test_without_sandbox_patch_is_untested(
     paths: HubPaths, code_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(pd, "tests_supported", lambda: False)
+    monkeypatch.setattr(pending_store, "tests_supported", lambda: False)
     rec = ps.stage_patch(paths, repo=code_repo, diff=FIX, tests="sh check.sh",
                          why="w", agent="t")  # fmt: skip
     assert rec["test_status"] == "untested"
@@ -348,7 +348,7 @@ def test_patch_that_does_not_apply_is_refused(paths: HubPaths, code_repo: Path) 
 def test_apply_refuses_when_file_changed_since_staging(
     paths: HubPaths, code_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(pd, "tests_supported", lambda: False)
+    monkeypatch.setattr(pending_store, "tests_supported", lambda: False)
     rec = ps.stage_patch(paths, repo=code_repo, diff=FIX, tests="true", why="w",
                          agent="t")  # fmt: skip
     (code_repo / "calc.py").write_text("def add(a, b):\n    return a - b  # edited\n")
@@ -366,7 +366,7 @@ def test_cli_stage_patch_and_show(
 ) -> None:
     import argparse
 
-    monkeypatch.setattr(pd, "tests_supported", lambda: False)
+    monkeypatch.setattr(pending_store, "tests_supported", lambda: False)
     parser = argparse.ArgumentParser()
     pd.add_pending_parser(parser.add_subparsers(dest="command"))
     diff = tmp_path / "fix.diff"

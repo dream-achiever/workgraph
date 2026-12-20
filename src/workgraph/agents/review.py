@@ -32,13 +32,14 @@ from typing import Any
 
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
+from workgraph.agents.review_rank import WORK_STALE_DAYS as WORK_STALE_DAYS
+from workgraph.agents.review_rank import _age_days as _age_days
 from workgraph.state import write_text_atomic
 
 REVIEW_EVERY_SECONDS = 6 * 3600
 TODO_STALE_DAYS = 7
 LESSONS_WAITING_LIMIT = 10
 INFERRED_STALE_DAYS = 7
-WORK_STALE_DAYS = 3
 # Session-start hook output: "brief" (default, counts + one command each) or
 # "full" (every component skill and work item, the pre-2026-12-18 output).
 SESSION_BLOCK_ENV = "WORKGRAPH_SESSION_BLOCK"
@@ -54,15 +55,6 @@ def review_path(paths: HubPaths) -> Path:
 class Section:
     title: str
     lines: list[str] = field(default_factory=list)
-
-
-def _age_days(stamp: str, now: float) -> float | None:
-    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
-        try:
-            return (now - time.mktime(time.strptime(stamp[:19], fmt))) / 86400
-        except ValueError:
-            continue
-    return None
 
 
 # ---- sources (each returns lines; a broken source becomes one line, never a crash)
