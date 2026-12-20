@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Stage D of ADR-0105: no source file over 800 lines.
+
+The files that were longer when Stage D started are listed in :data:`OVER`
+with their length then. The list may only shrink: a listed file may not grow
+past its number, a file that is split under the limit must leave the list,
+and a file not listed may never pass the limit. A split keeps every old name
+(the old module imports the moved names back), checked in :data:`SPLITS`.
+"""
+
+from __future__ import annotations
+
+import importlib
+from pathlib import Path
+
+import pytest
+
+import workgraph
+
+SRC = Path(workgraph.__file__).resolve().parent
+LIMIT = 800
+
+# path under src/workgraph -> its line count when Stage D started (a ceiling)
+OVER: dict[str, int] = {
+    "__main__.py": 2619,
+    "agents/backup.py": 1949,
+    "agents/career/cli_leads.py": 1210,
+    "agents/cli.py": 1704,
+    "agents/doctor.py": 1428,
+    "agents/feedback.py": 933,
+    "agents/guard.py": 1581,
+    "agents/mcp_gate.py": 1440,
+    "agents/projects.py": 830,
+    "agents/schedule/runner.py": 848,
+    "agents/study/bookmarks.py": 891,
+    "agents/study/check.py": 808,
+    "agents/study/cli.py": 1356,
+    "agents/study/cli_manage.py": 806,
+    "agents/study/cli_site.py": 1329,
+    "agents/study/generate.py": 905,
+    "agents/study/history.py": 925,
+    "agents/study/runner.py": 1751,
+    "agents/study/siteindex_autosignin.py": 822,
+    "agents/study/siteindex_crawl.py": 1088,
+    "agents/study/siteindex_pageaudit.py": 974,
+    "agents/study/siteindex_run.py": 950,
+    "agents/study/sites.py": 827,
+    "agents/worklog.py": 1192,
+    "daemon.py": 1737,
+    "graph/blast_radius.py": 874,
+    "graph/config_refs.py": 1053,
+    "runconfigs.py": 1135,
+}
+
+
+def _lengths() -> dict[str, int]:
+    return {
+        str(f.relative_to(SRC)): len(f.read_text(encoding="utf-8").splitlines())
+        for f in SRC.rglob("*.py")
+        if "__pycache__" not in f.parts
+    }
+
+
+def test_no_file_passes_the_limit_or_its_old_length() -> None:
+    bad = {
+        rel: n
+        for rel, n in _lengths().items()
+        if n > LIMIT and (rel not in OVER or n > OVER[rel])
+    }
+    assert bad == {}, f"split these under {LIMIT} lines (ADR-0105)"
+
+
+def test_a_file_split_under_the_limit_leaves_the_list() -> None:
+    lengths = _lengths()
+    done = sorted(rel for rel in OVER if lengths.get(rel, 0) <= LIMIT)
+    assert done == [], "remove these from OVER: they are under the limit now"
+
+
+# (old module, name, new module): names a split moved; the old module keeps them
+SPLITS: list[tuple[str, str, str]] = [
+    ("workgraph.agents.backup", n, "workgraph.agents.backup_export")
+    for n in ("build_export", "build_manifest", "Export", "never", "README_TEXT")
+] + [
+    (old, n, "workgraph.agents.backup_filter")
+    for old in ("workgraph.agents.backup", "workgraph.agents.backup_export")
+    for n in ("filter_json", "filter_markdown", "Filter", "scan_file", "MAX_FILE")
+]
+
+
+@pytest.mark.parametrize(("old", "name", "new"), SPLITS)
+def test_split_name_is_the_same_object_at_the_old_path(
+    old: str, name: str, new: str
+) -> None:
+    assert getattr(importlib.import_module(old), name) is getattr(
+        importlib.import_module(new), name
+    )

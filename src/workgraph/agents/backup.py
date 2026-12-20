@@ -51,7 +51,6 @@ from __future__ import annotations
 
 import argparse
 import fcntl
-import hashlib
 import json
 import os
 import re
@@ -61,131 +60,63 @@ import sys
 import tempfile
 import time
 import tomllib
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from workgraph import clock
+from workgraph.agents.backup_export import _CODE_SECRET_RULES as _CODE_SECRET_RULES
+from workgraph.agents.backup_export import _DROP as _DROP
+from workgraph.agents.backup_export import _ITEM_RE as _ITEM_RE
+from workgraph.agents.backup_export import _REGEX_LITERAL_RE as _REGEX_LITERAL_RE
+from workgraph.agents.backup_export import _TEXT_SECRET_RULES as _TEXT_SECRET_RULES
+from workgraph.agents.backup_export import _WORD_EDGE_L as _WORD_EDGE_L
+from workgraph.agents.backup_export import _WORD_EDGE_R as _WORD_EDGE_R
+from workgraph.agents.backup_export import ARCHIVE_DIR as ARCHIVE_DIR
+from workgraph.agents.backup_export import CORE as CORE
+from workgraph.agents.backup_export import GENERATED_NAMES as GENERATED_NAMES
+from workgraph.agents.backup_export import INSTALLER_SKILLS as INSTALLER_SKILLS
+from workgraph.agents.backup_export import MAX_FILE as MAX_FILE
+from workgraph.agents.backup_export import NEVER as NEVER
+from workgraph.agents.backup_export import NEVER_DIRS as NEVER_DIRS
+from workgraph.agents.backup_export import README_TEXT as README_TEXT
+from workgraph.agents.backup_export import SKIP_PARTS as SKIP_PARTS
+from workgraph.agents.backup_export import SKIP_SUFFIXES as SKIP_SUFFIXES
+from workgraph.agents.backup_export import BackupConfig as BackupConfig
+from workgraph.agents.backup_export import Export as Export
+from workgraph.agents.backup_export import Filter as Filter
+from workgraph.agents.backup_export import _auto_kind as _auto_kind
+from workgraph.agents.backup_export import _level as _level
+from workgraph.agents.backup_export import _read_text as _read_text
+from workgraph.agents.backup_export import _regex_literal as _regex_literal
+from workgraph.agents.backup_export import _term_entries as _term_entries
+from workgraph.agents.backup_export import _tree_digest as _tree_digest
+from workgraph.agents.backup_export import _workgraph_version as _workgraph_version
+from workgraph.agents.backup_export import build_export as build_export
+from workgraph.agents.backup_export import build_manifest as build_manifest
+from workgraph.agents.backup_export import filter_json as filter_json
+from workgraph.agents.backup_export import filter_markdown as filter_markdown
+from workgraph.agents.backup_export import is_gstack_skill as is_gstack_skill
+from workgraph.agents.backup_export import md_blocks as md_blocks
+from workgraph.agents.backup_export import never as never
+from workgraph.agents.backup_export import node_packages as node_packages
+from workgraph.agents.backup_export import scan_file as scan_file
+from workgraph.agents.backup_export import secret_hit_lines as secret_hit_lines
+from workgraph.agents.backup_export import term_pattern as term_pattern
+from workgraph.agents.backup_export import text_secret_hits as text_secret_hits
 from workgraph.agents.context import HubPaths, SyncContext
-from workgraph.agents.secrets import (
-    URL_CREDENTIALS_RE,
-    VALUE_RE,
-    find_secrets,
-    is_reference,
-)
+from workgraph.agents.secrets import URL_CREDENTIALS_RE as URL_CREDENTIALS_RE
+from workgraph.agents.secrets import VALUE_RE as VALUE_RE
+from workgraph.agents.secrets import find_secrets
+from workgraph.agents.secrets import is_reference as is_reference
 from workgraph.state import write_text_atomic
 
 BACKUP_LABEL = "com.workgraph.agents-backup"
 BACKUP_INTERVAL_SECONDS = 3600  # informational: the schedule is an hourly calendar slot
 BACKUP_MINUTE = 17  # launchd StartCalendarInterval minute: hourly, and once after wake
-MAX_FILE = 2 * 1024 * 1024
 DEFAULT_KEEP = 20
 DEFAULT_DAYS = 14
-
-# Portable core: (path under home, kind).
-#   doc     Markdown, soft-filtered by block       json   entries filtered
-#   file    copied when clean                     tree   every clean file
-#   skills  one folder per skill                  memory facts + rebuilt index
-CORE: tuple[tuple[str, str], ...] = (
-    (".agents/AGENTS.md", "doc"),
-    (".agents/README.md", "doc"),
-    (".agents/guides", "tree"),
-    (".agents/chains.json", "json"),
-    (".agents/hooks.json", "json"),
-    (".agents/lessons/ledger.json", "json"),
-    (".agents/todo/queue.json", "json"),
-    (".agents/worklog", "tree"),
-    (".agents/skills", "skills"),
-    (".agents/memory", "memory"),
-    (".agents/connections.json", "json"),
-    (".agents/clients.toml", "file"),
-    (".agents/doctor.json", "json"),
-    (".agents/gate.json", "json"),
-    (".agents/guard.json", "json"),
-    (".agents/hub.json", "json"),
-    (".agents/secret-providers.toml", "file"),
-    (".mcp/servers.json", "json"),
-    (".mcp/bin", "tree"),
-)
-# Never copied, whatever the config says.
-NEVER = frozenset(
-    {
-        ".agents/backup-filter.json",
-        ".agents/backup.json",
-        ".agents/.backup-state.json",
-        ".agents/employer.json",
-    }
-)
-# Folders never copied, whatever the config says: career data (brag log,
-# debriefs, mocks) is private and may hold employer material (ADR-0081).
-NEVER_DIRS = (".agents/career/",)
-# Retired skills (`agents skills archive|park`): a secret-looking value there
-# leaves the file out instead of blocking the run (Export._leave_out_archived_secret).
-ARCHIVE_DIR = ".agents/skills-archive/"
-
-
-def never(rel: str) -> bool:
-    return rel in NEVER or any(
-        rel.startswith(d) or rel == d.rstrip("/") for d in NEVER_DIRS
-    )
-
-
-# ".trash": a skill installer's bin of removed skills (deleted content, never copied).
-SKIP_PARTS = frozenset(
-    {
-        "__pycache__",
-        ".DS_Store",
-        ".git",
-        "node_modules",
-        ".pytest_cache",
-        ".venv",
-        ".trash",
-    }
-)
-SKIP_SUFFIXES = (".pyc", ".log", ".lock")
-# Generated files whose content changes without a real change.
-GENERATED_NAMES = frozenset({"OPEN.md"})
-# Skills an installer writes; recorded in the manifest, not copied.
-INSTALLER_SKILLS = frozenset({"graphify", "synced", "gstack", ".system"})
-
-
-def is_gstack_skill(head: str) -> bool:
-    """gstack-generated skill: "(gstack)" in the description, or gstack's own
-    ``preamble-tier:`` front-matter key (some gstack skills lack the suffix)."""
-    front = head.split("---", 2)[1] if head.startswith("---") else ""
-    return "(gstack)" in head or "\npreamble-tier:" in f"\n{front}"
-
-
-# Text secret rules for the rescan. ``looks_secret``'s loose inline-assignment
-# rule is left out for prose ("Secret: see Keychain" is not a secret); the
-# quoted-literal rule below covers real assignments.
-_TEXT_SECRET_RULES: dict[str, re.Pattern[str]] = {
-    "known-token-format": VALUE_RE,
-    "jwt": re.compile(
-        r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"
-    ),
-    "aws-secret": re.compile(r"(?i)aws_secret_access_key\s*[:=]\s*[^\s$<{]{20,}"),
-    # No leading word boundary: FOO_TOKEN = "..." and MY_PASSWORD: '...' count.
-    "assigned-secret": re.compile(
-        r"(?i)(password|passwd|secret|api[_-]?key|token)[A-Za-z0-9_]*\s*[:=]\s*"
-        r"['\"][^'\"\s$<{]{8,}['\"]"
-    ),
-}
-# Only outside prose Markdown, where "Token: see the Keychain" is normal text.
-_CODE_SECRET_RULES: dict[str, re.Pattern[str]] = {
-    # export API_TOKEN=abcd1234... (unquoted literal; $VAR, $(cmd), <ref> are fine)
-    "unquoted-assigned-secret": re.compile(
-        r"(?im)^\s*(?:export\s+)?[A-Za-z0-9_]*"
-        r"(password|passwd|secret|token|api[_-]?key)[A-Za-z0-9_]*\s*=\s*"
-        r"(?![$<{(])[^\s\"'#;()\[\]$]{8,}\s*$"
-    ),
-    "bearer-credential": re.compile(
-        r"(?im)(?:authorization\s*[:=]\s*['\"]?\s*)?\b(bearer|basic)\s+"
-        r"(?![$<{])[A-Za-z0-9._~+/=-]{16,}"
-    ),
-}
 
 
 # ---- locations ----------------------------------------------------------------
@@ -206,14 +137,6 @@ def state_path(paths: HubPaths) -> Path:
 
 def report_path(paths: HubPaths) -> Path:
     return paths.agents_dir / "pending" / "hub-backup-report.md"
-
-
-@dataclass(frozen=True, slots=True)
-class BackupConfig:
-    remote: str
-    checkout: Path
-    include: tuple[str, ...] = ()
-    exclude: tuple[str, ...] = ()
 
 
 def default_checkout(paths: HubPaths) -> Path:
@@ -267,129 +190,6 @@ class FilterMissingError(RuntimeError):
     pass
 
 
-# A term matches a whole word part. Word parts end at anything that is not a
-# letter (digits, ``_``, ``-``, ``.``) and at a camelCase hump, so ``natco``
-# hits ``natcoKey``, ``myNatco`` and ``natco_2`` but not ``signature`` for
-# ``nat``. Letter classes are case-sensitive inside the ignore-case pattern.
-_WORD_EDGE_L = r"(?:(?<![A-Za-z])|(?<=(?-i:[a-z]))(?=(?-i:[A-Z])))"
-_WORD_EDGE_R = (
-    r"(?:(?![A-Za-z])|(?<=(?-i:[a-z]))(?=(?-i:[A-Z]))"
-    r"|(?<=(?-i:[A-Z]))(?=(?-i:[A-Z][a-z])))"
-)
-
-
-def _term_entries(raw: Any) -> list[tuple[str, bool]]:
-    """``doc_terms``/``name_terms`` entries as ``(term, substring)``.
-
-    A plain string matches whole word parts only (see ``_WORD_EDGE_L``), so
-    ``acme`` hits ``acme-api``, ``acmeApi`` and ``ACME42`` but not ``acmeist``.
-    ``{"term": "...", "substring": true}`` opts one term into substring
-    matching (product plan v3 D4).
-    """
-    out: list[tuple[str, bool]] = []
-    for entry in raw or ():
-        if isinstance(entry, dict):
-            term = str(entry.get("term") or "")
-            substring = bool(entry.get("substring"))
-        else:
-            term, substring = str(entry), False
-        if term:
-            out.append((term, substring))
-    return out
-
-
-def term_pattern(term: str, substring: bool = False) -> str:
-    """Regex source for one filter term (case is ignored by the caller)."""
-    escaped = re.escape(term)
-    return escaped if substring else f"{_WORD_EDGE_L}{escaped}{_WORD_EDGE_R}"
-
-
-@dataclass(frozen=True)
-class Filter:
-    hard: tuple[re.Pattern[str], ...] = ()
-    soft: re.Pattern[str] | None = None
-    name_terms: tuple[str, ...] = ()
-    allow_names: frozenset[str] = frozenset()
-    soft_terms: tuple[tuple[str, re.Pattern[str]], ...] = ()
-    name_patterns: tuple[tuple[str, re.Pattern[str]], ...] = ()
-
-    @classmethod
-    def from_data(cls, data: dict[str, Any]) -> Filter:
-        hard = tuple(
-            re.compile(str(p), re.IGNORECASE)
-            for p in data.get("content_patterns") or ()
-            if p
-        )
-        doc = _term_entries(data.get("doc_terms"))
-        soft = (
-            re.compile("|".join(term_pattern(t, s) for t, s in doc), re.IGNORECASE)
-            if doc
-            else None
-        )
-        names = _term_entries(data.get("name_terms"))
-        return cls(
-            hard=hard,
-            soft=soft,
-            name_terms=tuple(t.lower() for t, _ in names),
-            allow_names=frozenset(str(n) for n in data.get("allow_names") or ()),
-            soft_terms=tuple(
-                (t, re.compile(term_pattern(t, s), re.IGNORECASE)) for t, s in doc
-            ),
-            name_patterns=tuple(
-                (t, re.compile(term_pattern(t, s), re.IGNORECASE)) for t, s in names
-            ),
-        )
-
-    def hard_hit(self, text: str) -> bool:
-        return any(rx.search(text) for rx in self.hard)
-
-    def soft_hit(self, text: str) -> bool:
-        return bool(self.soft and self.soft.search(text))
-
-    def any_hit(self, text: str) -> bool:
-        return self.hard_hit(text) or self.soft_hit(text)
-
-    def name_term(self, rel: str) -> str | None:
-        """The ``name_terms`` entry that keeps ``rel`` home, if any."""
-        parts = Path(rel).parts
-        if parts and parts[-1] in self.allow_names:
-            return None
-        for term, rx in self.name_patterns:
-            if any(rx.search(p) for p in parts):
-                return term
-        return None
-
-    def name_blocked(self, rel: str) -> bool:
-        return self.name_term(rel) is not None
-
-    def explain(self, text: str, *, soft: bool = True) -> list[tuple[int, str]]:
-        """``(line, label)`` for every filter hit; never the matched text.
-
-        Hard patterns are named by index (``content_patterns[2]``) because a
-        pattern can spell out what it protects; terms are the user's own words
-        and are named as written.
-        """
-        hits: list[tuple[int, str]] = []
-        for number, line in enumerate(text.splitlines(), 1):
-            for idx, rx in enumerate(self.hard):
-                if rx.search(line):
-                    hits.append((number, f"content_patterns[{idx}]"))
-            if soft:
-                for term, rx in self.soft_terms:
-                    if rx.search(line):
-                        hits.append((number, f"doc term {term!r}"))
-        return hits
-
-    def first_hit(self, text: str, *, soft: bool = True) -> str:
-        """Short ``label, line N`` for the first hit, for skip reasons."""
-        hits = self.explain(text, soft=soft)
-        if not hits:
-            return ""
-        line, label = hits[0]
-        more = f", +{len(hits) - 1} more" if len(hits) > 1 else ""
-        return f"{label}, line {line}{more}"
-
-
 def load_filter(paths: HubPaths) -> Filter:
     """The local filter; refuse to run without it (fail closed)."""
     path = filter_path(paths)
@@ -411,198 +211,6 @@ def load_filter(paths: HubPaths) -> Filter:
         return Filter.from_data(data)
     except re.error as exc:
         raise FilterMissingError(f"{path}: bad content pattern ({exc})") from exc
-
-
-# ---- Markdown blocks ----------------------------------------------------------
-_ITEM_RE = re.compile(r"^(\s*)([-*+]|\d+[.)])\s")
-
-
-def md_blocks(text: str) -> list[tuple[str, list[str]]]:
-    """Markdown as blocks: code, heading (h1..h6), table row, item, para, blank."""
-    lines = text.split("\n")
-    blocks: list[tuple[str, list[str]]] = []
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        if line.lstrip().startswith("```"):
-            j = i + 1
-            while j < len(lines) and not lines[j].lstrip().startswith("```"):
-                j += 1
-            blocks.append(("code", lines[i : j + 1]))
-            i = j + 1
-            continue
-        if not line.strip():
-            blocks.append(("blank", [line]))
-            i += 1
-            continue
-        if line.startswith("#"):
-            level = len(line) - len(line.lstrip("#"))
-            blocks.append((f"h{level}", [line]))
-            i += 1
-            continue
-        if line.lstrip().startswith("|"):
-            blocks.append(("row", [line]))
-            i += 1
-            continue
-        match = _ITEM_RE.match(line)
-        if match:
-            indent = len(match.group(1))
-            j = i + 1
-            while (
-                j < len(lines)
-                and lines[j].strip()
-                and not _ITEM_RE.match(lines[j])
-                and len(lines[j]) - len(lines[j].lstrip()) > indent
-                and not lines[j].lstrip().startswith("|")
-            ):
-                j += 1
-            blocks.append(("item", lines[i:j]))
-            i = j
-            continue
-        j = i + 1
-        while (
-            j < len(lines)
-            and lines[j].strip()
-            and not lines[j].startswith("#")
-            and not _ITEM_RE.match(lines[j])
-            and not lines[j].lstrip().startswith(("|", "```"))
-        ):
-            j += 1
-        blocks.append(("para", lines[i:j]))
-        i = j
-    return blocks
-
-
-def _level(kind: str) -> int:
-    return int(kind[1:]) if kind.startswith("h") and kind[1:].isdigit() else 0
-
-
-def filter_markdown(text: str, rules: Filter) -> tuple[str, int]:
-    """Drop blocks with a soft term; keep headings consistent.
-
-    A dropped heading takes its whole section (down to the next heading of
-    the same or a higher level). A heading left with nothing under it is
-    removed. Front matter is all-or-nothing. Returns ``(text, dropped)``;
-    an empty text means nothing is left.
-    """
-    if text.startswith("---\n"):
-        end = text.find("\n---", 4)
-        if end > 0 and rules.any_hit(text[: end + 4]):
-            return "", 1
-    kept: list[tuple[str, list[str]]] = []
-    dropped = 0
-    skip_level: int | None = None
-    for kind, lines in md_blocks(text):
-        if skip_level is not None:
-            if _level(kind) and _level(kind) <= skip_level:
-                skip_level = None
-            else:
-                dropped += kind != "blank"
-                continue
-        if kind != "blank" and rules.any_hit("\n".join(lines)):
-            dropped += 1
-            if _level(kind):
-                skip_level = _level(kind)
-            continue
-        kept.append((kind, lines))
-    out: list[str] = []
-    for idx, (kind, lines) in enumerate(kept):
-        if _level(kind):
-            rest = [k for k, _ in kept[idx + 1 :] if k != "blank"]
-            if not rest or (_level(rest[0]) and _level(rest[0]) <= _level(kind)):
-                continue
-        out.extend(lines)
-    result = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip() + "\n"
-    if not re.sub(r"[#\s]", "", result):
-        return "", dropped
-    return result, dropped
-
-
-_DROP = object()
-
-
-def filter_json(node: Any, rules: Filter) -> Any:
-    """Remove dict entries and list items whose key or value matches."""
-    if isinstance(node, dict):
-        out: dict[str, Any] = {}
-        for key, value in node.items():
-            if rules.any_hit(str(key)):
-                continue
-            kept = filter_json(value, rules)
-            if kept is not _DROP:
-                out[key] = kept
-        return out
-    if isinstance(node, list):
-        return [x for x in (filter_json(v, rules) for v in node) if x is not _DROP]
-    # Numbers too: an account id is a number. bool is an int, but never a hit.
-    scalar = isinstance(node, (str, int, float)) and not isinstance(node, bool)
-    if scalar and rules.any_hit(str(node)):
-        return _DROP
-    return node
-
-
-# ---- secret rescan ------------------------------------------------------------
-# A regex source (``TOKEN_SOURCE = '\\d+(?:\\.\\d+)*'``) is code, not a secret:
-# escaped classes or a non-capturing group never appear in generated tokens.
-_REGEX_LITERAL_RE = re.compile(r"\\\\?[dwsDWSb]|\(\?[:=!<]")
-
-
-def _regex_literal(assignment: str) -> bool:
-    quoted = re.search(r"['\"]([^'\"]*)['\"]\s*$", assignment)
-    return bool(quoted and _REGEX_LITERAL_RE.search(quoted.group(1)))
-
-
-def text_secret_hits(text: str, *, prose: bool = True) -> list[str]:
-    """Rule names that match ``text``; ``prose=False`` adds the code-only rules."""
-    rules = (
-        _TEXT_SECRET_RULES if prose else {**_TEXT_SECRET_RULES, **_CODE_SECRET_RULES}
-    )
-    hits = [
-        name
-        for name, rx in rules.items()
-        if any(not _regex_literal(m.group(0)) for m in rx.finditer(text))
-    ]
-    for match in URL_CREDENTIALS_RE.finditer(text):
-        if not is_reference(match.group(1)):
-            hits.append("url-credentials")
-            break
-    return hits
-
-
-def scan_file(path: Path) -> list[str]:
-    """Rule names that matched in one built file (never the value)."""
-    text = _read_text(path)
-    if text is None:
-        return ["binary or unreadable"]
-    hits: list[str] = []
-    data: Any = None
-    if path.suffix in {".json", ".toml"}:
-        try:
-            data = json.loads(text) if path.suffix == ".json" else tomllib.loads(text)
-        except ValueError:
-            data = None
-    if data is not None:
-        hits += [f"secret at {key}" for key in find_secrets(data)]
-    hits += secret_hit_lines(text, prose=path.suffix == ".md")
-    return sorted(set(hits))
-
-
-def secret_hit_lines(text: str, *, prose: bool = True) -> list[str]:
-    """``rule (line N)`` for each secret rule that matches; never the value.
-
-    Rules are tried line by line first, so the report can point at a line;
-    a rule that matches only across lines is reported without one.
-    """
-    found: dict[str, int | None] = {}
-    for number, line in enumerate(text.splitlines(), 1):
-        for name in text_secret_hits(line, prose=prose):
-            found.setdefault(name, number)
-    for name in text_secret_hits(text, prose=prose):
-        found.setdefault(name, None)
-    return [
-        f"{name} (line {line})" if line is not None else name
-        for name, line in found.items()
-    ]
 
 
 @dataclass
@@ -711,380 +319,6 @@ def scan_tree(root: Path) -> list[tuple[str, list[str]]]:
             if hits:
                 found.append((rel, hits))
     return found
-
-
-# ---- export -------------------------------------------------------------------
-def _read_text(path: Path) -> str | None:
-    try:
-        if path.stat().st_size > MAX_FILE:
-            return None
-        data = path.read_bytes()
-    except OSError:
-        return None
-    if b"\x00" in data[:8192]:
-        return None
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
-
-
-@dataclass
-class Export:
-    """One build of the portable core into ``out/home``."""
-
-    paths: HubPaths
-    rules: Filter
-    out: Path
-    exclude: tuple[str, ...] = ()
-    included: list[str] = field(default_factory=list)
-    excluded: list[tuple[str, str]] = field(default_factory=list)
-    linked: list[str] = field(default_factory=list)
-    installer_owned: list[dict[str, str]] = field(default_factory=list)
-
-    @property
-    def home(self) -> Path:
-        return self.paths.home
-
-    def skip(self, rel: str, why: str) -> None:
-        self.excluded.append((rel, why))
-
-    def _excluded_by_config(self, rel: str) -> bool:
-        p = Path(rel)
-        return any(
-            rel == e or p.match(e) or rel.startswith(e.rstrip("/") + "/")
-            for e in self.exclude
-        )
-
-    def write(self, rel: str, text: str, mode: int | None = None) -> None:
-        dest = self.out / "home" / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        write_text_atomic(dest, text)
-        if mode is not None:
-            os.chmod(dest, (mode & 0o755) | 0o600)
-        self.included.append(rel)
-
-    def file(self, rel: str, kind: str = "file") -> None:
-        src = self.home / rel
-        if never(rel) or self._excluded_by_config(rel):
-            return
-        if src.is_symlink():
-            self.linked.append(rel)
-            return
-        term = self.rules.name_term(rel)
-        if term is not None:
-            self.skip(rel, f"filtered name (name term {term!r})")
-            return
-        text = _read_text(src)
-        if text is None:
-            self.skip(rel, "binary, unreadable or larger than 2 MB")
-            return
-        if kind == "json" or (kind == "file" and rel.endswith(".json")):
-            try:
-                data = json.loads(text)
-            except ValueError:
-                self.skip(rel, "invalid JSON")
-                return
-            text = json.dumps(filter_json(data, self.rules), indent=2) + "\n"
-            if self.rules.hard_hit(text):  # belt and braces after the filter
-                why = self.rules.first_hit(text, soft=False)
-                self.skip(rel, f"hard filter pattern after JSON filtering ({why})")
-                return
-        elif self.rules.hard_hit(text):
-            why = self.rules.first_hit(text, soft=False)
-            self.skip(rel, f"hard filter pattern ({why})")
-            return
-        elif kind == "doc" or rel.endswith(".md"):
-            text, _ = filter_markdown(text, self.rules)
-            if not text:
-                self.skip(rel, "nothing left after the filter")
-                return
-        elif self.rules.soft_hit(text):
-            why = self.rules.first_hit(text)
-            self.skip(rel, f"filtered term outside Markdown ({why})")
-            return
-        self.write(rel, text, src.stat().st_mode)
-        if rel.startswith(ARCHIVE_DIR):
-            self._leave_out_archived_secret(rel)
-
-    def _leave_out_archived_secret(self, rel: str) -> None:
-        """A retired skill (``skills-archive``) whose text holds a secret-looking
-        value (third-party docs ship sample keys) is left out, not copied: one
-        such file blocked the whole hub backup for 20 days (2026-11-24 to
-        2026-12-14). Anywhere else a hit still blocks the run (``scan_tree``)."""
-        dest = self.out / "home" / rel
-        hits = scan_file(dest)
-        if hits:
-            dest.unlink(missing_ok=True)
-            self.included.remove(rel)
-            self.skip(
-                rel, f"archived skill with a secret-looking value ({', '.join(hits)})"
-            )
-
-    def walk(self, rel: str) -> Iterator[str]:
-        base = self.home / rel
-        for root, dirs, files in os.walk(base):
-            root_path = Path(root)
-            for d in list(dirs):
-                if d in SKIP_PARTS:
-                    dirs.remove(d)
-                elif (root_path / d).is_symlink():
-                    self.linked.append(str((root_path / d).relative_to(self.home)))
-                    dirs.remove(d)
-            dirs.sort()
-            for name in sorted(files):
-                if (
-                    name in SKIP_PARTS
-                    or name in GENERATED_NAMES
-                    or name.endswith(SKIP_SUFFIXES)
-                ):
-                    continue
-                yield str((root_path / name).relative_to(self.home))
-
-    def tree(self, rel: str) -> None:
-        for f in self.walk(rel):
-            self.file(f, "doc" if f.endswith(".md") else "file")
-
-    # skills -------------------------------------------------------------------
-    def _lock_entries(self) -> dict[str, dict[str, Any]]:
-        try:
-            data = json.loads(
-                (self.paths.agents_dir / ".skill-lock.json").read_text("utf-8")
-            )
-        except (OSError, ValueError):
-            return {}
-        skills = data.get("skills") if isinstance(data, dict) else None
-        return skills if isinstance(skills, dict) else {}
-
-    def _installer_owner(self, skill: Path, lock: dict[str, Any]) -> str | None:
-        if skill.name in lock:
-            return "skills.sh"
-        if skill.name in INSTALLER_SKILLS:
-            return skill.name.lstrip(".")
-        head = (_read_text(skill / "SKILL.md") or "")[:2000]
-        if is_gstack_skill(head):
-            return "gstack"
-        return None
-
-    def _version(self, skill: Path, owner: str, lock: dict[str, Any]) -> str:
-        if owner == "skills.sh":
-            entry = lock.get(skill.name) or {}
-            return str(entry.get("skillFolderHash") or entry.get("updatedAt") or "")
-        for cand in (skill / "VERSION", self.paths.skills_dir / owner / "VERSION"):
-            text = _read_text(cand) if cand.is_file() else None
-            if text:
-                return text.strip()
-        return ""
-
-    def skills(self, rel: str) -> None:
-        base = self.home / rel
-        if not base.is_dir():
-            return
-        lock = self._lock_entries()
-        for skill in sorted(base.iterdir()):
-            srel = str(skill.relative_to(self.home))
-            if skill.is_symlink():
-                self.linked.append(srel)
-                continue
-            if (
-                not skill.is_dir()
-                or skill.name in SKIP_PARTS
-                or self._excluded_by_config(srel)
-            ):
-                continue
-            owner = self._installer_owner(skill, lock)
-            if owner is not None:
-                if not self.rules.name_blocked(srel):
-                    self.installer_owned.append(
-                        {
-                            "skill": skill.name,
-                            "owner": owner,
-                            "version": self._version(skill, owner, lock),
-                        }
-                    )
-                continue
-            if self.rules.name_blocked(srel):
-                self.skip(srel, "filtered name")
-                continue
-            files = list(self.walk(srel))
-            # Hard material anywhere, or a soft term in a script: the whole
-            # skill stays home. Soft terms in Markdown drop only those blocks.
-            bad = 0
-            for f in files:
-                text = _read_text(self.home / f)
-                if text is not None and (
-                    self.rules.hard_hit(text)
-                    or (self.rules.soft_hit(text) and not f.endswith(".md"))
-                ):
-                    bad += 1
-            if bad:
-                self.skip(srel, f"filtered content in {bad} file(s)")
-                continue
-            start = len(self.included)
-            for f in files:
-                self.file(f)
-            if not any(p.endswith("/SKILL.md") for p in self.included[start:]):
-                for p in self.included[start:]:
-                    (self.out / "home" / p).unlink(missing_ok=True)
-                del self.included[start:]
-                self.skip(srel, "SKILL.md is filtered")
-
-    # memory -------------------------------------------------------------------
-    def memory(self, rel: str) -> None:
-        base = self.home / rel
-        if not base.is_dir():
-            return
-        for f in self.walk(rel):
-            if Path(f).name == "MEMORY.md" or f in NEVER:
-                continue
-            if self.rules.name_blocked(f):
-                self.skip(f, "filtered name")
-                continue
-            text = _read_text(self.home / f)
-            if text is None or self.rules.any_hit(text):
-                self.skip(f, "filtered content")
-                continue
-            self.write(f, text)
-        # Rebuild each MEMORY.md index from the facts that were kept.
-        for index in sorted(base.rglob("MEMORY.md")):
-            irel = str(index.relative_to(self.home))
-            if self.rules.name_blocked(irel):
-                continue
-            kept = []
-            for line in (_read_text(index) or "").split("\n"):
-                link = re.search(r"\]\(([^)]+)\)", line)
-                if link and str(Path(irel).parent / link.group(1)) not in self.included:
-                    continue
-                if self.rules.any_hit(line):
-                    continue
-                kept.append(line)
-            if any(line.strip() for line in kept if not line.startswith("#")):
-                self.write(irel, "\n".join(kept).rstrip("\n") + "\n")
-
-    def run(self, include: tuple[str, ...] = ()) -> None:
-        sources = list(CORE) + [(rel, "auto") for rel in include]
-        for rel, kind in sources:
-            path = self.home / rel
-            if not path.exists() and not path.is_symlink():
-                continue
-            if self._excluded_by_config(rel):
-                continue
-            if kind == "skills":
-                self.skills(rel)
-            elif kind == "memory":
-                self.memory(rel)
-            elif kind == "tree" or (kind == "auto" and path.is_dir()):
-                term = self.rules.name_term(rel)
-                if term is not None:
-                    self.skip(rel, f"filtered name (name term {term!r})")
-                else:
-                    self.tree(rel)
-            else:
-                self.file(rel, _auto_kind(rel) if kind == "auto" else kind)
-
-
-def _auto_kind(rel: str) -> str:
-    """An ``include`` file gets the filter of its type: JSON entries and markdown
-    blocks carrying filtered material are dropped, other files are all-or-nothing."""
-    if rel.endswith(".json"):
-        return "json"
-    if rel.endswith(".md"):
-        return "doc"
-    return "file"
-
-
-# ---- manifest -----------------------------------------------------------------
-def node_packages(paths: HubPaths) -> dict[str, str]:
-    """``~/.mcp/node`` packages with their locked versions (not copied)."""
-    node = paths.mcp_dir / "node"
-    try:
-        pkg = json.loads((node / "package.json").read_text("utf-8"))
-    except (OSError, ValueError):
-        return {}
-    try:
-        lock = json.loads((node / "package-lock.json").read_text("utf-8"))
-    except (OSError, ValueError):
-        lock = {}
-    locked = lock.get("packages", {}) if isinstance(lock, dict) else {}
-    out: dict[str, str] = {}
-    for name, wanted in sorted((pkg.get("dependencies") or {}).items()):
-        entry = locked.get(f"node_modules/{name}") or {}
-        out[name] = str(entry.get("version") or wanted)
-    return out
-
-
-def _workgraph_version() -> str:
-    from importlib.metadata import PackageNotFoundError, version
-
-    try:
-        return version("workgraph")
-    except PackageNotFoundError:
-        return ""
-
-
-def _tree_digest(root: Path) -> str:
-    digest = hashlib.sha256()
-    for path in sorted(root.rglob("*")):
-        if path.is_file():
-            digest.update(str(path.relative_to(root)).encode())
-            digest.update(hashlib.sha256(path.read_bytes()).digest())
-    return digest.hexdigest()
-
-
-def build_manifest(ex: Export, previous: dict[str, Any]) -> dict[str, Any]:
-    rules = ex.rules
-    linked = sorted(
-        Path(rel).name
-        for rel in ex.linked
-        if rel.startswith(".agents/skills/") and not rules.name_blocked(rel)
-    )
-    manifest: dict[str, Any] = {
-        "generated": clock.local().isoformat(timespec="seconds"),
-        "format": 1,
-        "files": len(ex.included),
-        "left_out": {
-            "filtered_or_unreadable": len(ex.excluded),
-            "linked_skills": linked,
-            "linked_withheld": sum(1 for rel in ex.linked if rules.name_blocked(rel)),
-            "installer_owned_skills": sorted(
-                ex.installer_owned, key=lambda d: d["skill"]
-            ),
-            "node_packages": node_packages(ex.paths),
-            "always": ["secrets", "caches", "logs", "~/.mcp/backups", "node_modules"],
-        },
-        "versions": {
-            "workgraph": _workgraph_version(),
-            "python": sys.version.split()[0],
-        },
-        "content_sha256": _tree_digest(ex.out / "home"),
-    }
-    manifest = filter_json(manifest, rules)
-    same = {k: v for k, v in previous.items() if k != "generated"} == {
-        k: v for k, v in manifest.items() if k != "generated"
-    }
-    if same and previous.get("generated"):
-        manifest["generated"] = previous["generated"]
-    return manifest
-
-
-README_TEXT = """# Agent hub backup (private)
-
-Portable core of an AI agent setup: global rules, skills the owner wrote,
-memory, guides, chains, hooks, lessons, the work log, the MCP registry
-(secret references only) and launchers. Written by
-`workgraph agents backup run`.
-
-Not in here on purpose: secret values, anything the local filter
-(`~/.agents/backup-filter.json`, never backed up) keeps on the machine, and
-installer-owned skills and packages (listed in `manifest.json`).
-
-## Restore on a new machine
-
-1. `git clone <this remote> ~/.agents-backup`
-2. `workgraph agents backup restore --from ~/.agents-backup` (dry run)
-3. `workgraph agents backup restore --from ~/.agents-backup --apply`
-4. Follow the checklist it prints.
-"""
 
 
 # ---- git ----------------------------------------------------------------------
@@ -1226,25 +460,6 @@ def _write_report(
     path = report_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(path, "\n".join(lines) + "\n")
-
-
-def build_export(
-    paths: HubPaths, rules: Filter, out: Path, config: BackupConfig | None
-) -> tuple[Export, dict[str, Any]]:
-    """Build ``out/home`` + manifest from the hub (``out`` is a scratch dir)."""
-    ex = Export(paths, rules, out, exclude=config.exclude if config else ())
-    (out / "home").mkdir(parents=True, exist_ok=True)
-    ex.run(config.include if config else ())
-    previous: dict[str, Any] = {}
-    if config is not None:
-        try:
-            previous = json.loads((config.checkout / "manifest.json").read_text())
-        except (OSError, ValueError):
-            previous = {}
-    manifest = build_manifest(ex, previous)
-    write_text_atomic(out / "manifest.json", json.dumps(manifest, indent=2) + "\n")
-    write_text_atomic(out / "README.md", README_TEXT)
-    return ex, manifest
 
 
 def run_backup(
