@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.172.0] - 2026-12-20
+
+- feat(career): fill employer application forms in one click from a board bookmark, stopping before Submit
+
 ## [0.171.0] - 2026-12-20
 
 - feat(health): give every scheduled job without its own complete check a line from its output contract

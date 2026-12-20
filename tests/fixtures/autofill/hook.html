@@ -1,0 +1,33 @@
+<!-- test stand-in for the workgraph window: fill.js runs with window.__WG_TEST__ on file:// pages only -->
+<script>
+window.__WG_TEST__ = {
+  collectOnly: %(collect)s,
+  answers: %(answers)s,
+  out: function (o) { var p = document.createElement('pre'); p.id = 'wg-out';
+    p.textContent = JSON.stringify(o); document.body.appendChild(p); },
+  collected: function (found) { this.out(found.fields); },
+  reply: function (msg) {
+    var b = atob('%(pdf)s'), u = new Uint8Array(b.length);
+    for (var k = 0; k < b.length; k++) u[k] = b.charCodeAt(k);
+    return {lead: {id: 'x', title: 'T', company: 'Acme'}, answers: this.answers,
+            resume: {name: 'Jane Roe - Backend.pdf', type: 'application/pdf', data: u.buffer}};
+  },
+  done: function (found, rep) {
+    this.out({rep: {filled: rep.filled, resume: rep.resume, empty: rep.empty.map(
+      function (e) { return {label: e.label, why: e.why, required: e.required}; })},
+      fields: found.controls.map(function (c, k) {
+        var box = c.box, f = found.fields[k], v = '';
+        if (c.kind === 'file') v = c.el.files.length ? c.el.files[0].name + ':' + c.el.files[0].size : '';
+        else if (c.els) v = c.els.filter(function (e) { return e.checked; }).map(
+          function (e) { return e.id || e.value; }).join(',');
+        else if (c.kind === 'checkbox') v = c.el.checked ? 'checked' : '';
+        else if (c.kind === 'yesno') v = c.yes.getAttribute('aria-pressed') === 'true' ? 'Yes' : c.no.getAttribute('aria-pressed') === 'true' ? 'No' : '';
+        else if (c.kind === 'select') v = c.el.options[c.el.selectedIndex].textContent;
+        else v = c.el.getAttribute('data-picked') || c.el.value;
+        return {label: f.label, value: v, mark: box.getAttribute('data-wg-fill'),
+                why: box.getAttribute('title') || ''};
+      })});
+  },
+  failed: function (e) { this.out({error: String(e && e.message || e)}); }
+};
+</script>

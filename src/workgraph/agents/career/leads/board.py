@@ -628,6 +628,7 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
             "first, from interview pages in your website index. Then click "
             "<b>I applied</b>: it moves to Applied and into "
             "<code>career jobs</code> with a follow-up in 7 days.</p>"
+            + (_fill_bookmark(cfg) if cfg.autofill else "")
             + just
             + sites
             + _section(
@@ -678,6 +679,25 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
         f"<script>{_JS}</script>"
         + (f"<script>{_QUEUE_JS}</script>" if cfg.queue_size else "")
         + "</body></html>\n"
+    )
+
+
+def _fill_bookmark(cfg: cfgmod.LeadsConfig) -> str:
+    """The one-click fill bookmark (ADR-0107): drag it to the bookmarks bar."""
+    from workgraph.agents.career.leads import autofill
+
+    href = autofill.bookmarklet(f"http://127.0.0.1:{cfg.port}")
+    return (
+        '<p class="hint fill">Fill forms in one click: drag '
+        f'<a class="bmk" href="{html.escape(href, quote=True)}" '
+        'style="font-weight:600;padding:2px 8px;border:1px solid var(--acc);'
+        'border-radius:6px;text-decoration:none" '
+        'title="Drag me to the bookmarks bar">Fill with workgraph</a> to your '
+        "bookmarks bar. On a Greenhouse, Lever or Ashby application page (or an "
+        "employer's own form) click it: it fills your answers and the résumé, "
+        "outlines each field green (filled) or orange (left for you, with the "
+        "reason) and <b>never submits</b>. Check the form, submit it yourself, "
+        "then <b>Mark as applied</b> in the small workgraph window.</p>"
     )
 
 

@@ -274,6 +274,7 @@ nav:
           - "0104 Output contracts and feature completeness: incomplete runs, known skip reasons, per-feature complete checks": architecture/adr/0104-output-contracts-and-feature-completeness.md
           - "0105 Layered architecture enforced by import-linter; one ADR series": architecture/adr/0105-layered-architecture-one-adr-series.md
           - "0106 Prepared apply queue: top leads ready to apply, drafts only in model hours": architecture/adr/0106-prepared-apply-queue.md
+          - "0107 One-click form fill: a bookmark fills the form, stops before Submit": architecture/adr/0107-one-click-form-fill.md
 
 plugins:
   - search

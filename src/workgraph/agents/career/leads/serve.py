@@ -33,6 +33,7 @@ from workgraph.agents.career import pipeline
 from workgraph.agents.career.leads import (
     applylink,
     applytime,
+    autofill,
     formfill,
     resumes,
     runner,
@@ -192,6 +193,64 @@ def _timed(paths: HubPaths, lead_id: str, ev: str) -> None:
         )
 
 
+# ----------------------------------------------------------------- autofill
+# One-click fill (ADR-0107): read only, except that the helper window then
+# calls ``/api/applied`` like the board's I applied button.
+
+
+def _page_ok(paths: HubPaths, body: dict[str, Any]) -> str:
+    """The page's origin when the helper may fill it: a known application
+    site, or one the developer allowed in the helper window."""
+    origin = str(body.get("origin") or "")
+    if not origin.startswith(("https://", "http://")):
+        raise PermissionError("no page origin")
+    if origin in autofill.allowed_origins(paths) or body.get("confirmed") is True:
+        return origin
+    raise PermissionError(f"{origin} is not a known application site")
+
+
+def autofill_match(paths: HubPaths, body: dict[str, Any]) -> dict[str, Any]:
+    """``POST /api/autofill/match``: the lead this page is the form of."""
+    _page_ok(paths, body)
+    hit = autofill.match(paths, str(body.get("url") or "")[:2000])
+    if hit is None:
+        return {"lead": None, "choices": autofill.choices(paths, cfgmod.load(paths))}
+    lead = _lead(paths, hit.lead_id)
+    _file, resume = autofill.resume_path(paths, cfgmod.load(paths), lead)
+    return {
+        "lead": {"id": lead.id, "title": lead.title, "company": lead.company},
+        "how": hit.how,
+        "resume": resume,  # for "Mark as applied" on a confirmation page
+        "choices": [],
+    }
+
+
+def autofill_answers(paths: HubPaths, body: dict[str, Any]) -> dict[str, Any]:
+    """``POST /api/autofill/answers``: an answer for each field on the page."""
+    _page_ok(paths, body)
+    lead_id = str(body.get("id") or "").strip()
+    if not lead_id:
+        raise ValueError("no lead id")
+    fields = body.get("fields")
+    if not isinstance(fields, list):
+        raise ValueError("fields must be a list")
+    return autofill.answers(paths, lead_id, fields)
+
+
+def autofill_resume(paths: HubPaths, lead_id: str) -> tuple[Path, str]:
+    """(file, content type) of the résumé to attach for a lead; only a file
+    ``autofill.servable`` allows."""
+    cfg = cfgmod.load(paths)
+    lead = _lead(paths, lead_id)
+    path, _name = autofill.resume_path(paths, cfg, lead)
+    if path is None or not autofill.servable(paths, cfg, path):
+        raise ValueError("no résumé file to attach for this lead")
+    return path, autofill.RESUME_TYPES[path.suffix.lower()]
+
+
+MAX_FILL_BODY = 256 * 1024  # a long form with its options
+
+
 # ------------------------------------------------------------------- server
 
 
@@ -200,6 +259,7 @@ def make_handler(
 ) -> type[BaseHTTPRequestHandler]:
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     origins = {f"http://{h}" for h in hosts}
+    board_origin = f"http://127.0.0.1:{port}"
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "workgraph-leads"
@@ -208,14 +268,21 @@ def make_handler(
             if os.environ.get("WORKGRAPH_LEADS_LOG"):  # quiet by default
                 super().log_message(format, *args)
 
-        def _send(self, code: int, ctype: str, text: str) -> None:
-            data = text.encode("utf-8")
+        cors = ""  # the allowed cross origin of this request (autofill only)
+
+        def _send(self, code: int, ctype: str, text: str | bytes, **extra: str) -> None:
+            data = text.encode("utf-8") if isinstance(text, str) else text
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
+            if self.cors:
+                self.send_header("Access-Control-Allow-Origin", self.cors)
+                self.send_header("Vary", "Origin")
+            for name, value in extra.items():
+                self.send_header(name.replace("_", "-"), value)
             self.end_headers()
             self.wfile.write(data)
 
@@ -225,6 +292,73 @@ def make_handler(
         def _host_ok(self) -> bool:
             return self.headers.get("Host", "") in hosts
 
+        def _token_ok(self) -> bool:
+            return secrets.compare_digest(self.headers.get("X-Board-Token", ""), token)
+
+        def _fill_origin(self, origin: str | None) -> str:
+            """``origin`` when it may call the autofill API across sites."""
+            if not origin or not autofill.enabled(cfgmod.load(paths)):
+                return ""
+            return origin if origin in autofill.allowed_origins(paths) else ""
+
+        def do_OPTIONS(self) -> None:
+            """CORS preflight, with Chrome's Private Network Access header,
+            for the autofill API only and only from an allowed site."""
+            origin = self.headers.get("Origin")
+            path = self.path.split("?", 1)[0]
+            allowed = self._fill_origin(origin) if self._host_ok() else ""
+            if not path.startswith("/api/autofill/") or not allowed:
+                self._json(403, {"error": "refused"})
+                return
+            self.cors = allowed
+            extra = {
+                "Access-Control-Allow-Methods": "GET, POST",
+                "Access-Control-Allow-Headers": "Content-Type, X-Board-Token",
+                "Access-Control-Max-Age": "600",
+            }
+            if self.headers.get("Access-Control-Request-Private-Network") == "true":
+                extra["Access-Control-Allow-Private-Network"] = "true"
+            self._send(204, "text/plain", b"", **extra)
+
+        def _fill_get(self, path: str, cfg: cfgmod.LeadsConfig) -> bool:
+            """The autofill GET routes; False when ``path`` is not one."""
+            if path not in ("/fill.js", "/fill/bridge", "/api/autofill/resume"):
+                return False
+            if not autofill.enabled(cfg):
+                self._json(404, {"error": "not found"})
+                return True
+            if path == "/fill.js":
+                self._send(
+                    200,
+                    "text/javascript; charset=utf-8",
+                    autofill.script_for(board_origin),
+                )
+            elif path == "/fill/bridge":
+                self._send(
+                    200,
+                    "text/html; charset=utf-8",
+                    autofill.bridge_page(token, autofill.ats_origins()),
+                    X_Frame_Options="DENY",
+                    Content_Security_Policy="frame-ancestors 'none'",
+                )
+            else:
+                origin = self.headers.get("Origin")
+                self.cors = self._fill_origin(origin)
+                if (origin and origin != board_origin and not self.cors) or (
+                    not self._token_ok()
+                ):
+                    self._json(403, {"error": "refused"})
+                    return True
+                query = urllib.parse.parse_qs(self.path.partition("?")[2])
+                file, ctype = autofill_resume(paths, (query.get("id") or [""])[0])
+                self._send(
+                    200,
+                    ctype,
+                    file.read_bytes(),
+                    Content_Disposition=f'attachment; filename="{file.name}"',
+                )
+            return True
+
         def do_GET(self) -> None:
             if not self._host_ok():
                 self._json(403, {"error": "bad host"})
@@ -232,7 +366,9 @@ def make_handler(
             path = self.path.split("?", 1)[0]
             try:
                 cfg = cfgmod.load(paths)
-                if path == "/":
+                if self._fill_get(path, cfg):
+                    pass
+                elif path == "/":
                     page = boardmod.render(boardmod.build(paths, cfg), cfg, token)
                     self._send(200, "text/html; charset=utf-8", page)
                 elif path == "/api/fill":
@@ -259,6 +395,10 @@ def make_handler(
 
         def do_POST(self) -> None:
             origin = self.headers.get("Origin")
+            action = self.path.removeprefix("/api/")
+            if action.startswith("autofill/"):
+                self._fill_post(origin, action)
+                return
             if (
                 not self._host_ok()
                 or (origin is not None and origin not in origins)
@@ -268,7 +408,6 @@ def make_handler(
             ):
                 self._json(403, {"error": "refused"})
                 return
-            action = self.path.removeprefix("/api/")
             try:
                 size = int(self.headers.get("Content-Length") or 0)
                 if not 0 < size <= MAX_BODY:
@@ -277,6 +416,36 @@ def make_handler(
                 if not isinstance(body, dict):
                     raise ValueError("body must be an object")
                 self._json(200, act(paths, action, body))
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+
+        def _fill_post(self, origin: str | None, action: str) -> None:
+            cfg = cfgmod.load(paths)
+            if not autofill.enabled(cfg) or action not in (
+                "autofill/match",
+                "autofill/answers",
+            ):
+                self._json(404, {"error": "not found"})
+                return
+            self.cors = self._fill_origin(origin)
+            if (
+                not self._host_ok()
+                or (origin is not None and origin not in origins and not self.cors)
+                or not self._token_ok()
+            ):
+                self._json(403, {"error": "refused"})
+                return
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                if not 0 < size <= MAX_FILL_BODY:
+                    raise ValueError("body size")
+                body = json.loads(self.rfile.read(size))
+                if not isinstance(body, dict):
+                    raise ValueError("body must be an object")
+                run = autofill_match if action == "autofill/match" else autofill_answers
+                self._json(200, run(paths, body))
+            except PermissionError as exc:
+                self._json(403, {"error": str(exc)})
             except (ValueError, OSError) as exc:
                 self._json(400, {"error": str(exc)})
 

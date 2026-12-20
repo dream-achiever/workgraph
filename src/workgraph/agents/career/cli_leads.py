@@ -236,6 +236,12 @@ def add_parsers(sub: Any) -> None:
         "apply (0 = off)",
     )
     c.add_argument(
+        "--autofill",
+        choices=["on", "off"],
+        help="the board offers a bookmark that fills an employer's application "
+        "form from your answers and stops before Submit",
+    )
+    c.add_argument(
         "--tailor-dir",
         help="folder for tailored résumés, a folder per company ('' = the hub)",
     )
@@ -1085,8 +1091,9 @@ def _config(
         ("site_links", "site_links"),
         ("bookmark_boards", "bookmark_boards"),
         ("auto_source_off", "auto_source_off"),
+        ("autofill", "autofill"),
     ):
-        value = getattr(args, flag)
+        value = getattr(args, flag, None)
         if value:
             setv(key, value == "on")
 

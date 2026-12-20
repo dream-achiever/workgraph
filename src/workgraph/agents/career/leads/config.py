@@ -177,6 +177,10 @@ class LeadsConfig:
     # the top N leads in board order prepared to apply (form, résumé, answers,
     # drafts). 0 = off: the board exactly as before
     queue_size: int = 0
+    # one-click fill (ADR-0107): the board offers a bookmark that fills an
+    # employer's form from your answers and stops before Submit; off = the
+    # board and its server exactly as before
+    autofill: bool = False
 
     # ------------------------------------------------------------------ checks
 
@@ -290,6 +294,7 @@ class LeadsConfig:
             "bookmark_boards": self.bookmark_boards,
             "auto_source_off": self.auto_source_off,
             "queue_size": self.queue_size,
+            "autofill": self.autofill,
         }
 
 
@@ -354,6 +359,7 @@ def load(paths: HubPaths) -> LeadsConfig:
         "site_links",
         "bookmark_boards",
         "auto_source_off",
+        "autofill",
     ):
         if key in raw:
             setattr(cfg, key, bool(raw[key]))
