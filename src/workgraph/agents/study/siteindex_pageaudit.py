@@ -61,8 +61,6 @@ pages nothing explains are reported grouped by how they end.
 from __future__ import annotations
 
 import datetime as dt
-import html
-import json
 import re
 import sqlite3
 import time
@@ -74,6 +72,26 @@ from workgraph import featurelog
 from workgraph.agents.study import siteindex_ads as ads
 from workgraph.agents.study import siteindex_pagefaults as faults
 from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study.siteindex_pagefix import _CONT as _CONT
+from workgraph.agents.study.siteindex_pagefix import _ENTITY as _ENTITY
+from workgraph.agents.study.siteindex_pagefix import _MOJI as _MOJI
+from workgraph.agents.study.siteindex_pagefix import _MOJI_RANGE as _MOJI_RANGE
+from workgraph.agents.study.siteindex_pagefix import _PAIR as _PAIR
+from workgraph.agents.study.siteindex_pagefix import _SLUG_ID as _SLUG_ID
+from workgraph.agents.study.siteindex_pagefix import _WORD as _WORD
+from workgraph.agents.study.siteindex_pagefix import TITLE_MAX as TITLE_MAX
+from workgraph.agents.study.siteindex_pagefix import _byte as _byte
+from workgraph.agents.study.siteindex_pagefix import _from_api as _from_api
+from workgraph.agents.study.siteindex_pagefix import _heads as _heads
+from workgraph.agents.study.siteindex_pagefix import _moji_one as _moji_one
+from workgraph.agents.study.siteindex_pagefix import _reindex as _reindex
+from workgraph.agents.study.siteindex_pagefix import _title as _title
+from workgraph.agents.study.siteindex_pagefix import _words as _words
+from workgraph.agents.study.siteindex_pagefix import better_title as better_title
+from workgraph.agents.study.siteindex_pagefix import fix_offline as fix_offline
+from workgraph.agents.study.siteindex_pagefix import unentity as unentity
+from workgraph.agents.study.siteindex_pagefix import unescape as unescape
+from workgraph.agents.study.siteindex_pagefix import unmojibake as unmojibake
 from workgraph.agents.study.siteindex_refresh import VIA as REREAD
 from workgraph.agents.study.siteindex_score import RELEVANT
 from workgraph.agents.study.siteindex_unread import THIN_CHARS
@@ -83,7 +101,6 @@ MAX_TRIES = 3  # re-reads before a page is listed as still wrong
 RETRY_DAYS = 7  # a page still wrong is read again this often
 PRIO = 2.9  # after bookmarks (3.0), before start pages (2.5) and re-reads
 SHOWN = 25  # pages still wrong shown in the report (the file has all)
-TITLE_MAX = 120
 
 ISSUES: dict[str, str] = {
     "search": "missing from search: put back from its stored text",
@@ -132,26 +149,13 @@ CAUSES: dict[str, str] = {
     "(a paywall or sign-in box): sign in (`study site signin <host>`) or keep "
     "the preview",
 }
-# a UTF-16 pair left escaped (an emoji): never meant as reading text
-_PAIR = re.compile(r"\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}")
 
 
-# HTML entities a page reader should have decoded (double-escaped HTML)
-_ENTITY = re.compile(r"&(?:amp|lt|gt|quot|apos|nbsp|#\d{2,6}|#x[0-9a-fA-F]{2,5});")
 # a page whose subject is HTML escaping shows entities on purpose
 _ABOUT_ESCAPING = re.compile(
     r"\bhtml entit|\bxss\b|\bhtml[- ]escap|\bescap\w* html", re.I
 )
 ENTITY_MIN = 2
-# a UTF-8 sequence read as cp1252/latin-1: a lead char then its continuations
-_CONT = "".join(
-    sorted({bytes([b]).decode("cp1252", "ignore") or chr(b) for b in range(0x80, 0xC0)})
-)
-# only the leads real mojibake shows: C2 and C3 (latin-1 letters), E2
-# (quotes, dashes), F0 (emoji). A times sign then a dash is not a letter.
-_MOJI = re.compile("[\u00c2\u00c3\u00e2\u00f0][" + re.escape(_CONT) + "]{1,3}")
-# what each lead decodes to when it is mojibake (lowest, highest code point)
-_MOJI_RANGE = {0xC2: (0x80, 0xBF), 0xC3: (0xC0, 0xFF), 0xE2: (0x2000, 0x2BFF)}
 # the preview a site shows before a paywall, sign-in or bot check
 _WALL = re.compile(
     r"member-only story|this post is for (?:paid )?subscribers"
@@ -188,12 +192,6 @@ _CHROME_ERROR = re.compile(
 )
 
 
-def _from_api(url: str) -> bool:
-    from workgraph.agents.study import siteindex_unread as unread
-
-    return unread.from_api(url)
-
-
 def escaped(url: str, text: str) -> bool:
     """Text still holding escapes: an emoji as a UTF-16 pair anywhere, or a
     post read from a site's JSON with more ``\\n`` escapes than lines."""
@@ -210,52 +208,9 @@ def entities(text: str) -> bool:
     return not _ABOUT_ESCAPING.search(text)
 
 
-def unentity(text: str) -> str:
-    """``text`` with its HTML entities decoded (twice-escaped ones too)."""
-    for _ in range(3):
-        new = _ENTITY.sub(lambda m: html.unescape(m.group(0)), text)
-        if new == text:
-            break
-        text = new
-    return text.replace("\u00a0", " ")
-
-
-def _byte(ch: str) -> int | None:
-    """The byte a wrong-charset reader turned into ``ch`` (cp1252, else
-    latin-1 for the five bytes cp1252 leaves undefined)."""
-    try:
-        raw = ch.encode("cp1252")
-    except UnicodeEncodeError:
-        return ord(ch) if ord(ch) <= 0xFF else None
-    return raw[0] if len(raw) == 1 else None
-
-
-def _moji_one(seq: str) -> str:
-    """One mojibake sequence decoded back, or itself when it is real text."""
-    raw = [_byte(ch) for ch in seq]
-    if raw[0] is None:
-        return seq
-    need = 2 if raw[0] < 0xE0 else 3 if raw[0] < 0xF0 else 4
-    if len(raw) < need or any(b is None for b in raw[:need]):
-        return seq
-    try:
-        fixed = bytes(b for b in raw[:need] if b is not None).decode("utf-8")
-    except UnicodeDecodeError:
-        return seq
-    lo, hi = _MOJI_RANGE.get(raw[0] or 0, (0x1F000, 0x1FAFF))
-    if not lo <= ord(fixed) <= hi:
-        return seq
-    return fixed + seq[need:]
-
-
 def mojibake(text: str) -> bool:
     """Text holding a UTF-8 sequence decoded with the wrong character set."""
     return any(_moji_one(m.group(0)) != m.group(0) for m in _MOJI.finditer(text))
-
-
-def unmojibake(text: str) -> str:
-    """``text`` with every mojibake sequence decoded back."""
-    return _MOJI.sub(lambda m: _moji_one(m.group(0)), text)
 
 
 def walled(text: str) -> bool:
@@ -317,54 +272,6 @@ def error_page(title: str, text: str = "") -> bool:
     return len(head) < CHROME_ERROR_CHARS and bool(
         _CHROME_ERROR.search(head[:CHROME_ERROR_CHARS])
     )
-
-
-def unescape(url: str, text: str) -> str:
-    """``text`` decoded: everything for a post from a site's JSON (the
-    LeetCode reader's own decoder), only the emoji pairs elsewhere (a code
-    sample's ``\\n`` stays as written)."""
-    from workgraph.agents.study.bookmarks_readers import _lc_unescape
-
-    if _from_api(url):
-        return _lc_unescape(text)
-    return _PAIR.sub(lambda m: _lc_unescape(m.group(0)), text)
-
-
-def _heads(headings: str) -> list[str]:
-    try:
-        return [str(h).strip().lstrip("# ") for h in json.loads(headings or "[]")]
-    except ValueError:
-        return []
-
-
-_WORD = re.compile(r"[a-z0-9]+")
-_SLUG_ID = re.compile(r"^(?:\d+|[0-9a-f]{8,})$")  # 12, 793635e60aac: not words
-
-
-def _words(s: str) -> set[str]:
-    return {w for w in _WORD.findall(s.lower()) if not _SLUG_ID.match(w)}
-
-
-def better_title(url: str, headings: str, text: str) -> str:
-    """The page's own name when its title is the site's: the heading the text
-    starts with, else the heading that best matches the address's last part
-    (``/design-a-web-crawler`` -> "Design A Web Crawler"). Empty when neither
-    is clear (a nav list of every chapter names no one page)."""
-    seg = urllib.parse.unquote(urllib.parse.urlsplit(url).path.rstrip("/"))
-    slug = _words(seg.rsplit("/", 1)[-1])
-    first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
-    # a course index opens with its first lesson: the heading must share a
-    # word with an address that has words (``/advanced-algorithms``)
-    if first.startswith("# ") and (len(slug) < 2 or slug & _words(first)):
-        return first.lstrip("# ").strip()[:TITLE_MAX]
-    if len(slug) < 2:
-        return ""
-    best, score = "", 0.0
-    for h in _heads(headings):
-        got = len(slug & _words(h)) / len(slug)
-        if got > score:
-            best, score = h, got
-    return best[:TITLE_MAX] if score >= 0.6 else ""
 
 
 def site_titled(url: str, title: str, headings: str, text: str) -> bool:
@@ -429,96 +336,6 @@ def issues_of(
     elif cut:
         out.append("cut")
     return out
-
-
-def _title(url: str, headings: str, text: str) -> str:
-    try:
-        heads = [str(h).strip() for h in json.loads(headings or "[]")]
-    except ValueError:
-        heads = []
-    for h in heads:
-        if h:
-            return h.lstrip("# ")[:TITLE_MAX]
-    for line in text.splitlines():
-        if line.strip():
-            return line.strip().lstrip("# ")[:TITLE_MAX]
-    path = urllib.parse.urlsplit(url).path.rstrip("/")
-    return (path.rsplit("/", 1)[-1] or url)[:TITLE_MAX]
-
-
-def _reindex(con: sqlite3.Connection, url: str) -> None:
-    """The page's full-text row from its stored row (``save_page`` shape)."""
-    title, headings, text = con.execute(
-        "SELECT coalesce(title,''), coalesce(headings,'[]'), coalesce(text,'') "
-        "FROM pages WHERE url=?",
-        (url,),
-    ).fetchone()
-    try:
-        heads = [str(h) for h in json.loads(headings or "[]")]
-    except ValueError:
-        heads = []
-    con.execute("DELETE FROM fts WHERE url=?", (url,))
-    con.execute(
-        "INSERT INTO fts(url, title, headings, text) VALUES (?, ?, ?, ?)",
-        (url, title, " | ".join(heads), text),
-    )
-
-
-def fix_offline(
-    con: sqlite3.Connection,
-    url: str,
-    found: list[str],
-    headings: str,
-    text: str,
-    title: str = "",
-    boiler: set[str] | None = None,
-) -> list[str]:
-    """Fix ``found``'s offline issues now; returns the ones fixed.
-    ``boiler``: the site's boilerplate lines (``siteindex_pagefaults``)."""
-    done = []
-    if "untitled" in found:
-        con.execute(
-            "UPDATE pages SET title=? WHERE url=?", (_title(url, headings, text), url)
-        )
-        done.append("untitled")
-    elif "sitetitle" in found:
-        better = better_title(url, headings, text)
-        if better:
-            con.execute("UPDATE pages SET title=? WHERE url=?", (better, url))
-            title = better
-            done.append("sitetitle")
-    new = text
-    if "escaped" in found:
-        new = unescape(url, new)
-        done.append("escaped")
-    for key, fix in (
-        ("entities", unentity),
-        ("mojibake", unmojibake),
-        ("junk", faults.unjunk),
-    ):
-        if key in found:
-            new = fix(new)
-            if title and "untitled" not in found and "sitetitle" not in done:
-                con.execute("UPDATE pages SET title=? WHERE url=?", (fix(title), url))
-                title = fix(title)
-            done.append(key)
-    if "boiler" in found and boiler:
-        stripped = faults.unboiler(new, boiler)
-        if stripped != new:
-            new = stripped
-            done.append("boiler")
-    if "ads" in found:
-        stripped = ads.drop_lines(new)
-        if stripped != new:
-            new = stripped
-            done.append("ads")
-    if new != text:
-        con.execute("UPDATE pages SET text=? WHERE url=?", (new, url))
-    if done or "search" in found:
-        _reindex(con, url)
-        if "search" in found:
-            done.append("search")
-    return done
 
 
 def goal_pages(con: sqlite3.Connection) -> list[tuple[str, str, str, str, int, int]]:
