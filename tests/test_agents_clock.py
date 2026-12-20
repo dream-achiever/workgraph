@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import time
 from typing import Any
+
+import pytest
 
 from workgraph.agents.localmodels import clock
 from workgraph.agents.localmodels.runtime import Ollama
@@ -14,8 +17,16 @@ IST = dt.timezone(dt.timedelta(hours=5, minutes=30), "IST")
 NOW = dt.datetime(2026, 11, 20, 7, 30, tzinfo=IST)
 
 
-def test_now_line_names_date_time_and_offset() -> None:
-    line = clock.now_line(NOW)
+def test_now_line_names_date_time_and_offset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The line is this computer's time: pin the computer to India, so the
+    test holds on a Mac set to any zone (TZ=Europe/Berlin failed before)."""
+    monkeypatch.setenv("TZ", "Asia/Kolkata")
+    time.tzset()
+    try:
+        line = clock.now_line(NOW)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
     assert "Friday 2026-11-20 07:30 IST (UTC+05:30)" in line
     assert "not your training data" in line
 
