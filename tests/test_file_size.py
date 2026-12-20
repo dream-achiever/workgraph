@@ -152,6 +152,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "graph.workflow_refs",
         ("_workflow_uses_hits",),
     ),
+    (
+        "runconfigs",
+        "runconfigs_manifest",
+        ("load_manifest",),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
