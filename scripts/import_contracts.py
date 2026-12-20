@@ -102,6 +102,7 @@ ENTRY = [
     "workgraph.main_daemon",
     "workgraph.main_parser",
     "workgraph.main_repos",
+    "workgraph.main_update",
     "workgraph.support",
     "workgraph.agents.cli",
     "workgraph.agents.cli_lessons",

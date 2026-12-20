@@ -278,6 +278,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "main_daemon",
         ("_cmd_watch", "_cmd_daemon_install", "_cmd_daemon_uninstall"),
     ),
+    (
+        "__main__",
+        "main_update",
+        ("_cmd_reindex", "_cmd_update"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
