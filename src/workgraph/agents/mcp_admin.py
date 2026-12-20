@@ -53,6 +53,7 @@ from workgraph.agents.mcp_risk import is_production as is_production
 from workgraph.agents.mcp_risk import risk as risk
 from workgraph.agents.mcp_risk import validate_risk as validate_risk
 from workgraph.agents.secrets import looks_secret, resolve_env_from, secret_value
+from workgraph.wiring import moved_names
 
 
 def guarded_clients(paths: HubPaths) -> set[str]:
@@ -64,26 +65,6 @@ def guarded_clients(paths: HubPaths) -> set[str]:
 
 def visible_to(entry: Entry, client: str, paths: HubPaths) -> bool:
     return client_scope(entry) != "guarded-only" or client in guarded_clients(paths)
-
-
-# ---- launch-time secrets ------------------------------------------------------------
-def launch_entry(name: str, entry: Entry) -> Entry:
-    """What clients run. ``env_from`` entries and entries that need the
-    read-only proxy or the gate go through ``mcp run``."""
-    from workgraph.agents.mcp_wrap import needs_wrap
-
-    if "url" in entry or not (entry.get("env_from") or needs_wrap(entry)):
-        return entry
-    from workgraph.daemon import resolve_workgraph_executable
-
-    exe = resolve_workgraph_executable()
-    out: Entry = {
-        "command": exe[0],
-        "args": [*exe[1:], "agents", "mcp", "run", name],
-    }
-    if entry.get("env"):
-        out["env"] = entry["env"]
-    return out
 
 
 def run_server(paths: HubPaths, name: str) -> int:
@@ -182,6 +163,7 @@ def remove_server(ctx: SyncContext, name: str) -> list[str]:
     that still holds the hub's export. A tombstone keeps a later import from
     bringing it back. Returns the clients it was removed from."""
     from workgraph.agents.lifecycle import remove_mcp_names
+    from workgraph.agents.mcp_wrap import launch_entry
 
     registry = load_registry(ctx.paths)
     if name not in registry.servers:
@@ -208,3 +190,10 @@ def remove_server(ctx: SyncContext, name: str) -> list[str]:
 def removed_names(registry: Registry) -> set[str]:
     value = registry.data.get("_removed", [])
     return {str(n).lower() for n in value} if isinstance(value, list) else set()
+
+
+# launch_entry moved to mcp_wrap so lifecycle no longer imports mcp_admin
+# (ADR-0105); the old name resolves from there on first use
+__getattr__, __dir__ = moved_names(
+    __name__, {"launch_entry": "workgraph.agents.mcp_wrap"}
+)

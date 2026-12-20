@@ -73,7 +73,7 @@ def _exported_names(ctx: SyncContext, client: str) -> dict[str, Any]:
     spec = spec_for(ctx.paths, client)
     assert spec is not None
     registry = load_registry(ctx.paths)
-    from workgraph.agents.mcp_admin import launch_entry
+    from workgraph.agents.mcp_wrap import launch_entry
 
     return {
         name: spec.build(launch_entry(name, server), ctx.paths)

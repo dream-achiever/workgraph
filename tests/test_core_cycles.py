@@ -47,6 +47,7 @@ def test_real_schedulers_fit_the_discovery_protocols() -> None:
 # (importer package, imported package): the edge that closed a cycle and is
 # gone now. Each row fails on the code before its fix.
 CUT = [
+    ("workgraph.agents.lifecycle", "workgraph.agents.mcp_admin"),
     ("workgraph.agents.handoff", "workgraph.agents.hooks"),
     ("workgraph.agents.health", "workgraph.agents.doctor"),
     ("workgraph.agents.schedule", "workgraph.agents.brief"),
@@ -88,22 +89,26 @@ def test_cycle_edge_is_gone(graph, importer: str, imported: str) -> None:  # typ
 
 
 # (old module, name, new module): names split out of a module that stays
-SPLIT = [
-    ("workgraph.agents.hooks", "HANDOFF_EVENTS", "workgraph.agents.handoff.config"),
-] + [
-    (
-        "workgraph.agents.mcp_clients",
-        n,
-        "workgraph.agents.mcp_export",
-    )
-    for n in (
-        "sync_json_client",
-        "sync_codex",
-        "sync_toml_client",
-        "sync_claude",
-        "sync_all_clients",
-    )
-]
+SPLIT = (
+    [
+        ("workgraph.agents.hooks", "HANDOFF_EVENTS", "workgraph.agents.handoff.config"),
+        ("workgraph.agents.mcp_admin", "launch_entry", "workgraph.agents.mcp_wrap"),
+    ]
+    + [
+        (
+            "workgraph.agents.mcp_clients",
+            n,
+            "workgraph.agents.mcp_export",
+        )
+        for n in (
+            "sync_json_client",
+            "sync_codex",
+            "sync_toml_client",
+            "sync_claude",
+            "sync_all_clients",
+        )
+    ]
+)
 
 
 @pytest.mark.parametrize(("old", "name", "new"), SPLIT)

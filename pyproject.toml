@@ -322,7 +322,6 @@ ignored_imports = [
     "workgraph.agents.localmodels.cli -> workgraph.agents.study.cli",
     "workgraph.agents.localmodels.factcheck -> workgraph.agents.study.claims",
     "workgraph.agents.localmodels.factcheck -> workgraph.agents.study.kb",
-    "workgraph.agents.mcp_admin -> workgraph.agents.lifecycle",
     "workgraph.agents.mcp_gate -> workgraph.agents.mcp_proxy",
     "workgraph.agents.schedule.conditions -> workgraph.agents.localmodels.policy",
     "workgraph.agents.schedule.runner -> workgraph.agents.localmodels.delegate",

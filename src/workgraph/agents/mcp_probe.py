@@ -239,7 +239,7 @@ class _Session:
 def _argv_env(
     name: str, entry: Entry, paths: HubPaths
 ) -> tuple[list[str], dict[str, str]]:
-    from workgraph.agents.mcp_admin import launch_entry  # avoid an import cycle
+    from workgraph.agents.mcp_wrap import launch_entry
 
     launched = launch_entry(name, entry)
     command = str(_expand(launched["command"], paths.home))

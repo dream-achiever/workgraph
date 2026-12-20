@@ -16,7 +16,7 @@ from typing import Any
 
 from workgraph.agents import mcp_scopes
 from workgraph.agents.context import HubPaths, SyncContext
-from workgraph.agents.mcp_admin import launch_entry, visible_to
+from workgraph.agents.mcp_admin import visible_to
 from workgraph.agents.mcp_clients import (
     CLIENTS_BY_NAME,
     ClientSpec,
@@ -26,6 +26,7 @@ from workgraph.agents.mcp_clients import (
     mcp_specs,
     read_client,
 )
+from workgraph.agents.mcp_wrap import launch_entry
 from workgraph.mcp_init import _looks_like_jsonc
 
 

@@ -45,6 +45,24 @@ from workgraph.agents.query_guard.guard import QueryGuard, resolve_guard
 from workgraph.agents.result_shaping import Shaper
 
 
+# ---- launch-time secrets ------------------------------------------------------------
+def launch_entry(name: str, entry: dict[str, Any]) -> dict[str, Any]:
+    """What clients run. ``env_from`` entries and entries that need the
+    read-only proxy or the gate go through ``mcp run``."""
+    if "url" in entry or not (entry.get("env_from") or needs_wrap(entry)):
+        return entry
+    from workgraph.daemon import resolve_workgraph_executable
+
+    exe = resolve_workgraph_executable()
+    out: dict[str, Any] = {
+        "command": exe[0],
+        "args": [*exe[1:], "agents", "mcp", "run", name],
+    }
+    if entry.get("env"):
+        out["env"] = entry["env"]
+    return out
+
+
 def wrap_modes(entry: dict[str, Any]) -> tuple[bool, bool]:
     """(read-only proxy, gate) for a registry entry."""
     block = risk(entry)

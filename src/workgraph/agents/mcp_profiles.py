@@ -11,7 +11,7 @@ with a small context window or a task-specific session::
 ``write`` renders one client-specific file per profile under
 ``~/.local/share/workgraph/mcp-profiles/`` (mode 600), for example
 ``code.claude.json`` for ``claude --mcp-config``. Each server is written as
-the clients see it (``mcp_admin.launch_entry``): a server with ``env_from``
+the clients see it (``mcp_wrap.launch_entry``): a server with ``env_from``
 or a wrapper becomes ``workgraph agents mcp run NAME``, so secrets are
 resolved at launch and never written to the file. ``agents sync`` rewrites
 every profile file.
@@ -148,7 +148,7 @@ def remove(paths: HubPaths, name: str) -> list[Path]:
 
 def render(paths: HubPaths, name: str, client: str = "claude") -> tuple[str, list[str]]:
     """File text for one profile and client, plus skipped-server reasons."""
-    from workgraph.agents.mcp_admin import launch_entry
+    from workgraph.agents.mcp_wrap import launch_entry
 
     if client not in FORMATS:
         raise ValueError(f"client must be one of {', '.join(FORMATS)}")
