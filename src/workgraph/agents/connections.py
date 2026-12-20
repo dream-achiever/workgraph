@@ -52,6 +52,8 @@ from urllib.parse import quote
 
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths, SyncContext
+from workgraph.agents.credentials import load_connections as load_connections
+from workgraph.agents.credentials import registry_path as registry_path
 from workgraph.agents.mcp_admin import PROD_RE
 from workgraph.agents.secrets import is_reference, resolve_reference
 
@@ -212,21 +214,6 @@ TOOLS: tuple[ToolDef, ...] = (
     ),
 )
 TOOLS_BY_NAME = {t.name: t for t in TOOLS}
-
-
-def registry_path(paths: HubPaths) -> Path:
-    return paths.agents_dir / "connections.json"
-
-
-def load_connections(paths: HubPaths) -> dict[str, dict[str, Any]]:
-    path = registry_path(paths)
-    if not path.is_file():
-        return {}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    conns = data.get("connections") if isinstance(data, dict) else None
-    if not isinstance(conns, dict):
-        raise ValueError(f"{path}: expected {{'connections': {{...}}}}")
-    return conns
 
 
 def validate(name: str, conn: dict[str, Any]) -> dict[str, Any]:

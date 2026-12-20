@@ -21,6 +21,7 @@ network service), only checked to be declared.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import stat
@@ -263,10 +264,24 @@ def fix_hint(source: str) -> str:
     return "add a credential source"
 
 
+def registry_path(paths: HubPaths) -> Path:
+    """``connections.json`` (here, not in connections: ADR-0105 no cycle)."""
+    return paths.agents_dir / "connections.json"
+
+
+def load_connections(paths: HubPaths) -> dict[str, dict[str, Any]]:
+    path = registry_path(paths)
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    conns = data.get("connections") if isinstance(data, dict) else None
+    if not isinstance(conns, dict):
+        raise ValueError(f"{path}: expected {{'connections': {{...}}}}")
+    return conns
+
+
 def tracked_secret_files(paths: HubPaths, run: Runner = _run) -> list[tuple[str, Path]]:
     """(connection, file) for every ``envfile:`` source that git tracks (D10.3)."""
-    from workgraph.agents.connections import load_connections
-
     try:
         conns = load_connections(paths)
     except (ValueError, OSError):

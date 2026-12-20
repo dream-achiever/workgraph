@@ -320,8 +320,6 @@ depth = 0
 broken_contract_guidance = "Imports point downward only: entry > features > hub > core > platform (docs/architecture/adr/0105-layered-architecture-one-adr-series.md). Move the shared code down a layer or register it; never add an ignore."
 ignored_imports = [
     "workgraph.agents.assets -> workgraph.agents.skill_park",
-    "workgraph.agents.connections -> workgraph.agents.credentials",
-    "workgraph.agents.connections -> workgraph.agents.mcp_admin",
     "workgraph.agents.doctor -> workgraph.agents.bundle",
     "workgraph.agents.doctor -> workgraph.agents.pending",
     "workgraph.agents.doctor -> workgraph.agents.study.models",

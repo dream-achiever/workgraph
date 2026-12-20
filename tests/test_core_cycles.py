@@ -47,6 +47,7 @@ def test_real_schedulers_fit_the_discovery_protocols() -> None:
 # (importer package, imported package): the edge that closed a cycle and is
 # gone now. Each row fails on the code before its fix.
 CUT = [
+    ("workgraph.agents.credentials", "workgraph.agents.connections"),
     ("workgraph.agents.bundle_import", "workgraph.agents.bundle"),
     ("workgraph.agents.capabilities", "workgraph.agents.doctor"),
 ]
