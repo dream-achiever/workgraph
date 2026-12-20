@@ -1,0 +1,21 @@
+src/workgraph/agents/schedule/cli.py
+  s_381d26460b2de1::t_a3c1127a1ff5a0 377-381,400-401
+tests/test_cov_schedule_cli.py
+  s_381d26460b2de1::t_599e5402575142 243-259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ebe9732bc786c49bc9bab4caba76563a1e364321",
+  "prompts": {},
+  "sessions": {
+    "s_381d26460b2de1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94546577-e23b-486b-a4a5-1b8152890301",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
