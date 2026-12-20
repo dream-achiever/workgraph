@@ -1091,11 +1091,83 @@ def test_generate_waits_for_mains_power_unless_asked(
         lambda *a, **k: started.append(k) or SimpleNamespace(pid=1, log=Path("/l")),
     )
     assert _cli(paths, "generate") == 0
-    assert "written when you plug in" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    if low_power:  # on mains already: plugging in would not help
+        assert "in Low Power Mode: the pack is written when you turn off" in out
+        assert "plug in" not in out
+    else:
+        assert "on battery: the pack is written when you plug in" in out
     assert started == []
     monkeypatch.setattr(runner, "generation_running", lambda p: False)
     assert _cli(paths, "generate", "--on-battery") == 0
     assert started == [{"on_battery": True, "prepare": False}]
+
+
+def _power(
+    monkeypatch: pytest.MonkeyPatch, ac: bool, low: bool, pct: str = "40"
+) -> None:
+    from workgraph.agents.localmodels import policy
+
+    monkeypatch.setattr(policy, "power_state", lambda: policy.Power(ac, low, pct))
+
+
+def test_power_rule_says_what_the_settings_allow() -> None:
+    rule = study_cli.power_rule
+    on = cfgmod.StudyConfig(model_on_battery=True)
+    assert rule(on) == "on mains power and on battery (Low Power Mode pauses)"
+    floor = cfgmod.StudyConfig(battery_floor=60)
+    assert "on battery at 60% or more" in rule(floor)
+    mains = cfgmod.StudyConfig(battery_floor=0)
+    assert rule(mains) == "on mains power only (Low Power Mode pauses)"
+
+
+def test_wait_reason_names_the_real_cause(monkeypatch: pytest.MonkeyPatch) -> None:
+    on = cfgmod.StudyConfig(model_on_battery=True)
+    off = cfgmod.StudyConfig(battery_floor=0)
+    floor = cfgmod.StudyConfig(battery_floor=60)
+    _power(monkeypatch, ac=False, low=True)  # battery allowed: only LPM holds it
+    assert study_cli.wait_reason(on) == (
+        "on battery and in Low Power Mode",
+        "turn off Low Power Mode",
+    )
+    assert study_cli.wait_reason(off) == (
+        "on battery and in Low Power Mode",
+        "plug in and turn off Low Power Mode",
+    )
+    _power(monkeypatch, ac=False, low=False, pct="30")
+    assert study_cli.wait_reason(off) == ("on battery", "plug in")
+    assert study_cli.wait_reason(floor) == ("on battery", "plug in or charge to 60%")
+    assert not study_cli.can_write(floor) and study_cli.can_write(on)
+
+
+def test_tick_on_battery_with_battery_allowed_starts_the_writer(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _power(monkeypatch, ac=False, low=False)
+    started: list[Any] = []
+    monkeypatch.setattr(runner, "generation_running", lambda p: False)
+    monkeypatch.setattr(study_cli, "_models_closed", lambda p: "")
+    monkeypatch.setattr(study_cli, "_show", lambda *a, **k: None)
+    from workgraph.agents.study import heal
+
+    monkeypatch.setattr(heal, "before_write", lambda *a, **k: True)
+    monkeypatch.setattr(
+        background,
+        "start",
+        lambda *a, **k: started.append(k) or SimpleNamespace(pid=1, log=Path("/l")),
+    )
+    cfgmod.save(paths, cfgmod.StudyConfig(model_on_battery=True, quiet_days=[]))
+    assert _cli(paths, "tick", "--scheduled") == 0
+    assert started and "plug in" not in capsys.readouterr().out
+
+
+def test_status_shows_when_packs_are_written(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfgmod.save(paths, cfgmod.StudyConfig(model_on_battery=True))
+    _cli(paths, "status")
+    out = capsys.readouterr().out
+    assert "packs are written: on mains power and on battery" in out
 
 
 def test_worker_argv_carries_on_battery() -> None:

@@ -267,6 +267,36 @@ def can_write(cfg: cfgmod.StudyConfig) -> bool:
     return power.battery.isdigit() and int(power.battery) >= cfg.battery_floor
 
 
+def power_rule(cfg: cfgmod.StudyConfig) -> str:
+    """When packs are written, from the settings ``can_write`` reads."""
+    if cfg.model_on_battery:
+        return "on mains power and on battery (Low Power Mode pauses)"
+    if cfg.battery_floor > 0:
+        return (
+            f"on mains power, or on battery at {cfg.battery_floor}% or more "
+            "(Low Power Mode pauses)"
+        )
+    return "on mains power only (Low Power Mode pauses)"
+
+
+def wait_reason(cfg: cfgmod.StudyConfig) -> tuple[str, str]:
+    """(state, what starts the pack) when ``can_write`` says no: plugging in
+    does not help in Low Power Mode, and is not needed when battery is allowed."""
+    from workgraph.agents.localmodels.policy import power_state
+
+    power = power_state()
+    state, fix = [], []
+    if not power.ac:
+        state.append("on battery")
+        if not cfg.model_on_battery:
+            floor = cfg.battery_floor
+            fix.append("plug in" if floor <= 0 else f"plug in or charge to {floor}%")
+    if power.low_power:
+        state.append("in Low Power Mode")
+        fix.append("turn off Low Power Mode")
+    return " and ".join(state) or "on battery", " and ".join(fix) or "plug in"
+
+
 def _generate_now(
     paths: HubPaths,
     cfg: cfgmod.StudyConfig,
@@ -316,7 +346,7 @@ def _prepare(
     on_battery: bool,
 ) -> int:
     """Write each pack the window covers, one after another, while still in
-    the window and on mains power (Friday: Friday, Saturday and Sunday)."""
+    the window and while ``can_write`` allows (Friday: Friday, Saturday and Sunday)."""
     from workgraph.agents.study import heal
 
     days = runner.days_to_write(paths, cfg, clock.local())
@@ -325,7 +355,9 @@ def _prepare(
     for day in days:
         now = clock.local()
         if not cfg.in_prepare(now) or (not on_battery and not can_write(cfg)):
-            _log(f"prepare window over or on battery; {day} is written next time")
+            inside = cfg.in_prepare(now)
+            why = wait_reason(cfg)[0] if inside else "prepare window over"
+            _log(f"{why}; {day} is written next time")
             break
         try:
             res = _generate_now(paths, cfg, False, None, on_battery, day=day)
@@ -354,8 +386,9 @@ def _generate(
 
     on_battery = bool(getattr(args, "on_battery", False))
     if not on_battery and not can_write(cfg):
+        state, fix = wait_reason(cfg)
         print(
-            "on battery or in Low Power Mode: the pack is written when you plug in "
+            f"{state}: the pack is written when you {fix} "
             "(the next tick starts it); add --on-battery to write now anyway"
         )
         return 0
@@ -444,7 +477,8 @@ def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
                 # failed run counted (generate.log 2026-12-04, 12-07, 12-11)
                 _log(f"today's pack waits: {why}")
             elif not running and not can_write(cfg):
-                _log("on battery: today's pack is written when you plug in")
+                where, fix = wait_reason(cfg)
+                _log(f"{where}: today's pack is written when you {fix}")
             elif running:
                 _log("a pack is being written in the background; showing the last pack")
             elif not heal.before_write(paths, now, _log):
@@ -1072,6 +1106,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
                 else "not proven yet (`workgraph agents study eval run`)"
             )
         )
+    print(f"packs are written: {power_rule(cfg)}")
     print(
         f"latest pack: {data['latest_pack'] or '-'}; "
         f"days studied: {data['days_studied']}"

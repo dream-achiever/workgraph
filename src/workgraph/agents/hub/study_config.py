@@ -436,8 +436,13 @@ class StudyConfig:
         if not self.in_prepare(now):
             return []
         one = dt.timedelta(days=1)
-        weekday = lambda d: WEEKDAYS[d.weekday()] in self.prepare_days  # noqa: E731
-        window = lambda d: weekday(d) and not (off and off(d))  # noqa: E731
+
+        def weekday(d: dt.date) -> bool:
+            return WEEKDAYS[d.weekday()] in self.prepare_days
+
+        def window(d: dt.date) -> bool:
+            return weekday(d) and not (off is not None and off(d))
+
         day = now.date()
         out = [day]
         nxt = day + one

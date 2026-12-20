@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.0] - 2026-12-20
+
+- feat(study): write packs ahead over work-from-home days and holidays from the office days before them
+- fix(study): show when packs are written and name the real power cause when a pack waits
+
 ## [0.175.0] - 2026-12-20
 
 - feat(study): repair site index pages every hour and fix the reader faults site status showed
