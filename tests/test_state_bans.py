@@ -24,7 +24,7 @@ APPEND_ALLOW: dict[tuple[str, str], str] = {
         "fcntl lock file: opened only to flock it, nothing is written; its name "
         "is shared with older installed versions"
     ),
-    ("agents/mcp_gate.py", "append"): (
+    ("agents/mcp_gate_store.py", "append"): (
         "fcntl lock file of the audit log: opened only to flock it, nothing is "
         "written; the log itself is appended with O_APPEND under that lock"
     ),
@@ -99,7 +99,7 @@ OPEN_ALLOW: dict[tuple[str, str], str] = {
         "into place"
     ),
     ("agents/study/talks.py", "_cookie_jar"): _TEMP_DIR,
-    ("agents/mcp_gate.py", "append"): (
+    ("agents/mcp_gate_store.py", "append"): (
         "hash-chained audit log: reading the previous head, the O_APPEND write "
         "and the new head must sit in one critical section under the gate's "
         "own lock file"
@@ -116,7 +116,7 @@ FCNTL_ALLOW: dict[tuple[str, str], str] = {
     ("agents/lessons.py", "retag_lesson"): _LOCK_FILE,
     ("agents/lessons.py", "unapply_lesson"): _LOCK_FILE,
     ("agents/lessons.py", "reject_lesson"): _LOCK_FILE,
-    ("agents/mcp_gate.py", "append"): _LOCK_FILE,
+    ("agents/mcp_gate_store.py", "append"): _LOCK_FILE,
     ("agents/schedule/runner.py", "_flock"): _LOCK_FILE,
     ("agents/study/improve.py", "_lock"): _LOCK_FILE,
     ("agents/study/kb.py", "_writer_lock"): _LOCK_FILE,
