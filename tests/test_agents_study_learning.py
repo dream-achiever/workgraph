@@ -24,6 +24,7 @@ from workgraph.agents.study import (
     quiz,
     render,
     runner,
+    runner_pick,
     srs,
 )
 
@@ -541,7 +542,7 @@ def test_related_notes_search_while_another_build_runs(
         raise kb.IndexBusy("busy")
 
     monkeypatch.setattr(kb, "build", busy)
-    monkeypatch.setattr(runner, "NOTE_MIN_SCORE", 0.0)
+    monkeypatch.setattr(runner_pick, "NOTE_MIN_SCORE", 0.0)
     roles = models.Roles("w", "r", "e")
     got = runner.related_notes(paths, cfg, roles, embed, "consistent hashing", quiet)
     assert got and got[0]["name"] == "ring.md"
