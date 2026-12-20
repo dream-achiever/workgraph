@@ -1,0 +1,37 @@
+src/workgraph/agents/career/feature.toml
+  s_7b95e3de7d6aa5::t_21fd0adf88e5be 44-75
+src/workgraph/agents/study/index_source.py
+  s_7b95e3de7d6aa5::t_d77599b1772691 44,334
+src/workgraph/agents/study/readiness.py
+  s_7b95e3de7d6aa5::t_490d0c4722af00 36,91,106,126-127,148
+src/workgraph/agents/study/session.py
+  s_7b95e3de7d6aa5::t_9c0f54905bbd96 38,145-147
+src/workgraph/agents/study/siteindex_interview_exp.py
+  s_7b95e3de7d6aa5::t_af9b1b5b92c15d 36,137
+src/workgraph/agents/study/siteindex_pool.py
+  s_7b95e3de7d6aa5::t_b475f858a6cb48 22,46
+src/workgraph/agents/study/siteindex_star_pair.py
+  s_7b95e3de7d6aa5::t_2ab1d3191fc57f 25,99,141
+src/workgraph/agents/study/star.py
+  s_7b95e3de7d6aa5::t_f8976b0224597d 19-20,94,123,155
+src/workgraph/agents/study/talks.py
+  s_7b95e3de7d6aa5::t_9091770473430d 39,43,169,171
+tests/test_feature_hooks.py
+  s_7b95e3de7d6aa5::t_40c9e073b80caf 124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e64239fd628cf8b40ecff1fd69915ff00e301917",
+  "prompts": {},
+  "sessions": {
+    "s_7b95e3de7d6aa5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "348f4f0b-8aa7-401e-9991-4dfedf445674",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
