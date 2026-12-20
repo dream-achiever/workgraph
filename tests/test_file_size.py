@@ -198,6 +198,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.study.cli_jobs",
         ("_tick", "_lockscreen"),
     ),
+    (
+        "agents.study.cli",
+        "agents.study.cli_status",
+        ("_status", "_progress", "_follow"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
