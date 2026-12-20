@@ -1,0 +1,37 @@
+pyproject.toml
+  s_f2e7be19a1ce1a::t_f02516b3abe771 157
+src/workgraph/agents/doctor.py
+  s_b31c74365da1b3::t_0539f454252f42 26,37-52
+src/workgraph/agents/doctor_checks.py
+  s_b31c74365da1b3::t_a9ee86e426d707 1-522
+tests/test_cov_doctor.py
+  s_b31c74365da1b3::t_8db79c174bbde2 15,77,84,103,205,236,238
+tests/test_doctor_front_matter.py
+  s_b31c74365da1b3::t_5aaa27b1298b62 9,63,66
+tests/test_file_size.py
+  s_f2e7be19a1ce1a::t_bb7ff5c2946210 164-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "28da9613e45b772619fa9681872f693b71c44d47",
+  "prompts": {},
+  "sessions": {
+    "s_b31c74365da1b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ca43d87-8b2a-4d0c-ac81-a95cf6f83fae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_f2e7be19a1ce1a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "466b4b74-0b54-4150-a068-daf8fb0c21cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
