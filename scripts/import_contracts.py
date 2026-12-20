@@ -74,6 +74,9 @@ CORE = [
     "workgraph.mcp_init",
     "workgraph.preflight",
     "workgraph.runconfigs",
+    # split out of runconfigs (ADR-0105 Stage D): same layer as runconfigs
+    "workgraph.runconfigs_manifest",
+    "workgraph.runconfigs_render",
     "workgraph.watch",
     "workgraph.doctor",
 ]

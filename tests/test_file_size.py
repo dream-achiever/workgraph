@@ -190,3 +190,19 @@ def test_split_name_is_the_same_object_at_the_old_path(
     assert getattr(importlib.import_module(old), name) is getattr(
         importlib.import_module(new), name
     )
+
+
+def _layer_of(module: str) -> int:
+    import sys
+
+    scripts = str(Path(__file__).resolve().parents[1] / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import import_contracts as ic
+
+    return int(ic.layer_of(module))
+
+
+@pytest.mark.parametrize(("old", "new"), sorted({(o, n) for o, n, _ in MOVED}))
+def test_split_module_is_in_the_layer_of_its_source(old: str, new: str) -> None:
+    assert _layer_of(f"workgraph.{new}") == _layer_of(f"workgraph.{old}")
