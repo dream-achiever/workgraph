@@ -1,0 +1,33 @@
+src/workgraph/agents/study/siteindex_crawl.py
+  s_b31c74365da1b3::t_9bf2e3fc19da9a 47,60,62-64,69-102
+src/workgraph/agents/study/siteindex_seed.py
+  s_b31c74365da1b3::t_1236137c1bd30d 1-470
+tests/test_agents_study_siteindex_sitemap.py
+  s_b31c74365da1b3::t_5aa5b534fb648e 11,69,156
+tests/test_file_size.py
+  s_3edb24a94cb124::t_7cbd06a6bf8c32 146-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "94928c592f1b8109970755ec3e833d777823c595",
+  "prompts": {},
+  "sessions": {
+    "s_3edb24a94cb124": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f035345-a9c0-47e2-8eaa-1bed4b5aa2fe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_b31c74365da1b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ca43d87-8b2a-4d0c-ac81-a95cf6f83fae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
