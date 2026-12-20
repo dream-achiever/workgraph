@@ -319,8 +319,6 @@ ignored_imports = [
     "workgraph.agents.health.run -> workgraph.agents.study.siteindex_outage",
     "workgraph.agents.health.run -> workgraph.agents.study.sites",
     "workgraph.agents.health.watch -> workgraph.agents.study.siteindex_watch",
-    "workgraph.agents.hooks -> workgraph.agents.handoff.config",
-    "workgraph.agents.hooks -> workgraph.agents.handoff.transcript",
     "workgraph.agents.localmodels.cli -> workgraph.agents.study.cli",
     "workgraph.agents.localmodels.factcheck -> workgraph.agents.study.claims",
     "workgraph.agents.localmodels.factcheck -> workgraph.agents.study.kb",

@@ -47,6 +47,7 @@ def test_real_schedulers_fit_the_discovery_protocols() -> None:
 # (importer package, imported package): the edge that closed a cycle and is
 # gone now. Each row fails on the code before its fix.
 CUT = [
+    ("workgraph.agents.handoff", "workgraph.agents.hooks"),
     ("workgraph.agents.health", "workgraph.agents.doctor"),
     ("workgraph.agents.schedule", "workgraph.agents.brief"),
     ("workgraph.agents.trigger", "workgraph.agents.sync"),
@@ -88,6 +89,8 @@ def test_cycle_edge_is_gone(graph, importer: str, imported: str) -> None:  # typ
 
 # (old module, name, new module): names split out of a module that stays
 SPLIT = [
+    ("workgraph.agents.hooks", "HANDOFF_EVENTS", "workgraph.agents.handoff.config"),
+] + [
     (
         "workgraph.agents.mcp_clients",
         n,
