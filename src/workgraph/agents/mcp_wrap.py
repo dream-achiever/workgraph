@@ -31,7 +31,6 @@ from typing import Any
 from workgraph import featurelog
 from workgraph.agents import mcp_reach
 from workgraph.agents.context import HubPaths
-from workgraph.agents.mcp_admin import is_production, risk
 from workgraph.agents.mcp_gate import GateSession, run_cli
 from workgraph.agents.mcp_proxy import (
     AllowList,
@@ -41,6 +40,7 @@ from workgraph.agents.mcp_proxy import (
     readonly_log,
     resolve_allowlist,
 )
+from workgraph.agents.mcp_risk import is_production, risk
 from workgraph.agents.query_guard.guard import QueryGuard, resolve_guard
 from workgraph.agents.result_shaping import Shaper
 

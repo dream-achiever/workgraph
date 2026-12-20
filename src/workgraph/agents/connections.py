@@ -54,7 +54,7 @@ from workgraph import state as _state
 from workgraph.agents.context import HubPaths, SyncContext
 from workgraph.agents.credentials import load_connections as load_connections
 from workgraph.agents.credentials import registry_path as registry_path
-from workgraph.agents.mcp_admin import PROD_RE
+from workgraph.agents.mcp_risk import PROD_RE
 from workgraph.agents.secrets import is_reference, resolve_reference
 
 DATA_KINDS = ("mongodb", "redis", "kafka", "mysql", "mariadb", "postgres", "mssql")

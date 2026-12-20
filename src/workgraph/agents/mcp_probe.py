@@ -649,8 +649,8 @@ def _prove(
     timeout: float,
     connect: Callable[[str, int], None] | None,
 ) -> ReadonlyProof:
-    from workgraph.agents.mcp_admin import is_production
     from workgraph.agents.mcp_proxy import REFUSED_CODE, resolve_allowlist
+    from workgraph.agents.mcp_risk import is_production
     from workgraph.agents.mcp_wrap import wrap_modes
 
     if not isinstance(entry, dict) or "command" not in entry:

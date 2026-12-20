@@ -32,7 +32,6 @@ import os
 import re
 import sys
 import time
-from typing import Any
 
 from workgraph.agents.context import HubPaths, SyncContext
 from workgraph.agents.mcp_clients import (
@@ -43,54 +42,17 @@ from workgraph.agents.mcp_clients import (
     read_client,
     save_registry,
 )
+
+# the risk block helpers live in mcp_risk (ADR-0105); old names kept here
+from workgraph.agents.mcp_risk import ACCESS as ACCESS
+from workgraph.agents.mcp_risk import CLIENT_SCOPES as CLIENT_SCOPES
+from workgraph.agents.mcp_risk import ENFORCED_BY as ENFORCED_BY
+from workgraph.agents.mcp_risk import PROD_RE as PROD_RE
+from workgraph.agents.mcp_risk import client_scope as client_scope
+from workgraph.agents.mcp_risk import is_production as is_production
+from workgraph.agents.mcp_risk import risk as risk
+from workgraph.agents.mcp_risk import validate_risk as validate_risk
 from workgraph.agents.secrets import looks_secret, resolve_env_from, secret_value
-
-ACCESS = ("read-only", "read-write")
-ENFORCED_BY = ("server-flag", "credential", "label-only", "proxy")
-CLIENT_SCOPES = ("all", "guarded-only")
-PROD_RE = re.compile(r"(?<![a-z0-9])(prod|production|prd|live)(?![a-z0-9])", re.I)
-
-
-# ---- risk block -----------------------------------------------------------------
-def risk(entry: Entry) -> dict[str, Any]:
-    block = entry.get("workgraph")
-    return block if isinstance(block, dict) else {}
-
-
-def validate_risk(block: dict[str, Any]) -> dict[str, Any]:
-    envs = block.get("environments", [])
-    if not isinstance(envs, list) or not all(isinstance(e, str) for e in envs):
-        raise ValueError("workgraph.environments must be a list of names")
-    for key, allowed in (
-        ("access", ACCESS),
-        ("enforced_by", ENFORCED_BY),
-        ("clients", CLIENT_SCOPES),
-    ):
-        if key in block and block[key] not in allowed:
-            raise ValueError(f"workgraph.{key} must be one of {', '.join(allowed)}")
-    guard = block.get("query_guard")
-    if guard is not None:
-        stores = ("document", "key-value", "sql", "stream", "none")
-        if not isinstance(guard, dict):
-            raise ValueError("workgraph.query_guard must be an object")
-        if "store" in guard and guard["store"] not in stores:
-            raise ValueError(
-                f"workgraph.query_guard.store must be one of {', '.join(stores)}"
-            )
-        if "tools" in guard and not isinstance(guard["tools"], dict):
-            raise ValueError("workgraph.query_guard.tools must map tool names to roles")
-    return block
-
-
-def is_production(entry: Entry) -> bool:
-    return any(PROD_RE.search(e) for e in risk(entry).get("environments", []))
-
-
-def client_scope(entry: Entry) -> str:
-    block = risk(entry)
-    if "clients" in block:
-        return str(block["clients"])
-    return "guarded-only" if block.get("enforced_by") == "label-only" else "all"
 
 
 def guarded_clients(paths: HubPaths) -> set[str]:
