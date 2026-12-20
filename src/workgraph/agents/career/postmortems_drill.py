@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.career import postmortems as pm
-from workgraph.agents.career import stories_star
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import stories_star
 from workgraph.state import write_text_atomic
 
 QUESTION = (

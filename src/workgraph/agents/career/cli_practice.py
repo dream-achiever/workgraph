@@ -239,7 +239,7 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
         return 0
     said = [t["text"] for t in s.turns if t["who"] == "candidate"]
     if args.kind in ("behavioural", "scenario"):
-        from workgraph.agents.career import stories_star
+        from workgraph.agents.hub import stories_star
 
         print(
             "\n" + "\n".join(stories_star.star_lines(stories_star.star_score(said[0])))

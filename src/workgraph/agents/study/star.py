@@ -118,7 +118,8 @@ def pick_story(concept: str, rows: list[dict[str, Any]]) -> dict[str, Any] | Non
 def from_story(s: dict[str, Any], private_terms: list[str]) -> dict[str, Any]:
     """The STAR block of a pack, from story ``s`` (sanitised again: the notes
     leave this Mac). A part the story lacks says how to add it."""
-    from workgraph.agents.career import stories, stories_star
+    from workgraph.agents.career import stories
+    from workgraph.agents.hub import stories_star
 
     raw = s.get("star")
     star_: dict[str, Any] = raw if isinstance(raw, dict) else stories_star.star(s)

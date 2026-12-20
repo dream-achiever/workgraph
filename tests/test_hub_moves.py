@@ -71,6 +71,11 @@ MOVES = [
         "workgraph.agents.hub.career_config",
         "load",
     ),
+    (
+        "workgraph.agents.career.stories_star",
+        "workgraph.agents.hub.stories_star",
+        "star",
+    ),
 ]
 
 

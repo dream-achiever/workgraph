@@ -109,7 +109,7 @@ def _postmortem(
 
 
 def stories_star_lines(got: dict[str, Any]) -> list[str]:
-    from workgraph.agents.career import stories_star
+    from workgraph.agents.hub import stories_star
 
     out = stories_star.star_lines(got["star"])
     out.append(f"Incident checklist {got['score']}/10:")

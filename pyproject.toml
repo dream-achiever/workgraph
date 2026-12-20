@@ -284,7 +284,6 @@ ignored_imports = [
     "workgraph.agents.study.siteindex_pool -> workgraph.agents.career.kata",
     "workgraph.agents.study.siteindex_star_pair -> workgraph.agents.career.stories",
     "workgraph.agents.study.star -> workgraph.agents.career.stories",
-    "workgraph.agents.study.star -> workgraph.agents.career.stories_star",
     "workgraph.agents.study.talks -> workgraph.agents.career.voice",
     "workgraph.agents.sync -> workgraph.agents.study.schedule_refresh",
 ]
@@ -328,7 +327,6 @@ ignored_imports = [
     "workgraph.agents.study.siteindex_pool -> workgraph.agents.career.kata",
     "workgraph.agents.study.siteindex_star_pair -> workgraph.agents.career.stories",
     "workgraph.agents.study.star -> workgraph.agents.career.stories",
-    "workgraph.agents.study.star -> workgraph.agents.career.stories_star",
     "workgraph.agents.study.talks -> workgraph.agents.career.voice",
 ]
 # END import-linter contracts
