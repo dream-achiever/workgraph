@@ -1,0 +1,27 @@
+pyproject.toml
+  s_7b95e3de7d6aa5::t_469e26b88687d2 157
+src/workgraph/agents/cli.py
+  s_7b95e3de7d6aa5::t_30e841815bc336 598
+src/workgraph/agents/worklog.py
+  s_7b95e3de7d6aa5::t_48bfffd7dcdd07 48,874-887
+src/workgraph/agents/worklog_cli.py
+  s_7b95e3de7d6aa5::t_121a112f52d884 1-344
+tests/test_file_size.py
+  s_7b95e3de7d6aa5::t_071e186c45dab7 86-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ae4c937619d2504ad5b344e81801b7155c64df9a",
+  "prompts": {},
+  "sessions": {
+    "s_7b95e3de7d6aa5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "348f4f0b-8aa7-401e-9991-4dfedf445674",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
