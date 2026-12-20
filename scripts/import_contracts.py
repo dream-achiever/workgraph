@@ -61,6 +61,8 @@ CORE = [
     "workgraph.plugins",
     "workgraph.mcp",
     "workgraph.daemon",
+    "workgraph.daemon_labels",
+    "workgraph.daemon_update",
     "workgraph.gitdiff",
     "workgraph.framework",
     "workgraph.di",

@@ -235,6 +235,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.study.runner_bonus",
         ("basics_picker", "_goal_gap_bonus", "_round_bonus"),
     ),
+    (
+        "daemon",
+        "daemon_update",
+        ("local_install_is_newer", "resolve_self_update_source", "SelfUpdateResult"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
