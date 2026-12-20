@@ -4,7 +4,9 @@
 No cookies, no logins, no form posts. Responses are capped (some company
 boards are large JSON documents) and kept per source for ``refetch_hours``
 in ``~/.agents/career/leads/cache/`` so a re-run never asks a board twice;
-public board APIs ask for a few calls a day at most.
+public board APIs ask for a few calls a day at most. A cache that may ask
+again with the board's ETag / Last-Modified (``cached(..., if_changed=...)``,
+the frequent "just posted" run) reuses its copy on a 304 Not Modified.
 """
 
 from __future__ import annotations
@@ -12,11 +14,14 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import http.client
+import json
+import os
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +35,12 @@ UA = "Mozilla/5.0 (Macintosh) workgraph-career-leads/1.0"
 Fetch = Callable[[str], bytes]
 
 
-def http_get(url: str) -> bytes:
+# a conditional GET: (body, validators); body None = 304 Not Modified
+IfChanged = Callable[[str, str, str], tuple[bytes | None, dict[str, str]]]
+
+
+def _get(url: str, extra: dict[str, str]) -> tuple[bytes, dict[str, str]]:
+    """The body and the validators the board sent (ETag, Last-Modified)."""
     feeds.public_url(url)
     req = urllib.request.Request(
         url,
@@ -39,23 +49,77 @@ def http_get(url: str) -> bytes:
             "Accept": "application/json, application/rss+xml, "
             "application/xml;q=0.9, */*;q=0.5",
             "Accept-Encoding": "gzip",
+            **extra,
         },
     )
     try:
         with feeds._OPENER.open(req, timeout=TIMEOUT_S) as resp:
             data: bytes = resp.read(MAX_BYTES + 1)
             encoding = resp.headers.get("Content-Encoding", "")
+            found = {
+                k.lower(): str(v)
+                for k in ("ETag", "Last-Modified")
+                if (v := resp.headers.get(k))
+            }
     except http.client.HTTPException as exc:
         raise OSError(f"{url}: {type(exc).__name__}") from exc
     if len(data) > MAX_BYTES:
         raise ValueError("response too large")
     if encoding == "gzip" or data[:2] == b"\x1f\x8b":
         data = feeds.gunzip(data, MAX_BYTES * 2)
-    return data
+    return data, found
 
 
-def cached(cache: Path, max_age_s: float, get: Fetch = http_get) -> Fetch:
-    """``get`` behind a per-URL file cache (owner-only)."""
+def http_get(url: str) -> bytes:
+    return _get(url, {})[0]
+
+
+def http_get_if_changed(
+    url: str, etag: str = "", modified: str = ""
+) -> tuple[bytes | None, dict[str, str]]:
+    """GET with If-None-Match / If-Modified-Since; ``None`` = 304 Not Modified
+    (the copy we hold is current: nothing is downloaded)."""
+    extra = {}
+    if etag:
+        extra["If-None-Match"] = etag
+    if modified:
+        extra["If-Modified-Since"] = modified
+    try:
+        return _get(url, extra)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 304:
+            raise
+        exc.close()  # it holds the connection
+        return None, {}
+
+
+@dataclass
+class Stats:
+    """What a cache asked the boards: requests sent, 304 answers."""
+
+    asked: int = 0
+    not_modified: int = 0
+
+
+def _meta(path: Path) -> dict[str, str]:
+    try:
+        raw = json.loads(path.with_suffix(".meta").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: str(v) for k, v in raw.items()} if isinstance(raw, dict) else {}
+
+
+def cached(
+    cache: Path,
+    max_age_s: float,
+    get: Fetch = http_get,
+    *,
+    if_changed: IfChanged | None = None,
+    stats: Stats | None = None,
+) -> Fetch:
+    """``get`` behind a per-URL file cache (owner-only). With ``if_changed``
+    an expired copy is checked with the board's validators first: a 304
+    reuses it (and keeps it ``max_age_s`` longer); without, as before."""
 
     def fetch(url: str) -> bytes:
         cache.mkdir(parents=True, exist_ok=True)
@@ -64,8 +128,30 @@ def cached(cache: Path, max_age_s: float, get: Fetch = http_get) -> Fetch:
         path = cache / (hashlib.sha256(url.encode()).hexdigest()[:24] + ".bin")
         if path.is_file() and time.time() - path.stat().st_mtime < max_age_s:
             return path.read_bytes()
-        data = get(url)
+        meta = path.with_suffix(".meta")
+        if if_changed is None:
+            data = get(url)
+            write_bytes_atomic(path, data, mode=0o600)
+            meta.unlink(missing_ok=True)  # its validators were for the old copy
+            return data
+        held = _meta(path) if path.is_file() else {}
+        body, found = if_changed(
+            url, held.get("etag", ""), held.get("last-modified", "")
+        )
+        if stats is not None:
+            stats.asked += 1
+        if body is None and path.is_file():
+            if stats is not None:
+                stats.not_modified += 1
+            with contextlib.suppress(OSError):
+                os.utime(path)  # confirmed current
+            return path.read_bytes()
+        data = get(url) if body is None else body  # a 304 with no copy: ask again
         write_bytes_atomic(path, data, mode=0o600)
+        if found:
+            write_bytes_atomic(meta, json.dumps(found).encode(), mode=0o600)
+        else:
+            meta.unlink(missing_ok=True)
         return data
 
     return fetch
@@ -74,7 +160,7 @@ def cached(cache: Path, max_age_s: float, get: Fetch = http_get) -> Fetch:
 def prune(cache: Path, keep_s: float = 3 * 86400) -> None:
     if not cache.is_dir():
         return
-    for p in cache.glob("*.bin"):
+    for p in [*cache.glob("*.bin"), *cache.glob("*.meta")]:
         with contextlib.suppress(OSError):
             if time.time() - p.stat().st_mtime > keep_s:
                 p.unlink()

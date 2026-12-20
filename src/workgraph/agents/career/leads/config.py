@@ -162,6 +162,16 @@ class LeadsConfig:
     # announced; the frequent run asks the cheap boards every `fresh_every_minutes`
     fresh_minutes: int = 0  # 0 = off (the daily run only, as before)
     fresh_every_minutes: int = 10
+    # a board with no new post for `fresh_backoff_runs` runs in a row is asked
+    # half as often, down to once every `fresh_backoff_max` runs; it is back to
+    # every run as soon as it posts. Never turned off. 0 = every board every run
+    fresh_backoff_runs: int = 3
+    fresh_backoff_max: int = 4
+    # hold "just posted" banners during your study blocks and send ONE grouped
+    # banner when the block ends (the board still shows the leads at once).
+    # Blocks: `fresh_study_windows` ("HH:MM-HH:MM" in `tz`). Off = as before
+    fresh_hold_during_study: bool = False
+    fresh_study_windows: list[str] = field(default_factory=list)
     # links on the board to job sites that need your sign-in (LinkedIn, Indeed,
     # Naukri, ...): opened in your browser, never fetched by workgraph
     site_links: bool = False
@@ -222,6 +232,13 @@ class LeadsConfig:
             raise ValueError("fresh_minutes: 0 (off) to 1440")
         if not 5 <= self.fresh_every_minutes <= 1440:
             raise ValueError("fresh_every_minutes: 5 to 1440")
+        if not 0 <= self.fresh_backoff_runs <= 100:
+            raise ValueError("fresh_backoff_runs: 0 (off) to 100")
+        if not 1 <= self.fresh_backoff_max <= 64:
+            raise ValueError("fresh_backoff_max: 1 to 64")
+        for w in self.fresh_study_windows:
+            if not _WINDOW_RE.match(w):
+                raise ValueError(f"fresh_study_windows {w!r}: use HH:MM-HH:MM (24 h)")
         if self.sort not in SORTS:
             raise ValueError(f"sort {self.sort!r}: one of {', '.join(SORTS)}")
         if not 0 <= self.queue_size <= QUEUE_MAX:
@@ -289,6 +306,10 @@ class LeadsConfig:
             "tailor_dir": self.tailor_dir,
             "fresh_minutes": self.fresh_minutes,
             "fresh_every_minutes": self.fresh_every_minutes,
+            "fresh_backoff_runs": self.fresh_backoff_runs,
+            "fresh_backoff_max": self.fresh_backoff_max,
+            "fresh_hold_during_study": self.fresh_hold_during_study,
+            "fresh_study_windows": self.fresh_study_windows,
             "site_links": self.site_links,
             "site_queries": self.site_queries,
             "bookmark_boards": self.bookmark_boards,
@@ -333,6 +354,7 @@ def load(paths: HubPaths) -> LeadsConfig:
         "companies",
         "days",
         "site_queries",
+        "fresh_study_windows",
     ):
         if key in raw:
             setattr(cfg, key, _strs(raw, key))
@@ -345,6 +367,8 @@ def load(paths: HubPaths) -> LeadsConfig:
         "port",
         "fresh_minutes",
         "fresh_every_minutes",
+        "fresh_backoff_runs",
+        "fresh_backoff_max",
         "queue_size",
     ):
         with contextlib.suppress(TypeError, ValueError):
@@ -360,6 +384,7 @@ def load(paths: HubPaths) -> LeadsConfig:
         "bookmark_boards",
         "auto_source_off",
         "autofill",
+        "fresh_hold_during_study",
     ):
         if key in raw:
             setattr(cfg, key, bool(raw[key]))

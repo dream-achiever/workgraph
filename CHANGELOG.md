@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.173.0] - 2026-12-20
+
+- feat(career): make the just-posted run cheap with ETag checks and per-board backoff, hold its banners in study blocks, and split cli_leads by command group
+
 ## [0.172.0] - 2026-12-20
 
 - feat(career): fill employer application forms in one click from a board bookmark, stopping before Submit

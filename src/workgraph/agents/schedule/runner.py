@@ -48,6 +48,22 @@ from workgraph.state import append_text, rewrite_text, write_text_atomic
 
 TAIL_CHARS = 4000
 REPORT_TAIL_LINES = 12  # of a failed step's output, in the job's report file
+# a step may print lines starting "report: " (its run figures): a passing step
+# keeps the last few of them for the job's report; other steps add nothing
+REPORT_NOTE = "report: "
+REPORT_NOTES_MAX = 5
+
+
+def step_notes(tail: str) -> list[str]:
+    """The ``report: `` lines of a step's output tail, newest last."""
+    notes = [
+        ln[len(REPORT_NOTE) :].strip()
+        for ln in tail.splitlines()
+        if ln.startswith(REPORT_NOTE) and ln[len(REPORT_NOTE) :].strip()
+    ]
+    return notes[-REPORT_NOTES_MAX:]
+
+
 WAKE_GAP_MINUTES = 20
 ENSURE_POLL_S = 30
 HISTORY_KEEP_BYTES = 512_000
@@ -270,6 +286,7 @@ def render_report(r: RunReport) -> str:
         out.append(
             f"- step `{' '.join(s['argv'])}`: exit {s['exit']}, {s['seconds']}s{flag}"
         )
+        out += [f"  - {n}" for n in s.get("notes") or []]
         last = [ln for ln in str(s.get("tail") or "").splitlines() if ln.strip()]
         if last:  # only a failed step keeps its tail
             out += ["", "  ```", *(f"  {ln}" for ln in last[-REPORT_TAIL_LINES:])]
@@ -392,7 +409,12 @@ def run_job(
             # a failed step keeps its output tail, so the report, history and
             # health/evolve readers show the error; a passing step keeps none
             failed = res.exit not in (0, HUMAN_REVIEW_EXIT)
-            report.steps.append(asdict(res) | ({} if failed else {"tail": ""}))
+            notes = step_notes(res.tail)
+            report.steps.append(
+                asdict(res)
+                | ({} if failed else {"tail": ""})
+                | ({"notes": notes} if notes else {})
+            )
             if res.exit == HUMAN_REVIEW_EXIT:
                 report.status = "review"
                 break
