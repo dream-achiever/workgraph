@@ -184,6 +184,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.mcp_gate_cli",
         ("run_cli", "cmd_status", "cmd_report"),
     ),
+    (
+        "agents.guard",
+        "agents.guard_shell",
+        ("_split",),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
