@@ -44,7 +44,6 @@ OVER: dict[str, int] = {
     "agents/study/siteindex_pageaudit.py": 974,
     "agents/study/siteindex_run.py": 950,
     "agents/study/sites.py": 827,
-    "agents/worklog.py": 1192,
     "daemon.py": 1737,
     "graph/blast_radius.py": 874,
     "graph/config_refs.py": 1053,
@@ -87,6 +86,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.worklog",
         "agents.worklog_cli",
         ("cmd_work", "add_work_parser", "_dispatch"),
+    ),
+    (
+        "agents.worklog",
+        "agents.worklog_store",
+        ("_save", "_load", "claim_live", "to_markdown"),
     ),
 ]
 SPLITS = [

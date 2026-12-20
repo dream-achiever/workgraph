@@ -28,7 +28,7 @@ APPEND_ALLOW: dict[tuple[str, str], str] = {
         "fcntl lock file of the audit log: opened only to flock it, nothing is "
         "written; the log itself is appended with O_APPEND under that lock"
     ),
-    ("agents/worklog.py", "_locked"): (
+    ("agents/worklog_store.py", "_locked"): (
         "fcntl lock file: opened only to flock it, nothing is written; its name "
         "is shared with older installed versions"
     ),
@@ -124,7 +124,7 @@ FCNTL_ALLOW: dict[tuple[str, str], str] = {
     ("agents/study/runner.py", "_generation_lock"): _LOCK_FILE,
     ("agents/sync.py", "run_sync"): _LOCK_FILE,
     ("agents/todo.py", "_locked"): _LOCK_FILE,
-    ("agents/worklog.py", "_locked"): _LOCK_FILE,
+    ("agents/worklog_store.py", "_locked"): _LOCK_FILE,
     ("instance.py", "acquire"): (
         "single-instance lock held for the daemon's life, the pid written into "
         "the lock file it holds"
