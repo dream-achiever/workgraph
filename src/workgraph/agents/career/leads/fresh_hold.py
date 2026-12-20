@@ -30,16 +30,20 @@ def held_path(paths: HubPaths) -> Path:
 
 def block_end(cfg: cfgmod.LeadsConfig, now: dt.datetime) -> dt.datetime | None:
     """When the study block ``now`` is in ends (in the leads zone); None
-    outside every block. A block may run past midnight (22:00-01:00)."""
+    outside every block. A block may run past midnight (22:00-01:00) and may
+    name its days ("Mon-Fri 09:00-17:30": the day the block starts)."""
     local = now.astimezone(cfg.zone())
     t = local.hour * 60 + local.minute
     for w in cfg.fresh_study_windows:
-        a_h, a_m, b_h, b_m = (int(x) for x in w.replace("-", ":").split(":"))
+        days, a_h, a_m, b_h, b_m = cfgmod.study_window(w)
         a, b = a_h * 60 + a_m, b_h * 60 + b_m
         if a == b:
             continue  # an empty block
         inside = a <= t < b if a < b else (t >= a or t < b)
         if not inside:
+            continue
+        started = local if a < b or t >= a else local - dt.timedelta(days=1)
+        if days is not None and started.weekday() not in days:
             continue
         end = local.replace(hour=b_h, minute=b_m, second=0, microsecond=0)
         return end if end > local else end + dt.timedelta(days=1)

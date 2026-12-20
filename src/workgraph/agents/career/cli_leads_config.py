@@ -172,10 +172,14 @@ def _config(
         ("bookmark_boards", "bookmark_boards"),
         ("auto_source_off", "auto_source_off"),
         ("autofill", "autofill"),
+        ("fresh_hold_during_study", "fresh_hold_during_study"),
     ):
         value = getattr(args, flag, None)
         if value:
             setv(key, value == "on")
+    windows = getattr(args, "fresh_study_window", None)
+    if windows is not None:
+        setv("fresh_study_windows", [w.strip() for w in windows if w.strip()])
 
     def edit(key: str, add: list[str], remove: list[str], lower: bool = False) -> None:
         nonlocal changed

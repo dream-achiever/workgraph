@@ -337,6 +337,19 @@ def add_parsers(sub: Any) -> None:
         help="let the daily health check turn off a source that failed on each "
         "of the last 5 lists (default off: it only raises an issue and a todo)",
     )
+    c.add_argument(
+        "--fresh-hold-during-study",
+        choices=["on", "off"],
+        help='hold "just posted" banners during your study windows and send '
+        "one grouped banner when a window ends (the board shows the jobs at once)",
+    )
+    c.add_argument(
+        "--fresh-study-window",
+        action="append",
+        metavar="WINDOW",
+        help='a study window, repeatable; replaces the list: "HH:MM-HH:MM" every '
+        'day or "Mon-Fri 09:00-17:30" ("" clears)',
+    )
     c.add_argument("--add-goal-company", action="append", default=[], metavar="NAME")
     c.add_argument("--remove-goal-company", action="append", default=[], metavar="NAME")
     s = ls.add_parser("schedule", help="Add or remove the daily `career-leads` job")

@@ -842,3 +842,20 @@ def test_jobs_add_move_note_list(
     pipeline.add(paths, title="Plain", company="P")
     out = _run(paths, capsys, "jobs", "list")[1]
     assert "Plain — P" in out and "next:" not in out
+
+
+def test_config_sets_the_study_hold_and_windows(
+    paths: HubPaths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc, _ = _run(
+        paths, capsys, "leads", "config", "--fresh-hold-during-study", "on",
+        "--fresh-study-window", "Mon-Fri 09:00-17:30",
+        "--fresh-study-window", "Sat,Sun 10:00-12:00",
+    )  # fmt: skip
+    cfg = lcfg.load(paths)
+    assert rc == 0 and cfg.fresh_hold_during_study is True
+    assert cfg.fresh_study_windows == ["Mon-Fri 09:00-17:30", "Sat,Sun 10:00-12:00"]
+    _run(paths, capsys, "leads", "config", "--fresh-study-window", "")  # clears
+    assert lcfg.load(paths).fresh_study_windows == []
+    _run(paths, capsys, "leads", "config", "--fresh-hold-during-study", "off")
+    assert lcfg.load(paths).fresh_hold_during_study is False

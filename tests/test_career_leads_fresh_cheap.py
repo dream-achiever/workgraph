@@ -439,3 +439,67 @@ def test_a_step_without_report_lines_is_reported_as_before(tmp_path: Path) -> No
     row = json.loads(runner.history_file(paths).read_text().splitlines()[-1])
     assert "notes" not in row["steps"][0]
     assert runner.step_notes("a\nreport: \nreport: x\n") == ["x"]
+
+
+# ------------------------------------------------- study windows with days
+
+
+def at_kolkata(y: int, mo: int, d: int, h: int, mi: int) -> dt.datetime:
+    return dt.datetime(y, mo, d, h, mi, tzinfo=dt.timezone(dt.timedelta(hours=5.5)))
+
+
+def test_a_weekday_window_holds_on_weekdays_only(cfg: lcfg.LeadsConfig) -> None:
+    cfg.fresh_study_windows = ["Mon-Fri 09:00-17:30"]
+    monday, friday = at_kolkata(2026, 12, 21, 9, 0), at_kolkata(2026, 12, 25, 17, 29)
+    end = fresh_hold.block_end(cfg, monday)
+    assert end is not None and (end.day, end.hour, end.minute) == (21, 17, 30)
+    assert fresh_hold.block_end(cfg, friday) is not None
+    assert fresh_hold.block_end(cfg, at_kolkata(2026, 12, 21, 17, 30)) is None  # ended
+    assert fresh_hold.block_end(cfg, at_kolkata(2026, 12, 21, 8, 59)) is None
+    assert fresh_hold.block_end(cfg, NOW) is None  # Saturday 15:30
+    assert fresh_hold.block_end(cfg, at_kolkata(2026, 12, 20, 12, 0)) is None  # Sunday
+
+
+def test_a_window_without_days_is_every_day_as_before(cfg: lcfg.LeadsConfig) -> None:
+    cfg.fresh_study_windows = ["15:00-16:00"]
+    assert fresh_hold.block_end(cfg, NOW) is not None  # Saturday
+    assert fresh_hold.block_end(cfg, NOW + dt.timedelta(days=2)) is not None  # Monday
+
+
+def test_day_lists_wrapping_ranges_and_past_midnight(cfg: lcfg.LeadsConfig) -> None:
+    cfg.fresh_study_windows = ["Sat,Sun 10:00-12:00"]
+    assert fresh_hold.block_end(cfg, at_kolkata(2026, 12, 20, 11, 0)) is not None
+    assert fresh_hold.block_end(cfg, at_kolkata(2026, 12, 21, 11, 0)) is None
+    cfg.fresh_study_windows = ["Fri-Mon 10:00-12:00"]  # Fri, Sat, Sun, Mon
+    assert fresh_hold.block_end(cfg, at_kolkata(2026, 12, 21, 11, 0)) is not None
+    assert fresh_hold.block_end(cfg, at_kolkata(2026, 12, 22, 11, 0)) is None  # Tue
+    cfg.fresh_study_windows = ["Fri 23:00-01:00"]  # the day the block starts
+    sat_late = at_kolkata(2026, 12, 26, 0, 30)  # Saturday 00:30, Friday's block
+    end = fresh_hold.block_end(cfg, sat_late)
+    assert end is not None and (end.day, end.hour) == (26, 1)
+    assert fresh_hold.block_end(cfg, at_kolkata(2026, 12, 27, 0, 30)) is None
+
+
+def test_the_weekday_hold_sends_one_banner_after_the_block(
+    paths: HubPaths, cfg: lcfg.LeadsConfig
+) -> None:
+    cfg.fresh_hold_during_study = True
+    cfg.fresh_study_windows = ["Mon-Fri 09:00-17:30"]
+    mon = at_kolkata(2026, 12, 21, 10, 0)
+    assert fresh_hold.banner(paths, cfg, [hot_lead(1, 2, mon)], mon) is None
+    after = at_kolkata(2026, 12, 21, 17, 31)
+    note = fresh_hold.banner(paths, cfg, [], after)
+    assert note is not None and "1 held during your study block" in note[1]
+    sat = NOW  # a weekend banner is not held
+    hot = [hot_lead(2, 3)]
+    assert fresh_hold.banner(paths, cfg, hot, sat) == fresh.notification(hot, sat)
+
+
+@pytest.mark.parametrize(
+    "bad", ["Mon-Fri9:00-17:30", "Xyz 09:00-10:00", "Mon-Fri 9:00-17:30",
+            "Mon-Fri-Sat 09:00-10:00", "monday 09:00-10:00", "09:00-24:00"],
+)  # fmt: skip
+def test_a_bad_study_window_is_refused(cfg: lcfg.LeadsConfig, bad: str) -> None:
+    cfg.fresh_study_windows = [bad]
+    with pytest.raises(ValueError, match="fresh_study_windows"):
+        cfg.validate()

@@ -38,6 +38,39 @@ QUEUE_MAX = 50  # the apply queue's largest size
 
 
 _DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+# a study window: "HH:MM-HH:MM" every day, or with days first:
+# "Mon-Fri 09:00-17:30", "Sat,Sun 10:00-12:00", "Wed 20:00-22:00"
+_STUDY_RE = re.compile(
+    r"^(?:(?P<days>[A-Za-z]{3}(?:-[A-Za-z]{3}|(?:,[A-Za-z]{3})*))\s+)?"
+    r"(?P<hm>([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d)$"
+)
+
+
+def study_window(text: str) -> tuple[frozenset[int] | None, int, int, int, int]:
+    """(weekdays, start h, start m, end h, end m) of a study window; weekdays
+    are 0=Mon..6=Sun, None = every day. A range may wrap (Fri-Mon). The days
+    are the day the window starts (a window past midnight ends the next day).
+    Raises ValueError on anything else."""
+    m = _STUDY_RE.match(text.strip())
+    if not m:
+        raise ValueError(
+            f"fresh_study_windows {text!r}: use HH:MM-HH:MM (24 h), optionally "
+            "after days: Mon-Fri 09:00-17:30, Sat,Sun 10:00-12:00"
+        )
+    a_h, a_m, b_h, b_m = (int(x) for x in m["hm"].replace("-", ":").split(":"))
+    spec = (m["days"] or "").lower()
+    if not spec:
+        return None, a_h, a_m, b_h, b_m
+    parts = spec.split("-") if "-" in spec else spec.split(",")
+    bad = [p for p in parts if p not in _DAYS]
+    if bad:
+        raise ValueError(f"fresh_study_windows {text!r}: unknown day {bad[0]!r}")
+    if "-" in spec:
+        first, last = _DAYS.index(parts[0]), _DAYS.index(parts[1])
+        days = {(first + i) % 7 for i in range((last - first) % 7 + 1)}
+    else:
+        days = {_DAYS.index(p) for p in parts}
+    return frozenset(days), a_h, a_m, b_h, b_m
 
 
 def config_path(paths: HubPaths) -> Path:
@@ -169,7 +202,8 @@ class LeadsConfig:
     fresh_backoff_max: int = 4
     # hold "just posted" banners during your study blocks and send ONE grouped
     # banner when the block ends (the board still shows the leads at once).
-    # Blocks: `fresh_study_windows` ("HH:MM-HH:MM" in `tz`). Off = as before
+    # Blocks: `fresh_study_windows` ("HH:MM-HH:MM" in `tz`, every day, or with
+    # days first: "Mon-Fri 09:00-17:30"). Off = as before
     fresh_hold_during_study: bool = False
     fresh_study_windows: list[str] = field(default_factory=list)
     # links on the board to job sites that need your sign-in (LinkedIn, Indeed,
@@ -237,8 +271,7 @@ class LeadsConfig:
         if not 1 <= self.fresh_backoff_max <= 64:
             raise ValueError("fresh_backoff_max: 1 to 64")
         for w in self.fresh_study_windows:
-            if not _WINDOW_RE.match(w):
-                raise ValueError(f"fresh_study_windows {w!r}: use HH:MM-HH:MM (24 h)")
+            study_window(w)  # raises on a bad window
         if self.sort not in SORTS:
             raise ValueError(f"sort {self.sort!r}: one of {', '.join(SORTS)}")
         if not 0 <= self.queue_size <= QUEUE_MAX:

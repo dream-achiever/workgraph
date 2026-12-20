@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.174.0] - 2026-12-20
+
+- feat(career): let study windows name their days so just-posted banners can be held on weekdays only
+
 ## [0.173.0] - 2026-12-20
 
 - feat(career): make the just-posted run cheap with ETag checks and per-board backoff, hold its banners in study blocks, and split cli_leads by command group
