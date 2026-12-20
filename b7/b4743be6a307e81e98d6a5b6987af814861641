@@ -1,0 +1,27 @@
+pyproject.toml
+  s_b31c74365da1b3::t_b46f29d64b5dd1 157
+src/workgraph/agents/mcp_gate.py
+  s_b31c74365da1b3::t_ae66f652d57b09 76-82
+src/workgraph/agents/mcp_gate_store.py
+  s_b31c74365da1b3::t_3ae7758fd021f1 1-347
+tests/test_file_size.py
+  s_b31c74365da1b3::t_95cd03f9a26f4f 178-182
+tests/test_state_bans.py
+  s_b31c74365da1b3::t_b8525c4ba71a57 27,102,119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b7b4743be6a307e81e98d6a5b6987af814861641",
+  "prompts": {},
+  "sessions": {
+    "s_b31c74365da1b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ca43d87-8b2a-4d0c-ac81-a95cf6f83fae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
