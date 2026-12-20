@@ -1251,6 +1251,70 @@ def test_friday_prepares_the_weekend_and_weekdays_only_today() -> None:
     assert cfgmod.StudyConfig().prepare_for(FRI_NOON) == []  # off by default
 
 
+# WFH Wed 2026-12-23 .. Fri 2027-01-01 (weekdays; the weekends are no window days)
+WFH = {dt.date(2026, 12, 23) + dt.timedelta(days=i) for i in range(10)}
+
+
+def _span(a: dt.date, b: dt.date) -> list[dt.date]:
+    return [a + dt.timedelta(days=i) for i in range((b - a).days + 1)]
+
+
+def test_a_wfh_stretch_is_written_ahead_by_the_office_days_before_it() -> None:
+    d = dt.date
+    off = WFH.__contains__
+    mon, tue = dt.datetime(2026, 12, 21, 12, 0), dt.datetime(2026, 12, 22, 15, 0)
+    # own day first, then every day until the next office day (Mon 2027-01-04)
+    assert OFFICE.prepare_for(mon, off) == _span(d(2026, 12, 21), d(2027, 1, 3))
+    assert OFFICE.prepare_for(tue, off) == _span(d(2026, 12, 22), d(2027, 1, 3))
+    # the Friday before: its weekend first, then on into the stretch
+    fri = OFFICE.prepare_for(dt.datetime(2026, 12, 18, 12, 0), off)
+    assert fri[:3] == [d(2026, 12, 18), d(2026, 12, 19), d(2026, 12, 20)]
+    assert fri[-1] == d(2027, 1, 3)
+    # a week before the stretch nothing changes
+    assert OFFICE.prepare_for(dt.datetime(2026, 12, 11, 12, 0), off) == _span(
+        d(2026, 12, 11), d(2026, 12, 13)
+    )
+    # after the window closes nothing is written
+    assert OFFICE.prepare_for(dt.datetime(2026, 12, 21, 19, 0), off) == []
+
+
+def test_one_wfh_day_is_written_by_the_office_day_before() -> None:
+    d = dt.date
+    thu = {d(2026, 11, 26)}.__contains__
+    wed = dt.datetime(2026, 11, 25, 12, 0)
+    assert OFFICE.prepare_for(wed, thu) == [d(2026, 11, 25), d(2026, 11, 26)]
+    assert OFFICE.prepare_for(dt.datetime(2026, 11, 23, 12, 0), thu) == _span(
+        d(2026, 11, 23), d(2026, 11, 26)
+    )
+    # no day off: exactly the old days (Friday: the weekend)
+    never = lambda day: False  # noqa: E731
+    assert OFFICE.prepare_for(FRI_NOON, never) == OFFICE.prepare_for(FRI_NOON)
+    assert OFFICE.prepare_for(wed, never) == [d(2026, 11, 25)]
+    # a holiday on a weekend is no window day either way: nothing written ahead
+    sat = {d(2026, 11, 28)}.__contains__
+    assert OFFICE.prepare_for(wed, sat) == [d(2026, 11, 25)]
+
+
+def test_days_to_write_skips_marked_wfh_days_and_written_packs(paths: HubPaths) -> None:
+    from workgraph.agents.hub import wfh
+
+    marks = wfh.Wfh()
+    for day in WFH:
+        marks = marks.mark(day, True)
+    wfh.save(paths, marks, today=dt.date(2026, 12, 20))
+    tue = dt.datetime(2026, 12, 22, 12, 0)
+    written = runner.packs_dir(paths) / "2026-12-23-x"
+    written.mkdir(parents=True)
+    (written / "pack.json").write_text("{}")
+    days = runner.days_to_write(paths, OFFICE, tue)
+    assert days[0] == dt.date(2026, 12, 22)
+    assert dt.date(2026, 12, 23) not in days  # already written
+    assert days[-1] == dt.date(2027, 1, 3) and len(days) == 12
+    # nothing marked: the old single day
+    wfh.save(paths, wfh.Wfh(), today=dt.date(2026, 12, 20))
+    assert runner.days_to_write(paths, OFFICE, tue) == [dt.date(2026, 12, 22)]
+
+
 def test_prepare_writes_only_in_the_window_and_adds_job_times(paths: HubPaths) -> None:
     assert runner.may_generate(OFFICE, FRI_NOON, {})
     assert not runner.may_generate(OFFICE, dt.datetime(2026, 11, 27, 19, 0), {})

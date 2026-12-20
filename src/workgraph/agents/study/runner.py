@@ -1717,8 +1717,14 @@ RETRY_AFTER_FAILURE = dt.timedelta(minutes=30)
 
 def days_to_write(paths: HubPaths, cfg: StudyConfig, now: dt.datetime) -> list[dt.date]:
     """Study days without a pack that a run now should write, in order: the
-    window's days (``prepare_for``), else the current study day."""
-    days = cfg.prepare_for(now) if cfg.preparing() else [cfg.study_day(now)]
+    window's days (``prepare_for``; work-from-home days and holidays are days
+    off, written ahead), else the current study day."""
+    if cfg.preparing():
+        from workgraph.agents.hub import model_hours
+
+        days = cfg.prepare_for(now, off=lambda d: bool(model_hours.day_off(paths, d)))
+    else:
+        days = [cfg.study_day(now)]
     return [d for d in days if pack_for(paths, d) is None]
 
 

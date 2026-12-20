@@ -23,6 +23,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,8 @@ DEFAULT_ROLES = [
 ]
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 DEFAULT_QUIET_DAYS = WEEKDAYS[:5]
+WRITE_AHEAD_DAYS = 7  # a day off (WFH, holiday) this soon is written ahead
+MAX_PREPARE_DAYS = 31  # days one prepare run lists at most
 
 LOCK_NOTIFY = ("auto", "on", "off")
 
@@ -418,17 +421,42 @@ class StudyConfig:
             began = now.date() - dt.timedelta(days=1) if t < end else now.date()
         return inside and WEEKDAYS[began.weekday()] in self.prepare_days
 
-    def prepare_for(self, now: dt.datetime) -> list[dt.date]:
+    def prepare_for(
+        self, now: dt.datetime, off: Callable[[dt.date], bool] | None = None
+    ) -> list[dt.date]:
         """The study days a run inside the window writes: today and each day
-        until the next window day (Friday: Friday, Saturday, Sunday)."""
+        until the next window day (Friday: Friday, Saturday, Sunday).
+
+        ``off(day)``: a window weekday with no model work (a work-from-home
+        day, a holiday). It is no window day, so the run before it writes
+        its pack; and when such a day comes within ``WRITE_AHEAD_DAYS``, the
+        window days before it start on that whole stretch (in date order,
+        after their own days), since one window day cannot write a week of
+        packs. Without ``off`` the days are the ones above."""
         if not self.in_prepare(now):
             return []
+        one = dt.timedelta(days=1)
+        weekday = lambda d: WEEKDAYS[d.weekday()] in self.prepare_days  # noqa: E731
+        window = lambda d: weekday(d) and not (off and off(d))  # noqa: E731
         day = now.date()
         out = [day]
-        nxt = day + dt.timedelta(days=1)
-        while WEEKDAYS[nxt.weekday()] not in self.prepare_days and len(out) < 7:
+        nxt = day + one
+        while not window(nxt) and len(out) < MAX_PREPARE_DAYS:
             out.append(nxt)
-            nxt += dt.timedelta(days=1)
+            nxt += one
+        if off is None:
+            return out
+        soon = (day + one * i for i in range(1, WRITE_AHEAD_DAYS + 1))
+        first = next((d for d in soon if weekday(d) and off(d)), None)
+        if first is None:
+            return out
+        end = first
+        while not window(end + one) and (end - day).days < MAX_PREPARE_DAYS:
+            end += one
+        d = out[-1] + one
+        while d <= end:
+            out.append(d)
+            d += one
         return out
 
     def study_day(self, now: dt.datetime) -> dt.date:
