@@ -6,11 +6,9 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
-import sqlite3
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 
 from workgraph import __version__
@@ -27,7 +25,6 @@ from workgraph.daemon import (
     check_and_apply_self_update,
     install_launch_agent,
     install_update_checker_launch_agent,
-    launch_agent_installed,
     load_daemon_cli_config,
     probe_status,
     provision_daemon_config,
@@ -37,11 +34,12 @@ from workgraph.daemon import (
     running_reindex_pid,
     spawn_background_reindex,
     start_daemon,
-    stop_daemon,
-    uninstall_daemon,
-    uninstall_launch_agent,
     update_external_tools,
 )
+from workgraph.daemon import launch_agent_installed as launch_agent_installed
+from workgraph.daemon import stop_daemon as stop_daemon
+from workgraph.daemon import uninstall_daemon as uninstall_daemon
+from workgraph.daemon import uninstall_launch_agent as uninstall_launch_agent
 from workgraph.db import Database, JobStore, Migrator
 from workgraph.discovery import EnvironmentStore, RepoGroupStore, RepoStatus, RepoStore
 from workgraph.discovery import (
@@ -55,11 +53,21 @@ from workgraph.discovery import find_suggestion as find_suggestion
 from workgraph.discovery import repo_key_for_path as repo_key_for_path
 from workgraph.discovery import suggest_environments as suggest_environments
 from workgraph.discovery import suggest_groups as suggest_groups
-from workgraph.doctor import DoctorReport, SurfaceReport, inspect_data_dir, run_doctor
+from workgraph.doctor import DoctorReport, SurfaceReport, run_doctor
+from workgraph.doctor import inspect_data_dir as inspect_data_dir
 from workgraph.framework import resolve_data_dir
 from workgraph.graph.models import CrossRepoEdge
-from workgraph.instance import InstanceConflictError, read_lock_pid
-from workgraph.log import configure_logging
+from workgraph.instance import InstanceConflictError as InstanceConflictError
+from workgraph.instance import read_lock_pid
+from workgraph.log import configure_logging as configure_logging
+from workgraph.main_daemon import _cmd_daemon as _cmd_daemon
+from workgraph.main_daemon import _cmd_daemon_install as _cmd_daemon_install
+from workgraph.main_daemon import _cmd_daemon_restart as _cmd_daemon_restart
+from workgraph.main_daemon import _cmd_daemon_start as _cmd_daemon_start
+from workgraph.main_daemon import _cmd_daemon_status as _cmd_daemon_status
+from workgraph.main_daemon import _cmd_daemon_stop as _cmd_daemon_stop
+from workgraph.main_daemon import _cmd_daemon_uninstall as _cmd_daemon_uninstall
+from workgraph.main_daemon import _cmd_watch as _cmd_watch
 from workgraph.main_parser import _DAEMON_VERBS as _DAEMON_VERBS
 from workgraph.main_parser import _add_daemon_verb_args as _add_daemon_verb_args
 from workgraph.main_parser import build_parser as build_parser
@@ -76,10 +84,11 @@ from workgraph.main_repos import _cmd_worktree as _cmd_worktree
 from workgraph.main_repos import _cmd_worktree_check_newer as _cmd_worktree_check_newer
 from workgraph.main_repos import _cmd_worktree_pin_from as _cmd_worktree_pin_from
 from workgraph.platform import get_platform
-from workgraph.plugins.resolve import ToolNotFoundError
+from workgraph.plugins.resolve import ToolNotFoundError as ToolNotFoundError
 from workgraph.state import write_text_atomic
 from workgraph.stats import ToolCallLogStore
-from workgraph.watch import load_watch_config, prepare_watch_app
+from workgraph.watch import load_watch_config
+from workgraph.watch import prepare_watch_app as prepare_watch_app
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -528,38 +537,6 @@ def _cmd_graphify_ignore(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_watch(args: argparse.Namespace) -> int:
-    config = load_watch_config(args.config)
-    if args.log_level:
-        config = replace(
-            config,
-            logging=replace(config.logging, level=str(args.log_level)),
-        )
-    background = bool(getattr(args, "background", False))
-    # Force logging so --log-level applies even when container configures later.
-    configure_logging(config.logging, force=True, background=background)
-    try:
-        app = prepare_watch_app(
-            config=config, configure_logs=False, background=background
-        )
-    except InstanceConflictError as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-    except ToolNotFoundError as exc:
-        # Enabled plugin declared but binary missing — clear message, no traceback.
-        print(str(exc), file=sys.stderr)
-        return 1
-    if args.once:
-        return app.run_once()
-    from workgraph import featurelog
-
-    # the daemon runs until launchd or a self-install restarts it (often
-    # SIGKILL): its missing end line is that restart, not a stall
-    # (2026-12-17 07:38 "watch: stalled" after a reinstall)
-    featurelog.serving()
-    return app.run()
-
-
 def _daemon_label() -> str:
     # Internal/test-only override so an isolated LaunchAgent label can be
     # exercised end-to-end through this CLI without touching a real,
@@ -585,30 +562,6 @@ def _update_daemon_label() -> str:
     if base == LAUNCH_AGENT_LABEL:
         return UPDATE_LAUNCH_AGENT_LABEL
     return f"{base}.update"
-
-
-def _cmd_daemon_install(args: argparse.Namespace) -> int:
-    label = _daemon_label()
-    config, config_path = provision_daemon_config(
-        args.config,
-        platform=get_platform(),
-        self_update_source=resolve_self_update_source(),
-    )
-    path = install_launch_agent(
-        config,
-        config_path=config_path,
-        load=bool(getattr(args, "load", False)),
-        label=label,
-    )
-    print(f"installed LaunchAgent: {path}")
-    print(f"config: {config_path}")
-    if not getattr(args, "load", False):
-        # Both forms are documented equally (README); mention the shorter
-        # top-level alias first since it's now the primary surface, but keep
-        # the nested form too so `daemon install` output stays self-contained
-        # for anyone only using the nested form.
-        print("not started (run: workgraph start — same as: workgraph daemon start)")
-    return 0
 
 
 def backup_database(data_dir: Path, *, now: float | None = None) -> Path | None:
@@ -638,147 +591,6 @@ def backup_database(data_dir: Path, *, now: float | None = None) -> Path | None:
     return target
 
 
-def _cmd_daemon_uninstall(args: argparse.Namespace) -> int:
-    label = _daemon_label()
-    config, _config_path = load_daemon_cli_config(
-        args.config,
-        platform=get_platform(),
-    )
-    data_dir = resolve_data_dir(config, get_platform())
-    health = inspect_data_dir(data_dir)
-    group_count = health.repo_group_count or 0
-    edge_count = health.cross_repo_edge_count or 0
-    if (group_count or edge_count) and not args.confirm:
-        print(
-            f"refusing to uninstall {data_dir}: holds real state "
-            f"(repo_groups={group_count}, cross_repo_edges={edge_count}). "
-            "Pass --confirm to permanently delete it — uninstall never "
-            "removes accumulated cross-repo state silently.",
-            file=sys.stderr,
-        )
-        return 1
-    if group_count or edge_count:
-        if not args.no_backup:
-            try:
-                backup = backup_database(data_dir)
-            except (OSError, sqlite3.Error) as exc:
-                print(
-                    f"refusing to uninstall {data_dir}: could not back up the "
-                    f"database first ({exc}). Pass --no-backup to delete anyway.",
-                    file=sys.stderr,
-                )
-                return 1
-            if backup is not None:
-                print(f"backed up the database to {backup}")
-        print(
-            f"WARNING: deleting {data_dir} — "
-            f"repo_groups={group_count}, cross_repo_edges={edge_count} will be lost"
-        )
-    had_plist, removed = uninstall_daemon(
-        unload=not args.no_load,
-        config_path=args.config,
-        platform=get_platform(),
-        label=label,
-    )
-
-    # Also remove the update-checker LaunchAgent (ADR-0038), if present.
-    # No accumulated state to protect here (unlike the watch daemon's
-    # data_dir above) — it's just a plist, so no --confirm gate needed.
-    update_label = _update_daemon_label()
-    had_update_plist = launch_agent_installed(label=update_label)
-    uninstall_launch_agent(unload=not args.no_load, label=update_label)
-
-    if had_plist or removed:
-        if had_plist:
-            print("uninstalled LaunchAgent")
-        else:
-            print("LaunchAgent already absent")
-        if removed:
-            for path in removed:
-                print(f"removed: {path}")
-        else:
-            print("no daemon state directories to remove")
-    else:
-        print("already uninstalled (nothing to remove)")
-    if had_update_plist:
-        print(f"uninstalled update-checker LaunchAgent ({update_label})")
-    return 0
-
-
-def _cmd_daemon_start(args: argparse.Namespace) -> int:
-    del args  # start takes no config: no data_dir resolution needed (see ADR-0018)
-    label = _daemon_label()
-    start_daemon(label=label)
-    print("started")
-    return 0
-
-
-def _cmd_daemon_stop(args: argparse.Namespace) -> int:
-    label = _daemon_label()
-    config, _config_path = load_daemon_cli_config(
-        args.config,
-        platform=get_platform(),
-    )
-    data_dir = resolve_data_dir(config, get_platform())
-    stop_daemon(data_dir, label=label)
-    print("stopped")
-    return 0
-
-
-def _cmd_daemon_restart(args: argparse.Namespace) -> int:
-    """Stop (idempotent) then start.
-
-    ``stop`` needs a resolved ``data_dir`` (same as the ``stop`` verb, per
-    the config-resolution asymmetry noted in ADR-0018); ``start`` does not.
-    ``stop_daemon`` is already idempotent when nothing is running (see its
-    docstring in daemon.py), so a restart while stopped falls straight
-    through to ``start_daemon`` with no special-cased branch or message —
-    the same precedent ``stop`` itself already sets by printing "stopped"
-    unconditionally regardless of prior state.
-    """
-    label = _daemon_label()
-    config, _config_path = load_daemon_cli_config(
-        args.config,
-        platform=get_platform(),
-    )
-    data_dir = resolve_data_dir(config, get_platform())
-    stop_daemon(data_dir, label=label)
-    start_daemon(label=label)
-    print("restarted")
-    return 0
-
-
-def _cmd_daemon_status(args: argparse.Namespace) -> int:
-    label = _daemon_label()
-    config, status_config_path = load_daemon_cli_config(
-        args.config,
-        platform=get_platform(),
-    )
-    data_dir = resolve_data_dir(config, get_platform())
-    status = probe_status(data_dir, config_path=status_config_path, label=label)
-    print(f"state={status.state}")
-    print(f"installed={status.installed}")
-    print(f"loaded={status.loaded}")
-    print(f"data_dir={status.data_dir}")
-    print(f"data_dir_exists={status.data_dir_exists}")
-    cfg_disp = status_config_path if status_config_path is not None else "-"
-    print(f"config={cfg_disp}")
-    print(f"lock={status.lock_path}")
-    print(f"socket={status.socket_path}")
-    print(f"pid={status.pid if status.pid is not None else '-'}")
-    print(f"responsive={status.responsive}")
-    print(f"detail={status.detail}")
-    # Distinguish states for scripts without collapsing stale/running.
-    if status.state == DaemonState.RUNNING and status.responsive:
-        return 0
-    if status.state == DaemonState.NOT_RUNNING:
-        return 3
-    if status.state == DaemonState.STALE:
-        return 4
-    # running but not responsive
-    return 5
-
-
 # One dispatch table shared by `_cmd_daemon` (nested `daemon <verb>`) and
 # `main()` (top-level `workgraph <verb>` aliases) — same function objects,
 # so the two surfaces cannot diverge in behavior (see _DAEMON_VERBS).
@@ -800,15 +612,6 @@ def _run_daemon_cmd(
     except (RuntimeError, FileNotFoundError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
-
-
-def _cmd_daemon(args: argparse.Namespace) -> int:
-    cmd = args.daemon_command
-    fn = _DAEMON_DISPATCH.get(cmd)
-    if fn is None:
-        print(f"unknown daemon command: {cmd}", file=sys.stderr)
-        return 2
-    return _run_daemon_cmd(fn, args)
 
 
 def _print_surface_report(report: SurfaceReport) -> None:

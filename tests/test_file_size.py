@@ -273,6 +273,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "main_repos",
         ("_cmd_repos_health", "_cmd_worktree", "_cmd_worktree_check_newer"),
     ),
+    (
+        "__main__",
+        "main_daemon",
+        ("_cmd_watch", "_cmd_daemon_install", "_cmd_daemon_uninstall"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
