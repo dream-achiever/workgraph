@@ -43,7 +43,8 @@ from typing import Any
 from workgraph import clock as _clock
 from workgraph import report
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study import curriculum, runner, topic_gate
+from workgraph.agents.hub import curriculum
+from workgraph.agents.study import runner, topic_gate
 from workgraph.agents.study.config import StudyConfig, notes_roots, read_obj, study_dir
 from workgraph.state import write_text_atomic
 

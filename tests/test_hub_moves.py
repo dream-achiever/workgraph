@@ -76,6 +76,11 @@ MOVES = [
         "workgraph.agents.hub.stories_star",
         "star",
     ),
+    (
+        "workgraph.agents.study.curriculum",
+        "workgraph.agents.hub.curriculum",
+        "load_roles",
+    ),
 ]
 
 
@@ -170,3 +175,10 @@ def test_role_filter_line_is_one_function_at_both_paths() -> None:
         "# role filter: role=qa matches 1 of 2 members (a); "
         "unregistered checkouts are role=developer"
     )
+
+
+def test_moved_curriculum_still_reads_the_builtin_toml() -> None:
+    from workgraph.agents.study import curriculum
+
+    assert curriculum.BUILTIN.is_file()
+    assert curriculum.BUILTIN.parent.name == "study"

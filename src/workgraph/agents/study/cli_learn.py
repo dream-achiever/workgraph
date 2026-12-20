@@ -552,7 +552,8 @@ def sample_pack(paths: HubPaths, log: Any) -> Path:
 
 
 def _init(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    from workgraph.agents.study import curriculum, doctor
+    from workgraph.agents.hub import curriculum
+    from workgraph.agents.study import doctor
 
     base = _base()
     print("1/5 Checking this Mac")

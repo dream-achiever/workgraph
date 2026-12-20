@@ -21,10 +21,10 @@ from typing import Any
 
 from workgraph import clock, featurelog, report
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import curriculum
 from workgraph.agents.study import (
     basics,
     coverage,
-    curriculum,
     fixes,
     improve,
     kb,

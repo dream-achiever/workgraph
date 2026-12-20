@@ -161,7 +161,8 @@ def at_tier(paths: HubPaths, topic: str, tier: str, k: int = 1) -> list[dict[str
 
 def role_topic(paths: HubPaths, role: str) -> str:
     """The role's next concept not studied yet (its title when all are)."""
-    from workgraph.agents.study import curriculum, runner
+    from workgraph.agents.hub import curriculum
+    from workgraph.agents.study import runner
 
     try:
         r = curriculum.load_roles(paths).get(role)

@@ -83,7 +83,7 @@ def career_text(paths: HubPaths) -> str:
     """The developer's target roles from the study config, '' when unset."""
     try:
         from workgraph.agents.hub import study_config
-        from workgraph.agents.study.curriculum import load_roles
+        from workgraph.agents.hub.curriculum import load_roles
 
         wanted = study_config.load(paths).roles
         known = load_roles(paths)

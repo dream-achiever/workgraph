@@ -193,7 +193,7 @@ def _jaccard(a: str, b: str) -> float:
 
 
 def _cos(a: list[float], b: list[float]) -> float:
-    from workgraph.agents.study.curriculum import cosine
+    from workgraph.agents.hub.curriculum import cosine
 
     return cosine(a, b)
 

@@ -17,9 +17,10 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import curriculum
 from workgraph.agents.study import basics as basics_mod
 from workgraph.agents.study import config as cfgmod
-from workgraph.agents.study import curriculum, runner
+from workgraph.agents.study import runner
 
 
 def add_parsers(s: Any) -> None:

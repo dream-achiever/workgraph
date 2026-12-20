@@ -24,6 +24,7 @@ from collections.abc import Callable
 from typing import Any
 
 from workgraph import featurelog
+from workgraph.agents.hub.curriculum import Pick, Role
 from workgraph.agents.hub.llm import _FENCE as _FENCE
 from workgraph.agents.hub.llm import MODEL_ERRORS, strs
 from workgraph.agents.hub.llm import Chat as Chat
@@ -114,7 +115,6 @@ from workgraph.agents.study.check import (
 from workgraph.agents.study.check import (
     unconfirmed as unconfirmed,
 )
-from workgraph.agents.study.curriculum import Pick, Role
 
 LEVELS = ("basic", "intermediate", "senior", "staff")
 

@@ -152,8 +152,8 @@ def goal_file(state: dict[str, Any]) -> Path | None:
 
 
 def _study(paths: HubPaths, p: Parsed, dry: bool) -> str:
+    from workgraph.agents.hub import curriculum
     from workgraph.agents.hub import study_config as cfgmod
-    from workgraph.agents.study import curriculum
 
     known = set(curriculum.load_roles(paths))
     rotation = [r for r in p.rotation if r in known]

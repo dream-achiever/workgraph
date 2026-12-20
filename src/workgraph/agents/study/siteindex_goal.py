@@ -416,7 +416,7 @@ def clear(paths: HubPaths, name: str = "") -> int:
 def _roles_goal(
     paths: HubPaths, name: str, source: str, roles: list[str]
 ) -> Goal | None:
-    from workgraph.agents.study import curriculum
+    from workgraph.agents.hub import curriculum
 
     try:
         known = curriculum.load_roles(paths)

@@ -178,7 +178,7 @@ def pick_question(
         return Question(q["q"], f"bank:{q['id']}", f"bank:{q['id']}")
     pool: list[tuple[str, str]] = []
     if kind == "design" or kind in KIND_ROLE:
-        from workgraph.agents.study.curriculum import load_roles
+        from workgraph.agents.hub.curriculum import load_roles
 
         rid = KIND_ROLE.get(kind, role)
         try:
