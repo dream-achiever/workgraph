@@ -72,7 +72,7 @@ def import_bundle(
     apply: bool = False,
     skills: list[str] | None = None,
 ) -> ImportResult:
-    from workgraph.agents import bundle, connections, pending, todo
+    from workgraph.agents import backup, connections, pending, todo
 
     folder = folder.expanduser().resolve()
     if not (folder / "bundle.json").is_file():
@@ -151,7 +151,7 @@ def import_bundle(
             result.skipped.append(f"skill {name}: already in the hub (kept yours)")
             continue
         if apply:
-            hits = bundle._copy_skill(base / name, dest)
+            hits = backup.copy_skill(base / name, dest)
             if hits:
                 result.skipped.append(f"skill {name}: {hits[0]}")
                 continue

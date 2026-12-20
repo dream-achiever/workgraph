@@ -213,26 +213,7 @@ def owned_skills(paths: HubPaths) -> list[str]:
     return out
 
 
-def _copy_skill(src: Path, dest: Path) -> list[str]:
-    """Copy one skill; return secret hits (then nothing is copied)."""
-    files = []
-    for path in sorted(src.rglob("*")):
-        rel = path.relative_to(src)
-        if any(part in backup.SKIP_PARTS for part in rel.parts):
-            continue
-        if path.is_symlink() or not path.is_file():
-            continue
-        if path.name.endswith(backup.SKIP_SUFFIXES):
-            continue
-        hits = backup.scan_file(path)
-        if hits:
-            return [f"{rel}: {', '.join(hits)}"]
-        files.append(rel)
-    for rel in files:
-        target = dest / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src / rel, target)
-    return []
+_copy_skill = backup.copy_skill  # moved to backup (ADR-0105); old name kept
 
 
 README = """# Team agent bundle

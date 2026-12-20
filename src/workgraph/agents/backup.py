@@ -1925,3 +1925,25 @@ def _cmd_prune(args: argparse.Namespace, paths: HubPaths) -> int:
         apply_prune(delete)
         print(f"deleted {len(delete)}")
     return 0
+
+
+def copy_skill(src: Path, dest: Path) -> list[str]:
+    """Copy one skill; return secret hits (then nothing is copied)."""
+    files = []
+    for path in sorted(src.rglob("*")):
+        rel = path.relative_to(src)
+        if any(part in SKIP_PARTS for part in rel.parts):
+            continue
+        if path.is_symlink() or not path.is_file():
+            continue
+        if path.name.endswith(SKIP_SUFFIXES):
+            continue
+        hits = scan_file(path)
+        if hits:
+            return [f"{rel}: {', '.join(hits)}"]
+        files.append(rel)
+    for rel in files:
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src / rel, target)
+    return []
