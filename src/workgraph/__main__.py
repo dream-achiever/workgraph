@@ -2613,7 +2613,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    from workgraph.support import dump_stack_on_signal
+    from workgraph.stackdump import dump_stack_on_signal
 
     dump_stack_on_signal()  # `python -m workgraph` (the pack writer, jobs)
     sys.exit(main())

@@ -48,6 +48,7 @@ PLATFORM = [
     "workgraph.secrets",
     "workgraph.wiring",
     "workgraph.textnorm",
+    "workgraph.stackdump",
 ]
 CORE = [
     "workgraph.db",
