@@ -24,7 +24,6 @@ LIMIT = 800
 OVER: dict[str, int] = {
     "__main__.py": 2619,
     "agents/career/cli_leads.py": 1210,
-    "agents/cli.py": 1704,
 }
 
 
@@ -258,6 +257,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.cli",
         "agents.cli_mcp",
         ("_cmd_mcp", "_mcp_call", "_cmd_mcp_update"),
+    ),
+    (
+        "agents.cli",
+        "agents.cli_lessons",
+        ("_cmd_lessons", "_lesson_ids", "_review_lesson_groups"),
     ),
 ]
 SPLITS = [

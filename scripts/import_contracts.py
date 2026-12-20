@@ -101,6 +101,7 @@ ENTRY = [
     "workgraph.__main__",
     "workgraph.support",
     "workgraph.agents.cli",
+    "workgraph.agents.cli_lessons",
     "workgraph.agents.cli_mcp",
     "workgraph.agents.cli_parser",
     "workgraph.agents.skill_park_cli",
