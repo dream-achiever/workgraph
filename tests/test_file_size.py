@@ -23,7 +23,6 @@ LIMIT = 800
 # path under src/workgraph -> its line count when Stage D started (a ceiling)
 OVER: dict[str, int] = {
     "__main__.py": 2619,
-    "agents/backup.py": 1949,
     "agents/career/cli_leads.py": 1210,
     "agents/cli.py": 1704,
     "agents/doctor.py": 1428,
@@ -77,21 +76,19 @@ def test_a_file_split_under_the_limit_leaves_the_list() -> None:
 
 
 # (old module, name, new module): names a split moved; the old module keeps them
-SPLITS: list[tuple[str, str, str]] = (
-    [
-        ("workgraph.agents.backup", n, "workgraph.agents.backup_export")
-        for n in ("build_export", "build_manifest", "Export", "never", "README_TEXT")
-    ]
-    + [
-        (old, n, "workgraph.agents.backup_filter")
-        for old in ("workgraph.agents.backup", "workgraph.agents.backup_export")
-        for n in ("filter_json", "filter_markdown", "Filter", "scan_file", "MAX_FILE")
-    ]
-    + [
-        ("workgraph.agents.backup", n, "workgraph.agents.backup_cli")
-        for n in ("cmd_backup", "add_backup_parser", "_cmd_run", "_cmd_restore")
-    ]
-)
+# (old module, new module, names it moved); one row per split, newest last
+MOVED: list[tuple[str, str, tuple[str, ...]]] = [
+    ("agents.backup", "agents.backup_export", ("build_export", "Export", "never")),
+    ("agents.backup", "agents.backup_filter", ("filter_json", "Filter", "MAX_FILE")),
+    ("agents.backup_export", "agents.backup_filter", ("filter_json", "scan_file")),
+    ("agents.backup", "agents.backup_cli", ("cmd_backup", "_cmd_run", "_cmd_restore")),
+    ("agents.backup", "agents.backup_restore", ("plan_restore", "prune_plan")),
+]
+SPLITS = [
+    (f"workgraph.{old}", name, f"workgraph.{new}")
+    for old, new, names in MOVED
+    for name in names
+]
 
 
 @pytest.mark.parametrize(("old", "name", "new"), SPLITS)
