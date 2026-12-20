@@ -28,7 +28,7 @@ from workgraph import report
 from workgraph.agents.evolve import store
 from workgraph.agents.evolve import track as tracking
 from workgraph.agents.evolve.signals import Signal
-from workgraph.agents.plan.evidence import run_check
+from workgraph.agents.hub.plan_evidence import run_check
 
 Chat = Callable[[str, str, str, int], str]
 Embed = Callable[[list[str]], list[list[float]]]

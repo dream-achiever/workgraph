@@ -12,7 +12,7 @@ from typing import Any
 import yaml  # type: ignore[import-untyped]
 
 from workgraph import clock
-from workgraph.agents.plan.evidence import run_check
+from workgraph.agents.hub.plan_evidence import run_check
 
 TRACKER_NAME = "tracker.yaml"
 STATUSES = ("done", "in-progress", "planned", "blocked", "dropped", "carried")

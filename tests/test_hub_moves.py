@@ -81,6 +81,11 @@ MOVES = [
         "workgraph.agents.hub.curriculum",
         "load_roles",
     ),
+    (
+        "workgraph.agents.plan.evidence",
+        "workgraph.agents.hub.plan_evidence",
+        "run_check",
+    ),
 ]
 
 
