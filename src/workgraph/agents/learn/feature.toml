@@ -6,3 +6,7 @@ feature = "agents.learn"
 [[hooks]]
 name = "learn.report"
 entry = "workgraph.agents.learn.report"
+
+[[hooks]]
+name = "learn.scan"
+entry = "workgraph.agents.learn.scan"

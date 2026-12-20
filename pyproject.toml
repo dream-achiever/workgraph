@@ -179,10 +179,6 @@ modules = [
 ]
 broken_contract_guidance = "Imports point downward only: entry > features > hub > core > platform (docs/architecture/adr/0105-layered-architecture-one-adr-series.md). Move the shared code down a layer or register it; never add an ignore."
 ignored_imports = [
-    "workgraph.agents.brief.facts -> workgraph.agents.career.leads.runner",
-    "workgraph.agents.brief.facts -> workgraph.agents.learn.scan",
-    "workgraph.agents.brief.facts -> workgraph.agents.study.learn",
-    "workgraph.agents.brief.facts -> workgraph.agents.study.siteindex_goal",
     "workgraph.agents.career.cli -> workgraph.agents.study.cli",
     "workgraph.agents.career.cli -> workgraph.agents.study.models",
     "workgraph.agents.career.cli_fde -> workgraph.agents.study.index_source",
