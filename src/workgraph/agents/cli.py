@@ -225,7 +225,7 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
                 help="File with the command's output, for the next agent ('-': stdin)",
             )
 
-    from workgraph.agents import backup as _backup
+    from workgraph.agents import backup_cli as _backup
     from workgraph.agents import review as _review
     from workgraph.agents import worklog as _worklog
 
@@ -607,7 +607,7 @@ def cmd_agents(args: argparse.Namespace) -> int:
         if command == "backup":
             from workgraph.agents import backup
 
-            return backup.cmd_backup(args, paths)
+            return backup.cmd_backup(args, paths)  # type: ignore[no-any-return]
         if command == "trigger":
             from workgraph.agents import trigger
 

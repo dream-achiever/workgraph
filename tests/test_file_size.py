@@ -77,14 +77,21 @@ def test_a_file_split_under_the_limit_leaves_the_list() -> None:
 
 
 # (old module, name, new module): names a split moved; the old module keeps them
-SPLITS: list[tuple[str, str, str]] = [
-    ("workgraph.agents.backup", n, "workgraph.agents.backup_export")
-    for n in ("build_export", "build_manifest", "Export", "never", "README_TEXT")
-] + [
-    (old, n, "workgraph.agents.backup_filter")
-    for old in ("workgraph.agents.backup", "workgraph.agents.backup_export")
-    for n in ("filter_json", "filter_markdown", "Filter", "scan_file", "MAX_FILE")
-]
+SPLITS: list[tuple[str, str, str]] = (
+    [
+        ("workgraph.agents.backup", n, "workgraph.agents.backup_export")
+        for n in ("build_export", "build_manifest", "Export", "never", "README_TEXT")
+    ]
+    + [
+        (old, n, "workgraph.agents.backup_filter")
+        for old in ("workgraph.agents.backup", "workgraph.agents.backup_export")
+        for n in ("filter_json", "filter_markdown", "Filter", "scan_file", "MAX_FILE")
+    ]
+    + [
+        ("workgraph.agents.backup", n, "workgraph.agents.backup_cli")
+        for n in ("cmd_backup", "add_backup_parser", "_cmd_run", "_cmd_restore")
+    ]
+)
 
 
 @pytest.mark.parametrize(("old", "name", "new"), SPLITS)
