@@ -39,7 +39,6 @@ OVER: dict[str, int] = {
     "agents/study/siteindex_pageaudit.py": 974,
     "agents/study/siteindex_run.py": 950,
     "daemon.py": 1737,
-    "graph/blast_radius.py": 874,
     "graph/config_refs.py": 1053,
     "runconfigs.py": 1135,
 }
@@ -115,6 +114,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.schedule.runner",
         "agents.schedule.step",
         ("run_step",),
+    ),
+    (
+        "graph.blast_radius",
+        "graph.coupled_repos",
+        ("build_coupled_repos", "format_coupled_repos", "coupled_edges_for_repo"),
     ),
 ]
 SPLITS = [
