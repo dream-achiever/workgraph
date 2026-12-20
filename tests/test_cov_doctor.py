@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from workgraph.agents import doctor, doctor_checks
+from workgraph.agents import doctor, doctor_checks, doctor_skills
 from workgraph.agents.context import HubPaths
 
 
@@ -56,7 +56,9 @@ def test_check_skills_skips_hidden_folders_and_bad_hub(
     hub: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (hub.skills_dir / ".git").mkdir(parents=True)
-    monkeypatch.setattr(doctor, "load_enabled", _boom(ValueError("bad hub.json")))
+    monkeypatch.setattr(
+        doctor_skills, "load_enabled", _boom(ValueError("bad hub.json"))
+    )
     found = doctor.check_skills(hub)
     assert not any(".git" in f.message for f in found)
 
@@ -93,7 +95,7 @@ def test_check_mcp_reports_unreadable_registry(
 def test_launcher_dirs_without_registry(
     hub: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(doctor, "load_registry", _boom(OSError("gone")))
+    monkeypatch.setattr(doctor_skills, "load_registry", _boom(OSError("gone")))
     assert doctor._launcher_dirs(hub) == {(hub.mcp_dir / "bin").resolve()}
 
 

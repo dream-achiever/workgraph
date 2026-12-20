@@ -25,7 +25,6 @@ OVER: dict[str, int] = {
     "__main__.py": 2619,
     "agents/career/cli_leads.py": 1210,
     "agents/cli.py": 1704,
-    "agents/doctor.py": 1428,
     "agents/guard.py": 1581,
     "agents/mcp_gate.py": 1440,
     "agents/study/cli.py": 1356,
@@ -165,6 +164,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.doctor",
         "agents.doctor_checks",
         ("check_hooks", "check_models", "check_launchers"),
+    ),
+    (
+        "agents.doctor",
+        "agents.doctor_skills",
+        ("check_skills", "check_skill_size", "check_skill_hygiene"),
     ),
 ]
 SPLITS = [
