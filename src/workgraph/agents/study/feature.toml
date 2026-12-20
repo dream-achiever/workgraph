@@ -47,3 +47,11 @@ entry = "workgraph.agents.study.siteindex_outage"
 [[hooks]]
 name = "study.siteindex_watch"
 entry = "workgraph.agents.study.siteindex_watch"
+
+[[hooks]]
+name = "study.siteindex_goal"
+entry = "workgraph.agents.study.siteindex_goal"
+
+[[hooks]]
+name = "study.siteindex_goaltree"
+entry = "workgraph.agents.study.siteindex_goaltree"

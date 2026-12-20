@@ -161,9 +161,6 @@ layers = [
 broken_contract_guidance = "Imports point downward only: entry > features > hub > core > platform (docs/architecture/adr/0105-layered-architecture-one-adr-series.md). Move the shared code down a layer or register it; never add an ignore."
 ignored_imports = [
     "workgraph.agents.doctor -> workgraph.agents.study.models",
-    "workgraph.agents.goalsync -> workgraph.agents.career.leads.config",
-    "workgraph.agents.goalsync -> workgraph.agents.study.siteindex_goal",
-    "workgraph.agents.goalsync -> workgraph.agents.study.siteindex_goaltree",
     "workgraph.agents.localmodels.cli -> workgraph.agents.study.cli",
     "workgraph.agents.localmodels.factcheck -> workgraph.agents.study.kb",
     "workgraph.agents.review -> workgraph.agents.evolve.report",
@@ -229,9 +226,6 @@ ignored_imports = [
     "workgraph.agents.evolve.signals -> workgraph.agents.study.coverage",
     "workgraph.agents.evolve.signals -> workgraph.agents.study.srs",
     "workgraph.agents.evolve.track -> workgraph.agents.plan.evidence",
-    "workgraph.agents.goalsync -> workgraph.agents.career.leads.config",
-    "workgraph.agents.goalsync -> workgraph.agents.study.siteindex_goal",
-    "workgraph.agents.goalsync -> workgraph.agents.study.siteindex_goaltree",
     "workgraph.agents.improve.cli_metrics -> workgraph.agents.study.cli",
     "workgraph.agents.learn.scan -> workgraph.agents.plan.tracker",
     "workgraph.agents.localmodels.cli -> workgraph.agents.study.cli",
