@@ -207,6 +207,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.study.cli_generate",
         ("_generate", "_prepare", "_generate_now"),
     ),
+    (
+        "agents.study.cli_site",
+        "agents.study.cli_site_signin",
+        ("_signin", "open_from_link", "_auto_signin"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
