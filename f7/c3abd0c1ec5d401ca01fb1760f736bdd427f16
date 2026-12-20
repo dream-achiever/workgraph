@@ -1,0 +1,29 @@
+pyproject.toml
+  s_2157068a1ba9e4::t_e30783bf48177b 159
+scripts/import_contracts.py
+  s_2157068a1ba9e4::t_3ed79acbd2a44a 51
+src/workgraph/__main__.py
+  s_2157068a1ba9e4::t_b860a7f717cfb2 2616
+src/workgraph/stackdump.py
+  s_2157068a1ba9e4::t_9e4c4ada541e52 1-30
+src/workgraph/support.py
+  s_2157068a1ba9e4::t_4f5768b6063b05 5-6,22-24
+tests/test_support.py
+  s_2157068a1ba9e4::t_8af7bc321d5bbf 55,61-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f7c3abd0c1ec5d401ca01fb1760f736bdd427f16",
+  "prompts": {},
+  "sessions": {
+    "s_2157068a1ba9e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ca9535e-706c-4ef8-bd2b-46889574fefe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
