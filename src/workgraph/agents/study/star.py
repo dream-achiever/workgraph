@@ -149,7 +149,8 @@ def own_story(paths: Any, concept: str) -> dict[str, Any]:
     have no story yet; ``{}`` when the concept is not an incident topic."""
     if not applies(concept):
         return {}
-    from workgraph.agents.career import config, stories
+    from workgraph.agents.career import stories
+    from workgraph.agents.hub import career_config as config
 
     try:
         rows = stories.load(paths)["stories"]

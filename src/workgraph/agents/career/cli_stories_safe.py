@@ -10,11 +10,11 @@ from pathlib import Path
 from typing import Any
 
 from workgraph import clock
-from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import postmortems as pm
 from workgraph.agents.career import postmortems_drill as pd
 from workgraph.agents.career import redact, stories
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import career_config as cfgmod
 
 
 def add_parsers(ss: Any) -> None:

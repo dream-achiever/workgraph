@@ -66,6 +66,11 @@ MOVES = [
         "workgraph.agents.hub.claims",
         "split",
     ),
+    (
+        "workgraph.agents.career.config",
+        "workgraph.agents.hub.career_config",
+        "load",
+    ),
 ]
 
 

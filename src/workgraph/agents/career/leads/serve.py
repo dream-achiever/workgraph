@@ -105,7 +105,7 @@ def draft_answer(
 ) -> dict[str, Any]:
     """Ask the local model for one free-text answer (``POST /api/draft``)."""
     from workgraph.agents.career import cli as career_cli
-    from workgraph.agents.career import config as career_config
+    from workgraph.agents.hub import career_config
 
     label = " ".join(label.split())[:500]
     if not label:

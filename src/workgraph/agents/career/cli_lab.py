@@ -17,10 +17,10 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import lab_glomers as glomers
 from workgraph.agents.career import lab_mit as mit
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import career_config as cfgmod
 from workgraph.state import write_text_atomic
 
 EXPLAIN = """A learner's distributed-systems lab run failed. Explain, in at most

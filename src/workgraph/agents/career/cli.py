@@ -17,8 +17,8 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.career import brag, debrief, mock, review
-from workgraph.agents.career import config as cfgmod
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import career_config as cfgmod
 
 JOB = "career"
 

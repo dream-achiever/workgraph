@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any
 
 from workgraph import clock
-from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import lld_metrics, lld_solid, lld_tools, mock, store
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import career_config as cfgmod
 
 CODE_CAP = 12000
 

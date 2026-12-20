@@ -142,7 +142,7 @@ def tutor_line(paths: HubPaths, today: dt.date) -> str:
 
 def _run_step(step: dict[str, str], paths: HubPaths) -> int:
     from workgraph.agents.career import cli_coding, cli_practice, cli_stories
-    from workgraph.agents.career import config as career_cfg
+    from workgraph.agents.hub import career_config as career_cfg
     from workgraph.agents.study import cli_learn
     from workgraph.agents.study import config as study_cfg
 
