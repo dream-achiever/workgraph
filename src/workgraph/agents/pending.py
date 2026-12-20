@@ -675,7 +675,8 @@ def cmd_pending(args: argparse.Namespace, paths: HubPaths) -> int:
             f"{paths.display(proposals_dir(paths) / 'rejected')})"
         )
         return 0
-    from workgraph.agents.cli import _ask, _print_sync
+    from workgraph.agents.terminal import ask as _ask
+    from workgraph.agents.terminal import print_sync as _print_sync
 
     def confirm(
         recs: list[Record], lines: list[str], tests: dict[str, list[TestResult]]

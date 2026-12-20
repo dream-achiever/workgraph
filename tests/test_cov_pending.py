@@ -11,8 +11,7 @@ from typing import Any
 
 import pytest
 
-from workgraph.agents import HubPaths, todo
-from workgraph.agents import cli as agents_cli
+from workgraph.agents import HubPaths, terminal, todo
 from workgraph.agents import patch_stage as ps
 from workgraph.agents import pending as pd
 
@@ -318,7 +317,7 @@ def test_cli_apply_yes_prints_undo_and_syncs(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     synced: list[HubPaths] = []
-    monkeypatch.setattr(agents_cli, "_print_sync", synced.append)
+    monkeypatch.setattr(terminal, "print_sync", synced.append)
     monkeypatch.setattr(pd, "tests_supported", lambda: True)
     monkeypatch.setattr(pd, "_run", lambda *a: (0, "fine"))
     rec = pd.stage(paths, "chains", "c", CHAIN, why="w", agent="t",
@@ -348,8 +347,8 @@ def test_cli_apply_declined_at_prompt(
         asked.append(prompt)
         return None
 
-    monkeypatch.setattr(agents_cli, "_ask", ask)
-    monkeypatch.setattr(agents_cli, "_print_sync", lambda p: pytest.fail("synced"))
+    monkeypatch.setattr(terminal, "ask", ask)
+    monkeypatch.setattr(terminal, "print_sync", lambda p: pytest.fail("synced"))
     pd.stage(paths, "chains", "c", CHAIN, why="w", agent="t",
              test={"command": "true"})  # fmt: skip
     assert _run(paths, "apply", "--skip-tests") == 0
@@ -397,7 +396,7 @@ def test_cli_patch_stage_list_show_apply(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(pd, "tests_supported", lambda: False)
-    monkeypatch.setattr(agents_cli, "_print_sync", lambda p: pytest.fail("synced"))
+    monkeypatch.setattr(terminal, "print_sync", lambda p: pytest.fail("synced"))
     diff = tmp_path / "fix.diff"
     diff.write_text(FIX)
     assert _run(paths, "stage", "patch", "--repo", str(code_repo), "--diff",

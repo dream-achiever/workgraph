@@ -392,7 +392,7 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
             )
         return 0
     if sub == "uninstall":
-        from workgraph.agents.cli import _ask
+        from workgraph.agents.terminal import ask as _ask
 
         for name in args.names:
             ok = args.yes or (

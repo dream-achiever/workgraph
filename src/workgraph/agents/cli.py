@@ -10,6 +10,9 @@ from pathlib import Path
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths, SyncContext
+from workgraph.agents.terminal import ask as _ask
+from workgraph.agents.terminal import print_sync as _print_sync
+from workgraph.agents.terminal import restart_hint as restart_hint
 
 
 def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -768,16 +771,6 @@ def _cmd_status(paths: HubPaths) -> int:
         print(f"rules only: {client}: {', '.join(behaviours)}")
     print("in sync" if not report.drift else f"{len(report.changes)} item(s) drifted")
     return 1 if report.drift else 0
-
-
-def _ask(prompt: str) -> str | None:
-    """A line from the terminal, or None when stdin is not interactive."""
-    if not sys.stdin.isatty():
-        return None
-    try:
-        return input(prompt)
-    except EOFError:
-        return None
 
 
 def _cmd_init(args: argparse.Namespace, paths: HubPaths) -> int:
@@ -1596,30 +1589,6 @@ def _mcp_call(
         return 1
     print(result.call_output)
     return 0
-
-
-def _print_sync(paths: HubPaths) -> None:
-    from workgraph.agents.sync import run_sync
-
-    report = run_sync(paths, projects=False)
-    print(f"{len(report.changes)} change(s) synced")
-    for line in restart_hint(report.changes):
-        print(line)
-
-
-def restart_hint(changes: list[str]) -> list[str]:
-    """Clients whose MCP section changed must restart to load it."""
-    import re as _re
-
-    clients = sorted(
-        {m.group(1) for c in changes if (m := _re.match(r"^([\w-]+): \+", c))}
-    )
-    if not clients:
-        return []
-    return [
-        f"restart to load the new MCP servers: {', '.join(clients)} "
-        "(Claude Code: new session or /mcp)"
-    ]
 
 
 def _cmd_connections(args: argparse.Namespace, paths: HubPaths) -> int:
