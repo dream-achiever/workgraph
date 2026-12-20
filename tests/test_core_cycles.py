@@ -7,6 +7,8 @@ import ast
 from datetime import timedelta
 from pathlib import Path
 
+import pytest
+
 import workgraph
 
 SRC = Path(workgraph.__file__).resolve().parent
@@ -40,3 +42,32 @@ def test_real_schedulers_fit_the_discovery_protocols() -> None:
     from workgraph.scheduler.repo_work import RepoWorkScheduler
 
     assert callable(getattr(RepoWorkScheduler, "signal", None))
+
+
+# (importer package, imported package): the edge that closed a cycle and is
+# gone now. Each row fails on the code before its fix.
+CUT = [
+    ("workgraph.agents.capabilities", "workgraph.agents.doctor"),
+]
+
+
+@pytest.fixture(scope="module")
+def graph():  # type: ignore[no-untyped-def]
+    import grimp
+
+    return grimp.build_graph("workgraph", cache_dir=None)
+
+
+@pytest.mark.parametrize(("importer", "imported"), CUT)
+def test_cycle_edge_is_gone(graph, importer: str, imported: str) -> None:  # type: ignore[no-untyped-def]
+    def inside(m: str, pkg: str) -> bool:
+        return m == pkg or m.startswith(pkg + ".")
+
+    back = sorted(
+        f"{a} -> {b}"
+        for a in graph.modules
+        if inside(a, importer)
+        for b in graph.find_modules_directly_imported_by(a)
+        if inside(b, imported)
+    )
+    assert back == [], "this import closed a package cycle (ADR-0105)"

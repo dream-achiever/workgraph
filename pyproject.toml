@@ -321,7 +321,6 @@ broken_contract_guidance = "Imports point downward only: entry > features > hub 
 ignored_imports = [
     "workgraph.agents.assets -> workgraph.agents.skill_park",
     "workgraph.agents.bundle -> workgraph.agents.bundle_import",
-    "workgraph.agents.capabilities -> workgraph.agents.doctor",
     "workgraph.agents.connections -> workgraph.agents.credentials",
     "workgraph.agents.connections -> workgraph.agents.mcp_admin",
     "workgraph.agents.doctor -> workgraph.agents.bundle",

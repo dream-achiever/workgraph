@@ -86,6 +86,12 @@ In a new chat, run `workgraph agents handoff resume` first.
 """
 
 
+def fold_value(value: str, line: str) -> str:
+    """YAML ``key:``, ``key: >`` or ``key: |`` then indented lines: one value."""
+    head = "" if value in (">", "|", ">-", "|-", ">+", "|+") else value
+    return f"{head} {line.strip()}".strip().strip("\"'")
+
+
 def _front_matter(text: str) -> dict[str, str]:
     match = _FM_RE.match(text)
     out: dict[str, str] = {}
@@ -97,8 +103,6 @@ def _front_matter(text: str) -> dict[str, str]:
                 last = key.strip()
                 out[last] = value.strip().strip("\"'")
             elif last and line.strip():  # a value folded over indented lines
-                from workgraph.agents.doctor import fold_value
-
                 out[last] = fold_value(out[last], line)
     return out
 

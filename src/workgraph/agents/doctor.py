@@ -32,6 +32,7 @@ from typing import Any
 from workgraph import report as _report
 from workgraph.agents.assets import MARK_START, skill_links
 from workgraph.agents.capabilities import CAP_START
+from workgraph.agents.capabilities import fold_value as fold_value
 from workgraph.agents.client_table import load_clients
 from workgraph.agents.clientset import load_enabled
 from workgraph.agents.context import HubPaths
@@ -86,12 +87,6 @@ def _front_matter(text: str) -> dict[str, str]:
         elif last and line.strip():  # a value folded over indented lines
             out[last] = fold_value(out[last], line)
     return out
-
-
-def fold_value(value: str, line: str) -> str:
-    """YAML ``key:``, ``key: >`` or ``key: |`` then indented lines: one value."""
-    head = "" if value in (">", "|", ">-", "|-", ">+", "|+") else value
-    return f"{head} {line.strip()}".strip().strip("\"'")
 
 
 def load_rules(paths: HubPaths) -> dict[str, Any]:
