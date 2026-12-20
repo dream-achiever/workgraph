@@ -1,0 +1,25 @@
+pyproject.toml
+  s_b31c74365da1b3::t_d633c5f6a61a22 157
+src/workgraph/agents/guard.py
+  s_b31c74365da1b3::t_1e61b39d02f898 44-73
+src/workgraph/agents/guard_rules.py
+  s_b31c74365da1b3::t_506138fc728adb 1-475
+tests/test_file_size.py
+  s_b31c74365da1b3::t_6179cffcbbde6d 191-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f8ddfc595001e5ef61625fd12af1d2b7b89aeb12",
+  "prompts": {},
+  "sessions": {
+    "s_b31c74365da1b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ca43d87-8b2a-4d0c-ac81-a95cf6f83fae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
