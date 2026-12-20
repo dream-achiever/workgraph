@@ -47,6 +47,8 @@ def test_real_schedulers_fit_the_discovery_protocols() -> None:
 # (importer package, imported package): the edge that closed a cycle and is
 # gone now. Each row fails on the code before its fix.
 CUT = [
+    ("workgraph.agents.mcp_clients", "workgraph.agents.mcp_admin"),
+    ("workgraph.agents.mcp_clients", "workgraph.agents.mcp_scopes"),
     ("workgraph.agents.credentials", "workgraph.agents.connections"),
     ("workgraph.agents.bundle_import", "workgraph.agents.bundle"),
     ("workgraph.agents.capabilities", "workgraph.agents.doctor"),
@@ -73,3 +75,52 @@ def test_cycle_edge_is_gone(graph, importer: str, imported: str) -> None:  # typ
         if inside(b, imported)
     )
     assert back == [], "this import closed a package cycle (ADR-0105)"
+
+
+# (old module, name, new module): names split out of a module that stays
+SPLIT = [
+    (
+        "workgraph.agents.mcp_clients",
+        n,
+        "workgraph.agents.mcp_export",
+    )
+    for n in (
+        "sync_json_client",
+        "sync_codex",
+        "sync_toml_client",
+        "sync_claude",
+        "sync_all_clients",
+    )
+]
+
+
+@pytest.mark.parametrize(("old", "name", "new"), SPLIT)
+def test_split_name_still_resolves_from_the_old_module(
+    old: str, name: str, new: str
+) -> None:
+    import importlib
+
+    mod = importlib.import_module(old)
+    assert getattr(mod, name) is getattr(importlib.import_module(new), name)
+    assert name in dir(mod)
+    ns: dict[str, object] = {}
+    exec(f"from {old} import {name} as got", ns)
+    assert ns["got"] is getattr(importlib.import_module(new), name)
+
+
+def test_moved_names_unknown_name_and_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    import types
+
+    from workgraph import wiring
+
+    mod = types.ModuleType("wg_test_old")
+    monkeypatch.setitem(__import__("sys").modules, "wg_test_old", mod)
+    mod.kept = 1  # type: ignore[attr-defined]
+    get, dir_ = wiring.moved_names("wg_test_old", {"dumps": "json"})
+    assert get("dumps") is __import__("json").dumps
+    assert dir_() == sorted(set(vars(mod)) | {"dumps"})
+    with pytest.raises(AttributeError, match="no attribute 'nope'"):
+        get("nope")
+    monkeypatch.setenv(wiring.WARN_ENV, "1")
+    with pytest.warns(DeprecationWarning, match="moved to json"):
+        get("dumps")

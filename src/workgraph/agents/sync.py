@@ -26,8 +26,8 @@ from workgraph.agents.mcp_clients import (
     import_new_servers,
     load_registry,
     stage_project_servers,
-    sync_all_clients,
 )
+from workgraph.agents.mcp_export import sync_all_clients
 from workgraph.agents.mcp_profiles import sync_profiles
 from workgraph.agents.memory import sync_memory
 from workgraph.agents.projects import sync_projects
