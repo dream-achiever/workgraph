@@ -45,6 +45,9 @@ from workgraph.agents.schedule.model import (
     watch_signature,
 )
 from workgraph.state import append_text, rewrite_text, write_text_atomic
+from workgraph.wiring import load_ref
+
+DELEGATE = "workgraph.agents.localmodels.delegate:run"  # resolved at call time
 
 TAIL_CHARS = 4000
 REPORT_TAIL_LINES = 12  # of a failed step's output, in the job's report file
@@ -168,9 +171,10 @@ def _notify(title: str, message: str) -> bool:
 
 
 def _advise(paths: HubPaths, job: Job, tail: str) -> str:
-    from workgraph.agents.localmodels import delegate
-
-    result = delegate.run(
+    # named, not imported: localmodels adds its own jobs to the schedule, so
+    # an import here closed a hub cycle (ADR-0105)
+    delegate_run = load_ref(DELEGATE)
+    result = delegate_run(
         paths,
         "draft",
         tail[-3000:],

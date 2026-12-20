@@ -47,6 +47,7 @@ def test_real_schedulers_fit_the_discovery_protocols() -> None:
 # (importer package, imported package): the edge that closed a cycle and is
 # gone now. Each row fails on the code before its fix.
 CUT = [
+    ("workgraph.agents.schedule", "workgraph.agents.localmodels"),
     ("workgraph.agents.components", "workgraph.agents.worklog"),
     ("workgraph.agents.mcp_gate", "workgraph.agents.mcp_proxy"),
     ("workgraph.agents.lifecycle", "workgraph.agents.mcp_admin"),
@@ -203,3 +204,25 @@ def test_component_stats_reach_the_patched_work_log(
     got = components.stats(HubPaths(tmp_path), now=now)
     assert got["components"] == 0
     assert got["closed_with_files"] == 1
+
+
+def test_failure_advice_reaches_the_patched_delegate(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    from workgraph.agents import HubPaths
+    from workgraph.agents.localmodels import delegate
+    from workgraph.agents.schedule import runner
+    from workgraph.agents.schedule.model import Job, Step
+
+    seen: list[str] = []
+
+    def fake(paths: object, kind: str, text: str, **_k: object) -> object:
+        seen.append(kind)
+        return SimpleNamespace(label="m", text="restart it", model="x")
+
+    monkeypatch.setattr(delegate, "run", fake)
+    job = Job(name="j", steps=[Step(["true"], 5)], every_minutes=5)
+    assert runner._advise(HubPaths(tmp_path), job, "boom") == "[m] restart it"
+    assert seen == ["draft"]
