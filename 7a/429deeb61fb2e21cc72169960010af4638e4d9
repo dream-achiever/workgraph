@@ -1,0 +1,29 @@
+pyproject.toml
+  s_2157068a1ba9e4::t_f5c709f93b049f 157
+src/workgraph/agents/mcp_clients.py
+  s_2157068a1ba9e4::t_0a83ec4a0a7473 30,445-459
+src/workgraph/agents/mcp_export.py
+  s_2157068a1ba9e4::t_4b08397e6264ce 1-170
+src/workgraph/agents/sync.py
+  s_2157068a1ba9e4::t_b771df38f24c2d 30
+src/workgraph/wiring.py
+  s_2157068a1ba9e4::t_bc3d50c4d6e560 10-12,25,46-77
+tests/test_core_cycles.py
+  s_2157068a1ba9e4::t_9fb121595ee889 50-51,78-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7a429deeb61fb2e21cc72169960010af4638e4d9",
+  "prompts": {},
+  "sessions": {
+    "s_2157068a1ba9e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ca9535e-706c-4ef8-bd2b-46889574fefe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
