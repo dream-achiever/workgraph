@@ -52,7 +52,7 @@ from typing import Any
 
 from workgraph import state as _state
 from workgraph.agents.context import HubPaths
-from workgraph.agents.mcp_proxy import NO_WORKAROUND, aws_refusal, sql_refusal
+from workgraph.agents.mcp_refusal import NO_WORKAROUND, aws_refusal, sql_refusal
 from workgraph.state import write_text_atomic
 
 GENESIS = "0" * 64

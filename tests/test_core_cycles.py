@@ -47,6 +47,7 @@ def test_real_schedulers_fit_the_discovery_protocols() -> None:
 # (importer package, imported package): the edge that closed a cycle and is
 # gone now. Each row fails on the code before its fix.
 CUT = [
+    ("workgraph.agents.mcp_gate", "workgraph.agents.mcp_proxy"),
     ("workgraph.agents.lifecycle", "workgraph.agents.mcp_admin"),
     ("workgraph.agents.handoff", "workgraph.agents.hooks"),
     ("workgraph.agents.health", "workgraph.agents.doctor"),
@@ -93,6 +94,24 @@ SPLIT = (
     [
         ("workgraph.agents.hooks", "HANDOFF_EVENTS", "workgraph.agents.handoff.config"),
         ("workgraph.agents.mcp_admin", "launch_entry", "workgraph.agents.mcp_wrap"),
+    ]
+    + [
+        ("workgraph.agents.mcp_proxy", n, "workgraph.agents.mcp_refusal")
+        for n in (
+            "NO_WORKAROUND",
+            "SQL_READ_KEYWORDS",
+            "SQL_SIDE_EFFECTS",
+            "SQL_AMBIGUOUS",
+            "SQL_DML",
+            "SQL_INTO",
+            "MONGO_FORBIDDEN",
+            "AWS_READ_OPS",
+            "AWS_SECRET_OPS",
+            "strip_sql_comments_and_literals",
+            "sql_refusal",
+            "mongo_refusal",
+            "aws_refusal",
+        )
     ]
     + [
         (
