@@ -43,6 +43,16 @@ from workgraph.agents.study.config import StudyConfig, read_obj, study_dir, writ
 from workgraph.agents.study.config import notes_roots as notes_roots
 from workgraph.agents.study.models import Roles
 from workgraph.agents.study.packs import load_pack
+from workgraph.agents.study.runner_partial import CARRY_MIN_ANSWERS as CARRY_MIN_ANSWERS
+from workgraph.agents.study.runner_partial import _partial_dir as _partial_dir
+from workgraph.agents.study.runner_partial import (
+    adopt_stale_partial as adopt_stale_partial,
+)
+from workgraph.agents.study.runner_partial import carried_over as carried_over
+from workgraph.agents.study.runner_partial import clear_partials as clear_partials
+from workgraph.agents.study.runner_partial import load_partial as load_partial
+from workgraph.agents.study.runner_partial import partial_days as partial_days
+from workgraph.agents.study.runner_partial import save_partial as save_partial
 from workgraph.agents.study.runner_pick import _AI_COURSE as _AI_COURSE
 from workgraph.agents.study.runner_pick import _GENERIC_CHAPTER as _GENERIC_CHAPTER
 from workgraph.agents.study.runner_pick import COURSE_EVERY as COURSE_EVERY
@@ -294,98 +304,6 @@ class Generated:
     pack_dir: Path
     created: bool
     concept: str
-
-
-def _partial_dir(paths: HubPaths) -> Path:
-    return study_dir(paths) / "partial"
-
-
-def load_partial(paths: HubPaths, day: dt.date) -> dict[str, Any] | None:
-    """Progress of a pack run that was killed (outline, finished answers)."""
-    f = _partial_dir(paths) / f"{day.isoformat()}.json"
-    try:
-        data = json.loads(f.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if (
-        not isinstance(data, dict)
-        or not isinstance(data.get("concept"), str)
-        or not isinstance(data.get("role"), str)
-        or not data["concept"].strip()
-    ):
-        return None
-    data.setdefault("source", "curriculum")
-    return data
-
-
-def save_partial(paths: HubPaths, day: dt.date, data: dict[str, Any]) -> None:
-    d = _partial_dir(paths)
-    d.mkdir(parents=True, exist_ok=True)
-    write_text_atomic(d / f"{day.isoformat()}.json", json.dumps(data, indent=2) + "\n")
-
-
-def adopt_stale_partial(paths: HubPaths, day: dt.date) -> dict[str, Any] | None:
-    """An unfinished pack from an earlier day (at most a week old), moved to ``day``.
-
-    Without this every new day picked a new concept and threw away the answers
-    already written, so a slow laptop never finished any pack."""
-    older = [d for d in partial_days(paths) if d < day and (day - d).days <= 7]
-    for old_day in reversed(older):
-        data = load_partial(paths, old_day)
-        if data is not None:
-            data.setdefault("started", old_day.isoformat())
-            save_partial(paths, day, data)
-            (_partial_dir(paths) / f"{old_day.isoformat()}.json").unlink(
-                missing_ok=True
-            )
-            return data
-    return None
-
-
-CARRY_MIN_ANSWERS = 3  # a pack carried over from an earlier day ships with this many
-
-
-def carried_over(partial: dict[str, Any], day: dt.date, log: Log) -> None:
-    """Shorten an unfinished pack started on an earlier day to the answers it
-    has (at least ``CARRY_MIN_ANSWERS``), in place.
-
-    A full pack needs about 30-50 minutes of model time on mains power; on a
-    laptop that is mostly unplugged every run stopped part-way, the same pack
-    was resumed for days and no new concept ever reached the lock screen."""
-    try:
-        started = dt.date.fromisoformat(str(partial.get("started") or ""))
-    except ValueError:
-        return
-    outline = partial.get("outline")
-    if started >= day or not isinstance(outline, dict):
-        return
-    questions = outline.get("questions")
-    if not isinstance(questions, list):
-        return
-    keep = max(len(partial.get("answers") or []), CARRY_MIN_ANSWERS)
-    if len(questions) > keep:
-        outline["questions"] = questions[:keep]
-        log(
-            f"started {started}: finishing with {keep} of {len(questions)} "
-            "questions so a new concept comes next"
-        )
-
-
-def partial_days(paths: HubPaths) -> list[dt.date]:
-    """Days with a saved partial, oldest first; other files (a Finder copy
-    "2026-11-20 copy.json") are ignored rather than crashing the writer."""
-    out = []
-    for f in _partial_dir(paths).glob("*.json"):
-        try:
-            out.append(dt.date.fromisoformat(f.stem))
-        except ValueError:
-            continue
-    return sorted(out)
-
-
-def clear_partials(paths: HubPaths) -> None:
-    for f in _partial_dir(paths).glob("*.json"):
-        f.unlink(missing_ok=True)
 
 
 def generation_running(paths: HubPaths) -> bool:
