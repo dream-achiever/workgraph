@@ -700,8 +700,9 @@ ALIVE_EVERY_MINUTES = 60  # hourly, around the clock: heal runs between full che
 HEAL_SECONDS = 300  # ``study site heal``: history, a job log tail, a few sites
 
 
-# The commands moved to workgraph.agents.study.siteindex_job (ADR-0105); their old names stay
-# reachable here, loaded on first use, so this module does not import it.
+# The commands moved to workgraph.agents.study.siteindex_job (ADR-0105); their
+# old names stay reachable here, loaded on first use, so this module does not
+# import it.
 __getattr__, __dir__ = _moved_names(
     __name__,
     {

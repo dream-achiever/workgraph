@@ -19,8 +19,7 @@ import pytest
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import siteindex_autosignin as auto
-from workgraph.agents.study import siteindex_cdp
-from workgraph.agents.study import siteindex_headless
+from workgraph.agents.study import siteindex_cdp, siteindex_headless
 from workgraph.agents.study import siteindex_store as store
 
 REAL_LIVE_COOKIES = auto.live_cookies  # conftest stubs these per test

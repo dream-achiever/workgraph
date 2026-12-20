@@ -32,7 +32,9 @@ from workgraph import report as _report
 from workgraph.agents import procgroup as procgroup
 from workgraph.agents.context import HubPaths
 from workgraph.agents.schedule import conditions, contract, contracts, remedies
-from workgraph.agents.schedule import deadline as step_deadline
+from workgraph.agents.schedule import (
+    deadline as step_deadline,  # noqa: F401 - public name (module_api)
+)
 from workgraph.agents.schedule.model import (
     HUMAN_REVIEW_EXIT,
     Job,

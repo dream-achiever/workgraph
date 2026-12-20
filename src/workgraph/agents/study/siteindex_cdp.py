@@ -2,8 +2,8 @@
 """A small Chrome DevTools Protocol client over the study Chrome's debug port,
 used by the automatic sign-in.
 
-Split out of :mod:`workgraph.agents.study.siteindex_autosignin` (ADR-0105), which imports
-these names back, so its old names keep working."""
+Split out of :mod:`workgraph.agents.study.siteindex_autosignin` (ADR-0105),
+which imports these names back, so its old names keep working."""
 
 from __future__ import annotations
 

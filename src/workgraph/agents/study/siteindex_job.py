@@ -2,8 +2,9 @@
 """The study-sites scheduled job: one run of crawl, sources, doctor, sign-in and
 upkeep within the scheduler's time limit.
 
-Split out of :mod:`workgraph.agents.study.siteindex_run` (ADR-0105): it reads that module's names
-at call time (``_base.X``), so a patch of ``siteindex_run.X`` reaches this code too."""
+Split out of :mod:`workgraph.agents.study.siteindex_run` (ADR-0105): it reads
+that module's names at call time (``_base.X``), so a patch of
+``siteindex_run.X`` reaches this code too."""
 
 from __future__ import annotations
 
