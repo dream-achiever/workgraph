@@ -32,7 +32,6 @@ OVER: dict[str, int] = {
     "agents/study/cli_site.py": 1329,
     "agents/study/runner.py": 1751,
     "daemon.py": 1737,
-    "runconfigs.py": 1135,
 }
 
 
@@ -156,6 +155,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "runconfigs",
         "runconfigs_manifest",
         ("load_manifest",),
+    ),
+    (
+        "runconfigs",
+        "runconfigs_render",
+        ("render_eclipse", "render_intellij", "render_script"),
     ),
 ]
 SPLITS = [
