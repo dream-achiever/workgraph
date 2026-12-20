@@ -221,6 +221,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.study.runner_pick",
         ("target_roles", "reference_passages", "course_pick"),
     ),
+    (
+        "agents.study.runner",
+        "agents.study.runner_steps",
+        ("write_back", "republish", "publish_pdfs"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
