@@ -14,6 +14,7 @@ from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve import config as cfgmod
 from workgraph.agents.evolve import report, runner, store, track
+from workgraph.agents.hub import feature_hooks
 
 JOB = "evolve"
 
@@ -101,7 +102,8 @@ def cmd_evolve(args: argparse.Namespace, paths: HubPaths) -> int:
 def _models(paths: HubPaths, cfg: cfgmod.EvolveConfig) -> Any:
     def load() -> tuple[Any, str, str, Any]:
         from workgraph.agents.localmodels.backend import make_runtime
-        from workgraph.agents.study import models
+
+        models = feature_hooks.load("study.models")
 
         rt = make_runtime(paths)
         roles = models.pick(rt.installed(), cfg.models)

@@ -288,7 +288,7 @@ def generate(
     log: Log,
     track: Track = PRODUCT,
 ) -> Outcome:
-    from workgraph.agents.study.generate import parse_json
+    from workgraph.agents.hub.llm import parse_json
 
     out = Outcome()
     if track.kinds:
@@ -409,7 +409,7 @@ def _review(
     known: dict[str, Signal],
     track: Track = PRODUCT,
 ) -> dict[str, Any]:
-    from workgraph.agents.study.generate import parse_json
+    from workgraph.agents.hub.llm import parse_json
 
     user = REVIEW.format(
         what=track.review_what,
