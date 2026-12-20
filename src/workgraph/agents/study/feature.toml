@@ -77,10 +77,6 @@ name = "study.learn"
 entry = "workgraph.agents.study.learn"
 
 [[hooks]]
-name = "study.generate"
-entry = "workgraph.agents.study.generate"
-
-[[hooks]]
 name = "study.srs"
 entry = "workgraph.agents.study.srs"
 

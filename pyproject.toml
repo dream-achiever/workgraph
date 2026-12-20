@@ -207,7 +207,6 @@ ignored_imports = [
     "workgraph.agents.career.review -> workgraph.agents.study.srs",
     "workgraph.agents.career.stories -> workgraph.agents.study.history_recall",
     "workgraph.agents.career.talktrack -> workgraph.agents.study.history_recall",
-    "workgraph.agents.improve.cli_metrics -> workgraph.agents.study.cli",
     "workgraph.agents.study.index_source -> workgraph.agents.career.stories",
     "workgraph.agents.study.readiness -> workgraph.agents.career.coding.report",
     "workgraph.agents.study.readiness -> workgraph.agents.career.mock",
