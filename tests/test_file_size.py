@@ -29,7 +29,6 @@ OVER: dict[str, int] = {
     "agents/feedback.py": 933,
     "agents/guard.py": 1581,
     "agents/mcp_gate.py": 1440,
-    "agents/study/bookmarks.py": 891,
     "agents/study/cli.py": 1356,
     "agents/study/cli_site.py": 1329,
     "agents/study/generate.py": 905,
@@ -119,6 +118,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "graph.blast_radius",
         "graph.coupled_repos",
         ("build_coupled_repos", "format_coupled_repos", "coupled_edges_for_repo"),
+    ),
+    (
+        "agents.study.bookmarks",
+        "agents.study.bookmarks_company",
+        ("company_of",),
     ),
 ]
 SPLITS = [

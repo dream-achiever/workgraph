@@ -37,6 +37,21 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study.bookmarks_company import _CO_TAIL as _CO_TAIL
+from workgraph.agents.study.bookmarks_company import _COMPANY_PATH as _COMPANY_PATH
+from workgraph.agents.study.bookmarks_company import _EXPERIENCE_CO as _EXPERIENCE_CO
+from workgraph.agents.study.bookmarks_company import _NOT_COMPANY as _NOT_COMPANY
+from workgraph.agents.study.bookmarks_company import _QUESTIONS_CO as _QUESTIONS_CO
+from workgraph.agents.study.bookmarks_company import _ROUND_RE as _ROUND_RE
+from workgraph.agents.study.bookmarks_company import _TAG_PATH as _TAG_PATH
+from workgraph.agents.study.bookmarks_company import _TITLE_CO as _TITLE_CO
+from workgraph.agents.study.bookmarks_company import ROUND_WORDS as ROUND_WORDS
+from workgraph.agents.study.bookmarks_company import ROUNDS as ROUNDS
+from workgraph.agents.study.bookmarks_company import _company as _company
+from workgraph.agents.study.bookmarks_company import _company_signal as _company_signal
+from workgraph.agents.study.bookmarks_company import company_of as company_of
+from workgraph.agents.study.bookmarks_company import host_of as host_of
+from workgraph.agents.study.bookmarks_company import rounds_of as rounds_of
 from workgraph.agents.study.config import read_obj, study_dir, write_json
 
 HOME: Callable[[], Path] = Path.home  # where the browsers keep bookmarks (tests)
@@ -78,7 +93,6 @@ READ_TYPES = {
     "doc",
 }
 TIERS = ("foundation", "intermediate", "expert")
-ROUNDS = ("dsa", "lld", "hld", "ai", "core-cs", "backend", "behavioural")
 
 # Sites that hand out paid courses and books for free: never fetched.
 DOWNLOAD_HOSTS = {
@@ -197,20 +211,7 @@ _LIST = re.compile(
     r"/practice/companies|/explore\b|/problemset/?$|/top-interview",
     re.I,
 )
-_COMPANY_PATH = re.compile(r"/company/([\w-]+)/(?:interview-questions|problems)", re.I)
-_TAG_PATH = re.compile(r"^/tag/([\w-]+)/?$", re.I)
 _EXPERIENCE = re.compile(r"interview[-_ ]experience|interview[-_ ]process", re.I)
-_EXPERIENCE_CO = re.compile(
-    r"^(?:/[\w-]+)?/([a-z][\w]*(?:-[a-z]\w*)?)-(?:sde|swe|interview)[\w-]*experience",
-    re.I,
-)
-_QUESTIONS_CO = re.compile(
-    r"/([a-z]\w*(?:-[a-z]\w*)?)-(?:[\w-]*-)?interview-questions", re.I
-)
-_TITLE_CO = re.compile(
-    r"^\s*(?:\(\d+\)\s*)?([A-Z][\w&.]*(?: [A-Z][\w&.]*)?)\s*(?:[|:-]\s*)?"
-    r"(?:SDE[- ]?\d?\s*|Software Engineer\s*)?Interview Experience",
-)
 _DISCUSS = re.compile(
     r"/discuss/|/blog/entry/|/questions/\d+|/t/[\w-]+/\d+|/forum/", re.I
 )
@@ -238,27 +239,6 @@ _TUTORIAL_HOSTS = {
 }
 _SEARCH = re.compile(r"^/(?:search|results)\b|[?&](?:q|query|search_query)=", re.I)
 
-ROUND_WORDS = {
-    "dsa": r"dsa|algorithm|data structure|array|string|linked list|tree|graph|"
-    r"dynamic programming|\bdp\b|recursion|backtrack|greedy|binary search|sort|"
-    r"heap|stack|queue|trie|palindrome|subsequence|subarray|leetcode|problem|"
-    r"two pointer|sliding window|bit manipulation|competitive|codeforces|sheet",
-    "lld": r"machine coding|low level design|\blld\b|design pattern|solid|"
-    r"object oriented|\boops?\b|clean code|uml|class diagram|parking lot",
-    "hld": r"system design|high level design|\bhld\b|scalab|distributed|caching|"
-    r"cache|rate limit|load balanc|microservice|sharding|replication|"
-    r"consistent hashing|message queue|kafka|cap theorem|bytebytego",
-    "ai": r"\bllm|machine learning|\bml\b|deep learning|\bai\b|genai|generative|"
-    r"\brag\b|agent|transformer|embedding|prompt|neural|langchain|fine-?tun",
-    "core-cs": r"operating system|\bos\b|dbms|\bsql\b|mysql|database|network|"
-    r"\bcn\b|tcp|http|dns|normal form|joins?\b|index|deadlock|process|thread|"
-    r"memory|paging|computer science|core cs",
-    "backend": r"java\b|spring|jvm|garbage collection|rest api|api design|"
-    r"backend|node\.?js|golang|python|concurrency|multithread",
-    "behavioural": r"behaviou?ral|\bstar\b|leadership|hr round|tell me about|"
-    r"conflict|managerial|culture fit",
-}
-_ROUND_RE = {r: re.compile(w, re.I) for r, w in ROUND_WORDS.items()}
 FOUNDATION = re.compile(
     r"basics?\b|introduction|\bintro\b|beginner|fundamental|what is|101\b|"
     r"getting started|last[- ]minute|cheat-?sheet|for dummies|crash course|"
@@ -278,111 +258,6 @@ PRIORITY_TOP = re.compile(
 PRIORITY_PREP = re.compile(
     r"interview|prep|preparation|dsa|placement|study|learn|course|sde|coding",
     re.I,
-)
-_NOT_COMPANY = {
-    "the",
-    "my",
-    "top",
-    "most",
-    "common",
-    "frequently",
-    "asked",
-    "dbms",
-    "sql",
-    "os",
-    "java",
-    "python",
-    "coding",
-    "technical",
-    "hr",
-    "behavioral",
-    "behavioural",
-    "system",
-    "design",
-    "data",
-    "important",
-    "operating",
-    "sde",
-    "advanced",
-    "basic",
-    "frequently-asked",
-    "all",
-    "free",
-    "list",
-    "of",
-    "c",
-    "programming",
-    "programs",
-    "algorithm",
-    "algorithms",
-    "xor",
-    "output",
-    "pattern",
-    "printing",
-    "must",
-    "practice",
-    "core",
-    "frontend",
-    "backend",
-    "engineer",
-    "engineers",
-    "ai",
-    "ml",
-    "query",
-    "interview",
-    "placement",
-    "papers",
-    "javascript",
-    "react",
-    "node",
-    "machine",
-    "learning",
-    "cloud",
-    "devops",
-    "web",
-    "android",
-    "ios",
-    "senior",
-    "junior",
-    "fresher",
-    "how",
-    "what",
-    "why",
-    "puzzle",
-    "puzzles",
-    "aptitude",
-    "networking",
-    "numpy",
-    "pandas",
-    "shell",
-    "scripting",
-    "topic",
-    "wise",
-    "intresting",
-    "interesting",
-    "corejava",
-    "algoexpert",
-    "developer",
-    "essentials",
-    "job",
-    "software",
-    "spring",
-    "boot",
-    "hibernate",
-    "microservices",
-    "docker",
-    "kubernetes",
-    "linux",
-    "git",
-    "html",
-    "css",
-    "angular",
-    "typescript",
-}
-# words that end a company name in a slug or title ("amazon final", "tcs ninja")
-_CO_TAIL = re.compile(
-    r"\s+(?:sde|swe|interview|off campus|on campus|final|phone|onsite|virtual|"
-    r"online|placement|ninja|digital|round|set|internship|intern|for|\d).*$"
 )
 
 
@@ -520,10 +395,6 @@ def unwrap(url: str) -> str:
     return url
 
 
-def host_of(url: str) -> str:
-    return urllib.parse.urlsplit(url).netloc.lower().removeprefix("www.")
-
-
 # --------------------------------------------------------------- classifying
 def _is(host: str, hosts: set[str]) -> bool:
     return host in hosts or any(host.endswith("." + h) for h in hosts)
@@ -637,52 +508,6 @@ def page_type(url: str, title: str = "") -> tuple[str, str]:
     if len(segs) == 1 and "-" not in last and "_" not in last and len(last) < 20:
         return "home", "a section index"
     return "article", "an article"
-
-
-def company_of(url: str, title: str = "") -> str:
-    """The company a page is about (its questions or interview story), or "".
-    Only strong signals: a /company/ page, a company tag, an interview story."""
-    return _company_signal(url, title)[0]
-
-
-def _company_signal(url: str, title: str = "") -> tuple[str, bool]:
-    """``(company, strong)``: a "<x>-interview-questions" slug alone is weak
-    (``numpy-interview-questions``); ``scan`` keeps a weak one only when a
-    strong signal or a job ad names the same company."""
-    path = urllib.parse.urlsplit(url).path
-    host = host_of(url)
-    for pat in (_COMPANY_PATH, _EXPERIENCE_CO):
-        if (m := pat.search(path)) and (co := _company(m.group(1))):
-            return co, True
-    tag = _TAG_PATH.match(path) if host == "geeksforgeeks.org" else None
-    if tag and (co := _company(tag.group(1))):
-        return co, True
-    if (m := _TITLE_CO.match(title or "")) and (co := _company(m.group(1))):
-        return co, True
-    if (m := _QUESTIONS_CO.search(path)) and (co := _company(m.group(1))):
-        return co, False
-    return "", False
-
-
-def _company(raw: str) -> str:
-    name = raw.replace("-", " ").replace("_", " ").strip().lower()
-    name = _CO_TAIL.sub("", name).strip()
-    name = re.sub(r"^(?:crack(?:ing)?|interviewing at|geeksforgeeks)\s+", "", name)
-    if not name or len(name) > 30 or any(w in _NOT_COMPANY for w in name.split()):
-        return ""
-    if rounds_of(name) or re.search(r"\d{3,}", name):  # a topic, not a company
-        return ""
-    return name
-
-
-def rounds_of(text: str) -> list[str]:
-    """Rounds a page's words point to, best first (``ROUNDS`` order on ties)."""
-    hits = Counter({r: len(p.findall(text)) for r, p in _ROUND_RE.items()})
-    return [
-        r
-        for r, n in sorted(hits.items(), key=lambda x: (-x[1], ROUNDS.index(x[0])))
-        if n
-    ]
 
 
 def tier_of(kind: str, text: str, difficulty: str = "") -> str:
