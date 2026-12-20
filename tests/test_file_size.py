@@ -26,7 +26,6 @@ OVER: dict[str, int] = {
     "agents/career/cli_leads.py": 1210,
     "agents/cli.py": 1704,
     "agents/doctor.py": 1428,
-    "agents/feedback.py": 933,
     "agents/guard.py": 1581,
     "agents/mcp_gate.py": 1440,
     "agents/study/cli.py": 1356,
@@ -131,6 +130,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.study.history",
         "agents.study.history_classify",
         ("classify", "classify_why"),
+    ),
+    (
+        "agents.feedback",
+        "agents.feedback_score",
+        ("score", "watch"),
     ),
 ]
 SPLITS = [
