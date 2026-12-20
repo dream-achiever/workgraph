@@ -1,0 +1,27 @@
+pyproject.toml
+  s_b31c74365da1b3::t_e2fd1225978820 157
+src/workgraph/agents/doctor.py
+  s_b31c74365da1b3::t_463d81be9e479a 26-28,47-71,74-77
+src/workgraph/agents/doctor_skills.py
+  s_b31c74365da1b3::t_9f74e6e4395371 1-432
+tests/test_file_size.py
+  s_b31c74365da1b3::t_179f5e4c4bd7c6 168-172
+tests/test_cov_doctor.py
+  s_b31c74365da1b3::t_a095f51d80fcbe 15,59-61,98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dd0f62786c3e92de8133f8d781cb6f562adb4526",
+  "prompts": {},
+  "sessions": {
+    "s_b31c74365da1b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5ca43d87-8b2a-4d0c-ac81-a95cf6f83fae",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
