@@ -268,6 +268,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "main_parser",
         ("build_parser", "_add_daemon_verb_args"),
     ),
+    (
+        "__main__",
+        "main_repos",
+        ("_cmd_repos_health", "_cmd_worktree", "_cmd_worktree_check_newer"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")

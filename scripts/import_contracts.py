@@ -100,6 +100,7 @@ FEATURES = [
 ENTRY = [
     "workgraph.__main__",
     "workgraph.main_parser",
+    "workgraph.main_repos",
     "workgraph.support",
     "workgraph.agents.cli",
     "workgraph.agents.cli_lessons",
