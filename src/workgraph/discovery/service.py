@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from workgraph.config import DiscoveryConfig, effective_discovery_roots
 from workgraph.discovery.models import RepoStatus, fingerprint_git_dir, resolve_git_dir
@@ -17,10 +17,34 @@ from workgraph.events import Event, EventBus
 from workgraph.log import get_logger
 from workgraph.platform import Clock, SystemClock
 
-if TYPE_CHECKING:  # annotations only: a runtime import made a cycle
-    # (workgraph.scheduler -> repo_work -> discovery -> service -> scheduler)
-    from workgraph.scheduler import Scheduler
-    from workgraph.scheduler.repo_work import RepoWorkScheduler
+
+class RepoWorkScheduler(Protocol):
+    """What discovery needs of ``workgraph.scheduler.repo_work.RepoWorkScheduler``.
+
+    A protocol instead of an import: scheduler imports discovery, so discovery
+    naming the scheduler made a package cycle (ADR-0105)."""
+
+    def signal(
+        self, repo_id: str, *, reason: str, immediate: bool = False
+    ) -> object: ...
+
+
+class Scheduler(Protocol):
+    """What discovery needs of ``workgraph.scheduler.Scheduler``."""
+
+    def schedule(
+        self,
+        name: str,
+        interval: timedelta,
+        *,
+        event_type: str | None = None,
+        start_at: datetime | None = None,
+    ) -> None: ...
+
+    def unschedule(self, name: str) -> None: ...
+
+    def tick(self, now: datetime | None = None) -> list[str]: ...
+
 
 logger = get_logger(__name__)
 
@@ -71,8 +95,6 @@ class DiscoveryService:
         """
         if self.interval_scheduler is None:
             return []
-        from datetime import datetime
-
         current: datetime | None
         if now is None:
             current = None

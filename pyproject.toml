@@ -385,7 +385,5 @@ ignored_imports = [
     "workgraph.agents.study.talks -> workgraph.agents.career.voice",
     "workgraph.agents.sync -> workgraph.agents.study.schedule_refresh",
     "workgraph.agents.worklog -> workgraph.agents.components",
-    "workgraph.discovery.service -> workgraph.scheduler",
-    "workgraph.discovery.service -> workgraph.scheduler.repo_work",
 ]
 # END import-linter contracts
