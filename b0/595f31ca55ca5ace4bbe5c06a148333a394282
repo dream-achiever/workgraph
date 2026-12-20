@@ -1,0 +1,21 @@
+src/workgraph/agents/improve/cli_metrics.py
+  s_7b95e3de7d6aa5::t_ae50093f26fb22 13,45-46
+tests/test_feature_hooks.py
+  s_7b95e3de7d6aa5::t_967185ad4585ea 122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b0595f31ca55ca5ace4bbe5c06a148333a394282",
+  "prompts": {},
+  "sessions": {
+    "s_7b95e3de7d6aa5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "348f4f0b-8aa7-401e-9991-4dfedf445674",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
