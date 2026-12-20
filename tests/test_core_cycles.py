@@ -47,6 +47,7 @@ def test_real_schedulers_fit_the_discovery_protocols() -> None:
 # (importer package, imported package): the edge that closed a cycle and is
 # gone now. Each row fails on the code before its fix.
 CUT = [
+    ("workgraph.agents.health", "workgraph.agents.doctor"),
     ("workgraph.agents.schedule", "workgraph.agents.brief"),
     ("workgraph.agents.trigger", "workgraph.agents.sync"),
     ("workgraph.agents.terminal", "workgraph.agents.sync"),
@@ -143,3 +144,18 @@ def test_resync_reaches_the_patched_orchestrator(
     monkeypatch.setattr(sync, "run_sync", lambda *a, **k: seen.append((a, k)) or "r")
     assert resync.run_sync("p", projects=False) == "r"
     assert seen == [(("p",), {"projects": False})]
+
+
+def test_health_snapshot_reaches_the_patched_doctor(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import datetime as dt
+
+    from workgraph.agents import HubPaths, doctor
+    from workgraph.agents.health import providers, run
+
+    saved: list[object] = []
+    monkeypatch.setattr(doctor, "run_doctor", lambda paths: ["finding"])
+    monkeypatch.setattr(providers, "save_doctor", lambda p, f, now: saved.append(f))
+    run._snapshot_doctor(HubPaths(tmp_path), dt.datetime(2026, 12, 20, 9, 0))
+    assert saved == [["finding"]]

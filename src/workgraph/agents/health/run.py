@@ -28,6 +28,9 @@ from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import Cell
 from workgraph.agents.health.fixes import Fix
 from workgraph.state import write_text_atomic
+from workgraph.wiring import load_ref
+
+DOCTOR = "workgraph.agents.doctor:run_doctor"  # resolved at call time
 
 DAYS = 14
 LOOKBACK_EXTRA = 2  # days of history before the window (previous attempts)
@@ -280,7 +283,9 @@ def _autofix(paths: HubPaths, now: dt.datetime) -> list[Fix]:
 
 def _snapshot_doctor(paths: HubPaths, now: dt.datetime) -> None:
     """Save ``agents doctor`` findings; a failing check never stops the run."""
-    from workgraph.agents.doctor import run_doctor
+    # named, not imported: doctor reaches health through the features it
+    # checks, so an import here closed a hub cycle (ADR-0105)
+    run_doctor = load_ref(DOCTOR)
 
     try:
         providers.save_doctor(paths, run_doctor(paths), now)
