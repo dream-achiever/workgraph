@@ -163,7 +163,7 @@ def backup_lines(paths: HubPaths) -> list[str]:
 
 def gate_lines(paths: HubPaths) -> list[str]:
     try:
-        from workgraph.agents.mcp_gate import noisy_clients
+        from workgraph.agents.mcp_gate_cli import noisy_clients
     except ImportError:
         return []
     return list(noisy_clients(paths))

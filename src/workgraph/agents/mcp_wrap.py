@@ -31,7 +31,8 @@ from typing import Any
 from workgraph import featurelog
 from workgraph.agents import mcp_reach
 from workgraph.agents.context import HubPaths
-from workgraph.agents.mcp_gate import GateSession, run_cli
+from workgraph.agents.mcp_gate import GateSession
+from workgraph.agents.mcp_gate_cli import run_cli
 from workgraph.agents.mcp_proxy import (
     AllowList,
     Relay,
