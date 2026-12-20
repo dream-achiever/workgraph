@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 
 MAX_CLAIMS = 12  # bounds the judge's time on a long answer
 EVIDENCE_K = 4
@@ -126,7 +127,7 @@ def evidence(
     if embed is None:
         return ""
     try:
-        from workgraph.agents.study import kb
+        kb = feature_hooks.load("study.kb")
 
         hits = kb.search(paths, question, embed, k=EVIDENCE_K)
     except Exception:  # c) no index or runtime refused: check without, recorded
