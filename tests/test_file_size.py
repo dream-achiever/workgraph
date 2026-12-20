@@ -240,6 +240,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "daemon_update",
         ("local_install_is_newer", "resolve_self_update_source", "SelfUpdateResult"),
     ),
+    (
+        "daemon",
+        "daemon_launchd",
+        ("render_plist", "install_launch_agent", "uninstall_launch_agent"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
