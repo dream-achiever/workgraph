@@ -47,6 +47,7 @@ def test_real_schedulers_fit_the_discovery_protocols() -> None:
 # (importer package, imported package): the edge that closed a cycle and is
 # gone now. Each row fails on the code before its fix.
 CUT = [
+    ("workgraph.agents.components", "workgraph.agents.worklog"),
     ("workgraph.agents.mcp_gate", "workgraph.agents.mcp_proxy"),
     ("workgraph.agents.lifecycle", "workgraph.agents.mcp_admin"),
     ("workgraph.agents.handoff", "workgraph.agents.hooks"),
@@ -186,3 +187,19 @@ def test_health_snapshot_reaches_the_patched_doctor(
     monkeypatch.setattr(providers, "save_doctor", lambda p, f, now: saved.append(f))
     run._snapshot_doctor(HubPaths(tmp_path), dt.datetime(2026, 12, 20, 9, 0))
     assert saved == [["finding"]]
+
+
+def test_component_stats_reach_the_patched_work_log(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import datetime as dt
+
+    from workgraph.agents import HubPaths, components, worklog
+
+    now = dt.datetime(2026, 12, 20, 9, 0, tzinfo=dt.UTC)
+    item = {"status": "done", "files": ["a.py"], "updated": now.isoformat()}
+    monkeypatch.setattr(worklog, "_all_items", lambda p, proj, include_done: [item])
+    monkeypatch.setattr(components, "load", lambda paths: [])
+    got = components.stats(HubPaths(tmp_path), now=now)
+    assert got["components"] == 0
+    assert got["closed_with_files"] == 1

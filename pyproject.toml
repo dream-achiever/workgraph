@@ -340,6 +340,5 @@ ignored_imports = [
     "workgraph.agents.study.star -> workgraph.agents.career.stories",
     "workgraph.agents.study.star -> workgraph.agents.career.stories_star",
     "workgraph.agents.study.talks -> workgraph.agents.career.voice",
-    "workgraph.agents.worklog -> workgraph.agents.components",
 ]
 # END import-linter contracts

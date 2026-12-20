@@ -40,6 +40,9 @@ from workgraph import clock
 from workgraph.agents.context import HubPaths
 from workgraph.state import write_text_atomic
 
+WORKLOG_ITEMS = "workgraph.agents.worklog:_all_items"  # resolved at call time
+WORKLOG_PARSE = "workgraph.agents.worklog:_parse"
+
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 VERIFIED = re.compile(r"^Last verified:\s*(\d{4}-\d{2}-\d{2})\s+at\s+(\S+)@(\S+)", re.M)
 PROOF = re.compile(r"`([A-Za-z0-9_./-]+\.[A-Za-z0-9]+):(\d+)(?:-\d+)?`")
@@ -432,17 +435,21 @@ def stats(
 ) -> dict[str, Any]:
     """Coverage numbers: skills, harvested work items, stale skills, routed lessons."""
     from workgraph.agents import lessons as les
-    from workgraph.agents import worklog
+    from workgraph.wiring import load_ref
 
+    # named, not imported: the work log calls components for its harvest
+    # gate, so an import here closed a hub cycle (ADR-0105)
+    all_items = load_ref(WORKLOG_ITEMS)
+    parse = load_ref(WORKLOG_PARSE)
     now = now or dt.datetime.now(dt.UTC)
     comps = load(paths)
     since = now - dt.timedelta(days=days)
     closed = [
         i
-        for i in worklog._all_items(paths, None, include_done=True)
+        for i in all_items(paths, None, include_done=True)
         if i.get("status") == "done"
         and i.get("files")
-        and (worklog._parse(str(i.get("updated") or "")) or now) >= since
+        and (parse(str(i.get("updated") or "")) or now) >= since
     ]
     harvested = [i for i in closed if i.get("harvest")]
     pending = les.list_lessons(paths, "pending")
