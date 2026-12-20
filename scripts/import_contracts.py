@@ -63,6 +63,7 @@ CORE = [
     "workgraph.daemon",
     "workgraph.daemon_labels",
     "workgraph.daemon_launchd",
+    "workgraph.daemon_reindex",
     "workgraph.daemon_update",
     "workgraph.gitdiff",
     "workgraph.framework",

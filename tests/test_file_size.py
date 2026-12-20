@@ -25,7 +25,6 @@ OVER: dict[str, int] = {
     "__main__.py": 2619,
     "agents/career/cli_leads.py": 1210,
     "agents/cli.py": 1704,
-    "daemon.py": 1737,
 }
 
 
@@ -244,6 +243,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "daemon",
         "daemon_launchd",
         ("render_plist", "install_launch_agent", "uninstall_launch_agent"),
+    ),
+    (
+        "daemon",
+        "daemon_reindex",
+        ("ReindexResult", "reindex_repos", "reindex_pid_path"),
     ),
 ]
 SPLITS = [

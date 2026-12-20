@@ -42,7 +42,7 @@ APPEND_ALLOW: dict[tuple[str, str], str] = {
     ("agents/study/siteindex_signin_close.py", "start"): (
         "the log file is handed to a background child as stdout/stderr"
     ),
-    ("daemon.py", "spawn_background_reindex"): (
+    ("daemon_reindex.py", "spawn_background_reindex"): (
         "the log file is handed to the daemon child as stdout/stderr"
     ),
 }
