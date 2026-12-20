@@ -37,8 +37,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.hub import metrics
 from workgraph.wiring import load_ref
+
+MANIFEST = "feature.toml"  # the same file hub.metrics and hub.complete read
+# every feature lives under workgraph/agents; scanning only it keeps a first
+# lookup cheap (standard library and wiring only: no hub module is imported)
+AGENTS_DIR = Path(__file__).resolve().parent.parent
 
 
 class MissingHook(LookupError):
@@ -72,7 +76,7 @@ def _hooks_from(path: Path) -> list[Hook]:
 
 def discover(root: Path | None = None) -> dict[str, Hook]:
     """Every ``[[hooks]]`` of every ``feature.toml`` under ``root`` (the
-    package by default), by name. Two features offering one name is an error."""
+    agents package by default), by name. Two features offering one name is an error."""
     if root is None:
         return _discover_package()
     return _discover(root)
@@ -80,7 +84,7 @@ def discover(root: Path | None = None) -> dict[str, Hook]:
 
 def _discover(root: Path) -> dict[str, Hook]:
     out: dict[str, Hook] = {}
-    for f in sorted(root.rglob(metrics.MANIFEST)):
+    for f in sorted(root.rglob(MANIFEST)):
         if "__pycache__" in f.parts:
             continue
         for h in _hooks_from(f):
@@ -95,7 +99,7 @@ def _discover(root: Path) -> dict[str, Hook]:
 @functools.cache
 def _discover_package() -> dict[str, Hook]:
     # the installed package does not change while a process runs
-    return _discover(metrics.package_root())
+    return _discover(AGENTS_DIR)
 
 
 def resolve(entry: str) -> Any:

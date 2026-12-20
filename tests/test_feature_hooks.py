@@ -138,3 +138,14 @@ def test_feature_edge_is_gone(graph, importer: str, imported: str) -> None:  # t
         if inside(b, imported)
     )
     assert back == [], "use feature_hooks.load, not an import (ADR-0105)"
+
+
+def test_scans_the_same_manifest_as_metrics_and_only_the_agents_package() -> None:
+    from workgraph.agents.hub import metrics
+
+    assert feature_hooks.MANIFEST == metrics.MANIFEST
+    assert feature_hooks.AGENTS_DIR == SRC / "agents"
+    assert all(
+        h.source.is_relative_to(SRC / "agents")
+        for h in feature_hooks.discover().values()
+    )
