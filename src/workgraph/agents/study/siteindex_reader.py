@@ -40,6 +40,8 @@ PER_DAY = 20  # goal pages per site per day (config site_reread_per_day)
 ALL = 1_000_000_000
 MAX_TRIES = 2  # re-reads of one page for one reader version
 RELEVANT = 0.5  # goal page: same bar as siteindex_pageaudit.goal_pages
+THIN = 400  # characters: a page read as almost nothing (siteindex_unread)
+THIN_PER_HOUR = 10  # thin goal pages per site per hour (siteindex_repair)
 # the code that turns a fetched page into the stored text
 MODULES = (
     "workgraph.agents.study.kb",
@@ -104,8 +106,9 @@ def _state(con: sqlite3.Connection, ver: str, day: str) -> dict[str, Any]:
 
 
 def stale(con: sqlite3.Connection, since: str) -> list[tuple[str, int]]:
-    """(url, depth) of goal pages last read before the day ``since``, best
-    first."""
+    """(url, depth) of goal pages last read before the day ``since``: thin
+    ones (under ``THIN`` characters, the pages a reader fix repairs) first,
+    then best first."""
     return [
         (r[0], int(r[1] or 0))
         for r in con.execute(
@@ -116,12 +119,72 @@ def stale(con: sqlite3.Connection, since: str) -> list[tuple[str, int]]:
               AND coalesce(p.fetched, '') != '' AND p.fetched < ?
               AND EXISTS (SELECT 1 FROM page_goal g
                           WHERE g.url = p.url AND g.content >= ?)
-            ORDER BY (SELECT max(g.content) FROM page_goal g WHERE g.url = p.url)
+            ORDER BY length(coalesce(p.text, '')) < ? DESC,
+                     (SELECT max(g.content) FROM page_goal g WHERE g.url = p.url)
                      DESC, p.fetched
             """,
-            (since, RELEVANT),
+            (since, RELEVANT, THIN),
         )
     ]
+
+
+def thin_stale(con: sqlite3.Connection, ver: str, day: str) -> list[tuple[str, int]]:
+    """(url, depth) of pages read as almost nothing (under ``THIN``
+    characters) or failed as ``short`` by an older reader, with tries left.
+    Any goal score: a page a reader bug cut to its headline was scored on that
+    headline (antirez.com posts scored 0.0), so only a re-read can show it
+    fits; a short failure may be a page the new reader reads (a forward, a
+    later <article>). Guessed paths are left to ``siteindex_guess``, a
+    bookmark keeps its own back-off (ADR-0103)."""
+    st = _state(con, ver, day)
+    tried: dict[str, int] = st["tried"]
+    rows = con.execute(
+        """
+        SELECT p.url, p.depth FROM pages p
+        WHERE ((p.status = 'ok' AND length(coalesce(p.text, '')) < ?)
+               OR (p.status = 'short' AND coalesce(p.bookmarked, 0) = 0))
+          AND coalesce(p.archived, 0) = 0
+          AND coalesce(p.xcanon, '') = '' AND coalesce(p.via, '') != 'well-known'
+          AND coalesce(p.fetched, '') != '' AND p.fetched < ?
+        ORDER BY coalesce((SELECT max(g.content) FROM page_goal g
+                           WHERE g.url = p.url), 0) DESC, p.fetched
+        """,
+        (THIN, st["since"]),
+    ).fetchall()
+    return [(r[0], int(r[1] or 0)) for r in rows if int(tried.get(r[0], 0)) < MAX_TRIES]
+
+
+def queue_thin(
+    con: sqlite3.Connection,
+    today: dt.date,
+    limit: int = THIN_PER_HOUR,
+    ver: str | None = None,
+) -> list[str]:
+    """Hourly share (``siteindex_repair``) of the thin goal pages an older
+    reader read, on top of ``queue``'s daily share; same tries per page.
+    Returns the URLs queued."""
+    ver = version() if ver is None else ver
+    if limit <= 0 or not ver:
+        return []
+    day = today.isoformat()
+    st = _state(con, ver, day)
+    tried: dict[str, int] = st["tried"]
+    queued_now = {r[0] for r in con.execute("SELECT url FROM queue")}
+    got: list[str] = []
+    for url, depth in thin_stale(con, ver, day):
+        if len(got) >= limit:
+            break
+        if url in queued_now:
+            continue
+        con.execute("UPDATE pages SET etag='', modified='' WHERE url=?", (url,))
+        store.enqueue(con, url, depth, PRIO, VIA)
+        tried[url] = int(tried.get(url, 0)) + 1
+        got.append(url)
+    if got:
+        st["tried"] = tried
+        st["queued"] = int(st.get("queued", 0)) + len(got)
+        store.set_meta(con, META, st)
+    return got
 
 
 def queue(

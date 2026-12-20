@@ -53,6 +53,7 @@ from workgraph.agents.study import siteindex_companies as companies
 from workgraph.agents.study import siteindex_crawl_goal as goalcrawl
 from workgraph.agents.study import siteindex_goal_index as gidx
 from workgraph.agents.study import siteindex_graph as graph
+from workgraph.agents.study import siteindex_guess as guess
 from workgraph.agents.study import siteindex_interview_exp as interview
 from workgraph.agents.study import siteindex_leetcode as leetcode
 from workgraph.agents.study import siteindex_outage as outage
@@ -473,13 +474,22 @@ def _read(url: str, site: dict[str, Any], get: Fetch) -> tuple[Extract, bool]:
     from workgraph.agents.study.siteindex_render import refuse_block
 
     refuse_block(url, ex.title)  # a block page is not the page
+    forwarded(url, raw, ex)
+    return ex, False
+
+
+def forwarded(url: str, raw: str, ex: Extract) -> None:
+    """Raise "gone" (moved, with ``target``) when the page only forwards the
+    browser (``refresh_target``); the crawl queues a target on the site. Both
+    reads call it: the goal crawl's ``read_cond`` lacked it, so forwards on
+    goal sites stayed "short" failures retried for ever (blog.ploeh.dk 13,
+    enterprisecraftsmanship.com 15, industrialempathy.com 8; 2026-12-20)."""
     if len(ex.text) < 200 and (target := refresh_target(url, raw)):
         from workgraph.agents.study.bookmarks_readers import ReadError
 
         err = ReadError("gone", f"moved to {target}")
         err.target = target  # type: ignore[attr-defined]
         raise err
-    return ex, False
 
 
 _REFRESH = re.compile(
@@ -954,6 +964,16 @@ def crawl(
                 fed = roadmapsh.instead_of_shell(url, ex, get)
             if fed is not None:
                 ex = fed
+            if (
+                not archived
+                and url not in bookmarked
+                and guess.shell(ex)
+                and guess.guessed(con, url, q["via"])
+            ):  # a guessed path answered with the site's shell: no page
+                store.mark(con, url, "empty", today.isoformat())
+                gidx.hide(con, url)
+                got["skipped"] += 1
+                continue
             if (
                 ex.wall or (len(ex.text) < 200 and not ex.outline and not ex.links)
             ) and refresh.keeps_copy(q, store.page(con, url)):

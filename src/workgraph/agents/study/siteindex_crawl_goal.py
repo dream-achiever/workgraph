@@ -40,10 +40,13 @@ def read_cond(con: Any, url: str, cond: Conditional) -> tuple[Extract | None, st
         return None, got.etag, got.modified
     if pdf.is_pdf(got.body):  # a paper: its text, never the file's raw bytes
         return pdf.read(url, got.body), got.etag, got.modified
+    from workgraph.agents.study.siteindex_crawl import forwarded
     from workgraph.agents.study.siteindex_render import refuse_block
 
-    ex = extract(url, got.body.decode("utf-8", errors="replace"))
+    raw = got.body.decode("utf-8", errors="replace")
+    ex = extract(url, raw)
     refuse_block(url, ex.title)  # a block page is not the page
+    forwarded(url, raw, ex)  # a page that only forwards: moved, not short
     return ex, got.etag, got.modified
 
 

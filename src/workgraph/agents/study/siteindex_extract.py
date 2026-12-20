@@ -208,6 +208,23 @@ def same_site(url: str, host: str) -> bool:
     )
 
 
+_BASE = re.compile(r"<base\b[^>]*\bhref\s*=\s*[\"']([^\"']+)[\"']", re.I)
+
+
+def doc_base(url: str, raw: str) -> str:
+    """The address relative links resolve against: the page's ``<base
+    href>`` (6figr.com ``<base href="/">``: without it ``in/salary/x`` on
+    ``/in/salary/y`` was read as ``/in/salary/in/salary/x``), else ``url``.
+    A base on another site is ignored (links stay on the page's site)."""
+    m = _BASE.search(raw[:200_000])
+    if not m:
+        return url
+    base = urllib.parse.urljoin(url, _html.unescape(m.group(1).strip()))
+    if not base.startswith(("http://", "https://")) or host_of(base) != host_of(url):
+        return url
+    return base
+
+
 def links(raw: str, base: str, host: str) -> list[tuple[str, str]]:
     out: dict[str, str] = {}
     for attrs, inner in _A.findall(raw[:3_000_000]):
@@ -411,8 +428,9 @@ def extract(url: str, raw: str) -> Extract:
     path = urllib.parse.urlsplit(url).path
     segs = [s for s in path.split("/") if s]
     ex.section = f"/{segs[0]}/" if len(segs) > 1 else "/"
-    ex.links = links(raw, url, host)
-    ex.tags = tag_links(raw, url, host)
+    base = doc_base(url, raw)
+    ex.links = links(raw, base, host)
+    ex.tags = tag_links(raw, base, host)
     here = path.rstrip("/") + "/"
     ex.outline = [
         (u, t)

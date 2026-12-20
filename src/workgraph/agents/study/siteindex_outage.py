@@ -142,9 +142,10 @@ def settle_blocked(con: sqlite3.Connection, base: str, probes: tuple[str, ...]) 
 def settle_bad_urls(con: sqlite3.Connection) -> int:
     """Failed or queued pages saved under an address ``norm_url`` now writes
     differently (a backslash from a script: infoq.com ``.../\\\\\\``, 2026-12-12)
-    or that is a script's empty value (``/undefined``): the failed page is
-    marked ``duplicate`` (not a failure), its proper address queued when it is
-    new. Returns pages and queue rows repaired."""
+    or that is a script's empty value (``/undefined``) or a doubled path
+    (``_JUNK``): the failed page is marked ``duplicate`` (not a failure), its
+    proper address queued when it is new; a page read under a junk address is
+    a ``duplicate`` out of search. Returns pages and queue rows repaired."""
     marks = ",".join("?" * (len(FAILED) + 1))
     n = 0
     rows = con.execute(
@@ -161,6 +162,15 @@ def settle_bad_urls(con: sqlite3.Connection) -> int:
         if not junk and store.page(con, fixed) is None:
             store.enqueue(con, fixed, int(depth or 1), RETRY_PRIO, "retry")
         n += 1
+    # a page read under a junk address: a copy of another page, out of search
+    for (url,) in con.execute(
+        "SELECT url FROM pages WHERE status='ok' AND bookmarked=0"
+    ).fetchall():
+        if _JUNK.search(url.split("?")[0]):
+            con.execute("UPDATE pages SET status='duplicate' WHERE url=?", (url,))
+            con.execute("DELETE FROM fts WHERE url=?", (url,))
+            store.clear_derived(con, url)
+            n += 1
     queued = con.execute("SELECT url, depth, prio, via FROM queue").fetchall()
     for url, depth, prio, via in queued:
         fixed = norm_url(url)
@@ -174,8 +184,11 @@ def settle_bad_urls(con: sqlite3.Connection) -> int:
     return n
 
 
-# a script's empty value in a link path (bugfree.ai /course/undefined)
-_JUNK = re.compile(r"/(?:undefined|null|NaN)(?:/|$)")
+# a script's empty value in a link path (bugfree.ai /course/undefined), or a
+# run of 2+ path segments written twice: a relative link resolved without the
+# page's <base href> (6figr.com /in/salary/in/salary/..., 2026-12-20); one
+# repeated segment (/docs/docs/) can be a real address and stays
+_JUNK = re.compile(r"/(?:undefined|null|NaN)(?:/|$)|(/[^/]+/[^/]+)\1(?:/|$)")
 
 
 def settle_offscope(con: sqlite3.Connection, in_scope: Callable[[str], bool]) -> int:

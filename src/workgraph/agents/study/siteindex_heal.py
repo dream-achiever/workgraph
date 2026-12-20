@@ -26,6 +26,9 @@ names each failure, and repairs what a rule can repair:
   network change; nothing to repair.
 - ``crash``: any other failure. No rule repairs code: it is reported with its
   last line (the daily health check files it as an issue).
+- stored pages: last, the hourly repair (``siteindex_repair``) applies its
+  offline rules to the pages themselves (guessed paths that were only a
+  shell, thin goal pages a newer page reader can read) within its time share.
 
 Every decision goes to ``siteindex/heal.json`` (state, last actions) and
 ``siteindex/heal.md`` (the report). The healer never fails its job, uses no
@@ -203,9 +206,11 @@ def run(
     paths: HubPaths,
     now: dt.datetime | None = None,
     default_minutes: float | None = None,
+    repair_seconds: float | None = None,
 ) -> dict[str, Any]:
     """One heal pass; returns what it saw and did (also saved and written
-    to ``heal.md``)."""
+    to ``heal.md``). It ends with the hourly repair of stored pages
+    (``siteindex_repair``; ``repair_seconds`` 0 leaves it out)."""
     from workgraph.agents.health import evidence
     from workgraph.agents.study import siteindex_run
 
@@ -267,8 +272,23 @@ def run(
         "last_ok": last_ok.isoformat(timespec="seconds") if last_ok else "",
         "crawl_minutes": crawl_minutes_from(state, default),
     }
+    out["repair"] = _repair(paths, now, repair_seconds)
     report(paths, out, now)
     return out
+
+
+def _repair(paths: HubPaths, now: dt.datetime, seconds: float | None) -> dict[str, Any]:
+    """The hourly repair of stored pages (``siteindex_repair``); its failure
+    never fails the heal. ``seconds`` 0 skips it."""
+    from workgraph.agents.study import siteindex_repair as repair
+
+    if seconds is not None and seconds <= 0:
+        return {}
+    try:
+        return repair.run(paths, now, repair.SECONDS if seconds is None else seconds)
+    except Exception as exc:
+        _report.exception("study-sites-alive", "repair", exc)
+        return {}
 
 
 def crawl_minutes_from(state: dict[str, Any], default: float) -> float:
@@ -303,6 +323,10 @@ def lines(out: dict[str, Any]) -> list[str]:
         rows.append(f"  needs a code change or you: {y}")
     if not out["actions"] and not out["needs_you"]:
         rows.append("  nothing to repair")
+    if out.get("repair"):
+        from workgraph.agents.study import siteindex_repair as repair
+
+        rows += repair.lines(out["repair"])
     return rows
 
 

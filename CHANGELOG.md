@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.175.0] - 2026-12-20
+
+- feat(study): repair site index pages every hour and fix the reader faults site status showed
+
 ## [0.174.0] - 2026-12-20
 
 - feat(career): let study windows name their days so just-posted banners can be held on weekdays only

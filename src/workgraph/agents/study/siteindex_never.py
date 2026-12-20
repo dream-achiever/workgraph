@@ -89,18 +89,34 @@ REPO_PREFIX = re.compile(
     r"^(repo\d*|registry|packages|artifacts|mirrors?|downloads?)\."
 )
 
+# not a website at all: an address (localhost, an IP, with or without a port),
+# a file or image server (1.bp.blogspot.com, *.googleusercontent.com, cdn.*),
+# or a link-farm host whose first label is a long number
+# (921243.myvasedecor.com) (2026-12-20: all three were in `site status`)
+_ADDRESS = re.compile(r"^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\])(:\d+)?$")
+_FILE_HOST = re.compile(
+    r"^(\d+\.bp\.blogspot\.com|[a-z0-9-]+\.googleusercontent\.com"
+    r"|i\.imgur\.com|pbs\.twimg\.com|upload\.wikimedia\.org"
+    r"|(miro|cdn-images-\d+)\.medium\.com|i\.ytimg\.com"
+    r"|(cdn|img|images?|static|assets?)\d*\.[a-z0-9.-]+)$"
+)
+_FARM = re.compile(r"^\d{6,}\.[a-z0-9-]+\.[a-z]{2,}$")
+
 WHY: dict[str, str] = {
     "news": "news site",
     "hacking": "ethical hacking site",
     "government": "government site",
     "repository": "package or download repository",
     "service": "service company",
+    "not_web": "not a website (an address, file server or link farm)",
 }
 
 
 def kind(host: str) -> str:
     """Why ``host`` is never indexed (a ``WHY`` key), or "" if it may be."""
     host = (host or "").lower().strip(".").removeprefix("www.")
+    if _ADDRESS.match(host) or _FILE_HOST.match(host) or _FARM.match(host):
+        return "not_web"
     if "." not in host:
         return ""
     name, domain = registrable(host), registrable_domain(host)

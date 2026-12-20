@@ -48,6 +48,14 @@ from workgraph.agents.study.siteindex_never import kind, reason
         ("hub.docker.com", "repository"),
         ("downloads.sonarsource.com", "repository"),
         ("tcs.com", "service"),
+        # not a website: an address, a file/image server, a link farm
+        ("127.0.0.1:47615", "not_web"),
+        ("localhost", "not_web"),
+        ("localhost:8080", "not_web"),
+        ("1.bp.blogspot.com", "not_web"),
+        ("lh3.googleusercontent.com", "not_web"),
+        ("cdn.example.com", "not_web"),
+        ("921243.myvasedecor.com", "not_web"),
     ],
 )
 def test_kind(host: str, want: str) -> None:
@@ -61,7 +69,10 @@ def test_kind(host: str, want: str) -> None:
         "nodejs.org", "hackerrank.com", "hackerearth.com", "hackernoon.com",
         "hacks.mozilla.org", "newsletter.pragmaticengineer.com",
         "webplatform.news", "infoq.com", "security.stackexchange.com",
-        "nptel.ac.in", "jepsen.io", "kalibrr.com", "localhost", "",
+        "nptel.ac.in", "jepsen.io", "kalibrr.com", "",
+        # look-alikes of not_web that are real sites
+        "15445.courses.cs.cmu.edu", "staticcheck.dev", "blogspot.com",
+        "2012.33degree.org", "450dsa.com", "e-maxx.ru",
     ],
 )  # fmt: skip
 def test_learning_sites_and_lookalikes_stay(host: str) -> None:

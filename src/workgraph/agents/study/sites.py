@@ -248,6 +248,34 @@ def wanted(url: str, site: dict[str, Any]) -> bool:
 _TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.S | re.I)
 _MAIN = re.compile(r"<(main|article)\b.*?</\1>", re.S | re.I)
 _CHROME = re.compile(r"<(nav|header|footer|aside|form)\b.*?</\1>", re.S | re.I)
+_BODY = re.compile(r"<body\b.*?(?:</body>|\Z)", re.S | re.I)
+# the first <main>/<article> is a headline card, not the post (antirez.com:
+# `<article>` holds only the title, the post sits in a later element): when it
+# reads under THIN_MAIN characters and the body holds MAIN_SHARE times more,
+# the largest such element is used, else the body (2026-12-20)
+THIN_MAIN = 400
+MAIN_SHARE = 3
+
+
+def _main_html(raw: str) -> str:
+    """The HTML holding the page's text: its first ``<main>``/``<article>``,
+    unless that is a thin card beside a much longer body."""
+    body = _MAIN.search(raw)
+    if body is None:
+        return raw
+
+    def size(html: str) -> int:
+        return len(" ".join(kb.html_to_text(_CHROME.sub(" ", html)).split()))
+
+    first = body.group(0)
+    if size(first) >= THIN_MAIN:
+        return first
+    whole = _BODY.search(raw)
+    page = whole.group(0) if whole else raw
+    if size(page) < MAIN_SHARE * max(size(first), 1) or size(page) < THIN_MAIN:
+        return first
+    best = max((m.group(0) for m in _MAIN.finditer(raw)), key=size)
+    return best if size(best) >= THIN_MAIN else page
 
 
 def page_text(raw: str) -> tuple[str, str]:
@@ -259,8 +287,7 @@ def page_text(raw: str) -> tuple[str, str]:
 
     m = _TITLE.search(raw)
     title = " ".join(kb.html_to_text(m.group(1)).split()) if m else ""
-    body = _MAIN.search(raw)
-    html = _CHROME.sub(" ", body.group(0) if body else raw)
+    html = _CHROME.sub(" ", _main_html(raw))
 
     def tidy(t: str) -> str:
         t = re.sub(r"[ \t]+", " ", t)
