@@ -1,0 +1,105 @@
+src/workgraph/agents/career/leads/serve.py
+  s_7b95e3de7d6aa5::t_ab2361f83d37a3 219,223
+  s_a5317c5de4c5ba::t_509fc3a9968c7d 340
+  s_a5317c5de4c5ba::t_92dac55b044d78 36,196-218,220-222,224-253,262,271-274,281-285,295-339,341-361,369-371,398-401,422-448
+  s_7b95e3de7d6aa5::t_f4effd78f5a4e0 449-451
+tests/test_career_leads_autofill.py
+  s_a5317c5de4c5ba::t_f6422204d68fee 194-196,198,215-218,222
+  s_a5317c5de4c5ba::t_201bfa6ad394a8 469
+  s_7b95e3de7d6aa5::t_ab2361f83d37a3 337
+  s_a5317c5de4c5ba::t_cc6c9fc3715dae 414
+  s_36f47f940ed2d6::t_cb499c2259cda2 602-608
+  s_a5317c5de4c5ba::t_791bb1348345ec 422-426
+  s_a5317c5de4c5ba::t_efded19fe58944 206-208,399-404,595-597
+  s_a5317c5de4c5ba::t_dceda037a41163 182-184,521,540-542,544,548-553,556,566-569,572,575-577,588,618-619
+  s_a5317c5de4c5ba::t_12adba33a5cf52 1-9,11-72,76-181,185-189,191-193,199-205,209-211,213-214,220-221,223-287,289-336,338-398,405-413,415-416,433-468,470-520,522-539,543,545-547,554-555,557-565,570-571,573-574,578-587,589-594,599-601,609-615,617,620-636
+  s_a5317c5de4c5ba::t_2bf3ccff21f770 73-75
+  s_a5317c5de4c5ba::t_664cc3f833978a 288
+  s_a5317c5de4c5ba::t_762ad74d900b1f 10,598,616
+  s_a5317c5de4c5ba::t_51161d5edd2545 417-421,427-432
+  s_a5317c5de4c5ba::t_5a85e6753ad2b6 190,197,212,219
+docs/architecture/adr/README.md
+  s_a5317c5de4c5ba::t_be8b41b5a91c2b 124
+tests/fixtures/autofill/employer.html
+  s_a5317c5de4c5ba::t_18da108eebec2c 1-12
+tests/fixtures/cli_help_hashes.json
+  s_a5317c5de4c5ba::t_fad5d26fcc8535 89
+tests/fixtures/autofill/greenhouse.html
+  s_36f47f940ed2d6::t_f4532d17220aae 10,16,22,24
+  s_a5317c5de4c5ba::t_18da108eebec2c 1-9,11-15,17-21,23,25-29
+src/workgraph/agents/career/leads/bridge.js
+  s_a5317c5de4c5ba::t_e0c850e566a714 1-12,17,26-52,54-57,59-101
+  s_7b95e3de7d6aa5::t_ab2361f83d37a3 58
+  s_a5317c5de4c5ba::t_cc6c9fc3715dae 13-16,18-25
+  s_a5317c5de4c5ba::t_9ab40f9639f01e 53
+docs/architecture/adr/0107-one-click-form-fill.md
+  s_a5317c5de4c5ba::t_51161d5edd2545 79-82
+  s_a5317c5de4c5ba::t_f1729b70eb589f 1-78,83-108
+src/workgraph/agents/career/leads/board.py
+  s_a5317c5de4c5ba::t_92dac55b044d78 631,685-700
+  s_a5317c5de4c5ba::t_e5540acce2c08f 701-703
+tests/fixtures/autofill/ashby.html
+  s_a5317c5de4c5ba::t_18da108eebec2c 1-18,25-29
+  s_36f47f940ed2d6::t_cb499c2259cda2 19-24
+src/workgraph/agents/career/leads/config.py
+  s_a5317c5de4c5ba::t_92dac55b044d78 180-183,297,362
+mkdocs.yml
+  s_a5317c5de4c5ba::t_6686d250007033 277
+src/workgraph/agents/career/cli_leads.py
+  s_a5317c5de4c5ba::t_92dac55b044d78 239-243,1094,1096
+  s_a5317c5de4c5ba::t_94cb848323915b 238
+tests/fixtures/autofill/combo.js
+  s_36f47f940ed2d6::t_f4532d17220aae 24-27,29
+  s_36f47f940ed2d6::t_cb499c2259cda2 34-43
+  s_a5317c5de4c5ba::t_18da108eebec2c 1-23,28,30-33
+tests/fixtures/autofill/lever.html
+  s_a5317c5de4c5ba::t_18da108eebec2c 1-21
+tests/fixtures/autofill/hook.html
+  s_a5317c5de4c5ba::t_201bfa6ad394a8 1-23,25-33
+  s_36f47f940ed2d6::t_cb499c2259cda2 24
+src/workgraph/agents/career/leads/autofill.py
+  s_a5317c5de4c5ba::t_e0c850e566a714 1-91,98,103-209,211-223,227-364,371-409,413-419,422,447-521
+  s_a5317c5de4c5ba::t_eb01744dfebde4 210,366-367,423-442
+  s_a5317c5de4c5ba::t_f6422204d68fee 224,410-412,420-421,443-446
+  s_a5317c5de4c5ba::t_5f7a251473ae92 225
+  s_a5317c5de4c5ba::t_9ab40f9639f01e 92-97,99-102
+  s_a5317c5de4c5ba::t_5f878ec9d52b01 226,365,368-370
+src/workgraph/agents/career/leads/fill.js
+  s_a5317c5de4c5ba::t_eb01744dfebde4 122-135,203-205,207-214,311,315-328
+  s_a5317c5de4c5ba::t_f6422204d68fee 331-334
+  s_a5317c5de4c5ba::t_e0c850e566a714 1-121,136-146,161-165,168-170,172,174-202,206,215-273,284-285,296-297,302-310,312-314,329-330,335-391,393-530
+  s_a5317c5de4c5ba::t_bf354a7771718e 147-160,166-167,171,173,274-283,286-295,298-301
+  s_a5317c5de4c5ba::t_eac4128e61e417 392
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b7e63b1d1cc3aa01e4e50a2a7bbe9d7abf0cd6f7",
+  "prompts": {},
+  "sessions": {
+    "s_36f47f940ed2d6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a79e55de-2baf-4629-a56b-ec78f00ffc97",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_7b95e3de7d6aa5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "348f4f0b-8aa7-401e-9991-4dfedf445674",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_a5317c5de4c5ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3adbd168-8395-43c8-8b57-3510e80f5f79",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
