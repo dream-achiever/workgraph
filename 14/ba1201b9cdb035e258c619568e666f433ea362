@@ -1,0 +1,23 @@
+src/workgraph/agents/autosync.py
+  s_89a444a21678f1::t_43def747f3bf15 19,58-77
+src/workgraph/agents/backup_restore.py
+  s_89a444a21678f1::t_12b2043d4d5ecc 16,193-205
+src/workgraph/daemon.py
+  s_89a444a21678f1::t_890c427ced62c5 37,52,378,426-427,557,560-561,648-698
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "14ba1201b9cdb035e258c619568e666f433ea362",
+  "prompts": {},
+  "sessions": {
+    "s_89a444a21678f1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "16c7c11d-ac43-4ede-af8a-75a22f3969f1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
