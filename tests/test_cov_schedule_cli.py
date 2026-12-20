@@ -240,6 +240,23 @@ def test_status_text_json_and_unknown(
     assert "no job 'zzz'" in capsys.readouterr().out
 
 
+def test_status_says_disabled_not_never_ran_for_a_job_turned_off(
+    paths: HubPaths, launchctl: list[list[str]], capsys: pytest.CaptureFixture[str]
+) -> None:
+    off, old = _job("off"), _job("old")
+    off.enabled = old.enabled = False
+    off.writes = old.writes = ["~/out.txt"]
+    save_jobs(paths, {"off": off, "old": old, "on": _job("on")})
+    state = load_state(paths)
+    state["jobs"] = {"old": {"last_status": "ok", "last_start": "2026-11-20T09:00"}}
+    save_state(paths, state)
+    assert _cli(paths, "status") == 0
+    out = capsys.readouterr().out
+    assert "off: disabled; contract (1 output(s)): not checked, disabled" in out
+    assert "old: ok (disabled), last start 2026-11-20T09:00" in out
+    assert "on: never ran" in out and "off: never ran" not in out
+
+
 def test_status_when_launchctl_is_missing(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

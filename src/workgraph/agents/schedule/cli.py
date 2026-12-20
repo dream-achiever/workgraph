@@ -374,7 +374,11 @@ def _cmd_status(args: argparse.Namespace, paths: HubPaths) -> int:
     )
     for n in names:
         js = state.get(n, {})
-        line = f"{n}: {js.get('last_status', 'never ran')}"
+        # a job turned off on purpose has not "never run": say it is disabled
+        idle = "never ran" if jobs[n].enabled else "disabled"
+        line = f"{n}: {js.get('last_status', idle)}"
+        if not jobs[n].enabled and "last_status" in js:
+            line += " (disabled)"
         if js.get("last_start"):
             line += (
                 f", last start {js['last_start']}, last exit {js.get('last_exit', '-')}"
@@ -393,7 +397,8 @@ def contract_verdict(paths: HubPaths, job: Job, js: dict[str, Any]) -> str:
         return "no contract"
     when = js.get("last_end") or js.get("last_success") or js.get("last_start")
     if not when:
-        return f"contract ({len(outs)} output(s)): not checked, never ran"
+        idle = "never ran" if job.enabled else "disabled"
+        return f"contract ({len(outs)} output(s)): not checked, {idle}"
     at = clock.parse(str(when))
     broken = contract.verify(outs, at, home=paths.home)
     if not broken:
