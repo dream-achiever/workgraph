@@ -101,6 +101,81 @@ def test_leads_source_failing_5_days_running_is_never_turned_off(
     assert fixes.failing_sources(paths) == ["hn"]  # still reported
 
 
+def _failing_hub(tmp_path: Path, *, good_day: bool = True):  # type: ignore[no-untyped-def]
+    """hn: one good list (12 leads), then 6 failing lists."""
+    days = [f"2026-12-0{d}" for d in range(3, 10)]
+    paths = health_hub.make(tmp_path, leads_days=tuple(days))
+    folder = paths.agents_dir / "career" / "leads"
+    for i, day in enumerate(days):
+        hn = "12 leads" if i == 0 and good_day else "error: HTTP 503"
+        status = {"remoteok": "100 leads", "hn": hn}
+        (folder / f"{day}.json").write_text(json.dumps({"status": status}))
+    return paths
+
+
+def test_failing_source_gets_one_todo_with_facts_and_command(tmp_path: Path) -> None:
+    from workgraph.agents import todo
+
+    paths = _failing_hub(tmp_path)
+    _run(paths, resolves=lambda h: True)
+    _run(paths, resolves=lambda h: True)  # a second run adds no second todo
+    items = [i for _, i in todo.list_items(paths) if "hn" in i["title"]]
+    assert len(items) == 1
+    item = items[0]
+    assert item["command"] == "workgraph agents career leads sources --off hn"
+    assert "failed on each of the last 6 lists" in item["why"]
+    assert "2026-12-03" in item["why"] and "12 leads" in item["why"]
+    assert "hn" not in lcfg.load(paths).sources  # nothing turned off
+
+
+def test_source_facts_without_a_good_list(tmp_path: Path) -> None:
+    paths = _failing_hub(tmp_path, good_day=False)
+    assert fixes.source_facts(paths, "hn") == (7, "", "")
+    fixes.source_todos(paths)
+    from workgraph.agents import todo
+
+    (item,) = [i for _, i in todo.list_items(paths) if "hn" in i["title"]]
+    assert "unknown" in item["why"]
+
+
+def test_no_todo_for_a_source_the_developer_turned_off(tmp_path: Path) -> None:
+    paths = _failing_hub(tmp_path)
+    cfg = lcfg.load(paths)
+    cfg.sources["hn"] = False
+    lcfg.save(paths, cfg)
+    assert fixes.source_todos(paths) == []
+
+
+def test_no_fix_run_records_no_todo(tmp_path: Path) -> None:
+    from workgraph.agents import todo
+
+    paths = _failing_hub(tmp_path)
+    _run(paths, resolves=lambda h: True, fix=False)
+    assert not [i for _, i in todo.list_items(paths) if "hn" in i["title"]]
+
+
+def test_opt_in_auto_source_off_keeps_the_old_behaviour(tmp_path: Path) -> None:
+    paths = _failing_hub(tmp_path)
+    cfg = lcfg.load(paths)
+    cfg.auto_source_off = True
+    lcfg.save(paths, cfg)
+    res = _run(paths, resolves=lambda h: True)
+    (fix,) = [f for f in res.fixes if f.kind == "source-off"]
+    assert fix.target == "hn" and fix.held
+    assert fix.undo == "workgraph agents career leads sources --on hn"
+    assert lcfg.load(paths).sources["hn"] is False
+    fixes.undo(paths, fix.id)
+    assert lcfg.load(paths).sources["hn"] is True
+
+
+def test_auto_source_off_defaults_off_and_old_configs_load(tmp_path: Path) -> None:
+    paths = health_hub.make(tmp_path)
+    assert lcfg.LeadsConfig().auto_source_off is False
+    assert lcfg.load(paths).auto_source_off is False  # file without the key
+    lcfg.config_path(paths).write_text("{not json")
+    assert fixes._auto_source_off(paths) is False
+
+
 def test_undo_of_an_older_source_off_fix_still_works(tmp_path: Path) -> None:
     paths = health_hub.make(tmp_path)
     cfg = lcfg.load(paths)

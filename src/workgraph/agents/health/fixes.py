@@ -4,10 +4,12 @@
 * pause a learning-site domain that is dead (``cannot resolve`` on several
   days, and it still does not resolve while the internet works) for
   ``PAUSE_DAYS`` days;
-* (until 2026-12-19) turn off a job-leads source that failed on each of the
-  last ``SOURCE_FAIL_DAYS`` lists. Removed: whether to fetch a job board is
-  the developer's decision (rule developer-decides-money); the health issue
-  now names the command instead. Undo of an older ``source-off`` fix works.
+* turn off a job-leads source that failed on each of the last
+  ``SOURCE_FAIL_DAYS`` lists ONLY when the developer opted in (leads setting
+  ``auto_source_off``, default off; ADR-0103). Whether to fetch a job board
+  is the developer's decision (rule developer-decides-money): by default the
+  health run records a todo with the facts and the exact command instead.
+  Undo of a ``source-off`` fix works.
 
 Each fix is bounded per run, written to ``~/.agents/health/fixes.jsonl`` with
 its undo command, and checked again right after: a fix whose result is not
@@ -32,6 +34,7 @@ PAUSE_DAYS = 7
 DEAD_MIN_DAYS = 3  # days a domain failed to resolve before it is paused
 SOURCE_FAIL_DAYS = 5
 MAX_PAUSES = 5  # per run
+MAX_SOURCES_OFF = 2  # per run, only with the opt-in ``auto_source_off``
 
 
 @dataclass
@@ -146,6 +149,97 @@ def failing_sources(paths: HubPaths, days: int = SOURCE_FAIL_DAYS) -> list[str]:
     )
 
 
+def source_facts(paths: HubPaths, name: str) -> tuple[int, str, str]:
+    """``(failed lists in a row, day of the last good list or "", what that
+    list found, e.g. "13 leads")`` for one source, newest list first."""
+    from workgraph.agents.career.leads.config import leads_dir
+    from workgraph.agents.hub.study_config import read_obj
+
+    folder = leads_dir(paths)
+    failed, last_ok, found = 0, "", ""
+    for f in sorted(folder.glob("????-??-??.json"), reverse=True):
+        status = str((read_obj(f).get("status") or {}).get(name, ""))
+        if status.startswith("error"):
+            if not last_ok:
+                failed += 1
+            continue
+        if status:
+            last_ok, found = f.stem, status
+            break
+    return failed, last_ok, found
+
+
+def source_todos(paths: HubPaths) -> list[str]:
+    """One todo per failing source that is still on: the facts and the exact
+    command, nothing changed. Re-adding the same todo creates nothing."""
+    from workgraph.agents import todo
+    from workgraph.agents.career.leads import config as lcfg
+
+    names = failing_sources(paths)
+    if not names:
+        return []
+    cfg = lcfg.load(paths)
+    out = []
+    for name in names:
+        if cfg.sources.get(name) is False:
+            continue  # the developer already turned it off
+        failed, last_ok, found = source_facts(paths, name)
+        lost = (
+            f"its last good list ({last_ok}) had {found}"
+            if last_ok
+            else ("no good list kept, so the jobs it would bring are unknown")
+        )
+        iid, _ = todo.add_item(
+            paths,
+            f"Decide job-leads source {name}: failing, nothing was turned off",
+            f"workgraph agents career leads sources --off {name}",
+            f"{name} failed on each of the last {failed} lists; {lost}. Keep it, "
+            "re-point it (`workgraph agents career leads config --add-company "
+            "kind:NEWSLUG`) or stop it with the command. Health never turns a "
+            "source off unless you set `career leads config --auto-source-off on`.",
+        )
+        out.append(iid)
+    return out
+
+
+def sources_off(paths: HubPaths, now: dt.datetime) -> list[Fix]:
+    """Opt-in only (``auto_source_off``): turn off up to ``MAX_SOURCES_OFF``
+    failing sources, each with its undo command."""
+    from workgraph.agents.career.leads import config as lcfg
+
+    names = failing_sources(paths)
+    if not names:
+        return []
+    cfg = lcfg.load(paths)
+    out: list[Fix] = []
+    for name in names:
+        if len(out) >= MAX_SOURCES_OFF or cfg.sources.get(name) is False:
+            continue
+        why = f"failed on each of the last {SOURCE_FAIL_DAYS} lists (opt-in on)"
+        fix = _new(
+            "source-off",
+            name,
+            why,
+            f"workgraph agents career leads sources --on {name}",
+            now,
+        )
+        cfg.sources[name] = False
+        lcfg.save(paths, cfg)
+        fix.held = lcfg.load(paths).sources.get(name) is False  # check again
+        _append(paths, fix)
+        out.append(fix)
+    return out
+
+
+def _auto_source_off(paths: HubPaths) -> bool:
+    from workgraph.agents.career.leads import config as lcfg
+
+    try:
+        return lcfg.load(paths).auto_source_off
+    except ValueError:  # a broken leads config: never decide for the developer
+        return False
+
+
 # ------------------------------------------------------------------- undo
 def undo(paths: HubPaths, fid: str) -> str:
     fix = next((f for f in load(paths) if f.id == fid), None)
@@ -193,8 +287,18 @@ def run(
     resolves: Callable[[str], bool],
     online: Callable[[], bool],
 ) -> list[Fix]:
-    # no job-leads source is turned off here: the developer decides (ADR-0103)
-    return pause_dead(paths, dead, now, resolves, online)
+    done = pause_dead(paths, dead, now, resolves, online)
+    # a job-leads source is turned off only if the developer opted in
+    # (``auto_source_off``); otherwise a todo names the command (ADR-0103)
+    if _auto_source_off(paths):
+        return done + sources_off(paths, now)
+    try:
+        source_todos(paths)
+    except (OSError, ValueError) as exc:  # health must report, not crash
+        from workgraph import report
+
+        report.exception("health", "source todos", exc, handled=report.Handled.ISOLATE)
+    return done
 
 
 def recheck(

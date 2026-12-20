@@ -160,6 +160,10 @@ class LeadsConfig:
     # company job boards (Greenhouse, Lever, Ashby) in your browser bookmarks
     # (profile `chrome_profile`) become lead sources
     bookmark_boards: bool = False
+    # the daily health check may turn off a source that failed on each of the
+    # last 5 lists (ADR-0103). Off: health only raises an issue and a todo
+    # with the command, because which boards to fetch is the developer's call
+    auto_source_off: bool = False
 
     # ------------------------------------------------------------------ checks
 
@@ -269,6 +273,7 @@ class LeadsConfig:
             "site_links": self.site_links,
             "site_queries": self.site_queries,
             "bookmark_boards": self.bookmark_boards,
+            "auto_source_off": self.auto_source_off,
         }
 
 
@@ -331,6 +336,7 @@ def load(paths: HubPaths) -> LeadsConfig:
         "company_boards_any_age",
         "site_links",
         "bookmark_boards",
+        "auto_source_off",
     ):
         if key in raw:
             setattr(cfg, key, bool(raw[key]))

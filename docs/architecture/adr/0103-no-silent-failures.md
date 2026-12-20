@@ -54,7 +54,8 @@ A failure in workgraph could disappear in four ways:
 5. **Never ran:** `health/liveness.never_ran` flags an enabled job with no `last_start` for at least
    twice its interval (`every_minutes`, or the longest gap between its `at` days), counted from when
    the health run first saw it (`~/.agents/health/jobs-seen.json`, written only by `health run`,
-   so `health status` stays read-only). Cause `never-ran`. A disabled job is never flagged.
+   so `health status` stays read-only). Cause `never-ran`. A disabled job is never flagged, and
+   `schedule status` prints it as `disabled`, not `never ran`.
 6. **Fix not holding:** `issues.not_holding` flags an issue that came back `REOPEN_LIMIT` (3) or more
    times within `HOLD_DAYS` (14). `health status` lists them first ("fix did not hold"), and the
    brief puts them first. Issue ids are unchanged.
@@ -63,8 +64,13 @@ A failure in workgraph could disappear in four ways:
    again only weekly (`RECHECK_DAYS` 7), never removed or turned off. Health groups every such
    board into ONE issue (`boards-not-found`) with the commands to re-check it
    (`career leads sources --recheck NAME`), re-point it (`config --add-company kind:NEWSLUG`) or
-   stop it (`sources --off NAME`). The automatic source-off fix is removed (an earlier
-   source-off can still be undone).
+   stop it (`sources --off NAME`). The automatic source-off fix runs only when the developer
+   opts in (`career leads config --auto-source-off on`, setting `auto_source_off`, default
+   off). Without it, a source that failed on each of the last 5 lists gets one todo
+   (`workgraph agents todo list`) with the facts (lists failed in a row, the last good list
+   and what it found) and the exact `sources --off NAME` command; nothing is changed. A
+   source the developer already turned off gets no todo; `health run --no-fix` records none.
+   A source-off fix can still be undone.
 8. **Site-index failures:** one issue per site and kind (`pages blocked HOST`), with a sample page
    and the `study site retry HOST` / `study site index HOST` commands. `blocked` needs 3 pages and
    `network` 5 pages, spread over 3 or more days; `short` needs 3 pages (one is usually a listing

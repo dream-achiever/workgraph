@@ -705,6 +705,7 @@ def test_config_sets_every_kind_of_field(
         "--tailor", "on",
         "--any-hours", "on",
         "--company-boards-any-age", "on",
+        "--auto-source-off", "on",
         "--add-region", "APAC",
         "--add-skill", " Rust ",
         "--include", "llm",
@@ -726,6 +727,7 @@ def test_config_sets_every_kind_of_field(
     assert cfg.chrome_profile == "me@x.com" and cfg.types == ["contract", "full-time"]
     assert cfg.keep_unknown_type is False and cfg.notify is False
     assert cfg.use_model is False and cfg.tailor is True and cfg.any_hours is True
+    assert cfg.auto_source_off is True
     assert "rust" in cfg.skills and "APAC" in cfg.regions
     assert cfg.include == ["llm"] and cfg.exclude == ["sales"]
     assert cfg.companies == ["lever:acme"] and cfg.goal.mode == "filter"

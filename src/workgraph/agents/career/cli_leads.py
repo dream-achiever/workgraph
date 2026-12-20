@@ -292,6 +292,12 @@ def add_parsers(sub: Any) -> None:
         help="company boards (Greenhouse, Lever, Ashby) in your --chrome-profile "
         "bookmarks become lead sources",
     )
+    c.add_argument(
+        "--auto-source-off",
+        choices=["on", "off"],
+        help="let the daily health check turn off a source that failed on each "
+        "of the last 5 lists (default off: it only raises an issue and a todo)",
+    )
     c.add_argument("--add-goal-company", action="append", default=[], metavar="NAME")
     c.add_argument("--remove-goal-company", action="append", default=[], metavar="NAME")
     s = ls.add_parser("schedule", help="Add or remove the daily `career-leads` job")
@@ -970,6 +976,7 @@ def _config(
         ("company_boards_any_age", "company_boards_any_age"),
         ("site_links", "site_links"),
         ("bookmark_boards", "bookmark_boards"),
+        ("auto_source_off", "auto_source_off"),
     ):
         value = getattr(args, flag)
         if value:

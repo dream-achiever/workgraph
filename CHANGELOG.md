@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.170.8] - 2026-12-20
+
+- fix(health): raise a todo for a failing leads source; turn it off only with the auto_source_off opt-in
+
 ## [0.170.7] - 2026-12-19
 
 - fix(core): write the reindex pid, daemon config, plists and run configs atomically
