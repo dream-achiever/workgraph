@@ -9,3 +9,41 @@ lower = ["disputed_share", "open_points"]
 [[complete]]
 name = "study"
 entry = "workgraph.agents.study.complete:today"
+
+# Code other packages reach through agents/hub/feature_hooks.py (ADR-0105).
+
+[[hooks]]
+name = "study.heal"
+entry = "workgraph.agents.study.heal"
+
+[[hooks]]
+name = "study.site_pause"
+entry = "workgraph.agents.study.site_pause"
+
+[[hooks]]
+name = "study.sites"
+entry = "workgraph.agents.study.sites"
+
+[[hooks]]
+name = "study.talks"
+entry = "workgraph.agents.study.talks"
+
+[[hooks]]
+name = "study.siteindex_review"
+entry = "workgraph.agents.study.siteindex_review"
+
+[[hooks]]
+name = "study.siteindex_store"
+entry = "workgraph.agents.study.siteindex_store"
+
+[[hooks]]
+name = "study.gate"
+entry = "workgraph.agents.study.gate"
+
+[[hooks]]
+name = "study.siteindex_outage"
+entry = "workgraph.agents.study.siteindex_outage"
+
+[[hooks]]
+name = "study.siteindex_watch"
+entry = "workgraph.agents.study.siteindex_watch"

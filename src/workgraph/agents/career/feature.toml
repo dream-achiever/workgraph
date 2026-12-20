@@ -27,3 +27,13 @@ golden = "golden.toml"
 [[complete]]
 name = "career-leads"
 entry = "workgraph.agents.career.complete:today"
+
+# Code other packages reach through agents/hub/feature_hooks.py (ADR-0105).
+
+[[hooks]]
+name = "career.leads.config"
+entry = "workgraph.agents.career.leads.config"
+
+[[hooks]]
+name = "career.leads.boards"
+entry = "workgraph.agents.career.leads.boards"

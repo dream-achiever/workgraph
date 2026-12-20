@@ -30,12 +30,13 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from workgraph import clock
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import periods as P
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 CAPS = {"hour": 48, "day": 31, "week": 5, "month": 2, "year": 1}  # catch-up per tick
@@ -469,7 +470,7 @@ def _sites(paths: HubPaths, now: dt.datetime, fix: bool, out: Tick) -> list[str]
     """The site index's own periods (``study.siteindex_watch``): its alerts
     join this tick's one banner; a fault there never stops the tick."""
     try:
-        from workgraph.agents.study import siteindex_watch
+        siteindex_watch = feature_hooks.load("study.siteindex_watch")
 
         got = siteindex_watch.tick(paths, now, fix=fix)
     except Exception:  # c) a site-index fault never stops the tick: record it
@@ -480,7 +481,7 @@ def _sites(paths: HubPaths, now: dt.datetime, fix: bool, out: Tick) -> list[str]
         )
         return []
     out.fixes += got.fixes
-    return got.alerts
+    return cast("list[str]", got.alerts)
 
 
 def _write_index(paths: HubPaths, st: dict[str, Any]) -> None:
@@ -496,7 +497,7 @@ def _write_index(paths: HubPaths, st: dict[str, Any]) -> None:
             path = P.file(paths, kind, h["key"], "md")
             lines.append(f"- {h['line']} -> {path}")
     try:  # the site index's latest periods, when it has any
-        from workgraph.agents.study import siteindex_watch
+        siteindex_watch = feature_hooks.load("study.siteindex_watch")
 
         sites = (
             siteindex_watch.index_lines(paths) if siteindex_watch.enabled(paths) else []

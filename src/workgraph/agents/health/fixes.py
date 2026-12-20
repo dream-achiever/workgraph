@@ -24,10 +24,11 @@ import secrets
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import append_text
 
 PAUSE_DAYS = 7
@@ -105,7 +106,9 @@ def pause_dead(
     resolves: Callable[[str], bool],
     online: Callable[[], bool],
 ) -> list[Fix]:
-    from workgraph.agents.study import heal, site_pause, sites
+    heal = feature_hooks.load("study.heal")
+    site_pause = feature_hooks.load("study.site_pause")
+    sites = feature_hooks.load("study.sites")
 
     known = {sites.host_of(s["url"]) for s in sites.load(paths)}
     held = site_pause.paused(paths, now.date())
@@ -135,7 +138,7 @@ def pause_dead(
 # -------------------------------------------------------- job-leads sources
 def failing_sources(paths: HubPaths, days: int = SOURCE_FAIL_DAYS) -> list[str]:
     """Sources whose status was an error on each of the last ``days`` lists."""
-    from workgraph.agents.career.leads.config import leads_dir
+    leads_dir = feature_hooks.load("career.leads.config").leads_dir
     from workgraph.agents.hub.study_config import read_obj
 
     folder = leads_dir(paths)
@@ -152,7 +155,7 @@ def failing_sources(paths: HubPaths, days: int = SOURCE_FAIL_DAYS) -> list[str]:
 def source_facts(paths: HubPaths, name: str) -> tuple[int, str, str]:
     """``(failed lists in a row, day of the last good list or "", what that
     list found, e.g. "13 leads")`` for one source, newest list first."""
-    from workgraph.agents.career.leads.config import leads_dir
+    leads_dir = feature_hooks.load("career.leads.config").leads_dir
     from workgraph.agents.hub.study_config import read_obj
 
     folder = leads_dir(paths)
@@ -173,7 +176,8 @@ def source_todos(paths: HubPaths) -> list[str]:
     """One todo per failing source that is still on: the facts and the exact
     command, nothing changed. Re-adding the same todo creates nothing."""
     from workgraph.agents import todo
-    from workgraph.agents.career.leads import config as lcfg
+
+    lcfg = feature_hooks.load("career.leads.config")
 
     names = failing_sources(paths)
     if not names:
@@ -205,7 +209,7 @@ def source_todos(paths: HubPaths) -> list[str]:
 def sources_off(paths: HubPaths, now: dt.datetime) -> list[Fix]:
     """Opt-in only (``auto_source_off``): turn off up to ``MAX_SOURCES_OFF``
     failing sources, each with its undo command."""
-    from workgraph.agents.career.leads import config as lcfg
+    lcfg = feature_hooks.load("career.leads.config")
 
     names = failing_sources(paths)
     if not names:
@@ -232,10 +236,10 @@ def sources_off(paths: HubPaths, now: dt.datetime) -> list[Fix]:
 
 
 def _auto_source_off(paths: HubPaths) -> bool:
-    from workgraph.agents.career.leads import config as lcfg
+    lcfg = feature_hooks.load("career.leads.config")
 
     try:
-        return lcfg.load(paths).auto_source_off
+        return cast(bool, lcfg.load(paths).auto_source_off)
     except ValueError:  # a broken leads config: never decide for the developer
         return False
 
@@ -254,12 +258,12 @@ def undo(paths: HubPaths, fid: str) -> str:
 
 def _undo(paths: HubPaths, fix: Fix) -> str:
     if fix.kind == "pause-domain":
-        from workgraph.agents.study import site_pause
+        site_pause = feature_hooks.load("study.site_pause")
 
         site_pause.unpause(paths, fix.target)
         return f"{fix.target} is read again from the next run"
     if fix.kind == "source-off":
-        from workgraph.agents.career.leads import config as lcfg
+        lcfg = feature_hooks.load("career.leads.config")
 
         cfg = lcfg.load(paths)
         cfg.sources[fix.target] = True
@@ -311,9 +315,10 @@ def recheck(
     still tried while paused, or a source turned off that still ran with an
     error, did not hold. ``today``: the health run's own day (default: now)."""
     today = today or clock.today()
-    from workgraph.agents.career.leads.config import leads_dir
+    leads_dir = feature_hooks.load("career.leads.config").leads_dir
     from workgraph.agents.hub.study_config import read_obj
-    from workgraph.agents.study import site_pause
+
+    site_pause = feature_hooks.load("study.site_pause")
 
     for f in fixes:
         try:

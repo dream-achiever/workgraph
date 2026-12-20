@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import cast
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
@@ -27,6 +28,7 @@ from workgraph.agents.health import status as status_mod
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import Cell
 from workgraph.agents.health.fixes import Fix
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 from workgraph.wiring import load_ref
 
@@ -88,7 +90,7 @@ def _close(paths: HubPaths) -> dt.time | None:
 
 
 def _gate(paths: HubPaths) -> dict[str, list[str]]:
-    from workgraph.agents.study import gate
+    gate = feature_hooks.load("study.gate")
 
     folder = paths.agents_dir / "study" / "packs"
     try:
@@ -137,15 +139,15 @@ def _default_post(title: str, message: str) -> bool:
 
 
 def _default_online() -> bool:
-    from workgraph.agents.study.siteindex_outage import internet_up
+    internet_up = feature_hooks.load("study.siteindex_outage").internet_up
 
-    return internet_up()
+    return cast(bool, internet_up())
 
 
 def _default_resolves(host: str) -> bool:
-    from workgraph.agents.study.sites import _resolves
+    _resolves = feature_hooks.load("study.sites")._resolves
 
-    return _resolves(host)
+    return cast(bool, _resolves(host))
 
 
 @dataclass
