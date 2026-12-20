@@ -1,0 +1,61 @@
+src/workgraph/agents/career/cli.py
+  s_7b95e3de7d6aa5::t_6ee22dd83d08c6 22,182-184
+src/workgraph/agents/career/cli_fde.py
+  s_7b95e3de7d6aa5::t_043f32482587fe 15,111
+src/workgraph/agents/career/cli_lab.py
+  s_7b95e3de7d6aa5::t_70ed15c8efd719 24,219
+src/workgraph/agents/career/cli_lld.py
+  s_7b95e3de7d6aa5::t_f4b17c5549d3bd 24,198
+src/workgraph/agents/career/cli_practice.py
+  s_7b95e3de7d6aa5::t_dfd40c4265284a 12,18,133,271,281,283
+src/workgraph/agents/career/cli_prep.py
+  s_7b95e3de7d6aa5::t_72b756afb8169c 20,148,239,375-378,405
+src/workgraph/agents/career/cli_stories.py
+  s_7b95e3de7d6aa5::t_8656d8d44bb138 18,305
+src/workgraph/agents/career/coding/explain.py
+  s_7b95e3de7d6aa5::t_6eefac5c9e764c 30,268-269
+src/workgraph/agents/career/coding/report.py
+  s_7b95e3de7d6aa5::t_9e79e7e1d5553b 14,63,239,258
+src/workgraph/agents/career/coding/sync.py
+  s_7b95e3de7d6aa5::t_062e8721af7240 10,27,38,41-43
+src/workgraph/agents/career/leads/board.py
+  s_7b95e3de7d6aa5::t_2ea55b3b7b0f7c 21,40,193,196
+src/workgraph/agents/career/leads/jobsites.py
+  s_7b95e3de7d6aa5::t_8a95aeec9f903b 27,168-169
+src/workgraph/agents/career/leads/serve.py
+  s_7b95e3de7d6aa5::t_1dca0b33e68461 30,45,97,101
+src/workgraph/agents/career/mock.py
+  s_7b95e3de7d6aa5::t_631a82e973b987 43,435-436
+src/workgraph/agents/career/postmortems.py
+  s_7b95e3de7d6aa5::t_5588422d6e42b6 47,283
+src/workgraph/agents/career/postmortems_drill.py
+  s_7b95e3de7d6aa5::t_f163c72f1cf4fa 21,25,89,95-99,110
+src/workgraph/agents/career/research.py
+  s_7b95e3de7d6aa5::t_6daa818a4b4348 31,131
+src/workgraph/agents/career/review.py
+  s_7b95e3de7d6aa5::t_31e0174ff52374 13,17-19,42,46,72
+src/workgraph/agents/career/stories.py
+  s_7b95e3de7d6aa5::t_0b01e7666b09f6 43,314
+src/workgraph/agents/career/talktrack.py
+  s_7b95e3de7d6aa5::t_3ac482ccb7c608 28,222
+src/workgraph/agents/study/feature.toml
+  s_7b95e3de7d6aa5::t_804a68871c2a29 86-133
+tests/test_feature_hooks.py
+  s_7b95e3de7d6aa5::t_b0d4f90cc3030f 123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1508ba0614b5d5a3e2abb556c564a8f679209a6f",
+  "prompts": {},
+  "sessions": {
+    "s_7b95e3de7d6aa5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "348f4f0b-8aa7-401e-9991-4dfedf445674",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
