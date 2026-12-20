@@ -37,6 +37,7 @@ from workgraph.agents.client_table import load_clients
 from workgraph.agents.clientset import load_enabled
 from workgraph.agents.context import HubPaths
 from workgraph.agents.hooks import GUARD_MODULE, _commands, hook_clients
+from workgraph.agents.hub import feature_hooks
 from workgraph.agents.lessons import LESSONS_START, READY_COUNT, list_lessons
 from workgraph.agents.lint import INSTALLER_NAMES
 from workgraph.agents.mcp_clients import _expand, load_registry
@@ -1177,7 +1178,8 @@ def _models_in_use(
     the daily cards. Unreadable configs count as "uses nothing"."""
     from workgraph.agents.hub import evolve_config as evolve_cfg
     from workgraph.agents.hub import study_config as study_cfg
-    from workgraph.agents.study.models import pick
+
+    pick = feature_hooks.load("study.models").pick
 
     installed = [
         {"name": m["name"], "size": int(float(m.get("gb") or 0) * 1e9)} for m in models

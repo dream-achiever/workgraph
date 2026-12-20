@@ -55,3 +55,7 @@ entry = "workgraph.agents.study.siteindex_goal"
 [[hooks]]
 name = "study.siteindex_goaltree"
 entry = "workgraph.agents.study.siteindex_goaltree"
+
+[[hooks]]
+name = "study.models"
+entry = "workgraph.agents.study.models"
