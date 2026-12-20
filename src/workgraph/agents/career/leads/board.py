@@ -73,11 +73,16 @@ class Board:
     sites: list[jobsites.SiteLinks] = field(default_factory=list)  # sign-in sites
     now: dt.datetime | None = None  # for "posted N min ago"
     pace: str = ""  # minutes per application and this week's count (applytime)
+    # the prepared apply queue (queue.py, ADR-0106); empty when queue_size = 0
+    queue: list[Any] = field(default_factory=list)  # queue.Item, board order
+    queue_line: str = ""  # ready / waiting for model hours / next drafting run
+    queue_stamp: str = ""  # queue.json "updated"
 
     def stamp(self) -> str:
         """Changes when the page would: a new run, a new "just posted" lead,
-        or a new day."""
-        return f"{self.day}|{self.generated}|{self.today}|{self.fresh_generated}"
+        a new day, or (queue on) a newly prepared lead."""
+        base = f"{self.day}|{self.generated}|{self.today}|{self.fresh_generated}"
+        return f"{base}|{self.queue_stamp}" if self.queue_stamp else base
 
 
 def vocab(cfg: cfgmod.LeadsConfig) -> list[str]:
@@ -184,6 +189,12 @@ def build(
         for c in (*board.just_posted, *board.new, *board.earlier, *board.applied,
                   *board.board_only):  # fmt: skip
             c.questions = True
+    if cfg.queue_size:
+        from workgraph.agents.career.leads import queue as queuemod
+
+        board.queue = queuemod.items(paths, cfg, board)
+        board.queue_line = queuemod.line(paths, board.queue, board.now)
+        board.queue_stamp = queuemod.updated(paths)
     return board
 
 
@@ -610,6 +621,7 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
             f"latest run {e(board.day)}{stale} · {len(board.new)} new · "
             f"{sum(1 for c in board.new if is_ai(c.lead))} AI</p>"
             + (f'<p class="sub pace">{e(board.pace)}</p>' if board.pace else "")
+            + (_queue_section(board, rs) if cfg.queue_size else "")
             + '<p class="hint"><b>Apply on …</b> opens the employer\'s own form. '
             "<b>What to fill in</b> lists its fields with your answers to copy. "
             "<b>Interview questions</b> shows what the company asked, this role "
@@ -663,7 +675,149 @@ def render(board: Board, cfg: cfgmod.LeadsConfig, token: str) -> str:
         '<link rel=icon href="data:,">'
         f"<title>Job leads</title><style>{_CSS}</style></head><body>"
         f'<h1>Job leads</h1><main id="board">{main}</main>'
-        f"<script>{_JS}</script></body></html>\n"
+        f"<script>{_JS}</script>"
+        + (f"<script>{_QUEUE_JS}</script>" if cfg.queue_size else "")
+        + "</body></html>\n"
+    )
+
+
+# ------------------------------------------------------------ apply queue
+
+_QUEUE_CSS = """
+.qcard{border:2px solid var(--acc)}.qst{font-size:13px;margin-top:6px}
+.qst.ready{color:var(--ok)}.qst.wait,.qst.hand,.qcard .warn{color:var(--warn)}
+.qcard code{font-size:12px;word-break:break-all}
+"""
+
+_QUEUE_JS = """
+(function(){let cur='';
+function cards(){return[...document.querySelectorAll('.qcard')]}
+function show(){const cs=cards();if(!cs.length)return;
+  let i=cs.findIndex(c=>c.dataset.id===cur);if(i<0)i=0;
+  cs.forEach((c,k)=>{c.hidden=k!==i});cur=cs[i].dataset.id;
+  const p=document.getElementById('qpos');if(p)p.textContent=(i+1)+' of '+cs.length}
+document.addEventListener('click',e=>{
+  const n=e.target.closest('button[data-qnext]');
+  if(n){const cs=cards();const i=cs.findIndex(c=>c.dataset.id===cur);
+    cur=cs[(i+1)%cs.length].dataset.id;show();return}
+  const b=e.target.closest('button[data-copy]');if(!b)return;
+  const a=b.parentElement.querySelector('.a');
+  navigator.clipboard.writeText(a?a.textContent:b.dataset.copy);b.textContent='Copied'});
+// the board redraws <main> in place: keep showing the same card
+new MutationObserver(show).observe(document.body,{childList:true});
+show()})();
+"""
+
+
+def _queue_status(status: str, entry: dict[str, Any], qline: str) -> str:
+    e = html.escape
+    if status == "ready":
+        return '<div class="qst ready">Ready: everything below is filled in.</div>'
+    if status == "waiting":
+        nxt = qline.rsplit("next drafting run: ", 1)[-1] if qline else ""
+        return (
+            '<div class="qst wait">Free-text drafts wait for model hours'
+            + (f" (next drafting run: {e(nxt)})" if nxt else "")
+            + "; the rest is ready.</div>"
+        )
+    return (
+        '<div class="qst hand">First found on an earlier day: no model draft; '
+        "write the free-text answers yourself (or use the card below).</div>"
+    )
+
+
+def _queue_fields(entry: dict[str, Any], status: str) -> str:
+    e = html.escape
+    rows = []
+    for f in entry.get("fields") or []:
+        label = str(f.get("label", "")) + (" *" if f.get("required") else "")
+        answer = str(f.get("answer", ""))
+        note = str(f.get("note", ""))
+        cell = f'<div class="a">{e(answer)}</div>' if answer else ""
+        if answer:
+            cell += ' <button data-copy="1">Copy</button>'
+        elif f.get("kind") == "draft":
+            cell += (
+                '<div class="n">draft waiting for model hours</div>'
+                if status == "waiting"
+                else '<div class="n">write it yourself</div>'
+            )
+        if f.get("options") and not answer:
+            cell += f'<div class="n">options: {e(" · ".join(f["options"]))}</div>'
+        if note and (answer or f.get("kind") != "draft"):  # no button here
+            warn = " warn" if note.startswith("check:") else ""
+            cell += f'<div class="n{warn}">{e(note)}</div>'
+        rows.append(f'<tr><td class="l">{e(label)}</td><td>{cell}</td></tr>')
+    return f'<table class="ff">{"".join(rows)}</table>' if rows else ""
+
+
+def _queue_card(
+    item: Any, i: int, rs: list[resumes.Resume], now: dt.datetime | None, qline: str
+) -> str:
+    e = html.escape
+    card, entry, status = item.card, item.entry, item.status
+    x = card.lead
+    ai = '<span class="ai">AI</span>' if is_ai(x) else ""
+    link = card.link
+    target = link.url if link and link.direct else x.url
+    head = (
+        f'<a class="t" href="{e(target, quote=True)}" rel="noopener noreferrer" '
+        f'target="_blank">{e(shown_title(x.title))}</a> '
+        f'<span class="co">— {e(x.company)}</span>{ai}'
+    )
+    only = (
+        '<div class="qst wait">Job-board link only: no direct employer form '
+        "was found; apply on the job board's page.</div>"
+        if entry.get("board_only")
+        else ""
+    )
+    cv = entry.get("resume") or {}
+    kind = "tailored PDF" if cv.get("tailored") else f"résumé {cv.get('name', '')}"
+    resume = (
+        f'<div class="cv">Upload ({e(kind)}): <span class="a"><code>'
+        f"{e(str(cv.get('file', '')))}</code></span> "
+        '<button data-copy="1">Copy path</button></div>'
+    )
+    source = f'<div class="n meta">{e(str(entry.get("source", "")))}</div>'
+    missing = entry.get("profile_missing") or []
+    prof = (
+        f'<div class="n meta">Not in your profile yet: {e(", ".join(missing))} '
+        "(<code>workgraph agents career profile set KEY VALUE</code>)</div>"
+        if missing
+        else ""
+    )
+    hidden = " hidden" if i else ""
+    return (
+        f'<div class="card qcard" data-id="{e(x.id, quote=True)}"{hidden}>{head}'
+        f'<div class="meta">{e(line(x))} · via {e(x.label)} · listed '
+        f"{e(card.day)}{_posted(card, now, 0)}</div>"
+        f'<div class="meta">{e("; ".join(x.reasons))}</div>'
+        f"{_queue_status(status, entry, qline)}{only}{_apply_block(card)}{resume}"
+        f"{source}{prof}{_queue_fields(entry, status)}"
+        f'<div class="row">{_select(card, rs)}'
+        '<button data-qnext="1">Next</button>'
+        '<button class="go" data-act="applied">I applied</button>'
+        '<button data-act="skip">Not for me</button></div></div>'
+    )
+
+
+def _queue_section(board: Board, rs: list[resumes.Resume]) -> str:
+    """ "Today's N": one prepared job at a time, in board order; the full
+    board stays below it."""
+    e = html.escape
+    n = len(board.queue)
+    pos = f' <span class="meta" id="qpos">1 of {n}</span>' if n else ""
+    body = "".join(
+        _queue_card(it, i, rs, board.now, board.queue_line)
+        for i, it in enumerate(board.queue)
+    ) or (
+        '<p class="empty">Nothing prepared yet: '
+        "<code>workgraph agents career leads prepare</code></p>"
+    )
+    return (
+        f"<style>{_QUEUE_CSS}</style>"
+        f'<p class="sub queue">{e(board.queue_line)}</p>'
+        f"<h2>Today's {n}{pos}</h2>{body}"
     )
 
 

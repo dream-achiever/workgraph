@@ -273,6 +273,7 @@ nav:
           - "0103 No silent failures: swallow() into the ledger, one clock, never-ran and fix-not-holding issues": architecture/adr/0103-no-silent-failures.md
           - "0104 Output contracts and feature completeness: incomplete runs, known skip reasons, per-feature complete checks": architecture/adr/0104-output-contracts-and-feature-completeness.md
           - "0105 Layered architecture enforced by import-linter; one ADR series": architecture/adr/0105-layered-architecture-one-adr-series.md
+          - "0106 Prepared apply queue: top leads ready to apply, drafts only in model hours": architecture/adr/0106-prepared-apply-queue.md
 
 plugins:
   - search

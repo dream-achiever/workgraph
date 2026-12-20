@@ -34,6 +34,7 @@ _WINDOW_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$"
 TYPES = ("contract", "part-time", "full-time")
 SORTS = ("goal", "pay")
 SEARCH_PROVIDERS = ("google", "brave")
+QUEUE_MAX = 50  # the apply queue's largest size
 
 
 _DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -60,6 +61,14 @@ def lead_files(paths: HubPaths, days: int) -> list[Path]:
         if folder.is_dir():
             out += sorted(folder.glob("????-??-??.json"), reverse=True)[:days]
     return out
+
+
+def tailored_dir(paths: HubPaths, cfg: LeadsConfig | None = None) -> Path:
+    """The folder of tailored résumés (a folder per company in it): the
+    ``tailor_dir`` setting, else ``leads/tailored`` in the hub."""
+    if cfg is not None and cfg.tailor_dir:
+        return Path(cfg.tailor_dir).expanduser()
+    return leads_dir(paths) / "tailored"
 
 
 def local_tz_name() -> str:
@@ -164,6 +173,10 @@ class LeadsConfig:
     # last 5 lists (ADR-0103). Off: health only raises an issue and a todo
     # with the command, because which boards to fetch is the developer's call
     auto_source_off: bool = False
+    # the prepared apply queue (ADR-0106): the board opens with "Today's N",
+    # the top N leads in board order prepared to apply (form, résumé, answers,
+    # drafts). 0 = off: the board exactly as before
+    queue_size: int = 0
 
     # ------------------------------------------------------------------ checks
 
@@ -207,6 +220,8 @@ class LeadsConfig:
             raise ValueError("fresh_every_minutes: 5 to 1440")
         if self.sort not in SORTS:
             raise ValueError(f"sort {self.sort!r}: one of {', '.join(SORTS)}")
+        if not 0 <= self.queue_size <= QUEUE_MAX:
+            raise ValueError(f"queue_size: 0 (off) to {QUEUE_MAX}")
         names = [r.name.lower() for r in self.resumes]
         if len(names) != len(set(names)):
             raise ValueError("resumes: each needs its own name")
@@ -274,6 +289,7 @@ class LeadsConfig:
             "site_queries": self.site_queries,
             "bookmark_boards": self.bookmark_boards,
             "auto_source_off": self.auto_source_off,
+            "queue_size": self.queue_size,
         }
 
 
@@ -324,6 +340,7 @@ def load(paths: HubPaths) -> LeadsConfig:
         "port",
         "fresh_minutes",
         "fresh_every_minutes",
+        "queue_size",
     ):
         with contextlib.suppress(TypeError, ValueError):
             setattr(cfg, key, int(raw.get(key, getattr(cfg, key))))

@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.171.0] - 2026-12-20
+
+- feat(health): give every scheduled job without its own complete check a line from its output contract
+- feat(career): prepare the board's top leads as an apply queue, drafts only in model hours
+
 ## [0.170.10] - 2026-12-20
 
 - fix(health): raise a todo for a failing leads source; turn it off only with the auto_source_off opt-in

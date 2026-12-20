@@ -72,6 +72,10 @@ BUILTIN: dict[str, list[str | dict[str, Any]]] = {
         },
     ],
     "career-leads-fresh": [f"{A}/career/leads"],
+    # the apply queue (ADR-0106): each run stamps queue.json, drafts or not
+    "career-leads-prepare": [
+        {"path": f"{A}/career/leads/queue.json", "fresh_within": "2h", "json": True}
+    ],
     "career-coding": [{"path": f"{A}/career/coding/state.json", "json": True}],
     "career-presence": [
         {

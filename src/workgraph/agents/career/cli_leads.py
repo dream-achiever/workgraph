@@ -31,6 +31,7 @@ from workgraph.agents.career.leads import (
 from workgraph.agents.career.leads import boards as board_state
 from workgraph.agents.career.leads import config as lcfg
 from workgraph.agents.career.leads import fresh as freshmod
+from workgraph.agents.career.leads import queue as queuemod
 from workgraph.agents.career.leads.normalize import Lead, minutes_since
 from workgraph.agents.career.store import read_obj, read_rows
 from workgraph.agents.context import HubPaths
@@ -39,6 +40,7 @@ from workgraph.state import write_text_atomic
 JOB = "career-leads"
 FRESH_JOB = "career-leads-fresh"
 FRESH_LANE = "leads"  # the fresh job's own schedule lane (Job.lane)
+PREPARE_JOB = queuemod.PREPARE_JOB  # the apply queue's drafting job (ADR-0106)
 
 
 def _log(msg: str) -> None:
@@ -71,6 +73,20 @@ def add_parsers(sub: Any) -> None:
         "--notify", action="store_true", help="banner for jobs posted minutes ago"
     )
     fr.add_argument("--quiet", action="store_true", help="print only the summary line")
+    pq = ls.add_parser(
+        "prepare",
+        help="Prepare the apply queue: the board's top leads with form, résumé, "
+        "answers and (in model hours) drafts (ADR-0106)",
+    )
+    pq.add_argument(
+        "--no-model", action="store_true", help="cheap pieces only, no drafts"
+    )
+    pq.add_argument(
+        "--scheduled",
+        action="store_true",
+        help="run by the schedule: model work obeys the model hours",
+    )
+    pq.add_argument("--quiet", action="store_true", help="print only the summary")
     li = ls.add_parser(
         "list", help="The saved list (default: the latest run, new leads)"
     )
@@ -214,6 +230,12 @@ def add_parsers(sub: Any) -> None:
     c.add_argument("--max-age-days", type=int)
     c.add_argument("--notify", choices=["on", "off"])
     c.add_argument(
+        "--queue-size",
+        type=int,
+        help='the board opens with "Today\'s N", the top N leads prepared to '
+        "apply (0 = off)",
+    )
+    c.add_argument(
         "--tailor-dir",
         help="folder for tailored résumés, a folder per company ('' = the hub)",
     )
@@ -350,6 +372,7 @@ def _leads(args: argparse.Namespace, paths: HubPaths, career_cfg: Any) -> int:
     return {
         "run": _run,
         "fresh": _fresh,
+        "prepare": _prepare,
         "list": _list,
         "open": _open,
         "serve": _serve,
@@ -432,6 +455,8 @@ def _run(
         made = tailor_leads(paths, cfg, leads)
         out = tailored_dir(paths, cfg)
         _log(f"tailored résumés: {len(made)} of {len(leads)} in {out}")
+    if cfg.queue_size:  # drafts too when the model hours are open
+        queue_step(paths, cfg, models=not args.no_model)
     errors = [k for k, v in res.status.items() if v.startswith("error")]
     ai = sum(1 for x in leads if digest.is_ai(x))
     summary = (
@@ -460,6 +485,89 @@ def _run(
     return 0 if ok else 1  # fail only when every source failed
 
 
+def prepare_queue(
+    paths: HubPaths,
+    cfg: lcfg.LeadsConfig,
+    *,
+    models: bool,
+    now: dt.datetime | None = None,
+) -> queuemod.Result:
+    """Prepare the apply queue (ADR-0106). Drafts only when ``models`` and
+    the model hours are open now (not a WFH day or a holiday)."""
+    from workgraph.agents.career import cli as career_cli
+    from workgraph.agents.career import config as career_config
+    from workgraph.agents.hub import model_hours as hours
+    from workgraph.agents.schedule import deadline
+
+    now = now or clock.local()
+    if not models or not cfg.use_model:
+        is_open, why = False, "rules only (no model asked)"
+    else:
+        is_open = models_open(paths, now)
+        why = (
+            ""
+            if is_open
+            else (hours.day_off(paths, now.date()) or "model hours closed")
+        )
+
+    def get_model() -> tuple[Any, str] | None:
+        m = career_cli.try_models(paths, career_config.load(paths))
+        return (m[0], m[1]) if m else None
+
+    get = fetch.cached(lcfg.leads_dir(paths) / "cache", cfg.refetch_hours * 3600)
+    return queuemod.prepare(
+        paths,
+        cfg,
+        fetch=get,
+        models_open=is_open,
+        closed_why=why,
+        get_model=get_model,
+        now=now,
+        seconds_left=deadline.seconds_left,
+        log=_log,
+    )
+
+
+def queue_step(paths: HubPaths, cfg: lcfg.LeadsConfig, *, models: bool) -> None:
+    """The queue inside another run: its failure is reported, never fails
+    that run (the leads are saved already)."""
+    try:
+        _log(prepare_queue(paths, cfg, models=models).line())
+    except (OSError, ValueError, RuntimeError, TimeoutError) as exc:
+        from workgraph import report
+
+        report.exception(
+            "career-leads", "prepare the apply queue", exc,
+            handled=report.Handled.ISOLATE,
+        )  # fmt: skip
+
+
+def _prepare(
+    args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
+) -> int:
+    if not cfg.queue_size:
+        print("the apply queue is off: `career leads config --queue-size 10`")
+        return 0
+    if args.scheduled:
+        from workgraph.agents.hub import model_hours as hours
+
+        hours.mark_background()
+    res = prepare_queue(paths, cfg, models=not args.no_model)
+    b = board.build(paths, cfg)
+    print(res.line())
+    print(b.queue_line)
+    if not args.quiet:
+        for i, it in enumerate(b.queue, 1):
+            only = " (job-board link only)" if it.entry.get("board_only") else ""
+            print(
+                f"  {i:>2}. {it.status:8} {it.card.lead.title[:50]} — "
+                f"{it.card.lead.company[:24]}{only}"
+            )
+    for p in res.problems:
+        print(f"  not prepared: {p}")
+    return 1 if res.problems and not res.prepared else 0
+
+
 def bookmarked_boards(paths: HubPaths, cfg: lcfg.LeadsConfig) -> list[str]:
     """Company boards in your bookmarks (setting ``bookmark_boards``); [] when
     off or the bookmarks cannot be read."""
@@ -486,6 +594,8 @@ def _fresh(
     if res.new:
         get = fetch.cached(lcfg.leads_dir(paths) / "cache", 7 * 86400)
         applylink.resolve_many(paths, res.new, get)  # free steps; no web search
+        if cfg.queue_size:  # a just-posted lead tops the queue: cheap pieces now
+            queue_step(paths, cfg, models=False)
     errors = [k for k, v in res.status.items() if v.startswith("error")]
     print(
         f"{res.day}: {res.fetched} fetched from {len(res.status)} source(s), "
@@ -724,11 +834,8 @@ def _resume(
 
 
 def tailored_dir(paths: HubPaths, cfg: lcfg.LeadsConfig | None = None) -> Path:
-    """The folder of tailored résumés (a folder per company in it): the
-    ``tailor_dir`` setting, else ``leads/tailored`` in the hub."""
-    if cfg is not None and cfg.tailor_dir:
-        return Path(cfg.tailor_dir).expanduser()
-    return lcfg.leads_dir(paths) / "tailored"
+    """The folder of tailored résumés (``config.tailored_dir``)."""
+    return lcfg.tailored_dir(paths, cfg)
 
 
 def tailor_leads(
@@ -962,6 +1069,7 @@ def _config(
     setv("max_age_days", args.max_age_days)
     setv("fresh_minutes", args.fresh_minutes)
     setv("fresh_every_minutes", args.fresh_every_minutes)
+    setv("queue_size", getattr(args, "queue_size", None))
     if args.site_queries is not None:
         queries = [q.strip() for q in args.site_queries.split(",") if q.strip()]
         setv("site_queries", queries)
@@ -1107,6 +1215,36 @@ def fresh_job(cfg: lcfg.LeadsConfig) -> Any:
     )
 
 
+def prepare_job(cfg: lcfg.LeadsConfig) -> Any:
+    """The apply queue's drafting job (ADR-0106): local models, so it starts
+    only inside the model hours; hourly, to finish what the daily run left."""
+    from workgraph.agents.schedule.model import Job, Step
+
+    return Job(
+        name=PREPARE_JOB,
+        steps=[
+            Step(
+                [
+                    "workgraph",
+                    "agents",
+                    "career",
+                    "leads",
+                    "prepare",
+                    "--scheduled",
+                    "--quiet",
+                ],
+                2400,
+            )
+        ],
+        every_minutes=queuemod.PREPARE_EVERY_MINUTES,
+        days=list(cfg.days),
+        requires=["network"],
+        notify="failure",
+        writes=["~/.agents/career"],
+        models=True,
+    )
+
+
 def _schedule(
     args: argparse.Namespace, paths: HubPaths, cfg: lcfg.LeadsConfig, career_cfg: Any
 ) -> int:
@@ -1117,13 +1255,16 @@ def _schedule(
         print(json.dumps(job.to_json(), indent=2))
         if cfg.fresh_minutes:
             print(json.dumps(fresh_job(cfg).to_json(), indent=2))
+        if cfg.queue_size:
+            print(json.dumps(prepare_job(cfg).to_json(), indent=2))
         return 0
     jobs = load_jobs(paths)
     if args.action == "remove":
         jobs.pop(JOB, None)
         jobs.pop(FRESH_JOB, None)
+        jobs.pop(PREPARE_JOB, None)
         save_jobs(paths, jobs)
-        print(f"removed job {JOB} (and {FRESH_JOB})")
+        print(f"removed job {JOB} (and {FRESH_JOB}, {PREPARE_JOB})")
         return 0
     job.validate()
     jobs[JOB] = job
@@ -1133,11 +1274,22 @@ def _schedule(
         jobs[FRESH_JOB] = fj
     else:
         jobs.pop(FRESH_JOB, None)  # just posted turned off
+    if cfg.queue_size:
+        pj = prepare_job(cfg)
+        pj.validate()
+        jobs[PREPARE_JOB] = pj
+    else:
+        jobs.pop(PREPARE_JOB, None)  # the apply queue turned off
     save_jobs(paths, jobs)
     when = ",".join(cfg.days) if cfg.days else "daily"
     print(f"added job {JOB}: {when} at {cfg.at} (missed: on wake the same day)")
     if cfg.fresh_minutes:
         print(f"added job {FRESH_JOB}: every {cfg.fresh_every_minutes} min")
+    if cfg.queue_size:
+        print(
+            f"added job {PREPARE_JOB}: every {queuemod.PREPARE_EVERY_MINUTES} min "
+            "inside the model hours (drafts for the apply queue)"
+        )
     return 0
 
 

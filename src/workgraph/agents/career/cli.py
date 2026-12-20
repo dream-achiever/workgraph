@@ -476,6 +476,10 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig)
             "applying: "
             + applytime.summary(paths, leads_cfg, pipeline.load(paths)["jobs"])
         )
+    if leads_cfg is not None and leads_cfg.queue_size:
+        from workgraph.agents.career.leads import board as leads_board
+
+        print(leads_board.build(paths, leads_cfg).queue_line)
     for line in reminders(paths, today):
         print(f"waiting: {line}")
     return 0
