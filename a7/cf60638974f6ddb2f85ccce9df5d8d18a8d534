@@ -1,0 +1,37 @@
+src/workgraph/agents/hub/feature_hooks.py
+  s_7b95e3de7d6aa5::t_1dbfdc57081f37 1-115
+tests/test_feature_hooks.py
+  s_7b95e3de7d6aa5::t_eef6017a686b7d 1-124
+src/workgraph/agents/career/feature.toml
+  s_7b95e3de7d6aa5::t_5f0e1bc0c58928 30-39
+src/workgraph/agents/health/checks.py
+  s_7b95e3de7d6aa5::t_e7786c3632c119 20,164
+src/workgraph/agents/health/fixes.py
+  s_7b95e3de7d6aa5::t_0b92f4d2c83013 27,31,109-111,141,158,179-180,212,239,242,261,266,318,320-321
+src/workgraph/agents/health/playbook.py
+  s_7b95e3de7d6aa5::t_aaf19b930b1055 22,73,109
+src/workgraph/agents/health/providers.py
+  s_7b95e3de7d6aa5::t_35deb61bb9e811 31,137-138,192,221,230,380,429,515
+src/workgraph/agents/health/run.py
+  s_7b95e3de7d6aa5::t_74c35f0b12715f 13,31,93,142,144,148,150
+src/workgraph/agents/health/watch.py
+  s_7b95e3de7d6aa5::t_2f97093c211844 33,39,473,484,500
+src/workgraph/agents/study/feature.toml
+  s_7b95e3de7d6aa5::t_cb0c139952c355 12-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a7cf60638974f6ddb2f85ccce9df5d8d18a8d534",
+  "prompts": {},
+  "sessions": {
+    "s_7b95e3de7d6aa5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "348f4f0b-8aa7-401e-9991-4dfedf445674",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
