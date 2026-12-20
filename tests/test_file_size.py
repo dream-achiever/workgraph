@@ -33,7 +33,6 @@ OVER: dict[str, int] = {
     "agents/schedule/runner.py": 848,
     "agents/study/bookmarks.py": 891,
     "agents/study/cli.py": 1356,
-    "agents/study/cli_manage.py": 806,
     "agents/study/cli_site.py": 1329,
     "agents/study/generate.py": 905,
     "agents/study/history.py": 925,
@@ -95,6 +94,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.study.check",
         "agents.study.check_review",
         ("panel_review", "confirm"),
+    ),
+    (
+        "agents.study.cli_manage",
+        "agents.study.cli_config",
+        ("_config",),
     ),
 ]
 SPLITS = [
