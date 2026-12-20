@@ -61,6 +61,11 @@ MOVES = [
     ),
     ("workgraph.agents.improve.complete", "workgraph.agents.hub.complete", None),
     ("workgraph.agents.improve.metrics", "workgraph.agents.hub.metrics", None),
+    (
+        "workgraph.agents.study.claims",
+        "workgraph.agents.hub.claims",
+        "split",
+    ),
 ]
 
 

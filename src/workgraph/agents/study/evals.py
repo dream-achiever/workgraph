@@ -217,7 +217,7 @@ def _is_wrong(case: Case, sentence: str) -> int:
 
 
 def claims_case(chat: gen.Chat, model: str, case: Case, log: Log) -> dict[str, Any]:
-    from workgraph.agents.study import claims as claimsmod
+    from workgraph.agents.hub import claims as claimsmod
 
     rows = claimsmod.judge(chat, model, case.q, claimsmod.split(case.answer), "", log)
     if rows is None:

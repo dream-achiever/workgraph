@@ -105,7 +105,7 @@ def worth_checking(answer: str) -> bool:
         return False
     except ValueError:
         pass
-    from workgraph.agents.study import claims
+    from workgraph.agents.hub import claims
 
     return bool(claims.split(text, limit=1))
 
@@ -153,7 +153,7 @@ def check(
     log: Log = lambda _m: None,
 ) -> dict[str, Any]:
     """The verdict report. ``status``: checked | no-claims | failed."""
-    from workgraph.agents.study import claims as claimsmod
+    from workgraph.agents.hub import claims as claimsmod
 
     items = claimsmod.split(req.answer, limit=MAX_CLAIMS)
     base: dict[str, Any] = {"judge": judge, "model": req.model}
