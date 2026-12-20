@@ -160,8 +160,6 @@ layers = [
 ]
 broken_contract_guidance = "Imports point downward only: entry > features > hub > core > platform (docs/architecture/adr/0105-layered-architecture-one-adr-series.md). Move the shared code down a layer or register it; never add an ignore."
 ignored_imports = [
-    "workgraph.agents.review -> workgraph.agents.evolve.report",
-    "workgraph.agents.review -> workgraph.agents.learn.report",
     "workgraph.agents.sync -> workgraph.agents.study.schedule_refresh",
 ]
 
@@ -224,8 +222,6 @@ ignored_imports = [
     "workgraph.agents.evolve.track -> workgraph.agents.plan.evidence",
     "workgraph.agents.improve.cli_metrics -> workgraph.agents.study.cli",
     "workgraph.agents.learn.scan -> workgraph.agents.plan.tracker",
-    "workgraph.agents.review -> workgraph.agents.evolve.report",
-    "workgraph.agents.review -> workgraph.agents.learn.report",
     "workgraph.agents.study.index_source -> workgraph.agents.career.stories",
     "workgraph.agents.study.readiness -> workgraph.agents.career.coding.report",
     "workgraph.agents.study.readiness -> workgraph.agents.career.mock",

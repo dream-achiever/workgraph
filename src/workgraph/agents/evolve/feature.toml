@@ -1,0 +1,8 @@
+# Hooks and checks of this feature (ADR-0082, ADR-0104, ADR-0105).
+feature = "agents.evolve"
+
+# Code other packages reach through agents/hub/feature_hooks.py (ADR-0105).
+
+[[hooks]]
+name = "evolve.report"
+entry = "workgraph.agents.evolve.report"

@@ -32,6 +32,7 @@ from typing import Any
 
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.agents.review_rank import WORK_STALE_DAYS as WORK_STALE_DAYS
 from workgraph.agents.review_rank import _age_days as _age_days
 from workgraph.state import write_text_atomic
@@ -310,7 +311,8 @@ def session_block(
         pass
     try:
         from workgraph.agents.hub import learn_config as learn_cfg
-        from workgraph.agents.learn.report import waiting_count
+
+        waiting_count = feature_hooks.load("learn.report").waiting_count
 
         learn = learn_cfg.load(paths)
         waiting_learn = waiting_count(paths, learn) if learn.sources else 0
@@ -339,7 +341,7 @@ def session_block(
     if counts:
         lines.append("workgraph hub: " + "; ".join(counts) + ".")
     try:
-        from workgraph.agents.evolve.report import session_line
+        session_line = feature_hooks.load("evolve.report").session_line
 
         evolve = session_line(paths)
         if evolve:
