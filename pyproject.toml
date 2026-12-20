@@ -218,7 +218,6 @@ ignored_imports = [
     "workgraph.agents.evolve.signals -> workgraph.agents.study.coverage",
     "workgraph.agents.evolve.signals -> workgraph.agents.study.srs",
     "workgraph.agents.improve.cli_metrics -> workgraph.agents.study.cli",
-    "workgraph.agents.learn.scan -> workgraph.agents.plan.tracker",
     "workgraph.agents.study.index_source -> workgraph.agents.career.stories",
     "workgraph.agents.study.readiness -> workgraph.agents.career.coding.report",
     "workgraph.agents.study.readiness -> workgraph.agents.career.mock",

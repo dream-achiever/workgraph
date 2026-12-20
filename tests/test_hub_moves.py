@@ -86,6 +86,11 @@ MOVES = [
         "workgraph.agents.hub.plan_evidence",
         "run_check",
     ),
+    (
+        "workgraph.agents.plan.tracker",
+        "workgraph.agents.hub.plan_tracker",
+        "tracker_ids",
+    ),
 ]
 
 
