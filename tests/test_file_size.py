@@ -170,6 +170,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.doctor_skills",
         ("check_skills", "check_skill_size", "check_skill_hygiene"),
     ),
+    (
+        "agents.mcp_gate",
+        "agents.mcp_gate_policy",
+        ("load_policy", "classify", "fingerprint"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
