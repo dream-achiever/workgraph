@@ -25,8 +25,8 @@ record series existed (`docs/decisions/` 001-026 and `docs/architecture/adr/` 00
    |---|---|---|---|
    | 1 | platform | `workgraph` (root), `state`, `clock`, `report`, `featurelog`, `log`, `config`, `platform`, `paths` | stdlib and third-party only |
    | 2 | core | `db`, `graph`, `discovery`, `scheduler`, `jobs`, `workers`, `events`, `plugins`, `mcp`, `daemon`, `gitdiff`, `framework`, `di`, `ipc`, `instance`, `uv_tool_pin`, `checkouts`, `drift`, `index_health`, `stats`, `mcp_init`, `preflight`, `runconfigs`, `watch`, `doctor` | platform |
-   | 3 | hub | every `workgraph.agents.*` module that is not a feature or entry: context, secrets, todo, lessons, worklog, guard, mcp_gate/proxy, schedule, localmodels, health, handoff, sync, backup, doctor, clients … | core, platform |
-   | 4 | features | `agents.study`, `career`, `brief`, `evolve`, `improve`, `learn`, `plan`, `bench`, `precommit`, `query_guard` | hub, core, platform; never another feature |
+   | 3 | hub | every `workgraph.agents.*` module that is not a feature or entry: context, secrets, todo, lessons, worklog, guard, mcp_gate/proxy, query_guard (the proxy's read-only guard), schedule, localmodels, health, handoff, sync, backup, doctor, clients … | core, platform |
+   | 4 | features | `agents.study`, `career`, `brief`, `evolve`, `improve`, `learn`, `plan`, `bench`, `precommit` | hub, core, platform; never another feature |
    | 5 | entry | `workgraph.__main__`, `workgraph.support`, `agents.cli`, `agents.skill_park_cli` | anything (wiring only) |
 
    A feature's own `cli*.py` modules stay inside the feature package and so in the feature

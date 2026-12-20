@@ -24,7 +24,7 @@ def ask(prompt: str) -> str | None:
 
 
 def print_sync(paths: HubPaths) -> None:
-    from workgraph.agents.sync import run_sync
+    from workgraph.agents.resync import run_sync
 
     report = run_sync(paths, projects=False)
     print(f"{len(report.changes)} change(s) synced")

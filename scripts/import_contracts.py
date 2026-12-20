@@ -87,7 +87,8 @@ FEATURES = [
     "workgraph.agents.plan",
     "workgraph.agents.bench",
     "workgraph.agents.precommit",
-    "workgraph.agents.query_guard",
+    # query_guard is not a feature: it is the read-only guard inside the hub's
+    # MCP proxy/gate/wrapper and imports only hub and platform (hub layer)
 ]
 ENTRY = [
     "workgraph.__main__",

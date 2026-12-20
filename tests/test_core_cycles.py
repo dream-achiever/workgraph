@@ -47,6 +47,8 @@ def test_real_schedulers_fit_the_discovery_protocols() -> None:
 # (importer package, imported package): the edge that closed a cycle and is
 # gone now. Each row fails on the code before its fix.
 CUT = [
+    ("workgraph.agents.trigger", "workgraph.agents.sync"),
+    ("workgraph.agents.terminal", "workgraph.agents.sync"),
     ("workgraph.agents.review_rank", "workgraph.agents.review"),
     ("workgraph.agents.patch_stage", "workgraph.agents.pending"),
     ("workgraph.agents.pending", "workgraph.agents.cli"),
@@ -129,3 +131,14 @@ def test_moved_names_unknown_name_and_warning(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv(wiring.WARN_ENV, "1")
     with pytest.warns(DeprecationWarning, match="moved to json"):
         get("dumps")
+
+
+def test_resync_reaches_the_patched_orchestrator(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from workgraph.agents import resync, sync
+
+    seen: list[object] = []
+    monkeypatch.setattr(sync, "run_sync", lambda *a, **k: seen.append((a, k)) or "r")
+    assert resync.run_sync("p", projects=False) == "r"
+    assert seen == [(("p",), {"projects": False})]

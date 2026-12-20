@@ -265,7 +265,7 @@ def add_trigger_parser(asub: Any) -> None:
 
 
 def cmd_trigger(args: Any, paths: Any) -> int:
-    from workgraph.agents.sync import run_sync
+    from workgraph.agents.resync import run_sync
 
     home = paths.home
     sub = args.trigger_command
