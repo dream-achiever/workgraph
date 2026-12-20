@@ -1,0 +1,23 @@
+pyproject.toml
+  s_7b95e3de7d6aa5::t_d736f70cbbf2d4 157
+src/workgraph/agents/backup.py
+  s_7b95e3de7d6aa5::t_371a3d4ee9c9df 105-126
+src/workgraph/agents/backup_restore.py
+  s_7b95e3de7d6aa5::t_cb24467072d9ef 1-310
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3395818e3672069849d0a8f1e8dffa16c88ed515",
+  "prompts": {},
+  "sessions": {
+    "s_7b95e3de7d6aa5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "348f4f0b-8aa7-401e-9991-4dfedf445674",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
