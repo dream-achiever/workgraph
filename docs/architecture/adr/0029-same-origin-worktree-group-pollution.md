@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-23
-- **Related:** [Investigation 010](../../decisions/investigation-010-same-origin-worktree-group-pollution.md),
+- **Related:** [Investigation 010](../investigations/investigation-010-same-origin-worktree-group-pollution.md),
   [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 7,
   [ADR-0025](./0025-branch-commit-dimension-honesty.md),
   Phase 1 `repos group suggest`, Phase 2–4 `graph.correlate`

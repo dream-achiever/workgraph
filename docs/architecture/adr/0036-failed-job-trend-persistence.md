@@ -3,7 +3,7 @@
 - **Status:** Accepted — Option (a), reset policy (a1) (reset on `mark_succeeded`)
 - **Date:** 2026-08-15 (decided 2026-08-22)
 - **Related:** R33 / R34 (`docs/architecture/RISKS.md`),
-  [Investigation 036](../../decisions/investigation-036-failed-job-recovery-and-visibility-gap.md),
+  [Investigation 036](../investigations/investigation-036-failed-job-recovery-and-visibility-gap.md),
   `src/workgraph/db/__init__.py` (`JobStore.enqueue_debounced`),
   `src/workgraph/doctor.py` (`DoctorReport` / `inspect_data_dir` / `run_doctor`),
   `src/workgraph/discovery/models.py::coalesce_key_for`,

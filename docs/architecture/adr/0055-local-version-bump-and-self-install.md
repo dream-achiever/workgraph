@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-09
-- **Supersedes:** [Decision 010](../../decisions/010-release-please.md) (Release Please)
+- **Supersedes:** [Decision 010](legacy-010-release-please.md) (Release Please)
 - **Related:** ADR-0038 (daemon self-update), ADR-0040 (self-update source from
   `origin`), `scripts/install-git-hooks.sh`
 

@@ -23,8 +23,9 @@ src/workgraph/
 ├── graph/                      # cross_repo_edges, correlate, blast, affected_tests
 └── mcp/                        # FastMCP tools + freshness / ranking / merge
 tests/                          # Pytest modules
-docs/decisions/                 # Scaffold / investigations (3-digit)
-docs/architecture/              # System design + ADRs (4-digit)
+docs/architecture/              # System design
+├── adr/                        # Every decision: NNNN-*.md, legacy-NNN-*.md (ADR-0105)
+└── investigations/             # Evidence gathered before a decision
 ```
 
 See [BUILT.md](../BUILT.md) for shipped capabilities and permanent non-goals.

@@ -1,21 +1,53 @@
 # Architecture Decision Records
 
-## Two-tier decision log
+## One decision series (ADR-0105)
 
-workgraph keeps **two independent decision series**. They do **not** share a
-counter — by design.
+Every decision lives in this directory. New decisions take the next four-digit
+number (`0106`, …). Until [ADR-0105](./0105-layered-architecture-one-adr-series.md)
+there was a second series in `docs/decisions/` (scaffold and tooling choices,
+`001`-`026`); those records moved here **with their numbers kept**, as
+`legacy-NNN-….md`, and the investigations moved to
+[`../investigations/`](../investigations/README.md). Old `decisions/…` links
+redirect to the new pages.
 
-| Location | What belongs here | Numbering |
-|----------|-------------------|-----------|
-| **This directory** (`docs/architecture/adr/`) | Architecture-significant decisions (storage, watching, product scope, parsing boundary, plugin host surface, …) | `0001+` (zero-padded four digits) |
-| [`docs/decisions/`](../../decisions/index.md) | Broader log: scaffold/tooling choices, investigations, implementation-level decisions | `001+` (zero-padded three digits) plus `investigation-NNN-…` |
+Why a `legacy-` prefix and not new numbers: code comments, tests, commit
+messages and other records cite "Decision 023" or "Decision 026 §5"; renumbering
+would break every such citation, and `0023` or `0026` would collide with
+ADR-0023 and ADR-0026, which already exist. The prefix keeps each citation
+findable and unambiguous ("Decision NNN" = `legacy-NNN`, "ADR-NNNN" = `NNNN`).
 
-When a Phase brief asks for a path under `docs/decisions/` that would collide
-with an existing scaffold ID, follow **Decision 023**: put a short scaffold
-pointer in `docs/decisions/`, and put the full architecture text here under the
-next ADR number (example: Decision 023 → [ADR-0020](./0020-cross-repo-scope-and-non-goals.md)).
+## Legacy decisions (001-026)
 
-Do not renumber or consolidate either series to “fix” a collision.
+| Decision | Title |
+|----------|-------|
+| [001](./legacy-001-language-python.md) | Python 3.12+ (supersedes Go ADR) |
+| [002](./legacy-002-src-layout.md) | `src/` layout |
+| [003](./legacy-003-uv.md) | uv as package manager |
+| [004](./legacy-004-ruff-and-black.md) | Ruff lint + Black format (and why both) |
+| [005](./legacy-005-mypy.md) | MyPy strict |
+| [006](./legacy-006-pytest.md) | Pytest + coverage gate |
+| [007](./legacy-007-mkdocs.md) | MkDocs Material |
+| [008](./legacy-008-pre-commit.md) | pre-commit hooks |
+| [009](./legacy-009-github-actions.md) | GitHub Actions CI — **superseded by ADR-0090** |
+| [010](./legacy-010-release-please.md) | Release Please (superseded by ADR-0055) |
+| [011](./legacy-011-dependabot.md) | Dependabot — **superseded by ADR-0090** |
+| [012](./legacy-012-codeowners.md) | CODEOWNERS |
+| [013](./legacy-013-governance.md) | License and community files |
+| [014](./legacy-014-milestone-1-boundary.md) | No business logic in M1 (superseded by Decision 015) |
+| [015](./legacy-015-core-framework.md) | Core framework M2a scope |
+| [016](./legacy-016-coverage-gate.md) | Coverage fail_under 90% |
+| [017](./legacy-017-mvp-before-daemon.md) | MVP sync before daemon (defer M4a/M4b) (superseded by Decision 022, ADR-0018) |
+| [018](./legacy-018-codegraph-plugin.md) | CodeGraph plugin (M3.1) |
+| [019](./legacy-019-graphify-plugin.md) | Graphify plugin (M3.2) |
+| [020](./legacy-020-job-handler-wiring.md) | Job handler wiring (M3.3) |
+| [021](./legacy-021-workgraph-watch.md) | `workgraph watch` MVP (M3.4) |
+| [022](./legacy-022-daemon-lifecycle.md) | Daemon lifecycle (M4a, macOS) |
+| [023](./legacy-023-cross-repo-scope-and-non-goals.md) | Cross-repo scope & non-goals (Phase 0; see ADR-0020) |
+| [024](./legacy-024-frozen-vision-v1.md) | Frozen vision v1.0 (`VISION.md`) |
+| [025](./legacy-025-change-coupling-scoring.md) | Change-coupling scoring (Phase 4) |
+| [026](./legacy-026-edge-aware-ranking-fusion.md) | Edge-aware ranking fusion (Phase 5a) |
+
+## ADRs
 
 | ADR | Title | Status |
 |-----|-------|--------|

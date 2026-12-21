@@ -4,8 +4,8 @@
 - **Date:** 2026-07-15
 - **Supersedes (partial):** [ADR-0006](./0006-service-manager.md) (macOS LaunchAgent slice only),
   [ADR-0012](./0012-daemon-ipc.md) (ping scaffolding only)
-- **Related:** [Decision 017](../../decisions/017-mvp-before-daemon.md),
-  [Decision 022](../../decisions/022-daemon-lifecycle.md)
+- **Related:** [Decision 017](legacy-017-mvp-before-daemon.md),
+  [Decision 022](legacy-022-daemon-lifecycle.md)
 
 ## Context
 

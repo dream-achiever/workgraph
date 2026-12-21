@@ -5,7 +5,7 @@
 - **Related:** [ADR-0021](./0021-parsing-boundary-interface-defs.md),
   [ADR-0023](./0023-contract-match-via-codegraph.md), R40
   (`docs/architecture/RISKS.md`),
-  [Investigation 046](../../decisions/investigation-046-r40-wildcard-import-candidate-file-gap.md),
+  [Investigation 046](../investigations/investigation-046-r40-wildcard-import-candidate-file-gap.md),
   `src/workgraph/graph/codegraph_routes.py`
 
 ## Context

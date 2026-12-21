@@ -5,7 +5,7 @@ call, or a subprocess invocation whose `argv[0]` is a literal string — must
 have a row here. Enforced by `scripts/check_external_binary_deps.py`
 (pre-commit + `scripts/check.sh`): a referenced
 binary name missing from this table fails the build. See
-[Investigation 033](../decisions/investigation-033-external-dependency-audit-procedure.md)
+[Investigation 033](investigations/investigation-033-external-dependency-audit-procedure.md)
 for the full audit procedure and the [R30](RISKS.md) incident that motivated it.
 
 Unlike `scripts/check_persisted_path_resolve.py`, this check has **no
