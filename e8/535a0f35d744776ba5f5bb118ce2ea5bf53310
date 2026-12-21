@@ -1,0 +1,25 @@
+scripts/package_map.py
+  s_47cc04d33f494d::t_1ef1e39b1a8175 1-219
+  s_47cc04d33f494d::t_9a6c4f1abc0198 220-221
+docs/architecture/ARCHITECTURE.md
+  s_47cc04d33f494d::t_226bba02cd3393 3-62,67-85,88-206
+  s_47cc04d33f494d::t_4b36c1e42161e5 207-251
+tests/test_package_map.py
+  s_47cc04d33f494d::t_f85ef96ac5eb6a 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e8535a0f35d744776ba5f5bb118ce2ea5bf53310",
+  "prompts": {},
+  "sessions": {
+    "s_47cc04d33f494d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6a702650-4313-45c5-8d7b-733631971da8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
