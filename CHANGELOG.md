@@ -12,6 +12,104 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.1] - 2026-12-22
+
+- refactor(core): move the SIGUSR1 stack dump to platform module stackdump so __main__ no longer imports support
+- refactor(discovery): name the schedulers through Protocols so discovery no longer imports scheduler
+- refactor(agents): move fold_value into capabilities so capabilities no longer imports doctor
+- refactor(agents): move copy_skill into backup so bundle_import no longer imports bundle
+- refactor(agents): move the connection registry readers into credentials so credentials no longer imports connections
+- refactor(agents): split the MCP client export into mcp_export so mcp_clients no longer imports mcp_admin or mcp_scopes
+- refactor(agents): move the MCP risk-block helpers into mcp_risk so mcp_wrap no longer imports mcp_admin
+- refactor(agents): move the terminal helpers into agents.terminal so pending and localmodels no longer import the agents CLI
+- refactor(agents): move shared review and pending helpers down (review_rank, pending_store) so review_rank and patch_stage no longer import back
+- refactor(agents): place query_guard in the hub layer and late-bind the hub sync through agents.resync
+- refactor(agents): move the brief LaunchAgent helper into hub.brief_launchd so schedule no longer imports brief
+- fix(discovery): keep TYPE_CHECKING importable from discovery.service, an old public name the Protocol change dropped
+- refactor(agents): name run_doctor by reference in the health snapshot so health no longer imports doctor
+- refactor(agents): keep HANDOFF_EVENTS in handoff.config so handoff no longer imports hooks
+- refactor(agents): move launch_entry into mcp_wrap so lifecycle no longer imports mcp_admin
+- refactor(agents): move the read-only SQL, Mongo and AWS checks into mcp_refusal so mcp_gate no longer imports mcp_proxy
+- refactor(agents): name the work-log readers by reference in component stats so components no longer imports worklog
+- refactor(agents): move the local-model policy into hub.model_policy so schedule reads power and battery settings from the hub
+- refactor(agents): name the local-model delegate by reference in schedule failure advice so schedule no longer imports localmodels
+- refactor(agents): move the claim splitter into hub.claims so factcheck no longer imports study for it
+- refactor(agents): move the career config into hub.career_config so study reads it without importing career
+- refactor(agents): move the STAR story helpers into hub.stories_star so study.star no longer imports career
+- refactor(agents): move the curriculum into hub.curriculum, keeping the built-in toml in study, so career, evolve and goalsync no longer import study for it
+- refactor(agents): reach study and career from health through feature hooks declared in feature.toml, so health no longer imports a feature
+- refactor(agents): reach the leads config and site goals from goalsync through feature hooks, so goalsync no longer imports career or study
+- refactor(agents): reach the study model picker from doctor through a feature hook, so doctor no longer imports study
+- refactor(agents): reach the study job and notes index from localmodels through feature hooks, so localmodels no longer imports study
+- refactor(agents): reach the evolve and learn session lines from review through feature hooks, so review no longer imports a feature
+- refactor(agents): run the study schedule refresh from hub sync through a feature hook, keeping sync.sync_jobs as an old name, so sync no longer imports study
+- refactor(agents): move the plan evidence checks into hub.plan_evidence so evolve no longer imports plan for them
+- refactor(agents): move the plan tracker into hub.plan_tracker so learn no longer imports plan
+- refactor(brief): read study, career and learn lines for the brief through feature hooks, so brief no longer imports another feature
+- refactor(evolve): reach study models, cards and coverage and improve facts through feature hooks and parse_json from hub.llm, so evolve no longer imports another feature
+- refactor(improve): reach the study chat adapter from improve metrics through a feature hook, so improve no longer imports study
+- refactor(career): reach study modules from career through feature hooks, so career no longer imports study
+- refactor(study): reach career stories, mock, kata, voice and the leads config from study through feature hooks, so study no longer imports career
+- perf(agents): scan only the agents package for feature hooks and drop the hub.metrics import, so the first hook lookup costs about 7 ms, not 74
+- refactor(agents): split the hub export and its file filters out of backup into backup_export and backup_filter, with a size test that keeps files under 800 lines
+- refactor(agents): move the backup commands into backup_cli, which reads backup's names at call time, and keep the old command names on backup
+- refactor(agents): split backup restore, prune and schedule into backup_restore, so backup is under 800 lines
+- refactor(agents): move the work-item commands into worklog_cli, keeping worklog.cmd_work, add_work_parser and a patchable _dispatch on worklog
+- refactor(agents): split work-item storage out of worklog into worklog_store, which worklog imports back, so worklog is under 800 lines
+- refactor(study): split the panel review and confirm pass out of study.check into check_review, which check imports back, so check is under 800 lines
+- refactor(study): move the study config command out of cli_manage into cli_config, which cli_manage imports back, so cli_manage is under 800 lines
+- refactor(study): move the Chrome DevTools client out of siteindex_autosignin into siteindex_cdp, which autosignin imports back, so it is under 800 lines
+- refactor(study): move a site's page listing (sitemap, robots.txt, wanted links) out of study.sites into sites_listing, which sites imports back, so sites is under 800 lines
+- refactor(agents): move hiding and unhiding a repo's agent files out of projects into projects_hide, which projects imports back, so projects is under 800 lines
+- refactor(schedule): move running one job step out of schedule.runner into schedule.step, which runner imports back, so runner is under 800 lines
+- refactor(graph): move the coupled-repos report out of graph.blast_radius into graph.coupled_repos, which blast_radius imports back, so it is under 800 lines
+- refactor(study): move finding a bookmark's company and interview rounds out of study.bookmarks into bookmarks_company, which bookmarks imports back, so it is under 800 lines
+- refactor(study): move pack outlining out of study.generate into generate_outline, which generate imports back, so generate is under 800 lines
+- refactor(study): move classifying browser-history visits out of study.history into history_classify, which history imports back, so history is under 800 lines
+- refactor(agents): move feedback event scoring and watches out of feedback into feedback_score, which feedback imports back, so feedback is under 800 lines
+- refactor(study): move the offline page-text fixes out of siteindex_pageaudit into siteindex_pagefix, which pageaudit imports back, so it is under 800 lines
+- refactor(study): move the study-sites job and its steps out of siteindex_run into siteindex_job, which reads siteindex_run's names at call time, so siteindex_run is under 800 lines
+- refactor(study): move picking and seeding the sites to crawl out of siteindex_crawl into siteindex_seed, which crawl imports back, so crawl is under 800 lines
+- refactor(graph): move the GitHub workflow reference finder out of graph.config_refs into graph.workflow_refs, which config_refs imports back, so config_refs is under 800 lines
+- refactor(core): move the run-configurations manifest model and parser out of runconfigs into runconfigs_manifest, which runconfigs imports back
+- refactor(core): move the IDE and script renderers out of runconfigs into runconfigs_render, which runconfigs imports back, so runconfigs is under 800 lines
+- refactor(agents): move the doctor's finding type and runtime checks (hooks, models, launchers, MCP, guard log) out of doctor into doctor_checks, which doctor imports back
+- refactor(agents): move the doctor's skill and instruction-file checks out of doctor into doctor_skills, which doctor imports back, so doctor is under 800 lines
+- refactor(agents): move the MCP gate's policy, tiers and call classification out of mcp_gate into mcp_gate_policy, which mcp_gate imports back
+- refactor(core): put runconfigs_manifest and runconfigs_render in the core layer with runconfigs, and test that every split module stays in its source's layer
+- refactor(agents): move the MCP gate's SQLite store and audit log out of mcp_gate into mcp_gate_store, which mcp_gate imports back
+- refactor(agents): move the MCP gate commands into mcp_gate_cli, which reads mcp_gate's names at call time, so mcp_gate is under 800 lines
+- refactor(agents): move the guard's shell lexer and command splitting out of guard into guard_shell, which guard imports back
+- refactor(agents): move the guard's rules and policy out of guard into guard_rules, which guard imports back, so guard is under 800 lines
+- refactor(study): move the tick and lockscreen job commands out of study.cli into cli_jobs, which reads cli's helpers at call time; cli imports them back
+- refactor(study): move the status, progress and follow commands out of study.cli into cli_status, which reads cli's helpers at call time; cli imports them back
+- refactor(study): move the generate and prepare commands out of study.cli into cli_generate, which reads cli's helpers at call time, so study.cli is under 800 lines
+- refactor(study): move the site sign-in commands out of study.cli_site into cli_site_signin, which reads cli_site's helpers at call time; cli_site imports them back
+- refactor(study): move the site status report out of study.cli_site into cli_site_status, which reads cli_site's helpers at call time, so study.cli_site is under 800 lines
+- refactor(study): move the pack picks (target roles, course and revisit picks, reference passages, related notes) out of study.runner into runner_pick, which runner imports back
+- refactor(study): move the runner's steps (write back, publish, reviews, fixes, improve, understand, tick) out of study.runner into runner_steps, which reads runner's names at call time; runner imports them back
+- refactor(study): move partial pack handling out of study.runner into runner_partial, which runner imports back
+- refactor(study): move the pick score bonuses and basics picker out of study.runner into runner_bonus, which runner imports back, so study.runner is under 800 lines
+- refactor(daemon): move self-update and external tool updates out of daemon into daemon_update, which reads daemon's names at call time; the LaunchAgent labels move to daemon_labels; daemon imports both back
+- refactor(daemon): move the watch LaunchAgent (plist, install, uninstall, start, stop, launchctl calls) out of daemon into daemon_launchd, which reads daemon's names at call time; daemon imports them back
+- refactor(daemon): move the forced reindex out of daemon into daemon_reindex, which reads daemon's names at call time, so daemon is under 800 lines
+- refactor(agents): move the argparse tree of workgraph agents out of agents.cli into cli_parser, which agents.cli imports back
+- refactor(agents): move the mcp and connections commands out of agents.cli into cli_mcp, which reads agents.cli's names at call time; agents.cli imports them back
+- refactor(agents): move the lessons commands out of agents.cli into cli_lessons, which reads agents.cli's names at call time, so agents.cli is under 800 lines
+- refactor(cli): move the argparse tree of the workgraph command out of __main__ into main_parser, which __main__ imports back
+- refactor(cli): move the repos and worktree commands out of __main__ into main_repos, which reads __main__'s names at call time; __main__ imports them back
+- refactor(cli): move the watch and daemon lifecycle commands out of __main__ into main_daemon, which reads __main__'s names at call time; __main__ imports them back
+- refactor(cli): move the reindex and update commands out of __main__ into main_update, which reads __main__'s names at call time; __main__ imports them back
+- refactor(cli): move the doctor, jobs, stats and setup commands out of __main__ into main_ops, which reads __main__'s names at call time, so __main__ is under 800 lines
+- refactor(daemon): keep the names moved to daemon_update, daemon_launchd and daemon_reindex through wiring.moved_names instead of importing them back, so daemon and its split modules no longer import each other
+- refactor(agents): keep the names moved to cli_parser, cli_mcp and cli_lessons through wiring.moved_names instead of importing them back, so agents.cli and its split modules no longer import each other
+- refactor(cli): keep the names moved to main_parser, main_repos, main_daemon, main_update and main_ops through wiring.moved_names instead of importing them back, and move the daemon dispatch table to main_daemon, so __main__ and its split modules no longer import each other
+- refactor(study): keep the names moved to cli_jobs, cli_status and cli_generate through wiring.moved_names instead of importing them back, so study.cli and its split modules no longer import each other
+- refactor(study): keep the names moved to cli_site_signin and cli_site_status through wiring.moved_names instead of importing them back, so study.cli_site and its split modules no longer import each other
+- refactor(study): keep the names moved to runner_steps through wiring.moved_names instead of importing them back, and test that no split module and its source import each other
+- refactor(career): move the leads board page's CSS and JavaScript into board_assets, with board importing the names back (855 -> 665 lines)
+- refactor(study): move the study config's forgiving file and raw-value readers into hub.study_config_io, with study_config importing the names back (816 -> 747 lines)
+
 ## [0.176.0] - 2026-12-20
 
 - feat(study): write packs ahead over work-from-home days and holidays from the office days before them

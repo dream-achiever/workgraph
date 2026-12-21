@@ -316,6 +316,9 @@ def test_board_buttons_record_open_applied_and_undo(
     paths: HubPaths, cfg: lcfg.LeadsConfig
 ) -> None:
     ids = seed_fresh_2026_12_20(paths)
+    # the buttons use the real clock, so the leads are "just posted" today
+    seeded = lcfg.fresh_dir(paths) / "2026-12-20.json"
+    seeded.rename(seeded.with_name(f"{lcfg.today(cfg).isoformat()}.json"))
     lead = ids[0]
     before = pipeline.load(paths)
     assert serve.act(paths, "opened", {"id": lead}) == {"ok": True}
