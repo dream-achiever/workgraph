@@ -1,0 +1,19 @@
+tests/test_file_size.py
+  s_e37c40e9f06860::t_89dedaac71182b 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1a0970f944c9f8aecdecb20ca10c1e485021a6e6",
+  "prompts": {},
+  "sessions": {
+    "s_e37c40e9f06860": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "943f0403-b5c2-49e4-aebe-8bc7b40af221",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
