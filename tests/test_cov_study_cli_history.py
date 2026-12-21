@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from workgraph import clock
 from workgraph.agents import HubPaths
 from workgraph.agents.study import (
     bookmarks_assets,
@@ -33,6 +34,14 @@ from workgraph.agents.study import cli_history as ch
 from workgraph.agents.study import config as cfgmod
 
 TODAY = dt.date.today()
+
+
+@pytest.fixture(autouse=True)
+def _pin_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The commands read ``clock.today()``: pin it to ``TODAY`` so a run that
+    crosses midnight compares against the same date it expects."""
+    real = clock.today
+    monkeypatch.setattr(clock, "today", lambda at=None: real(at) if at else TODAY)
 
 
 @pytest.fixture
