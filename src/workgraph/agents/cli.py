@@ -7,22 +7,13 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any, cast
 
 from workgraph import clock
-from workgraph.agents.cli_lessons import _cmd_lessons as _cmd_lessons
-from workgraph.agents.cli_lessons import _lesson_ids as _lesson_ids
-from workgraph.agents.cli_lessons import _review_lesson_groups as _review_lesson_groups
-from workgraph.agents.cli_mcp import _cmd_connections as _cmd_connections
-from workgraph.agents.cli_mcp import _cmd_mcp as _cmd_mcp
-from workgraph.agents.cli_mcp import _cmd_mcp_update as _cmd_mcp_update
-from workgraph.agents.cli_mcp import _mcp_call as _mcp_call
-from workgraph.agents.cli_mcp import _pairs as _pairs
-from workgraph.agents.cli_parser import _add_server_args as _add_server_args
-from workgraph.agents.cli_parser import _connection_kinds as _connection_kinds
-from workgraph.agents.cli_parser import add_agents_parser as add_agents_parser
 from workgraph.agents.context import HubPaths, SyncContext
 from workgraph.agents.terminal import ask as _ask
 from workgraph.agents.terminal import restart_hint as restart_hint
+from workgraph.wiring import moved_names as _moved_names
 
 
 def _paths(args: argparse.Namespace) -> HubPaths:
@@ -55,7 +46,7 @@ def cmd_agents(args: argparse.Namespace) -> int:
         if command == "hide":
             return _cmd_hide(args, paths)
         if command == "lessons":
-            return _cmd_lessons(args, paths)
+            return cast(int, _here()._cmd_lessons(args, paths))
         if command == "doctor":
             return _cmd_doctor(args, paths)
         if command == "todo":
@@ -65,11 +56,11 @@ def cmd_agents(args: argparse.Namespace) -> int:
         if command == "skills":
             return _cmd_skills(args, paths)
         if command == "mcp-update":
-            return _cmd_mcp_update(args, paths)
+            return cast(int, _here()._cmd_mcp_update(args, paths))
         if command == "mcp":
-            return _cmd_mcp(args, paths)
+            return cast(int, _here()._cmd_mcp(args, paths))
         if command == "connections":
-            return _cmd_connections(args, paths)
+            return cast(int, _here()._cmd_connections(args, paths))
         if command == "work":
             from workgraph.agents import worklog
 
@@ -668,3 +659,25 @@ def _cmd_doctor(args: argparse.Namespace, paths: HubPaths) -> int:
         _hp.save_doctor(paths, findings, clock.local())
     print(doc.to_json(findings) if args.json else "\n".join(doc.render(findings)))
     return 1 if any(f.level == "error" for f in findings) else 0
+
+
+def _here() -> Any:
+    return sys.modules[__name__]
+
+
+__getattr__, __dir__ = _moved_names(
+    __name__,
+    {
+        "_add_server_args": "workgraph.agents.cli_parser",
+        "_cmd_connections": "workgraph.agents.cli_mcp",
+        "_cmd_lessons": "workgraph.agents.cli_lessons",
+        "_cmd_mcp": "workgraph.agents.cli_mcp",
+        "_cmd_mcp_update": "workgraph.agents.cli_mcp",
+        "_connection_kinds": "workgraph.agents.cli_parser",
+        "_lesson_ids": "workgraph.agents.cli_lessons",
+        "_mcp_call": "workgraph.agents.cli_mcp",
+        "_pairs": "workgraph.agents.cli_mcp",
+        "_review_lesson_groups": "workgraph.agents.cli_lessons",
+        "add_agents_parser": "workgraph.agents.cli_parser",
+    },
+)
