@@ -1,0 +1,21 @@
+src/workgraph/agents/study/runner.py
+  s_47cc04d33f494d::t_d3b9372e3b99d2 16,83,425,496,571,614,655-657,663-665,694-695,708,720-748
+tests/test_file_size.py
+  s_47cc04d33f494d::t_31425432e650d8 347-371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3d076be90fbc8dce4d96780400852dddc75d184f",
+  "prompts": {},
+  "sessions": {
+    "s_47cc04d33f494d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6a702650-4313-45c5-8d7b-733631971da8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
