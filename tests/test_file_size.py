@@ -292,6 +292,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "main_ops",
         ("_cmd_doctor", "_cmd_jobs", "_cmd_stats"),
     ),
+    (
+        "agents.career.leads.board",
+        "agents.career.leads.board_assets",
+        ("_CSS", "_JS", "_QUEUE_CSS"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
