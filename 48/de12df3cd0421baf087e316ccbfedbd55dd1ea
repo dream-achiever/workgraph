@@ -1,0 +1,19 @@
+src/workgraph/agents/study/cli.py
+  s_47cc04d33f494d::t_e809c326709243 20,49,188-189,192-194,214,654,681-716
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "48de12df3cd0421baf087e316ccbfedbd55dd1ea",
+  "prompts": {},
+  "sessions": {
+    "s_47cc04d33f494d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6a702650-4313-45c5-8d7b-733631971da8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
