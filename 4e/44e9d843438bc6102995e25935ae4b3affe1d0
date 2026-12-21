@@ -1,0 +1,197 @@
+scripts/mkdocs_redirects.py
+  s_47cc04d33f494d::t_84fb225a440f09 1-59
+  s_47cc04d33f494d::t_a1343e11e0e6ef 60
+tests/test_docs_moves.py
+  s_47cc04d33f494d::t_5868b91a294bfe 1-37
+  s_47cc04d33f494d::t_305b6a76e8042d 38
+.pre-commit-config.yaml
+  s_47cc04d33f494d::t_d4c5fbb9c4e4ee 38
+README.md
+  s_47cc04d33f494d::t_7dd1d0d4e66131 290,419,460
+docs/BUILT.md
+  s_47cc04d33f494d::t_0ba5c180cfac54 80-124,464,611,617,621,625,631,637,639,643,647,652,655,661,666,674-676,678,686,688-689,695,702,705,707-711,713,715
+docs/architecture/CROSS_REPO_ROADMAP.md
+  s_47cc04d33f494d::t_17b6a8d2ab86ca 7,144,193,215,220,223,270,279,330,359-360,386,393,398,418,444,489-490,558,571
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_47cc04d33f494d::t_5e21b03471903b 8
+docs/architecture/LAYOUT.md
+  s_47cc04d33f494d::t_08ffcf30206904 26-28
+docs/architecture/MILESTONES.md
+  s_47cc04d33f494d::t_f918915734eaa2 6,30,70
+docs/architecture/README.md
+  s_47cc04d33f494d::t_1b0e7fa55b6585 8,57
+docs/architecture/RISKS.md
+  s_47cc04d33f494d::t_b3c6c901b99f3e 30-31,34,37,39-40,46
+docs/architecture/ROADMAP.md
+  s_47cc04d33f494d::t_b33441108cd58a 5,18
+docs/architecture/TECH.md
+  s_47cc04d33f494d::t_bc7302d045b921 8,22
+docs/architecture/WORKTREE.md
+  s_47cc04d33f494d::t_3a0b5b83a520c5 12,601-602
+docs/architecture/adr/0015-language-python.md
+  s_47cc04d33f494d::t_8aa575ed756411 113
+docs/architecture/adr/0017-fs-primary-change-detection.md
+  s_47cc04d33f494d::t_44691648d96590 7
+docs/architecture/adr/0018-daemon-lifecycle-m4a.md
+  s_47cc04d33f494d::t_1d66880bd852ae 7-8
+docs/architecture/adr/0020-cross-repo-scope-and-non-goals.md
+  s_47cc04d33f494d::t_e9437d45eb676b 6-7,9,30,101
+docs/architecture/adr/0023-contract-match-via-codegraph.md
+  s_47cc04d33f494d::t_2cf4e792b5d896 8-9
+docs/architecture/adr/0024-pluginhost-query-verbs.md
+  s_47cc04d33f494d::t_25222fb638d73f 13
+docs/architecture/adr/0025-branch-commit-dimension-honesty.md
+  s_47cc04d33f494d::t_7cd647babe1c37 10
+docs/architecture/adr/0028-investigation-009-adoption-registration.md
+  s_47cc04d33f494d::t_8feff7fe2c29b6 5,78
+docs/architecture/adr/0029-same-origin-worktree-group-pollution.md
+  s_47cc04d33f494d::t_edaf539b289ca7 5
+docs/architecture/adr/0030-context-assembly-honesty.md
+  s_47cc04d33f494d::t_8635e2301b485f 5-7
+docs/architecture/adr/0031-worktree-freshness-ancestry.md
+  s_47cc04d33f494d::t_e38ec0c8b8cb99 5
+docs/architecture/adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md
+  s_47cc04d33f494d::t_9edb38c8e139cd 13-15,266,516
+docs/architecture/adr/0033-local-only-tool-call-logging.md
+  s_47cc04d33f494d::t_17b70008ea0113 6,9
+docs/architecture/adr/0034-r40-consumer-side-parsing-boundary-exception.md
+  s_47cc04d33f494d::t_6dfba1bc35d4a0 8
+docs/architecture/adr/0035-workgraph-refs-scope.md
+  s_47cc04d33f494d::t_a2ab3162f77ced 11
+docs/architecture/adr/0036-failed-job-trend-persistence.md
+  s_47cc04d33f494d::t_b6554e989d56b5 6
+docs/architecture/adr/0037-nested-repo-discovery-scope.md
+  s_47cc04d33f494d::t_c141c9338c420e 5
+docs/architecture/adr/0055-local-version-bump-and-self-install.md
+  s_47cc04d33f494d::t_ca0eddb63a18f7 5
+docs/architecture/adr/README.md
+  s_47cc04d33f494d::t_270827cc51d900 3,5-11,13-17,19,21-50
+docs/architecture/adr/legacy-001-language-python.md
+  s_47cc04d33f494d::t_cdb927da76ff7f 15
+docs/architecture/adr/legacy-009-github-actions.md
+  s_47cc04d33f494d::t_acb885ddf12850 5
+docs/architecture/adr/legacy-010-release-please.md
+  s_47cc04d33f494d::t_b34cfaa8581d16 3,8
+docs/architecture/adr/legacy-011-dependabot.md
+  s_47cc04d33f494d::t_86e3674b6cd411 5
+docs/architecture/adr/legacy-013-governance.md
+  s_47cc04d33f494d::t_63e847223e0350 21
+docs/architecture/adr/legacy-014-milestone-1-boundary.md
+  s_47cc04d33f494d::t_d81fbff7c8e7c0 5,28
+docs/architecture/adr/legacy-017-mvp-before-daemon.md
+  s_47cc04d33f494d::t_24fed65775c3e7 5,23
+docs/architecture/adr/legacy-021-workgraph-watch.md
+  s_47cc04d33f494d::t_4b9ce400ed70b1 32
+docs/architecture/adr/legacy-022-daemon-lifecycle.md
+  s_47cc04d33f494d::t_f023db5f0fdb18 8
+docs/architecture/adr/legacy-023-cross-repo-scope-and-non-goals.md
+  s_47cc04d33f494d::t_66b48ead59dd42 8-9,11
+docs/architecture/adr/legacy-024-frozen-vision-v1.md
+  s_47cc04d33f494d::t_4d91092b5e728f 9,19,40
+docs/architecture/adr/legacy-025-change-coupling-scoring.md
+  s_47cc04d33f494d::t_c4e1ca5e8d98a3 8
+docs/architecture/adr/legacy-026-edge-aware-ranking-fusion.md
+  s_47cc04d33f494d::t_6bfd65c1f96369 8
+docs/architecture/investigations/README.md
+  s_47cc04d33f494d::t_25ff6d0dfb2866 1,3-6,8-9
+docs/architecture/investigations/investigation-004-graphify-global-merge-quality.md
+  s_47cc04d33f494d::t_c9119b5be2e710 7,10,195
+docs/architecture/investigations/investigation-005-phase15-walking-skeleton.md
+  s_47cc04d33f494d::t_a7719e938c98dc 7,55
+docs/architecture/investigations/investigation-006-phase5a-edge-aware-ranking.md
+  s_47cc04d33f494d::t_489e7a5eb1740d 7,9
+docs/architecture/investigations/investigation-007-phase5b-blast-radius.md
+  s_47cc04d33f494d::t_e4bf10d4ba4172 8
+docs/architecture/investigations/investigation-008-readme-walkthrough.md
+  s_47cc04d33f494d::t_c772265272e236 8
+docs/architecture/investigations/investigation-010-same-origin-worktree-group-pollution.md
+  s_47cc04d33f494d::t_1b0ebfc2b8cbad 8,193
+docs/architecture/investigations/investigation-011-context-assembly-correctness.md
+  s_47cc04d33f494d::t_1727a19712d0df 8,233
+docs/architecture/investigations/investigation-012-multi-worktree-correctness.md
+  s_47cc04d33f494d::t_dfad52c9aa346a 5,8
+docs/architecture/investigations/investigation-013-datasource-identity-collision.md
+  s_47cc04d33f494d::t_69f2f67110926e 5,8,118
+docs/architecture/investigations/investigation-014-environment-datasource-blast-radius-e2e.md
+  s_47cc04d33f494d::t_e982fda46a332f 8
+docs/architecture/investigations/investigation-015-datasource-hop-ranking.md
+  s_47cc04d33f494d::t_2dc4b4db7196c7 8
+docs/architecture/investigations/investigation-024-adoption-revalidation-post-inv019.md
+  s_47cc04d33f494d::t_a083c3c4199b54 8
+docs/architecture/investigations/investigation-025-production-install-mechanism.md
+  s_47cc04d33f494d::t_663e9378a496e9 8
+docs/architecture/investigations/investigation-026-protobuf-grpc-contract-match-feasibility.md
+  s_47cc04d33f494d::t_7a78fd05374e56 8
+docs/architecture/investigations/investigation-027-live-repo-groups-empty-regression.md
+  s_47cc04d33f494d::t_1e309f2bd3b10b 8
+docs/architecture/investigations/investigation-028-exception-handling-audit.md
+  s_47cc04d33f494d::t_1f4ce9c00c0fad 8
+docs/architecture/investigations/investigation-029-terraform-module-block-feasibility.md
+  s_47cc04d33f494d::t_d938de9c292aa9 8
+docs/architecture/investigations/investigation-030-phase-11-engineering-memory-design.md
+  s_47cc04d33f494d::t_6d6008ff7cc147 8
+docs/architecture/investigations/investigation-031-phase-12-search-design.md
+  s_47cc04d33f494d::t_5d9b370a2d434e 8
+docs/architecture/investigations/investigation-032-phase-12-grep-elimination-implementation.md
+  s_47cc04d33f494d::t_d4da07ff4bf674 8
+docs/architecture/investigations/investigation-033-external-dependency-audit-procedure.md
+  s_47cc04d33f494d::t_c38c7b9ce9b8c7 8
+docs/architecture/investigations/investigation-034-phase-10-deferred-scope.md
+  s_47cc04d33f494d::t_9b046b356e38c8 8
+docs/architecture/investigations/investigation-035-daemon-restart-catchup-resync-gap.md
+  s_47cc04d33f494d::t_f8b51e5a9a289a 8,35
+docs/architecture/investigations/investigation-036-failed-job-recovery-and-visibility-gap.md
+  s_47cc04d33f494d::t_5d1a8caa0165e3 8
+docs/architecture/investigations/investigation-037-codeowners-ownership-annotation-design.md
+  s_47cc04d33f494d::t_be7b491f724a6f 8,98,219,264
+docs/architecture/investigations/investigation-038-positioning-and-benchmark-design.md
+  s_47cc04d33f494d::t_74bf3c550cd54e 8
+docs/architecture/investigations/investigation-039-repo-key-bridge-debugging-friction-only.md
+  s_47cc04d33f494d::t_a2705a85160c15 8
+docs/architecture/investigations/investigation-040-lockfile-version-mismatch-design.md
+  s_47cc04d33f494d::t_5578640f3ac8ee 8
+docs/architecture/investigations/investigation-041-workgraph-stats-local-analytics-design.md
+  s_47cc04d33f494d::t_db84515b39935a 8
+docs/architecture/investigations/investigation-042-worktree-correctness-audit.md
+  s_47cc04d33f494d::t_398f370ca51b1a 8
+docs/architecture/investigations/investigation-043-ci-workflow-config-coupling-design.md
+  s_47cc04d33f494d::t_55b1b78f38b244 8,245-247
+docs/architecture/investigations/investigation-044-k8s-manifest-config-coupling-design.md
+  s_47cc04d33f494d::t_acdefc7aa86ff1 8,211-213
+docs/architecture/investigations/investigation-045-contract-match-zero-signal-diagnosis.md
+  s_47cc04d33f494d::t_db825a20378336 8
+docs/architecture/investigations/investigation-046-r40-wildcard-import-candidate-file-gap.md
+  s_47cc04d33f494d::t_c071e28329dffc 8
+docs/architecture/investigations/investigation-047-tool-call-log-data-sufficiency-check.md
+  s_47cc04d33f494d::t_800cc6ba38b83f 8
+docs/getting-started.md
+  s_47cc04d33f494d::t_de3a17a19fdd4f 31
+docs/index.md
+  s_47cc04d33f494d::t_fb72cc18d7adde 23
+mkdocs.yml
+  s_47cc04d33f494d::t_78f3ef9dd19684 97-123,227-276,281-284
+scripts/check_external_binary_deps.py
+  s_47cc04d33f494d::t_b058d10d9e11d9 11,74-75
+tests/fixtures/docs_decisions_paths.txt
+  s_47cc04d33f494d::t_0fb141333a1bb1 1-75
+tests/test_codeowners.py
+  s_47cc04d33f494d::t_4a97a0043a8100 14
+tests/test_watch.py
+  s_47cc04d33f494d::t_3e26143cd884b1 148-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4e44e9d843438bc6102995e25935ae4b3affe1d0",
+  "prompts": {},
+  "sessions": {
+    "s_47cc04d33f494d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6a702650-4313-45c5-8d7b-733631971da8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
