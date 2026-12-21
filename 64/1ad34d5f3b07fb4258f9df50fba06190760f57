@@ -1,0 +1,19 @@
+src/workgraph/__init__.py
+  s_e37c40e9f06860::t_6e4b76149bb9a8 43,45,51,65-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "641ad34d5f3b07fb4258f9df50fba06190760f57",
+  "prompts": {},
+  "sessions": {
+    "s_e37c40e9f06860": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "943f0403-b5c2-49e4-aebe-8bc7b40af221",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
