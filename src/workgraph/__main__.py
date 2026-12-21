@@ -10,6 +10,7 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any, cast
 
 from workgraph import __version__
 from workgraph import state as _state
@@ -63,55 +64,17 @@ from workgraph.graph.models import CrossRepoEdge
 from workgraph.instance import InstanceConflictError as InstanceConflictError
 from workgraph.instance import read_lock_pid as read_lock_pid
 from workgraph.log import configure_logging as configure_logging
-from workgraph.main_daemon import _cmd_daemon as _cmd_daemon
-from workgraph.main_daemon import _cmd_daemon_install as _cmd_daemon_install
-from workgraph.main_daemon import _cmd_daemon_restart as _cmd_daemon_restart
-from workgraph.main_daemon import _cmd_daemon_start as _cmd_daemon_start
-from workgraph.main_daemon import _cmd_daemon_status as _cmd_daemon_status
-from workgraph.main_daemon import _cmd_daemon_stop as _cmd_daemon_stop
-from workgraph.main_daemon import _cmd_daemon_uninstall as _cmd_daemon_uninstall
-from workgraph.main_daemon import _cmd_watch as _cmd_watch
-from workgraph.main_ops import _cmd_doctor as _cmd_doctor
-from workgraph.main_ops import _cmd_jobs as _cmd_jobs
-from workgraph.main_ops import _cmd_setup as _cmd_setup
-from workgraph.main_ops import _cmd_stats as _cmd_stats
-from workgraph.main_ops import _daemon_label as _daemon_label
-from workgraph.main_ops import _print_surface_report as _print_surface_report
-from workgraph.main_ops import _update_daemon_label as _update_daemon_label
-from workgraph.main_ops import _wait_daemon_responsive as _wait_daemon_responsive
-from workgraph.main_parser import _DAEMON_VERBS as _DAEMON_VERBS
-from workgraph.main_parser import _add_daemon_verb_args as _add_daemon_verb_args
-from workgraph.main_parser import build_parser as build_parser
-from workgraph.main_repos import _cmd_repos as _cmd_repos
-from workgraph.main_repos import _cmd_repos_environment as _cmd_repos_environment
-from workgraph.main_repos import (
-    _cmd_repos_environment_expect as _cmd_repos_environment_expect,
-)
-from workgraph.main_repos import (
-    _cmd_repos_environment_status as _cmd_repos_environment_status,
-)
-from workgraph.main_repos import _cmd_repos_health as _cmd_repos_health
-from workgraph.main_repos import _cmd_worktree as _cmd_worktree
-from workgraph.main_repos import _cmd_worktree_check_newer as _cmd_worktree_check_newer
-from workgraph.main_repos import _cmd_worktree_pin_from as _cmd_worktree_pin_from
-from workgraph.main_update import _active_repo_paths as _active_repo_paths
-from workgraph.main_update import _cmd_reindex as _cmd_reindex
-from workgraph.main_update import _cmd_update as _cmd_update
-from workgraph.main_update import _installed_tool_version as _installed_tool_version
-from workgraph.main_update import _note_development_copy as _note_development_copy
-from workgraph.main_update import _run_reindex as _run_reindex
-from workgraph.main_update import _start_background_reindex as _start_background_reindex
-from workgraph.main_update import _update_agent_hub as _update_agent_hub
 from workgraph.platform import get_platform
 from workgraph.plugins.resolve import ToolNotFoundError as ToolNotFoundError
 from workgraph.stats import ToolCallLogStore as ToolCallLogStore
 from workgraph.watch import load_watch_config
 from workgraph.watch import prepare_watch_app as prepare_watch_app
+from workgraph.wiring import moved_names as _moved_names
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run the CLI. Returns a process exit code."""
-    parser = build_parser()
+    parser = _here().build_parser()
     args = parser.parse_args(argv)
     from workgraph import featurelog
 
@@ -148,18 +111,18 @@ def _dispatch(args: argparse.Namespace) -> int:
         return 0
 
     if args.command == "watch":
-        return _cmd_watch(args)
+        return cast(int, _here()._cmd_watch(args))
 
     if args.command == "daemon":
-        return _cmd_daemon(args)
+        return cast(int, _here()._cmd_daemon(args))
 
-    if args.command in _DAEMON_DISPATCH:
+    if args.command in _here()._DAEMON_DISPATCH:
         # Top-level convenience alias for `daemon <verb>` — same function,
         # same exception handling, proven identical by test_watch_cli.py.
-        return _run_daemon_cmd(_DAEMON_DISPATCH[args.command], args)
+        return _run_daemon_cmd(_here()._DAEMON_DISPATCH[args.command], args)
 
     if args.command == "repos":
-        return _cmd_repos(args)
+        return cast(int, _here()._cmd_repos(args))
 
     if args.command == "mcp":
         return _cmd_mcp(args)
@@ -176,19 +139,19 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_graph(args)
 
     if args.command == "doctor":
-        return _cmd_doctor(args)
+        return cast(int, _here()._cmd_doctor(args))
 
     if args.command == "stats":
-        return _cmd_stats(args)
+        return cast(int, _here()._cmd_stats(args))
 
     if args.command == "jobs":
-        return _cmd_jobs(args)
+        return cast(int, _here()._cmd_jobs(args))
 
     if args.command == "graphify-ignore":
         return _cmd_graphify_ignore(args)
 
     if args.command == "worktree":
-        return _cmd_worktree(args)
+        return cast(int, _here()._cmd_worktree(args))
 
     if args.command == "preflight":
         return _cmd_preflight(args)
@@ -199,13 +162,13 @@ def _dispatch(args: argparse.Namespace) -> int:
         return cmd_runconfigs(args)
 
     if args.command == "setup":
-        return _cmd_setup(args)
+        return cast(int, _here()._cmd_setup(args))
 
     if args.command == "update":
-        return _cmd_update(args)
+        return cast(int, _here()._cmd_update(args))
 
     if args.command == "reindex":
-        return _cmd_reindex(args)
+        return cast(int, _here()._cmd_reindex(args))
 
     print(f"unknown command: {args.command}", file=sys.stderr)
     return 2
@@ -582,19 +545,6 @@ def backup_database(data_dir: Path, *, now: float | None = None) -> Path | None:
     return target
 
 
-# One dispatch table shared by `_cmd_daemon` (nested `daemon <verb>`) and
-# `main()` (top-level `workgraph <verb>` aliases) — same function objects,
-# so the two surfaces cannot diverge in behavior (see _DAEMON_VERBS).
-_DAEMON_DISPATCH: dict[str, Callable[[argparse.Namespace], int]] = {
-    "install": _cmd_daemon_install,
-    "uninstall": _cmd_daemon_uninstall,
-    "start": _cmd_daemon_start,
-    "stop": _cmd_daemon_stop,
-    "restart": _cmd_daemon_restart,
-    "status": _cmd_daemon_status,
-}
-
-
 def _run_daemon_cmd(
     fn: Callable[[argparse.Namespace], int], args: argparse.Namespace
 ) -> int:
@@ -603,6 +553,53 @@ def _run_daemon_cmd(
     except (RuntimeError, FileNotFoundError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 1
+
+
+def _here() -> Any:
+    return sys.modules[__name__]
+
+
+__getattr__, __dir__ = _moved_names(
+    __name__,
+    {
+        "_DAEMON_DISPATCH": "workgraph.main_daemon",
+        "_DAEMON_VERBS": "workgraph.main_parser",
+        "_active_repo_paths": "workgraph.main_update",
+        "_add_daemon_verb_args": "workgraph.main_parser",
+        "_cmd_daemon": "workgraph.main_daemon",
+        "_cmd_daemon_install": "workgraph.main_daemon",
+        "_cmd_daemon_restart": "workgraph.main_daemon",
+        "_cmd_daemon_start": "workgraph.main_daemon",
+        "_cmd_daemon_status": "workgraph.main_daemon",
+        "_cmd_daemon_stop": "workgraph.main_daemon",
+        "_cmd_daemon_uninstall": "workgraph.main_daemon",
+        "_cmd_doctor": "workgraph.main_ops",
+        "_cmd_jobs": "workgraph.main_ops",
+        "_cmd_reindex": "workgraph.main_update",
+        "_cmd_repos": "workgraph.main_repos",
+        "_cmd_repos_environment": "workgraph.main_repos",
+        "_cmd_repos_environment_expect": "workgraph.main_repos",
+        "_cmd_repos_environment_status": "workgraph.main_repos",
+        "_cmd_repos_health": "workgraph.main_repos",
+        "_cmd_setup": "workgraph.main_ops",
+        "_cmd_stats": "workgraph.main_ops",
+        "_cmd_update": "workgraph.main_update",
+        "_cmd_watch": "workgraph.main_daemon",
+        "_cmd_worktree": "workgraph.main_repos",
+        "_cmd_worktree_check_newer": "workgraph.main_repos",
+        "_cmd_worktree_pin_from": "workgraph.main_repos",
+        "_daemon_label": "workgraph.main_ops",
+        "_installed_tool_version": "workgraph.main_update",
+        "_note_development_copy": "workgraph.main_update",
+        "_print_surface_report": "workgraph.main_ops",
+        "_run_reindex": "workgraph.main_update",
+        "_start_background_reindex": "workgraph.main_update",
+        "_update_agent_hub": "workgraph.main_update",
+        "_update_daemon_label": "workgraph.main_ops",
+        "_wait_daemon_responsive": "workgraph.main_ops",
+        "build_parser": "workgraph.main_parser",
+    },
+)
 
 
 if __name__ == "__main__":  # pragma: no cover

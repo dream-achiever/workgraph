@@ -275,7 +275,12 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
     (
         "__main__",
         "main_daemon",
-        ("_cmd_watch", "_cmd_daemon_install", "_cmd_daemon_uninstall"),
+        (
+            "_cmd_watch",
+            "_cmd_daemon_install",
+            "_cmd_daemon_uninstall",
+            "_DAEMON_DISPATCH",
+        ),
     ),
     (
         "__main__",
@@ -318,3 +323,24 @@ def _layer_of(module: str) -> int:
 @pytest.mark.parametrize(("old", "new"), sorted({(o, n) for o, n, _ in MOVED}))
 def test_split_module_is_in_the_layer_of_its_source(old: str, new: str) -> None:
     assert _layer_of(f"workgraph.{new}") == _layer_of(f"workgraph.{old}")
+
+
+def test_a_main_block_is_the_last_statement() -> None:
+    """``python -m workgraph`` runs ``if __name__ == "__main__":`` as soon as it
+    is read: a split that appends code after it (``_here()``, the
+    ``moved_names`` hooks) leaves that code undefined when ``main()`` runs."""
+    import ast
+
+    bad = []
+    for f in sorted(SRC.rglob("*.py")):
+        body = ast.parse(f.read_text(encoding="utf-8")).body
+        for i, n in enumerate(body):
+            if (
+                isinstance(n, ast.If)
+                and isinstance(n.test, ast.Compare)
+                and isinstance(n.test.left, ast.Name)
+                and n.test.left.id == "__name__"
+                and i != len(body) - 1
+            ):
+                bad.append(f"{f.relative_to(SRC)}:{n.lineno}")
+    assert bad == [], "move the __main__ block to the end"

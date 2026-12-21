@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import sqlite3
 import sys
+from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, cast
 
@@ -215,6 +216,20 @@ def _cmd_daemon_status(args: argparse.Namespace) -> int:
         return 4
     # running but not responsive
     return 5
+
+
+# One dispatch table shared by `_cmd_daemon` (nested `daemon <verb>`) and
+# `workgraph.__main__.main()` (top-level `workgraph <verb>` aliases) — same
+# function objects, so the two surfaces cannot diverge in behavior (see
+# _DAEMON_VERBS).
+_DAEMON_DISPATCH: dict[str, Callable[[argparse.Namespace], int]] = {
+    "install": _cmd_daemon_install,
+    "uninstall": _cmd_daemon_uninstall,
+    "start": _cmd_daemon_start,
+    "stop": _cmd_daemon_stop,
+    "restart": _cmd_daemon_restart,
+    "status": _cmd_daemon_status,
+}
 
 
 def _cmd_daemon(args: argparse.Namespace) -> int:
