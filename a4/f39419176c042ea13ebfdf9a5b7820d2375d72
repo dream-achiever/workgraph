@@ -1,0 +1,19 @@
+tests/test_career_leads_apply_fast_phase1.py
+  s_e37c40e9f06860::t_188581fdce6995 319-321
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a4f39419176c042ea13ebfdf9a5b7820d2375d72",
+  "prompts": {},
+  "sessions": {
+    "s_e37c40e9f06860": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "943f0403-b5c2-49e4-aebe-8bc7b40af221",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
