@@ -74,12 +74,15 @@ from workgraph.wiring import moved_names as _moved_names
 
 def main(argv: list[str] | None = None) -> int:
     """Run the CLI. Returns a process exit code."""
-    parser = _here().build_parser()
+    from workgraph.agents import cli_lazy
+
+    words = sys.argv[1:] if argv is None else argv
+    with cli_lazy.only_commands(words):  # build only the named feature's parser
+        parser = _here().build_parser()
     args = parser.parse_args(argv)
     from workgraph import featurelog
 
     # every command is a feature in the feature log (ADR-0098)
-    words = sys.argv[1:] if argv is None else argv
     with featurelog.command(parser, words) as span:
         try:
             return span.exit(_dispatch(args))

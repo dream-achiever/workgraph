@@ -222,95 +222,9 @@ def add_agents_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) 
                 help="File with the command's output, for the next agent ('-': stdin)",
             )
 
-    from workgraph.agents import backup_cli as _backup
-    from workgraph.agents import review as _review
-    from workgraph.agents import worklog as _worklog
+    from workgraph.agents import cli_lazy
 
-    _worklog.add_work_parser(asub)
-    from workgraph.agents import components as _components
-
-    _components.add_parser(asub)
-    from workgraph.agents import feedback as _feedback
-
-    _feedback.add_parser(asub)
-    _backup.add_backup_parser(asub)
-    _review.add_review_parsers(asub)
-    from workgraph.agents import mcp_wrap as _mcp_wrap
-
-    _mcp_wrap.add_gate_parser(asub)
-    from workgraph.agents.bundle import add_bundle_parser
-    from workgraph.agents.setup_plan import add_setup_parser
-
-    add_setup_parser(asub)
-    add_bundle_parser(asub)
-    from workgraph.agents.trigger import add_trigger_parser
-
-    add_trigger_parser(asub)
-    from workgraph.agents.verify_text import add_verify_parser
-
-    add_verify_parser(asub)
-    from workgraph.agents.lint import add_lint_parser
-
-    add_lint_parser(asub)
-    from workgraph.agents.split_doc import add_split_parser
-
-    add_split_parser(asub)
-    from workgraph.agents.pending import add_pending_parser
-
-    add_pending_parser(asub)
-    from workgraph.agents.localmodels.cli import add_models_parsers
-
-    add_models_parsers(asub)
-    from workgraph.agents.brief.cli import add_brief_parser
-
-    add_brief_parser(asub)
-    from workgraph.agents.study.cli import add_study_parser
-
-    add_study_parser(asub)
-    from workgraph.agents.career.cli import add_career_parser
-
-    add_career_parser(asub)
-    from workgraph.agents.goalsync import add_goal_parser
-
-    add_goal_parser(asub)
-    from workgraph.agents.evolve.cli import add_evolve_parser
-
-    add_evolve_parser(asub)
-    from workgraph.agents.learn.cli import add_learn_parser
-
-    add_learn_parser(asub)
-    from workgraph.agents.plan.cli import add_plan_parser
-
-    add_plan_parser(asub)
-    from workgraph.agents.precommit.cli import add_precommit_parser
-
-    add_precommit_parser(asub)
-    from workgraph.agents.bench.cli import add_bench_parser
-
-    add_bench_parser(asub)
-    from workgraph.agents.hub_search import add_search_parser
-
-    add_search_parser(asub)
-
-    from workgraph.agents.source_preflight import add_preflight_parser
-
-    add_preflight_parser(asub)
-
-    from workgraph.agents.schedule.cli import add_schedule_parser
-
-    add_schedule_parser(asub)
-    from workgraph.agents.health.cli import add_health_parser
-
-    add_health_parser(asub)
-    from workgraph.agents.handoff.cli import add_handoff_parser
-
-    add_handoff_parser(asub)
-    from workgraph.agents.adopt import add_adopt_parser
-
-    add_adopt_parser(asub)
-    from workgraph.agents.improve.cli import add_improve_parser
-
-    add_improve_parser(asub)
+    cli_lazy.add_parsers(asub)
     lrev = lsub.add_parser(
         "review", help="Walk pending lessons: promote, reject or skip"
     )

@@ -106,6 +106,7 @@ ENTRY = [
     "workgraph.main_update",
     "workgraph.support",
     "workgraph.agents.cli",
+    "workgraph.agents.cli_lazy",
     "workgraph.agents.cli_lessons",
     "workgraph.agents.cli_mcp",
     "workgraph.agents.cli_parser",
