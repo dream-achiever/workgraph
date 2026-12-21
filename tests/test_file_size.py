@@ -21,9 +21,7 @@ SRC = Path(workgraph.__file__).resolve().parent
 LIMIT = 800
 
 # path under src/workgraph -> its line count when Stage D started (a ceiling)
-OVER: dict[str, int] = {
-    "agents/career/cli_leads.py": 1210,
-}
+OVER: dict[str, int] = {}
 
 
 def _lengths() -> dict[str, int]:
