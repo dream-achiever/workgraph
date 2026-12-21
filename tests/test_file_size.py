@@ -297,6 +297,11 @@ MOVED: list[tuple[str, str, tuple[str, ...]]] = [
         "agents.career.leads.board_assets",
         ("_CSS", "_JS", "_QUEUE_CSS"),
     ),
+    (
+        "agents.hub.study_config",
+        "agents.hub.study_config_io",
+        ("read_obj", "read_rows", "write_json"),
+    ),
 ]
 SPLITS = [
     (f"workgraph.{old}", name, f"workgraph.{new}")
