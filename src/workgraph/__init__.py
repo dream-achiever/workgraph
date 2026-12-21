@@ -40,14 +40,15 @@ def _source_version(root: Path) -> str | None:
 def _read_version() -> str:
     """Resolve the version (single source: pyproject.toml): the checkout's
     own when running from one, else the installed distribution's."""
-    from importlib.metadata import PackageNotFoundError, version
+    from importlib.metadata import PackageNotFoundError
 
+    version = globals().get("version") or __getattr__("version")  # a test patch
     root = source_checkout()
     found = _source_version(root) if root else None
     if found:
         return found
     try:
-        return version("workgraph")
+        return str(version("workgraph"))
     except PackageNotFoundError:
         # Editable/partial checkouts without an installed dist — keep tests honest.
         return "0.176.1"
@@ -61,4 +62,10 @@ def __getattr__(name: str) -> Any:
         found = _read_version()
         globals()["__version__"] = found  # later reads skip this function
         return found
+    if name in ("version", "PackageNotFoundError"):  # old module names, kept
+        import importlib.metadata
+
+        value = getattr(importlib.metadata, name)
+        globals()[name] = value
+        return value
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
