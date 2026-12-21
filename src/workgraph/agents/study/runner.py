@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import os
 import re
+import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -78,29 +79,8 @@ from workgraph.agents.study.runner_pick import reference_passages as reference_p
 from workgraph.agents.study.runner_pick import related_notes as related_notes
 from workgraph.agents.study.runner_pick import revisit_pick as revisit_pick
 from workgraph.agents.study.runner_pick import target_roles as target_roles
-from workgraph.agents.study.runner_steps import (
-    RETRY_AFTER_FAILURE as RETRY_AFTER_FAILURE,
-)
-from workgraph.agents.study.runner_steps import TickResult as TickResult
-from workgraph.agents.study.runner_steps import _needs_core as _needs_core
-from workgraph.agents.study.runner_steps import apply_fixes as apply_fixes
-from workgraph.agents.study.runner_steps import (
-    core_before_publish as core_before_publish,
-)
-from workgraph.agents.study.runner_steps import days_to_write as days_to_write
-from workgraph.agents.study.runner_steps import ensure_written as ensure_written
-from workgraph.agents.study.runner_steps import fresh_picker as fresh_picker
-from workgraph.agents.study.runner_steps import improve_step as improve_step
-from workgraph.agents.study.runner_steps import may_generate as may_generate
-from workgraph.agents.study.runner_steps import publish_pdfs as publish_pdfs
-from workgraph.agents.study.runner_steps import refresh_notes as refresh_notes
-from workgraph.agents.study.runner_steps import republish as republish
-from workgraph.agents.study.runner_steps import schedule_reviews as schedule_reviews
-from workgraph.agents.study.runner_steps import side_files as side_files
-from workgraph.agents.study.runner_steps import tick as tick
-from workgraph.agents.study.runner_steps import understand_step as understand_step
-from workgraph.agents.study.runner_steps import write_back as write_back
 from workgraph.state import write_text_atomic
+from workgraph.wiring import moved_names as _moved_names
 
 
 def packs_dir(paths: HubPaths) -> Path:
@@ -442,7 +422,7 @@ def _generate_locked(
         if not card_pngs(existing):
             render_pack(existing, paths, log)
         try:  # a PDF a stopped run never copied (needs no model)
-            publish_pdfs(paths, cfg, log)
+            _here().publish_pdfs(paths, cfg, log)
         except Exception as exc:
             report.exception("study", "_generate_locked", exc)
             log(f"study PDFs not saved to the notes ({exc})")
@@ -513,7 +493,7 @@ def _generate_locked(
             embed=embed,
             rank=rank if scores or gap or backed else None,
             priority=priority,
-            fresh=fresh_picker(paths, cfg, chat, roles.writer, now, log),
+            fresh=_here().fresh_picker(paths, cfg, chat, roles.writer, now, log),
             basics=basics_picker(paths, cfg, history),
             fits=topic_gate.for_run(paths, cfg, log),
             best=cfg.best_concept,
@@ -588,7 +568,7 @@ def _generate_locked(
     if old is not None:  # recall the checked pack, do not write it again
         log(f"revisit: recall first, then {pick.of} again (no model run)")
         pack = recall.revisit_pack(old, pick.of, pick.concept, list(pick.notes), day)
-        core_before_publish(pack, pick.role, roles, chat, log, model=False)
+        _here().core_before_publish(pack, pick.role, roles, chat, log, model=False)
         return _finish(
             paths, cfg, all_roles, embed, pick, pack, day, now, log, rebuild=rebuild
         )
@@ -631,7 +611,7 @@ def _generate_locked(
             paths, pack_dir.name, q, roles.writer, "generate", pack.get("sources")
         )
     note_basics(paths, pack, pick, pack_dir.name, day, log)
-    core_before_publish(pack, pick.role, roles, chat, log)
+    _here().core_before_publish(pack, pick.role, roles, chat, log)
     return _finish(
         paths, cfg, all_roles, embed, pick, pack, day, now, log, rebuild=rebuild
     )
@@ -672,13 +652,17 @@ def _finish(
         pack["reviews"] = []
         pack["rebuilt_at"] = pack["generated_at"]
     else:
-        pack["reviews"] = schedule_reviews(paths, cfg, pack, pack_dir.name, day, log)
+        pack["reviews"] = _here().schedule_reviews(
+            paths, cfg, pack, pack_dir.name, day, log
+        )
     staged = fixes.stage(
         paths, pack.get("notes_review") or [], day.isoformat(), pack["title"]
     )
     pack["fixes_staged"] = [f["id"] for f in staged]
     if staged and cfg.fixes_auto:
-        pack["fixes_applied"] = apply_fixes(paths, cfg, [f["id"] for f in staged], log)
+        pack["fixes_applied"] = _here().apply_fixes(
+            paths, cfg, [f["id"] for f in staged], log
+        )
     elif staged:
         log(
             f"{len(staged)} fix(es) for your notes staged; review with "
@@ -707,8 +691,8 @@ def _finish(
     try:
         packs = linkmap.load_packs(packs_dir(paths))
         pack["see_also"] = linkmap.see_also(packs, pack_dir.name)
-        extra = side_files(paths, cfg, all_roles, embed, packs, day, log)
-        pack["notes_write"] = write_back(
+        extra = _here().side_files(paths, cfg, all_roles, embed, packs, day, log)
+        pack["notes_write"] = _here().write_back(
             cfg, pack, day.isoformat(), slug(pick.concept), log, extra
         )
         write_json(pack_dir / "pack.json", pack)
@@ -721,7 +705,7 @@ def _finish(
         report.exception("study", "_finish", exc)
         log(f"cards not rendered ({exc}); retried on the next tick")
     try:  # today's PDF, and once a day every older pack that changed since
-        publish_pdfs(paths, cfg, log)
+        _here().publish_pdfs(paths, cfg, log)
     except Exception as exc:  # the next daily run copies what is missing
         report.exception("study", "_finish", exc)
         log(f"study PDFs not saved to the notes ({exc})")
@@ -733,3 +717,32 @@ REINDEX_BUDGET = 600  # chunks per scheduled tick; the rest waits for the next
 
 # --------------------------------------------------------------------- scheduling
 GENERATE_LEAD_MINUTES = 45  # start writing this long before quiet hours end
+
+
+def _here() -> Any:
+    return sys.modules[__name__]
+
+
+__getattr__, __dir__ = _moved_names(
+    __name__,
+    {
+        "RETRY_AFTER_FAILURE": "workgraph.agents.study.runner_steps",
+        "TickResult": "workgraph.agents.study.runner_steps",
+        "_needs_core": "workgraph.agents.study.runner_steps",
+        "apply_fixes": "workgraph.agents.study.runner_steps",
+        "core_before_publish": "workgraph.agents.study.runner_steps",
+        "days_to_write": "workgraph.agents.study.runner_steps",
+        "ensure_written": "workgraph.agents.study.runner_steps",
+        "fresh_picker": "workgraph.agents.study.runner_steps",
+        "improve_step": "workgraph.agents.study.runner_steps",
+        "may_generate": "workgraph.agents.study.runner_steps",
+        "publish_pdfs": "workgraph.agents.study.runner_steps",
+        "refresh_notes": "workgraph.agents.study.runner_steps",
+        "republish": "workgraph.agents.study.runner_steps",
+        "schedule_reviews": "workgraph.agents.study.runner_steps",
+        "side_files": "workgraph.agents.study.runner_steps",
+        "tick": "workgraph.agents.study.runner_steps",
+        "understand_step": "workgraph.agents.study.runner_steps",
+        "write_back": "workgraph.agents.study.runner_steps",
+    },
+)

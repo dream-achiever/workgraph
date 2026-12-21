@@ -344,3 +344,28 @@ def test_a_main_block_is_the_last_statement() -> None:
             ):
                 bad.append(f"{f.relative_to(SRC)}:{n.lineno}")
     assert bad == [], "move the __main__ block to the end"
+
+
+def _imports(module: str) -> set[str]:
+    """Every module ``module`` imports, at any depth (a function-level import
+    counts: import-linter's no-package-cycles contract sees it too)."""
+    import ast
+
+    path = SRC / (module.removeprefix("workgraph.").replace(".", "/") + ".py")
+    out: set[str] = set()
+    for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(n, ast.Import):
+            out |= {a.name for a in n.names}
+        elif isinstance(n, ast.ImportFrom) and n.module and not n.level:
+            out.add(n.module)
+            out |= {f"{n.module}.{a.name}" for a in n.names}
+    return out
+
+
+@pytest.mark.parametrize(("old", "new"), sorted({(o, n) for o, n, _ in MOVED}))
+def test_split_modules_do_not_import_each_other(old: str, new: str) -> None:
+    """A split must not make an import cycle (ADR-0105): when the new module
+    reads the old one (``_base``), the old one keeps the moved names through
+    ``wiring.moved_names`` instead of importing them back."""
+    o, n = f"workgraph.{old}", f"workgraph.{new}"
+    assert not (n in _imports(o) and o in _imports(n))
