@@ -124,7 +124,7 @@ items:
   evidence:
   - path: docs/architecture/adr/0074-precommit-secret-and-dump-guard.md
   - path: src/workgraph/agents/precommit/hook.py
-  - grep: {path: src/workgraph/agents/guard.py, pattern: commit-no-verify}
+  - grep: {path: src/workgraph/agents/guard_rules.py, pattern: commit-no-verify}
   - test: uv run pytest -q tests/test_agents_precommit.py
 - id: E18
   title: Scored replay bench for prompts, skills and models
