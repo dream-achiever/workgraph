@@ -1,0 +1,627 @@
+.pre-commit-config.yaml
+  s_47cc04d33f494d::t_bb97391d217eb5 38
+README.md
+  s_47cc04d33f494d::t_051d225819722c 290,419,460
+docs/BUILT.md
+  s_47cc04d33f494d::t_a91198d4cba7ce 80-124,464,611,617,621,625,631,637,639,643,647,652,655,661,666,674-676,678,686,688-689,695,702,705,707-711,713,715
+docs/architecture/ARCHITECTURE.md
+  s_47cc04d33f494d::t_a4f7836dbc4ab1 3-62,67-85,88-251
+docs/architecture/CROSS_REPO_ROADMAP.md
+  s_47cc04d33f494d::t_59a1b792bab47b 7,144,193,215,220,223,270,279,330,359-360,386,393,398,418,444,489-490,558,571
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_47cc04d33f494d::t_184efab5ee146c 8
+docs/architecture/LAYOUT.md
+  s_47cc04d33f494d::t_46f27743adb567 26-28
+docs/architecture/MILESTONES.md
+  s_47cc04d33f494d::t_48a373641303f7 6,30,70
+docs/architecture/README.md
+  s_47cc04d33f494d::t_b6816627516c15 8,57
+docs/architecture/RISKS.md
+  s_47cc04d33f494d::t_09e8bc1b1fa800 17-18,30-31,34,37,39-40,46
+docs/architecture/ROADMAP.md
+  s_47cc04d33f494d::t_b3d74f5d84a00a 5,18
+docs/architecture/TECH.md
+  s_47cc04d33f494d::t_3ff323d5d66539 8,22
+docs/architecture/WORKTREE.md
+  s_47cc04d33f494d::t_2080039f31012f 12,601-602
+docs/architecture/adr/0015-language-python.md
+  s_47cc04d33f494d::t_8975a7dc15b0fa 113
+docs/architecture/adr/0017-fs-primary-change-detection.md
+  s_47cc04d33f494d::t_c39020df230888 7
+docs/architecture/adr/0018-daemon-lifecycle-m4a.md
+  s_47cc04d33f494d::t_571fc5d913b2a7 7-8
+docs/architecture/adr/0020-cross-repo-scope-and-non-goals.md
+  s_47cc04d33f494d::t_a1ee2e54fa37f7 6-7,9,30,101
+docs/architecture/adr/0023-contract-match-via-codegraph.md
+  s_47cc04d33f494d::t_a05242bc9152aa 8-9
+docs/architecture/adr/0024-pluginhost-query-verbs.md
+  s_47cc04d33f494d::t_0fccc116311aed 13
+docs/architecture/adr/0025-branch-commit-dimension-honesty.md
+  s_47cc04d33f494d::t_963c9c8c95d019 10
+docs/architecture/adr/0028-investigation-009-adoption-registration.md
+  s_47cc04d33f494d::t_5c62d9639b25b6 5,78
+docs/architecture/adr/0029-same-origin-worktree-group-pollution.md
+  s_47cc04d33f494d::t_ebf689a75fd206 5
+docs/architecture/adr/0030-context-assembly-honesty.md
+  s_47cc04d33f494d::t_4b067994954947 5-7
+docs/architecture/adr/0031-worktree-freshness-ancestry.md
+  s_47cc04d33f494d::t_33bef27b27a52e 5
+docs/architecture/adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md
+  s_47cc04d33f494d::t_9dc76725fae63c 13-15,266,516
+docs/architecture/adr/0033-local-only-tool-call-logging.md
+  s_47cc04d33f494d::t_665f8687937957 6,9
+docs/architecture/adr/0034-r40-consumer-side-parsing-boundary-exception.md
+  s_47cc04d33f494d::t_f681a2e698d0f3 8
+docs/architecture/adr/0035-workgraph-refs-scope.md
+  s_47cc04d33f494d::t_47f2e7c07b9380 11
+docs/architecture/adr/0036-failed-job-trend-persistence.md
+  s_47cc04d33f494d::t_cee8f70b532706 6
+docs/architecture/adr/0037-nested-repo-discovery-scope.md
+  s_47cc04d33f494d::t_31dfecc7fa0f5c 5
+docs/architecture/adr/0055-local-version-bump-and-self-install.md
+  s_47cc04d33f494d::t_b3bc338a148812 5
+docs/architecture/adr/0105-layered-architecture-one-adr-series.md
+  s_47cc04d33f494d::t_42b5a1b574be73 28-29,62-77
+docs/architecture/adr/README.md
+  s_47cc04d33f494d::t_4aa42d65594c99 3,5-11,13-17,19,21-50
+docs/architecture/adr/legacy-001-language-python.md
+  s_47cc04d33f494d::t_78049702afb46c 15
+docs/architecture/adr/legacy-009-github-actions.md
+  s_47cc04d33f494d::t_bca7732a74a6d7 5
+docs/architecture/adr/legacy-010-release-please.md
+  s_47cc04d33f494d::t_5b58a16cd3618e 3,8
+docs/architecture/adr/legacy-011-dependabot.md
+  s_47cc04d33f494d::t_be54d22fab847e 5
+docs/architecture/adr/legacy-013-governance.md
+  s_47cc04d33f494d::t_d72acd914f5e43 21
+docs/architecture/adr/legacy-014-milestone-1-boundary.md
+  s_47cc04d33f494d::t_484f1ac15a4de2 5,28
+docs/architecture/adr/legacy-017-mvp-before-daemon.md
+  s_47cc04d33f494d::t_e9d6aa1785de41 5,23
+docs/architecture/adr/legacy-021-workgraph-watch.md
+  s_47cc04d33f494d::t_cd32f9a979caeb 32
+docs/architecture/adr/legacy-022-daemon-lifecycle.md
+  s_47cc04d33f494d::t_086c25d020e0f5 8
+docs/architecture/adr/legacy-023-cross-repo-scope-and-non-goals.md
+  s_47cc04d33f494d::t_b1cf6fa2e95685 8-9,11
+docs/architecture/adr/legacy-024-frozen-vision-v1.md
+  s_47cc04d33f494d::t_6e58e9a2b8844f 9,19,40
+docs/architecture/adr/legacy-025-change-coupling-scoring.md
+  s_47cc04d33f494d::t_e9f065f6f5448b 8
+docs/architecture/adr/legacy-026-edge-aware-ranking-fusion.md
+  s_47cc04d33f494d::t_cc74f442b5749a 8
+docs/architecture/investigations/README.md
+  s_47cc04d33f494d::t_6da4af91529321 1,3-6,8-9
+docs/architecture/investigations/investigation-004-graphify-global-merge-quality.md
+  s_47cc04d33f494d::t_02a842896a290e 7,10,195
+docs/architecture/investigations/investigation-005-phase15-walking-skeleton.md
+  s_47cc04d33f494d::t_94c7a675fd4ffd 7,55
+docs/architecture/investigations/investigation-006-phase5a-edge-aware-ranking.md
+  s_47cc04d33f494d::t_5978c245fee19e 7,9
+docs/architecture/investigations/investigation-007-phase5b-blast-radius.md
+  s_47cc04d33f494d::t_6ec6625160666e 8
+docs/architecture/investigations/investigation-008-readme-walkthrough.md
+  s_47cc04d33f494d::t_1fee72a328fbde 8
+docs/architecture/investigations/investigation-010-same-origin-worktree-group-pollution.md
+  s_47cc04d33f494d::t_35d09eb13e4f2f 8,193
+docs/architecture/investigations/investigation-011-context-assembly-correctness.md
+  s_47cc04d33f494d::t_fa37e4d366f18a 8,233
+docs/architecture/investigations/investigation-012-multi-worktree-correctness.md
+  s_47cc04d33f494d::t_1c6db0fccd416e 5,8
+docs/architecture/investigations/investigation-013-datasource-identity-collision.md
+  s_47cc04d33f494d::t_f483f60153c3d5 5,8,118
+docs/architecture/investigations/investigation-014-environment-datasource-blast-radius-e2e.md
+  s_47cc04d33f494d::t_b7bdfb62739242 8
+docs/architecture/investigations/investigation-015-datasource-hop-ranking.md
+  s_47cc04d33f494d::t_5c530ac21d2745 8
+docs/architecture/investigations/investigation-024-adoption-revalidation-post-inv019.md
+  s_47cc04d33f494d::t_a2de296a27dc19 8
+docs/architecture/investigations/investigation-025-production-install-mechanism.md
+  s_47cc04d33f494d::t_4c29a7b9ed1030 8
+docs/architecture/investigations/investigation-026-protobuf-grpc-contract-match-feasibility.md
+  s_47cc04d33f494d::t_2b0660715f8397 8
+docs/architecture/investigations/investigation-027-live-repo-groups-empty-regression.md
+  s_47cc04d33f494d::t_2e1784243255a4 8
+docs/architecture/investigations/investigation-028-exception-handling-audit.md
+  s_47cc04d33f494d::t_7b2b49645de2e8 8
+docs/architecture/investigations/investigation-029-terraform-module-block-feasibility.md
+  s_47cc04d33f494d::t_ff12c2cd9eba6d 8
+docs/architecture/investigations/investigation-030-phase-11-engineering-memory-design.md
+  s_47cc04d33f494d::t_c74dd8a666599f 8
+docs/architecture/investigations/investigation-031-phase-12-search-design.md
+  s_47cc04d33f494d::t_66c461e40dd5e6 8
+docs/architecture/investigations/investigation-032-phase-12-grep-elimination-implementation.md
+  s_47cc04d33f494d::t_182a4ca94e653f 8
+docs/architecture/investigations/investigation-033-external-dependency-audit-procedure.md
+  s_47cc04d33f494d::t_0440f3d80af72f 8
+docs/architecture/investigations/investigation-034-phase-10-deferred-scope.md
+  s_47cc04d33f494d::t_65d8db56a0dba7 8
+docs/architecture/investigations/investigation-035-daemon-restart-catchup-resync-gap.md
+  s_47cc04d33f494d::t_63f7cf9c295b44 8,35
+docs/architecture/investigations/investigation-036-failed-job-recovery-and-visibility-gap.md
+  s_47cc04d33f494d::t_078727c3337098 8
+docs/architecture/investigations/investigation-037-codeowners-ownership-annotation-design.md
+  s_47cc04d33f494d::t_413080f544528d 8,98,219,264
+docs/architecture/investigations/investigation-038-positioning-and-benchmark-design.md
+  s_47cc04d33f494d::t_b1cbf26b63fc58 8
+docs/architecture/investigations/investigation-039-repo-key-bridge-debugging-friction-only.md
+  s_47cc04d33f494d::t_ab36bf3586930a 8
+docs/architecture/investigations/investigation-040-lockfile-version-mismatch-design.md
+  s_47cc04d33f494d::t_5f564e67a0ee18 8
+docs/architecture/investigations/investigation-041-workgraph-stats-local-analytics-design.md
+  s_47cc04d33f494d::t_58580cba8ef5ac 8
+docs/architecture/investigations/investigation-042-worktree-correctness-audit.md
+  s_47cc04d33f494d::t_55b98c0fc4c12c 8
+docs/architecture/investigations/investigation-043-ci-workflow-config-coupling-design.md
+  s_47cc04d33f494d::t_b6f5510f273bca 8,245-247
+docs/architecture/investigations/investigation-044-k8s-manifest-config-coupling-design.md
+  s_47cc04d33f494d::t_118461d04adaa3 8,211-213
+docs/architecture/investigations/investigation-045-contract-match-zero-signal-diagnosis.md
+  s_47cc04d33f494d::t_15ddcd95cb26f1 8
+docs/architecture/investigations/investigation-046-r40-wildcard-import-candidate-file-gap.md
+  s_47cc04d33f494d::t_15c610bd94a043 8
+docs/architecture/investigations/investigation-047-tool-call-log-data-sufficiency-check.md
+  s_47cc04d33f494d::t_fea9a7c415d4a3 8
+docs/getting-started.md
+  s_47cc04d33f494d::t_0b1ac330df5f1a 31
+docs/index.md
+  s_47cc04d33f494d::t_70376c8f92a1ec 23
+mkdocs.yml
+  s_47cc04d33f494d::t_de0a3ef95a7163 97-123,229-278,283-286
+pyproject.toml
+  s_47cc04d33f494d::t_9ed7d79490aa7c 155-159
+scripts/check_external_binary_deps.py
+  s_47cc04d33f494d::t_cce66328a7392b 11,74-75
+scripts/import_contracts.py
+  s_47cc04d33f494d::t_bb967d05caae00 51,64-67,81-83,97-98,102-106,109-111
+scripts/mkdocs_redirects.py
+  s_47cc04d33f494d::t_ceb311863e3a08 1-60
+scripts/package_map.py
+  s_47cc04d33f494d::t_b3f8402adb3706 1-221
+src/workgraph/__main__.py
+  s_47cc04d33f494d::t_fca1254831a467 13,17-25,27,29-46,48,50-61,64-66,68-72,77,114,117,119,122,125,142,145,148,154,165,168,171,558-602,606
+src/workgraph/agents/autosync.py
+  s_47cc04d33f494d::t_77a142436e269e 19,58-77
+src/workgraph/agents/backup.py
+  s_47cc04d33f494d::t_2010eebaf40cbd 66-121,123-131,133,673-678,680,682,684-692,695-709
+src/workgraph/agents/backup_cli.py
+  s_47cc04d33f494d::t_fc11fde46ed1b7 1-227
+src/workgraph/agents/backup_export.py
+  s_47cc04d33f494d::t_775a022013fd03 1-512
+src/workgraph/agents/backup_filter.py
+  s_47cc04d33f494d::t_f24d16752c81fb 1-389
+src/workgraph/agents/backup_restore.py
+  s_47cc04d33f494d::t_b330024bb36467 1-313
+src/workgraph/agents/brief/facts.py
+  s_47cc04d33f494d::t_7690e4ee0bad9e 28,326,341-342,355,389-390
+src/workgraph/agents/brief/schedule.py
+  s_47cc04d33f494d::t_672c12b2a26530 2-4,8,10-13,15
+src/workgraph/agents/bundle.py
+  s_47cc04d33f494d::t_8eb8ffbd54d105 216
+src/workgraph/agents/bundle_import.py
+  s_47cc04d33f494d::t_95ff0e1f304b34 75,154
+src/workgraph/agents/capabilities.py
+  s_47cc04d33f494d::t_285a2ccaffa16a 89-94
+src/workgraph/agents/career/cli.py
+  s_47cc04d33f494d::t_f4cdf048ee6b17 21-22,182-184
+src/workgraph/agents/career/cli_coding.py
+  s_47cc04d33f494d::t_25a4f44aef2839 132
+src/workgraph/agents/career/cli_fde.py
+  s_47cc04d33f494d::t_8b97138f98af44 14-15,111
+src/workgraph/agents/career/cli_lab.py
+  s_47cc04d33f494d::t_3c56bf81ffe78d 23-24,219
+src/workgraph/agents/career/cli_lld.py
+  s_47cc04d33f494d::t_eb7ffe62aa1fa1 23-24,198
+src/workgraph/agents/career/cli_practice.py
+  s_47cc04d33f494d::t_59c3cd3f6a55bd 12,17-18,133,243,271,281,283
+src/workgraph/agents/career/cli_prep.py
+  s_47cc04d33f494d::t_b386078f22b6f8 19-20,148,239,375-378,405
+src/workgraph/agents/career/cli_presence.py
+  s_47cc04d33f494d::t_ae0c6e4151e349 22
+src/workgraph/agents/career/cli_stories.py
+  s_47cc04d33f494d::t_6eaf83fe8ab80e 15,17-18,305
+src/workgraph/agents/career/cli_stories_safe.py
+  s_47cc04d33f494d::t_e1f5ad0011ad58 17,112
+src/workgraph/agents/career/coding/explain.py
+  s_47cc04d33f494d::t_2ff78e117dd7b7 30,268-269
+src/workgraph/agents/career/coding/report.py
+  s_47cc04d33f494d::t_467153491fc06b 14,63,239,258
+src/workgraph/agents/career/coding/sync.py
+  s_47cc04d33f494d::t_d974268298a5ff 10,27,38,41-43
+src/workgraph/agents/career/config.py
+  s_47cc04d33f494d::t_73de7a079d2a03 2-4,8,10-13,15
+src/workgraph/agents/career/feature.toml
+  s_47cc04d33f494d::t_2680dadf6d29be 30-75
+src/workgraph/agents/career/leads/board.py
+  s_47cc04d33f494d::t_caec02e50a5626 21,40,204,207
+src/workgraph/agents/career/leads/jobsites.py
+  s_47cc04d33f494d::t_bcf292fa2a484d 27,168-169
+src/workgraph/agents/career/leads/serve.py
+  s_47cc04d33f494d::t_9132a2469249fb 30,46,98,102,110
+src/workgraph/agents/career/metrics.py
+  s_47cc04d33f494d::t_5850ee794ca00f 86
+src/workgraph/agents/career/mock.py
+  s_47cc04d33f494d::t_0b1dc2901f8092 43,182,435-436
+src/workgraph/agents/career/postmortems.py
+  s_47cc04d33f494d::t_a70f2c7475db60 47,283
+src/workgraph/agents/career/postmortems_drill.py
+  s_47cc04d33f494d::t_208c6d6ffc1667 21,25,89,95-99,110
+src/workgraph/agents/career/presence/sync.py
+  s_47cc04d33f494d::t_5ad6e7591eb217 349
+src/workgraph/agents/career/research.py
+  s_47cc04d33f494d::t_4d1e4ca6e573ab 31,131
+src/workgraph/agents/career/review.py
+  s_47cc04d33f494d::t_611427def6f64b 13,17-19,42,46,72
+src/workgraph/agents/career/stories.py
+  s_47cc04d33f494d::t_3822c99ba9d646 43,314
+src/workgraph/agents/career/stories_star.py
+  s_47cc04d33f494d::t_7c6fac67d85bcf 2-4,8,10-13,15
+src/workgraph/agents/career/talktrack.py
+  s_47cc04d33f494d::t_be478f21a2067d 28,222
+src/workgraph/agents/cli.py
+  s_47cc04d33f494d::t_be862baae8dc35 10,14-16,49,59,61,63,67,79,664-683
+src/workgraph/agents/cli_lessons.py
+  s_47cc04d33f494d::t_a1b607af41c513 1-195
+src/workgraph/agents/cli_mcp.py
+  s_47cc04d33f494d::t_2cc0df0b57061e 1-368
+src/workgraph/agents/cli_parser.py
+  s_47cc04d33f494d::t_4f4d683360d3fa 1-550
+src/workgraph/agents/components.py
+  s_47cc04d33f494d::t_0f73c66bb9c1a3 43-45,438,440-443,449,452
+src/workgraph/agents/connections.py
+  s_47cc04d33f494d::t_bbe1916499d920 55-57
+src/workgraph/agents/credentials.py
+  s_47cc04d33f494d::t_07e90956ea6cb2 24,267-282
+src/workgraph/agents/doctor.py
+  s_47cc04d33f494d::t_681565e6c60203 21,26-29,33-77
+src/workgraph/agents/doctor_checks.py
+  s_47cc04d33f494d::t_e24fccc25d83a2 1-522
+src/workgraph/agents/doctor_skills.py
+  s_47cc04d33f494d::t_a12aa769061d75 1-432
+src/workgraph/agents/evolve/cli.py
+  s_47cc04d33f494d::t_040f539f99e5fc 17,105-106
+src/workgraph/agents/evolve/feature.toml
+  s_47cc04d33f494d::t_c2b60e56a456cc 1-8
+src/workgraph/agents/evolve/ideas.py
+  s_47cc04d33f494d::t_4c4a1796b7a6b5 31,196,291,412
+src/workgraph/agents/evolve/runner.py
+  s_47cc04d33f494d::t_30458baa104217 19,87,221
+src/workgraph/agents/evolve/signals.py
+  s_47cc04d33f494d::t_084f300ea97432 32,196-199,266
+src/workgraph/agents/evolve/track.py
+  s_47cc04d33f494d::t_bef46592902ca6 26
+src/workgraph/agents/feedback.py
+  s_47cc04d33f494d::t_c3ae591a3ccb3b 42-43,49-63
+src/workgraph/agents/feedback_score.py
+  s_47cc04d33f494d::t_45cd4f185bb685 1-233
+src/workgraph/agents/goalsync.py
+  s_47cc04d33f494d::t_14247f7c6bd655 35,156,175,189-190
+src/workgraph/agents/guard.py
+  s_47cc04d33f494d::t_78c5edece2ccdb 44-107
+src/workgraph/agents/guard_rules.py
+  s_47cc04d33f494d::t_6a3ff695645d21 1-475
+src/workgraph/agents/guard_shell.py
+  s_47cc04d33f494d::t_539746deadb7a5 1-688
+src/workgraph/agents/handoff/cli.py
+  s_47cc04d33f494d::t_259a58067624fb 164
+src/workgraph/agents/handoff/config.py
+  s_47cc04d33f494d::t_a5af0056002d19 20-26
+src/workgraph/agents/health/checks.py
+  s_47cc04d33f494d::t_a129d1b1136ae1 20,164
+src/workgraph/agents/health/fixes.py
+  s_47cc04d33f494d::t_6af6316f576a38 27,31,109-111,141,158,179-180,212,239,242,261,266,318,320-321
+src/workgraph/agents/health/playbook.py
+  s_47cc04d33f494d::t_8bab034a88918c 22,73,109
+src/workgraph/agents/health/providers.py
+  s_47cc04d33f494d::t_45b187e15785eb 31,137-138,192,221,230,380,429,515
+src/workgraph/agents/health/run.py
+  s_47cc04d33f494d::t_246879bb6c10f3 13,31,33-35,93,142,144,148,150,288-290
+src/workgraph/agents/health/watch.py
+  s_47cc04d33f494d::t_3a931b979c1cea 33,39,473,484,500
+src/workgraph/agents/hooks.py
+  s_47cc04d33f494d::t_883e43726b3262 29
+src/workgraph/agents/hub/brief_launchd.py
+  s_47cc04d33f494d::t_ef25e49722ed9d 1-92
+src/workgraph/agents/hub/career_config.py
+  s_47cc04d33f494d::t_2f0f542e8c621b 1-168
+src/workgraph/agents/hub/claims.py
+  s_47cc04d33f494d::t_27a604fdd2c670 1-275
+src/workgraph/agents/hub/curriculum.py
+  s_47cc04d33f494d::t_fb84ec8f8cc692 1-278
+src/workgraph/agents/hub/feature_hooks.py
+  s_47cc04d33f494d::t_c6480f8291a855 1-119
+src/workgraph/agents/hub/model_policy.py
+  s_47cc04d33f494d::t_80b46a07876d47 1-168
+src/workgraph/agents/hub/plan_evidence.py
+  s_47cc04d33f494d::t_8f4c8843b70a33 1-94
+src/workgraph/agents/hub/plan_tracker.py
+  s_47cc04d33f494d::t_0d0feb6634f206 1-213
+src/workgraph/agents/hub/stories_star.py
+  s_47cc04d33f494d::t_f295ca7fe4d8ac 1-189
+src/workgraph/agents/improve/cli_metrics.py
+  s_47cc04d33f494d::t_e73babb4894f7c 13,45-46
+src/workgraph/agents/improve/feature.toml
+  s_47cc04d33f494d::t_012f90d1135b6c 1-8
+src/workgraph/agents/learn/feature.toml
+  s_47cc04d33f494d::t_d2a7b2d447b586 1-12
+src/workgraph/agents/learn/scan.py
+  s_47cc04d33f494d::t_b77559173d605b 20
+src/workgraph/agents/lifecycle.py
+  s_47cc04d33f494d::t_c5720efd3c105b 76
+src/workgraph/agents/localmodels/cli.py
+  s_47cc04d33f494d::t_f8446a033e9c1e 14,396,602-604
+src/workgraph/agents/localmodels/factcheck.py
+  s_47cc04d33f494d::t_07f63c847af8d8 33,109,130,157
+src/workgraph/agents/localmodels/policy.py
+  s_47cc04d33f494d::t_be552c3c9da8d0 2-4,8,10-13,15
+src/workgraph/agents/mcp_admin.py
+  s_47cc04d33f494d::t_4842b886c27065 46-56,166,193-199
+src/workgraph/agents/mcp_clients.py
+  s_47cc04d33f494d::t_341516fb6bd55d 30,445-459
+src/workgraph/agents/mcp_export.py
+  s_47cc04d33f494d::t_9c2d4bcc04d1e0 1-171
+src/workgraph/agents/mcp_gate.py
+  s_47cc04d33f494d::t_f80f201cc59682 49-84,649-666
+src/workgraph/agents/mcp_gate_cli.py
+  s_47cc04d33f494d::t_2c1ca2c5cd09c2 1-214
+src/workgraph/agents/mcp_gate_policy.py
+  s_47cc04d33f494d::t_97fce124d81053 1-355
+src/workgraph/agents/mcp_gate_store.py
+  s_47cc04d33f494d::t_047a8d5991c8d0 1-347
+src/workgraph/agents/mcp_lazy.py
+  s_47cc04d33f494d::t_063f306493dff5 259
+src/workgraph/agents/mcp_probe.py
+  s_47cc04d33f494d::t_b029bb16e33961 242,653
+src/workgraph/agents/mcp_profiles.py
+  s_47cc04d33f494d::t_20b944d15f9a42 14,151
+src/workgraph/agents/mcp_proxy.py
+  s_47cc04d33f494d::t_9bce2f88daf7d8 55-70
+src/workgraph/agents/mcp_refusal.py
+  s_47cc04d33f494d::t_4985a8e1a5390a 1-239
+src/workgraph/agents/mcp_risk.py
+  s_47cc04d33f494d::t_c1833d58f6c0fa 1-60
+src/workgraph/agents/mcp_scopes.py
+  s_47cc04d33f494d::t_3ecc20d2cec388 229
+src/workgraph/agents/mcp_wrap.py
+  s_47cc04d33f494d::t_6c2055492f0a86 34-35,44,49-66
+src/workgraph/agents/patch_stage.py
+  s_47cc04d33f494d::t_b38b0d6436b4b1 39,157,168,195
+src/workgraph/agents/pending.py
+  s_47cc04d33f494d::t_3621c947656e0f 56,58-64,392,657-658
+src/workgraph/agents/pending_store.py
+  s_47cc04d33f494d::t_e8a683649093a5 1-47
+src/workgraph/agents/plan/cli.py
+  s_47cc04d33f494d::t_c7edbaa1d60ab0 14,22
+src/workgraph/agents/plan/evidence.py
+  s_47cc04d33f494d::t_b136e93b1a5442 2-4,8,10-13,15
+src/workgraph/agents/plan/tracker.py
+  s_47cc04d33f494d::t_2e744c2ff77474 2-4,8,10-13,15
+src/workgraph/agents/projects.py
+  s_47cc04d33f494d::t_6346f8bb4628a5 38-57
+src/workgraph/agents/projects_hide.py
+  s_47cc04d33f494d::t_2542edd901261d 1-292
+src/workgraph/agents/resync.py
+  s_47cc04d33f494d::t_793d2722e79315 1-23
+src/workgraph/agents/review.py
+  s_47cc04d33f494d::t_52e10e60b6ca2d 35-37,166,314-315,344
+src/workgraph/agents/review_rank.py
+  s_47cc04d33f494d::t_b7ef127e97624f 40-51
+src/workgraph/agents/schedule/cli.py
+  s_47cc04d33f494d::t_534748e2e2705e 468,491
+src/workgraph/agents/schedule/conditions.py
+  s_47cc04d33f494d::t_cd509d49ae3050 63
+src/workgraph/agents/schedule/runner.py
+  s_47cc04d33f494d::t_d7895bab76bf61 30,32,35-37,48-52,54-56,110-113,270
+src/workgraph/agents/schedule/step.py
+  s_47cc04d33f494d::t_da862493dda2bd 1-106
+src/workgraph/agents/study/bookmarks.py
+  s_47cc04d33f494d::t_f265d83a9972ca 40-54
+src/workgraph/agents/study/bookmarks_company.py
+  s_47cc04d33f494d::t_4591b153f5d196 1-221
+src/workgraph/agents/study/check.py
+  s_47cc04d33f494d::t_f08af65bd23cd4 31-33,35-47
+src/workgraph/agents/study/check_review.py
+  s_47cc04d33f494d::t_1a254f17c797b9 1-230
+src/workgraph/agents/study/claims.py
+  s_47cc04d33f494d::t_e6245d6d5f0410 2-4,8,10-13,15
+src/workgraph/agents/study/cli.py
+  s_47cc04d33f494d::t_43d638e7870f77 20,22-24,26,45-49,188-189,192-194,214,273-279,684,711-746
+src/workgraph/agents/study/cli_config.py
+  s_47cc04d33f494d::t_a3f2b912143857 1-179
+src/workgraph/agents/study/cli_generate.py
+  s_47cc04d33f494d::t_4faa7c016dbbd9 1-280
+src/workgraph/agents/study/cli_jobs.py
+  s_47cc04d33f494d::t_7db80c3006fd1a 1-306
+src/workgraph/agents/study/cli_learn.py
+  s_47cc04d33f494d::t_885abe8f4d9c94 23,555-556,626
+src/workgraph/agents/study/cli_manage.py
+  s_47cc04d33f494d::t_0976db30bf7fdd 19,22-25
+src/workgraph/agents/study/cli_site.py
+  s_47cc04d33f494d::t_e7fa00437eaf14 8-9,11-12,15,258-287,625-653
+src/workgraph/agents/study/cli_site_signin.py
+  s_47cc04d33f494d::t_d9b608a91c6b3d 1-434
+src/workgraph/agents/study/cli_site_status.py
+  s_47cc04d33f494d::t_427c03d0ab01fb 1-326
+src/workgraph/agents/study/cli_status.py
+  s_47cc04d33f494d::t_3960db42bafa97 1-215
+src/workgraph/agents/study/coverage.py
+  s_47cc04d33f494d::t_809218da416b1b 25
+src/workgraph/agents/study/curriculum.py
+  s_47cc04d33f494d::t_a9d643a2a4b4f7 2-4,8,10-13,15
+src/workgraph/agents/study/evals.py
+  s_47cc04d33f494d::t_d211f00404b2f0 220
+src/workgraph/agents/study/feature.toml
+  s_47cc04d33f494d::t_79d40549619da8 12-133
+src/workgraph/agents/study/fresh.py
+  s_47cc04d33f494d::t_708b30bb67f1fe 34
+src/workgraph/agents/study/generate.py
+  s_47cc04d33f494d::t_532c77fab4b94e 27,40-75
+src/workgraph/agents/study/generate_outline.py
+  s_47cc04d33f494d::t_a7d3a26ed6ff52 1-325
+src/workgraph/agents/study/history.py
+  s_47cc04d33f494d::t_6c41c62eaab477 55-83
+src/workgraph/agents/study/history_classify.py
+  s_47cc04d33f494d::t_2b2b670115e0d7 1-311
+src/workgraph/agents/study/index_source.py
+  s_47cc04d33f494d::t_6ff2959b4b5689 44,165-166,334
+src/workgraph/agents/study/news.py
+  s_47cc04d33f494d::t_f2de75c949f612 223-224,294-295
+src/workgraph/agents/study/readiness.py
+  s_47cc04d33f494d::t_4458604e42f0c0 36,91,106,126-127,148
+src/workgraph/agents/study/rebuild.py
+  s_47cc04d33f494d::t_87b8e13915d92d 46-47
+src/workgraph/agents/study/runner.py
+  s_47cc04d33f494d::t_4c0b7ba09525e5 16,22-23,25-26,39-44,47-81,83,425,496,571,614,655-657,663-665,694-695,708,722-748
+src/workgraph/agents/study/runner_bonus.py
+  s_47cc04d33f494d::t_c46df020e41e98 1-128
+src/workgraph/agents/study/runner_partial.py
+  s_47cc04d33f494d::t_8a4f539689862e 1-120
+src/workgraph/agents/study/runner_pick.py
+  s_47cc04d33f494d::t_2cdae9fc306abb 1-355
+src/workgraph/agents/study/runner_steps.py
+  s_47cc04d33f494d::t_b3c55395b3074d 1-649
+src/workgraph/agents/study/session.py
+  s_47cc04d33f494d::t_cd20d8082aa37b 38,145-148
+src/workgraph/agents/study/siteindex_autosignin.py
+  s_47cc04d33f494d::t_477f14e60f07b7 47-49
+src/workgraph/agents/study/siteindex_cdp.py
+  s_47cc04d33f494d::t_da5de36475f223 1-178
+src/workgraph/agents/study/siteindex_crawl.py
+  s_47cc04d33f494d::t_dd152aa2e043af 47,61,63-65,70-104
+src/workgraph/agents/study/siteindex_goal.py
+  s_47cc04d33f494d::t_ea3821dc10715b 419
+src/workgraph/agents/study/siteindex_interview_exp.py
+  s_47cc04d33f494d::t_717dd1a03f614a 36,137
+src/workgraph/agents/study/siteindex_job.py
+  s_47cc04d33f494d::t_2269317654dc3d 1-278
+src/workgraph/agents/study/siteindex_pageaudit.py
+  s_47cc04d33f494d::t_fcffab285761a1 75-94
+src/workgraph/agents/study/siteindex_pagefix.py
+  s_47cc04d33f494d::t_c1bc0f5eb4f03c 1-231
+src/workgraph/agents/study/siteindex_pool.py
+  s_47cc04d33f494d::t_cd64cee5657764 22,46
+src/workgraph/agents/study/siteindex_run.py
+  s_47cc04d33f494d::t_b2fa20e3c8643a 38,703-719
+src/workgraph/agents/study/siteindex_seed.py
+  s_47cc04d33f494d::t_d76913bea1e3df 1-479
+src/workgraph/agents/study/siteindex_star_pair.py
+  s_47cc04d33f494d::t_820d865fe158eb 25,99,141
+src/workgraph/agents/study/sites.py
+  s_47cc04d33f494d::t_aeffe6c8c56ca7 35-36,39-46
+src/workgraph/agents/study/sites_listing.py
+  s_47cc04d33f494d::t_cba7c739e43315 1-145
+src/workgraph/agents/study/star.py
+  s_47cc04d33f494d::t_61f68225a92a2f 19-20,94,123-124,155-156
+src/workgraph/agents/study/talks.py
+  s_47cc04d33f494d::t_7a9c888fe795b2 39,43,169,171
+src/workgraph/agents/sync.py
+  s_47cc04d33f494d::t_013a0d7cd4592b 22,31,38,150,171-177
+src/workgraph/agents/terminal.py
+  s_47cc04d33f494d::t_30d7efecfdcd36 1-47
+src/workgraph/agents/trigger.py
+  s_47cc04d33f494d::t_e2460d40796299 268
+src/workgraph/agents/worklog.py
+  s_47cc04d33f494d::t_f61ba0caf92b0b 35,41-75,621-634
+src/workgraph/agents/worklog_cli.py
+  s_47cc04d33f494d::t_f6e3d436180958 1-344
+src/workgraph/agents/worklog_store.py
+  s_47cc04d33f494d::t_b4e89043248be9 1-317
+src/workgraph/daemon.py
+  s_47cc04d33f494d::t_4db7414176cdb2 37,39,41-45,49-50,52,61,378,426-427,557,560-561,650-698
+src/workgraph/daemon_labels.py
+  s_47cc04d33f494d::t_2800a5dd63b170 1-16
+src/workgraph/daemon_launchd.py
+  s_47cc04d33f494d::t_2e67487f44b31a 1-507
+src/workgraph/daemon_reindex.py
+  s_47cc04d33f494d::t_f4a78533e9002f 1-158
+src/workgraph/daemon_update.py
+  s_47cc04d33f494d::t_0c69b61031b51d 1-548
+src/workgraph/discovery/service.py
+  s_47cc04d33f494d::t_840cfe4c763a18 7,9-12,23-50
+src/workgraph/graph/blast_radius.py
+  s_47cc04d33f494d::t_ca498415f297d0 19-34,41
+src/workgraph/graph/config_refs.py
+  s_47cc04d33f494d::t_299a4f65da142e 48-60
+src/workgraph/graph/coupled_repos.py
+  s_47cc04d33f494d::t_d6996eaabc1095 1-345
+src/workgraph/graph/workflow_refs.py
+  s_47cc04d33f494d::t_00d8e7267fbdd5 1-310
+src/workgraph/main_daemon.py
+  s_47cc04d33f494d::t_b0ea6d0357db6f 1-247
+src/workgraph/main_ops.py
+  s_47cc04d33f494d::t_38973e250e61b5 1-416
+src/workgraph/main_parser.py
+  s_47cc04d33f494d::t_6680ee1e57242b 1-725
+src/workgraph/main_repos.py
+  s_47cc04d33f494d::t_e813b25be10e15 1-568
+src/workgraph/main_update.py
+  s_47cc04d33f494d::t_9feb3ebef23e4d 1-276
+src/workgraph/runconfigs.py
+  s_47cc04d33f494d::t_0ac0b44c0efa10 64-95
+src/workgraph/runconfigs_manifest.py
+  s_47cc04d33f494d::t_98891e68056959 1-265
+src/workgraph/runconfigs_render.py
+  s_47cc04d33f494d::t_817b78cdd2dfcf 1-368
+src/workgraph/stackdump.py
+  s_47cc04d33f494d::t_b617410d985e8a 1-30
+src/workgraph/support.py
+  s_47cc04d33f494d::t_ce1c7711506b4b 5-6,22-24
+src/workgraph/wiring.py
+  s_47cc04d33f494d::t_829163a8202b52 10-12,25,46-77
+tests/fixtures/docs_decisions_paths.txt
+  s_47cc04d33f494d::t_467105bda81dd0 1-75
+tests/test_agents_pending.py
+  s_47cc04d33f494d::t_90a840ea9ec06d 11,335,351,369
+tests/test_agents_study_learning.py
+  s_47cc04d33f494d::t_1baec6cf014743 27,545
+tests/test_agents_study_siteindex_sitemap.py
+  s_47cc04d33f494d::t_6b81fbbd0ed089 11,69,156
+tests/test_codeowners.py
+  s_47cc04d33f494d::t_661dfdc02c4428 14
+tests/test_core_cycles.py
+  s_47cc04d33f494d::t_18d35ec42a8899 1-228
+tests/test_cov_backup.py
+  s_47cc04d33f494d::t_37e5a5acba52f0 17-18,176,270
+tests/test_cov_doctor.py
+  s_47cc04d33f494d::t_e5bf83e51d6368 15,59-61,79,86,98,105,207,238,240
+tests/test_cov_localmodels_cli.py
+  s_47cc04d33f494d::t_010c571e872d58 180,189
+tests/test_cov_pending.py
+  s_47cc04d33f494d::t_c0b50feefcd0f1 14,147,168,295,320-321,350-351,398-399
+tests/test_cov_study_siteindex_autosignin.py
+  s_47cc04d33f494d::t_dc8d3c315dbc41 22,209
+tests/test_docs_moves.py
+  s_47cc04d33f494d::t_774481adbdb216 1-38
+tests/test_doctor_front_matter.py
+  s_47cc04d33f494d::t_ccada5431b6533 9,63,66
+tests/test_feature_hooks.py
+  s_47cc04d33f494d::t_226d4ec136aa8b 1-151
+tests/test_file_size.py
+  s_47cc04d33f494d::t_431fc7d06ba327 1-371
+tests/test_hub_moves.py
+  s_47cc04d33f494d::t_b14fc7bb255b61 29-33,44-48,64-93,188-194
+tests/test_package_map.py
+  s_47cc04d33f494d::t_98ca154fe7ca68 1-38
+tests/test_state_bans.py
+  s_47cc04d33f494d::t_d5d3958ded5cfb 27,31,45,102,119,127
+tests/test_support.py
+  s_47cc04d33f494d::t_314aa7dedf3f48 55,61-89
+tests/test_watch.py
+  s_47cc04d33f494d::t_092e49aa331c13 148-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "72e0a366e3207b8db035c88925770ba529cf8fdb",
+  "prompts": {},
+  "sessions": {
+    "s_47cc04d33f494d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6a702650-4313-45c5-8d7b-733631971da8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
