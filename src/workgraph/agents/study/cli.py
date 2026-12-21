@@ -17,7 +17,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from workgraph import clock
 from workgraph import featurelog as featurelog
@@ -46,33 +46,7 @@ from workgraph.agents.study import lockscreen as lockscreen
 from workgraph.agents.study import (
     progress as progressmod,  # noqa: F401 (old public name)
 )
-from workgraph.agents.study.cli_generate import _count_failure as _count_failure
-from workgraph.agents.study.cli_generate import _embedder as _embedder
-from workgraph.agents.study.cli_generate import _flush_held as _flush_held
-from workgraph.agents.study.cli_generate import _generate as _generate
-from workgraph.agents.study.cli_generate import _generate_now as _generate_now
-from workgraph.agents.study.cli_generate import _practice_first as _practice_first
-from workgraph.agents.study.cli_generate import _prepare as _prepare
-from workgraph.agents.study.cli_generate import _record_error as _record_error
-from workgraph.agents.study.cli_generate import _show as _show
-from workgraph.agents.study.cli_jobs import _bookmark_cards_step as _bookmark_cards_step
-from workgraph.agents.study.cli_jobs import _bookmarks_step as _bookmarks_step
-from workgraph.agents.study.cli_jobs import _bookmarks_work as _bookmarks_work
-from workgraph.agents.study.cli_jobs import _history_sync as _history_sync
-from workgraph.agents.study.cli_jobs import (
-    _improve_in_background as _improve_in_background,
-)
-from workgraph.agents.study.cli_jobs import _lockscreen as _lockscreen
-from workgraph.agents.study.cli_jobs import _models_closed as _models_closed
-from workgraph.agents.study.cli_jobs import _recall_step as _recall_step
-from workgraph.agents.study.cli_jobs import _refresh_notes as _refresh_notes
-from workgraph.agents.study.cli_jobs import _thread_stack as _thread_stack
-from workgraph.agents.study.cli_jobs import _tick as _tick
-from workgraph.agents.study.cli_status import _days as _days
-from workgraph.agents.study.cli_status import _follow as _follow
-from workgraph.agents.study.cli_status import _progress as _progress
-from workgraph.agents.study.cli_status import _snapshot as _snapshot
-from workgraph.agents.study.cli_status import _status as _status
+from workgraph.wiring import moved_names as _moved_names
 
 JOB = "study"
 REPAIR_MINUTES = 25  # one tick repairs failed answers for at most this long
@@ -211,13 +185,13 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
     try:
         cfg = cfgmod.load(paths)
         handler = {
-            "tick": _tick,
-            "generate": _generate,
+            "tick": _here()._tick,
+            "generate": _here()._generate,
             "render": _render,
             "open": _open,
-            "status": _status,
-            "progress": _progress,
-            "lockscreen": _lockscreen,
+            "status": _here()._status,
+            "progress": _here()._progress,
+            "lockscreen": _here()._lockscreen,
             "pause": _pause,
             "resume": _resume,
             "improve": _improve,
@@ -237,7 +211,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             **cli_learn.HANDLERS,
             **cli_mastery.HANDLERS,
         }[command]
-        return handler(args, paths, cfg)
+        return cast(int, handler(args, paths, cfg))
     except BrokenPipeError:
         raise  # the output's reader quit (`| head`): __main__.main decides
     except (ValueError, RuntimeError, OSError) as exc:
@@ -677,7 +651,7 @@ def _schedule(
     print(f"added job {JOB}: at {', '.join(job.at)} (missed times run on wake)")
     print(
         "cards show outside quiet hours "
-        f"({cfg.quiet_from}-{cfg.quiet_to} on {_days(cfg.quiet_days)}); "
+        f"({cfg.quiet_from}-{cfg.quiet_to} on {_here()._days(cfg.quiet_days)}); "
         f"the day's pack is written at {cfg.quiet_to}, nothing runs in between"
     )
     print(
@@ -704,3 +678,39 @@ def _schedule(
             "channels, sets aside ones that no longer fit"
         )
     return 0
+
+
+def _here() -> Any:
+    return sys.modules[__name__]
+
+
+__getattr__, __dir__ = _moved_names(
+    __name__,
+    {
+        "_bookmark_cards_step": "workgraph.agents.study.cli_jobs",
+        "_bookmarks_step": "workgraph.agents.study.cli_jobs",
+        "_bookmarks_work": "workgraph.agents.study.cli_jobs",
+        "_count_failure": "workgraph.agents.study.cli_generate",
+        "_days": "workgraph.agents.study.cli_status",
+        "_embedder": "workgraph.agents.study.cli_generate",
+        "_flush_held": "workgraph.agents.study.cli_generate",
+        "_follow": "workgraph.agents.study.cli_status",
+        "_generate": "workgraph.agents.study.cli_generate",
+        "_generate_now": "workgraph.agents.study.cli_generate",
+        "_history_sync": "workgraph.agents.study.cli_jobs",
+        "_improve_in_background": "workgraph.agents.study.cli_jobs",
+        "_lockscreen": "workgraph.agents.study.cli_jobs",
+        "_models_closed": "workgraph.agents.study.cli_jobs",
+        "_practice_first": "workgraph.agents.study.cli_generate",
+        "_prepare": "workgraph.agents.study.cli_generate",
+        "_progress": "workgraph.agents.study.cli_status",
+        "_recall_step": "workgraph.agents.study.cli_jobs",
+        "_record_error": "workgraph.agents.study.cli_generate",
+        "_refresh_notes": "workgraph.agents.study.cli_jobs",
+        "_show": "workgraph.agents.study.cli_generate",
+        "_snapshot": "workgraph.agents.study.cli_status",
+        "_status": "workgraph.agents.study.cli_status",
+        "_thread_stack": "workgraph.agents.study.cli_jobs",
+        "_tick": "workgraph.agents.study.cli_jobs",
+    },
+)
