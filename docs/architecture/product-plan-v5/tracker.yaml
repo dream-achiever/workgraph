@@ -71,7 +71,7 @@ items:
   - path: docs/architecture/adr/0081-career-evidence-debriefs-and-text-mocks.md
   - path: src/workgraph/agents/career/brag.py
   - grep:
-      path: src/workgraph/agents/backup.py
+      path: src/workgraph/agents/backup_export.py
       pattern: .agents/career/
   - grep:
       path: tests/test_agents_career.py
