@@ -5,30 +5,14 @@ from __future__ import annotations
 
 import argparse
 import json
-from typing import Any
+import sys
+from typing import Any, cast
 
 from workgraph import clock as clock
 from workgraph import report as report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
-from workgraph.agents.study.cli_site_signin import _CLOSES as _CLOSES
-from workgraph.agents.study.cli_site_signin import _account as _account
-from workgraph.agents.study.cli_site_signin import _auto_signin as _auto_signin
-from workgraph.agents.study.cli_site_signin import _profile as _profile
-from workgraph.agents.study.cli_site_signin import _signin as _signin
-from workgraph.agents.study.cli_site_signin import open_from_link as open_from_link
-from workgraph.agents.study.cli_site_status import _bar as _bar
-from workgraph.agents.study.cli_site_status import _blog_groups as _blog_groups
-from workgraph.agents.study.cli_site_status import _blog_line as _blog_line
-from workgraph.agents.study.cli_site_status import _blog_summary as _blog_summary
-from workgraph.agents.study.cli_site_status import _joined as _joined
-from workgraph.agents.study.cli_site_status import _not_started as _not_started
-from workgraph.agents.study.cli_site_status import _status as _status
-from workgraph.agents.study.cli_site_status import _status_audit as _status_audit
-from workgraph.agents.study.cli_site_status import _status_blogs as _status_blogs
-from workgraph.agents.study.cli_site_status import _status_causes as _status_causes
-from workgraph.agents.study.cli_site_status import _status_days as _status_days
-from workgraph.agents.study.cli_site_status import _status_total as _status_total
+from workgraph.wiring import moved_names as _moved_names
 
 
 def add_parsers(s: Any) -> None:
@@ -271,33 +255,36 @@ def add_parsers(s: Any) -> None:
 
 def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     cmd = args.site_command or "status"
-    return {
-        "candidates": _candidates,
-        "index": _index,
-        "status": _status,
-        "offers": _offers,
-        "explore": _explore,
-        "path": _path,
-        "explain": _explain,
-        "signin": _signin,
-        "account": _account,
-        "profile": _profile,
-        "today": _today,
-        "week": _week,
-        "problems": _problems,
-        "cards": _cards,
-        "done": _done,
-        "alive": _alive,
-        "review": _review,
-        "advise": _advise,
-        "render": _render,
-        "retry": _retry,
-        "doctor": _doctor,
-        "heal": _heal,
-        "watch": _watch,
-        "incidents": _incidents,
-        **dict.fromkeys(_goal_cmds(), _goal),
-    }[cmd](args, paths, cfg)
+    return cast(
+        int,
+        {
+            "candidates": _candidates,
+            "index": _index,
+            "status": _here()._status,
+            "offers": _offers,
+            "explore": _explore,
+            "path": _path,
+            "explain": _explain,
+            "signin": _here()._signin,
+            "account": _here()._account,
+            "profile": _here()._profile,
+            "today": _today,
+            "week": _week,
+            "problems": _problems,
+            "cards": _cards,
+            "done": _done,
+            "alive": _alive,
+            "review": _review,
+            "advise": _advise,
+            "render": _render,
+            "retry": _retry,
+            "doctor": _doctor,
+            "heal": _heal,
+            "watch": _watch,
+            "incidents": _incidents,
+            **dict.fromkeys(_goal_cmds(), _goal),
+        }[cmd](args, paths, cfg),
+    )
 
 
 def _incidents(
@@ -635,3 +622,32 @@ def _done(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
 
 
 HANDLERS = {"site": _site}
+
+
+def _here() -> Any:
+    return sys.modules[__name__]
+
+
+__getattr__, __dir__ = _moved_names(
+    __name__,
+    {
+        "_CLOSES": "workgraph.agents.study.cli_site_signin",
+        "_account": "workgraph.agents.study.cli_site_signin",
+        "_auto_signin": "workgraph.agents.study.cli_site_signin",
+        "_bar": "workgraph.agents.study.cli_site_status",
+        "_blog_groups": "workgraph.agents.study.cli_site_status",
+        "_blog_line": "workgraph.agents.study.cli_site_status",
+        "_blog_summary": "workgraph.agents.study.cli_site_status",
+        "_joined": "workgraph.agents.study.cli_site_status",
+        "_not_started": "workgraph.agents.study.cli_site_status",
+        "_profile": "workgraph.agents.study.cli_site_signin",
+        "_signin": "workgraph.agents.study.cli_site_signin",
+        "_status": "workgraph.agents.study.cli_site_status",
+        "_status_audit": "workgraph.agents.study.cli_site_status",
+        "_status_blogs": "workgraph.agents.study.cli_site_status",
+        "_status_causes": "workgraph.agents.study.cli_site_status",
+        "_status_days": "workgraph.agents.study.cli_site_status",
+        "_status_total": "workgraph.agents.study.cli_site_status",
+        "open_from_link": "workgraph.agents.study.cli_site_signin",
+    },
+)
