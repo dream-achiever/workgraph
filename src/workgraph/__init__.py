@@ -7,8 +7,8 @@ limited to package metadata (``__version__``).
 
 from __future__ import annotations
 
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from typing import Any
 
 __all__ = ["__version__", "source_checkout"]
 
@@ -40,6 +40,8 @@ def _source_version(root: Path) -> str | None:
 def _read_version() -> str:
     """Resolve the version (single source: pyproject.toml): the checkout's
     own when running from one, else the installed distribution's."""
+    from importlib.metadata import PackageNotFoundError, version
+
     root = source_checkout()
     found = _source_version(root) if root else None
     if found:
@@ -51,4 +53,12 @@ def _read_version() -> str:
         return "0.176.1"
 
 
-__version__ = _read_version()
+def __getattr__(name: str) -> Any:
+    """``__version__`` is read on first use, not at import: the hooks that run
+    on every tool call and prompt import this package and never need it, and
+    reading it imports ``importlib.metadata`` (~14 ms; Stage F, ADR-0105)."""
+    if name == "__version__":
+        found = _read_version()
+        globals()["__version__"] = found  # later reads skip this function
+        return found
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
