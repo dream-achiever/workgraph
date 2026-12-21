@@ -27,3 +27,49 @@ golden = "golden.toml"
 [[complete]]
 name = "career-leads"
 entry = "workgraph.agents.career.complete:today"
+
+# Code other packages reach through agents/hub/feature_hooks.py (ADR-0105).
+
+[[hooks]]
+name = "career.leads.config"
+entry = "workgraph.agents.career.leads.config"
+
+[[hooks]]
+name = "career.leads.boards"
+entry = "workgraph.agents.career.leads.boards"
+
+[[hooks]]
+name = "career.leads.runner"
+entry = "workgraph.agents.career.leads.runner"
+
+[[hooks]]
+name = "career.stories"
+entry = "workgraph.agents.career.stories"
+
+[[hooks]]
+name = "career.cli_coding"
+entry = "workgraph.agents.career.cli_coding"
+
+[[hooks]]
+name = "career.cli_practice"
+entry = "workgraph.agents.career.cli_practice"
+
+[[hooks]]
+name = "career.cli_stories"
+entry = "workgraph.agents.career.cli_stories"
+
+[[hooks]]
+name = "career.voice"
+entry = "workgraph.agents.career.voice"
+
+[[hooks]]
+name = "career.kata"
+entry = "workgraph.agents.career.kata"
+
+[[hooks]]
+name = "career.mock"
+entry = "workgraph.agents.career.mock"
+
+[[hooks]]
+name = "career.coding.report"
+entry = "workgraph.agents.career.coding.report"

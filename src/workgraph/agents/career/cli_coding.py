@@ -126,10 +126,10 @@ def _sync(args: argparse.Namespace, paths: HubPaths, cfg: Any) -> int:
 def _explain(
     args: argparse.Namespace, paths: HubPaths, cfg: Any, career_cfg: Any = None
 ) -> int:
-    from workgraph.agents.career import config as career_config
     from workgraph.agents.career.cli import try_models
     from workgraph.agents.career.coding import explain
     from workgraph.agents.career.coding import store as cstore
+    from workgraph.agents.hub import career_config
     from workgraph.agents.hub import model_hours as hours
 
     limit = cfg.notes_per_day if args.n is None else max(0, args.n)

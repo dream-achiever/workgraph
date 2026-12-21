@@ -32,6 +32,7 @@ from typing import Any
 
 from workgraph import clock, report
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 TIERS = ("main", "backup", "also", "stretch")
@@ -152,8 +153,8 @@ def goal_file(state: dict[str, Any]) -> Path | None:
 
 
 def _study(paths: HubPaths, p: Parsed, dry: bool) -> str:
+    from workgraph.agents.hub import curriculum
     from workgraph.agents.hub import study_config as cfgmod
-    from workgraph.agents.study import curriculum
 
     known = set(curriculum.load_roles(paths))
     rotation = [r for r in p.rotation if r in known]
@@ -171,7 +172,7 @@ def _study(paths: HubPaths, p: Parsed, dry: bool) -> str:
 
 
 def _leads(paths: HubPaths, p: Parsed, dry: bool) -> str:
-    from workgraph.agents.career.leads import config as lcfg
+    lcfg = feature_hooks.load("career.leads.config")
 
     cfg = lcfg.load(paths)
     have = {w.lower() for w in cfg.include}
@@ -185,8 +186,8 @@ def _leads(paths: HubPaths, p: Parsed, dry: bool) -> str:
 
 
 def _site(paths: HubPaths, p: Parsed, name: str, dry: bool) -> str:
-    from workgraph.agents.study import siteindex_goal as gm
-    from workgraph.agents.study import siteindex_goaltree as tree
+    gm = feature_hooks.load("study.siteindex_goal")
+    tree = feature_hooks.load("study.siteindex_goaltree")
 
     tracks = tree.tracks_from_text(p.text)
     if not tracks:

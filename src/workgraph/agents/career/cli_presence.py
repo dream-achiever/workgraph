@@ -14,12 +14,12 @@ from pathlib import Path
 from typing import Any
 
 from workgraph import clock
-from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import store
 from workgraph.agents.career.presence import improve, settings, sync
 from workgraph.agents.career.presence import score as score_mod
 from workgraph.agents.career.presence.github import GhError, GitHub
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import career_config as cfgmod
 
 JOB = "career-presence"
 JOB_AT = "08:30"

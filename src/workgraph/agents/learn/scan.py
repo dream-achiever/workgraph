@@ -17,9 +17,9 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub.plan_tracker import tracker_ids
 from workgraph.agents.learn import classify, ledger
 from workgraph.agents.learn.config import Config, Source
-from workgraph.agents.plan.tracker import tracker_ids
 
 FILES_CAP = 200  # file names kept per row; the count is always exact
 

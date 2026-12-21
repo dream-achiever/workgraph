@@ -32,13 +32,15 @@ from typing import Any
 
 from workgraph import report as _report
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
+from workgraph.agents.review_rank import WORK_STALE_DAYS as WORK_STALE_DAYS
+from workgraph.agents.review_rank import _age_days as _age_days
 from workgraph.state import write_text_atomic
 
 REVIEW_EVERY_SECONDS = 6 * 3600
 TODO_STALE_DAYS = 7
 LESSONS_WAITING_LIMIT = 10
 INFERRED_STALE_DAYS = 7
-WORK_STALE_DAYS = 3
 # Session-start hook output: "brief" (default, counts + one command each) or
 # "full" (every component skill and work item, the pre-2026-12-18 output).
 SESSION_BLOCK_ENV = "WORKGRAPH_SESSION_BLOCK"
@@ -54,15 +56,6 @@ def review_path(paths: HubPaths) -> Path:
 class Section:
     title: str
     lines: list[str] = field(default_factory=list)
-
-
-def _age_days(stamp: str, now: float) -> float | None:
-    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
-        try:
-            return (now - time.mktime(time.strptime(stamp[:19], fmt))) / 86400
-        except ValueError:
-            continue
-    return None
 
 
 # ---- sources (each returns lines; a broken source becomes one line, never a crash)
@@ -170,7 +163,7 @@ def backup_lines(paths: HubPaths) -> list[str]:
 
 def gate_lines(paths: HubPaths) -> list[str]:
     try:
-        from workgraph.agents.mcp_gate import noisy_clients
+        from workgraph.agents.mcp_gate_cli import noisy_clients
     except ImportError:
         return []
     return list(noisy_clients(paths))
@@ -318,7 +311,8 @@ def session_block(
         pass
     try:
         from workgraph.agents.hub import learn_config as learn_cfg
-        from workgraph.agents.learn.report import waiting_count
+
+        waiting_count = feature_hooks.load("learn.report").waiting_count
 
         learn = learn_cfg.load(paths)
         waiting_learn = waiting_count(paths, learn) if learn.sources else 0
@@ -347,7 +341,7 @@ def session_block(
     if counts:
         lines.append("workgraph hub: " + "; ".join(counts) + ".")
     try:
-        from workgraph.agents.evolve.report import session_line
+        session_line = feature_hooks.load("evolve.report").session_line
 
         evolve = session_line(paths)
         if evolve:

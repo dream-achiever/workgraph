@@ -177,7 +177,7 @@ def test_uninstall_asks_and_respects_the_answer(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    import workgraph.agents.cli as agents_cli
+    import workgraph.agents.terminal as terminal
 
     answers = iter(["n", None, "YES "])
     prompts: list[str] = []
@@ -186,7 +186,7 @@ def test_uninstall_asks_and_respects_the_answer(
         prompts.append(prompt)
         return next(answers)
 
-    monkeypatch.setattr(agents_cli, "_ask", ask)
+    monkeypatch.setattr(terminal, "ask", ask)
     assert _cli(paths, "models", "uninstall", "tiny:1b", "small:4b", "big:9b") == 0
     out = capsys.readouterr().out
     assert prompts == [

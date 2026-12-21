@@ -10,7 +10,7 @@
   `src/workgraph/plugins/codegraph.py`,
   `src/workgraph/plugins/graphify.py`,
   `src/workgraph/mcp/provider_invoke.py`,
-  [Investigation 037](../../decisions/investigation-037-codeowners-ownership-annotation-design.md)
+  [Investigation 037](../investigations/investigation-037-codeowners-ownership-annotation-design.md)
   (`source=local_file` amendment), `src/workgraph/graph/codeowners.py`
 
 ## Context

@@ -28,7 +28,7 @@ from workgraph import report
 from workgraph.agents.evolve import store
 from workgraph.agents.evolve import track as tracking
 from workgraph.agents.evolve.signals import Signal
-from workgraph.agents.plan.evidence import run_check
+from workgraph.agents.hub.plan_evidence import run_check
 
 Chat = Callable[[str, str, str, int], str]
 Embed = Callable[[list[str]], list[list[float]]]
@@ -193,7 +193,7 @@ def _jaccard(a: str, b: str) -> float:
 
 
 def _cos(a: list[float], b: list[float]) -> float:
-    from workgraph.agents.study.curriculum import cosine
+    from workgraph.agents.hub.curriculum import cosine
 
     return cosine(a, b)
 
@@ -288,7 +288,7 @@ def generate(
     log: Log,
     track: Track = PRODUCT,
 ) -> Outcome:
-    from workgraph.agents.study.generate import parse_json
+    from workgraph.agents.hub.llm import parse_json
 
     out = Outcome()
     if track.kinds:
@@ -409,7 +409,7 @@ def _review(
     known: dict[str, Signal],
     track: Track = PRODUCT,
 ) -> dict[str, Any]:
-    from workgraph.agents.study.generate import parse_json
+    from workgraph.agents.hub.llm import parse_json
 
     user = REVIEW.format(
         what=track.review_what,

@@ -8,7 +8,7 @@ import time
 from typing import Any
 
 from workgraph.agents.study import siteindex_crawl as crawl
-from workgraph.agents.study import sites
+from workgraph.agents.study import siteindex_seed, sites
 
 NS = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
 
@@ -66,7 +66,7 @@ def test_seed_passes_the_cap_and_deadline(monkeypatch: Any) -> None:
     con = FakeCon()
     monkeypatch.setattr(crawl.store, "enqueue", lambda c, u, *a: c.queued.append(u))
     monkeypatch.setattr(crawl.store, "set_meta", lambda c, k, v: c.meta.update({k: v}))
-    monkeypatch.setattr(crawl, "SITEMAP_MAX", 15)
+    monkeypatch.setattr(siteindex_seed, "SITEMAP_MAX", 15)
     calls: list[str] = []
 
     def get(url: str) -> bytes:
@@ -153,7 +153,7 @@ class _Offers:
 def test_without_goal_limits_every_sitemap_and_url_is_seen(monkeypatch: Any) -> None:
     monkeypatch.setattr(crawl.store, "enqueue", lambda c, u, *a: c.queued.append(u))
     monkeypatch.setattr(crawl.store, "set_meta", lambda c, k, v: c.meta.update({k: v}))
-    monkeypatch.setattr(crawl, "SITEMAP_MAX", 15)
+    monkeypatch.setattr(siteindex_seed, "SITEMAP_MAX", 15)
     calls: list[str] = []
 
     def get(url: str) -> bytes:

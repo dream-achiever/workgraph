@@ -32,7 +32,6 @@ import os
 import re
 import sys
 import time
-from typing import Any
 
 from workgraph.agents.context import HubPaths, SyncContext
 from workgraph.agents.mcp_clients import (
@@ -43,54 +42,18 @@ from workgraph.agents.mcp_clients import (
     read_client,
     save_registry,
 )
+
+# the risk block helpers live in mcp_risk (ADR-0105); old names kept here
+from workgraph.agents.mcp_risk import ACCESS as ACCESS
+from workgraph.agents.mcp_risk import CLIENT_SCOPES as CLIENT_SCOPES
+from workgraph.agents.mcp_risk import ENFORCED_BY as ENFORCED_BY
+from workgraph.agents.mcp_risk import PROD_RE as PROD_RE
+from workgraph.agents.mcp_risk import client_scope as client_scope
+from workgraph.agents.mcp_risk import is_production as is_production
+from workgraph.agents.mcp_risk import risk as risk
+from workgraph.agents.mcp_risk import validate_risk as validate_risk
 from workgraph.agents.secrets import looks_secret, resolve_env_from, secret_value
-
-ACCESS = ("read-only", "read-write")
-ENFORCED_BY = ("server-flag", "credential", "label-only", "proxy")
-CLIENT_SCOPES = ("all", "guarded-only")
-PROD_RE = re.compile(r"(?<![a-z0-9])(prod|production|prd|live)(?![a-z0-9])", re.I)
-
-
-# ---- risk block -----------------------------------------------------------------
-def risk(entry: Entry) -> dict[str, Any]:
-    block = entry.get("workgraph")
-    return block if isinstance(block, dict) else {}
-
-
-def validate_risk(block: dict[str, Any]) -> dict[str, Any]:
-    envs = block.get("environments", [])
-    if not isinstance(envs, list) or not all(isinstance(e, str) for e in envs):
-        raise ValueError("workgraph.environments must be a list of names")
-    for key, allowed in (
-        ("access", ACCESS),
-        ("enforced_by", ENFORCED_BY),
-        ("clients", CLIENT_SCOPES),
-    ):
-        if key in block and block[key] not in allowed:
-            raise ValueError(f"workgraph.{key} must be one of {', '.join(allowed)}")
-    guard = block.get("query_guard")
-    if guard is not None:
-        stores = ("document", "key-value", "sql", "stream", "none")
-        if not isinstance(guard, dict):
-            raise ValueError("workgraph.query_guard must be an object")
-        if "store" in guard and guard["store"] not in stores:
-            raise ValueError(
-                f"workgraph.query_guard.store must be one of {', '.join(stores)}"
-            )
-        if "tools" in guard and not isinstance(guard["tools"], dict):
-            raise ValueError("workgraph.query_guard.tools must map tool names to roles")
-    return block
-
-
-def is_production(entry: Entry) -> bool:
-    return any(PROD_RE.search(e) for e in risk(entry).get("environments", []))
-
-
-def client_scope(entry: Entry) -> str:
-    block = risk(entry)
-    if "clients" in block:
-        return str(block["clients"])
-    return "guarded-only" if block.get("enforced_by") == "label-only" else "all"
+from workgraph.wiring import moved_names
 
 
 def guarded_clients(paths: HubPaths) -> set[str]:
@@ -102,26 +65,6 @@ def guarded_clients(paths: HubPaths) -> set[str]:
 
 def visible_to(entry: Entry, client: str, paths: HubPaths) -> bool:
     return client_scope(entry) != "guarded-only" or client in guarded_clients(paths)
-
-
-# ---- launch-time secrets ------------------------------------------------------------
-def launch_entry(name: str, entry: Entry) -> Entry:
-    """What clients run. ``env_from`` entries and entries that need the
-    read-only proxy or the gate go through ``mcp run``."""
-    from workgraph.agents.mcp_wrap import needs_wrap
-
-    if "url" in entry or not (entry.get("env_from") or needs_wrap(entry)):
-        return entry
-    from workgraph.daemon import resolve_workgraph_executable
-
-    exe = resolve_workgraph_executable()
-    out: Entry = {
-        "command": exe[0],
-        "args": [*exe[1:], "agents", "mcp", "run", name],
-    }
-    if entry.get("env"):
-        out["env"] = entry["env"]
-    return out
 
 
 def run_server(paths: HubPaths, name: str) -> int:
@@ -220,6 +163,7 @@ def remove_server(ctx: SyncContext, name: str) -> list[str]:
     that still holds the hub's export. A tombstone keeps a later import from
     bringing it back. Returns the clients it was removed from."""
     from workgraph.agents.lifecycle import remove_mcp_names
+    from workgraph.agents.mcp_wrap import launch_entry
 
     registry = load_registry(ctx.paths)
     if name not in registry.servers:
@@ -246,3 +190,10 @@ def remove_server(ctx: SyncContext, name: str) -> list[str]:
 def removed_names(registry: Registry) -> set[str]:
     value = registry.data.get("_removed", [])
     return {str(n).lower() for n in value} if isinstance(value, list) else set()
+
+
+# launch_entry moved to mcp_wrap so lifecycle no longer imports mcp_admin
+# (ADR-0105); the old name resolves from there on first use
+__getattr__, __dir__ = moved_names(
+    __name__, {"launch_entry": "workgraph.agents.mcp_wrap"}
+)

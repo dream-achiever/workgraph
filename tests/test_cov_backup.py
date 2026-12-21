@@ -14,6 +14,8 @@ import pytest
 
 from workgraph.agents import HubPaths
 from workgraph.agents import backup as bk
+from workgraph.agents import backup_export as bk_export
+from workgraph.agents import backup_filter as bk_filter
 
 EMPTY_FILTER: dict[str, list[str]] = {
     "content_patterns": [],
@@ -171,7 +173,7 @@ def test_read_text_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     latin.write_bytes("caf\xe9".encode("latin-1"))
     assert bk._read_text(latin) is None
     big = _write(tmp_path / "big.txt", "x")
-    monkeypatch.setattr(bk, "MAX_FILE", 0)
+    monkeypatch.setattr(bk_filter, "MAX_FILE", 0)  # the code lives there (ADR-0105)
     assert bk._read_text(big) is None
 
 
@@ -265,7 +267,7 @@ def test_export_json_hard_hit_after_filter(
     paths: HubPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write(paths.agents_dir / "hub.json", json.dumps({"k": "corp-1"}))
-    monkeypatch.setattr(bk, "filter_json", lambda data, _r: data)
+    monkeypatch.setattr(bk_export, "filter_json", lambda data, _r: data)
     ex = _export(paths, tmp_path / "out", content_patterns=[r"corp-\d+"])
     assert dict(ex.excluded)[".agents/hub.json"].startswith(
         "hard filter pattern after JSON filtering"

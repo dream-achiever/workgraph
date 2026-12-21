@@ -14,9 +14,10 @@ from pathlib import Path
 from typing import Any
 
 from workgraph import clock
-from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import estimate, kata, lld_solid, mock, offer, talktrack
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import career_config as cfgmod
+from workgraph.agents.hub import feature_hooks
 
 
 def add_parsers(sub: Any) -> None:
@@ -144,7 +145,7 @@ def _kata_check(
     row = kata.result_row(meta, tests, minutes, now, graded, rep)
     kata.record(paths, row)
     print(f"saved kata check {row['id']} to katas.jsonl")
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     # after the check, never at start: the pages would solve the kata for you
     topics = [str(meta.get("title") or meta["kata"]), *lld_solid.read_topics(rep, 1)]
@@ -235,7 +236,7 @@ def _estimate(
 def _estimate_pages(paths: HubPaths) -> None:
     """How to estimate, from your website index's goal pages; nothing
     without an index."""
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     found = index_source.for_topics(paths, list(estimate.READ_TOPICS), 2)
     for text in index_source.block(found):
@@ -371,7 +372,10 @@ def _research(
 ) -> int:
     from workgraph.agents.career import research, stories
     from workgraph.agents.career.cli import try_models
-    from workgraph.agents.study import jd, sites, targets
+
+    jd = feature_hooks.load("study.jd")
+    sites = feature_hooks.load("study.sites")
+    targets = feature_hooks.load("study.targets")
 
     row = jd.load(paths, args.company)
     role = next(
@@ -398,7 +402,7 @@ def _research(
             print(f"model failed ({str(exc)[:100]}); writing without talking points")
     confirmed = stories.of_status(stories.load(paths), "confirmed")
     fit = research.story_fit(row.get("skills") or {}, confirmed)
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     found = index_source.company(paths, args.company)
     text = research.render(

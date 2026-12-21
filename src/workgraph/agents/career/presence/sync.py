@@ -345,8 +345,8 @@ def verify(gh: GitHub, p: Plan, force: bool = False) -> list[str]:
 def _export_redactor(paths: HubPaths) -> Any:
     """The career export redactor (ADR-0093 §9), None when it is off or the
     career config cannot be read."""
-    from workgraph.agents.career import config as career_cfg
     from workgraph.agents.career import redact
+    from workgraph.agents.hub import career_config as career_cfg
 
     try:
         return redact.for_export(career_cfg.load(paths))

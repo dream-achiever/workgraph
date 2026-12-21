@@ -11,6 +11,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 RETRY_LATER = 75  # EX_TEMPFAIL: outside the model hours; run again later
@@ -392,7 +393,7 @@ def cmd_models(args: argparse.Namespace, paths: HubPaths) -> int:
             )
         return 0
     if sub == "uninstall":
-        from workgraph.agents.cli import _ask
+        from workgraph.agents.terminal import ask as _ask
 
         for name in args.names:
             ok = args.yes or (
@@ -598,7 +599,9 @@ def _refresh_study_job(paths: HubPaths) -> None:
     keep its scheduled times in step with them."""
     from workgraph.agents.hub import study_config
     from workgraph.agents.schedule.model import load_jobs, save_jobs
-    from workgraph.agents.study.cli import JOB, study_job
+
+    JOB = feature_hooks.load("study.cli").JOB
+    study_job = feature_hooks.load("study.cli").study_job
 
     try:
         jobs = load_jobs(paths)

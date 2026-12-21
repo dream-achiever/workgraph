@@ -1,0 +1,12 @@
+# Hooks and checks of this feature (ADR-0082, ADR-0104, ADR-0105).
+feature = "agents.learn"
+
+# Code other packages reach through agents/hub/feature_hooks.py (ADR-0105).
+
+[[hooks]]
+name = "learn.report"
+entry = "workgraph.agents.learn.report"
+
+[[hooks]]
+name = "learn.scan"
+entry = "workgraph.agents.learn.scan"

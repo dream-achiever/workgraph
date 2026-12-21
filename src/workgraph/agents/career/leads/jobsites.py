@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.career.leads import config as cfgmod
+from workgraph.agents.hub import feature_hooks
 
 MAX_QUERIES = 6
 DEFAULT_QUERY = "software engineer"
@@ -164,8 +165,8 @@ def bookmark_rows(home: Path, profile: str) -> list[dict[str, Any]]:
     no profile is set: never all profiles, they may be other accounts."""
     if not profile:
         return []
-    from workgraph.agents.study import bookmarks as bm
-    from workgraph.agents.study import sites_bookmarks
+    bm = feature_hooks.load("study.bookmarks")
+    sites_bookmarks = feature_hooks.load("study.sites_bookmarks")
 
     rows: list[dict[str, Any]] = []
     for _browser, path in sites_bookmarks.files(home, profile):

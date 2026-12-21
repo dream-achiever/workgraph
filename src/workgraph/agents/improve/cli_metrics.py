@@ -10,6 +10,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.agents.improve import metrics as mx
 
 JOB = "improve-metrics"
@@ -41,7 +42,8 @@ def add_parsers(s: Any) -> None:
 def _load_models(paths: HubPaths) -> Any:
     def load() -> tuple[Any, list[dict[str, Any]]]:
         from workgraph.agents.localmodels.backend import make_runtime
-        from workgraph.agents.study.cli import _chat
+
+        _chat = feature_hooks.load("study.cli")._chat
 
         rt = make_runtime(paths)
         return _chat(rt), rt.installed()

@@ -31,8 +31,8 @@ from typing import Any
 from workgraph import featurelog
 from workgraph.agents import mcp_reach
 from workgraph.agents.context import HubPaths
-from workgraph.agents.mcp_admin import is_production, risk
-from workgraph.agents.mcp_gate import GateSession, run_cli
+from workgraph.agents.mcp_gate import GateSession
+from workgraph.agents.mcp_gate_cli import run_cli
 from workgraph.agents.mcp_proxy import (
     AllowList,
     Relay,
@@ -41,8 +41,27 @@ from workgraph.agents.mcp_proxy import (
     readonly_log,
     resolve_allowlist,
 )
+from workgraph.agents.mcp_risk import is_production, risk
 from workgraph.agents.query_guard.guard import QueryGuard, resolve_guard
 from workgraph.agents.result_shaping import Shaper
+
+
+# ---- launch-time secrets ------------------------------------------------------------
+def launch_entry(name: str, entry: dict[str, Any]) -> dict[str, Any]:
+    """What clients run. ``env_from`` entries and entries that need the
+    read-only proxy or the gate go through ``mcp run``."""
+    if "url" in entry or not (entry.get("env_from") or needs_wrap(entry)):
+        return entry
+    from workgraph.daemon import resolve_workgraph_executable
+
+    exe = resolve_workgraph_executable()
+    out: dict[str, Any] = {
+        "command": exe[0],
+        "args": [*exe[1:], "agents", "mcp", "run", name],
+    }
+    if entry.get("env"):
+        out["env"] = entry["env"]
+    return out
 
 
 def wrap_modes(entry: dict[str, Any]) -> tuple[bool, bool]:

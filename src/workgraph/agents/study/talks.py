@@ -36,10 +36,11 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from workgraph import clock, featurelog
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import kb, talks_text
 from workgraph.state import write_text_atomic
@@ -165,9 +166,9 @@ class Tools:
 
 
 def _whisper_model() -> Path | None:
-    from workgraph.agents.career import voice
+    voice = feature_hooks.load("career.voice")
 
-    return voice.model_file()
+    return cast("Path | None", voice.model_file())
 
 
 def default_tools(paths: HubPaths) -> Tools:

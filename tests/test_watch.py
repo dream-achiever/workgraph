@@ -145,8 +145,8 @@ def test_run_loop_stops_cleanly(tmp_path: Path) -> None:
 
 
 def test_startup_resignals_all_active_repos_on_restart(tmp_path: Path) -> None:
-    """R33 regression (docs/decisions/investigation-035): a repo whose HEAD
-    drifted entirely while the daemon was down (no live FS event ever seen)
+    """R33 regression (docs/architecture/investigations/investigation-035): a repo
+    whose HEAD drifted entirely while the daemon was down (no live FS event ever seen)
     must still get a resync job when ``_startup()`` runs again on restart.
 
     Drives through ``WatchApp._startup()`` (not ``DiscoveryService`` directly)

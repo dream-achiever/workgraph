@@ -161,7 +161,7 @@ def _resume(args: argparse.Namespace, paths: HubPaths) -> int:
 def client_modes(paths: HubPaths) -> list[dict[str, Any]]:
     """Per installed client: ``hooks`` (automatic) or ``rule`` (agent runs it)."""
     from workgraph.agents.client_table import load_clients
-    from workgraph.agents.hooks import HANDOFF_EVENTS
+    from workgraph.agents.handoff.config import HANDOFF_EVENTS
 
     enabled = bool(config.load(paths.home).get("hooks", True))
     rows: list[dict[str, Any]] = []

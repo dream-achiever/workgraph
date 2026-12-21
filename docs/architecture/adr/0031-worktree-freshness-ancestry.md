@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-23
-- **Related:** [Investigation 012](../../decisions/investigation-012-multi-worktree-correctness.md),
+- **Related:** [Investigation 012](../investigations/investigation-012-multi-worktree-correctness.md),
   [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 7,
   [ADR-0025](./0025-branch-commit-dimension-honesty.md),
   [ADR-0029](./0029-same-origin-worktree-group-pollution.md),

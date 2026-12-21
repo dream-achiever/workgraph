@@ -24,11 +24,11 @@ APPEND_ALLOW: dict[tuple[str, str], str] = {
         "fcntl lock file: opened only to flock it, nothing is written; its name "
         "is shared with older installed versions"
     ),
-    ("agents/mcp_gate.py", "append"): (
+    ("agents/mcp_gate_store.py", "append"): (
         "fcntl lock file of the audit log: opened only to flock it, nothing is "
         "written; the log itself is appended with O_APPEND under that lock"
     ),
-    ("agents/worklog.py", "_locked"): (
+    ("agents/worklog_store.py", "_locked"): (
         "fcntl lock file: opened only to flock it, nothing is written; its name "
         "is shared with older installed versions"
     ),
@@ -42,7 +42,7 @@ APPEND_ALLOW: dict[tuple[str, str], str] = {
     ("agents/study/siteindex_signin_close.py", "start"): (
         "the log file is handed to a background child as stdout/stderr"
     ),
-    ("daemon.py", "spawn_background_reindex"): (
+    ("daemon_reindex.py", "spawn_background_reindex"): (
         "the log file is handed to the daemon child as stdout/stderr"
     ),
 }
@@ -99,7 +99,7 @@ OPEN_ALLOW: dict[tuple[str, str], str] = {
         "into place"
     ),
     ("agents/study/talks.py", "_cookie_jar"): _TEMP_DIR,
-    ("agents/mcp_gate.py", "append"): (
+    ("agents/mcp_gate_store.py", "append"): (
         "hash-chained audit log: reading the previous head, the O_APPEND write "
         "and the new head must sit in one critical section under the gate's "
         "own lock file"
@@ -116,7 +116,7 @@ FCNTL_ALLOW: dict[tuple[str, str], str] = {
     ("agents/lessons.py", "retag_lesson"): _LOCK_FILE,
     ("agents/lessons.py", "unapply_lesson"): _LOCK_FILE,
     ("agents/lessons.py", "reject_lesson"): _LOCK_FILE,
-    ("agents/mcp_gate.py", "append"): _LOCK_FILE,
+    ("agents/mcp_gate_store.py", "append"): _LOCK_FILE,
     ("agents/schedule/runner.py", "_flock"): _LOCK_FILE,
     ("agents/study/improve.py", "_lock"): _LOCK_FILE,
     ("agents/study/kb.py", "_writer_lock"): _LOCK_FILE,
@@ -124,7 +124,7 @@ FCNTL_ALLOW: dict[tuple[str, str], str] = {
     ("agents/study/runner.py", "_generation_lock"): _LOCK_FILE,
     ("agents/sync.py", "run_sync"): _LOCK_FILE,
     ("agents/todo.py", "_locked"): _LOCK_FILE,
-    ("agents/worklog.py", "_locked"): _LOCK_FILE,
+    ("agents/worklog_store.py", "_locked"): _LOCK_FILE,
     ("instance.py", "acquire"): (
         "single-instance lock held for the daemon's life, the pid written into "
         "the lock file it holds"

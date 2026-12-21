@@ -2,7 +2,7 @@
 
 - **Status:** Accepted — Option (c), manual opt-in
 - **Date:** 2026-08-15 (decided 2026-08-22)
-- **Related:** [Investigation 010](../../decisions/investigation-010-same-origin-worktree-group-pollution.md)
+- **Related:** [Investigation 010](../investigations/investigation-010-same-origin-worktree-group-pollution.md)
   §4, [ADR-0029](./0029-same-origin-worktree-group-pollution.md)
   (`resolve_common_git_dir`, same-origin grouping),
   [ADR-0031](./0031-worktree-freshness-ancestry.md),

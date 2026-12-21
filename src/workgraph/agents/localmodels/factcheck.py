@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 
 MAX_CLAIMS = 12  # bounds the judge's time on a long answer
 EVIDENCE_K = 4
@@ -105,7 +106,7 @@ def worth_checking(answer: str) -> bool:
         return False
     except ValueError:
         pass
-    from workgraph.agents.study import claims
+    from workgraph.agents.hub import claims
 
     return bool(claims.split(text, limit=1))
 
@@ -126,7 +127,7 @@ def evidence(
     if embed is None:
         return ""
     try:
-        from workgraph.agents.study import kb
+        kb = feature_hooks.load("study.kb")
 
         hits = kb.search(paths, question, embed, k=EVIDENCE_K)
     except Exception:  # c) no index or runtime refused: check without, recorded
@@ -153,7 +154,7 @@ def check(
     log: Log = lambda _m: None,
 ) -> dict[str, Any]:
     """The verdict report. ``status``: checked | no-claims | failed."""
-    from workgraph.agents.study import claims as claimsmod
+    from workgraph.agents.hub import claims as claimsmod
 
     items = claimsmod.split(req.answer, limit=MAX_CLAIMS)
     base: dict[str, Any] = {"judge": judge, "model": req.model}

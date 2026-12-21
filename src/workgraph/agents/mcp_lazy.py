@@ -254,9 +254,9 @@ class Gateway:
 
     # ---- configuration -----------------------------------------------------
     def load(self) -> None:
-        from workgraph.agents.mcp_admin import launch_entry
         from workgraph.agents.mcp_clients import _expand, load_registry
         from workgraph.agents.mcp_scopes import lazy_idle_s, lazy_names
+        from workgraph.agents.mcp_wrap import launch_entry
 
         registry = load_registry(self.paths)
         self.idle_s = lazy_idle_s(self.paths)

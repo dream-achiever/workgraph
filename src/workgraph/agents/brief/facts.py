@@ -25,6 +25,7 @@ from typing import Any
 from workgraph import clock
 from workgraph.agents.brief.config import BriefConfig, RepoSpec
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 
 # Types in the order the brief shows them: what blocks first, housekeeping last.
 TYPES: dict[str, str] = {
@@ -322,7 +323,7 @@ def _health_items(paths: HubPaths) -> list[Item]:
 def _study_items(paths: HubPaths) -> list[Item]:
     """This week's study practice; empty when study is not in use."""
 
-    from workgraph.agents.study import learn
+    learn = feature_hooks.load("study.learn")
 
     items: list[Item] = []
     try:
@@ -337,7 +338,8 @@ def _study_items(paths: HubPaths) -> list[Item]:
 def _site_goal_items(paths: HubPaths) -> list[Item]:
     """The website index runs without goals (or with the goal crawl off)."""
     from workgraph.agents.hub import study_config
-    from workgraph.agents.study import siteindex_goal as gm
+
+    gm = feature_hooks.load("study.siteindex_goal")
 
     try:
         cfg = study_config.load(paths)
@@ -350,7 +352,7 @@ def _site_goal_items(paths: HubPaths) -> list[Item]:
 def _career_items(paths: HubPaths) -> list[Item]:
     """Today's new job leads and due pipeline follow-ups; empty when unused."""
 
-    from workgraph.agents.career.leads import runner
+    runner = feature_hooks.load("career.leads.runner")
     from workgraph.agents.hub import career_pipeline as pipeline
 
     today = clock.today()
@@ -384,7 +386,8 @@ def _learn_items(paths: HubPaths) -> list[Item]:
     """Undecided rows after a local scan (no network); empty when learn is unused."""
     from workgraph.agents.hub import learn_config as learn_cfg
     from workgraph.agents.hub import learn_ledger as ledger
-    from workgraph.agents.learn import scan
+
+    scan = feature_hooks.load("learn.scan")
 
     config = learn_cfg.load(paths)
     if not config.sources:

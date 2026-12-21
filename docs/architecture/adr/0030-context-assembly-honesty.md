@@ -2,9 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-07-23
-- **Related:** [Investigation 011](../../decisions/investigation-011-context-assembly-correctness.md),
-  [Investigation 031](../../decisions/investigation-031-phase-12-search-design.md),
-  [Investigation 032](../../decisions/investigation-032-phase-12-grep-elimination-implementation.md),
+- **Related:** [Investigation 011](../investigations/investigation-011-context-assembly-correctness.md),
+  [Investigation 031](../investigations/investigation-031-phase-12-search-design.md),
+  [Investigation 032](../investigations/investigation-032-phase-12-grep-elimination-implementation.md),
   [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 7,
   [ADR-0025](./0025-branch-commit-dimension-honesty.md),
   [ADR-0027](./0027-impact-intelligence-affected-tests-services.md),

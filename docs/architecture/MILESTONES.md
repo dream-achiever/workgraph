@@ -3,7 +3,7 @@
 Each milestone ends in a **releasable** state: tagged version, changelog, CI green,
 docs for what shipped. Incomplete vision is fine; broken main is not.
 
-> **Sequencing (2026-07-15):** [Decision 017](../decisions/017-mvp-before-daemon.md).
+> **Sequencing (2026-07-15):** [Decision 017](adr/legacy-017-mvp-before-daemon.md).
 > Prove tool sync (plugins → job wiring → `workgraph watch`) before daemon
 > lifecycle (M4a). M4a is now shipped.
 
@@ -27,7 +27,7 @@ Packaging, quality gates, governance. See [MILESTONE_1.md](./MILESTONE_1.md).
 ### M2a — Core framework
 
 DI, config, logging, event bus, plugin registry/host protocol, platform, SQLite
-jobs, scheduler, worker pool. See [Decision 015](../decisions/015-core-framework.md).
+jobs, scheduler, worker pool. See [Decision 015](adr/legacy-015-core-framework.md).
 
 ### M3 — Repository discovery (FS-primary)
 
@@ -67,7 +67,7 @@ Foreground CLI composing discovery + watch + scheduler + workers. Decision 021.
 **Does not ship:** systemd, Windows Service, general RPC. Git hooks are outside
 M4a; FS-primary remains the correctness path (ADR-0017).
 
-See [Decision 022](../decisions/022-daemon-lifecycle.md), [ADR-0018](./adr/0018-daemon-lifecycle-m4a.md).
+See [Decision 022](adr/legacy-022-daemon-lifecycle.md), [ADR-0018](./adr/0018-daemon-lifecycle-m4a.md).
 
 ---
 

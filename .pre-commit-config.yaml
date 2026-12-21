@@ -35,7 +35,7 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.21
     hooks:
-      # Lint only — Black owns formatting (see docs/decisions/).
+      # Lint only — Black owns formatting (see docs/architecture/adr/).
       - id: ruff
         args: [--fix]
 

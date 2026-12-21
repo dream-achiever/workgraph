@@ -44,6 +44,7 @@ from typing import Any
 from workgraph import clock
 from workgraph.agents.career import store
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 
 Fetch = Callable[[str], bytes]
 
@@ -279,7 +280,7 @@ def goals_of(e: Entry) -> list[str]:
 
 def weight(e: Entry) -> float:
     """1 + the category's weight + 2 per goal topic + 1 per failure pattern."""
-    from workgraph.agents.study.siteindex_star_pair import patterns
+    patterns = feature_hooks.load("study.siteindex_star_pair").patterns
 
     w = 1.0 + CATEGORY_WEIGHT.get(e.category.lower(), 0)
     w += 2 * len(goals_of(e))

@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import datetime as dt
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from workgraph.agents.career import store
 from workgraph.agents.context import HubPaths
-from workgraph.agents.study import srs
+from workgraph.agents.hub import feature_hooks
+
+srs = feature_hooks.load("study.srs")
 
 RATINGS = srs.RATINGS
 INTERVALS = srs.INTERVALS
@@ -37,11 +39,11 @@ def save(paths: HubPaths, data: dict[str, Any]) -> None:
 
 def schedule(data: dict[str, Any], key: str, score: float, day: dt.date) -> int:
     """Seed or move ``key`` by a 0-10 score: weak comes back tomorrow."""
-    return srs.graded(data, key, score, day)
+    return cast(int, srs.graded(data, key, score, day))
 
 
 def due(data: dict[str, Any], day: dt.date, limit: int) -> list[str]:
-    return srs.due(data, day, limit)
+    return cast("list[str]", srs.due(data, day, limit))
 
 
 def concept_of(paths: HubPaths, key: str) -> str:
@@ -67,7 +69,7 @@ def concept_of(paths: HubPaths, key: str) -> str:
 def record(paths: HubPaths, key: str, score: float, day: dt.date) -> None:
     """A graded career attempt also counts as evidence of its concept's
     mastery (``study.mastery``, ADR-0093 §1). Never raises."""
-    from workgraph.agents.study import mastery
+    mastery = feature_hooks.load("study.mastery")
 
     try:
         concept = concept_of(paths, key)

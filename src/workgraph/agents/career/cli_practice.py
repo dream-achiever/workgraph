@@ -9,12 +9,13 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-from typing import Any
+from typing import Any, cast
 
 from workgraph import clock
-from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import debrief, mock, review
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import career_config as cfgmod
+from workgraph.agents.hub import feature_hooks
 
 
 def add_parsers(sub: Any) -> None:
@@ -129,7 +130,7 @@ def _debrief(
     for q in row["questions"]:
         print(f"  [{q['kind']}] {q['general']}  (went {q['rating']}/5)")
     print("Generalised questions are in the bank and come back in mocks and review.")
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     for text in index_source.topic_lines(paths, debrief.read_topics(row)):
         print(text)
@@ -239,7 +240,7 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
         return 0
     said = [t["text"] for t in s.turns if t["who"] == "candidate"]
     if args.kind in ("behavioural", "scenario"):
-        from workgraph.agents.career import stories_star
+        from workgraph.agents.hub import stories_star
 
         print(
             "\n" + "\n".join(stories_star.star_lines(stories_star.star_score(said[0])))
@@ -267,7 +268,7 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
         [p["url"] for p in found],
     )  # fmt: skip
     _print_result(row)
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
     for text in index_source.block(found, index_source.READ_NEXT):
         print(text)
@@ -277,9 +278,9 @@ def _mock(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.CareerConfig) -
 def read_next(paths: HubPaths, question: str) -> list[dict[str, Any]]:
     """Goal pages of your website index about the question, shown after the
     grade (never before: they would answer it for you)."""
-    from workgraph.agents.study import index_source
+    index_source = feature_hooks.load("study.index_source")
 
-    return index_source.pages(paths, question)
+    return cast("list[dict[str, Any]]", index_source.pages(paths, question))
 
 
 def _print_result(row: dict[str, Any]) -> None:

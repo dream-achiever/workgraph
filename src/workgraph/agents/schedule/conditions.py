@@ -60,7 +60,7 @@ def _tcp(host: str, port: int) -> str:
 
 
 def _power() -> tuple[bool, bool]:
-    from workgraph.agents.localmodels.policy import power_state
+    from workgraph.agents.hub.model_policy import power_state
 
     p = power_state()
     return p.ac, p.low_power

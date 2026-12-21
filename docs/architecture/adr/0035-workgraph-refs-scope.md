@@ -8,7 +8,7 @@
   reimplementer), `src/workgraph/graph/config_refs.py`,
   `src/workgraph/mcp/{context,merge,search,files,ranking}.py`,
   R21 / R22 / R37 / R38 (`docs/architecture/RISKS.md`),
-  [Investigation 031](../../decisions/investigation-031-phase-12-search-design.md)
+  [Investigation 031](../investigations/investigation-031-phase-12-search-design.md)
 
 > **DRAFT ONLY.** No implementation in this change. Do not treat any option
 > below as chosen.

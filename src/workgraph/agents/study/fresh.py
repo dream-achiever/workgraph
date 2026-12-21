@@ -31,7 +31,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from workgraph.agents.study.curriculum import Role
+from workgraph.agents.hub.curriculum import Role
 from workgraph.agents.study.feeds import Fetch, Item, fetch
 
 TOP = 30  # items shown to the writer

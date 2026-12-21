@@ -10,9 +10,9 @@
   [ADR-0031](./0031-worktree-freshness-ancestry.md),
   [WORKTREE.md](../WORKTREE.md),
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md),
-  [Investigation 010](../../decisions/investigation-010-same-origin-worktree-group-pollution.md),
-  [Investigation 012](../../decisions/investigation-012-multi-worktree-correctness.md),
-  [Investigation 013](../../decisions/investigation-013-datasource-identity-collision.md),
+  [Investigation 010](../investigations/investigation-010-same-origin-worktree-group-pollution.md),
+  [Investigation 012](../investigations/investigation-012-multi-worktree-correctness.md),
+  [Investigation 013](../investigations/investigation-013-datasource-identity-collision.md),
   `src/workgraph/discovery/groups.py`, `src/workgraph/graph/correlate.py`,
   `src/workgraph/graph/store.py`, `src/workgraph/graph/config_refs.py`,
   `src/workgraph/mcp/freshness.py`, `src/workgraph/db/__init__.py`
@@ -263,7 +263,7 @@ publishes generation *N+1* while that query is still running.
    broker.
 
    **`identity_key` definition (resolved by
-   [Investigation 013](../../decisions/investigation-013-datasource-identity-collision.md),
+   [Investigation 013](../investigations/investigation-013-datasource-identity-collision.md),
    amending this ADR directly — no code had shipped yet, so no superseding
    ADR was needed):**
 
@@ -513,7 +513,7 @@ publishes generation *N+1* while that query is still running.
     picked silently; resolution pending. Not resolved N/A (unlike
     `workgraph_affected_tests`) — this stays an open, explicitly-tracked
     follow-up, not an ambiguous gap.
-  - **Resolved by [Investigation 015](../../decisions/investigation-015-datasource-hop-ranking.md)
+  - **Resolved by [Investigation 015](../investigations/investigation-015-datasource-hop-ranking.md)
     (2026-07-24) — recommendation only, not yet implemented.** Amending
     this ADR in place per Investigation 013's precedent (no new ADR
     number; nothing has shipped yet for this question either). A real

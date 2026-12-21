@@ -23,7 +23,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from workgraph.agents.plan.evidence import KINDS, run_check
+from workgraph.agents.hub.plan_evidence import KINDS, run_check
 
 _REL_OK = re.compile(r"^(?!/)(?!.*\.\.)[\w./*\-@+ ]+$")
 # a test check runs unattended, so arguments are allowlisted one by one:

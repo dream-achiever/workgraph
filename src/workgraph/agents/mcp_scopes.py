@@ -226,7 +226,7 @@ def apply(ctx: SyncContext, registry: Registry, spec: ClientSpec, p: Plan) -> No
     if not p.active:
         return
     from workgraph.agents.lifecycle import remove_mcp_names
-    from workgraph.agents.mcp_admin import launch_entry
+    from workgraph.agents.mcp_wrap import launch_entry
 
     def build(name: str, server: Entry) -> Entry:
         return spec.build(launch_entry(name, server), ctx.paths)

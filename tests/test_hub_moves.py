@@ -26,6 +26,11 @@ MOVES = [
     ),
     ("workgraph.agents.localmodels.holidays", "workgraph.agents.hub.holidays", None),
     ("workgraph.agents.localmodels.wfh", "workgraph.agents.hub.wfh", None),
+    (
+        "workgraph.agents.localmodels.policy",
+        "workgraph.agents.hub.model_policy",
+        "power_state",
+    ),
     ("workgraph.agents.study.config", "workgraph.agents.hub.study_config", "load"),
     ("workgraph.agents.study.llm", "workgraph.agents.hub.llm", "parse_json"),
     ("workgraph.agents.study.feeds", "workgraph.agents.hub.feeds", "read_body"),
@@ -36,6 +41,11 @@ MOVES = [
         None,
     ),
     ("workgraph.agents.brief.macos", "workgraph.agents.hub.macos", "notify"),
+    (
+        "workgraph.agents.brief.schedule",
+        "workgraph.agents.hub.brief_launchd",
+        "plist_file",
+    ),
     ("workgraph.agents.evolve.config", "workgraph.agents.hub.evolve_config", "load"),
     ("workgraph.agents.learn.config", "workgraph.agents.hub.learn_config", "load"),
     (
@@ -51,6 +61,36 @@ MOVES = [
     ),
     ("workgraph.agents.improve.complete", "workgraph.agents.hub.complete", None),
     ("workgraph.agents.improve.metrics", "workgraph.agents.hub.metrics", None),
+    (
+        "workgraph.agents.study.claims",
+        "workgraph.agents.hub.claims",
+        "split",
+    ),
+    (
+        "workgraph.agents.career.config",
+        "workgraph.agents.hub.career_config",
+        "load",
+    ),
+    (
+        "workgraph.agents.career.stories_star",
+        "workgraph.agents.hub.stories_star",
+        "star",
+    ),
+    (
+        "workgraph.agents.study.curriculum",
+        "workgraph.agents.hub.curriculum",
+        "load_roles",
+    ),
+    (
+        "workgraph.agents.plan.evidence",
+        "workgraph.agents.hub.plan_evidence",
+        "run_check",
+    ),
+    (
+        "workgraph.agents.plan.tracker",
+        "workgraph.agents.hub.plan_tracker",
+        "tracker_ids",
+    ),
 ]
 
 
@@ -145,3 +185,10 @@ def test_role_filter_line_is_one_function_at_both_paths() -> None:
         "# role filter: role=qa matches 1 of 2 members (a); "
         "unregistered checkouts are role=developer"
     )
+
+
+def test_moved_curriculum_still_reads_the_builtin_toml() -> None:
+    from workgraph.agents.study import curriculum
+
+    assert curriculum.BUILTIN.is_file()
+    assert curriculum.BUILTIN.parent.name == "study"

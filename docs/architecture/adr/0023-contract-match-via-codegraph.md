@@ -5,8 +5,8 @@
 - **Related:** [ADR-0021](./0021-parsing-boundary-interface-defs.md),
   [ADR-0022](./0022-pluginhost-query-verb-deferral.md),
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) Phase 3,
-  [Investigation 004](../../decisions/investigation-004-graphify-global-merge-quality.md),
-  [Investigation 005](../../decisions/investigation-005-phase15-walking-skeleton.md)
+  [Investigation 004](../investigations/investigation-004-graphify-global-merge-quality.md),
+  [Investigation 005](../investigations/investigation-005-phase15-walking-skeleton.md)
 
 ## Context
 

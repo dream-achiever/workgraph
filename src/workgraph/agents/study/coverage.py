@@ -22,9 +22,9 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub.curriculum import Role
 from workgraph.agents.study import kb
 from workgraph.agents.study.config import read_obj, study_dir
-from workgraph.agents.study.curriculum import Role
 from workgraph.state import write_text_atomic
 
 DIMS = 96

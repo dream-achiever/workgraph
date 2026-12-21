@@ -48,6 +48,7 @@ PLATFORM = [
     "workgraph.secrets",
     "workgraph.wiring",
     "workgraph.textnorm",
+    "workgraph.stackdump",
 ]
 CORE = [
     "workgraph.db",
@@ -60,6 +61,10 @@ CORE = [
     "workgraph.plugins",
     "workgraph.mcp",
     "workgraph.daemon",
+    "workgraph.daemon_labels",
+    "workgraph.daemon_launchd",
+    "workgraph.daemon_reindex",
+    "workgraph.daemon_update",
     "workgraph.gitdiff",
     "workgraph.framework",
     "workgraph.di",
@@ -73,6 +78,9 @@ CORE = [
     "workgraph.mcp_init",
     "workgraph.preflight",
     "workgraph.runconfigs",
+    # split out of runconfigs (ADR-0105 Stage D): same layer as runconfigs
+    "workgraph.runconfigs_manifest",
+    "workgraph.runconfigs_render",
     "workgraph.watch",
     "workgraph.doctor",
 ]
@@ -86,12 +94,21 @@ FEATURES = [
     "workgraph.agents.plan",
     "workgraph.agents.bench",
     "workgraph.agents.precommit",
-    "workgraph.agents.query_guard",
+    # query_guard is not a feature: it is the read-only guard inside the hub's
+    # MCP proxy/gate/wrapper and imports only hub and platform (hub layer)
 ]
 ENTRY = [
     "workgraph.__main__",
+    "workgraph.main_daemon",
+    "workgraph.main_ops",
+    "workgraph.main_parser",
+    "workgraph.main_repos",
+    "workgraph.main_update",
     "workgraph.support",
     "workgraph.agents.cli",
+    "workgraph.agents.cli_lessons",
+    "workgraph.agents.cli_mcp",
+    "workgraph.agents.cli_parser",
     "workgraph.agents.skill_park_cli",
     # the `workgraph mcp serve` entry point: wires tools from every layer
     "workgraph.mcp.server",

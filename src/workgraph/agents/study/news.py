@@ -220,7 +220,8 @@ def refresh(
     no ``priority_roles``. A day with no items (offline) is tried again on
     the next run.
     """
-    from workgraph.agents.study import curriculum, fresh, sources
+    from workgraph.agents.hub import curriculum
+    from workgraph.agents.study import fresh, sources
 
     if cfg.fresh_days <= 0 or not cfg.priority_roles:
         return []
@@ -290,7 +291,8 @@ def refresh_index(
     alone. Returns the pack names updated; [] when ``site_ground`` is off or
     nothing is indexed.
     """
-    from workgraph.agents.study import curriculum, index_source
+    from workgraph.agents.hub import curriculum
+    from workgraph.agents.study import index_source
 
     day = cfg.study_day(now).isoformat()
     if read_obj(index_state_path(paths)).get("day") == day:

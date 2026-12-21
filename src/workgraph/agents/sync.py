@@ -19,6 +19,7 @@ from workgraph.agents.context import HubPaths, Runner, SyncContext, _default_run
 from workgraph.agents.doctor import write_stamp
 from workgraph.agents.graphify_rule import sync_graphify_rule
 from workgraph.agents.hooks import sync_hooks
+from workgraph.agents.hub import feature_hooks
 from workgraph.agents.lessons import sync_lessons
 from workgraph.agents.mcp_clients import (
     ProjectServers,
@@ -26,15 +27,15 @@ from workgraph.agents.mcp_clients import (
     import_new_servers,
     load_registry,
     stage_project_servers,
-    sync_all_clients,
 )
+from workgraph.agents.mcp_export import sync_all_clients
 from workgraph.agents.mcp_profiles import sync_profiles
 from workgraph.agents.memory import sync_memory
 from workgraph.agents.projects import sync_projects
 from workgraph.agents.restart import record_changes
 from workgraph.agents.review import review_due, write_review
-from workgraph.agents.study.schedule_refresh import sync_jobs
 from workgraph.state import append_text
+from workgraph.wiring import moved_names
 
 PROJECT_THROTTLE_SECONDS = 60.0
 BACKUP_RETENTION_DAYS = 14
@@ -146,7 +147,7 @@ def run_sync(
             sync_instructions(ctx)
             sync_all_clients(ctx, registry)
             sync_profiles(ctx)
-            sync_jobs(ctx)
+            feature_hooks.load("study.schedule_refresh").sync_jobs(ctx)
             if not dry_run:
                 write_stamp(hub)
                 _prune_backups(hub)
@@ -167,3 +168,10 @@ def run_sync(
         except (OSError, ValueError) as exc:
             report.warnings.append(f"hub review not written: {exc}")
     return report
+
+
+# sync_jobs is study's: reached through a feature hook (ADR-0105); the old
+# name stays readable here for callers that imported it from this module.
+__getattr__, __dir__ = moved_names(
+    __name__, {"sync_jobs": "workgraph.agents.study.schedule_refresh"}
+)

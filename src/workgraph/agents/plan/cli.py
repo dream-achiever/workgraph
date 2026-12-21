@@ -11,8 +11,7 @@ from typing import Any
 import yaml  # type: ignore[import-untyped]
 
 from workgraph.agents.context import HubPaths
-from workgraph.agents.plan.status_block import render, replace_block
-from workgraph.agents.plan.tracker import (
+from workgraph.agents.hub.plan_tracker import (
     Result,
     find_trackers,
     freeze_blockers,
@@ -20,6 +19,7 @@ from workgraph.agents.plan.tracker import (
     repo_root,
     validate,
 )
+from workgraph.agents.plan.status_block import render, replace_block
 from workgraph.state import write_text_atomic
 
 

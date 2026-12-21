@@ -29,6 +29,7 @@ from typing import Any
 
 from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve.probes import ProbeResult, reason_line
+from workgraph.agents.hub import feature_hooks
 
 LIMITS = {"P": 12, "J": 8, "L": 10, "G": 10, "T": 8, "C": 15, "S": 12, "Q": 4, "F": 12}
 SKILL_KINDS = ("skill",)  # what career ideas may cite
@@ -192,8 +193,10 @@ def _since(row: dict[str, Any], start: dt.datetime) -> bool:
 def from_study(paths: HubPaths, now: dt.datetime) -> list[Signal]:
     """Skill facts (``S``) from the study data; nothing when study is unused."""
     from workgraph.agents.hub.study_config import study_dir
-    from workgraph.agents.study import srs
-    from workgraph.agents.study.coverage import THIN, cached_rows
+
+    srs = feature_hooks.load("study.srs")
+    THIN = feature_hooks.load("study.coverage").THIN
+    cached_rows = feature_hooks.load("study.coverage").cached_rows
 
     folder = study_dir(paths)
     if not folder.is_dir():
@@ -260,7 +263,7 @@ def from_study_quality(paths: HubPaths, now: dt.datetime) -> list[Signal]:
 
 
 def from_features(repos: list[Path], now: dt.datetime) -> list[Signal]:
-    from workgraph.agents.improve.facts import repo_facts
+    repo_facts = feature_hooks.load("improve.facts").repo_facts
 
     texts: list[str] = []
     for repo in repos:

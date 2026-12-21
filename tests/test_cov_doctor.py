@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from workgraph.agents import doctor
+from workgraph.agents import doctor, doctor_checks, doctor_skills
 from workgraph.agents.context import HubPaths
 
 
@@ -56,7 +56,9 @@ def test_check_skills_skips_hidden_folders_and_bad_hub(
     hub: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (hub.skills_dir / ".git").mkdir(parents=True)
-    monkeypatch.setattr(doctor, "load_enabled", _boom(ValueError("bad hub.json")))
+    monkeypatch.setattr(
+        doctor_skills, "load_enabled", _boom(ValueError("bad hub.json"))
+    )
     found = doctor.check_skills(hub)
     assert not any(".git" in f.message for f in found)
 
@@ -74,13 +76,14 @@ def test_registry_unreadable_means_no_findings(
     hub: HubPaths, monkeypatch: pytest.MonkeyPatch, check: Any
 ) -> None:
     monkeypatch.setattr(doctor, "load_registry", _boom(ValueError("broken")))
+    monkeypatch.setattr(doctor_checks, "load_registry", _boom(ValueError("broken")))
     assert check(hub) == []
 
 
 def test_check_mcp_reports_unreadable_registry(
     hub: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(doctor, "load_registry", _boom(ValueError("bad json")))
+    monkeypatch.setattr(doctor_checks, "load_registry", _boom(ValueError("bad json")))
     found = doctor.check_mcp(hub)
     assert found == [
         doctor.Finding(
@@ -92,14 +95,14 @@ def test_check_mcp_reports_unreadable_registry(
 def test_launcher_dirs_without_registry(
     hub: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(doctor, "load_registry", _boom(OSError("gone")))
+    monkeypatch.setattr(doctor_skills, "load_registry", _boom(OSError("gone")))
     assert doctor._launcher_dirs(hub) == {(hub.mcp_dir / "bin").resolve()}
 
 
 def test_check_hooks_reports_unreadable_hub(
     hub: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(doctor, "load_enabled", _boom(ValueError("broken")))
+    monkeypatch.setattr(doctor_checks, "load_enabled", _boom(ValueError("broken")))
     found = doctor.check_hooks(hub)
     assert any("hub.json unreadable: broken" in f.message for f in found)
 
@@ -201,7 +204,7 @@ def test_check_mcp_health_states(
         "fine": {"command": "d"},
     }
     monkeypatch.setattr(
-        doctor, "load_registry", lambda _p: SimpleNamespace(servers=servers)
+        doctor_checks, "load_registry", lambda _p: SimpleNamespace(servers=servers)
     )
     monkeypatch.setattr(mcp_probe, "entry_sha", lambda _e: "sha")
     health = {
@@ -232,9 +235,9 @@ def test_check_launchers_without_shell_and_secret_mode(
     os.chmod(script, 0o755)
     servers = {"s": {"command": str(script)}}
     monkeypatch.setattr(
-        doctor, "load_registry", lambda _p: SimpleNamespace(servers=servers)
+        doctor_checks, "load_registry", lambda _p: SimpleNamespace(servers=servers)
     )
-    monkeypatch.setattr(doctor.shutil, "which", lambda _n: None)
+    monkeypatch.setattr(doctor_checks.shutil, "which", lambda _n: None)
     found = doctor.check_launchers(hub)
     assert [f.fix for f in found] == [f"chmod 700 {hub.display(script)}"]
 

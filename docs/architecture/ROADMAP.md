@@ -2,7 +2,7 @@
 
 Horizon is product intent, not a promise of calendar dates.
 
-> **Sequencing:** See [Decision 017](../decisions/017-mvp-before-daemon.md).
+> **Sequencing:** See [Decision 017](adr/legacy-017-mvp-before-daemon.md).
 > Sync MVP preceded daemon lifecycle. M4a is done.
 
 ```text
@@ -15,7 +15,7 @@ Next     Product plan v3: D (improve what exists), then E (new features)
 Later    Linux and Windows parity (deferred in the product plan)
 ```
 
-Frozen why/what-not: root [`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
+Frozen why/what-not: root [`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) ([Decision 024](adr/legacy-024-frozen-vision-v1.md)).
 How/when for the cross-repo MCP orchestrator: [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md).
 How/when for the agent hub: [PRODUCT_PLAN.md](./PRODUCT_PLAN.md) (versions 1 and 2) and
 [product-plan-v3/](./product-plan-v3/README.md) (next).

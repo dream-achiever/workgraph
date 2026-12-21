@@ -5,7 +5,7 @@ Summary of stack choices. Normative rationale lives in ADRs; this table is the m
 | Area | Choice | Alternatives rejected | ADR |
 |------|--------|----------------------|-----|
 | Core language | **Python 3.12+** (uv) | Go (see superseded ADR-0001), Rust, TypeScript/Node | [0015](./adr/0015-language-python.md) |
-| Package layout | `src/workgraph` + Hatchling | Flat layout, Poetry-only | [decisions/002](../decisions/002-src-layout.md) |
+| Package layout | `src/workgraph` + Hatchling | Flat layout, Poetry-only | [Decision 002](adr/legacy-002-src-layout.md) |
 | Plugin isolation | Out-of-process JSON-RPC over stdio | In-process Go plugins (`.so`), WASM (defer) | [0002](./adr/0002-plugin-model.md) |
 | Orchestration DB | **SQLite** (WAL, embedded migrations) | BoltDB, Postgres-on-laptop, JSON files | [0003](./adr/0003-sqlite-orchestration-store.md) |
 | Eventing | In-process bus + optional durable outbox | NATS/Kafka/Redis Streams | [0004](./adr/0004-eventing-and-cqrs-lite.md) |
@@ -19,7 +19,7 @@ Summary of stack choices. Normative rationale lives in ADRs; this table is the m
 | IPC CLI↔daemon | Unix socket / Windows named pipe, length-prefixed JSON | gRPC mandatory; HTTP localhost without auth story | [0012](./adr/0012-daemon-ipc.md) |
 | Testing | Pytest + coverage gate | Mandatory full VM matrix on every PR | [0013](./adr/0013-testing-strategy.md) |
 | Licensing | Apache-2.0 | Proprietary; AGPL | [0014](./adr/0014-open-source-license.md) |
-| Quality toolchain | uv, Ruff, Black, MyPy, pre-commit, MkDocs | Ad-hoc scripts only | [decisions/](../decisions/index.md) |
+| Quality toolchain | uv, Ruff, Black, MyPy, pre-commit, MkDocs | Ad-hoc scripts only | [Decisions 003-008](adr/README.md#legacy-decisions-001-026) |
 | First-party tools | Wrap `codegraph` + `graphify` CLIs as plugins | Fork/reimplement engines in Go | [0002](./adr/0002-plugin-model.md) |
 
 ## Non-negotiables for v1

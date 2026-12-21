@@ -4,14 +4,15 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
-from pathlib import Path
-from typing import Any
+import sys
+from typing import Any, cast
 
-from workgraph import clock, report
+from workgraph import clock as clock
+from workgraph import report as report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
+from workgraph.wiring import moved_names as _moved_names
 
 
 def add_parsers(s: Any) -> None:
@@ -254,33 +255,36 @@ def add_parsers(s: Any) -> None:
 
 def _site(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     cmd = args.site_command or "status"
-    return {
-        "candidates": _candidates,
-        "index": _index,
-        "status": _status,
-        "offers": _offers,
-        "explore": _explore,
-        "path": _path,
-        "explain": _explain,
-        "signin": _signin,
-        "account": _account,
-        "profile": _profile,
-        "today": _today,
-        "week": _week,
-        "problems": _problems,
-        "cards": _cards,
-        "done": _done,
-        "alive": _alive,
-        "review": _review,
-        "advise": _advise,
-        "render": _render,
-        "retry": _retry,
-        "doctor": _doctor,
-        "heal": _heal,
-        "watch": _watch,
-        "incidents": _incidents,
-        **dict.fromkeys(_goal_cmds(), _goal),
-    }[cmd](args, paths, cfg)
+    return cast(
+        int,
+        {
+            "candidates": _candidates,
+            "index": _index,
+            "status": _here()._status,
+            "offers": _offers,
+            "explore": _explore,
+            "path": _path,
+            "explain": _explain,
+            "signin": _here()._signin,
+            "account": _here()._account,
+            "profile": _here()._profile,
+            "today": _today,
+            "week": _week,
+            "problems": _problems,
+            "cards": _cards,
+            "done": _done,
+            "alive": _alive,
+            "review": _review,
+            "advise": _advise,
+            "render": _render,
+            "retry": _retry,
+            "doctor": _doctor,
+            "heal": _heal,
+            "watch": _watch,
+            "incidents": _incidents,
+            **dict.fromkeys(_goal_cmds(), _goal),
+        }[cmd](args, paths, cfg),
+    )
 
 
 def _incidents(
@@ -427,217 +431,6 @@ def _index(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -
     return 0
 
 
-def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    from workgraph.agents.study import siteindex_frontier as frontier
-    from workgraph.agents.study import siteindex_goal as gm
-    from workgraph.agents.study import siteindex_left_out as lo
-    from workgraph.agents.study import siteindex_query as q
-
-    rows = q.status(paths)
-    if getattr(args, "blogs", False):
-        return _status_blogs(rows, (getattr(args, "host", "") or "").lower(), paths)
-    pending = _not_started(paths, {r["host"] for r in rows})
-    left = lo.left_out(paths, {r["host"] for r in rows} | set(pending), rows)
-    if not rows and not pending and not left:
-        print("no website indexed yet: workgraph agents study site index")
-        return 0
-    goals = frontier.for_run(paths, cfg)
-    warn = gm.warning(paths, cfg.site_goal_crawl, None) if not goals else ""
-    if warn:
-        print(f"! {warn}\n")
-    else:
-        print(f"goals: {', '.join(g.name for g in goals)}\n")
-    want = (getattr(args, "host", "") or "").lower()
-    if want:
-        rows = [r for r in rows if want in r["host"].lower()]
-        pending = [h for h in pending if want in h.lower()]
-        left = [(h, why) for h, why in left if want in h.lower()]
-        if not rows and not pending and not left:
-            print(f"no indexed website matches {want!r}")
-            return 1
-    # full host names, never cut: the column fits the longest one (30 to 50
-    # wide); a rare longer name pushes only its own row to the right
-    w = max([30, *(len(r["host"]) for r in rows), *map(len, pending)])
-    w = min(50, max([w, *(len(h) for h, _ in left)]))
-    dash = (
-        f"{'-':>5} {'-':>5} {'-':>4} {'-':>7} {'-':>4} {'-':>4} {'-':>6} "
-        f"{'-':>6} {'-':>6}"
-    )
-    print(
-        f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
-        f"{'refused':>7} {'wall':>4} {'gone':>4} {'nodes':>6} {'edges':>6} "
-        f"{'signed':>6}  last"
-    )
-    for r in rows:
-        print(
-            f"{r['host']:{w}} {_bar(r['progress']):>15} "
-            f"{r.get('indexed', r['ok']):>5} "
-            f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
-            f"{r.get('refused', 0):>7} {r['signin']:>4} "
-            f"{r['gone']:>4} {r['nodes']:>6} {r['edges']:>6} "
-            f"{r['signed']:>6}  {r['last']}"
-        )
-    for h in pending:
-        print(f"{h:{w}} {_bar(0.0):>15} {dash}  not started")
-    for h, why in left:
-        print(f"{h:{w}} {'-':>15} {dash}  {why}")
-    _status_total(rows)
-    if not want:
-        _blog_summary(rows, paths)
-    if pending:
-        print(
-            f"{len(pending)} more sites not started yet (listed in the order "
-            "the indexer reaches them): workgraph agents study site index HOST "
-            "starts one now"
-        )
-    if left:
-        kinds: dict[str, int] = {}
-        for _, why in left:
-            k = why.split(":")[0]
-            kinds[k] = kinds.get(k, 0) + 1
-        top = sorted(kinds.items(), key=lambda x: -x[1])
-        why_all = ", ".join(f"{k} {n}" for k, n in top)
-        print(f"{len(left)} sites left out ({why_all}): the reason is on each row")
-    print(
-        f"{len(rows) + len(pending) + len(left)} websites in all: {len(rows)} "
-        f"indexed, {len(pending)} not started, {len(left)} left out"
-    )
-    if want:
-        for r in rows:
-            _status_causes(r)
-    if not getattr(args, "no_audit", False):
-        _status_audit(paths, [r["host"] for r in rows] if want else [])
-    _status_days(paths, int(getattr(args, "days", 7) or 0), want)
-    return 0
-
-
-def _status_audit(paths: HubPaths, hosts: list[str]) -> None:
-    """What the audits found (``siteindex_status_audit``): for all sites, or
-    for each indexed site of ``status HOST``. Status never fails on it."""
-    from workgraph.agents.study import siteindex_status_audit as sa
-
-    try:
-        got = sa.load(paths)
-        out = (
-            [x for h in hosts for x in sa.host_lines(got, h)]
-            if hosts
-            else sa.lines(got)
-        )
-    except Exception as exc:  # the totals above still stand
-        report.exception("study-sites", "_status_audit", exc)
-        print(f"\naudit: not available ({type(exc).__name__}: {exc})")
-        return
-    print("\n".join(out))
-
-
-def _status_days(paths: HubPaths, n: int, want: str) -> None:
-    """Progress per day and why a day fell short (``siteindex_daily``)."""
-    if n <= 0:
-        return
-    from workgraph.agents.study import siteindex_daily as daily
-
-    try:
-        rows = daily.days(paths, n, host=want)
-    except Exception as exc:  # the totals above still stand
-        report.exception("study-sites", "_status_days", exc)
-        print(f"\nper day: not available ({type(exc).__name__}: {exc})")
-        return
-    print()
-    print("\n".join(daily.lines(rows, host=want)))
-
-
-def _blog_line(name: str, t: dict[str, Any]) -> str:
-    return (
-        f"{name}: {_bar(t['progress'])}  {t['sites']} sites "
-        f"({t['finished']} with nothing left), {t['ok']} pages read, "
-        f"{t['queued']} waiting, {t['failed']} failed"
-    )
-
-
-def _blog_groups(
-    rows: list[dict[str, Any]], paths: HubPaths
-) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
-    from workgraph.agents.study import siteindex_blog_status as bs
-
-    try:
-        pubs = bs.publications(paths)
-    except Exception:  # status still shows the sites themselves
-        report.exception("study-sites", "_blog_groups")
-        pubs = []
-    return bs.split(rows), pubs
-
-
-def _blog_summary(rows: list[dict[str, Any]], paths: HubPaths) -> None:
-    """Two lines under the totals: AI and engineering blogs as groups."""
-    from workgraph.agents.study import siteindex_blog_status as bs
-
-    groups, pubs = _blog_groups(rows, paths)
-    groups["engineering"] = groups["engineering"] + pubs
-    print()
-    for g, name in bs.GROUPS.items():
-        print(_blog_line(name, bs.total(groups[g])))
-    print("each blog: workgraph agents study site status --blogs")
-
-
-def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int:
-    """Only the blogs: AI blogs, engineering blogs, Medium company blogs."""
-    from workgraph.agents.study import siteindex_blog_status as bs
-
-    groups, pubs = _blog_groups(rows, paths)
-    if want:
-        groups = {g: [r for r in v if want in r["host"]] for g, v in groups.items()}
-        pubs = [r for r in pubs if want in r["host"]]
-    if not any(groups.values()) and not pubs:
-        print("no blog indexed yet" + (f" matches {want!r}" if want else ""))
-        return 1 if want else 0
-    every = [r for v in groups.values() for r in v] + pubs
-    w = min(50, max([30, *(len(r["host"]) for r in every)]))
-    head = (
-        f"{'site':{w}} {'done':>15} {'pages':>5} {'queue':>5} {'fail':>4} "
-        f"{'refused':>7}  last"
-    )
-    sections = [
-        (bs.GROUPS["ai"], groups["ai"]),
-        (bs.GROUPS["engineering"], groups["engineering"]),
-    ]
-    if pubs:
-        sections.append(("Company blogs on Medium", pubs))
-    for name, rs in sections:
-        if not rs:
-            continue
-        print(f"{_blog_line(name, bs.total(rs))}\n{head}")
-        for r in sorted(rs, key=lambda r: (r["progress"], -r["ok"])):
-            print(
-                f"{r['host']:{w}} {_bar(r['progress']):>15} "
-                f"{r.get('indexed', r['ok']):>5} "
-                f"{r['queued']:>5} {r.get('fixable', r['failed']):>4} "
-                f"{r.get('refused', 0):>7}  "
-                f"{r.get('last', '') or ('not read yet' if not r['ok'] else '')}"
-            )
-        print()
-    eng = bs.total(groups["engineering"] + pubs)
-    print(_blog_line("All engineering blogs (incl. Medium)", eng))
-    print(
-        "least done first; one blog's failures: workgraph agents study site status HOST"
-    )
-    return 0
-
-
-def _not_started(paths: HubPaths, indexed: set[str]) -> list[str]:
-    """Websites the indexer will read that have no index yet, in its order.
-    Status must not fail when the list cannot be built, so it is then empty."""
-    from workgraph.agents.study import siteindex_crawl as crawl
-    from workgraph.agents.study import siteindex_signin as si
-
-    try:
-        hosts = [str(s["host"]) for s in crawl.candidates(paths)]
-    except Exception:  # c) status still shows the indexed sites: record it
-        report.exception("study-sites", "list sites not started")
-        return []
-    skip = {h for h, c in si.choices(paths).items() if c == "skip"}
-    return [h for h in dict.fromkeys(hosts) if h not in indexed and h not in skip]
-
-
 # what repairs each failure cause (siteindex_outage, siteindex_crawl)
 CAUSE_FIX = {
     "blocked": "a bot block: read again from the site's feed or the Internet "
@@ -656,93 +449,6 @@ REFUSED_NOTE = (
     "4 times, then monthly for goal pages; short/network: after 7 and 30 "
     "days, then monthly for goal pages; other pages given up)"
 )
-
-
-def _joined(counts: dict[str, int]) -> str:
-    return ", ".join(
-        f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])
-    )
-
-
-def _status_causes(r: dict[str, Any]) -> None:
-    """One site's failures by cause, with what repairs each."""
-    gave = r.get("refused_causes") or {}
-    print(f"\n{r['host']}: {r.get('fixable', r['failed'])} failed")
-    for cause, n in sorted(r.get("causes", {}).items(), key=lambda kv: -kv[1]):
-        if n - gave.get(cause, 0):
-            fix = CAUSE_FIX.get(cause, "not retried")
-            print(f"  {cause:9} {n - gave.get(cause, 0):>5}  {fix}")
-    if gave:
-        print(
-            f"  site refuses after every fix: {r.get('refused', 0)} ({_joined(gave)})"
-        )
-        print(f"    {REFUSED_NOTE}")
-    print(
-        f"  healed by a retry in the last 7 days: {r.get('healed', 0)}; "
-        f"queued for a retry now: {r.get('retrying', 0)}"
-    )
-    out = r.get("outcomes") or {}
-    if out:
-        print("  not failures: " + ", ".join(f"{k} {v}" for k, v in out.items()))
-
-
-def _bar(share: float, width: int = 10) -> str:
-    """'████░░░░░░  40%': how much of a site's known pages are handled."""
-    full = min(width, max(0, round(share * width)))
-    return "█" * full + "░" * (width - full) + f" {round(share * 100):>3}%"
-
-
-def _status_total(rows: list[dict[str, Any]]) -> None:
-    pages = sum(r.get("indexed", r["ok"]) for r in rows)
-    offgoal = sum(r.get("offgoal", 0) for r in rows)
-    queued = sum(r["queued"] for r in rows)
-    failed = sum(r.get("fixable", r["failed"]) for r in rows)
-    finished = sum(1 for r in rows if r["queued"] == 0)
-    causes: dict[str, int] = {}
-    gave: dict[str, int] = {}
-    outcomes: dict[str, int] = {}
-    for r in rows:
-        refused = r.get("refused_causes") or {}
-        for k, v in refused.items():
-            gave[k] = gave.get(k, 0) + v
-        for k, v in (r.get("causes") or {}).items():
-            if v - refused.get(k, 0):
-                causes[k] = causes.get(k, 0) + v - refused.get(k, 0)
-        for k, v in (r.get("outcomes") or {}).items():
-            outcomes[k] = outcomes.get(k, 0) + v
-    top = sorted(causes.items(), key=lambda kv: -kv[1])
-    why = ", ".join(f"{k} {v}" for k, v in top)
-    healed = sum(r.get("healed", 0) for r in rows)
-    retrying = sum(r.get("retrying", 0) for r in rows)
-    print(
-        f"\n{len(rows)} sites, {finished} with nothing left to read; "
-        f"{pages} pages indexed, {queued} waiting, {failed} failed"
-        + (f" ({why})" if why else "")
-        + (
-            f"\n{offgoal} pages read fit no goal of the latest version: "
-            "kept out of the index (back if the goal changes, or with "
-            "`study site mark URL useful`)"
-            if offgoal
-            else ""
-        )
-        + (
-            f"\nsite refuses after every fix: {sum(gave.values())} ({_joined(gave)}); "
-            + REFUSED_NOTE
-            if gave
-            else ""
-        )
-        + f"\nhealed by a retry in the last 7 days: {healed}"
-        f"; queued for a retry now: {retrying}"
-        + (
-            "; not failures: " + ", ".join(f"{k} {v}" for k, v in outcomes.items())
-            if outcomes
-            else ""
-        )
-        + "\ndone = pages handled / (handled + waiting); "
-        "the queue grows as new links are found\n"
-        "one site's failures and what repairs them: "
-        "workgraph agents study site status HOST"
-    )
 
 
 def _offers(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -855,417 +561,6 @@ def _public_note(sign: dict[str, Any]) -> str:
     return f" ({v.get('walls', 0)} pages behind sign-in: sign in to read them)"
 
 
-_CLOSES = (
-    "the study browser closes by itself once you are signed in (or when you "
-    "close its tabs); close it now: `workgraph agents study site signin --done`"
-)
-
-
-def _signin(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    from workgraph.agents.study import siteindex_crawl as crawl
-    from workgraph.agents.study import siteindex_run, sites
-    from workgraph.agents.study import siteindex_signin as si
-
-    if getattr(args, "close_when_done", False):
-        from workgraph.agents.study import siteindex_signin_close as sclose
-
-        print(f"study browser watcher: {sclose.serve(paths)}")
-        return 0
-    if getattr(args, "done", False):
-        from workgraph.agents.study import siteindex_signin_close as sclose
-
-        print(
-            "closed workgraph's study browser"
-            if sclose.quit_now()
-            else "workgraph's study browser is not open"
-        )
-        return 0
-    if getattr(args, "in_job", None):
-        cfg.site_signin_job = args.in_job == "on"
-        cfgmod.save(paths, cfg)
-        print(f"sign in from the scheduled index run: {args.in_job}")
-        return 0
-    if getattr(args, "window", None):
-        from workgraph.agents.study import siteindex_signin_job as sjob
-
-        cfg.site_signin_window = args.window
-        cfgmod.save(paths, cfg)
-        print(f"start the study browser for sign-in: {args.window}")
-        if not cfg.site_signin_job:
-            print("note: the scheduled run signs in only with `--in-job on`")
-
-        why = sjob.start_window(paths, cfg, clock.local())
-        print("now: " + ("allowed" if not why else f"not now ({why})"))
-        return 0
-    if getattr(args, "queue", False):
-        from workgraph.agents.study import siteindex_signin_queue as squeue
-
-        print("\n".join(squeue.lines(squeue.queue(paths))))
-        return 0
-    if args.skip_from:
-        from workgraph.agents.study import siteindex_list
-
-        try:
-            hosts = si.hosts_in(Path(args.skip_from).expanduser())
-        except OSError as exc:
-            print(f"cannot read {args.skip_from}: {exc}")
-            return 1
-        from workgraph.agents.study import siteindex_discard, siteindex_review
-
-        siteindex_review.remember_kept(
-            paths, siteindex_review.kept_in(Path(args.skip_from).expanduser())
-        )
-        keep = siteindex_review.kept(paths)  # sites you kept are never removed
-        held = [h for h in hosts if h in keep]
-        hosts = [h for h in hosts if h not in keep]
-        gone = si.choose_many(paths, hosts, "skip")
-        siteindex_list.refresh(paths)
-        print(f"{len(hosts)} websites will never be indexed (undo one: --undo HOST)")
-        if held:
-            print(f"left alone, you kept them: {', '.join(held)}")
-        if line := siteindex_discard.summary(gone):
-            print(line)
-        return 0
-    for host, choice in (
-        (args.public, "public"),
-        (args.skip, "skip"),
-        (args.signin, "signin"),
-        (args.undo, ""),
-    ):
-        if host:
-            from workgraph.agents.study import siteindex_list
-
-            gone = si.choose(paths, host.lower().removeprefix("www."), choice)
-            if host is args.undo:  # brought back: never removed automatically again
-                from workgraph.agents.study import siteindex_review
-
-                siteindex_review.remember_kept(paths, [host])
-            print(f"{host}: " + (choice or "choice removed"))
-            from workgraph.agents.study import siteindex_discard
-
-            if line := siteindex_discard.summary(gone):
-                print(line)
-            siteindex_list.refresh(paths)
-            return 0
-    if args.no_auto or args.allow_auto:
-        want = (args.no_auto or args.allow_auto).strip().lower().removeprefix("www.")
-        rest = [p for p in cfg.site_noauto if p != want]
-        cfg.site_noauto = sorted([*rest, want]) if args.no_auto else rest
-        cfgmod.save(paths, cfg)
-        print(f"no auto sign-in: {', '.join(cfg.site_noauto) or '(none)'}")
-        return 0
-    if args.login_page:
-        host, url = args.login_page
-        if not url.startswith("https://"):
-            raise ValueError("the sign-in page must be an https:// URL")
-        cfg.site_login[host.lower().removeprefix("www.")] = url
-        cfgmod.save(paths, cfg)
-        print(f"{host}: sign in at {url}")
-        return 0
-    if args.setup:
-        from workgraph.agents.study import siteindex_autosignin as auto
-
-        ok = auto.setup(paths, cfg.site_browser, cfg.site_profile)
-        if ok:
-            from workgraph.agents.study import siteindex_signin_close as sclose
-
-            sclose.start(paths)
-            print(_CLOSES)
-        print(
-            "opened Google sign-in in workgraph's study browser profile; sign in as "
-            f"{cfg.site_account or 'your site account'}, then run "
-            "`workgraph agents study site signin --auto`"
-            if ok
-            else f"could not open {cfg.site_browser}"
-        )
-        return 0 if ok else 2
-    if args.auto:
-        return _auto_signin(args, paths, cfg)
-    if args.check:
-        out = siteindex_run.run(
-            paths,
-            account=cfg.site_account,
-            max_sites=args.limit,
-            pages=0,
-            minutes=10,
-            log=lambda m: None,
-        )
-        signed = [h for h in out["sites"]]
-        print(
-            f"checked {len(signed) + len(out['waiting']) + len(out['skipped'])} sites: "
-            f"{len(signed)} ready (signed in or no sign-in), "
-            f"{len(out['waiting'])} wait for your sign-in"
-        )
-    waiting = si.waiting(paths)
-    candidates = crawl.candidates(paths)
-    for host, got in si.recheck_other(
-        paths,
-        candidates,
-        cfg.site_account,
-        Path.home(),
-        lambda s: sites.signed_fetch({"url": s["url"]}, lambda m: None),
-    ).items():
-        if got != "other":
-            print(f"{host}: your sign-in is seen now (account check: {got})")
-    rows = si.todo(paths, candidates, Path.home(), args.limit)
-    rows.sort(key=lambda r: (r["host"] not in waiting, -r["value"]))
-    if not rows and not waiting:
-        print("you are signed in to every site where it matters")
-        return 0
-
-    today = clock.today().isoformat()
-    recent = si.opened_recently(paths, today)
-
-    def seen(r: dict[str, Any]) -> str:
-        return f"  (opened {recent[r['host']]})" if r["host"] in recent else ""
-
-    must = [r for r in rows if r["host"] in waiting]
-    maybe = [
-        r for r in rows if r["host"] not in waiting and si.worth_opening(r, waiting)
-    ]
-    nowall = [r for r in rows if r not in must and r not in maybe]
-    if must or maybe or waiting:
-        print(
-            "Sign in to these in your browser (your own account; workgraph never "
-            "sees a password). Public first: a site waits for sign-in only when "
-            "its public pages miss content behind sign-in."
-        )
-    else:  # only sites with no wall are left: nothing for you to do (2026-12-16)
-        print("you are signed in to every site where it matters")
-    if must:
-        print(f"Wait for your sign-in ({len(waiting)}; not indexed until you sign in):")
-        for r in must:
-            print(f"  {r['host']:32} <{r['url']}>{seen(r)}")
-    if maybe:
-        print("Indexed from public pages; signing in may unlock more:")
-        for r in maybe:
-            print(f"  {r['host']:32} {r['why']}  <{r['url']}>{seen(r)}")
-    if nowall:
-        print(
-            f"No page behind a sign-in seen ({len(nowall)}; --open leaves them, "
-            "sign in yourself if you like): " + ", ".join(r["host"] for r in nowall)
-        )
-    rows = must + maybe
-    from workgraph.agents.study import siteindex_autosignin as auto
-
-    if args.open and not getattr(args, "reopen", False):
-        # sites not opened lately go first; one opened lately is still on the
-        # list only because you are still not signed in, so it opens after them
-        fresh = [r for r in rows if r["host"] not in recent]
-        again = [r for r in rows if r["host"] in recent]
-        rows = fresh + again
-        left = max(0, args.open - len(fresh))
-        if again and left:
-            print(
-                f"still not signed in, opened again ({min(left, len(again))}): "
-                + ", ".join(r["host"] for r in again[:left])
-            )
-        elif again:
-            print(
-                f"opened in the last {si.OPENED_DAYS} days, after these "
-                f"({len(again)}): {', '.join(r['host'] for r in again)} "
-                "(first: --reopen)"
-            )
-    in_study = False
-    done: list[str] = []
-    for r in rows[: max(0, args.open)]:
-        where = auto.open_for_signin(
-            paths,
-            r["url"],
-            home=Path.home(),
-            browser=cfg.site_browser,
-            site_profile=cfg.site_profile,
-            account=cfg.site_account,
-        )
-        in_study = in_study or where == "study"
-        if where:
-            done.append(r["host"])
-        print(
-            f"opened {r['url']} ({where} profile)"
-            if where
-            else f"could not open {r['url']}"
-        )
-    si.mark_opened(paths, done, today)
-    if in_study:
-        from workgraph.agents.study import siteindex_signin_close as sclose
-
-        sclose.start(paths)
-        print(_CLOSES)
-    print(
-        "no account on a site? `study site signin --public <host>`; "
-        "not wanted: `--skip <host>`"
-    )
-    if not cfg.site_account:
-        print("tip: `study site account <email>` checks each site shows your account")
-    return 0
-
-
-def open_from_link(paths: HubPaths, cfg: cfgmod.StudyConfig, n: int) -> int:
-    """The sign-in reminder was clicked: exactly `study site signin --open N`,
-    summed up in one line (the notifier app shows it as a banner)."""
-    import io
-    import urllib.parse
-
-    p = argparse.ArgumentParser()
-    add_parsers(p.add_subparsers(dest="command"))
-    args = p.parse_args(["site", "signin", "--open", str(max(0, n))])
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        code = _signin(args, paths, cfg)
-    text = buf.getvalue()
-    hosts = [
-        urllib.parse.urlsplit(line.split()[1]).hostname or line.split()[1]
-        for line in text.splitlines()
-        if line.startswith("opened ") and len(line.split()) > 1
-    ]
-    if hosts:
-        print(f"{len(hosts)} opened: {', '.join(hosts)}. Sign in there.")
-    elif "signed in to every site" in text:
-        print("you are signed in to every site where it matters")
-    else:
-        print("nothing opened: run `workgraph agents study site signin --open 3`")
-    return code
-
-
-def _auto_signin(
-    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
-) -> int:
-    from workgraph.agents.study import siteindex_autosignin as auto
-    from workgraph.agents.study import siteindex_crawl as crawl
-    from workgraph.agents.study import siteindex_signin as si
-    from workgraph.agents.study import siteindex_signin_queue as squeue
-
-    want = args.auto.lower().removeprefix("www.")
-    waiting = set(si.waiting(paths)) | set(squeue.worth(paths))
-    sites = [
-        s
-        for s in crawl.candidates(paths)
-        if (want in s["host"] if want != "*" else s["host"] in waiting)
-    ][: args.limit]
-    manual = [s["host"] for s in sites if auto.no_auto(s["host"], cfg.site_noauto)]
-    sites = [s for s in sites if s["host"] not in manual]
-    for h in manual:
-        print(f"  {h:30} no auto sign-in (your choice): sign in yourself")
-    if not sites:
-        print("no site waits for auto sign-in")
-        return 0
-
-    def home_page(url: str) -> str:
-        from workgraph.agents.study.feeds import fetch
-
-        try:
-            return fetch(url).decode("utf-8", errors="replace")
-        except report.FETCH_ERRORS:  # a) a home page that does not answer
-            return ""
-        except Exception:  # c) anything else: record it
-            report.exception("study-sites", "read a home page for sign-in")
-            return ""
-
-    out = auto.run_all(
-        paths,
-        sites,
-        cfg.site_account,
-        browser=cfg.site_browser,
-        allow_new=args.allow_new,
-        wait_s=args.wait,
-        site_profile=cfg.site_profile,
-        noauto=cfg.site_noauto,
-        login=cfg.site_login,
-        log=print,
-        fetch_home=home_page,
-    )
-    from workgraph.agents.study import siteindex_signin_close as sclose
-
-    # run_all may have opened a visible study Chrome: close it once you are done
-    # (it would otherwise catch every Dock click on Chrome); no-op when none runs
-    if sclose.start(paths):
-        print(_CLOSES)
-    if out.get("blocked"):
-        print(f"auto sign-in cannot start: {out['blocked']}")
-        return 2
-    got = out["sites"]
-    if not got:
-        return 0
-    ok = [h for h, r in got.items() if r == "signed"]
-    print(f"signed in to {len(ok)} of {len(got)} sites (study browser profile)")
-    hints = {
-        "needs-you": "Google asks for a password or code: sign in once yourself",
-        "new-account": "no account yet: rerun with --allow-new, or --public HOST",
-        "paid": "asks to subscribe, start a trial or pay: workgraph never does; "
-        "indexed from public pages (--public HOST)",
-        "no-google": "no Continue with Google button: sign in yourself",
-        "timeout": "did not finish in time: rerun with a longer --wait",
-        "no-tab": "could not open the site",
-        "closed": "the study browser closed during sign-in: rerun the same command",
-    }
-    for h, r in got.items():
-        if r != "signed":
-            print(f"  {h:30} {r:12} {hints.get(r, '')}")
-    paid = [h for h, r in got.items() if r == "paid"]
-    if paid:  # never asked again: public pages only (`--undo HOST` reverts)
-        si.choose_many(paths, paid, "public")
-    if ok:
-        print("next index run reads these signed in: `study site index`")
-    return 0
-
-
-def _account(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    if args.clear:
-        cfg.site_account = ""
-    elif args.email:
-        if "@" not in args.email:
-            raise ValueError("give an email address")
-        cfg.site_account = args.email.strip()
-    else:
-        print(f"site account: {cfg.site_account or '(not set)'}")
-        return 0
-    cfgmod.save(paths, cfg)
-    print(
-        "site account "
-        + (
-            "cleared"
-            if args.clear
-            else "saved in your study config (compared on this Mac only, never sent)"
-        )
-    )
-    return 0
-
-
-def _profile(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    from workgraph.agents.study import siteindex_autosignin as auto
-
-    if args.clear or args.name:
-        cfg.site_profile = "" if args.clear else args.name.strip()
-        cfgmod.save(paths, cfg)
-    study = auto.study_profile(paths, cfg.site_profile)
-    if study:
-        print(f"site profile: {cfg.site_profile}")
-        print(
-            f"  uses workgraph's study {cfg.site_browser} ({study}): sign-in, "
-            "re-sign-in, auto sign-in and signed-in indexing"
-        )
-        return 0
-    known = auto.profiles(Path.home(), cfg.site_browser)
-    folder = auto.profile_for(
-        Path.home(), cfg.site_browser, cfg.site_profile, cfg.site_account
-    )
-    print(f"site profile: {cfg.site_profile or '(not set: the site account profile)'}")
-    if folder:
-        name, email = known.get(folder, ("", ""))
-        print(
-            f"  uses {cfg.site_browser} {folder} "
-            f"({name or '?'}, {email or 'no Google'})"
-        )
-        return 0
-    print(f"  {cfg.site_browser} has no such profile yet; known:")
-    for f, (name, email) in sorted(known.items()):
-        print(f"    {f:12} {name:28} {email}")
-    print(
-        "  (a new profile shows up once Chrome saves it: open it once, or quit Chrome)"
-    )
-    return 0 if args.name or args.clear else 1
-
-
 def _today(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_practice as pr
 
@@ -1327,3 +622,32 @@ def _done(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
 
 
 HANDLERS = {"site": _site}
+
+
+def _here() -> Any:
+    return sys.modules[__name__]
+
+
+__getattr__, __dir__ = _moved_names(
+    __name__,
+    {
+        "_CLOSES": "workgraph.agents.study.cli_site_signin",
+        "_account": "workgraph.agents.study.cli_site_signin",
+        "_auto_signin": "workgraph.agents.study.cli_site_signin",
+        "_bar": "workgraph.agents.study.cli_site_status",
+        "_blog_groups": "workgraph.agents.study.cli_site_status",
+        "_blog_line": "workgraph.agents.study.cli_site_status",
+        "_blog_summary": "workgraph.agents.study.cli_site_status",
+        "_joined": "workgraph.agents.study.cli_site_status",
+        "_not_started": "workgraph.agents.study.cli_site_status",
+        "_profile": "workgraph.agents.study.cli_site_signin",
+        "_signin": "workgraph.agents.study.cli_site_signin",
+        "_status": "workgraph.agents.study.cli_site_status",
+        "_status_audit": "workgraph.agents.study.cli_site_status",
+        "_status_blogs": "workgraph.agents.study.cli_site_status",
+        "_status_causes": "workgraph.agents.study.cli_site_status",
+        "_status_days": "workgraph.agents.study.cli_site_status",
+        "_status_total": "workgraph.agents.study.cli_site_status",
+        "open_from_link": "workgraph.agents.study.cli_site_signin",
+    },
+)

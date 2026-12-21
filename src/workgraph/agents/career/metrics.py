@@ -83,7 +83,7 @@ def mock_golden(ctx: Any) -> dict[str, float | None]:
         return {"golden_agreement": None, "golden_in_band": None}
     cases = tomllib.loads(ctx.golden.read_text(encoding="utf-8")).get("case") or []
     chat, installed = ctx.load_models()
-    from workgraph.agents.career import config as cfgmod
+    from workgraph.agents.hub import career_config as cfgmod
 
     cfg = cfgmod.load(ctx.paths)
     names = mock.judges_for(installed, cfg.models.get("writer", ""), cfg.models)

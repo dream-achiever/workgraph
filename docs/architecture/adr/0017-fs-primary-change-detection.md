@@ -4,7 +4,7 @@
 - **Date:** 2026-07-14
 - **Updated:** 2026-07-15 (M3 correction: trigger set + rationale + gaps)
 - **Supersedes (partial):** [ADR-0008](./0008-filesystem-watching.md) (watcher *target* and primacy vs hooks)
-- **Related:** [Investigation 001](../../decisions/investigation-001-hooks-and-idempotency.md)
+- **Related:** [Investigation 001](../investigations/investigation-001-hooks-and-idempotency.md)
 
 ## Context
 

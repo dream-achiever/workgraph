@@ -8,7 +8,7 @@ requirement, with completely unverified failure behavior (Cursor's hooks
 turned out to be fail-open on a crashed hook, so a machine without `jq`
 silently disabled the enforcement those hooks exist to provide). See
 Investigation 033
-(docs/decisions/investigation-033-external-dependency-audit-procedure.md)
+(docs/architecture/investigations/investigation-033-external-dependency-audit-procedure.md)
 for the full audit procedure this script enforces.
 
 Walks every ``.py`` file under ``src/`` for:
@@ -71,7 +71,8 @@ _SUBPROCESS_FUNCS = {"run", "Popen", "check_call", "check_output", "call"}
 _DOC_ROW_RE = re.compile(r"^\|\s*`([^`]+)`\s*\|")
 _DOC_LINK = (
     "docs/architecture/EXTERNAL_DEPENDENCIES.md "
-    "(see docs/decisions/investigation-033-external-dependency-audit-procedure.md)"
+    "(see docs/architecture/investigations/"
+    "investigation-033-external-dependency-audit-procedure.md)"
 )
 
 

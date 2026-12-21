@@ -27,120 +27,59 @@ refused, so the log never stores a password.
 
 from __future__ import annotations
 
-import argparse
 import contextlib
 import datetime as dt
-import fcntl
 import json
-import os
-import re
 import shutil
-import subprocess
-import sys
 import uuid
-from collections.abc import Generator, Iterable, Mapping
-from contextlib import contextmanager
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
-from workgraph.agents.secrets import looks_secret
-from workgraph.state import write_text_atomic
+from workgraph.agents.secrets import looks_secret as looks_secret
+from workgraph.agents.worklog_store import _CONTROL_RE as _CONTROL_RE
+from workgraph.agents.worklog_store import _ID_RE as _ID_RE
+from workgraph.agents.worklog_store import _PROJECT_RE as _PROJECT_RE
+from workgraph.agents.worklog_store import CLAIM_HOURS as CLAIM_HOURS
+from workgraph.agents.worklog_store import HUB_ALIASES as HUB_ALIASES
+from workgraph.agents.worklog_store import HUB_PROJECT as HUB_PROJECT
+from workgraph.agents.worklog_store import MAX_TITLE as MAX_TITLE
+from workgraph.agents.worklog_store import _alias as _alias
+from workgraph.agents.worklog_store import _check_id as _check_id
+from workgraph.agents.worklog_store import _clean as _clean
+from workgraph.agents.worklog_store import _clear_claim as _clear_claim
+from workgraph.agents.worklog_store import _find as _find
+from workgraph.agents.worklog_store import _git as _git
+from workgraph.agents.worklog_store import _inside as _inside
+from workgraph.agents.worklog_store import _load as _load
+from workgraph.agents.worklog_store import _locked as _locked
+from workgraph.agents.worklog_store import _now as _now
+from workgraph.agents.worklog_store import _overlaps as _overlaps
+from workgraph.agents.worklog_store import _parse as _parse
+from workgraph.agents.worklog_store import _pending as _pending
+from workgraph.agents.worklog_store import _save as _save
+from workgraph.agents.worklog_store import _set_claim as _set_claim
+from workgraph.agents.worklog_store import _stamp as _stamp
+from workgraph.agents.worklog_store import _text as _text
+from workgraph.agents.worklog_store import _write as _write
+from workgraph.agents.worklog_store import agent_name as agent_name
+from workgraph.agents.worklog_store import claim_expiry as claim_expiry
+from workgraph.agents.worklog_store import claim_live as claim_live
+from workgraph.agents.worklog_store import render_open as render_open
+from workgraph.agents.worklog_store import safe_project as safe_project
+from workgraph.agents.worklog_store import to_markdown as to_markdown
+from workgraph.agents.worklog_store import trim_title as trim_title
+from workgraph.agents.worklog_store import worklog_root as worklog_root
+from workgraph.wiring import moved_names as _moved_names
 
-CLAIM_HOURS = 2
 STATUSES = ("open", "in-progress", "blocked", "done")
-MAX_TITLE = 200
 MAX_TEXT = 500
 SESSION_LINES = 8
-_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
-_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-_PROJECT_RE = re.compile(r"[^A-Za-z0-9_.-]")
-# The hub folder is one fixed project; older names written by hand or by the
-# folder name are aliases of it (product plan v3 D1.4).
-HUB_PROJECT = "hub"
-HUB_ALIASES = frozenset({"agents", ".agents", "agent-hub"})
 
 
 # ---------------------------------------------------------------- basics
-
-
-def worklog_root(paths: HubPaths) -> Path:
-    """The folder that holds one sub-folder per project."""
-    return paths.agents_dir / "worklog"
-
-
-def _now(now: dt.datetime | None) -> dt.datetime:
-    moment = now or clock.local()
-    return moment.astimezone() if moment.tzinfo is None else moment
-
-
-def _stamp(moment: dt.datetime) -> str:
-    return moment.isoformat(timespec="seconds")
-
-
-def _parse(stamp: str) -> dt.datetime | None:
-    if not stamp:
-        return None
-    try:
-        moment = dt.datetime.fromisoformat(stamp)
-    except ValueError:
-        return None
-    return moment.astimezone() if moment.tzinfo is None else moment
-
-
-def agent_name(env: Mapping[str, str] | None = None) -> str:
-    """Who is calling: $WORKGRAPH_AGENT, $HANDOFF_AGENT, else guessed from env."""
-    env = os.environ if env is None else env
-    for key in ("WORKGRAPH_AGENT", "HANDOFF_AGENT"):
-        if env.get(key):
-            return _clean("agent name", env[key], 60)
-    if env.get("CLAUDECODE") or env.get("CLAUDE_CODE_ENTRYPOINT"):
-        return "claude"
-    for prefix, name in (
-        ("CURSOR_", "cursor"),
-        ("CODEX_", "codex"),
-        ("GEMINI_", "gemini"),
-    ):
-        if any(k.startswith(prefix) for k in env):
-            return name
-    if env.get("COPILOT_AGENT") or env.get("GITHUB_COPILOT"):
-        return "copilot"
-    if any("JUNIE" in k for k in env):
-        return "junie"
-    if any(k.startswith("KIRO") for k in env):
-        return "kiro"
-    return "unknown"
-
-
-def _git(cwd: Path, *args: str) -> str:
-    try:
-        result = subprocess.run(
-            ["git", *args], cwd=cwd, capture_output=True, text=True, timeout=5
-        )
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return result.stdout.strip() if result.returncode == 0 else ""
-
-
-def safe_project(name: str) -> str:
-    """A project name that is safe to use as a folder name."""
-    cleaned = _PROJECT_RE.sub("-", name.strip()).strip(".")
-    if not cleaned:
-        raise ValueError("project name is empty")
-    return cleaned
-
-
-def _alias(name: str) -> str:
-    return HUB_PROJECT if name.lower() in HUB_ALIASES else name
-
-
-def _inside(folder: Path, root: Path) -> bool:
-    try:
-        folder.resolve().relative_to(root.resolve())
-    except (OSError, ValueError):
-        return False
-    return True
 
 
 def resolve_project(
@@ -227,76 +166,7 @@ def migrate_hub_aliases(paths: HubPaths) -> list[str]:
     return moved
 
 
-def _clean(label: str, text: str, limit: int, *, required: bool = True) -> str:
-    text = " ".join(str(text).split())
-    if not text:
-        if required:
-            raise ValueError(f"{label} is empty")
-        return ""
-    if len(text) > limit:
-        raise ValueError(f"{label} is over {limit} characters")
-    if _CONTROL_RE.search(text):
-        raise ValueError(f"{label} has control characters")
-    if looks_secret(text):
-        raise ValueError(
-            f"{label} looks like it contains a secret; refer to where it is "
-            "kept (an env var, the Keychain, a secret name) instead"
-        )
-    return text
-
-
-def _check_id(iid: str) -> str:
-    if not _ID_RE.match(iid):
-        raise ValueError(f"{iid!r} is not a work item id")
-    return iid
-
-
 # ---------------------------------------------------------------- storage
-
-
-@contextmanager
-def _locked(paths: HubPaths) -> Generator[None]:
-    """One lock for the whole log, the same file the old script locks."""
-    root = worklog_root(paths)
-    root.mkdir(parents=True, exist_ok=True)
-    with open(root / ".lock", "a", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
-
-
-def _write(path: Path, text: str) -> None:
-    write_text_atomic(path, text, mode=0o600)
-
-
-def _load(path: Path) -> dict[str, Any]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError(f"{path}: expected a JSON object")
-    for key in ("done", "next", "gaps", "files", "notes", "history"):
-        if not isinstance(data.get(key), list):
-            data[key] = []
-    data.setdefault("status", "open")
-    data.setdefault("title", path.stem)
-    data.setdefault("id", path.stem)
-    return data
-
-
-def _find(paths: HubPaths, iid: str) -> Path:
-    _check_id(iid)
-    root = worklog_root(paths)
-    hits = sorted(root.glob(f"*/{iid}.json")) if root.is_dir() else []
-    if not hits:
-        raise ValueError(f"no work item {iid}")
-    return hits[0]
-
-
-def _save(path: Path, item: dict[str, Any], moment: dt.datetime) -> None:
-    item["updated"] = _stamp(moment)
-    _write(path, json.dumps(item, indent=2) + "\n")
-    render_open(path.parent, moment)
 
 
 def get_item(paths: HubPaths, iid: str) -> dict[str, Any]:
@@ -370,10 +240,6 @@ def open_item_summaries(
     return out
 
 
-def _text(entry: object) -> str:
-    return str(entry.get("text", "")) if isinstance(entry, dict) else str(entry)
-
-
 def stale_items(
     paths: HubPaths, days: int, now: dt.datetime | None = None
 ) -> list[dict[str, Any]]:
@@ -388,39 +254,6 @@ def stale_items(
 
 
 # ---------------------------------------------------------------- claims
-
-
-def claim_expiry(item: Mapping[str, Any]) -> dt.datetime | None:
-    """When the current claim ends: ``claimed_at`` + 2 h, else ``claim_expires``."""
-    claimed = _parse(str(item.get("claimed_at") or ""))
-    if claimed is not None:
-        return claimed + dt.timedelta(hours=CLAIM_HOURS)
-    return _parse(str(item.get("claim_expires") or ""))
-
-
-def claim_live(item: Mapping[str, Any], now: dt.datetime | None = None) -> bool:
-    """True while someone holds a claim on the item that has not expired."""
-    if not item.get("owner") or item.get("status") == "done":
-        return False
-    expiry = claim_expiry(item)
-    return expiry is not None and expiry > _now(now)
-
-
-def _set_claim(item: dict[str, Any], owner: str, moment: dt.datetime) -> None:
-    item["owner"] = owner
-    item["claimed_at"] = _stamp(moment)
-    # Kept for the old handoff script, which only reads claim_expires.
-    item["claim_expires"] = _stamp(moment + dt.timedelta(hours=CLAIM_HOURS))
-
-
-def _clear_claim(item: dict[str, Any]) -> None:
-    item["claimed_at"] = ""
-    item["claim_expires"] = ""
-
-
-def _overlaps(a: str, b: str) -> bool:
-    a, b = a.rstrip("/"), b.rstrip("/")
-    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
 
 
 def file_conflicts(
@@ -452,18 +285,6 @@ def file_conflicts(
 
 
 # ---------------------------------------------------------------- changes
-
-
-def trim_title(title: str, limit: int = MAX_TITLE) -> tuple[str, str]:
-    """``(short title, full text or "")``: cut at a word boundary under ``limit``.
-
-    The full text is returned so the caller can keep it as the first next step.
-    """
-    text = " ".join(str(title).split())
-    if len(text) <= limit:
-        return text, ""
-    cut = text[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:-") or text[: limit - 1]
-    return cut + "…", text
 
 
 def start_item(
@@ -632,12 +453,6 @@ def log_item(
     return item, warnings
 
 
-def _pending(item: Mapping[str, Any]) -> list[dict[str, Any]]:
-    return [
-        n for n in item.get("next", []) if isinstance(n, dict) and not n.get("done")
-    ]
-
-
 def next_done(
     paths: HubPaths,
     iid: str,
@@ -776,75 +591,6 @@ def harvest_item(
 # ---------------------------------------------------------------- reading
 
 
-def to_markdown(
-    item: Mapping[str, Any], *, full: bool = True, now: dt.datetime | None = None
-) -> str:
-    """One item as markdown, in the same layout the old script used."""
-    ticket = f" ticket {item['ticket']}" if item.get("ticket") else ""
-    lines = [
-        f"### {item.get('title')} `{item.get('id')}` [{item.get('status')}]{ticket}"
-    ]
-    owner = item.get("owner") or "nobody"
-    if claim_live(item, now):
-        expiry = claim_expiry(item)
-        claim = f" (claimed until {expiry.strftime('%H:%M') if expiry else '?'})"
-    else:
-        claim = " (claim expired: free to take)"
-    lines.append(
-        f"- owner: {owner}{claim}; branch `{item.get('branch') or '-'}`; "
-        f"updated {str(item.get('updated', '?'))[:16]}"
-    )
-    if item.get("status") == "blocked" and item.get("blocked_reason"):
-        lines.append(f"- blocked: {item['blocked_reason']}")
-    pending = _pending(item)
-    if pending:
-        lines.append("- next:")
-        lines += [f"  {i}. {n.get('text', '')}" for i, n in enumerate(pending, 1)]
-    if item.get("gaps"):
-        lines.append("- gaps / unsure:")
-        lines += [f"  - {g.get('text', '')} ({g.get('by', '?')})" for g in item["gaps"]]
-    if full:
-        if item.get("done"):
-            lines.append("- done:")
-            lines += [
-                f"  - {d.get('text', '')} ({d.get('by', '?')}, {str(d.get('at', ''))[:16]})"  # noqa: E501
-                for d in item["done"]
-            ]
-        if item.get("files"):
-            lines.append("- files: " + ", ".join(f"`{f}`" for f in item["files"]))
-        if item.get("notes"):
-            lines.append("- notes:")
-            lines += [
-                f"  - {n.get('text', '')} ({n.get('by', '?')})" for n in item["notes"]
-            ]
-    return "\n".join(lines)
-
-
-def render_open(folder: Path, now: dt.datetime | None = None) -> None:
-    """Rewrite ``OPEN.md`` in one project folder from its item files."""
-    items = []
-    for file in sorted(folder.glob("*.json")):
-        try:
-            item = _load(file)
-        except (OSError, ValueError):
-            continue
-        if item.get("status") != "done":
-            items.append(item)
-    items.sort(key=lambda i: str(i.get("created") or ""))
-    body = [
-        f"# Open work in {folder.name}",
-        "",
-        "Generated by `workgraph agents work`. Continue with `workgraph agents work "
-        "claim <id>`; record progress with `workgraph agents work log`.",
-        "",
-    ]
-    body += [to_markdown(i, full=False, now=now) + "\n" for i in items] or [
-        "Nothing open.",
-        "",
-    ]
-    _write(folder / "OPEN.md", "\n".join(body))
-
-
 def session_block(paths: HubPaths, project: str, now: dt.datetime | None = None) -> str:
     """A short block for a session-start hook: open items, oldest first.
 
@@ -872,321 +618,17 @@ def session_block(paths: HubPaths, project: str, now: dt.datetime | None = None)
 # ---------------------------------------------------------------- CLI
 
 
-def add_work_parser(asub: Any) -> argparse.ArgumentParser:
-    """Register ``work`` and its subcommands on the ``agents`` subparsers.
-
-    Every subcommand takes ``--json`` (machine interface, product plan v3
-    principle 13): one JSON object on stdout, and on failure a non-zero exit
-    with ``{"error": ...}``.
-    """
-    work: argparse.ArgumentParser = asub.add_parser(
-        "work", help="Shared work log: continue another agent's work"
-    )
-    work.add_argument("--project", help="Project name (default: current git repo)")
-    wsub = work.add_subparsers(dest="work_command", required=True)
-
-    def sub(name: str, help_text: str) -> argparse.ArgumentParser:
-        parser: argparse.ArgumentParser = wsub.add_parser(name, help=help_text)
-        parser.add_argument("--json", action="store_true", help="Print JSON")
-        # Also accepted after the subcommand; SUPPRESS keeps the value given
-        # before it when this one is absent.
-        parser.add_argument("--project", default=argparse.SUPPRESS, help="Project name")
-        return parser
-
-    start = sub("start", "New item owned by you; prints its id")
-    start.add_argument("title")
-    start.add_argument("--ticket", default="")
-    for flag in ("next", "file", "gap"):
-        start.add_argument(f"--{flag}", action="append", default=[], metavar="TEXT")
-    start.add_argument(
-        "--title-trim",
-        action="store_true",
-        help="Cut a long title at a word; keep the full text as the first next step",
-    )
-    start.add_argument("--quiet", action="store_true", help="Print the id only")
-    claim = sub("claim", "Take an item (another claim holds 2 h)")
-    claim.add_argument("id")
-    claim.add_argument("--force", action="store_true", help="Take over a live claim")
-    log = sub("log", "Record done steps, next steps, gaps, files")
-    log.add_argument("id")
-    for flag in ("done", "next", "gap", "file", "note"):
-        log.add_argument(f"--{flag}", action="append", default=[], metavar="TEXT")
-    nd = sub("next-done", "Tick off next step number N")
-    nd.add_argument("id")
-    nd.add_argument("n", type=int)
-    status = sub("status", "Set the status")
-    status.add_argument("id")
-    status.add_argument("status", choices=STATUSES)
-    status.add_argument("--reason", default="")
-    hv = sub("harvest", "Record what you learned into component skills")
-    hv.add_argument("id")
-    hv.add_argument("--extend", action="append", default=[], metavar="SKILL")
-    hv.add_argument("--create", action="append", default=[], metavar="SKILL")
-    hv.add_argument(
-        "--skip",
-        action="append",
-        default=[],
-        nargs=2,
-        metavar=("SKILL", "REASON"),
-        help="Nothing reusable learned for SKILL",
-    )
-    hv.add_argument("--skip-unmapped", default="", metavar="REASON")
-    hv.add_argument("--skip-all", default="", metavar="REASON")
-    sub("resume", "Open items in this project, in full")
-    lst = sub("list", "Open items, one line each")
-    lst.add_argument("--all", action="store_true", help="Include done items")
-    lst.add_argument("--everywhere", action="store_true", help="Every project")
-    show = sub("show", "One item as markdown")
-    show.add_argument("id")
-    return work
-
-
-def _warn(warnings: list[str]) -> None:
-    for line in warnings:
-        print(f"warning: {line}", file=sys.stderr)
-
-
-def _emit(data: Any) -> None:
-    print(json.dumps(data, indent=2, sort_keys=True))
-
-
-def cmd_work(
-    args: argparse.Namespace, paths: HubPaths, now: dt.datetime | None = None
-) -> int:
-    """Run one ``agents work`` subcommand; return the exit code."""
-    as_json = bool(getattr(args, "json", False))
-    try:
-        moved = migrate_hub_aliases(paths)
-        if moved and not as_json:
-            print(
-                f"note: moved {len(moved)} item(s) from agents/agent-hub into "
-                f"project {HUB_PROJECT!r} (backup in "
-                f"{paths.display(paths.backups_dir)})",
-                file=sys.stderr,
-            )
-        return _dispatch(args, paths, now, as_json)
-    except (ValueError, OSError) as exc:
-        if isinstance(exc, ValueError):
-            # an answer to the input (unknown id, unchanged skill), not a
-            # failure of the tool (ADR-0099); OSError stays a failure
-            from workgraph import featurelog
-
-            featurelog.verdict(f"agents work {args.work_command}: {exc}")
-        if as_json:
-            _emit({"error": str(exc), "command": args.work_command})
-        print(f"agents work {args.work_command}: {exc}", file=sys.stderr)
-        return 1
-
-
-def _dispatch(
-    args: argparse.Namespace,
-    paths: HubPaths,
-    now: dt.datetime | None,
-    as_json: bool = False,
-) -> int:
-    sub = args.work_command
-    explicit = getattr(args, "project", None)
-    hub_dir = paths.agents_dir
-    if sub == "start":
-        cwd = Path.cwd()
-        project, warning = resolve_project(cwd, explicit, hub_dir=hub_dir)
-        if warning:
-            _warn([warning])
-        item = start_item(
-            paths,
-            args.title,
-            project,
-            ticket=args.ticket or "",
-            branch=_git(cwd, "rev-parse", "--abbrev-ref", "HEAD"),
-            repo_path=_git(cwd, "rev-parse", "--show-toplevel") or str(cwd),
-            next_steps=getattr(args, "next", []) or [],
-            files=getattr(args, "file", []) or [],
-            gaps=getattr(args, "gap", []) or [],
-            title_trim=bool(getattr(args, "title_trim", False)),
-            now=now,
-        )
-        if as_json:
-            _emit(
-                {
-                    "id": item["id"],
-                    "project": item["project"],
-                    "status": item["status"],
-                    "title": item["title"],
-                    "next": len(_pending(item)),
-                }
-            )
-        else:
-            print(item["id"])
-        return 0
-    if sub == "claim":
-        item, warnings = claim_item(paths, args.id, force=args.force, now=now)
-        _warn(warnings)
-        if as_json:
-            _emit({**_summary(item, now), "warnings": warnings})
-        else:
-            print(to_markdown(item, now=now))
-        return 0
-    if sub == "log":
-        item, warnings = log_item(
-            paths,
-            args.id,
-            done=args.done,
-            next_steps=args.next,
-            gaps=args.gap,
-            files=args.file,
-            notes=args.note,
-            now=now,
-        )
-        _warn(warnings)
-        if as_json:
-            _emit({**_summary(item, now), "warnings": warnings})
-        else:
-            print(f"logged on {args.id}")
-        return 0
-    if sub == "next-done":
-        step = next_done(paths, args.id, args.n, now=now)
-        if as_json:
-            _emit({"id": args.id, "done": step.get("text", "")})
-        else:
-            print(f"done: {step.get('text', '')}")
-        return 0
-    if sub == "status":
-        item = set_status(paths, args.id, args.status, reason=args.reason, now=now)
-        if as_json:
-            _emit(_summary(item, now))
-        else:
-            print(f"{args.id} -> {args.status}")
-        return 0
-    if sub == "harvest":
-        return _harvest_cmd(args, paths, now, as_json)
-    if sub == "show":
-        item = get_item(paths, args.id)
-        if as_json:
-            _emit(_summary(item, now, full=True))
-        else:
-            print(to_markdown(item, now=now))
-        return 0
-    project = project_name(explicit=explicit, hub_dir=hub_dir)
-    if sub == "resume":
-        items = open_items(paths, project)
-        if as_json:
-            _emit({"project": project, "items": [_summary(i, now) for i in items]})
-            return 0
-        if not items:
-            print(
-                f"No open work for {project}. Start one with: "
-                'workgraph agents work start "<title>"'
-            )
-            return 0
-        print(f"# Open work in {project} (oldest first)\n")
-        for item in items:
-            print(to_markdown(item, now=now) + "\n")
-        print(
-            "Take one with `workgraph agents work claim <id>`. Leave items another "
-            "agent claimed unless the claim expired."
-        )
-        return 0
-    everywhere = args.everywhere
-    items = _all_items(paths, None if everywhere else project, include_done=args.all)
-    if as_json:
-        _emit(
-            {
-                "project": None if everywhere else project,
-                "items": [_summary(i, now) for i in items],
-            }
-        )
-        return 0
-    if not items:
-        where = "" if everywhere else f" for {project}"
-        print(f"No {'' if args.all else 'open '}work recorded{where}.")
-        return 0
-    for item in items:
-        mark = "*" if claim_live(item, now) else ""
-        print(
-            f"{item.get('id')}  {item.get('status', ''):<11} "
-            f"{str(item.get('project', ''))[:22]:<22} "
-            f"{(item.get('owner') or '-') + mark:<8} next:{len(_pending(item))}  "
-            f"{str(item.get('title', ''))[:70]}"
-        )
-    print("(* = claimed right now)")
-    return 0
-
-
-def _harvest_cmd(
-    args: argparse.Namespace,
-    paths: HubPaths,
-    now: dt.datetime | None,
-    as_json: bool,
-) -> int:
-    from workgraph.agents import components
-
-    item, gaps = harvest_item(
-        paths,
-        args.id,
-        extend=args.extend,
-        create=args.create,
-        skip=[(n, r) for n, r in args.skip],
-        skip_unmapped=args.skip_unmapped,
-        skip_all=args.skip_all,
-        now=now,
-    )
-    res = components.resolve(
-        paths, [str(f) for f in item.get("files", [])], str(item.get("repo_path") or "")
-    )
-    if as_json:
-        _emit(
-            {
-                "id": item["id"],
-                "owned": res.owned,
-                "unmapped": res.unmapped,
-                "harvest": item.get("harvest", []),
-                "gaps": gaps,
-            }
-        )
-        return 0
-    for name, files in sorted(res.owned.items()):
-        print(f"{name}: {', '.join(files[:4])}")
-    if res.unmapped:
-        print(f"(no component skill): {', '.join(res.unmapped[:6])}")
-    for h in item.get("harvest", []):
-        print(
-            f"decided: {h['decision']} {h['component']} {h.get('reason', '')}".rstrip()
-        )
-    if gaps:
-        print("still needed before done:")
-        for gap in gaps:
-            print(f"- {gap}")
-        print(
-            "Write what you verified into the skill (skill component-skill-author), "
-            "then: --extend SKILL | --create SKILL | --skip SKILL REASON"
-        )
-    else:
-        print("harvest complete; the item can be closed")
-    return 0
-
-
-def _summary(
-    item: Mapping[str, Any], now: dt.datetime | None, *, full: bool = False
-) -> dict[str, Any]:
-    """One item for ``--json``; ``full`` adds done steps, notes and history."""
-    out: dict[str, Any] = {
-        "id": item.get("id"),
-        "project": item.get("project"),
-        "status": item.get("status"),
-        "title": item.get("title"),
-        "ticket": item.get("ticket") or None,
-        "owner": item.get("owner") or None,
-        "claim_live": claim_live(item, now),
-        "branch": item.get("branch") or None,
-        "blocked_reason": item.get("blocked_reason") or None,
-        "next": [_text(n) for n in _pending(item)],
-        "gaps": [_text(g) for g in item.get("gaps", [])],
-        "files": [str(f) for f in item.get("files", [])],
-        "harvest": list(item.get("harvest", [])),
-        "updated": item.get("updated") or item.get("created"),
-    }
-    if full:
-        out["done"] = [_text(d) for d in item.get("done", [])]
-        out["notes"] = [_text(n) for n in item.get("notes", [])]
-        out["history"] = list(item.get("history", []))
-    return out
+# The commands moved to workgraph.agents.worklog_cli (ADR-0105); their old names stay
+# reachable here, loaded on first use, so this module does not import it.
+__getattr__, __dir__ = _moved_names(
+    __name__,
+    {
+        "_dispatch": "workgraph.agents.worklog_cli",
+        "_emit": "workgraph.agents.worklog_cli",
+        "_harvest_cmd": "workgraph.agents.worklog_cli",
+        "_summary": "workgraph.agents.worklog_cli",
+        "_warn": "workgraph.agents.worklog_cli",
+        "add_work_parser": "workgraph.agents.worklog_cli",
+        "cmd_work": "workgraph.agents.worklog_cli",
+    },
+)

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from workgraph.agents import capabilities, doctor
+from workgraph.agents import capabilities, doctor, doctor_checks
 from workgraph.agents.context import HubPaths
 
 FOLDED = (
@@ -60,9 +60,9 @@ def test_guard_error_before_the_current_build_is_info(
     log.parent.mkdir(parents=True)
     stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 3600))
     log.write_text(f"{stamp} claude: TypeError('x')\n")
-    monkeypatch.setattr(doctor, "_guard_built", lambda: time.time() - 7200)
+    monkeypatch.setattr(doctor_checks, "_guard_built", lambda: time.time() - 7200)
     [f] = doctor.check_guard_log(paths)
     assert (f.level, f.message[:26]) == ("error", "guard failed open recently")
-    monkeypatch.setattr(doctor, "_guard_built", lambda: time.time() - 60)
+    monkeypatch.setattr(doctor_checks, "_guard_built", lambda: time.time() - 60)
     [f] = doctor.check_guard_log(paths)
     assert f.level == "info" and "before the current build" in f.message

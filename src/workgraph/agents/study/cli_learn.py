@@ -20,7 +20,7 @@ import sys
 import time
 from importlib.resources import files
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
@@ -552,7 +552,8 @@ def sample_pack(paths: HubPaths, log: Any) -> Path:
 
 
 def _init(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    from workgraph.agents.study import curriculum, doctor
+    from workgraph.agents.hub import curriculum
+    from workgraph.agents.study import doctor
 
     base = _base()
     print("1/5 Checking this Mac")
@@ -622,7 +623,7 @@ def _rate_url(
     if args.url.strip() == squeue.OPEN_LINK:  # the sign-in reminder was clicked
         from workgraph.agents.study import cli_site
 
-        return cli_site.open_from_link(paths, cfg, squeue.OPEN_N)
+        return cast(int, cli_site.open_from_link(paths, cfg, squeue.OPEN_N))
     if args.url.strip().startswith(f"{flags.SCHEME}://flag/"):
         key = flags.parse_flag_url(args.url)
         return _flag_key(paths, key, "", False)

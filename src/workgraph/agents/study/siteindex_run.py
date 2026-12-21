@@ -35,6 +35,7 @@ from workgraph.agents.study import sites
 from workgraph.agents.study.feeds import Fetch
 from workgraph.agents.study.siteindex_http import page as fetch
 from workgraph.state import write_text_atomic
+from workgraph.wiring import moved_names as _moved_names
 
 Log = Callable[[str], None]
 SITES_PER_TICK = 2
@@ -654,127 +655,6 @@ def remind(
     return len(hosts)
 
 
-def job(
-    paths: HubPaths,
-    online: bool,
-    account: str = "",
-    log: Log = lambda m: None,
-    today: dt.date | None = None,
-    post: Callable[..., int] | None = None,
-    cfg: Any = None,
-    signin_step: Callable[..., dict[str, Any]] | None = None,
-    **kw: Any,
-) -> dict[str, Any]:
-    """One run of the `study-sites` job: the next sites (signed in first),
-    a local model reviews more sites, sign-in to waiting sites when
-    ``cfg.site_signin_job`` is on (``siteindex_signin_job``), then the daily
-    sign-in reminder."""
-    today = today or clock.today()
-    if not online:
-        return {}
-    out: dict[str, Any] = {}
-    cap = PAGES_PER_DAY if cfg is None else int(cfg.site_pages_per_day)
-    # no count limit on goal pages (default): the daily page cap does not stop
-    # the run; off-goal pages stay bounded per site and run (crawl.crawl)
-    unlimited = cfg is not None and not getattr(cfg, "site_goal_limits", True)
-    if unlimited or cap <= 0 or _read_today(paths, today.isoformat()) < cap:
-        awake = _keep_awake(paths, cfg, log)
-        from workgraph.agents.study import siteindex_heal
-
-        # the hourly healer shortens the crawl's share after runs were killed
-        minutes = siteindex_heal.crawl_minutes(paths, JOB_MINUTES)
-        if minutes < JOB_MINUTES:
-            log(f"site index: crawl share {minutes:g} min (runs were killed lately)")
-        out = run(
-            paths,
-            account=account,
-            max_sites=JOB_SITES,
-            pages=JOB_PAGES,
-            minutes=minutes,
-            log=log,
-            today=today,
-            skip_done=True,
-            goal_unlimited=unlimited,
-            **kw,
-        )
-        if awake and out.get("stopped") == "offline":
-            from workgraph.agents.study import siteindex_awake
-
-            siteindex_awake.release(paths)  # offline: the Mac may sleep
-    else:
-        out = {"stopped": "daily limit"}
-    out["review"] = review_step(paths, log)
-    if cfg is not None and getattr(cfg, "site_signin_advice", True):
-        out["advice"] = advice_step(paths, cfg, today, log)
-    if cfg is not None and getattr(cfg, "site_sources_auto", False):
-        out["sources"] = sources_step(paths, cfg, today, log)
-    if cfg is not None and getattr(cfg, "site_doctor", True):
-        out["doctor"] = doctor_step(paths, cfg, today, log, _doctor_deadline())
-    left = _left()
-    if (
-        cfg is not None
-        and out.get("stopped") != "offline"
-        and left is not None
-        and (left < SIGNIN_SECONDS + STOP_MARGIN)
-    ):
-        # below zero after a sleep: the Mac slept through the run (-1598s, 12-15)
-        why = f"{left:.0f}s left of this run" if left > 0 else "the run's time is up"
-        log(f"site sign-in waits for the next run: {why}")
-    elif cfg is not None and out.get("stopped") != "offline":
-        from workgraph.agents.study import siteindex_signin_job as sjob
-
-        try:  # a browser problem never fails the index job
-            out["signin"] = (signin_step or sjob.step)(paths, cfg, today, log)
-        except (OSError, ValueError) as exc:
-            log(f"site sign-in skipped: {type(exc).__name__}: {exc}")
-    waiting = (out.get("signin") or {}).get("waiting") or []
-    out["remind"] = remind(paths, today, post, log, list(waiting))
-    return out
-
-
-def _keep_awake(paths: HubPaths, cfg: Any, log: Log) -> bool:
-    """``site_keep_awake``: no idle sleep while runs keep coming
-    (``siteindex_awake``); never fails the job."""
-    if cfg is None or not getattr(cfg, "site_keep_awake", False):
-        return False
-    from workgraph.agents.study import siteindex_awake
-
-    got = siteindex_awake.hold(paths)
-    if got == "started":
-        log("site index: Mac kept from idle sleep while pages wait (caffeinate)")
-    return got in ("started", "kept")
-
-
-def sources_step(
-    paths: HubPaths, cfg: Any, today: dt.date, log: Log = lambda m: None
-) -> dict[str, Any]:
-    """``site_sources_auto``: approve or reject the next suggested sites by
-    meaning (``siteindex_sources.auto_decide``); approved ones are crawled
-    from the next run (``extra_sites``). Never fails the job."""
-    from workgraph.agents.study import goal_fit
-    from workgraph.agents.study import siteindex_sources as sources
-
-    # the doctor's and sign-in's shares stay free (``_doctor_deadline``): one
-    # embedding call on a busy model server once waited past the scheduler's
-    # limit (2026-12-18 15:30, killed at 900 s); by hand: no limit
-    deadline = _sources_deadline()
-
-    def stop() -> bool:
-        return deadline is not None and time.monotonic() >= deadline
-
-    try:
-        judge = goal_fit.judge(paths, cfg, deadline=deadline)
-        got = sources.auto_decide(paths, judge, today, stop=stop)
-    except (OSError, ValueError) as exc:
-        log(f"site sources skipped: {type(exc).__name__}: {exc}")
-        return {"error": str(exc)[:200]}
-    if got["approved"] or got["rejected"]:
-        log(f"site sources: {got['approved']} approved, {got['rejected']} rejected")
-    if stop():
-        log("site sources: the rest wait for the next run (time is up)")
-    return got
-
-
 def _left() -> float | None:
     """Seconds before the scheduler stops this run; None when run by hand."""
     from workgraph.agents.schedule import deadline
@@ -790,72 +670,6 @@ def _upkeep_late() -> str:
     if left is None or left >= UPKEEP_SECONDS + SIGNIN_SECONDS + STOP_MARGIN:
         return ""
     return f"{max(0.0, left):.0f}s left of this run"
-
-
-def _sources_deadline() -> float | None:
-    """``time.monotonic()`` by which the sources step stops, leaving the
-    doctor and sign-in steps their time; None when run by hand (no limit)."""
-    left = _left()
-    if left is None:
-        return None
-    return time.monotonic() + max(
-        0.0, left - DOCTOR_SECONDS - SIGNIN_SECONDS - STOP_MARGIN
-    )
-
-
-def _doctor_deadline() -> float | None:
-    """``time.monotonic()`` by which the doctor stops, leaving the sign-in
-    step its time; None when run by hand (no limit)."""
-    left = _left()
-    if left is None:
-        return None
-    return time.monotonic() + max(0.0, left - SIGNIN_SECONDS - STOP_MARGIN)
-
-
-def doctor_step(
-    paths: HubPaths,
-    cfg: Any,
-    today: dt.date,
-    log: Log = lambda m: None,
-    deadline: float | None = None,
-) -> dict[str, Any]:
-    """``site_doctor``: the daily site doctor (``siteindex_doctor``): status
-    report, failures that do not heal queued again, junk and off-goal pages
-    out of search. Never fails the job. ``deadline``: the doctor's audit
-    stops there and goes on next run."""
-    from workgraph.agents.study import siteindex_doctor as doctor
-
-    try:
-        if deadline is None:
-            state = doctor.run(paths, cfg, today, log)
-        else:
-            state = doctor.run(paths, cfg, today, log, deadline=deadline)
-    except (OSError, ValueError, sqlite3.Error) as exc:
-        log(f"site doctor skipped: {type(exc).__name__}: {exc}")
-        return {"error": str(exc)[:200]}
-    return {"day": state.get("day"), "stuck": len(state.get("stuck") or [])}
-
-
-def advice_step(
-    paths: HubPaths, cfg: Any, today: dt.date, log: Log = lambda m: None
-) -> dict[str, Any]:
-    """``site_signin_advice``: is each sign-in queue site and each site you
-    are signed in to worth a login for your goal (``siteindex_signin_advice``).
-    Its share is ``RUN_SECONDS``, taken only when the doctor and sign-in keep
-    theirs; never fails the job."""
-    from workgraph.agents.study import siteindex_signin_advice as advice
-
-    left = _left()
-    if left is not None and left < (
-        advice.RUN_SECONDS + DOCTOR_SECONDS + SIGNIN_SECONDS + STOP_MARGIN
-    ):
-        return {"stopped": "time"}
-    deadline = time.monotonic() + advice.RUN_SECONDS if left is not None else None
-    try:
-        return advice.daily(paths, cfg, today, log, deadline=deadline)
-    except (OSError, ValueError, sqlite3.Error) as exc:
-        log(f"sign-in advice skipped: {type(exc).__name__}: {exc}")
-        return {"error": str(exc)[:200]}
 
 
 JUDGE_PER_RUN = 45  # sites a local model judges per job run (3 batches)
@@ -878,36 +692,6 @@ def review_step(paths: HubPaths, log: Log = lambda m: None) -> dict[str, Any]:
     return {"judged": done, "stopped": why}
 
 
-def schedule_job() -> Any:
-    """The `study-sites` job: every ``JOB_EVERY`` minutes with network, on
-    wake and login. Only the site review uses a local model, and it waits
-    for the model hours on its own (``HoursGate``)."""
-    from workgraph.agents.schedule.model import Job, Step
-
-    return Job(
-        name=JOB,
-        steps=[
-            Step(
-                ["workgraph", "agents", "study", "site", "index", "--scheduled"],
-                # the run, review, the doctor's slice, then sign-in to
-                # waiting sites (siteindex_signin_job); each part sees the
-                # time left (schedule.deadline) and stops before this limit
-                int(JOB_MINUTES * 60) + 120 + DOCTOR_SECONDS + SIGNIN_SECONDS,
-            )
-        ],
-        every_minutes=JOB_EVERY,
-        # network-change: the run starts again as soon as the internet is back
-        on=["wake", "login", "network-change"],
-        requires=["network"],
-        notify="failure",
-        writes=["~/.agents/study/siteindex"],
-        # its own lane: it runs around the clock while online, not only in
-        # the gaps between model jobs (study-repair, up to 50 min, held it to
-        # about one run an hour and 445 pages a day on 2026-12-15)
-        lane="sites",
-    )
-
-
 ALIVE_JOB = "study-sites-alive"
 ALIVE_EVERY_DAYS = 1  # the command skips until the last check is this old
 
@@ -916,35 +700,20 @@ ALIVE_EVERY_MINUTES = 60  # hourly, around the clock: heal runs between full che
 HEAL_SECONDS = 300  # ``study site heal``: history, a job log tail, a few sites
 
 
-def alive_job() -> Any:
-    """Hourly, 24x7: once a day visit every bookmarked website; dead, parked,
-    insecure, 404 and malware/phishing ones leave the index list (and their
-    indexed pages are swept by the next index run), renamed ones are followed
-    (``siteindex_alive``). The command runs a full check only when the last
-    one is ``ALIVE_EVERY_DAYS`` old, so a day the Mac slept through catches up
-    the next day it is on; the other hours it re-checks sites a network error
-    left out and sites waiting on a second check (``--heal``), so a check run
-    during an outage is undone within the hour. Before that, ``study site
-    heal`` repairs the index from its last day of runs (``siteindex_heal``).
-    No model runs."""
-    from workgraph.agents.schedule.model import Job, Step
-
-    return Job(
-        name=ALIVE_JOB,
-        steps=[
-            # first, and never failing: repair the index from the last day of
-            # its runs (killed runs, page families a server always fails)
-            Step(
-                ["workgraph", "agents", "study", "site", "heal", "--scheduled"],
-                HEAL_SECONDS,
-            ),
-            Step(
-                ["workgraph", "agents", "study", "site", "alive", "--scheduled"],
-                75 * 60,  # ~2,000 sites took 24 min, plus the archive lookups
-            ),
-        ],
-        every_minutes=ALIVE_EVERY_MINUTES,
-        requires=["network"],
-        notify="failure",
-        writes=["~/.agents/study/siteindex/alive.json"],
-    )
+# The commands moved to workgraph.agents.study.siteindex_job (ADR-0105); their
+# old names stay reachable here, loaded on first use, so this module does not
+# import it.
+__getattr__, __dir__ = _moved_names(
+    __name__,
+    {
+        "_doctor_deadline": "workgraph.agents.study.siteindex_job",
+        "_keep_awake": "workgraph.agents.study.siteindex_job",
+        "_sources_deadline": "workgraph.agents.study.siteindex_job",
+        "advice_step": "workgraph.agents.study.siteindex_job",
+        "alive_job": "workgraph.agents.study.siteindex_job",
+        "doctor_step": "workgraph.agents.study.siteindex_job",
+        "job": "workgraph.agents.study.siteindex_job",
+        "schedule_job": "workgraph.agents.study.siteindex_job",
+        "sources_step": "workgraph.agents.study.siteindex_job",
+    },
+)

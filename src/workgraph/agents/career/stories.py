@@ -40,6 +40,7 @@ from typing import Any
 
 from workgraph.agents.career import store
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 
 Chat = Callable[[str, str, str, int], str]
 
@@ -310,7 +311,7 @@ CHECKED = ("context", "detection", "impact", "hypotheses", "root_cause",
 def ungrounded(s: dict[str, Any], source: str) -> list[str]:
     """Sentences of the story whose words are mostly not in the report: what
     the model may have made up (a monitor, a lint rule, a number)."""
-    from workgraph.agents.study.history_recall import grounded
+    grounded = feature_hooks.load("study.history_recall").grounded
 
     out = []
     for key in CHECKED:

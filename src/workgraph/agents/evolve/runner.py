@@ -16,6 +16,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.evolve import ideas as ideasmod
 from workgraph.agents.evolve import probes, report, signals, store, track
 from workgraph.agents.evolve.config import EvolveConfig, evolve_dir
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
@@ -83,7 +84,7 @@ def career_text(paths: HubPaths) -> str:
     """The developer's target roles from the study config, '' when unset."""
     try:
         from workgraph.agents.hub import study_config
-        from workgraph.agents.study.curriculum import load_roles
+        from workgraph.agents.hub.curriculum import load_roles
 
         wanted = study_config.load(paths).roles
         known = load_roles(paths)
@@ -217,7 +218,7 @@ def run(
             try:
                 chat, writer, reviewer, embed = models()
                 log(f"ideas: writer {writer}, reviewer {reviewer}")
-                from workgraph.agents.study.models import family
+                family = feature_hooks.load("study.models").family
 
                 if family(writer) == family(reviewer):
                     notes.append(

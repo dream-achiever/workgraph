@@ -2,7 +2,8 @@
 """Supported-platform check for the ``workgraph`` console script.
 
 workgraph supports macOS only for now (see docs/architecture/PRODUCT_PLAN.md,
-item E9). This module imports nothing from workgraph, so the check runs before
+item E9). This module imports nothing from workgraph but the standard-library-only
+``workgraph.stackdump`` (its old names are re-exported here), so the check runs before
 any macOS/Unix-only module (``fcntl``, ``launchctl`` helpers) is imported:
 
 - Windows: exit 2 with one clear message instead of an ``ImportError`` part-way
@@ -17,6 +18,9 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Mapping
+
+from workgraph.stackdump import STACK_SIGNAL as STACK_SIGNAL
+from workgraph.stackdump import dump_stack_on_signal as dump_stack_on_signal
 
 SUPPORTED = "darwin"
 OVERRIDE_ENV = "WORKGRAPH_ALLOW_UNSUPPORTED_OS"
@@ -46,28 +50,6 @@ def platform_problem(
         "LaunchAgent daemon, agent-hub autosync and notifications are "
         f"unavailable (set {OVERRIDE_ENV}=1 to hide this warning)."
     )
-
-
-STACK_SIGNAL = "SIGUSR1"  # `kill -USR1 PID`: the process prints where it is
-
-
-def dump_stack_on_signal() -> bool:
-    """``SIGUSR1`` makes this process print every thread's Python stack to
-    stderr and carry on. A job stopped at its time limit, or a pack writer
-    stopped as stuck, is sent it first, so its log names the line it hung
-    on instead of only "wrote nothing for 103 min" (2026-12-14). False
-    where the signal does not exist (Windows)."""
-    import faulthandler
-    import signal
-
-    sig = getattr(signal, STACK_SIGNAL, None)
-    if sig is None:
-        return False
-    try:
-        faulthandler.register(sig, all_threads=True)
-    except (RuntimeError, ValueError, OSError):  # no usable stderr
-        return False
-    return True
 
 
 def console_main() -> int:

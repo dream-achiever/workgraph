@@ -28,6 +28,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.health.causes import Cause
 from workgraph.agents.health.checks import Cell
 from workgraph.agents.health.issues import Found, normalise
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 # health grid feature -> the job that makes its result
@@ -133,8 +134,8 @@ def site_pages(paths: HubPaths, since: dt.date) -> list[Found]:
     ``PAGE_DAYS`` days. A site is never removed here or anywhere
     automatically; a site you kept (``review-kept.json``) is never even
     proposed for removal."""
-    from workgraph.agents.study import siteindex_review as review
-    from workgraph.agents.study import siteindex_store as store
+    review = feature_hooks.load("study.siteindex_review")
+    store = feature_hooks.load("study.siteindex_store")
 
     kept = review.kept(paths)
     out = []
@@ -188,7 +189,7 @@ def site_pages(paths: HubPaths, since: dt.date) -> list[Found]:
 
 
 def talks(paths: HubPaths, since: dt.date) -> list[Found]:
-    from workgraph.agents.study import talks as talks_mod
+    talks_mod = feature_hooks.load("study.talks")
 
     groups: dict[str, list[dict[str, object]]] = {}
     for row in talks_mod.load(paths):
@@ -217,7 +218,7 @@ def talks(paths: HubPaths, since: dt.date) -> list[Found]:
 
 
 def lead_sources(paths: HubPaths, since: dt.date) -> list[Found]:
-    from workgraph.agents.career.leads.config import leads_dir
+    leads_dir = feature_hooks.load("career.leads.config").leads_dir
     from workgraph.agents.hub.study_config import read_obj
 
     folder = leads_dir(paths)
@@ -226,7 +227,7 @@ def lead_sources(paths: HubPaths, since: dt.date) -> list[Found]:
     if not files:
         return []
     latest = read_obj(files[-1]).get("status") or {}
-    from workgraph.agents.career.leads import boards
+    boards = feature_hooks.load("career.leads.boards")
 
     out = []
     for name, status in sorted(latest.items()):
@@ -376,7 +377,7 @@ def dead_boards(paths: HubPaths, since: dt.date) -> list[Found]:
     """ONE issue for every company board that answers "not found" for the
     whole board (``career.leads.boards``), each with its dates and the
     commands; nothing is removed or turned off for the developer."""
-    from workgraph.agents.career.leads import boards
+    boards = feature_hooks.load("career.leads.boards")
 
     rows = boards.watched(boards.load(paths))
     if not rows:
@@ -425,7 +426,7 @@ def board_gone(e: Any) -> bool:
     per-board ``source-error`` or the feature log's ``feature-error`` of the
     same cause, written before ADR-0103 grouped them into
     ``boards-not-found``."""
-    from workgraph.agents.career.leads import boards
+    boards = feature_hooks.load("career.leads.boards")
 
     if not e.feature.startswith("career-leads"):
         return False
@@ -511,7 +512,7 @@ def feature_log(paths: HubPaths, since: dt.date) -> list[Found]:
 def board_gone_event(e: dict[str, Any]) -> bool:
     """A feature-log ``source-error`` of a job board answering 404/410: the
     one ``boards-not-found`` issue reports it (written before 12e43922)."""
-    from workgraph.agents.career.leads import boards
+    boards = feature_hooks.load("career.leads.boards")
 
     ctx = e.get("ctx") if isinstance(e.get("ctx"), dict) else {}
     name = str((ctx or {}).get("source") or "")

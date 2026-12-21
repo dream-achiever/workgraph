@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (amended 2026-07-22 — self-checkout provider-first; amended 2026-07-30 — Cursor dev-tooling routing flipped to workgraph-only; amended 2026-08-07 — Cursor dev-tooling routing reopened to CodeGraph/Graphify)
 - **Date:** 2026-07-22
-- **Related:** [Investigation 009](../../decisions/investigation-009-real-usage-validation.md),
+- **Related:** [Investigation 009](../investigations/investigation-009-real-usage-validation.md),
   [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md),
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) (“Product shape: single MCP entry point”),
   [ADR-0020](./0020-cross-repo-scope-and-non-goals.md)
@@ -75,7 +75,7 @@ redundant (the global, user-level Cursor MCP config still registers
 `campaign-admin-be` — untouched by this change).
 
 > **Correction (2026-07-31):** the "untouched by this change" claim above was
-> briefly false. [Investigation 032](../../decisions/investigation-032-phase-12-grep-elimination-implementation.md)
+> briefly false. [Investigation 032](../investigations/investigation-032-phase-12-grep-elimination-implementation.md)
 > (same day, later) cleared the *global* `~/.cursor/mcp.json` `mcpServers` to
 > `{}` while implementing this amendment's project-level removal — exceeding
 > what this amendment authorized, since it removed `codegraph` from every

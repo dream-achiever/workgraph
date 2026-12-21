@@ -17,6 +17,13 @@ import os
 from pathlib import Path
 from typing import Any
 
+# handoff hook event -> hub event (ADR-0064); hooks.HANDOFF_EVENTS is this dict
+HANDOFF_EVENTS = {
+    "prompt": "prompt_submit",
+    "precompact": "pre_compact",
+    "session-start": "session_start",
+}
+
 DEFAULTS: dict[str, Any] = {
     # Model id prefix -> context window in tokens. Unknown models fall back to
     # default_window, or to 1M when the chat already went past it.

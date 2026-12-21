@@ -9,3 +9,125 @@ lower = ["disputed_share", "open_points"]
 [[complete]]
 name = "study"
 entry = "workgraph.agents.study.complete:today"
+
+# Code other packages reach through agents/hub/feature_hooks.py (ADR-0105).
+
+[[hooks]]
+name = "study.heal"
+entry = "workgraph.agents.study.heal"
+
+[[hooks]]
+name = "study.site_pause"
+entry = "workgraph.agents.study.site_pause"
+
+[[hooks]]
+name = "study.sites"
+entry = "workgraph.agents.study.sites"
+
+[[hooks]]
+name = "study.talks"
+entry = "workgraph.agents.study.talks"
+
+[[hooks]]
+name = "study.siteindex_review"
+entry = "workgraph.agents.study.siteindex_review"
+
+[[hooks]]
+name = "study.siteindex_store"
+entry = "workgraph.agents.study.siteindex_store"
+
+[[hooks]]
+name = "study.gate"
+entry = "workgraph.agents.study.gate"
+
+[[hooks]]
+name = "study.siteindex_outage"
+entry = "workgraph.agents.study.siteindex_outage"
+
+[[hooks]]
+name = "study.siteindex_watch"
+entry = "workgraph.agents.study.siteindex_watch"
+
+[[hooks]]
+name = "study.siteindex_goal"
+entry = "workgraph.agents.study.siteindex_goal"
+
+[[hooks]]
+name = "study.siteindex_goaltree"
+entry = "workgraph.agents.study.siteindex_goaltree"
+
+[[hooks]]
+name = "study.models"
+entry = "workgraph.agents.study.models"
+
+[[hooks]]
+name = "study.cli"
+entry = "workgraph.agents.study.cli"
+
+[[hooks]]
+name = "study.kb"
+entry = "workgraph.agents.study.kb"
+
+[[hooks]]
+name = "study.schedule_refresh"
+entry = "workgraph.agents.study.schedule_refresh"
+
+[[hooks]]
+name = "study.learn"
+entry = "workgraph.agents.study.learn"
+
+[[hooks]]
+name = "study.srs"
+entry = "workgraph.agents.study.srs"
+
+[[hooks]]
+name = "study.coverage"
+entry = "workgraph.agents.study.coverage"
+
+[[hooks]]
+name = "study.siteindex_star_pair"
+entry = "workgraph.agents.study.siteindex_star_pair"
+
+[[hooks]]
+name = "study.index_source"
+entry = "workgraph.agents.study.index_source"
+
+[[hooks]]
+name = "study.history_recall"
+entry = "workgraph.agents.study.history_recall"
+
+[[hooks]]
+name = "study.jd"
+entry = "workgraph.agents.study.jd"
+
+[[hooks]]
+name = "study.targets"
+entry = "workgraph.agents.study.targets"
+
+[[hooks]]
+name = "study.mastery"
+entry = "workgraph.agents.study.mastery"
+
+[[hooks]]
+name = "study.siteindex_star"
+entry = "workgraph.agents.study.siteindex_star"
+
+[[hooks]]
+name = "study.index_company_questions"
+entry = "workgraph.agents.study.index_company_questions"
+
+[[hooks]]
+name = "study.bookmarks"
+entry = "workgraph.agents.study.bookmarks"
+
+[[hooks]]
+name = "study.sites_bookmarks"
+entry = "workgraph.agents.study.sites_bookmarks"
+
+[[hooks]]
+name = "study.cookies"
+entry = "workgraph.agents.study.cookies"
+
+[[hooks]]
+name = "study.history"
+entry = "workgraph.agents.study.history"

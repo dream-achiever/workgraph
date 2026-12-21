@@ -4,7 +4,7 @@ Status: **Phases 0–12 shipped** (see phase sections below and
 [`docs/BUILT.md`](../BUILT.md)).
 Supersedes nothing — extends `ROADMAP.md` / `MILESTONES.md` (M1–M4a) with this
 track. This is the how-and-when doc; the why-and-what-not is `VISION.md`, which
-is frozen ([Decision 024](../decisions/024-frozen-vision-v1.md)) and takes
+is frozen ([Decision 024](adr/legacy-024-frozen-vision-v1.md)) and takes
 precedence over anything here if the two ever disagree.
 
 ## Why this exists
@@ -141,7 +141,7 @@ are built.
   uncommitted worktree edits do not trigger sync — indexes lag dirty trees.
   Callers must be able to see that lag without guessing. (**done**)
 - Register this MCP server in `.cursor/mcp.json` for a real multi-repo
-  workspace and use it for a week before building anything else. (**Campaign Project registered**; session findings in [Investigation 005](../decisions/investigation-005-phase15-walking-skeleton.md))
+  workspace and use it for a week before building anything else. (**Campaign Project registered**; session findings in [Investigation 005](investigations/investigation-005-phase15-walking-skeleton.md))
 - Exit criteria: a real Cursor session gets a usable answer to a real
   cross-repo question, end-to-end, using nothing but Phase 1 + existing
   per-repo tools. Findings here (what ranking got wrong, what was missing)
@@ -190,7 +190,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   skip like other integration suites; Investigation 008 validates the README
   walkthrough on the Campaign fixture.
 - Exit criteria: **met** — walkthrough works from the README alone
-  ([Investigation 008](../decisions/investigation-008-readme-walkthrough.md)).
+  ([Investigation 008](investigations/investigation-008-readme-walkthrough.md)).
 
 ### Phase 7 — Branch/commit honesty for live edge snapshots (**shipped**)
 - **Goal.** Make the branch/commit basis of each `repo_group` query and the
@@ -212,15 +212,15 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   omitted from generic `parent_dir`/`remote_namespace` suggestions (surfaced
   as `same_origin_worktrees`); correlate skips the four edge types between
   same-origin members by default with an explicit suppression note
-  ([Investigation 010](../decisions/investigation-010-same-origin-worktree-group-pollution.md)).
+  ([Investigation 010](investigations/investigation-010-same-origin-worktree-group-pollution.md)).
   ADR-0030 — context-assembly honesty: budget omission banner + dedup
   `also_matched_in` + fairness-floor merge; freshness for full group
   membership (independent of fan-out prune); warn-loud STALE block on
   blast/affected-tests
-  ([Investigation 011](../decisions/investigation-011-context-assembly-correctness.md)).
+  ([Investigation 011](investigations/investigation-011-context-assembly-correctness.md)).
   ADR-0031 — Graphify stamps that exist in a shared object store but are not
   ancestors of this worktree’s HEAD are treated as foreign (not “behind HEAD”)
-  ([Investigation 012](../decisions/investigation-012-multi-worktree-correctness.md)).
+  ([Investigation 012](investigations/investigation-012-multi-worktree-correctness.md)).
 
 ### Phase 8 — Environment pairing and datasource blast radius (**shipped — Surface A + Surface B**)
 - **Goal.** Model cross-repo branch pairing (e.g. `campaign-dps@CDPS-DE` ↔
@@ -267,7 +267,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   `graph blast-radius` (text + `--json`) as of 2026-07-24 — all reusing the
   same `datasource_hops_for_repo` helper, no duplicated traversal logic;
   **`workgraph_context` also closed (2026-07-24)** per
-  [Investigation 015](../decisions/investigation-015-datasource-hop-ranking.md)'s
+  [Investigation 015](investigations/investigation-015-datasource-hop-ranking.md)'s
   reviewed recommendation: `prune_member_paths` widens via an explicit
   `datasource_neighbor_names` set (never a fake `CrossRepoEdge` row);
   `TYPE_WEIGHT["datasource_hop"]=1.00` with `ENV-PAIRED`/`SHARED RESOURCE`
@@ -276,7 +276,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   `datasource_hop_freshness_note` states the non-generation-pinned freshness
   guarantee honestly. Phase 8 (Surface A + Surface B, all four MCP tools)
   is fully closed — no remaining flagged follow-up;
-  [Investigation 014](../decisions/investigation-014-environment-datasource-blast-radius-e2e.md)
+  [Investigation 014](investigations/investigation-014-environment-datasource-blast-radius-e2e.md)
   proves the EM scenario end-to-end on a real 4-worktree fixture, backed by
   a committed regression test.
 
@@ -327,7 +327,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   visible to datasource scanning, only `find_config_references`'s handling
   of them changed.
 - **Shipped (slice 3) — the two compose `depends_on:` forms slice 2 deferred:**
-  per [Investigation 034](../decisions/investigation-034-phase-10-deferred-scope.md)'s
+  per [Investigation 034](investigations/investigation-034-phase-10-deferred-scope.md)'s
   scoping (2026-08-01), extended `_compose_service_hits`
   (`src/workgraph/graph/config_refs.py`) to also match:
   - **Inline/flow form** — `depends_on: [a, b]` on one line. Matched
@@ -356,8 +356,8 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
 - **Shipped (slice 4) — CI workflow and Kubernetes manifest coupling, plus
   a same-day fix for a latent precision defect each design uncovered in
   already-shipped scanning:** per
-  [Investigation 043](../decisions/investigation-043-ci-workflow-config-coupling-design.md)
-  and [Investigation 044](../decisions/investigation-044-k8s-manifest-config-coupling-design.md)
+  [Investigation 043](investigations/investigation-043-ci-workflow-config-coupling-design.md)
+  and [Investigation 044](investigations/investigation-044-k8s-manifest-config-coupling-design.md)
   (both 2026-08-02), two new field-aware, indent-tracking scanners in
   `config_refs.py`, mirroring `_compose_service_hits`'s proven shape:
   - `_workflow_uses_hits` — `.github/workflows/*.yml`/`.yaml` (routed by
@@ -383,19 +383,19 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
     schema change, `confidence=1.0` matching every other source.
 - **Deferred (explicitly out of scope):** Terraform `module "..." {
   source = ... }` blocks — **deferred indefinitely** per
-  [Investigation 029](../decisions/investigation-029-terraform-module-block-feasibility.md)
+  [Investigation 029](investigations/investigation-029-terraform-module-block-feasibility.md)
   (0 `*.tf` files of any kind across all 15 live registered repos — a
   stronger negative than the gRPC finding below, since not even the
   already-shipped `required_providers` parser has a live fixture here;
   revisit only if a member repo adopts Terraform, then resume at
   local-vs-registry-vs-git source classification); protobuf/gRPC
   `contract_match` — **deferred indefinitely** per
-  [Investigation 026](../decisions/investigation-026-protobuf-grpc-contract-match-feasibility.md)
+  [Investigation 026](investigations/investigation-026-protobuf-grpc-contract-match-feasibility.md)
   (0 `*.proto` and 0 gRPC manifest coords across all live Campaign checkouts;
   revisit only if a member adopts gRPC); `.env` variable interpolation
   inside compose values (literal text matched as written, no `${VAR}`
   resolution) — still out of scope, deliberately not folded into slice 3.
-  [Investigation 034](../decisions/investigation-034-phase-10-deferred-scope.md)
+  [Investigation 034](investigations/investigation-034-phase-10-deferred-scope.md)
   (2026-08-01) scoped all three of the above (the compose `depends_on:`
   forms it scoped shipped as slice 3 the same day; Terraform/gRPC remain
   deferred exactly as it left them) into file/line-anchored specs with size
@@ -415,7 +415,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
 - **Goal.** Surface repo ownership (from an existing `CODEOWNERS` file) on
   `workgraph_blast_radius`/`workgraph_coupled_repos`, so an agent sees who
   owns a coupled repo without a separate lookup.
-- **Design:** [Investigation 037](../decisions/investigation-037-codeowners-ownership-annotation-design.md)
+- **Design:** [Investigation 037](investigations/investigation-037-codeowners-ownership-annotation-design.md)
   — repo-level attach (not per-edge; only `contract_match` has file-path
   granularity on both sides), last-bare-`*`-wins glob resolution, no
   section-header/approval-count syntax (v1 scope).
@@ -441,7 +441,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   same lexical merge, no new ranking category, no external wiki/ticket
   connectors (ADR-0020 non-goals unchanged).
 - **Design summary**
-  ([Investigation 030](../decisions/investigation-030-phase-11-engineering-memory-design.md)):
+  ([Investigation 030](investigations/investigation-030-phase-11-engineering-memory-design.md)):
   - Integration point: `_snippets_from_local_docs(path, query=...)` in
     `build_context`’s per-`query_paths` loop (`mcp/context.py`), feeding the
     same `snippets` list as codegraph/graphify.
@@ -486,8 +486,8 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   for “find every occurrence” questions — not another scored/budgeted context
   blend. (Vision 2.1’s “Phase 12 — local-only analytics” is a **different**
   item; it remains backlog under a later roadmap phase — do not conflate.)
-- **Design:** [Investigation 031](../decisions/investigation-031-phase-12-search-design.md).
-- **Shipped** ([Investigation 032](../decisions/investigation-032-phase-12-grep-elimination-implementation.md)):
+- **Design:** [Investigation 031](investigations/investigation-031-phase-12-search-design.md).
+- **Shipped** ([Investigation 032](investigations/investigation-032-phase-12-grep-elimination-implementation.md)):
   - MCP `workgraph_search(pattern, regex, active_file, file_glob, repos,
     max_matches_per_repo, context_lines)` — in-process walk
     (`mcp/search.py`); **not** PluginManager / **not** `merge_snippets`;
@@ -555,7 +555,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   report has real data to draw on, without any network transmission or
   cross-repo/cross-machine aggregation.
 - **Design:** [ADR-0033](adr/0033-local-only-tool-call-logging.md),
-  recording [Investigation 041](../decisions/investigation-041-workgraph-stats-local-analytics-design.md)'s
+  recording [Investigation 041](investigations/investigation-041-workgraph-stats-local-analytics-design.md)'s
   design.
 - **Shipped — Phase A only (2026-08-01):** migration 10, append-only
   `tool_call_log` table (`tool`, `called_at`, `group_name`, `duration_ms`,
@@ -568,7 +568,7 @@ Split complete: **5a** (Decision 026 ranking + prune) + **5b** (this section).
   `workgraph stats --purge`.
 - **Phase B — NOT shipped.** The `workgraph stats` reporting command
   itself is deliberately deferred, not designed yet. Per
-  [Investigation 047](../decisions/investigation-047-tool-call-log-data-sufficiency-check.md)
+  [Investigation 047](investigations/investigation-047-tool-call-log-data-sufficiency-check.md)
   (2026-08-07), real accumulated data is not yet sufficient to design the
   report shape against — only 1 real `tool_call_log` row exists across
   every live `data_dir` on the machine, with zero `cross_repo_hit`

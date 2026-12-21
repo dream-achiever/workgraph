@@ -3,10 +3,10 @@
 - **Status:** Accepted
 - **Date:** 2026-07-18
 - **Related:** [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md),
-  [Investigation 004](../../decisions/investigation-004-graphify-global-merge-quality.md),
-  [Investigation 003](../../decisions/investigation-003-storage-formats-and-query-surfaces.md)
+  [Investigation 004](../investigations/investigation-004-graphify-global-merge-quality.md),
+  [Investigation 003](../investigations/investigation-003-storage-formats-and-query-surfaces.md)
 
-> **Numbering note:** Scaffold Decision [020](../../decisions/020-job-handler-wiring.md)
+> **Numbering note:** Scaffold Decision [020](legacy-020-job-handler-wiring.md)
 > already records job-handler wiring (M3.3). This file is **architecture ADR-0020**
 > (next after ADR-0018). The Phase 0 brief’s path `docs/decisions/020-cross-repo-…`
 > would collide; content lives here.
@@ -27,7 +27,7 @@ ontology product spanning code + tickets + Slack + PagerDuty with agents that
 take action. This project must not be positioned or built as a clone of that
 product.
 
-Phase 0 spikes ([Investigation 004](../../decisions/investigation-004-graphify-global-merge-quality.md)):
+Phase 0 spikes ([Investigation 004](../investigations/investigation-004-graphify-global-merge-quality.md)):
 
 - Graphify `merge-graphs` (0.9.5) is a **namespaced union** (`nx.compose`), not
   a cross-repo semantic edge generator.
@@ -98,7 +98,7 @@ not a rationale invented after the fact. Package, CLI, and docs use
 ### 5. Investigation link
 
 Phase 0 spike write-up:
-[investigation-004-graphify-global-merge-quality.md](../../decisions/investigation-004-graphify-global-merge-quality.md).
+[investigation-004-graphify-global-merge-quality.md](../investigations/investigation-004-graphify-global-merge-quality.md).
 
 ## Consequences
 

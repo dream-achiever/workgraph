@@ -52,9 +52,38 @@ def test_support_module_imports_nothing_platform_specific() -> None:
     code = (
         "import sys; import workgraph.support; "
         "print(sorted(m for m in sys.modules if m.startswith('workgraph') "
-        "and m not in {'workgraph', 'workgraph.support'}))"
+        "and m not in {'workgraph', 'workgraph.support', 'workgraph.stackdump'}))"
     )
     out = subprocess.run(
         [sys.executable, "-c", code], capture_output=True, text=True, check=True
     )
     assert out.stdout.strip() == "[]"
+
+
+def test_stack_dump_lives_in_a_stdlib_only_platform_module() -> None:
+    from workgraph import stackdump
+
+    assert support.dump_stack_on_signal is stackdump.dump_stack_on_signal
+    assert support.STACK_SIGNAL == stackdump.STACK_SIGNAL == "SIGUSR1"
+    code = (
+        "import sys; import workgraph.stackdump; "
+        "print(sorted(m for m in sys.modules if m.startswith('workgraph') "
+        "and m not in {'workgraph', 'workgraph.stackdump'}))"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == "[]"
+
+
+def test_main_module_does_not_import_support() -> None:
+    import ast
+    from pathlib import Path
+
+    import workgraph.__main__ as entry
+
+    tree = ast.parse(Path(entry.__file__).read_text())
+    names = {
+        n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module
+    }
+    assert "workgraph.support" not in names  # no __main__ <-> support cycle

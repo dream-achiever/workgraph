@@ -19,6 +19,7 @@ import re
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import fixes
 from workgraph.agents.health.fixes import Fix
+from workgraph.agents.hub import feature_hooks
 
 TRANSIENT = re.compile(
     r"HTTP Error 429|Too Many Requests|\b50[234]\b|timed? ?out|Connection "
@@ -69,7 +70,7 @@ def _parse(raw: object) -> dt.datetime | None:
 
 
 def requeue_talks(paths: HubPaths, now: dt.datetime) -> list[Fix]:
-    from workgraph.agents.study import talks
+    talks = feature_hooks.load("study.talks")
 
     rows = talks.load(paths)
     picked: list[str] = []
@@ -105,7 +106,7 @@ def requeue_talks(paths: HubPaths, now: dt.datetime) -> list[Fix]:
 
 
 def undo_requeue_talks(paths: HubPaths, fix: Fix) -> str:
-    from workgraph.agents.study import talks
+    talks = feature_hooks.load("study.talks")
 
     ids = set(fix.target.split(","))
     rows = talks.load(paths)

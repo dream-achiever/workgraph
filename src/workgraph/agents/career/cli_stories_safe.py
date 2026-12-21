@@ -10,11 +10,11 @@ from pathlib import Path
 from typing import Any
 
 from workgraph import clock
-from workgraph.agents.career import config as cfgmod
 from workgraph.agents.career import postmortems as pm
 from workgraph.agents.career import postmortems_drill as pd
 from workgraph.agents.career import redact, stories
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import career_config as cfgmod
 
 
 def add_parsers(ss: Any) -> None:
@@ -109,7 +109,7 @@ def _postmortem(
 
 
 def stories_star_lines(got: dict[str, Any]) -> list[str]:
-    from workgraph.agents.career import stories_star
+    from workgraph.agents.hub import stories_star
 
     out = stories_star.star_lines(got["star"])
     out.append(f"Incident checklist {got['score']}/10:")

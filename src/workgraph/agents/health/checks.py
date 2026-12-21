@@ -17,6 +17,7 @@ from pathlib import Path
 from workgraph.agents.context import HubPaths
 from workgraph.agents.health import liveness, waits
 from workgraph.agents.health.evidence import Block, Run
+from workgraph.agents.hub import feature_hooks
 from workgraph.agents.schedule.model import Job
 
 FEATURES = (
@@ -160,7 +161,7 @@ def study_pack(ctx: Ctx, day: dt.date) -> Cell:
 
 # ----------------------------------------------------------------- job leads
 def job_leads(ctx: Ctx, day: dt.date) -> Cell:
-    from workgraph.agents.career.leads.config import leads_dir
+    leads_dir = feature_hooks.load("career.leads.config").leads_dir
     from workgraph.agents.hub.study_config import read_obj
 
     # a model job: not due on a weekend or work-from-home day (ADR-0089); the

@@ -9,7 +9,7 @@ invariants into **Campaign AI DLC** (or any multi-checkout workspace tool).
 | Status | Shipped in workgraph (Phase 7 hardening) |
 | Date | 2026-07-23 |
 | Primary ADRs | [ADR-0029](adr/0029-same-origin-worktree-group-pollution.md), [ADR-0031](adr/0031-worktree-freshness-ancestry.md) |
-| Investigations | [010](../decisions/investigation-010-same-origin-worktree-group-pollution.md), [012](../decisions/investigation-012-multi-worktree-correctness.md) |
+| Investigations | [010](investigations/investigation-010-same-origin-worktree-group-pollution.md), [012](investigations/investigation-012-multi-worktree-correctness.md) |
 | Key code | `discovery/models.py`, `discovery/groups.py`, `discovery/scanner.py`, `discovery/watcher.py`, `graph/correlate.py`, `mcp/freshness.py` |
 | Tests | `tests/test_same_origin_worktrees.py` |
 
@@ -598,6 +598,6 @@ service/deploy-level non-goal for that one purpose.
 - [ADR-0025 — Branch/commit dimension honesty](adr/0025-branch-commit-dimension-honesty.md) (superseded by ADR-0032)
 - [ADR-0032 — Environment-aware snapshot isolation and cross-repo datasource blast radius](adr/0032-environment-aware-snapshot-and-datasource-blast-radius.md)
 - [ADR-0017 — FS-primary change detection](adr/0017-fs-primary-change-detection.md)
-- [Investigation 010](../decisions/investigation-010-same-origin-worktree-group-pollution.md)
-- [Investigation 012](../decisions/investigation-012-multi-worktree-correctness.md)
+- [Investigation 010](investigations/investigation-010-same-origin-worktree-group-pollution.md)
+- [Investigation 012](investigations/investigation-012-multi-worktree-correctness.md)
 - [What is built](../BUILT.md)

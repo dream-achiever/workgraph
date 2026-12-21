@@ -11,7 +11,7 @@ from workgraph.graph.codeowners import resolve_repo_owner
 # 037's own parsing fixture) — not paraphrased.
 _WORKGRAPH_FIXTURE = """\
 # Default owners — replace with your GitHub handles before first public release.
-# See docs/decisions/012-codeowners.md
+# See docs/architecture/adr/legacy-012-codeowners.md
 
 * @rishabh-sethia
 

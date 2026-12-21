@@ -7,7 +7,7 @@
 - **Date:** 2026-07-22
 - **Related:** [ADR-0017](./0017-fs-primary-change-detection.md),
   [CROSS_REPO_ROADMAP.md](../CROSS_REPO_ROADMAP.md) Phase 7,
-  [Investigation 009](../../decisions/investigation-009-real-usage-validation.md),
+  [Investigation 009](../investigations/investigation-009-real-usage-validation.md),
   `src/workgraph/mcp/freshness.py`,
   `src/workgraph/graph/store.py`
 

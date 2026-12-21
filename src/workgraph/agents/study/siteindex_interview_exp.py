@@ -33,6 +33,7 @@ import urllib.parse
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.agents.study.siteindex_company_blogs import BLOGS, NOT_PRODUCT
 from workgraph.agents.study.siteindex_publisher import AI_COMPANIES
 
@@ -133,7 +134,7 @@ def lead_companies(paths: HubPaths) -> list[str]:
     """Brands of the companies on your job-leads board (new leads of the last
     ``LEAD_DAYS`` runs) and of the jobs you applied to; [] without leads."""
     try:
-        from workgraph.agents.career.leads import config as lcfg
+        lcfg = feature_hooks.load("career.leads.config")
         from workgraph.agents.hub import career_pipeline as pipeline
         from workgraph.agents.hub.career_store import read_obj
 

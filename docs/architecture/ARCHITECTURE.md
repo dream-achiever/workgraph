@@ -1,290 +1,251 @@
 # Overall Architecture
 
-## 1. Problem statement
+This page describes workgraph as the code is today. Decisions and their history
+are in the [ADRs](./adr/README.md); the evidence behind them is in the
+[investigations](./investigations/README.md). The package map at the end is
+generated from the code (`scripts/package_map.py`) and checked by a test.
 
-Developers using agent-assisted workflows need up-to-date **provider** indexes (CodeGraph for symbol-level indexes, Graphify for corpus/code knowledge graphs) and, increasingly, **cross-repository** context without configuring each tool per repo. Today that means:
+## 1. What workgraph is
 
-- Remembering to run `codegraph init` / `graphify` / `--update` per repo
-- Wiring git hooks inconsistently across machines and teams
-- No shared policy for which repos are managed, when rebuilds run, or how failures surface
-- No single offline entry point that plans queries across many repos (product direction: [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md))
+workgraph is a local-first tool for one developer's Mac. It has two halves that
+share one install and one command (`workgraph`):
 
-workgraph is a **workspace intelligence orchestrator**: it owns discovery, scheduling, hooks, and tool invocation so provider graphs stay fresh, and (per the frozen vision) will plan/fuse cross-repo context via MCP — without replacing CodeGraph or Graphify, and without embeddings or LLM calls in workgraph’s own code.
+- **The graph daemon** keeps CodeGraph and Graphify indexes of every repository
+  under the configured roots fresh, correlates the repositories into a
+  cross-repo graph, and answers questions about it through an MCP server
+  (`workgraph_context`, `workgraph_blast_radius`, …).
+- **The agent hub** (`workgraph agents …`, [ADR-0042](./adr/0042-agent-hub.md))
+  keeps every AI client on the machine (Claude Code, Cursor, Codex, VS Code,
+  JetBrains, …) on one MCP registry, one skills folder and one set of rules,
+  and runs the developer's daily features (study, career, brief, evolve, …) as
+  scheduled jobs on local models.
 
-## 2. Product principles
+workgraph supports macOS only for now (`workgraph.support`); the code keeps
+paths and platform calls behind `workgraph.platform` so other systems can follow.
 
-| Principle | Implication |
-|-----------|-------------|
-| Install once, forget forever | Background service + resilient retries; operator intervention is the exception |
-| Tools are plugins | CodeGraph and Graphify are first-party plugins, not core business logic |
-| Local-first / fully offline | Runs on the developer machine after install; no cloud services, hosted APIs, or telemetry *requirement* ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principles 1–2) |
-| Safe by default | Never destroy tool state; debounce; honor `.gitignore`; respect battery/load |
-| Observability without noise | Structured logs, job history in SQLite, `workgraph status` as the UX |
-| Releasable every milestone | Each M ships a binary users can install and use for a subset of the vision |
+## 2. Rules every part follows
 
-## 3. Architectural style (pragmatic synthesis)
+| Rule | What it means in the code | Enforced by |
+|------|---------------------------|-------------|
+| Nothing that costs money | No hosted CI, bots, paid APIs or trials; every gate runs locally in `scripts/check.sh` | [ADR-0090](./adr/0090-no-paid-services.md), `tests/test_no_paid_services.py` |
+| No cloud models | Model work runs only on local models through `agents.localmodels`; a `*-cloud` model is refused before any call | [ADR-0092](./adr/0092-no-cloud-models.md), `tests/test_no_cloud_models.py` |
+| Production is read-only | MCP servers marked production run only behind the read-only proxy and the gate (allow-list, query-cost guard); the guard hook asks before risky shell commands | [ADR-0045](./adr/0045-agent-hub-guard-doctor-mcp-update.md), [ADR-0056](./adr/0056-hub-continuity-safety-and-review.md), [ADR-0072](./adr/0072-query-cost-guard.md) |
+| No silent failures | A caught error becomes a health issue with file and line (`report.swallow`) | [ADR-0103](./adr/0103-no-silent-failures.md) |
+| One state layer | Atomic writes, locked appends, SQLite with a busy wait and timed subprocesses, all in `workgraph.state` | [ADR-0102](./adr/0102-one-state-layer.md), `tests/test_state_bans.py` |
+| One clock | "Now" comes from the computer's clock (`workgraph.clock`), and every model prompt carries it | [ADR-0078](./adr/0078-computer-clock-is-now-for-local-models.md) |
+| No AppleScript | Nothing drives macOS apps through Apple Events | `tests/test_no_applescript.py` |
+| Old paths keep working | A moved module leaves an alias at its old path; a split module keeps its old names | [ADR-0105](./adr/0105-layered-architecture-one-adr-series.md), `tests/test_module_paths_compat.py`, `tests/test_file_size.py` |
 
-We adopt **ports & adapters (hexagonal)** with a thin **application layer** of use cases. We do **not** implement academic Clean Architecture ceremony (eight packages, entity→use-case→interface-adapter→framework nesting) or full CQRS/Event Sourcing.
+## 3. Five layers
 
-| Pattern | How we use it | What we reject |
-|---------|---------------|----------------|
-| Hexagonal | Domain has no I/O; ports define FS, OS service, git, clock, bus, DB | Domains as anemic DTOs with all logic in services |
-| Dependency Injection | Constructor injection at composition root (`cmd/workgraph`) | Service-locator Singletons |
-| Repository | Persist aggregates: Repo, Job, PluginInstall, HookBinding | Repository-per-table with no domain meaning |
-| CQRS (lite) | Commands mutate + emit events; Queries read from SQLite projections | Separate read DBs, event sourcing, saga orchestrators |
-| Event-driven | In-process bus drives workers after FS/git/schedule triggers | Distributed brokers (Kafka/NATS) for a laptop daemon |
-| Plugin | Out-of-process JSON-RPC over stdio (process isolation) | In-process shared-memory plugins that can crash the daemon |
+Imports point downward only ([ADR-0105](./adr/0105-layered-architecture-one-adr-series.md)):
 
-**Justification:** A laptop daemon serving tens of repos does not need enterprise distributed patterns. Isolation at the plugin process boundary and durability in SQLite give enterprise *quality* without enterprise *topology*.
+| # | Layer | What it holds | May import |
+|---|-------|---------------|------------|
+| 5 | entry | `workgraph.__main__` and its `main_*` command modules, `workgraph.support`, `workgraph.agents.cli` and its `cli_*` modules: wiring only | anything below |
+| 4 | features | `agents.study`, `career`, `brief`, `evolve`, `improve`, `learn`, `plan`, `bench`, `precommit` | hub, core, platform; never another feature |
+| 3 | hub | every other `workgraph.agents.*` module: sync, registry, gate, proxy, guard, schedule, health, localmodels, handoff, … | core, platform |
+| 2 | core | the graph daemon: `db`, `graph`, `discovery`, `scheduler`, `jobs`, `workers`, `plugins`, `mcp`, `daemon`, … | platform |
+| 1 | platform | `state`, `clock`, `report`, `featurelog`, `paths`, `config`, `platform`, `wiring`, … | standard library and third-party only |
+
+- The layer of every module is listed once, in `scripts/import_contracts.py`,
+  which writes the import-linter contracts in `pyproject.toml`: layers, features
+  independent, and no import cycle between packages. `scripts/check.sh` runs
+  `lint-imports`; the contracts have no ignored imports.
+- When the hub or one feature needs another feature's code, the feature offers
+  it by name in its own `feature.toml` (`[[hooks]]`) and the caller asks
+  `agents.hub.feature_hooks.load(name)` at call time, so no import crosses the
+  boundary.
+- No source file is longer than 800 lines (`tests/test_file_size.py`). A file
+  that was split keeps every old name: the split module reads the old one at
+  call time and the old one keeps the moved names through
+  `wiring.moved_names`, so neither imports the other.
 
 ## 4. System context
 
 ```text
-┌─────────────────────────────────────────────────────────────────┐
-│                        Developer Machine                          │
-│                                                                   │
-│  CLI (`workgraph`) ──IPC──► Daemon (background service)            │
-│                                 │                                 │
-│                    ┌────────────┼────────────────┐                │
-│                    ▼            ▼                ▼                │
-│              Event Bus    Worker Pool       Scheduler             │
-│                    │            │                │                │
-│                    └────► Job Queue (SQLite) ◄───┘                │
-│                                 │                                 │
-│                    ┌────────────┼────────────────┐                │
-│                    ▼            ▼                ▼                │
-│             CodeGraph      Graphify         Future plugins        │
-│             plugin         plugin           (LSP, linters, …)     │
-│                    │            │                                 │
-│                    ▼            ▼                                 │
-│             .codegraph/    graphify-out/     (owned by tools)     │
-│                                                                   │
-│  Sources: FS watchers · Git hooks · Cron · Manual CLI             │
-└─────────────────────────────────────────────────────────────────┘
+┌─────────────────────────── Developer's Mac ───────────────────────────┐
+│                                                                        │
+│  AI clients (Claude Code, Cursor, Codex, VS Code, JetBrains, …)        │
+│     │ MCP (stdio)                          ▲ config, skills, rules,    │
+│     ▼                                      │ hooks written by sync     │
+│  workgraph MCP server ──► SQLite store ◄── graph daemon (LaunchAgent)  │
+│  (12 tools)               (repos, jobs,    discovery · scheduler ·     │
+│     │                      edges)          workers · plugins           │
+│     │                                          │ subprocess             │
+│     │                                          ▼                        │
+│     │                                  codegraph · graphify CLIs        │
+│     │                                  (.codegraph/, graphify-out/)     │
+│     ▼                                                                   │
+│  agent hub: ~/.mcp/servers.json, ~/.agents/ (skills, rules, memory)     │
+│     ├─ read-only proxy + gate ──► production MCP servers (read only)    │
+│     ├─ schedule dispatcher (LaunchAgent) ──► feature jobs               │
+│     │      study · career · brief · evolve · health · …                 │
+│     └─ localmodels ──► Ollama / LM Studio / llama.cpp on 127.0.0.1      │
+└────────────────────────────────────────────────────────────────────────┘
 ```
 
-workgraph **does not** embed CodeGraph or Graphify engines. It invokes them through the plugin contract and tracks orchestration state only.
-
-Product direction beyond this diagram (single MCP entry point, query planner, cross-repo edge store) is specified in [`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) and [CROSS_REPO_ROADMAP.md](./CROSS_REPO_ROADMAP.md) — not yet drawn into the context diagram above.
-
-## 5. Layered view
-
-```text
-┌──────────────────────────────────────────────────────────────┐
-│ Presentation                                                   │
-│   CLI · (future) local HTTP status API · system tray (later) │
-├──────────────────────────────────────────────────────────────┤
-│ Application (use cases / command & query handlers)             │
-│   DiscoverRepos · EnqueueSync · InstallHooks · ManageService │
-│   PluginLifecycle · QueryStatus · ApplyPolicy                  │
-├──────────────────────────────────────────────────────────────┤
-│ Domain                                                         │
-│   Repo · ToolBinding · Job · JobPolicy · HookPlan · Event      │
-│   pure rules: debounce windows, eligibility, conflict checks   │
-├──────────────────────────────────────────────────────────────┤
-│ Ports (interfaces)                                             │
-│   RepoRepository · JobStore · EventBus · Clock · FS · Git      │
-│   ServiceManager · HookInstaller · PluginHost · ProcessRunner  │
-├──────────────────────────────────────────────────────────────┤
-│ Adapters (infrastructure)                                      │
-│   SQLite · launchd/systemd/SCM · git CLI · FS notify           │
-│   stdio plugin host · OS process · file logger                 │
-└──────────────────────────────────────────────────────────────┘
-```
-
-Dependencies point **inward**. Adapters depend on ports; domain depends on nothing outside the standard library + tiny domain types.
-
-## 6. Core subsystems
-
-### 6.1 Daemon host
-
-Long-lived process managed by the OS service manager. Owns:
-
-- Composition root / DI graph
-- Event bus subscription wiring
-- Worker pool lifecycle
-- Scheduler loop
-- Graceful shutdown (drain in-flight jobs with timeout)
-
-### 6.2 Repository discovery
-
-Finds git working trees under configured roots (`~/src`, monorepo children, explicit paths).
-
-- Uses directory walk + `.git` detection (or `git rev-parse`)
-- Honors include/exclude globs from config
-- Emits `RepoDiscovered` / `RepoRemoved` events
-- Does **not** clone remotes or manage SSH credentials
-
-### 6.3 Event bus
-
-In-process, synchronous fan-out with optional durable outbox for crash recovery:
-
-| Event (examples) | Producers | Consumers |
-|------------------|-----------|-----------|
-| `RepoDiscovered` | Discovery | Policy engine → enqueue init jobs |
-| `FilesChanged` | FS watcher (debounced) | Sync planner |
-| `GitHookTriggered` | Hook shim → daemon socket | Sync planner |
-| `SyncRequested` | CLI / scheduler | Worker |
-| `JobSucceeded` / `JobFailed` | Worker | Logger, notifier, retry policy |
-| `PluginCrashed` | Plugin host | Circuit breaker / quarantine |
-
-### 6.4 Worker pool
-
-Fixed-size pool (configurable, default based on CPU with a low ceiling to protect laptop UX).
-
-- Pulls jobs from SQLite-backed queue (priority + `not_before`)
-- One **active heavy job per repo per tool** (coalesce duplicates)
-- Captures stdout/stderr bounded logs into job records
-- Timeouts + cancel on shutdown or policy supersede
-
-### 6.5 Scheduler
-
-Cron-like and interval schedules stored in SQLite.
-
-- Catch-up on wake from sleep (compare wall clock to last run)
-- Skips when battery below threshold or CPU load high (policy ports)
-
-### 6.6 Git hook manager
-
-Installs thin shims that call the daemon (Unix socket / named pipe), not the tools themselves.
-
-- Declares managed markers so coexistence with pre-commit / husky / lefthook is detectable
-- Policy: `append`, `prepend`, or `managed-block` with conflict report
-- Never silently overwrite third-party hooks without `force`
-
-### 6.7 Cross-platform service manager
-
-Port `ServiceManager` with adapters:
-
-| OS | Backend |
-|----|---------|
-| macOS | `launchd` plist (user agent preferred; system daemon optional) |
-| Linux | `systemd` user unit (fallback: SysV/`crontab @reboot` documented) |
-| Windows | Windows Service (SCM) via supported Go service helper |
-
-CLI: `workgraph service install|uninstall|start|stop|status`.
-
-### 6.8 Plugin framework
-
-See [ADR-0002](./adr/0002-plugin-model.md). Each plugin is an executable speaking a versioned RPC protocol:
-
-- `Handshake` / `GetCapabilities`
-- `InitRepo` / `SyncRepo` / `TeardownRepo` (optional)
-- `Health` / `Cancel`
-
-First-party plugins wrap existing CLIs (`codegraph`, `graphify`) rather than reimplementing them.
-
-**Query verbs (resolved):** Lifecycle ops
-(`sync_repo` / `init_repo` / `extract_repo` / `update_repo` / `health`) remain
-on the first-party hosts. Provider-agnostic planner verbs
-(`query` / `explore` / `impact` / `callers`) are **on the host** for the
-proven set — [ADR-0024](adr/0024-pluginhost-query-verbs.md) Resolution
-(superseding ADR-0022’s deferral). MCP orchestration calls
-`PluginManager.invoke` via `mcp/provider_invoke.py`; responses mark
-`source=cli` vs `source=edge_store` (VISION Principle 7). Sync/lifecycle
-ops are unchanged from the ADR-0022 era.
-
-### 6.9 SQLite (orchestration store)
-
-Owns **workgraph state only**:
-
-- registered repos, bindings, schedules
-- job queue + history
-- hook installation inventory
-- outbox / idempotency keys
-- schema migrations (embedded SQL)
-
-Does **not** store CodeGraph symbol tables or Graphify `graph.json`.
-
-Every database (this one, the site index, the MCP gate, other apps' databases) is opened through
-`workgraph.state.connect` (ADR-0102): WAL and a busy wait for ours, read-only or immutable for
-another app's.
-
-### 6.10 Configuration
-
-Precedence (highest last): defaults → system config → user config → project `.workgraph.toml` → CLI flags / env.
-
-Secrets: none required. Cloud / hosted-API product features are out of scope ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 1); reversing that requires a new ADR that supersedes the frozen vision.
-
-## 7. CQRS (lite) boundary
-
-**Commands** (mutate, return ack + job IDs):
-
-- `RegisterRoot`, `UnregisterRoot`
-- `EnablePlugin`, `DisablePlugin`
-- `RequestSync`, `CancelJob`
-- `InstallHooks`, `RemoveHooks`
-- `InstallService`, `UninstallService`
-
-**Queries** (read-only, no side effects beyond cache):
-
-- `ListRepos`, `GetRepoStatus`
-- `ListJobs`, `GetJob`
-- `ListPlugins`, `GetDaemonHealth`
-
-Command handlers persist via repositories, then publish domain events. Query handlers read SQLite. No dual-write to a separate read model until metrics prove we need one.
-
-## 8. Public surfaces (must be documented)
-
-| Surface | Consumers | Stability |
-|---------|-----------|-----------|
-| CLI | Humans, scripts | SemVer; `--help` + man pages |
-| Plugin RPC | Plugin authors | Versioned protocol; negotiated major |
-| Config schema | Humans | Documented TOML; schema version field |
-| Domain events (names) | Internal; listed for plugin policy | Additive only within major |
-| Local status IPC | CLI primarily | Internal until v1 API freeze |
-
-Every exported Go package under `pkg/` and every stable CLI subcommand requires doc comments / user docs before merge.
-
-## 9. Non-goals (v1)
-
-- Cloud multi-tenant control plane (and any hosted/cloud product surface — [VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 1)
-- Replacing or reimplementing CodeGraph / Graphify engines, indexing, or parsing (orchestrate providers only)
-- Building a general CI runner / Temporal replacement
-- Editing source code, or any LLM / embedding / AI-inference path inside the daemon ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 4)
-- Guaranteeing multi-user shared daemon correctness on one host (user-scoped by default)
-
-## 10. Security model (baseline)
-
-- User-scoped service; no root by default
-- Plugin processes inherit least privilege of the user; no ambient admin elevation
-- Unix socket with user-only permissions; Windows named pipe ACL equivalently locked
-- Hook shims never execute arbitrary remote content
-- Path traversal guards on all repo roots
-
-## 11. Testing strategy (architecture-level)
-
-| Layer | Approach |
-|-------|----------|
-| Domain | Pure unit tests, table-driven |
-| Application | Use-case tests with fake ports |
-| Adapters | Contract tests; SQLite in temp dir; OS service tests gated by build tags / CI OS matrix |
-| Plugins | Fake plugin binary + real first-party plugin smoke tests |
-| E2E | Fixture git repos; daemon in foreground; assert job outcomes |
-
-**Rule:** Every milestone’s features ship with tests before the milestone is closed.
-
-**Ban tests** scan `src/` and fail when a forbidden pattern comes back:
-
-| Test | Refuses | ADR |
-|------|---------|-----|
-| `tests/test_no_cloud_models.py` | cloud model SDKs, API hosts, headless agent CLIs | 0092 |
-| `tests/test_no_paid_services.py` | hosted CI and bot config | 0090 |
-| `tests/test_no_applescript.py` | AppleScript / JXA | — |
-| `tests/test_state_bans.py` | `write_text(json.dumps(...))`, `sqlite3.connect`, untimed `subprocess` calls, `open(..., "a")` outside `workgraph.state` (allowlist with reasons) | 0102 |
-
-## 12. Observability
-
-- Structured logs (JSON or key=value) to file under XDG/AppData + stderr when foreground
-- Job table as source of truth for “what happened”
-- Optional **local** OpenTelemetry export later (ADR), off by default; never a telemetry *requirement* or phone-home ([VISION.md](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) Principle 1; [ADR-0010](./adr/0010-logging-observability.md))
-
-## 13. Extensibility map
-
-Future tools become plugins that declare:
-
-- watched path globs / ignore rules
-- sync modes (`on_commit`, `on_save_debounced`, `interval`)
-- resource class (`light` | `heavy`) for pool scheduling
-
-Core stays stable; growth happens at the plugin boundary.
+## 5. The graph daemon (core)
+
+- **Discovery** (`workgraph.discovery`) scans the configured roots for git
+  working trees, keeps the repository registry and groups, and watches each
+  `.git` for changes (file-system events are the source of truth,
+  [ADR-0017](./adr/0017-fs-primary-change-detection.md)).
+- **Scheduler, jobs and workers** (`scheduler`, `jobs`, `workers`, `db`): a
+  change enqueues a durable `repo.sync` job in SQLite; a worker pool claims it
+  and runs every enabled plugin for that repository.
+- **Plugins** (`workgraph.plugins`) wrap the `codegraph` and `graphify` command
+  line tools as subprocesses ([ADR-0002](./adr/0002-plugin-model.md),
+  [ADR-0024](./adr/0024-pluginhost-query-verbs.md)); workgraph never reimplements
+  their indexing and stores only orchestration state.
+- **Graph** (`workgraph.graph`) correlates the repositories of a group into
+  cross-repo edges (HTTP contracts, shared config, data sources, change
+  coupling) and computes blast radius and affected tests.
+- **Daemon** (`workgraph.daemon`, `daemon_*`): one instance per data folder
+  (lock + socket), installed as a user LaunchAgent, with self-update and reindex
+  after a tool upgrade ([ADR-0018](./adr/0018-daemon-lifecycle-m4a.md),
+  [ADR-0038](./adr/0038-daemon-self-update.md)).
+- **MCP server** (`workgraph.mcp`): 12 tools — `workgraph_context`,
+  `workgraph_blast_radius`, `workgraph_affected_tests`, `workgraph_coupled_repos`,
+  `workgraph_checkouts`, `workgraph_refs`, `workgraph_search`, `workgraph_files`,
+  `workgraph_worklog`, `workgraph_delegate`, `workgraph_local_models` and
+  `workgraph_site_explore`. Answers mark where they came from
+  (`source=cli`, `edge_store` or `local_scan`).
+
+## 6. The agent hub and the features
+
+- **Sync** (`workgraph agents sync`, a LaunchAgent runs it every 5 minutes):
+  writes the one registry, skills, rules and hooks into every installed client's
+  own format, as data in `clients.toml` ([ADR-0048](./adr/0048-clients-and-rules-as-data.md)).
+- **Safety**: the guard hook, the read-only MCP proxy and gate with the
+  query-cost guard, the pre-commit secret guard, and a human-only queue for the
+  steps an agent may not do (`agents todo`, `agents pending`).
+- **Continuity**: work items (`agents work`), chat handoff capsules
+  (`agents handoff`), lessons with gated promotion (`agents lessons`), backup.
+- **Local models** (`agents.localmodels`): install, route and delegate to free
+  local models; model hours and work-from-home days gate background model work
+  ([ADR-0087](./adr/0087-model-hours.md), [ADR-0089](./adr/0089-wfh-and-hours-for-all-model-work.md)).
+- **Features** (layer 4): `study` (daily interview packs, cards, site index,
+  tutor), `career` (leads, stories, presence, coding practice), `brief`,
+  `evolve`, `improve`, `learn`, `plan`, `bench` and `precommit`. Each has a
+  `feature.toml` with its metrics, completeness checks and the hooks it offers.
+
+### Scheduled jobs and their contracts
+
+`workgraph agents schedule` ([ADR-0065](./adr/0065-jobs-preconditions-triggers-remedies.md))
+is one dispatcher LaunchAgent that ticks every 5 minutes and runs the jobs in
+`~/.agents/schedule.json` plus the built-in ones:
+
+- a job has a calendar or interval, **preconditions** (power, network, model
+  hours, …) that defer it rather than run it degraded, event triggers, a
+  timeout, retries and a **remedies** table of allow-listed repairs;
+- each run writes one line to `~/.agents/schedule/history.jsonl` and its log
+  under `~/Library/Logs/workgraph/jobs/`;
+- a job's `writes` are **output contracts** ([ADR-0104](./adr/0104-output-contracts-and-feature-completeness.md),
+  `agents.schedule.contract`): `fresh_within`, `min_bytes`, `json` and a
+  `check` function. A run that left a broken output is `incomplete`, not
+  `ok`.
+
+### Health
+
+`agents.health` ([ADR-0096](./adr/0096-daily-health-check.md) to
+[ADR-0100](./adr/0100-health-watch-hour-to-year.md)) checks every day, and every
+hour in `health watch`, what each feature really produced. Problems go into an
+issue ledger with stable ids (open, contained, fixed, reopened); rule-based fixes
+run from an allow-list and are recorded in a hash-chained audit trail. Every
+command and marked sub-feature writes start, end and problem lines to the
+feature log (`workgraph.featurelog`, [ADR-0098](./adr/0098-feature-log-and-rule-based-autofix.md)),
+which health reads. `workgraph agents health status` shows every feature with
+its open issues.
+
+## 7. Data and state locations
+
+Every write goes through `workgraph.state` (atomic replace, locked append,
+SQLite with a busy wait). Every location below can be moved for tests:
+`WORKGRAPH_HUB_HOME` relocates the hub, the data folder comes from the config.
+
+| What | Where (macOS) | Owner |
+|------|---------------|-------|
+| Graph store (repos, jobs, edges), daemon lock and socket | `~/Library/Application Support/workgraph/` | `workgraph.platform`, `workgraph.db` |
+| Daemon and job logs | `~/Library/Logs/workgraph/` (`jobs/<job>.log`) | `workgraph.log`, `agents.schedule` |
+| MCP registry, client sync log, backups | `~/.mcp/` (`servers.json`, `sync.log`, `backups/`) | `workgraph.paths.HubPaths` |
+| Hub: skills, rules, memory, settings | `~/.agents/` (`skills/`, `AGENTS.md`, `memory/`, `models.json`, `guard.json`, …) | `workgraph.paths.HubPaths` |
+| Scheduled jobs and their history | `~/.agents/schedule.json`, `~/.agents/schedule/history.jsonl` | `agents.schedule` |
+| Feature log | `~/.agents/logs/features/YYYY-MM-DD.jsonl` | `workgraph.featurelog` |
+| Health ledger, fixes, report | `~/.agents/health/`, `~/.agents/pending/health.md` | `agents.health` |
+| Work items, todo queue, lessons | `~/.agents/worklog/`, `~/.agents/todo/`, `~/.agents/lessons/` | hub |
+| Feature data | `~/.agents/study/`, `~/.agents/career/`, `~/.agents/brief/`, `~/.agents/evolve/` | each feature |
+| Handoff capsules, stored MCP results | `~/.local/state/workgraph/` (outside the hub, never backed up) | `agents.handoff`, proxy |
+| Provider indexes | `<repo>/.codegraph/`, `<repo>/graphify-out/` | CodeGraph, Graphify (not workgraph) |
+
+## 8. Quality gates
+
+`scripts/check.sh` runs every gate on the developer's machine (no hosted CI,
+[ADR-0090](./adr/0090-no-paid-services.md)): ruff, black, mypy (strict), the
+persisted-path and external-binary checks, `lint-imports` and
+`import_contracts.py --check`, pytest with a 90% coverage floor, `mkdocs build
+--strict` and every pre-commit hook. Tests that keep the structure honest:
+
+| Test | Keeps |
+|------|-------|
+| `tests/test_import_contracts.py` | every module in a layer; no ignored import comes back |
+| `tests/test_file_size.py` | no file over 800 lines; split modules keep their old names and do not import each other |
+| `tests/test_module_paths_compat.py` | every old module path imports and has its public names |
+| `tests/test_package_map.py` | the package map below matches the code |
+| `tests/test_docs_moves.py` | every old `decisions/` page redirects to its page now |
+| `tests/test_state_bans.py`, `test_no_cloud_models.py`, `test_no_paid_services.py`, `test_no_applescript.py` | the rules in section 2 |
+| `tests/e2e_hub.py` and `tests/test_e2e_*` | end-to-end runs against a relocated hub |
+
+## 9. Package map
+
+Generated by `uv run python scripts/package_map.py --write`; `tests/test_package_map.py`
+fails when a package is added, moved or removed, changes layer or purpose, or
+its size moves a lot. Line counts are rounded.
+
+<!-- package-map:begin (scripts/package_map.py --write) -->
+
+| Layer | Package | Modules | Lines (≈) | Purpose |
+|-------|---------|--------:|----------:|---------|
+| platform | `workgraph.*` (loose modules) | 9 | 1,800 | Standard-library helpers every layer uses: state, clock, report, featurelog, paths, secrets, wiring |
+| platform | `workgraph.config` | 1 | 700 | Application configuration models and loader. |
+| platform | `workgraph.log` | 1 | 100 | Logging setup for workgraph (stdlib ``logging``). |
+| platform | `workgraph.platform` | 1 | 100 | Platform abstraction: OS identity, directories, and clock. |
+| core | `workgraph.*` (loose modules) | 19 | 6,300 | The graph daemon's single-module parts: daemon and its launchd, update and reindex helpers, instance lock, doctor, checkouts, run configurations |
+| core | `workgraph.db` | 1 | 800 | SQLite orchestration store: connections, migrations, job queue. |
+| core | `workgraph.di` | 1 | 64 | Minimal dependency-injection container. |
+| core | `workgraph.discovery` | 8 | 2,100 | Repository discovery: scan, registry, and ``.git`` FS observation. |
+| core | `workgraph.events` | 1 | 76 | In-process synchronous event bus. |
+| core | `workgraph.gitdiff` | 1 | 200 | Diff extraction between two known commits (Milestone 2a). |
+| core | `workgraph.graph` | 20 | 5,700 | Cross-repo graph correlation (Phase 2+). |
+| core | `workgraph.jobs` | 2 | 500 | ``repo.sync`` job handler: run every enabled plugin for a repository. |
+| core | `workgraph.mcp` | 12 | 2,300 | Phase 1.5+ MCP walking skeleton — tools registered in ``server``. |
+| core | `workgraph.plugins` | 8 | 1,400 | Plugin registry and host protocol (stdio RPC arrives with real plugins). |
+| core | `workgraph.scheduler` | 2 | 200 | Interval scheduler and per-repo sync work scheduling. |
+| core | `workgraph.workers` | 1 | 100 | Worker pool that claims durable jobs and runs handlers. |
+| hub | `workgraph.*` (loose modules) | 1 | 14 | Old module paths kept as aliases of hub modules |
+| hub | `workgraph.agents.*` (loose modules) | 91 | 30,200 | Agent-hub services: sync to every client, MCP registry, gate and proxy, guard, work log, todo, lessons, backup, doctor |
+| hub | `workgraph.agents.handoff` | 8 | 1,000 | Chat handoff (``workgraph agents handoff``, plan v3 E1, ADR-0064). |
+| hub | `workgraph.agents.health` | 24 | 5,900 | Daily health: did each daily feature really produce its result? (ADR-0096) |
+| hub | `workgraph.agents.hub` | 28 | 5,600 | Hub layer services shared by the features (ADR-0105): the modules that used to sit loose in ``workgraph/agents/``. Each old path stays an alias. |
+| hub | `workgraph.agents.localmodels` | 21 | 5,000 | Free local models: install, update, route and delegate simple work (ADR-0061). |
+| hub | `workgraph.agents.query_guard` | 8 | 1,100 | Query-cost guard for production data MCP servers (plan v4 E16, ADR-0072). |
+| hub | `workgraph.agents.schedule` | 11 | 2,800 | User jobs with preconditions, event triggers and remedies (ADR-0065). |
+| features | `workgraph.agents.bench` | 5 | 600 | Scored replay bench for prompts, skills and models (plan v4 E18, ADR-0075). |
+| features | `workgraph.agents.brief` | 10 | 1,500 | Pending-work brief: every type of open work in chosen repos, at set times (ADR-0062). |
+| features | `workgraph.agents.career` | 45 | 12,900 | Career: prove what you did, learn from real rounds, practise under pressure. |
+| features | `workgraph.agents.career.coding` | 13 | 2,300 | Coding practice (ADR-0088): your submissions on practice sites, analysed. |
+| features | `workgraph.agents.career.leads` | 25 | 7,200 | ``workgraph agents career leads``: daily remote job leads that fit the developer's own hours, engagement type and skills, AI roles first (ADR-0083). |
+| features | `workgraph.agents.career.presence` | 17 | 3,400 | ``career presence``: keep the LinkedIn and GitHub profiles in step (ADR-0091). |
+| features | `workgraph.agents.career.presence.xprofile` | 5 | 500 | X (Twitter) profile kit: workgraph never signs in to X or writes to it. |
+| features | `workgraph.agents.evolve` | 10 | 2,100 | Daily self-improvement: health probes, grounded ideas, evidence tracking. |
+| features | `workgraph.agents.improve` | 9 | 1,000 | Feature graph for self-improvement (ADR-0080). |
+| features | `workgraph.agents.learn` | 7 | 800 | ``workgraph agents learn``: turn daily tooling commits into product input. |
+| features | `workgraph.agents.plan` | 5 | 300 | Plan status checked against evidence (plan v4 E17, ADR-0073). |
+| features | `workgraph.agents.precommit` | 5 | 600 | Pre-commit secret and data-dump guard (plan v4 D10 extension, ADR-0074). |
+| features | `workgraph.agents.study` | 243 | 62,700 | Daily interview study cards on the lock screen, written by local models (ADR-0077). |
+| entry | `workgraph.*` (loose modules) | 7 | 2,900 | The `workgraph` command: `__main__` and its parser and command modules (`main_*`), `support` |
+| entry | `workgraph.agents.*` (loose modules) | 5 | 1,900 | The `workgraph agents` command: `cli` and its parser, MCP and lessons modules |
+
+Total: 691 modules, ≈174,900 lines.
+
+<!-- package-map:end -->

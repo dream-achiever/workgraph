@@ -287,7 +287,7 @@ whatever is registered —
 Generate the `mcpServers` entry rather than hand-typing a command —
 `workgraph mcp-init` resolves the actual absolute command for however
 `workgraph` is installed on *this* machine
-([Investigation 025](./docs/decisions/investigation-025-production-install-mechanism.md)),
+([Investigation 025](./docs/architecture/investigations/investigation-025-production-install-mechanism.md)),
 so the entry is correct whether you're inside this project's own `uv` venv or
 a separately installed `workgraph`:
 
@@ -416,7 +416,7 @@ Copied **verbatim** from
 ## How workgraph compares
 
 Drafted and sourced in
-[Investigation 038](./docs/decisions/investigation-038-positioning-and-benchmark-design.md)
+[Investigation 038](./docs/architecture/investigations/investigation-038-positioning-and-benchmark-design.md)
 (2026-08-01) — every cell traces to either that investigation's cited research
 or re-verified workgraph source; cells with no honest backing say **not
 measured**, not a number. The quantified JetBrains figures below are *their*
@@ -457,5 +457,5 @@ for the precise mechanism.
 - Agent hub guide: [`docs/agent-hub.md`](./docs/agent-hub.md)
 - Product plan: [`docs/architecture/PRODUCT_PLAN.md`](./docs/architecture/PRODUCT_PLAN.md)
 - Cross-repo roadmap: [`docs/architecture/CROSS_REPO_ROADMAP.md`](./docs/architecture/CROSS_REPO_ROADMAP.md)
-- Decisions: [`docs/decisions/`](./docs/decisions/index.md)
+- Decisions: [`docs/architecture/adr/`](./docs/architecture/adr/README.md)
 - Architecture: [`docs/architecture/`](./docs/architecture/README.md)

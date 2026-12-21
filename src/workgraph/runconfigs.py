@@ -53,225 +53,54 @@ import argparse
 import hashlib
 import json
 import re
-import shlex
 import subprocess
-import tomllib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from xml.sax.saxutils import quoteattr
 
 from workgraph import report as _report
 from workgraph.paths import HubPaths
-from workgraph.secrets import (
-    is_reference,
-    load_providers,
-    looks_secret,
-    secret_value,
-)
+from workgraph.runconfigs_manifest import _ENV_RE as _ENV_RE
+from workgraph.runconfigs_manifest import _GRADLE_RES as _GRADLE_RES
+from workgraph.runconfigs_manifest import _NAME_RE as _NAME_RE
+from workgraph.runconfigs_manifest import _VAR_NAME_RE as _VAR_NAME_RE
+from workgraph.runconfigs_manifest import KINDS as KINDS
+from workgraph.runconfigs_manifest import MANIFEST as MANIFEST
+from workgraph.runconfigs_manifest import Manifest as Manifest
+from workgraph.runconfigs_manifest import Service as Service
+from workgraph.runconfigs_manifest import _env_table as _env_table
+from workgraph.runconfigs_manifest import _str_list as _str_list
+from workgraph.runconfigs_manifest import _strip_xml as _strip_xml
+from workgraph.runconfigs_manifest import check_env_value as check_env_value
+from workgraph.runconfigs_manifest import java_version as java_version
+from workgraph.runconfigs_manifest import load_manifest as load_manifest
+from workgraph.runconfigs_manifest import parse_manifest as parse_manifest
+from workgraph.runconfigs_render import MARK as MARK
+from workgraph.runconfigs_render import Resolved as Resolved
+from workgraph.runconfigs_render import _eattr as _eattr
+from workgraph.runconfigs_render import _env_ref_name as _env_ref_name
+from workgraph.runconfigs_render import _intellij_type as _intellij_type
+from workgraph.runconfigs_render import _launch_argv as _launch_argv
+from workgraph.runconfigs_render import _opt as _opt
+from workgraph.runconfigs_render import _ref_shell as _ref_shell
+from workgraph.runconfigs_render import _split_env as _split_env
+from workgraph.runconfigs_render import java_major as java_major
+from workgraph.runconfigs_render import render_eclipse as render_eclipse
+from workgraph.runconfigs_render import render_intellij as render_intellij
+from workgraph.runconfigs_render import render_script as render_script
+from workgraph.runconfigs_render import render_vscode as render_vscode
+from workgraph.secrets import is_reference, load_providers
+from workgraph.secrets import looks_secret as looks_secret
+from workgraph.secrets import secret_value as secret_value
 from workgraph.state import write_text_atomic
 
-MANIFEST = Path(".workgraph") / "runconfigs.toml"
-KINDS = ("spring-boot", "java", "node", "python", "command")
-MARK = "workgraph: managed"
 RECORD = Path(".workgraph") / "run" / ".generated.json"
 EXCLUDE_BEGIN = "# >>> workgraph runconfigs (managed) >>>"
 EXCLUDE_END = "# <<< workgraph runconfigs (managed) <<<"
 LAUNCH = Path(".vscode") / "launch.json"
-_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}")
-_ENV_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}")
-_VAR_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 JdkFinder = Callable[[str], "str | None"]
-
-
-# ---- manifest -------------------------------------------------------------------
-@dataclass(frozen=True, slots=True)
-class Service:
-    name: str
-    repo: Path
-    kind: str
-    main_class: str = ""
-    module: str = ""
-    command: tuple[str, ...] = ()
-    java_version: str = ""
-    cloud_profile: str = ""
-    port: int | None = None
-    vm_args: tuple[str, ...] = ()
-    args: tuple[str, ...] = ()
-    profiles: dict[str, str] = field(default_factory=dict)
-    env: dict[str, str] = field(default_factory=dict)
-    env_by_environment: dict[str, dict[str, str]] = field(default_factory=dict)
-    intellij: str = ""  # spring-boot | application | shell (default by kind)
-
-
-@dataclass(frozen=True, slots=True)
-class Manifest:
-    path: Path
-    workspace: Path
-    services: tuple[Service, ...]
-    environments: tuple[str, ...]
-    eclipse: bool = False  # also write Eclipse .launch files (plan v3 V2-2)
-
-
-def _str_list(value: Any, where: str) -> tuple[str, ...]:
-    if value is None:
-        return ()
-    if isinstance(value, str):
-        return tuple(shlex.split(value))
-    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise ValueError(f"{where}: must be a list of strings")
-    return tuple(value)
-
-
-def check_env_value(key: str, value: str, where: str) -> str:
-    """Refuse a literal secret; references and plain values pass."""
-    if not _VAR_NAME_RE.fullmatch(key):
-        raise ValueError(f"{where}: {key!r} is not an environment variable name")
-    if not isinstance(value, str):
-        raise ValueError(f"{where}.{key}: must be a string")
-    if is_reference(value):
-        if value.strip().startswith("<"):
-            raise ValueError(f"{where}.{key}: placeholder {value!r} is not filled in")
-        return value
-    if looks_secret(value) or secret_value(key, value):
-        raise ValueError(
-            f"{where}.{key}: looks like a literal secret; use a reference "
-            "(keychain:<service>/<account>, cmd:<provider>/<ref> or $VAR)"
-        )
-    return value
-
-
-def _env_table(raw: Any, where: str) -> dict[str, str]:
-    if raw is None:
-        return {}
-    if not isinstance(raw, dict):
-        raise ValueError(f"{where}: must be a table")
-    return {str(k): check_env_value(str(k), v, where) for k, v in raw.items()}
-
-
-def parse_manifest(data: dict[str, Any], path: Path) -> Manifest:
-    path = path.resolve()
-    workspace = path.parent.parent if path.parent.name == ".workgraph" else path.parent
-    raw_services = data.get("service")
-    if not isinstance(raw_services, list) or not raw_services:
-        raise ValueError(f"{path}: needs at least one [[service]]")
-    services: list[Service] = []
-    seen: set[str] = set()
-    for i, raw in enumerate(raw_services, 1):
-        where = f"{path.name}: service {i}"
-        if not isinstance(raw, dict):
-            raise ValueError(f"{where}: must be a table")
-        name = str(raw.get("name") or "")
-        if not _NAME_RE.fullmatch(name):
-            raise ValueError(f"{where}: name must be letters, digits, space, _.-")
-        if name in seen:
-            raise ValueError(f"{where}: duplicate name {name!r}")
-        seen.add(name)
-        where = f"service {name}"
-        kind = str(raw.get("kind") or "")
-        if kind not in KINDS:
-            raise ValueError(f"{where}: kind must be one of {', '.join(KINDS)}")
-        repo_raw = str(raw.get("repo") or "")
-        if not repo_raw:
-            raise ValueError(f"{where}: needs repo")
-        repo = Path(repo_raw).expanduser()
-        repo = (repo if repo.is_absolute() else workspace / repo).resolve()
-        profiles_raw = raw.get("profiles") or {}
-        if not isinstance(profiles_raw, dict):
-            raise ValueError(f"{where}: profiles must be a table env = profiles")
-        profiles: dict[str, str] = {}
-        for env, value in profiles_raw.items():
-            if not _ENV_RE.fullmatch(str(env)):
-                raise ValueError(f"{where}: bad environment name {env!r}")
-            profiles[str(env)] = (
-                ",".join(value) if isinstance(value, list) else str(value)
-            )
-        by_env_raw = raw.get("env_by_environment") or {}
-        if not isinstance(by_env_raw, dict):
-            raise ValueError(f"{where}: env_by_environment must be a table")
-        by_env = {
-            str(e): _env_table(t, f"{where}.env_by_environment.{e}")
-            for e, t in by_env_raw.items()
-        }
-        for e in by_env:
-            if not _ENV_RE.fullmatch(e):
-                raise ValueError(f"{where}: bad environment name {e!r}")
-        command = _str_list(raw.get("command"), f"{where}.command")
-        main_class = str(raw.get("main_class") or "")
-        module = str(raw.get("module") or "")
-        if kind in ("spring-boot", "java") and not main_class:
-            raise ValueError(f"{where}: kind {kind} needs main_class")
-        if kind in ("node", "command") and not command:
-            raise ValueError(f"{where}: kind {kind} needs command")
-        if kind == "python" and not (module or command):
-            raise ValueError(f"{where}: kind python needs module or command")
-        port = raw.get("port")
-        if port is not None and not isinstance(port, int):
-            raise ValueError(f"{where}: port must be an integer")
-        cloud = str(raw.get("cloud_profile") or "")
-        if cloud and looks_secret(cloud):
-            raise ValueError(f"{where}: cloud_profile must be a profile name")
-        intellij = str(raw.get("intellij") or "")
-        if intellij and intellij not in ("spring-boot", "application", "shell"):
-            raise ValueError(f"{where}: intellij must be spring-boot|application|shell")
-        for arg in (
-            *_str_list(raw.get("vm_args"), where),
-            *_str_list(raw.get("args"), where),
-            *command,
-        ):
-            if looks_secret(arg):
-                raise ValueError(f"{where}: an argument looks like a literal secret")
-        services.append(
-            Service(
-                name=name,
-                repo=repo,
-                kind=kind,
-                main_class=main_class,
-                module=module,
-                command=command,
-                java_version=str(raw.get("java_version") or ""),
-                cloud_profile=cloud,
-                port=port,
-                vm_args=_str_list(raw.get("vm_args"), f"{where}.vm_args"),
-                args=_str_list(raw.get("args"), f"{where}.args"),
-                profiles=profiles,
-                env=_env_table(raw.get("env"), f"{where}.env"),
-                env_by_environment=by_env,
-                intellij=intellij,
-            )
-        )
-    envs_raw = data.get("environments")
-    if envs_raw is not None:
-        envs = _str_list(envs_raw, "environments")
-        for e in envs:
-            if not _ENV_RE.fullmatch(e):
-                raise ValueError(f"environments: bad name {e!r}")
-    else:
-        found: list[str] = []
-        for s in services:
-            for e in (*s.profiles, *s.env_by_environment):
-                if e not in found:
-                    found.append(e)
-        envs = tuple(found) or ("local",)
-    eclipse = data.get("eclipse", False)
-    if not isinstance(eclipse, bool):
-        raise ValueError("eclipse must be true or false")
-    return Manifest(path, workspace, tuple(services), envs, eclipse)
-
-
-def load_manifest(path: Path) -> Manifest:
-    path = path.expanduser()
-    if path.is_dir():
-        path = path / MANIFEST
-    if not path.is_file():
-        raise ValueError(f"no run-configuration manifest at {path}")
-    try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as exc:
-        raise ValueError(f"{path}: {exc}") from exc
-    return parse_manifest(data, path)
 
 
 def find_manifest(start: Path) -> Path | None:
@@ -281,53 +110,6 @@ def find_manifest(start: Path) -> Path | None:
         if (folder / MANIFEST).is_file():
             return folder / MANIFEST
     return None
-
-
-# ---- Java version and JDK ---------------------------------------------------------
-def _strip_xml(xml: str) -> str:
-    xml = re.sub(r"<!--.*?-->", "", xml, flags=re.S)
-    return re.sub(r"<parent>.*?</parent>", "", xml, flags=re.S)
-
-
-_GRADLE_RES = (
-    re.compile(r"JavaLanguageVersion\.of\(\s*['\"]?(\d+)['\"]?\s*\)"),
-    re.compile(r"(?:source|target)Compatibility\s*=\s*JavaVersion\.VERSION_(\d+(?:_\d+)?)"),
-    re.compile(r"(?:source|target)Compatibility\s*=\s*['\"]?(\d+(?:\.\d+)?)['\"]?"),
-    re.compile(r"jvmToolchain\(\s*(\d+)\s*\)"),
-)  # fmt: skip
-
-
-def java_version(repo: Path) -> str | None:
-    """Java version from ``pom.xml`` (root, then modules) or ``build.gradle``."""
-    for pom in [repo / "pom.xml", *sorted(repo.glob("*/pom.xml"))]:
-        if not pom.is_file():
-            continue
-        xml = _strip_xml(pom.read_text(encoding="utf-8", errors="ignore"))
-        for tag in (
-            "java.version",
-            "maven.compiler.release",
-            "maven.compiler.source",
-            "release",
-            "source",
-        ):
-            m = re.search(rf"<{re.escape(tag)}>\s*([0-9.]+)\s*</{re.escape(tag)}>", xml)
-            if m:
-                return m.group(1)
-    for name in ("build.gradle.kts", "build.gradle"):
-        for gradle in [repo / name, *sorted(repo.glob(f"*/{name}"))]:
-            if not gradle.is_file():
-                continue
-            text = gradle.read_text(encoding="utf-8", errors="ignore")
-            for rx in _GRADLE_RES:
-                m = rx.search(text)
-                if m:
-                    return m.group(1).replace("_", ".")
-    return None
-
-
-def java_major(version: str) -> int:
-    parts = version.split(".")
-    return int(parts[1]) if parts[0] == "1" and len(parts) > 1 else int(parts[0])
 
 
 def default_jdk_finder(version: str) -> str | None:
@@ -347,39 +129,6 @@ def default_jdk_finder(version: str) -> str | None:
         return None
     home = done.stdout.strip()
     return home if done.returncode == 0 and home else None
-
-
-# ---- rendering ---------------------------------------------------------------------
-@dataclass(frozen=True, slots=True)
-class Resolved:
-    service: Service
-    env: str
-    java: str  # "" when not a JVM service or unknown
-    jdk: str  # "" when not found
-    profiles: str
-    env_vars: dict[str, str]  # plain values and references
-    notes: tuple[str, ...]
-
-    @property
-    def title(self) -> str:
-        return f"{self.service.name} [{self.env}]"
-
-    @property
-    def run_file(self) -> str:
-        return f".run/{self.title}.xml"
-
-    @property
-    def eclipse_file(self) -> str:
-        return f".workgraph/eclipse/{self.title}.launch"
-
-    @property
-    def script(self) -> str:
-        slug = re.sub(r"[^A-Za-z0-9_.-]", "_", self.service.name)
-        return f".workgraph/run/{slug}-{self.env}.sh"
-
-    @property
-    def is_jvm(self) -> bool:
-        return self.service.kind in ("spring-boot", "java")
 
 
 def resolve(
@@ -409,314 +158,6 @@ def resolve(
     elif service.port is not None:
         env_vars.setdefault("PORT", str(service.port))
     return Resolved(service, env, java, jdk, profiles, env_vars, tuple(notes))
-
-
-def _split_env(env_vars: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
-    """(plain values, references)."""
-    plain = {k: v for k, v in env_vars.items() if not is_reference(v)}
-    refs = {k: v for k, v in env_vars.items() if is_reference(v)}
-    return plain, refs
-
-
-def _env_ref_name(value: str) -> str | None:
-    """``$X`` / ``${X}`` / ``{env:X}`` -> ``X``; secret references -> None."""
-    m = re.fullmatch(r"\s*\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?\s*", value) or re.fullmatch(
-        r"\s*\{env:([A-Za-z_][A-Za-z0-9_]*)\}\s*", value
-    )
-    return m.group(1) if m else None
-
-
-def _intellij_type(r: Resolved) -> str:
-    if r.service.intellij:
-        return r.service.intellij
-    if r.service.kind == "spring-boot":
-        return "spring-boot"
-    if r.service.kind == "java":
-        return "application"
-    return "shell"
-
-
-def _opt(name: str, value: str) -> str:
-    return f"    <option name={quoteattr(name)} value={quoteattr(value)} />\n"
-
-
-def render_intellij(r: Resolved) -> str:
-    s = r.service
-    plain, _refs = _split_env(r.env_vars)
-    envs = "".join(
-        f"      <env name={quoteattr(k)} value={quoteattr(v)} />\n"
-        for k, v in sorted(plain.items())
-    )
-    envs_block = f"    <envs>\n{envs}    </envs>\n" if envs else "    <envs />\n"
-    jre = (
-        _opt("ALTERNATIVE_JRE_PATH", r.jdk)
-        + _opt("ALTERNATIVE_JRE_PATH_ENABLED", "true")
-        if r.jdk
-        else ""
-    )
-    module = f"    <module name={quoteattr(s.module)} />\n" if s.module else ""
-    vm = _opt("VM_PARAMETERS", " ".join(s.vm_args)) if s.vm_args else ""
-    args = _opt("PROGRAM_PARAMETERS", shlex.join(s.args)) if s.args else ""
-    folder = quoteattr(f"workgraph {r.env}")
-    name = quoteattr(r.title)
-    head = (
-        f"<!-- {MARK}: edit .workgraph/runconfigs.toml, "
-        "then `workgraph runconfigs apply` -->\n"
-    )
-    kind = _intellij_type(r)
-    if kind == "spring-boot":
-        body = (
-            f'  <configuration default="false" name={name} '
-            'type="SpringBootApplicationConfigurationType" '
-            f'factoryName="Spring Boot" folderName={folder}>\n'
-            + (_opt("ACTIVE_PROFILES", r.profiles) if r.profiles else "")
-            + jre
-            + envs_block
-            + module
-            + _opt("SPRING_BOOT_MAIN_CLASS", s.main_class)
-            + vm
-            + args
-        )
-    elif kind == "application":
-        body = (
-            f'  <configuration default="false" name={name} type="Application" '
-            f'factoryName="Application" folderName={folder}>\n'
-            + jre
-            + envs_block
-            + _opt("MAIN_CLASS_NAME", s.main_class)
-            + module
-            + vm
-            + args
-        )
-    else:  # shell: run the generated CLI script (it resolves secret references)
-        body = (
-            f'  <configuration default="false" name={name} '
-            f'type="ShConfigurationType" folderName={folder}>\n'
-            + _opt("INDEPENDENT_SCRIPT_PATH", "true")
-            + _opt("SCRIPT_PATH", "$PROJECT_DIR$/" + r.script)
-            + _opt("SCRIPT_OPTIONS", "")
-            + _opt("INDEPENDENT_SCRIPT_WORKING_DIRECTORY", "true")
-            + _opt("SCRIPT_WORKING_DIRECTORY", "$PROJECT_DIR$")
-            + _opt("INDEPENDENT_INTERPRETER_PATH", "true")
-            + _opt("INTERPRETER_PATH", "/bin/sh")
-            + _opt("EXECUTE_IN_TERMINAL", "true")
-            + _opt("EXECUTE_SCRIPT_FILE", "true")
-            + "    <envs />\n"
-        )
-    return (
-        head
-        + '<component name="ProjectRunConfigurationManager">\n'
-        + body
-        + '    <method v="2" />\n  </configuration>\n</component>\n'
-    )
-
-
-def _eattr(kind: str, key: str, value: str) -> str:
-    return f"<{kind}Attribute key={quoteattr(key)} value={quoteattr(value)}/>\n"
-
-
-def render_eclipse(r: Resolved) -> str:
-    """An Eclipse ``.launch`` file. Like the IntelliJ file it holds plain
-    values only; a service with secret references runs through the script."""
-    s = r.service
-    plain, refs = _split_env(r.env_vars)
-    head = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n'
-        f"<!-- {MARK}: edit .workgraph/runconfigs.toml, "
-        "then `workgraph runconfigs apply` -->\n"
-    )
-    project = s.module or s.repo.name
-    env_block = ""
-    if plain:
-        env_block = (
-            '<mapAttribute key="org.eclipse.debug.core.environmentVariables">\n'
-            + "".join(
-                f"<mapEntry key={quoteattr(k)} value={quoteattr(v)}/>\n"
-                for k, v in sorted(plain.items())
-            )
-            + "</mapAttribute>\n"
-        )
-    favs = (
-        '<listAttribute key="org.eclipse.debug.ui.favoriteGroups">\n'
-        '<listEntry value="org.eclipse.debug.ui.launchGroup.run"/>\n'
-        '<listEntry value="org.eclipse.debug.ui.launchGroup.debug"/>\n'
-        "</listAttribute>\n"
-    )
-    if r.is_jvm and not refs:
-        ltype = (
-            "org.springframework.ide.eclipse.boot.launch"
-            if s.kind == "spring-boot"
-            else "org.eclipse.jdt.launching.localJavaApplication"
-        )
-        body = (
-            _eattr("string", "org.eclipse.jdt.launching.MAIN_TYPE", s.main_class)
-            + _eattr("string", "org.eclipse.jdt.launching.PROJECT_ATTR", project)
-            + (
-                _eattr(
-                    "string",
-                    "org.eclipse.jdt.launching.VM_ARGUMENTS",
-                    " ".join(s.vm_args),
-                )
-                if s.vm_args
-                else ""
-            )
-            + (
-                _eattr(
-                    "string",
-                    "org.eclipse.jdt.launching.PROGRAM_ARGUMENTS",
-                    shlex.join(s.args),
-                )
-                if s.args
-                else ""
-            )
-            + (
-                _eattr(
-                    "string",
-                    "org.eclipse.jdt.launching.JRE_CONTAINER",
-                    "org.eclipse.jdt.launching.JRE_CONTAINER/"
-                    "org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/"
-                    f"JavaSE-{java_major(r.java)}",
-                )
-                if r.java
-                else ""
-            )
-            + (
-                _eattr("string", "spring.boot.launch.profile", r.profiles)
-                if s.kind == "spring-boot" and r.profiles
-                else ""
-            )
-            + env_block
-        )
-    else:  # program launch: the CLI script resolves references at launch
-        ltype = "org.eclipse.ui.externaltools.ProgramLaunchConfigurationType"
-        body = (
-            _eattr("string", "org.eclipse.ui.externaltools.ATTR_LOCATION", "/bin/sh")
-            + _eattr(
-                "string",
-                "org.eclipse.ui.externaltools.ATTR_TOOL_ARGUMENTS",
-                str(s.repo / r.script),
-            )
-            + _eattr(
-                "string",
-                "org.eclipse.ui.externaltools.ATTR_WORKING_DIRECTORY",
-                str(s.repo),
-            )
-        )
-    return (
-        head
-        + f"<launchConfiguration type={quoteattr(ltype)}>\n"
-        + body
-        + favs
-        + "</launchConfiguration>\n"
-    )
-
-
-def render_vscode(r: Resolved) -> dict[str, Any] | None:
-    """A launch.json entry, or None (``command`` services: use the script)."""
-    s = r.service
-    plain, refs = _split_env(r.env_vars)
-    env = dict(plain)
-    for key, value in refs.items():
-        name = _env_ref_name(value)
-        if name:
-            env[key] = "${env:" + name + "}"
-    entry: dict[str, Any] = {"name": r.title, "workgraph": True}
-    if r.is_jvm:
-        entry.update(type="java", request="launch", mainClass=s.main_class)
-        if s.module:
-            entry["projectName"] = s.module
-        if r.jdk:
-            entry["javaExec"] = str(Path(r.jdk) / "bin" / "java")
-        if s.vm_args:
-            entry["vmArgs"] = " ".join(s.vm_args)
-        if s.args:
-            entry["args"] = list(s.args)
-        entry["console"] = "integratedTerminal"
-    elif s.kind == "python" and s.module:
-        entry.update(type="debugpy", request="launch", module=s.module)
-        if s.args:
-            entry["args"] = list(s.args)
-        entry["console"] = "integratedTerminal"
-    elif s.kind in ("node", "python"):
-        entry.update(
-            type="node-terminal", request="launch", command=shlex.join(s.command)
-        )
-    else:
-        return None
-    entry["cwd"] = "${workspaceFolder}"
-    entry["env"] = dict(sorted(env.items()))
-    entry["presentation"] = {"group": f"workgraph {r.env}"}
-    return entry
-
-
-def _ref_shell(value: str, providers: dict[str, list[str]]) -> str:
-    """Shell expression that yields a reference's value at launch time."""
-    name = _env_ref_name(value)
-    if name:
-        return '"${' + name + '}"'
-    value = value.strip()
-    if value.startswith("keychain:"):
-        service, _, account = value[len("keychain:") :].partition("/")
-        argv = ["security", "find-generic-password", "-s", service]
-        if account:
-            argv += ["-a", account]
-        argv.append("-w")
-    elif value.startswith("cmd:"):
-        provider, _, ref = value[len("cmd:") :].partition("/")
-        if provider not in providers:
-            raise ValueError(
-                f"unknown secret provider {provider!r} (declare it in "
-                "~/.agents/secret-providers.toml)"
-            )
-        argv = [part.replace("{ref}", ref) for part in providers[provider]]
-    else:
-        raise ValueError(f"unsupported reference {value!r}")
-    return f'"$({shlex.join(argv)})"'
-
-
-def _launch_argv(r: Resolved) -> list[str]:
-    s = r.service
-    if s.command:
-        return [*s.command, *s.args]
-    if s.kind == "python":
-        return ["python3", "-m", s.module, *s.args]
-    repo = s.repo
-    if (repo / "mvnw").exists() or (repo / "pom.xml").exists():
-        mvn = "./mvnw" if (repo / "mvnw").exists() else "mvn"
-        if s.kind == "spring-boot":
-            argv = [mvn, "spring-boot:run"]
-            if s.module:
-                argv += ["-pl", s.module]
-            if s.vm_args:
-                argv.append("-Dspring-boot.run.jvmArguments=" + " ".join(s.vm_args))
-            if s.args:
-                argv.append("-Dspring-boot.run.arguments=" + " ".join(s.args))
-            return argv
-        return [mvn, "-q", "exec:java", f"-Dexec.mainClass={s.main_class}"]
-    gradle = "./gradlew" if (repo / "gradlew").exists() else "gradle"
-    task = "bootRun" if s.kind == "spring-boot" else "run"
-    return [gradle, (f":{s.module}:{task}" if s.module else task)]
-
-
-def render_script(r: Resolved, providers: dict[str, list[str]]) -> str:
-    plain, refs = _split_env(r.env_vars)
-    lines = [
-        "#!/bin/sh",
-        f"# {MARK}: edit .workgraph/runconfigs.toml, then `workgraph runconfigs apply`",
-        f"# {r.title}: secrets are read at launch, never stored here.",
-        "set -eu",
-        f"cd {shlex.quote(str(r.service.repo))}",
-    ]
-    if r.jdk:
-        lines.append(f"export JAVA_HOME={shlex.quote(r.jdk)}")
-        lines.append('export PATH="$JAVA_HOME/bin:$PATH"')
-    for key, value in sorted(plain.items()):
-        lines.append(f"export {key}={shlex.quote(value)}")
-    for key, value in sorted(refs.items()):
-        lines.append(f"{key}={_ref_shell(value, providers)}")
-        lines.append(f"export {key}")
-    lines.append("exec " + shlex.join(_launch_argv(r)) + ' "$@"')
-    return "\n".join(lines) + "\n"
 
 
 # ---- git ---------------------------------------------------------------------------

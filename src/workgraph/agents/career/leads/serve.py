@@ -27,7 +27,7 @@ import urllib.request
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from workgraph.agents.career import pipeline
 from workgraph.agents.career.leads import (
@@ -43,6 +43,7 @@ from workgraph.agents.career.leads import config as cfgmod
 from workgraph.agents.career.leads import fetch as fetchmod
 from workgraph.agents.career.leads.normalize import Lead
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub import feature_hooks
 from workgraph.state import write_text_atomic
 
 LABEL = "com.workgraph.career-board"
@@ -94,11 +95,11 @@ def fill_data(paths: HubPaths, lead_id: str) -> dict[str, Any]:
 def questions_data(paths: HubPaths, company: str, role: str) -> dict[str, Any]:
     """Interview questions ``company`` asked, ``role``'s first, from the
     website index (``GET /api/questions``; read only, cached for the day)."""
-    from workgraph.agents.study import index_company_questions as icq
+    icq = feature_hooks.load("study.index_company_questions")
 
     if not company.strip():
         raise ValueError("company is missing")
-    return icq.for_company(paths, company[:120], role[:200])
+    return cast("dict[str, Any]", icq.for_company(paths, company[:120], role[:200]))
 
 
 def draft_answer(
@@ -106,7 +107,7 @@ def draft_answer(
 ) -> dict[str, Any]:
     """Ask the local model for one free-text answer (``POST /api/draft``)."""
     from workgraph.agents.career import cli as career_cli
-    from workgraph.agents.career import config as career_config
+    from workgraph.agents.hub import career_config
 
     label = " ".join(label.split())[:500]
     if not label:

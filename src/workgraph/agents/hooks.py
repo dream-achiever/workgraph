@@ -26,6 +26,7 @@ from typing import Any
 
 from workgraph.agents.client_table import ClientDef, builtin_clients, load_clients
 from workgraph.agents.context import HubPaths, SyncContext
+from workgraph.agents.handoff.config import HANDOFF_EVENTS
 
 EVENTS = (
     "prompt_submit",
@@ -74,12 +75,6 @@ GUARD_MODULE = "workgraph.agents.guard"
 TRIGGER_MODULE = "workgraph.agents.trigger"
 SESSION_MODULE = "workgraph.agents.review"
 HANDOFF_MODULE = "workgraph.agents.handoff.hook"
-# handoff hook event -> hub event (ADR-0064)
-HANDOFF_EVENTS = {
-    "prompt": "prompt_submit",
-    "precompact": "pre_compact",
-    "session-start": "session_start",
-}
 # A hand-rolled handoff hook already in a client's settings: keep it, add none.
 LEGACY_HANDOFF = "context-handoff hook"
 

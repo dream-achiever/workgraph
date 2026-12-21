@@ -13,18 +13,18 @@ import argparse
 import datetime as dt
 import json
 import re
-import sqlite3
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
-from workgraph import clock, featurelog, report
+from workgraph import clock
+from workgraph import featurelog as featurelog
+from workgraph import report as report
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study import background as background
 from workgraph.agents.study import (
-    background,
     cli_bookmarks,
     cli_heal,
     cli_history,
@@ -37,13 +37,16 @@ from workgraph.agents.study import (
     cli_sites,
     cli_talks,
     cli_tutor,
-    lockscreen,
     models,
     runner,
     wallpaper,
 )
 from workgraph.agents.study import config as cfgmod
-from workgraph.agents.study import progress as progressmod
+from workgraph.agents.study import lockscreen as lockscreen
+from workgraph.agents.study import (
+    progress as progressmod,  # noqa: F401 (old public name)
+)
+from workgraph.wiring import moved_names as _moved_names
 
 JOB = "study"
 REPAIR_MINUTES = 25  # one tick repairs failed answers for at most this long
@@ -182,13 +185,13 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
     try:
         cfg = cfgmod.load(paths)
         handler = {
-            "tick": _tick,
-            "generate": _generate,
+            "tick": _here()._tick,
+            "generate": _here()._generate,
             "render": _render,
             "open": _open,
-            "status": _status,
-            "progress": _progress,
-            "lockscreen": _lockscreen,
+            "status": _here()._status,
+            "progress": _here()._progress,
+            "lockscreen": _here()._lockscreen,
             "pause": _pause,
             "resume": _resume,
             "improve": _improve,
@@ -208,7 +211,7 @@ def cmd_study(args: argparse.Namespace, paths: HubPaths) -> int:
             **cli_learn.HANDLERS,
             **cli_mastery.HANDLERS,
         }[command]
-        return handler(args, paths, cfg)
+        return cast(int, handler(args, paths, cfg))
     except BrokenPipeError:
         raise  # the output's reader quit (`| head`): __main__.main decides
     except (ValueError, RuntimeError, OSError) as exc:
@@ -267,6 +270,13 @@ def can_write(cfg: cfgmod.StudyConfig) -> bool:
     return power.battery.isdigit() and int(power.battery) >= cfg.battery_floor
 
 
+# the bookmark + site-index slice is designed for ~8 min (90 s + 45 s + 90 s
+# + 240 s sign-in); one request that never ends held the whole scheduled tick
+# to its 45-min limit three runs in a row (2026-12-11), so the tick waits at
+# most this long and goes on (the stuck thread ends with the process)
+BOOKMARKS_STEP_SECONDS = 900.0
+
+
 def power_rule(cfg: cfgmod.StudyConfig) -> str:
     """When packs are written, from the settings ``can_write`` reads."""
     if cfg.model_on_battery:
@@ -295,492 +305,6 @@ def wait_reason(cfg: cfgmod.StudyConfig) -> tuple[str, str]:
         state.append("in Low Power Mode")
         fix.append("turn off Low Power Mode")
     return " and ".join(state) or "on battery", " and ".join(fix) or "plug in"
-
-
-def _generate_now(
-    paths: HubPaths,
-    cfg: cfgmod.StudyConfig,
-    force: bool,
-    concept: str | None,
-    on_battery: bool = False,
-    day: dt.date | None = None,
-) -> runner.Generated:
-    from workgraph.agents.study import heal
-
-    day = day or cfg.study_day(clock.local())
-    fix = heal.plan(paths, day)
-    if fix.lean:
-        _log(f"self-repair: lean pack ({heal.LEAN_QUESTIONS} questions, no primer)")
-    cfg = fix.apply(cfg)
-    rt, roles = _models(paths, cfg)
-    _log(
-        f"models: writer {roles.writer}, reviewers {', '.join(roles.reviewers)}, "
-        f"embedder {roles.embedder or '-'}"
-        + (
-            f"; skipped {', '.join(roles.skipped)} (base or cloud)"
-            if roles.skipped
-            else ""
-        )
-    )
-
-    return runner.generate(
-        paths,
-        cfg,
-        roles,
-        _chat(rt),
-        _embedder(rt, roles.embedder) if roles.embedder else None,
-        clock.local(),
-        _log,
-        force=force or bool(concept),
-        concept=concept,
-        may_run=None if on_battery else (lambda: can_write(cfg)),
-        restart=frozenset(heal.take_restart(paths, day)),
-        day=day,
-    )
-
-
-def _prepare(
-    args: argparse.Namespace,
-    paths: HubPaths,
-    cfg: cfgmod.StudyConfig,
-    on_battery: bool,
-) -> int:
-    """Write each pack the window covers, one after another, while still in
-    the window and while ``can_write`` allows (Friday: Friday, Saturday and Sunday)."""
-    from workgraph.agents.study import heal
-
-    days = runner.days_to_write(paths, cfg, clock.local())
-    if not days:
-        print("nothing to prepare (outside the prepare window, or packs written)")
-    for day in days:
-        now = clock.local()
-        if not cfg.in_prepare(now) or (not on_battery and not can_write(cfg)):
-            inside = cfg.in_prepare(now)
-            why = wait_reason(cfg)[0] if inside else "prepare window over"
-            _log(f"{why}; {day} is written next time")
-            break
-        try:
-            res = _generate_now(paths, cfg, False, None, on_battery, day=day)
-        except runner.PausedOnBattery as exc:
-            _log(str(exc))
-            return 0
-        except runner.GenerationBusy as exc:
-            print(f"study: {exc}", file=sys.stderr)
-            return 1
-        except (ValueError, RuntimeError, OSError) as exc:
-            _record_error(paths, exc)
-            _count_failure(paths, cfg, None, exc, day)
-            raise
-        _record_error(paths, None)
-        heal.succeeded(paths)
-        word = "wrote" if res.created else "already have"
-        print(f"{day}: {word} {res.concept}: {res.pack_dir / 'index.html'}")
-    if args.show:
-        _show(paths, cfg, clock.local(), force_next=False)
-    return 0
-
-
-def _generate(
-    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
-) -> int:
-
-    on_battery = bool(getattr(args, "on_battery", False))
-    if not on_battery and not can_write(cfg):
-        state, fix = wait_reason(cfg)
-        print(
-            f"{state}: the pack is written when you {fix} "
-            "(the next tick starts it); add --on-battery to write now anyway"
-        )
-        return 0
-    if not args.wait:
-        if runner.generation_running(paths):
-            print(
-                "a pack is already being written; follow it with: "
-                "workgraph agents study progress --follow"
-            )
-            return 0
-        started = background.start(
-            paths,
-            args.force,
-            args.concept,
-            on_battery=on_battery,
-            prepare=bool(getattr(args, "prepare", False)),
-        )
-        print(
-            f"writing the pack in the background (pid {started.pid}); it keeps "
-            "going if you close this terminal and resumes if it is killed.\n"
-            "follow it: workgraph agents study progress --follow "
-            f"(log: {started.log})\n"
-            "when it ends the first card goes on the lock screen (outside quiet hours)"
-        )
-        return 0
-    if getattr(args, "prepare", False):
-        return _prepare(args, paths, cfg, on_battery)
-    try:
-        res = _generate_now(paths, cfg, args.force, args.concept, on_battery)
-    except runner.PausedOnBattery as exc:
-        _log(str(exc))
-        return 0
-    except runner.GenerationBusy as exc:
-        print(f"study: {exc}", file=sys.stderr)
-        return 1
-    except (ValueError, RuntimeError, OSError) as exc:
-        _record_error(paths, exc)  # ticks back off instead of retrying every run
-        _count_failure(paths, cfg, args.concept, exc)
-        raise
-    _record_error(paths, None)
-    from workgraph.agents.study import heal
-
-    heal.succeeded(paths)
-    word = "wrote" if res.created else "already have"
-    print(f"{word} {res.concept}: {res.pack_dir / 'index.html'}")
-    if args.show:
-        _show(paths, cfg, clock.local(), force_next=False)
-    return 0
-
-
-def _models_closed(paths: HubPaths) -> str:
-    """Why a scheduled writer would have every model call refused (a WFH day,
-    outside the model hours), or ``""``."""
-    from workgraph.agents.hub import model_hours as hours
-
-    return hours.closed_reason(paths)
-
-
-def _tick(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    from workgraph.agents.study import heal
-
-    if args.scheduled:
-        from workgraph.agents.hub.model_hours import mark_background
-
-        mark_background()  # model work obeys the model hours (ADR-0087)
-
-    now = clock.local()
-    state = runner.load_state(paths)
-    day = cfg.study_day(now)
-    generated = False
-    retry = heal.retry_after(paths, day)
-    if (
-        runner.days_to_write(paths, cfg, now)
-        and not state.get("paused")
-        and (not args.scheduled or runner.may_generate(cfg, now, state, retry))
-    ):
-        try:
-            generated = True
-            running = runner.generation_running(paths)
-            if running and heal.stuck(
-                paths, now, running, background.log_path(paths), log=_log
-            ):
-                running = False  # stopped: started again on the next tick
-            elif not running and args.scheduled and (why := _models_closed(paths)):
-                # every model call would be refused: no 5 min of site work, no
-                # failed run counted (generate.log 2026-12-04, 12-07, 12-11)
-                _log(f"today's pack waits: {why}")
-            elif not running and not can_write(cfg):
-                where, fix = wait_reason(cfg)
-                _log(f"{where}: today's pack is written when you {fix}")
-            elif running:
-                _log("a pack is being written in the background; showing the last pack")
-            elif not heal.before_write(paths, now, _log):
-                raise RuntimeError(
-                    "the local model runtime is not running and could not be "
-                    "started (127.0.0.1:11434)"
-                )
-            else:
-                started = background.start(paths, prepare=cfg.preparing())
-                _log(
-                    f"writing today's pack in the background (pid {started.pid}, "
-                    f"log {started.log}); showing the last pack until it is ready"
-                )
-            state = runner.load_state(paths)
-        except (ValueError, RuntimeError, OSError) as exc:
-            _log(f"generation failed, showing the last pack: {exc}")
-            heal.failed(paths, day, "", str(exc), _log)
-            state = runner.load_state(paths)
-            state["last_error"], state["last_error_at"] = (
-                str(exc)[:300],
-                now.isoformat(timespec="seconds"),
-            )
-        runner.save_state(paths, state)
-    if args.scheduled and not state.get("paused"):
-        _history_sync(paths)
-        _bookmarks_step(paths, cfg)
-    if args.scheduled and not state.get("paused") and not cfg.in_quiet(now):
-        _refresh_notes(paths, cfg)
-        current = runner.latest_pack(paths, day)
-        if current is not None:
-            try:
-                runner.ensure_written(cfg, current, _log)
-            except (OSError, ValueError) as exc:
-                _log(f"note write-back skipped: {exc}")
-        try:  # a PDF whose print failed (browser hung) is printed again
-            runner.heal_pdfs(paths, _log)
-        except Exception as exc:
-            report.exception("study", "_tick", exc)
-            _log(f"study PDF re-print skipped ({exc})")
-        try:  # a PDF no run copied yet (a stopped run, a WFH day): no model
-            runner.publish_pdfs(paths, cfg, _log)
-        except Exception as exc:
-            report.exception("study", "_tick", exc)
-            _log(f"study PDFs not saved to the notes ({exc})")
-        if not generated:
-            _improve_in_background(paths, cfg)
-    _show(paths, cfg, now, force_next=args.next)
-    return 0
-
-
-def _count_failure(
-    paths: HubPaths,
-    cfg: cfgmod.StudyConfig,
-    concept: str | None,
-    exc: BaseException,
-    day: dt.date | None = None,
-) -> None:
-    """Self-repair bookkeeping for a failed writer run (``heal.py``): a lean
-    pack or another concept next time, the runtime started, or a message."""
-    from workgraph.agents.study import heal
-
-    day = day or cfg.study_day(clock.local())
-    try:
-        partial = runner.load_partial(paths, day) or {}
-        name = concept or str(partial.get("concept") or "")
-        heal.failed(paths, day, name, str(exc), _log)
-        if heal.kind_of(str(exc)) == "runtime":
-            heal.before_write(paths, clock.local(), _log)
-        if cfg.notify:
-
-            def post(title: str, body: str) -> None:
-                # held in quiet hours like every study notification
-                lockscreen.default_post(paths)([(title, body)], [])
-
-            heal.needs_you(paths, day, str(exc), post)
-    except (OSError, ValueError) as err:  # bookkeeping must not hide the error
-        _log(f"self-repair skipped: {err}")
-
-
-def _record_error(paths: HubPaths, exc: BaseException | None) -> None:
-    state = runner.load_state(paths)
-    if exc is None:
-        state.pop("last_error", None)
-        state.pop("last_error_at", None)
-    else:
-        state["last_error"] = str(exc)[:300]
-        state["last_error_at"] = clock.local().isoformat(timespec="seconds")
-    runner.save_state(paths, state)
-
-
-@featurelog.feature("show-card")
-def _show(
-    paths: HubPaths, cfg: cfgmod.StudyConfig, now: dt.datetime, force_next: bool
-) -> None:
-    """Rotate/restore the picture; announce a new pack (one notification a
-    day). Every card as a notification only on `study lockscreen --now`."""
-    result = runner.tick(paths, cfg, clock.local(), force_next=force_next)
-    _log(f"{result.action}{': ' + result.detail if result.detail else ''}")
-    _flush_held(paths)
-    if result.new_pack and cfg.notify:
-        pack = runner.latest_pack(paths, cfg.study_day(now))
-        if pack is not None:
-            data = json.loads((pack / "pack.json").read_text(encoding="utf-8"))
-            first = _practice_first(paths, now.date())
-            lockscreen.default_post(paths)(
-                [
-                    (
-                        f"Concept of the day: {data.get('title', '')}",
-                        f"{len(data.get('questions') or [])} interview questions; "
-                        "click to read every card in large print" + first,
-                    )
-                ],
-                runner.open_target(pack),
-            )
-
-
-def _practice_first(paths: HubPaths, today: dt.date) -> str:
-    """ "; first, practise: ..." (the weakest round), or "" when unknown."""
-    from workgraph.agents.study import cli_history
-
-    try:
-        line = cli_history.practice_line(paths, today)
-    except (OSError, ValueError, KeyError) as exc:
-        _log(f"practice task unknown: {str(exc)[:120]}")
-        return ""
-    return f". First, practise {line}" if line else ""
-
-
-def _flush_held(paths: HubPaths) -> None:
-    """Post what quiet hours held (job leads, study alerts) once they end."""
-    from workgraph.agents.study import notifier
-
-    try:
-        sent = notifier.flush_held(paths)
-    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
-        _log(f"held notifications not posted yet: {exc}")
-        return
-    if sent:
-        _log(f"posted {sent} notification(s) held during quiet hours")
-
-
-def _lockscreen(
-    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
-) -> int:
-    """Post the day's cards if the screen is locked (the `study-lock` job);
-    also the watchdog that keeps the study job itself running (heal.py)."""
-    from workgraph.agents.study import heal
-
-    if not args.now:
-        try:
-            heal.watchdog(
-                paths, clock.local(), cfg, lambda: study_job(cfg),
-                lambda: _tick(
-                    argparse.Namespace(scheduled=True, next=False), paths, cfg
-                ),
-                _log,
-            )  # fmt: skip
-        except (OSError, ValueError, RuntimeError) as exc:
-            _log(f"self-repair skipped: {exc}")
-    msg = lockscreen.step(paths, cfg, clock.local(), force=args.now)
-    _flush_held(paths)
-    if msg:
-        _log(msg)
-    elif args.now:
-        print("nothing to post (no pack yet, quiet hours or paused)")
-    return 0
-
-
-@featurelog.feature("improve-start")
-def _improve_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
-    """One answer re-checked per tick, only on mains power (models are heavy)."""
-    if not cfg.auto_improve or runner.generation_running(paths):
-        return
-    if _repair_in_background(paths, cfg):
-        return  # a wrong answer on show matters more than the rest
-    if not on_mains(cfg):
-        _log("improve: skipped on battery")
-        return
-    try:
-        if cli_learn.eval_in_background(paths, cfg):
-            return  # measuring the models first makes every later check better
-    except (ValueError, RuntimeError, OSError) as exc:
-        _log(f"eval skipped: {exc}")
-    try:
-        rt, roles = _models(paths, cfg)
-        # a pack without its two-minute core is the bigger gap: fill it first
-        if runner.understand_step(paths, cfg, roles, _chat(rt), _log):
-            return
-        if _recall_step(paths, cfg, _chat(rt), roles.writer):
-            return  # yesterday's reading is best recalled today
-        if _bookmark_cards_step(paths, cfg, _chat(rt), roles.writer):
-            return  # then what you chose to keep
-        runner.improve_step(paths, cfg, roles, _chat(rt), _log)
-    except (ValueError, RuntimeError, OSError) as exc:
-        _log(f"improve skipped: {exc}")
-
-
-@featurelog.feature("history-sync")
-def _history_sync(paths: HubPaths) -> None:
-    """Browser history, once a day, when turned on (``study history on``)."""
-    from workgraph.agents.study import history
-
-    try:
-        if history.due(paths):
-            history.sync(paths, log=_log)
-    except (OSError, ValueError) as exc:
-        _log(f"history skipped: {exc}")
-
-
-# the bookmark + site-index slice is designed for ~8 min (90 s + 45 s + 90 s
-# + 240 s sign-in); one request that never ends held the whole scheduled tick
-# to its 45-min limit three runs in a row (2026-12-11), so the tick waits at
-# most this long and goes on (the stuck thread ends with the process)
-BOOKMARKS_STEP_SECONDS = 900.0
-
-
-def _bookmarks_step(
-    paths: HubPaths,
-    cfg: cfgmod.StudyConfig,
-    limit: float | None = None,
-    work: Callable[[HubPaths, cfgmod.StudyConfig], None] | None = None,
-) -> None:
-    """Bookmarks on every scheduled run (``--bookmarks``): the daily scan
-    and a small slice of reading (``bookmarks_daily.py``); the network parts
-    only with ``--refs`` on. Never longer than ``BOOKMARKS_STEP_SECONDS``."""
-    if not cfg.bookmarks:
-        return
-    limit = BOOKMARKS_STEP_SECONDS if limit is None else limit
-    t = threading.Thread(
-        target=work or _bookmarks_work, args=(paths, cfg), daemon=True,
-        name="study-bookmarks",
-    )  # fmt: skip
-    t.start()
-    t.join(limit)
-    if t.is_alive():
-        _log(
-            f"bookmarks: the bookmark and site-index slice is still running after "
-            f"{limit / 60:.0f} min; going on (it tries again next run)"
-        )
-        where = _thread_stack(t)
-        if where:  # the line it is stuck on, so the next fix is not a guess
-            _log(f"bookmarks: stuck at\n{where}")
-
-
-def _thread_stack(t: threading.Thread) -> str:
-    """The Python stack of a running thread ("" when it has ended)."""
-    import sys
-    import traceback
-
-    frame = sys._current_frames().get(t.ident or -1)
-    if frame is None:
-        return ""
-    return "".join(traceback.format_stack(frame)[-12:]).rstrip()
-
-
-def _bookmarks_work(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
-    from workgraph import featurelog
-    from workgraph.agents.study import bookmarks_daily
-
-    try:  # the scan is daily inside; reading is a slice per run
-        with featurelog.span("bookmarks"):
-            bookmarks_daily.daily(paths, cfg.refs_online, log=_log)
-    except (OSError, ValueError) as exc:
-        _log(f"bookmarks skipped: {exc}")
-    if not cfg.site_index:
-        return
-    from workgraph.agents.study import siteindex_run
-
-    try:  # a slice of the website indexes (ADR-0077 §39)
-        with featurelog.span("site-index"):
-            siteindex_run.tick(paths, cfg.refs_online, cfg.site_account, log=_log)
-    except (OSError, ValueError, sqlite3.Error) as exc:
-        _log(f"site index skipped: {exc}")
-
-
-def _bookmark_cards_step(
-    paths: HubPaths, cfg: cfgmod.StudyConfig, chat: Any, model: str
-) -> int:
-    """Recall cards from bookmarked pages already read (``bookmarks_assets``)."""
-    if not cfg.bookmarks:
-        return 0
-    from workgraph.agents.study import bookmarks_assets
-
-    if not bookmarks_assets.card_todo(paths):
-        return 0
-    return bookmarks_assets.cards(paths, chat, model, log=_log)
-
-
-def _recall_step(
-    paths: HubPaths, cfg: cfgmod.StudyConfig, chat: Any, model: str
-) -> int:
-    """Recall cards for articles read lately (``history_recall.py``); pages
-    are fetched only with ``--refs`` on, else saved site copies only."""
-    from workgraph.agents.study import history, history_recall
-    from workgraph.agents.study.feeds import fetch
-
-    if not history.config(paths)["enabled"]:
-        return 0
-    if not history_recall.todo(history.load(paths), clock.today()):
-        return 0
-    get = fetch if cfg.refs_online else None
-    return history_recall.run(paths, chat, model, log=_log, get=get)
 
 
 def _repair_in_background(paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
@@ -886,30 +410,6 @@ def _understand(
     names = [d.name for d in done if d]
     print("\n".join(names) if names else "every pack has its core")
     return 0
-
-
-@featurelog.feature("refresh-notes")
-def _refresh_notes(paths: HubPaths, cfg: cfgmod.StudyConfig) -> None:
-    """Pick up changed notes between packs (budgeted, never in quiet hours)."""
-    if not cfg.notes_paths:
-        return
-    if not on_mains(cfg):
-        return  # embedding notes is model work: wait for mains power
-    try:
-        rt, roles = _models(paths, cfg)
-        if roles.embedder:
-            runner.refresh_notes(
-                paths, cfg, roles.embedder, _embedder(rt, roles.embedder), _log
-            )
-    except (ValueError, RuntimeError, OSError) as exc:
-        _log(f"notes refresh skipped: {exc}")
-
-
-def _embedder(rt: Any, model: str) -> Any:
-    def embed(texts: list[str]) -> list[list[float]]:
-        return list(rt.embed(model, texts, timeout=300))
-
-    return embed
 
 
 # a runtime or model that cannot do structured output says so with an HTTP
@@ -1043,181 +543,6 @@ def _open(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) ->
     return 0
 
 
-def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
-    now = clock.local()
-    state = runner.load_state(paths)
-    pack = runner.latest_pack(paths, cfg.study_day(now))
-    from workgraph.agents.schedule.model import load_jobs
-
-    data: dict[str, Any] = {
-        "config": cfg.to_json(),
-        "quiet_now": cfg.in_quiet(now),
-        "paused": bool(state.get("paused")),
-        "showing": bool(state.get("showing")),
-        "rotation": state.get("rotation") or {},
-        "latest_pack": str(pack) if pack else "",
-        "days_studied": len(state.get("history") or []),
-        "last_error": state.get("last_error", ""),
-        "scheduled": JOB in load_jobs(paths),
-    }
-    snap = _snapshot(paths)
-    data["writer"] = snap.to_json()
-    data["lock_screen"] = lockscreen.to_json(cfg, wallpaper.managed_picture(), state)
-    try:
-        _, roles = _models(paths, cfg)
-        data["models"] = {
-            "writer": roles.writer,
-            "reviewer": roles.reviewer,
-            "reviewers": list(roles.reviewers),
-            "judge": roles.judge,
-            **({"judge2": roles.judge2} if roles.judge2 else {}),
-            "judge_proven": roles.judge_proven,
-            "benched": list(roles.benched),
-            "embedder": roles.embedder,
-            "skipped": list(roles.skipped),
-        }
-    except (ValueError, RuntimeError) as exc:
-        data["models"] = {"error": str(exc)}
-    if getattr(args, "json", False):  # bare `study` falls back to status
-        print(json.dumps(data, indent=2))
-        return 0
-    now_state = "quiet" if data["quiet_now"] else "cards on"
-    print(
-        f"roles: {', '.join(cfg.roles)}; "
-        f"quiet {cfg.quiet_from}-{cfg.quiet_to} on {_days(cfg.quiet_days)} "
-        f"(now {now_state})"
-        + (
-            f"; quiet hours off until end of {cfg.quiet_off_until}"
-            if cfg.quiet_off(now)
-            else ""
-        )
-    )
-    print(f"models: {data['models']}")
-    m = data["models"]
-    if m.get("judge"):
-        print(
-            f"checks: claim by claim, checklist, code checks, {cfg.revise_rounds} "
-            f"revision round(s); references {'on' if cfg.refs_online else 'off'}; "
-            f"judge {m['judge']} "
-            + (f"and {m['judge2']} (must agree) " if m.get("judge2") else "")
-            + (
-                "proven"
-                if m.get("judge_proven")
-                else "not proven yet (`workgraph agents study eval run`)"
-            )
-        )
-    print(f"packs are written: {power_rule(cfg)}")
-    print(
-        f"latest pack: {data['latest_pack'] or '-'}; "
-        f"days studied: {data['days_studied']}"
-    )
-    showing = "yes" if data["showing"] else "no"
-    paused = " (paused)" if data["paused"] else ""
-    print(f"on screen: {showing}{paused}; rotation {data['rotation']}")
-    for line in lockscreen.status_lines(cfg, data["lock_screen"]["managed_picture"]):
-        print(line)
-    scheduled = (
-        "yes" if data["scheduled"] else "no (workgraph agents study schedule install)"
-    )
-    print(f"scheduled job `{JOB}`: {scheduled}")
-    for line in progressmod.describe(snap):
-        print(line)
-    from workgraph.agents.study import improve
-
-    for rev, st in sorted(improve.stats(paths).items()):
-        claims = st["confirmed"] + st["rejected"]
-        wrong = (
-            f", {100 * st['rejected'] // claims}% of its claims rejected"
-            if claims
-            else ""
-        )
-        print(
-            f"reviewer {rev}: {st['answers']} answer(s) checked, "
-            f"{st['confirmed']} error(s) confirmed{wrong}, {st['open']} open"
-            + (" (benched: too many wrong claims)" if models.unreliable(st) else "")
-        )
-    if data["last_error"]:
-        print(f"last error: {data['last_error']}")
-    return 0
-
-
-def _snapshot(paths: HubPaths) -> progressmod.Snapshot:
-    def loaded() -> list[dict[str, Any]]:
-        from workgraph.agents.localmodels.backend import make_runtime
-
-        return make_runtime(paths).loaded()
-
-    return progressmod.snapshot(paths, loaded=loaded)
-
-
-def _progress(
-    args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig
-) -> int:
-    snap = _snapshot(paths)
-    if args.json:
-        print(json.dumps(snap.to_json(), indent=2))
-        return 0
-    for line in progressmod.describe(snap):
-        print(line)
-    if not args.follow:
-        if snap.running and snap.log:
-            print("  follow it: workgraph agents study progress --follow")
-        return 0
-    if not snap.running:
-        for line in snap.last_lines:
-            print(f"  | {line}")
-        return 0
-    return _follow(paths, snap, args.interval, args.heartbeat)
-
-
-def _follow(
-    paths: HubPaths, snap: progressmod.Snapshot, interval: float, heartbeat: float
-) -> int:
-    """Print new log lines as they come; a heartbeat while a model is thinking."""
-    import time
-
-    log = snap.log or background.log_path(paths)
-    pos = log.stat().st_size if log.is_file() else 0
-    last_beat = time.monotonic()
-    try:
-        while True:
-            time.sleep(interval)
-            if log.is_file():
-                size = log.stat().st_size
-                if size < pos:  # rotated
-                    pos = 0
-                if size > pos:
-                    with log.open("rb") as fh:
-                        fh.seek(pos)
-                        chunk = fh.read(size - pos)
-                    pos = size
-                    sys.stdout.write(chunk.decode("utf-8", errors="replace"))
-                    sys.stdout.flush()
-                    last_beat = time.monotonic()
-            if not runner.generation_running(paths):
-                print("writer finished")
-                for line in progressmod.describe(_snapshot(paths)):
-                    print(line)
-                return 0
-            if time.monotonic() - last_beat >= heartbeat:
-                cur = _snapshot(paths)
-                mem = "models in memory: " + progressmod.memory(cur)
-                left = (
-                    f", ~{progressmod.ago(cur.eta_s)} left"
-                    if cur.eta_s is not None
-                    else ""
-                )
-                flag = " STALLED?" if cur.stalled else ""
-                _log(
-                    f"…still working{flag}: {cur.done}/{cur.total} answers, "
-                    f"last activity {progressmod.ago(cur.idle_s)} ago, {mem}{left}"
-                )
-                last_beat = time.monotonic()
-    except KeyboardInterrupt:
-        print("\nstopped following; the writer keeps going")
-        return 0
-
-
 def _pause(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     state = runner.load_state(paths)
     state["paused"] = True
@@ -1234,12 +559,6 @@ def _resume(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     res = runner.tick(paths, cfg, clock.local())
     print(f"resumed; {res.action}{': ' + res.detail if res.detail else ''}")
     return 0
-
-
-def _days(days: list[str]) -> str:
-    if days == cfgmod.WEEKDAYS[:5]:
-        return "mon-fri"
-    return ",".join(days) or "no day"
 
 
 def study_job(cfg: cfgmod.StudyConfig | None = None) -> Any:
@@ -1362,7 +681,7 @@ def _schedule(
     print(f"added job {JOB}: at {', '.join(job.at)} (missed times run on wake)")
     print(
         "cards show outside quiet hours "
-        f"({cfg.quiet_from}-{cfg.quiet_to} on {_days(cfg.quiet_days)}); "
+        f"({cfg.quiet_from}-{cfg.quiet_to} on {_here()._days(cfg.quiet_days)}); "
         f"the day's pack is written at {cfg.quiet_to}, nothing runs in between"
     )
     print(
@@ -1389,3 +708,39 @@ def _schedule(
             "channels, sets aside ones that no longer fit"
         )
     return 0
+
+
+def _here() -> Any:
+    return sys.modules[__name__]
+
+
+__getattr__, __dir__ = _moved_names(
+    __name__,
+    {
+        "_bookmark_cards_step": "workgraph.agents.study.cli_jobs",
+        "_bookmarks_step": "workgraph.agents.study.cli_jobs",
+        "_bookmarks_work": "workgraph.agents.study.cli_jobs",
+        "_count_failure": "workgraph.agents.study.cli_generate",
+        "_days": "workgraph.agents.study.cli_status",
+        "_embedder": "workgraph.agents.study.cli_generate",
+        "_flush_held": "workgraph.agents.study.cli_generate",
+        "_follow": "workgraph.agents.study.cli_status",
+        "_generate": "workgraph.agents.study.cli_generate",
+        "_generate_now": "workgraph.agents.study.cli_generate",
+        "_history_sync": "workgraph.agents.study.cli_jobs",
+        "_improve_in_background": "workgraph.agents.study.cli_jobs",
+        "_lockscreen": "workgraph.agents.study.cli_jobs",
+        "_models_closed": "workgraph.agents.study.cli_jobs",
+        "_practice_first": "workgraph.agents.study.cli_generate",
+        "_prepare": "workgraph.agents.study.cli_generate",
+        "_progress": "workgraph.agents.study.cli_status",
+        "_recall_step": "workgraph.agents.study.cli_jobs",
+        "_record_error": "workgraph.agents.study.cli_generate",
+        "_refresh_notes": "workgraph.agents.study.cli_jobs",
+        "_show": "workgraph.agents.study.cli_generate",
+        "_snapshot": "workgraph.agents.study.cli_status",
+        "_status": "workgraph.agents.study.cli_status",
+        "_thread_stack": "workgraph.agents.study.cli_jobs",
+        "_tick": "workgraph.agents.study.cli_jobs",
+    },
+)

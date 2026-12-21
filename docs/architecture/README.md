@@ -5,7 +5,7 @@
 plans v1 and v2 shipped ([PRODUCT_PLAN.md](./PRODUCT_PLAN.md)), v3 planned
 ([product-plan-v3/](./product-plan-v3/README.md));
 living snapshot [BUILT.md](../BUILT.md). Frozen vision:
-[`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) ([Decision 024](../decisions/024-frozen-vision-v1.md)).
+[`VISION.md`](https://github.com/dream-achiever/workgraph/blob/main/VISION.md) ([Decision 024](adr/legacy-024-frozen-vision-v1.md)).
 **Audience:** Maintainers, contributors, and future plugin authors
 **Last updated:** 2026-11-14
 
@@ -54,4 +54,4 @@ Agreeing to this package means agreeing to:
 2. Language and plugin model (`ADR-0015`, `ADR-0002`)
 3. Milestone slicing in `MILESTONES.md` (M1 = scaffold; M2 = daemon core)
 4. Acceptance of challenged items in `REQUIREMENTS_CHALLENGE.md`
-5. Scaffold decisions in [`../decisions/`](../decisions/index.md)
+5. Scaffold decisions in [legacy decisions](adr/README.md#legacy-decisions-001-026)

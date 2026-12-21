@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.pending_store import SANDBOX_EXEC, _profile
 from workgraph.state import write_text_atomic
 
 Record = dict[str, Any]
@@ -131,7 +132,6 @@ def _sandbox_env(root: Path) -> dict[str, str]:
 def run_sandboxed(
     argv: list[str], cwd: Path, root: Path, timeout: int
 ) -> tuple[int, str]:
-    from workgraph.agents.pending import SANDBOX_EXEC, _profile
 
     try:
         proc = subprocess.run(
@@ -154,7 +154,7 @@ def test_in_copy(
     repo: Path, diff: str, argv: list[str], *, timeout: int = PATCH_TEST_TIMEOUT
 ) -> tuple[str, str]:
     """``(status, detail)``: ``passed``, ``failed`` or ``untested``."""
-    from workgraph.agents.pending import tests_supported
+    from workgraph.agents import pending_store
 
     root = Path(tempfile.mkdtemp(prefix="wg-patch-"))
     try:
@@ -165,7 +165,7 @@ def test_in_copy(
         done = _git(["apply", "--whitespace=nowarn", str(diff_file)], copy)
         if done.returncode != 0:
             raise ValueError(f"the diff does not apply: {done.stderr.strip()[:300]}")
-        if not tests_supported():
+        if not pending_store.tests_supported():
             return "untested", "sandbox-exec not found; tests not run"
         code, out = run_sandboxed(argv, copy, root, timeout)
         return ("passed" if code == 0 else "failed"), f"exit {code}: {out.strip()}"
@@ -192,7 +192,7 @@ def stage_patch(
     timeout: int = PATCH_TEST_TIMEOUT,
 ) -> Record:
     from workgraph.agents import todo
-    from workgraph.agents.pending import _NAME_RE, APPLY_COMMAND, _path
+    from workgraph.agents.pending_store import _NAME_RE, APPLY_COMMAND, _path
     from workgraph.agents.secrets import looks_secret
     from workgraph.agents.worklog import agent_name
 
