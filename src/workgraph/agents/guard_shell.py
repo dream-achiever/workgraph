@@ -55,8 +55,9 @@ _ARRAY_REF_RE = re.compile(
 )
 # only a whole-list read is spliced exactly: $@, $*, ${@}, ${*}, ${a[@]}, ${a[*]}
 _EXACT_REF_RE = re.compile(r"\$(?:[@*]|\{[@*]\}|\{[A-Za-z_]\w*\[[@*]\]\})\Z")
-# shift / set -- move the positional parameters: no positional read is exact
-_SHIFTS_RE = re.compile(r"(?:^|[\s;&|({])(?:shift|set\s+--)(?=[\s;&|)}]|\Z)")
+# words that can move or reset the positional parameters (shift, set a b,
+# set -- a, eval, source): with any of them no positional read is exact
+_MOVES_ARGS = frozenset({"shift", "set", "eval", "source", "."})
 
 
 _ECHO = frozenset({"echo", "printf"})
@@ -737,7 +738,7 @@ def _expanded(command: str, cmds: list[_Cmd]) -> list[_Cmd]:
             continue
         arrays.setdefault(m.group(1), []).extend(w for s in segs for w in s.words)
     calls = [c.words[1:] for c in cmds if c.words and c.words[0] in funcs]
-    shifts = bool(_SHIFTS_RE.search(command))
+    shifts = any(_base(w) in _MOVES_ARGS for c in cmds for w in c.words)
     out: list[_Cmd] = []
     for cmd in cmds:
         words: list[str] = []
