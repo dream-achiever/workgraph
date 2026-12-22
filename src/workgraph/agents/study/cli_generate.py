@@ -16,6 +16,7 @@ from typing import Any, cast
 
 from workgraph import clock, featurelog
 from workgraph.agents.context import HubPaths
+from workgraph.agents.localmodels.backend import OutsideModelHours
 from workgraph.agents.study import (
     background,
     lockscreen,
@@ -28,6 +29,13 @@ from workgraph.agents.study import (
 from workgraph.agents.study.cli_jobs import (
     _improve_in_background as _improve_in_background,
 )
+
+
+def _hours_closed(exc: BaseException) -> str:
+    """The model hours closed while a pack was being written (2026-12-22 18:03:
+    a 15:26 writer reached 17:30). Each answer is saved as it is written, so the
+    next tick in the model hours goes on from there; not a failed concept."""
+    return f"model hours closed while writing ({exc}); progress saved, the next tick in the model hours goes on"
 
 
 def _generate_now(
@@ -99,6 +107,9 @@ def _prepare(
         except runner.PausedOnBattery as exc:
             _base()._log(str(exc))
             return 0
+        except OutsideModelHours as exc:
+            _base()._log(_hours_closed(exc))
+            return 0
         except runner.GenerationBusy as exc:
             print(f"study: {exc}", file=sys.stderr)
             return 1
@@ -155,6 +166,9 @@ def _generate(
         res = _base()._generate_now(paths, cfg, args.force, args.concept, on_battery)
     except runner.PausedOnBattery as exc:
         _base()._log(str(exc))
+        return 0
+    except OutsideModelHours as exc:
+        _base()._log(_hours_closed(exc))
         return 0
     except runner.GenerationBusy as exc:
         print(f"study: {exc}", file=sys.stderr)

@@ -70,6 +70,9 @@ def make_runtime(paths: HubPaths, feature: str | None = None) -> Runtime:
 class OutsideModelHours(ModelRuntimeError):
     """Background model work asked for outside the model hours."""
 
+    # the work waits for the next model hours; a feature span logs ``later``
+    featurelog_outcome = "later"
+
 
 class HoursGate:
     """A runtime whose model work waits for the model hours (ADR-0087)."""

@@ -1235,6 +1235,36 @@ def test_generate_wait_exits_quietly_when_paused(
     assert "last_error" not in runner.load_state(paths)
 
 
+def test_generate_wait_stops_quietly_when_model_hours_close_mid_pack(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Field bug 2026-12-22 18:03: a writer started at 15:26 reached 17:30; the
+    hours gate refused the next answer and the run was exit 1 + a failed
+    concept. Progress is saved per answer, so it waits, like on battery."""
+    from workgraph import featurelog
+    from workgraph.agents.localmodels.backend import OutsideModelHours
+
+    counted: list[Any] = []
+    monkeypatch.setattr(study_cli, "_count_failure", lambda *a, **k: counted.append(a))
+
+    @featurelog.feature("write-pack")
+    def closed(*a: Any, **k: Any) -> Any:
+        raise OutsideModelHours("outside model hours (09:00-17:30 mon-fri)")
+
+    monkeypatch.setattr(study_cli, "_generate_now", closed)
+    assert _cli(paths, "generate", "--wait") == 0
+    assert "model hours closed while writing" in capsys.readouterr().out
+    assert "last_error" not in runner.load_state(paths)
+    assert counted == []
+    rows = [
+        json.loads(line)
+        for f in featurelog.log_dir().glob("*.jsonl")
+        for line in f.read_text().splitlines()
+    ]
+    stage = [r for r in rows if r.get("ev") == "end" and r["path"].endswith("write-pack")]
+    assert stage and stage[-1]["outcome"] == "later"  # not a health failure
+
+
 def test_new_pack_announcement_click_opens_the_large_print_pdf(
     paths: HubPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:

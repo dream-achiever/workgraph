@@ -99,6 +99,13 @@ CORPUS = [
     # fail safe: unparseable shell falls back to whole-text matching
     ("echo 'unterminated && kubectl delete pod x", "ask"),
     ("f() { kubectl delete pod x; }; f", "ask"),
+    # field bug 2026-12-19..22: valid zsh/bash fell back (19 swallowed reports);
+    # the body of a function and the items of an array are still read as commands
+    ('W() { workgraph agents work "$@"; }; W list', "allow"),
+    ("f() { kubectl delete pod x -n prod; }", "deny"),
+    ('arr=(kubectl delete pod x -n prod); "${arr[@]}"', "deny"),
+    ("arr+=(a b); echo ok", "allow"),
+    ("echo $'it\\'s kubectl delete pod x'", "allow"),
     # field bug: a hyphenated data word (a CI job name) is not a command, even when
     # an interpreter forces whole-text matching
     ("python3 proof.py --job deployment-kubectl-apply-prod", "allow"),
@@ -134,6 +141,27 @@ def test_executed_commands_split() -> None:
     assert guard.executed_commands("") == []
     # garbage: the whole text comes back as one command
     assert guard.executed_commands("echo 'oops") == ["echo 'oops"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'W() { workgraph agents work "$@"; }; W list',
+        "a=(x y z); echo ok",
+        "echo $'a\\'b'",
+    ],
+)
+def test_valid_shell_is_split_not_fallen_back(command: str) -> None:
+    from workgraph.agents import guard_shell
+
+    assert guard_shell._split(command)[2] is False  # no swallowed ShellParseError
+
+
+def test_invalid_shell_still_falls_back() -> None:
+    from workgraph.agents import guard_shell
+
+    assert guard_shell._split("a | | b")[2] is True
+    assert guard_shell._split("echo $'open")[2] is True
 
 
 def test_decision_names_rule_and_matched_text(tmp_path: Path) -> None:

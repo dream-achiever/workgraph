@@ -454,7 +454,10 @@ class Span:
         elif issubclass(et, KeyboardInterrupt):
             row["outcome"] = "stopped"
         else:
-            row["outcome"] = "fail"
+            # an error class may say it is the surroundings, not a fault
+            # (``featurelog_outcome = "later"``: model hours closed mid-run)
+            declared = getattr(et, "featurelog_outcome", "")
+            row["outcome"] = declared if declared in ("later", "refused") else "fail"
             inner = getattr(ev, _MARK, None)
             if isinstance(inner, dict):  # logged by a sub-feature already
                 row |= inner | {"inner": inner.get("at_path", "")}

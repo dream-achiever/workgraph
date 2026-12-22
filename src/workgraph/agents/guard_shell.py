@@ -39,6 +39,11 @@ _KEYWORDS = frozenset(
 )
 
 
+# ``name()`` before a function body; ``name=`` / ``name+=`` before an array list
+_FUNC_NAME_RE = re.compile(r"[A-Za-z_][\w.:-]*\Z")
+_ARRAY_RE = re.compile(r"[A-Za-z_]\w*\+?=\Z")
+
+
 _ECHO = frozenset({"echo", "printf"})
 
 
@@ -259,6 +264,9 @@ class _Lexer:
                     word.append(nxt)
                     started = True
                 self.i += 2
+            elif c == "$" and nxt == "'":  # $'...': backslash escapes inside
+                word.append(self._ansi_c())
+                started = quoted = True
             elif c == "'":
                 j = s.find("'", self.i + 1)
                 if j < 0:
@@ -320,8 +328,17 @@ class _Lexer:
                 end_seg(piped=nxt != "|")
                 self.i += 2 if nxt in "|&" and nxt else 1
             elif c == "(":
-                if started:
+                text = "".join(word)
+                if started and not quoted and nxt == ")" and _FUNC_NAME_RE.match(text):
+                    # ``name() { body; }``: the body's commands are read as
+                    # commands; the name is not one (zsh ``W() {...}``)
+                    word, started = [], False
+                    self.i += 2
+                    continue
+                if started and not (not quoted and _ARRAY_RE.match(text)):
                     raise ShellParseError("function or array syntax")
+                # ``name=(a b)``: the assignment stays a word; the list is read
+                # like a subshell, so a command kept in an array is still checked
                 end_seg()
                 depth += 1
                 self.i += 1
@@ -378,6 +395,21 @@ class _Lexer:
                 out.append(c)
                 self.i += 1
         raise ShellParseError("unterminated double quote")
+
+    def _ansi_c(self) -> str:
+        """``$'...'`` from its ``$``: the text, a backslash keeps the next character."""
+        s, j, out = self.s, self.i + 2, []
+        while j < len(s):
+            if s[j] == "\\" and j + 1 < len(s):
+                out.append(s[j : j + 2])
+                j += 2
+            elif s[j] == "'":
+                self.i = j + 1
+                return "".join(out)
+            else:
+                out.append(s[j])
+                j += 1
+        raise ShellParseError("unterminated $' quote")
 
     def _backtick(self) -> str:
         s, j, out = self.s, self.i + 1, []

@@ -107,6 +107,20 @@ BUILTIN: list[dict[str, object]] = [
         "(`--disabled`).",
     },
     {
+        # a job's own Python lacks a package (workgraph's own modules are
+        # updated-mid-run, above). 2026-12-21/22: resolution-learning failed 17
+        # times on jsonschema and was filed as login-expired (a 401 earlier in
+        # the same traceback); it worked in a terminal whose VIRTUAL_ENV had it.
+        "name": "missing-python-module",
+        "match": [r"re:ModuleNotFoundError: No module named '?(?!workgraph\b)\w"],
+        "remedy": "The job's Python lacks a package. A `uv run` step needs "
+        "`--with PACKAGE` for it (`uv run --no-project` in a terminal uses that "
+        "terminal's VIRTUAL_ENV, so it can work there and fail as a job); a "
+        "plain python3 step needs it installed for that interpreter. Change "
+        "the step (a developer step: `workgraph agents schedule add NAME "
+        "--step ...` replaces the job).",
+    },
+    {
         "name": "network",
         "match": [
             "could not resolve host",
@@ -205,9 +219,32 @@ BUILTIN: list[dict[str, object]] = [
     },
 ]
 
+def start_ollama_argv(home: Path | None = None) -> list[str]:
+    """How this Mac starts Ollama: its ``ollama serve`` LaunchAgent, else the
+    app, else ``ollama serve`` in the background. ``open -a Ollama`` alone
+    failed every time on a Homebrew install with a LaunchAgent (2026-12-22
+    10:40: study writer, repair exit 1)."""
+    import os
+    import shutil
+
+    home = home or Path.home()
+    from workgraph.agents.localmodels import factcheck_setup
+
+    plist = factcheck_setup.find_server(home)
+    if plist is not None:
+        return ["/bin/launchctl", "kickstart", f"gui/{os.getuid()}/{plist.stem}"]
+    for apps in (Path("/Applications"), home / "Applications"):
+        if (apps / "Ollama.app").is_dir():
+            return ["/usr/bin/open", "-g", "-a", "Ollama"]
+    binary = shutil.which("ollama")
+    if binary:  # detached: the repair returns while the server keeps running
+        return ["/bin/sh", "-c", 'nohup "$0" serve >/dev/null 2>&1 &', binary]
+    return ["/usr/bin/open", "-g", "-a", "Ollama"]  # the old answer: says why
+
+
 # Allow-listed repairs: name -> argv builder. Local and reversible only.
 REPAIRS: dict[str, Callable[[str], list[str]]] = {
-    "start-ollama": lambda _arg: ["/usr/bin/open", "-g", "-a", "Ollama"],
+    "start-ollama": lambda _arg: start_ollama_argv(),
     "pull-model": lambda arg: ["ollama", "pull", arg],
 }
 
