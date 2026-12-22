@@ -45,10 +45,13 @@ _ARRAY_RE = re.compile(r"[A-Za-z_]\w*\+?=\Z")
 _DEFINES_RE = re.compile(r"[A-Za-z_][\w.:-]*\(\)|[A-Za-z_]\w*\+?=\(")
 _FUNC_DEF_RE = re.compile(r"(?:^|(?<=[\s;&|(]))([A-Za-z_][\w.:-]*)\(\)")
 _ARRAY_DEF_RE = re.compile(r"(?:^|(?<=[\s;&|(]))([A-Za-z_]\w*)\+?=\(")
-# "$@", "$*", "$1".."$9" (braced or not); an array read: $a, ${a}, ${a[@]:1}
-_POSITIONAL_RE = re.compile(r"\$(?:[@*1-9]|\{[@*1-9]\})\Z")
+# "$@", "$*", "$1", "${12}", "${@:1}", "${1:-x}", "${1#x}" ...; an array read:
+# $a, ${a}, ${a[@]}, ${a[@]:1}, ${a[*]/x/y}, ${!a[@]}
+_POSITIONAL_RE = re.compile(
+    r"\$(?:[@*1-9]|\{!?(?:[@*]|[1-9]\d*)(?:[^\w}].*)?\})\Z", re.S
+)
 _ARRAY_REF_RE = re.compile(
-    r"\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:\[[@*0-9]\])?(?::[^}]*)?\})\Z"
+    r"\$(?:([A-Za-z_]\w*)|\{!?([A-Za-z_]\w*)(?:\[[^]]*\])?(?:[^\w}\[].*)?\})\Z", re.S
 )
 
 
@@ -483,6 +486,7 @@ class _Cmd:
     words: list[str]
     text: str
     context: str = ""  # wrappers and outer commands (sudo, ssh host, bash -c)
+    unresolved: bool = False  # function/array text left a ``$`` word unexpanded
 
     def runs_any(self, programs: frozenset[str]) -> bool:
         return any(_base(w) in programs for w in self.words)
@@ -735,15 +739,19 @@ def _expanded(command: str, cmds: list[_Cmd]) -> list[_Cmd]:
             ref = _ARRAY_REF_RE.match(w)
             name = (ref.group(1) or ref.group(2)) if ref else ""
             words.extend(arrays.get(name, [w]))
-        if any(_POSITIONAL_RE.match(w) for w in words):
-            for args in calls:
-                first = next(i for i, w in enumerate(words) if _POSITIONAL_RE.match(w))
-                rest = [w for w in words[first:] if not _POSITIONAL_RE.match(w)]
-                new = words[:first] + args + rest
-                out.append(_Cmd(new, _join(new), cmd.context))
-        elif words != cmd.words:
-            out.append(_Cmd(words, _join(words), cmd.context))
+        variants = [words] if words != cmd.words or _unresolved(words) else []
+        if any(_POSITIONAL_RE.match(w) for w in words) and calls:
+            first = next(i for i, w in enumerate(words) if _POSITIONAL_RE.match(w))
+            rest = [w for w in words[first:] if not _POSITIONAL_RE.match(w)]
+            variants = [words[:first] + args + rest for args in calls]
+        for new in variants:  # a word still expanded: the guard asks (fail closed)
+            out.append(_Cmd(new, _join(new), cmd.context, _unresolved(new)))
     return out
+
+
+def _unresolved(words: list[str]) -> bool:
+    """A word still holds a ``$`` expansion (a ``$(...)`` body is split apart)."""
+    return any("$" in w.replace(_SUB, "") for w in words)
 
 
 def _split(command: str) -> tuple[list[_Cmd], list[str], bool]:

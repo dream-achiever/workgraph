@@ -124,6 +124,19 @@ CORPUS = [
     ('f() { kubectl "$@"; }; f get pods; f delete pod x', "ask"),
     ('f() { kubectl "$@"; }; f get pods', "allow"),
     ('a=(get pods); kubectl "${a[@]}"', "allow"),
+    # security review: every positional form (slices, defaults, operators, ${10})
+    ('f() { kubectl "${@:1}"; }; f delete pod x -n prod', "deny"),
+    ('f() { kubectl "${1:-get}" pod x -n prod; }; f delete', "deny"),
+    ('f() { kubectl "${1#x}" pod y -n prod; }; f delete', "deny"),
+    ('f() { kubectl "${10}"; }; f delete', "ask"),
+    ('a=(delete pod x -n prod); kubectl "${a[@]/x/y}"', "deny"),
+    # fail closed: a guarded program with a word left unexpanded asks
+    ('f() { kubectl get "$@"; }', "ask"),
+    ('a=(get pods); kubectl "${b[@]}"', "ask"),
+    ('f() { kubectl get pod "x$1"; }; f y', "ask"),
+    ('f() { psql -c "$1"; }; f "$Q"', "ask"),
+    ('f() { ls "$HOME"; }; f', "allow"),
+    ('a=(x); echo "${a[@]}"', "allow"),
     ("echo $'it\\'s kubectl delete pod x'", "allow"),
     # field bug: a hyphenated data word (a CI job name) is not a command, even when
     # an interpreter forces whole-text matching

@@ -229,6 +229,10 @@ def _inherited_prod(prod_re: re.Pattern[str]) -> bool:
     return any(prod_re.search(v.lower()) for v in vals if v)
 
 
+# Programs some shell rule or client check guards (kubectl, git, psql, ...).
+_GUARDED_PROGRAMS = _DIRECT_CLIENTS.union(*(r.programs for r in SHELL_RULES))
+
+
 def classify_shell(command: str, policy: dict[str, Any]) -> Decision:
     cmds, assigns, whole_text = _split(command)
     prod_re = _prod_re(policy)
@@ -260,6 +264,20 @@ def classify_shell(command: str, policy: dict[str, Any]) -> Decision:
                     rule.fix,
                     rule.strict or prod,
                     _short(found.group(0)),
+                )
+            )
+        if cmd.unresolved and cmd.runs_any(_GUARDED_PROGRAMS):
+            best.raise_to(
+                Decision(
+                    ASK,
+                    "shell-unresolved",
+                    "shell-unresolved: a guarded program gets a word a shell"
+                    " function or array leaves unexpanded",
+                    "An agent ran a guarded program through a shell function or"
+                    " array the guard could not expand.",
+                    "Write the command out in full instead of a function or array.",
+                    False,
+                    _short(cmd.text),
                 )
             )
         best.raise_to(_direct_client(cmd, text, hosts))
