@@ -154,7 +154,11 @@ def _run(paths: HubPaths, command: str, **kw: Any) -> int:
 
 def test_cli_holidays(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     paths = HubPaths(tmp_path)
-    future = (dt.date.today() + dt.timedelta(days=3)).isoformat()
+    day = dt.date.today() + dt.timedelta(days=3)
+    # a day that is not already off: on 2026-12-22 today+3 was Christmas
+    while holidays.builtin_name("IN", day) or day.strftime("%m-%d") == "01-01":
+        day += dt.timedelta(days=1)
+    future = day.isoformat()
     assert _run(paths, "holidays", country="in", yearly="01-01") == 0
     out = capsys.readouterr().out
     assert "IN calendar" in out and "every year on 01-01" in out
