@@ -1,0 +1,29 @@
+src/workgraph/agents/guard_shell.py
+  s_684e9e22640f7d::t_ac034028fea4b2 492
+  s_684e9e22640f7d::t_b52f8c8605e7d3 745-746,753-755,759-762
+  s_684e9e22640f7d::t_3364900a4f7669 56-57
+  s_684e9e22640f7d::t_be69644e002336 763-764
+tests/test_agents_guard_parsing.py
+  s_684e9e22640f7d::t_2b7ff01339e56f 138-140,143-144
+  s_684e9e22640f7d::t_1ce13300b5c865 142
+  s_684e9e22640f7d::t_96bc34e51621e0 141
+src/workgraph/agents/guard.py
+  s_684e9e22640f7d::t_6a6d5465e79571 274-277
+  s_684e9e22640f7d::t_72938b963bc561 269
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2b7019da8827c5d9a4532555a67b08b358d28119",
+  "prompts": {},
+  "sessions": {
+    "s_684e9e22640f7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55966abc-0f97-4c73-b3d3-4ad7f61fab4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
