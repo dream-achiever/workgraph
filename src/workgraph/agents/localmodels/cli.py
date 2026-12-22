@@ -490,7 +490,7 @@ def _cmd_hours(args: argparse.Namespace, paths: HubPaths) -> int:
     state = (
         "open now"
         if current.open_at(now) and not wfh_today and not holiday_today
-        else (f"closed; opens {nxt:%a %H:%M}" if nxt else "closed")
+        else (f"closed; opens {hours.opening(nxt, now)}" if nxt else "closed")
     )
     print(f"model hours: {current.label()} ({state})")
     if wfh_today:

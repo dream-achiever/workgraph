@@ -1261,7 +1261,9 @@ def test_generate_wait_stops_quietly_when_model_hours_close_mid_pack(
         for f in featurelog.log_dir().glob("*.jsonl")
         for line in f.read_text().splitlines()
     ]
-    stage = [r for r in rows if r.get("ev") == "end" and r["path"].endswith("write-pack")]
+    stage = [
+        r for r in rows if r.get("ev") == "end" and r["path"].endswith("write-pack")
+    ]
     assert stage and stage[-1]["outcome"] == "later"  # not a health failure
 
 

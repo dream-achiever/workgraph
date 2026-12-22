@@ -265,5 +265,13 @@ def closed_reason(paths: HubPaths, now: dt.datetime | None = None) -> str:
         return why
     hours = load_safe(paths)
     nxt = next_open(paths, now, hours)
-    when = f"; next {nxt:%a %H:%M}" if nxt else ""
+    when = f"; next {opening(nxt, now)}" if nxt else ""
     return f"outside model hours ({hours.label()}{when})"
+
+
+def opening(nxt: dt.datetime, now: dt.datetime) -> str:
+    """``Mon 09:00``; a week or more away also names the date (2026-12-22:
+    "next Mon 09:00" on a Tuesday meant Mon 2027-01-04, after the WFH days)."""
+    if (nxt.date() - now.date()).days >= 7:
+        return f"{nxt:%a %Y-%m-%d %H:%M}"
+    return f"{nxt:%a %H:%M}"

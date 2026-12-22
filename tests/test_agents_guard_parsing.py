@@ -105,6 +105,10 @@ CORPUS = [
     ("f() { kubectl delete pod x -n prod; }", "deny"),
     ('arr=(kubectl delete pod x -n prod); "${arr[@]}"', "deny"),
     ("arr+=(a b); echo ok", "allow"),
+    # security review: a function/array that runs its data stays caught
+    ('f() { "$@"; }; f kubectl delete pod x -n prod', "deny"),
+    ('a=(x kubectl delete pod y -n prod); "${a[@]:1}"', "deny"),
+    ("g() { eval \"$1\"; }; g 'kubectl delete pod x -n prod'", "deny"),
     ("echo $'it\\'s kubectl delete pod x'", "allow"),
     # field bug: a hyphenated data word (a CI job name) is not a command, even when
     # an interpreter forces whole-text matching
@@ -146,7 +150,7 @@ def test_executed_commands_split() -> None:
 @pytest.mark.parametrize(
     "command",
     [
-        'W() { workgraph agents work "$@"; }; W list',
+        "f() { ls -l; }; f",
         "a=(x y z); echo ok",
         "echo $'a\\'b'",
     ],
@@ -162,6 +166,11 @@ def test_invalid_shell_still_falls_back() -> None:
 
     assert guard_shell._split("a | | b")[2] is True
     assert guard_shell._split("echo $'open")[2] is True
+    # a function or array plus a command word that is an expansion: whole text
+    assert guard_shell._split('f() { "$@"; }; f ls')[2] is True
+    assert guard_shell._split('a=(ls -l); "${a[@]}"')[2] is True
+    # any expanded word, not only the command word (security review)
+    assert guard_shell._split('f() { ls "$@"; }; f -l')[2] is True
 
 
 def test_decision_names_rule_and_matched_text(tmp_path: Path) -> None:

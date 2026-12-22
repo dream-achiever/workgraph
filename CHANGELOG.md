@@ -12,6 +12,14 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.2] - 2026-12-22
+
+- perf(cli): build a workgraph agents command's parser only when the command line names it, so --version and --help stop importing every feature (682 -> 303 modules)
+- perf(hooks): read workgraph.__version__ on first use so the guard and trigger hooks stop importing importlib.metadata
+- fix(hooks): keep workgraph.version and PackageNotFoundError reachable after the lazy version read, so patches of the old names still work
+- fix(agents): parse shell functions and arrays in the guard and wait for the model hours instead of failing a study pack that runs past them
+- perf(guard): load append_text only when the guard writes a log line, so an allowed tool call no longer imports workgraph.state and sqlite3
+
 ## [0.176.1] - 2026-12-22
 
 - refactor(core): move the SIGUSR1 stack dump to platform module stackdump so __main__ no longer imports support

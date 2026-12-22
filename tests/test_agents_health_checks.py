@@ -128,6 +128,25 @@ def test_job_leads_missing_list_fails_and_too_many_source_errors_fail(
     assert any("career-leads failed at 12:20" in n for n in cell.notes)
 
 
+def test_job_leads_gone_boards_do_not_fail_the_list(tmp_path: Path) -> None:
+    """Field bug 2026-12-20..22: 10 boards answering 404 for the whole board
+    failed every day's list, while ``boards-not-found`` already reports them."""
+    paths = health_hub.make(tmp_path, leads_days=("2026-12-10",))
+    leads = paths.agents_dir / "career" / "leads"
+    gone = "error: HTTPError: HTTP Error 404: Not Found"
+    status = {f"greenhouse:b{i}": gone for i in range(10)} | {"ok": "3 leads"}
+    (leads / "2026-12-10.json").write_text(json.dumps({"status": status}))
+    cell = _cell(_run(paths), "job-leads", "2026-12-10")
+    assert cell.status == "pass", cell.why
+    assert "10 board(s) not found (issue boards-not-found)" in cell.why
+    # other errors still count, and a 404 from a non-board source still counts
+    status |= {f"s{i}": "error: HTTP 500" for i in range(3)}
+    status |= {"remoteok": gone}
+    (leads / "2026-12-10.json").write_text(json.dumps({"status": status}))
+    cell = _cell(_run(paths), "job-leads", "2026-12-10")
+    assert cell.status == "fail" and "4 sources failed (limit 3)" in cell.why
+
+
 def test_site_index_reads_pages_in_the_last_24h(tmp_path: Path) -> None:
     res = _run(health_hub.make(tmp_path))
     cell = _cell(res, "site-index", "2026-12-10")

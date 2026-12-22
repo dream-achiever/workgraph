@@ -31,14 +31,27 @@ from pathlib import Path
 from typing import Any
 
 from workgraph.agents.context import HubPaths
+from workgraph.agents.hub.ollama_agent import (  # moved down a layer (ADR-0105)
+    KNOWN as KNOWN,
+)
+from workgraph.agents.hub.ollama_agent import (
+    PROXY_LABEL as PROXY_LABEL,
+)
+from workgraph.agents.hub.ollama_agent import (
+    _is_ollama_serve as _is_ollama_serve,
+)
+from workgraph.agents.hub.ollama_agent import (
+    agents_dir as agents_dir,
+)
+from workgraph.agents.hub.ollama_agent import (
+    find_server as find_server,
+)
 from workgraph.agents.localmodels import factcheck_proxy as proxy
 from workgraph.agents.localmodels import factcheck_runner as runner
 from workgraph.state import write_bytes_atomic
 
-PROXY_LABEL = "com.workgraph.factcheck"
 LISTEN = f"http://127.0.0.1:{runner.LISTEN_PORT}"
 UPSTREAM_HOST = "127.0.0.1:11435"
-KNOWN = ("com.ollama.serve", "homebrew.mxcl.ollama")
 WAIT_SECONDS = 30.0
 
 Run = Callable[[list[str]], "subprocess.CompletedProcess[str]"]
@@ -65,10 +78,6 @@ def _domain() -> str:
     return f"gui/{os.getuid()}"
 
 
-def agents_dir(home: Path) -> Path:
-    return home / "Library" / "LaunchAgents"
-
-
 def proxy_plist_path(home: Path) -> Path:
     return agents_dir(home) / f"{PROXY_LABEL}.plist"
 
@@ -82,30 +91,6 @@ def backup_path(home: Path, label: str) -> Path:
         / "factcheck"
         / f"{label}.plist"
     )
-
-
-def _is_ollama_serve(data: dict[str, Any]) -> bool:
-    argv = [str(a) for a in data.get("ProgramArguments") or []]
-    return bool(argv) and Path(argv[0]).name == "ollama" and "serve" in argv[1:]
-
-
-def find_server(home: Path) -> Path | None:
-    """The LaunchAgent plist that runs ``ollama serve``, or None."""
-    d = agents_dir(home)
-    known = [d / f"{label}.plist" for label in KNOWN]
-    others = (
-        sorted(p for p in d.glob("*.plist") if p not in known) if d.is_dir() else []
-    )
-    for path in [*known, *others]:
-        if path.name == f"{PROXY_LABEL}.plist" or not path.is_file():
-            continue
-        try:
-            data = plistlib.loads(path.read_bytes())
-        except (OSError, ValueError, plistlib.InvalidFileException):
-            continue
-        if isinstance(data, dict) and _is_ollama_serve(data):
-            return path
-    return None
 
 
 def proxy_plist(paths: HubPaths) -> dict[str, Any]:

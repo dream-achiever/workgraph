@@ -42,6 +42,7 @@ _KEYWORDS = frozenset(
 # ``name()`` before a function body; ``name=`` / ``name+=`` before an array list
 _FUNC_NAME_RE = re.compile(r"[A-Za-z_][\w.:-]*\Z")
 _ARRAY_RE = re.compile(r"[A-Za-z_]\w*\+?=\Z")
+_DEFINES_RE = re.compile(r"[A-Za-z_][\w.:-]*\(\)|[A-Za-z_]\w*\+?=\(")
 
 
 _ECHO = frozenset({"echo", "printf"})
@@ -711,6 +712,14 @@ def _split(command: str) -> tuple[list[_Cmd], list[str], bool]:
         return [_Cmd(text.split(), text)], [], True
     try:
         _analyse(command, "", 0, out, assigns)
+        if _DEFINES_RE.search(command) and any(
+            "$" in w or "`" in w for c in out for w in c.words
+        ):
+            # a function or array can run a command its text only names as
+            # data (``f() { "$@"; }; f prog args``): match the whole text, as
+            # before these shapes were parsed
+            text = " ".join(command.split())
+            return [_Cmd(text.split(), text)], [], True
         return out, assigns, False
     except Exception:  # unreadable shell: match the whole text, as before B1
         from workgraph import report  # lazy: the guard's hot path stays light

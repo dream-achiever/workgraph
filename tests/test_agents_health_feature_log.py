@@ -186,7 +186,10 @@ def test_autofix_runs_an_allow_listed_repair_once_a_day(tmp_path: Path) -> None:
 
     done = autofix.run(paths, NOW, runner=runner, ask=lambda *a: {})
     assert [f.kind for f in done] == ["repair"] and done[0].held
-    assert ran == [["/usr/bin/open", "-g", "-a", "Ollama"]]
+    from workgraph.agents.schedule import remedies
+
+    # how this Mac starts Ollama (LaunchAgent, app or `ollama serve`), 2026-12-22
+    assert ran == [remedies.start_ollama_argv()]
     assert autofix.run(paths, NOW, runner=runner, ask=lambda *a: {}) == []
     assert len(ran) == 1  # once a day per failure
     assert "nothing to undo" in fixes.undo(paths, done[0].id)

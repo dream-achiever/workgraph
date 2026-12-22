@@ -98,3 +98,11 @@ def test_cli_on_a_wfh_day_is_closed_and_opens_the_next_day(
     data = json.loads(run(True).strip().splitlines()[-1])
     assert data["open_now"] is False and data["wfh_today"] is True
     assert data["next_open"] == f"{tomorrow.isoformat()}T00:00"
+
+
+def test_opening_names_the_date_when_a_week_or_more_away() -> None:
+    """2026-12-22 (Tue): "next Mon 09:00" meant Mon 2027-01-04, after eight
+    work-from-home days; the message now says so. Near days stay short."""
+    tue = dt.datetime(2026, 12, 22, 22, 0)
+    assert hours.opening(dt.datetime(2026, 12, 28, 9, 0), tue) == "Mon 09:00"
+    assert hours.opening(dt.datetime(2027, 1, 4, 9, 0), tue) == "Mon 2027-01-04 09:00"

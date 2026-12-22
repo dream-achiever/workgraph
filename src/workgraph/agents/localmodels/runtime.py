@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -127,6 +128,14 @@ class RegistryInfo:
     size: int  # bytes of all layers (download size)
     licence_text: str
     has_weights: bool
+
+
+# a runner that could not get memory for the model (Metal/MLX, llama.cpp, CUDA)
+OUT_OF_MEMORY = re.compile(
+    r"insufficient memory|out of memory|failed to allocate|"
+    r"requires more system memory",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -243,15 +252,35 @@ class Ollama:
         try:
             r = self._req("/api/chat", payload, timeout=timeout)
         except ModelRuntimeError as exc:
-            if "think" not in str(exc).lower():
+            if OUT_OF_MEMORY.search(str(exc)) and self._unload_others(model):
+                r = self._req("/api/chat", payload, timeout=timeout)
+            elif "think" not in str(exc).lower():
                 raise
-            payload.pop("think")  # model without a thinking switch
-            r = self._req("/api/chat", payload, timeout=timeout)
+            else:
+                payload.pop("think")  # model without a thinking switch
+                r = self._req("/api/chat", payload, timeout=timeout)
         return {
             "text": str((r.get("message") or {}).get("content", "")).strip(),
             "tokens": int(r.get("eval_count") or 0),
             "seconds": round((r.get("total_duration") or 0) / 1e9, 1),
         }
+
+    def _unload_others(self, model: str) -> bool:
+        """Unload every other loaded model (``keep_alive: 0``); True when one
+        was. They load again when next asked for. 2026-12-21/22: evolve's
+        chat got HTTP 500 "mlx ... Insufficient Memory" with other models
+        still held in memory."""
+        try:
+            others = [
+                str(m.get("name") or m.get("model"))
+                for m in self.loaded()
+                if (m.get("name") or m.get("model")) not in (model, None)
+            ]
+            for name in others:
+                self._req("/api/generate", {"model": name, "keep_alive": 0}, timeout=60)
+        except ModelRuntimeError:
+            return False
+        return bool(others)
 
     def embed(self, model: str, texts: list[str], timeout: float) -> list[list[float]]:
         require_local_model(model)

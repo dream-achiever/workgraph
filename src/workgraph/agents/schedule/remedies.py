@@ -219,6 +219,7 @@ BUILTIN: list[dict[str, object]] = [
     },
 ]
 
+
 def start_ollama_argv(home: Path | None = None) -> list[str]:
     """How this Mac starts Ollama: its ``ollama serve`` LaunchAgent, else the
     app, else ``ollama serve`` in the background. ``open -a Ollama`` alone
@@ -228,9 +229,9 @@ def start_ollama_argv(home: Path | None = None) -> list[str]:
     import shutil
 
     home = home or Path.home()
-    from workgraph.agents.localmodels import factcheck_setup
+    from workgraph.agents.hub.ollama_agent import find_server
 
-    plist = factcheck_setup.find_server(home)
+    plist = find_server(home)
     if plist is not None:
         return ["/bin/launchctl", "kickstart", f"gui/{os.getuid()}/{plist.stem}"]
     for apps in (Path("/Applications"), home / "Applications"):

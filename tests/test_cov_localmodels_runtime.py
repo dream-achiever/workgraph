@@ -150,10 +150,59 @@ def test_chat_retries_without_think_for_models_that_lack_it() -> None:
 
 
 def test_chat_other_errors_propagate() -> None:
-    rt, op = _ollama({f"{URL}/api/chat": _http_error(URL, 500, b"out of memory")})
+    rt, op = _ollama(
+        {
+            f"{URL}/api/chat": _http_error(URL, 500, b"out of memory"),
+            f"{URL}/api/ps": {"models": [{"name": "m:1b"}]},  # nothing else to free
+        }
+    )
     with pytest.raises(ModelRuntimeError, match="out of memory"):
         rt.chat("m:1b", "s", "u", max_tokens=1, num_ctx=1, timeout=1)
-    assert len(op.requests) == 1  # no retry
+    assert [r["url"] for r in op.requests].count(f"{URL}/api/chat") == 1  # no retry
+
+
+def test_chat_out_of_memory_unloads_other_models_and_retries_once() -> None:
+    """Field bug 2026-12-21/22 (evolve): HTTP 500 "mlx runner failed: ...
+    Insufficient Memory" while other models were still loaded."""
+    tries: list[int] = []
+
+    def chat(body: dict[str, Any]) -> Any:
+        tries.append(1)
+        if len(tries) == 1:
+            return _http_error(
+                URL,
+                500,
+                b'{"error":"mlx runner failed: panic: mlx: [METAL] '
+                b'Command buffer execution failed: Insufficient Memory"}',
+            )
+        return {"message": {"content": "ok"}}
+
+    rt, op = _ollama(
+        {
+            f"{URL}/api/chat": chat,
+            f"{URL}/api/ps": {"models": [{"name": "big:20b"}, {"name": "m:1b"}]},
+            f"{URL}/api/generate": {},
+        }
+    )
+    assert rt.chat("m:1b", "s", "u", max_tokens=1, num_ctx=1, timeout=1)["text"] == "ok"
+    unloads = [r["body"] for r in op.requests if r["url"].endswith("/api/generate")]
+    assert unloads == [{"model": "big:20b", "keep_alive": 0}]  # never the one asked for
+    assert len(tries) == 2
+
+
+def test_chat_out_of_memory_twice_still_raises() -> None:
+    rt, op = _ollama(
+        {
+            f"{URL}/api/chat": lambda body: _http_error(
+                URL, 500, b"Insufficient Memory"
+            ),
+            f"{URL}/api/ps": {"models": [{"name": "big:20b"}]},
+            f"{URL}/api/generate": {},
+        }
+    )
+    with pytest.raises(ModelRuntimeError, match="Insufficient Memory"):
+        rt.chat("m:1b", "s", "u", max_tokens=1, num_ctx=1, timeout=1)
+    assert [r["url"] for r in op.requests].count(f"{URL}/api/chat") == 2
 
 
 def test_pull_streams_progress_and_skips_blank_lines() -> None:

@@ -178,6 +178,14 @@ def job_leads(ctx: Ctx, day: dt.date) -> Cell:
         return Cell("job-leads", day, "fail", "no leads list", fails)
     status = read_obj(folder / f"{day.isoformat()}.json").get("status") or {}
     errors = sorted(k for k, v in status.items() if str(v).startswith("error"))
+    # a board that answers 404/410 for the whole board is its own issue
+    # (boards-not-found, you decide each one); it does not fail the list too
+    # (2026-12-20..22: 10 gone boards made every day's list "fail")
+    boards = feature_hooks.load("career.leads.boards")
+    gone = [
+        k for k in errors if boards.is_board(k) and boards.gone_code(str(status[k]))
+    ]
+    errors = [k for k in errors if k not in gone]
     if len(errors) > LEADS_SOURCE_ERRORS_MAX:
         return Cell(
             "job-leads",
@@ -188,6 +196,8 @@ def job_leads(ctx: Ctx, day: dt.date) -> Cell:
             fails,
         )
     why = "list made" + (f"; {len(errors)} source(s) failed" if errors else "")
+    if gone:
+        why += f"; {len(gone)} board(s) not found (issue boards-not-found)"
     return Cell("job-leads", day, "pass", why, fails)
 
 

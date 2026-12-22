@@ -35,7 +35,10 @@ def _hours_closed(exc: BaseException) -> str:
     """The model hours closed while a pack was being written (2026-12-22 18:03:
     a 15:26 writer reached 17:30). Each answer is saved as it is written, so the
     next tick in the model hours goes on from there; not a failed concept."""
-    return f"model hours closed while writing ({exc}); progress saved, the next tick in the model hours goes on"
+    return (
+        f"model hours closed while writing ({exc}); progress saved, "
+        "the next tick in the model hours goes on"
+    )
 
 
 def _generate_now(
