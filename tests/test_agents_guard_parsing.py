@@ -135,6 +135,13 @@ CORPUS = [
     ('a=(get pods); kubectl "${b[@]}"', "ask"),
     ('f() { kubectl get pod "x$1"; }; f y', "ask"),
     ('f() { psql -c "$1"; }; f "$Q"', "ask"),
+    # an operator changes the value: the splice is a guess, so at least ask
+    ('f() { "${1#x}" delete pod y -n prod; }; f xkubectl', "ask"),
+    ('f() { kubectl "${1#x}" pod y -n prod; }; f xdelete', "ask"),
+    ('a=(xelete pod y -n prod); kubectl "${a[@]/xelete/delete}"', "deny"),
+    ('a=(xelete pod y); kubectl "${a[@]/x/d}"', "ask"),
+    ('f() { "${1#x}" status; }; f xgit', "ask"),
+    ('f() { "$@"; }; f ls -l', "allow"),
     ('f() { ls "$HOME"; }; f', "allow"),
     ('a=(x); echo "${a[@]}"', "allow"),
     ("echo $'it\\'s kubectl delete pod x'", "allow"),

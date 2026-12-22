@@ -53,6 +53,8 @@ _POSITIONAL_RE = re.compile(
 _ARRAY_REF_RE = re.compile(
     r"\$(?:([A-Za-z_]\w*)|\{!?([A-Za-z_]\w*)(?:\[[^]]*\])?(?:[^\w}\[].*)?\})\Z", re.S
 )
+# a plain read whose value the splice gets right: $1, $@, ${a}, ${a[@]}
+_EXACT_REF_RE = re.compile(r"\$(?:[@*]|\w+|\{(?:[@*]|\w+)(?:\[[@*]\])?\})\Z")
 
 
 _ECHO = frozenset({"echo", "printf"})
@@ -487,6 +489,7 @@ class _Cmd:
     text: str
     context: str = ""  # wrappers and outer commands (sudo, ssh host, bash -c)
     unresolved: bool = False  # function/array text left a ``$`` word unexpanded
+    dynamic_program: bool = False  # ...and that word is the command word itself
 
     def runs_any(self, programs: frozenset[str]) -> bool:
         return any(_base(w) in programs for w in self.words)
@@ -739,14 +742,24 @@ def _expanded(command: str, cmds: list[_Cmd]) -> list[_Cmd]:
             ref = _ARRAY_REF_RE.match(w)
             name = (ref.group(1) or ref.group(2)) if ref else ""
             words.extend(arrays.get(name, [w]))
+        # ${1#x}, ${@:1}, ${a[@]/x/y} change the value: the splice is a guess
+        inexact = [_inexact(w) for w in cmd.words]
         variants = [words] if words != cmd.words or _unresolved(words) else []
         if any(_POSITIONAL_RE.match(w) for w in words) and calls:
             first = next(i for i, w in enumerate(words) if _POSITIONAL_RE.match(w))
             rest = [w for w in words[first:] if not _POSITIONAL_RE.match(w)]
             variants = [words[:first] + args + rest for args in calls]
         for new in variants:  # a word still expanded: the guard asks (fail closed)
-            out.append(_Cmd(new, _join(new), cmd.context, _unresolved(new)))
+            program = bool(cmd.words) and (inexact[0] or _unresolved(new[:1]))
+            unresolved = any(inexact) or _unresolved(new)
+            out.append(_Cmd(new, _join(new), cmd.context, unresolved, program))
     return out
+
+
+def _inexact(word: str) -> bool:
+    """A positional or array read that is not a plain ``$1``/``"${a[@]}"``."""
+    ref = _POSITIONAL_RE.match(word) or _ARRAY_REF_RE.match(word)
+    return bool(ref) and not _EXACT_REF_RE.match(word)
 
 
 def _unresolved(words: list[str]) -> bool:

@@ -266,15 +266,15 @@ def classify_shell(command: str, policy: dict[str, Any]) -> Decision:
                     _short(found.group(0)),
                 )
             )
-        if cmd.unresolved and cmd.runs_any(_GUARDED_PROGRAMS):
+        if cmd.dynamic_program or (cmd.unresolved and cmd.runs_any(_GUARDED_PROGRAMS)):
             best.raise_to(
                 Decision(
                     ASK,
                     "shell-unresolved",
-                    "shell-unresolved: a guarded program gets a word a shell"
-                    " function or array leaves unexpanded",
-                    "An agent ran a guarded program through a shell function or"
-                    " array the guard could not expand.",
+                    "shell-unresolved: a shell function or array leaves the"
+                    " program, or a word of a guarded program, unexpanded",
+                    "An agent ran a command through a shell function or array"
+                    " the guard could not expand.",
                     "Write the command out in full instead of a function or array.",
                     False,
                     _short(cmd.text),
