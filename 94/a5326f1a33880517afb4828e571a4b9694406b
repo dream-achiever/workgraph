@@ -1,0 +1,52 @@
+tests/test_cov_localmodels_runtime.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 153-158,161-205
+src/workgraph/agents/schedule/remedies.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 222,232,234
+tests/test_agents_health_feature_log.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 189-192
+src/workgraph/agents/hub/ollama_agent.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 1-45
+src/workgraph/agents/localmodels/factcheck_setup.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 34-48
+src/workgraph/agents/localmodels/cli.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 493
+src/workgraph/agents/study/cli_generate.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 38-41
+tests/test_cov_guard.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 26-27
+tests/test_agents_guard_parsing.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 108-111,153,169-173
+tests/test_cov_study_cli.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 1264-1266
+src/workgraph/agents/guard_shell.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 45,715-722
+tests/test_agents_model_hours_dayoff.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 101-108
+src/workgraph/agents/localmodels/runtime.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 17,133-140,255-257,259-261,268-283
+  s_684e9e22640f7d::t_40992bd749ffba 284
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 25
+src/workgraph/agents/hub/model_hours.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 268,270-277
+src/workgraph/agents/health/checks.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 181-188,199-200
+tests/test_agents_health_checks.py
+  s_684e9e22640f7d::t_2a2df8cd8afcaf 131-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "94a5326f1a33880517afb4828e571a4b9694406b",
+  "prompts": {},
+  "sessions": {
+    "s_684e9e22640f7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55966abc-0f97-4c73-b3d3-4ad7f61fab4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
