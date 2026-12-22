@@ -1,0 +1,24 @@
+src/workgraph/agents/guard_shell.py
+  s_684e9e22640f7d::t_6cf5a98e66f88c 715-722
+  s_684e9e22640f7d::t_0edc3bc12ebd02 45
+tests/test_agents_guard_parsing.py
+  s_684e9e22640f7d::t_0edc3bc12ebd02 108-111,153,169-173
+tests/test_cov_guard.py
+  s_684e9e22640f7d::t_167bcc5168b45f 26-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4ddf0147ab5d3613f97ca7d21fe9f2a76ad1290c",
+  "prompts": {},
+  "sessions": {
+    "s_684e9e22640f7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55966abc-0f97-4c73-b3d3-4ad7f61fab4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
