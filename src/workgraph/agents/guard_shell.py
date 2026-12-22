@@ -43,6 +43,13 @@ _KEYWORDS = frozenset(
 _FUNC_NAME_RE = re.compile(r"[A-Za-z_][\w.:-]*\Z")
 _ARRAY_RE = re.compile(r"[A-Za-z_]\w*\+?=\Z")
 _DEFINES_RE = re.compile(r"[A-Za-z_][\w.:-]*\(\)|[A-Za-z_]\w*\+?=\(")
+_FUNC_DEF_RE = re.compile(r"(?:^|(?<=[\s;&|(]))([A-Za-z_][\w.:-]*)\(\)")
+_ARRAY_DEF_RE = re.compile(r"(?:^|(?<=[\s;&|(]))([A-Za-z_]\w*)\+?=\(")
+# "$@", "$*", "$1".."$9" (braced or not); an array read: $a, ${a}, ${a[@]:1}
+_POSITIONAL_RE = re.compile(r"\$(?:[@*1-9]|\{[@*1-9]\})\Z")
+_ARRAY_REF_RE = re.compile(
+    r"\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:\[[@*0-9]\])?(?::[^}]*)?\})\Z"
+)
 
 
 _ECHO = frozenset({"echo", "printf"})
@@ -703,6 +710,42 @@ def _unmodelled(command: str) -> bool:
     return bool(_WRITES_RE.search(command) and _RUNS_FILE_RE.search(command))
 
 
+def _expanded(command: str, cmds: list[_Cmd]) -> list[_Cmd]:
+    """Commands with function arguments and array items put back in.
+
+    Whole-text matching needs the program and its verb side by side; a function
+    (``f() { prog "$@"; }; f verb``) or an array (``a=(verb); prog "${a[@]}"``)
+    keeps them apart. Each ``"$@"``/``"$1"`` word gets the arguments of every
+    call of a defined function, and each array read gets all the array's items
+    (a slice keeps them all). Extra commands only: nothing is lowered.
+    """
+    funcs = set(_FUNC_DEF_RE.findall(command))
+    arrays: dict[str, list[str]] = {}
+    for m in _ARRAY_DEF_RE.finditer(command):
+        try:
+            segs = _Lexer(command, m.end()).parse(in_sub=True)
+        except ShellParseError:
+            continue
+        arrays.setdefault(m.group(1), []).extend(w for s in segs for w in s.words)
+    calls = [c.words[1:] for c in cmds if c.words and c.words[0] in funcs]
+    out: list[_Cmd] = []
+    for cmd in cmds:
+        words: list[str] = []
+        for w in cmd.words:
+            ref = _ARRAY_REF_RE.match(w)
+            name = (ref.group(1) or ref.group(2)) if ref else ""
+            words.extend(arrays.get(name, [w]))
+        if any(_POSITIONAL_RE.match(w) for w in words):
+            for args in calls:
+                first = next(i for i, w in enumerate(words) if _POSITIONAL_RE.match(w))
+                rest = [w for w in words[first:] if not _POSITIONAL_RE.match(w)]
+                new = words[:first] + args + rest
+                out.append(_Cmd(new, _join(new), cmd.context))
+        elif words != cmd.words:
+            out.append(_Cmd(words, _join(words), cmd.context))
+    return out
+
+
 def _split(command: str) -> tuple[list[_Cmd], list[str], bool]:
     """``(commands, variable assignments, fell back to whole text)``."""
     out: list[_Cmd] = []
@@ -719,7 +762,7 @@ def _split(command: str) -> tuple[list[_Cmd], list[str], bool]:
             # data (``f() { "$@"; }; f prog args``): match the whole text, as
             # before these shapes were parsed
             text = " ".join(command.split())
-            return [_Cmd(text.split(), text)], [], True
+            return [_Cmd(text.split(), text), *_expanded(command, out)], [], True
         return out, assigns, False
     except Exception:  # unreadable shell: match the whole text, as before B1
         from workgraph import report  # lazy: the guard's hot path stays light

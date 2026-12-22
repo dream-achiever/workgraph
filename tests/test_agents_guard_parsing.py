@@ -109,6 +109,21 @@ CORPUS = [
     ('f() { "$@"; }; f kubectl delete pod x -n prod', "deny"),
     ('a=(x kubectl delete pod y -n prod); "${a[@]:1}"', "deny"),
     ("g() { eval \"$1\"; }; g 'kubectl delete pod x -n prod'", "deny"),
+    # the program in the function or array, its verb in the call or the items:
+    # arguments and items are put back in before matching
+    ('f() { kubectl "$@"; }; f delete pod x -n prod', "deny"),
+    ('a=(delete pod x -n prod); kubectl "${a[@]}"', "deny"),
+    ('f() { kubectl "$@"; }; f delete pod x', "ask"),
+    ('a=(delete pod x); kubectl "${a[@]}"', "ask"),
+    ('f() { kubectl "$1" "$2" "$3"; }; f delete pod x -n prod', "deny"),
+    ("f() { kubectl $*; }; f delete pod x -n prod", "deny"),
+    ("a=(delete pod x -n prod); kubectl ${a[*]}", "deny"),
+    ("a=(delete pod x -n prod); kubectl $a", "deny"),
+    ('a=(x delete pod y -n prod); kubectl "${a[@]:1}"', "deny"),
+    ('a=(delete); a+=(pod x -n prod); kubectl "${a[@]}"', "deny"),
+    ('f() { kubectl "$@"; }; f get pods; f delete pod x', "ask"),
+    ('f() { kubectl "$@"; }; f get pods', "allow"),
+    ('a=(get pods); kubectl "${a[@]}"', "allow"),
     ("echo $'it\\'s kubectl delete pod x'", "allow"),
     # field bug: a hyphenated data word (a CI job name) is not a command, even when
     # an interpreter forces whole-text matching
