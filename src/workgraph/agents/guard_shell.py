@@ -53,8 +53,10 @@ _POSITIONAL_RE = re.compile(
 _ARRAY_REF_RE = re.compile(
     r"\$(?:([A-Za-z_]\w*)|\{!?([A-Za-z_]\w*)(?:\[[^]]*\])?(?:[^\w}\[].*)?\})\Z", re.S
 )
-# a plain read whose value the splice gets right: $1, $@, ${a}, ${a[@]}
-_EXACT_REF_RE = re.compile(r"\$(?:[@*]|\w+|\{(?:[@*]|\w+)(?:\[[@*]\])?\})\Z")
+# only a whole-list read is spliced exactly: $@, $*, ${@}, ${*}, ${a[@]}, ${a[*]}
+_EXACT_REF_RE = re.compile(r"\$(?:[@*]|\{[@*]\}|\{[A-Za-z_]\w*\[[@*]\]\})\Z")
+# shift / set -- move the positional parameters: no positional read is exact
+_SHIFTS_RE = re.compile(r"(?:^|[\s;&|({])(?:shift|set\s+--)(?=[\s;&|)}]|\Z)")
 
 
 _ECHO = frozenset({"echo", "printf"})
@@ -735,6 +737,7 @@ def _expanded(command: str, cmds: list[_Cmd]) -> list[_Cmd]:
             continue
         arrays.setdefault(m.group(1), []).extend(w for s in segs for w in s.words)
     calls = [c.words[1:] for c in cmds if c.words and c.words[0] in funcs]
+    shifts = bool(_SHIFTS_RE.search(command))
     out: list[_Cmd] = []
     for cmd in cmds:
         words: list[str] = []
@@ -742,8 +745,8 @@ def _expanded(command: str, cmds: list[_Cmd]) -> list[_Cmd]:
             ref = _ARRAY_REF_RE.match(w)
             name = (ref.group(1) or ref.group(2)) if ref else ""
             words.extend(arrays.get(name, [w]))
-        # ${1#x}, ${@:1}, ${a[@]/x/y} change the value: the splice is a guess
-        inexact = [_inexact(w) for w in cmd.words]
+        # ${1#x}, $2, ${a[@]/x/y}, $a after shift... the splice is only a guess
+        inexact = [_inexact(w, shifts) for w in cmd.words]
         variants = [words] if words != cmd.words or _unresolved(words) else []
         if any(_POSITIONAL_RE.match(w) for w in words) and calls:
             first = next(i for i, w in enumerate(words) if _POSITIONAL_RE.match(w))
@@ -756,10 +759,11 @@ def _expanded(command: str, cmds: list[_Cmd]) -> list[_Cmd]:
     return out
 
 
-def _inexact(word: str) -> bool:
-    """A positional or array read that is not a plain ``$1``/``"${a[@]}"``."""
-    ref = _POSITIONAL_RE.match(word) or _ARRAY_REF_RE.match(word)
-    return bool(ref) and not _EXACT_REF_RE.match(word)
+def _inexact(word: str, shifts: bool) -> bool:
+    """A positional, array or variable read the splice may not get right."""
+    if _POSITIONAL_RE.match(word):
+        return shifts or not _EXACT_REF_RE.match(word)
+    return bool(_ARRAY_REF_RE.match(word)) and not _EXACT_REF_RE.match(word)
 
 
 def _unresolved(words: list[str]) -> bool:
