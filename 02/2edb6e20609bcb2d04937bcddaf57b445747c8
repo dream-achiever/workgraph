@@ -1,0 +1,53 @@
+scripts/git-hooks/bump-version.py
+  s_a3cc2e2a6f63ec::t_bcebd8d610d01d 20-27,66,81,253-280,282-284,290-295,301-311
+  s_a3cc2e2a6f63ec::t_0444b5c694221e 312
+src/workgraph/agents/study/bookmarks_read.py
+  s_a3cc2e2a6f63ec::t_ab55f6c000e67a 38,66-69,342-345,349
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_a3cc2e2a6f63ec::t_7502565fb5052f 1267-1270
+  s_a3cc2e2a6f63ec::t_ed9fc1624851ef 1251-1266,1271-1279
+AGENTS.md
+  s_a3cc2e2a6f63ec::t_c71a812094bd1b 19-21
+src/workgraph/agents/study/cli_site_goal.py
+  s_a3cc2e2a6f63ec::t_ab55f6c000e67a 238,245,249,253-257
+src/workgraph/agents/study/talks_discover.py
+  s_a3cc2e2a6f63ec::t_ab55f6c000e67a 51,280,307-314,343,345-346,354
+src/workgraph/agents/study/siteindex_promo.py
+  s_a3cc2e2a6f63ec::t_ab55f6c000e67a 21-28,31-36,52-53,59,63,69-73,75-77,80-81,83-84,95-96,106-108,112-113,118-119,121-125,140,142-149
+docs/architecture/adr/0055-local-version-bump-and-self-install.md
+  s_a3cc2e2a6f63ec::t_c71a812094bd1b 114-132
+src/workgraph/agents/study/siteindex_goal.py
+  s_a3cc2e2a6f63ec::t_ab55f6c000e67a 565-566
+src/workgraph/agents/study/sources.py
+  s_a3cc2e2a6f63ec::t_ab55f6c000e67a 171-178,205
+tests/test_agents_study_promo_everywhere.py
+  s_a3cc2e2a6f63ec::t_5b91dd2aab7903 70-89,91-95,105,126-130,132,163-164,166-169
+  s_a3cc2e2a6f63ec::t_6a02c2bfef7e51 380-408
+  s_a3cc2e2a6f63ec::t_4e4d368e52d892 1-69,90,96-104,106-125,131,133-162,165,170-379
+tests/test_bump_version.py
+  s_a3cc2e2a6f63ec::t_fea35e4eb8ee87 254-266,270,276-278,284-285,287-297,299-322
+  s_a3cc2e2a6f63ec::t_b346ca1e19048e 251-253,279-283,286,298
+  s_a3cc2e2a6f63ec::t_aa5b7d2a4b23c6 323-324
+src/workgraph/agents/study/siteindex_goal_index.py
+  s_a3cc2e2a6f63ec::t_6a02c2bfef7e51 83-88,92-93,102
+src/workgraph/agents/study/history_recall.py
+  s_a3cc2e2a6f63ec::t_ab55f6c000e67a 148-151,155,159
+src/workgraph/agents/study/sites.py
+  s_a3cc2e2a6f63ec::t_ab55f6c000e67a 38,279,344-345,612-627,630-632,637,649-651,677
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "022edb6e20609bcb2d04937bcddaf57b445747c8",
+  "prompts": {},
+  "sessions": {
+    "s_a3cc2e2a6f63ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b99ca48c-cd67-489a-b947-0935a7be0383",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
