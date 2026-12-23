@@ -226,6 +226,7 @@ nav:
           - "0105 Layered architecture enforced by import-linter; one ADR series": architecture/adr/0105-layered-architecture-one-adr-series.md
           - "0106 Prepared apply queue: top leads ready to apply, drafts only in model hours": architecture/adr/0106-prepared-apply-queue.md
           - "0107 One-click form fill: a bookmark fills the form, stops before Submit": architecture/adr/0107-one-click-form-fill.md
+          - "0108 Self-install into a version folder, switch with atomic renames": architecture/adr/0108-self-install-version-folders.md
       - Investigations:
           - Index: architecture/investigations/README.md
           - Investigation 001: architecture/investigations/investigation-001-hooks-and-idempotency.md

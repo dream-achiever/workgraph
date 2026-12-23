@@ -33,6 +33,8 @@ MID_RUN = (
     r"re:(ImportError: cannot import name \S+ from '?workgraph\b"
     r"|ModuleNotFoundError: No module named '?workgraph\."
     r"|uv/tools/workgraph/[^\n]*\n(?:[^\n]*\n)*?(?:ModuleNotFoundError|ImportError):"
+    # a version folder of the self-install (ADR-0108)
+    r"|uv/workgraph-versions/[^\n]*\n(?:[^\n]*\n)*?(?:ModuleNotFoundError|ImportError):"
     r"|cannot start \S*uv/tools/workgraph/bin/\S+: \[Errno 2\]"
     # importlib.metadata while uv swaps the dist-info (2026-12-19 00:51: agents
     # sync ran 00:50:20-00:51:14, the post-commit reinstall 00:51:13-17)

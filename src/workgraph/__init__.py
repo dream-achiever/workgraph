@@ -10,7 +10,52 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-__all__ = ["__version__", "source_checkout"]
+__all__ = ["__version__", "source_checkout", "stable_tool_path"]
+
+
+def _pin_install_paths(paths: list[str], pkg_path: list[str], prefix: str) -> None:
+    """Resolve the import folders under ``prefix`` to the folder they point at now.
+
+    ``<uv tools>/workgraph/lib`` is a symlink the self-install swaps to the next
+    version folder (ADR-0108). A process started as ``<uv tools>/workgraph/bin/python``
+    sees the fixed folder; resolving it once at start makes every later import, and
+    ``importlib.metadata``, read the version this process began with. A folder that
+    is not a symlink comes back unchanged, so a checkout or a plain install is not
+    touched."""
+    import os
+
+    root = prefix.rstrip(os.sep) + os.sep
+    for found in (paths, pkg_path):
+        for i, entry in enumerate(found):
+            if entry.startswith(root):
+                found[i] = os.path.realpath(entry)
+
+
+def stable_tool_path(path: str) -> str:
+    """The fixed ``uv tool`` path for a path inside a per-version install.
+
+    The self-install builds each version in ``<versions>/<id>/workgraph`` and points
+    the fixed ``<uv tools>/workgraph`` at it; ``<id>/stable-path`` names that fixed
+    folder (ADR-0108). A resolved path inside a version folder maps back to the fixed
+    one, so nothing stored (a LaunchAgent, an MCP config) names a version folder a
+    later install removes. Any other path is returned unchanged."""
+    import os
+
+    here = os.path.abspath(path)
+    up = here
+    while True:
+        parent = os.path.dirname(up)
+        if parent == up:
+            return path
+        if os.path.basename(up) == "workgraph":
+            try:
+                with open(os.path.join(parent, "stable-path"), encoding="utf-8") as fh:
+                    stable = fh.read().strip()
+            except OSError:
+                stable = ""
+            if stable:
+                return os.path.normpath(os.path.join(stable, os.path.relpath(here, up)))
+        up = parent
 
 
 def source_checkout() -> Path | None:
@@ -51,7 +96,7 @@ def _read_version() -> str:
         return str(version("workgraph"))
     except PackageNotFoundError:
         # Editable/partial checkouts without an installed dist — keep tests honest.
-        return "0.176.9"
+        return "0.176.10"
 
 
 def __getattr__(name: str) -> Any:
@@ -69,3 +114,12 @@ def __getattr__(name: str) -> Any:
         globals()[name] = value
         return value
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _pin_this_install() -> None:
+    import sys
+
+    _pin_install_paths(sys.path, __path__, sys.prefix)
+
+
+_pin_this_install()

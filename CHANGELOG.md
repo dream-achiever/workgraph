@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.10] - 2026-12-24
+
+- fix(self-install): build each version in its own folder and switch atomically, so a reinstall never breaks a running job
+
 ## [0.176.9] - 2026-12-23
 
 - fix(study): keep promotional and paid content out of every study index, not only the website index

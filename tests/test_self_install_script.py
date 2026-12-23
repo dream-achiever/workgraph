@@ -19,8 +19,9 @@ SCRIPT = ROOT / "scripts/git-hooks/workgraph-self-install.sh"
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
 FAKE_UV = """#!/bin/sh
-if [ "$1 $2" = "tool dir" ]; then echo "$FAKE_TOOLS"; exit 0; fi
+if [ "$1 $2" = "tool dir" ]; then echo "${UV_TOOL_DIR:-$FAKE_TOOLS}"; exit 0; fi
 echo "$*" >> "$UV_LOG"
+FAKE_TOOLS="${UV_TOOL_DIR:-$FAKE_TOOLS}"  # like uv: the env var picks the folder
 n="$(cat "$UV_FAILS" 2>/dev/null || echo 0)"
 if [ "$n" -gt 0 ]; then
     echo $((n - 1)) > "$UV_FAILS"

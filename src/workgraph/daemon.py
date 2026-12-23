@@ -296,14 +296,22 @@ def resolve_workgraph_executable() -> list[str]:
     deletion to break it. Verified 2026-07-31 against a real
     ``uv tool install``/``--reinstall --force`` cycle (see R28's residual
     item (2) in docs/architecture/RISKS.md).
+
+    Since ADR-0108 the self-install does keep version folders
+    (``<uv>/workgraph-versions/<id>/workgraph``) behind the fixed folder, so
+    the resolved path is mapped back with :func:`workgraph.stable_tool_path`.
     """
+    from workgraph import stable_tool_path
+
     exe = shutil.which("workgraph")
     if exe is not None:
-        exe_path = Path(exe).resolve()  # resolve-ok: uv tool non-versioned (R28)
+        exe_path = Path(exe).resolve()  # resolve-ok: mapped to the fixed path below
         # Prefer a user/global install over a disposable project .venv shim.
         if ".venv" not in exe_path.parts:
-            return [str(exe_path)]
-    return [sys.executable, "-m", "workgraph"]
+            # ADR-0108: the fixed uv tool folder links to a version folder a
+            # later install removes; store the fixed path, never the version.
+            return [stable_tool_path(str(exe_path))]
+    return [stable_tool_path(sys.executable), "-m", "workgraph"]
 
 
 def watch_program_argv(config_path: Path) -> list[str]:

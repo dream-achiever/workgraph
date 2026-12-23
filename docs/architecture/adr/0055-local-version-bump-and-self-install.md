@@ -130,3 +130,9 @@ Tests: `test_commit_msg_repairs_a_bad_subject_and_releases`, `test_commit_msg_ke
 subject`, `test_scope_is_the_package_folder_most_files_are_in`, `test_commit_msg_strict_refuses_bad_subject_on_code_
 change` in `tests/test_bump_version.py`.
 
+## Amendment 2026-12-23: the reinstall no longer replaces the running install
+
+`uv tool install --force` deleted the tool folder that running jobs, MCP sessions and the daemon were importing
+from (health issue `9439e5`). The self-install now builds each version in its own folder and switches to it with
+atomic renames; see [ADR-0108](0108-self-install-version-folders.md). The hooks, the stamp, the lock and the
+version bump are unchanged.
