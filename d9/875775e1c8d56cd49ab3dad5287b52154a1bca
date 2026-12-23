@@ -1,0 +1,55 @@
+docs/architecture/adr/README.md
+  s_f40f56d9acc5c8::t_8df8b325202e5b 157
+tests/test_self_install_script.py
+  s_f40f56d9acc5c8::t_b622f2f404c287 22,24
+src/workgraph/daemon.py
+  s_f40f56d9acc5c8::t_4a4904704aedb4 299-302,304-305,308,311-314
+docs/architecture/adr/0108-self-install-version-folders.md
+  s_f40f56d9acc5c8::t_3bd6ed73165d7c 98,101
+  s_f40f56d9acc5c8::t_fef259c8a9dd61 1-97,99-100,102-132
+mkdocs.yml
+  s_f40f56d9acc5c8::t_8df8b325202e5b 229
+scripts/git-hooks/workgraph-self-install.sh
+  s_f40f56d9acc5c8::t_3bd6ed73165d7c 89-90,186,226-227
+  s_f40f56d9acc5c8::t_4a4904704aedb4 48-62,73-88,91-132,134-172,174-185,187-201,213-214,218,220-225,228-238,241,245-246,250-252
+src/workgraph/__init__.py
+  s_f40f56d9acc5c8::t_4a4904704aedb4 13-58,117-125
+tests/test_self_install_versions.py
+  s_f40f56d9acc5c8::t_8b5b2bf7f036e5 50-51,292-294
+  s_f40f56d9acc5c8::t_b53d830df4509d 296-298
+  s_f40f56d9acc5c8::t_06835204c4e8c3 189-190
+  s_f40f56d9acc5c8::t_1c56caed7228d2 1-46,49,52-78,80-84,87-89,91-106,108,110-188,191-203,205-227,229-291,295,299-302,305-335
+  s_f40f56d9acc5c8::t_b266e42458e6e2 303-304
+  s_f40f56d9acc5c8::t_3bf283d1e65c33 47-48,79,85-86,90,107,109,204,228
+  s_f40f56d9acc5c8::t_90b2e1214a4654 336-367
+docs/architecture/adr/0055-local-version-bump-and-self-install.md
+  s_f40f56d9acc5c8::t_8df8b325202e5b 133-138
+src/workgraph/agents/schedule/remedies.py
+  s_f40f56d9acc5c8::t_4a4904704aedb4 36-37
+tests/fixtures/autofill/hook.html
+  s_787e9c458c06c3::t_78b95364801369 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d9875775e1c8d56cd49ab3dad5287b52154a1bca",
+  "prompts": {},
+  "sessions": {
+    "s_787e9c458c06c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b1d1785a-f6fc-4a82-bfc5-a0fab777ca76",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_f40f56d9acc5c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2354a463-8344-4727-a128-9ca82cb37254",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
