@@ -465,7 +465,47 @@ def test_crawl_delay_from_robots_lengthens_the_pause(
         today=DAY,
         goals=[_goal()],
     )
-    assert slept and all(s == 4.0 for s in slept)
+    # the pause counts from the request: the fake web answers at once
+    assert slept and all(s == pytest.approx(4.0, abs=0.1) for s in slept)
+
+
+class _Clock:
+    """``time`` for the crawl: each page read takes ``took`` seconds."""
+
+    def __init__(self, took: float) -> None:
+        self.now, self.took, self.slept = 1000.0, took, []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, s: float) -> None:
+        self.slept.append(s)
+        self.now += s
+
+
+@pytest.mark.parametrize(("took", "waits"), [(0.3, 0.7), (1.5, None)])
+def test_pause_counts_from_the_request_so_a_slow_page_waits_less(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, took: float, waits: float | None
+) -> None:
+    paths = _paths(tmp_path)
+    clock = _Clock(took)
+    monkeypatch.setattr(crawl, "time", clock)
+    web = FakeWeb(site_pages())
+
+    def slow(url: str, private: dict[str, str] | None = None) -> bytes:
+        if not url.endswith(("robots.txt", ".xml")):
+            clock.now += took
+        return web(url)
+
+    site = next(s for s in crawl.candidates(paths, alive=False) if s["host"] == H)
+    got = crawl.crawl(
+        paths, site, max_pages=3, get=slow, pause=1.0, today=DAY, goals=[_goal()]
+    )
+    assert got["read"] >= 2
+    if waits is None:  # the page took longer than the pause: no idle second
+        assert clock.slept == []
+    else:  # pages still start at least one pause apart
+        assert clock.slept and all(s == pytest.approx(waits) for s in clock.slept)
 
 
 # ---------------------------------------------------- coverage, why, feedback

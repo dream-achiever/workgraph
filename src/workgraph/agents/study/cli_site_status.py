@@ -23,6 +23,7 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
     from workgraph.agents.study import siteindex_query as q
 
     rows = q.status(paths)
+    gone = _no_longer_read(paths, rows)
     if getattr(args, "blogs", False):
         return cast(
             int,
@@ -31,7 +32,12 @@ def _status(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) 
             ),
         )
     pending = _base()._not_started(paths, {r["host"] for r in rows})
-    left = lo.left_out(paths, {r["host"] for r in rows} | set(pending), rows)
+    left = lo.left_out(paths, {r["host"] for r in rows} - gone | set(pending), rows)
+    why_gone = {h: why for h, why in left if h in gone}
+    left = [(h, why) for h, why in left if h not in gone]
+    for r in rows:
+        if r["host"] in gone:
+            r["last"] = f"no longer read: {why_gone.get(r['host'], NOT_A_SITE)}"
     if not rows and not pending and not left:
         print("no website indexed yet: workgraph agents study site index")
         return 0
@@ -171,6 +177,37 @@ def _blog_summary(rows: list[dict[str, Any]], paths: HubPaths) -> None:
     for g, name in bs.GROUPS.items():
         print(_base()._blog_line(name, bs.total(groups[g])))
     print("each blog: workgraph agents study site status --blogs")
+
+
+NOT_A_SITE = "not a study website any more"
+
+
+def _no_longer_read(paths: HubPaths, rows: list[dict[str, Any]]) -> set[str]:
+    """Indexed sites the indexer no longer reads (moved to a new address,
+    taken out of your bookmarks and packs, left out): their queue never
+    drains, so it is not counted as waiting (blog.vllm.ai's 219 pages kept
+    the AI blogs under 75%, 2026-12-23). Its pages stay searchable. Rows
+    change in place; the hosts are returned. Nothing changes when the
+    indexer's list cannot be read or is empty."""
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_signin as si
+
+    try:
+        read = {str(s["host"]) for s in crawl.candidates(paths)}
+        skip = {h for h, c in si.choices(paths).items() if c == "skip"}
+    except Exception:  # status still shows every site as before
+        report.exception("study-sites", "sites no longer read")
+        return set()
+    if not read:
+        return set()
+    gone = {r["host"] for r in rows if r["host"] not in read or r["host"] in skip}
+    for r in rows:
+        if r["host"] in gone:
+            r["dropped"], r["queued"] = r["queued"], 0
+            r["known"] = r.get("done", 0)
+            r["progress"] = 1.0
+            r["last"] = "no longer read"
+    return gone
 
 
 def _status_blogs(rows: list[dict[str, Any]], want: str, paths: HubPaths) -> int:

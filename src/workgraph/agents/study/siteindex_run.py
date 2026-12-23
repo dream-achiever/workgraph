@@ -54,6 +54,11 @@ LIST_SECONDS = 30  # sites-to-index.txt rewritten after the run
 JOB_MINUTES = 6.0
 PLAN_SECONDS = 60.0  # planning time given back to the crawl, at most
 MIN_SITE_S = 60.0  # do not start another site with less time than this left
+# a never-indexed site's first pass, at the front of each scheduled run: the
+# 204 stale sites went first and runs read 1-3 sites, so 958 sites waited
+# with no turn at all (2026-12-23)
+NEW_SLOT_S = 90.0
+NEW_SLOT_TRIES = 3  # never-indexed sites put first; the first that reads uses the slot
 PAGES_PER_DAY = 2000  # every bookmarked site gets a first pass in about 10 days
 
 
@@ -304,6 +309,9 @@ def run(
         # use up the crawl's share; the scheduler's limit still holds below
         deadline += min(PLAN_SECONDS, time.monotonic() - planning)
         chosen = _new_bookmarks_first(paths, chosen, today, log)
+        if skip_done and len(chosen) > 1:
+            chosen = _first_pass_slot(paths, chosen, log)
+        slot_used = False
         out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}
         picked = signin.choices(paths) if signin_first else {}
         from workgraph.agents.study import site_pause
@@ -333,6 +341,8 @@ def run(
                 continue  # a new bookmark that failed today does not lead every run
             if skip_done and _resting(paths, s, today):
                 continue  # unreachable for days: tried again after a rest
+            if s.get("slot") and slot_used:
+                continue  # one first pass a run; it keeps its planned place
             try:
                 if picked.get(s["host"]) == "skip":  # as gate, before any session
                     out["skipped"].append(s["host"])  # read (that may need a browser)
@@ -379,6 +389,9 @@ def run(
                             {"signed": bool(signed), "day": today.isoformat()},
                         )
                 left = max(0.1, (deadline - time.monotonic()) / 60)
+                if s.get("slot") and not slot_used:
+                    slot_used = True  # the sites after it get the rest
+                    left = min(left, NEW_SLOT_S / 60)
                 if renderer is not None:
                     g = renderer.wrap(s, g)
                 cond = (
@@ -486,6 +499,29 @@ def run(
         with budget.timed(paths, "list"):
             siteindex_list.refresh(paths)  # sites-to-index.txt follows every run
     return out
+
+
+def _first_pass_slot(
+    paths: HubPaths, chosen: list[dict[str, Any]], log: Log
+) -> list[dict[str, Any]]:
+    """The first ``NEW_SLOT_TRIES`` never-indexed sites of the plan go
+    first, marked ``slot``: the first of them that is read gets
+    ``NEW_SLOT_S`` (its first pass), the others are passed over this run.
+    Indexed sites keep their order after them. Unchanged when the run
+    already starts with a never-indexed site or none is left."""
+    have = set(store.hosts(paths))
+
+    def fresh(s: dict[str, Any]) -> bool:
+        return store.folder(paths, s["host"]).name not in have
+
+    new = [s for s in chosen if fresh(s)][:NEW_SLOT_TRIES]
+    if not new or fresh(chosen[0]):
+        return chosen
+    for s in new:
+        s["slot"] = True
+    log(f"site index: first pass for a site not indexed yet: {new[0]['host']}")
+    picked = {id(s) for s in new}
+    return new + [s for s in chosen if id(s) not in picked]
 
 
 def _new_bookmarks_first(

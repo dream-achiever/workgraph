@@ -132,3 +132,56 @@ def test_plain_status_keeps_every_site_and_adds_blog_summary(
     assert "study site status --blogs" in out
     _run(blogs, host="leet")  # one site asked for: no blog summary
     assert "AI blogs" not in capsys.readouterr().out
+
+
+def test_a_site_no_longer_read_counts_no_pages_as_waiting(
+    blogs: HubPaths, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """blog.vllm.ai moved to vllm.ai: its 219 queued pages never drain, so
+    they kept the AI blogs under 75% (2026-12-23)."""
+    from workgraph.agents.study import siteindex_crawl as crawl
+    from workgraph.agents.study import siteindex_left_out as lo
+
+    _site(blogs, "blog.vllm.ai", 1, 7)
+    read = [{"host": h} for h in ("vllm.ai", "danluu.com", "leetcode.com")]
+    monkeypatch.setattr(crawl, "candidates", lambda p, alive=True: read)
+    monkeypatch.setattr(
+        lo,
+        "left_out",
+        lambda p, shown, rows=None: [
+            (h, "moved: now read as vllm.ai")
+            for h in ("blog.vllm.ai",)
+            if h not in shown
+        ],
+    )
+    assert _run(blogs, blogs=True) == 0
+    out = capsys.readouterr().out
+    # vllm.ai 1 read + 3 waiting; blog.vllm.ai 1 read, its 7 not waiting
+    assert "AI blogs: ████░░░░░░  40%  2 sites" in out
+    assert "2 pages read, 3 waiting" in out
+    assert "no longer read" in out
+    assert _run(blogs) == 0
+    out = capsys.readouterr().out
+    assert "no longer read: moved: now read as vllm.ai" in out
+    assert "sites left out" not in out  # shown once, on its own row
+
+
+def test_every_site_counts_as_before_when_the_site_list_is_empty(
+    blogs: HubPaths, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workgraph.agents.study import siteindex_crawl as crawl
+
+    _site(blogs, "blog.vllm.ai", 1, 7)
+    monkeypatch.setattr(crawl, "candidates", lambda p, alive=True: [])
+    rows = query.status(blogs)
+    assert cli_site._status.__module__  # the command module loads
+    from workgraph.agents.study import cli_site_status as st
+
+    assert st._no_longer_read(blogs, rows) == set()
+    assert {r["host"]: r["queued"] for r in rows}["blog.vllm.ai"] == 7
+
+    def broken(p: HubPaths, alive: bool = True) -> list[dict[str, str]]:
+        raise OSError("bookmarks unreadable")
+
+    monkeypatch.setattr(crawl, "candidates", broken)
+    assert st._no_longer_read(blogs, rows) == set()

@@ -163,6 +163,92 @@ def test_run_stops_at_max_sites(tmp_path: Path, world: dict[str, Any]) -> None:
     assert list(out["sites"]) == ["a.org"]
 
 
+def _slot_world(
+    paths: HubPaths, world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> list[tuple[str, float]]:
+    """Two indexed sites first in the plan, four never indexed after them;
+    the crawl records each site's minutes."""
+    for h in ("old1.org", "old2.org"):
+        with store.connect(paths, h):
+            pass
+    world["sites"] = [
+        _site(h)
+        for h in [
+            "old1.org",
+            "old2.org",
+            "new1.org",
+            "new2.org",
+            "new3.org",
+            "new4.org",
+        ]
+    ]
+    seen: list[tuple[str, float]] = []
+
+    def fake(p: HubPaths, s: dict[str, Any], **kw: Any) -> dict[str, Any]:
+        seen.append((s["host"], kw["minutes"]))
+        return {"read": 1}
+
+    monkeypatch.setattr(crawl, "crawl", fake)
+    return seen
+
+
+def test_scheduled_run_gives_one_never_indexed_site_its_first_pass(
+    tmp_path: Path, world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(tmp_path)
+    seen = _slot_world(paths, world, monkeypatch)
+    _, logs = _go(paths, skip_done=True, max_sites=10, minutes=10)
+    # the first never-indexed site leads with a bounded slot; the next two
+    # wait (one first pass a run); indexed sites keep their order after it
+    assert [h for h, _ in seen] == ["new1.org", "old1.org", "old2.org", "new4.org"]
+    assert seen[0][1] == pytest.approx(run.NEW_SLOT_S / 60)
+    assert seen[1][1] > run.NEW_SLOT_S / 60  # the rest of the run's time
+    assert any("first pass for a site not indexed yet: new1.org" in m for m in logs)
+
+
+def test_first_pass_slot_goes_to_the_next_site_when_the_first_is_skipped(
+    tmp_path: Path, world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(tmp_path)
+    seen = _slot_world(paths, world, monkeypatch)
+    monkeypatch.setattr(run, "_resting", lambda p, s, t: s["host"] == "new1.org")
+    _go(paths, skip_done=True, max_sites=10, minutes=10)
+    assert [h for h, _ in seen][:2] == ["new2.org", "old1.org"]
+    assert seen[0][1] == pytest.approx(run.NEW_SLOT_S / 60)
+    assert "new3.org" not in [h for h, _ in seen]  # the slot was used
+
+
+def test_run_by_hand_keeps_the_plan_order_and_time(
+    tmp_path: Path, world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = HubPaths(tmp_path)
+    seen = _slot_world(paths, world, monkeypatch)
+    _go(paths, max_sites=10, minutes=10)  # not scheduled: no slot
+    assert [h for h, _ in seen] == [
+        "old1.org",
+        "old2.org",
+        "new1.org",
+        "new2.org",
+        "new3.org",
+        "new4.org",
+    ]
+    assert seen[0][1] > run.NEW_SLOT_S / 60  # no slot cap by hand
+
+
+def test_first_pass_slot_unchanged_without_a_new_site_or_when_one_leads(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    with store.connect(paths, "old.org"):
+        pass
+    old, new = _site("old.org"), _site("new.org")
+    assert run._first_pass_slot(paths, [old], lambda m: None) == [old]
+    assert run._first_pass_slot(paths, [new, old], lambda m: None) == [new, old]
+    assert "slot" not in new
+    got = run._first_pass_slot(paths, [old, new], lambda m: None)
+    assert [s["host"] for s in got] == ["new.org", "old.org"] and new["slot"]
+
+
 # ---------------------------------------------------------------- helpers
 
 

@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.7] - 2026-12-23
+
+- fix(study): pace site pages from the request, give unindexed sites a first pass each run, and stop counting queues of sites no longer read
+
 ## [0.176.6] - 2026-12-23
 
 - fix(mcp-proxy): refuse 9 credential-returning AWS reads sent through MCP tools

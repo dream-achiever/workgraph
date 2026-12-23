@@ -1222,6 +1222,18 @@ read in 20 runs. Causes and changes:
 - A guessed address no page links to that answers with nothing is `empty`, not a failure to retry.
 - `site status` names the listed goal-like addresses that wait outside the queue; the percentage leaves them out.
 
+**Pages per hour, first passes, sites no longer read (2026-12-23, later).** After the fixes above, each run read
+1-3 sites; a profile showed 2.8 s a page, 1 s of it an idle pause added after a 1.5 s download, and the 204 stale
+sites always went first, so the 958 sites never indexed got no turn. Changes:
+
+- The politeness pause counts from the request (`siteindex_crawl`): still one page at a time, at most one every
+  `PAUSE_S` (or the site's `Crawl-delay`), without idle time after a slow answer. Same site, same two minutes:
+  65 -> 118 pages (blog.acolyer.org), 31 -> 42 (developer.nvidia.com).
+- A scheduled run starts with one never-indexed site for `NEW_SLOT_S` (90 s), the first of the plan's next three
+  that is read (`siteindex_run._first_pass_slot`); indexed sites keep their order after it. A run by hand is unchanged.
+- `site status` counts no waiting pages on an indexed site the indexer no longer reads (moved, left out, no longer
+  bookmarked): its queue never drains. The row says why; its pages stay searchable.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

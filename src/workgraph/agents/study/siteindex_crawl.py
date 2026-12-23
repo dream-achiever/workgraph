@@ -12,7 +12,8 @@ How (per site, continuing from the saved queue each run):
 1. seeds, first run only: your bookmarked pages (highest), the home page,
    well-known sections (``/courses``, ``/blog``, ``/cheatsheet``,
    ``/interview-questions``, ``/roadmap``...), then the sitemap;
-2. ``robots.txt`` is obeyed; one page at a time with a pause; a page read
+2. ``robots.txt`` is obeyed; one page at a time, at most one every ``pause``
+   seconds counted from the request (``PAUSE_S``); a page read
    within ``REFRESH_DAYS`` whose sitemap date did not change is not fetched
    again;
 3. your browser's sign-in for the site is sent to that site only when you
@@ -473,6 +474,7 @@ def crawl(
                 continue
             archived = False
             etag = modified = ""
+            asked = time.monotonic()  # the pause counts from the request
             try:
                 if fr is not None and cond is not None and site.get("whole", True):
                     got_ex, etag, modified = goalcrawl.read_cond(con, url, cond)
@@ -688,8 +690,11 @@ def crawl(
                         )
                         store.enqueue(con, u, q["depth"] + 1, p, "link")
             con.commit()
-            if pause:
-                time.sleep(pause)
+            # at most one page per ``pause`` seconds: the time the page took
+            # to download counts, so a 1.5 s answer is not followed by a full
+            # second of idle (2.8 s a page on simonwillison.net, 2026-12-23)
+            if pause and (wait := pause - (time.monotonic() - asked)) > 0:
+                time.sleep(wait)
         if strict:  # a new goal: pages that fit no longer out, fitting ones in
             moved = gidx.sync(con)
             if moved["hidden"] or moved["back"]:
