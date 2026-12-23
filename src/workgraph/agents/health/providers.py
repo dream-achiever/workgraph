@@ -393,9 +393,15 @@ def dead_boards(paths: HubPaths, since: dt.date) -> list[Found]:
             if r.get("state") == boards.MOVED
             else f"watched ({r.get('missing_runs')} of {boards.MOVED_RUNS} runs)"
         )
+        homes = "".join(
+            f"\n  same name lists {h.get('jobs')} open job(s) on {h.get('board')} "
+            f'(e.g. "{h.get("title")}"); check it is the same company, then '
+            f"`workgraph agents career leads config --add-company {h.get('board')}`"
+            for h in r.get("elsewhere") or []
+        )
         lines.append(
             f"- {name}: HTTP {r.get('code')} since {r.get('first_missing')}; "
-            f"last answered: {seen}; {what}"
+            f"last answered: {seen}; {what}{homes}"
         )
     first = _dt(days[0]) or clock.local()
     last = (_dt(days[-1]) or first).replace(hour=23, minute=59)

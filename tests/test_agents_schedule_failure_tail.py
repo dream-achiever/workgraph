@@ -82,3 +82,15 @@ def test_a_missing_job_script_has_its_own_remedy(tmp_path: Path) -> None:
     )
     assert r is not None and r.name == "missing-script"
     assert "--disabled" in r.remedy
+
+
+def test_python_dash_m_during_a_reinstall_is_updated_mid_run() -> None:
+    from workgraph.agents.schedule import remedies
+
+    # 2026-12-22 14:45 study-repair: `python -m workgraph` while uv swapped it
+    tail = (
+        "/Users/x/.local/share/uv/tools/workgraph/bin/python: No module named workgraph"
+    )
+    assert remedies.updated_mid_run(tail)
+    assert not remedies.updated_mid_run("/usr/bin/python3: No module named workgraph")
+    assert not remedies.updated_mid_run("No module named workgraphs")

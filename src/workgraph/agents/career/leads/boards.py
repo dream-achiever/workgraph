@@ -24,6 +24,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -124,6 +125,68 @@ def update(
         elif not st.startswith("error"):
             rows[name] = {"last_ok": today}  # it answered: back to normal
     return newly
+
+
+# the public "list open jobs" API of each kind, and how to read its titles
+_API = {
+    "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{}/jobs",
+    "lever": "https://api.lever.co/v0/postings/{}?mode=json",
+    "ashby": "https://api.ashbyhq.com/posting-api/job-board/{}",
+}
+
+
+def _titles(kind: str, data: bytes) -> list[str]:
+    raw = json.loads(data)
+    jobs = raw if kind == "lever" else (raw or {}).get("jobs", [])
+    key = "text" if kind == "lever" else "title"
+    return [str(j.get(key) or "") for j in jobs if isinstance(j, dict)]
+
+
+def elsewhere(name: str, fetch: Any) -> list[dict[str, Any]]:
+    """The same board slug on the other kinds that lists open jobs: where a
+    moved company board usually went (2026-12-23: ``greenhouse:quora`` ->
+    ``ashby:quora``). Facts for the developer only (job count and a sample
+    title, to check the owner): nothing is added or turned off here."""
+    kind, _, slug = name.partition(":")
+    found: list[dict[str, Any]] = []
+    for other in KINDS:
+        if other == kind or not slug:
+            continue
+        try:
+            titles = _titles(other, fetch(_API[other].format(slug)))
+        except (OSError, ValueError, AttributeError, TypeError) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()  # its response body: never left open
+            continue  # not found there, or an answer that is not a board
+        if titles:
+            found.append(
+                {
+                    "board": f"{other}:{slug}",
+                    "jobs": len(titles),
+                    "title": titles[0][:80],
+                }
+            )
+    return found
+
+
+def look_elsewhere(
+    rows: dict[str, dict[str, Any]], fetch: Any, day: dt.date
+) -> list[str]:
+    """For each moved board asked on ``day`` (so at most weekly), record in
+    ``row["elsewhere"]`` the same slug on the other kinds; returns the boards
+    with a new home found."""
+    today = day.isoformat()
+    hits: list[str] = []
+    for name, row in rows.items():
+        if row.get("state") != MOVED or row.get("checked") != today:
+            continue
+        if row.get("elsewhere_checked") == today:
+            continue
+        row["elsewhere"] = elsewhere(name, fetch)
+        row["elsewhere_checked"] = today
+        if row["elsewhere"]:
+            hits.append(name)
+    return hits
 
 
 def watched(rows: dict[str, dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]:

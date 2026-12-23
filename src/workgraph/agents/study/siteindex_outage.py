@@ -188,7 +188,11 @@ def settle_bad_urls(con: sqlite3.Connection) -> int:
 # run of 2+ path segments written twice: a relative link resolved without the
 # page's <base href> (6figr.com /in/salary/in/salary/..., 2026-12-20); one
 # repeated segment (/docs/docs/) can be a real address and stays
-_JUNK = re.compile(r"/(?:undefined|null|NaN)(?:/|$)|(/[^/]+/[^/]+)\1(?:/|$)")
+# a script's empty value, a doubled path, or a typo'd link joined as a path
+# ("/blog/(https:/levels.fyi/standard)", 2026-12-23: never a page)
+_JUNK = re.compile(
+    r"/(?:undefined|null|NaN)(?:/|$)|(/[^/]+/[^/]+)\1(?:/|$)|.https?:/(?!/)"
+)
 
 
 def settle_offscope(con: sqlite3.Connection, in_scope: Callable[[str], bool]) -> int:

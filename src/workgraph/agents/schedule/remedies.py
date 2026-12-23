@@ -36,7 +36,10 @@ MID_RUN = (
     r"|cannot start \S*uv/tools/workgraph/bin/\S+: \[Errno 2\]"
     # importlib.metadata while uv swaps the dist-info (2026-12-19 00:51: agents
     # sync ran 00:50:20-00:51:14, the post-commit reinstall 00:51:13-17)
-    r"|No package metadata was found)"
+    r"|No package metadata was found"
+    # ``python -m workgraph`` while uv swaps the package (2026-12-22 14:45:
+    # study-repair "uv/tools/workgraph/bin/python: No module named workgraph")
+    r"|uv/tools/workgraph/bin/python\S*: No module named '?workgraph\b)"
 )
 
 

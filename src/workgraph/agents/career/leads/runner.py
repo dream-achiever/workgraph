@@ -129,6 +129,12 @@ def run(
     status |= {n: board_state.waiting_status(board_rows[n]) for n in waiting}
     for name in board_state.update(board_rows, status, day):
         log(f"{name}: not found on {board_state.MOVED_RUNS} runs: moved, asked weekly")
+    for name in board_state.look_elsewhere(board_rows, get, day):
+        homes = ", ".join(h["board"] for h in board_rows[name]["elsewhere"])
+        log(
+            f"{name}: same board name lists jobs on {homes} "
+            "(you decide: leads config --add-company)"
+        )
     board_state.save(paths, board_rows)
     res = RunResult(day=day.isoformat(), fetched=len(raw), status=status)
     leads = dedupe(raw, prefer=lambda x: nightfit.eligibility(x, cfg)[0])

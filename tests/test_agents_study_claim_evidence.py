@@ -129,3 +129,42 @@ def test_without_a_finder_the_check_is_unchanged() -> None:
         lambda m: None, evidence="[R1] Q",
     )  # fmt: skip
     assert "[R2]" not in chat.claim_prompts[0]
+
+
+SCENARIO = """### The problem
+A new feature was rolled out to 20 % of traffic.
+The overall error rate jumped from 0.5 % to 1.5 %.
+A naive engineer would blame the new code and redeploy it again.
+This breaks because the spike may come from a change that only hits the 20 % slice.
+
+### Worked example
+Segment A shows 300 errors out of 10,000 requests in the last hour.
+
+### The idea
+Retries with backoff spread 1,000 requests over 10 seconds [S1].
+"""
+
+
+def test_a_scenarios_made_up_numbers_are_not_judged_as_facts() -> None:
+    from workgraph.agents.hub import claims as hubclaims
+
+    split = hubclaims.split(SCENARIO)
+    assert hubclaims.premises(SCENARIO) == {
+        "A new feature was rolled out to 20 % of traffic.",
+        "The overall error rate jumped from 0.5 % to 1.5 %.",
+    }
+    got = hubclaims.facts(split, body=SCENARIO)
+    assert "A new feature was rolled out to 20 % of traffic." not in got
+    assert any(c.startswith("This breaks because") for c in got)  # a reason: judged
+    assert any(c.startswith("A naive engineer") for c in got)  # no number: judged
+    assert any(c.startswith("Segment A shows 300") for c in got)  # derived: judged
+    assert any(c.startswith("Retries with backoff") for c in got)
+    assert hubclaims.facts(split) == [c for c in split if not hubclaims._not_fact(c)]
+
+
+def test_no_scenario_section_means_no_premises() -> None:
+    from workgraph.agents.hub import claims as hubclaims
+
+    body = "### The idea\nA ring of 100 nodes holds 1,000 keys in all, spread evenly.\n"
+    assert hubclaims.premises(body) == set()
+    assert hubclaims.facts(hubclaims.split(body), body=body) == hubclaims.split(body)

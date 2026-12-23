@@ -16,6 +16,7 @@ from typing import Any
 
 from workgraph import clock
 from workgraph.agents.context import HubPaths
+from workgraph.agents.study import siteindex_budget as budget
 from workgraph.agents.study import siteindex_run as _base
 
 
@@ -68,11 +69,21 @@ def job(
             siteindex_awake.release(paths)  # offline: the Mac may sleep
     else:
         out = {"stopped": "daily limit"}
-    out["review"] = _base.review_step(paths, log)
+    if late := _late(paths, "review", REVIEW_SECONDS):
+        log(f"site review waits for the next run: {late}")
+        out["review"] = {"judged": 0, "stopped": f"next run: {late}"}
+    else:
+        with budget.timed(paths, "review"):
+            out["review"] = _base.review_step(paths, log)
     if cfg is not None and getattr(cfg, "site_signin_advice", True):
         out["advice"] = _base.advice_step(paths, cfg, today, log)
     if cfg is not None and getattr(cfg, "site_sources_auto", False):
-        out["sources"] = _base.sources_step(paths, cfg, today, log)
+        if late := _late(paths, "sources", SOURCES_SECONDS):
+            log(f"site sources wait for the next run: {late}")
+            out["sources"] = {"stopped": "time"}
+        else:
+            with budget.timed(paths, "sources"):
+                out["sources"] = _base.sources_step(paths, cfg, today, log)
     if cfg is not None and getattr(cfg, "site_doctor", True):
         out["doctor"] = _base.doctor_step(
             paths, cfg, today, log, _base._doctor_deadline()
@@ -95,8 +106,25 @@ def job(
         except (OSError, ValueError) as exc:
             log(f"site sign-in skipped: {type(exc).__name__}: {exc}")
     waiting = (out.get("signin") or {}).get("waiting") or []
-    out["remind"] = _base.remind(paths, today, post, log, list(waiting))
+    if late := _late(paths, "remind", REMIND_SECONDS):
+        log(f"site sign-in reminder waits for the next run: {late}")
+        out["remind"] = 0
+    else:
+        with budget.timed(paths, "remind"):
+            out["remind"] = _base.remind(paths, today, post, log, list(waiting))
     return out
+
+
+# floors of the post-crawl steps; each waits for the next run when the time
+# left is under its longest recent run (``siteindex_budget``, 2026-12-23:
+# 8 runs killed at 900 s in these steps on 2026-12-22, in model hours)
+REVIEW_SECONDS = 30.0
+SOURCES_SECONDS = 30.0
+REMIND_SECONDS = 15.0
+
+
+def _late(paths: HubPaths, step: str, floor: float) -> str:
+    return budget.late(paths, step, floor, _base._left(), _base.STOP_MARGIN)
 
 
 def _keep_awake(paths: HubPaths, cfg: Any, log: _base.Log) -> bool:

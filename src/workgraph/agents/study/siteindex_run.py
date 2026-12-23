@@ -50,6 +50,7 @@ SIGNIN_SECONDS = 240  # auto sign-in: 3 sites x 60 s, plus opening pages
 DOCTOR_SECONDS = 180  # the daily site doctor's share; its audit goes on next run
 STOP_MARGIN = 30  # seconds kept free before the scheduler's time limit
 UPKEEP_SECONDS = 120  # goal upkeep + recall/STAR cards after the crawl
+LIST_SECONDS = 30  # sites-to-index.txt rewritten after the run
 JOB_MINUTES = 6.0
 MIN_SITE_S = 60.0  # do not start another site with less time than this left
 PAGES_PER_DAY = 2000  # every bookmarked site gets a first pass in about 10 days
@@ -446,33 +447,39 @@ def run(
                 with contextlib.suppress(Exception):
                     between_sites()
     from workgraph import featurelog
+    from workgraph.agents.study import siteindex_budget as budget
 
     out["cards"] = 0
-    if late := _upkeep_late():
+    if late := _upkeep_late(paths):
         # the crawl used the run's time: upkeep and cards are resumable and
         # go on next run (study-sites killed at 900 s in them, 2026-12-17)
         log(f"site upkeep and cards wait for the next run: {late}")
         out["upkeep"] = "next run"
     else:
-        with featurelog.span("goal-upkeep"):
-            try:  # daily and weekly upkeep of the goal crawl never fails a run
-                out["goal"] = run_goal.finish(paths, goals, gctx, today, log)
-            except Exception as exc:
-                _report.exception("study-sites", "run", exc)
-                log(f"site goal upkeep skipped: {type(exc).__name__}: {exc}")
-        with featurelog.span("cards"):
-            out["cards"] = practice.cards(paths, day=today)
-            try:  # postmortems -> STAR cards for behavioural rounds (§39.6)
-                from workgraph.agents.study import siteindex_star
+        with budget.timed(paths, "upkeep"):  # its real time sets the next guard
+            with featurelog.span("goal-upkeep"):
+                try:  # daily and weekly upkeep of the goal crawl never fails a run
+                    out["goal"] = run_goal.finish(paths, goals, gctx, today, log)
+                except Exception as exc:
+                    _report.exception("study-sites", "run", exc)
+                    log(f"site goal upkeep skipped: {type(exc).__name__}: {exc}")
+            with featurelog.span("cards"):
+                out["cards"] = practice.cards(paths, day=today)
+                try:  # postmortems -> STAR cards for behavioural rounds (§39.6)
+                    from workgraph.agents.study import siteindex_star
 
-                out["cards"] += siteindex_star.cards(paths, day=today)
-            except (OSError, ValueError) as exc:
-                log(f"site STAR cards skipped: {exc}")
+                    out["cards"] += siteindex_star.cards(paths, day=today)
+                except (OSError, ValueError) as exc:
+                    log(f"site STAR cards skipped: {exc}")
     if out["cards"]:
         log(f"site index: {out['cards']} new recall cards (deck {practice.DECK})")
     from workgraph.agents.study import siteindex_list
 
-    siteindex_list.refresh(paths)  # sites-to-index.txt follows every run
+    if late := budget.late(paths, "list", LIST_SECONDS, _left(), STOP_MARGIN):
+        log(f"site list waits for the next run: {late}")
+    else:
+        with budget.timed(paths, "list"):
+            siteindex_list.refresh(paths)  # sites-to-index.txt follows every run
     return out
 
 
@@ -662,11 +669,18 @@ def _left() -> float | None:
     return deadline.seconds_left()
 
 
-def _upkeep_late() -> str:
+def _upkeep_late(paths: HubPaths | None = None) -> str:
     """Why the post-crawl upkeep waits for the next run: the scheduler's
-    time left is under ``UPKEEP_SECONDS`` plus the sign-in share; '' when
-    it has time or the run was typed by hand (no limit)."""
+    time left is under what upkeep and cards need (``UPKEEP_SECONDS``, or
+    longer when recent runs took longer: ``siteindex_budget``) plus the
+    sign-in share; '' when it has time or the run was typed by hand."""
     left = _left()
+    if paths is not None:
+        from workgraph.agents.study import siteindex_budget as budget
+
+        return budget.late(
+            paths, "upkeep", UPKEEP_SECONDS, left, SIGNIN_SECONDS + STOP_MARGIN
+        )
     if left is None or left >= UPKEEP_SECONDS + SIGNIN_SECONDS + STOP_MARGIN:
         return ""
     return f"{max(0.0, left):.0f}s left of this run"

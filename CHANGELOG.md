@@ -12,6 +12,15 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.3] - 2026-12-23
+
+- fix(guard): put function arguments and array items back into the command before matching, so a mutating verb split from its program is still caught
+- fix(guard): expand every positional form and ask when a guarded program keeps an unexpanded function or array word
+- fix(guard): ask when a function or array read changes the value or names the program, since the splice is then only a guess
+- fix(guard): treat only whole-list reads as exact, so $2, $a, ${a} and shift or set -- in a function ask instead of trusting a guessed splice
+- fix(guard): spot shift, set, eval and source among the parsed words, so every way a function moves its arguments makes a positional read ask
+- fix(agents): find moved job boards on other ATS, skip scenario numbers in the study gate, repair typo'd site links and stop site-index runs from hitting the time limit
+
 ## [0.176.2] - 2026-12-22
 
 - perf(cli): build a workgraph agents command's parser only when the command line names it, so --version and --help stop importing every feature (682 -> 303 modules)

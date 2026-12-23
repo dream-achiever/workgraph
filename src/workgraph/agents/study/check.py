@@ -339,7 +339,7 @@ def check_answer(
             return ev
         ev.judged = True
         ev.confirmed, ev.rejected = judged
-        sentences = claimsmod.facts(claimsmod.split(b))
+        sentences = claimsmod.facts(claimsmod.split(b), body=b)
         cctx = ctx
         if claim_evidence is not None:  # a passage found for each claim's words
             ev.extra = refs.for_claims(

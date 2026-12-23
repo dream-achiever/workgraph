@@ -204,3 +204,29 @@ def test_real_network_errors_in_a_row_still_stop_the_site(tmp_path: Path) -> Non
             store.enqueue(con, u, 1, 2.0, "link")
     got = crawl.crawl(paths, _site(host), max_pages=5, get=web, pause=0, today=DAY)
     assert got["stopped"] == outage.STOPPED  # as before
+
+
+def test_links_repair_a_typod_absolute_link_instead_of_joining_it_as_a_path() -> None:
+    raw = (
+        '<a href="(https:/levels.fyi/standard)">Standard</a>'
+        '<a href="x/https:/levels.fyi/y">bad</a>'
+        '<a href="/blog/pay(2025)">Pay</a>'
+    )
+    got = [u for u, _ in links(raw, "https://www.levels.fyi/blog/a", "levels.fyi")]
+    assert got == [
+        "https://levels.fyi/standard",
+        "https://www.levels.fyi/blog/pay(2025)",  # brackets in a path stay
+    ]
+
+
+def test_settle_bad_urls_retires_a_typod_link_saved_as_a_path(tmp_path: Path) -> None:
+    paths = HubPaths(tmp_path)
+    bad = "https://www.levels.fyi/blog/(https:/levels.fyi/standard)"
+    ok = "https://www.levels.fyi/blog/pay(2025)"
+    with store.connect(paths, "levels.fyi") as con:
+        store.mark(con, bad, "blocked", "2026-12-22")
+        store.mark(con, ok, "blocked", "2026-12-22")
+        store.enqueue(con, bad, 1, 0.7, "retry")
+        assert outage.settle_bad_urls(con) == 1  # its queue row goes with it
+        assert _st(con, bad) == "duplicate" and _st(con, ok) == "blocked"
+        assert [r[0] for r in con.execute("SELECT url FROM queue")] == []

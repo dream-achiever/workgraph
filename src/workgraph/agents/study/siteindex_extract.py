@@ -225,13 +225,39 @@ def doc_base(url: str, raw: str) -> str:
     return base
 
 
+_SCHEME_SLASH = re.compile(r"^(https?):/*(?=[^/])", re.I)
+_INNER_SCHEME = re.compile(r"https?:/", re.I)
+_BROKEN_SCHEME = re.compile(r"https?:/(?!/)", re.I)
+
+
+def repair_href(href: str) -> str:
+    """A typo'd link as the site wrote it, made usable, or "" when it cannot
+    be: levels.fyi wrote ``href="(https:/levels.fyi/standard)"`` and the join
+    made ``/blog/(https:/levels.fyi/standard)``, a page that never exists
+    (2026-12-23). Brackets/quotes around it go, ``https:/x`` becomes
+    ``https://x``; a relative link with a scheme inside it is dropped."""
+    h = href.strip().strip("()<>[]'\" ")
+    if h != href.strip() and _INNER_SCHEME.match(h):
+        href = h  # only unwrap a wrapped absolute link; "(x)" paths stay
+    href = _SCHEME_SLASH.sub(
+        lambda m: m.group(1).lower() + "://", href.strip(), count=1
+    )
+    if not href.lower().startswith(("http://", "https://")) and _BROKEN_SCHEME.search(
+        href
+    ):
+        return ""  # "x/https:/y": never a page ("/web/1/https://y" is kept)
+    return href
+
+
 def links(raw: str, base: str, host: str) -> list[tuple[str, str]]:
     out: dict[str, str] = {}
     for attrs, inner in _A.findall(raw[:3_000_000]):
         m = _HREF.search(attrs)
         if not m:
             continue
-        href = _html.unescape(m.group(1).strip())
+        href = repair_href(_html.unescape(m.group(1).strip()))
+        if not href:
+            continue
         if href.startswith(("mailto:", "javascript:", "tel:", "#")):
             continue
         url = norm_url(urllib.parse.urljoin(base, href))
@@ -255,7 +281,10 @@ def tag_links(raw: str, base: str, host: str) -> list[tuple[str, str]]:
         m = _HREF.search(attrs)
         if not m:
             continue
-        url = norm_url(urllib.parse.urljoin(base, _html.unescape(m.group(1).strip())))
+        href = repair_href(_html.unescape(m.group(1).strip()))
+        if not href:
+            continue
+        url = norm_url(urllib.parse.urljoin(base, href))
         if same_site(url, host) and _TAG_PATH.search(urllib.parse.urlsplit(url).path):
             out.setdefault(url, plain(inner)[:120])
         if len(out) >= 100:

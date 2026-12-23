@@ -140,10 +140,51 @@ def _not_fact(claim: str) -> bool:
     return bool(_PREMISE.match(text) or _ADVICE.match(_IF.sub("", text)))
 
 
-def facts(claims: list[str]) -> list[str]:
+# the scenario a primer opens with ("### The problem", generate.py): its
+# numbers are made up for the example ("A new feature was rolled out to 20 %
+# of traffic."), so no page states them; two such sentences alone kept the
+# 2026-12-22 primer from being source-backed (22 of 24 sourced). "Worked
+# example" is not here: the numbers an example derives are still judged.
+_SCENARIO_HEAD = re.compile(
+    r"^#{1,6}\s*(?:the\s+)?(?:problem|scenario|setup|situation)\s*$", re.I
+)
+_HEAD = re.compile(r"^#{1,6}\s")
+_DIGIT = re.compile(r"\d")
+_REASON = re.compile(
+    r"\b(?:because|since|therefore|thus|hence|due to|so that|which means)\b", re.I
+)
+
+
+def premises(body: str) -> set[str]:
+    """Sentences of ``body``'s scenario sections that only set up the example:
+    they hold a number, cite no source and give no reason. A reason there
+    ("This breaks because ...") or a sentence without a number stays judged."""
+    out: set[str] = set()
+    section: list[str] = []
+    scenario = False
+    for raw in [*_FENCED.sub("\n", body).splitlines(), "# end"]:
+        line = raw.strip()
+        if _HEAD.match(line):
+            if scenario:
+                out |= {
+                    c
+                    for c in split("\n".join(section))
+                    if _DIGIT.search(c)
+                    and not _CITE.search(c)
+                    and not _REASON.search(c)
+                }
+            scenario, section = bool(_SCENARIO_HEAD.match(line)), []
+        else:
+            section.append(raw)
+    return out
+
+
+def facts(claims: list[str], body: str = "") -> list[str]:
     """The claims a source could state: advice (an instruction), a question
-    and an example's premise are left out."""
-    return [c for c in claims if not _not_fact(c)]
+    and an example's premise are left out; with ``body`` (the answer the
+    claims come from) also the made-up numbers of its scenario section."""
+    setup = premises(body) if body else set()
+    return [c for c in claims if not _not_fact(c) and c not in setup]
 
 
 def judge_tokens(n: int) -> int:

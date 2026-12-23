@@ -59,6 +59,7 @@ from workgraph.agents.study import siteindex_refresh as refresh
 from workgraph.agents.study import siteindex_roadmapsh as roadmapsh
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import sites
+from workgraph.agents.study.bookmarks_readers import ReadError
 from workgraph.agents.study.feeds import UA, Fetch
 from workgraph.agents.study.siteindex_extract import Extract as Extract
 from workgraph.agents.study.siteindex_extract import extract as extract
@@ -102,6 +103,12 @@ from workgraph.agents.study.siteindex_seed import job_page as job_page
 from workgraph.agents.study.siteindex_seed import page_by_page as page_by_page
 from workgraph.agents.study.siteindex_seed import refresh_target as refresh_target
 from workgraph.agents.study.siteindex_seed import seed as seed
+
+# what reading one page raises in normal life: a web error, or the readers'
+# own outcome (ReadError: gone, moved, blocked, short). The crawl marks the
+# page with it; it is not a swallowed bug (2026-12-23: "moved to" forwards
+# were logged as swallowed errors).
+PAGE_ERRORS: tuple[type[Exception], ...] = (*report.READ_ERRORS, ReadError)
 
 if TYPE_CHECKING:
     from workgraph.agents.study.siteindex_frontier import Frontier
@@ -493,7 +500,7 @@ def crawl(
                     "crawl",
                     exc,
                     handled=report.Handled.ISOLATE,
-                    expected=report.READ_ERRORS,
+                    expected=PAGE_ERRORS,
                 )
                 why = _status(exc)
                 target = str(getattr(exc, "target", "") or "")
@@ -532,7 +539,7 @@ def crawl(
                             "crawl",
                             miss,
                             handled=report.Handled.ISOLATE,
-                            expected=report.READ_ERRORS,
+                            expected=PAGE_ERRORS,
                         )
                         if isinstance(miss, urllib.error.HTTPError):
                             miss.close()  # the archive's answer: never left open
@@ -605,9 +612,7 @@ def crawl(
                 try:
                     ex, archived = _archive(url, get), True
                 except Exception as miss:  # no copy: it stays "short"
-                    report.exception(
-                        "study-sites", "crawl", miss, expected=report.READ_ERRORS
-                    )
+                    report.exception("study-sites", "crawl", miss, expected=PAGE_ERRORS)
                     if isinstance(miss, urllib.error.HTTPError):
                         miss.close()
             if (
