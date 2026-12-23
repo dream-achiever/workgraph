@@ -1,8 +1,8 @@
-# Default owners — replace with your GitHub handles before first public release.
+# Default owners.
 # See docs/decisions/012-codeowners.md
 
-* @rishabh-sethia
+* @dream-achiever
 
 # Protect release and CI configuration
-/.github/ @rishabh-sethia
-/docs/architecture/ @rishabh-sethia
+/.github/ @dream-achiever
+/docs/architecture/ @dream-achiever
