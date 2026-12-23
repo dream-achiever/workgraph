@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.5] - 2026-12-23
+
+- fix(guard): treat 15 credential-returning AWS reads as secret reads on prod
+
 ## [0.176.4] - 2026-12-23
 
 - fix(study): read unread goal pages before re-reads and reuse site planning so index coverage grows again

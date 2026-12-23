@@ -35,6 +35,9 @@ AWS = [
     (f"{P} s3 ls s3://bucket/", "allow"),
     (f"{P} sts get-caller-identity", "allow"),
     (f"{P} secretsmanager describe-secret --secret-id x", "allow"),
+    (f"{P} lambda get-function-concurrency --function-name f", "allow"),
+    (f"{P} glue get-tables --database-name d", "allow"),
+    (f"{P} apigateway get-rest-apis", "allow"),
     # non-prod keeps its earlier handling: this rule is prod-only
     ("aws --profile FMP_ONEMIND_PREPROD s3 rm s3://b/k", "allow"),
     ("aws s3 ls", "allow"),
@@ -49,6 +52,40 @@ def test_aws_cli(command: str, expected: str, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.delenv("AWS_PROFILE", raising=False)
     monkeypatch.delenv("AWS_DEFAULT_PROFILE", raising=False)
     assert guard.classify_shell(command, {}).severity == expected
+
+
+# get-/list-/describe- operations that return a credential count as secret reads.
+CREDENTIAL_READS = [
+    ("lambda", "get-function"),
+    ("cognito-idp", "admin-initiate-auth"),
+    ("lambda", "get-function-configuration"),
+    ("lambda", "list-functions"),
+    ("lambda", "list-versions-by-function"),
+    ("cognito-idp", "describe-user-pool-client"),
+    ("apigateway", "get-api-key"),
+    ("apigateway", "get-api-keys"),
+    ("redshift", "get-cluster-credentials"),
+    ("redshift", "get-cluster-credentials-with-iam"),
+    ("redshift-serverless", "get-credentials"),
+    ("sso", "get-role-credentials"),
+    ("cognito-identity", "get-credentials-for-identity"),
+    ("glue", "get-connection"),
+    ("glue", "get-connections"),
+]
+
+
+@pytest.mark.parametrize(("service", "op"), CREDENTIAL_READS)
+def test_aws_credential_reads(
+    service: str, op: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+    monkeypatch.delenv("AWS_DEFAULT_PROFILE", raising=False)
+    assert guard.aws_access(service, op) == "secret"
+    d = guard.classify_shell(f"{P} {service} {op}", {})
+    assert (d.severity, d.rule) == ("deny", "aws-cli")
+    # non-prod keeps its earlier handling
+    nonprod = f"aws --profile FMP_ONEMIND_PREPROD {service} {op}"
+    assert guard.classify_shell(nonprod, {}).severity == "allow"
 
 
 def test_aws_inherited_prod_profile(monkeypatch: pytest.MonkeyPatch) -> None:

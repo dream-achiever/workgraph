@@ -416,6 +416,18 @@ _AWS_SECRET_OPS = frozenset({
     ("ecr", "get-login-password"), ("ecr", "get-authorization-token"),
     ("codeartifact", "get-authorization-token"), ("rds", "generate-db-auth-token"),
     ("eks", "get-token"), ("s3", "presign"), ("iam", "create-access-key"),
+    # A presigned code download URL; tokens for a user pool sign-in.
+    ("lambda", "get-function"), ("cognito-idp", "admin-initiate-auth"),
+    # get-/list-/describe- reads that return a credential: function environment
+    # variables, app client secrets, API key values, temporary database or role
+    # credentials, connection passwords. Other reads under _AWS_READ_PREFIX stay reads.
+    ("lambda", "get-function-configuration"), ("lambda", "list-functions"),
+    ("lambda", "list-versions-by-function"), ("cognito-idp", "describe-user-pool-client"),
+    ("apigateway", "get-api-key"), ("apigateway", "get-api-keys"),
+    ("redshift", "get-cluster-credentials"), ("redshift", "get-cluster-credentials-with-iam"),
+    ("redshift-serverless", "get-credentials"), ("sso", "get-role-credentials"),
+    ("cognito-identity", "get-credentials-for-identity"), ("glue", "get-connection"),
+    ("glue", "get-connections"),
 })  # fmt: skip
 
 
