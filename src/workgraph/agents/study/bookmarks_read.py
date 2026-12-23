@@ -35,6 +35,7 @@ from workgraph import report
 from workgraph.agents.context import HubPaths
 from workgraph.agents.study import bookmarks, sites
 from workgraph.agents.study import bookmarks_readers as rd
+from workgraph.agents.study import siteindex_promo as promo
 from workgraph.agents.study.config import read_obj, write_json
 from workgraph.agents.study.feeds import Fetch, fetch
 
@@ -61,6 +62,10 @@ TYPE_RANK = {
         )
     )
 }
+
+# ledger reason of a promotional or paid page (siteindex_promo); tried again
+# after the default retry, like any other reason
+PROMO = "promotional"
 
 
 def ledger_path(paths: HubPaths) -> Any:
@@ -334,11 +339,14 @@ def _read_one(
         if keep is None:
             return None
         title = page.title or str(row.get("title") or "")
-        v = keep.verdict(u, title, page.text, str(row.get("type") or "page"))
+        # promotional or paid (siteindex_promo): never saved, like off-goal
+        why = promo.why(u, title, page.text)
+        kind = str(row.get("type") or "page")
+        v = PROMO if why else keep.verdict(u, title, page.text, kind)
         if v == "keep":
             return None
         log(f"bookmarks: {url[:90]}: {v}")
-        detail = title[:120]
+        detail = f"{title[:120]} ({why})" if why else title[:120]
         if v == "goal-check" and keep.why_not:
             detail += f" ({keep.why_not})"
         return {

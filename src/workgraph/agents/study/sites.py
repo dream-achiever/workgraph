@@ -35,6 +35,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.hub.feeds import UA, Fetch, fetch
 from workgraph.agents.hub.feeds import safe_xml as safe_xml
 from workgraph.agents.study import kb
+from workgraph.agents.study import siteindex_promo as promo
 from workgraph.agents.study.config import read_obj, study_dir, write_json
 from workgraph.agents.study.sites_listing import THIN_SITEMAP as THIN_SITEMAP
 from workgraph.agents.study.sites_listing import Log as Log
@@ -275,6 +276,7 @@ def sync_site(
     if site.get("signin") == "cookies" and get is fetch:
         get = signed_fetch(site, log)
     counts = {"listed": 0, "fetched": 0, "kept": 0, "unchanged": 0, "skipped": 0}
+    drop = no_promo(paths)
     on_clock = bool(deadline) and clock is time.monotonic  # listing: monotonic
     limited: list[str] = []  # a 429 while listing: no page is asked either
 
@@ -339,8 +341,8 @@ def sync_site(
             if pause:
                 time.sleep(pause)
         in_row = 0
-        if len(text) < MIN_CHARS:
-            counts["skipped"] += 1
+        if len(text) < MIN_CHARS or (drop and promo.why(url, title, text)):
+            counts["skipped"] += 1  # too short, or promotional or paid
             continue
         _save(paths, site, today, url, title, urls[url], text, out_links(raw, url))
         counts["kept"] += 1
@@ -607,14 +609,32 @@ def _hosts(paths: HubPaths) -> list[str]:
     return sorted(hosts)
 
 
+def no_promo(paths: HubPaths) -> bool:
+    """``goal_only``: promotional and paid pages are never saved or used
+    (``siteindex_promo``; mandatory note 2026-12-23). Off: as before."""
+    from workgraph.agents.study import siteindex_goal_index as gidx
+
+    return gidx.enabled(paths)
+
+
+def is_promo(row: dict[str, Any]) -> bool:
+    """A saved page (or its ``heads`` row) is promotional or paid. The
+    opening (``HEAD`` chars) decides like the whole text: a paid teaser is
+    shorter than ``siteindex_promo.TEASER_CHARS``."""
+    text = str(row.get("text") or row.get("head") or "")
+    return bool(promo.why(str(row["url"]), str(row.get("title") or ""), text))
+
+
 def pages(paths: HubPaths) -> list[dict[str, Any]]:
     """Saved pages of the configured sites, of the hosts read on demand and
-    of the pages you bookmarked (a removed site's pages are left out)."""
+    of the pages you bookmarked (a removed site's pages are left out; with
+    ``goal_only``, promotional and paid pages too)."""
+    drop = no_promo(paths)
     out = []
     for host in _hosts(paths):
         for f in sorted((library_dir(paths) / host).glob("*.json")):
             row = read_obj(f)
-            if row.get("url") and row.get("text"):
+            if row.get("url") and row.get("text") and not (drop and is_promo(row)):
                 out.append(row)
     return out
 
@@ -626,7 +646,9 @@ MATCH_CACHE = ".match-cache.json"
 def heads(paths: HubPaths) -> list[dict[str, Any]]:
     """Like :func:`pages`, but only url, title, the opening and the file, from
     a cache keyed by each file's size and time: the library is ~100 MB, and
-    reading all of it made every concept lookup take ~25 s."""
+    reading all of it made every concept lookup take ~25 s. With
+    ``goal_only``, promotional and paid pages are left out (``is_promo``)."""
+    drop = no_promo(paths)
     lib = library_dir(paths)
     cache = lib / MATCH_CACHE
     old = read_obj(cache).get("files") or {}
@@ -652,7 +674,7 @@ def heads(paths: HubPaths) -> list[dict[str, Any]]:
                         "bookmarked": bool(full.get("bookmarked")),
                     }
             new[key] = row
-            if not row.get("skip"):
+            if not row.get("skip") and not (drop and is_promo(row)):
                 out.append({**row, "file": str(f)})
     if new != old:  # a cache only: matching still works without it
         with contextlib.suppress(OSError):

@@ -145,14 +145,18 @@ def keep_text(paths: HubPaths, url: str, title: str, text: str) -> None:
 
 
 def read_texts(paths: HubPaths) -> list[dict[str, Any]]:
-    """Kept copies of pages you read: ``{url, title, text}``."""
+    """Kept copies of pages you read: ``{url, title, text}``; with
+    ``goal_only``, not the promotional or paid ones (``sites.is_promo``)."""
+    from workgraph.agents.study import sites
+
     d = texts_dir(paths)
     if not d.is_dir():
         return []
+    drop = sites.no_promo(paths)
     out = []
     for f in sorted(d.glob("*.json")):
         row = read_obj(f)
-        if row.get("url") and row.get("text"):
+        if row.get("url") and row.get("text") and not (drop and sites.is_promo(row)):
             out.append(row)
     return out
 

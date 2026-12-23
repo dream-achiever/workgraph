@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.9] - 2026-12-23
+
+- fix(study): keep promotional and paid content out of every study index, not only the website index
+
 ## [0.176.8] - 2026-12-23
 
 - fix(study): index only goal content, never promotional, paid or listing pages, and read more site pages per hour

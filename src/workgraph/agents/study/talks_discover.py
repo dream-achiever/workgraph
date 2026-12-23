@@ -48,6 +48,7 @@ from workgraph.agents.hub import feeds
 from workgraph.agents.hub.feeds import Fetch
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import kb, talks
+from workgraph.agents.study import siteindex_promo as promo
 
 Log = Callable[[str], None]
 
@@ -276,9 +277,7 @@ def discover(
                 counts["shorts"] += 1
                 continue
             verdict = (
-                judge.fit(
-                    v["url"], v["title"], v["description"], "video", meaning_only=strict
-                )
+                _fit(judge, v["url"], v["title"], v["description"], strict)
                 if judge is not None
                 else {"verdict": "keep"}
             )
@@ -303,6 +302,14 @@ def discover(
     talks.set_channels(paths, backfill)
     _save(paths, data)
     return counts
+
+
+def _fit(judge: Any, url: str, title: str, text: str, strict: bool) -> dict[str, Any]:
+    """The judge's verdict; a promotional video (a sale, a product launch:
+    ``siteindex_promo``, a webinar is a format) is off-goal without it."""
+    if promo.why(url, title, video=True):
+        return {"verdict": "off-goal"}
+    return dict(judge.fit(url, title, text, "video", meaning_only=strict))
 
 
 def _transcript_text(path: Path) -> str:
@@ -333,17 +340,18 @@ def prune(
     for row in rows:
         if row.get("source") != "channel" or row.get("state") == "failed":
             continue
+        title = str(row.get("title") or "")
         recent = str(row.get("checked") or "") > _later(today, -RECHECK)
-        if recent and (not strict or row.get("rule") == STRICT):
+        promoted = promo.why(row["url"], title, video=True)  # at once, not in 7 days
+        if recent and (not strict or row.get("rule") == STRICT) and not promoted:
             continue
         f = Path(str(row.get("file") or ""))
         text = _transcript_text(f) if row.get("file") else ""
         text = text or str(about.get(row["url"]) or "")
-        title = str(row.get("title") or "")
         if strict and is_short(row):
             verdict = {"verdict": "off-goal"}
         else:
-            verdict = judge.fit(row["url"], title, text, "video", meaning_only=strict)
+            verdict = _fit(judge, row["url"], title, text, strict)
         if verdict["verdict"] == "goal-check":
             continue  # no model now: look again next run
         counts["checked"] += 1

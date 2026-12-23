@@ -1248,6 +1248,35 @@ as relevant on topic words. Changes:
 - `siteindex_goal.RULES` 4: every site is scored again on its next run. On a copy of the real index: 23,631 -> 21,160
   searchable pages (321 promotional or paid, 1,889 listing-only).
 
+**Every store, not only the website index (2026-12-23, later).** The same rule set (`siteindex_promo`, one copy)
+now keeps promotional and paid content out of every store that feeds study, each only with `goal_only` on (off: as
+before). Measured on a clone of the real data: the learning-site library held 59 such pages of 10,677 (algomaster
+and Hello Interview paid teasers, Substack paid posts, funding news, affiliate and advertise pages); the talk queue 2
+of 1,585 (a "Black Friday Sale" video, one transcribed into the notes index); recent feed items 1 of 750 (a pricing
+page); refs, pack sources/evidence and kept history copies none. Changes:
+
+- `sites.sync_site` skips such a page; `sites.pages`/`heads`/`matching` leave out stored ones (`sites.is_promo`;
+  `HEAD` 4000 >= `TEASER_CHARS` 3000, so the cached opening decides like the whole text).
+- `bookmarks_read`: with a goal judge, such a bookmark is not saved (ledger reason `promotional`, tried again later).
+- `talks_discover`: such a video is off-goal before the judge (`discover`), and `prune` sets a queued or transcribed
+  one aside at once (file moved to `talks-off-goal/`, never deleted); for a recording "webinar" names the format
+  (`title_why(video=True)`); talks added by hand are never touched.
+- `sources.collect` drops such feed items (so `news` and fresh packs never use one); `history_recall.read_texts`
+  leaves out such kept copies.
+- `study site rescore` now also runs `goal_index.sync` with `goal_only`, so the index follows the new scores at once.
+- `goal_index.sync` takes a page out of the goal out of the index whatever its status (only `ok` pages come back):
+  80 gone tag and listing pages that fit no goal kept search text, nodes or links (9 answered searches).
+- Result on a clone of the real index after `study site rescore`: 23,847 -> 21,326 searchable pages; left: 2 paid
+  teasers you marked `useful` (your mark wins; `study site mark URL clear` takes them out).
+- False positives fixed (measured): "free trial", "success story" and "Black Friday" in article titles (a fraud
+  study, a Gradle migration, an outage), `/post/black-friday/` and `/blog/2014/plans/` (blog paths), "unlock the full
+  potential" (pytorch.org), documentation paths (`/docs/`, `/commands/`: Redis `SUBSCRIBE`, Stripe Checkout), and a
+  "Design a ..." problem at `/lld/pricing`. `RULES` 5: every site is scored again offline by its next run or the
+  daily page audit (`pageaudit.realign` + `goal_index.sync`).
+- Goal fit of the library: its pages reach a pack only through `sites.matching(concept)` for a concept of the
+  current goal's curriculum (plus `refs.about`), so the gate follows the goal version on every run; bookmarks are
+  also judged when read. Stored library pages are not judged again when the goal changes (not needed for use).
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

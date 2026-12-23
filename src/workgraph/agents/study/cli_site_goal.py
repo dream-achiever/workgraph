@@ -235,18 +235,26 @@ def _coverage(
 
 def _rescore(args: argparse.Namespace, paths: HubPaths, cfg: cfgmod.StudyConfig) -> int:
     from workgraph.agents.study import siteindex_frontier as frontier
+    from workgraph.agents.study import siteindex_goal_index as gidx
     from workgraph.agents.study import siteindex_store as store
 
     goals = _goals(paths, cfg)
     if not goals:
         print('no goals: nothing to score (study site goal "...")')
         return 1
+    strict = gidx.enabled(paths, cfg)  # goal_only: the index follows the scores
     for h in [h for h in store.hosts(paths) if args.host.lower() in h]:
         with store.connect(paths, h, create=False) as con:
             got = frontier.rescore(con, goals, plan._sem(paths, cfg))
+            moved = gidx.sync(con) if strict else {}
         print(
             f"{h}: {got['pages']} pages ({got['relevant']} relevant), "
             f"{got['listed']} listed URLs scored"
+            + (
+                f"; {moved['hidden']} out of the index, {moved['back']} back"
+                if moved
+                else ""
+            )
         )
     return 0
 

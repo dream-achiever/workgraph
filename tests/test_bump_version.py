@@ -248,18 +248,78 @@ def test_hand_bumped_version_gets_its_tag(repo: Path) -> None:
     assert _git(repo, "tag", "--list").split() == ["v0.8.0", "v0.9.0"]
 
 
-def test_commit_msg_refuses_bad_subject_on_code_change(repo: Path) -> None:
+def _try_commit(
+    repo: Path, message: str, *extra: str
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.email=t@e", "-c", "user.name=t",
+         "commit", "-qm", message, *extra],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+
+
+def _subject(repo: Path) -> str:
+    return _git(repo, "log", "-1", "--format=%s").strip()
+
+
+def test_commit_msg_strict_refuses_bad_subject_on_code_change(repo: Path) -> None:
+    _git(repo, "config", "workgraph.commitSubject", bump.STRICT)  # as before
     (repo / "src/workgraph/x.py").write_text("X = 1\n")
     _git(repo, "add", "-A")
     for bad in ("changes", "Suggested commit message: feat: x"):
-        result = subprocess.run(
-            ["git", "-C", str(repo), "-c", "user.email=t@e", "-c", "user.name=t",
-             "commit", "-qm", bad],
-            capture_output=True, text=True, check=False,
-        )  # fmt: skip
+        result = _try_commit(repo, bad)
         assert result.returncode != 0
         assert "Conventional Commits" in result.stderr
     assert _version(repo) == "0.8.0"
+
+
+@pytest.mark.parametrize(
+    ("typed", "committed", "version"),
+    [  # a commit box left the type out (2026-12-23): repaired, released
+        (
+            "keep promo out of every index",
+            "fix(x): keep promo out of every index",
+            "0.8.1",
+        ),
+        ("Suggested commit message: feat: x", "feat: x", "0.9.0"),
+        ("`fix(study): x`", "fix(study): x", "0.8.1"),
+    ],
+)
+def test_commit_msg_repairs_a_bad_subject_and_releases(
+    repo: Path, typed: str, committed: str, version: str
+) -> None:
+    (repo / "src/workgraph/agents/x").mkdir(parents=True)
+    (repo / "src/workgraph/agents/x/y.py").write_text("Y = 1\n")
+    _git(repo, "add", "-A")
+    result = _try_commit(repo, typed)
+    assert result.returncode == 0, result.stderr
+    if committed != typed:
+        assert "is not Conventional Commits; committed as" in result.stderr
+    assert _subject(repo) == committed
+    assert _version(repo) == version
+
+
+def test_commit_msg_keeps_the_body_and_refuses_an_empty_subject(repo: Path) -> None:
+    (repo / "src/workgraph/clock.py").write_text("C = 1\n")
+    _git(repo, "add", "-A")
+    assert _try_commit(repo, "", "--allow-empty-message").returncode != 0
+    assert _try_commit(repo, "tidy the clock\n\nwhy: it drifted").returncode == 0
+    assert _git(repo, "log", "-1", "--format=%B").startswith(
+        "fix(clock): tidy the clock\n\nwhy: it drifted"
+    )
+
+
+def test_scope_is_the_package_folder_most_files_are_in() -> None:
+    assert bump.scope_of(
+        ["src/workgraph/agents/study/a.py", "src/workgraph/agents/study/b.py",
+         "src/workgraph/agents/hub/c.py", "tests/t.py", "docs/d.md"]
+    ) == "study"  # fmt: skip
+    assert bump.scope_of(["src/workgraph/mcp/server.py"]) == "mcp"
+    assert bump.scope_of(["src/workgraph/clock.py"]) == "clock"
+    assert bump.scope_of(["src/workgraph/__init__.py", "pyproject.toml"]) == ""
+    assert bump.repaired("tidy", ["pyproject.toml"]) == "fix: tidy"
+    assert bump.repaired("feat(x): y", []) == "feat(x): y"
+    assert bump.repaired("  ", []) == ""
 
 
 def test_commit_msg_allows_docs_without_type_merges_and_override(repo: Path) -> None:

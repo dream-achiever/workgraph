@@ -16,7 +16,8 @@ I am building workgraph for the entire world and improving its existing and adde
   session's changes), even if the session was docs-only or investigation-only. If nothing was changed at
   all, say so instead of fabricating one.
 - When you commit, the subject is the Conventional Commit alone (`feat(scope): summary`), with no
-  "Suggested commit message:" prefix, quotes or backticks. A `commit-msg` hook refuses anything else on
-  package code, because a bad subject silently skips the release.
+  "Suggested commit message:" prefix, quotes or backticks. On package code the `commit-msg` hook repairs
+  anything else (unwraps it, or adds `fix(<scope>): `), because a bad subject silently skips the release;
+  `git config workgraph.commitSubject strict` makes it refuse instead.
 - Commit subjects use Conventional Commits: a `feat` or `fix` commit to `main` bumps the version and
   reinstalls workgraph (ADR-0055).

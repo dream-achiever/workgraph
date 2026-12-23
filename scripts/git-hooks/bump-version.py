@@ -17,8 +17,14 @@ A bump is **owed** for every such commit since the last ``vX.Y.Z`` tag, so a
 release that was missed (a malformed subject, ``--no-verify``) is made by the
 next commit on the release branch, whatever its type. A commit that sets the
 version by hand gets its missing tag. ``--check-message FILE`` is the
-``commit-msg`` hook: it refuses a commit that changes package code unless the
-subject is Conventional Commits, so the miss cannot start in the first place.
+``commit-msg`` hook: a commit that changes package code needs a Conventional
+Commits subject, so the miss cannot start in the first place. A subject that is
+not one is repaired in the message, never refused (a commit typed in an editor's
+commit box failed every time the prefix was left out, 2026-12-23): a wrapper
+(``Suggested commit message:``, backticks, quotes) is removed, and a subject
+with no type gets ``fix(<scope>): `` (a patch release; scope = the package
+folder most staged files are in). Only an empty subject is refused.
+``git config workgraph.commitSubject strict`` refuses instead of repairing.
 
 It updates ``pyproject.toml``, the ``workgraph`` entry in ``uv.lock``, the
 fallback in ``src/workgraph/__init__.py`` and ``CHANGELOG.md`` (the
@@ -57,6 +63,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 TYPE_RE = re.compile(r"^(?P<type>[a-z]+)(?:\([^)]*\))?(?P<bang>!)?:\s")
@@ -71,6 +78,7 @@ MINOR = {"feat"}
 PATCH = {"fix", "perf", "refactor", "improve"}
 CODE_PREFIXES = ("src/", "pyproject.toml")
 GATE = "scripts/git-hooks/quality-gate.sh"
+STRICT = "strict"  # git config workgraph.commitSubject: refuse, never repair
 GATE_HELD = 3  # exit code: the gate held the release; the hook skips the reinstall
 IN_PROGRESS = (
     "rebase-merge",
@@ -242,23 +250,65 @@ def ensure_tag(root: Path, version: str) -> str:
     return tag
 
 
+def scope_of(staged: list[str]) -> str:
+    """The package folder most staged files are in (``src/workgraph/agents/
+    study/sites.py`` -> ``study``, ``src/workgraph/clock.py`` -> ``clock``);
+    "" when no file is in the package. A tie goes to the first staged."""
+    names = []
+    for name in staged:
+        if not name.startswith("src/workgraph/"):
+            continue
+        parts = name.removeprefix("src/workgraph/").split("/")
+        if len(parts) > 2 and parts[0] == "agents":
+            names.append(parts[1])
+        elif len(parts) > 1:
+            names.append(parts[0])
+        elif not parts[0].startswith("_"):
+            names.append(Path(parts[0]).stem)
+    return Counter(names).most_common(1)[0][0] if names else ""
+
+
+def repaired(subject: str, staged: list[str]) -> str:
+    """A Conventional Commits subject for ``subject``: unwrapped, or with
+    ``fix(<scope>): `` in front; "" when there is nothing to repair (empty)."""
+    clean = clean_subject(subject)
+    if not clean or TYPE_RE.match(clean):
+        return clean
+    scope = scope_of(staged)
+    return f"fix({scope}): {clean}" if scope else f"fix: {clean}"
+
+
 def check_message(root: Path, message_file: Path) -> str | None:
-    """Why a commit message must be refused, or None. Used by ``commit-msg``."""
+    """Why a commit message must be refused, or None. Used by ``commit-msg``:
+    a subject that is not Conventional Commits is repaired in ``message_file``
+    (unless ``workgraph.commitSubject`` is ``strict``)."""
     if os.environ.get("WORKGRAPH_NO_BUMP") == "1":
         return None
     git_dir = Path(git(root, "rev-parse", "--absolute-git-dir").strip())
     if should_skip(root, git_dir):
         return None
-    lines = [
-        line
-        for line in message_file.read_text(encoding="utf-8").splitlines()
-        if not line.startswith("#")
-    ]
-    subject = next((line for line in lines if line.strip()), "").strip()
+    raw = message_file.read_text(encoding="utf-8").splitlines()
+    at = next(
+        (i for i, line in enumerate(raw) if line.strip() and not line.startswith("#")),
+        None,
+    )
+    subject = raw[at].strip() if at is not None else ""
     if subject.startswith(SKIP_SUBJECTS) or TYPE_RE.match(subject):
         return None
     staged = git(root, "diff", "--cached", "--name-only", check=False).split()
     if not any(n.startswith(CODE_PREFIXES) for n in staged):
+        return None
+    mode = git(root, "config", "--get", "workgraph.commitSubject", check=False)
+    fixed = "" if mode.strip() == STRICT else repaired(subject, staged)
+    if fixed and at is not None:
+        raw[at] = fixed
+        message_file.write_text("\n".join(raw) + "\n", encoding="utf-8")
+        print(
+            f"workgraph version: commit subject {subject!r} is not Conventional "
+            f"Commits; committed as {fixed!r}. Use feat(scope): for a feature; "
+            f"`git config workgraph.commitSubject {STRICT}` refuses instead.",
+            file=sys.stderr,
+        )
         return None
     return (
         f"commit subject {subject!r} is not Conventional Commits, so no release "

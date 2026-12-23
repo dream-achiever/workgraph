@@ -168,7 +168,14 @@ def collect(
     log: Log,
     get: feeds.Fetch = feeds.fetch,
 ) -> list[feeds.Item]:
-    """Items of the last ``days`` days from every usable source on ``topics``."""
+    """Items of the last ``days`` days from every usable source on ``topics``;
+    with ``goal_only``, none that is promotional or paid (``siteindex_promo``:
+    a pricing page, a launch sale), so no pack is grounded or re-checked on
+    one."""
+    from workgraph.agents.study import siteindex_promo as promo
+    from workgraph.agents.study import sites
+
+    drop = sites.no_promo(paths)
     state = load_state(paths)
     health: dict[str, dict[str, Any]] = state["health"]
     todo = []
@@ -195,7 +202,7 @@ def collect(
         h.pop("rest_until", None)
         if got:
             h["last_item"] = max(i.date for i in got).isoformat()
-        items += got
+        items += [i for i in got if not (drop and promo.why(i.url, i.title))]
     _discover(state, registry(paths, state), items, get, log)
     save_state(paths, state)
     log(f"sources: {len(items)} item(s) from {len(todo)} source(s) in {days} day(s)")

@@ -111,3 +111,22 @@ every push.
 
 Tests: the `pre-push quality gate` cases in `tests/test_self_install_git_hooks.py` and the `quality gate holds a
 release` cases in `tests/test_bump_version.py`.
+
+## Amendment 2026-12-23: the commit-msg guard repairs a subject instead of refusing it
+
+A commit typed in an editor's commit box (VS Code Source Control) failed whenever the type was left out: the
+subject `keep promotional and paid content out of every study index, ...` was refused, nothing was committed and so
+nothing could be pushed (VS Code `Git.log`, 2026-12-23 20:19). Refusing protected the release but blocked the work.
+
+1. `--check-message FILE` now repairs the subject in the message file, then accepts the commit: a wrapper
+   (`Suggested commit message:`, backticks, quotes) is removed, and a subject with no type gets `fix(<scope>): `
+   (`repaired`, `scope_of`: the package folder most staged files are in, e.g. `study`; none outside `src/`).
+   `fix` is a patch release, the safe default; write `feat(scope):` yourself for a feature. The body is kept and
+   a one-line notice names the subject it committed.
+2. Only an empty subject is still refused. `git config workgraph.commitSubject strict` restores the refusal.
+3. Nothing to reinstall: the installed `commit-msg` block already calls the script from the checkout.
+
+Tests: `test_commit_msg_repairs_a_bad_subject_and_releases`, `test_commit_msg_keeps_the_body_and_refuses_an_empty_
+subject`, `test_scope_is_the_package_folder_most_files_are_in`, `test_commit_msg_strict_refuses_bad_subject_on_code_
+change` in `tests/test_bump_version.py`.
+
