@@ -1,0 +1,19 @@
+docs/architecture/RISKS.md
+  s_f40f56d9acc5c8::t_4d48fb385cdb93 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4d677835c4328b93de11f5e0fd406a005bd54122",
+  "prompts": {},
+  "sessions": {
+    "s_f40f56d9acc5c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2354a463-8344-4727-a128-9ca82cb37254",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
