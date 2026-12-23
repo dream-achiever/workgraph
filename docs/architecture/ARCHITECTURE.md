@@ -177,6 +177,7 @@ SQLite with a busy wait). Every location below can be moved for tests:
 | Feature data | `~/.agents/study/`, `~/.agents/career/`, `~/.agents/brief/`, `~/.agents/evolve/` | each feature |
 | Handoff capsules, stored MCP results | `~/.local/state/workgraph/` (outside the hub, never backed up) | `agents.handoff`, proxy |
 | Provider indexes | `<repo>/.codegraph/`, `<repo>/graphify-out/` | CodeGraph, Graphify (not workgraph) |
+| Installed workgraph (self-install) | `~/.local/share/uv/tools/workgraph/` (fixed paths; `bin`, `lib` link to the live version) and `~/.local/share/uv/workgraph-versions/<id>/` (one folder per install, ADR-0108) | `scripts/git-hooks/workgraph-self-install.sh` |
 
 ## 8. Quality gates
 
