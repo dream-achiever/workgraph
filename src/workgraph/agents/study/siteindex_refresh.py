@@ -15,8 +15,9 @@ host name so sites spread over the week) ``queue`` puts back up to
 1. start pages: bookmarked pages, the home page (depth 0) and listings
    (``/tag/``, ``/category/``, ``/archive``): new posts appear there;
 2. goal pages: pages that score ``RELEVANT`` or more for a goal, best first,
-   oldest read first. Off-goal pages are never refreshed (they only cost
-   page budget), and Internet Archive copies are left as they are.
+   oldest read first, and after the site's unread goal pages (``LATER``).
+   Off-goal pages are never refreshed (they only cost page budget), and
+   Internet Archive copies are left as they are.
 
 The crawl reads a ``VIA`` row even when the page counts as fresh, and the
 goal crawl asks with the page's ETag first (a 304 costs no download). A
@@ -38,7 +39,11 @@ from workgraph.agents.study import siteindex_store as store
 VIA = "refresh"
 EVERY = 7  # days between two refreshes of one site
 PER_SITE = 40  # pages queued again per site per week
-PRIO = 2.0  # after bookmarks (3.0) and home (2.5), before new links (0.3-0.95)
+PRIO = 2.0  # start pages: after bookmarks (3.0) and home (2.5), before new links
+# goal pages read before: after the unread goal pages (0.3-1.4). At PRIO, 18,353
+# re-reads stood before every unread page and coverage stopped at 60% (2026-12-23)
+LATER = 0.3
+THIN = 400  # characters: a page read as almost nothing is repaired first
 META = "refresh"  # {"last": day}
 
 _LISTING = re.compile(
@@ -103,10 +108,27 @@ def queue(
     if not due(con, host, today):
         return 0
     got = pick(con, today, None if goal_unlimited else PER_SITE)
+    booked = {r[0] for r in con.execute("SELECT url FROM pages WHERE bookmarked=1")}
     for url, depth in got:
-        store.enqueue(con, url, depth, PRIO, VIA)
+        start = is_start(url, depth, int(url in booked))
+        store.enqueue(con, url, depth, PRIO if start else LATER, VIA)
     store.set_meta(con, META, {"last": today.isoformat(), "queued": len(got)})
     return len(got)
+
+
+def settle_order(con: sqlite3.Connection) -> int:
+    """Move re-reads queued by an older version (all at 1.9-2.0, before every
+    unread page) behind the unread goal pages; start pages and thin pages keep
+    their place. How many moved."""
+    rows = con.execute(
+        "SELECT q.url, q.depth, COALESCE(p.bookmarked,0) FROM queue q "
+        "JOIN pages p ON p.url=q.url WHERE q.via=? AND q.prio>=1.9 AND q.prio<=? "
+        "AND p.status='ok' AND length(COALESCE(p.text,''))>=?",
+        (VIA, PRIO, THIN),
+    ).fetchall()
+    late = [(LATER, u) for u, d, b in rows if not is_start(u, int(d or 0), int(b))]
+    con.executemany("UPDATE queue SET prio=? WHERE url=?", late)
+    return len(late)
 
 
 def keeps_copy(q: sqlite3.Row | dict[str, object], old: sqlite3.Row | None) -> bool:

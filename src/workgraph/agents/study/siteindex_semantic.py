@@ -71,7 +71,10 @@ def _norm(v: list[float]) -> list[float]:
 
 
 def cosine(a: list[float], b: list[float]) -> float:
-    return sum(x * y for x, y in zip(a, b, strict=False))
+    if len(a) != len(b):  # another model's vector: compare what both have
+        n = min(len(a), len(b))
+        a, b = a[:n], b[:n]
+    return math.sumprod(a, b)
 
 
 class Semantic:
@@ -235,6 +238,18 @@ def all_vecs(con: sqlite3.Connection, model: str) -> list[list[float]]:
     return [
         _norm(_unpack(r[0]))
         for r in con.execute("SELECT vec FROM page_vec WHERE model=?", (model,))
+    ]
+
+
+def some_vecs(con: sqlite3.Connection, model: str, n: int) -> list[list[float]]:
+    """Up to ``n`` page vectors, the same pages each time (by text hash
+    order), so a day's calibration can be repeated."""
+    return [
+        _norm(_unpack(r[0]))
+        for r in con.execute(
+            "SELECT vec FROM page_vec WHERE model=? ORDER BY hash, url LIMIT ?",
+            (model, n),
+        )
     ]
 
 

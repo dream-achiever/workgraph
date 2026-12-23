@@ -1207,6 +1207,21 @@ unchanged (home bookmarks stay `skip` there and are used here); `site_review_rem
 removed for anyone who did not turn it on; the goal crawl runs only when a goal exists (`site_goal_crawl = auto`),
 and without one the crawl is byte-for-byte the classic one apart from honouring `Crawl-delay`.
 
+**Unread pages before re-reads, planning from kept rows (2026-12-23).** Coverage stayed near 60% while 48 pages were
+read in 20 runs. Causes and changes:
+
+- Re-reads of kept goal pages (weekly refresh, and all of them after a page reader change) stood before every unread
+  page, 18,353 of them. They now wait behind the unread goal pages (`siteindex_refresh.LATER`); start pages, thin
+  pages and audit repairs keep their place. Rows queued before move once (`settle_order`).
+- Re-reads used up the 300-row queue cap, so six sites could not queue any new goal page. They no longer count.
+- Every run matched every stored page with every topic before reading (45 s of a 180 s share). Each site's rows are
+  kept in `<site>/plan.json` until its index, the goals or the code change (`siteindex_plan_cache`), and up to 60 s
+  of planning is given back to the crawl.
+- The meaning calibration ran in every model-hours run over up to 40,000 pages; now once a day on 2,000.
+- The healer grows the crawl share back after six clean runs since the last kill, not a day after it.
+- A guessed address no page links to that answers with nothing is `empty`, not a failure to retry.
+- `site status` names the listed goal-like addresses that wait outside the queue; the percentage leaves them out.
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

@@ -427,3 +427,31 @@ def test_a_host_never_indexed_is_left_to_the_discard(tmp_path: Path) -> None:
         _save(con, "https://1.bp.blogspot.com/course", "shell", guess.VIA)
     out = repair.run(paths, NOW)
     assert out["of"] == 0 and out["fixed"]["guess_shell"] == 0
+
+
+def test_failed_guesses_no_page_links_to_are_empty_not_failures(
+    tmp_path: Path,
+) -> None:
+    """praxistao.com kept 23 of its own guesses as failures (2026-12-23)."""
+    paths = HubPaths(tmp_path)
+    h = "https://a.example.com"
+    with store.connect(paths, "a.example.com") as con:
+        for path in ("/cheatsheet", "/blog", "/learn", "/posts/raft"):
+            store.mark(con, h + path, "short", "2026-12-19")
+        store.enqueue(con, f"{h}/cheatsheet", 1, 2.5, "retry")
+        con.execute("UPDATE pages SET bookmarked=1 WHERE url=?", (f"{h}/learn",))
+        con.execute(
+            "INSERT INTO edges(src, dst, rel) VALUES (?, ?, 'links')",
+            (f"p:{h}/", f"p:{h}/blog"),
+        )
+        assert guess.guessed(con, f"{h}/cheatsheet", "retry")
+        assert not guess.guessed(con, f"{h}/blog", "retry")  # the site links to it
+        assert not guess.guessed(con, f"{h}/learn", "retry")  # your bookmark
+    out = repair.run(paths)
+    assert out["fixed"]["guess_failed"] == 1
+    with store.connect(paths, "a.example.com") as con:
+        assert _status(con, f"{h}/cheatsheet") == "empty"
+        queued = {r[0] for r in con.execute("SELECT url FROM queue")}
+        assert f"{h}/cheatsheet" not in queued
+        for path in ("/blog", "/learn", "/posts/raft"):
+            assert _status(con, h + path) == "short"

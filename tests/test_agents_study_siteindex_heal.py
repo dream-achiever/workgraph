@@ -197,6 +197,27 @@ def test_two_kills_shrink_the_crawl_and_clean_runs_grow_it_back(
     assert "crawl_minutes" not in heal.load(paths)  # back to the code's value
 
 
+def test_a_kill_at_the_floor_delays_growth_by_six_runs_not_a_day(
+    tmp_path: Path,
+) -> None:
+    paths = HubPaths(tmp_path)
+    store.root(paths).mkdir(parents=True, exist_ok=True)
+    state = {
+        "crawl_minutes": heal.MIN_CRAWL,
+        "crawl_changed": (NOW - dt.timedelta(minutes=400)).isoformat(),
+    }
+    (store.root(paths) / "heal.json").write_text(json.dumps(state))
+    kills = [_killed(350), _killed(300)]
+    _history(paths, kills + [_ok(60 - 10 * i) for i in range(5)])
+    assert heal.run(paths, now=NOW)["crawl_minutes"] == heal.MIN_CRAWL
+    _history(paths, kills + [_ok(60 - 10 * i) for i in range(6)])
+    out = heal.run(paths, now=NOW)
+    assert out["crawl_minutes"] == heal.MIN_CRAWL + heal.STEP
+    # the old kills do not shrink it again an hour later
+    later = NOW + dt.timedelta(hours=1)
+    assert heal.run(paths, now=later)["crawl_minutes"] == heal.MIN_CRAWL + heal.STEP
+
+
 def test_crawl_never_shrinks_under_the_floor(tmp_path: Path) -> None:
     paths = HubPaths(tmp_path)
     (store.root(paths)).mkdir(parents=True, exist_ok=True)

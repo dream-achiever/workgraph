@@ -73,8 +73,21 @@ def test_queue_trim_keeps_refresh_rows(tmp_path: Path) -> None:
             store.enqueue(con, url, 2, 0.9, "inventory")
         cut = frontier.trim(con, cap=10)
         vias = [r[0] for r in con.execute("SELECT via FROM queue")]
-    assert cut == 30  # new links wait in the inventory (refill)
+    assert cut == 20  # new links beyond the cap wait in the inventory (refill)
     assert vias.count(refresh.VIA) == 30  # re-reads of kept pages stay
+
+
+def test_re_reads_do_not_use_up_the_queue_cap(tmp_path: Path) -> None:
+    """30 re-reads and a cap of 10: unread pages still get their 10 places."""
+    with store.connect(HubPaths(home=tmp_path), H) as con:
+        for i in range(30):
+            store.enqueue(con, _goal_page(con, i), 2, refresh.PRIO, refresh.VIA)
+        for i in range(30, 60):
+            con.execute(
+                "INSERT INTO inventory(url, est) VALUES (?, 0.9)", (f"{B}/new-{i}",)
+            )
+        assert frontier.refill(con, [], cap=10) == 10
+        assert frontier.refill(con, [], cap=10) == 0
 
 
 @pytest.mark.parametrize("retry", [outage.retry_failed, outage.retry_blocked])
@@ -168,3 +181,16 @@ def test_reader_rereads_every_stale_goal_page(tmp_path: Path) -> None:
         lambda m: None,
     )
     assert got["reader"] == {"queued": 30, "left": 0}
+
+
+def test_listed_goal_addresses_outside_the_queue_are_counted(tmp_path: Path) -> None:
+    from workgraph.agents.study import siteindex_inventory as inv
+
+    with store.connect(HubPaths(home=tmp_path), H) as con:
+        _goal_page(con, 1)  # read already
+        for i, est in ((2, 0.9), (3, 0.6), (4, 0.2)):
+            con.execute(
+                "INSERT INTO inventory(url, est) VALUES (?, ?)", (f"{B}/n-{i}", est)
+            )
+        store.enqueue(con, f"{B}/n-2", 2, 0.9, "inventory")
+        assert inv.waiting(con, pa.RELEVANT) == 1  # n-3 only

@@ -253,8 +253,8 @@ def load_prod_hosts(home: Path) -> list[str]:
     -> nothing (the guard never fails because the registry is missing).
     """
     try:
-        from workgraph.agents.connections import load_connections
         from workgraph.agents.context import HubPaths
+        from workgraph.agents.credentials import load_connections
 
         conns = load_connections(HubPaths(home))
     except Exception:  # c) the guard never fails on a broken registry: record it

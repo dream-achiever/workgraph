@@ -159,8 +159,12 @@ def _budget(
             f"crawl share {cur:g} -> {nxt:g} min: {len(kills)} index runs "
             f"killed in {LOOK_HOURS} h"
         )
-    clean = [r for r in index if r.start > changed and kind(r) == "ok"]
-    if cur < default and not new_kills and len(clean) >= OK_TO_GROW:
+    # clean runs since the last change and the last kill: at the floor a kill
+    # changes nothing, so one more kill blocked growth for a whole day while
+    # 20 clean runs passed (2026-12-23)
+    since = max([changed, *(r.start for r in new_kills)])
+    clean = [r for r in index if r.start > since and kind(r) == "ok"]
+    if cur < default and len(clean) >= OK_TO_GROW:
         nxt = min(default, cur + STEP)
         state["crawl_minutes"], state["crawl_changed"] = nxt, now.isoformat()
         if nxt >= default:

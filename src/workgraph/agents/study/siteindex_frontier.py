@@ -40,6 +40,7 @@ from workgraph.agents.study import siteindex_dedup as dedup
 from workgraph.agents.study import siteindex_goal as goalmod
 from workgraph.agents.study import siteindex_inventory as inv
 from workgraph.agents.study import siteindex_publisher as publisher
+from workgraph.agents.study import siteindex_refresh as refresh
 from workgraph.agents.study import siteindex_score as score
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study import siteindex_thin as thinmod
@@ -203,10 +204,12 @@ def refill(
     con: sqlite3.Connection, thin: list[dict[str, Any]], cap: int = QUEUE_CAP
 ) -> int:
     """Queue the best listed, unread URLs (a thin topic's first) until the
-    queue holds ``cap`` of them; how many were added."""
+    queue holds ``cap`` of them; how many were added. Re-reads (``refresh``)
+    do not count: 300+ of them once kept every unread page of a site out of
+    its queue (designgurus.io: 3,085 listed goal pages, 2026-12-23)."""
     have = int(
         con.execute(
-            "SELECT COUNT(*) FROM queue WHERE via NOT IN ('bookmark','home')"
+            "SELECT COUNT(*) FROM queue WHERE via NOT IN ('bookmark','home','refresh')"
         ).fetchone()[0]
     )
     if have >= cap:
@@ -235,7 +238,8 @@ def trim(con: sqlite3.Connection, cap: int = QUEUE_CAP) -> int:
     cur = con.execute(
         "DELETE FROM queue WHERE via NOT IN ('bookmark','home','refresh') "
         "AND url IN (SELECT url FROM inventory WHERE est>=?) "
-        "AND url NOT IN (SELECT url FROM queue WHERE via NOT IN ('bookmark','home') "
+        "AND url NOT IN (SELECT url FROM queue "
+        "WHERE via NOT IN ('bookmark','home','refresh') "
         "ORDER BY prio DESC, depth, url LIMIT ?)",
         (score.QUEUE_MIN, cap),
     )
@@ -301,6 +305,8 @@ class Frontier:
         freed = dedup.release(con)
         if freed:
             log(f"{freed} pages marked duplicate by the old rule: checked again")
+        if moved := refresh.settle_order(con):
+            log(f"{moved} pages to read again wait behind the unread goal pages")
         refilled = refill(con, self.thin)
         lifted = thinmod.lift(con, self.thin)
         if lifted:

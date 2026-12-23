@@ -52,6 +52,7 @@ STOP_MARGIN = 30  # seconds kept free before the scheduler's time limit
 UPKEEP_SECONDS = 120  # goal upkeep + recall/STAR cards after the crawl
 LIST_SECONDS = 30  # sites-to-index.txt rewritten after the run
 JOB_MINUTES = 6.0
+PLAN_SECONDS = 60.0  # planning time given back to the crawl, at most
 MIN_SITE_S = 60.0  # do not start another site with less time than this left
 PAGES_PER_DAY = 2000  # every bookmarked site gets a first pass in about 10 days
 
@@ -297,7 +298,11 @@ def run(
         ):
             log(f"company sites without posts: {line}")
         chosen = [s for s in every if only.lower() in s["host"]]
+        planning = time.monotonic()
         chosen, gctx = _plan(paths, goals, chosen, log)
+        # planning is not reading: a slow plan (every site changed) must not
+        # use up the crawl's share; the scheduler's limit still holds below
+        deadline += min(PLAN_SECONDS, time.monotonic() - planning)
         chosen = _new_bookmarks_first(paths, chosen, today, log)
         out: dict[str, Any] = {"sites": {}, "cards": 0, "waiting": [], "skipped": []}
         picked = signin.choices(paths) if signin_first else {}

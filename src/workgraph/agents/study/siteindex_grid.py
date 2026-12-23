@@ -24,6 +24,7 @@ with hundreds of sites. ``save`` keeps dated snapshots for the weekly report.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import json
 import sqlite3
 from pathlib import Path
@@ -69,57 +70,74 @@ def _heads(r: sqlite3.Row) -> list[str]:
     return [str(h) for h in heads if str(h).strip()]
 
 
+def _site_pages(paths: HubPaths, host: str, goals: list[Goal]) -> list[Any]:
+    """``[goal, topic, page]`` for one site's relevant pages, mentions too."""
+    by = {g.name: g for g in goals}
+    out: list[Any] = []
+    with store.connect(paths, host, create=False) as con:
+        rows = _rows(con)
+    for r in rows:
+        g = by.get(r["goal"])
+        q = r["quality"]
+        if g is None or (q is not None and 0 <= q < THIN):
+            continue
+        heads, kind = _heads(r), r["kind"] or "page"
+        title = str(r["title"] or "")
+        role = presets.ROLE_OF.get(kind, "read")
+        worked = None  # solves() once per page, only when needed
+        for t in _topics(g):
+            d = depthmod.depth(tuple(t["stems"]), r["url"], title, heads, kind, topic=t)
+            if not d:
+                continue
+            roles = [role]
+            if d == depthmod.FOCUS and role != "read":
+                if worked is None:
+                    worked = depthmod.solves(heads)
+                if worked:
+                    roles.append("read")
+            page = {
+                "url": r["url"],
+                "title": r["title"] or r["url"],
+                "site": host,
+                "kind": kind,
+                "role": role,
+                "roles": roles,
+                "depth": d,
+                "level": r["tier"] or "intermediate",
+                "score": round(float(r["content"]), 2),
+            }
+            out.append([g.name, t["label"], page])
+    return out
+
+
 def pages_by_topic(
-    paths: HubPaths, goals: list[Goal], host: str = "", mentions: bool = False
+    paths: HubPaths,
+    goals: list[Goal],
+    host: str = "",
+    mentions: bool = False,
+    cached: bool = False,
 ) -> dict[tuple[str, str], list[dict[str, Any]]]:
     """(goal, topic) -> the relevant pages about it, best first (thin pages
     and copies of an article kept on another site left out). A topic's
     words must be together in the title or in one heading. Pages that only
     mention the topic (``siteindex_depth``) are left out unless
     ``mentions``; each page has ``depth``, and ``roles`` (its kind's role,
-    plus ``read`` for a worked solution about the topic)."""
-    by = {g.name: g for g in goals}
+    plus ``read`` for a worked solution about the topic). ``cached``: a site
+    whose index did not change gives its kept rows (``siteindex_plan_cache``)."""
+    from workgraph.agents.study import siteindex_plan_cache as plan_cache
+
+    key = plan_cache.goals_key(goals) if cached else ""
     found: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for h in [h for h in store.hosts(paths) if host.lower() in h]:
         try:
-            with store.connect(paths, h, create=False) as con:
-                rows = _rows(con)
+            rows = plan_cache.rows(
+                paths, h, "grid", key, functools.partial(_site_pages, paths, h, goals)
+            )
         except (OSError, sqlite3.Error):
             continue
-        for r in rows:
-            g = by.get(r["goal"])
-            q = r["quality"]
-            if g is None or (q is not None and 0 <= q < THIN):
-                continue
-            heads, kind = _heads(r), r["kind"] or "page"
-            title = str(r["title"] or "")
-            role = presets.ROLE_OF.get(kind, "read")
-            worked = None  # solves() once per page, only when needed
-            for t in _topics(g):
-                d = depthmod.depth(
-                    tuple(t["stems"]), r["url"], title, heads, kind, topic=t
-                )
-                if not d or (d == depthmod.MENTION and not mentions):
-                    continue
-                roles = [role]
-                if d == depthmod.FOCUS and role != "read":
-                    if worked is None:
-                        worked = depthmod.solves(heads)
-                    if worked:
-                        roles.append("read")
-                found.setdefault((g.name, t["label"]), []).append(
-                    {
-                        "url": r["url"],
-                        "title": r["title"] or r["url"],
-                        "site": h,
-                        "kind": kind,
-                        "role": role,
-                        "roles": roles,
-                        "depth": d,
-                        "level": r["tier"] or "intermediate",
-                        "score": round(float(r["content"]), 2),
-                    }
-                )
+        for goal, topic, page in rows:
+            if page["depth"] != depthmod.MENTION or mentions:
+                found.setdefault((goal, topic), []).append(page)
     rank = {depthmod.FOCUS: 0, depthmod.SECTION: 1, depthmod.MENTION: 2}
     for v in found.values():
         v.sort(key=lambda p: (rank[p["depth"]], -p["score"], p["url"]))
@@ -129,7 +147,9 @@ def pages_by_topic(
 def build(paths: HubPaths, goals: list[Goal], host: str = "") -> dict[str, Any]:
     """The grid for ``goals`` over every index (or hosts containing ``host``)."""
     cells: dict[tuple[str, str], dict[str, Any]] = {}
-    for key, pages in pages_by_topic(paths, goals, host, mentions=True).items():
+    for key, pages in pages_by_topic(
+        paths, goals, host, mentions=True, cached=True
+    ).items():
         c = cells.setdefault(
             key,
             {"roles": {}, "levels": {}, "best": None, "sites": set(), "mentions": 0},

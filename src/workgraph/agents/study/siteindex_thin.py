@@ -147,7 +147,7 @@ def lift(con: sqlite3.Connection, thin: Thin) -> int:
     rows = con.execute(
         "SELECT q.url, q.anchor, q.prio, COALESCE(i.est, q.prio) AS est "
         "FROM queue q LEFT JOIN inventory i ON i.url=q.url "
-        "WHERE q.via NOT IN ('bookmark','home')"
+        "WHERE q.via NOT IN ('bookmark','home','refresh')"
     ).fetchall()
     n = 0
     for url, anchor, prio, est in rows:

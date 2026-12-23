@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.4] - 2026-12-23
+
+- fix(study): read unread goal pages before re-reads and reuse site planning so index coverage grows again
+
 ## [0.176.3] - 2026-12-23
 
 - fix(guard): put function arguments and array items back into the command before matching, so a mutating verb split from its program is still caught

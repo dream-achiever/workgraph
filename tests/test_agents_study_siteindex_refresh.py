@@ -86,6 +86,45 @@ def test_a_site_without_goal_scores_refreshes_its_oldest_pages(tmp_path: Path) -
         assert [u for u, _ in refresh.pick(con, DAY)] == [f"{H}/p/b", f"{H}/p/a"]
 
 
+def test_goal_pages_wait_behind_unread_pages_start_pages_do_not(
+    tmp_path: Path,
+) -> None:
+    with store.connect(HubPaths(tmp_path), HOST) as con:
+        _ok(con, f"{H}/p/a", OLD, content=0.8)
+        _ok(con, f"{H}/tag/kafka/", OLD)
+        _ok(con, f"{H}/p/marked", OLD, bookmarked=1)
+        store.set_meta(con, refresh.META, {"last": OLD})
+        assert refresh.queue(con, HOST, DAY) == 3
+        store.enqueue(con, f"{H}/p/new", 2, 0.5, "link")
+        order = [q["url"] for q in store.pop(con, 9)]
+    assert order[2:] == [f"{H}/p/new", f"{H}/p/a"]
+    assert set(order[:2]) == {f"{H}/tag/kafka/", f"{H}/p/marked"}
+
+
+def test_re_reads_queued_by_an_older_version_move_back_once(tmp_path: Path) -> None:
+    long = "word " * 200
+    with store.connect(HubPaths(tmp_path), HOST) as con:
+        for path, prio, kw in (
+            ("/p/a", 1.9, {"text": long}),
+            ("/p/b", 2.0, {"text": long}),
+            ("/p/thin", 1.9, {}),
+            ("/p/marked", 2.0, {"text": long, "bookmarked": 1}),
+            ("/p/audit", 2.9, {"text": long}),
+        ):
+            _ok(con, H + path, OLD, **kw)  # type: ignore[arg-type]
+            store.enqueue(con, H + path, 1, prio, refresh.VIA)
+        assert refresh.settle_order(con) == 2
+        assert refresh.settle_order(con) == 0
+        prio = dict(con.execute("SELECT url, prio FROM queue").fetchall())
+    assert prio == {
+        f"{H}/p/a": refresh.LATER,
+        f"{H}/p/b": refresh.LATER,
+        f"{H}/p/thin": 1.9,
+        f"{H}/p/marked": 2.0,
+        f"{H}/p/audit": 2.9,
+    }
+
+
 def test_once_a_week_per_site_and_first_weeks_spread_over_the_days(
     tmp_path: Path,
 ) -> None:
@@ -95,7 +134,7 @@ def test_once_a_week_per_site_and_first_weeks_spread_over_the_days(
         store.set_meta(con, refresh.META, {"last": OLD})
         assert refresh.queue(con, HOST, DAY) == 1
         row = con.execute("SELECT via, prio FROM queue").fetchone()
-        assert row[0] == refresh.VIA and row[1] == refresh.PRIO
+        assert row[0] == refresh.VIA and row[1] == refresh.LATER
         con.execute("DELETE FROM queue")
         assert refresh.queue(con, HOST, DAY + dt.timedelta(days=6)) == 0
         assert refresh.due(con, HOST, DAY + dt.timedelta(days=7))

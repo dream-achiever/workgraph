@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import functools
 import sqlite3
 from typing import Any
 
@@ -92,13 +93,22 @@ def _site(con: sqlite3.Connection) -> dict[str, Any]:
 def uncovered(paths: HubPaths, goals: list[Goal]) -> set[tuple[str, str]]:
     """(goal, topic label) pairs no relevant page's title or headings name:
     the gaps ``coverage`` reports, without its bookmark suggestions."""
+    from workgraph.agents.study import siteindex_plan_cache as plan_cache
+
+    def named(host: str) -> list[list[str]]:
+        with store.connect(paths, host, create=False) as con:
+            return sorted([g, t] for g, t in _about(con, goals))
+
+    key = plan_cache.goals_key(goals)
     have: set[tuple[str, str]] = set()
     for h in store.hosts(paths):
         try:
-            with store.connect(paths, h, create=False) as con:
-                have |= set(_about(con, goals))
+            rows = plan_cache.rows(
+                paths, h, "covered", key, functools.partial(named, h)
+            )
         except (OSError, sqlite3.Error):
             continue
+        have |= {(g, t) for g, t in rows}
     return {(g.name, t["label"]) for g in goals for t in g.topics} - have
 
 

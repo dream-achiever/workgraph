@@ -551,7 +551,11 @@ def crawl(
                             got["stopped"] = outage.BURST_STOPPED
                             break
                         continue
-                elif why == "short" and _reader_empty(url, site):
+                elif why == "short" and (
+                    _reader_empty(url, site)
+                    or (url not in bookmarked and guess.guessed(con, url, q["via"]))
+                ):
+                    # a guessed path with an empty answer: no page there; or
                     # the site's reader (LeetCode, GitHub ...) read the page
                     # and found nothing: empty, not a failure to retry
                     store.mark(con, url, "empty", today.isoformat())

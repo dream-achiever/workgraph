@@ -16,6 +16,7 @@ released in the morning reached the index the next day. Each hour the
 
 Rules today: ``guess_shell`` (a guessed well-known path stored with the
 site's empty shell: ``empty``, out of search, ``siteindex_guess``),
+``guess_failed`` (the same kept as a ``short`` failure),
 ``bad_address`` (``/undefined`` or a doubled path: ``siteindex_outage.
 settle_bad_urls``) and ``thin_reread`` (thin pages and short failures
 read before the page reader last changed: queued to be read again first,
@@ -71,6 +72,18 @@ def _guess_fix(con: sqlite3.Connection, today: dt.date) -> list[str]:
     return guess.settle(con, today.isoformat())
 
 
+def _failed_guess_count(con: sqlite3.Connection, _ver: str) -> int:
+    from workgraph.agents.study import siteindex_guess as guess
+
+    return len(guess.failed(con))
+
+
+def _failed_guess_fix(con: sqlite3.Connection, today: dt.date) -> list[str]:
+    from workgraph.agents.study import siteindex_guess as guess
+
+    return guess.settle_failed(con, today.isoformat())
+
+
 def _thin_count(con: sqlite3.Connection, ver: str) -> int:
     from workgraph.agents.study import siteindex_reader as reader
 
@@ -118,6 +131,13 @@ RULES: tuple[Rule, ...] = (
         "stored as empty, out of search",
         _guess_count,
         _guess_fix,
+    ),
+    Rule(
+        "guess_failed",
+        "guessed well-known paths no page links to that answered with nothing: "
+        "empty, no longer failures",
+        _failed_guess_count,
+        _failed_guess_fix,
     ),
     Rule(
         "bad_address",

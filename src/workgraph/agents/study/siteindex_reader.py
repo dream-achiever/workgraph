@@ -15,9 +15,11 @@ moment is out of date. The daily goal page audit (``siteindex_pageaudit``)
 calls ``queue`` per site: up to ``per_day`` of them, best goal pages first,
 are queued to read again in full (ETag cleared, so never a 304), with the
 refresh tag, so a failed re-read keeps the stored copy
-(``siteindex_refresh.keeps_copy``). A page is tried ``MAX_TRIES`` times per
-reader. A site first seen by this module counts as read by an older reader:
-pages kept before it existed were never read with today's rules.
+(``siteindex_refresh.keeps_copy``). Thin pages go first; the others after the
+site's unread goal pages (``siteindex_refresh.LATER``). A page is tried
+``MAX_TRIES`` times per reader. A site first seen by this module counts as
+read by an older reader: pages kept before it existed were never read with
+today's rules.
 """
 
 from __future__ import annotations
@@ -31,16 +33,15 @@ import sqlite3
 from typing import Any
 
 from workgraph.agents.study import siteindex_store as store
-from workgraph.agents.study.siteindex_refresh import VIA
+from workgraph.agents.study.siteindex_refresh import LATER, THIN, VIA
 
 META = "reader"  # {"ver", "since", "tried": {url: n}, "queued", "day"}
-PRIO = 1.9  # after the weekly refresh (2.0), before new links (0.3-0.95)
+PRIO = 1.9  # thin pages, the ones a reader fix repairs: before new links
 PER_DAY = 20  # goal pages per site per day (config site_reread_per_day)
 # every stale goal page at once (config site_goal_limits off, the default)
 ALL = 1_000_000_000
 MAX_TRIES = 2  # re-reads of one page for one reader version
 RELEVANT = 0.5  # goal page: same bar as siteindex_pageaudit.goal_pages
-THIN = 400  # characters: a page read as almost nothing (siteindex_unread)
 THIN_PER_HOUR = 10  # thin goal pages per site per hour (siteindex_repair)
 # the code that turns a fetched page into the stored text
 MODULES = (
@@ -208,6 +209,12 @@ def queue(
     ]
     if st.get("day") == day:  # once a day: report what still waits
         return {"queued": 0, "left": sum(u not in queued_now for u, _ in todo)}
+    thin = {
+        r[0]
+        for r in con.execute(
+            "SELECT url FROM pages WHERE length(coalesce(text, '')) < ?", (THIN,)
+        )
+    }
     got = 0
     for url, depth in todo:
         if got >= per_day:
@@ -216,7 +223,7 @@ def queue(
             con.execute("UPDATE pages SET etag='', modified='' WHERE url=?", (url,))
             continue
         con.execute("UPDATE pages SET etag='', modified='' WHERE url=?", (url,))
-        store.enqueue(con, url, depth, PRIO, VIA)
+        store.enqueue(con, url, depth, PRIO if url in thin else LATER, VIA)
         queued_now.add(url)
         tried[url] = int(tried.get(url, 0)) + 1
         got += 1

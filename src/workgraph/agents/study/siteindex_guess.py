@@ -14,6 +14,7 @@ and a bookmarked address is never treated as a guess.
 from __future__ import annotations
 
 import sqlite3
+import urllib.parse
 from typing import Any
 
 VIA = "well-known"
@@ -40,7 +41,44 @@ def guessed(con: sqlite3.Connection, url: str, via: str) -> bool:
     ).fetchone()
     if row is not None and row[1]:
         return False
-    return via == VIA or (row is not None and (row[0] or "") == VIA)
+    if via == VIA or (row is not None and (row[0] or "") == VIA):
+        return True
+    return only_guessed(con, url)
+
+
+def only_guessed(con: sqlite3.Connection, url: str) -> bool:
+    """A well-known path at the site's root that no stored page links to. A
+    failed page keeps no ``via`` and its retry comes as ``retry``: such
+    guesses stayed "short" failures for ever (praxistao.com 23, etumaw.com 7,
+    agi.safe.ai 8; 2026-12-23)."""
+    from workgraph.agents.study.siteindex_seed import WELL_KNOWN
+
+    parts = urllib.parse.urlsplit(url)
+    if parts.query or parts.path.rstrip("/") not in WELL_KNOWN:
+        return False
+    linked = con.execute(
+        "SELECT 1 FROM edges WHERE dst=? LIMIT 1", ("p:" + url,)
+    ).fetchone()
+    return linked is None
+
+
+def failed(con: sqlite3.Connection) -> list[str]:
+    """Guessed addresses kept as ``short`` failures (an empty answer)."""
+    rows = con.execute(
+        "SELECT url FROM pages WHERE status='short' AND COALESCE(bookmarked, 0)=0"
+    ).fetchall()
+    return [u for (u,) in rows if only_guessed(con, u)]
+
+
+def settle_failed(con: sqlite3.Connection, day: str) -> list[str]:
+    """``failed`` ones become ``empty`` (no page there) and leave the queue."""
+    from workgraph.agents.study import siteindex_store as store
+
+    urls = failed(con)
+    for u in urls:
+        store.mark(con, u, "empty", day)
+        store.done(con, u)
+    return urls
 
 
 def settle(con: sqlite3.Connection, fetched: str) -> list[str]:

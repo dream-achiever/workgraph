@@ -14,6 +14,7 @@ from workgraph.agents.context import HubPaths
 from workgraph.agents.study import config as cfgmod
 from workgraph.agents.study import siteindex_pageaudit as pa
 from workgraph.agents.study import siteindex_reader as reader
+from workgraph.agents.study import siteindex_refresh as refresh
 from workgraph.agents.study import siteindex_store as store
 from workgraph.agents.study.siteindex_refresh import VIA
 
@@ -66,9 +67,20 @@ def test_best_goal_pages_first_a_few_a_day_in_full(tmp_path: Path) -> None:
         etag = dict(con.execute("SELECT url, etag FROM pages").fetchall())
     assert got == {"queued": 2, "left": 1}
     assert set(q) == {best, good}  # best first; off-goal and copies never
-    assert all(v == (reader.PRIO, VIA) for v in q.values())  # failed: copy kept
+    # failed: copy kept (VIA); after the site's unread goal pages
+    assert all(v == (refresh.LATER, VIA) for v in q.values())
     assert etag[best] == "" and etag[good] == ""  # in full, never a 304
     assert etag[ok] == "abc" and etag[off] == "abc"
+
+
+def test_thin_pages_keep_their_place_before_new_links(tmp_path: Path) -> None:
+    with store.connect(HubPaths(home=tmp_path), H) as con:
+        thin = _page(con, "/thin", 0.6)
+        full = _page(con, "/full", 0.9)
+        con.execute("UPDATE pages SET text='Loading' WHERE url=?", (thin,))
+        reader.queue(con, DAY, 5, ver="v1")
+        q = _queued(con)
+    assert q == {thin: (reader.PRIO, VIA), full: (refresh.LATER, VIA)}
 
 
 def test_once_a_day_then_the_rest_and_never_a_loop(tmp_path: Path) -> None:

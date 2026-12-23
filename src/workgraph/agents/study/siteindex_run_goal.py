@@ -30,6 +30,7 @@ from workgraph.state import write_text_atomic
 
 Log = Callable[[str], None]
 EMBED_PER_SITE = 120
+CAL_PAGES = 2000  # pages the daily calibration looks at, spread over the sites
 
 
 @dataclass
@@ -147,15 +148,23 @@ def finish(
     out: dict[str, Any] = {}
     if not goals:
         return out
-    if ctx.embed is not None and ctx.sem is not None:
-        vecs: list[list[float]] = []
-        for h in store.hosts(paths)[:200]:
-            with store.connect(paths, h, create=False) as con:
-                vecs += semantic.all_vecs(con, ctx.sem.model)[:200]
-        ctx.sem.calibrate(goals, vecs)
-        ctx.sem.save(paths)
     day = today.isoformat()
     stamps = _stamp(paths)
+    if ctx.embed is not None and ctx.sem is not None:
+        # once a day per model and topic set, on a spread sample: every run
+        # compared up to 40,000 pages with every topic (300 s with the Mac
+        # busy) and ran the job into its time limit (2026-12-22)
+        done = f"{day} {len(ctx.sem.topics)}"
+        if stamps.get(f"calibrate {ctx.sem.model}") != done:
+            hosts = store.hosts(paths)
+            each = max(1, -(-CAL_PAGES // max(1, len(hosts))))
+            vecs: list[list[float]] = []
+            for h in hosts:
+                with store.connect(paths, h, create=False) as con:
+                    vecs += semantic.some_vecs(con, ctx.sem.model, each)
+            ctx.sem.calibrate(goals, vecs)
+            _set_stamp(paths, f"calibrate {ctx.sem.model}", done)
+        ctx.sem.save(paths)
     if stamps.get("xdup") != day:
         out["xdup"] = xdup.mark(paths)
         _set_stamp(paths, "xdup", day)

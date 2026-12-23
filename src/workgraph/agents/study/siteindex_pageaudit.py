@@ -621,6 +621,7 @@ def _audit_hosts(
     """Audit the sites not in ``out["done"]`` until ``deadline``. ``reread``
     > 0: also queue up to that many goal pages per site read by an older
     page reader (``siteindex_reader``)."""
+    from workgraph.agents.study import siteindex_inventory as inv
     from workgraph.agents.study import siteindex_reader as reader
 
     fixed: Counter[str] = Counter(out.get("fixed") or {})
@@ -651,6 +652,7 @@ def _audit_hosts(
                         idx["hidden"] += moved["hidden"]
                         idx["back"] += moved["back"]
                 got = audit(con, today)
+                listed = inv.waiting(con, RELEVANT)
                 if reread:
                     rr = reader.queue(con, today, reread)
                     tally = out.setdefault("reader", {"queued": 0, "left": 0})
@@ -665,6 +667,7 @@ def _audit_hosts(
         out["healed"] += got["healed"]
         out["open"] += got["open"]
         out["unread"] += got["unread"]
+        out["listed"] = int(out.get("listed") or 0) + listed
         if got["unread"]:
             out["complete"][host] = {
                 "indexed": got["pages"],

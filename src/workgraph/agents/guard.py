@@ -105,7 +105,6 @@ from workgraph.agents.guard_shell import _split as _split
 from workgraph.agents.guard_shell import _ssh_remote as _ssh_remote
 from workgraph.agents.guard_shell import _unmodelled as _unmodelled
 from workgraph.agents.guard_shell import _unwrap as _unwrap
-from workgraph.state import append_text
 
 SHELL_TOOLS = {
     "bash", "shell", "run_shell_command", "execute_bash", "run_terminal_cmd",
@@ -486,7 +485,10 @@ def _log(home: Path, name: str, line: str) -> None:
     try:
         folder = home / ".agents" / "guard"
         folder.mkdir(parents=True, exist_ok=True)
-        append_text(folder / name, line + "\n")
+        write = globals().get("append_text") or __getattr__(
+            "append_text"
+        )  # a test patch
+        write(folder / name, line + "\n")
     except OSError:
         pass
 
@@ -585,6 +587,21 @@ def main(argv: list[str] | None = None) -> int:
     if err:
         print(err, file=sys.stderr)
     return code
+
+
+def __getattr__(name: str) -> Any:
+    """``append_text`` loads on first use: an allowed call (no log line) never
+    imports ``workgraph.state`` and sqlite3 (ADR-0105 Stage F)."""
+    if name == "append_text":  # old module name, kept
+        from workgraph.state import append_text
+
+        globals()[name] = append_text
+        return append_text
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), "append_text"})
 
 
 if __name__ == "__main__":

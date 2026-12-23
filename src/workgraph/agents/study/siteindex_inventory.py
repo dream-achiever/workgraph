@@ -126,3 +126,11 @@ def unread(
         dict(zip(("url", "anchor", "area", "est", "depth"), r, strict=True))
         for r in rows
     ]
+
+
+def waiting(con: sqlite3.Connection, minimum: float) -> int:
+    """Listed addresses at or above ``minimum`` (estimated from the address
+    and link text), not read and not in the queue yet: the queue holds a
+    site's best ``siteindex_frontier.QUEUE_CAP`` and refills from here."""
+    queued = {r[0] for r in con.execute("SELECT url FROM queue")}
+    return sum(r["url"] not in queued for r in unread(con, minimum))

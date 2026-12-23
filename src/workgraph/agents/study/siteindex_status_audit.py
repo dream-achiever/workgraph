@@ -101,6 +101,12 @@ def lines(got: dict[str, Any]) -> list[str]:
             f"{complete_pct(pages, left)}% of known goal pages indexed, "
             f"{left} found and not read yet; {full} sites complete"
         )
+        if pa.get("listed"):
+            out.append(
+                f"  {pa['listed']} more listed addresses look like goal pages "
+                "(judged by address and link text only); they enter a site's "
+                "queue as it empties and are not in the % above"
+            )
         fixed, queued = _counts(pa.get("fixed") or {}), _counts(pa.get("queued") or {})
         out.append(
             f"  fixed by the audit: {fixed or 'nothing'}; read again: "
