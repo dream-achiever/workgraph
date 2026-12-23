@@ -1,0 +1,19 @@
+.github/CODEOWNERS
+  s_9baedac1326246::t_c2389ccb58e0d0 1,4,7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bb0e008effa8f046e6e7c467fdca0b075b36e3cf",
+  "prompts": {},
+  "sessions": {
+    "s_9baedac1326246": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e603ed80-3d00-4c60-ba7f-89729dece670",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
