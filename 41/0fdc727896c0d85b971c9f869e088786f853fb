@@ -1,0 +1,21 @@
+tests/test_agents_mcp_proxy.py
+  s_592c0462967e21::t_eda2f59cc4707c 424-460
+src/workgraph/agents/mcp_refusal.py
+  s_592c0462967e21::t_d8e06cdb29fa0b 207-217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "410fdc727896c0d85b971c9f869e088786f853fb",
+  "prompts": {},
+  "sessions": {
+    "s_592c0462967e21": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2ed73405-fc09-41b5-af70-9172476bdb0f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
