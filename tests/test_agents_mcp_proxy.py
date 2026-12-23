@@ -421,6 +421,43 @@ def test_aws_commands_are_parsed(cmd: str, ok: bool) -> None:
     assert (aws_refusal({"cli_command": cmd}) == "") is ok
 
 
+@pytest.mark.parametrize(
+    "op",
+    [
+        "lambda get-function",
+        "lambda get-function-configuration",
+        "lambda list-functions",
+        "lambda list-versions-by-function",
+        "cognito-idp describe-user-pool-client",
+        "cognito-idp admin-initiate-auth",
+        "cognito-identity get-credentials-for-identity",
+        "apigateway get-api-key",
+        "apigateway get-api-keys",
+        "redshift get-cluster-credentials",
+        "redshift get-cluster-credentials-with-iam",
+        "redshift-serverless get-credentials",
+        "sso get-role-credentials",
+        "glue get-connection",
+        "glue get-connections",
+    ],
+)
+def test_aws_credential_reads_are_refused(op: str) -> None:
+    assert aws_refusal({"cli_command": f"aws {op}"})
+
+
+@pytest.mark.parametrize(
+    "op",
+    [
+        "lambda get-function-concurrency --function-name f",
+        "glue get-tables --database-name d",
+        "apigateway get-rest-apis",
+        "cognito-idp list-user-pools --max-results 10",
+    ],
+)
+def test_aws_nearby_reads_still_pass(op: str) -> None:
+    assert aws_refusal({"cli_command": f"aws {op}"}) == ""
+
+
 def test_mcp_lazy_gateway_ships_its_own_allowlist(tmp_path: Path) -> None:
     """The registry entry for mcp-lazy is proxy-enforced; without a shipped
     profile `agents mcp run mcp-lazy` refused to start (2026-12-18). lazy_call is

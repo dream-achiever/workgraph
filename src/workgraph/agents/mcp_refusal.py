@@ -204,6 +204,17 @@ AWS_SECRET_OPS = frozenset(
         ("cognito-identity", "get-credentials-for-identity"),
         ("cognito-identity", "get-open-id-token"),
         ("sso", "get-role-credentials"),
+        # function environment variables, app client secrets, API key values,
+        # temporary database credentials, connection passwords
+        ("lambda", "get-function-configuration"),
+        ("lambda", "list-functions"),
+        ("lambda", "list-versions-by-function"),
+        ("cognito-idp", "describe-user-pool-client"),
+        ("apigateway", "get-api-key"),
+        ("apigateway", "get-api-keys"),
+        ("redshift-serverless", "get-credentials"),
+        ("glue", "get-connection"),
+        ("glue", "get-connections"),
     }
 )
 

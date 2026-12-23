@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.6] - 2026-12-23
+
+- fix(mcp-proxy): refuse 9 credential-returning AWS reads sent through MCP tools
+
 ## [0.176.5] - 2026-12-23
 
 - fix(guard): treat 15 credential-returning AWS reads as secret reads on prod
