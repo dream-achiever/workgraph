@@ -112,7 +112,10 @@ def test_sync_hides_dormant_and_restores_fitting_pages(tmp_path: Path) -> None:
                     "status": "ok",
                 },
             )
-            store.update_page(con, url, goal_ver="v1", dormant=dormant)
+            # a fitting page has a content score at the goal bar or above
+            store.update_page(
+                con, url, goal_ver="v1", dormant=dormant, content=0.9 - 0.9 * dormant
+            )
         con.execute(
             "INSERT INTO cites(src, url, host, anchor) VALUES (?, ?, ?, '')",
             (f"{B}/a", "https://other.example/", "other.example"),

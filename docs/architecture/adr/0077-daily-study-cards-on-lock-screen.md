@@ -1234,6 +1234,20 @@ sites always went first, so the 958 sites never indexed got no turn. Changes:
 - `site status` counts no waiting pages on an indexed site the indexer no longer reads (moved, left out, no longer
   bookmarked): its queue never drains. The row says why; its pages stay searchable.
 
+**Only goal content in the index (mandatory note, 2026-12-23).** Never index promotional, marketing or paid pages,
+or anything not aligned to the latest goal version. With `goal_only`, 2,237 searchable pages fit no goal on their own
+(tag, comment, archive and syllabus pages kept as hubs) and product, webinar, press and paywall-teaser pages scored
+as relevant on topic words. Changes:
+
+- `siteindex_promo.why(url, title, text)`: a landing area as the first path segment (`/products/`, `/compare/`,
+  `/customers/` ...), a sales step anywhere (`/webinars/`, `/free-trial/`, `/coupons/` ...), a selling title
+  ("Starting at $", "% off", "book a demo", "customer story" ...; "Design a ..." problems excepted) or a paywall
+  teaser under 3,000 characters. The scorer gives such a page and link no content and no hub value; a useful mark wins.
+- `siteindex_goal_index.OUT`: a page is searchable only when its own content reaches `RELEVANT`; a hub page is
+  still read for its links but never indexed, and only dormant pages count against the off-goal budget.
+- `siteindex_goal.RULES` 4: every site is scored again on its next run. On a copy of the real index: 23,631 -> 21,160
+  searchable pages (321 promotional or paid, 1,889 listing-only).
+
 ## Consequences
 
 - The cards also show on the desktop behind windows; there is no lock-screen-only option on macOS.

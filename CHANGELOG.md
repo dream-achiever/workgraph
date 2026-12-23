@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.8] - 2026-12-23
+
+- fix(study): index only goal content, never promotional, paid or listing pages, and read more site pages per hour
+
 ## [0.176.7] - 2026-12-23
 
 - fix(study): pace site pages from the request, give unindexed sites a first pass each run, and stop counting queues of sites no longer read

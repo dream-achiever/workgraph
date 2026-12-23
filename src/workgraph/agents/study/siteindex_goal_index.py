@@ -15,10 +15,14 @@ the doctor's ``realign`` scores it again), ``sync`` puts it back: its search
 text at once, its graph nodes after a re-read queued at the weekly re-read
 priority (``siteindex_refresh.VIA``).
 
-Hub pages (lists of goal posts: ``hub`` at least ``RELEVANT``) are not
-dormant and stay; you can bring back any page with ``study site mark URL
-useful`` (a mark wins over the scores). With ``goal_only`` off nothing
-changes.
+Only a page whose own content fits the goal is indexed (``content`` at
+least ``RELEVANT``, mandatory note 2026-12-23): a hub page (a list of goal
+posts, a tag page) is not dormant, so the crawl still follows its links, but
+it is kept out of the index like a dormant page (2,237 such pages answered
+searches before: tag pages, comment pages, an MIT course's image pages). A
+promotional or paid page scores no content (``siteindex_promo``). You can
+bring back any page with ``study site mark URL useful`` (a mark wins over
+the scores). With ``goal_only`` off nothing changes.
 """
 
 from __future__ import annotations
@@ -28,6 +32,11 @@ from typing import Any
 
 from workgraph.agents.study import siteindex_refresh as refresh
 from workgraph.agents.study import siteindex_store as store
+from workgraph.agents.study.siteindex_score import RELEVANT
+
+# a read page kept out of the index: it fits no goal (dormant), or only
+# lists pages that do (its own content is under RELEVANT)
+OUT = f"(dormant=1 OR (content IS NOT NULL AND content < {RELEVANT}))"
 
 
 def enabled(paths: Any, cfg: Any = None) -> bool:
@@ -50,14 +59,16 @@ def hide(con: sqlite3.Connection, url: str) -> None:
 
 
 def settle(con: sqlite3.Connection, url: str) -> bool:
-    """Hide ``url`` when it is a dormant page; True when hidden."""
+    """Hide ``url`` when it is out of the index (``OUT``); True when it fits
+    no goal at all (dormant: the crawl's off-goal count), False for a hub
+    page hidden for its links' sake, or a page that stays."""
     r = con.execute(
-        "SELECT 1 FROM pages WHERE url=? AND status='ok' AND dormant=1", (url,)
+        f"SELECT dormant FROM pages WHERE url=? AND status='ok' AND {OUT}", (url,)
     ).fetchone()
     if r is None:
         return False
     hide(con, url)
-    return True
+    return bool(r[0])
 
 
 def _indexed(con: sqlite3.Connection) -> set[str]:
@@ -73,13 +84,13 @@ def sync(con: sqlite3.Connection) -> dict[str, int]:
     indexed = _indexed(con)
     hidden = back = 0
     rows = con.execute(
-        "SELECT url, title, headings, text, depth, dormant FROM pages "
+        f"SELECT url, title, headings, text, depth, {OUT} AS out FROM pages "
         "WHERE status='ok' AND goal_ver IS NOT NULL AND goal_ver != ''"
     ).fetchall()
     in_fts = {r[0] for r in con.execute("SELECT url FROM fts")}
     for r in rows:
         url = r["url"]
-        if r["dormant"]:
+        if r["out"]:
             if url in indexed:
                 hide(con, url)
                 hidden += 1
@@ -105,9 +116,10 @@ def _show(con: sqlite3.Connection, r: sqlite3.Row) -> None:
 
 
 def count(con: sqlite3.Connection) -> int:
-    """Pages read but kept out of the index: they fit no goal now."""
+    """Pages read but kept out of the index: they fit no goal now, or only
+    list pages that do."""
     return int(
         con.execute(
-            "SELECT COUNT(*) FROM pages WHERE status='ok' AND dormant=1"
+            f"SELECT COUNT(*) FROM pages WHERE status='ok' AND {OUT}"
         ).fetchone()[0]
     )

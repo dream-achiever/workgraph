@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from workgraph.agents.study import siteindex_offtrack as offtrack
+from workgraph.agents.study import siteindex_promo as promo
 from workgraph.agents.study import siteindex_senses as senses
 from workgraph.agents.study import siteindex_terms as terms
 from workgraph.agents.study.siteindex_extract import _KIND_URL, LISTING, own_title
@@ -199,6 +200,9 @@ def _link_one(
     if url in goal.useful:
         s.content, s.why = 1.0, ["marked useful"]
         return s
+    if why := promo.why(url, anchor):  # never read for the goal, never indexed
+        s.why.append(why)
+        return s
     path = urllib.parse.urlsplit(url).path
     a, ah = field_score(goal, anchor)
     u, uh = field_score(goal, terms.slug_words(url))
@@ -276,8 +280,11 @@ def _page_one(goal: Goal, row: dict[str, Any]) -> Score:
     if url in goal.useful:
         s.content, s.why = 1.0, ["marked useful"]
         return s
-    heads = own_headings(row.get("headings") or [])
     title = own_title(str(row.get("title") or ""))
+    if why := promo.why(url, title, str(row.get("text") or "")):
+        s.why.append(why)  # promotional or paid: no content, no hub value
+        return s
+    heads = own_headings(row.get("headings") or [])
     head = " ".join(str(x) for x in heads[:40])
     body = str(row.get("text") or "")[:20000]
     whole = set(terms.words(f"{title} {head} {body}"))
