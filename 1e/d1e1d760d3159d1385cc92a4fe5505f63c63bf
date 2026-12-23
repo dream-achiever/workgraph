@@ -1,0 +1,38 @@
+tests/test_agents_study_siteindex_goal.py
+  s_a8a0820f902307::t_bcf8b9d5297588 468-508
+tests/test_cov_study_siteindex_run.py
+  s_a8a0820f902307::t_ce5984d597128d 166-175,184-202,204-213,216-234,236-251
+  s_a8a0820f902307::t_e15949fd30b54d 214-215
+  s_a8a0820f902307::t_ed6d503e7d1a5a 235
+  s_a8a0820f902307::t_0d74b13ce120d6 176-183
+  s_a8a0820f902307::t_d90bb9e162dbdb 203
+src/workgraph/agents/study/cli_site_status.py
+  s_a8a0820f902307::t_cf93b64ceffa9b 26,35-40,182-210
+  s_a8a0820f902307::t_28ee4b9d09aeee 211-212
+src/workgraph/agents/study/siteindex_crawl.py
+  s_a8a0820f902307::t_cf93b64ceffa9b 15-16,477,693-697
+src/workgraph/agents/study/siteindex_run.py
+  s_a8a0820f902307::t_cf93b64ceffa9b 57-61,312-314,344-345,392-394,504-524
+  s_a8a0820f902307::t_27068c76939950 525-526
+tests/test_agents_study_siteindex_blog_status.py
+  s_a8a0820f902307::t_8ba18484745092 166
+  s_a8a0820f902307::t_b43958bf08a831 135-165,167-187
+docs/architecture/adr/0077-daily-study-cards-on-lock-screen.md
+  s_a8a0820f902307::t_29f17df1b160e5 1225-1236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1ed1e1d760d3159d1385cc92a4fe5505f63c63bf",
+  "prompts": {},
+  "sessions": {
+    "s_a8a0820f902307": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6395da4f-fda3-4976-9c17-d6bc666d2c85",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
