@@ -156,6 +156,7 @@ Requires `codegraph` and `graphify` on `PATH` for real plugin syncs (daemon conf
 
 Newest first. One line per material agent turn (or human edit of this file).
 
+- **2026-12-24** — Health ledger (ADR-0097 update): fixed issues on the `commands` row are verified by ok hand-typed commands from the feature log (`feature_events.hand_ok_runs`, `status.ok_runs(runs, hand)`), because that row has no schedule history and its issues could never reach `[verified]`. Self-install (ADR-0108 point 10): `workgraph update` installs into a version folder through the same script. Tests: `tests/test_agents_health_hand_runs.py` (5; 4 fail on the old code), `tests/test_self_install_versions.py`.
 - **2026-11-30** — Career presence (ADR-0091): `career presence import|sync|status|set|highlight|schedule` keeps the GitHub profile in step with a LinkedIn data export (fields, LinkedIn link, recruiter-first profile README between markers), writes a LinkedIn paste kit, and scores the profile out of 100.
 - **2026-11-30** — No paid services (ADR-0090, supersedes Decisions 009/011): removed `.github/workflows/ci.yml` and `.github/dependabot.yml`; `scripts/check.sh` runs every former CI gate locally; `no-paid-hosted-ci` pre-commit hook and `tests/test_no_paid_services.py` refuse hosted-CI/bot config; evolve probes read `scripts/check.sh` / `Makefile` before CI files.
 
