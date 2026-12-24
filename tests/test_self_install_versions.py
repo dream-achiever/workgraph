@@ -365,3 +365,135 @@ def test_mid_run_matches_a_traceback_from_a_version_folder() -> None:
         "ImportError: cannot import name 'x' from 'y'\n"
     )
     assert remedies.updated_mid_run(tail)
+
+
+# ---- `workgraph update` (ADR-0108 addendum) ---------------------------------
+def _update_argv(source: Path) -> list[str]:
+    """The command `workgraph update` runs for ``source`` (on code without
+    the addendum: the plain in-place `uv tool install --force`)."""
+    from workgraph import daemon_update
+
+    plain = ["uv", "tool", "install", "--force", str(source)]
+    to_argv = getattr(daemon_update, "versioned_install_argv", lambda a: a)
+    return list(to_argv(plain))
+
+
+def _update(env: dict[str, str], source: Path, cwd: Path, **extra: str):
+    return subprocess.Popen(  # launchd starts it outside any checkout
+        _update_argv(source),
+        cwd=cwd,
+        env={**env, **extra},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+
+
+def test_update_keeps_a_running_step_on_its_version(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    # The daily `workgraph update` (com.workgraph.update, RunAtLoad) ran a
+    # plain `uv tool install --force <git source>`: it rewrote the tool folder
+    # in place, so the next update broke whatever job was running then.
+    elsewhere = tmp_path / "launchd-cwd"
+    elsewhere.mkdir()
+    remote = tmp_path / "remote"
+    _write_source(remote, 2)
+    first = _update(env, remote, elsewhere)
+    out, _ = first.communicate(timeout=120)
+    assert first.returncode == 0, out
+    step = _step(env, [str(_tool(env) / "bin/workgraph")])
+    _wait(lambda: Path(env["STEP_READY"]).exists())
+    _write_source(remote, 3)
+    second = _update(env, remote, elsewhere, UV_SLEEP="2")
+    _wait(lambda: _starts(env) == 2)  # uv has removed its target and is building
+    time.sleep(0.3)
+    Path(env["STEP_GO"]).touch()
+    out, _ = step.communicate(timeout=60)
+    assert step.returncode == 0, out
+    assert "init 2 late 2" in out, out
+    log, _ = second.communicate(timeout=120)
+    assert second.returncode == 0, log
+    assert (_tool(env) / "lib").is_symlink()  # still the version layout
+
+
+def test_update_leaves_the_hook_stamp_and_the_daemon_alone(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    assert _run(env)[0] == 0
+    stamp = Path(env["WORKGRAPH_LOG_DIR"], "self-install.done")
+    before = stamp.read_text()
+    remote = tmp_path / "remote"
+    _write_source(remote, 2)
+    p = _update(env, remote, tmp_path)
+    out, _ = p.communicate(timeout=120)
+    assert p.returncode == 0, out
+    assert f"installing workgraph from {remote}" in out
+    assert stamp.read_text() == before  # the hook's source is still owed/known
+    assert "watch daemon" not in out  # check_and_apply_self_update restarts it
+    py = str(_tool(env) / "bin/python")
+    read = "from workgraph import late; print(late.VALUE)"
+    v = subprocess.run(
+        [py, "-c", read], env=env, capture_output=True, text=True, check=True
+    )
+    assert v.stdout.strip() == "2"
+
+
+def test_update_and_a_hook_install_at_once_both_finish(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    assert _run(env)[0] == 0
+    remote = tmp_path / "remote"
+    _write_source(remote, 2)
+    hook = _install(env, WORKGRAPH_SELF_INSTALL_FORCE="1", UV_SLEEP="1")
+    upd = _update(env, remote, tmp_path, UV_SLEEP="1")
+    outs = [p.communicate(timeout=120)[0] for p in (hook, upd)]
+    assert hook.returncode == 0 and upd.returncode == 0, outs
+    lines = Path(env["UV_LOG"]).read_text().split()[::2]
+    assert lines == ["start", "end"] * 3  # one at a time, never overlapping
+    assert (_tool(env) / "bin/python").exists()
+    assert not list(_tool(env).glob(".*.new"))
+
+
+def test_versioned_install_argv_wraps_only_a_plain_uv_install(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from workgraph import daemon_update
+
+    src = "git+ssh://git@example/o/r.git"
+    argv = daemon_update.versioned_install_argv(
+        ["uv", "tool", "install", "--force", src]
+    )
+    assert argv[0] == "env" and argv[-3:-1] == ["sh", str(SCRIPT.resolve())]
+    assert f"WORKGRAPH_SELF_INSTALL_SOURCE={src}" in argv
+    assert "WORKGRAPH_SELF_INSTALL_SYNC=1" in argv
+    # the script must finish inside the caller's subprocess limit
+    wait = int(
+        next(a for a in argv if a.startswith("WORKGRAPH_SELF_INSTALL_WAIT_S=")).split(
+            "="
+        )[1]
+    )
+    limit = int(
+        next(
+            a for a in argv if a.startswith("WORKGRAPH_SELF_INSTALL_TIMEOUT_S=")
+        ).split("=")[1]
+    )
+    assert wait + limit < daemon_update._SELF_UPDATE_INSTALL_TIMEOUT
+    for other in (
+        ["fake-uv"],
+        ["uv", "tool", "install", src],
+        ["uv", "tool", "upgrade", "x", "y"],
+    ):
+        assert daemon_update.versioned_install_argv(list(other)) == other
+    monkeypatch.setattr(daemon_update, "self_install_script", lambda: None)
+    plain = ["uv", "tool", "install", "--force", src]
+    assert daemon_update.versioned_install_argv(list(plain)) == plain
+
+
+def test_the_wheel_ships_the_script() -> None:
+    import tomllib
+
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    wheel = data["tool"]["hatch"]["build"]["targets"]["wheel"]
+    shipped = wheel["force-include"]["scripts/git-hooks/workgraph-self-install.sh"]
+    assert shipped == "workgraph/_self_install.sh"

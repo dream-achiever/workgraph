@@ -19,11 +19,9 @@ from workgraph import __version__
 from workgraph.daemon_labels import LAUNCH_AGENT_LABEL
 from workgraph.framework import resolve_data_dir
 
-# `uv tool install --force` always rewrites workgraph's own name-keyed,
-# non-versioned install dir in place (Investigation 025; see
-# resolve_workgraph_executable's docstring) — unlike codegraph's
-# versioned-symlink self-update scheme that caused R28. So re-running this on
-# an interval is safe from that specific failure class.
+# The default source. check_and_apply_self_update runs it through the
+# self-install script (ADR-0108): a plain `uv tool install --force` rewrites
+# the tool folder in place, under every running workgraph process.
 _SELF_UPDATE_INSTALL_CMD: tuple[str, ...] = (
     "uv",
     "tool",
@@ -34,6 +32,50 @@ _SELF_UPDATE_INSTALL_CMD: tuple[str, ...] = (
 
 
 _SELF_UPDATE_INSTALL_TIMEOUT = 300.0
+# what the script may spend inside that limit: waiting for a hook's install,
+# then uv itself (it stops uv and removes the half-built folder on its own)
+_SCRIPT_WAIT_S = 30
+_SCRIPT_INSTALL_S = 240
+
+
+def self_install_script() -> Path | None:
+    """The version-folder install script: shipped in the wheel, or this
+    checkout's own copy when running from source (ADR-0108)."""
+    here = Path(__file__).resolve()
+    for path in (
+        here.parent / "_self_install.sh",
+        here.parents[2] / "scripts/git-hooks/workgraph-self-install.sh",
+    ):
+        if path.is_file():
+            return path
+    return None
+
+
+def versioned_install_argv(argv: list[str]) -> list[str]:
+    """``uv tool install --force <source>`` as an install into a version
+    folder plus an atomic switch (ADR-0108), so a running job, MCP session or
+    daemon keeps the files it started from. Any other argv, no POSIX shell or
+    no script: ``argv`` unchanged (today's in-place install)."""
+    script = self_install_script()
+    if (
+        len(argv) != 5
+        or argv[:4] != ["uv", "tool", "install", "--force"]
+        or os.name != "posix"
+        or script is None
+        or shutil.which("sh") is None
+    ):
+        return argv
+    return [
+        "env",
+        "WORKGRAPH_SELF_INSTALL_SYNC=1",
+        "WORKGRAPH_SELF_INSTALL_NO_RESTART=1",  # restarted below iff it changed
+        f"WORKGRAPH_SELF_INSTALL_SOURCE={argv[4]}",
+        f"WORKGRAPH_SELF_INSTALL_WAIT_S={_SCRIPT_WAIT_S}",
+        f"WORKGRAPH_SELF_INSTALL_TIMEOUT_S={_SCRIPT_INSTALL_S}",
+        "sh",
+        str(script),
+        "update",
+    ]
 
 
 # The two first-party tools workgraph orchestrates (EXTERNAL_DEPENDENCIES.md)
@@ -420,7 +462,9 @@ def check_and_apply_self_update(
     1. Record ``__version__`` (already imported in this process — the
        *previous* install).
     2. Run ``install_cmd`` (default: ``uv tool install --force
-       git+https://github.com/dream-achiever/workgraph``) via subprocess.
+       git+https://github.com/dream-achiever/workgraph``) via subprocess;
+       a ``uv tool install --force <source>`` goes through the version-folder
+       script (:func:`versioned_install_argv`, ADR-0108).
     3. On success, read the *new* version in a fresh subprocess
        (:func:`_read_fresh_version` — never trust the in-process value).
     4. If it changed: restart the watch LaunchAgent (stop, then start) so
@@ -428,7 +472,7 @@ def check_and_apply_self_update(
        installed. If it did not change, or the install failed: return
        without touching the running daemon.
     """
-    argv = (
+    argv = versioned_install_argv(
         list(install_cmd) if install_cmd is not None else list(_SELF_UPDATE_INSTALL_CMD)
     )
     previous_version = __version__

@@ -8,6 +8,11 @@
 # to run inline (used for debugging).
 #
 # Usage: workgraph-self-install.sh <reason>
+#
+# WORKGRAPH_SELF_INSTALL_SOURCE=<uv source> installs that source (a git URL)
+# instead of this checkout: `workgraph update` uses it, so its install also
+# goes into a version folder (ADR-0108). It reads and writes no stamp.
+# WORKGRAPH_SELF_INSTALL_NO_RESTART=1 leaves the watch daemon to the caller.
 set -u
 
 REASON="${1:-manual}"
@@ -21,8 +26,13 @@ if [ "${WORKGRAPH_SELF_INSTALL_SYNC:-0}" != "1" ]; then
     exit 0
 fi
 
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
-[ -f "$ROOT/pyproject.toml" ] || exit 0
+SOURCE="${WORKGRAPH_SELF_INSTALL_SOURCE:-}"
+if [ -n "$SOURCE" ]; then
+    ROOT=""
+else
+    ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+    [ -f "$ROOT/pyproject.toml" ] || exit 0
+fi
 
 # One install at a time: mkdir is atomic. A hook that finds an install
 # running waits for it (a commit right after another must still get its own
@@ -160,6 +170,7 @@ after_switch() {
     if [ -n "$STALE_MCP" ]; then
         echo "$(date '+%F %T') [$REASON] workgraph MCP sessions still on the previous build (pids: $STALE_MCP); reconnect them (Claude Code: /mcp -> workgraph -> Reconnect) or start a new session"
     fi
+    [ "${WORKGRAPH_SELF_INSTALL_NO_RESTART:-0}" = "1" ] && return 0
     PLIST="$HOME/Library/LaunchAgents/com.workgraph.watch.plist"
     if [ -f "$PLIST" ] && command -v workgraph >/dev/null 2>&1; then
         if workgraph restart; then
@@ -199,19 +210,25 @@ if [ "$REASON" = "rollback" ]; then
     exit 0
 fi
 
-KEY="$(source_key)"
+KEY=""
+[ -z "$SOURCE" ] && KEY="$(source_key)"
 # post-commit, pre-push and pull fire for the same commit within seconds;
 # reinstalling the same source again only races the jobs it just restarted
 # (2026-12-17 15:51: the third install half-removed the tool and every job
 # failed with "cannot start .../bin/python").
-if [ "${WORKGRAPH_SELF_INSTALL_FORCE:-0}" != "1" ] && [ -f "$STAMP" ] \
+if [ -z "$SOURCE" ] && [ "${WORKGRAPH_SELF_INSTALL_FORCE:-0}" != "1" ] && [ -f "$STAMP" ] \
     && [ "$(cat "$STAMP" 2>/dev/null)" = "$KEY" ] && tool_ok; then
     echo "$(date '+%F %T') [$REASON] already installed from this source ($(git -C "$ROOT" rev-parse --short HEAD)); skipped"
     exit 0
 fi
 
-SHA="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo nohead)"
-echo "$(date '+%F %T') [$REASON] installing workgraph from $ROOT ($SHA)"
+if [ -n "$SOURCE" ]; then
+    SHA="source"
+    echo "$(date '+%F %T') [$REASON] installing workgraph from $SOURCE"
+else
+    SHA="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo nohead)"
+    echo "$(date '+%F %T') [$REASON] installing workgraph from $ROOT ($SHA)"
+fi
 # --reinstall-package also refreshes uv's build cache for workgraph: without
 # it, uv can reuse a cached wheel when only files under src/ changed.
 # --compile-bytecode writes every .pyc now, so running workgraph processes do
@@ -225,7 +242,7 @@ install_once() {
     printf '%s\n' "$TOOL" >"$VDIR/stable-path"
     # PATH names .bin only to quiet uv's "not on your PATH" warning
     if ! run_limited env UV_TOOL_DIR="$VDIR" UV_TOOL_BIN_DIR="$VDIR/.bin" PATH="$VDIR/.bin:$PATH" \
-        uv tool install --force --compile-bytecode --reinstall-package workgraph "$ROOT" \
+        uv tool install --force --compile-bytecode --reinstall-package workgraph "${SOURCE:-$ROOT}" \
         || ! "$VDIR/workgraph/bin/python" -c "import workgraph" >/dev/null 2>&1; then
         rm -rf "$VDIR"  # never live: nothing was switched to it
         return 1
@@ -233,7 +250,7 @@ install_once() {
     switch_to "$VDIR" && tool_ok
 }
 fail() {
-    rm -f "$STAMP"
+    [ -z "$SOURCE" ] && rm -f "$STAMP"  # an update's failure leaves the hook's stamp
     echo "$(date '+%F %T') [$REASON] $1"
     exit 1
 }
@@ -246,7 +263,7 @@ if ! install_once; then
         fail "install FAILED"
     fi
 fi
-printf '%s\n' "$KEY" >"$STAMP"
+[ -z "$SOURCE" ] && printf '%s\n' "$KEY" >"$STAMP"
 echo "$(date '+%F %T') [$REASON] installed: $(workgraph --version 2>/dev/null || echo '?') ($(basename "$VDIR"))"
 prune
 after_switch

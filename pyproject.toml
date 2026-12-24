@@ -52,6 +52,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/workgraph"]
 
+# ADR-0108: `workgraph update` installs through the same script as the git hooks
+[tool.hatch.build.targets.wheel.force-include]
+"scripts/git-hooks/workgraph-self-install.sh" = "workgraph/_self_install.sh"
+
 [dependency-groups]
 dev = [
   "black==26.5.1",
