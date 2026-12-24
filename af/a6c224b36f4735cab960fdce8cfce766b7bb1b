@@ -1,0 +1,54 @@
+tests/test_state_bans.py
+  s_748c71847dab09::t_6c43d0f151336a 416-417,432-433
+  s_748c71847dab09::t_949a9effc12dc9 14,366-415,418-431,434-444
+tests/fixtures/json_read_baseline.json
+  s_748c71847dab09::t_949a9effc12dc9 1-164
+tests/test_agents_career.py
+  s_748c71847dab09::t_ffea5a391e5dca 76-78
+src/workgraph/agents/career/leads/boards.py
+  s_748c71847dab09::t_dc0b82d9435daf 32,60-61
+src/workgraph/state.py
+  s_748c71847dab09::t_e360e2631c75f9 141-216,220-223,225-230
+  s_748c71847dab09::t_2cb5c68aca0d65 2-3,17,32-33,217-219,224
+tests/test_agents_study_schedule_refresh.py
+  s_748c71847dab09::t_93d2571a6ca52a 74-78
+tests/test_state_read_json.py
+  s_748c71847dab09::t_70ee6a16c6d631 88-90,231-234,331-333
+  s_748c71847dab09::t_df299baa29cc68 1-87,91-230,235-330,334-441
+docs/architecture/adr/0102-one-state-layer.md
+  s_748c71847dab09::t_d3d6a72fc866af 90-140
+tests/fixtures/json_read_baseline_frozen.json
+  s_748c71847dab09::t_949a9effc12dc9 1-173
+src/workgraph/agents/health/issues.py
+  s_748c71847dab09::t_013d26510bc62f 36,135-136
+src/workgraph/agents/hub/career_store.py
+  s_748c71847dab09::t_6fddc871ffb9be 20,35-36,40-41
+src/workgraph/agents/lessons.py
+  s_748c71847dab09::t_cf8a7f26616e58 36,61
+src/workgraph/agents/schedule/model.py
+  s_748c71847dab09::t_24d4bd434ccfc2 19,248-249
+src/workgraph/agents/study/siteindex_doctor.py
+  s_748c71847dab09::t_76b5bc86910288 61,99-100
+src/workgraph/agents/study/siteindex_watch.py
+  s_748c71847dab09::t_165af60a56ba18 43,433-434
+src/workgraph/agents/todo.py
+  s_748c71847dab09::t_0bff5bf74ca81c 38,74
+src/workgraph/agents/worklog_store.py
+  s_748c71847dab09::t_3d7f13519af9e2 11,25,170-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "afa6c224b36f4735cab960fdce8cfce766b7bb1b",
+  "prompts": {},
+  "sessions": {
+    "s_748c71847dab09": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f58bb269-70ab-4094-a8da-7d3e301ba917",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
