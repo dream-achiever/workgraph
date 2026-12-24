@@ -88,3 +88,13 @@
   `campaign-types-weekly`). A doctor issue's fix is doctor's own advice (`needs you: ...`), not a code
   brief. `pages-short` is automatic: the crawl retries short pages after 1, 7 and 30 days.
 - Office-queue lock waits (last 2026-12-10 15:06) were fixed by `abe96ce` and are recorded `fixed`.
+
+## Update 2026-12-24: the `commands` row is verified by hand-typed commands
+
+Issues on the `commands` row (`feature_events.HAND_RUN`, commands typed by hand) could never get
+` [verified]`: point 2 above counts ok runs from the schedule history, and that row has none (0 of 685
+runs on the developer's hub, 2026-12-24). `feature_events.hand_ok_runs` now takes the feature log's
+top-level spans with no job that ended as meant (`OK_OUTCOMES`), and `status.ok_runs(runs, hand)` adds
+them under `commands` in both `health status` and `health run`. Rule unchanged: `VERIFY_RUNS` (3) ok runs
+after `fixed_at` and no sighting since. Jobs are counted as before (`hand` is optional). First use: the
+`updated-mid-run` issues 9439e5 and ad8972, fixed by ADR-0108. Tests: `tests/test_agents_health_hand_runs.py`.

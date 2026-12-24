@@ -12,6 +12,11 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.176.11] - 2026-12-24
+
+- fix(self-install): send workgraph update through the version-folder install, so the daily update never rewrites the tool folder under a running job
+- fix(health): verify fixed issues on the commands row from ok hand-typed commands in the feature log, which has no schedule history
+
 ## [0.176.10] - 2026-12-24
 
 - fix(self-install): build each version in its own folder and switch atomically, so a reinstall never breaks a running job
