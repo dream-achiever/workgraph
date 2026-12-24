@@ -1,0 +1,1029 @@
+src/workgraph/agents/study/siteindex_grid.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_pagefix.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/complete.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-144
+src/workgraph/agents/study/siteindex_status_audit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_why.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/ladder.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-197
+src/workgraph/agents/study/bookmarks_watch.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/ads.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-286
+src/workgraph/agents/study/core/leveldb.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-202
+src/workgraph/agents/study/cli_history.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/flags.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/learnsites/sites_listing.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-145
+src/workgraph/agents/study/pack/sanity.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-301
+src/workgraph/agents/study/siteindex/crawl_goal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-135
+src/workgraph/agents/study/siteindex/planner.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-247
+src/workgraph/agents/study/siteindex_heal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/heal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/pagefaults.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-260
+src/workgraph/agents/study/browser/bookmarks_assets.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-389
+src/workgraph/agents/study/siteindex_practice.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/linkmap.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-105
+src/workgraph/agents/study/pack/quiz.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-252
+src/workgraph/agents/study/siteindex/depth.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-160
+src/workgraph/agents/study/tutoring/tutor.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-391
+src/workgraph/agents/study/pack/mastery.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-135
+src/workgraph/agents/study/commands/cli_site_render.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-72
+src/workgraph/agents/study/bookmarks_company.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_site_heal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/commands/cli_site_status.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-363
+src/workgraph/agents/study/core/wallpaper.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-160
+src/workgraph/agents/study/runner_steps.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/render.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-369
+src/workgraph/agents/study/siteindex_route.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_sources.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_coverage.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/fresh.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/bookmarks_browsers.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/kb.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/company_blogs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-148
+src/workgraph/agents/study/siteindex_planner.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/blocklist.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-130
+src/workgraph/agents/study/sanity.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_mastery.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/cookies.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-205
+src/workgraph/agents/study/siteindex_company_posts.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/signin_queue.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-154
+src/workgraph/agents/study/siteindex_pagefaults.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/metrics.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/session.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_outage.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-2,4-5,9,11-14,16
+tests/test_state_bans.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 40,43,67-68,73-74,102,122-125,134
+src/workgraph/agents/study/pack/questions.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-230
+src/workgraph/agents/study/commands/cli_tutor.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-176
+src/workgraph/agents/study/siteindex/review_guard.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-87
+src/workgraph/agents/study/siteindex/commoncrawl.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-145
+src/workgraph/agents/study/commands/cli_site_alive.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-180
+src/workgraph/agents/study/pack/understand.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-660
+src/workgraph/agents/study/learnsites/__init__.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-5
+src/workgraph/agents/study/siteindex/star.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-460
+src/workgraph/agents/study/siteindex/pagefix.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-231
+src/workgraph/agents/study/siteindex_roadmapsh.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/browser/bookmarks_watch.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-51
+src/workgraph/agents/study/news.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_unread.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_crawl.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,12-14,16
+src/workgraph/agents/study/siteindex_refresh.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/gate.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_alive.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_offtrack.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/notes/kb.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-645
+src/workgraph/agents/study/kb_extract.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/score.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-374
+src/workgraph/agents/study/star.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/topic_gate.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-80
+src/workgraph/agents/study/generate_outline.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/awake.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-122
+src/workgraph/agents/study/siteindex_publisher.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/generate.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-648
+src/workgraph/agents/study/siteindex_concepts.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_watch_log.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/concepts.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-60
+src/workgraph/agents/study/talks_text.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_left_out.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/minicheck.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-197
+src/workgraph/agents/study/runner_bonus.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/article.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/promo.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-149
+src/workgraph/agents/study/minicheck.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_sites.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/cli_site_doctor.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/pack/background.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-100
+src/workgraph/agents/study/schedule_refresh.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/session.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-219
+src/workgraph/agents/study/commands/schedule_refresh.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-71
+src/workgraph/agents/study/siteindex/pdf.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-132
+src/workgraph/agents/study/siteindex/goal_fit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-201
+src/workgraph/agents/study/siteindex_run_goal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/sites_discover.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/videos/talks_text.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-100
+src/workgraph/agents/study/sites_lookup.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/kb_fusion.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/__init__.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-7
+src/workgraph/agents/study/pack/recall.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-115
+src/workgraph/agents/study/siteindex_watch.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cookies.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/explained.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-150
+src/workgraph/agents/study/history_recall.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/outage.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-500
+src/workgraph/agents/study/siteindex_seedpacks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-16
+src/workgraph/agents/study/packs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_extract.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_site_alive.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+docs/architecture/adr/0110-study-sub-packages.md
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-107
+src/workgraph/agents/study/siteindex_headless.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_awake.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_signin.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/runner_bonus.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-124
+src/workgraph/agents/study/commands/cli_status.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-210
+src/workgraph/agents/study/pack/rubric.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-159
+src/workgraph/agents/study/siteindex_pdf.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/explained.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/models.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/news.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-337
+src/workgraph/agents/study/siteindex/title.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-123
+src/workgraph/agents/study/cli_learn.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/review_rules.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-258
+src/workgraph/agents/study/bookmarks_read.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/moved.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-149
+src/workgraph/agents/study/targets.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_talks_subs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-96
+src/workgraph/agents/study/siteindex_store.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/index_company_questions.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_xdup.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/browser/__init__.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-6
+src/workgraph/agents/study/commands/cli_bookmarks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-328
+src/workgraph/agents/study/siteindex/guess.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-106
+src/workgraph/agents/study/pack/lockscreen.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-171
+src/workgraph/agents/study/cli_talks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/screenshot.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/browser/history_recall.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-316
+src/workgraph/agents/study/commands/cli_site.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-653
+src/workgraph/agents/study/runner.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/star.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-187
+src/workgraph/agents/study/siteindex/signin.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-615
+src/workgraph/agents/study/pack/gate.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-339
+src/workgraph/agents/study/commands/cli_rebuild.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-192
+src/workgraph/agents/study/cards/__init__.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-5
+src/workgraph/agents/study/siteindex/dedup.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-105
+src/workgraph/agents/study/siteindex/pool.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-78
+src/workgraph/agents/study/siteindex/route.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-100
+src/workgraph/agents/study/refs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/packs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-54
+src/workgraph/agents/study/lockscreen.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_site_advise.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-78
+src/workgraph/agents/study/bookmarks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_title.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/render.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-520
+src/workgraph/agents/study/siteindex/quality.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-194
+src/workgraph/agents/study/sites_auto.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/http.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-78
+src/workgraph/agents/study/siteindex_repair.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/tutoring/__init__.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-5
+src/workgraph/agents/study/siteindex_pageaudit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_broken.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/signin_close.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-238
+src/workgraph/agents/study/cli_site_status.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/notes/__init__.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-5
+src/workgraph/agents/study/sources.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/wallpaper_native.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-6,10,12-15,17-20,22-23,25
+src/workgraph/agents/study/siteindex_company_blogs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/jd.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/repair.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-292
+src/workgraph/agents/study/siteindex/star_pair.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-176
+src/workgraph/agents/study/kb_context.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/coverage.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/questions.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/goal_index.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-129
+src/workgraph/agents/study/siteindex/pageaudit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-794
+src/workgraph/agents/study/pack/models.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-292
+src/workgraph/agents/study/pack/targets.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-303
+src/workgraph/agents/study/siteindex/grid.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-264
+src/workgraph/agents/study/rebuild.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/never.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-145
+src/workgraph/agents/study/leveldb.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_promo.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/audit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-259
+src/workgraph/agents/study/revise.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/talks_discover.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_tutor.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/siteindex_review_guard.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/index_questions.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/reader.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-210
+src/workgraph/agents/study/siteindex/newmarks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-84
+src/workgraph/agents/study/sites.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_newmarks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_generate.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-293
+src/workgraph/agents/study/siteindex_review.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+docs/architecture/adr/README.md
+  s_8f4cd366a590d4::t_1a4567441ed21a 159
+src/workgraph/agents/study/cli_bookmarks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/siteindex_audit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/learnsites/sites_bookmarks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-243
+src/workgraph/agents/study/learnsites/praxistao.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-240
+src/workgraph/agents/study/commands/cli_jobs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-302
+src/workgraph/agents/study/siteindex_semantic.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/doctor.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/autosignin.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-662
+src/workgraph/agents/study/siteindex/roadmapsh.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-170
+src/workgraph/agents/study/siteindex/doctor.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-693
+src/workgraph/agents/study/diagram.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_frontier.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/signin_job.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-337
+src/workgraph/agents/study/siteindex_seed.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,12-14,16
+src/workgraph/agents/study/lockwatch.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_generate.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_depth.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_run.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_site_render.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/siteindex_bookmark_rank.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,12-14,16
+src/workgraph/agents/study/siteindex_commoncrawl.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/videos/youtube_subs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-209
+src/workgraph/agents/study/siteindex/presets.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-456
+src/workgraph/agents/study/commands/cli_heal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-55
+tests/test_study_module_paths.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-174
+src/workgraph/agents/study/siteindex/crawl.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-736
+src/workgraph/agents/study/siteindex_autosignin.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/run.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-780
+src/workgraph/agents/study/pack/doctor.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-263
+src/workgraph/agents/study/siteindex/ground.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-646
+src/workgraph/agents/study/siteindex/sources.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-433
+src/workgraph/agents/study/siteindex_signin_queue.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_config.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_site_review.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/complete.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/wallpaper_native.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-149
+src/workgraph/agents/study/siteindex_discard.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/course_fit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-122
+src/workgraph/agents/study/commands/cli_lockwatch.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-68
+src/workgraph/agents/study/browser/bookmarks_read.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-427
+src/workgraph/agents/study/pack/revise.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-110
+src/workgraph/agents/study/recall.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_doctor.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/browser/history_jobs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-118
+src/workgraph/agents/study/cli_jobs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/runner_steps.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-640
+src/workgraph/mcp/server.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 635,645,685-686
+src/workgraph/agents/study/learnsites/sites_auto.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-271
+src/workgraph/agents/study/runner_pick.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_star_pair.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+mkdocs.yml
+  s_8f4cd366a590d4::t_1a4567441ed21a 231
+src/workgraph/agents/study/pack/refs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-654
+src/workgraph/agents/study/browser/history_classify.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-311
+src/workgraph/agents/study/pack/runner_pick.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-355
+src/workgraph/agents/study/siteindex/extract.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-529
+src/workgraph/agents/study/siteindex/signin_advice.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-673
+src/workgraph/agents/study/topic_gate.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_never.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/heal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-394
+src/workgraph/agents/study/siteindex/thin.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-155
+src/workgraph/agents/study/bookmarks_daily.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_pool.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_review_rules.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+pyproject.toml
+  s_8f4cd366a590d4::t_1a4567441ed21a 160-169,204
+src/workgraph/agents/study/siteindex/publisher.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-98
+src/workgraph/agents/study/pack/article.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-86
+src/workgraph/agents/study/siteindex_ads.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_ground.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/learn.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-599
+src/workgraph/agents/study/cli_status.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_site_goal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-279
+src/workgraph/agents/study/siteindex/practice.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-300
+tests/fixtures/json_read_baseline_frozen.json
+  s_8f4cd366a590d4::t_1a4567441ed21a 113-160
+src/workgraph/agents/study/browser/history.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-702
+src/workgraph/agents/study/videos/talks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-381
+scripts/import_contracts.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 12-15,130-147,177-202,268,341-345,417
+src/workgraph/agents/study/mastery.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/ladder.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/evals.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-556
+src/workgraph/agents/study/siteindex_plan_cache.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/videos/talks_progress.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-82
+src/workgraph/agents/study/talks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/gold.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-128
+src/workgraph/agents/study/basics.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/readiness.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-292
+src/workgraph/agents/study/siteindex_list.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_site_watch.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-74
+src/workgraph/agents/study/siteindex/service_cos.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-74
+src/workgraph/agents/study/core/basics.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-146
+src/workgraph/agents/study/pack/metrics.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-40
+docs/architecture/ARCHITECTURE.md
+  s_8f4cd366a590d4::t_1a4567441ed21a 55-60,216,253-263,267
+src/workgraph/agents/study/siteindex/graph.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-312
+src/workgraph/agents/study/siteindex_goaltree.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_reader.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/goal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-573
+src/workgraph/agents/study/siteindex/left_out.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-169
+src/workgraph/agents/study/sites_listing.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_site_audit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/siteindex_companies.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/videos/talks_review.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-202
+src/workgraph/agents/study/pack/runner.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-762
+src/workgraph/agents/study/history_classify.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_moved.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/fixes.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_star.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/index_company_questions.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-272
+src/workgraph/agents/study/browser/bookmarks_readers.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-717
+src/workgraph/agents/study/pack/check.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-608
+src/workgraph/agents/study/siteindex/heal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-344
+src/workgraph/agents/study/commands/cli_site_heal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-44
+src/workgraph/agents/study/cli_lockwatch.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/sites_bookmarks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/linkmap.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cards/fsrs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-149
+src/workgraph/agents/study/siteindex_graph.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/watch.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-625
+src/workgraph/agents/study/core/markdown.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-143
+src/workgraph/agents/study/siteindex/budget.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-91
+src/workgraph/agents/study/siteindex_interview_exp.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/learnsites/sites_catalog.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-105
+src/workgraph/agents/study/pack/sources.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-267
+src/workgraph/agents/study/siteindex/courses.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-195
+src/workgraph/agents/study/siteindex/leetcode.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-41
+src/workgraph/agents/study/index_source.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_crawl_goal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/goal_fit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/watch_log.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-344
+src/workgraph/agents/study/render.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/browser/bookmarks_browsers.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-146
+src/workgraph/agents/study/core/mermaid.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-223
+src/workgraph/agents/study/srs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/videos/__init__.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-6
+src/workgraph/agents/study/siteindex/score_model.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-176
+src/workgraph/agents/study/siteindex/blog_status.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-131
+src/workgraph/agents/study/siteindex/goaltree.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-242
+src/workgraph/agents/study/siteindex/store.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-381
+src/workgraph/agents/study/siteindex/refresh.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-149
+src/workgraph/agents/study/browser/bookmarks_company.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-221
+src/workgraph/agents/study/talks_review.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/learnsites/sites_discover.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-135
+src/workgraph/agents/study/siteindex/reader.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-244
+src/workgraph/agents/study/cli_site_advise.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/cli_site_retry.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/siteindex_quality.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_render.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/index_source.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-377
+src/workgraph/agents/study/siteindex/review.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-359
+src/workgraph/agents/study/siteindex_goal_index.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/coverage.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-206
+src/workgraph/agents/study/commands/__init__.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-6
+src/workgraph/agents/study/siteindex/review_model.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-257
+src/workgraph/agents/study/core/screenshot.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-150
+tests/fixtures/study_module_map.json
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-242
+src/workgraph/agents/study/browser/bookmarks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-726
+src/workgraph/agents/study/browser/bookmarks_sites.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-265
+src/workgraph/agents/study/notes/kb_context.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-83
+src/workgraph/agents/study/siteindex/companies.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-243
+src/workgraph/agents/study/siteindex_dedup.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_manage.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-652
+src/workgraph/agents/study/siteindex_job.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_site_doctor.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-63
+src/workgraph/agents/study/siteindex_blog_status.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_review_model.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_site.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/cli_site_goal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/siteindex/headless.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-416
+src/workgraph/agents/study/siteindex_gold.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cards/srs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-288
+src/workgraph/agents/study/evals.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/terms.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-208
+src/workgraph/agents/study/siteindex/unread.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-155
+src/workgraph/agents/study/learn.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/flatname.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-52
+src/workgraph/agents/study/course_fit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/rubric.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+tests/fixtures/json_read_baseline.json
+  s_8f4cd366a590d4::t_1a4567441ed21a 108-153
+src/workgraph/agents/study/commands/cli.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-746
+src/workgraph/agents/study/commands/cli_site_signin.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-440
+src/workgraph/agents/study/notes/kb_fts.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-149
+src/workgraph/agents/study/check.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_talks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-220
+src/workgraph/agents/study/siteindex/why.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-92
+src/workgraph/agents/study/siteindex/bookmark_rank.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-85
+src/workgraph/agents/study/siteindex_inventory.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_history.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-548
+src/workgraph/agents/study/pack/rebuild.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-426
+src/workgraph/agents/study/learnsites/sites.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-774
+src/workgraph/agents/study/tutor.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_daily.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_site_plan.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-340
+src/workgraph/agents/study/improve.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/learnsites/sites_lookup.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-466
+src/workgraph/agents/study/site_pause.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/broken.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-150
+src/workgraph/agents/study/siteindex/offtrack.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-128
+src/workgraph/agents/study/background.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_goal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/diagram.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-383
+src/workgraph/agents/study/pack/check_review.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-230
+src/workgraph/agents/study/runner_partial.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_service_cos.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/signin.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-200
+src/workgraph/agents/study/pack/runner_partial.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-118
+src/workgraph/agents/study/kb_rerank.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/__init__.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-6
+src/workgraph/agents/study/pack/lockwatch.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-137
+src/workgraph/agents/study/siteindex/daily.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-434
+src/workgraph/agents/study/siteindex/plan_cache.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-126
+src/workgraph/agents/study/cli_talks_subs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/siteindex_budget.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_terms.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/fsrs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/run_goal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-181
+src/workgraph/agents/study/siteindex/inventory.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-135
+src/workgraph/agents/study/siteindex_guess.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_weekly.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_mastery.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-59
+src/workgraph/agents/study/siteindex/discard.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-116
+src/workgraph/agents/study/commands/cli_sites.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-278
+src/workgraph/agents/study/generate.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_manage.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/history.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/notes/kb_fusion.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-49
+src/workgraph/agents/study/siteindex/frontier.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-510
+src/workgraph/agents/study/siteindex/query.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-365
+src/workgraph/agents/study/praxistao.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/semantic.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-315
+src/workgraph/agents/study/core/diagram_shapes.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-223
+src/workgraph/agents/study/siteindex_score.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/bookmarks_assets.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/generate_outline.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-273
+src/workgraph/agents/study/siteindex_query.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/site_pause.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-70
+src/workgraph/agents/study/pack/fresh.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-268
+src/workgraph/agents/study/siteindex/senses.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-220
+src/workgraph/agents/study/siteindex/alive.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-638
+src/workgraph/agents/study/siteindex/job.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-305
+src/workgraph/agents/study/siteindex_presets.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/wallpaper.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_heal.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/commands/cli_site_audit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-184
+src/workgraph/agents/study/siteindex/index_questions.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-129
+src/workgraph/agents/study/mermaid.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_rebuild.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/check_review.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_site_watch.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/commands/cli_config.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-179
+src/workgraph/agents/study/diagram_shapes.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/progress.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-226
+src/workgraph/agents/study/reader.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/weekly.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-149
+src/workgraph/agents/study/siteindex_signin_advice.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_medium.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_thin.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/notes/kb_rerank.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-173
+src/workgraph/agents/study/siteindex/xdup.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-92
+src/workgraph/agents/study/siteindex/list.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-135
+src/workgraph/agents/study/siteindex_blocklist.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/kb_fts.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+tests/fixtures/study_module_api.txt
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-250
+src/workgraph/agents/study/quiz.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/talks_progress.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-2,4-5,9,11-14,16
+src/workgraph/agents/study/understand.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/coverage.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-184
+src/workgraph/agents/study/siteindex/company_posts.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-180
+src/workgraph/agents/study/siteindex/status_audit.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-210
+src/workgraph/agents/study/pack/flags.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-199
+src/workgraph/agents/study/notes/kb_extract.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-208
+src/workgraph/agents/study/signin.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_courses.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/fixes.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-184
+src/workgraph/agents/study/markdown.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/progress.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/medium.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-221
+src/workgraph/agents/study/pack/notes_out.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-377
+src/workgraph/agents/study/browser/bookmarks_daily.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-172
+src/workgraph/agents/study/siteindex_cdp.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_senses.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/sites_catalog.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/cli.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 139
+src/workgraph/agents/study/siteindex/seedpacks.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-199
+src/workgraph/agents/study/videos/talks_discover.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-416
+src/workgraph/agents/study/videos/talks_catalog.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-67
+src/workgraph/agents/study/bookmarks_readers.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/improve.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-433
+src/workgraph/agents/study/history_jobs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_learn.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-673
+src/workgraph/agents/study/siteindex_signin_close.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-2,4-5,9,11-14,16
+src/workgraph/agents/study/notes_out.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/core/__init__.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-6
+src/workgraph/agents/study/siteindex_leetcode.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_site_review.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-55
+src/workgraph/agents/study/siteindex_signin_job.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex/cdp.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-178
+src/workgraph/agents/study/siteindex/seed.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-482
+src/workgraph/agents/study/cli_site_signin.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/talks_catalog.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/youtube_subs.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/pack/jd.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-172
+src/workgraph/agents/study/bookmarks_sites.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/cli_site_plan.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,7,9,11-14,16
+src/workgraph/agents/study/siteindex/interview_exp.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-316
+src/workgraph/agents/study/siteindex_score_model.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/siteindex_http.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/readiness.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 2,4-5,9,11-14,16
+src/workgraph/agents/study/commands/cli_site_retry.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-38
+src/workgraph/agents/study/core/upcall.py
+  s_8f4cd366a590d4::t_1a4567441ed21a 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8e909ef7d48e741690b1387c2b22c1e0b54389f9",
+  "prompts": {},
+  "sessions": {
+    "s_8f4cd366a590d4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "667407e2-4744-4bbd-bfbf-5bf8426b4588",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
