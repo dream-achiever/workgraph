@@ -98,3 +98,53 @@ top-level spans with no job that ended as meant (`OK_OUTCOMES`), and `status.ok_
 them under `commands` in both `health status` and `health run`. Rule unchanged: `VERIFY_RUNS` (3) ok runs
 after `fixed_at` and no sighting since. Jobs are counted as before (`hand` is optional). First use: the
 `updated-mid-run` issues 9439e5 and ad8972, fixed by ADR-0108. Tests: `tests/test_agents_health_hand_runs.py`.
+
+## Update 2026-12-24 (2): FAIL means a workgraph defect that is still there
+
+On 2026-12-24 `health status` showed FAIL for `release`, `study-sites` and `career-leads`. None of them was
+a workgraph defect that was still there:
+
+- `release`: 4 open "quality gate red" issues (ca1c09, f438e9, 9eb994, 155980). The gate had passed since
+  (tags v0.176.2 .. v0.177.0, and `scripts/git-hooks/quality-gate.sh` passed again when re-run that day). The hook wrote a
+  line only when the gate was red, and the row has no schedule runs, so point 2's 3 ok runs could never
+  happen.
+- `study-sites`: pages-blocked/pages-short of outside sites, and one `swallowed` ReadError
+  ("blocked: the site showed a bot check", `siteindex_render.py`). The renderer passed
+  `expected=READ_ERRORS`, and ReadError is not one of those, so a site's block was logged as a swallowed
+  error. The crawl already passes `PAGE_ERRORS` (READ_ERRORS + ReadError).
+- `career-leads`: `boards-not-found` (10 boards answer 404). Whether to keep each board is the developer's
+  decision (ADR-0103 point 7).
+
+1. **A check's pass closes its issues.** `bump-version.py` writes a feature-log `ev: "check"` line for each
+   gate verdict (`outcome` ok or fail; red still writes its `problem` line, and the check line is not a
+   failure, so nothing is counted twice). `feature_events.check_runs` reads them; `status.passes` gives
+   `issues.update(passes=...)` feature -> (step, time). An issue whose text starts with that step
+   (`text_of` = `step: kind: msg`, so old ledger entries match as well) closes at the first pass after its
+   last sighting. One pass is enough: the gate checks the whole tree. Job runs keep needing `VERIFY_RUNS`
+   (3), so a failure that comes and goes does not flap into "fix did not hold". A skipped gate
+   (`WORKGRAPH_SKIP_GATE=1`) writes no verdict: that is not evidence.
+2. **Every closing is recorded.** `Entry.closed_by` (a later pass, N ok runs since, gone from the check,
+   folded, not seen for 7 days) and `Entry.closed_at` (the time of the evidence) are set when an issue goes
+   `quiet`, and cleared when it opens again. `health status FEATURE` prints `closed: WHY (evidence TIME)`.
+   `--json` adds `type`, `closed_by` and `closed_at`. `health run` writes one `closed-by-evidence` row per
+   closing to the hash-chained audit trail. A failure that comes back opens the issue again as before (`open`
+   after `quiet`, `reopened` after `fixed`), and that still counts toward "fix did not hold".
+3. **Issue type, as data.** `issues.KIND_TYPE` maps each issue kind to `environment` (pages-*, talk-failed,
+   dead-domain, network, local-model-runtime-down, login-expired, never-ok) or `decision`
+   (boards-not-found). Every other kind is a `defect`, so an unknown kind is never hidden. A provider may set
+   `Found.type`. A feature-log issue whose name a local model picked (triage) is always a `defect`, so a
+   model never sets the type. `Entry.type` is saved; old ledgers without it load as before.
+4. **Row state.** `FAIL` = a recent, active defect that nothing repairs (point 3 above, unchanged otherwise).
+   Then `decide` (a decision is active), `env` (an environment issue is active), and `warn` for the rest.
+   `REOPENED` still comes first.
+5. **Hand-off.** `status._handled`: a decision is `needs you (decide): ADVICE`, so `health sweep` files it as
+   one `agents todo`. An environment issue that no rule repairs is `outside workgraph: ADVICE`: the sweep
+   lists it under "Outside workgraph", with no todo and no fix-session brief. The sweep's counts text is
+   unchanged when there is none.
+6. The renderer's `get` now passes the crawl's `PAGE_ERRORS`, so a site's bot check is no longer a
+   swallowed-error issue.
+
+Consumers checked: `health brief`/`fixed`, `sweep`, `watch`/`period` (they read states, and the closed
+state is still `quiet`), `report.issues_section`, `brief/facts.py` (open/reopened), `health/complete.py`
+and the schedule contract (the file exists and is JSON), and the session-start block (liveness, not the
+ledger). Tests: `tests/test_agents_health_issue_types.py`, `tests/test_bump_version.py`.

@@ -29,6 +29,9 @@ HAND_RUN = "commands"  # the feature row of commands typed by hand
 FAIL_OUTCOMES = ("fail", "timeout")
 # ran as meant: done, run again later, a human reviews, a gate said no (ADR-0099)
 OK_OUTCOMES = ("ok", "later", "review", "refused")
+# a check's verdict, written with no span (the release quality gate in
+# ``scripts/git-hooks/bump-version.py``): ``outcome`` ok or fail
+CHECK = "check"
 
 
 def _dir(paths: HubPaths) -> Path:
@@ -82,6 +85,22 @@ def hand_ok_runs(events: list[dict[str, Any]]) -> list[dt.datetime]:
         and e.get("outcome") in OK_OUTCOMES
         and (at := _at(e)) is not None
     ]
+
+
+def check_runs(
+    events: list[dict[str, Any]],
+) -> dict[str, list[tuple[str, dt.datetime, bool]]]:
+    """Feature -> (step, time, passed) of each check verdict. A pass closes
+    that step's issues at once (``issues.update(passes=...)``): the check
+    covers its step whole, so one later pass shows the failure is gone."""
+    out: dict[str, list[tuple[str, dt.datetime, bool]]] = {}
+    for e in events:
+        if e.get("ev") != CHECK or (at := _at(e)) is None:
+            continue
+        out.setdefault(feature_of(e), []).append(
+            (subpath(e), at, e.get("outcome") == "ok")
+        )
+    return out
 
 
 def failed(row: dict[str, Any]) -> bool:
@@ -261,13 +280,12 @@ def text_of(e: dict[str, Any]) -> str:
 def name_for(paths: HubPaths, e: dict[str, Any]) -> tuple[str, str]:
     """(cause name, advice): the remedies table first, then a local-model
     triage saved for this fingerprint, else ``feature-error``."""
-    from workgraph.agents.health import triage
     from workgraph.agents.schedule import remedies
 
     r = remedies.match(paths, f"{e.get('kind', '')}: {e.get('msg', '')}")
     if r is not None:
         return r.name, r.remedy
-    t = triage.load(paths).get(str(e.get("fp", "")))
+    t = triage_of(paths, e)
     if t:
         return str(t.get("name") or "feature-error"), str(t.get("advice") or "")
     if e.get("kind") == "swallowed":  # workgraph.report.swallow (ADR-0103)
@@ -285,6 +303,14 @@ def name_for(paths: HubPaths, e: dict[str, Any]) -> tuple[str, str]:
             "check schedule.deadline.seconds_left() and save its progress."
         )
     return "feature-error", ""
+
+
+def triage_of(paths: HubPaths, e: dict[str, Any]) -> dict[str, Any]:
+    """The local-model triage saved for this event's fingerprint, if any."""
+    from workgraph.agents.health import triage
+
+    got = triage.load(paths).get(str(e.get("fp", "")))
+    return got if isinstance(got, dict) else {}
 
 
 def found(
@@ -306,6 +332,8 @@ def found(
         es.sort(key=lambda e: str(e["at"]))
         last = es[-1]
         name, advice = name_for(paths, last)
+        # a name a local model picked never sets the type: it stays a defect
+        guessed = not _rule_named(paths, last) and bool(triage_of(paths, last))
         where = str(last.get("where") or last.get("origin") or "")
         out.append(
             Found(
@@ -319,6 +347,13 @@ def found(
                 advice=advice,
                 sig=f"featurelog {fp}",
                 key=fp,  # one issue per fingerprint (normalise eats hex)
+                type="defect" if guessed else "",
             )
         )
     return out
+
+
+def _rule_named(paths: HubPaths, e: dict[str, Any]) -> bool:
+    from workgraph.agents.schedule import remedies
+
+    return remedies.match(paths, f"{e.get('kind', '')}: {e.get('msg', '')}") is not None

@@ -349,18 +349,13 @@ def feature_log_dir() -> Path:
     return base / ".agents" / "logs" / "features"
 
 
-def log_gate_red(steps: str, msg: str) -> None:
-    """A feature-log ``problem`` row, so the health check files an issue."""
-    if os.environ.get("WORKGRAPH_FEATURELOG", "1").strip() == "0":
-        return
+def _feature_row(ev: str, kind: str, msg: str, **extra: object) -> dict[str, object]:
     # standalone hook (no workgraph import): local wall clock, the feature log format
     now = _dt.datetime.now()  # noqa: DTZ005
-    kind = "gate-red"
-    fp = hashlib.sha1(f"quality-gate|{kind}|{steps}".encode()).hexdigest()[:8]
-    row = {
+    return {
         "v": 1,
         "at": now.isoformat(timespec="milliseconds"),
-        "ev": "problem",
+        "ev": ev,
         "path": "release/quality-gate",
         "parent": None,
         "run": "",
@@ -368,15 +363,39 @@ def log_gate_red(steps: str, msg: str) -> None:
         "pid": os.getpid(),
         "kind": kind,
         "msg": msg[:300],
-        "fp": fp,
+        **extra,
         "where": "scripts/git-hooks/bump-version.py",
     }
+
+
+def log_gate_red(steps: str, msg: str) -> None:
+    """A feature-log ``problem`` row, so the health check files an issue,
+    and the gate's ``check`` verdict (``fail``)."""
+    kind = "gate-red"
+    fp = hashlib.sha1(f"quality-gate|{kind}|{steps}".encode()).hexdigest()[:8]
+    _write_rows(
+        _feature_row("problem", kind, msg, fp=fp),
+        _feature_row("check", kind, msg, outcome="fail"),
+    )
+
+
+def log_gate_green(msg: str) -> None:
+    """The gate's ``check`` verdict ``ok``: health closes the open
+    "quality gate red" issues with it (the gate covers its steps whole)."""
+    _write_rows(_feature_row("check", "gate-green", msg, outcome="ok"))
+
+
+def _write_rows(*rows: dict[str, object]) -> None:
+    if os.environ.get("WORKGRAPH_FEATURELOG", "1").strip() == "0":
+        return
+    now = _dt.datetime.fromisoformat(str(rows[0]["at"]))
     try:
         folder = feature_log_dir()
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{now.date().isoformat()}.jsonl"
         with path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            for row in rows:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     except OSError as exc:
         print(f"workgraph version: feature log not written: {exc}", file=sys.stderr)
 
@@ -413,6 +432,8 @@ def run(root: Path, *, dry_run: bool = False) -> str:
         )
         log_gate_red(red, msg)
         raise GateRed(msg)
+    if (root / GATE).is_file() and os.environ.get("WORKGRAPH_SKIP_GATE", "0") != "1":
+        log_gate_green(f"quality gate passed; release {current} -> {new}")
     notes = "\n".join(f"- {s}" for s in owed_subjects)
     today = _dt.date.today().isoformat()  # noqa: DTZ011 - laptop date in CHANGELOG
     edits = {

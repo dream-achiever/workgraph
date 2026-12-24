@@ -54,6 +54,10 @@ class Status:
         e = self.ledger.get(f.id)
         return e.state if e else "new"
 
+    def type(self, f: Found) -> str:
+        """defect | environment | decision (``issues.type_of``)."""
+        return issues.type_of(f.name, f.type)
+
     def holding(self, f: Found) -> bool:
         """False when this issue came back ``REOPEN_LIMIT`` or more times."""
         e = self.ledger.get(f.id)
@@ -150,6 +154,15 @@ def build(
         if (never := _never_ok(row, mine)) is not None:
             row.found.append(never)
     found = collect(paths, _per_run(paths, runs, a.causes), a.cells, since)
+    hand, checks = feature_runs(paths, since)
+    for name, verdicts in checks.items():  # a check with no job (release gate)
+        row = rows.setdefault(name, Row(name))
+        for _, at, ok in verdicts:
+            row.runs["ok" if ok else "failed"] += 1
+            if ok:
+                row.last_ok = max(filter(None, [row.last_ok, at]))
+            else:
+                row.last_bad = max(filter(None, [row.last_bad, at]))
     hub, hub_at = providers.doctor(paths)
     for name in removed:
         rows[name].found, rows[name].schedule = [], "removed from the schedule"
@@ -161,8 +174,9 @@ def build(
         ledger,
         [f for r in rows.values() for f in r.found],
         now,
-        ok_runs=ok_runs(runs, hand_runs(paths, since)),
+        ok_runs=ok_runs(runs, hand),
         live=LIVE if hub_at else set(),
+        passes=passes(checks),
     )
     for e in ledger.values():  # a hub area whose findings are all gone
         if hub_at and e.name in LIVE and e.feature not in rows:
@@ -192,6 +206,27 @@ def ok_runs(
 
         out.setdefault(HAND_RUN, []).extend(hand)
     return out
+
+
+def feature_runs(
+    paths: HubPaths, since: dt.date
+) -> tuple[list[dt.datetime], dict[str, list[tuple[str, dt.datetime, bool]]]]:
+    """From one read of the feature log: ok commands typed by hand, and each
+    feature's check verdicts (``feature_events.check_runs``)."""
+    from workgraph.agents.health import feature_events
+
+    events = feature_events.load(paths, since)
+    return feature_events.hand_ok_runs(events), feature_events.check_runs(events)
+
+
+def passes(
+    checks: dict[str, list[tuple[str, dt.datetime, bool]]],
+) -> dict[str, list[tuple[str, dt.datetime]]]:
+    """Feature -> (step, time) of each passed check (closes its issues)."""
+    return {
+        name: [(step, at) for step, at, ok in verdicts if ok]
+        for name, verdicts in checks.items()
+    }
 
 
 def hand_runs(paths: HubPaths, since: dt.date) -> list[dt.datetime]:
@@ -226,18 +261,25 @@ def collect(
 
 
 def _row_state(st: Status, row: Row) -> str:
+    """FAIL only for a recent open workgraph defect; ``decide`` when the
+    developer must decide, ``env`` when the outside world failed."""
     live = [f for f in row.found if st.state(f) in ("new", *issues.ACTIVE)]
     recent = st.now - dt.timedelta(days=RECENT_DAYS)
     if any(st.state(f) == "reopened" for f in live):
         return "REOPENED"
     if any(
         f.last >= recent
+        and st.type(f) == "defect"
         and st.state(f) != "contained"
         and not playbook.auto_for(f.name, f.text)  # FAIL = it needs you
         and f.name != "doctor-warn"  # doctor's own level: advice, not broken
         for f in live
     ):
         return "FAIL"
+    if any(st.type(f) == "decision" for f in live):
+        return "decide"
+    if any(st.type(f) == "environment" for f in live):
+        return "env"
     if live:
         return "warn"
     if not row.enabled:
@@ -274,6 +316,11 @@ def _handled(st: Status, f: Found) -> str:
         return f"automatic: {auto}"
     if f.name in LIVE:  # a hub check: its own fix, then it clears by itself
         return f"needs you: {f.advice or 'see `workgraph agents doctor`'}"
+    if st.type(f) == "decision":  # the sweep files it as a todo
+        return f"needs you (decide): {f.advice or f.text}"
+    if st.type(f) == "environment":
+        why = f.advice or "it clears when the cause outside does"
+        return f"outside workgraph: {why}"
     return f"needs a change: workgraph agents health brief {f.id}"
 
 
@@ -373,7 +420,7 @@ def render_feature(st: Status, name: str) -> str:
         out += [
             "",
             f"  [{f.id}] {st.state(f).upper()}  {f.name}  x{f.count}  "
-            f"first {_when(f.first)}  last {_when(f.last)}",
+            f"first {_when(f.first)}  last {_when(f.last)}  ({st.type(f)})",
             f"    error: {f.text}",
         ]
         if f.where:
@@ -382,6 +429,8 @@ def render_feature(st: Status, name: str) -> str:
             out.append(f"    why:   {f.advice}")
         if e and e.fixed_at:
             out.append(f"    fixed: {e.fixed_at[:16]} {e.note}".rstrip())
+        if e and e.state == "quiet" and e.closed_by:
+            out.append(f"    closed: {e.closed_by} (evidence {e.closed_at[:19]})")
         out.append(f"    fix:   {_handled(st, f)}")
     return "\n".join(out)
 
@@ -404,6 +453,9 @@ def as_json(st: Status) -> dict[str, Any]:
                     {
                         "id": f.id,
                         "state": st.state(f),
+                        "type": st.type(f),
+                        "closed_by": _closed(st, f)[0],
+                        "closed_at": _closed(st, f)[1],
                         "name": f.name,
                         "text": f.text,
                         "count": f.count,
@@ -419,6 +471,11 @@ def as_json(st: Status) -> dict[str, Any]:
             for r in st.rows
         ],
     }
+
+
+def _closed(st: Status, f: Found) -> tuple[str, str]:
+    e = st.ledger.get(f.id)
+    return (e.closed_by, e.closed_at) if e and e.state == "quiet" else ("", "")
 
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f`]|<<<|>>>")

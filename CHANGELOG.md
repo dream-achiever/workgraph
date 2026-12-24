@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.178.0] - 2026-12-24
+
+- feat(health): FAIL only for open defects; issues close on a later check pass, typed defect/environment/decision
+
 ## [0.177.0] - 2026-12-24
 
 - feat(agents): look up one slice of the capability map with agents cap, keep rules on request in ~/.agents/rules with an index in AGENTS.md, and add per-repo always.md notes

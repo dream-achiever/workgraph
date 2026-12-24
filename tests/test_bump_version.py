@@ -387,10 +387,13 @@ def test_red_gate_holds_the_release_and_logs_why(repo: Path, flog: Path) -> None
     assert _version(repo) == "0.8.0"
     assert _git(repo, "tag", "--list").split() == ["v0.8.0"]
     assert not (repo.parent / "installs").exists()  # not reinstalled
-    [row] = _rows(flog)
+    row, verdict = _rows(flog)
     assert row["ev"] == "problem" and row["job"] == "release"
     assert row["path"] == "release/quality-gate" and row["kind"] == "gate-red"
     assert "ruff black" in str(row["msg"]) and "0.8.0 -> 0.9.0" in str(row["msg"])
+    # the gate's verdict, which counts as a run of the release row
+    assert (verdict["ev"], verdict["outcome"]) == ("check", "fail")
+    assert verdict["path"] == "release/quality-gate" and "fp" not in verdict
 
 
 def test_green_gate_bumps_and_installs_as_before(repo: Path, flog: Path) -> None:
@@ -399,7 +402,9 @@ def test_green_gate_bumps_and_installs_as_before(repo: Path, flog: Path) -> None
     assert _version(repo) == "0.9.0"
     assert _git(repo, "tag", "--list").split() == ["v0.8.0", "v0.9.0"]
     assert (repo.parent / "installs").read_text().split() == ["post-commit"]
-    assert _rows(flog) == []
+    [row] = _rows(flog)  # the pass that closes open "quality gate red" issues
+    assert (row["ev"], row["outcome"], row["job"]) == ("check", "ok", "release")
+    assert row["path"] == "release/quality-gate" and "0.8.0 -> 0.9.0" in str(row["msg"])
 
 
 def test_held_release_is_made_once_the_gate_is_green(repo: Path, flog: Path) -> None:
@@ -426,6 +431,7 @@ def test_skip_gate_releases_with_a_warning(
     )  # fmt: skip
     assert "WARNING: skipped (WORKGRAPH_SKIP_GATE=1)" in out.stderr
     assert _version(repo) == "0.8.1"
+    assert _rows(flog) == []  # a skipped gate is no evidence that it passes
 
 
 def test_no_gate_script_means_no_gate(tmp_path: Path) -> None:
@@ -451,4 +457,28 @@ def test_feature_log_off_writes_nothing(
 ) -> None:
     monkeypatch.setenv("WORKGRAPH_FEATURELOG", "0")
     bump.log_gate_red("ruff", "x")
+    bump.log_gate_green("x")
     assert not flog.exists()
+
+
+def test_a_later_green_gate_closes_the_red_gate_issue(
+    flog: Path, tmp_path: Path
+) -> None:
+    import datetime as dt
+
+    from workgraph.agents.context import HubPaths
+    from workgraph.agents.health import feature_events, issues, status
+
+    paths = HubPaths(tmp_path)
+    bump.log_gate_red("ruff", "quality gate FAILED: ruff; release 0.8.0 -> 0.9.0 held")
+    [issue] = feature_events.found(paths, dt.date.today())
+    led: dict[str, issues.Entry] = {}
+    issues.update(led, [issue], issue.last)
+    import time
+
+    time.sleep(1.1)  # the ledger keeps seconds: a pass must come after the failure
+    bump.log_gate_green("quality gate passed; release 0.8.0 -> 0.9.0")
+    _, checks = status.feature_runs(paths, dt.date.today())
+    issues.update(led, [issue], dt.datetime.now(), passes=status.passes(checks))
+    assert led[issue.id].state == "quiet"
+    assert led[issue.id].closed_by == "quality-gate passed"

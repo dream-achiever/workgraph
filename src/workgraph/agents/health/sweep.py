@@ -14,6 +14,8 @@ does that part on its own after every scheduled ``health run``:
   a doctor check, which ``agents doctor`` already shows) also gets one
   ``agents todo`` step, deduplicated by its title so a daily sweep files it
   once;
+* **outside workgraph** - an ``environment`` issue (a site, the network) no
+  rule repairs: listed only, no todo and no code change;
 * **needs a change** - a code bug: its ``health brief`` goes into ONE
   ready-to-paste fix session, ``~/.agents/pending/health-sweep.md``, with
   the steps to verify each issue first (many are already fixed by a later
@@ -62,12 +64,14 @@ class Sweep:
     auto: list[Item] = field(default_factory=list)
     you: list[Item] = field(default_factory=list)
     change: list[Item] = field(default_factory=list)
+    outside: list[Item] = field(default_factory=list)  # environment issues
     todos: list[str] = field(default_factory=list)  # ids of steps created now
 
     def counts(self) -> str:
         return (
             f"{len(self.change)} need a change, {len(self.you)} need you, "
             f"{len(self.auto)} repair themselves"
+            + (f", {len(self.outside)} outside workgraph" if self.outside else "")
         )
 
 
@@ -101,9 +105,11 @@ def plan(st: Any, days: int = DAYS) -> Sweep:
                 out.auto.append(item)
             elif handled.startswith("needs you"):
                 out.you.append(item)
+            elif handled.startswith("outside workgraph"):
+                out.outside.append(item)
             else:
                 out.change.append(item)
-    for bucket in (out.auto, out.you, out.change):
+    for bucket in (out.auto, out.you, out.change, out.outside):
         bucket.sort(key=lambda i: (i.last, i.count), reverse=True)
     return out
 
@@ -188,6 +194,9 @@ def render(sweep: Sweep, prompt: str, now: dt.datetime) -> str:
     lines += ["", "## Repairs itself", ""]
     lines += [f"- {i.id} {i.feature} {i.name}: {i.handled}" for i in sweep.auto]
     lines += ["(none)"] if not sweep.auto else []
+    if sweep.outside:
+        lines += ["", "## Outside workgraph (a site, the network: no change)", ""]
+        lines += [f"- {i.id} {i.feature} {i.name}: {i.handled}" for i in sweep.outside]
     lines += ["", "## Fix session (paste into your agent)", ""]
     if prompt:
         lines += ["````text", prompt.rstrip(), "````"]

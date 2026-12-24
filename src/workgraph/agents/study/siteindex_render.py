@@ -28,6 +28,9 @@ from workgraph.agents.study.bookmarks_readers import ReadError
 from workgraph.agents.study.feeds import Fetch
 
 Log = Callable[[str], None]
+# what a page read raises in normal life: a site's block, short or gone page
+# (``ReadError``) is the outside world, like the crawl's ``PAGE_ERRORS``
+PAGE_ERRORS: tuple[type[Exception], ...] = (*report.READ_ERRORS, ReadError)
 
 # Public course platforms known to build their pages in the browser. A host
 # here (or a subdomain of it) is rendered first; any other site is rendered
@@ -296,9 +299,7 @@ class Renderer:
                 try:
                     return self.render(url)
                 except Exception as exc:  # the plain download may still work
-                    report.exception(
-                        "study-sites", "get", exc, expected=report.READ_ERRORS
-                    )
+                    report.exception("study-sites", "get", exc, expected=PAGE_ERRORS)
                     self.log(f"site render: {url}: {exc}; trying a plain download")
             try:
                 raw = base(url)
@@ -315,15 +316,13 @@ class Renderer:
                 try:
                     return self.render(url)
                 except Exception:  # the browser did not pass it: still blocked
-                    report.exception("study-sites", "get", expected=report.READ_ERRORS)
+                    report.exception("study-sites", "get", expected=PAGE_ERRORS)
                     raise exc from None
             if not first and needs_render(raw) and self.ready():
                 try:
                     return self.render(url)
                 except Exception as exc:
-                    report.exception(
-                        "study-sites", "get", exc, expected=report.READ_ERRORS
-                    )
+                    report.exception("study-sites", "get", exc, expected=PAGE_ERRORS)
                     self.log(f"site render: {url}: {exc}; keeping the download")
             return raw
 

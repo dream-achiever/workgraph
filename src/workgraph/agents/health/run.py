@@ -249,16 +249,20 @@ def run(
     for f in shown:  # a fix made this run keeps its own check
         f.held = held.get(f.id, f.held)
     ledger = issues.load(paths)
+    was = {i: e.state for i, e in ledger.items()}
+    hand, checks = status_mod.feature_runs(paths, window[0])
     changed = issues.update(
         ledger,
         seen,
         now,
         _contained(seen, [f for f in shown if f.held]),
-        ok_runs=status_mod.ok_runs(runs, status_mod.hand_runs(paths, window[0])),
+        ok_runs=status_mod.ok_runs(runs, hand),
         live=status_mod.LIVE if providers.doctor(paths)[1] else set(),
+        passes=status_mod.passes(checks),
     )
     if fix:  # --no-fix changes nothing, the ledger included
         issues.save(paths, ledger)
+        _audit_closed(paths, ledger, was)
     need = report.needs_you(cells, found, shown, now) + [
         report.reopened_line(e) for e in changed if e.state == "reopened"
     ]
@@ -266,6 +270,20 @@ def run(
     path = report.write(paths, text + report.issues_section(ledger))
     told = _tell(paths, need, post or _default_post) if notify else []
     return Result(cells, found, shown, need, path, told)
+
+
+def _audit_closed(
+    paths: HubPaths, ledger: dict[str, issues.Entry], was: dict[str, str]
+) -> None:
+    """One audit row per issue the evidence closed in this run."""
+    from workgraph.agents.health import audit
+
+    for e in ledger.values():
+        if e.state == "quiet" and was.get(e.id) in issues.CLOSABLE and e.closed_by:
+            audit.record(
+                paths, "closed-by-evidence", issue=e.id, feature=e.feature,
+                name=e.name, why=e.closed_by, evidence_at=e.closed_at,
+            )  # fmt: skip
 
 
 def _autofix(paths: HubPaths, now: dt.datetime) -> list[Fix]:
