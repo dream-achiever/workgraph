@@ -432,37 +432,64 @@ def test_brief_component_lines_edge_cases() -> None:
 
 
 @pytest.mark.parametrize(
-    ("env", "want_brief"),
-    [(None, True), ("", True), ("brief", True), ("full", False), (" FULL ", False)],
+    ("env", "want"),
+    [
+        (None, "inbox"),
+        ("", "inbox"),
+        ("brief", "lines"),
+        ("lines", "lines"),
+        ("full", "full"),
+        (" FULL ", "full"),
+    ],
 )
-def test_session_text_is_brief_unless_env_asks_for_full(
-    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, env: str | None, want_brief: bool
+def test_session_text_is_the_inbox_line_unless_env_asks_for_old_lines(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, env: str | None, want: str
 ) -> None:
-    seen: list[bool] = []
+    """ADR-0109: one inbox line by default; the old brief/full blocks stay
+    behind WORKGRAPH_SESSION_BLOCK for one release."""
+    seen: list[str] = []
     monkeypatch.setattr(
         review,
         "session_block",
-        lambda _p, *a, brief=False, **k: seen.append(brief) or "x",
+        lambda _p, *a, brief=False, **k: seen.append("lines" if brief else "full")
+        or "x",
+    )
+    monkeypatch.setattr(
+        review, "inbox_session_line", lambda _p: seen.append("inbox") or "x"
     )
     if env is None:
         monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
     else:
         monkeypatch.setenv(review.SESSION_BLOCK_ENV, env)
     assert review.session_text(paths) == "x"
-    assert seen == [want_brief]
+    assert seen == [want]
 
 
-def test_session_main_uses_the_brief_block_by_default(
+@pytest.mark.parametrize(("mode", "want"), [("lines", "lines"), ("full", "full")])
+def test_session_text_follows_the_inbox_config_setting(
+    paths: HubPaths, monkeypatch: pytest.MonkeyPatch, mode: str, want: str
+) -> None:
+    from workgraph.agents.inbox import store as inbox_store
+
+    inbox_store.save_config(paths, inbox_store.Config(session=mode))
+    monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
+    seen: list[str] = []
+    monkeypatch.setattr(
+        review,
+        "session_block",
+        lambda _p, *a, brief=False, **k: seen.append("lines" if brief else "full")
+        or "x",
+    )
+    assert review.session_text(paths) == "x"
+    assert seen == [want]
+
+
+def test_session_main_prints_the_inbox_line_by_default(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.delenv(review.SESSION_BLOCK_ENV, raising=False)
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-    seen: list[bool] = []
-    monkeypatch.setattr(
-        review,
-        "session_block",
-        lambda _p, *a, brief=False, **k: seen.append(brief) or "b",
-    )
+    monkeypatch.setattr(review, "session_mode", lambda _p: "inbox")
+    monkeypatch.setattr(review, "inbox_session_line", lambda _p: "b")
     assert review.session_main() == 0
-    assert seen == [True]
     assert capsys.readouterr().out == "b\n"

@@ -224,29 +224,30 @@ its size moves a lot. Line counts are rounded.
 | core | `workgraph.scheduler` | 2 | 200 | Interval scheduler and per-repo sync work scheduling. |
 | core | `workgraph.workers` | 1 | 100 | Worker pool that claims durable jobs and runs handlers. |
 | hub | `workgraph.*` (loose modules) | 1 | 14 | Old module paths kept as aliases of hub modules |
-| hub | `workgraph.agents.*` (loose modules) | 91 | 30,200 | Agent-hub services: sync to every client, MCP registry, gate and proxy, guard, work log, todo, lessons, backup, doctor |
+| hub | `workgraph.agents.*` (loose modules) | 93 | 30,700 | Agent-hub services: sync to every client, MCP registry, gate and proxy, guard, work log, todo, lessons, backup, doctor |
 | hub | `workgraph.agents.handoff` | 8 | 1,000 | Chat handoff (``workgraph agents handoff``, plan v3 E1, ADR-0064). |
-| hub | `workgraph.agents.health` | 24 | 5,900 | Daily health: did each daily feature really produce its result? (ADR-0096) |
-| hub | `workgraph.agents.hub` | 28 | 5,600 | Hub layer services shared by the features (ADR-0105): the modules that used to sit loose in ``workgraph/agents/``. Each old path stays an alias. |
+| hub | `workgraph.agents.health` | 24 | 6,200 | Daily health: did each daily feature really produce its result? (ADR-0096) |
+| hub | `workgraph.agents.hub` | 30 | 5,700 | Hub layer services shared by the features (ADR-0105): the modules that used to sit loose in ``workgraph/agents/``. Each old path stays an alias. |
+| hub | `workgraph.agents.inbox` | 6 | 1,300 | One prioritised inbox over every queue that waits for the developer (ADR-0109). |
 | hub | `workgraph.agents.localmodels` | 21 | 5,000 | Free local models: install, update, route and delegate simple work (ADR-0061). |
 | hub | `workgraph.agents.query_guard` | 8 | 1,100 | Query-cost guard for production data MCP servers (plan v4 E16, ADR-0072). |
-| hub | `workgraph.agents.schedule` | 11 | 2,800 | User jobs with preconditions, event triggers and remedies (ADR-0065). |
+| hub | `workgraph.agents.schedule` | 11 | 2,900 | User jobs with preconditions, event triggers and remedies (ADR-0065). |
 | features | `workgraph.agents.bench` | 5 | 600 | Scored replay bench for prompts, skills and models (plan v4 E18, ADR-0075). |
 | features | `workgraph.agents.brief` | 10 | 1,500 | Pending-work brief: every type of open work in chosen repos, at set times (ADR-0062). |
-| features | `workgraph.agents.career` | 45 | 12,900 | Career: prove what you did, learn from real rounds, practise under pressure. |
+| features | `workgraph.agents.career` | 50 | 13,300 | Career: prove what you did, learn from real rounds, practise under pressure. |
 | features | `workgraph.agents.career.coding` | 13 | 2,300 | Coding practice (ADR-0088): your submissions on practice sites, analysed. |
-| features | `workgraph.agents.career.leads` | 25 | 7,200 | ``workgraph agents career leads``: daily remote job leads that fit the developer's own hours, engagement type and skills, AI roles first (ADR-0083). |
+| features | `workgraph.agents.career.leads` | 29 | 9,000 | ``workgraph agents career leads``: daily remote job leads that fit the developer's own hours, engagement type and skills, AI roles first (ADR-0083). |
 | features | `workgraph.agents.career.presence` | 17 | 3,400 | ``career presence``: keep the LinkedIn and GitHub profiles in step (ADR-0091). |
 | features | `workgraph.agents.career.presence.xprofile` | 5 | 500 | X (Twitter) profile kit: workgraph never signs in to X or writes to it. |
-| features | `workgraph.agents.evolve` | 10 | 2,100 | Daily self-improvement: health probes, grounded ideas, evidence tracking. |
+| features | `workgraph.agents.evolve` | 10 | 2,200 | Daily self-improvement: health probes, grounded ideas, evidence tracking. |
 | features | `workgraph.agents.improve` | 9 | 1,000 | Feature graph for self-improvement (ADR-0080). |
 | features | `workgraph.agents.learn` | 7 | 800 | ``workgraph agents learn``: turn daily tooling commits into product input. |
 | features | `workgraph.agents.plan` | 5 | 300 | Plan status checked against evidence (plan v4 E17, ADR-0073). |
 | features | `workgraph.agents.precommit` | 5 | 600 | Pre-commit secret and data-dump guard (plan v4 D10 extension, ADR-0074). |
-| features | `workgraph.agents.study` | 243 | 62,700 | Daily interview study cards on the lock screen, written by local models (ADR-0077). |
+| features | `workgraph.agents.study` | 248 | 64,100 | Daily interview study cards on the lock screen, written by local models (ADR-0077). |
 | entry | `workgraph.*` (loose modules) | 7 | 2,900 | The `workgraph` command: `__main__` and its parser and command modules (`main_*`), `support` |
-| entry | `workgraph.agents.*` (loose modules) | 5 | 1,900 | The `workgraph agents` command: `cli` and its parser, MCP and lessons modules |
+| entry | `workgraph.agents.*` (loose modules) | 6 | 2,100 | The `workgraph agents` command: `cli` and its parser, MCP and lessons modules |
 
-Total: 691 modules, ≈174,900 lines.
+Total: 716 modules, ≈181,100 lines.
 
 <!-- package-map:end -->

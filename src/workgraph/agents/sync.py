@@ -169,6 +169,12 @@ def run_sync(
             write_review(hub)
         except (OSError, ValueError) as exc:
             report.warnings.append(f"hub review not written: {exc}")
+        try:  # the session hook reads doctor and health from this cache
+            from workgraph.agents.inbox.build import refresh
+
+            refresh(hub)
+        except (OSError, ValueError) as exc:
+            report.warnings.append(f"inbox cache not written: {exc}")
     return report
 
 

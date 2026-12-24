@@ -426,13 +426,52 @@ def _brief_component_lines(here: list[str]) -> list[str]:
     return out
 
 
-def session_text(paths: HubPaths) -> str:
-    """What the session-start hook prints: brief unless the developer set
-    ``WORKGRAPH_SESSION_BLOCK=full``."""
+def session_mode(paths: HubPaths) -> str:
+    """``inbox`` (default: one line, ADR-0109), ``lines`` (the per-queue lines
+    of before, kept for one release) or ``full``. ``WORKGRAPH_SESSION_BLOCK``
+    (``full``, or ``brief``/``lines``) wins over ``agents inbox config --session``."""
     import os
 
-    full = os.environ.get(SESSION_BLOCK_ENV, "").strip().lower() == "full"
-    return session_block(paths) if full else session_block(paths, brief=True)
+    env = os.environ.get(SESSION_BLOCK_ENV, "").strip().lower()
+    if env == "full":
+        return "full"
+    if env in ("brief", "lines"):
+        return "lines"
+    from workgraph.agents.inbox import store as inbox_store
+
+    return inbox_store.load_config(paths).session
+
+
+def inbox_session_line(paths: HubPaths) -> str:
+    """The inbox count and its top 3 on one line; a short pointer is added to
+    the same line when component skills own files changed in this repo."""
+    from workgraph.agents.inbox import build as inbox
+
+    line = inbox.session_line(inbox.build(paths, fast=True, hook=True))
+    try:
+        from workgraph.agents import components
+
+        comps = components.load(paths)
+        here = (
+            components.context_lines(paths, Path.cwd(), comps, 10**6) if comps else []
+        )
+        if any("(owns files you changed" in x for x in here):
+            line += (" Component skills own files you changed: "
+                     "`workgraph agents components context`.")  # fmt: skip
+    except (OSError, ValueError):
+        pass
+    return line.strip()
+
+
+def session_text(paths: HubPaths) -> str:
+    """What the session-start hook prints: one inbox line unless the developer
+    chose the old lines (see :func:`session_mode`)."""
+    mode = session_mode(paths)
+    if mode == "full":
+        return session_block(paths)
+    if mode == "lines":
+        return session_block(paths, brief=True)
+    return inbox_session_line(paths)
 
 
 def session_main(argv: list[str] | None = None) -> int:

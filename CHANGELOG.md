@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.179.0] - 2026-12-24
+
+- feat(agents): one prioritised inbox over every queue that waits for the developer, and one session-start line
+
 ## [0.178.0] - 2026-12-24
 
 - feat(health): FAIL only for open defects; issues close on a later check pass, typed defect/environment/decision

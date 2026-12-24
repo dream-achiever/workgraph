@@ -99,3 +99,23 @@ def waiting_count(paths: HubPaths, config: Config) -> int:
             1 for sha in shas if entries.get(sha, {}).get("status", "new") == "new"
         )
     return total
+
+
+def waiting_rows(paths: HubPaths, config: Config) -> list[dict[str, str]]:
+    """The commits :func:`waiting_count` counts, oldest first: ``sha``,
+    ``source``, ``date`` (author, ISO) and ``subject``. The inbox reads it
+    (ADR-0109); a source whose range cannot be read is left out, as there."""
+    book = ledger.load(paths)
+    out: list[dict[str, str]] = []
+    for source in config.sources:
+        entries = book.get(source.name, {})
+        try:
+            rows = commits_in_range(source)
+        except ValueError:
+            continue
+        out += [
+            {"sha": sha, "source": source.name, "date": date, "subject": subject}
+            for sha, date, subject in rows
+            if entries.get(sha, {}).get("status", "new") == "new"
+        ]
+    return out

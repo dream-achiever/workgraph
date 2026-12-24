@@ -256,6 +256,9 @@ def test_report_and_waiting_count(paths: HubPaths, repo: Path, plan: Path) -> No
     scan.scan(paths, config)
     ledger.decide(paths, [a], "planned", item="E11")
     assert report.waiting_count(paths, config) == 1
+    rows = report.waiting_rows(paths, config)  # the inbox's rows (ADR-0109)
+    assert len(rows) == report.waiting_count(paths, config)
+    assert rows[0]["subject"] == "two" and rows[0]["sha"] != a
     path = report.write(paths, scan.check(paths, config))
     text = path.read_text(encoding="utf-8")
     assert "Coverage: 1/2 decided (50%)" in text and "### Not decided (1)" in text

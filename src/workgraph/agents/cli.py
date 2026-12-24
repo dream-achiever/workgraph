@@ -101,6 +101,10 @@ def cmd_agents(args: argparse.Namespace) -> int:
             from workgraph.agents import review
 
             return review.cmd_review(args, paths)
+        if command == "inbox":
+            from workgraph.agents.inbox import cli as inbox_cli
+
+            return inbox_cli.cmd_inbox(args, paths)
         if command == "split-doc":
             from workgraph.agents import split_doc
 

@@ -56,6 +56,12 @@ LAZY: tuple[tuple[str, str, str, str], ...] = (
         "add_review_parsers",
     ),
     (
+        "inbox",
+        "Everything that waits for you, in one prioritised list (read-only)",
+        "workgraph.agents.inbox.cli",
+        "add_inbox_parser",
+    ),
+    (
         "gate",
         "MCP gate: shared budget, breaker and audit trail",
         "workgraph.agents.mcp_wrap",

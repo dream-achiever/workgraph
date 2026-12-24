@@ -412,6 +412,11 @@ def test_run_end_to_end_regression_work_item_report(
     assert (report.reports_dir(paths) / "latest.md").read_text() == text
     line = report.session_line(paths)
     assert "1 regression(s)" in line and "1 idea(s) wait" in line
+    rows = report.waiting_items(paths)  # the inbox's rows (ADR-0109)
+    assert [(r["kind"], r["id"]) for r in rows] == [
+        ("regression", "2026-11-20:smoke"),
+        ("idea", "IDEA-20261120-1"),
+    ]
     # a rerun the same day keeps the same work item (no duplicate)
     rec3, _ = runner.run(paths, cfg, day2, lambda m: None, None, with_ideas=False)
     assert rec3["regressions"] == ["smoke"] and rec3["work"]["smoke"] == iid

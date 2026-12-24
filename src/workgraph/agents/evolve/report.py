@@ -146,6 +146,42 @@ def write(paths: HubPaths, run: dict[str, Any], ideas: dict[str, Any]) -> Path:
     return path
 
 
+def waiting_items(paths: HubPaths) -> list[dict[str, str]]:
+    """What :func:`session_line` counts, one row each (the inbox reads it,
+    ADR-0109): ``kind`` (regression, regressed or idea), ``id``, ``title``,
+    ``created`` and the ``command`` that shows it."""
+    from workgraph.agents.evolve import store
+    from workgraph.agents.evolve.runner import last_run
+
+    status = "workgraph agents evolve status"
+    out: list[dict[str, str]] = []
+    run = last_run(paths) or {}
+    day = str(run.get("day") or "")
+    for name in run.get("regressions") or []:
+        out.append(
+            {
+                "kind": "regression",
+                "id": f"{day}:{name}",
+                "title": f"probe {name} regressed on {day}",
+                "created": day,
+                "command": status,
+            }
+        )
+    for iid, idea in store.load(paths)["ideas"].items():
+        kind = {"proposed": "idea", "regressed": "regressed"}.get(idea.get("status"))
+        if kind:
+            out.append(
+                {
+                    "kind": kind,
+                    "id": str(iid),
+                    "title": str(idea.get("title") or idea.get("problem") or iid),
+                    "created": str(idea.get("created") or ""),
+                    "command": status,
+                }
+            )
+    return out
+
+
 def session_line(paths: HubPaths) -> str:
     """One line for the start of an agent session ('' when nothing waits)."""
     from workgraph.agents.evolve import store

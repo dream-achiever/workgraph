@@ -189,9 +189,17 @@ into an editor settings file.
   every id, ticket key, version, path, date and number that none of the sources contain, so an invented
   detail is caught before anyone acts on it. Exit code 4 means something needs checking.
 
-- **Session start.** `workgraph agents session` prints, in a few lines, the steps waiting for you, lessons
-  waiting for review and unfinished work in the current repo. Claude Code runs it automatically at the
-  start of every session (turn off with `"session_hook": false` in `~/.agents/guard.json`).
+- **Inbox.** `workgraph agents inbox` lists everything that waits for you in one order: open defects,
+  decisions, your steps, review items, ideas, and the oldest first within each (ADR-0109). Health issues,
+  failed jobs, evolve ideas, the feedback digest, `learn` commits, todos, work items, lessons, doctor
+  findings and the hub review are read from their own stores and never changed. The same item in two
+  queues is shown once. Use `--source todo,lessons`, `--older 30` and `--json`. `agents inbox config
+  --archive-after 60` (off by default) moves items older than 60 days to a restorable archive (`inbox
+  archive`, `inbox restore KEY`). A weekly digest goes to `~/.agents/pending/inbox-weekly.md`.
+- **Session start.** At the start of every session Claude Code prints one line: the inbox count and the
+  top 3 items, each with its command (turn this off with `"session_hook": false` in `~/.agents/guard.json`).
+  For one release, `agents inbox config --session lines` (or `WORKGRAPH_SESSION_BLOCK=brief`) brings back
+  the old line per queue. `workgraph agents session` still prints the full old block.
 - **Hub review.** `workgraph agents review` writes `~/.agents/pending/hub-review.md`: everything that needs
   attention (waiting steps, lessons, stale work, clients to restart, doctor findings, backup health, busy
   clients at the gate, unconfirmed `inferred:` facts, test skills to archive), each with the command that
@@ -247,6 +255,7 @@ Claude Code, Cursor and Gemini CLI run it on every prompt. Put the same line fir
 ```bash
 workgraph agents doctor          # what would confuse an agent, each with a fix command
 workgraph doctor                 # daemon, data folders and index coverage
+workgraph agents inbox           # everything that waits for you, most urgent first
 workgraph agents todo list       # steps waiting for you
 workgraph agents review          # everything that needs attention, with fix commands
 ```
