@@ -34,7 +34,7 @@ Every consumer starts workgraph through the fixed folder, never a versioned one:
 | MCP configs (Claude, Cursor, Codex, Gemini), PATH | `~/.local/bin/workgraph` → `<tools>/workgraph/bin/workgraph` |
 | `daemon.resolve_workgraph_executable` (watch plist, `mcp-init`, sync, autosync, backup, lanes) | `which workgraph`, resolved |
 | `daemon_update` receipt check, `uv_tool_pin`, `uv tool list/upgrade` | `<tools>/workgraph/uv-receipt.toml` |
-| `workgraph update` (ADR-0038) | `uv tool install --force` into `<tools>` |
+| `workgraph update` (ADR-0038) | `uv tool install --force` into `<tools>` (now through the script, point 10) |
 
 ## Options
 
@@ -104,6 +104,20 @@ and it gives a rollback.
 9. **Safety net kept.** `run_job`'s mid-run rerun stays. `remedies.MID_RUN` also matches tracebacks
    from `uv/workgraph-versions/`.
 
+10. **`workgraph update` uses the same script** (addendum, 2026-12-24). The daily
+    `com.workgraph.update` LaunchAgent (`RunAtLoad`, every 24 h) ran `uv tool install --force <git
+    source>` into the fixed folder. On 2026-12-24 at 00:45, right after the first push with this ADR,
+    it put the in-place layout back, so every job started after it ran from a folder the next update
+    would rewrite under it. `check_and_apply_self_update` now hands a plain `uv tool install --force
+    <source>` to the script (`daemon_update.versioned_install_argv`) with
+    `WORKGRAPH_SELF_INSTALL_SOURCE=<source>`. The install goes into a version folder, waits at most
+    30 s for a hook's install and spends at most 240 s in uv, which fits inside the 300 s subprocess
+    limit. It reads and writes no stamp, and it leaves the daemon restart to the caller
+    (`WORKGRAPH_SELF_INSTALL_NO_RESTART=1`), which restarts only when the version changed. The wheel
+    ships the script as `workgraph/_self_install.sh` (hatch `force-include`), so this works for
+    users who installed from git with no checkout. Any other argv, no `sh` or no script: the old
+    command runs unchanged.
+
 ## Consequences
 
 - A commit no longer breaks a running job, MCP session, hook or daemon. New processes get the new
@@ -113,6 +127,8 @@ and it gives a rollback.
   fail once, the old failure mode, and the mid-run rerun covers scheduled jobs.
 - An owed install (timeout or failure) is retried only by the next hook or `workgraph update`, not
   by the 5-minute schedule tick.
+- `uv tool upgrade workgraph` or a hand-run `uv tool install --force` still writes the in-place
+  layout (point 8); the next hook or `workgraph update` moves it into a version folder again.
 
 ## Verification
 
@@ -130,3 +146,9 @@ removes its target first, as `uv tool install --force` does:
   `test_old_versions_are_removed_unless_in_use`,
   `test_a_plain_uv_install_is_moved_into_a_version_folder`, and the unit tests for
   `stable_tool_path` and `_pin_install_paths`.
+- Addendum (point 10): `test_update_keeps_a_running_step_on_its_version` runs the `workgraph update`
+  command twice and keeps a step running across the second run. On the old code the second update
+  rewrites the folder in place and the step fails with `ImportError`; on the new code it passes.
+  Also `test_update_leaves_the_hook_stamp_and_the_daemon_alone`,
+  `test_update_and_a_hook_install_at_once_both_finish`,
+  `test_versioned_install_argv_wraps_only_a_plain_uv_install` and `test_the_wheel_ships_the_script`.
