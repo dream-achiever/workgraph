@@ -157,7 +157,23 @@ MCP = [
         },
         "ask",
     ),
+    # Developer exception (2026-12-24): Jira issue create gets ASK even when the
+    # issue text mentions prod.
+    (
+        "mcp__Telecontext__call_tool",
+        {
+            "tool_name": "jira_create_issue",
+            "project_key": "OMUS",
+            "summary": "campaign-dps prod 5xx",
+        },
+        "ask",
+    ),
     # delete and every other tool keep the prod rule
+    (
+        "mcp__Telecontext__call_tool",
+        {"tool_name": "jira_delete_issue", "issue_key": "OMUS-1", "note": "prod"},
+        "deny",
+    ),
     (
         "mcp__Telecontext__call_tool",
         {"tool_name": "confluence_delete_page", "page_id": "1", "note": "prod"},

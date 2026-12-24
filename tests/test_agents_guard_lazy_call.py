@@ -51,6 +51,30 @@ def test_gateway_discovery_tools_pass(tool: str) -> None:
     assert guard.classify(payload, {})[0].severity == "allow"
 
 
+_PROD_GATEWAY = {"_mcp_risk": {"mcp-lazy": {"read_write": False, "production": True}}}
+
+
+@pytest.mark.parametrize("tool", ["lazy_servers", "lazy_search", "lazy_describe"])
+def test_discovery_passes_when_registry_marks_gateway_prod(tool: str) -> None:
+    # servers.json lists mcp-lazy with environments [qa, preprod, prod]
+    payload = {
+        "tool_name": f"mcp__mcp-lazy__{tool}",
+        "tool_input": {"query": "dynatrace"},
+    }
+    assert guard.classify(payload, _PROD_GATEWAY)[0].severity == "allow"
+
+
+def test_prod_gateway_still_judges_lazy_call_and_unknown_tools() -> None:
+    write = _lazy("fmp-mongo-prod", "insert-many", {"k": 1})
+    assert guard.classify(write, _PROD_GATEWAY)[0].severity == "deny"
+    read = _lazy("fmp-dynatrace-prod", "query-problems", {})
+    assert guard.classify(read, _PROD_GATEWAY)[0].severity == "allow"
+    other = {"tool_name": "mcp__mcp-lazy__lazy_reload", "tool_input": {}}
+    assert guard.classify(other, _PROD_GATEWAY)[0].severity == "deny"
+    malformed = {"tool_name": "mcp__mcp-lazy__lazy_call", "tool_input": {"tool": "x"}}
+    assert guard.classify(malformed, _PROD_GATEWAY)[0].severity == "deny"
+
+
 def test_malformed_lazy_call_is_left_to_the_gateway() -> None:
     name, args = guard.unwrap_lazy_call("mcp__mcp-lazy__lazy_call", {"tool": "x"})
     assert (name, args) == ("mcp__mcp-lazy__lazy_call", {"tool": "x"})

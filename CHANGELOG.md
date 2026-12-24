@@ -12,6 +12,10 @@ the `[Unreleased]` notes below under the new version and tags `vX.Y.Z`.
 
 ## [Unreleased]
 
+## [0.180.2] - 2026-12-24
+
+- fix(guard): allow mcp-lazy discovery tools when the registry marks the gateway prod
+
 ## [0.180.1] - 2026-12-24
 
 - fix(check): run pytest in parallel with pytest-xdist and skip duplicate pre-commit hooks, cutting check.sh from ~24 min to ~4.5 min

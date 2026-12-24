@@ -360,6 +360,22 @@ def unwrap_lazy_call(name: str, args: dict[str, Any]) -> tuple[str, dict[str, An
     return name, args
 
 
+# mcp-lazy's own tools that only list servers or read tool schemas (no data call).
+LAZY_DISCOVERY_TOOLS = frozenset({"lazy_servers", "lazy_search", "lazy_describe"})
+
+
+def lazy_discovery(name: str) -> bool:
+    """A gateway discovery call. The registry lists mcp-lazy under prod (it fronts
+    prod servers), so without this the prod read-verb rule refused ``lazy_search``."""
+    parts = name.lower().split("__")
+    return (
+        len(parts) == 3
+        and parts[0] == "mcp"
+        and parts[1] in ("mcp-lazy", "mcp_lazy")
+        and parts[2] in LAZY_DISCOVERY_TOOLS
+    )
+
+
 def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision, str]:
     """Return the decision and a short, secret-free label for the audit log."""
     name = str(payload.get("tool_name") or payload.get("toolName") or "")
@@ -387,6 +403,8 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
             or ""
         )
         decision, label = classify_file(target), target[-80:]
+    elif lazy_discovery(name):
+        decision, label = Decision(), name
     else:
         name, args = unwrap_lazy_call(name, args)
         found = classify_mcp(name)
@@ -418,13 +436,14 @@ def classify(payload: dict[str, Any], policy: dict[str, Any]) -> tuple[Decision,
         ro = prod_read_only(server, parts[-1], prod_server) if len(parts) >= 3 else None
         # Developer exception (2026-12-17): creating or updating a wiki page through Telecontext
         # is not a prod-system write (page text may mention prod); it gets the normal ASK prompt.
-        # Delete and every other generic call_tool keep the prod rule.
+        # Developer exception (2026-12-24): creating a Jira issue is treated the same way
+        # (ticket text often says prod). Delete and every other generic call_tool keep the prod rule.
         if (
             ro is None
             and server == "telecontext"
             and parts[-1].lower() == "call_tool"
             and str((args or {}).get("tool_name", ""))
-            in ("confluence_create_page", "confluence_update_page")
+            in ("confluence_create_page", "confluence_update_page", "jira_create_issue")
         ):
             prod_args = False
         if ro is not None:
