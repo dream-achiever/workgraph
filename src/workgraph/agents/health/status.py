@@ -161,7 +161,7 @@ def build(
         ledger,
         [f for r in rows.values() for f in r.found],
         now,
-        ok_runs=ok_runs(runs),
+        ok_runs=ok_runs(runs, hand_runs(paths, since)),
         live=LIVE if hub_at else set(),
     )
     for e in ledger.values():  # a hub area whose findings are all gone
@@ -178,13 +178,27 @@ def build(
 LIVE = {f"doctor-{lv}" for lv in providers.DOCTOR_LEVELS}
 
 
-def ok_runs(runs: list[Run]) -> dict[str, list[dt.datetime]]:
-    """Feature -> start of each ok run (what closes an issue by evidence)."""
+def ok_runs(
+    runs: list[Run], hand: list[dt.datetime] | None = None
+) -> dict[str, list[dt.datetime]]:
+    """Feature -> start of each ok run (what closes an issue by evidence);
+    ``hand`` (ok commands typed by hand) are the ``commands`` row's runs."""
     out: dict[str, list[dt.datetime]] = {}
     for r in runs:
         if r.status == "ok":
             out.setdefault(r.job, []).append(r.start)
+    if hand:
+        from workgraph.agents.health.feature_events import HAND_RUN
+
+        out.setdefault(HAND_RUN, []).extend(hand)
     return out
+
+
+def hand_runs(paths: HubPaths, since: dt.date) -> list[dt.datetime]:
+    """Ok commands typed by hand since ``since``, from the feature log."""
+    from workgraph.agents.health import feature_events
+
+    return feature_events.hand_ok_runs(feature_events.load(paths, since))
 
 
 def _per_run(paths: HubPaths, runs: list[Run], causes: list[Any]) -> list[Any]:

@@ -69,6 +69,21 @@ def load(paths: HubPaths, since: dt.date) -> list[dict[str, Any]]:
     return out
 
 
+def hand_ok_runs(events: list[dict[str, Any]]) -> list[dt.datetime]:
+    """When each command typed by hand ended as meant: top-level spans with no
+    job. Scheduled jobs prove a fix by their history; the ``commands`` row has
+    none, so without these its fixed issues could never be verified."""
+    return [
+        at
+        for e in events
+        if e.get("ev") == "end"
+        and not e.get("job")
+        and not e.get("parent")
+        and e.get("outcome") in OK_OUTCOMES
+        and (at := _at(e)) is not None
+    ]
+
+
 def failed(row: dict[str, Any]) -> bool:
     if row.get("ev") == "problem":
         return True
