@@ -1,0 +1,107 @@
+docs/architecture/adr/README.md
+  s_dd20f177a7bc0a::t_91fade4de7f1ea 161
+src/workgraph/agents/officequeue.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 395
+src/workgraph/agents/study/commands/cli.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 613
+docs/architecture/adr/0112-job-step-imports-and-memory-gate.md
+  s_dd20f177a7bc0a::t_15d8df9b023868 1-70
+tests/test_agents_improve_metrics.py
+  s_dd20f177a7bc0a::t_6f466b97a867b2 273-274
+src/workgraph/agents/schedule/conditions.py
+  s_dd20f177a7bc0a::t_e1c075f100a281 73
+  s_dd20f177a7bc0a::t_cce36a98512769 143,145,147
+  s_dd20f177a7bc0a::t_ae473ad481a8d3 17-19,164-191
+  s_dd20f177a7bc0a::t_5c8592a8001e03 72,74-77,91,142,144,146
+  s_dd20f177a7bc0a::t_3bf963f914a9d9 192
+src/workgraph/agents/localmodels/memory.py
+  s_dd20f177a7bc0a::t_e1c075f100a281 34-36,38,40-41,43
+  s_dd20f177a7bc0a::t_0745c0c56d2898 37,39,42
+  s_dd20f177a7bc0a::t_117792cbca2498 1-33,44-141,144-145,148-149
+  s_dd20f177a7bc0a::t_cce36a98512769 142-143,146-147,150-151
+tests/fixtures/cli_help_hashes.json
+  s_dd20f177a7bc0a::t_906b2942e5be3f 336
+src/workgraph/agents/improve/cli_metrics.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 170
+docs/architecture/EXTERNAL_DEPENDENCIES.md
+  s_dd20f177a7bc0a::t_c61ee4a6062f5c 53
+src/workgraph/agents/evolve/runner.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 20,218,244-247,269-270
+src/workgraph/agents/schedule/runner.py
+  s_dd20f177a7bc0a::t_154c34aadb8fd7 55-56,58
+  s_dd20f177a7bc0a::t_5c8592a8001e03 287-334,347-349,352,354-355
+  s_a24388d8683789::t_935efee18ae102 38,49-50
+src/workgraph/agents/schedule/cli.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 61-63,101-105,238,240-241,249-252,256-265
+  s_dd20f177a7bc0a::t_e72d475c2f6576 266-267
+src/workgraph/agents/health/run.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 232,305-317
+  s_dd20f177a7bc0a::t_b15027e5bd9170 318-319
+src/workgraph/agents/career/cli.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 556
+src/workgraph/agents/localmodels/backend.py
+  s_dd20f177a7bc0a::t_cce36a98512769 68
+  s_dd20f177a7bc0a::t_5c8592a8001e03 25,67
+src/workgraph/agents/health/providers.py
+  s_dd20f177a7bc0a::t_55d3f4a1c1f6a6 528-532
+  s_dd20f177a7bc0a::t_5c8592a8001e03 511-522,524-527,533-541,543-548,578
+  s_dd20f177a7bc0a::t_808a39fc98aed2 523,542
+src/workgraph/agents/schedule/step.py
+  s_dd20f177a7bc0a::t_154c34aadb8fd7 11,14-15,110-147
+mkdocs.yml
+  s_dd20f177a7bc0a::t_91fade4de7f1ea 233
+src/workgraph/agents/schedule/model.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 34-35
+tests/test_localmodels_memory.py
+  s_dd20f177a7bc0a::t_a932853a93df71 1-25,31-137,139-284,288
+  s_dd20f177a7bc0a::t_3b5716d8b528bd 285-287
+  s_dd20f177a7bc0a::t_808a39fc98aed2 26-30,138
+tests/test_schedule_stepcheck.py
+  s_dd20f177a7bc0a::t_8c485d9b756ed7 341,353-355
+  s_dd20f177a7bc0a::t_3b5716d8b528bd 58,279-290,334-336,346-348
+  s_dd20f177a7bc0a::t_81c4a56dbdcd85 83-84
+  s_dd20f177a7bc0a::t_1c5686682bd092 1-57,59-82,85-167,179-184,191-196,210-232,239-243,245-278,292-302,306-333,337-340,342-345,349-352,356-389,395-396
+  s_dd20f177a7bc0a::t_7930ae6638b6f0 390-394,397
+  s_dd20f177a7bc0a::t_808a39fc98aed2 168-178,185-190,197-209,233-238,244,291,303-305
+src/workgraph/agents/schedule/stepcheck.py
+  s_dd20f177a7bc0a::t_cce36a98512769 315-318,321-322,397-399
+  s_dd20f177a7bc0a::t_808a39fc98aed2 56-87,258-262,264,295-299,468-472,509-517,537-542,555-560,565-568
+  s_dd20f177a7bc0a::t_117792cbca2498 1-55,88-245,253-257,263,265-266,270-272,276-294,300-309,313-314,319-320,323-327,331-361,365-396,400-425,429-467,473-508,518-536,543-554,561-564,572-630,636-710
+  s_dd20f177a7bc0a::t_3b5716d8b528bd 246-252,267-269,273-275,310-312,328-330,362-364,426-428,569-571,632-633,635
+  s_dd20f177a7bc0a::t_bc1163aff13929 631,634
+src/workgraph/agents/hub/model_policy.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 78,111
+  s_dd20f177a7bc0a::t_0745c0c56d2898 152-206
+src/workgraph/agents/career/cli_coding.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 336
+src/workgraph/agents/career/cli_leads_config.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 332
+src/workgraph/agents/evolve/cli.py
+  s_dd20f177a7bc0a::t_5c8592a8001e03 79-81,152-156,341
+tests/test_cov_career_cli.py
+  s_dd20f177a7bc0a::t_0d8aa774aa2330 493
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b3dd0ef37070a30fb3d5d84ead87bc17c18e8c03",
+  "prompts": {},
+  "sessions": {
+    "s_a24388d8683789": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b9deff9-523a-49a9-969f-f58b9213d2bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    },
+    "s_dd20f177a7bc0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c5f61076-bccb-418f-a332-04a95bbb6b2d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
