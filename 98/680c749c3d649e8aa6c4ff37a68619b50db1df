@@ -1,0 +1,23 @@
+scripts/check.sh
+  s_365be1a317a367::t_526d7e8fd57712 33-34,39-43
+tests/test_daemon_lifecycle_e2e.py
+  s_365be1a317a367::t_7f51d8af79164d 41-46
+tests/test_daemon_status.py
+  s_365be1a317a367::t_1f5061f82c64fb 35-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "98680c749c3d649e8aa6c4ff37a68619b50db1df",
+  "prompts": {},
+  "sessions": {
+    "s_365be1a317a367": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2ae1f4d5-a38f-471a-b5da-b6be8cef29e1",
+        "model": "unknown"
+      },
+      "human_author": "Rishabh Sethia <rishabhsethia16@gmail.com>"
+    }
+  }
+}
